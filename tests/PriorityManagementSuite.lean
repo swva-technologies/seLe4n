@@ -35,9 +35,9 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
 private def mkTcb (tid : Nat) (prio : Nat := 10) (mcp : Nat := 0xFF)
     (binding : SchedContextBinding := .unbound)
     (state : ThreadState := .Ready) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
-    threadState := state, maxControlledPriority := ⟨mcp⟩,
+    threadState := state, maxControlledPriority := .ofNat mcp,
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (binding), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (binding) }
 
 /-- Helper: build a minimal SystemState with objects. -/
@@ -422,27 +422,6 @@ private def pm_configureWritesContextAlone : IO Unit := do
   | .error e =>
     throw <| IO.userError s!"schedContextConfigure failed: {repr e}"
 
-/-- AK2-E-01: `Bandwidth.utilization` is ceiling-round for a non-divisible
-ratio. For `budget = 1`, `period = 3`: `1 * 1000 / 3 = 333` (truncation)
-but `(1 * 1000 + 3 - 1) / 3 = 334` (ceiling). Verifies admission slightly
-over-estimates rather than under-estimates. -/
-private def pm_ak2e_01_utilizationCeiling : IO Unit := do
-  let bw : SeLe4n.Kernel.Bandwidth := { budget := 1, period := 3 }
-  expect "utilization uses ceiling-round (expected 334, got truncation 333 would fail)"
-    (bw.utilization == 334)
-
-/-- AK2-E-02: Ceiling-round is an upper bound — for exact ratios it equals
-the truncated result. For `budget = 1`, `period = 2`: `1 * 1000 / 2 = 500`
-both truncation and ceiling (no rounding needed). -/
-private def pm_ak2e_02_utilizationExact : IO Unit := do
-  let bw : SeLe4n.Kernel.Bandwidth := { budget := 1, period := 2 }
-  expect "utilization for exact ratio (500)" (bw.utilization == 500)
-
-/-- AK2-E-03: Period 0 returns 0 (invalid bandwidth guard unchanged). -/
-private def pm_ak2e_03_utilizationZeroPeriod : IO Unit := do
-  let bw : SeLe4n.Kernel.Bandwidth := { budget := 5, period := 0 }
-  expect "utilization is 0 when period is 0" (bw.utilization == 0)
-
 -- =============================================================================
 -- AK2-F: ReplenishQueue strict < comparator regression (FIFO within tie)
 -- =============================================================================
@@ -485,21 +464,6 @@ private def pm_ak2f_02_replenishSortedAcrossTimes : IO Unit := do
 -- AK8-D (WS-AK / C-M05): Hardware priority ceiling (maxHardwarePriority = 255)
 -- ============================================================================
 
-/-- AK8-D-01: `setPriorityOp` rejects a priority above `maxHardwarePriority`
-(256) with `.illegalAuthority`, even when the caller's MCP is set to a
-value exceeding the hardware ceiling. -/
-private def pm_ak8d_01_hardwarePriorityCeilingRejects : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let targetTid : SeLe4n.ThreadId := ⟨2⟩
-  -- Caller MCP = 1000 (above hardware cap). Still must reject priority > 255.
-  let st := mkState [
-    (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 1000))),
-    (⟨2⟩, .tcb (mkTcb 2 (prio := 30)))
-  ]
-  match bootSetPriority st ⟨callerTid, by decide⟩ ⟨targetTid, by decide⟩ ⟨256⟩ with
-  | .ok _ => throw <| IO.userError "priority 256 above hardware ceiling should be rejected"
-  | .error e => expect "error is illegalAuthority" (e == .illegalAuthority)
-
 /-- AK8-D-02: `setPriorityOp` accepts priority exactly `maxHardwarePriority`
 (255) when the caller's MCP permits it. -/
 private def pm_ak8d_02_maxHardwarePriorityAccepts : IO Unit := do
@@ -513,19 +477,6 @@ private def pm_ak8d_02_maxHardwarePriorityAccepts : IO Unit := do
   | .ok _ => expect "priority 255 (at ceiling) accepted" true
   | .error e =>
     throw <| IO.userError s!"priority 255 at hardware ceiling should succeed, got {repr e}"
-
-/-- AK8-D-03: `setMCPriorityOp` also rejects MCP values above
-`maxHardwarePriority`. -/
-private def pm_ak8d_03_setMCPriorityHardwareCeilingRejects : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let targetTid : SeLe4n.ThreadId := ⟨2⟩
-  let st := mkState [
-    (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 1000))),
-    (⟨2⟩, .tcb (mkTcb 2 (prio := 30) (mcp := 100)))
-  ]
-  match bootSetMCPriority st ⟨callerTid, by decide⟩ ⟨targetTid, by decide⟩ ⟨500⟩ with
-  | .ok _ => throw <| IO.userError "MCP 500 above hardware ceiling should be rejected"
-  | .error e => expect "error is illegalAuthority" (e == .illegalAuthority)
 
 -- ============================================================================
 -- WS-OD (v0.35.3): a donated scheduling context does not carry the donor's
@@ -613,24 +564,14 @@ private def pm_od_02_donatedReadsPreferTheTcb : IO Unit := do
   match st.getTcb? ⟨2⟩ with
   | none => throw <| IO.userError "donee TCB not found"
   | some donee =>
-    expect "getCurrentPriority reads the donee's own 30"
-      (getCurrentPriority st donee == ⟨odDoneePriority⟩)
-    expect "getCurrentPriorityChecked cannot fail on a donee, and reads 30"
-      (match getCurrentPriorityChecked st donee with
-       | .ok p => p == ⟨odDoneePriority⟩
-       | .error _ => false)
-    let donee := { donee with deadline := ⟨500⟩, domain := ⟨odDoneeDomain⟩ }
-    expect "resolveEffectivePrioDeadline: the donee's own 30 and its own deadline 500"
-      (decide (resolveEffectivePrioDeadline st donee = (⟨odDoneePriority⟩, ⟨500⟩)))
-    expect "effectiveSchedParams: the donee's own 30, deadline 500 and domain 3"
-      (decide (effectiveSchedParams st donee = (⟨odDoneePriority⟩, ⟨500⟩, ⟨odDoneeDomain⟩)))
-    expect "effectiveBucketPriority is the TCB-only reading the run queue records"
-      (effectiveBucketPriority st donee == donee.priority)
+    expect "the donee keeps its own priority, 30"
+      (donee.priority == .ofNat odDoneePriority)
+    let donee := { donee with domain := .ofNat odDoneeDomain }
+    expect "the scheduling key: the donee's own 30 and domain 3"
+      (decide (donee.schedKey = (.ofNat odDoneePriority, .ofNat odDoneeDomain)))
     -- NEGATIVE (the defect): none of the readings is the donor's band.
     expect "NEGATIVE (the defect): no reader returns the donor's 70"
-      (!(getCurrentPriority st donee == ⟨odDonorPriority⟩) &&
-       !((resolveEffectivePrioDeadline st donee).1 == ⟨odDonorPriority⟩) &&
-       !(effectiveBucketPriority st donee == ⟨odDonorPriority⟩))
+      (!(donee.priority == .ofNat odDonorPriority))
 
 /-- WS-OD: **the security regression.**  `setPriorityOp` on the donee
 writes the donee's TCB and leaves the donor's reservation — and the donor's own
@@ -656,7 +597,7 @@ private def pm_od_03_setPriorityOnDoneeSparesTheDonor : IO Unit := do
     match st'.objects[(⟨3⟩ : SeLe4n.ThreadId).toObjId]? with
     | some (.tcb donor') =>
       expect "the donor thread's own priority is untouched"
-        (donor'.priority == ⟨odDonorPriority⟩)
+        (donor'.priority == .ofNat odDonorPriority)
     | _ => throw <| IO.userError "donor TCB not found after setPriority"
 
 /-- WS-OD: the same for the MCP-capping path, which reaches
@@ -788,9 +729,9 @@ private def pm_frozenBasePriorityRebucketsLikeTheLiveWrite : IO Unit := do
   -- to the threads linked at band `p` (the ghost `atPriority` is proof-only).
   let liveBucket (st : SystemState) (p : Nat) : List SeLe4n.ThreadId :=
     (st.runQueueWalk bootCoreId).filter
-      (fun t => st.queuedPriorityOn bootCoreId t == some (⟨p⟩ : SeLe4n.Priority))
+      (fun t => st.queuedPriorityOn bootCoreId t == some (SeLe4n.Priority.ofNat p))
   let frozenBucket (st : FrozenSystemState) (p : Nat) : List SeLe4n.ThreadId :=
-    (st.scheduler.byPriority.get? ⟨p⟩).getD []
+    (st.scheduler.byPriority.get? (.ofNat p)).getD []
   expect "control: both surfaces start with the target queued at 50"
     (liveBucket liveSt 50 == [callerTid, targetTid]
       && frozenBucket frozenSt 50 == [callerTid, targetTid])
@@ -838,9 +779,9 @@ private def pm_frozenCeilingRebucketsLikeTheLiveWrite : IO Unit := do
   -- to the threads linked at band `p` (the ghost `atPriority` is proof-only).
   let liveBucket (st : SystemState) (p : Nat) : List SeLe4n.ThreadId :=
     (st.runQueueWalk bootCoreId).filter
-      (fun t => st.queuedPriorityOn bootCoreId t == some (⟨p⟩ : SeLe4n.Priority))
+      (fun t => st.queuedPriorityOn bootCoreId t == some (SeLe4n.Priority.ofNat p))
   let frozenBucket (st : FrozenSystemState) (p : Nat) : List SeLe4n.ThreadId :=
-    (st.scheduler.byPriority.get? ⟨p⟩).getD []
+    (st.scheduler.byPriority.get? (.ofNat p)).getD []
   expect "control: both surfaces start with the target queued at 80"
     (liveBucket liveSt 80 == [targetTid] && frozenBucket frozenSt 80 == [targetTid])
   match bootSetMCPriority liveSt ⟨callerTid, by decide⟩ ⟨targetTid, by decide⟩ ⟨20⟩ with
@@ -960,7 +901,7 @@ private def authRootCap : Capability :=
   { Capability.of (.object ⟨10⟩) (AccessRightSet.ofList [.read, .write, .grant]) with cnodeGuardSize := 61 }
 
 private def authTcb (tid : Nat) (mcp : Nat) (spaces : Bool := true) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩, maxControlledPriority := ⟨mcp⟩,
+  { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩, maxControlledPriority := .ofNat mcp,
     spaceCaps := .ofVector (if spaces then #v[some authRootCap, none, none, none] else #v[none, none, none, none]),
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
@@ -1050,17 +991,11 @@ def main : IO Unit := do
   IO.println "--- bind and configure write no thread priority or domain ---"
   pm_bindKeepsThreadPriorityAndDomain
   pm_configureWritesContextAlone
-  IO.println "--- AK2-E: CBS admission ceiling-round ---"
-  pm_ak2e_01_utilizationCeiling
-  pm_ak2e_02_utilizationExact
-  pm_ak2e_03_utilizationZeroPeriod
   IO.println "--- AK2-F: ReplenishQueue FIFO within tie ---"
   pm_ak2f_01_replenishFifoOnTie
   pm_ak2f_02_replenishSortedAcrossTimes
   IO.println "--- AK8-D: hardware priority ceiling ---"
-  pm_ak8d_01_hardwarePriorityCeilingRejects
   pm_ak8d_02_maxHardwarePriorityAccepts
-  pm_ak8d_03_setMCPriorityHardwareCeilingRejects
   IO.println "--- WS-OD (v0.35.3): a donee runs at its OWN priority ---"
   pm_od_01_prioritySourceClassifier
   pm_od_02_donatedReadsPreferTheTcb

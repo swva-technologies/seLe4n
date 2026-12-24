@@ -326,18 +326,13 @@ theorem updateTcbAtCode (s : SystemState) (k : UInt64) (f : TCB → TCB)
 
 /-- **The run unlink keeps every thread but the one it unlinks**: it writes its
 neighbours' run links, which quiescence does not read. -/
-theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) (ht : E t) :
-    quiescentKeptOff E s (s.runUnlinkLinks t pv nx bpv bnx) := by
+theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) (ht : E t) :
+    quiescentKeptOff E s (s.runUnlinkLinks t pv nx) := by
   unfold SystemState.runUnlinkLinks
   have k1 := updateTcbAtCode (E := E) s pv (fun y => { y with runNextCode := nx }) (fun _ => rfl)
   have k2 := updateTcbAtCode (E := E) (s.updateTcbAtCode pv (fun y => { y with runNextCode := nx }))
     nx (fun y => { y with runPrevCode := pv }) (fun _ => rfl)
-  have k3 := updateTcbAtCode (E := E) ((s.updateTcbAtCode pv (fun y => { y with runNextCode := nx })).updateTcbAtCode
-    nx (fun y => { y with runPrevCode := pv })) bpv (fun y => { y with runBucketNextCode := bnx }) (fun _ => rfl)
-  have k4 := updateTcbAtCode (E := E) (((s.updateTcbAtCode pv (fun y => { y with runNextCode := nx })).updateTcbAtCode
-    nx (fun y => { y with runPrevCode := pv })).updateTcbAtCode bpv (fun y => { y with runBucketNextCode := bnx }))
-    bnx (fun y => { y with runBucketPrevCode := bpv }) (fun _ => rfl)
-  exact (((k1.trans k2).trans k3).trans k4).trans (mapTcbInPlace _ t _ ht)
+  exact (k1.trans k2).trans (mapTcbInPlace _ t _ ht)
 
 /-- ...and so does the deschedule wherever the thread is placed. -/
 theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) (ht : E t) :
@@ -352,7 +347,7 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) (ht : E t)
     by_cases hq : (s.runLinkOn c t).queued = true
     · rw [if_pos hq] at hR
       rw [SystemState.getTcb?_frame hR]
-      exact runUnlinkLinks s t _ _ _ _ ht y hy
+      exact runUnlinkLinks s t _ _ ht y hy
     · rw [if_neg hq] at hR
       rw [SystemState.getTcb?_frame hR]
   · exact refl s
@@ -917,24 +912,15 @@ theorem mapTcbInPlace_mono (s : SystemState) (w : SeLe4n.ThreadId) (f : TCB → 
 /-- **The run unlink keeps every quiescent thread**: its neighbours' run links
 are not read, and its own thread's run core, cleared, is clear on a quiescent
 thread already. -/
-theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
-    quiescentThreadsKept s (s.runUnlinkLinks t pv nx bpv bnx) := by
+theorem runUnlinkLinks (s : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+    quiescentThreadsKept s (s.runUnlinkLinks t pv nx) := by
   unfold SystemState.runUnlinkLinks
   have k1 := quiescentKeptOff.updateTcbAtCode (E := fun _ => False) s pv
     (fun y => { y with runNextCode := nx }) (fun _ => rfl)
   have k2 := quiescentKeptOff.updateTcbAtCode (E := fun _ => False)
     (s.updateTcbAtCode pv (fun y => { y with runNextCode := nx }))
     nx (fun y => { y with runPrevCode := pv }) (fun _ => rfl)
-  have k3 := quiescentKeptOff.updateTcbAtCode (E := fun _ => False)
-    ((s.updateTcbAtCode pv (fun y => { y with runNextCode := nx })).updateTcbAtCode
-    nx (fun y => { y with runPrevCode := pv })) bpv (fun y => { y with runBucketNextCode := bnx })
-    (fun _ => rfl)
-  have k4 := quiescentKeptOff.updateTcbAtCode (E := fun _ => False)
-    (((s.updateTcbAtCode pv (fun y => { y with runNextCode := nx })).updateTcbAtCode
-    nx (fun y => { y with runPrevCode := pv })).updateTcbAtCode bpv
-    (fun y => { y with runBucketNextCode := bnx })) bnx (fun y => { y with runBucketPrevCode := bpv })
-    (fun _ => rfl)
-  refine (of_off (((k1.trans k2).trans k3).trans k4)).trans
+  refine (of_off (k1.trans k2)).trans
     (mapTcbInPlace_mono _ t TCB.detachRun (fun v qv => ?_))
   have h0 := (threadLinksQuiescent_codes qv).2.2.2.2.2.2.2.2.1
   refine ⟨?_, rfl⟩
@@ -958,7 +944,7 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) :
     by_cases hq : (s.runLinkOn c t).queued = true
     · rw [if_pos hq] at hR
       rw [SystemState.getTcb?_frame hR]
-      exact runUnlinkLinks s t _ _ _ _ y u hu q
+      exact runUnlinkLinks s t _ _ y u hu q
     · rw [if_neg hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact ⟨u, hu, rfl, q⟩

@@ -1583,8 +1583,8 @@ comes from depends on which arm ran:
   `SlotConfinement` modules prove for each of them, and
   `NonInterferenceCrossCore` turns each into the remote observer's statement.
   The live `.call` arm writes more than its below-API transition's write set
-  (the donation), so a statement about it is
-  made against `endpointCallLiveWriteSet`. -/
+  (the donation), so a statement about it is made against the live arm's own
+  set. -/
 theorem syscallEntryChecked_preserves_projectionOnCore (ctx : LabelingContext)
     (observer : IfObserver) (layout : SeLe4n.SyscallRegisterLayout)
     (executingCore : CoreId) (regCount : Nat) (st st' : SystemState)

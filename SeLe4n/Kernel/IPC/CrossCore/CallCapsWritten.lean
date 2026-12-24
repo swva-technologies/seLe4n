@@ -15,7 +15,7 @@ import SeLe4n.Kernel.IPC.CrossCore.LongCapsDelivered
 seL4's `sendIPC` for a call to a passive server runs `doIPCTransfer` (the
 message and its capabilities) and then `reply_push`, which lends the caller's
 scheduling context to the server.  The specification's dispatch runs the
-rendezvous, the transfer, then the donation and the server's priority walk
+rendezvous, the transfer, then the donation
 (`endpointCallCrossCoreDispatch_linkCaps_ok`).  Here the rendezvous is written
 in place, the transfer runs in place (`capTransferK`), then the donation, the
 replenishment's migration and the walk, and the frame carrying the transfer's

@@ -730,7 +730,6 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
       |>.withObject ⟨10⟩ (.tcb {
         tid := ⟨10⟩
         priority := ⟨20⟩
-        deadline := ⟨2⟩
         domain := ⟨1⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
         ipcBuffer := (SeLe4n.VAddr.ofNat 12288)
@@ -738,7 +737,6 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
       |>.withObject ⟨11⟩ (.tcb {
         tid := ⟨11⟩
         priority := ⟨20⟩
-        deadline := ⟨4⟩
         domain := ⟨1⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
         ipcBuffer := (SeLe4n.VAddr.ofNat 16384)
@@ -746,7 +744,6 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
       |>.withObject ⟨12⟩ (.tcb {
         tid := ⟨12⟩
         priority := ⟨80⟩
-        deadline := ⟨1⟩
         domain := ⟨0⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel)
         ipcBuffer := (SeLe4n.VAddr.ofNat 20480)
@@ -758,23 +755,9 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   let (_, stMixedDomainScheduled) ← expectOkSt "schedule ignores higher-priority cross-domain runnable"
     (bootSchedule mixedDomainFifoState)
   if (stMixedDomainScheduled.scheduler.currentOnCore bootCoreId) = some (SeLe4n.ThreadId.ofNat 10) then
-    IO.println "positive check passed [schedule mixed domain priority]: active-domain runnable wins"
+    IO.println "positive check passed [schedule mixed domain priority]: active-domain runnable wins, first queued first"
   else
     throw <| IO.userError "schedule mixed domain priority expected current = tid 10"
-
-  let (_, stMixedDomainScheduledFifo) ← expectOkSt "schedule keeps FIFO stability for equal prio/deadline in active domain"
-    -- Only the deadline moves: the TCB keeps its run-queue links (WS-ZA ZA4.5),
-    -- so the thread stays where the builder queued it.
-    (bootSchedule (match mixedDomainFifoState.getTcb? (SeLe4n.ThreadId.ofNat 10) with
-      | some tcb10 => {
-          mixedDomainFifoState with
-          objects := mixedDomainFifoState.objects.insert (SeLe4n.ThreadId.ofNat 10).toObjId
-            (.tcb { tcb10 with deadline := ⟨4⟩ }) }
-      | none => mixedDomainFifoState))
-  if (stMixedDomainScheduledFifo.scheduler.currentOnCore bootCoreId) = some (SeLe4n.ThreadId.ofNat 10) then
-    IO.println "positive check passed [schedule mixed domain FIFO]: earlier queue element retained"
-  else
-    throw <| IO.userError "schedule mixed domain FIFO expected current = tid 10"
 
   let scheduleDomainSwitchState : SystemState :=
     { mixedDomainFifoState with
@@ -1714,9 +1697,7 @@ private def runAuditCoverageChecks : IO Unit := do
   let rrSetupState : SystemState :=
     { baseState with objects :=
         baseState.objects.insert rrReplyId.toObjId (.reply { replyId := rrReplyId }) }
-  -- WS-ZA ZA4.6: through the per-core arms the kernel runs, which link the
-  -- caller on the server's reply-waiter queue (the single-core references do
-  -- not; `docs/REGISTERED_DEBT.md`), so the invariant checks hold.
+  -- WS-ZA ZA4.6: through the per-core arms the kernel runs.
   let (_, stCallSetup1) ← expectOkOnCore "replyRecv setup: receiver blocks on receive"
     (SeLe4n.Testing.receiveOnCore endpointId (SeLe4n.ThreadId.ofNat 8) (some rrReplyId)
       bootCoreId rrSetupState)

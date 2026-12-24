@@ -2542,7 +2542,7 @@ def deployment_starts_both_initial_threads : IO Unit := do
         (fun c => started.state.scheduler.currentOnCore c == none) do
       throw <| IO.userError s!"the start dispatched a thread on {v.ramSize}"
     -- Each core's first scheduling point selects the started thread over idle.
-    let chosen := fun st c => match SeLe4n.Kernel.chooseThreadOnCoreByLinks st c with
+    let chosen := fun st c => match SeLe4n.Kernel.chooseThreadEffectiveOnCore st c with
       | .ok t => t
       | .error _ => none
     unless chosen started.state boot == some root &&

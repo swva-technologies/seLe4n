@@ -21,12 +21,11 @@ operations:
 
 * `markKeyChangeFor` — the one hook every writer of a thread's **effective
   key** (`effectiveSchedParams`: `TCB.priority`,
-  `TCB.schedContextBinding`, the bound context's deadline, `TCB.domain`) calls
+  `TCB.schedContextBinding`, `TCB.domain`) calls
   after its write.  It is the single-thread instance of the commit diff's rules
   (`crossCoreSgiBody`, `Scheduler/CoreDispatch.lean`): a queued thread
   whose key changed flags its home core; a current thread whose effective
-  priority dropped, whose effective deadline moved later or whose domain moved
-  flags the core running it; a raise, an unchanged key, or a thread placed nowhere flags
+  priority dropped or whose domain moved flags the core running it; a raise, an unchanged key, or a thread placed nowhere flags
   nothing.  The writer hands in the key it read **before** the write, so the
   hook is exact at O(1) and never keeps the pre-state alive.
 
@@ -92,12 +91,11 @@ theorem markReschedulePendingWhere_reschedulePendingOnCore (st : SystemState)
     · split <;> simp [SystemState.markReschedulePendingOnCore, hc, List.mem_cons, Ne.symm hc]
 
 /-- Flag every core whose scheduling decision a key write on `tid` has staled.
-`preKey` is `effectiveSchedParams` of `tid` read on the state before the write
-(effective priority, effective deadline, domain); `st` is the state after it.
+`preKey` is the thread's `TCB.schedKey` (priority, domain) read on the state
+before the write; `st` is the state after it.
 Mirrors `crossCoreSgiBody` for the one thread: a core whose run queue holds
 `tid` is flagged when the key moved, and a core whose current slot holds `tid`
-when its effective priority dropped, its effective deadline moved later, or its
-domain moved (the selector admits only threads of the core's active domain, so
+when its priority dropped or its domain moved (the selector admits only threads of the core's active domain, so
 a current thread whose domain moved may no longer be eligible to run there).  Every core is checked, so the hook assumes no
 placement invariant (`markKeyChangeFor_covers` needs none); under the kernel
 invariants the thread sits on one core and at most one flag is raised.  The
@@ -105,13 +103,13 @@ queue membership and the current slot are read from `st` because a key writer
 moves neither (the placements that do mark the core themselves).  A write that
 left no TCB under `tid` counts as a moved key. -/
 noncomputable def markKeyChangeFor (st : SystemState) (tid : SeLe4n.ThreadId)
-    (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) : SystemState :=
-  let postKey? := (st.getTcb? tid).map (effectiveSchedParams st)
+    (preKey : SeLe4n.Priority × SeLe4n.DomainId) : SystemState :=
+  let postKey? := (st.getTcb? tid).map SeLe4n.Model.TCB.schedKey
   let moved : Bool := match postKey? with
-    | some k => !(preKey.1 == k.1 && preKey.2.1.val == k.2.1.val && preKey.2.2 == k.2.2)
+    | some k => !(preKey.1 == k.1 && preKey.2 == k.2)
     | none => true
   let weakened : Bool := match postKey? with
-    | some k => k.1.val < preKey.1.val || preKey.2.1.val < k.2.1.val || preKey.2.2 != k.2.2
+    | some k => k.1.val < preKey.1.val || preKey.2 != k.2
     | none => false
   let staled : CoreId → Bool := fun c =>
     (moved && st.queuedOn c tid) ||
@@ -121,14 +119,11 @@ noncomputable def markKeyChangeFor (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- Any projection that the flag write leaves alone, the hook leaves alone:
 the hook is a sequence of `markReschedulePendingOnCore`s. -/
 theorem markKeyChangeFor_extract_frame {F : Type} (extract : SystemState → F)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId)
     (h : ∀ (s : SystemState) c, extract (s.markReschedulePendingOnCore c) = extract s) :
     extract (markKeyChangeFor st tid k) = extract st := by
   unfold markKeyChangeFor
   exact markReschedulePendingWhere_extract_frame extract h st _ allCores
-
-theorem effectiveSchedParams_eq_parts (st : SystemState) (tcb : TCB) :
-    effectiveSchedParams st tcb = (tcb.priority, tcb.deadline, tcb.domain) := rfl
 
 /-- WS-ZA ZA4.7: the key hook's flag writes over `cores`, with the re-keyed
 thread's run-core code `rc` and its weakening already read: a core is flagged
@@ -142,18 +137,17 @@ def markKeyFlagsOver (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (weak
        then st.markReschedulePendingOnCore c else st) tid rc weakened cs
 
 /-- WS-ZA ZA4.7: `markKeyChangeFor` with the pre-write key handed in as its
-three parts.  The thread's new key is read off its TCB as fields; an unmoved
+two parts.  The thread's new key is read off its TCB as fields; an unmoved
 key flags nothing, so the state is answered as it is. -/
 def markKeyChangeParts (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) : SystemState :=
+    (dom0 : SeLe4n.DomainId) : SystemState :=
   match st.getTcb? tid with
   | some t =>
     let p := t.priority
-    let d := t.deadline
-    if p0 == p && d0.val == d.val && dom0 == t.domain then st
+    if p0 == p && dom0 == t.domain then st
     else
       markKeyFlagsOver st tid t.runCoreCode
-        (p.val < p0.val || d0.val < d.val || dom0 != t.domain) allCores
+        (p.val < p0.val || dom0 != t.domain) allCores
   | none => st
 
 theorem markReschedulePendingWhere_of_false (st : SystemState) (p : CoreId → Bool)
@@ -186,9 +180,9 @@ theorem markReschedulePendingWhere_eq_markKeyFlagsOver (st0 : SystemState)
     · exact hCur c'
 
 theorem markKeyChangeFor_eq_parts (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
-    markKeyChangeFor st tid k = markKeyChangeParts st tid k.1 k.2.1 k.2.2 := by
-  obtain ⟨p0, d0, dom0⟩ := k
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
+    markKeyChangeFor st tid k = markKeyChangeParts st tid k.1 k.2 := by
+  obtain ⟨p0, dom0⟩ := k
   unfold markKeyChangeFor markKeyChangeParts
   cases hT : st.getTcb? tid with
   | none =>
@@ -196,16 +190,15 @@ theorem markKeyChangeFor_eq_parts (st : SystemState) (tid : SeLe4n.ThreadId)
     intro c
     simp [SystemState.queuedOn, hT]
   | some t =>
-    simp only [Option.map_some, effectiveSchedParams_eq_parts]
-    by_cases hK : (p0 == t.priority && d0.val == (t.deadline).val &&
-        dom0 == t.domain) = true
+    simp only [Option.map_some, SeLe4n.Model.TCB.schedKey]
+    by_cases hK : (p0 == t.priority && dom0 == t.domain) = true
     · rw [if_pos hK]
       apply markReschedulePendingWhere_of_false
       intro c
       simp only [Bool.and_eq_true, beq_iff_eq] at hK
-      obtain ⟨⟨h1, h2⟩, h3⟩ := hK
-      subst h1 h3
-      simp [h2]
+      obtain ⟨h1, h2⟩ := hK
+      subst h1 h2
+      simp
     · rw [if_neg hK]
       simp only [Bool.eq_false_iff.mpr hK, Bool.not_false, Bool.true_and]
       have hQ : ∀ c, st.queuedOn c tid = (t.runCoreCode == c.val) := fun c => by
@@ -214,10 +207,10 @@ theorem markKeyChangeFor_eq_parts (st : SystemState) (tid : SeLe4n.ThreadId)
       exact markReschedulePendingWhere_eq_markKeyFlagsOver st tid _ _ allCores st (fun _ => rfl)
 
 /-- WS-ZA ZA4.7: the compiled `markKeyChangeFor`.  Inlined, so a caller that
-builds the key as a triple hands its parts straight in. -/
+builds the key as a pair hands its parts straight in. -/
 @[inline] def markKeyChangeForImpl (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) : SystemState :=
-  markKeyChangeParts st tid k.1 k.2.1 k.2.2
+    (k : SeLe4n.Priority × SeLe4n.DomainId) : SystemState :=
+  markKeyChangeParts st tid k.1 k.2
 
 @[csimp] theorem markKeyChangeFor_eq_impl : @markKeyChangeFor = @markKeyChangeForImpl := by
   funext st tid k
@@ -239,7 +232,7 @@ theorem markKeyFlagsOver_extract_frame {F : Type} (extract : SystemState → F)
 
 /-- WS-ZA ZA6.2: **the candidacy hook.**  The selector admits a queued thread
 only when it has budget (`hasSufficientBudget`, read by
-`chooseBestRunnableEffective` beside the key), so a write that gives a queued
+`chooseThreadEffectiveOnCore` beside the pick), so a write that gives a queued
 thread budget it lacked stales its core's decision as surely as a key move,
 with the key unchanged: a refill, a reconfigure, an unbind or a donation can
 each do it.  `preElig` is `hasSufficientBudget` of `tid` read before the write;
@@ -411,7 +404,7 @@ moved. -/
 def markKeyChangeFrom (pre post : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match pre.getTcb? tid with
   | some tcb => markKeyChangeFor (markCandidacyGainFor post tid (hasSufficientBudget pre tcb)) tid
-      (effectiveSchedParams pre tcb)
+      tcb.schedKey
   | none => markQueuedOrCurrent tid post allCores
 
 theorem markKeyChangeFrom_extract_frame {F : Type} (extract : SystemState → F)
@@ -515,19 +508,19 @@ theorem rescheduleSgisFromFlags_nil_of_eq (v : PerCoreFlags) :
 /-! ### Frames: the key hook writes one flag and nothing else -/
 
 @[simp] theorem markKeyChangeFor_objects (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).objects = st.objects :=
   markKeyChangeFor_extract_frame (fun s => s.objects) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_queuedOn (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) (t : SeLe4n.ThreadId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) (t : SeLe4n.ThreadId) :
     (markKeyChangeFor st tid k).queuedOn c t = st.queuedOn c t :=
   (SystemState.RunCoresAgree.of_objects (markKeyChangeFor_objects st tid k)).queuedOn c t
 
 /-- WS-ZA ZA4.5: the hook rewrites the scheduler alone. -/
 theorem markKeyChangeFor_onlyObjectsSchedulerDiffer (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     SystemState.onlyObjectsSchedulerDiffer (markKeyChangeFor st tid k) st :=
   let post := markKeyChangeFor st tid k
   ⟨markKeyChangeFor_extract_frame
@@ -536,182 +529,182 @@ theorem markKeyChangeFor_onlyObjectsSchedulerDiffer (st : SystemState) (tid : Se
     SystemState.poolsKeptFrom.of_objects_eq (markKeyChangeFor_objects st tid k)⟩
 
 @[simp] theorem markKeyChangeFor_objectIndex (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).objectIndex = st.objectIndex :=
   markKeyChangeFor_extract_frame (fun s => s.objectIndex) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_machine (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).machine = st.machine :=
   markKeyChangeFor_extract_frame (fun s => s.machine) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_cdt (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).cdt = st.cdt :=
   markKeyChangeFor_extract_frame (fun s => s.cdt) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_irqSignalLines (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).irqSignalLines = st.irqSignalLines :=
   markKeyChangeFor_extract_frame (fun s => s.irqSignalLines) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_tlbShootdown (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).tlbShootdown = st.tlbShootdown :=
   markKeyChangeFor_extract_frame (fun s => s.tlbShootdown) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_perCoreTlb (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).perCoreTlb = st.perCoreTlb :=
   markKeyChangeFor_extract_frame (fun s => s.perCoreTlb) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_perCoreICache (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).perCoreICache = st.perCoreICache :=
   markKeyChangeFor_extract_frame (fun s => s.perCoreICache) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_pendingIcacheMaintenance (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).pendingIcacheMaintenance = st.pendingIcacheMaintenance :=
   markKeyChangeFor_extract_frame (fun s => s.pendingIcacheMaintenance) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_pendingPhysicalWrites (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).pendingPhysicalWrites = st.pendingPhysicalWrites :=
   markKeyChangeFor_extract_frame (fun s => s.pendingPhysicalWrites) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_objectIndexSet (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).objectIndexSet = st.objectIndexSet :=
   markKeyChangeFor_extract_frame (fun s => s.objectIndexSet) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 @[simp] theorem markKeyChangeFor_idPools (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).idPools = st.idPools :=
   markKeyChangeFor_extract_frame (fun s => s.idPools) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 @[simp] theorem markKeyChangeFor_asidPools (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).asidPools = st.asidPools :=
   markKeyChangeFor_extract_frame (fun s => s.asidPools) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_lifecycle (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).lifecycle = st.lifecycle :=
   markKeyChangeFor_extract_frame (fun s => s.lifecycle) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_interfaceRegistry (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).interfaceRegistry = st.interfaceRegistry :=
   markKeyChangeFor_extract_frame (fun s => s.interfaceRegistry) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_tlb (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).tlb = st.tlb :=
   markKeyChangeFor_extract_frame (fun s => s.tlb) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_declassificationAuditLog (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).declassificationAuditLog = st.declassificationAuditLog :=
   markKeyChangeFor_extract_frame (fun s => s.declassificationAuditLog) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_declassificationAuditEpoch (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).declassificationAuditEpoch = st.declassificationAuditEpoch :=
   markKeyChangeFor_extract_frame (fun s => s.declassificationAuditEpoch) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_declassificationRefusals (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).declassificationRefusals = st.declassificationRefusals :=
   markKeyChangeFor_extract_frame (fun s => s.declassificationRefusals) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_declassificationTaint (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).declassificationTaint = st.declassificationTaint :=
   markKeyChangeFor_extract_frame (fun s => s.declassificationTaint) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_getTcb? (st : SystemState) (tid tid' : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).getTcb? tid' = st.getTcb? tid' := by
   unfold SystemState.getTcb?; rw [markKeyChangeFor_objects]
 
 @[simp] theorem markKeyChangeFor_getSchedContext? (st : SystemState) (tid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (scId : SeLe4n.SchedContextId) (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).getSchedContext? scId = st.getSchedContext? scId := by
   unfold SystemState.getSchedContext?; rw [markKeyChangeFor_objects]
 
 @[simp] theorem markKeyChangeFor_runQueueOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.runQueueOnCore c = st.scheduler.runQueueOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.runQueueOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_currentOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.currentOnCore c = st.scheduler.currentOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.currentOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_replenishQueueOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.replenishQueueOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_activeDomainOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.activeDomainOnCore c
       = st.scheduler.activeDomainOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.activeDomainOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_domainTimeRemainingOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.domainTimeRemainingOnCore c
       = st.scheduler.domainTimeRemainingOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.domainTimeRemainingOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_domainScheduleIndexOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.domainScheduleIndexOnCore c
       = st.scheduler.domainScheduleIndexOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.domainScheduleIndexOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_lastTimeoutErrorsOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) :
     (markKeyChangeFor st tid k).scheduler.lastTimeoutErrorsOnCore c
       = st.scheduler.lastTimeoutErrorsOnCore c :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.lastTimeoutErrorsOnCore c) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_domainSchedule (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).scheduler.domainSchedule = st.scheduler.domainSchedule :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.domainSchedule) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_configDefaultTimeSlice (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).scheduler.configDefaultTimeSlice = st.scheduler.configDefaultTimeSlice :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.configDefaultTimeSlice) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
@@ -719,7 +712,7 @@ theorem markKeyChangeFor_onlyObjectsSchedulerDiffer (st : SystemState) (tid : Se
 /-- Queue membership on some core reads the threads' run-queue cores alone,
 which the hook never writes. -/
 @[simp] theorem markKeyChangeFor_runnableOnSomeCore (st : SystemState)
-    (tid tid' : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (tid tid' : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId) :
     runnableOnSomeCore (markKeyChangeFor st tid k) tid' = runnableOnSomeCore st tid' := by
   unfold runnableOnSomeCore
   simp only [markKeyChangeFor_queuedOn]
@@ -727,7 +720,7 @@ which the hook never writes. -/
 /-- The placement resolver reads the threads' run-queue cores and the current
 slots alone, which the hook never writes. -/
 @[simp] theorem markKeyChangeFor_placedCoreOf? (st : SystemState)
-    (tid tid' : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (tid tid' : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId) :
     placedCoreOf? (markKeyChangeFor st tid k) tid' = placedCoreOf? st tid' := by
   unfold placedCoreOf?
   simp only [markKeyChangeFor_queuedOn, markKeyChangeFor_currentOnCore]
@@ -742,7 +735,7 @@ theorem _root_.SeLe4n.Model.SchedulerState.markReschedulePendingOnCore_reschedul
 
 /-- The hook never lowers a flag: a core pending before it is pending after. -/
 theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
-    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId)
+    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId)
     (h : st.scheduler.reschedulePendingOnCore c = true) :
     (markKeyChangeFor st tid k).scheduler.reschedulePendingOnCore c = true := by
   simp only [markKeyChangeFor, markReschedulePendingWhere_reschedulePendingOnCore,
@@ -880,7 +873,7 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFor_releaseSlots (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).scheduler.releaseSlots = st.scheduler.releaseSlots :=
   markKeyChangeFor_extract_frame (fun s => s.scheduler.releaseSlots) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
@@ -1161,14 +1154,14 @@ theorem markReschedulePendingWhere_runQueueStage (st : SystemState) (p : CoreId 
     (markReschedulePendingWhere_extract_frame runQueueReading (fun _ _ => rfl) st p cs)
 
 theorem markKeyChangeFor_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     SystemState.RunQueueStage st (markKeyChangeFor st tid k) :=
   RunQueueStage_of_reading (markKeyChangeFor_extract_frame runQueueReading st tid k (fun _ _ => rfl))
 
 /-- WS-ZA ZA6.4: the key hook writes flags alone: every context and every
 release queue is kept. -/
 theorem markKeyChangeFor_refillsKeptOff (P : SeLe4n.SchedContextId → Prop) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId) :
     SystemState.RefillsKeptOff P (markKeyChangeFor st tid k) st :=
   .of_releaseSlots (.of_objects_eq (markKeyChangeFor_objects st tid k))
     (markKeyChangeFor_extract_frame (fun s => s.scheduler.releaseSlots) st tid k (fun _ _ => rfl))

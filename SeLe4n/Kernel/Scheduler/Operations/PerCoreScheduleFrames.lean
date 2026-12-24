@@ -52,8 +52,7 @@ theorem scheduleEffectiveOnCore_activeDomainOnCore (st : SystemState) (c : CoreI
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      rw [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_activeDomainOnCore,
+      rw [parkUnfundedHeadOnCore_activeDomainOnCore,
         idleFallbackOnCore_activeDomainOnCore, saveOutgoingContextOnCore_scheduler]
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -96,8 +95,7 @@ theorem scheduleEffectiveOnCore_domainScheduleIndexOnCore (st : SystemState) (c 
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      rw [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_domainScheduleIndexOnCore,
+      rw [parkUnfundedHeadOnCore_domainScheduleIndexOnCore,
         idleFallbackOnCore_domainScheduleIndexOnCore, saveOutgoingContextOnCore_scheduler]
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -138,8 +136,7 @@ theorem scheduleEffectiveOnCore_domainTimeRemainingOnCore (st : SystemState) (c 
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      rw [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_domainTimeRemainingOnCore,
+      rw [parkUnfundedHeadOnCore_domainTimeRemainingOnCore,
         idleFallbackOnCore_domainTimeRemainingOnCore, saveOutgoingContextOnCore_scheduler]
     | some tid =>
       cases hTcb : st.getTcb? tid with
@@ -184,7 +181,7 @@ theorem scheduleEffectiveOnCore_machine_regsOnCore_ne (st : SystemState) (c₀ c
     cases res with
     | none =>
       simp only [Except.ok.injEq] at hStep; subst hStep
-      rw [SystemState.clearReschedulePendingOnCore_machine,
+      rw [parkUnfundedHeadOnCore_machine,
         idleFallbackOnCore_machine_regsOnCore_ne _ c₀ c' hcc, saveOutgoingContextOnCore_machine]
     | some tid =>
       cases hTcb : st.getTcb? tid with

@@ -91,9 +91,10 @@ pointers into it.
   donates during IPC; `donationChainAcyclic` rules out circular donation
 - **Budget-driven IPC timeouts** — a blocked thread whose budget is exhausted
   is removed from its endpoint queue (`timeoutThread`)
-- **Priority inheritance** — transitive propagation with machine-checked
-  freedom from blocking cycles (`blockingAcyclic`) and a bounded inversion
-  theorem (`pip_bounded_inversion`)
+- **Constant-time scheduling** — one ready queue per domain and priority with a
+  bitmap, as in seL4: picking, queuing and removing a thread take a fixed number
+  of steps, and the pick is proven to be the highest-priority one
+  (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Bounded latency** — a parametric worst-case response-time bound,
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, with a per-core form), proven over the
@@ -282,7 +283,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -323,7 +324,6 @@ per-file inventory, see [`docs/codebase_map.json`](docs/codebase_map.json).
 | **Passive servers** | SchedContext donation | Verified donation with the `donationChainAcyclic` invariant |
 | **IPC** | One queue per endpoint, linked through the TCBs | A send queue and a receive queue per endpoint, both linked through the TCBs with O(1) removal from any position; budget-driven timeouts |
 | **Information flow** | Binary high/low partition | N-domain configurable policy, an enforcement boundary pinned by `enforcementBoundaryExtended_count`, a non-interference theorem per step, and a capability-gated audit trail for every authorized declassification |
-| **Priority inheritance** | Not in the kernel | Machine-checked transitive PIP with freedom from blocking cycles and a bounded-inversion theorem |
 | **Bounded latency** | No formal WCRT bound | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, proven over the liveness modules |
 | **Object store** | Objects at physical addresses | An array indexed by object id: a lookup or a write is one cell; CNodes are flat slot arrays as in seL4 |
 | **Memory mapping** | W^X not enforced by the kernel | W^X enforced per frame as an invariant; memory-type checks refuse an uncached alias of RAM |

@@ -295,28 +295,6 @@ theorem currentTimeSlicePositive_of_objectsAgreeOffTaint
       rw [h0] at h; exact h
     · trivial
 
-theorem edfCurrentHasEarliestDeadline_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : edfCurrentHasEarliestDeadline st) :
-    edfCurrentHasEarliestDeadline { st with objects := O } := by
-  unfold edfCurrentHasEarliestDeadline at *
-  split at h
-  · rename_i hc; simp only [hc]
-  · rename_i cur hc
-    simp only [hc]
-    split
-    · rename_i c hC
-      obtain ⟨c0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hC
-      rw [h0] at h
-      intro tid hr
-      have h1 := h tid hr
-      split
-      · rename_i t hT
-        obtain ⟨t0, w', h0', rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-        rw [h0'] at h1; exact h1
-      · trivial
-    · trivial
-
 theorem contextMatchesCurrent_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : contextMatchesCurrent st) :
     contextMatchesCurrent { st with objects := O } := by
@@ -353,11 +331,10 @@ theorem schedulerPriorityMatch_of_objectsAgreeOffTaint
 theorem schedulerInvariantBundleFull_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : schedulerInvariantBundleFull st) :
     schedulerInvariantBundleFull { st with objects := O } := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9⟩ := h
   exact ⟨schedulerInvariantBundle_of_objectsAgreeOffTaint hA h1,
     timeSlicePositive_of_objectsAgreeOffTaint hA h2,
     currentTimeSlicePositive_of_objectsAgreeOffTaint hA h3,
-    edfCurrentHasEarliestDeadline_of_objectsAgreeOffTaint hA h4,
     contextMatchesCurrent_of_objectsAgreeOffTaint hA h5,
     runnableThreadsAreTCBs_of_objectsAgreeOffTaint hA h6,
     schedulerPriorityMatch_of_objectsAgreeOffTaint hA h7, h8, h9⟩

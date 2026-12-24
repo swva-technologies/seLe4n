@@ -10,6 +10,33 @@
 > CB1.11–CB1.12 renumbered CB1.10–CB1.11 (§14 and CHANGELOG entries before
 > `v0.36.205` cite the old numbers).  Every row that changes a kernel
 > entry, an object or a type is held to the zero-allocation rule by §7.1.
+> **Changed under this plan at `v0.37.184`** (WS-SX SX53.3, the maintainer's
+> decision of 2026-12-23), and to be folded into every section below by the
+> refresh that opens the workstream.  Where a section disagrees with this
+> note, the note holds:
+> * **The kernel has no priority inheritance, as seL4 has none**, so this
+>   workstream adds no deadline inheritance: D15, D20 and Q3, §4.7, theorem
+>   T18, hypothesis H7 of T14, scenarios S4 and S4b, and the rows CB1.6 and
+>   CB1.9 are withdrawn, and `inheritedDeadline`, `computeMinWaiterDeadline`
+>   and every `pipBoost` reading go with them.  A blocked client's server runs
+>   at its own key; a server is given its clients' highest priority when it is
+>   set up, and a passive server runs on its client's donated context.
+> * **`TCB.deadline` is gone**, so CB1.5 has no field to retire: a thread's
+>   scheduling key is `TCB.schedKey`, its priority and domain, both typed to
+>   seL4's ranges.
+> * **A ready queue per domain and priority, with a two-level bitmap**
+>   (`Kernel/Scheduler/ReadyTable.lean`), as seL4's `ksReadyQueues`, replaces
+>   the priority-sorted chain of §1.1 and D2.  The pick reads one queue head
+>   and no longer walks (`chooseThreadEffectiveOnCore`); a head without budget
+>   is taken off its queue one per scheduling point.  The EDF-first root of
+>   CB1.8 therefore needs its own bounded structure rather than the scan the
+>   row describes.
+> * **The release queue is doubly linked** (`SchedContext.releasePrevCode`), so
+>   a removal does not walk.
+> * **The flat admission sum is gone** (`checkAdmission`), as seL4 leaves
+>   admission to the holder of a core's scheduling control.  CB5's per-core
+>   admission is therefore an addition, and it keeps running totals: no
+>   configure folds over the object store.
 > **Opens after WS-CV** (the maintainer's decision of 2026-10-05; WS-CV's plan
 > is cited by its ID, since its closure archives it): WS-CV changed the saved
 > register context this plan's preemption rows save and restore, and its last

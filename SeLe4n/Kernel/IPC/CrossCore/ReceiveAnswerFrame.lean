@@ -10,7 +10,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveAnswerCommute
 WS-SX SX31.  Answering the replied-to caller before the receive leg instead of
 after it needs two facts about the steps between: they commute with the
 answer's slot write (`ReceiveAnswerCommute`, extended here to the post-receive
-donation, the holder's deschedule and the priority hand-off), and they leave
+donation and the holder's deschedule), and they leave
 what the stage reads off the caller -- its IPC state and its pending message --
 as it was (`answerReadsKept`).  The second is what lets the stage computed on
 the receive's entry state be the stage computed on the tail's result.

@@ -295,6 +295,14 @@ theorem bankAgree_switchToThreadOnCore {e : CoreId} {c0 tid : SeLe4n.ThreadId}
     exact hA tid hself _ (by unfold SystemState.savedRegs; rw [hTcb]; rfl)
   · rw [switchToThreadOnCore_machine_regsOnCore_self st e tid st' tidTcb hTcb hInv hself h, hCtx]
 
+/-- The end of an empty scheduling point keeps every saved register. -/
+theorem bankFrame_parkUnfundedHeadOnCore {c0 : SeLe4n.ThreadId} (st : SystemState)
+    (e : CoreId) : bankFrame e c0 st (parkUnfundedHeadOnCore st e) where
+  bank := by rw [parkUnfundedHeadOnCore_machine]
+  current := fun t ht => by rwa [parkUnfundedHeadOnCore_currentOnCore] at ht
+  regs := fun t _ => congrArg _ (TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.registerContext)
+    (parkUnfundedHeadOnCore_getTcb?_withoutRunLinks st e t))
+
 /-- **The reschedule handler keeps the agreement**: a switch keeps it, a drop
 leaves no current thread, and every other path is the identity. -/
 theorem bankAgree_handleRescheduleSgiOnCore {e : CoreId} {c0 : SeLe4n.ThreadId}
@@ -305,8 +313,9 @@ theorem bankAgree_handleRescheduleSgiOnCore {e : CoreId} {c0 : SeLe4n.ThreadId}
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact bankAgree_of_match (dropCurrentOnCore_contextMatchesCurrentOnCore st e)
-    · rw [Except.ok.injEq] at h; subst h; exact hA
+      exact bankAgree_of_match (parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
+        (dropCurrentOnCore_contextMatchesCurrentOnCore st e))
+    · rw [Except.ok.injEq] at h; subst h; exact (bankFrame_parkUnfundedHeadOnCore st e).bankAgree hA
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -315,8 +324,9 @@ theorem bankAgree_handleRescheduleSgiOnCore {e : CoreId} {c0 : SeLe4n.ThreadId}
         exact hS
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact bankAgree_of_match (dropCurrentOnCore_contextMatchesCurrentOnCore st e)
-        · rw [Except.ok.injEq] at h; subst h; exact hA
+          exact bankAgree_of_match (parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
+        (dropCurrentOnCore_contextMatchesCurrentOnCore st e))
+        · rw [Except.ok.injEq] at h; subst h; exact (bankFrame_parkUnfundedHeadOnCore st e).bankAgree hA
     · rw [Except.ok.injEq] at h; subst h; exact hA
 
 /-- A scheduling point an arm may end with: none, or the reschedule handler. -/

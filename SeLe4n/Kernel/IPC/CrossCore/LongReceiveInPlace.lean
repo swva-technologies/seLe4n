@@ -416,7 +416,7 @@ theorem ipcBufferReadsAgree_storeReceiveCallReady (st : SystemState)
 
 /-- **The receive's take of a blocked long caller, delivered**: the caller
 popped, blocked on the reply and linked, the receiver made ready holding no
-message, the receiver's priority walk, then the caller's inline words (read
+message, then the caller's inline words (read
 from its saved registers `rf` before any write) written into the receiver's
 saved registers and its overflow words copied from its IPC buffer into the
 receiver's (`deliverLongSendFrame`). The proofs'
@@ -585,7 +585,7 @@ theorem blockedSender_of_routedCall (st : SystemState) (s : SeLe4n.ThreadId) (sT
 
 /-- **The receive's take of a blocked caller within the inline words,
 delivered**: the caller popped, blocked on the reply and linked, the receiver
-made ready holding no message, the receiver's priority walk, then the
+made ready holding no message, then the
 caller's inline words, read from its saved registers `rf`, written into the
 receiver's saved registers (`writeDeliveredFrameIfReady`).  No message is
 built on the path a ready receiver takes. The proofs'
@@ -679,7 +679,7 @@ theorem BlockedSenderShort.of_clamped {st : SystemState} {endpointId : SeLe4n.Ob
 delivered, is the specification's**: under `receiveCallTakesInPlace`, for a
 caller blocked by a routed capability-free call of at most four words, the
 WithCaps receive installs nothing and commits the take, the rendezvous hands
-off no SchedContext and runs the receiver's priority walk, and staging the
+off no SchedContext, and staging the
 receiver's message writes `performReceiveCallDelivered`'s state. -/
 theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId) (s : SeLe4n.ThreadId) (sTcb : TCB)

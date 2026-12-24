@@ -45,7 +45,7 @@ theorem runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (SystemState.runRequeueOnCore_objects_invExt st c t p hInv)
 
 theorem markKeyChangeFor (st : SystemState) (t : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (hInv : st.objects.invExt) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (hInv : st.objects.invExt) :
     RecordsFrame st (_root_.SeLe4n.Kernel.markKeyChangeFor st t k) :=
   of_objects_eq hInv (markKeyChangeFor_objects st t k) (markKeyChangeFor_extract_frame SystemState.asidPools st t k fun _ _ => rfl)
     (markKeyChangeFor_extract_frame (fun x : SystemState => x.machine.physicalAddressWidth) st t k
@@ -96,7 +96,7 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
   have F1 := updatePrioritySource st t tcb p hInv
   have F2 := F1.trans (migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt)
-  have F3 := F2.trans (markKeyChangeFor _ t (effectiveSchedParams st tcb) F2.invExt)
+  have F3 := F2.trans (markKeyChangeFor _ t tcb.schedKey F2.invExt)
   exact F3.trans (priorityRescheduleOnCore F3.invExt h)
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
@@ -332,23 +332,21 @@ theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
     · rw [hSc] at h
       dsimp only at h
       split at h
-      · split at h
-        · exact absurd h (by simp)
-        · rename_i stStored hStore
-          have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
-          have F1 : RecordsFrame st stStored := Fp.trans (storeObject Fp.invExt hStore
-            (by rw [Fp.views]; exact (congrArg recordViewOf hScRaw).symm))
-          split at h
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2]; exact F1
-          · split at h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]
-              exact ((F1.andThen fun h => releasePlace _ _ _ h).andThen fun h =>
-                markCandidacyGainFor _ _ _ h).andThen fun h => configureResumeBound _ _ _ h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]; exact F1.andThen fun h => releasePlace _ _ _ h
       · exact absurd h (by simp)
+      · rename_i stStored hStore
+        have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
+        have F1 : RecordsFrame st stStored := Fp.trans (storeObject Fp.invExt hStore
+          (by rw [Fp.views]; exact (congrArg recordViewOf hScRaw).symm))
+        split at h
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2]; exact F1
+        · split at h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]
+            exact ((F1.andThen fun h => releasePlace _ _ _ h).andThen fun h =>
+              markCandidacyGainFor _ _ _ h).andThen fun h => configureResumeBound _ _ _ h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]; exact F1.andThen fun h => releasePlace _ _ _ h
 
 /-- The unbind's run-queue stage: a requeue, an enqueue and its flag, or
 nothing. -/

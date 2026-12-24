@@ -113,6 +113,10 @@ theorem runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     chainObjectsKept st (st.runRemoveOnCore c t) :=
   of_objectsAgreeOffRunLinks (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks st c t)
 
+theorem parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) :
+    chainObjectsKept st (parkUnfundedHeadOnCore st c) :=
+  of_objectsAgreeOffRunLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c)
+
 theorem preemptCurrentOnCore (st : SystemState) (c : CoreId) (incoming : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : chainObjectsKept st (preemptCurrentOnCore st c incoming) := by
   unfold _root_.SeLe4n.Kernel.preemptCurrentOnCore
@@ -160,16 +164,16 @@ theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
   split at h
   · cases h
   · split at h
-    · cases h; exact (dropCurrentOnCore st c hInv).trans (withScheduler _ _)
-    · cases h; exact withScheduler _ _
+    · cases h; exact (dropCurrentOnCore st c hInv).trans (parkUnfundedHeadOnCore _ c)
+    · cases h; exact parkUnfundedHeadOnCore st c
   · split at h
     · split at h
       · cases h
         rename_i st₁ hSw
         exact (switchToThreadOnCore hInv hSw).trans (withScheduler _ _)
       · split at h
-        · cases h; exact (dropCurrentOnCore st c hInv).trans (withScheduler _ _)
-        · cases h; exact withScheduler _ _
+        · cases h; exact (dropCurrentOnCore st c hInv).trans (parkUnfundedHeadOnCore _ c)
+        · cases h; exact parkUnfundedHeadOnCore st c
     · cases h; exact withScheduler _ _
 
 theorem dispatchVacatedCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :

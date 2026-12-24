@@ -73,6 +73,7 @@ theorem scheduleOrIdleOnCore_runs_idle (st : SystemState) (c : CoreId) (st'' : S
   rw [hChoose] at hStep
   simp only [Except.ok.injEq] at hStep
   subst hStep
+  rw [parkUnfundedHeadOnCore_currentOnCore]
   unfold idleFallbackOnCore
   rw [if_pos hDisp]
   exact dispatchIdleOnCore_currentOnCore _ c

@@ -140,8 +140,8 @@ does, the caller's context handed back) and a stashed one unlinked, and a schedu
 context's ready holder is dequeued and its reply stack unlinked
 (`finaliseReply`, `finaliseSchedContextDeschedule`), and a thread's own
 delete cuts its own reply as `reply_remove_tcb` does, lets go of the context
-it holds and leaves every caller waiting on it blocked with no server
-(`finaliseThreadOrphanWaiters`; WS-ZA ZA6.34), answered later by a reply-cap
+it holds and leaves every caller waiting on it blocked on its reply
+(WS-ZA ZA6.34), answered later by a reply-cap
 holder or ended by its reply's delete; since `v0.36.139` an object that still holds
 capabilities — a populated CNode, a thread with space-slot capabilities — is
 emptied first by seL4's zombie loop (since `v0.37.116` one loop with the
@@ -474,7 +474,7 @@ See [`SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md) §8.12.8 for the canonical text,
 §8.12.11 for the splice, §8.12.14 for its composition at depth 4 and §8.12.15 for
 the depth-two payoff.
 
-**A donation moves budget, period and deadline — not priority or domain**
+**A donation moves budget and period — not priority or domain**
 (`v0.35.3`).  Closing WS-OD surfaced an authority crossing in both directions:
 `updatePrioritySource` classified `.bound` and `.donated` alike, so
 `.tcbSetPriority` on a thread *holding* a donated context wrote the **donor's**
@@ -483,37 +483,14 @@ the server alone; and `schedContextConfigure` propagated into `sc.boundThread`'s
 TCB, which after a donation is the *donee*, so a capability on the client's
 reservation rewrote the server's own priority **and migrated its scheduling
 domain**.  The remedy is seL4-MCS's own split — a donee runs its client's work
-on the client's reservation at **its own** priority and in its own partition,
-and rises to the client's band only through priority inheritance.  One
+on the client's reservation at **its own** priority and in its own partition.  One
 classifier decides which SchedContext supplies a thread's thread-owned
 parameters — `SchedContextBinding.ownScId?`, the reservation a thread *owns*
 (`some` on `.bound`, `none` on `.unbound` and `.donated`), as against `scId?`,
-the one it *runs on* — one resolver answers
-(`SystemState.threadBasePriority`), and every reader is pinned to it by theorem
-— `resolveEffectivePrioDeadline_fst_eq_threadBasePriority`,
-`getCurrentPriority_eq_threadBasePriority` (by `rfl`),
-`effectiveSchedParams_priority_deadline_eq_resolve`,
-`effectiveBucketPriority_eq_resolveEffective` — so the split cannot be unpicked
-one site at a time.  Two invariants follow the read.
-`effectiveParamsMatchRunQueue{,OnCore}` says a run-queue member's recorded bucket
-is that thread's own base priority — at *every* binding since `v0.35.133`, its
-three-armed case analysis having collapsed when `TCB.priority` became the base's
-one home; its `.bound` arm's `| _ => True` fallback went with it, so a bound
-thread whose reservation does not resolve is no longer excused from the claim.
-And `boundThreadPriorityConsistent` ranges over `.bound` alone, where quantified
-over every binding **the donation falsified it** whenever the donor's and the
-donee's base priorities differed — the reservation's `priority` had to equal one
-before the hand-off and the other after, and the hand-off writes neither field.
-It is load-bearing for no read now and is kept as the statement that
-`schedContextBind` and `schedContextConfigureBoundPropagate` propagated the band
-a reservation configures.  Budget,
-period and deadline stay the reservation's at every depth, and the five budget
-predicates keep their merged arm — pinned as such, so the split cannot leak into
-the budget question.  `schedContextConfigureBoundPropagate` gates both
-propagations on the bound thread **owning** the reservation, through one
-predicate both halves consult so they cannot diverge, and `effectiveSchedParams` reports a donee's own
-domain, since every live domain filter reads `tcb.domain`.  `maxLockSetSize` is
-unmoved at **14**.
+the one it *runs on*; since `v0.37.184` a thread's priority and domain are its
+own TCB's alone (`TCB.schedKey`).  `schedulerPriorityMatch` says a queued
+thread is recorded at its own priority.  Budget and period stay the
+reservation's at every depth.
 
 ### 3.4 Lifecycle — `SeLe4n/Kernel/Lifecycle/Invariant/`
 
@@ -617,19 +594,18 @@ holder, since the reclaim resolves its own from the victim's reply frame.
 
 ### 3.5 Cross-subsystem — `SeLe4n/Kernel/CrossSubsystem.lean`
 
-Ten predicates that no single subsystem owns, because each relates two:
+Nine predicates that no single subsystem owns, because each relates two:
 
 ```
 registryEndpointValid ∧ registryInterfaceValid
 ∧ noStaleEndpointQueueReferences ∧ noStaleNotificationWaitReferences
 ∧ schedContextStoreConsistent ∧ schedContextNotDualBound
-∧ schedContextRunQueueConsistent ∧ blockingAcyclic ∧ lifecycleObjectTypeLockstep
+∧ schedContextRunQueueConsistent ∧ lifecycleObjectTypeLockstep
 ∧ untypedRegionsDisjoint
 ```
 
-`blockingAcyclic` is the priority-inheritance blocking graph's acyclicity — the
-property that makes PIP propagation terminate.  The service dependency graph and
-its two conjuncts were removed at `v0.36.145`.
+The service dependency graph and its two conjuncts were removed at `v0.36.145`,
+and the blocking graph's acyclicity with priority inheritance at `v0.37.184`.
 
 ### 3.6 Data structures — `RobinHood/`, `RadixTree/`
 
@@ -815,12 +791,7 @@ platform rather than with the lock.
 > 1 ms tick admits falls 37 µs → 30 µs → 25 µs → **23 µs** across the four cuts,
 > and the 60 µs envelope rises to 2520 µs. Every one of those figures is derived
 > from the constant by theorem, so read it off `admissibleCriticalSection`
-> rather than off this sentence. **WS-OD OD3.14 (`v0.34.141`) moved it not at
-> all**, deliberately: the priority-inheritance chain a receive rendezvous must
-> now walk is state-discovered and unbounded, so its locks are declared through
-> the `pipChainStart_<τ>` markers the SM3.C walker consumes rather than through
-> `lockSet_<τ>` — which is what keeps the static footprint an honest declaration
-> of the *static* locks. **PR #894's review (`v0.35.5`) moved it 16 → 21**, on
+> rather than off this sentence. **PR #894's review (`v0.35.5`) moved it 16 → 21**, on
 > that same arm a fifth time: `.replyRecv`'s receive leg *is* `.receive`'s
 > transition, so with no queued sender it runs the pre-receive donation return on
 > the **invoking** thread — and the arm's own return runs after the receive leg,
@@ -870,21 +841,8 @@ platform rather than with the lock.
 > retired (discriminant 57 reserved).  The specification is
 > [`SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md).
 
-> **The frozen execute phase reads the same priority, and the same field
-> clear** (`v0.35.134`). PR #897's review reported the frozen waiter fold as
-> reading a different priority from the live one; it did against `v0.35.132`,
-> and `v0.35.133`'s one-home collapse closed it while leaving nothing in the
-> tree saying so. `effectiveSchedParams_fst_eq_boostedPriority` and
-> `frozenComputeMaxWaiterPriority_eq_live_reading` are the two halves of saying
-> it, the second quantified over every live state because the reading reads
-> none of it. Sweeping the same question found `frozenResumeThread` reading the
-> wrong priority in three places — a four-field-short restore, no `pipBoost`
-> recompute, and a preemption test on the two **bases** rather than the
-> effective priorities, so the surfaces disagreed both ways whenever either
-> thread carried an inherited boost. The live field clear is now
-> `TCB.restoredToReady`, called by both surfaces: it had been spelled inline
-> inside `updateTcb`'s lambda, so the mirror could only copy its field list.
-> Canonical: [`WORKSTREAM_CONTEXT.md`](../agent_guide/WORKSTREAM_CONTEXT.md) and
+> **The frozen execute phase clears the same fields** (`v0.35.134`): the resume's
+> field clear is `TCB.restoredToReady`, called by both surfaces.  Canonical:
 > [`SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md) §R5.D.
 
 ### The kernel records

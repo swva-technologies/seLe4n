@@ -18,7 +18,7 @@ seL4-MCS's `receiveIPC` taking a caller blocked on the endpoint: the caller is
 popped and blocked on the reply, `reply_push` links it to the receiver's reply
 object, and, when the receiver is passive (no SchedContext of its own) and the
 caller runs on one, `schedContext_donate` hands the caller's context to the
-receiver; the receiver's priority walk follows.  When every check of the take
+receiver.  When every check of the take
 and of the donation passes on the pre-state (`receiveCallDonatesInPlace`), the
 take's writes are `storeReceiveCallReady`'s, the donation's each land in their
 slot (`donateSchedContextInPlace`), the replenishment migrates between the
@@ -47,11 +47,10 @@ off the codes, so the test builds nothing. -/
 /-- **The receive's take of a donating caller within the inline words,
 delivered**: the caller popped, blocked on the reply and linked, the receiver
 made ready holding no message, the caller's context donated to the receiver,
-its replenishment migrated from `donorHome` to `doneeHome`, the receiver's
-priority walk, then the caller's inline words, read from its saved registers
-`rf`, written into the receiver's saved registers. The proofs'
-form: the compiled take runs `performReceiveCallLending`, one body for both values of its
-`donating` flag. -/
+its replenishment migrated from `donorHome` to `doneeHome`, then the caller's inline
+words, read from its saved registers `rf`, written into the receiver's saved registers.
+The proofs' form: the compiled take runs `performReceiveCallLending`, one body for both
+values of its `donating` flag. -/
 noncomputable def performReceiveCallDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
@@ -72,9 +71,8 @@ caller blocked by a routed capability-free call of at most four words, the
 WithCaps receive installs nothing and commits the take, the rendezvous donates
 the caller's context to the receiver (`donateSchedContext`, in place) and
 migrates its replenishment between the two threads' home cores, which the take
-leaves where the pre-state had them, then runs the receiver's priority walk,
-and staging the receiver's message writes `performReceiveCallDonatingDelivered`'s
-state. -/
+leaves where the pre-state had them, and staging the receiver's message writes
+`performReceiveCallDonatingDelivered`'s state. -/
 theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
     (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat)
@@ -371,9 +369,9 @@ theorem ipcBufferReadsAgree_donateSchedContextInPlace (st : SystemState)
   · exact .refl st
   split
   · exact .refl st
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
   have hRV : ∀ (g : Reply → Reply) (o : KernelObject),
       ipcBufferViewOf (SystemState.mapReplyObject g o) = ipcBufferViewOf o := by
@@ -545,7 +543,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
 
 /-- **The receive's take of a queued fault that lends, delivered**:
 `performFaultReceiveDelivered` with the caller's context lent to the receiver
-in place between the caller's link and the receiver's priority walk. The proofs'
+in place after the caller's link. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
 `donating` flag. -/
 noncomputable def performFaultReceiveDonatingDelivered (st : SystemState)
@@ -652,10 +650,9 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
 
 The take of a caller blocked on its linked reply is one body whether or not
 the call lends its context: `donating` decides only whether the lend and the
-replenishment's migration run between the caller's link and the receiver's
-priority walk.  The two specification-shaped forms above are its two values
-(`performReceiveCallLending_false`, `performReceiveCallLending_true`), so the
-compiled kernel carries each body once. -/
+replenishment's migration run after the caller's link.  The two specification-shaped
+forms above are its two values (`performReceiveCallLending_false`,
+`performReceiveCallLending_true`), so the compiled kernel carries each body once. -/
 
 /-- **The receive's take of a linked caller within the inline words,
 delivered, lending or not**: `performReceiveCallDelivered` where `donating` is

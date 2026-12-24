@@ -33,7 +33,7 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
 /-- Helper: construct a test TCB with given state. -/
 private def mkTcb (tid : Nat) (state : ThreadState := .Ready)
     (prio : Nat := 10) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := state }
 
@@ -1213,7 +1213,7 @@ private def yieldToState (caller : Nat) (mcp : Nat := 0xFF) (targetPrio : Nat :=
     (targetState : ThreadState := .Ready) (bound : Nat := 2) (linked : Bool := false)
     (callerYieldTo : Nat := 0) (scId : Nat := 50) : SystemState :=
   let callerTcb := { mkTcb caller .Running 10 with
-    maxControlledPriority := ⟨mcp⟩, yieldToCode := .ofNat callerYieldTo }
+    maxControlledPriority := .ofNat mcp, yieldToCode := .ofNat callerYieldTo }
   let target := { mkTcb 2 targetState targetPrio with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode
       (.bound (SeLe4n.SchedContextId.ofNat scId)) }

@@ -176,7 +176,8 @@ invariants:
   schedule configuration and thread behavior (not entering a permanent block).
 - `hBandProgress`: requires that once the domain is active and the thread is
   runnable, higher-priority thread preemption completes within the CBS budget
-  bound. This depends on CBS admission control and the `eventuallyExits`
+  bound. This depends on the budgets user space hands out (the kernel, like
+  seL4, admits any budget within its period) and on the `eventuallyExits`
   hypothesis (see `BandExhaustion.lean`).
 Deployers must validate these properties for their specific workload and
 domain schedule configuration. -/
@@ -272,12 +273,12 @@ theorem countHigherOrEqual_mono_threshold
   suffices h : ∀ (threads : List ThreadId) (a b : Nat), a ≤ b →
     threads.foldl (fun count tid =>
       match resolveEffectivePriority st tid with
-      | some (p, _, d) =>
+      | some (p, d) =>
         if d.val = dom.val && p.val ≥ p2.val then count + 1 else count
       | none => count) a ≤
     threads.foldl (fun count tid =>
       match resolveEffectivePriority st tid with
-      | some (p, _, d) =>
+      | some (p, d) =>
         if d.val = dom.val && p.val ≥ p1.val then count + 1 else count
       | none => count) b from h _ 0 0 (Nat.le_refl _)
   intro threads
@@ -294,7 +295,7 @@ theorem countHigherOrEqual_mono_threshold
     -- both false: a ≤ b (from hab)
     -- high true, low false: impossible (p2 ≥ p1 contradiction)
     split
-    · rename_i p _ d _
+    · rename_i p d _
       exact boolIfMonoLe _ _ hab (fun h => by
         revert h; simp only [Bool.and_eq_true, decide_eq_true_eq]
         intro ⟨hd, hp⟩; exact ⟨hd, by omega⟩)

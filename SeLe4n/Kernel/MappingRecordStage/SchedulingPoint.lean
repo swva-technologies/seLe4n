@@ -67,7 +67,7 @@ theorem enqueueRunnableOnCore_mappingStage (st : SystemState) (c : CoreId) (tid 
     (enqueueRunnableOnCore_kindPreservingWrite st c tid)
 
 theorem markKeyChangeFor_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     MappingStage st (markKeyChangeFor st tid k) :=
   MappingStage.of_objects_eq (markKeyChangeFor_objects st tid k)
     (by refine ⟨?_, ?_, ?_, ?_, ?_, ?_, .of_objects_eq (markKeyChangeFor_objects st tid k)⟩ <;> ghost_field_kept)
@@ -153,6 +153,12 @@ theorem clearReschedulePendingOnCore_mappingStage (st : SystemState) (c : CoreId
     MappingStage st (st.clearReschedulePendingOnCore c) :=
   MappingStage.of_objects_eq (SystemState.clearReschedulePendingOnCore_objects st c)
 
+theorem parkUnfundedHeadOnCore_mappingStage (st : SystemState) (c : CoreId) :
+    MappingStage st (parkUnfundedHeadOnCore st c) :=
+  MappingStage.of_objectsAgreeOffRunLinks (parkUnfundedHeadOnCore_objects_invExt st c)
+    (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c)
+    (parkUnfundedHeadOnCore_onlyObjectsSchedulerDiffer st c).ghostsKept
+
 /-- **The scheduling point keeps the mappings recorded**: the switch, the drop
 of an out-of-domain incumbent, and the flag clear. -/
 theorem handleRescheduleSgiOnCore_mappingStage {st st' : SystemState} {c : CoreId}
@@ -161,8 +167,8 @@ theorem handleRescheduleSgiOnCore_mappingStage {st st' : SystemState} {c : CoreI
   split at h
   · cases h
   · split at h <;> cases h
-    · exact (dropCurrentOnCore_mappingStage st c).trans (clearReschedulePendingOnCore_mappingStage _ c)
-    · exact clearReschedulePendingOnCore_mappingStage st c
+    · exact (dropCurrentOnCore_mappingStage st c).trans (parkUnfundedHeadOnCore_mappingStage _ c)
+    · exact parkUnfundedHeadOnCore_mappingStage st c
   · split at h
     · split at h
       · rename_i st1 hS
@@ -170,8 +176,8 @@ theorem handleRescheduleSgiOnCore_mappingStage {st st' : SystemState} {c : CoreI
         exact (switchToThreadOnCore_mappingStage hS).trans (clearReschedulePendingOnCore_mappingStage _ c)
       · split at h <;> cases h
         · exact (dropCurrentOnCore_mappingStage st c).trans
-            (clearReschedulePendingOnCore_mappingStage _ c)
-        · exact clearReschedulePendingOnCore_mappingStage st c
+            (parkUnfundedHeadOnCore_mappingStage _ c)
+        · exact parkUnfundedHeadOnCore_mappingStage st c
     · cases h; exact clearReschedulePendingOnCore_mappingStage st c
 
 end SeLe4n.Kernel

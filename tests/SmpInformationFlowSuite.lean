@@ -112,8 +112,8 @@ open SeLe4n.Model
 open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId allCores)
 
--- The fixture's run queues are a 256-bucket array by priority (`BucketTable`),
--- which the `rfl` and `decide` facts over `probeState` reduce.
+-- The fixture's ready table has one head per priority and domain, which the
+-- `rfl` and `decide` facts over `probeState` reduce.
 set_option maxRecDepth 8192
 
 -- ============================================================================
@@ -3117,13 +3117,13 @@ exercises all three branches of the gate on real values. -/
 private def probeLabelingWithMemory : LabelingContext :=
   { probeLabeling with
     memoryOwnership := some
-      { regions := #[(lowPage.toNat, lowPage.toNat + 1, lowDomain.val),
-                     (highPage.toNat, highPage.toNat + 1, highDomain.val)]
+      { regions := #[(lowPage.toNat, lowPage.toNat + 1, lowDomain),
+                     (highPage.toNat, highPage.toNat + 1, highDomain)]
         domainLabels := SeLe4n.Kernel.LabelMap.ofFn 16 fun d =>
           if d = highDomain.val then highLabel else lowLabel } }
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The fixture: **core 0 runs low, core 1 runs high.**
@@ -4288,29 +4288,17 @@ untouched while the thread's recorded priority, its bucket and the maximum
 priority all move.  Every assertion built on that comparison would have
 reported confinement on a core the transition had genuinely written.
 
-A sound *refuter*, like `regsAgreeOn`: the table comparisons go through
-`toList`, so two tables holding the same entries in different slot layouts
-would be reported as differing.  That direction is safe — it can only turn a
-passing assertion red, never a failing one green. -/
+The table comparison is exact: the table is one array of words. -/
 private def runQueueAgreeOn (st st' : SystemState) (c : CoreId) : Bool :=
-  -- Read through the run-queue links the kernel executes on: the core's kept
-  -- ends (head, tail, size, max code, bucket ends) and, for every thread queued
-  -- in either state, its link record (queued bit, priority, both link pairs).
-  -- Under `runQueueRefinedOnCore` these are exactly the queue's ends and
-  -- `queuedLink` entries, so this is the queue comparison at the link level
-  -- (the order, size, maximum priority, links and buckets of the original).
-  let e := st.scheduler.runQueueEndsOnCore c
-  let e' := st'.scheduler.runQueueEndsOnCore c
+  -- Read through what the kernel executes on: the core's ready-queue table (the
+  -- first and the last thread of every queue and the bitmap) and, for every
+  -- thread queued in either state, its link record (core, priority, domain and
+  -- both neighbours).
   let w := st.runQueueWalk c
   let w' := st'.runQueueWalk c
   decide (w' = w) &&
-  decide (e'.size = e.size) &&
-  decide (st'.runMaxBucketWalk c = st.runMaxBucketWalk c) &&
-  decide (e'.head = e.head) &&
-  decide (e'.tail = e.tail) &&
-  decide (e'.maxPrio = e.maxPrio) &&
-  (w ++ w').all (fun t => decide (st'.runLinkOn c t = st.runLinkOn c t)) &&
-  decide (e'.buckets.toList = e.buckets.toList)
+  decide ((st'.scheduler.runQueueEndsOnCore c).arr = (st.scheduler.runQueueEndsOnCore c).arr) &&
+  (w ++ w').all (fun t => decide (st'.runLinkOn c t = st.runLinkOn c t))
 
 /-- The six observable slots, at one core.
 
@@ -4678,7 +4666,7 @@ private def runLiveCrossCoreArmChecks : IO Unit := do
   -- state, which is the rendezvousing sender's core 2.
   -- Audit IPC-2 (`v0.36.49`): the set is the LIVE transition's, which also runs
   -- the donation pop between the legs (the identity here: the Reply object
-  -- below names no frame), the post-receive donation and the priority hand-off.
+  -- below names no frame) and the post-receive donation.
   -- The composed write set (`endpointReplyRecvWriteSet`) re-runs the
   -- specification spine, so it is proof-only: that it is the reply core followed
   -- by the receive leg's set is `schedLockSet_endpointReplyRecvOnCore_covers_receiveLeg`
@@ -4691,8 +4679,7 @@ private def oneQueuedOnCore2 : SystemState :=
   SeLe4n.Kernel.enqueueRunnableOnCore crossCoreState c2 remoteHomedThread
 
 /-- The **same** thread, same queue, moved to a different priority bucket — the
-shape `updatePipBoostOnCore` produces when a donation raises or reverts a
-server's effective priority on its home core.  With one thread in the queue
+shape a priority change of a queued thread produces.  With one thread in the queue
 `toList` is `[tid]` before and after, so a `toList` comparison sees nothing. -/
 private def reBucketedOnCore2 : SystemState :=
   oneQueuedOnCore2.runRequeueOnCore c2 remoteHomedThread ⟨7⟩
@@ -4707,8 +4694,8 @@ performs. -/
 private def runRunQueueComparisonChecks : IO Unit := do
   IO.println "--- §5.3b the run-queue comparison ---"
   -- Read through the run-queue links (`runQueueWalk` is the queue's order,
-  -- `queuedPriorityOn` a thread's recorded priority, the kept `maxPrio` the
-  -- highest occupied bucket — `maxPriority` is `maxPrio` while the queue holds a thread).
+  -- `queuedPriorityOn` a thread's recorded priority, the table's `topOf` the
+  -- domain's highest occupied queue).
   let w  := oneQueuedOnCore2.runQueueWalk c2
   let w' := reBucketedOnCore2.runQueueWalk c2
   let e  := oneQueuedOnCore2.scheduler.runQueueEndsOnCore c2
@@ -4721,7 +4708,7 @@ private def runRunQueueComparisonChecks : IO Unit := do
   assertBool "NEGATIVE: a `toList` comparison reports these two queues equal"
     (decide (w' = w))
   assertBool "…but the priority bucket really moved"
-    (decide (e'.maxPrio ≠ e.maxPrio))
+    (decide (e'.topOf 0 ≠ e.topOf 0))
   assertBool "…and the per-thread priority with it"
     (decide (reBucketedOnCore2.queuedPriorityOn c2 remoteHomedThread
       ≠ oneQueuedOnCore2.queuedPriorityOn c2 remoteHomedThread))

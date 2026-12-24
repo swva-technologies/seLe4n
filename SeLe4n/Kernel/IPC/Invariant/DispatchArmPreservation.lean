@@ -70,7 +70,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 
 /-- The key-change hook writes a flag or nothing. -/
 theorem markKeyChangeFor_preserves_ipcInvariantFull (st : SystemState)
-    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId)
     (h : ipcInvariantFull st) : ipcInvariantFull (markKeyChangeFor st tid k) :=
   ipcInvariantFull_of_objects_eq (markKeyChangeFor_objects _ _ _)
     h
@@ -100,6 +100,13 @@ theorem clearReschedulePendingOnCore_preserves_ipcInvariantFull (st : SystemStat
     (c : CoreId) (h : ipcInvariantFull st) :
     ipcInvariantFull (st.clearReschedulePendingOnCore c) :=
   ipcInvariantFull_of_objects_eq (st := st) rfl h
+
+/-- The end of an empty scheduling point writes run-queue links and a flag. -/
+theorem parkUnfundedHeadOnCore_preserves_ipcInvariantFull (st : SystemState)
+    (c : CoreId) (h : ipcInvariantFull st) :
+    ipcInvariantFull (parkUnfundedHeadOnCore st c) :=
+  ipcInvariantFull_of_objectsAgreeOffRunLinks
+    (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c) h
 
 -- ============================================================================
 -- §2  Service-registry arms (`.serviceRegister`, `.serviceRevoke`)
@@ -1597,51 +1604,49 @@ theorem schedContextConfigure_preserves_ipcInvariantFull
     · rename_i sc hSc
       dsimp only at hStep
       split at hStep
-      · split at hStep
-        · contradiction
-        · rename_i stStored hStore
-          have hScRaw := (SystemState.getSchedContext?_eq_some_iff st
-            (SchedContextId.ofObjId vScId.val) sc).mp hSc
-          -- The purge writes the context's release links alone: the store it
-          -- leaves holds the context off them, with the same bound thread.
-          have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
-          have hInvCleaned := purgeReplenishment_preserves_ipcInvariantFull st ⟨vScId.val.word⟩ hInv
-          have hObjInvCleaned :=
-            SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
-          obtain ⟨scP, hScP, hEP⟩ := hA.symm.getSchedContext?_some' hSc
-          have hInvStored := storeObject_schedContextContentUpdate_preserves_ipcInvariantFull
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
-            stStored vScId.val scP _ hObjInvCleaned hInvCleaned
-            ((SystemState.getSchedContext?_eq_some_iff _ _ scP).mp hScP) hStore
-            (by
-              have h := SeLe4n.Kernel.SchedContext.proj_eq_of_withoutRelease_eq (sc' := sc)
-                (sc := scP) (fun x : SchedContext => x.boundThread) hEP
-              exact (SchedContextOps.configuredSchedContext_boundThread _ _ _ _ _ _ _ _).trans h)
-          have hObjInvStored0 := storeObject_preserves_objects_invExt
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
-            stStored vScId.val _ hObjInvCleaned hStore
+      · contradiction
+      · rename_i stStored hStore
+        have hScRaw := (SystemState.getSchedContext?_eq_some_iff st
+          (SchedContextId.ofObjId vScId.val) sc).mp hSc
+        -- The purge writes the context's release links alone: the store it
+        -- leaves holds the context off them, with the same bound thread.
+        have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
+        have hInvCleaned := purgeReplenishment_preserves_ipcInvariantFull st ⟨vScId.val.word⟩ hInv
+        have hObjInvCleaned :=
+          SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
+        obtain ⟨scP, hScP, hEP⟩ := hA.symm.getSchedContext?_some' hSc
+        have hInvStored := storeObject_schedContextContentUpdate_preserves_ipcInvariantFull
+          (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
+          stStored vScId.val scP _ hObjInvCleaned hInvCleaned
+          ((SystemState.getSchedContext?_eq_some_iff _ _ scP).mp hScP) hStore
+          (by
+            have h := SeLe4n.Kernel.SchedContext.proj_eq_of_withoutRelease_eq (sc' := sc)
+              (sc := scP) (fun x : SchedContext => x.boundThread) hEP
+            exact (SchedContextOps.configuredSchedContext_boundThread _ _ _ _ _ _ _ _).trans h)
+        have hObjInvStored0 := storeObject_preserves_objects_invExt
+          (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩)
+          stStored vScId.val _ hObjInvCleaned hStore
+        split at hStep
+        · cases hStep
+          exact hInvStored
+        · rename_i boundTid hBound
+          -- The release placement writes release links alone (WS-ZA ZA6.4).
+          have hObjInvStored := SystemState.releasePlace_objects_invExt stStored
+            (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hObjInvStored0
+          replace hInvStored := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
+            (.of_releaseLinks (SystemState.releasePlace_agree stStored
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩)) hInvStored
+          generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
+            stPlaced at hStep hObjInvStored hInvStored
           split at hStep
+          · rename_i boundTcb hBT
+            cases hStep
+            -- WS-ZA ZA6.4: the resume tail writes run-queue links alone.
+            refine ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
+              (.of_runLinks (SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks _ _ _)) ?_
+            exact markCandidacyGainFor_preserves_ipcInvariantFull _ _ _ hInvStored
           · cases hStep
             exact hInvStored
-          · rename_i boundTid hBound
-            -- The release placement writes release links alone (WS-ZA ZA6.4).
-            have hObjInvStored := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hObjInvStored0
-            replace hInvStored := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
-              (.of_releaseLinks (SystemState.releasePlace_agree stStored
-                (determineTargetCore st boundTid) ⟨vScId.val.word⟩)) hInvStored
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ =
-              stPlaced at hStep hObjInvStored hInvStored
-            split at hStep
-            · rename_i boundTcb hBT
-              cases hStep
-              -- WS-ZA ZA6.4: the resume tail writes run-queue links alone.
-              refine ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
-                (.of_runLinks (SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks _ _ _)) ?_
-              exact markCandidacyGainFor_preserves_ipcInvariantFull _ _ _ hInvStored
-            · cases hStep
-              exact hInvStored
-      · contradiction
     · contradiction
 
 /-- WS-ZA ZA6.4: `.schedContextConfigure` through a core's control: the move of
@@ -2148,10 +2153,10 @@ theorem handleRescheduleSgiOnCore_preserves_ipcInvariantFull (st : SystemState)
   · split at hStep
     · rename_i hOut
       cases hStep
-      exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _
+      exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _
         (dropCurrentOnCore_preserves_ipcInvariantFull st c hObjInv hInv)
     · cases hStep
-      exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _ hInv
+      exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _ hInv
   · split at hStep
     · split at hStep
       · rename_i sSw hSw
@@ -2161,10 +2166,10 @@ theorem handleRescheduleSgiOnCore_preserves_ipcInvariantFull (st : SystemState)
       · split at hStep
         · rename_i hOut
           cases hStep
-          exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _
+          exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _
             (dropCurrentOnCore_preserves_ipcInvariantFull st c hObjInv hInv)
         · cases hStep
-          exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _ hInv
+          exact parkUnfundedHeadOnCore_preserves_ipcInvariantFull _ _ hInv
     · cases hStep
       exact clearReschedulePendingOnCore_preserves_ipcInvariantFull _ _ hInv
 
@@ -2209,7 +2214,7 @@ theorem applyPriorityChangeOnCore_preserves_ipcInvariantFull
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   have hObjMid : (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
       (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-      (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)).objects.invExt := by
+      (determineTargetCore st tid)) tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _
       (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt
@@ -2217,7 +2222,7 @@ theorem applyPriorityChangeOnCore_preserves_ipcInvariantFull
   have hInvMid : ipcInvariantFull (markKeyChangeFor
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)) :=
+        (determineTargetCore st tid)) tid tcb.schedKey) :=
     markKeyChangeFor_preserves_ipcInvariantFull _ _ _
     (migrateRunQueueBucketOnCore_preserves_ipcInvariantFull _ _ _ _
       (updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre))

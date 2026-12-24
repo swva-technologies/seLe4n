@@ -852,8 +852,7 @@ def callDispatchLinkRefusal? (st : SystemState) (caller r : SeLe4n.ThreadId) (rt
 
 /-- **What a linking call that refuses nothing writes**: the rendezvous, then,
 for a caller lending its context to a passive server, the donation and the
-replenishment's migration between the two home cores, then the server's
-priority walk. -/
+replenishment's migration between the two home cores. -/
 noncomputable def callLinkWritten (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
@@ -1135,8 +1134,8 @@ theorem callDispatchLinkRefusal?_none {st : SystemState} {caller r : SeLe4n.Thre
 /-! ## The long linking call -/
 
 /-- **The donating call, delivered, for a message of more than four words**:
-the server woken without the message, the donation, the replenishment's
-migration and the priority walk, then the inline words written into the
+the server woken without the message, the donation and the replenishment's
+migration, then the inline words written into the
 server's saved registers and the rest copied from the caller's IPC buffer into
 the server's, word by word, as seL4's `copyMRs` does. -/
 @[noinline] def performCallDonatingDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -1476,9 +1475,8 @@ theorem endpointCallCrossCoreDispatch_noLink_writable (st : SystemState)
 
 /-- **What a linking call that refuses nothing writes, its transfer included**:
 on the state `Z` the transfer leaves after the rendezvous, the donation and the
-replenishment's migration where the caller lends its context, then the
-server's priority walk.  With nothing to transfer `Z` is the rendezvous's
-state and this is `callLinkWritten`. -/
+replenishment's migration where the caller lends its context.  With nothing to transfer
+`Z` is the rendezvous's state and this is `callLinkWritten`. -/
 noncomputable def callLinkCapsWritten (st : SystemState) (caller r : SeLe4n.ThreadId)
     (Z : SystemState) : SystemState :=
   match callDonationSchedContext? st caller r with
@@ -1642,7 +1640,7 @@ theorem endpointCallCrossCoreDispatch_linkCaps_refusal {st : SystemState}
 /-- **The no-reply call's dispatch with its transfer, written**, for every queue
 shape: the written no-reply call, then the specification's transfer of the
 caller's request to the receiver's side, both read before the rendezvous; no
-donation and no priority walk follow. -/
+donation follows. -/
 theorem endpointCallCrossCoreDispatch_noLink_transfer (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
     (payload : SendPayload) (core : Concurrency.CoreId)

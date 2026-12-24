@@ -201,7 +201,7 @@ no saved register, and the timeout pass visits the charged context's bound
 thread, which the binding pair has the charged thread be. -/
 theorem budgetExhaustOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st)
     (hBindId : tcb.schedContextBinding.scId? = some scId) :

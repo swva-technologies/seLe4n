@@ -169,14 +169,9 @@ open SeLe4n.Model
 -- Phase Q2.A deferred completion: schedule frame lemmas
 #check @SeLe4n.Kernel.restoreIncomingContext_objects
 -- Phase P1 foundational lemmas:
-#check @SeLe4n.Kernel.effectiveSchedParams_of_objectsAgreeOffRunLinks
-#check @SeLe4n.Kernel.effectiveSchedParams_of_objectsAgreeOffRunLinks
 -- R5.C (DEEP-SCH-02): total effectiveSchedParams.
 -- R5.C.1 full deprecation: the partial `effectivePriority` + bridge witness
 -- have been retired; only the total `effectiveSchedParams` form remains.
-#check @SeLe4n.Kernel.effectiveSchedParams
-#check @SeLe4n.Kernel.effectiveSchedParams_priority_deadline_eq_resolve
-#check @SeLe4n.Kernel.effectiveSchedParams_total
 -- R5.D (DEEP-SCH-03): restoreToReady shared helper + back-compat lemmas.
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_scheduler_eq

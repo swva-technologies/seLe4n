@@ -175,9 +175,8 @@ theorem removeRunnableStepOnCore_threadOccupiesCore_ne (tid : SeLe4n.ThreadId)
 merely blocking — it blocks where it runs — and wrong for a thread that is being
 **destroyed**.  A retype of a live TCB ran the boot-core form
 (`cleanupTcbReferences`), so retyping a thread queued on any other core left a
-run-queue entry whose object no longer resolves to a `.tcb`; `chooseBestRunnableBy`
-then failed that core's *entire* selection scan, permanently, because nothing
-removes the entry on the failure path.  Found in PR #861 review round 15.
+run-queue entry whose object no longer resolves to a `.tcb`, which failed that
+core's selection permanently.  Found in PR #861 review round 15.
 
 A destroy has no home core to speak of — the object is going away — so this
 sweeps `allCores` rather than resolving one.  That also covers the SM6.E
@@ -2995,7 +2994,7 @@ def donateSchedContext
                     -- donor.
                     --
                     -- The reschedule-SGI accumulator (KSC-1): both bindings moved,
-                    -- so both threads' effective deadlines may have; each one's key
+                    -- so either thread may gain or lose budget; each one's key
                     -- is read on the pre-state and every core it stales is flagged.
                     .ok (markKeyChangeFrom st (markKeyChangeFrom st
                       st4 clientTid) serverTid)
@@ -7990,7 +7989,7 @@ def returnDonatedSchedContext
                   -- `donateSchedContext`'s rebinding.
                   --
                   -- The reschedule-SGI accumulator (KSC-1): both bindings moved, so
-                  -- both threads' effective deadlines may have.  Each key is read
+                  -- either thread may gain or lose budget.  Each key is read
                   -- on the pre-state and every core it stales is flagged.
                   .ok (markKeyChangeFrom st (markKeyChangeFrom st
                     st4 originalOwner) serverTid)

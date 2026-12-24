@@ -465,7 +465,7 @@ timeout pass and the diagnostic write keep every home, every bound thread and
 every release queue. -/
 theorem budgetExhaustOnCore_preserves_replenishQueueAffinityConsistentOnCore
     (st : SystemState) (c c' : CoreId) (tid : SeLe4n.ThreadId)
-    (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (preKey : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (hInv : st.objects.invExt)
     (hHome : ∀ t, sc.boundThread = some t → determineTargetCore st t = c)
@@ -525,7 +525,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
     (hCons : replenishQueueAffinityConsistentOnCore st c') :
     replenishQueueAffinityConsistentOnCore st3 c' := by
   have hEx : ∀ scId sc (hSc : st.getSchedContext? scId = some sc)
-      (preKey : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId),
+      (preKey : SeLe4n.Priority × SeLe4n.DomainId),
       tcb.schedContextBinding.scId? = some scId →
       replenishQueueAffinityConsistentOnCore (budgetExhaustOnCore st c tid preKey scId sc hSc 1) c' :=
     fun scId sc hSc preKey hb =>
@@ -588,7 +588,7 @@ def currentBoundHomedOnCore (st : SystemState) (c : CoreId) : Prop :=
 
 
 /-- The context a charge writes back — `ticks` consumed, the consumed budget
-scheduled as a refill, the deadline moved on — keeps its release link core: the
+scheduled as a refill — keeps its release link core: the
 exhausting tick's (`spentSchedContext`, one tick) and the bound yield's (its
 budget). -/
 theorem chargedSchedContext_releaseCoreCode (sc : SchedContext) (start ticks now : UInt64) :
@@ -724,8 +724,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
     · exact absurd hStep (by simp)
     · split at hStep
       · rw [Except.ok.injEq] at hStep; subst hStep
+        rw [parkUnfundedHeadOnCore_determineTargetCore]
         exact dropCurrentOnCore_determineTargetCore st c hInv t
-      · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+      · rw [Except.ok.injEq] at hStep; subst hStep
+        exact parkUnfundedHeadOnCore_determineTargetCore st c t
     · split at hStep
       · split at hStep
         · rename_i sSw hSw
@@ -736,8 +738,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
           exact switchToThreadOnCore_determineTargetCore st c _ sSw hInv hSw t
         · split at hStep
           · rw [Except.ok.injEq] at hStep; subst hStep
+            rw [parkUnfundedHeadOnCore_determineTargetCore]
             exact dropCurrentOnCore_determineTargetCore st c hInv t
-          · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+          · rw [Except.ok.injEq] at hStep; subst hStep
+            exact parkUnfundedHeadOnCore_determineTargetCore st c t
       · rw [Except.ok.injEq] at hStep; subst hStep; rfl
   · intro scId
     unfold handleRescheduleSgiOnCore at hStep
@@ -745,8 +749,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
     · exact absurd hStep (by simp)
     · split at hStep
       · rw [Except.ok.injEq] at hStep; subst hStep
+        rw [parkUnfundedHeadOnCore_getSchedContext?, dropCurrentOnCore_getSchedContext?]
         exact preemptCurrentOnCore_boundThread st c _ hInv scId
-      · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+      · rw [Except.ok.injEq] at hStep; subst hStep
+        rw [parkUnfundedHeadOnCore_getSchedContext?]
     · split at hStep
       · split at hStep
         · rename_i sSw hSw
@@ -755,8 +761,10 @@ theorem handleRescheduleSgiOnCore_preserves_replenishQueueAffinityConsistentOnCo
           exact switchToThreadOnCore_boundThread st c _ sSw hInv hSw scId
         · split at hStep
           · rw [Except.ok.injEq] at hStep; subst hStep
+            rw [parkUnfundedHeadOnCore_getSchedContext?, dropCurrentOnCore_getSchedContext?]
             exact preemptCurrentOnCore_boundThread st c _ hInv scId
-          · rw [Except.ok.injEq] at hStep; subst hStep; rfl
+          · rw [Except.ok.injEq] at hStep; subst hStep
+            rw [parkUnfundedHeadOnCore_getSchedContext?]
       · rw [Except.ok.injEq] at hStep; subst hStep; rfl
   · exact hCons
 

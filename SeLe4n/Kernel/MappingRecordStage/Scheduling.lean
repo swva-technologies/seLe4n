@@ -642,28 +642,26 @@ theorem schedContextConfigure_mappingStage {vScId : SeLe4n.ValidObjId}
     · rw [hSc] at h
       dsimp only at h
       split at h
-      · split at h
-        · exact absurd h (by simp)
-        · rename_i stStored hStore
-          obtain ⟨scP, hScP, -⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
-            (show st.objects[vScId.val]? = _ from hScRaw)
-          have hS1 : MappingStage st stStored :=
-            (purgeReplenishment_mappingStage st _).trans
-              (MappingStage.storeObject hStore (pre := .schedContext scP) hScP rfl
-                (by simp [KernelObject.objectType]))
-          split at h
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2]; exact hS1
-          · split at h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]
-              exact ((hS1.trans (releasePlace_mappingStage _ _ _)).trans
-                (markCandidacyGainFor_mappingStage _ _ _)).trans
-                (configureResumeBound_mappingStage _ _ _)
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]; exact hS1.trans (releasePlace_mappingStage _ _ _)
       · exact absurd h (by simp)
+      · rename_i stStored hStore
+        obtain ⟨scP, hScP, -⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
+          (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
+          (show st.objects[vScId.val]? = _ from hScRaw)
+        have hS1 : MappingStage st stStored :=
+          (purgeReplenishment_mappingStage st _).trans
+            (MappingStage.storeObject hStore (pre := .schedContext scP) hScP rfl
+              (by simp [KernelObject.objectType]))
+        split at h
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2]; exact hS1
+        · split at h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]
+            exact ((hS1.trans (releasePlace_mappingStage _ _ _)).trans
+              (markCandidacyGainFor_mappingStage _ _ _)).trans
+              (configureResumeBound_mappingStage _ _ _)
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]; exact hS1.trans (releasePlace_mappingStage _ _ _)
 
 /-- The unbind clears the context's bound thread and the thread's binding in
 place, re-buckets the thread, purges the replenishment and runs the key hook. -/
@@ -901,7 +899,7 @@ theorem spendBudgetOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : Se
     (SystemState.rewriteAdmissible_schedContext hSc _)).trans (releasePlace_mappingStage _ c scId)
 
 theorem budgetExhaustOnCore_mappingStage (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) : MappingStage st (budgetExhaustOnCore st c tid k scId sc hSc ticks) :=
   (((spendBudgetOnCore_mappingStage st c tid scId sc hSc _ ticks).trans
@@ -944,7 +942,7 @@ theorem scheduleEffectiveOnCore_mappingStage {st st' : SystemState} {c : CoreId}
   · cases h
   · rw [Except.ok.injEq] at h; subst h
     exact ((saveOutgoingContextOnCore_mappingStage st c).trans
-      (idleFallbackOnCore_mappingStage _ c)).trans (clearReschedulePendingOnCore_mappingStage _ c)
+      (idleFallbackOnCore_mappingStage _ c)).trans (parkUnfundedHeadOnCore_mappingStage _ c)
   · split at h
     · split at h
       · rw [Except.ok.injEq] at h; subst h

@@ -1044,11 +1044,11 @@ theorem handleRescheduleSgiOnCore_confinedToCores (st st' : SystemState) (c : Co
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact observableSlotsConfinedToCores_then_flagOnly
-        (dropCurrentOnCore_confinedToCores st c)
-        (clearReschedulePendingOnCore_confinedToCores _ c)
+      exact observableSlotsConfinedToCores_mono (by simp)
+        ((dropCurrentOnCore_confinedToCores st c).append
+          (parkUnfundedHeadOnCore_confinedToCores _ c))
     · rw [Except.ok.injEq] at h; subst h
-      exact observableSlotsConfinedToCores_widen (clearReschedulePendingOnCore_confinedToCores st c)
+      exact parkUnfundedHeadOnCore_confinedToCores st c
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -1058,11 +1058,11 @@ theorem handleRescheduleSgiOnCore_confinedToCores (st st' : SystemState) (c : Co
           (clearReschedulePendingOnCore_confinedToCores sSw c)
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact observableSlotsConfinedToCores_then_flagOnly
-            (dropCurrentOnCore_confinedToCores st c)
-            (clearReschedulePendingOnCore_confinedToCores _ c)
+          exact observableSlotsConfinedToCores_mono (by simp)
+            ((dropCurrentOnCore_confinedToCores st c).append
+              (parkUnfundedHeadOnCore_confinedToCores _ c))
         · rw [Except.ok.injEq] at h; subst h
-          exact observableSlotsConfinedToCores_widen (clearReschedulePendingOnCore_confinedToCores st c)
+          exact parkUnfundedHeadOnCore_confinedToCores st c
     · rw [Except.ok.injEq] at h; subst h
       exact observableSlotsConfinedToCores_widen (clearReschedulePendingOnCore_confinedToCores st c)
 

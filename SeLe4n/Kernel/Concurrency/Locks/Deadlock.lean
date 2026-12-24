@@ -81,9 +81,8 @@ hypotheses from the SM3.B canonical-sort discipline, so they are
 ## Relationship to SM3.C
 
 SM3.C's `DynamicChainExtension` proved a *special case* — two cores
-extending chains of thread locks cannot mutually wait
-(`dynamic_chain_no_mutual_wait`), using the `ObjId.val` order on the
-all-`.tcb` chain locks.  SM3.D generalises to **arbitrary lock sets** and
+extending chains of thread locks cannot mutually wait, using the `ObjId.val`
+order on the all-`.tcb` chain locks.  SM3.D generalises to **arbitrary lock sets** and
 **arbitrary numbers of cores**, using the full `LockKey` total order
 (kind-level lexicographic, SM0.I).  The dynamic-chain result is the
 TCB-only instance of SM3.D's general theorem.

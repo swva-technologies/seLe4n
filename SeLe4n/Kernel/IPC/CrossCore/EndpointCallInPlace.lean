@@ -42,8 +42,7 @@ theorem runAppendLinks_keepsFinds (st : SystemState) (c : SeLe4n.Kernel.Concurre
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     (st.runAppendLinks c t p).objectsKeepFinds st := by
   unfold runAppendLinks
-  exact (updateTcbAtCode_keepsFinds _ _ _).trans
-    ((updateTcbAtCode_keepsFinds _ _ _).trans (mapTcbInPlace_keepsFinds _ _ _))
+  exact (updateTcbAtCode_keepsFinds _ _ _).trans (mapTcbInPlace_keepsFinds _ _ _)
 
 theorem runEnqueueAdmitted_keepsFinds (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
@@ -108,13 +107,11 @@ theorem storeLeaves_of_agree {s s' : SystemState} (hA : s'.objectsAgreeOffRunLin
   exact h
 
 theorem runUnlinkLinks_keepsFinds (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : UInt64) : (st.runUnlinkLinks t pv nx bpv bnx).objectsKeepFinds st := by
+    (pv nx : UInt64) : (st.runUnlinkLinks t pv nx).objectsKeepFinds st := by
   unfold SystemState.runUnlinkLinks
   exact (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans
     ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans
-    ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans
-    ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans
-    (SystemState.updateTcbAtCode_keepsFinds _ _ _))))
+    (SystemState.updateTcbAtCode_keepsFinds _ _ _))
 
 /-- The dequeue rewrites run links where they stand, so it moves no key. -/
 theorem removeRunnableOnCore_keepsFinds (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -123,7 +120,7 @@ theorem removeRunnableOnCore_keepsFinds (st : SystemState) (tid : SeLe4n.ThreadI
   show (st.runRemoveOnCore c tid).objects.findsKey k = _
   rw [SystemState.runRemoveOnCore_objects]
   split
-  · exact runUnlinkLinks_keepsFinds st tid _ _ _ _ k
+  · exact runUnlinkLinks_keepsFinds st tid _ _ k
   · rfl
 
 /-- The SchedContext a call donates, read off the two bindings alone. -/
@@ -225,7 +222,7 @@ is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
   rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
-/-- The call rendezvous's writes up to the priority walk, each in its slot: the
+/-- The call rendezvous's writes, each in its slot: the
 receiver popped and handed the message, woken on its home core; the caller
 blocked on its reply, linked to the reply object the receiver stashed and taken off
 its core. -/
@@ -311,8 +308,8 @@ of its link code, so no `some` cell is built for it
   rfl
 
 
-/-- The call rendezvous's state after the receiver's priority walk: what the
-call dispatch commits on a rendezvous that donates nothing. -/
+/-- The call rendezvous's state: what the call dispatch commits on a rendezvous
+that donates nothing. -/
 noncomputable def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=

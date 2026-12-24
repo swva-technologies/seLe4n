@@ -149,10 +149,10 @@ def perCoreWcrtTheorems : List PerCoreWcrtTheorem :=
     -- ── SM5.J.3 per-operation WCRT bounds (.perOp) ──
     pcwt! "wcrt_op_bounded_of_size: generic per-op RPi5 bound from a footprint-size witness"
       wcrt_op_bounded_of_size .perOp,
-    pcwt! "wcrt_chooseThreadOnCore_eq: chooseThreadOnCore lock-WCRT = 2 · 3 · tCs (SM5.J.3)"
-      wcrt_chooseThreadOnCore_eq .perOp,
-    pcwt! "wcrt_chooseThreadOnCore_bounded: chooseThreadOnCore ≤ maxLockSetSize · 3 · tCs"
-      wcrt_chooseThreadOnCore_bounded .perOp,
+    pcwt! "wcrt_chooseThreadEffectiveOnCore_eq: chooseThreadEffectiveOnCore lock-WCRT = 2 · 3 · tCs (SM5.J.3)"
+      wcrt_chooseThreadEffectiveOnCore_eq .perOp,
+    pcwt! "wcrt_chooseThreadEffectiveOnCore_bounded: chooseThreadEffectiveOnCore ≤ maxLockSetSize · 3 · tCs"
+      wcrt_chooseThreadEffectiveOnCore_bounded .perOp,
     pcwt! "wcrt_switchToThreadOnCore_eq: switchToThreadOnCore lock-WCRT = 2 · 3 · tCs"
       wcrt_switchToThreadOnCore_eq .perOp,
     pcwt! "wcrt_switchToThreadOnCore_bounded: switchToThreadOnCore ≤ maxLockSetSize · 3 · tCs"

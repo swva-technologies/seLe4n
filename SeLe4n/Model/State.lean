@@ -140,10 +140,11 @@ structure SchedulerState where
       compatibility with information-flow subsystem. -/
   runQueue : SeLe4n.Erased (Vector SeLe4n.Kernel.RunQueue numCores) :=
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.RunQueue.empty)
-  /-- WS-ZA ZA4.5: each core's run queue as the core holds it — the ends of
-      the queue and of each priority's bucket, the count and the highest
-      queued priority — while each queued thread's links live in its TCB
-      (`TCB.runPrevCode`, …, `TCB.runCoreCode`).  The two agree with
+  /-- Each core's ready queues as the core holds them (seL4's `ksReadyQueues`
+      and its bitmap): for each domain and priority the first and the last
+      queued thread, and for each domain one bit per priority, in one flat
+      byte array, while each queued thread's links live in its TCB
+      (`TCB.runPrevCode`, `TCB.runNextCode`, `TCB.runCoreCode`).  The two agree with
       `runQueue` (`SystemState.runQueueRefined`). -/
   runQueueEnds : Vector SeLe4n.Kernel.RunQueueEnds numCores :=
     Vector.replicate numCores SeLe4n.Kernel.RunQueueEnds.empty
@@ -197,7 +198,7 @@ structure SchedulerState where
       flag is this field and WS-CB adds no second one).  `true` from the
       moment a transition makes core `c`'s scheduling decision stale — a
       run-queue insert on `c`, a change of `c`'s `current` slot, or a write to
-      the effective priority/deadline of a thread queued or current on `c` —
+      the priority of a thread queued or current on `c` —
       until a scheduling point runs on `c` (`handleRescheduleSgiOnCore`,
       `scheduleEffectiveOnCore`) and clears it as its last write.  Read through
       `reschedulePendingOnCore`, set by the writers through
@@ -314,7 +315,7 @@ def setRunQueueEndsOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.R
 /-- WS-ZA ZA4.5: core `c`'s run-queue ends rewritten by `f` in their slot.  The
 ends are taken out of the slot (which holds the shared `RunQueueEnds.empty`
 meanwhile) before `f` runs, so on an exclusively owned scheduler `f` receives
-their only reference and rewrites their bucket table in place; reading the slot
+their only reference and rewrites the table in place; reading the slot
 and writing it back (`setRunQueueEndsOnCore`) would leave the slot holding the
 ends while `f` runs, and the table would be copied.  Proven equal
 (`modifyRunQueueEndsOnCore_eq`). -/
@@ -1965,25 +1966,17 @@ theorem SystemState.withFreshRefusalLedger_eq (st : SystemState) :
 @[inline] def RegisterFile.fresh (rf : RegisterFile) : RegisterFile :=
   { rf with x0 := opaqueWord rf.x0 }
 
-/-- A priority bucket's ends rebuilt: a cell of its own. -/
-@[inline] def _root_.SeLe4n.Kernel.BucketEnds.fresh (b : SeLe4n.Kernel.BucketEnds) :
-    SeLe4n.Kernel.BucketEnds :=
-  { b with head := opaqueId b.head }
-
-/-- A run queue's ends rebuilt, its bucket table and each priority's entry its
-own (WS-ZA ZA6.35): the boot's tables are the shared empty table, one entry
-replicated for every priority, so the first enqueue at a priority would have
-copied the table and built the entry. -/
+/-- A core's ready queues in an array of their own: the boot's are the shared
+empty table, which the first enqueue on a core would have copied. -/
 @[inline] def _root_.SeLe4n.Kernel.RunQueueEnds.fresh (e : SeLe4n.Kernel.RunQueueEnds) :
-    SeLe4n.Kernel.RunQueueEnds :=
-  { e with buckets := e.buckets.map SeLe4n.Kernel.BucketEnds.fresh, head := opaqueId e.head }
+    SeLe4n.Kernel.RunQueueEnds where
+  arr := e.arr.unshare
+  size_eq := by rw [WordArray.unshare_eq]; exact e.size_eq
+  bits := by rw [WordArray.unshare_eq]; exact e.bits
 
 theorem _root_.SeLe4n.Kernel.RunQueueEnds.fresh_eq :
-    SeLe4n.Kernel.RunQueueEnds.fresh = id := by
-  have hB : SeLe4n.Kernel.BucketEnds.fresh = id := rfl
-  funext e
-  simp only [SeLe4n.Kernel.RunQueueEnds.fresh, hB, Array.map_id]
-  rfl
+    SeLe4n.Kernel.RunQueueEnds.fresh = id :=
+  funext fun e => SeLe4n.Kernel.RunQueueEnds.ext (WordArray.unshare_eq e.arr)
 
 /-- WS-ZA ZA6.1: **the per-core slots prepared at boot.**  The boot state's
 per-core vectors (each core's register bank and its scheduler slots) are built
@@ -4382,50 +4375,6 @@ def clearReschedulePendingOnCore (st : SystemState) (c : CoreId) : SystemState :
 @[simp] theorem clearReschedulePendingOnCore_getSchedContext? (st : SystemState) (c : CoreId)
     (scId : SeLe4n.SchedContextId) :
     (st.clearReschedulePendingOnCore c).getSchedContext? scId = st.getSchedContext? scId := rfl
-
-/-- WS-RR (`v0.35.133`): the **base priority a thread runs at** — `TCB.priority`,
-at every binding, because that is the only place it is stored.
-
-**This was a resolver, and it is one no longer.**  Until `v0.35.133` a `.bound`
-thread's base priority had TWO homes — the TCB field and, mirrored onto it by the
-AK2-B propagation convention, its reservation's `SchedContext.priority` — and this
-function chose between them by `SchedContextBinding.ownScId?`.  Keeping the pair in
-step was `boundThreadPriorityConsistent`, an invariant every writer of either field
-had to maintain and which `v0.35.98` found `.tcbSetPriority` **not** maintaining:
-a demotion re-bucketed the thread at its new band and every later wake re-inserted
-it at the old one, permanently, because the run queue is keyed by
-`TCB.priority` (the thread's field) while `threadBasePriority` read the
-reservation's.  `returnDonatedSchedContext`'s bottom arm was the last writer still
-breaking it.
-
-With one home there is nothing to keep in step on the READ side: the stale-mirror
-read is not a defect that was fixed but a state no reader can be misled by, since
-no scheduling decision consults the mirror any more.  Since WS-SX SX6.4 the mirror
-is gone as well: a scheduling context carries no priority, deadline or domain
-(seL4-MCS's `sched_context_t` holds none; `seL4_SchedControl_ConfigureFlags` sets
-budget, period, refills, badge and flags), so no bind or configure writes a
-thread's priority and `boundThreadPriorityConsistent` is retired with the field.
-
-The state argument is kept so the ~50 call sites and every theorem stated over them
-are unchanged by the collapse; it is unread, and `threadBasePriority_eq` says so.
-
-It is also the priority the scheduler reads: nothing raises a thread's priority
-while it runs. -/
-def threadBasePriority (_st : SystemState) (tcb : TCB) : SeLe4n.Priority :=
-  tcb.priority
-
-/-- The one home, stated: the base priority is the TCB's field, whatever the
-binding and whatever the store holds.  Every arm-specific reading the resolver used
-to need (`_unbound`, `_donated`, `_bound`, `_bound_missing`) is this theorem, which
-is why they are deleted rather than restated. -/
-@[simp] theorem threadBasePriority_eq (st : SystemState) (tcb : TCB) :
-    st.threadBasePriority tcb = tcb.priority := rfl
-
-/-- `threadBasePriority` reads no object store at all, so every state agrees on it.
-The frame every transition discharges, now with no hypothesis: it used to require
-agreement at the thread's priority source. -/
-theorem threadBasePriority_congr {st st' : SystemState} (tcb : TCB) :
-    st'.threadBasePriority tcb = st.threadBasePriority tcb := rfl
 
 /-- WS-RR RR8.16 (`v0.35.199`): **a thread that resolved still resolves.**
 

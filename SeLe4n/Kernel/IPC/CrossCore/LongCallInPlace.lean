@@ -18,7 +18,7 @@ first words register to register, the rest straight from the caller's IPC
 buffer into the receiver's (`copyMRs`).  The specification holds the whole
 message in the receiver's TCB and stages it.  This module is the call
 rendezvous written as the long send's delivery (`LongSendInPlace`): the
-receiver woken without the message, the priority walk, then the inline words
+receiver woken without the message, then the inline words
 written into the receiver's saved registers and each overflow word copied from
 the caller's buffer (`deliverLongSendFrame`).
 
@@ -89,9 +89,9 @@ theorem markKeyFlagsOver_machine (st : SystemState) (tid : SeLe4n.ThreadId) (rc 
 
 /-- The key hook keeps every read: it writes reschedule flags. -/
 theorem ipcBufferReadsAgree_markKeyChangeParts (st : SystemState) (tid : SeLe4n.ThreadId)
-    (p0 : SeLe4n.Priority) (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    ipcBufferReadsAgree (markKeyChangeParts st tid p0 d0 dom0) st := by
-  refine ipcBufferReadsAgree.of_eq (markKeyChangeParts_objects st tid p0 d0 dom0) ?_
+    (p0 : SeLe4n.Priority) (dom0 : SeLe4n.DomainId) :
+    ipcBufferReadsAgree (markKeyChangeParts st tid p0 dom0) st := by
+  refine ipcBufferReadsAgree.of_eq (markKeyChangeParts_objects st tid p0 dom0) ?_
   unfold markKeyChangeParts
   split
   · dsimp only
@@ -134,7 +134,7 @@ theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
   exact ((ipcBufferReadsAgree_removeRunnableOnCore s7 caller core).trans
       (a7.trans (a6.trans (a5.trans (a4.trans (a3.trans (a2.trans a1)))))))
 
-/-- …and so does the priority walk after it: the receiver a call wakes reads
+/-- …so the receiver a call wakes reads
 every buffer where the call found it. -/
 theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
@@ -152,7 +152,7 @@ plain and the donating long call share one copy of the delivery. -/
   deliverLongSendFrame X r layout rf len caller badgeWord badged 0
 
 /-- **The long call rendezvous, delivered**: the receiver woken without the
-message, the priority walk, then the inline words written into the receiver's
+message, then the inline words written into the receiver's
 saved registers and the overflow words copied from the caller's buffer into
 its own (`deliverLongSendFrame`).  The message is built only where the
 receiver is, unexpectedly, not ready. -/

@@ -147,8 +147,9 @@ theorem rescheduleNoCandidateOnCore_savedRegsKeptExcept (st : SystemState) (c : 
       (rescheduleNoCandidateOnCore st c) := by
   unfold rescheduleNoCandidateOnCore dropCurrentOnCore
   split
-  · exact (preemptCurrentOnCore_savedRegsKeptExcept st c _ hInv).trans (.of_objects_eq rfl)
-  · exact .of_objects_eq rfl
+  · exact ((preemptCurrentOnCore_savedRegsKeptExcept st c _ hInv).trans (.of_objects_eq rfl)).trans
+      (.of_runLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c))
+  · exact .of_runLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
 
 /-- WS-ZA ZA6.25: **the scheduling point saves the core's outgoing thread
 alone**: the preemption writes core `c`'s current thread, and the dequeue and
@@ -239,8 +240,9 @@ theorem rescheduleNoCandidateOnCore_savedRegsKept_of_match (st : SystemState) (c
   split
   · exact (show savedRegsKeptExcept (fun _ => False) st (preemptCurrentOnCore st c _) from
       fun t _ => preemptCurrentOnCore_savedRegs_of_match st c _ hInv hM t).trans
-      (.of_objects_eq rfl)
-  · exact .of_objects_eq rfl
+      ((savedRegsKeptExcept.of_objects_eq rfl).trans
+        (.of_runLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)))
+  · exact .of_runLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
 
 /-- **The scheduling point writes no saved register on a matching core**: the
 outgoing thread's save writes back its saved context. -/
@@ -317,9 +319,10 @@ theorem handleRescheduleSgiOnCore_currentFreeOrMatched {e : CoreId} {base s s' :
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact fun _ _ => .inr (dropCurrentOnCore_contextMatchesCurrentOnCore s e)
+      exact fun _ _ => .inr (parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
+        (dropCurrentOnCore_contextMatchesCurrentOnCore s e))
     · rw [Except.ok.injEq] at h; subst h
-      exact fun t ht => .inl (hF t ht)
+      exact fun t ht => .inl (hF t (by rwa [parkUnfundedHeadOnCore_currentOnCore] at ht))
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -335,9 +338,10 @@ theorem handleRescheduleSgiOnCore_currentFreeOrMatched {e : CoreId} {base s s' :
             (by rw [Option.some.inj ht']; exact hself) hSw)
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact fun _ _ => .inr (dropCurrentOnCore_contextMatchesCurrentOnCore s e)
+          exact fun _ _ => .inr (parkUnfundedHeadOnCore_contextMatchesCurrentOnCore
+        (dropCurrentOnCore_contextMatchesCurrentOnCore s e))
         · rw [Except.ok.injEq] at h; subst h
-          exact fun t ht => .inl (hF t ht)
+          exact fun t ht => .inl (hF t (by rwa [parkUnfundedHeadOnCore_currentOnCore] at ht))
     · rw [Except.ok.injEq] at h; subst h
       exact fun t ht => .inl (hF t ht)
 
@@ -511,35 +515,33 @@ theorem schedContextConfigure_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop}
   · split at h
     · rename_i sc hSc
       dsimp only at h
+      have hO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
+      simp only [SeLe4n.SchedContextId.toObjId_ofObjId] at hO
+      have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
+      have k1 : savedRegsKeptExcept W st
+          (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩) := .of_releaseLinks hA
+      have hI1 := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hInv
       split at h
-      · have hO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
-        simp only [SeLe4n.SchedContextId.toObjId_ofObjId] at hO
-        have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
-        have k1 : savedRegsKeptExcept W st
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩) := .of_releaseLinks hA
-        have hI1 := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hInv
-        split at h
-        · cases h
-        · rename_i st0 hS
-          have k2 : savedRegsKeptExcept W st st0 := k1.trans (.storeObject_notTcb hI1
-            (fun x hx => by
-              have := hA.symm.get_of_not_sc (fun _ e => KernelObject.noConfusion e) hx
-              rw [hO] at this; cases this) hS (fun x hx => by cases hx))
-          have hI2 := storeObject_preserves_objects_invExt _ st0 _ _ hI1 hS
-          split at h
-          · cases h; exact k2
-          · rename_i boundTid _
-            have k3 := k2.trans (.of_releaseLinks (SystemState.releasePlace_agree st0
-              (determineTargetCore st boundTid) ⟨vScId.val.word⟩))
-            have hI3 := SystemState.releasePlace_objects_invExt st0 (determineTargetCore st boundTid)
-              ⟨vScId.val.word⟩ hI2
-            split at h
-            · rename_i boundTcb hBound _
-              cases h
-              exact (k3.trans (.of_objects_eq (markCandidacyGainFor_objects _ _ _))).trans
-                (.of_runLinks (SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks _ _ _))
-            · cases h; exact k3
       · cases h
+      · rename_i st0 hS
+        have k2 : savedRegsKeptExcept W st st0 := k1.trans (.storeObject_notTcb hI1
+          (fun x hx => by
+            have := hA.symm.get_of_not_sc (fun _ e => KernelObject.noConfusion e) hx
+            rw [hO] at this; cases this) hS (fun x hx => by cases hx))
+        have hI2 := storeObject_preserves_objects_invExt _ st0 _ _ hI1 hS
+        split at h
+        · cases h; exact k2
+        · rename_i boundTid _
+          have k3 := k2.trans (.of_releaseLinks (SystemState.releasePlace_agree st0
+            (determineTargetCore st boundTid) ⟨vScId.val.word⟩))
+          have hI3 := SystemState.releasePlace_objects_invExt st0 (determineTargetCore st boundTid)
+            ⟨vScId.val.word⟩ hI2
+          split at h
+          · rename_i boundTcb hBound _
+            cases h
+            exact (k3.trans (.of_objects_eq (markCandidacyGainFor_objects _ _ _))).trans
+              (.of_runLinks (SchedContextOps.configureResumeBound_objectsAgreeOffRunLinks _ _ _))
+          · cases h; exact k3
     · cases h
 
 /-- **The configure through a control writes no saved register**: the move of
@@ -828,17 +830,17 @@ theorem applyPriorityChangeOnCore_schedPointPrefix {e : CoreId} {base st st' : S
     (determineTargetCore st tid) hI1
   have hI3 : (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
       (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-      (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)).objects.invExt := by
+      (determineTargetCore st tid)) tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects]; exact hI2
   have k : savedRegsKeptExcept (fun _ => False) st (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)) :=
+        (determineTargetCore st tid)) tid tcb.schedKey) :=
     (((updatePrioritySource_savedRegsKeptExcept st tid tcb p hInv).trans
       (.of_runLinks (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objectsAgreeOffRunLinks
         _ _ _ _))).trans (.of_objects_eq (markKeyChangeFor_objects _ _ _)))
   have C := fun e' => stepCovers_refl e' (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb))
+        (determineTargetCore st tid)) tid tcb.schedKey)
   obtain ⟨objs, hU⟩ := SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects st tid tcb p
   refine ⟨_, .of_kept k ((currentKeptOnCore.of_eq ?_).trans (.of_stepCovers C))
     (((C (otherCore e)).banksKept e (ne_otherCore e)).trans ?_)

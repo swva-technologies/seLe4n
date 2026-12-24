@@ -26,10 +26,10 @@ import SeLe4n.Kernel.IPC.Invariant.EndpointsAndIpcStatesBack
 # The reply-receive keeps the records
 
 WS-ZA ZA6.37.  `.replyRecv` is the reply leg, the donation pop, the receive leg,
-the reply leg's capability transfer, the post-receive donation, the receive
-leg's priority hand-off and the two stagers.  Every step between the legs writes
-scheduling contexts, run queues, the scheduler, or (the transfer) a receive
-slot's CNode and the derivation tree only, so each is a records frame.
+the reply leg's capability transfer, the post-receive donation and the two stagers.
+Every step between the legs writes scheduling contexts, run queues, the scheduler, or
+(the transfer) a receive slot's CNode and the derivation tree only, so each is a records
+frame.
 
 The composite theorems (`RecordsStep.endpointReplyRecvAnsweringOnCore`,
 `RecordsStage.endpointReplyRecvAnsweringOnCore`,
@@ -83,7 +83,7 @@ theorem replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId) (st : SystemSta
   · exact refl hInv
   · exact descheduleAtPlacement st holder hInv
 
-/-- The post-receive donation and the chain walk. -/
+/-- The post-receive donation. -/
 theorem replyRecvPostReceiveDonation {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
     {st st' : SystemState} (hInv : st.objects.invExt)

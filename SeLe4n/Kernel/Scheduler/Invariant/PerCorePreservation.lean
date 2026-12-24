@@ -677,7 +677,7 @@ theorem scheduleDomain_preserves_runnableThreadsAreTCBsOnCore_smp
 --
 -- Same projection pattern as §7, for the 5 conjuncts that aren't in the
 -- §7 "headline" set: `timeSlicePositive`, `currentTimeSlicePositive`,
--- `edfCurrentHasEarliestDeadline`, `contextMatchesCurrent`,
+-- `contextMatchesCurrent`,
 -- `schedulerPriorityMatch`.  Provides complete plan §3.4 Pattern 1
 -- coverage: every per-core conjunct in `schedulerInvariant_perCore` has
 -- a named per-op SMP preservation theorem for each of the 5 boot-core
@@ -716,21 +716,6 @@ theorem schedule_preserves_currentTimeSlicePositiveOnCore_smp
       st'.scheduler.domainTimeRemainingOnCore c > 0) :
     ∀ c, currentTimeSlicePositiveOnCore st' c := fun c =>
   schedulerInvariant_perCore_to_currentTimeSlicePositive
-    (schedule_preserves_schedulerInvariant_smp st st' hPre hDSE hAllTcb hObjInv hStep hOtherIdle c)
-
-theorem schedule_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
-    (st st' : SystemState) (hPre : schedulerInvariant_smp st)
-    (hDSE : domainScheduleEntriesPositive st)
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt)
-    (hStep : schedule st = .ok ((), st'))
-    (hOtherIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    ∀ c, edfCurrentHasEarliestDeadlineOnCore st' c := fun c =>
-  schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
     (schedule_preserves_schedulerInvariant_smp st st' hPre hDSE hAllTcb hObjInv hStep hOtherIdle c)
 
 theorem schedule_preserves_contextMatchesCurrentOnCore_smp
@@ -795,21 +780,6 @@ theorem handleYield_preserves_currentTimeSlicePositiveOnCore_smp
       st'.scheduler.domainTimeRemainingOnCore c > 0) :
     ∀ c, currentTimeSlicePositiveOnCore st' c := fun c =>
   schedulerInvariant_perCore_to_currentTimeSlicePositive
-    (handleYield_preserves_schedulerInvariant_smp st st' hPre hDSE hAllTcb hObjInv hStep hOtherIdle c)
-
-theorem handleYield_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
-    (st st' : SystemState) (hPre : schedulerInvariant_smp st)
-    (hDSE : domainScheduleEntriesPositive st)
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt)
-    (hStep : handleYield st = .ok ((), st'))
-    (hOtherIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    ∀ c, edfCurrentHasEarliestDeadlineOnCore st' c := fun c =>
-  schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
     (handleYield_preserves_schedulerInvariant_smp st st' hPre hDSE hAllTcb hObjInv hStep hOtherIdle c)
 
 theorem handleYield_preserves_contextMatchesCurrentOnCore_smp
@@ -878,22 +848,6 @@ theorem timerTick_preserves_currentTimeSlicePositiveOnCore_smp
   schedulerInvariant_perCore_to_currentTimeSlicePositive
     (timerTick_preserves_schedulerInvariant_smp st st' hPre hDSE hAllTcb hObjInv hConfigTS hStep hOtherIdle c)
 
-theorem timerTick_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
-    (st st' : SystemState) (hPre : schedulerInvariant_smp st)
-    (hDSE : domainScheduleEntriesPositive st)
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt)
-    (hConfigTS : st.scheduler.configDefaultTimeSlice > 0)
-    (hStep : timerTick st = .ok ((), st'))
-    (hOtherIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    ∀ c, edfCurrentHasEarliestDeadlineOnCore st' c := fun c =>
-  schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
-    (timerTick_preserves_schedulerInvariant_smp st st' hPre hDSE hAllTcb hObjInv hConfigTS hStep hOtherIdle c)
-
 theorem timerTick_preserves_contextMatchesCurrentOnCore_smp
     (st st' : SystemState) (hPre : schedulerInvariant_smp st)
     (hDSE : domainScheduleEntriesPositive st)
@@ -956,19 +910,6 @@ theorem switchDomain_preserves_currentTimeSlicePositiveOnCore_smp
   schedulerInvariant_perCore_to_currentTimeSlicePositive
     (switchDomain_preserves_schedulerInvariant_smp st st' hPre hDSE hObjInv hStep hOtherIdle c)
 
-theorem switchDomain_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
-    (st st' : SystemState) (hPre : schedulerInvariant_smp st)
-    (hDSE : domainScheduleEntriesPositive st)
-    (hObjInv : st.objects.invExt)
-    (hStep : switchDomain st = .ok ((), st'))
-    (hOtherIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    ∀ c, edfCurrentHasEarliestDeadlineOnCore st' c := fun c =>
-  schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
-    (switchDomain_preserves_schedulerInvariant_smp st st' hPre hDSE hObjInv hStep hOtherIdle c)
-
 theorem switchDomain_preserves_contextMatchesCurrentOnCore_smp
     (st st' : SystemState) (hPre : schedulerInvariant_smp st)
     (hDSE : domainScheduleEntriesPositive st)
@@ -1023,19 +964,6 @@ theorem scheduleDomain_preserves_currentTimeSlicePositiveOnCore_smp
       st'.scheduler.domainTimeRemainingOnCore c > 0) :
     ∀ c, currentTimeSlicePositiveOnCore st' c := fun c =>
   schedulerInvariant_perCore_to_currentTimeSlicePositive
-    (scheduleDomain_preserves_schedulerInvariant_smp st st' hPre hDSE hObjInv hStep hOtherIdle c)
-
-theorem scheduleDomain_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
-    (st st' : SystemState) (hPre : schedulerInvariant_smp st)
-    (hDSE : domainScheduleEntriesPositive st)
-    (hObjInv : st.objects.invExt)
-    (hStep : scheduleDomain st = .ok ((), st'))
-    (hOtherIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    ∀ c, edfCurrentHasEarliestDeadlineOnCore st' c := fun c =>
-  schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
     (scheduleDomain_preserves_schedulerInvariant_smp st st' hPre hDSE hObjInv hStep hOtherIdle c)
 
 theorem scheduleDomain_preserves_contextMatchesCurrentOnCore_smp

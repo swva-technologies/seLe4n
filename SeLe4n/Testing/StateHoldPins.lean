@@ -171,7 +171,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Kernel.timerTickOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
-      callee := "SeLe4n.Model.SystemState.clearReschedulePendingOnCore", count := 1 }
+      callee := "SeLe4n.Kernel.parkUnfundedHeadOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.perCoreTimerTickEntry",
       callee := "SeLe4n.Model.SystemState.runRemoveOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong",
@@ -288,12 +288,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.handleRescheduleOnCoreState", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.writeFaultWordsToTcb.spec_0", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runAppendOnCoreImpl",
-      callee := "Array.set", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runPrependOnCoreImpl",
-      callee := "Array.set", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Model.SystemState.runUnlinkEndsAt",
-      callee := "Array.set", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",
       callee := "SeLe4n.Platform.Boot.installRootServer", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor",

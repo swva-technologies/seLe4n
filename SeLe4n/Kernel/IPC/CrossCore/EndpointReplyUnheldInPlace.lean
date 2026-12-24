@@ -6,12 +6,12 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDonatedInPlace
 import SeLe4n.Kernel.IPC.Operations.UnheldContextPopInPlace
 
 /-!
-# The reply to a caller recording no server, written in place
+# The reply on a context no thread holds, written in place
 
-WS-ZA ZA6.34: a caller whose server was finalised is blocked on its reply with
-no server recorded (seL4-MCS's `finaliseCap` → `schedContext_unbindTCB`, which
-leaves the callers blocked), and a holder of the reply capability may still
-answer it (`doReplyTransfer`).  The reply leg wakes the caller and consumes its
+WS-ZA ZA6.34: a caller whose server was finalised stays blocked on its reply
+(seL4-MCS's `finaliseCap` → `schedContext_unbindTCB`, which leaves the callers
+blocked), and a holder of the reply capability may still answer it
+(`doReplyTransfer`).  The reply leg wakes the caller and consumes its
 reply object (`storeReplyLegReady`);
 then, where the reply object heads a context no thread holds, `reply_pop` hands
 the context to the caller (`returnUnheldSchedContextInPlace`, settled on the
@@ -33,7 +33,7 @@ end ReplyLeg
 
 section UnheldGate
 
-/-- **A reply to a caller recording no server whose pop may write in place**,
+/-- **A reply on an unheld context whose pop may write in place**,
 read on the pre-state: the caller `c` an unreserved thread, its slot and its
 reply object's local, the reply object heading the stack of context `s` (the
 context naming it back), and the unheld pop's own gate passing there
@@ -188,7 +188,7 @@ end UnheldGate
 section UnheldPopMoves
 
 /-- **The unheld pop commutes with a delivery**, to the recipient it binds or to
-any other thread: the pop reads the recipient's priority, deadline, domain and
+any other thread: the pop reads the recipient's priority, domain and
 budget, none of which a delivery writes. -/
 theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
@@ -221,8 +221,7 @@ theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
           try (with_reducible rfl)
         all_goals
           try simp only [Option.map_some, TCB.withMessageSlots_priority,
-            TCB.withMessageSlots_domain, deadline_withMessageSlots,
-            hasSufficientBudget_withMessageSlots]
+            TCB.withMessageSlots_domain, hasSufficientBudget_withMessageSlots]
           try dsimp only
           cases rr.prev with
           | none =>

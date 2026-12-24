@@ -97,9 +97,10 @@ los puntos siguientes remiten a ella.
   excluye las donaciones circulares
 - **Tiempos de espera de IPC guiados por presupuesto** — un hilo bloqueado cuyo
   presupuesto se agota se retira de la cola de su endpoint (`timeoutThread`)
-- **Herencia de prioridad** — propagación transitiva con ausencia de ciclos de
-  bloqueo verificada por máquina (`blockingAcyclic`) y un teorema de inversión
-  acotada (`pip_bounded_inversion`)
+- **Planificación en tiempo constante** — una cola de listos por dominio y
+  prioridad con un mapa de bits, como en seL4: elegir, encolar y quitar un hilo
+  cuesta un número fijo de pasos, y se demuestra que el elegido es el de mayor
+  prioridad (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Latencia acotada** — una cota paramétrica del tiempo de respuesta en el peor
   caso, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, con una forma por núcleo), demostrada
@@ -285,7 +286,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -327,7 +328,6 @@ por archivo, véase [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Servidores pasivos** | Donación de SchedContext | Donación verificada con el invariante `donationChainAcyclic` |
 | **IPC** | Una cola por endpoint, enlazada a través de los TCB | Una cola de envío y una de recepción por endpoint, ambas enlazadas a través de los TCB con extracción en O(1) desde cualquier posición; tiempos de espera guiados por presupuesto |
 | **Flujo de información** | Partición binaria alto/bajo | Política configurable de N dominios, una frontera de aplicación fijada por `enforcementBoundaryExtended_count`, un teorema de no interferencia por paso, y una pista de auditoría controlada por capacidad para cada desclasificación autorizada |
-| **Herencia de prioridad** | No está en el núcleo | PIP transitivo verificado por máquina, sin ciclos de bloqueo, con un teorema de inversión acotada |
 | **Latencia acotada** | Sin cota WCRT formal | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, demostrada sobre los módulos de vivacidad |
 | **Almacén de objetos** | Objetos en direcciones físicas | Un arreglo indexado por identificador de objeto: una búsqueda o escritura es una celda; los CNodes son arreglos planos de ranuras como en seL4 |
 | **Mapeo de memoria** | W^X no impuesto por el núcleo | W^X impuesto por marco como invariante; las comprobaciones del tipo de memoria rechazan un alias sin caché de la RAM |

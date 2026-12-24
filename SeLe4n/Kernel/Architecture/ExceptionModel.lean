@@ -664,8 +664,8 @@ theorem handleRescheduleSgiOnCore_machine_interruptsEnabled (st : SystemState) (
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact congrArg (·.interruptsEnabled) (dropCurrentOnCore_machine st c)
-    · rw [Except.ok.injEq] at h; subst h; rfl
+      rw [parkUnfundedHeadOnCore_machine, dropCurrentOnCore_machine]
+    · rw [Except.ok.injEq] at h; subst h; rw [parkUnfundedHeadOnCore_machine]
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -673,8 +673,8 @@ theorem handleRescheduleSgiOnCore_machine_interruptsEnabled (st : SystemState) (
         exact switchToThreadOnCore_machine_interruptsEnabled st c _ sSw hSw
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact congrArg (·.interruptsEnabled) (dropCurrentOnCore_machine st c)
-        · rw [Except.ok.injEq] at h; subst h; rfl
+          rw [parkUnfundedHeadOnCore_machine, dropCurrentOnCore_machine]
+        · rw [Except.ok.injEq] at h; subst h; rw [parkUnfundedHeadOnCore_machine]
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 /-- WS-ZA ZA6.37: the per-core tick keeps `interruptsEnabled`. -/

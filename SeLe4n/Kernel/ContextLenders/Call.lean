@@ -17,8 +17,8 @@ WS-SX SX8.  seL4's `sendIPC` for a Call: the rendezvous (`endpointCallOnCore`,
 which links the caller on the reply object its server stashed), the capability
 transfer, then — where the call links a reply — the
 context's donation to the passive server (`donateSchedContext`, a frame
-pushed with the caller as its lender), the replenishment migration and the
-priority walk.  The fault delivery and the syscall's `.call` arm both run it.
+pushed with the caller as its lender) and the replenishment migration.  The fault
+delivery and the syscall's `.call` arm both run it.
 
 The donation reads the chain facts at the state the rendezvous leaves
 (`LendersPremises`), as `Stage.lean` describes.  The lend is seL4-MCS's,
@@ -145,7 +145,7 @@ theorem endpointCallWithCapsOnCore_preserves_lendingLabelsEqual {ctx : LabelingC
 
 /-- **The full cross-core Call carries equal lending labels**: the rendezvous
 and the transfer, then the donation where the call links a reply, then the
-replenishment migration and the priority walk.  The donation lends to the
+replenishment migration.  The donation lends to the
 receive queue's head at the state the call starts from, a thread blocked
 receiving on the endpoint, so carrying the endpoint's label
 (`blockedReceiverLabelsEqual`, SX11), which the caller's own gate equals. -/

@@ -379,7 +379,7 @@ example (coreId : UInt64) :
               -- WS-ZA ZA6.10: the flags the settle raised cross too.
               let mid := ((SeLe4n.Kernel.rescheduleBracket coreId).run
                 (SeLe4n.Kernel.Architecture.saveCapturedTrapFrame st c frame)).2
-              let pending := mid.scheduler.reschedulePending
+              let pending := mid.scheduler.reschedulePending.set c false
               let post := SeLe4n.Kernel.activateThreadOnCore
                 (SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore mid c) c
               ((pending.raised post.scheduler.reschedulePending,

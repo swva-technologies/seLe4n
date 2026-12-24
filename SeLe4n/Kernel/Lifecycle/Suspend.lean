@@ -230,7 +230,7 @@ It deliberately does NOT set `threadState := .Restart` — that transition is
 `resumeThread`'s H3c concern, kept out of the IPC-clearing helper exactly as the
 single-core `restoreToReady` does.  `restoreToReadyOnCore st bootCoreId tid` is
 the single-core re-ready (bucket on the boot core). -/
-def restoreToReadyOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
+noncomputable def restoreToReadyOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     : SystemState :=
   enqueueRunnableOnCore (restoreToReady st tid) c tid
 
@@ -581,11 +581,10 @@ def resumePerform (st : SystemState) (tid : SeLe4n.ThreadId) (executingCore : Co
   | some tcb =>
     let target := determineTargetCore st tid
     let p0 := tcb.priority
-    let d0 := tcb.deadline
     let dom0 := tcb.domain
     let e0 := hasSufficientBudget st tcb
     let st2 := resumeContext (markKeyChangeParts
-      (markCandidacyGainFor (resumeReadyMidState st tid) tid e0) tid p0 d0 dom0) tid target
+      (markCandidacyGainFor (resumeReadyMidState st tid) tid e0) tid p0 dom0) tid target
     if resumeSchedulable st2 tid then
       let st3 := enqueueRunnableOnCore st2 target tid
       if target == executingCore then handleRescheduleOnCoreState st3 executingCore
@@ -607,11 +606,11 @@ theorem resumeThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidTh
     have hM : markKeyChangeFrom st (resumeReadyMidState st vtid.val) vtid.val
         = markKeyChangeParts
             (markCandidacyGainFor (resumeReadyMidState st vtid.val) vtid.val
-              (hasSufficientBudget st tcb)) vtid.val tcb.priority
-            (tcb.deadline) tcb.domain := by
+              (hasSufficientBudget st tcb)) vtid.val tcb.priority tcb.domain := by
       unfold markKeyChangeFrom
       simp only [hT]
-      rw [markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
+      rw [markKeyChangeFor_eq_parts]
+      rfl
     rw [hM]
     split
     · split
@@ -1232,13 +1231,12 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
                   | .donated s _ =>
                     if s = s0 then
                       let p0 := ht.priority
-                      let d0 := ht.deadline
                       let dom0 := ht.domain
                       let e0 := hasSufficientBudget st2 ht
                       markKeyChangeParts
                         (markCandidacyGainFor
                           (st2.updateTcb holder fun t => { t with scBindingOwnerCode := 0 }) holder e0)
-                        holder p0 d0 dom0
+                        holder p0 dom0
                     else st2
                   | _ => st2
           else st
@@ -1294,7 +1292,8 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
                       · unfold markKeyChangeFrom
                         rw [hT]
                         dsimp only
-                        rw [markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
+                        rw [markKeyChangeFor_eq_parts]
+                        rfl
                       · rfl
                     | _ => rfl
             · have h1 : (some x == some rid) = false := by simpa using hx
@@ -2315,7 +2314,7 @@ dequeue-on-dispatch, `currentThreadUniqueAcrossCores`).
 
 This is the statement OD1.7's wake made false: it placed the holder on its home
 core's run queue, `.unbound`, where `hasSufficientBudget`'s `.unbound` arm is
-unconditionally `true` and `chooseThreadOnCore` selects it at its legacy TCB
+unconditionally `true` and `chooseThreadEffectiveOnCore` selects it at its legacy TCB
 band.  The holder now consumes no CPU until a thread with authority over **it** —
 its manager, through a suspend and resume, or a reservation's capability holder,
 through a bind — gives it a budget to run on. -/
@@ -2360,7 +2359,7 @@ a second statement of any of them.
 **`v0.35.158` — the wake became a deschedule.**  OD1.7 placed the holder the
 abort had unblocked on its home core's run queue, and PR #897's review measured
 what that placed: an `.unbound` thread at its legacy TCB band, charged to no
-reservation, selected by `chooseThreadOnCore` and refilled by the tick forever —
+reservation, selected by `chooseThreadEffectiveOnCore` and refilled by the tick forever —
 a server escaping CBS admission because its *client* was suspended.  Every other
 donation pop in this tree deschedules the thread it unbinds, and so does this one
 now (`descheduleUnboundHolder`, whose docstring carries the whole argument).
@@ -2714,8 +2713,8 @@ noncomputable def resumeThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
           | some curTid =>
             match st.getTcb? curTid with
             | some curTcb =>
-              let resumedEffective := (resolveEffectivePrioDeadline st tcb').1
-              let curEffective := (resolveEffectivePrioDeadline st curTcb).1
+              let resumedEffective := tcb'.priority
+              let curEffective := curTcb.priority
               resumedEffective.val > curEffective.val
             | none => true  -- No valid current → always reschedule
           | none => false  -- No current thread → no preemption needed

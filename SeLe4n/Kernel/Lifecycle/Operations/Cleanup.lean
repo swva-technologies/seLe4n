@@ -682,8 +682,8 @@ def cleanupTcbReferences (st : SystemState) (tid : SeLe4n.ThreadId) : SystemStat
   -- WS-SM SM8.B (PR #861 review round 15): sweep **every** core, not the boot
   -- core alone.  This runs on the destroy path (`lifecyclePreRetypeCleanup`),
   -- and a retype of a TCB queued on a secondary core used to leave that queue
-  -- holding an ObjId that no longer resolves to a `.tcb` — after which
-  -- `chooseBestRunnableBy` failed that core's entire selection scan forever.
+  -- holding an ObjId that no longer resolves to a `.tcb`, which failed that
+  -- core's selection forever.
   let st := removeRunnableFromAllCores st tid
   let st := removeFromAllEndpointQueues st tid
   removeFromNotificationWaitQueue st tid
@@ -734,14 +734,13 @@ def cancelBoundDonationOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     let st1 : SystemState := st.updateSchedContext scId fun sc =>
       { sc with boundThreadCode := 0, isActive := false }
     let st2 := SchedContextOps.purgeReplenishment st1 scId
-    -- The binding write moves `tid`'s key (its deadline is no longer the
-    -- context's), so it ends in the key hook (KSC-1), as the donation writers do.
+    -- The binding write moves `tid`'s budget eligibility, so it ends in the key hook (KSC-1), as the donation writers do.
     .ok (markKeyChangeFrom st
       (st2.updateTcb tid fun tcb' => { tcb' with scBindingScCode := 0, scBindingOwnerCode := 0 }) tid)
   | _ => .error .illegalState
 
 /-- **The `.bound` unbind's state, compiled in place.**  The thread's old key is
-read off its TCB as three parts before the first write, so neither the
+read off its TCB as two parts before the first write, so neither the
 pre-state nor the TCB is held across the context, queue and TCB writes, and each
 is written in its slot; the key hook then takes the parts
 (`markKeyChangeParts`).  A thread with no TCB keeps the specification's
@@ -751,7 +750,6 @@ spelling (`cancelBoundDonationOnCore_of_bound`). -/
   match st.getTcb? tid with
   | some t0 =>
     let p0 := t0.priority
-    let d0 := t0.deadline
     let dom0 := t0.domain
     let e0 := hasSufficientBudget st t0
     let st1 := st.updateSchedContext scId fun sc =>
@@ -761,7 +759,7 @@ spelling (`cancelBoundDonationOnCore_of_bound`). -/
       (markCandidacyGainFor
         (st2.updateTcb tid fun tcb' => { tcb' with scBindingScCode := 0, scBindingOwnerCode := 0 })
         tid e0)
-      tid p0 d0 dom0
+      tid p0 dom0
   | none =>
     let st1 : SystemState := st.updateSchedContext scId fun sc =>
       { sc with boundThreadCode := 0, isActive := false }
@@ -779,7 +777,8 @@ theorem cancelBoundDonationOnCore_of_bound (st : SystemState) (tid : SeLe4n.Thre
   cases hT : st.getTcb? tid with
   | none => rfl
   | some t0 =>
-    simp only [markKeyChangeFrom, hT, markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
+    simp only [markKeyChangeFrom, hT, markKeyChangeFor_eq_parts]
+    rfl
 
 /-- **`v0.35.183` (register row 63): the unbind's object store, in two writes.**
 
@@ -1167,11 +1166,11 @@ def releaseSchedContextBinding (st : SystemState) (scId : SeLe4n.SchedContextId)
       let st1 := st.updateTcb tid fun t =>
         { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
       let st2 := SchedContextOps.purgeReplenishment st1 scId
-      -- The reschedule-SGI accumulator (KSC-1): the bound thread's deadline
-      -- reverts from the destroyed reservation's to its own, so a queued or
-      -- current thread's core is flagged exactly when that key changed.
+      -- The reschedule-SGI accumulator (KSC-1): the bound thread leaves
+      -- the destroyed reservation, so a queued or current thread's core is
+      -- flagged exactly when its key changed.
       markKeyChangeFor st2
-        tid (effectiveSchedParams st tcb)
+        tid tcb.schedKey
     | none =>
       let st1 := SchedContextOps.purgeReplenishment st scId
       st1
@@ -1193,7 +1192,7 @@ theorem releaseSchedContextBinding_of_bound (st : SystemState)
         { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
        let st2 := SchedContextOps.purgeReplenishment st1 scId
        markKeyChangeFor st2
-         tid (effectiveSchedParams st tcb)) := by
+         tid tcb.schedKey) := by
   simp only [releaseSchedContextBinding, hBound, hTcb]
 
 /-- `v0.35.165`: the release at a context whose bound thread the store has lost —

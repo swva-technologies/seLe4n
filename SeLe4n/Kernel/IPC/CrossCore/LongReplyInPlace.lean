@@ -14,13 +14,12 @@ import SeLe4n.Kernel.IPC.CrossCore.LongReceiveInPlace
 
 A reply whose message runs past the inline words is decoded as the entry
 decodes it (`longMessageDecode`): the inline words in the replier's saved
-registers, the rest in its IPC buffer.  When every write of the reply stays in
-its slot (`replyWakesInPlace`), the reply here wakes the caller holding no
-message, runs the server's priority walk, then writes the inline words into
-the caller's saved registers and copies the overflow words from the replier's
-IPC buffer into the caller's, word by word (`deliverLongSendFrame`), as seL4's
-`doReplyTransfer` copies them (`copyMRs`).  No message is built
-(`performReplyRendezvous_eq_deliveredLong`).
+registers, the rest in its IPC buffer.  The compiled reply writes the inline
+words into the caller's saved registers and copies the overflow words from the
+replier's IPC buffer into the caller's, word by word, as seL4's
+`doReplyTransfer` copies them (`copyMRs`), so no message is built.  Proved here
+are that decode and that the reply's own writes leave every buffer read as it
+was (`ipcBufferReadsAgree_storeReplyLegReady`).
 -/
 
 namespace SeLe4n.Kernel

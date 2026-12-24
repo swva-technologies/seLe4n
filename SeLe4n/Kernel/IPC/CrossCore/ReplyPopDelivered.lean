@@ -113,8 +113,7 @@ theorem replyPopRefusal?_leg_none (st : SystemState) (c : SeLe4n.ThreadId) (ct :
     rw [replyFrameHeadHolder?_of_no_head _ _ hC, hC]
 
 /-- The state the reply's dispatch commits where its pop refuses nothing: the
-leg's writes, the written pop settled on the caller's home, then the recorded
-server's priority walk. -/
+leg's writes, then the written pop settled on the caller's home. -/
 noncomputable def replyDispatchWritten (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (core : CoreId) (keep : Bool) : SystemState :=

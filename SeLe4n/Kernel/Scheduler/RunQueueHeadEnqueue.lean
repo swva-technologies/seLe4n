@@ -16,8 +16,8 @@ the first; this module adds the second, `runEnqueueHeadOnCore`, which
 `seL4_SchedContext_YieldTo` uses to put the context's thread (and, when it
 yields, the caller behind it) ahead of the band.
 
-The thread joins ahead of its core's first queued thread and ahead of its
-bucket's first (`runPrependLinks`), the core's ends move
+The thread joins ahead of the first thread of its core's ready queue for its
+domain and priority (`runPrependLinks`), the core's ends move
 (`RunQueueEnds.prepend`), and the queue the scheduler carries is
 `RunQueue.insertHead`.  The admission guard is the append's
 (`runEnqueueAdmits`): a thread on another core's queue, an idle thread and a
@@ -31,92 +31,61 @@ open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.LinkedQueue
 open SeLe4n.Kernel.Concurrency (CoreId)
 
-/-- Thread `t` joins the front of core `c`'s queue at priority `p`, as the
-threads hold it: `t`'s TCB takes the core, the bucket and its links (ahead of
-the queue's first thread and its bucket's first), and those two point back at
-`t`.  For a thread on no queue; `runEnqueueHeadOnCore` is the guarded form. -/
+/-- Thread `t` joins the front of core `c`'s ready queue for its domain and
+priority `p`, as the threads hold it: `t`'s TCB takes the core, the priority
+and its links (ahead of the queue's first thread), and that thread points back
+at `t`.  For a thread on no queue; `runEnqueueHeadOnCore` is the guarded form. -/
 noncomputable def runPrependLinks (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
-  let e := st.scheduler.runQueueEndsOnCore c
-  let bhead := (RunQueue.endsOf e.buckets p).head
+  let first := (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p
   let st1 := st.mapTcbInPlace t (fun x => { x with
-    runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := e.head,
-    runBucketPrevCode := 0, runBucketNextCode := bhead })
-  let st2 := st1.updateTcbAtCode e.head (fun x => { x with runPrevCode := code t })
-  st2.updateTcbAtCode bhead (fun x => { x with runBucketPrevCode := code t })
+    runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := first })
+  st1.updateTcbAtCode first (fun x => { x with runPrevCode := code t })
 
-/-- The code of the first thread in a queue's bucket for priority `p`. -/
-def _root_.SeLe4n.Kernel.RunQueueEnds.bucketHead (e : RunQueueEnds) (p : SeLe4n.Priority) : UInt64 :=
-  (RunQueue.endsOf e.buckets p).head
-
-/-- `runPrependLinks`'s three TCB writes, on the object table alone, given the
-queue's and the bucket's first codes. -/
+/-- `runPrependLinks`'s two TCB writes, on the object table alone, given the
+queue's first code. -/
 def prependLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (qhead bhead : UInt64) : SeLe4n.Model.ObjectStore :=
+    (p : SeLe4n.Priority) (first : UInt64) : SeLe4n.Model.ObjectStore :=
   let o1 := o.mapValueAt t.toObjId (KernelObject.mapTcb fun x => { x with
-    runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := qhead,
-    runBucketPrevCode := 0, runBucketNextCode := bhead })
-  let o2 := if qhead = 0 then o1 else
-    o1.mapValueAt (decode qhead).toObjId (KernelObject.mapTcb fun x => { x with runPrevCode := code t })
-  if bhead = 0 then o2 else
-    o2.mapValueAt (decode bhead).toObjId
-      (KernelObject.mapTcb fun x => { x with runBucketPrevCode := code t })
+    runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := first })
+  mapTcbAtCodeObjects o1 first (fun x => { x with runPrevCode := code t })
 
-/-- The compiled `runPrependLinks`: the two first codes are read first, then the
+/-- The compiled `runPrependLinks`: the first code is read first, then the
 state record is rebuilt once around the table writes, so an exclusive state is
 rewritten in place (the append's `runAppendLinksImpl` shape). -/
 def runPrependLinksImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
-  let e := st.scheduler.runQueueEndsOnCore c
-  let qhead := e.head
-  let bhead := e.bucketHead p
-  { st with objects := prependLinkObjects st.objects c t p qhead bhead }
+  let first := (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p
+  { st with objects := prependLinkObjects st.objects c t p first }
 
 @[csimp] theorem runPrependLinks_eq_impl : @runPrependLinks = @runPrependLinksImpl := by
   funext st c t p
-  unfold runPrependLinks runPrependLinksImpl prependLinkObjects RunQueueEnds.bucketHead
+  unfold runPrependLinks runPrependLinksImpl prependLinkObjects mapTcbAtCodeObjects
     updateTcbAtCode mapTcbInPlace
   dsimp only
-  split <;> split <;> rfl
+  split <;> rfl
 
-/-- The ends of a queue once `t` joins its front at priority `p`:
-`RunQueue.insertHead`'s ends, read off the old ones. -/
-def _root_.SeLe4n.Kernel.RunQueueEnds.prepend (e : RunQueueEnds) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) : RunQueueEnds :=
-  let bhead := (RunQueue.endsOf e.buckets p).head
-  { buckets := RunQueue.setEnds e.buckets p (RunQueue.prependEnds t bhead)
-    head := code t
-    tail := if e.head = 0 then code t else e.tail
-    size := e.size + 1
-    maxPrio := max e.maxPrio p.val }
-
-/-- The compiled `RunQueueEnds.prepend`: the ends taken apart before the bucket
-table is rewritten, so exclusively owned ends are rewritten in place. -/
-def _root_.SeLe4n.Kernel.RunQueueEnds.prependImpl (e : RunQueueEnds) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) : RunQueueEnds :=
-  match e with
-  | ⟨b, h, tl, s, m⟩ =>
-    let bhead := (RunQueue.endsOf b p).head
-    ⟨RunQueue.setEnds b p (RunQueue.prependEnds t bhead), code t, if h = 0 then code t else tl,
-      s + 1, max m p.val⟩
-
-@[csimp] theorem _root_.SeLe4n.Kernel.RunQueueEnds.prepend_eq_impl :
-    @RunQueueEnds.prepend = @RunQueueEnds.prependImpl := by
-  funext e t p; cases e; rfl
+/-- A core's ready table once `t` joins the front of queue `(d, p)`. -/
+def _root_.SeLe4n.Kernel.RunQueueEnds.prepend (e : RunQueueEnds) (d : SeLe4n.DomainId)
+    (p : SeLe4n.Priority) (t : SeLe4n.ThreadId) : RunQueueEnds :=
+  let last := if e.first d p = 0 then code t else e.last d p
+  e.setQueue d p (code t) last
 
 /-- Thread `t` joins the front of core `c`'s queue at priority `p`, as the
 threads and the core hold it. -/
 noncomputable def runPrependOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
+  let d := st.runDomainOf t
   let st3 := st.runPrependLinks c t p
-  let e' := (st3.scheduler.runQueueEndsOnCore c).prepend t p
+  let e' := (st3.scheduler.runQueueEndsOnCore c).prepend d p t
   { st3 with scheduler := st3.scheduler.setRunQueueEndsOnCore c e' }
 
 /-- The compiled `runPrependOnCore`: the core's ends rewritten in their slot. -/
 def runPrependOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
+  let d := st.runDomainOf t
   let st3 := st.runPrependLinks c t p
-  { st3 with scheduler := st3.scheduler.modifyRunQueueEndsOnCore c (·.prepend t p) }
+  { st3 with scheduler := st3.scheduler.modifyRunQueueEndsOnCore c (·.prepend d p t) }
 
 @[csimp] theorem runPrependOnCore_eq_impl : @runPrependOnCore = @runPrependOnCoreImpl := by
   funext st c t p
@@ -174,33 +143,30 @@ theorem runPrependLinks_scheduler (st : SystemState) (c : CoreId) (t : SeLe4n.Th
 
 theorem runPrependLinks_machine (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : (st.runPrependLinks c t p).machine = st.machine := by
-  unfold runPrependLinks updateTcbAtCode mapTcbInPlace; dsimp only; split <;> split <;> rfl
+  unfold runPrependLinks updateTcbAtCode mapTcbInPlace; dsimp only; split <;> rfl
 
 theorem runPrependLinks_objects_invExt (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     (st.runPrependLinks c t p).objects.invExt :=
-  updateTcbAtCode_objects_invExt _ _ _ (updateTcbAtCode_objects_invExt _ _ _
-    (mapTcbInPlace_objects_invExt _ _ _ hInv))
+  updateTcbAtCode_objects_invExt _ _ _ (mapTcbInPlace_objects_invExt _ _ _ hInv)
 
 theorem runPrependLinks_objects_invExtK (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hK : st.objects.invExtK) :
     (st.runPrependLinks c t p).objects.invExtK :=
-  updateTcbAtCode_objects_invExtK _ _ _ (updateTcbAtCode_objects_invExtK _ _ _
-    (mapTcbInPlace_objects_invExtK _ _ _ hK))
+  updateTcbAtCode_objects_invExtK _ _ _ (mapTcbInPlace_objects_invExtK _ _ _ hK)
 
 theorem runPrependLinks_objectsAgreeOffRunLinks (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     objectsAgreeOffRunLinks (st.runPrependLinks c t p) st := by
   unfold runPrependLinks
   exact .trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-      (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
+    (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
 
 theorem runPrependLinks_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     onlyObjectsSchedulerDiffer (st.runPrependLinks c t p) st := by
   unfold runPrependLinks
-  exact .trans (.updateTcbAtCode _ _ _) (.trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _))
+  exact .trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _)
 
 theorem runEnqueueHeadAdmitted_objects (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
@@ -274,7 +240,7 @@ theorem runEnqueueHeadOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : 
 def runEnqueueHeadEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : RunQueueEnds :=
   if (st.runLinkOn c t).queued then st.scheduler.runQueueEndsOnCore c
-  else (st.scheduler.runQueueEndsOnCore c).prepend t p
+  else (st.scheduler.runQueueEndsOnCore c).prepend (st.runDomainOf t) p t
 
 theorem runEnqueueHeadAdmitted_scheduler (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
@@ -322,7 +288,7 @@ theorem runPrependOnCore_runQueueOnCore (st : SystemState) (c c' : CoreId) (t : 
 theorem runPrependOnCore_runQueueEndsOnCore (st : SystemState) (c c' : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     (st.runPrependOnCore c t p).scheduler.runQueueEndsOnCore c' =
-      if c' = c then (st.scheduler.runQueueEndsOnCore c).prepend t p
+      if c' = c then (st.scheduler.runQueueEndsOnCore c).prepend (st.runDomainOf t) p t
       else st.scheduler.runQueueEndsOnCore c' := by
   unfold runPrependOnCore
   by_cases h : c' = c
@@ -332,34 +298,28 @@ theorem runPrependOnCore_runQueueEndsOnCore (st : SystemState) (c c' : CoreId)
       runPrependLinks_scheduler]
 
 /-- The entry every core's queue reads for every thread after the prepend: the
-joining thread's TCB entry, then the backward links of the queue's and the
-bucket's old first threads. -/
+joining thread's TCB entry, then the backward link of its queue's old first
+thread. -/
 theorem runPrependLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (c' : CoreId) (ht0 : t.val ≠ 0)
-    (hZ : st.runLinkOn c' ⟨0⟩ = RunQueue.RunQueueLink.none) (x : SeLe4n.ThreadId) :
+    (hZ : st.runLinkOn c' ⟨0⟩ = RunQueueLink.none) (x : SeLe4n.ThreadId) :
     (st.runPrependLinks c t p).runLinkOn c' x =
-      let e := st.scheduler.runQueueEndsOnCore c
-      let bhead := (RunQueue.endsOf e.buckets p).head
+      let first := (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p
       let L1 := if x = t then
           (match st.getTcb? t with
            | some tcb => ({ tcb with
-              runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := e.head,
-              runBucketPrevCode := 0, runBucketNextCode := bhead } : TCB).runLinkOn c'
-           | none => RunQueue.RunQueueLink.none)
+              runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := first } : TCB).runLinkOn c'
+           | none => RunQueueLink.none)
         else st.runLinkOn c' x
-      let L2 := if code x = e.head then RunQueueLink.withPrevIfQueued (code t) L1 else L1
-      if code x = bhead then RunQueueLink.withBucketPrevIfQueued (code t) L2 else L2 := by
-  unfold runPrependLinks
-  have hZeroAfterWrite : ∀ g, (st.mapTcbInPlace t g).runLinkOn c' ⟨0⟩ = RunQueue.RunQueueLink.none := by
-    intro g
-    rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ (fun e => ht0 (congrArg SeLe4n.ThreadId.val e).symm)]
-    exact hZ
-  rw [runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setBucketPrev tcb _ c')
-      (RunQueueLink.withBucketPrevIfQueued_none _) (by rw [runLinkOn_updateTcbAtCode_zero]; exact hZeroAfterWrite _),
-    runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setPrev tcb _ c')
-      (RunQueueLink.withPrevIfQueued_none _) (hZeroAfterWrite _)]
+      if code x = first then RunQueueLink.withPrevIfQueued (code t) L1 else L1 := by
+  unfold runPrependLinks; dsimp only
+  rw [runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setPrev tcb _ c')
+      (RunQueueLink.withPrevIfQueued_none _)
+      (by rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ (fun e => ht0 (congrArg SeLe4n.ThreadId.val e).symm)]
+          exact hZ)]
   by_cases hx : x = t
-  · subst hx; rw [runLinkOn_mapTcbInPlace_self _ _ _]; simp only [if_true]; rfl
+  · subst hx; rw [runLinkOn_mapTcbInPlace_self _ _ _]; simp only [if_true]
+    cases st.getTcb? x <;> rfl
   · rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ hx]; simp only [hx, if_false]
 
 theorem runPrependOnCore_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
@@ -384,92 +344,53 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
     have hc : (st.scheduler.runQueueOnCore c).contains t = false := by
       rw [← (hR c).contains]; simpa using hq
     obtain ⟨tcb, hTcb⟩ := Option.isSome_iff_exists.mp hT
+    have hD : st.runDomainOf t = tcb.domain := by unfold runDomainOf; rw [hTcb]
     intro c'
-    refine ⟨?_, fun x => ?_⟩
-    · rw [SchedulerState.setRunQueueOnCore_runQueueEndsOnCore, runPrependOnCore_runQueueEndsOnCore]
-      by_cases h : c' = c
-      · subst h
-        rw [if_pos rfl, SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
-          runPrependOnCore_runQueueOnCore, (hR c').1]
-        unfold RunQueueEnds.prepend RunQueue.insertHead
-        rw [dif_neg (by rw [hc]; simpa using ht0)]
-        rfl
-      · rw [if_neg h, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
-          runPrependOnCore_runQueueOnCore]
-        exact (hR c').1
-    · rw [runLinkOn_withScheduler, runPrependOnCore_runLinkOn,
-        runPrependLinks_runLinkOn st c t p c' ht0 (hR c').reserved x]
-      have hE := (hR c).1
-      have hH0 : (st.scheduler.runQueueEndsOnCore c).head = (st.scheduler.runQueueOnCore c).head := by
-        rw [hE]; rfl
-      have hB0 : (st.scheduler.runQueueEndsOnCore c).buckets = (st.scheduler.runQueueOnCore c).buckets := by
-        rw [hE]; rfl
-      dsimp only
-      rw [hH0, hB0, hTcb]
-      have htT := RunQueue.code_ne_queue_head hc ht0
-      have htB := RunQueue.code_ne_bucket_head hc p ht0
-      by_cases h : c' = c
-      · subst h
-        rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_self, runPrependOnCore_runQueueOnCore]
-        unfold RunQueue.queuedLink
-        rw [RunQueue.links_insertHead_of_not_contains hc _ ht0,
-          RunQueue.linkOf_prependLinks (links := (st.scheduler.runQueueOnCore c').links) _ _ _ _ htT htB]
+    have hL := runPrependLinks_runLinkOn st c t p c' ht0 (hR c').reserved
+    dsimp only at hL
+    unfold runQueueRefinedOnCore
+    rw [SchedulerState.setRunQueueOnCore_runQueueEndsOnCore, runPrependOnCore_runQueueEndsOnCore]
+    by_cases h : c' = c
+    · subst h
+      rw [if_pos rfl, SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
+        runPrependOnCore_runQueueOnCore]
+      refine (hR c').prepend (d := st.runDomainOf t) hc ht0 ?_ fun y hy => ?_
+      · show (st.runPrependLinks c' t p).runLinkOn c' t = _
+        have hne : code t ≠ (st.scheduler.runQueueEndsOnCore c').first (st.runDomainOf t) p :=
+          ((hR c').code_ne_ends (st.runDomainOf t).val_lt p.val_lt hc ht0).1
+        rw [hL t, if_neg hne,
+          if_pos rfl, hTcb, hD]
+        simp only [TCB.runLinkOn, if_true, TCB.runLink]
+      · show (st.runPrependLinks c' t p).runLinkOn c' y = _
+        rw [hL y, if_neg hy]
+        by_cases hy0 : y.val = 0
+        · rw [LinkedQueue.eq_reserved hy0, (hR c').reserved]; simp [RunQueueLink.withPrevIfQueued_none]
+        · by_cases e1 : code y = (st.scheduler.runQueueEndsOnCore c').first (st.runDomainOf t) p
+          · have hq1 : (st.runLinkOn c' y).queued = true := by
+              rw [(hR c').contains]
+              exact ((hR c').contains_of_end (st.runDomainOf t).val_lt p.val_lt hy0 (.inl e1)).1
+            rw [if_pos e1, if_pos ⟨e1, hy0⟩, RunQueueLink.withPrevIfQueued, if_pos hq1]
+          · rw [if_neg e1, if_neg fun e => e1 e.1]
+    · rw [if_neg h, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
+        runPrependOnCore_runQueueOnCore st c c' t p]
+      refine (hR c').congr fun x => ?_
+      show (st.runPrependLinks c t p).runLinkOn c' x = _
+      rw [hL x, hTcb]
+      have hL1 : (if x = t then (({ tcb with
+            runCoreCode := c.val, runPrio := p,
+            runPrevCode := 0,
+            runNextCode := (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p } : TCB).runLinkOn c') else st.runLinkOn c' x) = st.runLinkOn c' x := by
         by_cases hx : x = t
         · subst hx
-          simp only [if_true, if_neg htT, if_neg htB, TCB.runLinkOn, TCB.runLink]
-        · simp only [if_neg hx]
-          rw [(hR c').2 x]
-          unfold RunQueue.queuedLink
-          by_cases hLq : (RunQueue.linkOf (st.scheduler.runQueueOnCore c').links x).queued = true
-          · by_cases e1 : code x = (st.scheduler.runQueueOnCore c').head <;>
-            by_cases e2 : code x = (RunQueue.endsOf (st.scheduler.runQueueOnCore c').buckets p).head
-            · simp only [hLq, if_pos e1, if_pos e2, if_true, RunQueueLink.withPrevIfQueued,
-                RunQueueLink.withBucketPrevIfQueued]
-            · simp only [hLq, if_pos e1, if_neg e2, if_true, RunQueueLink.withPrevIfQueued]
-            · simp only [hLq, if_neg e1, if_pos e2, if_true, RunQueueLink.withBucketPrevIfQueued]
-            · simp only [hLq, if_neg e1, if_neg e2, if_true]
-              generalize RunQueue.linkOf (st.scheduler.runQueueOnCore c').links x = L at hLq ⊢
-              cases L; simp_all
-          · have hLq' : (RunQueue.linkOf (st.scheduler.runQueueOnCore c').links x).queued = false := by
-              simpa using hLq
-            simp [hLq']
-      · rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
-          runPrependOnCore_runQueueOnCore, ← (hR c').2 x]
-        have hL1 : (if x = t then (({ tcb with
-              runCoreCode := c.val, runPrio := p, runPrevCode := 0,
-              runNextCode := (st.scheduler.runQueueOnCore c).head,
-              runBucketPrevCode := 0,
-              runBucketNextCode := (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head } : TCB).runLinkOn c') else st.runLinkOn c' x) = st.runLinkOn c' x := by
-          by_cases hx : x = t
-          · subst hx
-            rw [if_pos rfl, (hR c').2 x, RunQueue.queuedLink_of_not_contains (hOther c' h)]
-            unfold TCB.runLinkOn
-            rw [if_neg (fun e => h (Fin.ext (by simp at e; omega)))]
-          · rw [if_neg hx]
-        rw [hL1]
-        have hoff : ∀ {k : UInt64}, k = (st.scheduler.runQueueOnCore c).head ∨
-            k = (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head →
-            code x = k → (st.runLinkOn c' x).queued = false := by
-          intro k hk e
-          by_cases hx0 : x.val = 0
-          · rw [LinkedQueue.eq_reserved hx0, (hR c').reserved]; rfl
-          have hcx : (st.scheduler.runQueueOnCore c).contains x = true := by
-            rcases hk with hk | hk
-            · exact RunQueue.contains_of_code_eq_head (e.trans hk) hx0
-            · exact RunQueue.contains_of_code_eq_bucket_head (e.trans hk) hx0
-          have hq1 : (st.runLinkOn c x).queued = true := by rw [(hR c).contains]; exact hcx
-          cases hq2 : (st.runLinkOn c' x).queued
-          · rfl
-          · exact absurd (runLinkOn_queued_unique hq1 hq2).symm h
-        by_cases e1 : code x = (st.scheduler.runQueueOnCore c).head
-        · rw [if_pos e1, RunQueueLink.withPrevIfQueued_of_not_queued (hoff (Or.inl rfl) e1)]
-          by_cases e2 : code x = (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head
-          · rw [if_pos e2, RunQueueLink.withBucketPrevIfQueued_of_not_queued (hoff (Or.inr rfl) e2)]
-          · rw [if_neg e2]
-        · rw [if_neg e1]
-          by_cases e2 : code x = (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head
-          · rw [if_pos e2, RunQueueLink.withBucketPrevIfQueued_of_not_queued (hoff (Or.inr rfl) e2)]
-          · rw [if_neg e2]
+          rw [if_pos rfl, (hR c').link x (hOther c' h)]
+          unfold TCB.runLinkOn
+          rw [if_neg (fun e => h (Fin.ext (by simp at e; omega)))]
+        · rw [if_neg hx]
+      dsimp only
+      rw [hL1]
+      split
+      · next e1 => rw [hR.link_other_core h (.inl e1)]; rfl
+      · rfl
 
 /-- Every head enqueue keeps every core's queue in agreement with the threads. -/
 theorem runEnqueueHeadOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
@@ -496,8 +417,6 @@ theorem runEnqueueHeadAdmitted_runCoreCode_ne (st : SystemState) (c : CoreId)
   · rfl
   · show ((st.runPrependLinks c t p).getTcb? y).map TCB.runCoreCode = _
     unfold runPrependLinks; dsimp only
-    refine (updateTcbAtCode_runCoreCode _ _ (fun x => { x with runBucketPrevCode := code t })
-      (fun _ => rfl) y).trans ?_
     refine (updateTcbAtCode_runCoreCode _ _ (fun x => { x with runPrevCode := code t })
       (fun _ => rfl) y).trans ?_
     exact mapTcbInPlace_runCoreCode _ _ _ _ (fun _ => Or.inr (Ne.symm hy))
@@ -508,9 +427,7 @@ theorem runPrependLinks_runCoresAgree_self (st : SystemState) (c : CoreId) (t : 
     ((st.runPrependLinks c t p).getTcb? t).map TCB.runCoreCode =
       (st.getTcb? t).map (fun _ => c.val) := by
   unfold runPrependLinks; dsimp only
-  rw [updateTcbAtCode_runCoreCode _ _ (fun x => { x with runBucketPrevCode := code t })
-      (fun _ => rfl) t,
-    updateTcbAtCode_runCoreCode _ _ (fun x => { x with runPrevCode := code t }) (fun _ => rfl) t,
+  rw [updateTcbAtCode_runCoreCode _ _ (fun x => { x with runPrevCode := code t }) (fun _ => rfl) t,
     mapTcbInPlace_getTcb?_self, Option.map_map]
   rfl
 

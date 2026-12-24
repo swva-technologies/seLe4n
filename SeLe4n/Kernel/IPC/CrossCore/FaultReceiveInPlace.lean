@@ -153,7 +153,7 @@ theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.Obj
 
 /-- **The receive's take of a queued fault, delivered**: the caller popped,
 blocked on the reply and linked, the receiver made ready holding no message,
-the receiver's priority walk, then the fault delivered in place from the
+then the fault delivered in place from the
 caller's fault words (`deliverFaultFrame`), read before any write. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
 lend flag. -/
@@ -216,7 +216,7 @@ theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe
 
 /-- **The fault take that succeeds, delivered**: the
 caller popped, blocked on the reply and linked, the rendezvous handing off no
-SchedContext and running the receiver's priority walk, then the fault written
+SchedContext, then the fault written
 from the caller's fault words (`performFaultReceiveDelivered`), asking only the caller's shape and that
 the take lends no SchedContext; every slot fact the in-place guard asked
 follows from the specification's success (`receiveCallTake_ok_eq`). -/

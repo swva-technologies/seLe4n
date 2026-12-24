@@ -80,8 +80,8 @@ open SeLe4n.Testing
 
 -- SM5.J.3 per-operation WCRT bounds:
 #check @wcrt_op_bounded_of_size
-#check @wcrt_chooseThreadOnCore_eq
-#check @wcrt_chooseThreadOnCore_bounded
+#check @wcrt_chooseThreadEffectiveOnCore_eq
+#check @wcrt_chooseThreadEffectiveOnCore_bounded
 #check @wcrt_switchToThreadOnCore_eq
 #check @wcrt_switchToThreadOnCore_bounded
 #check @wcrt_wakeThread_eq
@@ -134,10 +134,10 @@ example (lockSet : List (LockKey × AccessMode)) (tCs : Nat)
     WCRT_lockSet lockSet tCs ≤ maxLockSetSize * (3 * tCs) :=
   wcrt_bound_rpi5_smp Liveness.rpi5CanonicalConfig rfl lockSet tCs hSize
 
--- SM5.J.3: the chooseThreadOnCore footprint has lock-WCRT exactly 2 · 3 · tCs.
+-- SM5.J.3: the chooseThreadEffectiveOnCore footprint has lock-WCRT exactly 2 · 3 · tCs.
 example (c : CoreId) (tCs : Nat) :
-    WCRT_lockSet (chooseThreadOnCoreLockSet c) tCs = 2 * (3 * tCs) :=
-  wcrt_chooseThreadOnCore_eq c tCs
+    WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet c) tCs = 2 * (3 * tCs) :=
+  wcrt_chooseThreadEffectiveOnCore_eq c tCs
 
 -- SM5.J.3: the timer tick footprint is within the RPi5 bound.
 example (c : CoreId) (tCs : Nat) :
@@ -240,8 +240,8 @@ private def runPerOpExactChecks : IO Unit := do
   IO.println "--- §3.1 SM5.J.3 per-operation lock-WCRT exact values (tCs = 60) ---"
   assertBool "perLockWaitCost 60 = 180 (= (numCores−1)·60 = 3·60)"
     (decide (perLockWaitCost tCs60 = 180))
-  assertBool "chooseThreadOnCore (2 locks) lock-WCRT = 360 (= 2·3·60)"
-    (decide (WCRT_lockSet (chooseThreadOnCoreLockSet bootCoreId) tCs60 = 360))
+  assertBool "chooseThreadEffectiveOnCore (2 locks) lock-WCRT = 360 (= 2·3·60)"
+    (decide (WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet bootCoreId) tCs60 = 360))
   assertBool "switchToThreadOnCore (2 locks) lock-WCRT = 360"
     (decide (WCRT_lockSet (switchToThreadOnCoreLockSet bootCoreId) tCs60 = 360))
   assertBool "wakeThread (2 locks) lock-WCRT = 360"
@@ -288,8 +288,8 @@ private def runRpi5BoundChecks : IO Unit := do
   -- The envelope is NOT the tick-budget claim: it exceeds 1 ms, and did at 8 too.
   assertBool "NEGATIVE: the uniform envelope does not itself fit the 1 ms budget"
     (decide (¬ (maxLockSetSize * (3 * tCs60) < 1000)))
-  assertBool "chooseThreadOnCore lock-WCRT (360) ≤ RPi5 bound (5760)"
-    (decide (WCRT_lockSet (chooseThreadOnCoreLockSet bootCoreId) tCs60 ≤ maxLockSetSize * (3 * tCs60)))
+  assertBool "chooseThreadEffectiveOnCore lock-WCRT (360) ≤ RPi5 bound (5760)"
+    (decide (WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet bootCoreId) tCs60 ≤ maxLockSetSize * (3 * tCs60)))
   assertBool "timerTickOnCore lock-WCRT (540) ≤ RPi5 bound (5760)"
     (decide (WCRT_lockSet (timerTickOnCoreLockSet bootCoreId) tCs60 ≤ maxLockSetSize * (3 * tCs60)))
   -- …and the tick's OWN footprint is what fits the 1 ms budget.
@@ -369,8 +369,8 @@ private def runWcrtSmpChecks : IO Unit := do
               ≤ WCRT_lockSet (timerTickOnCoreLockSet bootCoreId) tCs60))
   -- Monotonicity in the per-lock cost: the same footprint at a larger tCs costs more.
   assertBool "WCRT_lockSet is monotone in the per-lock cost (chooseThread at tCs=30 ≤ tCs=60)"
-    (decide (WCRT_lockSet (chooseThreadOnCoreLockSet bootCoreId) 30
-              ≤ WCRT_lockSet (chooseThreadOnCoreLockSet bootCoreId) 60))
+    (decide (WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet bootCoreId) 30
+              ≤ WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet bootCoreId) 60))
 
 /-- §3.4: SM5.J.4 — the per-core idle thread guarantees no core stalls.  On the
 idle-stored fixture, `idleDispatchableOnCore` holds and the scheduling point runs

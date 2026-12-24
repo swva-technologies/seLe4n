@@ -3927,18 +3927,15 @@ theorem descheduleAt_threadPlacedOnSomeCore_ne (st : SystemState)
 re-queues the incumbent where it ran and clears the slot. -/
 theorem dropCurrentOnCore_preserves_unplaced (st : SystemState) (c : CoreId)
     (u : SeLe4n.ThreadId) (hInv : st.objects.invExt) (h : threadPlacedOnSomeCore st u = false) :
-    threadPlacedOnSomeCore ((dropCurrentOnCore st c).clearReschedulePendingOnCore c) u = false := by
+    threadPlacedOnSomeCore (dropCurrentOnCore st c) u = false := by
   have hPre : threadPlacedOnSomeCore (preemptCurrentOnCore st c (idleThreadId c)) u = false := by
     rw [preemptCurrentOnCore_threadPlacedOnSomeCore _ _ _ _ hInv]; exact h
-  cases hP : threadPlacedOnSomeCore
-      ((dropCurrentOnCore st c).clearReschedulePendingOnCore c) u with
+  cases hP : threadPlacedOnSomeCore (dropCurrentOnCore st c) u with
   | false => rfl
   | true =>
     exfalso
     rcases (threadPlacedOnSomeCore_eq_true_iff _ u).mp hP with ⟨c', hc'⟩ | ⟨c', hq'⟩
-    · simp only [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_currentOnCore] at hc'
-      by_cases hcc : c = c'
+    · by_cases hcc : c = c'
       · subst hcc; rw [dropCurrentOnCore_currentOnCore_self] at hc'; cases hc'
       · rw [dropCurrentOnCore_currentOnCore_ne st c c' hcc,
           ← preemptCurrentOnCore_currentOnCore st c (idleThreadId c) c'] at hc'
@@ -3947,6 +3944,19 @@ theorem dropCurrentOnCore_preserves_unplaced (st : SystemState) (c : CoreId)
     · have hq0 : (preemptCurrentOnCore st c (idleThreadId c)).queuedOn c' u = true := hq'
       have := (threadPlacedOnSomeCore_eq_true_iff _ u).mpr (Or.inr ⟨c', hq0⟩)
       rw [hPre] at this; cases this
+
+/-- The end of an empty scheduling point places no thread. -/
+theorem parkUnfundedHeadOnCore_preserves_unplaced (st : SystemState) (c : CoreId)
+    (u : SeLe4n.ThreadId) (h : threadPlacedOnSomeCore st u = false) :
+    threadPlacedOnSomeCore (parkUnfundedHeadOnCore st c) u = false := by
+  cases hP : threadPlacedOnSomeCore (parkUnfundedHeadOnCore st c) u with
+  | false => rfl
+  | true =>
+    exfalso
+    rw [← Bool.not_eq_true, threadPlacedOnSomeCore_eq_true_iff] at h
+    rcases (threadPlacedOnSomeCore_eq_true_iff _ u).mp hP with ⟨c', hc'⟩ | ⟨c', hq'⟩
+    · exact h (.inl ⟨c', by rwa [parkUnfundedHeadOnCore_currentOnCore] at hc'⟩)
+    · exact h (.inr ⟨c', parkUnfundedHeadOnCore_queuedOn st c c' hq'⟩)
 
 /-- **`v0.35.158`**: the per-core scheduling point keeps an **unplaced** thread
 unplaced.  Its two non-identity arms dispatch a thread the chooser took out of
@@ -3967,8 +3977,9 @@ theorem handleRescheduleSgiOnCore_preserves_unplaced
   split at hStep
   · exact absurd hStep (by simp)
   · split at hStep
-    · rw [← Except.ok.inj hStep]; exact dropCurrentOnCore_preserves_unplaced st c u hInv h
-    · rw [← Except.ok.inj hStep]; exact h
+    · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced _ c u
+        (dropCurrentOnCore_preserves_unplaced st c u hInv h)
+    · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced st c u h
   · split at hStep
     · rename_i tid hChoose _
       have hMem : tid ∈ st.scheduler.runQueueOnCore c :=
@@ -3987,8 +3998,9 @@ theorem handleRescheduleSgiOnCore_preserves_unplaced
         rw [Except.ok.injEq] at hStep; subst hStep
         exact switchToThreadOnCore_preserves_unplaced st sSw c tid u hu hInv hSw h
       · split at hStep
-        · rw [← Except.ok.inj hStep]; exact dropCurrentOnCore_preserves_unplaced st c u hInv h
-        · rw [← Except.ok.inj hStep]; exact h
+        · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced _ c u
+            (dropCurrentOnCore_preserves_unplaced st c u hInv h)
+        · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_unplaced st c u h
     · rw [← Except.ok.inj hStep]; exact h
 
 /-- **`v0.35.158`**: G7 — the suspend's scheduling point keeps an unplaced

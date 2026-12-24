@@ -105,9 +105,9 @@ theorem ipcBufferReadsAgree_returnDonatedSchedContextInPlace (st : SystemState)
   · exact .refl st
   split
   · exact .refl st
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
   refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
     ((ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_)
@@ -131,7 +131,7 @@ theorem ipcBufferReadsAgree_returnUnheldSchedContextInPlace (st : SystemState)
   rename_i r _
   split
   · exact .refl st
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _).trans ?_
   refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
   refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_
   · exact fun _ => ⟨rfl, rfl⟩
@@ -300,8 +300,8 @@ theorem ipcBufferReadsAgree_replyRecvPopWritten (st : SystemState) (rid : SeLe4n
 
 /-! ## The reply that transfers capabilities, on every reply-stack shape -/
 
-/-- **The pop a capability-transferring reply runs before its transfer, for a
-caller recording no server**: as `replyCapsHeldPop`, with no server to walk. -/
+/-- **The pop a capability-transferring reply runs before its transfer**: the
+reply-receive's (`recv`) or the plain reply's. -/
 @[noinline] def replyCapsPop (S1 : SystemState) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) (keepCurrent : Bool) (core : Concurrency.CoreId)
     (recv : Bool) : SystemState :=
@@ -327,8 +327,7 @@ pop, the transfer, then the frame. -/
       (capStepsApply c.toObjId false rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c layout rf len badgeWord badged
 
-/-- **The checked reply to a caller recording no server that transfers
-capabilities, written**: as `replyTransferChecked_popCapsWritten`, committing
+/-- **The checked reply that transfers capabilities, written**: it commits
 `performReplyPopCapsDelivered`'s state. -/
 theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : SystemState)
     (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)

@@ -315,8 +315,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                        -- own projection carries what an observer may see of
                        -- the run queue.
                        runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0,
-                       runNextCode := 0, runBucketPrevCode := 0,
-                       runBucketNextCode := 0,
+                       runNextCode := 0,
                        -- WS-ZA ZA4.7: a blocked sender's badge, grant bit and
                        -- fault flag are the parked half of its message (seL4's
                        -- `blockingIPCBadge`/`blockingIPCCanGrant`/
@@ -357,10 +356,11 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
       -- push writes this head, and an un-erased head would make a high caller's
       -- Call visible through a low-visible scheduling context.
       --
-      -- **WS-ZA ZA6.3 / ZA6.30**: strip the release-queue successor link —
-      -- `releaseNextCode` (seL4-MCS's intrusive release-queue successor).  One
-      -- core's release queue interleaves contexts of every domain, so a low
-      -- context's successor link can name a high context; it is erased as the
+      -- **WS-ZA ZA6.3 / ZA6.30**: strip the release-queue links —
+      -- `releaseNextCode` and `releasePrevCode` (seL4-MCS's intrusive
+      -- release-queue neighbours).  One core's release queue interleaves
+      -- contexts of every domain, so a low context's neighbour can be a high
+      -- context; the links are erased as the
       -- run-queue links are on the TCB arm (WS-ZA ZA4.5).  The context's own
       -- membership is kept: `releaseCoreCode` (the core whose queue holds it)
       -- and `releaseAt` (its release time, its place in that queue).  So each
@@ -377,6 +377,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                                 else 0,
                               scReplyCode := 0,
                               releaseNextCode := 0,
+                              releasePrevCode := 0,
                               -- The notification link (seL4-MCS's
                               -- `scNotification`) names a notification of any
                               -- domain; erased with the notification's own end.

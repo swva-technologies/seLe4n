@@ -302,7 +302,7 @@ theorem RunQueueStage.of_retireTouched {st st' : SystemState}
     · rw [e]
     · rw [objYieldCodes_of_retireTouched t1, objYieldCodes_of_retireTouched t2]) hN hRes
   obtain ⟨hExt, hS1, hW⟩ := h hInv
-  have hT : ∀ o : Option KernelObject, retireTouched o → ∀ c, SystemState.objRunLinkOn o c = RunQueue.RunQueueLink.none := by
+  have hT : ∀ o : Option KernelObject, retireTouched o → ∀ c, SystemState.objRunLinkOn o c = RunQueueLink.none := by
     intro o h c
     cases o with
     | none => rfl
@@ -846,8 +846,8 @@ no thread and no scheduler field. -/
 theorem updateSchedContext_runQueueStage (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SchedContext → SchedContext)
     (hf : ∀ sc, (f sc).releaseNextCode = sc.releaseNextCode ∧
-      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt := by
-        intro _; exact ⟨rfl, rfl, rfl⟩)
+      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt ∧
+      (f sc).releasePrevCode = sc.releasePrevCode := by intro _; exact ⟨rfl, rfl, rfl, rfl⟩)
     (hv : ∀ sc, (f sc).refillView = sc.refillView := by intro _; rfl)
     (hy : ∀ sc, (f sc).yieldFromCode = sc.yieldFromCode := by intro _; first | rfl | simp)
     (hn : ∀ sc, (f sc).notificationCode = sc.notificationCode := by intro _; first | rfl | simp) :
@@ -877,7 +877,8 @@ off that context** — the drain's refill, whose placement closes it. -/
 theorem updateSchedContext_runQueueFrameStage (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SchedContext → SchedContext)
     (hf : ∀ sc, (f sc).releaseNextCode = sc.releaseNextCode ∧
-      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt)
+      (f sc).releaseCoreCode = sc.releaseCoreCode ∧ (f sc).releaseAt = sc.releaseAt ∧
+      (f sc).releasePrevCode = sc.releasePrevCode)
     (hy : ∀ sc, (f sc).yieldFromCode = sc.yieldFromCode := by intro _; first | rfl | simp)
     (hn : ∀ sc, (f sc).notificationCode = sc.notificationCode := by intro _; first | rfl | simp) :
     SystemState.RunQueueFrameStage (· = scId) st (st.updateSchedContext scId f) := by

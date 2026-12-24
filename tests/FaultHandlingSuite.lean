@@ -298,7 +298,7 @@ private def rootCnode : CNode :=
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId)
     (fh : Option SeLe4n.CPtr) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
     ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     spaceCaps := .ofVector ((SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot).set 3
       (fh.bind fun p => rootCnode.lookupCells (SeLe4n.Slot.ofNat p.toNat))),

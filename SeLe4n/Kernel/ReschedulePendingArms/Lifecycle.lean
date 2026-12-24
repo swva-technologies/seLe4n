@@ -51,7 +51,7 @@ theorem resumeReadyMidState_runCoresAgree (st : SystemState) (tid : SeLe4n.Threa
   exact h2.trans h1
 
 /-- WS-ZA ZA6.33: **the resume of a context covers**: its refill-unblock check
-moves neither its deadline nor whether it has budget, so no key input, and its
+does not move whether it has budget, so no key input, and its
 settle writes release fields and queues alone. -/
 theorem resumeContext_stepCovers (e : CoreId) (st : SystemState) (tid : SeLe4n.ThreadId)
     (home : CoreId) (hInv : st.objects.invExt) :

@@ -72,18 +72,10 @@ theorem chooseThread_preserves_state
     (next : Option SeLe4n.ThreadId)
     (hStep : chooseThread st = .ok (next, st')) :
     st' = st := by
-  unfold chooseThread chooseThreadOnCore at hStep
-  cases hPick : chooseBestInBucket st.getObject? (st.scheduler.runQueueOnCore bootCoreId) (st.scheduler.activeDomainOnCore bootCoreId) with
-  | error e => simp [hPick] at hStep
-  | ok best =>
-      cases best with
-      | none =>
-          rcases (by simpa [hPick] using hStep : none = next ∧ st = st') with ⟨_, hSt⟩
-          simpa using hSt.symm
-      | some triple =>
-          obtain ⟨tid, prio, dl⟩ := triple
-          rcases (by simpa [hPick] using hStep : some tid = next ∧ st = st') with ⟨_, hSt⟩
-          simpa using hSt.symm
+  unfold chooseThread at hStep
+  split at hStep
+  · cases hStep
+  · exact (Prod.mk.inj (Except.ok.inj hStep)).2.symm
 
 /-- WS-H12b: `schedule` preserves `queueCurrentConsistent`.
 After dequeue-on-dispatch, the selected thread is removed from the run queue
@@ -333,7 +325,7 @@ private theorem schedule_preserves_currentThreadInActiveDomain
                         simp [setCurrentThread] at hSet
                         subst hSet
                         have hObjInvChoose : stChoose.objects.invExt := hChooseState ▸ hObjInv
-                        obtain ⟨tcb', hTcb', hDomEq, _, _, _, _⟩ :=
+                        obtain ⟨tcb', hTcb', hDomEq, _, _, _⟩ :=
                           saveOutgoingContext_tcb_fields stChoose tid.toObjId tcb hObj hObjInvChoose
                         simp only [currentThreadInActiveDomain, SchedulerState.setCurrentOnCore_currentOnCore_self,
                           SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hSchedOk.1),
@@ -639,155 +631,6 @@ theorem timerTick_preserves_schedulerInvariantBundle
 -- WS-H6: Bucket-first scheduling helpers
 -- ============================================================================
 
-/-- WS-H6 helper (made public for WS-SM SM5.I PR-B's effective-selection
-optimality, which reuses it for the budget-aware fold).  Non-strict transitivity
-of "does not beat": if `p2/d2` does not beat `p1/d1` and `p3/d3` does not beat
-`p2/d2`, then `p3/d3` does not beat `p1/d1`. -/
-theorem isBetterCandidate_not_better_trans
-    (p1 p2 p3 : SeLe4n.Priority) (d1 d2 d3 : SeLe4n.Deadline)
-    (h12 : isBetterCandidate p2 d2 p1 d1 = false)
-    (h23 : isBetterCandidate p3 d3 p2 d2 = false) :
-    isBetterCandidate p3 d3 p1 d1 = false := by
-  unfold isBetterCandidate at *
-  have hNotFirstAboveSecond : ¬(p1.toNat > p2.toNat) := fun h => by simp [h] at h12
-  have hNotSecondAboveThird : ¬(p2.toNat > p3.toNat) := fun h => by simp [h] at h23
-  have hNotFirstAboveThird : ¬(p1.toNat > p3.toNat) := fun h => by omega
-  simp only [hNotFirstAboveThird, ↓reduceIte]
-  by_cases h1lt3 : p1.toNat < p3.toNat
-  · simp [h1lt3]
-  · simp only [h1lt3, ↓reduceIte]
-    simp only [show ¬(p1.toNat > p2.toNat) from hNotFirstAboveSecond,
-               show ¬(p1.toNat < p2.toNat) from by omega, ↓reduceIte] at h12
-    simp only [show ¬(p2.toNat > p3.toNat) from hNotSecondAboveThird,
-               show ¬(p2.toNat < p3.toNat) from by omega, ↓reduceIte] at h23
-    revert h12 h23
-    cases d1.toNat <;> cases d2.toNat <;> cases d3.toNat <;> simp_all <;> omega
-
-/-- WS-H6: Combined optimality for `chooseBestRunnableBy`. -/
-private theorem chooseBestRunnableBy_optimal_combined
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (eligible : TCB → Bool)
-    (runnable : List SeLe4n.ThreadId)
-    (init : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
-    (resTid : SeLe4n.ThreadId) (resPrio : SeLe4n.Priority) (resDl : SeLe4n.Deadline)
-    (hOk : chooseBestRunnableBy objects eligible runnable init =
-           .ok (some (resTid, resPrio, resDl)))
-    (hAllTcb : ∀ t, t ∈ runnable → ∃ tcb, objects t.toObjId = some (.tcb tcb)) :
-    (∀ t, t ∈ runnable →
-      ∀ tcb, objects t.toObjId = some (.tcb tcb) →
-        eligible tcb = true →
-          isBetterCandidate resPrio resDl tcb.priority tcb.deadline = false) ∧
-    (∀ initTid ip id, init = some (initTid, ip, id) →
-       isBetterCandidate resPrio resDl ip id = false) := by
-  induction runnable generalizing init with
-  | nil =>
-    simp [chooseBestRunnableBy] at hOk
-    constructor
-    · intro t hMem; simp at hMem
-    · intro initTid ip id hInit; subst hOk; cases hInit
-      exact isBetterCandidate_irrefl resPrio resDl
-  | cons hd tl ih =>
-    unfold chooseBestRunnableBy at hOk
-    have hAllTl : ∀ t, t ∈ tl → ∃ tcb, objects t.toObjId = some (.tcb tcb) :=
-      fun t hMem => hAllTcb t (List.mem_cons.mpr (Or.inr hMem))
-    have hHdMem := hAllTcb hd (List.mem_cons.mpr (Or.inl rfl))
-    obtain ⟨hdTcb, hHdObj⟩ := hHdMem
-    simp only [hHdObj] at hOk
-    cases hEligB : eligible hdTcb with
-    | false =>
-      simp only [hEligB] at hOk
-      have ⟨ihP1, ihP2⟩ := ih init hOk hAllTl
-      constructor
-      · intro t hMem tcb hObj hE
-        simp only [List.mem_cons] at hMem
-        rcases hMem with h_eq | hTl
-        · have h1 : objects hd.toObjId = some (.tcb tcb) := h_eq ▸ hObj
-          rw [hHdObj] at h1; cases h1; simp [hE] at hEligB
-        · exact ihP1 t hTl tcb hObj hE
-      · exact ihP2
-    | true =>
-      simp only [hEligB, ↓reduceIte] at hOk
-      cases init with
-      | none =>
-        have ⟨ihP1, ihP2⟩ := ih (some (hd, hdTcb.priority, hdTcb.deadline)) hOk hAllTl
-        constructor
-        · intro t hMem tcb hObj hE
-          simp only [List.mem_cons] at hMem
-          rcases hMem with h_eq | hTl
-          · have hFlds : tcb.priority = hdTcb.priority ∧ tcb.deadline = hdTcb.deadline := by
-              have h1 : objects hd.toObjId = some (.tcb tcb) := h_eq ▸ hObj
-              rw [hHdObj] at h1; cases h1; exact ⟨rfl, rfl⟩
-            rw [hFlds.1, hFlds.2]
-            exact ihP2 hd hdTcb.priority hdTcb.deadline rfl
-          · exact ihP1 t hTl tcb hObj hE
-        · intro _ ip id hNone; cases hNone
-      | some triple =>
-        obtain ⟨initTid, initPrio, initDl⟩ := triple
-        dsimp only at hOk
-        cases hBeatB : isBetterCandidate initPrio initDl hdTcb.priority hdTcb.deadline with
-        | true =>
-          simp only [hBeatB, ite_true] at hOk
-          have ⟨ihP1, ihP2⟩ := ih (some (hd, hdTcb.priority, hdTcb.deadline)) hOk hAllTl
-          constructor
-          · intro t hMem tcb hObj hE
-            simp only [List.mem_cons] at hMem
-            rcases hMem with h_eq | hTl
-            · have hFlds : tcb.priority = hdTcb.priority ∧ tcb.deadline = hdTcb.deadline := by
-                have h1 : objects hd.toObjId = some (.tcb tcb) := h_eq ▸ hObj
-                rw [hHdObj] at h1; cases h1; exact ⟨rfl, rfl⟩
-              rw [hFlds.1, hFlds.2]
-              exact ihP2 hd hdTcb.priority hdTcb.deadline rfl
-            · exact ihP1 t hTl tcb hObj hE
-          · intro _ ip id hSome; cases hSome
-            have hHdNoBetter := ihP2 hd hdTcb.priority hdTcb.deadline rfl
-            cases hResVsInit : isBetterCandidate resPrio resDl initPrio initDl with
-            | false => rfl
-            | true =>
-              exact absurd (isBetterCandidate_transitive resPrio initPrio hdTcb.priority
-                        resDl initDl hdTcb.deadline hResVsInit hBeatB) (by rw [hHdNoBetter]; decide)
-        | false =>
-          simp only [hBeatB] at hOk
-          have ⟨ihP1, ihP2⟩ := ih (some (initTid, initPrio, initDl)) hOk hAllTl
-          constructor
-          · intro t hMem tcb hObj hE
-            simp only [List.mem_cons] at hMem
-            rcases hMem with h_eq | hTl
-            · have hFlds : tcb.priority = hdTcb.priority ∧ tcb.deadline = hdTcb.deadline := by
-                have h1 : objects hd.toObjId = some (.tcb tcb) := h_eq ▸ hObj
-                rw [hHdObj] at h1; cases h1; exact ⟨rfl, rfl⟩
-              rw [hFlds.1, hFlds.2]
-              exact isBetterCandidate_not_better_trans hdTcb.priority initPrio resPrio
-                hdTcb.deadline initDl resDl hBeatB (ihP2 initTid initPrio initDl rfl)
-            · exact ihP1 t hTl tcb hObj hE
-          · exact ihP2
-
-/-- WS-H6: Specialized optimality for init = none. -/
-theorem chooseBestRunnableBy_optimal
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (eligible : TCB → Bool)
-    (runnable : List SeLe4n.ThreadId)
-    (resTid : SeLe4n.ThreadId) (resPrio : SeLe4n.Priority) (resDl : SeLe4n.Deadline)
-    (hOk : chooseBestRunnableBy objects eligible runnable none = .ok (some (resTid, resPrio, resDl)))
-    (hAllTcb : ∀ t, t ∈ runnable → ∃ tcb, objects t.toObjId = some (.tcb tcb)) :
-    ∀ t, t ∈ runnable →
-      ∀ tcb, objects t.toObjId = some (.tcb tcb) →
-        eligible tcb = true →
-          isBetterCandidate resPrio resDl tcb.priority tcb.deadline = false :=
-  (chooseBestRunnableBy_optimal_combined objects eligible runnable none
-    resTid resPrio resDl hOk hAllTcb).1
-
-/-- WS-H6: Connection from `isBetterCandidate` optimality to the EDF predicate.
-If a thread t doesn't beat the result at equal priority, the EDF condition holds. -/
-private theorem noBetter_implies_edf
-    (resDl tDl : SeLe4n.Deadline)
-    (prio : SeLe4n.Priority)
-    (hNoBetter : isBetterCandidate prio resDl prio tDl = false) :
-    resDl.toNat = 0 ∨ (tDl.toNat = 0 ∨ resDl.toNat ≤ tDl.toNat) := by
-  unfold isBetterCandidate at hNoBetter
-  simp [show ¬(prio.toNat > prio.toNat) from by omega] at hNoBetter
-  revert hNoBetter
-  cases hd1 : resDl.toNat <;> cases hd2 : tDl.toNat <;> simp_all <;> omega
-
 -- ============================================================================
 -- WS-H6: timeSlicePositive preservation
 -- WS-H12b: Updated for dequeue-on-dispatch re-enqueue semantics.
@@ -971,7 +814,7 @@ private theorem switchDomain_preserves_timeSlicePositive
                 -- hEq : t = curTid; subst replaces curTid with t
                 subst hEq
                 simp only [currentTimeSlicePositive, hCur, hObj] at hCurTS
-                obtain ⟨tcb', hTcb', _, _, _, hTSlice, _⟩ :=
+                obtain ⟨tcb', hTcb', _, _, hTSlice, _⟩ :=
                   saveOutgoingContext_tcb_fields st t.toObjId curTcb hObj hObjInv
                 cases hLook : (saveOutgoingContext st).objects[t.toObjId]? with
                 | none => rw [hTcb'] at hLook; exact absurd hLook (by simp)
@@ -1121,7 +964,7 @@ private theorem schedule_preserves_currentTimeSlicePositive
                         have hSet := hStep
                         simp [setCurrentThread] at hSet
                         subst hSet
-                        obtain ⟨tcb', hTcb', _, _, _, hTSEq, _⟩ :=
+                        obtain ⟨tcb', hTcb', _, _, hTSEq, _⟩ :=
                           saveOutgoingContext_tcb_fields stChoose tid.toObjId tcb hObj hObjInvC
                         simp only [currentTimeSlicePositive, SchedulerState.setCurrentOnCore_currentOnCore_self,
                           SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hOk.1),
@@ -1247,38 +1090,6 @@ private theorem timerTick_preserves_currentTimeSlicePositive
           unfold currentTimeSlicePositive; simp only [hCur]
           rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
           simp; omega
-
--- ============================================================================
--- WS-H6: EDF invariant preservation
--- WS-H12b: Updated for dequeue-on-dispatch (runnable set is post-dequeue).
--- ============================================================================
-
-/-- WS-H6: `setCurrentThread none` trivially preserves EDF — no current thread. -/
-private theorem setCurrentThread_none_preserves_edfCurrentHasEarliestDeadline
-    (st st' : SystemState)
-    (hStep : setCurrentThread none st = .ok ((), st')) :
-    edfCurrentHasEarliestDeadline st' := by
-  unfold setCurrentThread at hStep
-  cases hStep
-  simp [edfCurrentHasEarliestDeadline]
-
-/-- WS-H6: `switchDomain` preserves `edfCurrentHasEarliestDeadline`.
-Domain switch sets `current := none` in the transition case. -/
-private theorem switchDomain_preserves_edfCurrentHasEarliestDeadline
-    (st st' : SystemState)
-    (hInv : edfCurrentHasEarliestDeadline st)
-    (hStep : switchDomain st = .ok ((), st')) :
-    edfCurrentHasEarliestDeadline st' := by
-  unfold switchDomain SystemState.getTcb? at hStep
-  cases hSched : st.scheduler.domainSchedule with
-  | nil => simp [hSched] at hStep; cases hStep; exact hInv
-  | cons entry rest =>
-      simp [hSched] at hStep
-      split at hStep
-      · -- AK2-I: `.error` fallback; contradiction discharged during split.
-        cases hStep
-      · simp at hStep; cases hStep
-        simp [edfCurrentHasEarliestDeadline]
 
 -- ============================================================================
 -- WS-H6: schedulerInvariantBundleFull composition
@@ -1587,28 +1398,9 @@ theorem saveOutgoingContext_preserves_schedContext_lookup
       · rw [SystemState.updateTcb_objects_ne _ _ _ _ hEq hObjInv]
         exact hSc
 
-/-- AK2-B: `saveOutgoingContext` preserves `effectiveBucketPriority` for any
-TCB — it only modifies the outgoing TCB's registerContext, which
-`effectiveBucketPriority` doesn't inspect.
-
-**`v0.35.134`: 70 lines of store reasoning became one citation.**  The proof
-established, by case analysis over what the outgoing key holds before and
-after, that the two SchedContext lookups agree — an obligation
-`effectiveBucketPriority_frame_weak` demanded and which the accessor stopped
-having a use for when `v0.35.133` collapsed its body to `TCB.priority`.
-`effectiveBucketPriority_congr` is unconditional, so the `hObjInv` argument is
-dead too; it is kept so every caller is unchanged, which is what keeps this
-cut confined to the theorem family. -/
-private theorem saveOutgoingContext_effectiveBucketPriority_eq
-    (st : SystemState) (tcb : TCB) (_hObjInv : st.objects.invExt) :
-    effectiveBucketPriority (saveOutgoingContext st) tcb
-      = effectiveBucketPriority st tcb :=
-  effectiveBucketPriority_congr st (saveOutgoingContext st) tcb
-
 /-- Helper: `schedulerPriorityMatch` transfers through `saveOutgoingContext` because
 the scheduler (runQueue) is unchanged, TCB fields (priority,
-schedContextBinding) are preserved, and SchedContext objects are untouched —
-so `effectiveBucketPriority` agrees on both states. -/
+schedContextBinding) are preserved, and SchedContext objects are untouched. -/
 private theorem schedulerPriorityMatch_of_saveOutgoingContext
     (st : SystemState) (hPM : schedulerPriorityMatch st)
     (hObjInv : st.objects.invExt) :
@@ -1625,7 +1417,7 @@ private theorem schedulerPriorityMatch_of_saveOutgoingContext
   | some obj =>
     cases obj with
     | tcb tcb =>
-      obtain ⟨tcb', hTcb', _, hPri, _, _, _⟩ :=
+      obtain ⟨tcb', hTcb', _, hPri, _, _⟩ :=
         saveOutgoingContext_tcb_fields st tid.toObjId tcb hTid hObjInv
       simp [hTid] at hOrig; rw [hSchedEq]; simp [hTcb']
       simp [hPri]; exact hOrig
@@ -1700,7 +1492,7 @@ private theorem switchDomain_preserves_schedulerPriorityMatch
             | some tidObj =>
               cases tidObj with
               | tcb tidTcb =>
-                obtain ⟨tcb', hTcb', _, hPri, _, _, _⟩ :=
+                obtain ⟨tcb', hTcb', _, hPri, _, _⟩ :=
                   saveOutgoingContext_tcb_fields st tid.toObjId tidTcb hTid hObjInv
                 simp [hTid] at hInsert; simp [hTcb']
                 simp [hPri]; exact hInsert
@@ -1929,16 +1721,7 @@ private theorem chooseThread_preserves_domainSchedule
     (st stCT : SystemState) (opt : Option SeLe4n.ThreadId)
     (hStep : chooseThread st = .ok (opt, stCT)) :
     stCT.scheduler.domainSchedule = st.scheduler.domainSchedule := by
-  unfold chooseThread chooseThreadOnCore at hStep
-  cases hCB : chooseBestInBucket st.getObject? (st.scheduler.runQueueOnCore bootCoreId) (st.scheduler.activeDomainOnCore bootCoreId) with
-  | error e => simp [hCB] at hStep
-  | ok val =>
-    simp [hCB] at hStep
-    cases val with
-    | none => simp at hStep; obtain ⟨_, rfl⟩ := hStep; rfl
-    | some trip =>
-      obtain ⟨tid, _, _⟩ := trip
-      simp at hStep; obtain ⟨_, rfl⟩ := hStep; rfl
+  rw [chooseThread_preserves_state st stCT opt hStep]
 
 /-- X2-C: `schedule` preserves `domainSchedule`. `schedule` only modifies `runQueue`,
     `current`, `objects`, and `machine` — never `domainSchedule`. -/
@@ -2008,8 +1791,8 @@ theorem timerTick_preserves_domainSchedule
     · simp at hStep
 
 /-- WS-H6/WS-H12b/WS-H12e/V5-H/X2-A: `switchDomain` preserves the full scheduler invariant bundle.
-    V5-H: Now includes `domainTimeRemainingPositive` as the 8th conjunct.
-    X2-A: `domainScheduleEntriesPositive` as the 9th conjunct (frame lemma — `domainSchedule`
+    V5-H: Now includes `domainTimeRemainingPositive` as the 7th conjunct.
+    X2-A: `domainScheduleEntriesPositive` as the 8th conjunct (frame lemma — `domainSchedule`
     immutable at runtime). `hEntriesPos` is now extracted from the bundle instead of
     being required as an external hypothesis. -/
 theorem switchDomain_preserves_schedulerInvariantBundleFull
@@ -2018,627 +1801,16 @@ theorem switchDomain_preserves_schedulerInvariantBundleFull
     (hObjInv : st.objects.invExt)
     (hStep : switchDomain st = .ok ((), st')) :
     schedulerInvariantBundleFull st' := by
-  rcases hInv with ⟨hBase, hTS, hCurTS, hEDF, hCtx, hRunnTcb, hPM, hDTR, hEntries⟩
+  rcases hInv with ⟨hBase, hTS, hCurTS, hCtx, hRunnTcb, hPM, hDTR, hEntries⟩
   have hEntriesPos := hEntries
   exact ⟨switchDomain_preserves_schedulerInvariantBundle st st' hBase hStep,
          switchDomain_preserves_timeSlicePositive st st' hTS hCurTS hObjInv hStep,
          switchDomain_preserves_currentTimeSlicePositive st st' hCurTS hStep,
-         switchDomain_preserves_edfCurrentHasEarliestDeadline st st' hEDF hStep,
          switchDomain_preserves_contextMatchesCurrent st st' hCtx hStep,
          switchDomain_preserves_runnableThreadsAreTCBs st st' hRunnTcb hObjInv hStep,
          switchDomain_preserves_schedulerPriorityMatch st st' hBase hPM hObjInv hStep,
          switchDomain_preserves_domainTimeRemainingPositive st st' hDTR hEntriesPos hStep,
          fun e hMem => hEntries e (switchDomain_preserves_domainSchedule st st' hStep ▸ hMem)⟩
-
-/-- WS-H6: `setCurrentThread (some tid)` preserves EDF when the selected thread
-satisfies the EDF deadline ordering among same-domain/same-priority candidates. -/
-theorem setCurrentThread_some_preserves_edfCurrentHasEarliestDeadline
-    (st st' : SystemState)
-    (tid : SeLe4n.ThreadId)
-    (tcbSel : TCB)
-    (hObj : st.objects[tid.toObjId]? = some (.tcb tcbSel))
-    (hEdfLocal : ∀ t, t ∈ st.scheduler.runnable →
-      match st.objects[t.toObjId]? with
-      | some (.tcb tcb) =>
-          tcb.domain = tcbSel.domain →
-          tcb.priority = tcbSel.priority →
-          tcb.priority = tcbSel.priority →
-          tcbSel.deadline.toNat = 0 ∨
-            (tcb.deadline.toNat = 0 ∨ tcbSel.deadline.toNat ≤ tcb.deadline.toNat)
-      | _ => True)
-    (hStep : setCurrentThread (some tid) st = .ok ((), st')) :
-    edfCurrentHasEarliestDeadline st' := by
-  unfold setCurrentThread at hStep
-  cases hStep
-  simp only [edfCurrentHasEarliestDeadline, SchedulerState.setCurrentOnCore_currentOnCore_self]
-  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
-  · trivial
-  · simpa only [SchedulerState.runnable, SchedulerState.setCurrentOnCore_runQueueOnCore, hObj]
-      using hEdfLocal
-
-/-- WS-H6: If `chooseBestRunnableBy` returns `some (resTid, resPrio, resDl)`, then
-`objects resTid.toObjId = some (.tcb tcb)` for some TCB. -/
-theorem chooseBestRunnableBy_result_fields
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (eligible : TCB → Bool)
-    (runnable : List SeLe4n.ThreadId)
-    (init : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
-    (resTid : SeLe4n.ThreadId) (resPrio : SeLe4n.Priority) (resDl : SeLe4n.Deadline)
-    (hOk : chooseBestRunnableBy objects eligible runnable init =
-      .ok (some (resTid, resPrio, resDl)))
-    (hInit : ∀ iTid iPrio iDl, init = some (iTid, iPrio, iDl) →
-      ∃ itcb, objects iTid.toObjId = some (.tcb itcb) ∧
-        itcb.priority = iPrio ∧ itcb.deadline = iDl) :
-    ∃ tcb, objects resTid.toObjId = some (.tcb tcb) ∧
-      tcb.priority = resPrio ∧ tcb.deadline = resDl := by
-  induction runnable generalizing init with
-  | nil =>
-      unfold chooseBestRunnableBy at hOk
-      simp at hOk
-      cases hOk
-      exact hInit resTid resPrio resDl rfl
-  | cons hd tl ih =>
-      unfold chooseBestRunnableBy at hOk
-      cases hHdObj : objects hd.toObjId with
-      -- Round 15: a non-TCB entry is now *skipped* rather than failing the
-      -- scan, so these arms recurse on the tail with the incumbent unchanged.
-      | none => simp only [hHdObj] at hOk; exact ih init hOk hInit
-      | some obj =>
-          cases obj with
-          | tcb hdTcb =>
-              simp only [hHdObj] at hOk
-              cases hElig : eligible hdTcb with
-              | false =>
-                  simp only [hElig] at hOk
-                  exact ih init hOk hInit
-              | true =>
-                  simp only [hElig, ↓reduceIte] at hOk
-                  cases init with
-                  | none =>
-                      exact ih (some (hd, hdTcb.priority, hdTcb.deadline)) hOk (by
-                        intro iTid iPrio iDl hEq
-                        simp at hEq; obtain ⟨rfl, rfl, rfl⟩ := hEq
-                        exact ⟨hdTcb, hHdObj, rfl, rfl⟩)
-                  | some triple =>
-                      obtain ⟨initTid, initPrio, initDl⟩ := triple
-                      dsimp only at hOk
-                      cases hBeat : isBetterCandidate initPrio initDl hdTcb.priority hdTcb.deadline with
-                      | true =>
-                          simp only [hBeat, ite_true] at hOk
-                          exact ih (some (hd, hdTcb.priority, hdTcb.deadline)) hOk (by
-                            intro iTid iPrio iDl hEq
-                            simp at hEq; obtain ⟨rfl, rfl, rfl⟩ := hEq
-                            exact ⟨hdTcb, hHdObj, rfl, rfl⟩)
-                      | false =>
-                          simp only [hBeat] at hOk
-                          exact ih (some (initTid, initPrio, initDl)) hOk hInit
-          | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-              simp only [hHdObj] at hOk; exact ih init hOk hInit
-
-/-- WS-H6: Result of `chooseBestRunnableBy` (init = none) is a member of the scanned list. -/
-private theorem chooseBestRunnableBy_result_mem_aux
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (eligible : TCB → Bool)
-    (list : List SeLe4n.ThreadId)
-    (init : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
-    (resTid : SeLe4n.ThreadId) (resPrio : SeLe4n.Priority) (resDl : SeLe4n.Deadline)
-    (hOk : chooseBestRunnableBy objects eligible list init =
-      .ok (some (resTid, resPrio, resDl)))
-    (hAllTcb : ∀ t, t ∈ list → ∃ tcb, objects t.toObjId = some (.tcb tcb)) :
-    resTid ∈ list ∨ (∃ ip id, init = some (resTid, ip, id)) := by
-  induction list generalizing init with
-  | nil =>
-    unfold chooseBestRunnableBy at hOk
-    simp at hOk; cases hOk
-    exact Or.inr ⟨resPrio, resDl, rfl⟩
-  | cons hd tl ih =>
-    unfold chooseBestRunnableBy at hOk
-    have hAllTl : ∀ t, t ∈ tl → ∃ tcb, objects t.toObjId = some (.tcb tcb) :=
-      fun t ht => hAllTcb t (List.mem_cons.mpr (Or.inr ht))
-    cases hHdObj : objects hd.toObjId with
-    -- Round 15: skipped, not failed — recurse with the incumbent unchanged.
-    | none =>
-      simp only [hHdObj] at hOk
-      exact (ih init hOk hAllTl).elim
-        (fun h => Or.inl (List.mem_cons.mpr (Or.inr h))) Or.inr
-    | some obj =>
-      cases obj with
-      | tcb hdTcb =>
-        simp only [hHdObj] at hOk
-        cases hElig : eligible hdTcb with
-        | false =>
-          simp only [hElig] at hOk
-          have := ih init hOk hAllTl
-          exact this.elim (fun h => Or.inl (List.mem_cons.mpr (Or.inr h))) Or.inr
-        | true =>
-          simp only [hElig, ↓reduceIte] at hOk
-          cases init with
-          | none =>
-            have := ih (some (hd, hdTcb.priority, hdTcb.deadline)) hOk hAllTl
-            rcases this with hTl | ⟨ip, id, hInit⟩
-            · exact Or.inl (List.mem_cons.mpr (Or.inr hTl))
-            · simp at hInit; obtain ⟨rfl, _, _⟩ := hInit
-              exact Or.inl (List.mem_cons.mpr (Or.inl rfl))
-          | some triple =>
-            obtain ⟨initTid, initPrio, initDl⟩ := triple
-            dsimp only at hOk
-            cases hBeat : isBetterCandidate initPrio initDl hdTcb.priority hdTcb.deadline with
-            | true =>
-              simp only [hBeat, ite_true] at hOk
-              have := ih (some (hd, hdTcb.priority, hdTcb.deadline)) hOk hAllTl
-              rcases this with hTl | ⟨ip, id, hInit⟩
-              · exact Or.inl (List.mem_cons.mpr (Or.inr hTl))
-              · simp at hInit; obtain ⟨rfl, _, _⟩ := hInit
-                exact Or.inl (List.mem_cons.mpr (Or.inl rfl))
-            | false =>
-              simp only [hBeat] at hOk
-              have := ih (some (initTid, initPrio, initDl)) hOk hAllTl
-              exact this.elim (fun h => Or.inl (List.mem_cons.mpr (Or.inr h))) Or.inr
-      | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        simp only [hHdObj] at hOk
-        exact (ih init hOk hAllTl).elim
-          (fun h => Or.inl (List.mem_cons.mpr (Or.inr h))) Or.inr
-
-private theorem chooseBestRunnableBy_result_mem
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (eligible : TCB → Bool)
-    (list : List SeLe4n.ThreadId)
-    (resTid : SeLe4n.ThreadId) (resPrio : SeLe4n.Priority) (resDl : SeLe4n.Deadline)
-    (hOk : chooseBestRunnableBy objects eligible list none =
-      .ok (some (resTid, resPrio, resDl)))
-    (hAllTcb : ∀ t, t ∈ list → ∃ tcb, objects t.toObjId = some (.tcb tcb)) :
-    resTid ∈ list := by
-  have := chooseBestRunnableBy_result_mem_aux objects eligible list none
-    resTid resPrio resDl hOk hAllTcb
-  rcases this with hMem | ⟨_, _, hNone⟩
-  · exact hMem
-  · exact absurd hNone (by simp)
-
-/-- WS-H6/WS-H12b: Bridge from `chooseBestInBucket` to the EDF deadline ordering.
-
-Given RunQueue well-formedness and priority-match, the result of
-`chooseBestInBucket` is EDF-optimal among all domain-eligible runnable threads
-at the same priority level.
-
-WS-H12b: The EDF property is stated over a **subset** of the runnable list
-(the post-dequeue queue), but `chooseBestInBucket` was called on the full
-pre-dequeue queue. Since the post-dequeue queue is a subset, the universal
-quantifier is weaker (holds trivially for the removed element). -/
-private theorem chooseBestInBucket_edf_bridge
-    (st : SystemState)
-    (tid : SeLe4n.ThreadId) (resPrio : SeLe4n.Priority) (resDl : SeLe4n.Deadline)
-    (tcbSel : TCB)
-    (hpm : schedulerPriorityMatch st)
-    (hDomEq : tcbSel.domain = (st.scheduler.activeDomainOnCore bootCoreId))
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hResult : chooseBestInBucket st.getObject? (st.scheduler.runQueueOnCore bootCoreId)
-      (st.scheduler.activeDomainOnCore bootCoreId) = .ok (some (tid, resPrio, resDl)))
-    (hObj : st.objects[tid.toObjId]? = some (.tcb tcbSel)) :
-    -- EDF property over the DEQUEUED runnable set (post-remove)
-    ∀ t, t ∈ ((st.scheduler.runQueueOnCore bootCoreId).remove tid).toList →
-      match st.objects[t.toObjId]? with
-      | some (.tcb tcb) =>
-          tcb.domain = tcbSel.domain →
-          tcb.priority = tcbSel.priority →
-          tcb.priority = tcbSel.priority →
-          tcbSel.deadline.toNat = 0 ∨
-            (tcb.deadline.toNat = 0 ∨ tcbSel.deadline.toNat ≤ tcb.deadline.toNat)
-      | _ => True := by
-  intro t hMemDq
-  -- t ∈ (rq.remove tid).toList → t ∈ rq.toList (subset)
-  have hMemOrig : t ∈ st.scheduler.runnable := by
-    simp [SchedulerState.runnable]
-    exact (RunQueue.mem_toList_iff_mem _ t).mpr
-      ((RunQueue.mem_remove (st.scheduler.runQueueOnCore bootCoreId) tid t).mp
-        ((RunQueue.mem_toList_iff_mem _ t).mp hMemDq)).1
-  -- Convert to objects.get?
-  have hAllTcbGet : ∀ u, u ∈ (st.scheduler.runQueueOnCore bootCoreId).toList →
-      ∃ utcb, st.getObject? u.toObjId = some (.tcb utcb) := by
-    intro u hMu
-    obtain ⟨utcb, hutcb⟩ := hAllTcb u (by simpa [SchedulerState.runnable] using hMu)
-    exact ⟨utcb, hutcb⟩
-  have hObjGet : st.getObject? tid.toObjId = some (.tcb tcbSel) := hObj
-  -- Domain-eligibility helper
-  have eligOfDom : ∀ (tcb : TCB), tcb.domain = tcbSel.domain →
-      (fun tc : TCB => tc.domain == (st.scheduler.activeDomainOnCore bootCoreId)) tcb = true := by
-    intro tcb htDom; simp; rw [htDom, hDomEq]
-  -- Unfold chooseBestInBucket
-  unfold chooseBestInBucket at hResult
-  cases hBucket : chooseBestRunnableInDomain st.getObject?
-      (st.scheduler.runQueueOnCore bootCoreId).maxPriorityBucket (st.scheduler.activeDomainOnCore bootCoreId) none with
-  | error e => simp [hBucket] at hResult
-  | ok bestB =>
-    cases bestB with
-    | none =>
-      -- ── Full-scan fallback ──
-      simp only [hBucket] at hResult
-      cases hFull : chooseBestRunnableInDomain st.getObject?
-          (st.scheduler.runQueueOnCore bootCoreId).toList (st.scheduler.activeDomainOnCore bootCoreId) none with
-      | error e => simp [hFull] at hResult
-      | ok bestF =>
-        cases bestF with
-        | none => simp [hFull] at hResult
-        | some triple =>
-          simp only [hFull] at hResult
-          have hTripleEq : triple = (tid, resPrio, resDl) := by
-            simp at hResult; exact hResult
-          subst hTripleEq
-          have hFields := chooseBestRunnableBy_result_fields st.getObject?
-            (fun tc => tc.domain == (st.scheduler.activeDomainOnCore bootCoreId))
-            (st.scheduler.runQueueOnCore bootCoreId).toList none tid resPrio resDl hFull
-            (by intro _ _ _ h; simp at h)
-          obtain ⟨resTcb, hResTcb, hResPrio, hResDl⟩ := hFields
-          rw [hObjGet] at hResTcb; cases hResTcb; subst hResPrio; subst hResDl
-          cases hTObj : st.objects[t.toObjId]? with
-          | none => simp
-          | some tObj =>
-            cases tObj with
-            | tcb tcb =>
-              intro htDom _htEffPrio htPrio
-              have hTObjGet : st.getObject? t.toObjId = some (.tcb tcb) := hTObj
-              have hMemList : t ∈ (st.scheduler.runQueueOnCore bootCoreId).toList := by
-                simpa [SchedulerState.runnable] using hMemOrig
-              have hOpt := chooseBestRunnableBy_optimal st.getObject?
-                (fun tc => tc.domain == (st.scheduler.activeDomainOnCore bootCoreId))
-                (st.scheduler.runQueueOnCore bootCoreId).toList tid tcbSel.priority tcbSel.deadline
-                hFull hAllTcbGet
-              have hNoBetter := hOpt t hMemList tcb hTObjGet (eligOfDom tcb htDom)
-              rw [htPrio] at hNoBetter
-              exact noBetter_implies_edf tcbSel.deadline tcb.deadline tcbSel.priority hNoBetter
-            | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp
-    | some triple =>
-      -- ── Bucket success ──
-      simp only [hBucket] at hResult
-      have hTripleEq : triple = (tid, resPrio, resDl) := by
-        simp at hResult; exact hResult
-      subst hTripleEq
-      have hBucketAllTcb : ∀ u, u ∈ (st.scheduler.runQueueOnCore bootCoreId).maxPriorityBucket →
-          ∃ utcb, st.getObject? u.toObjId = some (.tcb utcb) := by
-        intro u hU
-        have hURq := RunQueue.maxPriorityBucket_subset (st.scheduler.runQueueOnCore bootCoreId) u hU
-        obtain ⟨utcb, hutcb⟩ := hAllTcb u (by
-          simpa [SchedulerState.runnable] using
-            RunQueue.membership_implies_flat (st.scheduler.runQueueOnCore bootCoreId) u hURq)
-        exact ⟨utcb, hutcb⟩
-      have hFields := chooseBestRunnableBy_result_fields st.getObject?
-        (fun tc => tc.domain == (st.scheduler.activeDomainOnCore bootCoreId))
-        (st.scheduler.runQueueOnCore bootCoreId).maxPriorityBucket none tid resPrio resDl hBucket
-        (by intro _ _ _ h; simp at h)
-      obtain ⟨resTcb, hResTcb, hResPrio, hResDl⟩ := hFields
-      rw [hObjGet] at hResTcb; cases hResTcb; subst hResPrio; subst hResDl
-      have hTidInBucket : tid ∈ (st.scheduler.runQueueOnCore bootCoreId).maxPriorityBucket :=
-        chooseBestRunnableBy_result_mem st.getObject?
-          (fun tc => tc.domain == (st.scheduler.activeDomainOnCore bootCoreId))
-          (st.scheduler.runQueueOnCore bootCoreId).maxPriorityBucket tid tcbSel.priority tcbSel.deadline
-          hBucket hBucketAllTcb
-      obtain ⟨maxPrio, hMP, hTidTP⟩ :=
-        RunQueue.maxPriorityBucket_priorityOf (st.scheduler.runQueueOnCore bootCoreId) tid hTidInBucket
-      have hTidMem := RunQueue.maxPriorityBucket_subset (st.scheduler.runQueueOnCore bootCoreId) tid hTidInBucket
-      have hPMTid := hpm tid hTidMem
-      simp only [hObj] at hPMTid
-      have hMaxEqPrio : maxPrio = tcbSel.priority := Option.some.inj (hTidTP.symm.trans hPMTid)
-      cases hTObj : st.objects[t.toObjId]? with
-      | none => simp
-      | some tObj =>
-        cases tObj with
-        | tcb tcb =>
-          intro htDom htEffPrio htPrio
-          have hTInRq : t ∈ (st.scheduler.runQueueOnCore bootCoreId) := by
-            exact (RunQueue.mem_toList_iff_mem _ t).mp
-              (by simpa [SchedulerState.runnable] using hMemOrig)
-          have hPMt := hpm t hTInRq; simp only [hTObj] at hPMt
-          -- AI3-A: htEffPrio gives tcb.priority = tcbSel.priority.
-          -- Combined with hPMt and hMaxEqPrio, this yields priorityOf t = some maxPrio,
-          -- placing t in the maxPriorityBucket alongside tid.
-          have hTTP : (st.scheduler.runQueueOnCore bootCoreId).priorityOf t = some maxPrio :=
-            hPMt.trans (congrArg some (htEffPrio.trans hMaxEqPrio.symm))
-          have hTInBucket :=
-            RunQueue.mem_maxPriorityBucket_of_priorityOf (st.scheduler.runQueueOnCore bootCoreId)
-              t maxPrio hTInRq hTTP hMP
-          have hTObjGet : st.getObject? t.toObjId = some (.tcb tcb) := hTObj
-          have hOpt := chooseBestRunnableBy_optimal st.getObject?
-            (fun tc => tc.domain == (st.scheduler.activeDomainOnCore bootCoreId))
-            (st.scheduler.runQueueOnCore bootCoreId).maxPriorityBucket tid tcbSel.priority tcbSel.deadline
-            hBucket hBucketAllTcb
-          have hNoBetter := hOpt t hTInBucket tcb hTObjGet (eligOfDom tcb htDom)
-          rw [htPrio] at hNoBetter
-          exact noBetter_implies_edf tcbSel.deadline tcb.deadline tcbSel.priority hNoBetter
-        | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp
-
-/-- WS-H6/WS-H12b: `schedule` preserves `edfCurrentHasEarliestDeadline`.
-
-When schedule selects `none`, EDF is trivially `True`. When schedule selects
-`some tid`, the EDF property follows from `chooseBestInBucket_edf_bridge`.
-
-WS-H12b: The dequeue step means the post-state's runnable list excludes
-the dispatched thread. The EDF bridge is updated accordingly. -/
-private theorem schedule_preserves_edfCurrentHasEarliestDeadline
-    (st st' : SystemState)
-    (hpm : schedulerPriorityMatch st)
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt)
-    (hStep : schedule st = .ok ((), st')) :
-    edfCurrentHasEarliestDeadline st' := by
-  unfold schedule SystemState.getTcb? at hStep
-  simp only [chooseThread, chooseThreadOnCore] at hStep
-  cases hCIB : chooseBestInBucket st.getObject? (st.scheduler.runQueueOnCore bootCoreId)
-      (st.scheduler.activeDomainOnCore bootCoreId) with
-  | error e => simp [hCIB] at hStep
-  | ok cibRes =>
-    simp only [hCIB] at hStep
-    cases cibRes with
-    | none =>
-      exact setCurrentThread_none_preserves_edfCurrentHasEarliestDeadline
-        (saveOutgoingContext st) st' hStep
-    | some triple =>
-      obtain ⟨tid, resPrio, resDl⟩ := triple
-      simp at hStep
-      cases hObj : st.objects[tid.toObjId]? with
-      | none => simp [hObj] at hStep
-      | some obj =>
-        cases obj with
-        | tcb tcbSel =>
-          simp only [hObj] at hStep
-          by_cases hSchedOk : (st.scheduler.runQueueOnCore bootCoreId).contains tid = true ∧
-              tcbSel.domain = (st.scheduler.activeDomainOnCore bootCoreId)
-          · simp only [hSchedOk] at hStep
-            -- After dequeue + context switch, use the subst approach
-            have hSet := hStep
-            simp [setCurrentThread] at hSet
-            subst hSet
-            -- edfCurrentHasEarliestDeadline unfolds to check current/runnable/objects
-            have hBridge := chooseBestInBucket_edf_bridge st tid resPrio resDl tcbSel
-              hpm hSchedOk.2 hAllTcb hCIB hObj
-            simp only [edfCurrentHasEarliestDeadline, SchedulerState.setCurrentOnCore_currentOnCore_self,
-              SeLe4n.ThreadId.linkNorm_some _
-                (RunQueue.ne_reserved_of_mem (RunQueue.mem_iff_contains.mpr hSchedOk.1))]
-            -- Get the saved TCB and its field preservation
-            have ⟨tcbSel', hTcbSel', hDomSel, hPriSel, hDlSel, _, hBindSel⟩ :=
-              saveOutgoingContext_tcb_fields st tid.toObjId tcbSel hObj hObjInv
-            simp only [hTcbSel']
-            intro t hMem
-            -- hMem : t ∈ st'.scheduler.runnable; the dequeue chain preserves scheduler shape,
-            -- so reduce both sides to (st.scheduler.runQueueOnCore bootCoreId).remove tid.
-            have hMemOrig : t ∈ ((st.scheduler.runQueueOnCore bootCoreId).remove tid).toList := by
-              simp only [SchedulerState.runnable, SchedulerState.setCurrentOnCore_runQueueOnCore,
-                SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem
-              exact hMem
-            have hBridgeT := hBridge t hMemOrig
-            -- Case split on whether t has a TCB in original state
-            -- For non-TCB cases, we show saveOutgoingContext preserves the lookup:
-            -- saveOutgoingContext only inserts at outTid.toObjId where st.objects has a TCB,
-            -- so if st.objects[t.toObjId]? has no TCB, neither does the saved state.
-            cases hObjT : st.objects[t.toObjId]? with
-            | none =>
-                -- No TCB at t.toObjId → saveOutgoingContext preserves the lookup
-                have hSame := saveOutgoingContext_preserves_non_tcb_lookup st t.toObjId
-                  (fun tcb h => by simp [hObjT] at h) hObjInv
-                simp [hSame, hObjT]
-            | some objT =>
-                cases objT with
-                | tcb tcbT =>
-                    have ⟨tcbT', hTcbT', hDomT, hPriT, hDlT, _, hBindT⟩ :=
-                      saveOutgoingContext_tcb_fields st t.toObjId tcbT hObjT hObjInv
-                    simp [hTcbT']
-                    simp [hObjT] at hBridgeT
-                    intro hDomEq hPriEq
-                    have hDomOrig : tcbT.domain = tcbSel.domain := by
-                      rw [← hDomSel, ← hDomT]; exact hDomEq
-                    have hPriOrig : tcbT.priority = tcbSel.priority := by
-                      rw [← hPriSel, ← hPriT]; exact hPriEq
-                    have hB := hBridgeT hDomOrig hPriOrig
-                    rw [hDlSel, hDlT]; exact hB
-                | _ =>
-                    -- Non-TCB at t.toObjId → saveOutgoingContext preserves the lookup
-                    have hSame := saveOutgoingContext_preserves_non_tcb_lookup st t.toObjId
-                      (fun tcb h => by rw [hObjT] at h; cases h) hObjInv
-                    rw [hSame, hObjT]; simp [hObjT] at hBridgeT ⊢
-          · exfalso; simp [hSchedOk] at hStep
-        | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-          simp [hObj] at hStep
-
--- W2-H (L-3): 1.6M heartbeats — highest in the codebase. Inherent complexity:
--- handleYield composes enqueue + schedule, each requiring full EDF reasoning.
--- The proof unfolds both operations and reasons about run-queue membership,
--- priority ordering, and deadline comparison across the composed transition.
--- Factoring into sub-lemmas was attempted (V7) but the intermediate state
--- between enqueue and schedule requires carrying all scheduler hypotheses,
--- preventing meaningful heartbeat reduction.
--- AF5-J (AF-31): High heartbeats (1.6M for handleYield, 800K for timerTick
--- below) are caused by EDF reasoning requiring full run queue analysis after
--- enqueue + schedule composition. Potential mitigations:
--- (1) Extract intermediate lemmas to reduce per-proof complexity
--- (2) Introduce custom tactics for EDF property threading
--- (3) Accept and pin Lean toolchain version during release cycles
--- Tracked for post-release maintenance.
-set_option maxHeartbeats 1600000 in
-/-- WS-H6/WS-H12b: `handleYield` preserves `edfCurrentHasEarliestDeadline`.
-
-Under dequeue-on-dispatch, `handleYield` inserts the current thread back
-into the run queue and then calls `schedule`, which re-selects the best
-candidate from scratch. The EDF property is re-established by the
-`schedule` call. -/
-private theorem handleYield_preserves_edfCurrentHasEarliestDeadline
-    (st st' : SystemState)
-    (hpm : schedulerPriorityMatch st)
-    (hQCC : queueCurrentConsistent st.scheduler)
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt)
-    (hStep : handleYield st = .ok ((), st')) :
-    edfCurrentHasEarliestDeadline st' := by
-  unfold handleYield SystemState.getTcb? at hStep
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none =>
-    -- V5-F: handleYield now returns .error .invalidArgument when current = none
-    simp only [hCur] at hStep; cases hStep
-  | some curTid =>
-    simp only [hCur] at hStep
-    cases hObj : st.objects[curTid.toObjId]? with
-    | none => simp [hObj] at hStep
-    | some obj =>
-      cases obj with
-      | tcb tcb =>
-        simp only [hObj] at hStep
-        -- After insert+rotateToBack, need wellFormed and prioMatch for the new state
-        have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
-          have := hQCC; simp [queueCurrentConsistent, hCur] at this
-          intro h; exact this ((RunQueue.mem_toList_iff_mem (st.scheduler.runQueueOnCore bootCoreId) curTid).2 h)
-        -- Break the proof into steps to avoid timeout
-        have hpm' : schedulerPriorityMatch
-            { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId (((st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.priority)).rotateToBack curTid) } := by
-          intro t hMem
-          simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem ⊢
-          have hMemIns : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.priority) :=
-            (RunQueue.mem_rotateToBack _ curTid t).mp hMem
-          rw [RunQueue.priorityOf_rotateToBack,
-            RunQueue.priorityOf_insert_of_not_mem _ _ _ _ hNotMem hMemIns]
-          replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
-          cases hMemIns with
-          | inl hOld =>
-            have hNeq : curTid ≠ t := fun h => hNotMem (h ▸ hOld)
-            have hBEq : (curTid == t) = false := by
-              cases h : (curTid == t) <;> simp_all
-            simp only [show t ≠ curTid from fun h => hNeq h.symm, ↓reduceIte]
-            exact hpm t hOld
-          | inr hEq =>
-            subst hEq
-            simp only [↓reduceIte]
-            rw [hObj]
-        have hAllTcb' : ∀ t, t ∈ { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId (((st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.priority)).rotateToBack curTid) }.scheduler.runnable →
-            ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) := by
-          intro t hMem
-          simp [SchedulerState.runnable] at hMem
-          have hMemIns : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.priority) :=
-            (RunQueue.mem_rotateToBack _ curTid t).mp ((RunQueue.mem_toList_iff_mem _ t).mp hMem)
-          replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
-          cases hMemIns with
-          | inl hOld => exact hAllTcb t (by simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ t).mpr hOld)
-          | inr hEq => subst hEq; exact ⟨tcb, hObj⟩
-        let st_mid : SystemState := { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId (((st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.priority)).rotateToBack curTid) }
-        exact schedule_preserves_edfCurrentHasEarliestDeadline st_mid st' hpm' hAllTcb' (show st_mid.objects.invExt from hObjInv) hStep
-      | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-
--- W2-H (L-3): 800K heartbeats — timerTick composes domain time decrement +
--- conditional reschedule. Same structural complexity as handleYield above but
--- with an additional branch (time remaining > 0 → no reschedule needed).
-set_option maxHeartbeats 800000 in
-/-- WS-H6/WS-H12b: `timerTick` preserves `edfCurrentHasEarliestDeadline`.
-
-- **No current thread**: scheduler unchanged, EDF trivially holds.
-- **Time-slice not expired**: only the TCB's `timeSlice` field is
-  decremented; `scheduler.current` and thread deadlines are unchanged,
-  so EDF is preserved.
-- **Time-slice expired**: TCB time-slice reset, re-enqueue via insert, and
-  `schedule` call re-establishes EDF from scratch. -/
-private theorem timerTick_preserves_edfCurrentHasEarliestDeadline
-    (st st' : SystemState)
-    (hpm : schedulerPriorityMatch st)
-    (hQCC : queueCurrentConsistent st.scheduler)
-    (hEdf : edfCurrentHasEarliestDeadline st)
-    (hAllTcb : ∀ t, t ∈ st.scheduler.runnable →
-      ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt)
-    (hStep : timerTick st = .ok ((), st')) :
-    edfCurrentHasEarliestDeadline st' := by
-  unfold timerTick at hStep
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none =>
-    simp [hCur] at hStep; cases hStep
-    unfold edfCurrentHasEarliestDeadline; simp [hCur]
-  | some curTid =>
-    simp only [hCur] at hStep
-    cases hObj : st.getTcb? curTid with
-    | none =>
-      rw [SystemState.getTcbWitnessed?_eq_none hObj] at hStep
-      simp at hStep
-    | some curTcb =>
-        rw [SystemState.getTcbWitnessed?_eq_some hObj] at hStep
-        dsimp only [SystemState.rewriteObject] at hStep
-        have hRaw : st.objects[curTid.toObjId]? = some (.tcb curTcb) :=
-          (SystemState.getTcb?_eq_some_iff st curTid curTcb).mp hObj
-        by_cases hExpire : curTcb.timeSlice ≤ 1
-        · -- Time-slice expired: reset, re-enqueue, reschedule
-          rw [if_pos hExpire] at hStep
-          -- curTid ∉ runQueue (by QCC)
-          have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
-            have := hQCC; simp [queueCurrentConsistent, hCur] at this
-            intro h; exact this ((RunQueue.mem_toList_iff_mem (st.scheduler.runQueueOnCore bootCoreId) curTid).2 h)
-          -- Break proof into steps to avoid timeout
-          have hpm' : schedulerPriorityMatch
-              { st with
-                objects := st.objects.insert curTid.toObjId (.tcb { curTcb with timeSlice := st.scheduler.configDefaultTimeSlice })
-                machine := tick st.machine
-                scheduler := st.scheduler.setRunQueueOnCore bootCoreId ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority)) } := by
-            intro t hMem
-            simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem ⊢
-            rw [RunQueue.priorityOf_insert_of_not_mem _ _ _ _ hNotMem hMem]
-            replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
-            cases hMem with
-            | inl hOld =>
-              have hNeq : curTid ≠ t := fun h => hNotMem (h ▸ hOld)
-              have hBEq : (curTid == t) = false := by
-                cases h : (curTid == t) <;> simp_all
-              have hObjBEq : (curTid.toObjId == t.toObjId) = false := by
-                cases h : (curTid.toObjId == t.toObjId) with
-                | false => rfl
-                | true => exact absurd (ThreadId.toObjId_injective curTid t (eq_of_beq h)) hNeq
-              -- objects side: insert-ne, priorityOf side: t ≠ curTid
-              simp only [show t ≠ curTid from fun h => hNeq h.symm, ↓reduceIte]
-              rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-              simp only [hObjBEq, Bool.false_eq_true, ↓reduceIte]
-              exact hpm t hOld
-            | inr hEq =>
-              subst hEq
-              -- priorityOf side: the inserted thread reads its own priority
-              simp only [↓reduceIte]
-              -- objects side: (st.objects.insert t.toObjId (.tcb {...}))[t.toObjId]? = some (.tcb {...})
-              rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-              simp only [beq_self_eq_true, ite_true]
-          have hAllTcb' : ∀ t, t ∈ { st with
-              objects := st.objects.insert curTid.toObjId (.tcb { curTcb with timeSlice := st.scheduler.configDefaultTimeSlice })
-              machine := tick st.machine
-              scheduler := st.scheduler.setRunQueueOnCore bootCoreId ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority)) }.scheduler.runnable →
-              ∃ tcb, (st.objects.insert curTid.toObjId (.tcb { curTcb with timeSlice := st.scheduler.configDefaultTimeSlice }))[t.toObjId]? = some (.tcb tcb) := by
-            intro t hMem
-            simp [SchedulerState.runnable] at hMem
-            have hMemIns := (RunQueue.mem_toList_iff_mem _ t).mp hMem
-            replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
-            cases hMemIns with
-            | inl hOld =>
-              by_cases hEq : t = curTid
-              · subst hEq; exact absurd hOld hNotMem
-              · have ⟨tcbOrig, hTcbOrig⟩ := hAllTcb t (by
-                  simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ t).mpr hOld)
-                rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv, threadId_ne_objId_beq_false curTid t hEq]
-                exact ⟨tcbOrig, hTcbOrig⟩
-            | inr hEq =>
-              subst hEq
-              rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]; simp
-          have hObjInv' := ObjectStore.invExt_insert st.objects curTid.toObjId (KernelObject.tcb { curTcb with timeSlice := st.scheduler.configDefaultTimeSlice }) hObjInv
-          let st_mid : SystemState := { st with
-              objects := st.objects.insert curTid.toObjId (.tcb { curTcb with timeSlice := st.scheduler.configDefaultTimeSlice })
-              machine := tick st.machine
-              scheduler := st.scheduler.setRunQueueOnCore bootCoreId ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority)) }
-          exact schedule_preserves_edfCurrentHasEarliestDeadline st_mid st' hpm' hAllTcb' hObjInv' hStep
-        · -- Time-slice not expired: only timeSlice changes
-          rw [if_neg hExpire] at hStep
-          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-          subst hStep
-          unfold edfCurrentHasEarliestDeadline at hEdf ⊢
-          simp only [hCur] at hEdf ⊢
-          rw [hRaw] at hEdf
-          rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-          simp only [beq_self_eq_true, ite_true]
-          intro t hMem
-          specialize hEdf t hMem
-          by_cases hEq : curTid.toObjId == t.toObjId
-          · rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]; simp only [hEq, ite_true]
-            intro _ _ _; exact Or.inr (Or.inr (Nat.le_refl _))
-          · have hEqF : (curTid.toObjId == t.toObjId) = false := Bool.eq_false_iff.mpr hEq
-            rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]; simp only [hEqF]; exact hEdf
 
 -- ============================================================================
 -- WS-H12c/H-03: contextMatchesCurrent preservation proofs
@@ -2865,7 +2037,7 @@ private theorem schedule_preserves_schedulerPriorityMatch
           exact (RunQueue.mem_toList_iff_mem _ _).mpr hMem
         obtain ⟨tcb, hTcb⟩ := hAllTcb tid hMemRunnable
         have hTcbC : stChoose.objects[tid.toObjId]? = some (.tcb tcb) := by rw [hObjEq]; exact hTcb
-        obtain ⟨tcb', hTcb', _, hPrioEq, _, _, _⟩ :=
+        obtain ⟨tcb', hTcb', _, hPrioEq, _, _⟩ :=
           saveOutgoingContext_tcb_fields stChoose tid.toObjId tcb hTcbC hObjInvC
         -- Goal: match (saveOutgoing).objects.get? tid.toObjId with tcb → threadPrio = prio
         -- Key facts: hTcb' gives the saveOutgoing lookup; hPrioEq links priorities
@@ -2920,7 +2092,7 @@ private theorem schedule_preserves_schedulerPriorityMatch
               -- objects after saveOutgoingContext: priority preserved
               rw [hObjSt']
               have hTcbC : stChoose.objects[t.toObjId]? = some (.tcb tcb') := by rw [hObjEq]; exact hTcb'
-              obtain ⟨tcb'', hTcb'', _, hPrioEq, _, _, _⟩ :=
+              obtain ⟨tcb'', hTcb'', _, hPrioEq, _, _⟩ :=
                 saveOutgoingContext_tcb_fields stChoose t.toObjId tcb' hTcbC hObjInvC
               rw [hTcb'']; simp only
               -- Goal: (runQueue.remove selTid).priorityOf t = some (tcb.priority'')
@@ -2999,8 +2171,7 @@ private theorem handleYield_preserves_schedulerPriorityMatch
             subst hEq; exact ⟨curTcb, hObj⟩
 
 /-- R6-D: `timerTick` preserves `schedulerPriorityMatch`.
-    Non-expire: only timeSlice/timer change. Expire: timeSlice reset + insert + schedule.
-    Uses same `hpm'` pattern as `timerTick_preserves_edfCurrentHasEarliestDeadline`. -/
+    Non-expire: only timeSlice/timer change. Expire: timeSlice reset + insert + schedule. -/
 private theorem timerTick_preserves_schedulerPriorityMatch
     (st st' : SystemState)
     (hpm : schedulerPriorityMatch st)
@@ -3099,12 +2270,11 @@ theorem schedule_preserves_schedulerInvariantBundleFull
     (hObjInv : st.objects.invExt)
     (hStep : schedule st = .ok ((), st')) :
     schedulerInvariantBundleFull st' := by
-  rcases hInv with ⟨hBase, hTS, hCurTS, hEDF, _hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
+  rcases hInv with ⟨hBase, hTS, hCurTS, _hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
   have hpm := hPM
   exact ⟨schedule_preserves_schedulerInvariantBundle st st' hBase hObjInv hStep,
          schedule_preserves_timeSlicePositive st st' hTS hObjInv hStep,
          schedule_preserves_currentTimeSlicePositive st st' hTS hObjInv hStep,
-         schedule_preserves_edfCurrentHasEarliestDeadline st st' hpm hAllTcb hObjInv hStep,
          schedule_preserves_contextMatchesCurrent st st' hObjInv hStep,
          schedule_preserves_runnableThreadsAreTCBs st st' hAllTcb hObjInv hStep,
          schedule_preserves_schedulerPriorityMatch st st' hpm hAllTcb hObjInv hStep,
@@ -3121,12 +2291,11 @@ theorem handleYield_preserves_schedulerInvariantBundleFull
     (hObjInv : st.objects.invExt)
     (hStep : handleYield st = .ok ((), st')) :
     schedulerInvariantBundleFull st' := by
-  rcases hInv with ⟨hBase, hTS, hCurTS, hEDF, _hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
+  rcases hInv with ⟨hBase, hTS, hCurTS, _hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
   have hpm := hPM
   exact ⟨handleYield_preserves_schedulerInvariantBundle st st' hObjInv hStep,
          handleYield_preserves_timeSlicePositive st st' hTS hCurTS hObjInv hStep,
          handleYield_preserves_currentTimeSlicePositive st st' hTS hCurTS hObjInv hStep,
-         handleYield_preserves_edfCurrentHasEarliestDeadline st st' hpm hBase.1 hAllTcb hObjInv hStep,
          handleYield_preserves_contextMatchesCurrent st st' hObjInv hStep,
          handleYield_preserves_runnableThreadsAreTCBs st st' hAllTcb hObjInv hStep,
          handleYield_preserves_schedulerPriorityMatch st st' hpm hBase.1 hAllTcb hObjInv hStep,
@@ -3145,12 +2314,11 @@ theorem timerTick_preserves_schedulerInvariantBundleFull
     (hConfigTS : st.scheduler.configDefaultTimeSlice > 0)
     (hStep : timerTick st = .ok ((), st')) :
     schedulerInvariantBundleFull st' := by
-  rcases hInv with ⟨hBase, hTS, hCurTS, hEDF, hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
+  rcases hInv with ⟨hBase, hTS, hCurTS, hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
   have hpm := hPM
   exact ⟨timerTick_preserves_schedulerInvariantBundle st st' ⟨hBase.1, hBase.2.1, hBase.2.2⟩ hObjInv hStep,
          timerTick_preserves_timeSlicePositive st st' hTS hObjInv hConfigTS hStep,
          timerTick_preserves_currentTimeSlicePositive st st' hTS hCurTS hObjInv hConfigTS hStep,
-         timerTick_preserves_edfCurrentHasEarliestDeadline st st' hpm hBase.1 hEDF hAllTcb hObjInv hStep,
          timerTick_preserves_contextMatchesCurrent st st' hCtx hObjInv hStep,
          timerTick_preserves_runnableThreadsAreTCBs st st' hAllTcb hObjInv hStep,
          timerTick_preserves_schedulerPriorityMatch st st' hpm hBase.1 hAllTcb hObjInv hStep,
@@ -3167,7 +2335,7 @@ theorem timerTick_preserves_schedulerInvariantBundleFull
     `schedule_preserves_schedulerInvariantBundleFull` for the expire path.
     In the non-expire path, `domainTimeRemaining` is decremented by 1;
     V5-H proves the result is still > 0 since the guard ensures > 1.
-    X2-A: `hEntriesPos` is now extracted from the bundle (9th conjunct)
+    X2-A: `hEntriesPos` is now extracted from the bundle (8th conjunct)
     instead of being required as an external hypothesis. -/
 theorem scheduleDomain_preserves_schedulerInvariantBundleFull
     (st st' : SystemState)
@@ -3193,7 +2361,7 @@ theorem scheduleDomain_preserves_schedulerInvariantBundleFull
             -- Extract runnableThreadsAreTCBs from the full bundle
             have hSwAllTcb : ∀ t, t ∈ stSw.scheduler.runnable →
                 ∃ tcb, stSw.objects[t.toObjId]? = some (.tcb tcb) :=
-              hSwInv.2.2.2.2.2.1
+              hSwInv.2.2.2.2.1
             exact schedule_preserves_schedulerInvariantBundleFull stSw st'
               hSwInv hSwAllTcb hSwObjInv hSched
   · -- Non-expire: domainTimeRemaining decremented by 1
@@ -3202,12 +2370,11 @@ theorem scheduleDomain_preserves_schedulerInvariantBundleFull
     -- V5-H: All bundle components except domainTimeRemainingPositive are preserved
     -- trivially (only domainTimeRemaining changed). For domainTimeRemainingPositive,
     -- ¬(domainTimeRemaining ≤ 1) implies domainTimeRemaining > 1, so - 1 > 0.
-    rcases hInv with ⟨hBase, hTS, hCurTS, hEDF, hCtx, hRunnTcb, hPM, hDTR, hEntries⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    rcases hInv with ⟨hBase, hTS, hCurTS, hCtx, hRunnTcb, hPM, hDTR, hEntries⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact hBase
     · exact hTS
     · exact hCurTS
-    · exact hEDF
     · exact hCtx
     · exact hRunnTcb
     · exact hPM
@@ -3334,14 +2501,6 @@ theorem timerTickBudget_unbound_preempt_objects_key
 -- Z4-S2 (substantive): the charge preserves per-SchedContext well-formedness.
 
 -- Z4-T: Selection correctness and dequeue preservation.
-
-/-- Z4-T1: `chooseThreadEffective` preserves state — re-export of the
-Selection.lean theorem for use in preservation proofs. -/
-theorem chooseThreadEffective_state_unchanged
-    (st : SystemState) (res : Option SeLe4n.ThreadId) (st' : SystemState)
-    (hStep : chooseThreadEffective st = .ok (res, st')) :
-    st' = st :=
-  chooseThreadEffective_preserves_state st st' res hStep
 
 /-- Z4-T2: Removing a thread from the runnable list preserves `budgetPositive`
 for remaining threads. Under dequeue-on-dispatch, the dequeued thread exits

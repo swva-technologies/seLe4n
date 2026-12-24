@@ -91,7 +91,7 @@ Read off `API.dispatchWithCapChecked` / `dispatchCapabilityOnly` arm by arm, not
 from the plan: `.call` runs `endpointCallCrossCoreDispatchChecked`, `.reply` runs
 `endpointReplyCrossCoreDispatchChecked`, `.replyRecv` runs `replyRecvTransferOnCore`
 (`IPC/CrossCore/EndpointReplyRecv.lean`: reply leg, donation pop, capability-installing
-receive leg, post-receive donation, receive-leg priority hand-off, and a faulted
+receive leg, post-receive donation, and a faulted
 caller's fault answer), `.receive` runs
 the per-core `endpointReceiveDualWithCapsOnCore`,
 the two notification arms run their bound / wait cross-core dispatches, and

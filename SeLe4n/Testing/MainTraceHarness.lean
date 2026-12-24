@@ -20,10 +20,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 
 namespace SeLe4n.Testing
 
-/-- WS-G4: the boot-core queue entries for a list of threads at default priority 0. -/
-private def atPrioZero (tids : List SeLe4n.ThreadId) : List (SeLe4n.ThreadId × SeLe4n.Priority) :=
-  tids.map (fun tid => (tid, ⟨0⟩))
-
 /-- Dequeue every thread the boot core holds, through the kernel's own removal,
 so a fixture can replace the boot queue without leaving stale run-queue links in
 the threads' TCBs (WS-ZA ZA4.5).  Run it before a fixture overwrites a queued
@@ -32,11 +28,12 @@ private def resetBootQueue (st : SystemState) : SystemState :=
   (st.runQueueWalk bootCoreId).foldl
     (fun s t => s.runRemoveOnCore bootCoreId t) st
 
-/-- SM4.B test helper: queue `entries` on the boot core through the kernel's own
-enqueue (each thread's TCB must be in `st`) and set its current slot. -/
-private def queueBoot (st : SystemState) (entries : List (SeLe4n.ThreadId × SeLe4n.Priority))
+/-- SM4.B test helper: queue `tids` on the boot core through the kernel's own
+enqueue, each at the priority its TCB in `st` holds, and set the current slot. -/
+private def queueBoot (st : SystemState) (tids : List SeLe4n.ThreadId)
     (cur : Option SeLe4n.ThreadId) : SystemState :=
-  let q := enqueueAllOnCore st bootCoreId entries
+  let q := enqueueAllOnCore st bootCoreId
+    (tids.map fun t => (t, ((st.getTcb? t).map (·.priority)).getD ⟨0⟩))
   { q with scheduler := q.scheduler.setCurrentOnCore bootCoreId cur }
 
 def rootSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨10⟩, slot := SeLe4n.Slot.ofNat 0 }
@@ -331,7 +328,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
   let largeRunnable : List SeLe4n.ThreadId :=
     [⟨1⟩, ⟨12⟩]
   let stLargeQueue : SystemState :=
-    queueBoot (resetBootQueue st1) (atPrioZero largeRunnable) none
+    queueBoot (resetBootQueue st1) largeRunnable none
   IO.println s!"[SST-028] large runnable queue length: {reprStr (stLargeQueue.runQueueWalk bootCoreId).length}"
   match bootSchedule stLargeQueue with
   | .error err => IO.println s!"[SST-029] large queue schedule error: {reprStr err}"
@@ -345,7 +342,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     registerContext := ctxRegFile }
   let stCtx : SystemState :=
-    queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ ctxTcb1) (atPrioZero [⟨1⟩]) none
+    queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ ctxTcb1) [⟨1⟩] none
   match bootSchedule stCtx with
   | .error err => IO.println s!"[SST-031] context switch schedule error: {reprStr err}"
   | .ok (_, stCtxSched) =>
@@ -498,23 +495,21 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
 -- WS-E6: Model completeness trace scenarios
 -- ============================================================================
 
-/-- WS-E6 test: M-03 EDF tie-breaking, M-04 time-slice preemption, M-05 domain scheduling -/
+/-- WS-E6 test: M-03 queue order within a priority, M-04 time-slice preemption, M-05 domain scheduling -/
 private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
-  -- M-03: EDF tie-breaking — two threads at same priority, different deadlines
-  let edfTcbA : KernelObject := .tcb {
+  -- M-03: two threads of one priority: the first queued is chosen
+  let queuedTcbA : KernelObject := .tcb {
     tid := ⟨1⟩, priority := ⟨100⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    deadline := ⟨50⟩ }
-  let edfTcbB : KernelObject := .tcb {
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096) }
+  let queuedTcbB : KernelObject := .tcb {
     tid := ⟨12⟩, priority := ⟨100⟩, domain := ⟨0⟩,
-    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    deadline := ⟨30⟩ }
-  let stEdf : SystemState := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ edfTcbA
-        |>.withObjectStored ⟨12⟩ edfTcbB) (atPrioZero [⟨1⟩, ⟨12⟩]) none
-  match bootChooseThread stEdf with
-  | .error err => IO.println s!"[STD-001] EDF choose error: {reprStr err}"
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192) }
+  let stEqualPriority : SystemState := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ queuedTcbA
+        |>.withObjectStored ⟨12⟩ queuedTcbB) [⟨1⟩, ⟨12⟩] none
+  match bootChooseThread stEqualPriority with
+  | .error err => IO.println s!"[STD-001] equal-priority choose error: {reprStr err}"
   | .ok (chosen, _) =>
-      IO.println s!"[STD-002] EDF tie-break chosen thread: {reprStr (chosen.map SeLe4n.ThreadId.toNat)}"
+      IO.println s!"[STD-002] equal-priority chosen thread: {reprStr (chosen.map SeLe4n.ThreadId.toNat)}"
 
   -- M-04: Time-slice preemption — tick down until expiry triggers reschedule
   let tickTcb : KernelObject := .tcb {
@@ -522,7 +517,7 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     timeSlice := 2 }
   let stTick : SystemState := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ tickTcb)
-    (atPrioZero [⟨1⟩, ⟨12⟩]) (some ⟨1⟩)
+    [⟨1⟩, ⟨12⟩] (some ⟨1⟩)
   match bootTimerTick stTick with
   | .error err => IO.println s!"[STD-003] timer tick decrement error: {reprStr err}"
   | .ok ((), stTicked) =>
@@ -537,7 +532,7 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     timeSlice := 1 }
   let stExpiry : SystemState := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ expiryTcb)
-    (atPrioZero [⟨1⟩, ⟨12⟩]) (some ⟨1⟩)
+    [⟨1⟩, ⟨12⟩] (some ⟨1⟩)
   match bootTimerTick stExpiry with
   | .error err => IO.println s!"[STD-006] timer tick expiry error: {reprStr err}"
   | .ok ((), stExpired) =>
@@ -554,7 +549,7 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
   -- M-05: Domain scheduling — switch domain and verify active domain changes
   let domSchedule : List DomainScheduleEntry :=
     [{ domain := ⟨0⟩, length := 3 }, { domain := ⟨1⟩, length := 5 }]
-  let stDomQ := queueBoot (resetBootQueue st1) (atPrioZero [⟨1⟩, ⟨12⟩]) (some ⟨1⟩)
+  let stDomQ := queueBoot (resetBootQueue st1) [⟨1⟩, ⟨12⟩] (some ⟨1⟩)
   let stDom : SystemState := { stDomQ with
     scheduler := { (((stDomQ.scheduler).setActiveDomainOnCore bootCoreId ⟨0⟩).setDomainTimeRemainingOnCore bootCoreId 1).setDomainScheduleIndexOnCore bootCoreId 0 with domainSchedule := domSchedule } }
   match bootSwitchDomain stDom with
@@ -566,7 +561,7 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
   match bootSwitchDomain stDom with
   | .ok ((), stSwitchedMut) => checkInvariants counter "post-domain-switch-mutated" stSwitchedMut
   | .error _ => pure ()
-  checkInvariants counter "post-edf-timeslice-domain" st1
+  checkInvariants counter "post-timeslice-domain" st1
 
 -- ============================================================================
 -- WS-F1: IPC message transfer verification trace scenarios
@@ -946,7 +941,7 @@ private def runDequeueOnDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState)
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192)
     }
   let stDispatch : SystemState := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ highTcb
-        |>.withObjectStored ⟨12⟩ lowTcb) [(⟨1⟩, highPrio), (⟨12⟩, lowPrio)] none
+        |>.withObjectStored ⟨12⟩ lowTcb) [⟨1⟩, ⟨12⟩] none
   -- Schedule — higher-priority thread (1) should become current
   match bootSchedule stDispatch with
   | .error err => IO.println s!"[DDT-001] H12f dequeue-on-dispatch schedule error: {reprStr err}"
@@ -967,7 +962,7 @@ private def runDequeueOnDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState)
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     timeSlice := 1 }
   let stPreempt : SystemState := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ highTcb
-        |>.withObjectStored ⟨12⟩ preemptLow) [(⟨1⟩, highPrio)] (some ⟨12⟩)
+        |>.withObjectStored ⟨12⟩ preemptLow) [⟨1⟩] (some ⟨12⟩)
   -- Thread 12 is current (low priority, timeSlice=1). Thread 1 in queue (high priority).
   -- Tick → expires → re-enqueue 12 → schedule picks thread 1 → 12 stays in queue.
   match bootTimerTick stPreempt with
@@ -1001,7 +996,7 @@ private def runInlineContextSwitchTrace (counter : IO.Ref Nat) (st1 : SystemStat
     registerContext := incomingRegs }
   -- Thread 1 is current, thread 12 is in run queue — schedule should switch to 12
   let stCtxQ := queueBoot ((resetBootQueue st1).withObjectStored ⟨1⟩ outgoingTcb
-        |>.withObjectStored ⟨12⟩ incomingTcb) [(⟨12⟩, inPrio)] (some ⟨1⟩)
+        |>.withObjectStored ⟨12⟩ incomingTcb) [⟨12⟩] (some ⟨1⟩)
   let stCtx : SystemState := { stCtxQ with
       machine := st1.machine.setRegsOnCore SeLe4n.Kernel.Concurrency.bootCoreId outgoingRegs }
   -- Yield triggers re-enqueue + schedule
@@ -2059,28 +2054,17 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   | .error err => IO.println s!"[SCO-010] schedContextUnbind not-bound: {reprStr err}"
   | .ok _ => IO.println s!"[SCO-010] schedContextUnbind not-bound: unexpected success"
 
-  -- Z5-AUD-12: admission control — excludeId prevents double-counting
-  let scSmall : SeLe4n.Kernel.SchedContext := {
-    SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with
-    budget := ⟨500⟩, period := ⟨1000⟩ }
-  let stAdmission := st1.withObjectStored scId (.schedContext scSmall)
-  -- Without exclusion: existing 50% + candidate 50% = 100% ≤ 1000 per-mille → ok
-  let withoutExclude := SeLe4n.Kernel.SchedContextOps.checkAdmission stAdmission scSmall none
-  -- With exclusion: 0% + 50% = 50% → ok
-  let withExclude := SeLe4n.Kernel.SchedContextOps.checkAdmission stAdmission scSmall (some scId)
-  IO.println s!"[SCO-012] admission without-exclude={withoutExclude} with-exclude={withExclude}"
-
   -- Z5-AUD-13: schedContextBind — a queued thread keeps its key.
   -- WS-SX SX6.4: seL4-MCS's `schedContext_bindTCB` writes only the two links;
   -- the thread's priority is its own, so a thread already queued stays in the
-  -- bucket of its own priority (0 here).
+  -- ready queue of its own priority (100 here).
   let tidRQ : SeLe4n.ThreadId := ⟨1⟩
   let scForRQ : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with
     budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨100⟩ }
-  -- thread in RunQueue at default prio 0
+  -- thread in RunQueue at its own priority
   let stForRQ := queueBoot ((resetBootQueue st1).withObjectStored scId (.schedContext scForRQ))
-    (atPrioZero [tidRQ]) none
+    [tidRQ] none
   match SeLe4n.Kernel.SchedContextOps.schedContextBind ⟨scId, by decide⟩ ⟨tidRQ, by decide⟩ stForRQ with
   | .error err =>
     IO.println s!"[SCO-013] schedContextBind runqueue-keeps-key: error {reprStr err}"
@@ -2123,16 +2107,16 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨5000⟩), scBindingOwnerCode := 0 }
   let stForRQUnbind := queueBoot ((resetBootQueue st1).withObjectStored scId
         (.schedContext scBoundRQ) |>.withObjectStored tidInRQ.toObjId tcbBoundRQ)
-      (atPrioZero [tidInRQ]) none
+      [tidInRQ] none
   match SeLe4n.Kernel.SchedContextOps.schedContextUnbind ⟨scId, by decide⟩ stForRQUnbind with
   | .error err =>
     IO.println s!"[SCO-015] schedContextUnbind runqueue-removal: error {reprStr err}"
   | .ok ((), stUnboundRQ) =>
     -- WS-SM SM8.B (PR #861 review round 14): this probe used to report
     -- `removed=true` and treat it as the expected outcome, which recorded a
-    -- defect as evidence.  `chooseThreadOnCore` selects exclusively from the run
+    -- defect as evidence.  `chooseThreadEffectiveOnCore` selects exclusively from the run
     -- queue and an unbound thread is fully schedulable at its legacy TCB
-    -- priority (`resolveEffectivePrioDeadline`'s `.unbound` arm), so removing a
+    -- priority (`TCB.priority`), so removing a
     -- runnable thread without re-inserting it left it ready and permanently
     -- unschedulable.  The probe now checks what the transition must actually
     -- guarantee: the thread is STILL QUEUED, at its legacy priority.
@@ -2141,18 +2125,19 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       (stUnboundRQ.queuedPriorityOn bootCoreId tidInRQ) == some ⟨50⟩
     IO.println s!"[SCO-015] schedContextUnbind runqueue-rebucket: queued={stillQueued} legacyPrio={atLegacyPrio}"
 
-  -- Z5-AUD-17: admission control — failure when bandwidth exceeds 100%
-  -- Tests that checkAdmission returns false when total > 1000 per-mille.
+  -- Z5-AUD-17: the kernel does not add up budgets, as seL4-MCS does not: a
+  -- context is configured beside one that already takes 90% of a core.
   let scHeavy : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with
-    budget := ⟨900⟩, period := ⟨1000⟩ }  -- 90% bandwidth
-  let scIdHeavy : SeLe4n.ObjId := ⟨5000⟩
-  let stAdmissionFail := st1.withObjectStored scIdHeavy (.schedContext scHeavy)
-  let candidateHeavy : SeLe4n.Kernel.SchedContext := {
-    SeLe4n.Kernel.SchedContext.empty ⟨5003⟩ with
-    budget := ⟨200⟩, period := ⟨1000⟩ }  -- 20% bandwidth → total 110% > 100%
-  let admissionFailed := SeLe4n.Kernel.SchedContextOps.checkAdmission stAdmissionFail candidateHeavy none
-  IO.println s!"[SCO-017] admission-failure: admitted={admissionFailed}"
+    budget := ⟨900⟩, period := ⟨1000⟩ }
+  let stBeside := (st1.withObjectStored ⟨5000⟩ (.schedContext scHeavy)).withObjectStored ⟨5003⟩
+    (.schedContext (SeLe4n.Kernel.SchedContext.empty ⟨5003⟩))
+  match SeLe4n.Kernel.SchedContextOps.schedContextConfigure ⟨⟨5003⟩, by decide⟩ 200 1000 0 0 0
+      stBeside with
+  | .error err => IO.println s!"[SCO-017] configure beside a 90% context: error {reprStr err}"
+  | .ok ((), st') =>
+    let budget := (st'.getSchedContext? ⟨5003⟩).map (·.budget.word)
+    IO.println s!"[SCO-017] configure beside a 90% context: budget={budget}"
 
   -- Z5-AUD-18: schedContextBind — TCB already bound to different SC rejected
   -- Tests the case where tcb.schedContextBinding is not .unbound.
@@ -2980,7 +2965,7 @@ private def buildParameterizedTopology
       let oid : SeLe4n.ObjId := (.ofNat (1000 + i))
       (oid, .tcb {
         tid := (.ofNat (1000 + i))
-        priority := ⟨basePriority + i * 10⟩
+        priority := .ofNat (basePriority + i * 10)
         domain := ⟨0⟩
         spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨2000⟩ ⟨3000⟩)
         ipcBuffer := SeLe4n.VAddr.ofNat (4096 + i * 4096)

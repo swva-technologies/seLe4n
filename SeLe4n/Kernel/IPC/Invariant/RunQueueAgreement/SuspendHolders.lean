@@ -231,23 +231,31 @@ theorem switchToThreadOnCore_bindingLinksAgree {st st' : SystemState} {c : CoreI
     (bindingLinksAgree.of_agreeOffRunLinks
       (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ c tid))) o
 
+theorem parkUnfundedHeadOnCore_bindingLinksAgree (st : SystemState) (c : CoreId) :
+    bindingLinksAgree st (parkUnfundedHeadOnCore st c) :=
+  bindingLinksAgree.of_agreeOffRunLinks (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks st c)
+
 theorem handleRescheduleSgiOnCore_bindingLinksAgree {st st' : SystemState} {c : CoreId}
     (hInv : st.objects.invExt) (h : handleRescheduleSgiOnCore st c = .ok st') :
     bindingLinksAgree st st' := by
+  have hDrop : bindingLinksAgree st (dropCurrentOnCore st c) :=
+    fun o => preemptCurrentOnCore_bindingLinksAgree st c (idleThreadId c) hInv o
   unfold handleRescheduleSgiOnCore at h
   split at h
   · cases h
   · split at h
-    · cases h; exact preemptCurrentOnCore_bindingLinksAgree st c _ hInv
-    · cases h; exact fun _ => rfl
+    · cases h
+      exact hDrop.trans (parkUnfundedHeadOnCore_bindingLinksAgree _ c)
+    · cases h; exact parkUnfundedHeadOnCore_bindingLinksAgree st c
   · split at h
     · split at h
       · cases h
         rename_i st₁ hSw
         exact fun o => switchToThreadOnCore_bindingLinksAgree hInv hSw o
       · split at h
-        · cases h; exact preemptCurrentOnCore_bindingLinksAgree st c _ hInv
-        · cases h; exact fun _ => rfl
+        · cases h
+          exact hDrop.trans (parkUnfundedHeadOnCore_bindingLinksAgree _ c)
+        · cases h; exact parkUnfundedHeadOnCore_bindingLinksAgree st c
     · cases h; exact fun _ => rfl
 
 theorem suspendRescheduleOnCore_bindingLinksAgree {st st' : SystemState}

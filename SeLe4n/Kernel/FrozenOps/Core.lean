@@ -577,8 +577,8 @@ def frozenBindPlacesParkedThread (st : FrozenSystemState) (tid : SeLe4n.ThreadId
 The bind's writer, and deliberately not a widening of `frozenWriteTcbRebucketed`:
 the other callers of that one are priority writes, and a priority write must not
 make a parked thread schedulable — only a bind, which hands the thread a
-reservation, may.  A thread already queued is left where it is: the bind moves
-neither its priority nor its deadline (WS-SX SX6.4, seL4-MCS's
+reservation, may.  A thread already queued is left where it is: the bind does
+not move its priority (WS-SX SX6.4, seL4-MCS's
 `schedContext_bindTCB`), so its bucket and its place in it are unchanged, as the
 live bind leaves them.  The placement appends the thread to the bucket its
 effective priority names (`frozenRebucketRunnable`). -/

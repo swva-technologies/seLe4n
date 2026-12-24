@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 
 /-!
 # WS-SM SM4.C — Per-core scheduler invariant migration test suite
@@ -46,7 +47,6 @@ open SeLe4n.Kernel.Concurrency
 #check @currentThreadInActiveDomainOnCore
 #check @timeSlicePositiveOnCore
 #check @currentTimeSlicePositiveOnCore
-#check @edfCurrentHasEarliestDeadlineOnCore
 #check @contextMatchesCurrentOnCore
 #check @runnableThreadsAreTCBsOnCore
 #check @schedulerPriorityMatchOnCore
@@ -64,7 +64,6 @@ open SeLe4n.Kernel.Concurrency
 #check @currentThreadInActiveDomainOnCore_bootCore_iff
 #check @timeSlicePositiveOnCore_bootCore_iff
 #check @currentTimeSlicePositiveOnCore_bootCore_iff
-#check @edfCurrentHasEarliestDeadlineOnCore_bootCore_iff
 #check @contextMatchesCurrentOnCore_bootCore_iff
 #check @runnableThreadsAreTCBsOnCore_bootCore_iff
 #check @schedulerPriorityMatchOnCore_bootCore_iff
@@ -87,7 +86,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedulerInvariant_perCore_to_currentThreadValid
 #check @schedulerInvariant_perCore_to_timeSlicePositive
 #check @schedulerInvariant_perCore_to_currentTimeSlicePositive
-#check @schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
 #check @schedulerInvariant_perCore_to_contextMatchesCurrent
 #check @schedulerInvariant_perCore_to_runnableThreadsAreTCBs
 #check @schedulerInvariant_perCore_to_schedulerPriorityMatch
@@ -124,7 +122,6 @@ open SeLe4n.Kernel.Concurrency
 #check @currentThreadInActiveDomainOnCore_frame
 #check @timeSlicePositiveOnCore_frame
 #check @currentTimeSlicePositiveOnCore_frame
-#check @edfCurrentHasEarliestDeadlineOnCore_frame
 #check @contextMatchesCurrentOnCore_frame
 #check @runnableThreadsAreTCBsOnCore_frame
 #check @schedulerPriorityMatchOnCore_frame

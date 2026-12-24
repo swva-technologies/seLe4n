@@ -95,9 +95,11 @@ folgenden Punkte verweisen darauf.
   Spenden aus
 - **Budgetgesteuerte IPC-Timeouts** — ein blockierter Thread mit erschöpftem
   Budget wird aus der Warteschlange seines Endpoints entfernt (`timeoutThread`)
-- **Prioritätsvererbung** — transitive Weitergabe mit maschinell geprüfter
-  Freiheit von Blockierungszyklen (`blockingAcyclic`) und einem Theorem zur
-  beschränkten Inversion (`pip_bounded_inversion`)
+- **Scheduling in konstanter Zeit** — eine Bereitschaftsliste je Domäne und
+  Priorität mit einer Bitmap, wie in seL4: Auswählen, Einreihen und Entfernen
+  eines Threads brauchen eine feste Zahl von Schritten, und die Auswahl ist
+  bewiesen die mit der höchsten Priorität
+  (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Beschränkte Latenz** — eine parametrische Schranke für die
   Worst-Case-Antwortzeit, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, mit einer Form pro Kern), bewiesen über
@@ -280,7 +282,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -322,7 +324,6 @@ Datei steht in [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Passive Server** | SchedContext-Spende | Verifizierte Spende mit der Invariante `donationChainAcyclic` |
 | **IPC** | Eine Warteschlange pro Endpoint, über die TCBs verkettet | Eine Sende- und eine Empfangswarteschlange pro Endpoint, beide über die TCBs verkettet, mit Entfernen in O(1) an jeder Position; budgetgesteuerte Timeouts |
 | **Informationsfluss** | Binäre High/Low-Partition | Konfigurierbare Richtlinie mit N Domänen, eine durch `enforcementBoundaryExtended_count` festgelegte Durchsetzungsgrenze, ein Nichtinterferenz-Theorem pro Schritt und ein capability-gesteuerter Audit-Pfad für jede genehmigte Deklassifizierung |
-| **Prioritätsvererbung** | Nicht im Kernel | Maschinell geprüfte transitive PIP ohne Blockierungszyklen, mit einem Theorem zur beschränkten Inversion |
 | **Beschränkte Latenz** | Keine formale WCRT-Schranke | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, bewiesen über die Liveness-Module |
 | **Objektspeicher** | Objekte an physischen Adressen | Ein nach Objekt-ID indiziertes Array: Lesen oder Schreiben ist eine Zelle; CNodes sind flache Slot-Arrays wie in seL4 |
 | **Speicher-Mapping** | W^X vom Kernel nicht erzwungen | W^X pro Frame als Invariante erzwungen; Speichertyp-Prüfungen lehnen einen ungecachten Alias von RAM ab |

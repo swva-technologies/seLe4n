@@ -1603,7 +1603,6 @@ inductive ThreadState where
 
 /-- Thread Control Block.
 
-M-03/WS-E6: `deadline` field for EDF tie-breaking. Default 0 = no deadline.
 M-04/WS-E6: `timeSlice` field for preemption. Default 5 ticks per quantum.
 V8-G1: `threadState` field for explicit lifecycle state machine. -/
 inductive QueuePPrev where

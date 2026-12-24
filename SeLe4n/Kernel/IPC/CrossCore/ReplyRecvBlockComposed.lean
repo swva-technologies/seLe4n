@@ -19,7 +19,7 @@ pop and one block, whatever the reply's arm: the reply's writes
 and its settle, the held pop, the unheld pop and its settle, or none on a reply
 linked to nothing), the server's context return on its bound notification, its
 block on the endpoint, its removal from its core (and, on the donated arm, its
-deschedule from the context it gave back), then its priority walk.  The arm is
+deschedule from the context it gave back).  The arm is
 data (`ReplyRecvArm`), so the shapes the receive answers (the short and the
 long message, the capability transfer, the fault) are each written once over
 it, and joined to the specification through one equality per arm
@@ -366,7 +366,7 @@ sender waiting and the receive's block admissible (read on the pre-state and
 carried across the reply leg, `storeReplyLeg_receiveGuard`, and across a
 fault answer, `receiveGuard_of_answerGuardFrame`), the composite answering the
 caller with `answer` is the reply's writes, a fault's answer, the receive's
-block, the server's priority walk and an ordinary answer's frame staged. -/
+block and an ordinary answer's frame staged. -/
 theorem replyRecvAnsweringOnCore_blocks_inPlace
     (answer : Option Architecture.FaultReplyOutcome) (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (grant : Bool)
@@ -682,7 +682,7 @@ waiting and the receive's block admissible once the pop unbinds the server, each
 read on the pre-state and carried across the reply leg and the pop
 (`popDonationSettled_receiveGuard`), the specification's reply-receive is the
 reply's writes, the pop and its settle, the receive's block, the server taken
-off its core, its priority walk and the caller's staged message. -/
+off its core and the caller's staged message. -/
 theorem replyRecvAnsweringOnCore_donated_inPlace
     (answer : Option Architecture.FaultReplyOutcome) (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (grant : Bool)
@@ -1139,7 +1139,7 @@ theorem replyRecvAnsweringOnCore_held_inPlace
     simp [replyRecvPostReceiveDonation, hDq, replyRecvStageLast]
 
 /-- **The unheld pop carries the receive's guard**: on the state the reply leg
-to a caller recording no server and its unheld pop leave, the endpoint is as it
+and the unheld pop leave, the endpoint is as it
 was, the replier may block on it and its block writes in place, each read on
 the pre-state. -/
 theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
@@ -1283,12 +1283,12 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
         Bool.and_eq_true] at hRec ⊢
       exact ⟨(hKP _).trans hRec.1, storeLeavesIndexAndTypes_of_frame hV hRec.2⟩
 
-/-- **The reply-receive answering a caller recording no server, in place**:
+/-- **The reply-receive answering on an unheld context, in place**:
 under `replyUnheldPopsInPlace`, with no sender waiting and the replier's block
 admissible (read on the pre-state and carried across the reply leg and the
 pop, `popUnheldSettled_receiveGuard`), the specification's reply-receive is
 the reply leg's writes, the unheld pop and its settle on the caller's home
-core, the replier's block, its priority walk and the caller's staged message.
+core, the replier's block and the caller's staged message.
 No holder loses a context, so none is taken off its core. -/
 theorem replyRecvAnsweringOnCore_unheld_inPlace
     (answer : Option Architecture.FaultReplyOutcome) (st : SystemState) (epId : SeLe4n.ObjId)
@@ -1628,7 +1628,7 @@ core. -/
   removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true Y tid) epId tid tailCode
     (SeLe4n.ReplyId.linkCode (some rid))) tid core
 
-/-- The receive leg's tail: the block, the arm's deschedule, the priority walk. -/
+/-- The receive leg's tail: the block and the arm's deschedule. -/
 @[inline] def tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   (arm.desched (blocked Y tid rid epId tailCode core)
@@ -2069,7 +2069,7 @@ reply's writes with no message, the arm's pop, then the fault answer
 
 /-- The server the receive's tail leaves blocked on the state a fault's answer
 leaves, as the arm's guard reads it, stays blocked through the arm's
-deschedule and the priority walk. -/
+deschedule. -/
 theorem ReplyRecvArm.tail_blocked (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId)
     {x : TCB}

@@ -197,8 +197,7 @@ open SeLe4n.Testing
 #check @Lifecycle.Suspend.suspendThreadOnCore_sgi_remote_reschedule
 #check @Lifecycle.Suspend.suspendThreadOnCore_local_no_sgi
 
--- PR #831 review 2: disinheritance scheduling points (local preemption gate +
--- the diff seam's deboosted-current rule) + the factored G7 dispatch.
+-- The suspend's scheduling point: the factored G7 dispatch.
 #check @Lifecycle.Suspend.suspendRescheduleOnCore
 #check @Lifecycle.Suspend.suspendRescheduleOnCore_sgi_shape
 #check @Lifecycle.Suspend.suspendRescheduleOnCore_local_no_sgi
@@ -699,7 +698,7 @@ private def nextTid : SeLe4n.ThreadId := ⟨714⟩
 private def runnerTid : SeLe4n.ThreadId := ⟨715⟩
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The victim's TCB as stored in `st` (`default` when absent — assertions on
@@ -1573,65 +1572,65 @@ private def runPlacementDescheduleChecks : IO Unit := do
           none []))
 
 -- ----------------------------------------------------------------------------
--- Scenario P (audit closure): the diff seam's EDF deadline dimension and
--- queued-raise direction, plus full three-core suspend separation.
+-- Scenario P (audit closure): the diff seam's priority dimension in both
+-- directions, plus full three-core suspend separation.
 -- ----------------------------------------------------------------------------
 
-/-- A core-2-homed thread queued on core 2 (prio 30, deadline 1000). -/
-private def stEdfPre : SystemState :=
+/-- A core-2-homed thread queued on core 2 (prio 30). -/
+private def stQueuedPre : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject victimTid.toObjId (.tcb { mkTcb 710 30 (some core2) with
-          threadState := .Ready, deadline := ⟨1000⟩ })
+          threadState := .Ready })
       |>.build)
   enqueueRunnableOnCore base core2 victimTid
 
-/-- Rewrite one field of the victim's TCB in `stEdfPre`. -/
-private def stEdfWith (f : TCB → TCB) : SystemState :=
-  match stEdfPre.getTcb? victimTid with
-  | some t => { stEdfPre with
-      objects := stEdfPre.objects.insert victimTid.toObjId (.tcb (f t)) }
-  | none => stEdfPre
+/-- Rewrite one field of the victim's TCB in `stQueuedPre`. -/
+private def stQueuedWith (f : TCB → TCB) : SystemState :=
+  match stQueuedPre.getTcb? victimTid with
+  | some t => { stQueuedPre with
+      objects := stQueuedPre.objects.insert victimTid.toObjId (.tcb (f t)) }
+  | none => stQueuedPre
 
-/-- The victim RUNNING (current, not queued) on core 2, deadline 10. -/
-private def stEdfCurPre : SystemState :=
+/-- The victim RUNNING (current, not queued) on core 2, prio 30. -/
+private def stRunningPre : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject victimTid.toObjId (.tcb { mkTcb 710 30 (some core2) with
-          threadState := .Running, deadline := ⟨10⟩ })
+          threadState := .Running })
       |>.build)
   { base with scheduler := base.scheduler.setCurrentOnCore core2 (some victimTid) }
 
-private def stEdfCurWith (f : TCB → TCB) : SystemState :=
-  match stEdfCurPre.getTcb? victimTid with
-  | some t => { stEdfCurPre with
-      objects := stEdfCurPre.objects.insert victimTid.toObjId (.tcb (f t)) }
-  | none => stEdfCurPre
+private def stRunningWith (f : TCB → TCB) : SystemState :=
+  match stRunningPre.getTcb? victimTid with
+  | some t => { stRunningPre with
+      objects := stRunningPre.objects.insert victimTid.toObjId (.tcb (f t)) }
+  | none => stRunningPre
 
-private def runDiffSeamEdfChecks : IO Unit := do
-  IO.println "--- §3.17 audit closure: EDF deadline dimension + queued raise + 3-core suspend ---"
-  -- (a) deadline-only change of a remote QUEUED thread fires the home poke
-  -- (within-bucket selection is EDF; the bucket does not move).
-  assertBool "queued remote deadline change fires the home-core poke"
-    ((CoreDispatch.computeCrossCoreSgis stEdfPre
-      (stEdfWith (fun t => { t with deadline := ⟨10⟩ })) bootCoreId).any
+private def runDiffSeamPriorityChecks : IO Unit := do
+  IO.println "--- §3.17 audit closure: priority changes + 3-core suspend ---"
+  -- (a) a priority DROP of a remote queued thread fires the home poke: the
+  -- thread changed queue, whichever way it moved.
+  assertBool "queued remote priority drop fires the home-core poke"
+    ((CoreDispatch.computeCrossCoreSgis stQueuedPre
+      (stQueuedWith (fun t => { t with priority := .ofNat 10 })) bootCoreId).any
       (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
   -- (b) priority RAISE of a remote queued thread fires (the wake/re-bucket
   -- rule is direction-agnostic by design).
   assertBool "queued remote priority raise fires the home-core poke"
-    ((CoreDispatch.computeCrossCoreSgis stEdfPre
-      (stEdfWith (fun t => { t with priority := ⟨99⟩ })) bootCoreId).any
+    ((CoreDispatch.computeCrossCoreSgis stQueuedPre
+      (stQueuedWith (fun t => { t with priority := ⟨99⟩ })) bootCoreId).any
       (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
-  -- (c) a STILL-CURRENT remote thread whose deadline moved LATER is weakened —
+  -- (c) a STILL-CURRENT remote thread whose priority fell is weakened —
   -- the running core must re-run its preemption gate.
-  assertBool "still-current remote deadline-later fires the running-core poke"
-    ((CoreDispatch.computeCrossCoreSgis stEdfCurPre
-      (stEdfCurWith (fun t => { t with deadline := ⟨1000⟩ })) bootCoreId).any
+  assertBool "still-current remote priority drop fires the running-core poke"
+    ((CoreDispatch.computeCrossCoreSgis stRunningPre
+      (stRunningWith (fun t => { t with priority := .ofNat 10 })) bootCoreId).any
       (fun p => p.1 == core2 && p.2 == SgiKind.reschedule))
-  -- (d) ... and a STRENGTHENING (deadline pulled earlier) fires nothing.
-  assertBool "still-current remote deadline-earlier fires nothing"
-    (decide (CoreDispatch.computeCrossCoreSgis stEdfCurPre
-      (stEdfCurWith (fun t => { t with deadline := ⟨1⟩ })) bootCoreId = []))
+  -- (d) ... and a STRENGTHENING fires nothing.
+  assertBool "still-current remote priority raise fires nothing"
+    (decide (CoreDispatch.computeCrossCoreSgis stRunningPre
+      (stRunningWith (fun t => { t with priority := .ofNat 99 })) bootCoreId = []))
   -- (e) three-core separation: victim (home boot, unbound) RUNNING on core 2,
   -- suspended from core 1 — the SGI and the slot clear both target core 2.
   match victimTid.toValid? with
@@ -2752,7 +2751,7 @@ def runSmpCancellationChecks : IO Unit := do
   runFixedPrioritySuspendChecks
   runUnboundRunningSuspendChecks
   runPlacementDescheduleChecks
-  runDiffSeamEdfChecks
+  runDiffSeamPriorityChecks
   runUnblockFrameStagingChecks
   runUnblockFrameDeliveryChecks
   runDonationDoublePopFootprintChecks

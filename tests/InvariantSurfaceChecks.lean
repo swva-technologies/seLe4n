@@ -605,11 +605,8 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.schedulerInvariantBundleExtended
 -- WS-RC R5.C.1: effectivePriority retired (full deprecation); only
 -- effectiveSchedParams remains as the canonical scheduling-param API.
-#check @SeLe4n.Kernel.effectiveSchedParams
 #check @SeLe4n.Kernel.hasSufficientBudget
-#check @SeLe4n.Kernel.chooseThreadEffective
 #check @SeLe4n.Kernel.timerTickBudget
-#check @SeLe4n.Kernel.scheduleEffective
 #check @SeLe4n.Kernel.handleYieldWithBudget
 -- D5: Bounded Latency Theorem surface anchors
 #check @SeLe4n.Kernel.Liveness.WCRTHypotheses
@@ -1922,8 +1919,7 @@ section BracketSpec
 #check @SeLe4n.Kernel.footprintCoversWrites_clearReschedulePendingOnCore
 #check @SeLe4n.Kernel.footprintCoversWrites_mono
 #check @SeLe4n.Kernel.Concurrency.RwLockState.applyOp_cancel_of_not_queued
--- SM3.C.11 dynamic chain walker + deadlock-freedom witness.
--- WS-LS: the chain lock sequence; the runtime extension is deleted.
+-- A lock set built from a list, refusing a repeated key.
 #check @SeLe4n.Kernel.Concurrency.LockSet.ofList?
 #check @SeLe4n.Kernel.Concurrency.LockSet.ofList?_isSome_of_nodup
 -- SM3.C.11.c (Group-B): conjunct-1 establishment over the ghost table.
@@ -2230,7 +2226,6 @@ open SeLe4n.Kernel
 #check @currentThreadInActiveDomainOnCore
 #check @timeSlicePositiveOnCore
 #check @currentTimeSlicePositiveOnCore
-#check @edfCurrentHasEarliestDeadlineOnCore
 #check @contextMatchesCurrentOnCore
 #check @runnableThreadsAreTCBsOnCore
 #check @schedulerPriorityMatchOnCore
@@ -2247,7 +2242,6 @@ open SeLe4n.Kernel
 #check @currentThreadInActiveDomainOnCore_bootCore_iff
 #check @timeSlicePositiveOnCore_bootCore_iff
 #check @currentTimeSlicePositiveOnCore_bootCore_iff
-#check @edfCurrentHasEarliestDeadlineOnCore_bootCore_iff
 #check @contextMatchesCurrentOnCore_bootCore_iff
 #check @runnableThreadsAreTCBsOnCore_bootCore_iff
 #check @schedulerPriorityMatchOnCore_bootCore_iff
@@ -2267,7 +2261,6 @@ open SeLe4n.Kernel
 #check @schedulerInvariant_perCore_to_currentThreadValid
 #check @schedulerInvariant_perCore_to_timeSlicePositive
 #check @schedulerInvariant_perCore_to_currentTimeSlicePositive
-#check @schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline
 #check @schedulerInvariant_perCore_to_contextMatchesCurrent
 #check @schedulerInvariant_perCore_to_runnableThreadsAreTCBs
 #check @schedulerInvariant_perCore_to_schedulerPriorityMatch
@@ -2299,7 +2292,6 @@ open SeLe4n.Kernel
 #check @currentThreadInActiveDomainOnCore_frame
 #check @timeSlicePositiveOnCore_frame
 #check @currentTimeSlicePositiveOnCore_frame
-#check @edfCurrentHasEarliestDeadlineOnCore_frame
 #check @contextMatchesCurrentOnCore_frame
 #check @runnableThreadsAreTCBsOnCore_frame
 #check @schedulerPriorityMatchOnCore_frame
@@ -2539,8 +2531,7 @@ section PerCoreChooseThread
 open SeLe4n.Kernel
 
 -- SM5.A.1 + SM5.A.5 — per-core selection + legacy-chooseThread migration bridge.
-#check @chooseThreadOnCore
-#check @chooseThread_eq_chooseThreadOnCore_bootCore
+#check @chooseThreadEffectiveOnCore
 
 -- SM5.A.2 — the run-queue key and the one cross-domain order (LockKey, since
 -- the lock-state separation) + the complete (object-store + run-queue) chooseThread lock-set.
@@ -2556,37 +2547,32 @@ open SeLe4n.Kernel
 #check @Concurrency.LockKey.lt_asymm
 #check @Concurrency.LockKey.objStore_lt_runQueue
 #check @Concurrency.LockKey.object_lt_runQueue
-#check @chooseThreadOnCoreLockSet
-#check @chooseThreadOnCoreLockSet_length
-#check @chooseThreadOnCoreLockSet_read_only
-#check @chooseThreadOnCoreLockSet_contains_objStore_read
-#check @chooseThreadOnCoreLockSet_contains_runQueue_read
+#check @chooseThreadEffectiveOnCoreLockSet
+#check @chooseThreadEffectiveOnCoreLockSet_length
+#check @chooseThreadEffectiveOnCoreLockSet_read_only
+#check @chooseThreadEffectiveOnCoreLockSet_contains_objStore_read
+#check @chooseThreadEffectiveOnCoreLockSet_contains_runQueue_read
 #check @Concurrency.LockKey.objStore_lt_runQueue
-#check @chooseThreadOnCoreLockSet_keys_nodup
+#check @chooseThreadEffectiveOnCoreLockSet_keys_nodup
 
 -- SM5.A.3 — per-core-independence frame + corollaries.
-#check @chooseThreadOnCore_frame
-#check @chooseThreadOnCore_perCore_independence
-#check @chooseThreadOnCore_independent_of_setRunQueueOnCore
-#check @chooseThreadOnCore_independent_of_setActiveDomainOnCore
-#check @chooseThreadOnCore_independent_of_setCurrentOnCore
-#check @chooseThreadOnCore_independent_of_write_off_lockSet
+#check @chooseThreadEffectiveOnCore_frame
+#check @chooseThreadEffectiveOnCore_independent_of_setRunQueueOnCore
+#check @chooseThreadEffectiveOnCore_independent_of_setActiveDomainOnCore
+#check @chooseThreadEffectiveOnCore_independent_of_setCurrentOnCore
 
 -- SM5.A.4 — idle-fallback completeness + schedulerInvariant_perCore corollary.
-#check @chooseThreadOnCore_ok_of_runnableTCBs
-#check @chooseThreadOnCore_none_no_eligible
-#check @chooseThreadOnCore_some_of_eligible
-#check @chooseThreadOnCore_ok_of_schedulerInvariant
+#check @chooseThreadEffectiveOnCore_none_no_eligible
 
 -- SM5.A.6 — selection soundness + preservation form + invariant corollary.
-#check @chooseThreadOnCore_some_mem_runQueueOnCore
+#check @chooseThreadEffectiveOnCore_some_mem_runQueueOnCore
 
 -- SM5.A.7 — decidable selection predicates.
-#check @chooseThreadOnCoreSelects
-#check @chooseThreadOnCoreIdleFallback
+#check @chooseThreadEffectiveOnCoreSelects
+#check @chooseThreadEffectiveOnCoreIdleFallback
 
 -- SM5.A.3 — selection optimality (§3.1.1) + literal preserves-wellFormed anchor.
-#check @chooseThreadOnCore_selects_highest
+#check @chooseThreadEffectiveOnCore_selects_highest
 
 -- SM5.A.2 — run-queue-lock order within the arm + §4.4 level (the ladder
 -- level of the runQueue kind since the lock-state separation).
@@ -2597,10 +2583,8 @@ open SeLe4n.Kernel
 
 -- SM5.A §6 — budget-aware companion chooseThreadEffectiveOnCore.
 #check @chooseThreadEffectiveOnCore
-#check @chooseThreadEffective_eq_chooseThreadEffectiveOnCore_bootCore
 #check @chooseThreadEffectiveOnCore_frame
 #check @chooseThreadEffectiveOnCore_independent_of_setRunQueueOnCore
-#check @chooseThreadEffectiveOnCore_ok_of_runnableTCBs
 #check @chooseThreadEffectiveOnCore_some_mem_runQueueOnCore
 #check @chooseThreadEffectiveOnCore_selected_has_budget
 #check @chooseThreadEffectiveOnCore_none_no_eligible
@@ -2609,7 +2593,6 @@ open SeLe4n.Kernel
 
 -- SM5.A §6 — budget selector complete footprint: object-store + run-queue.
 #check @chooseThreadEffectiveOnCoreLockSet
-#check @chooseThreadEffectiveOnCoreLockSet_eq
 #check @chooseThreadEffectiveOnCoreLockSet_contains_objStore_read
 #check @chooseThreadEffectiveOnCoreLockSet_read_only
 end PerCoreChooseThread
@@ -2851,13 +2834,8 @@ open SeLe4n.Kernel.Concurrency
 #check @handleRescheduleSgiOnCore_independent_of_other_core
 #check @handleRescheduleSgiOnCore_keeps_current_when_outranked
 #check @candidateOutranksCurrentOnCore
--- The preemption gate is the selector own strict-preference order over the
--- resolved effective parameters: higher resolved effective priority, or an
--- earlier resolved deadline at equal effective priority -- so a bound
--- thread SchedContext deadline orders the gate exactly as it orders
--- selection.
-#check @candidateOutranksCurrentOnCore_eq_isBetterCandidate
-#check @candidateOutranksCurrentOnCore_of_edf_earlier
+-- The preemption gate is the selector's own strict preference: a strictly
+-- higher priority.
 -- The per-conjunct receiver-decision preservation ladder the round-7 tick
 -- arms compose.
 #check @handleRescheduleSgiOnCore_preserves_currentThreadValidOnCore
@@ -2903,7 +2881,7 @@ open SeLe4n.Kernel.Concurrency
 #check @sgiIntidU8_reschedule
 #check @coreIdTargetMask_bootCore
 
--- WS-SM SM5.F.4: cross-core PIP wake dispatch + coalescing (Concurrency.Runtime).
+-- WS-SM SM5.F.4: cross-core wake dispatch + coalescing (Concurrency.Runtime).
 #check @dedupCrossCoreSgis
 #check @fireCrossCoreSgis
 #check @dedupCrossCoreSgis_subset
@@ -3260,9 +3238,7 @@ open SeLe4n.Kernel
 #check @activeDomainOnCore_isInDomainSchedule_mem_of_smp
 #check @advanceDomainOnCore_activeDomain_mem
 -- SM5.G.4 respects_activeDomain.
-#check @chooseBestRunnableBy_result_eligible
-#check @chooseBestInBucket_result_eligible
-#check @chooseThreadOnCore_respects_activeDomain
+#check @chooseThreadEffectiveOnCore_respects_activeDomain
 #check @chooseThreadEffectiveOnCore_respects_activeDomain
 -- SM5.G.5 cross-core independence + footprint.
 #check @advanceDomainOnCore_independent_of_other_core
@@ -3528,7 +3504,7 @@ open SeLe4n.Kernel
 #check @ensureRunnable_preserves_runQueueSafetyOnCore
 -- PR #880 round 8: the timeout wake is the cross-core wake — run-queue
 -- safety through the target-core enqueue (every core, unconditional), and the
--- every-core current frames (timeout atom + the PIP walk it composes).
+-- every-core current frames.
 #check @enqueueRunnableOnCore_preserves_runQueueSafetyOnCore
 #check @wakeThread_preserves_runQueueSafetyOnCore
 #check @timeoutThread_currentOnCore_eq
@@ -3562,7 +3538,6 @@ open SeLe4n.Kernel
 #check @schedulerInvariantStrong_smp_to_currentTimeSlicePositive
 #check @default_schedulerInvariantStrong_smp
 -- AK2-B priority carrier (PR-A) + the SC↔TCB priority alignment (PR-C).
-#check @resolveEffectivePrioDeadline_fst_eq_priority
 end PerCoreInvariantSuite
 
 /-! ## `DeviceTreeBoundedView` -/

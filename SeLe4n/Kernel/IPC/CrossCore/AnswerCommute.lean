@@ -281,9 +281,9 @@ theorem updateTcbAtCode_ledger (st : SystemState) (k : UInt64) (g : TCB → TCB)
 theorem runLinkOn_ledger (st : SystemState) (c : CoreId) (y : SeLe4n.ThreadId) :
     (recordPhysicalWrites st ws).runLinkOn c y = st.runLinkOn c y := rfl
 
-theorem runUnlinkLinks_ledger (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
-    (recordPhysicalWrites st ws).runUnlinkLinks t pv nx bpv bnx =
-      recordPhysicalWrites (st.runUnlinkLinks t pv nx bpv bnx) ws := by
+theorem runUnlinkLinks_ledger (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+    (recordPhysicalWrites st ws).runUnlinkLinks t pv nx =
+      recordPhysicalWrites (st.runUnlinkLinks t pv nx) ws := by
   rw [SystemState.runUnlinkLinks_eq_impl]; rfl
 
 theorem runRemoveOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
@@ -317,6 +317,7 @@ theorem runAppendLinks_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
     (recordPhysicalWrites st ws).runAppendLinks c t p = recordPhysicalWrites (st.runAppendLinks c t p) ws := by
   unfold SystemState.runAppendLinks
   simp only [recordPhysicalWrites_scheduler, mapTcbInPlace_ledger, updateTcbAtCode_ledger]
+  rfl
 
 theorem runAppendOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     (recordPhysicalWrites st ws).runAppendOnCore c t p = recordPhysicalWrites (st.runAppendOnCore c t p) ws := by
@@ -367,9 +368,9 @@ theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc :
     · exact ih st
 
 theorem markKeyChangeParts_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    markKeyChangeParts (recordPhysicalWrites st ws) tid p0 d0 dom0 =
-      recordPhysicalWrites (markKeyChangeParts st tid p0 d0 dom0) ws := by
+    (dom0 : SeLe4n.DomainId) :
+    markKeyChangeParts (recordPhysicalWrites st ws) tid p0 dom0 =
+      recordPhysicalWrites (markKeyChangeParts st tid p0 dom0) ws := by
   unfold markKeyChangeParts
   show (match st.getTcb? tid with | some t => _ | none => _) = _
   cases st.getTcb? tid with

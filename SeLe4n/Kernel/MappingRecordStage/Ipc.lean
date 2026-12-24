@@ -324,7 +324,7 @@ theorem endpointReceiveDualWithCapsOnCore_mappingStage {endpointId : SeLe4n.ObjI
       | exact hRcv
       | (rename_i hU; exact hRcv.trans (receiveTransferCaps_mappingStage hU))
 
-/-! ### The donation lend and the chain walk -/
+/-! ### The donation lend -/
 
 theorem applyCallDonationOnCore_mappingStage {st st' : SystemState}
     {callerVtid receiverVtid : SeLe4n.ValidThreadId} {donorHome doneeHome : CoreId}

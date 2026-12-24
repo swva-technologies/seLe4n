@@ -86,8 +86,9 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
   `donationChainAcyclic`이 순환 기부를 배제합니다
 - **예산 기반 IPC 타임아웃** — 예산이 소진된 차단 스레드는 엔드포인트 큐에서
   제거됩니다(`timeoutThread`)
-- **우선순위 상속** — 전이적 전파, 기계 검사된 차단 순환 부재(`blockingAcyclic`),
-  유계 역전 정리(`pip_bounded_inversion`)
+- **상수 시간 스케줄링** — seL4처럼 도메인과 우선순위마다 준비 큐 하나와 비트맵을
+  둡니다. 스레드의 선택, 추가, 제거는 정해진 단계 수로 끝나며, 선택된 스레드가 가장
+  높은 우선순위임이 증명됨(`chooseThreadEffectiveOnCore_selects_highest`)
 - **유계 지연** — 최악 응답 시간의 매개변수 상한
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, 코어별 형태 포함)를
@@ -254,7 +255,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -295,7 +296,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **수동 서버** | SchedContext 기부 | `donationChainAcyclic` 불변식을 갖춘 검증된 기부 |
 | **IPC** | 엔드포인트마다 하나의 큐, TCB를 통해 연결 | 엔드포인트마다 송신 큐와 수신 큐. 둘 다 TCB를 통해 연결되며 어느 위치에서든 O(1) 제거. 예산 기반 타임아웃 |
 | **정보 흐름** | 이진 high/low 분할 | 설정 가능한 N 도메인 정책, `enforcementBoundaryExtended_count`로 고정된 강제 경계, 단계별 비간섭 정리, 승인된 모든 기밀 해제에 대한 capability 제어 감사 기록 |
-| **우선순위 상속** | 커널에 없음 | 차단 순환이 없는 기계 검사된 전이적 PIP와 유계 역전 정리 |
 | **유계 지연** | 형식적 WCRT 상한 없음 | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, 활성 모듈에서 증명 |
 | **객체 저장소** | 물리 주소의 객체 | 객체 ID로 색인되는 배열: 조회나 쓰기가 셀 하나. CNode는 seL4와 같이 평면 슬롯 배열 |
 | **메모리 매핑** | 커널이 W^X를 강제하지 않음 | 프레임별 W^X를 불변식으로 강제. 메모리 타입 검사가 RAM의 비캐시 별칭을 거부 |

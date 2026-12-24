@@ -799,7 +799,7 @@ theorem receiveReturnSchedContext_mappingStage (blocks : Bool) (st : SystemState
 
 /-- **The `.replyRecv` composite keeps the mapping records**: the reply leg, the
 pop, the reply's capability transfer, seL4-MCS `receiveIPC`'s return, the
-receive leg, the post-receive donation, the priority hand-off and the answered
+receive leg, the post-receive donation and the answered
 caller, each a mapping stage. -/
 theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.FaultReplyOutcome}
     {epId : SeLe4n.ObjId}

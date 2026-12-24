@@ -118,15 +118,15 @@ private def vSrv : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 200, by decide⟩
 /-- An IPC-ready TCB with the given base priority, affinity and thread state. -/
 private def mkReadyTcb (tidN : Nat) (prio : Nat) (aff : Option CoreId)
     (state : ThreadState) (mcp : Nat := 0xFF) : TCB :=
-  { tid := ThreadId.ofNat tidN, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := ThreadId.ofNat tidN, priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := state,
-    cpuAffinity := aff, maxControlledPriority := ⟨mcp⟩ }
+    cpuAffinity := aff, maxControlledPriority := .ofNat mcp }
 
 /-- An unbound waiter blocked on reply. -/
 private def mkWaiterTcb (tidN : Nat) (prio : Nat) : TCB :=
   (TCB.setIpcState
-  { tid := ThreadId.ofNat tidN, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := ThreadId.ofNat tidN, priority := .ofNat prio, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .BlockedReply
     } (.blockedOnReply (ObjId.ofNat 50)))
@@ -333,9 +333,9 @@ private def stBoundFunded : SystemState :=
     |>.build
   enqueueAllOnCore base core1 [(boundTid, ⟨6⟩)]
 
-/-- §2.8 the bound unbind (`cancelBoundDonationOnCore`): the thread's effective
-deadline stops being the context's, and the thread is queued on another core,
-so that core is flagged. -/
+/-- §2.8 the bound unbind (`cancelBoundDonationOnCore`): the thread stops
+running on the context's budget, and it is queued on another core, so that core
+is flagged. -/
 private def runBoundUnbindChecks : IO Unit := do
   IO.println "--- §2.8 cancelBoundDonationOnCore ---"
   match cancelBoundDonationOnCore stBound boundTid boundTcb with

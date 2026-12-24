@@ -17,15 +17,14 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInPlace
 seL4's `doReplyTransfer` runs `doIPCTransfer` on no endpoint under the reply
 capability's grant right: the replier's extra capabilities go to the caller's
 receive slot, none unwraps, and the caller's frame reports the transfer.  The
-specification wakes the caller holding the message, walks the server's
-priority chain, transfers on the state that left (reading the replier's
-request and the caller's receive slot from the state before the reply), then
-stages the caller's frame with the report.  The in-place reply
-(`performReplyCapsDelivered`) wakes the caller holding nothing, walks the same
-chain, runs the transfer in place (`capTransferK` with no endpoint to unwrap
-at) and writes the frame carrying the report straight into the caller's
-registers (`replyRendezvousCaps_eq_delivered`), which is the checked reply's
-answer when its dispatch runs in place (`replyTransferChecked_caps_inPlace`).
+specification wakes the caller holding the message, pops the reply stack,
+transfers on the state that left (reading the replier's request and the
+caller's receive slot from the state before the reply), then stages the
+caller's frame with the report.  The in-place reply wakes the caller holding
+nothing, runs the same pop, then the transfer in place (`capTransferK` with no
+endpoint to unwrap at) and writes the frame carrying the report straight into
+the caller's registers (`performReplyPopCapsDelivered`,
+`ReplyCapsReturnDelivered`).
 -/
 
 namespace SeLe4n.Kernel

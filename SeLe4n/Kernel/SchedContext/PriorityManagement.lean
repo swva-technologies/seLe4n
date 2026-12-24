@@ -56,7 +56,7 @@ information-flow projection theorems.
 projection closure-form theorems. The priority-management closure form
 follows the same recipe: frame lemmas in
 `Scheduler/Operations/Preservation.lean` (specifically
-`schedule_preserves_schedulerInvariantBundle` and its domain/EDF
+`schedule_preserves_schedulerInvariantBundle` and its domain
 companions) compose to eliminate the closure. AN5-D retains the
 closure-form version at this phase; AN6-A's discharge recipe applies
 here unchanged. -/
@@ -72,191 +72,19 @@ open SeLe4n.Kernel
 -- D2-D: validatePriorityAuthority
 -- ============================================================================
 
-/-- AK8-D (WS-AK / C-M05): Hardware priority ceiling. Matches seL4 MCS and
-the `MAX_PRIORITY = 255` constant exposed by the Rust ABI (`sele4n-types`)
-and `decodeSchedContextConfigureArgsChecked` (AK3-J). Any priority value
-above this cap cannot be encoded into the platform's 8-bit priority register
-file and would be truncated at the ABI boundary — validation rejects it
-instead. -/
-def maxHardwarePriority : Nat := 255
-
 /-- D2-D: Validate that the caller has sufficient MCP authority to assign
 the given priority. Returns `illegalAuthority` if `targetPriority > caller.mcp`.
 This is the MCP ceiling check — the primary defense against priority escalation.
-
-**AK8-D (WS-AK / C-M05) — MCP bound rationale:** `maxControlledPriority` is
-an unbounded `Nat` in the Lean model. Standard seL4 MCS semantics allow a
-root task with `maxControlledPriority = ∞` to set arbitrary priority on any
-child; that matches the reference specification (seL4 Manual §5.2 —
-"Priorities and MCPs") and is a deliberate design choice rather than a bug.
-
-However, the ABI transport layer truncates priorities to 8 bits (matching
-ARM GIC-400 `IPRIORITYR` and seL4's `seL4_MaxPrio = 255`). To surface this
-truncation point explicitly at the model layer, we additionally validate
-`targetPriority ≤ maxHardwarePriority`. This produces the same
-`illegalAuthority` result as the MCP ceiling violation and matches the
-existing `decodeSchedContextConfigureArgsChecked` bound from AK3-J. -/
+A priority is a byte (`Priority`), so every value fits the hardware's 8-bit
+priority registers and no further bound is tested. -/
 def validatePriorityAuthority (callerTcb : TCB) (targetPriority : SeLe4n.Priority)
     : Except KernelError Unit :=
-  if targetPriority.val > maxHardwarePriority then .error .illegalAuthority
-  else if targetPriority.val ≤ callerTcb.maxControlledPriority.val then .ok ()
+  if targetPriority.val ≤ callerTcb.maxControlledPriority.val then .ok ()
   else .error .illegalAuthority
-
-/-- AK8-D (WS-AK / C-M05): Soundness — if `validatePriorityAuthority`
-succeeds, the target priority fits in the platform's 8-bit priority
-register width. This witnesses that every priority assigned via the
-priority-management API path is representable in hardware, independent of
-how the Lean-level `maxControlledPriority` is configured. -/
-theorem validatePriorityAuthority_bound
-    (callerTcb : TCB) (newPri : SeLe4n.Priority)
-    (h : validatePriorityAuthority callerTcb newPri = .ok ()) :
-    newPri.val ≤ maxHardwarePriority := by
-  unfold validatePriorityAuthority at h
-  by_cases hLt : newPri.val > maxHardwarePriority
-  · simp [hLt] at h
-  · exact Nat.le_of_not_lt hLt
 
 -- ============================================================================
 -- D2-E: setPriorityOp
 -- ============================================================================
-
-/-- Helper: get the current base priority of a thread, resolving through its
-**priority source** (`SchedContextBinding.ownScId?`).  Returns the
-SchedContext priority for a `.bound` thread and the TCB priority for an
-`.unbound` or `.donated` one.
-
-**WS-OD (v0.35.3)**: this is `SystemState.threadBasePriority`, by definition
-rather than by resemblance — the tree answers "what priority does this thread
-run at" in one place, and `setPriorityOp`'s pre/post reading is that answer.
-The `.donated` arm reads the TCB because a donee runs on the donor's budget,
-deadline and domain but at its own scheduling band; before the split it read
-the donor's reservation, which is what let `updatePrioritySource` write it.
-
-**Invariant dependency**: for a `.bound` thread this requires
-`schedContextBindingConsistent` (Invariant/Defs.lean) to guarantee the
-referenced SchedContext exists. If it does not (invariant violation), the
-function defensively falls back to `tcb.priority`. This fallback path is
-dead code when system invariants hold.
-
-**AK8-E (WS-AK / C-M06) — Error-surfacing variant**: this lookup-tolerant
-signature is preserved for backward compatibility and for proof contexts
-where the `schedContextBindingConsistent` invariant has already been
-established at the call site. Production dispatch paths should prefer
-`getCurrentPriorityChecked` (below), which surfaces the "bound to
-non-existent SchedContext" case as `.error .objectNotFound` rather
-than silently masking it. -/
-def getCurrentPriority (st : SystemState) (tcb : TCB)
-    : SeLe4n.Priority :=
-  st.threadBasePriority tcb
-
-/-- WS-OD (v0.35.3): `getCurrentPriority` *is* the canonical resolver — held by
-`rfl`, so the priority-management API and the scheduler cannot answer the
-question differently. -/
-theorem getCurrentPriority_eq_threadBasePriority (st : SystemState) (tcb : TCB) :
-    getCurrentPriority st tcb = st.threadBasePriority tcb := rfl
-
-/-- WS-OD (v0.35.3), restated unconditionally at `v0.35.156`: a thread's current
-priority is its own `TCB.priority` at **every** binding.
-
-This was `getCurrentPriority_donated`, which took a `.donated` binding as a
-hypothesis: the arm WS-OD singled out when the `.bound` arm still read the
-reservation.  Since the one-home collapse (`v0.35.133`) no arm reads one, so the
-hypothesis narrowed nothing and the compiler said so (an unused variable and an
-unused simp argument).  It is retired for the reason `v0.35.133` gave for the
-resolver's arm lemmas rather than kept beside this: a name kept past its
-hypothesis teaches a false dependency -- a reader would go on believing that
-only a *donee's* current priority is its own.
-
-Not a `simp` lemma, deliberately: `getCurrentPriority` is what the priority
-management operations branch on, and an unconditional rewrite of it would
-change what every downstream `simp` sees of them -- the retired form fired on no
-goal that lacked its hypothesis, so this keeps the simp set it leaves behind. -/
-theorem getCurrentPriority_eq_priority (st : SystemState) (tcb : TCB) :
-    getCurrentPriority st tcb = tcb.priority := rfl
-
-/-- AK8-E (WS-AK / C-M06): Error-surfacing variant of `getCurrentPriority`.
-
-Returns `.error .objectNotFound` if the TCB's `schedContextBinding` is
-`.bound scId` but the referenced SchedContext is not present in the object
-store (indicating a `schedContextBindingConsistent` invariant violation).
-Returns `.ok sc.priority` when the binding resolves cleanly, and
-`.ok tcb.priority` for unbound **and donated** threads — since WS-OD
-(v0.35.3) a donee's priority is its own, so no lookup can fail on that arm
-(`getCurrentPriorityChecked_donated`).
-
-The error variant reuses `.objectNotFound` (rather than introducing a new
-`.schedContextNotFound` variant) to keep the Rust ABI discriminant range
-stable at 49 entries — the missing-binding scenario is a genuine
-"referenced object not in store" case and matches the semantics of the
-existing variant.
-
-This variant is the preferred entry point for production kernel-entry paths
-that read priority for a potentially-bound TCB (e.g., preemption checks in
-`setPriorityOp`/`setMCPriorityOp`). The untagged lookup-tolerant
-`getCurrentPriority` remains available for proof-layer code where the
-binding invariant is established as a precondition. -/
-def getCurrentPriorityChecked (st : SystemState) (tcb : TCB)
-    : Except KernelError SeLe4n.Priority :=
-  -- WS-OD (v0.35.3): classify through the priority source, so this checked
-  -- reader and `getCurrentPriority` cannot disagree about which arm consults
-  -- the object store (`getCurrentPriorityChecked_ok_eq_getCurrentPriority`).
-  match tcb.schedContextBinding.ownScId? with
-  | some scId =>
-    -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration.
-    match st.getSchedContext? scId with
-    -- WS-RR (`v0.35.133`): the THREAD's base, at every binding.  The lookup
-    -- survives because its FAILURE is the error this variant exists to surface
-    -- (a `.bound` binding naming an absent reservation is a
-    -- `schedContextBindingConsistent` violation); what it no longer decides is
-    -- the priority.
-    | some _  => .ok tcb.priority
-    | none    => .error .objectNotFound
-  | none => .ok tcb.priority
-
-/-- AK8-E (C-M06): Soundness — when `getCurrentPriorityChecked` returns
-`.ok p`, the result matches the lookup-tolerant `getCurrentPriority`. This
-allows existing proofs that reason about `getCurrentPriority` to transport
-to the checked variant's success case. -/
-theorem getCurrentPriorityChecked_ok_eq_getCurrentPriority
-    (st : SystemState) (tcb : TCB) (p : SeLe4n.Priority)
-    (hOk : getCurrentPriorityChecked st tcb = .ok p) :
-    getCurrentPriority st tcb = p := by
-  cases hb : tcb.schedContextBinding with
-  | unbound =>
-    -- no priority source: both readers take `tcb.priority`
-    simp only [getCurrentPriorityChecked, getCurrentPriority,
-      SystemState.threadBasePriority, hb,
-      SchedContextBinding.ownScId?] at hOk ⊢
-    exact Except.ok.inj hOk
-  | donated scId owner =>
-    -- WS-OD (v0.35.3): likewise — a donee's priority is its own, so this arm
-    -- consults no object store and cannot error.
-    simp only [getCurrentPriorityChecked, getCurrentPriority,
-      SystemState.threadBasePriority, hb,
-      SchedContextBinding.ownScId?] at hOk ⊢
-    exact Except.ok.inj hOk
-  | bound scId =>
-    cases hSc : st.getSchedContext? scId with
-    | none =>
-      simp only [getCurrentPriorityChecked, hb,
-        SchedContextBinding.ownScId?, hSc] at hOk
-      cases hOk
-    | some sc =>
-      simp only [getCurrentPriorityChecked, getCurrentPriority,
-        SystemState.threadBasePriority, hb,
-        SchedContextBinding.ownScId?, hSc] at hOk ⊢
-      exact Except.ok.inj hOk
-
-/-- WS-OD (v0.35.3): the checked reader cannot fail on a **donated** thread —
-its priority is its own, so there is no lookup left to miss.  Before the split
-a donee whose donor's SchedContext had been retyped away read
-`.error .objectNotFound` from a syscall that had nothing to do with that
-object. -/
-@[simp] theorem getCurrentPriorityChecked_donated (st : SystemState) (tcb : TCB)
-    {scId : SeLe4n.SchedContextId} {owner : SeLe4n.ThreadId}
-    (h : tcb.schedContextBinding = .donated scId owner) :
-    getCurrentPriorityChecked st tcb = .ok tcb.priority := by
-  simp [getCurrentPriorityChecked, h]
 
 /-- Helper: write a thread's new base priority into its own TCB, the priority's
 one home, and return the updated state.
@@ -481,7 +309,7 @@ noncomputable def setPriorityOp (st : SystemState) (vCallerTid vTargetTid : SeLe
       match st.getTcb? vTargetTid.val with
       | some targetTcb =>
         -- E3: Update priority source (SchedContext or TCB)
-        let oldPriority := getCurrentPriority st targetTcb
+        let oldPriority := targetTcb.priority
         let st := updatePrioritySource st vTargetTid.val targetTcb newPriority
         -- E4: Run queue bucket migration
         let st := migrateRunQueueBucket st vTargetTid.val newPriority
@@ -540,7 +368,7 @@ noncomputable def setMCPriorityOp (st : SystemState) (vCallerTid vTargetTid : Se
         let st := st.rewriteObject vTargetTid.val.toObjId (.tcb targetTcb')
           (SystemState.rewriteAdmissible_tcb hTarget targetTcb')
         -- F3: Priority capping — if current priority exceeds new MCP, cap it
-        let currentPrio := getCurrentPriority st targetTcb'
+        let currentPrio := targetTcb'.priority
         if currentPrio.val > newMCP.val then
           -- Cap priority to MCP ceiling
           let st := updatePrioritySource st vTargetTid.val targetTcb' newMCP

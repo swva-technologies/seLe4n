@@ -179,14 +179,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
     "SeLe4n.Kernel.drainDueOnCore",
     "SeLe4n.Model.SystemState.releasePredBefore"]),
-  -- the scheduler's selection, priority and release walks
-  (.owed, [
-    "SeLe4n.Kernel.chooseOnLinksCode",
-    "SeLe4n.Model.SystemState.releasePredOf",
-    "SeLe4n.Model.SystemState.runMaxPrioWalk"]),
-  -- the admission sum over the object store
-  (.owed, [
-    "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.SchedContextOps.admissionUtilizationWordFrom.spec_0"]),
   -- the zero fill of a carved CNode
   (.owed, [
     "SeLe4n.WordArray.pushZeros"])]

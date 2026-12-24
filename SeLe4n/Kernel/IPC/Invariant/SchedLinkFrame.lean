@@ -73,10 +73,10 @@ def schedBindingLinksOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕
   | some (.schedContext sc) => some (.inr sc.boundThreadCode)
   | _ => none
 
-/-- **What the release-queue agreement reads of an object**: a context's three
+/-- **What the release-queue agreement reads of an object**: a context's
 release fields; nothing of any other kind. -/
-def schedReleaseOf : Option KernelObject → Option (UInt64 × UInt64 × UInt64)
-  | some (.schedContext sc) => some (sc.releaseNextCode, sc.releaseCoreCode, sc.releaseAt)
+def schedReleaseOf : Option KernelObject → Option (UInt64 × UInt64 × UInt64 × UInt64)
+  | some (.schedContext sc) => some (sc.releaseNextCode, sc.releaseCoreCode, sc.releaseAt, sc.releasePrevCode)
   | _ => none
 
 /-- An object's release links, read off its release fields. -/
@@ -489,16 +489,17 @@ theorem updateSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
     (f : SchedContext → SchedContext) (hInv : st.objects.invExt)
     (hf : ∀ x, (f x).boundThreadCode = x.boundThreadCode)
     (hr : ∀ x, (f x).releaseNextCode = x.releaseNextCode ∧ (f x).releaseCoreCode = x.releaseCoreCode ∧
-      (f x).releaseAt = x.releaseAt := by intro _; exact ⟨rfl, rfl, rfl⟩) :
+      (f x).releaseAt = x.releaseAt ∧ (f x).releasePrevCode = x.releasePrevCode := by
+        intro _; exact ⟨rfl, rfl, rfl, rfl⟩) :
     SchedLinkFrame st (st.updateSchedContext scId f) := by
   cases hG : st.getSchedContext? scId with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact .refl st
   | some x =>
     rw [SystemState.updateSchedContext_eq_of_some hG]
     have hPre := (SystemState.getSchedContext?_eq_some_iff st scId x).mp hG
-    obtain ⟨r1, r2, r3⟩ := hr x
+    obtain ⟨r1, r2, r3, r4⟩ := hr x
     exact of_insert hInv (by rw [hPre]; rfl) (by rw [hPre]; simp [schedBindingLinksOf, hf x])
-      (by rw [hPre]; simp [schedReleaseOf, r1, r2, r3])
+      (by rw [hPre]; simp [schedReleaseOf, r1, r2, r3, r4])
 
 /-- An object rewritten in its slot by an update that keeps both projections of
 every object. -/

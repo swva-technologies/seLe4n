@@ -29,7 +29,6 @@ inductive SchedulerStep where
   | timerTick
   | timerTickBudget (tid : ThreadId) (tcb : TCB)
   | schedule
-  | scheduleEffective
   | handleYield
   | handleYieldWithBudget
   | switchDomain
@@ -58,7 +57,6 @@ def stepPrecondition (step : SchedulerStep) (st : SystemState) : Prop :=
       (st.scheduler.currentOnCore bootCoreId) = some tid ∧
       st.objects[tid.toObjId]? = some (.tcb tcb)
   | .schedule => True
-  | .scheduleEffective => True
   | .handleYield => (st.scheduler.currentOnCore bootCoreId).isSome
   | .handleYieldWithBudget => (st.scheduler.currentOnCore bootCoreId).isSome
   | .switchDomain => st.scheduler.domainSchedule.length > 0
@@ -92,10 +90,6 @@ noncomputable def stepPost (step : SchedulerStep) (st : SystemState) : Except Ke
     | none => .error .schedulerInvariantViolation
   | .schedule =>
     match schedule st with
-    | .ok ((), st') => .ok st'
-    | .error e => .error e
-  | .scheduleEffective =>
-    match scheduleEffective st with
     | .ok ((), st') => .ok st'
     | .error e => .error e
   | .handleYield =>
@@ -205,19 +199,11 @@ theorem budget_available_when_positive
 -- D5-C: Counting predicates
 -- ============================================================================
 
-/-- D5-C helper: Extract effective priority for a thread ID from system state.
-
-    WS-RC R5.C.1 (DEEP-SCH-02): Migrated from the partial `effectivePriority`
-    helper to the total `effectiveSchedParams` helper.  Under the
-    `schedContextStoreConsistent` invariant (part of
-    `crossSubsystemInvariant`), the pre-R5 `effectivePriority` `none`
-    branch was unreachable; the total form falls back to TCB fields on
-    SC-missing, which the runtime invariant forbids.  The migration is
-    semantics-preserving under the invariant. -/
+/-- D5-C helper: Extract effective priority for a thread ID from system state. -/
 def resolveEffectivePriority (st : SystemState) (tid : ThreadId)
-    : Option (Priority × Deadline × DomainId) :=
+    : Option (Priority × DomainId) :=
   match st.getTcb? tid with
-  | some tcb => some (effectiveSchedParams st tcb)
+  | some tcb => some tcb.schedKey
   | none => none
 
 /-- D5-C: Count threads in the run queue with effective priority ≥ target's
@@ -226,7 +212,7 @@ noncomputable def countHigherOrEqualEffectivePriority (st : SystemState)
     (targetPrio : Priority) (targetDomain : DomainId) : Nat :=
   (st.scheduler.runQueueOnCore bootCoreId).toList.foldl (fun count otherTid =>
     match resolveEffectivePriority st otherTid with
-    | some (p, _, d) =>
+    | some (p, d) =>
       if d.val = targetDomain.val && p.val ≥ targetPrio.val then count + 1
       else count
     | none => count
@@ -238,7 +224,7 @@ noncomputable def maxBudgetInBand (st : SystemState) (targetPrio : Priority)
     (targetDomain : DomainId) : Nat :=
   (st.scheduler.runQueueOnCore bootCoreId).toList.foldl (fun maxB otherTid =>
     match resolveEffectivePriority st otherTid with
-    | some (p, _, d) =>
+    | some (p, d) =>
       if d.val = targetDomain.val && p.val ≥ targetPrio.val then
         match st.getTcb? otherTid with
         | some otherTcb =>
@@ -261,7 +247,7 @@ noncomputable def maxPeriodInBand (st : SystemState) (targetPrio : Priority)
     (targetDomain : DomainId) : Nat :=
   (st.scheduler.runQueueOnCore bootCoreId).toList.foldl (fun maxP otherTid =>
     match resolveEffectivePriority st otherTid with
-    | some (p, _, d) =>
+    | some (p, d) =>
       if d.val = targetDomain.val && p.val ≥ targetPrio.val then
         match st.getTcb? otherTid with
         | some otherTcb =>
@@ -309,7 +295,7 @@ theorem countHigherOrEqual_empty (st : SystemState)
 -- section lifts every R5 observational / counting predicate to an explicit
 -- `(c : CoreId)` parameter; each `bootCoreId`-named original above is the
 -- `c := bootCoreId` instance, witnessed `rfl` by a bridge theorem (the SM5.A
--- `chooseThread`/`chooseThreadOnCore` backward-compatibility pattern), so the
+-- `chooseThread`/`chooseThreadEffectiveOnCore` backward-compatibility pattern), so the
 -- single-core R5 surface and `tests/LivenessSuite.lean` are untouched.  These
 -- forms feed `WCRTHypothesesOnCore` and `bounded_scheduling_latency_exists_onCore`
 -- (WCRT.lean), which `no_starvation_under_smp` (PerCoreWcrt.lean) consumes.
@@ -343,7 +329,7 @@ noncomputable def countHigherOrEqualEffectivePriorityOnCore (st : SystemState)
     (targetPrio : Priority) (targetDomain : DomainId) (c : CoreId) : Nat :=
   (st.scheduler.runQueueOnCore c).toList.foldl (fun count otherTid =>
     match resolveEffectivePriority st otherTid with
-    | some (p, _, d) =>
+    | some (p, d) =>
       if d.val = targetDomain.val && p.val ≥ targetPrio.val then count + 1
       else count
     | none => count
@@ -362,7 +348,7 @@ noncomputable def maxBudgetInBandOnCore (st : SystemState) (targetPrio : Priorit
     (targetDomain : DomainId) (c : CoreId) : Nat :=
   (st.scheduler.runQueueOnCore c).toList.foldl (fun maxB otherTid =>
     match resolveEffectivePriority st otherTid with
-    | some (p, _, d) =>
+    | some (p, d) =>
       if d.val = targetDomain.val && p.val ≥ targetPrio.val then
         match st.getTcb? otherTid with
         | some otherTcb =>
@@ -390,7 +376,7 @@ noncomputable def maxPeriodInBandOnCore (st : SystemState) (targetPrio : Priorit
     (targetDomain : DomainId) (c : CoreId) : Nat :=
   (st.scheduler.runQueueOnCore c).toList.foldl (fun maxP otherTid =>
     match resolveEffectivePriority st otherTid with
-    | some (p, _, d) =>
+    | some (p, d) =>
       if d.val = targetDomain.val && p.val ≥ targetPrio.val then
         match st.getTcb? otherTid with
         | some otherTcb =>

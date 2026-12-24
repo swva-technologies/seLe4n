@@ -1155,7 +1155,7 @@ theorem cancelledDonationContextHigh_of_replyHeadHidden (ctx : LabelingContext)
   exact hHead _ hN'
 
 /-- **A reply-blocked caller's cancel is invisible** when the caller is hidden
-and so is every server on its blocking chain (WS-ZA ZA6.34): the head cut, which
+(WS-ZA ZA6.34): the head cut, which
 every observer sees nothing of (`cutCancelledCallerHead_hidden`), then — the
 reply heading no stack once cut, so nothing is handed back — the cancel's reply
 arm (`cancelIpcBlocking_blockedOnReply_preserves_projection`). -/
@@ -1196,9 +1196,8 @@ theorem finaliseReplyCallerCancel_hidden (ctx : LabelingContext) (observer : IfO
   exact hP1.trans hP0
 
 /-- **A finalised thread's IPC cancel is invisible** when the thread, the
-object it is blocked on and its queue neighbours are hidden, and — a caller
-blocked on a reply — every server on the thread's blocking chain is hidden
-(`finaliseReplyCallerCancel_hidden`). -/
+object it is blocked on and its queue neighbours are hidden (a caller blocked on
+a reply: `finaliseReplyCallerCancel_hidden`). -/
 theorem finaliseThreadCancel_hidden (ctx : LabelingContext) (observer : IfObserver)
     {s : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (hInv : s.objects.invExt) (hT : s.getTcb? tid = some t)

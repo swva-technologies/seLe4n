@@ -121,8 +121,7 @@ theorem runAppendLinks_keepsSendCaps (st : SystemState) (c : CoreId) (t : SeLe4n
     (p : SeLe4n.Priority) : objectsKeepSendCaps (st.runAppendLinks c t p) st := by
   unfold runAppendLinks
   exact .trans (updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))
-    (.trans (updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))
-      (mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl)))
+    (mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
 
 theorem runEnqueueAdmitted_keepsSendCaps (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : objectsKeepSendCaps (st.runEnqueueAdmitted c t p) st := by

@@ -10,7 +10,7 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationSignal
 # The delivered message written straight into the receiver's registers
 
 WS-ZA ZA4.7.  The specification's call and reply wake the receiver holding the
-message (`pendingMessage := some msg`), walk the priority chain, and then stage
+message (`pendingMessage := some msg`) and then stage
 the message into the receiver's return frame, dropping it
 (`Architecture.stageDeliveredMessage`).  A message of at most four words writes
 no IPC-buffer word, so its whole delivery is the frame.  The holding write
@@ -167,7 +167,7 @@ on this path, never shared with the frame's reads. -/
       badge := SeLe4n.Badge.opt badgeWord badged })
 
 /-- **The call rendezvous, delivered**: the receiver woken without the message,
-the priority walk, then the message's frame written into the receiver's saved
+then the message's frame written into the receiver's saved
 registers.  The message is built only where the receiver is, unexpectedly, not
 ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
 @[noinline] def performCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -257,8 +257,8 @@ theorem donationChainFrame_of_mapTcbInPlace_rev (st : SystemState) (t : SeLe4n.T
     · exact h
 
 /-- **The reply leg with the caller woken holding no message keeps the
-donation chain**, on a caller recording no server whose reply object heads no
-frame: it is the message-carrying leg less one TCB write
+donation chain**, on a caller whose reply object heads no
+context: it is the message-carrying leg less one TCB write
 (`storeReplyLeg_eq_hold`), which touches no Reply and no SchedContext. -/
 theorem storeReplyLegReady_preserves_donationChainWellFormed (st : SystemState)
     (c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)

@@ -366,9 +366,8 @@ long frame carrying the report. -/
   deliverLongCapsFrame capInfo (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
       doneeHome) r layout rf len caller badgeWord badged
 
-/-- **A long call's last writes, with the transfer's report**: the receiver's
-priority walk on the state the transfer left, then the long frame carrying the
-report and the caller `s`'s overflow words.  The report comes first, so it is
+/-- **A long call's last write, with the transfer's report**: the long frame
+carrying the report and the caller `s`'s overflow words.  The report comes first, so it is
 read before the state is handed over. -/
 @[noinline] def finishCallCapsLong (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout)
@@ -379,7 +378,7 @@ read before the state is handed over. -/
 
 /-- **The call rendezvous that transfers capabilities, of more than four
 words, delivered**: the receiver woken without the message and the caller
-blocked on the reply, the transfer in place, the priority walk, then the long
+blocked on the reply, the transfer in place, then the long
 frame with the transfer's report. -/
 @[noinline] def performCallCapsDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
@@ -406,9 +405,8 @@ frame with the transfer's report. -/
       r layout rf len caller badgeWord badged
 
 /-- **The staged long call rendezvous that transfers capabilities is the
-delivered one**: the specification's transfer after the rendezvous, the
-priority walk, then the woken receiver's stage of the long message with the
-transfer's report. -/
+delivered one**: the specification's transfer after the rendezvous, then the woken
+receiver's stage of the long message with the transfer's report. -/
 theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)

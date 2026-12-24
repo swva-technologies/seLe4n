@@ -943,48 +943,13 @@ member's entry is its thread's (`runQueueRefined`). -/
 theorem SystemState.runQueueRefined.neighbour_queued {st : SystemState} (h : st.runQueueRefined)
     (c : Concurrency.CoreId) {K : SeLe4n.ThreadId} {u : TCB} (hU : st.getTcb? K = some u)
     (hc : u.runCoreCode = c.val) {z : SeLe4n.ThreadId} (hz0 : z.val ≠ 0)
-    (hz : u.runNextCode = LinkedQueue.code z ∨ u.runPrevCode = LinkedQueue.code z ∨
-      u.runBucketNextCode = LinkedQueue.code z ∨ u.runBucketPrevCode = LinkedQueue.code z) :
+    (hz : u.runNextCode = LinkedQueue.code z ∨ u.runPrevCode = LinkedQueue.code z) :
     ∃ tz, st.getTcb? z = some tz ∧ tz.runCoreCode = c.val := by
-  have hR := (h c).2
-  generalize hq : st.scheduler.runQueueOnCore c = rq at hR
-  have hK : rq.queuedLink K = u.runLink := by
-    rw [← hR K]; unfold SystemState.runLinkOn; rw [hU]; dsimp only; unfold TCB.runLinkOn; rw [if_pos hc]
-  have hCont : rq.contains K = true := by rw [← RunQueue.queuedLink_queued, hK]; rfl
-  have hL : RunQueue.linkOf rq.links K = u.runLink :=
-    (RunQueue.queuedLink_of_contains hCont).symm.trans hK
-  have lay := rq.layout_toList
-  have hKm : K ∈ rq.toList := (lay.queued K).mp (by rw [hL]; rfl)
-  have hzNe : LinkedQueue.code z ≠ 0 := LinkedQueue.code_ne_zero hz0
-  have ofLink : ∀ {f : SeLe4n.ThreadId → UInt64} {l : List SeLe4n.ThreadId},
-      LinkedQueue.Linked f 0 l → K ∈ l → f K = LinkedQueue.code z → z ∈ l := by
-    intro f l hl hm e
-    rcases LinkedQueue.linked_mem hl hm with e0 | ⟨w, hw, ew⟩
-    · rw [e] at e0; exact absurd e0 hzNe
-    · rw [e] at ew; rw [LinkedQueue.code_inj ew]; exact hw
-  have hBk : K ∈ rq.toList.filter (fun t => (RunQueue.linkOf rq.links t).prio ==
-      (RunQueue.linkOf rq.links K).prio) := List.mem_filter.mpr ⟨hKm, by simp⟩
-  have hzm : z ∈ rq.toList := by
-    rcases hz with e | e | e | e
-    · exact List.mem_reverse.mp (ofLink lay.queue.2.2.2.1 (List.mem_reverse.mpr hKm)
-        (by rw [hL]; exact e))
-    · exact ofLink lay.queue.2.2.1 hKm (by rw [hL]; exact e)
-    · exact (List.mem_filter.mp (List.mem_reverse.mp (ofLink (lay.bucket _).2.2.2.1
-        (List.mem_reverse.mpr hBk) (by rw [hL]; exact e)))).1
-    · exact (List.mem_filter.mp (ofLink (lay.bucket _).2.2.1 hBk (by rw [hL]; exact e))).1
-  have hzq : (rq.queuedLink z).queued = true := by
-    rw [RunQueue.queuedLink_queued]; exact (lay.queued z).mpr hzm
-  rw [← hR z] at hzq
-  unfold SystemState.runLinkOn at hzq
-  cases hT : st.getTcb? z with
-  | none => rw [hT] at hzq; cases hzq
-  | some tz =>
-    rw [hT] at hzq; dsimp only at hzq
-    refine ⟨tz, rfl, ?_⟩
-    unfold TCB.runLinkOn at hzq
-    by_cases e : tz.runCoreCode = c.val
-    · exact e
-    · rw [if_neg e] at hzq; cases hzq
+  have hL : st.runLinkOn c K = u.runLink := by
+    unfold SystemState.runLinkOn; rw [hU]; dsimp only; unfold TCB.runLinkOn; rw [if_pos hc]
+  refine (h c).tcb_of_contains ((h c).contains_of_neighbour ((h c).contains_of_runCoreCode hU hc) hz0 ?_)
+  rw [hL]
+  exact hz.symm.imp Eq.symm Eq.symm
 
 /-- **No object names a thread quiescent on its links by id**
 (`objectNamesThread`), under the reachable invariants and the scheduling-context
@@ -1056,14 +1021,12 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).1
         rw [hp] at this; cases this
     have fRun : (decide (u.runCoreCode < Concurrency.numCores) &&
-        (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩ ||
-          SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.word⟩)) = false := by
+        (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩)) = false := by
       cases g : (decide (u.runCoreCode < Concurrency.numCores)) with
       | false => rfl
       | true =>
         have hlt : u.runCoreCode < Concurrency.numCores := of_decide_eq_true g
-        cases hn : (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩ ||
-            SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.word⟩) with
+        cases hn : (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩) with
         | false => rfl
         | true =>
           exfalso
@@ -1071,17 +1034,13 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
             beq_iff_eq] at hn
           have hx0 : (SeLe4n.ThreadId.ofObjId x).val ≠ 0 := by
             have hw : x.word ≠ 0 := by
-              rcases hn with ((⟨e0, e⟩ | ⟨e0, e⟩) | ⟨e0, e⟩) | ⟨e0, e⟩ <;> (rw [e] at e0; exact e0)
+              rcases hn with ⟨e0, e⟩ | ⟨e0, e⟩ <;> (rw [e] at e0; exact e0)
             exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mpr hw
           have hz : u.runNextCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
-              u.runPrevCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
-              u.runBucketNextCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
-              u.runBucketPrevCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) := by
-            rcases hn with ((e | e) | e) | e
+              u.runPrevCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) := by
+            rcases hn with e | e
             · exact .inl e.2
-            · exact .inr (.inl e.2)
-            · exact .inr (.inr (.inl e.2))
-            · exact .inr (.inr (.inr e.2))
+            · exact .inr e.2
           obtain ⟨tz, hTz, hTzc⟩ := SystemState.runQueueRefined.neighbour_queued h.runQueueRefined ⟨u.runCoreCode, hlt⟩
             ((SystemState.getTcb?_eq_some_iff st _ u).mpr hU) rfl hx0 hz
           rw [isT ((SystemState.getTcb?_eq_some_iff st _ tz).mp hTz), hRC] at hTzc

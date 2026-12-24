@@ -71,10 +71,10 @@ theorem ipcStateCarried_updateTcb (s : SystemState) (t : SeLe4n.ThreadId) (g : T
 
 /-- The donation's scheduler marks write no object. -/
 theorem ipcStateCarried_donationMarks (X : SystemState) (c srv : SeLe4n.ThreadId)
-    (ce se : Bool) (cp sp : SeLe4n.Priority) (cd sd : SeLe4n.Deadline)
+    (ce se : Bool) (cp sp : SeLe4n.Priority)
     (cdom sdom : SeLe4n.DomainId) :
     ipcStateCarried X (markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
-      (markCandidacyGainFor X c ce) c cp cd cdom) srv se) srv sp sd sdom) :=
+      (markCandidacyGainFor X c ce) c cp cdom) srv se) srv sp sdom) :=
   ipcStateCarried_of_objects_eq (by
     rw [markKeyChangeParts_objects, markCandidacyGainFor_objects, markKeyChangeParts_objects,
       markCandidacyGainFor_objects])
@@ -98,7 +98,7 @@ theorem donateSchedContextInPlace_ipcStateCarried (st : SystemState)
   · exact ipcStateCarried_refl st
   split
   · exact ipcStateCarried_refl st
-  refine ipcStateCarried.trans ?_ (ipcStateCarried_donationMarks _ _ _ _ _ _ _ _ _ _ _)
+  refine ipcStateCarried.trans ?_ (ipcStateCarried_donationMarks _ _ _ _ _ _ _ _ _)
   refine ipcStateCarried.trans (ipcStateCarried.trans ?_
     (ipcStateCarried_updateTcb _ client _ ?_))
     (ipcStateCarried_updateTcb _ server _ ?_)
@@ -232,7 +232,7 @@ theorem faultWordsOf_fields (w : ThreadFaultWords) :
 -- ============================================================================
 
 /-- **The call rendezvous's delivery is the held message's stage**: the
-receiver woken without the message, the priority walk, then the specification's
+receiver woken without the message, then the specification's
 stage of the message held in the receiver's TCB. -/
 theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
@@ -759,7 +759,7 @@ theorem performFaultCallNoReplyDelivered_eq (st : SystemState) (endpointId : SeL
   exact h
 
 /-- **The fault's call rendezvous, delivered**: the handler woken without the
-message, the priority walk, then the fault delivered in place
+message, then the fault delivered in place
 (`deliverFaultFrame`).  Each step reads the words it needs before it writes
 (`performFaultCallDelivered_eq`). -/
 @[noinline] def performFaultCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -839,7 +839,7 @@ theorem performFaultCallDelivered_eq (st : SystemState) (endpointId : SeLe4n.Obj
 
 /-- **The donating call rendezvous's delivery is the held message's stage**:
 the receiver woken without the message, the donation, the replenishment
-migration, the priority walk, then the specification's stage of the message
+migration, then the specification's stage of the message
 held in the receiver's TCB. -/
 theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
@@ -863,7 +863,7 @@ theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
 /-- **The fault's donating call rendezvous, delivered**: the handler woken
 without the message, the faulting thread's SchedContext donated to the passive
 handler and its replenishments migrated between the two home cores (read off
-the pre-state), the priority walk, then the fault delivered in place
+the pre-state), then the fault delivered in place
 (`deliverFaultFrame`, `performFaultCallDonatingDelivered_eq`). -/
 @[noinline] def performFaultCallDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)

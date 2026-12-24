@@ -29,7 +29,7 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 /-- A TCB's key fields and its run-queue core: what its slot contributes to the
 key inputs (WS-ZA ZA4.5). -/
 def tcbKeyCore (t : TCB) :
-    (SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding × SeLe4n.DomainId) × Nat :=
+    (SeLe4n.Priority × SchedContextBinding × SeLe4n.DomainId) × Nat :=
   (tcbKeyFields t, t.runCoreCode)
 
 /-- **Equal key fields at every TCB and equal budget signs at every scheduling

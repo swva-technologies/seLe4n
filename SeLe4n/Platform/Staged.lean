@@ -338,15 +338,14 @@ import SeLe4n.Kernel.CrossSubsystemPerCorePreservation
 import SeLe4n.Platform.RPi5.RuntimeContractPerCore
 -- WS-SM SM5.A: per-core `chooseThread` (plan
 -- WS-SM SM5 §3.1, §5).  The selection function
--- `chooseThreadOnCore` itself is production-reached (the legacy
+-- `chooseThreadEffectiveOnCore` itself is production-reached (the legacy
 -- `chooseThread` delegates to it, SM5.A.5); this module collects the
 -- forward-looking SM5.A theorems: the `LockKey.runQueue` arm + the cross-domain
 -- `LockKey` (object-lock ⊕ run-queue, plan §4.4 order) + the complete
--- two-domain `chooseThreadOnCoreLockSet` (SM5.A.2), the per-core-independence frame +
+-- two-domain `chooseThreadEffectiveOnCoreLockSet` (SM5.A.2), the per-core-independence frame +
 -- corollaries (SM5.A.3), idle-fallback completeness
--- (`chooseThreadOnCore_ok_of_runnableTCBs` / `_none_no_eligible` /
--- `_some_of_eligible`, SM5.A.4), selection soundness
--- (`chooseThreadOnCore_some_mem_runQueueOnCore`, SM5.A.6), and the
+-- (`chooseThreadEffectiveOnCore_none_no_eligible`, SM5.A.4), selection soundness
+-- (`chooseThreadEffectiveOnCore_some_mem_runQueueOnCore`, SM5.A.6), and the
 -- decidability witnesses (SM5.A.7).  Reachability: staged at SM5.A; SM5.B's
 -- per-core `switchToThread` (which dispatches the chosen thread) is the
 -- first runtime exerciser (which will move it production-reached).
@@ -451,7 +450,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdleInventory
 -- `switchDomainOnCore_activeDomain_eq_advanceDomainOnCore` (the production switch's
 -- domain effect IS this rotation), SM5.G.3 `activeDomainOnCore_isInDomainSchedule`
 -- establishment / SMP preservation / the plan §3.7 Theorem 3.7.1 membership form,
--- SM5.G.4 `chooseThreadOnCore_respects_activeDomain`, and SM5.G.5 cross-core domain
+-- SM5.G.4 `chooseThreadEffectiveOnCore_respects_activeDomain`, and SM5.G.5 cross-core domain
 -- independence + the `advanceDomainOnCoreLockSet` footprint.  `advanceDomainOnCore`
 -- is forward-looking (the live tick path rotates via `scheduleDomainOnCore` →
 -- `switchDomainOnCore`); SM5.I's per-core run loop is the first runtime exerciser.
@@ -695,8 +694,8 @@ import SeLe4n.Kernel.InformationFlow.ArmOperationNonInterference
 -- over their operations.
 import SeLe4n.Kernel.InformationFlow.RetypeNonInterference
 import SeLe4n.Kernel.InformationFlow.SendNonInterference
--- WS-SX SX52: the reply-receive arm (the reply step, the receive leg, the
--- post-receive donation and the priority hand-off), over its operation.
+-- WS-SX SX52: the reply-receive arm (the reply step, the receive leg and the
+-- post-receive donation), over its operation.
 import SeLe4n.Kernel.InformationFlow.ReplyRecvNonInterference
 -- WS-SX SX9.1: two runs, one write: the pair lemmas for the notification
 -- lend's five writes (`rewriteObject_lowEquivalent_pair` and its siblings).

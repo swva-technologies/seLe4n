@@ -25,8 +25,6 @@ finalisation's steps.
   (`finaliseThreadCancel_quiets`, over `TCB.cancelKey`); the suspend marks it
   `.Inactive` on no core (`finaliseThreadSuspend_quiets`); the context unbind
   clears its binding and nothing else (`finaliseThreadUnbindSchedContext_self`).
-* `noWaiter_of_servers`: a step that keeps every thread's blocking server keeps
-  a server waited on by nothing (`finaliseThreadSuspend_servers`).
 * `readyThread_unlinked`: the invariant reads every other link off a ready
   thread nothing waits on.
 -/
@@ -329,13 +327,9 @@ theorem runRemoveOnCore (s : SystemState) (c : CoreId) (w y : SeLe4n.ThreadId)
       rw [SystemState.getTcb?_frame hO] at ht'
       unfold SystemState.runUnlinkLinks at ht'
       rw [SystemState.mapTcbInPlace_getTcb?_self] at ht'
-      cases hm : (((((s.updateTcbAtCode (s.runLinkOn c y).prev
+      cases hm : (((s.updateTcbAtCode (s.runLinkOn c y).prev
           (fun z => { z with runNextCode := (s.runLinkOn c y).next })).updateTcbAtCode
-          (s.runLinkOn c y).next (fun z => { z with runPrevCode := (s.runLinkOn c y).prev })).updateTcbAtCode
-          (s.runLinkOn c y).bucketPrev
-          (fun z => { z with runBucketNextCode := (s.runLinkOn c y).bucketNext })).updateTcbAtCode
-          (s.runLinkOn c y).bucketNext
-          (fun z => { z with runBucketPrevCode := (s.runLinkOn c y).bucketPrev })).getTcb? y) with
+          (s.runLinkOn c y).next (fun z => { z with runPrevCode := (s.runLinkOn c y).prev })).getTcb? y) with
       | none => rw [hm] at ht'; cases ht'
       | some tm =>
         rw [hm] at ht'

@@ -20,7 +20,6 @@ and replenishment parameters. Threads are bound to SchedContexts via capabilitie
 ## Key types:
 - `Budget`: CPU time allocation in ticks (saturating decrement)
 - `Period`: Replenishment period in ticks (must be > 0)
-- `Bandwidth`: Computed budget/period pair for admission control
 - `ReplenishmentEntry`: Single CBS replenishment event
 - `SchedContext`: The first-class scheduling context object
 - `SchedContextBinding`: Thread ↔ SchedContext relationship enum
@@ -104,36 +103,6 @@ theorem timeNat :
 
 instance : BEq Period where
   beq a b := a.word == b.word
-
--- ============================================================================
--- Z1-D: Bandwidth computed type
--- ============================================================================
-
-/-- Computed bandwidth pair for admission control.
-Utilization = budget/period. Integer arithmetic only (per-mille). -/
-structure Bandwidth where
-  budget : Nat
-  period : Nat
-deriving DecidableEq, Repr
-
-namespace Bandwidth
-
-/-- Utilization in per-mille (parts per thousand).
-
-AK2-E (S-M03): Uses CEILING-ROUND division to guarantee over-admission is
-impossible. For any positive `period`, `(budget * 1000 + period - 1) / period`
-equals `⌈budget * 1000 / period⌉`. Each context's utilization is now upper-
-bounded, not lower-bounded, so the admission sum also upper-bounds the true
-bandwidth. Admission acceptance (`sum ≤ 1000`) therefore strictly implies the
-real bandwidth fraction is ≤ 1, eliminating the prior aggregate 6.4% over-
-admission window on 64-context deployments. -/
-@[inline] def utilization (bw : Bandwidth) : Nat :=
-  if bw.period > 0 then (bw.budget * 1000 + bw.period - 1) / bw.period else 0
-
-end Bandwidth
-
-instance : BEq Bandwidth where
-  beq a b := a.budget == b.budget && a.period == b.period
 
 /-- **The least budget, and least period, a configure admits**, in ticks:
 seL4-MCS's `MIN_BUDGET`, the `rangeErrorMin` of every configure refusal of a
@@ -378,7 +347,7 @@ structure SchedContext where
   budget : Budget
   period : Period
   /-- WS-SX SX6.4: seL4-MCS's `scBadge`, the configure's badge word.  A
-      scheduling context carries no priority, deadline or domain: those are the
+      scheduling context carries no priority or domain: those are the
       thread's (`TCB.priority`, `TCB.domain`), as in seL4-MCS. -/
   badge : UInt64 := 0
   /-- WS-SX SX6.4: seL4-MCS's `scSporadic`, bit 0
@@ -456,14 +425,16 @@ structure SchedContext where
       (`SeLe4n.SchedContextId.linkCode`; `0` is none, never queued), the core whose queue
       holds it as a word (core `c`'s index `c.val`, and `numCores`, one past
       the last core, on none: core 0 is a core), and the time its
-      queued refill is released.  The queue is singly linked: an insert walks
-      from the head to its sorted place anyway, and a removal walks the same
-      way to the predecessor.  The queue's head is the core's
+      queued refill is released, and the context before it, as seL4's
+      `tcbSchedPrev`: a removal reaches both neighbours without a walk.  The
+      head's previous word is not read (the core's head word names it), so the
+      drain moves the head without writing it.  The queue's head is the core's
       (`SchedulerState.releaseHeadCode`); the links agree with the abstract
       queue (`SystemState.releaseQueueRefined`). -/
   releaseNextCode : UInt64 := 0
   releaseCoreCode : UInt64 := noReleaseCoreWord
   releaseAt : UInt64 := 0
+  releasePrevCode : UInt64 := 0
   /-- WS-ZA ZA6.5: the time this context has been charged for since it was
       last read, seL4-MCS's `sc->scConsumed`.  Every charge adds the time run
       (`SchedContext.chargeBudget`, as seL4's `chargeBudget` adds its
@@ -608,9 +579,9 @@ list. -/
     (budgetRemaining : Budget) (periodStart : UInt64) (boundThreadCode : UInt64)
     (scReplyCode : UInt64)
     (isActive : Bool) (releaseNextCode : UInt64)
-    (releaseCoreCode : UInt64) (releaseAt : UInt64) (consumed : UInt64) (yieldFromCode : UInt64)
+    (releaseCoreCode : UInt64) (releaseAt : UInt64) (releasePrevCode : UInt64) (consumed : UInt64) (yieldFromCode : UInt64)
     (notificationCode : UInt64) :
-    (SchedContext.mk scId budget period badge sporadic refillMax budgetRemaining periodStart sc.refillHeadPresent sc.refillHeadAmount sc.refillHeadEligibleAt sc.refillTailCount sc.refillSlot1Amount sc.refillSlot1EligibleAt sc.refillSlot2Amount sc.refillSlot2EligibleAt sc.refillSlot3Amount sc.refillSlot3EligibleAt sc.refillSlot4Amount sc.refillSlot4EligibleAt sc.refillSlot5Amount sc.refillSlot5EligibleAt sc.refillSlot6Amount sc.refillSlot6EligibleAt sc.refillSlot7Amount sc.refillSlot7EligibleAt boundThreadCode scReplyCode isActive releaseNextCode releaseCoreCode releaseAt consumed yieldFromCode notificationCode).replenishments = sc.replenishments := rfl
+    (SchedContext.mk scId budget period badge sporadic refillMax budgetRemaining periodStart sc.refillHeadPresent sc.refillHeadAmount sc.refillHeadEligibleAt sc.refillTailCount sc.refillSlot1Amount sc.refillSlot1EligibleAt sc.refillSlot2Amount sc.refillSlot2EligibleAt sc.refillSlot3Amount sc.refillSlot3EligibleAt sc.refillSlot4Amount sc.refillSlot4EligibleAt sc.refillSlot5Amount sc.refillSlot5EligibleAt sc.refillSlot6Amount sc.refillSlot6EligibleAt sc.refillSlot7Amount sc.refillSlot7EligibleAt boundThreadCode scReplyCode isActive releaseNextCode releaseCoreCode releaseAt releasePrevCode consumed yieldFromCode notificationCode).replenishments = sc.replenishments := rfl
 
 /-- WS-ZA ZA6.3: a context with a first entry reads it first. -/
 @[simp] theorem SchedContext.replenishments_of_present {sc : SchedContext}
@@ -698,6 +669,10 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
 
 @[simp] theorem SchedContext.setTailSlot_releaseAt (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
     (sc.setTailSlot i e).releaseAt = sc.releaseAt := by
+  unfold SchedContext.setTailSlot; split <;> rfl
+
+@[simp] theorem SchedContext.setTailSlot_releasePrevCode (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
+    (sc.setTailSlot i e).releasePrevCode = sc.releasePrevCode := by
   unfold SchedContext.setTailSlot; split <;> rfl
 
 @[simp] theorem SchedContext.setTailSlot_refillHeadPresent (sc : SchedContext) (i : Nat) (e : ReplenishmentEntry) :
@@ -798,6 +773,12 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
   | nil => rfl
   | cons e l ih => simp only [SchedContext.writeTail, ih, SchedContext.setTailSlot_releaseAt]
 
+@[simp] theorem SchedContext.writeTail_releasePrevCode (sc : SchedContext) (i : Nat) (l : List ReplenishmentEntry) :
+    (sc.writeTail i l).releasePrevCode = sc.releasePrevCode := by
+  induction l generalizing sc i with
+  | nil => rfl
+  | cons e l ih => simp only [SchedContext.writeTail, ih, SchedContext.setTailSlot_releasePrevCode]
+
 @[simp] theorem SchedContext.writeTail_refillHeadPresent (sc : SchedContext) (i : Nat) (l : List ReplenishmentEntry) :
     (sc.writeTail i l).refillHeadPresent = sc.refillHeadPresent := by
   induction l generalizing sc i with
@@ -876,6 +857,10 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
 
 @[simp] theorem SchedContext.withReplenishments_releaseAt (sc : SchedContext)
     (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).releaseAt = sc.releaseAt := by
+  simp [SchedContext.withReplenishments]
+
+@[simp] theorem SchedContext.withReplenishments_releasePrevCode (sc : SchedContext)
+    (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).releasePrevCode = sc.releasePrevCode := by
   simp [SchedContext.withReplenishments]
 
 /-- WS-ZA ZA6.3: a slot written reads back; every other slot reads as before. -/
@@ -1039,18 +1024,6 @@ def wellFormed (sc : SchedContext) : Prop :=
   sc.replenishments.length ≤ maxReplenishments
 
 -- ============================================================================
--- Z1-H: SchedContext.bandwidth accessor
--- ============================================================================
-
-/-- Compute the bandwidth pair for admission control. -/
-@[inline] def bandwidth (sc : SchedContext) : Bandwidth :=
-  { budget := sc.budget.val, period := sc.period.val }
-
-/-- Utilization in per-mille (parts per thousand). -/
-@[inline] def utilizationPerMille (sc : SchedContext) : Nat :=
-  sc.bandwidth.utilization
-
--- ============================================================================
 -- Z1-M: SchedContext.default and empty constructors
 -- ============================================================================
 
@@ -1074,7 +1047,7 @@ end SchedContext
 
 /-- Models the thread ↔ SchedContext relationship.
 
-- `unbound`: Thread uses legacy TCB scheduling fields (priority/deadline/timeSlice).
+- `unbound`: Thread uses legacy TCB scheduling fields (priority/timeSlice).
 - `bound`: Thread is bound to a SchedContext for CBS scheduling.
 - `donated`: Thread temporarily holds a SchedContext lent during IPC Call.
   The `originalOwner` is the client thread that donated the SchedContext. -/
@@ -1115,13 +1088,11 @@ alone).  The two govern different halves of a thread's scheduling parameters:
 * **Reservation-owned** — budget and period — come from `scId?` at every
   binding.  A donee is charged to the donor's reservation; that is what a
   donation *is*.
-* **Thread-owned** — priority, deadline and domain — are the thread's own
-  `TCB` fields at every binding.  A donee keeps its own scheduling band and its
-  own domain, and rises to the client's band only through priority
-  inheritance.  In seL4 these live on the TCB (`tcb->tcbPriority`,
+* **Thread-owned** — priority and domain — are the thread's own `TCB` fields at
+  every binding.  A donee keeps its own scheduling band and its own domain.  In seL4 these live on the TCB (`tcb->tcbPriority`,
   `tcb->tcbDomain`) and the scheduling context carries budget and period;
   `schedContext_donate` moves the reservation and touches neither.  WS-SX SX6.4:
-  the context carries no priority, deadline or domain field at all, so there
+  the context carries no priority or domain field at all, so there
   is no mirror to keep.
 
 Reading the donor's SchedContext for a donee's thread-owned parameters is an
@@ -1134,9 +1105,7 @@ authority says anything about the other principal.
 Every reader and writer of a thread-owned parameter classifies through this
 function rather than matching the binding itself, so a binding constructor added
 later (WS-CB's hierarchical servers) must be classified here before it compiles
-— the enumeration-standing-in-for-a-derivation shape `CLAUDE.md` forbids.
-`SystemState.threadBasePriority` (`Model/State.lean`) is the state-level
-resolver built on it. -/
+— the enumeration-standing-in-for-a-derivation shape `CLAUDE.md` forbids. -/
 @[inline] def ownScId? : SchedContextBinding → Option SeLe4n.SchedContextId
   | .unbound => none
   | .bound scId => some scId

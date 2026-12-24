@@ -59,18 +59,13 @@ prove it preserved system-wide by *every* SM5 per-core transition — the SM4.B
 payoff: the contextMatches conjunct that one shared register file could maintain
 on at most one core is now a genuine ∀-core invariant.
 
-The remaining **six** conjuncts are excluded from the structural core for two
+The remaining **four** conjuncts are excluded from the structural core for two
 distinct reasons (the first genuinely-mathematical, the second a scope-bounding
 deferral — neither is a soundness gap):
 
-1. **`edfCurrentHasEarliestDeadlineOnCore`**, `timeSlicePositiveOnCore`,
-   `currentTimeSlicePositiveOnCore`, and `domainTimeRemainingPositiveOnCore`
-   are **dispatch/tick-established**, not transition-stable: a *bare* wake
-   enqueuing an earlier-deadline thread in the running thread's bucket
-   transiently breaks EDF until the next dispatch re-establishes it (precisely
-   *when* the wake fires a preemption SGI).  In the single-core model the same
-   holds — `ensureRunnable` preserves only the base invariant, `schedule`
-   re-establishes EDF.
+1. **`timeSlicePositiveOnCore`**, `currentTimeSlicePositiveOnCore`, and
+   `domainTimeRemainingPositiveOnCore` are **dispatch/tick-established**, not
+   transition-stable.
 
 2. **`schedulerPriorityMatchOnCore`** is register-bank-independent but coupled to
    the run queue's buckets: a priority change re-buckets the thread, so the
@@ -90,9 +85,8 @@ invariant.
 
 ## What this module proves (plan §5 SM5.I)
 
-* **SM5.I.1/.3/.4** — suite re-export of `currentThreadValidOnCore` (I.1),
-  `schedContextRunQueueConsistent_perCore` (I.3), `priorityInheritance_perCore`
-  (I.4) under their plan names.  I.2's run-queue well-formedness is deleted:
+* **SM5.I.1/.3** — suite re-export of `currentThreadValidOnCore` (I.1) and
+  `schedContextRunQueueConsistent_perCore` (I.3) under their plan names.  I.2's run-queue well-formedness is deleted:
   the intrusive queue's layout makes it hold of every queue.
 * **SM5.I.5/.7** — the aggregate `schedulerInvariant_perCore` and the
   system-wide `schedulerInvariant_smp`, plus the new
@@ -131,8 +125,8 @@ system-wide by every transition (§4).  The only `registerContext` write any
 transition makes — the outgoing-thread save — is `==`-idempotent on a thread
 (pathologically) current on a sibling core, discharged by that sibling's
 pre-state `contextMatchesCurrent` and the `RegisterFile` partial equivalence
-(`RegisterFile.beq_symm` / `beq_trans`).  The remaining six full-aggregate
-conjuncts (EDF / two time-slice / domain-time — dispatch/tick-established;
+(`RegisterFile.beq_symm` / `beq_trans`).  The remaining full-aggregate
+conjuncts (two time-slice / domain-time — dispatch/tick-established;
 `schedulerPriorityMatch` — bucket-coupled) are excluded for reasons
 *unrelated* to register banks.
 -/
@@ -150,8 +144,8 @@ open SeLe4n.Kernel.Concurrency (numCores CoreId bootCoreId allCores SgiKind)
 the three register-bank-independent safety conjuncts of the full SM4.C
 `schedulerInvariant_perCore` aggregate that are proved preserved by every SM5
 per-core transition (see the module header for the accounting of the other
-seven: register-bank-gated `contextMatchesCurrent`; dispatch/tick-established
-EDF / time-slice / domain-time; bucket-coupled `schedulerPriorityMatch`;
+six: register-bank-gated `contextMatchesCurrent`; dispatch/tick-established
+time-slice / domain-time; bucket-coupled `schedulerPriorityMatch`;
 and the clean-extension `runQueueUnique` deferred to bound this cut). -/
 def schedulerInvariantStructural_perCore (st : SystemState) (c : CoreId) : Prop :=
   queueCurrentConsistentOnCore st.scheduler c ∧
@@ -199,6 +193,16 @@ theorem clearReschedulePendingOnCore_preserves_schedulerInvariantStructural_smp
     schedulerInvariantStructural_smp (st.clearReschedulePendingOnCore c) := fun c' =>
   schedulerInvariantStructural_perCore_of_flagOnlyWrite (s1 := st) (.of_objects_eq rfl)
     (fun _ => by simp) (fun _ => by simp) (h c')
+
+/-- The end of an empty scheduling point preserves the structural SMP
+invariant: a queue only loses a member. -/
+theorem parkUnfundedHeadOnCore_preserves_schedulerInvariantStructural_smp
+    (st : SystemState) (c : CoreId) (h : schedulerInvariantStructural_smp st) :
+    schedulerInvariantStructural_smp (parkUnfundedHeadOnCore st c) := fun c' =>
+  let ⟨hQ, hV, hT⟩ := h c'
+  ⟨parkUnfundedHeadOnCore_queueCurrentConsistentOnCore hQ,
+   parkUnfundedHeadOnCore_currentThreadValidOnCore hV,
+   parkUnfundedHeadOnCore_runnableThreadsAreTCBsOnCore hT⟩
 
 -- Per-conjunct projections from the structural per-core aggregate.
 
@@ -393,7 +397,7 @@ theorem contextMatchesCurrentOnCore_frame_at
 the four register-bank-independent safety conjuncts plus
 `contextMatchesCurrentOnCore` (sound system-wide now that SM4.B gives per-core
 register banks).  This is the maximal *register-bank-sound* per-core scheduler
-invariant (the remaining six conjuncts — EDF / the two time-slice conjuncts /
+invariant (the remaining five conjuncts — the two time-slice conjuncts /
 domain-time, which are dispatch/tick-established; `schedulerPriorityMatch`, which
 is bucket-coupled; and `runQueueUnique` — are excluded for reasons unrelated
 to register banks). -/
@@ -444,6 +448,14 @@ theorem clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralReg_s
     schedulerInvariantStructuralReg_smp (st.clearReschedulePendingOnCore c) := fun c' =>
   schedulerInvariantStructuralReg_perCore_of_flagOnlyWrite (s1 := st) (.of_objects_eq rfl) rfl
     (fun _ => by simp) (fun _ => by simp) (h c')
+
+/-- The end of an empty scheduling point preserves the register-bank-extended
+structural SMP invariant. -/
+theorem parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp
+    (st : SystemState) (c : CoreId) (h : schedulerInvariantStructuralReg_smp st) :
+    schedulerInvariantStructuralReg_smp (parkUnfundedHeadOnCore st c) := fun c' =>
+  ⟨parkUnfundedHeadOnCore_preserves_schedulerInvariantStructural_smp st c (fun d => (h d).1) c',
+   parkUnfundedHeadOnCore_contextMatchesCurrentOnCore (h c').2⟩
 
 /-- The full SM4.C per-core aggregate implies the register-bank-extended structural
 invariant (its `contextMatchesCurrent` conjunct is the 5th here). -/
@@ -707,9 +719,9 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructural_smp
   · exact absurd h (by simp)                                  -- selection error: impossible
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructural_smp _ _
+      exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructural_smp _ _
         (dropCurrentOnCore_preserves_schedulerInvariantStructural_smp st c₀ hInv hPre)
-    · rw [Except.ok.injEq] at h; subst h; exact hPre          -- nothing eligible: st' = st
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructural_smp _ _ hPre          -- nothing eligible: st' = st
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -718,9 +730,9 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructural_smp
           (switchToThreadOnCore_preserves_schedulerInvariantStructural_smp st c₀ _ sSw hInv hPre hSw)
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructural_smp _ _
+          exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructural_smp _ _
             (dropCurrentOnCore_preserves_schedulerInvariantStructural_smp st c₀ hInv hPre)
-        · rw [Except.ok.injEq] at h; subst h; exact hPre
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructural_smp _ _ hPre
     · rw [Except.ok.injEq] at h; subst h
       exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructural_smp _ _ hPre           -- does not outrank: st' = st
 
@@ -1088,9 +1100,9 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructuralReg_smp
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralReg_smp _ _
+      exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp _ _
         (dropCurrentOnCore_preserves_schedulerInvariantStructuralReg_smp st c₀ hInv hPre)
-    · rw [Except.ok.injEq] at h; subst h; exact hPre
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp _ _ hPre
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -1099,9 +1111,9 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructuralReg_smp
           (switchToThreadOnCore_preserves_schedulerInvariantStructuralReg_smp st c₀ _ sSw hInv hPre hSw)
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralReg_smp _ _
+          exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp _ _
             (dropCurrentOnCore_preserves_schedulerInvariantStructuralReg_smp st c₀ hInv hPre)
-        · rw [Except.ok.injEq] at h; subst h; exact hPre
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp _ _ hPre
     · rw [Except.ok.injEq] at h; subst h
       exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralReg_smp _ _ hPre
 
@@ -1295,10 +1307,18 @@ theorem clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralRegNo
   schedulerInvariantStructuralRegNodup_perCore_of_flagOnlyWrite (s1 := st) (.of_objects_eq rfl) rfl
     (fun _ => by simp) (fun _ => by simp) (h c')
 
+/-- The end of an empty scheduling point preserves the Nodup-extended structural
+SMP invariant. -/
+theorem parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
+    (st : SystemState) (c : CoreId) (h : schedulerInvariantStructuralRegNodup_smp st) :
+    schedulerInvariantStructuralRegNodup_smp (parkUnfundedHeadOnCore st c) := fun c' =>
+  ⟨parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp st c (fun d => (h d).1) c',
+   RunQueue.toList_nodup _⟩
+
 /-- KSC-1: `markKeyChangeFor` (the key-change writer) only ever raises
 reschedule-pending flags, so it preserves the Nodup-extended invariant. -/
 theorem markKeyChangeFor_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId)
     (h : schedulerInvariantStructuralRegNodup_smp st) :
     schedulerInvariantStructuralRegNodup_smp (markKeyChangeFor st tid k) := fun c' =>
   schedulerInvariantStructuralRegNodup_perCore_of_flagOnlyWrite
@@ -1361,8 +1381,8 @@ theorem runQueueUniqueOnCore_smp_of_operated_and_frame
 -- `schedulerInvariantStructuralExtended_perCore` adds the three register-bank-
 -- independent, *every-transition* (Tier A) conjuncts that `RegNodup` omits:
 -- `timeSlicePositiveOnCore`, `currentTimeSlicePositiveOnCore`, and
--- `schedulerPriorityMatchOnCore`.  Together with the two dispatch-established
--- (Tier B) conjuncts (`edf` / `domainTimeRemaining`) this is the full
+-- `schedulerPriorityMatchOnCore`.  Together with the dispatch-established
+-- (Tier B) conjunct (`domainTimeRemaining`) this is the full
 -- `schedulerInvariant_perCore`.  Like `RegNodup` it is preserved by genuine
 -- multi-core dispatch (no shared-register conflict beyond the `contextMatches`
 -- conjunct already in `RegNodup`).  `schedulerPriorityMatchOnCore` preservation
@@ -1623,32 +1643,7 @@ theorem scheduleEffectiveOnCore_preserves_schedulerInvariantStructuralRegNodup_s
       (fun c => (hPre c).1) hStep) ?_
   refine runQueueUniqueOnCore_smp_of_operated_and_frame (c₀ := c₀) (fun c => (hPre c).2) ?_
     (fun c' hc => (scheduleEffectiveOnCore_independent_of_other_core st c₀ c' st' hc hStep).2)
-  -- operated core: dispatch dequeues (`remove`), idle case is the idle fallback.
-  unfold runQueueUniqueOnCore
-  unfold scheduleEffectiveOnCore at hStep
-  cases hCh : chooseThreadEffectiveOnCore st c₀ with
-  | error e => rw [hCh] at hStep; simp at hStep
-  | ok res =>
-    rw [hCh] at hStep
-    cases res with
-    | none =>
-      simp only [Except.ok.injEq] at hStep; subst hStep
-      apply idleFallbackOnCore_preserves_runQueueOnCore_nodup
-      rw [saveOutgoingContextOnCore_scheduler]; exact (hPre c₀).2
-    | some tid =>
-      cases hTcb : st.getTcb? tid with
-      | none => simp [hTcb] at hStep
-      | some tcb =>
-        simp only [hTcb] at hStep
-        split at hStep
-        · simp only [Except.ok.injEq] at hStep; subst hStep
-          simp only [SchedulerState.clearReschedulePendingOnCore_runQueueOnCore,
-            SchedulerState.setCurrentOnCore_runQueueOnCore,
-            restoreIncomingContextOnCore_scheduler, SystemState.runRemoveOnCore_scheduler,
-            SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-          rw [saveOutgoingContextOnCore_scheduler]
-          exact RunQueue.remove_preserves_toList_nodup _ tid (hPre c₀).2
-        · simp at hStep
+  exact scheduleEffectiveOnCore_preserves_runQueueOnCore_nodup st c₀ st' (hPre c₀).2 hStep
 
 theorem scheduleOrIdleOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
     (st : SystemState) (c₀ : CoreId) (st' : SystemState)
@@ -1713,9 +1708,9 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructuralRegNodup
   · exact absurd h (by simp)
   · split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _
+      exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _
         (dropCurrentOnCore_preserves_schedulerInvariantStructuralRegNodup_smp st c₀ hInv hPre)
-    · rw [Except.ok.injEq] at h; subst h; exact hPre
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _ hPre
   · split at h
     · split at h
       · rename_i sSw hSw
@@ -1724,9 +1719,9 @@ theorem handleRescheduleSgiOnCore_preserves_schedulerInvariantStructuralRegNodup
           (switchToThreadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp st c₀ _ sSw hInv hPre hSw)
       · split at h
         · rw [Except.ok.injEq] at h; subst h
-          exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _
+          exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _
             (dropCurrentOnCore_preserves_schedulerInvariantStructuralRegNodup_smp st c₀ hInv hPre)
-        · rw [Except.ok.injEq] at h; subst h; exact hPre
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _ hPre
     · rw [Except.ok.injEq] at h; subst h
       exact clearReschedulePendingOnCore_preserves_schedulerInvariantStructuralRegNodup_smp _ _ hPre
 
@@ -2868,7 +2863,7 @@ theorem wakeThread_preserves_runQueueSafetyOnCore (st : SystemState)
 /-- KSC-1: `markKeyChangeFor` only raises reschedule-pending flags, so the
 run-queue safety bundle carries across it on every core. -/
 theorem runQueueSafetyOnCore_of_markKeyChangeFor (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (c : CoreId) (h : runQueueSafetyOnCore st c) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) (h : runQueueSafetyOnCore st c) :
     runQueueSafetyOnCore (markKeyChangeFor st tid k) c :=
   runQueue_frame_preserves_runQueueSafetyOnCore st _ c (markKeyChangeFor_runQueueOnCore st tid k c)
     (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h
@@ -3384,7 +3379,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
             (resolveInsertPriority
               { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)) h2
         have h3' := allThreadsTimeSlicePositive_of_objects_eq
-          (markKeyChangeFor_objects _ tid (effectiveSchedParams st tcb)) h3
+          (markKeyChangeFor_objects _ tid tcb.schedKey) h3
         have h4 := timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive _ scId c
           (by rw [markKeyChangeFor_objects]
               exact SystemState.runEnqueueOnCore_objects_invExt _ c tid _ hInv2) h3'
@@ -3422,7 +3417,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
             (resolveInsertPriority
               { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)) h2
         have h3' := allThreadsTimeSlicePositive_of_objects_eq
-          (markKeyChangeFor_objects _ tid (effectiveSchedParams st tcb)) h3
+          (markKeyChangeFor_objects _ tid tcb.schedKey) h3
         have h4 := timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive _ scId c
           (by rw [markKeyChangeFor_objects]
               exact SystemState.runEnqueueOnCore_objects_invExt _ c tid _ hInv2) h3'
@@ -3522,7 +3517,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)
           tcb hTidR h2
         have h3' := runQueue_frame_preserves_runQueueSafetyOnCore _
-          (markKeyChangeFor _ tid (effectiveSchedParams st tcb)) c
+          (markKeyChangeFor _ tid tcb.schedKey) c
           (markKeyChangeFor_runQueueOnCore _ tid _ c)
           (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h3
         have h4 := timeoutBlockedThreads_preserves_runQueueSafetyOnCore _ scId c c
@@ -3578,7 +3573,7 @@ theorem timerTickBudgetOnCore_preserves_runQueueSafetyOnCore
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)
           tcb hTidR h2
         have h3' := runQueue_frame_preserves_runQueueSafetyOnCore _
-          (markKeyChangeFor _ tid (effectiveSchedParams st tcb)) c
+          (markKeyChangeFor _ tid tcb.schedKey) c
           (markKeyChangeFor_runQueueOnCore _ tid _ c)
           (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h3
         have h4 := timeoutBlockedThreads_preserves_runQueueSafetyOnCore _ scId c c
@@ -4164,10 +4159,13 @@ theorem handleRescheduleSgiOnCore_preserves_allThreadsTimeSlicePositive (st : Sy
           simp only at hStep
           split at hStep
           · simp only [Except.ok.injEq] at hStep; subst hStep
-            exact allThreadsTimeSlicePositive_of_objects_eq rfl
-              (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c _ hInv h)
+            exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+              (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
+              (allThreadsTimeSlicePositive_of_objects_eq rfl
+                (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c _ hInv h))
           · simp only [Except.ok.injEq] at hStep; subst hStep
-            exact allThreadsTimeSlicePositive_of_objects_eq rfl h
+            exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+                (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c) h
       | some tid =>
           simp only at hStep
           split at hStep
@@ -4178,10 +4176,13 @@ theorem handleRescheduleSgiOnCore_preserves_allThreadsTimeSlicePositive (st : Sy
                 (switchToThreadOnCore_preserves_allThreadsTimeSlicePositive st c tid sSw hInv hSw h)
             · split at hStep
               · simp only [Except.ok.injEq] at hStep; subst hStep
-                exact allThreadsTimeSlicePositive_of_objects_eq rfl
-                  (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c _ hInv h)
+                exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+                  (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
+                  (allThreadsTimeSlicePositive_of_objects_eq rfl
+                    (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c _ hInv h))
               · simp only [Except.ok.injEq] at hStep; subst hStep
-                exact allThreadsTimeSlicePositive_of_objects_eq rfl h
+                exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+                  (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c) h
           · simp only [Except.ok.injEq] at hStep; subst hStep
             exact allThreadsTimeSlicePositive_of_objects_eq rfl h
 
@@ -4300,8 +4301,8 @@ discharges `timeSlicePositiveOnCore` / `currentTimeSlicePositiveOnCore` on every
 core (the SM4.C bridges), so this bundle captures 8 of the 11
 `schedulerInvariant_perCore` conjuncts and — unlike the per-core run-queue-scoped
 `timeSlicePositiveOnCore` — is preserved by the wake / budget tick / dispatch
-**unconditionally** (the motivation for the global strengthening).  The three
-remaining conjuncts (`schedulerPriorityMatch`, budget-EDF, `domainTimeRemaining`)
+**unconditionally** (the motivation for the global strengthening).  The two
+remaining conjuncts (`schedulerPriorityMatch`, `domainTimeRemaining`)
 are the Tier-B / AK2-B follow-on. -/
 def schedulerInvariantStrong_smp (st : SystemState) : Prop :=
   schedulerInvariantStructuralRegNodup_smp st ∧ allThreadsTimeSlicePositive st

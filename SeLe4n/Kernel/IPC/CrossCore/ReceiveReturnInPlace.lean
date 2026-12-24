@@ -44,15 +44,23 @@ theorem releaseRemoveAnywhere_mapTcbInPlace (st : SystemState) (g : TCB → TCB)
 
 end ReleaseRemoveMoves
 
+theorem releaseSetPrev_keepsFinds (st : SystemState) (n p : UInt64) :
+    (st.releaseSetPrev n p).objectsKeepFinds st := by
+  unfold SystemState.releaseSetPrev
+  split
+  · exact .refl _
+  · exact fun _ => ObjectStore.findsKey_mapValueAt _ _ _ _
+
 theorem releaseUnlinkOn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     (st.releaseUnlinkOn c s).objectsKeepFinds st := by
   unfold SystemState.releaseUnlinkOn
   split
   · dsimp only
     split
-    · exact fun _ => ObjectStore.findsKey_mapValueAt _ _ _ _
-    · exact fun _ => (ObjectStore.findsKey_mapValueAt _ _ _ _).trans
-        (ObjectStore.findsKey_mapValueAt _ _ _ _)
+    · exact fun x => (ObjectStore.findsKey_mapValueAt _ _ _ _).trans
+        (releaseSetPrev_keepsFinds st _ _ x)
+    · exact fun x => ((ObjectStore.findsKey_mapValueAt _ _ _ _).trans
+        (ObjectStore.findsKey_mapValueAt _ _ _ _)).trans (releaseSetPrev_keepsFinds st _ _ x)
   · exact .refl _
 
 theorem releaseRemoveOn_keepsFinds (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :

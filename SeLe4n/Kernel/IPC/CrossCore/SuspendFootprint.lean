@@ -39,7 +39,7 @@ open SeLe4n.Kernel.Concurrency (CoreId
 -- §10  The `.tcbSuspend` arm — the step frames its segments rest on
 -- ============================================================================
 --
--- The run segment re-runs the pipeline to the state its chain walk starts from,
+-- The run segment re-runs the pipeline to the state its scheduling point runs on,
 -- and the replenish segment is the release removal's purge core read at the state
 -- that removal runs on (WS-ZA ZA6.33: seL4's suspend neither unbinds nor returns
 -- a loan, so the only replenish queue it writes is the one `tcbReleaseRemove`

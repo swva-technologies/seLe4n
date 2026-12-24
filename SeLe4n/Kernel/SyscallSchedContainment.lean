@@ -484,12 +484,8 @@ theorem schedLockSet_replyTransferOnCore_coversWrites (replier callerTid : SeLe4
 
 /-- **WS-RR RR8.12 Cut C6e**: `.replyRecv`'s footprint covers its writes.
 
-The arm whose footprint covers its **whole** body: `endpointReplyRecvWriteSet` re-runs
-the spine to the state each of the two chain walks starts from and appends
-`pipChainWriteSet` there (Cut C2), so the walked members' run queues are static
-members rather than a dynamically declared extension — which is what makes this a
-complete coverage claim and not a claim about a prefix.  `.receive` is the one
-declared arm whose walk sits outside its run segment.
+`endpointReplyRecvWriteSet` re-runs the spine to the state each leg starts from and
+names that leg's cores there, so the footprint covers the arm's **whole** body.
 
 The replenish half is the four-stage composition: the pop's pair, the block path's
 pair, the re-donation's pair, each read at the state its own stage runs on, with

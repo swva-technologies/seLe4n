@@ -228,7 +228,7 @@ variable {ctx : LabelingContext}
 `reply_remove`): the reply leg, then the donation return to the answered
 caller, whose owner obligation is read at the pre-reply state through the reply
 linkage (`answeredFrame_labelEq`) and carried across the reply leg's links
-shrink; then the priority walk. -/
+shrink. -/
 theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg : IpcMessage}
     {c : CoreId} {st : SystemState} (hInv : st.objects.invExt)
     (hLink : replyCallerLinkageReciprocal st) (keep : Bool := false) :

@@ -1141,18 +1141,17 @@ def withReleaseEntryOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.Cor
               refillHeadAmount := sc.budget.word, refillHeadEligibleAt := t,
               refillTailCount := 0 }) c s
 
-/-- Runtime form of `chooseThreadOnCoreSelects`: core `c`'s selection read
-through the threads' run-queue links (`chooseThreadOnCoreByLinks`, equal to
-`chooseThreadOnCore` under the link refinement by `chooseThreadOnCoreByLinks_eq`). -/
-def selectsByLinks (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
+/-- The kernel's own selection on core `c` is the thread `tid`: the runtime
+form of `chooseThreadEffectiveOnCoreSelects`. -/
+def kernelSelects (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) : Bool :=
-  match SeLe4n.Kernel.chooseThreadOnCoreByLinks st c with
+  match SeLe4n.Kernel.chooseThreadEffectiveOnCore st c with
   | .ok (some t) => t == tid
   | _ => false
 
-/-- Runtime form of `chooseThreadOnCoreIdleFallback` (see `selectsByLinks`). -/
-def idleFallbackByLinks (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : Bool :=
-  match SeLe4n.Kernel.chooseThreadOnCoreByLinks st c with
+/-- Runtime form of `chooseThreadEffectiveOnCoreIdleFallback` (see `kernelSelects`). -/
+def kernelSelectsNone (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : Bool :=
+  match SeLe4n.Kernel.chooseThreadEffectiveOnCore st c with
   | .ok none => true
   | _ => false
 

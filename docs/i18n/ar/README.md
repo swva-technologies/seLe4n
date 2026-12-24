@@ -76,8 +76,9 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
   IPC؛ ويستبعد `donationChainAcyclic` المنح الدائري
 - **مهلات IPC المدفوعة بالميزانية** — يُزال الخيط المحجوب الذي نفدت ميزانيته من
   طابور نقطة النهاية الخاصة به (`timeoutThread`)
-- **وراثة الأولوية** — انتشار متعدٍّ مع خلوّ مُتحقَّق آليًا من دورات الحجب
-  (`blockingAcyclic`) ومبرهنة انعكاس محدود (`pip_bounded_inversion`)
+- **جدولة بزمن ثابت** — طابور جاهزية واحد لكل نطاق وأولوية مع خريطة بتّات، كما
+  في seL4: اختيار خيط وإدراجه وإزالته خطوات بعدد ثابت، والاختيار مُبرهَن أنه
+  الأعلى أولوية (`chooseThreadEffectiveOnCore_selects_highest`)
 - **زمن استجابة محدود** — حدّ وسيطي لأسوأ زمن استجابة،
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`، مع صيغة لكل نواة معالج)، مُبرهَن على وحدات
@@ -245,7 +246,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -286,7 +287,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **الخوادم السلبية** | منح SchedContext | منح مُتحقَّق منه مع اللامتغيّر `donationChainAcyclic` |
 | **IPC** | طابور واحد لكل نقطة نهاية، مربوط عبر كتل TCB | طابور إرسال وطابور استقبال لكل نقطة نهاية، كلاهما مربوط عبر كتل TCB مع إزالة بزمن O(1) من أي موضع؛ مهلات مدفوعة بالميزانية |
 | **تدفق المعلومات** | تقسيم ثنائي مرتفع/منخفض | سياسة قابلة للضبط بعدد N من النطاقات، وحدّ إنفاذ يثبّته `enforcementBoundaryExtended_count`، ومبرهنة عدم تداخل لكل خطوة، وسجل تدقيق تتحكم فيه القدرات لكل رفع سرية مصرّح به |
-| **وراثة الأولوية** | ليست في النواة | PIP متعدٍّ مُتحقَّق منه آليًا بلا دورات حجب، مع مبرهنة انعكاس محدود |
 | **زمن استجابة محدود** | لا حدّ WCRT رسمي | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`، مُبرهَن على وحدات الحيوية |
 | **مخزن الكائنات** | كائنات في عناوين فيزيائية | مصفوفة مفهرسة بمعرّف الكائن: البحث أو الكتابة خانة واحدة؛ وعُقد CNode مصفوفات خانات مسطّحة كما في seL4 |
 | **تعيين الذاكرة** | لا تفرض النواة W^X | فرض W^X لكل إطار لامتغيّرًا؛ وفحوص نوع الذاكرة ترفض الاسم المستعار غير المخزَّن مؤقتًا لذاكرة RAM |

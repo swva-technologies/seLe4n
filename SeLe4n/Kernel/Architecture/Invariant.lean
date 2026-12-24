@@ -1227,8 +1227,8 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- schedulerInvariantBundleFull: swap contextMatchesCurrent
-  · obtain ⟨hBase, hTs, hCts, hEdf, _, hRunn, hPri, hDom, hDomE⟩ := hSched
-    exact ⟨hBase, hTs, hCts, hEdf, hCtx, hRunn, hPri, hDom, hDomE⟩
+  · obtain ⟨hBase, hTs, hCts, _, hRunn, hPri, hDom, hDomE⟩ := hSched
+    exact ⟨hBase, hTs, hCts, hCtx, hRunn, hPri, hDom, hDomE⟩
   -- capabilityInvariantBundle
   · exact writeRegisterState_preserves_capabilityInvariantBundle reg value st hCap
   -- coreIpcInvariantBundle
@@ -1261,9 +1261,9 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
     · have hObjEq : (writeRegisterState reg value st).objects = st.objects := rfl
       exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
   -- schedulerInvariantBundleExtended: swap contextMatchesCurrent in inner Full
-  · obtain ⟨⟨hBase, hTs, hCts, hEdf, _, hRunn, hPri, hDom, hDomE⟩,
+  · obtain ⟨⟨hBase, hTs, hCts, _, hRunn, hPri, hDom, hDomE⟩,
             hBud, hCBud, hWf, hRq, hBind, hEff⟩ := hExt
-    exact ⟨⟨by exact hBase, by exact hTs, by exact hCts, by exact hEdf, hCtx,
+    exact ⟨⟨by exact hBase, by exact hTs, by exact hCts, by exact hCtx,
             by exact hRunn, by exact hPri, by exact hDom, by exact hDomE⟩,
            by exact hBud, by exact hCBud, by exact hWf, by exact hRq,
            by exact hBind, by exact hEff⟩
@@ -1348,8 +1348,7 @@ private theorem contextSwitchState_preserves_ipcInvariantFull
     3. Not in runnable queue (dequeue-on-dispatch)
     4. Time-slice positivity
     5. IPC readiness (ipcState = .ready)
-    6. EDF compatibility (deadline = 0)
-    7. Budget sufficiency -/
+    6. Budget sufficiency -/
 theorem contextSwitchState_preserves_proofLayerInvariantBundle
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) (st : SystemState)
     (tcb : TCB) (h0 : newTid ≠ ⟨0⟩)
@@ -1359,7 +1358,6 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     (hNotRunnable : newTid ∉ st.scheduler.runnable)
     (hTimeSlice : tcb.timeSlice > 0)
     (hIpcReady : tcb.ipcState = .ready)
-    (hDeadline : tcb.deadline.toNat = 0)
     (hBudgetPost : currentBudgetPositive (contextSwitchState newTid newRegs st)) :
     proofLayerInvariantBundle (contextSwitchState newTid newRegs st) := by
   -- The caller reads the thread through the typed accessor; the interior's
@@ -1412,17 +1410,6 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   have hTsPost : currentTimeSlicePositive (contextSwitchState newTid newRegs st) := by
     show currentTimeSlicePositive { st with machine := _, scheduler := _ }
     unfold currentTimeSlicePositive; simp [SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]; exact hTimeSlice
-  -- edfCurrentHasEarliestDeadline: deadline = 0 → trivially satisfied
-  have hEdfPost : edfCurrentHasEarliestDeadline (contextSwitchState newTid newRegs st) := by
-    show edfCurrentHasEarliestDeadline { st with machine := _, scheduler := _ }
-    unfold edfCurrentHasEarliestDeadline; simp [SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]
-    intro tid _
-    cases h : st.objects[tid.toObjId]? with
-    | none => trivial
-    | some obj =>
-      cases obj with
-      | tcb _ => intro _ _; left; exact hDeadline
-      | _ => trivial
   -- Compose the 12-tuple (WS-SM SM7.B: pendingBounded transports — the
   -- context switch frames `tlbShootdown` definitionally)
   refine ⟨?_, ?_, ?_, ?_, by exact hLife, ?_,
@@ -1431,12 +1418,12 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- 1. schedulerInvariantBundleFull
-  · obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, _, hRunn, hPri, hDom, hDomE⟩ := hSched
+  · obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, hRunn, hPri, hDom, hDomE⟩ := hSched
     have hQCC : queueCurrentConsistent
         (st.scheduler.setCurrentOnCore bootCoreId (some newTid)) := by
       unfold queueCurrentConsistent; simp [hN]; exact hNotRunnable
     exact ⟨⟨hQCC, hUniq, hValidPost⟩,
-           hTs, hTsPost, hEdfPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩
+           hTs, hTsPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩
   -- 2. capabilityInvariantBundle: objects unchanged
   · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hCap
     exact ⟨by exact h1, by exact h2, by exact h3, by exact h4, by exact h5, by exact h6⟩
@@ -1474,12 +1461,12 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
       exact untypedRegionsDisjoint_frame st _ hObjEq rfl h11
   -- 10. schedulerInvariantBundleExtended: rebuild with new current-thread predicates
   · obtain ⟨hFull, hBud, _, hWf, hRq, hBind, hEff⟩ := hExt
-    obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, _, hRunn, hPri, hDom, hDomE⟩ := hFull
+    obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, hRunn, hPri, hDom, hDomE⟩ := hFull
     have hQCC : queueCurrentConsistent
         (st.scheduler.setCurrentOnCore bootCoreId (some newTid)) := by
       unfold queueCurrentConsistent; simp [hN]; exact hNotRunnable
     exact ⟨⟨⟨hQCC, hUniq, hValidPost⟩,
-            hTs, hTsPost, hEdfPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩,
+            hTs, hTsPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩,
            hBud, hBudgetPost, hWf, hRq, hBind, hEff⟩
   -- 11. notificationWaiterConsistent: objects unchanged
   · exact notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC

@@ -44,7 +44,7 @@ theorem schedulingPointHidden_of_frame {st st' : SystemState} {c : CoreId}
     (hMem : ∀ x, x ∈ st'.scheduler.runQueueOnCore c ↔ x ∈ st.scheduler.runQueueOnCore c)
     (hCur : st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c) :
     schedulingPointHidden ctx observer st' c :=
-  ⟨hInv, hRef c, fun t ht => h.queue t ((hMem t).mp ht),
+  ⟨hInv, hRef, fun t ht => h.queue t ((hMem t).mp ht),
     fun t ht => h.current t (hCur ▸ ht), h.idle⟩
 
 /-- **The priority ops' preemption seam is invisible on every core** when the
@@ -64,9 +64,8 @@ theorem priorityRescheduleOnCore_lowEquivalent {st st' : SystemState}
   · exact handleRescheduleSgiOnCore_lowEquivalent st st' executingCore hSched h
 
 /-- **The priority ops' shared effect is invisible** to an observer that sees
-neither the target thread nor its object, nor any server on the target's
-blocking chain, when the executing core's scheduling point is hidden: the
-source write, the re-bucket, the key hook and the inheritance re-walk touch
+neither the target thread nor its object, when the executing core's scheduling
+point is hidden: the source write, the re-bucket and the key hook touch
 hidden threads only, and the preemption seam reads a scheduling point they
 leave as hidden as they found it. -/
 theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
@@ -82,14 +81,14 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
     projectState ctx observer st' = projectState ctx observer st := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   have hObjMid := SchedContext.PriorityManagement.markKeyChangeFor_migrate_updatePrioritySource_objects_invExt
-    st tid tcb newPriority (determineTargetCore st tid) (effectiveSchedParams st tcb) hSched.objects
+    st tid tcb newPriority (determineTargetCore st tid) tcb.schedKey hSched.objects
   have hProjMid :
       projectState ctx observer
         (markKeyChangeFor
             (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
               (SchedContext.PriorityManagement.updatePrioritySource st tid tcb newPriority)
               tid newPriority (determineTargetCore st tid))
-            tid (effectiveSchedParams st tcb)) = projectState ctx observer st :=
+            tid tcb.schedKey) = projectState ctx observer st :=
     ((markKeyChangeFor_preserves_projection ctx observer _ _ _).trans
         ((migrateRunQueueBucketOnCore_preserves_projection ctx observer _ tid newPriority _
             hTargetThreadHigh).trans
@@ -99,7 +98,7 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
     ((SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb newPriority).trans
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid newPriority
         (determineTargetCore st tid))).trans
-    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb)))
+    ((markKeyChangeFor_runQueueStage _ tid tcb.schedKey))
   obtain ⟨hInvMid, hRefMid⟩ := hStage.1.links hSched.objects hRefined
   have hSchedMid := schedulingPointHidden_of_frame hSched hInvMid hRefMid
     (fun x => by
@@ -112,9 +111,9 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
         SchedContext.PriorityManagement.updatePrioritySource_scheduler_eq])
   exact ((priorityRescheduleOnCore_lowEquivalent hSchedMid hStep) bootCoreId).trans hProjMid
 
-/-- **`setPriorityOnCore` is invisible** to an observer that sees neither the
-target nor any server on its blocking chain, when the executing core's
-scheduling point is hidden.  The live `.tcbSetPriority` arm's operation. -/
+/-- **`setPriorityOnCore` is invisible** to an observer that does not see the
+target, when the executing core's scheduling point is hidden.  The live
+`.tcbSetPriority` arm's operation. -/
 theorem setPriorityOnCore_preserves_projection
     (st st' : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
     (newPriority : SeLe4n.Priority) (executingCore : CoreId)

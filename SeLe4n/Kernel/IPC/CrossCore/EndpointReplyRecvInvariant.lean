@@ -414,7 +414,7 @@ theorem replyRecvPopDonation_preserves_replenishQueueAffinityConsistent_smp
 
 /-- **WS-RR RR2.20 / WS-RM (`v0.35.6`): the post-receive half restores it too.**
 Its re-donation is the third live hand-off, and it migrates its own
-replenishments for the same reason; the deschedule and the chain walk write no
+replenishments for the same reason; the deschedule writes no
 replenish queue at all. -/
 theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_smp
     (tid nextThread : SeLe4n.ThreadId)
@@ -1504,13 +1504,13 @@ theorem replyRecvPostReceiveDonation_replenishQueueOnCore_of_none
 replenish queue outside `replyRecvPostReceiveReplenishCores` — the FOOTPRINT's own
 third segment, keyed on it rather than on which arm the half took.
 
-Three branches, each the definition's own.  The never-donated arm is the chain walk,
-which writes run queues and no replenish queue.  The donated-but-no-new-Call arm is
-the holder's deschedule and the walk, which write neither.  And the re-donation arm
+Three branches, each the definition's own.  The never-donated arm writes nothing.
+The donated-but-no-new-Call arm is
+the holder's deschedule, which writes no replenish queue.  And the re-donation arm
 is the deschedule, then `applyRendezvousCallDonation` at exactly the cores the
 segment names — read at the *descheduled* state, as the segment reads them, which is
 sound because the deschedule writes no replenish queue
-(`replyRecvHolderDeschedule_replenishQueueOnCore`) — then the walk. -/
+(`replyRecvHolderDeschedule_replenishQueueOnCore`). -/
 theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
     (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
@@ -1719,8 +1719,8 @@ what the replenish clause of `footprintCoversWrites` needs.  Each stage's own
 `_ne` is stated at the very sub-segment the definition appends at that stage — the
 pop's pair, the block path's pair, the re-donation's pair — so this proof is the
 composition `replyRecvHandoffReplenishCores_eq_of_legs` already names rather than a
-second reading of the arm.  The tail (the priority hand-off and the two stagers)
-writes run queues and register contexts and no replenish queue at all. -/
+second reading of the arm.  The tail (the two stagers)
+writes register contexts and no replenish queue at all. -/
 theorem endpointReplyRecvOnCore_replenishQueueOnCore_ne
     {answer : Option Architecture.FaultReplyOutcome}
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : SeLe4n.ReplyId)
@@ -1826,11 +1826,6 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_ne
 WS-OD OD3.6 donation write no replenish queue outside
 `endpointReceiveHandoffReplenishCores` — the FOOTPRINT's own segment, keyed on it
 rather than on which of the arm's three shapes the state takes.
-
-The claim is about the leg **composed with the donation** and not with the chain
-walk: the walk's cores are state-discovered and are declared dynamically through
-`pipChainSchedFootprint`, which is why `.receive` is the one declared arm whose
-walk sits outside its run segment.
 
 `queueHeadBlockedConsistent` is the one invariant this needs, and it is needed for
 exactly one corner: a rendezvous whose sender is *not* a `Call` yet whose

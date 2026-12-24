@@ -15,15 +15,14 @@ import SeLe4n.Kernel.IPC.CrossCore.FaultReceiveInPlace
 # A capability-carrying call rendezvous, delivered in place
 
 The specification's call transfers the caller's capabilities on the state the
-call rendezvous left, then decides the scheduling-context donation and walks
-the receiver's priority chain on the state the transfer left.  The transfer
-writes CNode slots, their derivation links, an untyped source's free index and
-the receiver's buffer and space-slot link words, never a thread's state, so a rendezvous that donates
-nothing still donates nothing after it (`receiveTransferCaps_keepsBindings`,
-which needs no `invExt`: every write lands on a key already present, and an
-insert at a present key never resizes).  The in-place call (`performCallCapsDelivered`) is the
-rendezvous, the transfer in place (`capTransferK`), the priority walk and the
-frame carrying the transfer's report (`callRendezvousCaps_eq_delivered`).
+call rendezvous left, then decides the scheduling-context donation on the state
+the transfer left.  The transfer writes CNode slots, their derivation links, an
+untyped source's free index and the receiver's buffer and space-slot link words,
+never a thread's state, so a rendezvous that donates nothing still donates
+nothing after it (`receiveTransferCaps_keepsBindings`).  The in-place call
+(`performCallCapsDelivered`) is the rendezvous, the transfer in place
+(`capTransferK`) and the frame carrying the transfer's report
+(`callRendezvousCaps_eq_delivered`).
 -/
 
 namespace SeLe4n.Kernel
@@ -254,7 +253,7 @@ theorem receiveTransferCaps_carriesThreads
 
 /-- **A donating call's last writes, with the transfer's report**: the
 donation and the replenishment's migration on the state the transfer left,
-the server's priority walk, then the frame carrying the report. -/
+then the frame carrying the report. -/
 @[noinline] def finishCallCapsDonating (capInfo : Nat) (Y : SystemState)
     (caller r : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome : Concurrency.CoreId)
@@ -263,8 +262,7 @@ the server's priority walk, then the frame carrying the report. -/
   deliverCapsFrame capInfo (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
       doneeHome) r layout rf len badgeWord badged
 
-/-- **A call's last writes, with the transfer's report**: the receiver's
-priority walk on the state the transfer left, then the frame carrying the
+/-- **A call's last write, with the transfer's report**: the frame carrying the
 report.  The report comes first, so it is read before the state is handed
 over. -/
 @[noinline] def finishCallCaps (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
@@ -276,7 +274,7 @@ over. -/
 
 /-- **The call rendezvous that transfers capabilities, delivered**: the
 receiver woken without the message and the caller blocked on the reply, the
-transfer in place, the priority walk, then the frame with the transfer's
+transfer in place, then the frame with the transfer's
 report.  The caller and the receiver enter as the words the transfer reads of
 them (`capTransferK`), read before the rendezvous. -/
 @[noinline] def performCallCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -304,7 +302,7 @@ them (`capTransferK`), read before the rendezvous. -/
 
 /-- **The staged call rendezvous that transfers capabilities is the delivered
 one**, for a message of at most four words read in the caller's registers: the
-specification's transfer after the rendezvous, the priority walk, then the
+specification's transfer after the rendezvous, then the
 woken receiver's stage with the transfer's report. -/
 theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)

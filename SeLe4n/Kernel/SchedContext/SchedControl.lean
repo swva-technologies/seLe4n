@@ -34,8 +34,7 @@ queue entry moved with it; a vacated thread queued on its new home,
 (`configureResumeBound`) land there.
 
 **Check before writing.**  Every check is read before the move writes anything:
-the parameters, the context, admission (which reads only the contexts' budgets
-and periods, which the move does not write) and the move's own checks.
+the parameters, the context and the move's own checks.
 `schedControlConfigureAdmitted` and `schedControlConfigurePerform` are the
 checks and the writes, and an admitted configure is the perform
 (`schedControlConfigure_of_admitted`).
@@ -78,13 +77,10 @@ noncomputable def schedControlConfigure (core : Concurrency.CoreId) (vScId : Val
         match validateSchedContextParams budget period with
         | .error e => .error e
         | .ok () =>
-          if checkAdmission st (configuredSchedContext budget period extraRefills badge flags
-              st.machine.timer (configureKeepsHead st sc budget period) sc) (some vScId.val) then
-            match setThreadCpuAffinityWithMigration st t (some core) core with
-            | .error e => .error e
-            | .ok (stMoved, _) =>
-              schedContextConfigure vScId budget period extraRefills badge flags stMoved
-          else .error .resourceExhausted
+          match setThreadCpuAffinityWithMigration st t (some core) core with
+          | .error e => .error e
+          | .ok (stMoved, _) =>
+            schedContextConfigure vScId budget period extraRefills badge flags stMoved
 
 /-- **A successful configure through a control is a configure where the context
 is, or the move of its thread to the control's core and then a configure
@@ -126,246 +122,34 @@ theorem schedControlConfigure_ok_cases {core : Concurrency.CoreId} {vScId : Vali
       split at h
       · cases h
       · split at h
-        · split at h
-          · cases h
-          · rename_i stMoved sgi hMove
-            exact .inr ⟨sc, t, stMoved, sgi, rfl, hB.1, hB.2, hMove, h⟩
         · cases h
+        · rename_i stMoved sgi hMove
+          exact .inr ⟨sc, t, stMoved, sgi, rfl, hB.1, hB.2, hMove, h⟩
 
 -- ============================================================================
 -- What the configure's checks read
 -- ============================================================================
 
-/-- What `schedContextConfigureAdmitted` reads of an object: its kind, and a
-scheduling context's budget and period. -/
-@[inline] def configureAdmissionView (o : KernelObject) :
-    KernelObjectType × Option (Budget × Period) :=
-  (o.objectType, match o with
-    | .schedContext sc => some (sc.budget, sc.period)
-    | _ => none)
-
-/-- WS-UC UC2: what the configure's checks read of an object table, slot by
-slot: each slot's key and what `configureAdmissionView` reads of its object.
-The admission sum walks the table's slots, so two tables with one slot view sum
-alike — with no invariant on either (`admissionUtilizationFrom_eq_of_slotView`). -/
-noncomputable def admissionSlotView (t : SeLe4n.Model.ObjectStore) :
-    List (Option (SeLe4n.ObjId × (KernelObjectType × Option (Budget × Period)))) :=
-  t.slotView configureAdmissionView
-
-/-- WS-UC UC2: a slot write that keeps what the checks read of the object there
-keeps the slot view. -/
-theorem admissionSlotView_mapValueAt (t : SeLe4n.Model.ObjectStore)
-    (k : SeLe4n.ObjId) (f : KernelObject → KernelObject)
-    (h : ∀ v, t[k]? = some v → configureAdmissionView (f v) = configureAdmissionView v) :
-    admissionSlotView (t.mapValueAt k f) = admissionSlotView t :=
-  t.slotView_mapValueAt k f configureAdmissionView h
-
-/-- WS-UC UC2: the admission sum reads the slot view alone. -/
-theorem admissionUtilizationFrom_eq_slotView (st : SystemState) (hasEx : Bool)
-    (ex : SeLe4n.ObjId) :
-    admissionUtilizationFrom st hasEx ex =
-      (admissionSlotView st.objects).foldl (fun acc slot =>
-        match slot with
-        | some (k, (_, some (b, p))) =>
-          if hasEx && ex == k then acc else acc + (Bandwidth.mk b.val p.val).utilization
-        | _ => acc) 0 := by
-  let G : Nat → SeLe4n.ObjId → KernelObjectType × Option (Budget × Period) → Nat :=
-    fun acc k d => match d with
-      | (_, some (b, p)) =>
-        if hasEx && ex == k then acc else acc + (Bandwidth.mk b.val p.val).utilization
-      | _ => acc
-  have hStep : admissionStep hasEx ex = fun acc k o => G acc k (configureAdmissionView o) := by
-    funext acc k o
-    by_cases hx : (hasEx && ex == k) = true
-    · cases o <;> simp only [G, admissionStep, configureAdmissionView, hx, if_true]
-    · cases o <;> simp only [G, admissionStep, configureAdmissionView, hx] <;>
-        simp [SchedContext.utilizationPerMille, SchedContext.bandwidth]
-  unfold admissionUtilizationFrom admissionSlotView
-  rw [hStep, ObjectStore.fold_eq_foldl_slotView]
-  congr 1
-  funext acc slot
-  rcases slot with _ | ⟨k, _, _ | ⟨b, p⟩⟩ <;> rfl
-
-/-- WS-UC UC2: two tables with one slot view sum alike. -/
-theorem admissionUtilizationFrom_eq_of_slotView {st' st : SystemState}
-    (h : admissionSlotView st'.objects = admissionSlotView st.objects) (hasEx : Bool)
-    (ex : SeLe4n.ObjId) :
-    admissionUtilizationFrom st' hasEx ex = admissionUtilizationFrom st hasEx ex := by
-  rw [admissionUtilizationFrom_eq_slotView, admissionUtilizationFrom_eq_slotView, h]
-
-/-- WS-UC UC2: a thread written in its slot keeps the slot view. -/
-theorem admissionSlotView_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId)
-    (g : TCB → TCB) :
-    admissionSlotView (st.mapTcbInPlace t g).objects = admissionSlotView st.objects :=
-  admissionSlotView_mapValueAt _ _ _ fun v _ => by cases v <;> rfl
-
-/-- WS-UC UC2: a context's release links written in its slot keep the slot view. -/
-theorem admissionSlotView_mapSchedContextInPlace (st : SystemState)
-    (s : SeLe4n.SchedContextId) (g : SchedContext → SchedContext)
-    (hg : ∀ sc, (g sc).budget = sc.budget ∧ (g sc).period = sc.period) :
-    admissionSlotView (st.mapSchedContextInPlace s g).objects = admissionSlotView st.objects :=
-  admissionSlotView_mapValueAt _ _ _ fun v _ => by
-    cases v with
-    | schedContext sc =>
-      simp only [SystemState.mapSchedContextObject, configureAdmissionView,
-        KernelObject.objectType, (hg sc).1, (hg sc).2]
-    | _ => rfl
-
-/-! WS-UC UC2: the run-queue and release-queue writes keep the slot view: each
-is a chain of slot writes of threads' run links or contexts' release links. -/
-
-section AdmissionSlotView
-variable (st : SystemState)
-
-theorem admissionSlotView_updateTcbAtCode (k : UInt64) (g : TCB → TCB) :
-    admissionSlotView (st.updateTcbAtCode k g).objects = admissionSlotView st.objects := by
-  unfold SystemState.updateTcbAtCode; split
-  · rfl
-  · exact admissionSlotView_mapTcbInPlace _ _ _
-
-theorem admissionSlotView_runAppendLinks (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) :
-    admissionSlotView (st.runAppendLinks c t p).objects = admissionSlotView st.objects := by
-  unfold SystemState.runAppendLinks
-  dsimp only
-  rw [admissionSlotView_updateTcbAtCode, admissionSlotView_updateTcbAtCode,
-    admissionSlotView_mapTcbInPlace]
-
-theorem admissionSlotView_runUnlinkLinks (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
-    admissionSlotView (st.runUnlinkLinks t pv nx bpv bnx).objects =
-      admissionSlotView st.objects := by
-  unfold SystemState.runUnlinkLinks
-  dsimp only
-  rw [admissionSlotView_mapTcbInPlace, admissionSlotView_updateTcbAtCode,
-    admissionSlotView_updateTcbAtCode, admissionSlotView_updateTcbAtCode,
-    admissionSlotView_updateTcbAtCode]
-
-theorem admissionSlotView_runEnqueueAdmitted (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) :
-    admissionSlotView (st.runEnqueueAdmitted c t p).objects = admissionSlotView st.objects := by
-  unfold SystemState.runEnqueueAdmitted
-  dsimp only
-  split
-  · rfl
-  · exact admissionSlotView_runAppendLinks _ _ _ _
-
-theorem admissionSlotView_runEnqueueOnCore (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) :
-    admissionSlotView (st.runEnqueueOnCore c t p).objects = admissionSlotView st.objects := by
-  unfold SystemState.runEnqueueOnCore; split
-  · exact admissionSlotView_runEnqueueAdmitted _ _ _ _
-  · rfl
-
-theorem admissionSlotView_runRemoveOnCore (c : Concurrency.CoreId) (t : SeLe4n.ThreadId) :
-    admissionSlotView (st.runRemoveOnCore c t).objects = admissionSlotView st.objects := by
-  unfold SystemState.runRemoveOnCore
-  dsimp only
-  split
-  · exact admissionSlotView_runUnlinkLinks _ _ _ _ _ _
-  · rfl
-
-theorem admissionSlotView_releaseUnlinkOn (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
-    admissionSlotView (st.releaseUnlinkOn c s).objects = admissionSlotView st.objects := by
-  unfold SystemState.releaseUnlinkOn
-  have h1 := admissionSlotView_mapSchedContextInPlace st s SchedContext.leaveRelease
-    fun _ => ⟨rfl, rfl⟩
-  split
-  · dsimp only
-    split
-    · exact h1
-    · exact (admissionSlotView_mapSchedContextInPlace (st.mapSchedContextInPlace s
-        SchedContext.leaveRelease) _ (SchedContext.withReleaseNext _) fun _ => ⟨rfl, rfl⟩).trans h1
-  · rfl
-
-theorem admissionSlotView_releaseLinkIn (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
-    (t : UInt64) :
-    admissionSlotView (st.releaseLinkIn c s t).objects = admissionSlotView st.objects := by
-  unfold SystemState.releaseLinkIn
-  have h1 : ∀ n, admissionSlotView (st.mapSchedContextInPlace s
-      (SchedContext.joinRelease c n t)).objects = admissionSlotView st.objects := fun n =>
-    admissionSlotView_mapSchedContextInPlace st s (SchedContext.joinRelease c n t)
-      fun _ => ⟨rfl, rfl⟩
-  dsimp only
-  split
-  · exact h1 _
-  · exact (admissionSlotView_mapSchedContextInPlace (st.mapSchedContextInPlace s
-      (SchedContext.joinRelease c _ t)) _ (SchedContext.withReleaseNext _)
-      fun _ => ⟨rfl, rfl⟩).trans (h1 _)
-
-theorem admissionSlotView_releaseRemoveOn (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
-    admissionSlotView (st.releaseRemoveOn c s).objects = admissionSlotView st.objects :=
-  admissionSlotView_releaseUnlinkOn st c s
-
-theorem admissionSlotView_releaseInsertOn (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
-    (t : UInt64) :
-    admissionSlotView (st.releaseInsertOn c s t).objects = admissionSlotView st.objects := by
-  unfold SystemState.releaseInsertOn; split
-  · rfl
-  · exact admissionSlotView_releaseLinkIn st c s t
-
-theorem admissionSlotView_migrateSchedContextReplenishment (scId : SeLe4n.SchedContextId)
-    (fromCore toCore : Concurrency.CoreId) :
-    admissionSlotView (migrateSchedContextReplenishment st scId fromCore toCore).objects =
-      admissionSlotView st.objects := by
-  unfold migrateSchedContextReplenishment
-  split
-  · rfl
-  · dsimp only
-    split
-    · rw [admissionSlotView_releaseInsertOn, admissionSlotView_releaseRemoveOn]
-    · rfl
-
-theorem admissionSlotView_migrateRunQueueOnAffinityChange (tid : SeLe4n.ThreadId)
-    (fromCore toCore : Concurrency.CoreId) :
-    admissionSlotView (migrateRunQueueOnAffinityChange st tid fromCore toCore).objects =
-      admissionSlotView st.objects := by
-  unfold migrateRunQueueOnAffinityChange
-  split
-  · rfl
-  · split
-    · rfl
-    · split
-      · dsimp only
-        rw [admissionSlotView_runEnqueueAdmitted, admissionSlotView_runRemoveOnCore]
-      · rfl
-
-theorem admissionSlotView_requeueVacatedOnNewHome (tid : SeLe4n.ThreadId)
-    (newCore : Concurrency.CoreId) (vacated : Bool) :
-    admissionSlotView (requeueVacatedOnNewHome st tid newCore vacated).objects =
-      admissionSlotView st.objects := by
-  unfold requeueVacatedOnNewHome
-  split
-  · split
-    · exact admissionSlotView_runEnqueueOnCore _ _ _ _
-    · rfl
-  · rfl
-
-end AdmissionSlotView
-
 /-- **A step the configure's checks cannot see**: it writes only the object store
-and the scheduler, and keeps every object's kind and every context's budget and
-period — read by key, and (WS-UC UC2) slot by slot, as the admission sum walks
-the table. -/
+and the scheduler, and keeps every object's kind. -/
 structure ConfigureAdmissionFrame (st' st : SystemState) : Prop where
   shape : SystemState.onlyObjectsSchedulerDiffer st' st
   view : ∀ x : SeLe4n.ObjId,
-    (st'.objects[x]?).map configureAdmissionView = (st.objects[x]?).map configureAdmissionView
-  slots : admissionSlotView st'.objects = admissionSlotView st.objects
+    (st'.objects[x]?).map KernelObject.objectType = (st.objects[x]?).map KernelObject.objectType
 
 namespace ConfigureAdmissionFrame
 
-theorem refl (st : SystemState) : ConfigureAdmissionFrame st st := ⟨.refl st, fun _ => rfl, rfl⟩
+theorem refl (st : SystemState) : ConfigureAdmissionFrame st st := ⟨.refl st, fun _ => rfl⟩
 
 theorem trans {a b c : SystemState} (h₂ : ConfigureAdmissionFrame c b)
     (h₁ : ConfigureAdmissionFrame b a) : ConfigureAdmissionFrame c a :=
-  ⟨h₂.shape.trans h₁.shape, fun x => (h₂.view x).trans (h₁.view x), h₂.slots.trans h₁.slots⟩
+  ⟨h₂.shape.trans h₁.shape, fun x => (h₂.view x).trans (h₁.view x)⟩
 
 /-- A step holding every object off the scheduler's links is one. -/
 theorem of_schedulerLinks {st' st : SystemState} (hS : SystemState.onlyObjectsSchedulerDiffer st' st)
-    (hA : SystemState.objectsAgreeOffSchedulerLinks st' st)
-    (hSl : admissionSlotView st'.objects = admissionSlotView st.objects) :
+    (hA : SystemState.objectsAgreeOffSchedulerLinks st' st) :
     ConfigureAdmissionFrame st' st := by
-  refine ⟨hS, fun x => ?_, hSl⟩
+  refine ⟨hS, fun x => ?_⟩
   have hx := hA x
   cases e : st.objects[x]? with
   | none =>
@@ -380,17 +164,15 @@ theorem of_schedulerLinks {st' st : SystemState} (hS : SystemState.onlyObjectsSc
       simp only [Option.map_some, Option.some.injEq] at hx ⊢
       cases o <;> cases o' <;>
         simp_all [KernelObject.withoutSchedulerLinks, KernelObject.withoutRunLinks,
-          KernelObject.withoutRelease, configureAdmissionView, KernelObject.objectType,
-          SchedContext.withoutRelease]
+          KernelObject.withoutRelease, KernelObject.objectType]
 
 variable {st' st : SystemState} (h : ConfigureAdmissionFrame st' st)
 include h
 
 
-/-- A context's budget and period are read off its slot. -/
-theorem getSchedContext?_params (s : SeLe4n.SchedContextId) :
-    (st'.getSchedContext? s).map (fun sc => (sc.budget, sc.period)) =
-      (st.getSchedContext? s).map (fun sc => (sc.budget, sc.period)) := by
+/-- A slot holds a context after the step when it held one before. -/
+theorem getSchedContext?_isSome (s : SeLe4n.SchedContextId) :
+    (st'.getSchedContext? s).isSome = (st.getSchedContext? s).isSome := by
   have hx := h.view s.toObjId
   unfold SystemState.getSchedContext?
   cases e : st.objects[s.toObjId]? with
@@ -403,19 +185,8 @@ theorem getSchedContext?_params (s : SeLe4n.SchedContextId) :
     | none => rw [e, e'] at hx; cases hx
     | some o' =>
       rw [e, e'] at hx
-      simp only [Option.map_some, Option.some.injEq, configureAdmissionView] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx
       cases o <;> cases o' <;> simp_all [KernelObject.objectType]
-
-/-- The admission sum reads the contexts' budgets and periods alone, slot by
-slot. -/
-theorem admissionUtilizationFrom_eq (hasEx : Bool) (ex : SeLe4n.ObjId) :
-    admissionUtilizationFrom st' hasEx ex = admissionUtilizationFrom st hasEx ex :=
-  admissionUtilizationFrom_eq_of_slotView h.slots hasEx ex
-
-/-- The admission question reads that sum. -/
-theorem admissionAdmits_eq (hasEx : Bool) (ex : SeLe4n.ObjId) (b p : UInt64) :
-    admissionAdmits st' hasEx ex b p = admissionAdmits st hasEx ex b p := by
-  unfold admissionAdmits; rw [h.admissionUtilizationFrom_eq]
 
 /-- The store check reads the slot's kind. -/
 theorem storeLeavesIndexAndTypes_eq (id : SeLe4n.ObjId) (ty : KernelObjectType) :
@@ -432,7 +203,7 @@ theorem storeLeavesIndexAndTypes_eq (id : SeLe4n.ObjId) (ty : KernelObjectType) 
     | none => rw [e, e'] at hx; cases hx
     | some o' =>
       rw [e, e'] at hx
-      simp only [Option.map_some, Option.some.injEq, configureAdmissionView] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx
       cases o <;> cases o' <;> simp_all [KernelObject.objectType]
 
 /-- **The configure's checks answer alike across the frame.** -/
@@ -444,15 +215,14 @@ theorem schedContextConfigureAdmitted_eq (vScId : ValidObjId)
   cases validateSchedContextParams budget period with
   | error _ => rfl
   | ok _ =>
-    have hp := h.getSchedContext?_params (SchedContextId.ofObjId vScId.val)
+    have hp := h.getSchedContext?_isSome (SchedContextId.ofObjId vScId.val)
     dsimp only
     cases e : st.getSchedContext? (SchedContextId.ofObjId vScId.val) <;>
       cases e' : st'.getSchedContext? (SchedContextId.ofObjId vScId.val) <;>
-      rw [e, e'] at hp <;> simp only [Option.map_some, Option.map_none, reduceCtorEq] at hp <;>
-      first
+      rw [e, e'] at hp <;> first
+      | exact h.storeLeavesIndexAndTypes_eq _ _
       | rfl
-      | (dsimp only
-         rw [h.admissionAdmits_eq, h.storeLeavesIndexAndTypes_eq])
+      | exact Bool.noConfusion hp
 
 end ConfigureAdmissionFrame
 
@@ -460,19 +230,15 @@ namespace ConfigureAdmissionFrame
 
 theorem withScheduler {a b : SystemState} (h : ConfigureAdmissionFrame b a) (s : SchedulerState) :
     ConfigureAdmissionFrame { b with scheduler := s } a :=
-  ⟨h.shape.withScheduler s, h.view, h.slots⟩
+  ⟨h.shape.withScheduler s, h.view⟩
 
 theorem of_runLinks {st' st : SystemState} (hS : SystemState.onlyObjectsSchedulerDiffer st' st)
-    (hA : SystemState.objectsAgreeOffRunLinks st' st)
-    (hSl : admissionSlotView st'.objects = admissionSlotView st.objects) :
-    ConfigureAdmissionFrame st' st :=
-  of_schedulerLinks hS (.of_runLinks hA) hSl
+    (hA : SystemState.objectsAgreeOffRunLinks st' st) : ConfigureAdmissionFrame st' st :=
+  of_schedulerLinks hS (.of_runLinks hA)
 
 theorem of_releaseOnlyWrite {st' st : SystemState} (hW : SystemState.releaseOnlyWrite st' st)
-    (hA : SystemState.objectsAgreeOffReleaseLinks st' st)
-    (hSl : admissionSlotView st'.objects = admissionSlotView st.objects) :
-    ConfigureAdmissionFrame st' st :=
-  of_schedulerLinks ⟨hW.1, hW.asidPoolObjects⟩ (.of_releaseLinks hA) hSl
+    (hA : SystemState.objectsAgreeOffReleaseLinks st' st) : ConfigureAdmissionFrame st' st :=
+  of_schedulerLinks ⟨hW.1, hW.asidPoolObjects⟩ (.of_releaseLinks hA)
 
 /-- A thread rewritten in its slot stays a thread, and
 every other slot is left. -/
@@ -481,16 +247,7 @@ theorem updateTcb_of_some {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     ConfigureAdmissionFrame (st.updateTcb tid f) st := by
   have hF : st.objects.findsKey tid.toObjId = true :=
     ObjectStore.findsKey_of_getElem? ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
-  refine ⟨.updateTcb _ _ _, fun x => ?view, ?slots⟩
-  case slots =>
-    rw [SystemState.updateTcb_eq_of_some hT f]
-    show admissionSlotView (st.objects.insert tid.toObjId (.tcb (f t))) = _
-    rw [ObjectStore.insert_eq_mapValueAt_of_findsKey _ hF]
-    refine admissionSlotView_mapValueAt _ _ _ fun v hv => ?_
-    have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
-    rw [hT'] at hv
-    cases hv; rfl
-  case view =>
+  refine ⟨.updateTcb _ _ _, fun x => ?_⟩
   by_cases hx : tid.toObjId = x
   · subst hx
     rw [SystemState.updateTcb_eq_of_some hT f,
@@ -516,7 +273,6 @@ theorem migrateRunQueueOnAffinityChange_configureAdmissionFrame (st : SystemStat
             (SystemState.runRemoveOnCore_onlyObjectsSchedulerDiffer _ _ _))
           ((SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ _ _ _).trans
             (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ _ _))
-          (by rw [admissionSlotView_runEnqueueAdmitted, admissionSlotView_runRemoveOnCore])
       · exact .refl _
 
 /-- The vacated thread's requeue holds the configure's checks. -/
@@ -525,7 +281,6 @@ theorem requeueVacatedOnNewHome_configureAdmissionFrame (st : SystemState)
     ConfigureAdmissionFrame (requeueVacatedOnNewHome st tid newCore vacated) st := by
   refine ConfigureAdmissionFrame.of_runLinks ?_
     (requeueVacatedOnNewHome_objectsAgreeOffRunLinks st tid newCore vacated)
-    (admissionSlotView_requeueVacatedOnNewHome st tid newCore vacated)
   unfold requeueVacatedOnNewHome
   split
   · split
@@ -556,8 +311,7 @@ theorem setAffinityPerform_configureAdmissionFrame {st : SystemState} {tid : SeL
   split
   · exact (ConfigureAdmissionFrame.of_releaseOnlyWrite
       (migrateSchedContextReplenishment_releaseOnlyWrite _ _ _ _)
-      (migrateSchedContextReplenishment_agree _ _ _ _)
-      (admissionSlotView_migrateSchedContextReplenishment _ _ _ _)).trans h1
+      (migrateSchedContextReplenishment_agree _ _ _ _)).trans h1
   · exact h1
 
 /-- An admitted affinity change succeeds, and its state is the perform's (the
@@ -668,18 +422,7 @@ theorem schedControlConfigure_of_admitted (st : SystemState) (core : Concurrency
       | error e => simp [hV] at hC'
       | ok u =>
         cases u
-        simp only [hV, hS, Bool.and_eq_true] at hC'
-        have hCheck : checkAdmission st
-            (configuredSchedContext budget period extraRefills badge flags st.machine.timer
-              (configureKeepsHead st sc budget period) sc)
-            (some vScId.val) = true := by
-          rw [checkAdmission_eq_impl]
-          have hb := configuredSchedContext_budget_period budget period extraRefills badge flags
-            st.machine.timer (configureKeepsHead st sc budget period) sc
-          simp only [checkAdmissionImpl, hb.1, hb.2]
-          exact hC'.1
         dsimp only
-        rw [if_pos hCheck]
         obtain ⟨sgi, hMove⟩ := setThreadCpuAffinityWithMigration_of_admitted st t (some core) core hM
         rw [hMove]
         dsimp only
@@ -699,8 +442,7 @@ theorem schedControlConfigure_of_admitted (st : SystemState) (core : Concurrency
 set_option compiler.extract_closed false in
 /-- **The refusal a configure through a control its checks refuse answers**, in
 `schedControlConfigure`'s order: the parameters, the context
-(`objectNotFound`), admission (`resourceExhausted`), and, when the context's
-thread moves, the move's (`setAffinityRefusalAt`). -/
+(`objectNotFound`) and, when the context's thread moves, the move's (`setAffinityRefusalAt`). -/
 @[inline] def schedControlConfigureRefusalAt (st : SystemState) (core : Concurrency.CoreId)
     (vScId : ValidObjId) (budget period : UInt64) : KernelError :=
   match validateSchedContextParams budget period with
@@ -709,23 +451,10 @@ thread moves, the move's (`setAffinityRefusalAt`). -/
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
     | none => .objectNotFound
     | some sc =>
-      if !admissionAdmits st true vScId.val budget period then .resourceExhausted
-      else
-        match schedControlMovedThread? st core sc with
-        | some t => setAffinityRefusalAt st t (some core)
-        -- Never taken: these are every check (`schedControlConfigure_of_refused`).
-        | none => .illegalState
-
-/-- Admission of the configured context reads its budget and period alone. -/
-theorem checkAdmission_configured (st : SystemState) (sc : SchedContext) (vScId : ValidObjId)
-    (budget period : UInt64) (extraRefills badge flags : UInt64) (keep : Bool) :
-    checkAdmission st (configuredSchedContext budget period extraRefills badge flags
-        st.machine.timer keep sc) (some vScId.val) =
-      admissionAdmits st true vScId.val budget period := by
-  rw [checkAdmission_eq_impl]
-  have hb := configuredSchedContext_budget_period budget period extraRefills badge flags
-    st.machine.timer keep sc
-  simp only [checkAdmissionImpl, hb.1, hb.2]
+      match schedControlMovedThread? st core sc with
+      | some t => setAffinityRefusalAt st t (some core)
+      -- Never taken: these are every check (`schedControlConfigure_of_refused`).
+      | none => .illegalState
 
 /-- **A configure through a control its checks refuse fails with
 `schedControlConfigureRefusalAt`'s refusal**, before any write. -/
@@ -758,23 +487,13 @@ theorem schedControlConfigure_of_refused (st : SystemState) (core : Concurrency.
     | ok u =>
     cases u
     simp only [hV] at h ⊢
-    rw [checkAdmission_configured]
-    cases hA : admissionAdmits st true vScId.val budget period with
-    | false =>
-      cases schedControlMovedThread? st core sc with
-      | none =>
-        unfold schedContextConfigure
-        simp only [hV, hS, checkAdmission_configured, hA]
-        rfl
-      | some t => rfl
-    | true =>
-      simp only [hA, hL, Bool.true_and] at h
-      cases hT : schedControlMovedThread? st core sc with
-      | none => rw [hT] at h; cases h
-      | some t =>
-        rw [hT] at h
-        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        rw [setThreadCpuAffinityWithMigration_of_refused st t (some core) core h]
+    simp only [hL, Bool.true_and] at h
+    cases hT : schedControlMovedThread? st core sc with
+    | none => rw [hT] at h; cases h
+    | some t =>
+      rw [hT] at h
+      dsimp only
+      rw [setThreadCpuAffinityWithMigration_of_refused st t (some core) core h]
 
 /-- WS-ZA ZA6.4: **the affinity change moves one home core**: it rewrites
 the thread's affinity and the scheduler links, so every other thread keeps its
@@ -890,35 +609,47 @@ theorem leaveRelease_core (sc : SchedContext) : sc.leaveRelease.releaseCore? = n
 theorem withReleaseNext_core (sc : SchedContext) (n : UInt64) :
     (sc.withReleaseNext n).releaseCore? = sc.releaseCore? := rfl
 
-theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n : UInt64) (t : UInt64) :
-    (sc.joinRelease c n t).releaseCore? = some c :=
+theorem withReleasePrev_core (sc : SchedContext) (p : UInt64) :
+    (sc.withReleasePrev p).releaseCore? = sc.releaseCore? := rfl
+
+theorem releaseSetPrev (st : SystemState) (n p : UInt64) (d : Concurrency.CoreId) :
+    releaseCoresMoveOnlyTo (st.releaseSetPrev n p) st d := by
+  unfold SystemState.releaseSetPrev
+  split
+  · exact refl st d
+  · exact mapSchedContextInPlace _ _ _ d (fun sc => .inl (withReleasePrev_core sc _))
+
+theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n p : UInt64) (t : UInt64) :
+    (sc.joinRelease c n p t).releaseCore? = some c :=
   (SchedContext.releaseCore?_eq_some_iff _ c).mpr rfl
 
 theorem releaseUnlinkOn (st : SystemState) (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
     (d : Concurrency.CoreId) : releaseCoresMoveOnlyTo (st.releaseUnlinkOn c s) st d := by
-  have h1 := mapSchedContextInPlace st s SchedContext.leaveRelease d
-    (fun sc => .inr (.inl (leaveRelease_core sc)))
+  have h1 : ∀ n p, releaseCoresMoveOnlyTo ((st.releaseSetPrev n p).mapSchedContextInPlace s
+      SchedContext.leaveRelease) st d := fun n p =>
+    (mapSchedContextInPlace _ s SchedContext.leaveRelease d
+      (fun sc => .inr (.inl (leaveRelease_core sc)))).trans (releaseSetPrev st n p d)
   unfold SystemState.releaseUnlinkOn
   split
   · dsimp only
     split
-    · exact of_objects h1 rfl
+    · exact of_objects (h1 _ _) rfl
     · exact of_objects ((mapSchedContextInPlace _ _ _ d
-        (fun sc => .inl (withReleaseNext_core sc _))).trans h1) rfl
+        (fun sc => .inl (withReleaseNext_core sc _))).trans (h1 _ _)) rfl
   · exact refl st d
 
 theorem releaseLinkIn (st : SystemState) (d : Concurrency.CoreId) (s : SeLe4n.SchedContextId)
     (t : UInt64) : releaseCoresMoveOnlyTo (st.releaseLinkIn d s t) st d := by
-  have h1 : ∀ n, releaseCoresMoveOnlyTo (st.mapSchedContextInPlace s
-      (SchedContext.joinRelease d n t)) st d := fun n =>
-    mapSchedContextInPlace st s (SchedContext.joinRelease d n t) d
-      (fun sc => .inr (.inr (joinRelease_core sc d n t)))
+  have h1 : ∀ n p q, releaseCoresMoveOnlyTo ((st.releaseSetPrev n q).mapSchedContextInPlace s
+      (SchedContext.joinRelease d n p t)) st d := fun n p q =>
+    (mapSchedContextInPlace _ s (SchedContext.joinRelease d n p t) d
+      (fun sc => .inr (.inr (joinRelease_core sc d n p t)))).trans (releaseSetPrev st n q d)
   unfold SystemState.releaseLinkIn
   dsimp only
   split
-  · exact of_objects (h1 _) rfl
+  · exact of_objects (h1 _ _ _) rfl
   · exact of_objects ((mapSchedContextInPlace _ _ _ d
-      (fun sc => .inl (withReleaseNext_core sc _))).trans (h1 _)) rfl
+      (fun sc => .inl (withReleaseNext_core sc _))).trans (h1 _ _ _)) rfl
 
 end releaseCoresMoveOnlyTo
 
@@ -1018,28 +749,19 @@ theorem setThreadCpuAffinityWithMigration_scView {st stM : SystemState}
   have key : ∀ sM : SystemState, sM.objects.invExt →
       SystemState.objectsAgreeOffSchedulerLinks sM
       (sv.updateTcb tid (fun t => { t with cpuAffinity := affinity })) →
-      ConfigureAdmissionFrame sM (sv.updateTcb tid (fun t => { t with cpuAffinity := affinity })) →
       (∀ s, (sM.getSchedContext? s).map SchedContext.withoutRelease =
         (st.getSchedContext? s).map SchedContext.withoutRelease) ∧
-      sM.objects.size = st.objects.size := fun sM hInvS hAg _ =>
+      sM.objects.size = st.objects.size := fun sM hInvS hAg =>
     ⟨fun s => by rw [hAg.getSchedContext? s, SystemState.updateTcb_getSchedContext? _ _ _ hInvV, hGetV],
      (hAg.objects_size_eq hInvS (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInvV)).trans
        ((SystemState.updateTcb_objects_size _ _ _ hInvV).trans hIdxV)⟩
-  apply key _ hInvM
+  refine key _ hInvM ?_
   · refine (SystemState.objectsAgreeOffSchedulerLinks.of_runLinks
       (requeueVacatedOnNewHome_objectsAgreeOffRunLinks _ _ _ _)).trans
       ((SystemState.objectsAgreeOffSchedulerLinks.of_runLinks
         (migrateRunQueueOnAffinityChange_objectsAgreeOffRunLinks _ _ _ _)).trans ?_)
     split
     · exact .of_releaseLinks (migrateSchedContextReplenishment_agree _ _ _ _)
-    · exact .refl _
-  · refine (requeueVacatedOnNewHome_configureAdmissionFrame _ _ _ _).trans
-      ((migrateRunQueueOnAffinityChange_configureAdmissionFrame _ _ _ _).trans ?_)
-    split
-    · exact ConfigureAdmissionFrame.of_releaseOnlyWrite
-        (migrateSchedContextReplenishment_releaseOnlyWrite _ _ _ _)
-        (migrateSchedContextReplenishment_agree _ _ _ _)
-        (admissionSlotView_migrateSchedContextReplenishment _ _ _ _)
     · exact .refl _
 
 end SeLe4n.Kernel.SchedContextOps

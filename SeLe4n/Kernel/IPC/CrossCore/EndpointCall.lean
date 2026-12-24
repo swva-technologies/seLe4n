@@ -2038,7 +2038,7 @@ caller is **blocked on its own core** — removed from `executingCore`'s run
 queue and cleared from `executingCore`'s current slot. The receiver wake
 targets the receiver's home core; the caller's descheduling is confined to the
 executing core, never disturbing another core's scheduler (the per-core
-locality `chooseThreadOnCore executingCore` then picks the next thread). -/
+locality `chooseThreadEffectiveOnCore executingCore` then picks the next thread). -/
 theorem endpointCallOnCore_perCore_blocking
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)

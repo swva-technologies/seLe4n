@@ -11,10 +11,10 @@ import SeLe4n.Kernel.IPC.Operations.HeldContextPopInPlace
 seL4-MCS's `doReplyTransfer` on a reply whose frame heads the stack of the
 context the server holds, the answered caller holding a context of its own: the
 reply leg, then `reply_pop`'s held arm (the head popped off the context, which
-stays with the server, `keepDonatedSchedContextInPlace`) and the server's
-priority walk.  When every check of the reply leg and of the pop passes on the
-pre-state (`replyHeldPopsInPlace`), each write lands in its slot and the result
-is proven equal to the specification's (`replyHeldPopsInPlace_pop`).  The
+stays with the server, `keepDonatedSchedContextInPlace`).  When every check of
+the reply leg and of the pop passes on the pre-state (`replyHeldPopsInPlace`),
+each write lands in its slot and the result is proven equal to the
+specification's (`replyHeldPopsInPlace_pop`).  The
 plain reply writes through the written pop of every shape
 (`ReplyPopDelivered`); the reply-receive's held arm is
 `ReplyRecvBlockComposed`'s.

@@ -8,13 +8,12 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyRecvCapsDelivered
 /-!
 # The step after a take commutes with the delivery
 
-A reply-receive's leg takes the holder of the returned context off its core and
-walks the priority chain after the take (`receiveOtherPostW`); the
-specification stages the received message last.  Neither step touches what the
-other reads or writes of the receiver: the stage writes the receiver's answer
-slots and the ledger of buffer words, and reads its IPC state, message and
-buffer; the deschedule and the walk move run links and priorities.  So the
-stage may run first, as the compiled take runs it.
+A reply-receive's leg takes the holder of the returned context off its core
+after the take (`receiveOtherPostW`); the specification stages the received
+message last.  Neither step touches what the other reads or writes of the
+receiver: the stage writes the receiver's answer slots and the ledger of buffer
+words, and reads its IPC state, message and buffer; the deschedule moves run
+links.  So the stage may run first, as the compiled take runs it.
 -/
 
 namespace SeLe4n.Kernel

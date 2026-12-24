@@ -160,7 +160,7 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
     split
     · exact runRequeueOnCore _ _ _ _ h
     · exact refl h)
-  have F3 := F2.andThen fun h => markKeyChangeFor _ t (effectiveSchedParams st tcb) h
+  have F3 := F2.andThen fun h => markKeyChangeFor _ t tcb.schedKey h
   exact F3.andThen fun h' => priorityRescheduleOnCore h' h
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
@@ -580,31 +580,29 @@ theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
     · rw [hSc] at h
       dsimp only at h
       split at h
-      · split at h
-        · exact absurd h (by simp)
-        · rename_i stStored hStore
-          have V := contextStackViewsAgree_of_objectsAgreeOffReleaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)
-          have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
-          have F1 : LendersFrame st stStored := Fp.andThen fun hI =>
-            storeSchedContext_keepHead (s := SeLe4n.SchedContextId.ofObjId vScId.val) hI hStore (by
-              rw [configuredSchedContext_scReply]
-              refine (V.head _).trans ?_
-              rw [contextStackHead_eq_obj]
-              exact congrArg objStackHead hScRaw) (by
-              rw [V.binding, hScRaw]
-              simp only [objBindingWords, (SchedContextOps.configuredSchedContext_binding _ _ _ _ _ _ _ _).1])
-          split at h
-          · rw [Except.ok.injEq, Prod.mk.injEq] at h
-            rw [← h.2]; exact F1
-          · split at h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]
-              exact ((F1.andThen fun h => releasePlace _ _ _ h).andThen fun h =>
-                markCandidacyGainFor _ _ _ h).andThen fun h => configureResumeBound _ _ _ h
-            · rw [Except.ok.injEq, Prod.mk.injEq] at h
-              rw [← h.2]; exact F1.andThen fun h => releasePlace _ _ _ h
       · exact absurd h (by simp)
+      · rename_i stStored hStore
+        have V := contextStackViewsAgree_of_objectsAgreeOffReleaseLinks
+          (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)
+        have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
+        have F1 : LendersFrame st stStored := Fp.andThen fun hI =>
+          storeSchedContext_keepHead (s := SeLe4n.SchedContextId.ofObjId vScId.val) hI hStore (by
+            rw [configuredSchedContext_scReply]
+            refine (V.head _).trans ?_
+            rw [contextStackHead_eq_obj]
+            exact congrArg objStackHead hScRaw) (by
+            rw [V.binding, hScRaw]
+            simp only [objBindingWords, (SchedContextOps.configuredSchedContext_binding _ _ _ _ _ _ _ _).1])
+        split at h
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h
+          rw [← h.2]; exact F1
+        · split at h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]
+            exact ((F1.andThen fun h => releasePlace _ _ _ h).andThen fun h =>
+              markCandidacyGainFor _ _ _ h).andThen fun h => configureResumeBound _ _ _ h
+          · rw [Except.ok.injEq, Prod.mk.injEq] at h
+            rw [← h.2]; exact F1.andThen fun h => releasePlace _ _ _ h
 
 end LendersFrame
 

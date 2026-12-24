@@ -22,7 +22,7 @@ endpoint, which installs the replier's extra capability in the caller's receive
 slot) and then `receiveIPC`.  The specification orders the reply-receive the
 same way (`endpointReplyRecvAnsweringOnCore`).  The in-place forms here run the
 reply's writes (and the pop), the transfer in place (`capTransferK` with no
-endpoint to unwrap at, as `performReplyCapsDelivered` runs it), the receive
+endpoint to unwrap at, as `performReplyPopCapsDelivered` runs it), the receive
 leg's block and the caller's frame carrying the transfer's report.  The receive
 leg's guard is read on the pre-state and carried across the transfer
 (`receiveTransferCaps_reply_transferFrame`, `receiveGuard_of_transferFrame`):
@@ -127,7 +127,7 @@ theorem replyCapRequest_of_routedReplyRecv (st : SystemState) (replier : SeLe4n.
 reply's guard, with no sender waiting, a reply leg whose transfer answers
 `(summary, S2)` on the state the reply leaves, and the receive's block
 admissible on `S2`, the composite is the reply's writes, the transfer, the
-receive's block, the server's priority walk and the caller staged with the
+receive's block and the caller staged with the
 transfer's report. -/
 theorem replyRecvOnCore_blocks_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (grant : Bool)
@@ -271,7 +271,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
         ((ipcBufferReadsAgree_storeReceiveBlock Q epId tid _ _).trans
           (hQ ▸ ipcBufferReadsAgree_receiveReturnSchedContext true S2 tid))))).words
 
-/-! ### The reply-receive answering a caller recording no server -/
+/-! ### The reply-receive answering on an unheld context -/
 
 /-- **The unheld reply-receive that blocks, its reply leg transferring**: as
 `replyRecvAnsweringOnCore_unheld_inPlace`, with the reply leg's transfer

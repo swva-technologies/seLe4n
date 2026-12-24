@@ -19,8 +19,8 @@ reply object is present or not; the reply arm routes to
 namespace SeLe4n.Kernel
 open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
-/-- **A fault reply to a caller recording no server, answered**: the reply leg
-with no message (`storeFaultReplyLeg`), the written pop, then the fault answer. -/
+/-- **A fault reply, answered**: the reply leg with no message
+(`storeFaultReplyLeg`), the written pop, then the fault answer. -/
 @[noinline] def performFaultReplyPopAnswer (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)

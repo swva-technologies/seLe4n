@@ -227,9 +227,7 @@ because holdership is a question about a footprint (`lockSetHeld`) and the
 extension now refuses to act on a chain it does not hold.  `none` is the honest
 answer for a list this domain cannot acquire correctly, and it is safe: the
 caller keeps whatever coarser serialisation it already has, exactly as an
-undeclared footprint leaves it.  A walked chain never repeats a key
-(`chainLockSeq_keys_nodup`), so the arm is unreachable on a chain the walker
-produced and reachable only on a list nothing in the tree builds. -/
+undeclared footprint leaves it. -/
 def ofList? (pairs : List (LockKey × AccessMode)) : Option LockSet :=
   if h : (pairs.map (·.fst)).Nodup then some ⟨pairs, h⟩ else none
 
@@ -909,7 +907,7 @@ the *new* caller's SchedContext (`boundThread := tid`).  That object is provably
 not the returned one (two threads cannot be bound to one context), and it is not
 an edge case: the receiver is `.unbound` at that point precisely because the
 return just made it so, which is the passive-server loop's steady state.  The
-eleventh member is the **recorded server's** own TCB, which the return writes
+eleventh member is the **context holder's** own TCB, which the return writes
 `.unbound`; it merges with the replier's on a non-delegated reply and is a
 distinct key exactly when the reply capability was delegated.
 
@@ -932,7 +930,7 @@ plan's D21 records for its own move of this constant.
 
 *Some members are only distinct on states the invariants exclude* — the
 donation discipline makes the original owner the answered caller, and a
-non-delegated reply makes the recorded server the replier, in both cases where
+non-delegated reply makes the context holder the replier, in both cases where
 `insertOrMerge`'s key merge collapses two into one — but a declared footprint
 bounds the union over **all** argument values, not over the reachable ones, so
 the honest constant is the one the definition can produce.
@@ -1003,12 +1001,12 @@ transition, so when the endpoint has no queued sender it runs
 `cleanupPreReceiveDonationChecked` on the **invoking** thread — and the arm's
 own donation return runs *after* the receive leg, so the invoker still carries
 whatever `.donated` binding it entered with.  On a non-delegated reply the
-recorded server *is* the invoker and the reply leg has just made it `.unbound`,
+context holder *is* the invoker and the reply leg has just made it `.unbound`,
 so that second pop is inert; **delegation is exactly what breaks the
 coincidence**, and WS-OD OD3.5 retired the refusal
 (`lockSetForSyscall_replyRecv_delegated`) that used to keep the delegated shape
 out of the declared set altogether.  Two threads cannot be bound to one
-scheduling context, so the recorded server's five members provably never alias
+scheduling context, so the context holder's five members provably never alias
 the invoker's: a delegated `.replyRecv` wrote a SchedContext, the previous
 owner's TCB and two Reply objects under **no** declared lock, on the tree's
 most-travelled IPC path.  The five members are the same five

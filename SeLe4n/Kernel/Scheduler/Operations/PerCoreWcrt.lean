@@ -77,7 +77,7 @@ and the boundary at that cost is a footprint of five locks
 * **SM5.J.2** `wcrt_bound_rpi5_smp` — the plan §3.9 Theorem 3.9.1 RPi5 bound, plus
   the combined `WCRT_smp` (R5 scheduling latency + lock contention) that *extends*
   the R5 `wcrtBound`.
-* **SM5.J.3** the per-operation WCRT bounds (`chooseThreadOnCore`,
+* **SM5.J.3** the per-operation WCRT bounds (`chooseThreadEffectiveOnCore`,
   `switchToThreadOnCore`, `wakeThread`, `timerTickOnCore`, `replenishOnCore`, plus
   `advanceDomainOnCore`, `handleRescheduleSgiOnCore`, and the complete variable-length
   tick footprint), each with its exact value and/or `≤ maxLockSetSize · 3 · tCs`
@@ -413,16 +413,16 @@ theorem wcrt_op_bounded_of_size (lockSet : List (LockKey × AccessMode)) (tCs : 
   rw [WCRT_lockSet_rpi5]
   exact Nat.mul_le_mul_right _ hSize
 
-/-- SM5.J.3 (chooseThreadOnCore exact): the SM5.A selection footprint (object-store
+/-- SM5.J.3 (chooseThreadEffectiveOnCore exact): the SM5.A selection footprint (object-store
 + run-queue READ locks, 2 locks) has lock-WCRT exactly `2 · 3 · tCs`. -/
-theorem wcrt_chooseThreadOnCore_eq (c : CoreId) (tCs : Nat) :
-    WCRT_lockSet (chooseThreadOnCoreLockSet c) tCs = 2 * (3 * tCs) := by
-  rw [WCRT_lockSet_rpi5, chooseThreadOnCoreLockSet_length]
+theorem wcrt_chooseThreadEffectiveOnCore_eq (c : CoreId) (tCs : Nat) :
+    WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet c) tCs = 2 * (3 * tCs) := by
+  rw [WCRT_lockSet_rpi5, chooseThreadEffectiveOnCoreLockSet_length]
 
-/-- SM5.J.3 (chooseThreadOnCore bound): within the RPi5 `maxLockSetSize · 3 · tCs`. -/
-theorem wcrt_chooseThreadOnCore_bounded (c : CoreId) (tCs : Nat) :
-    WCRT_lockSet (chooseThreadOnCoreLockSet c) tCs ≤ maxLockSetSize * (3 * tCs) :=
-  wcrt_op_bounded_of_size _ tCs (by rw [chooseThreadOnCoreLockSet_length]; decide)
+/-- SM5.J.3 (chooseThreadEffectiveOnCore bound): within the RPi5 `maxLockSetSize · 3 · tCs`. -/
+theorem wcrt_chooseThreadEffectiveOnCore_bounded (c : CoreId) (tCs : Nat) :
+    WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet c) tCs ≤ maxLockSetSize * (3 * tCs) :=
+  wcrt_op_bounded_of_size _ tCs (by rw [chooseThreadEffectiveOnCoreLockSet_length]; decide)
 
 /-- SM5.J.3 (switchToThreadOnCore exact): the SM5.B switch footprint (object-store +
 run-queue WRITE locks, 2 locks) has lock-WCRT exactly `2 · 3 · tCs`. -/

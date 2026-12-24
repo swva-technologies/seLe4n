@@ -2332,7 +2332,7 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
 /-- **The live ABI syscall step is covered by the unified footprint it declares.**
 
 The seam's pre-state invariant is the object-store invariant with the
-queue-head consistency the receive arm's chain walk reads; both transport
+queue-head consistency the receive arm reads; both transport
 across the seam's register spill (a TCB rewrite that keeps every `ipcState`).
 On a successful dispatch the step is
 the covered dispatcher followed by the covered commit tail; on a refused one it

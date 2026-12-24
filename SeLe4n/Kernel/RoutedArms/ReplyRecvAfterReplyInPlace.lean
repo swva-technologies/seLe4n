@@ -608,7 +608,7 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
 
 /-- **The nothing-received outcome over an arm's pop** (`replyRecvNothingReceived`
 on what the arm's pop returns, `ReplyRecvArm.returned`): the donated arm's
-holder descheduled keeping the core, then the server's priority walk; every
+holder descheduled keeping the core; every
 other arm the walk alone.  Nothing is built for the pop's return. -/
 @[inline] def replyRecvNothingReceivedArm (arm : ReplyRecvArm) (tid : SeLe4n.ThreadId)
     (core : CoreId) (stA : SystemState) : SystemState :=

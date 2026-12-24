@@ -81,7 +81,7 @@ theorem replyRecvAnsweringReplyLegR_written (answer : Option Architecture.FaultR
 abbrev ReplyStepResult :=
   Except (KernelError × SystemState) (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) × SystemState)
 
-/-- As `replyRecvTail_inert`, to a caller recording no server
+/-- The reply step's tail when the reply transfers no capability
 (`performReplyPopDelivered`). -/
 theorem replyRecvTail_inert (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (layout : SeLe4n.SyscallRegisterLayout)
@@ -122,7 +122,7 @@ theorem replyRecvTail_inert (st : SystemState) (tid c : SeLe4n.ThreadId)
   rw [Architecture.regMessageFrameW_eq]
   rfl
 
-/-- As `replyRecvTail_caps`, to a caller recording no server
+/-- The reply step's tail when the reply transfers capabilities
 (`performReplyPopCapsDelivered`). -/
 theorem replyRecvTail_caps (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct stcb : TCB) (layout : SeLe4n.SyscallRegisterLayout)
@@ -190,7 +190,7 @@ theorem replyRecvFaultAnswer_eq (X : SystemState) (c : SeLe4n.ThreadId) (ct : TC
       rw [Nat.add_zero]
       exact wordAt_regMessageBody layout rf len i h)
 
-/-- As `replyRecvTail_fault`, to a caller recording no server
+/-- The reply step's tail when the reply answers a fault
 (`performFaultReplyPopAnswer`). -/
 theorem replyRecvTail_fault (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)
@@ -431,7 +431,7 @@ theorem replyCapRequest_of_counted {st : SystemState} {tid : SeLe4n.ThreadId} {s
     simp only [senderFrameCapRequest, Bool.not_false, ↓reduceIte, Bool.false_eq_true,
       frameCapRequestOf_zero]
 
-/-- As `replyRecvTail_capsLong`, to a caller recording no server
+/-- The long reply step's tail when the reply transfers capabilities
 (`performReplyPopCapsDeliveredLong`). -/
 theorem replyRecvTail_capsLong (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct stcb : TCB) (rf : SeLe4n.RegisterFile) (len : Nat)
@@ -475,7 +475,7 @@ theorem replyRecvTail_capsLong (st : SystemState) (tid c : SeLe4n.ThreadId)
   rw [hH]
   rfl
 
-/-- As `replyRecvTail_faultLong`, to a caller recording no server
+/-- The long reply step's tail when the reply answers a fault
 (`performFaultReplyPopAnswerLong`). -/
 theorem replyRecvTail_faultLong (st : SystemState) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (tf : ThreadFault) (hPF : ct.pendingFault = some tf)

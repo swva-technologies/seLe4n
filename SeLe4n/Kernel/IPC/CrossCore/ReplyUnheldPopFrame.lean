@@ -34,7 +34,7 @@ theorem returnUnheldSchedContextInPlace_popFrame (st : SystemState)
       · exact popFrame.refl st
       · split
         · exact popFrame.refl st
-        · refine (markKeyChangeParts_popFrame _ _ _ _ _).trans
+        · refine (markKeyChangeParts_popFrame _ _ _ _).trans
             ((markCandidacyGainFor_popFrame _ _ _).trans ?_)
           split
           · refine (popFrame_updateTcb _ _ _ ?_).trans

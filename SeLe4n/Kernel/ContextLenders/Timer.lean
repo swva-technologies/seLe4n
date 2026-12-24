@@ -155,6 +155,11 @@ theorem runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : LendersFrame st (st.runRemoveOnCore c t) :=
   of_kept (chainObjectsKept.runRemoveOnCore st c t) (RecordsFrame.runRemoveOnCore st c t hInv)
 
+theorem parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
+    LendersFrame st (_root_.SeLe4n.Kernel.parkUnfundedHeadOnCore st c) :=
+  of_kept (chainObjectsKept.parkUnfundedHeadOnCore st c)
+    (RecordsFrame.parkUnfundedHeadOnCore st c hInv)
+
 theorem runEnqueueAdmitted (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     LendersFrame st (st.runEnqueueAdmitted c t p) :=
@@ -191,7 +196,7 @@ theorem releasePlace (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
     (RecordsFrame.releasePlace st c s hInv).invExt
 
 theorem markKeyChangeFor (st : SystemState) (t : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (hInv : st.objects.invExt) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.markKeyChangeFor st t k) :=
   of_kept (chainObjectsKept.of_objects_eq (markKeyChangeFor_objects st t k))
     (RecordsFrame.markKeyChangeFor st t k hInv)
@@ -231,7 +236,7 @@ theorem scheduleEffectiveOnCore {st st' : SystemState} {c : CoreId} (hInv : st.o
   · cases h
   · rw [Except.ok.injEq] at h; subst h
     exact ((saveOutgoingContextOnCore st c hInv).andThen fun h => idleFallbackOnCore _ c h).andThen
-      fun h => withScheduler _ _ h
+      fun h => parkUnfundedHeadOnCore _ c h
   · split at h
     · split at h
       · rw [Except.ok.injEq] at h; subst h
@@ -487,7 +492,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
     · exact h
 
 theorem budgetExhaustOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId)
     (scId : SeLe4n.SchedContextId) (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc)
     (ticks : UInt64) (hInv : st.objects.invExt) :
     LendersFrame st (_root_.SeLe4n.Kernel.budgetExhaustOnCore st c tid k scId sc hSc ticks) :=

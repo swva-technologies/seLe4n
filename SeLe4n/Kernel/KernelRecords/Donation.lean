@@ -31,31 +31,33 @@ namespace RecordsFrame
 /-- The release-link edits write contexts and the scheduler only. -/
 theorem _root_.SeLe4n.Model.SystemState.releaseRemoveOn_asidPools (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) : (st.releaseRemoveOn c s).asidPools = st.asidPools := by
-  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn
+  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn SystemState.releaseSetPrev
   split
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
   · rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseInsertOn_asidPools (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) (t : UInt64) : (st.releaseInsertOn c s t).asidPools = st.asidPools := by
   unfold SystemState.releaseInsertOn SystemState.releaseInsertFresh SystemState.releaseLinkIn
+    SystemState.releaseSetPrev
   split
   · rfl
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseRemoveOn_machine (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) : (st.releaseRemoveOn c s).machine = st.machine := by
-  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn
+  unfold SystemState.releaseRemoveOn SystemState.releaseUnlinkOn SystemState.releaseSetPrev
   split
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
   · rfl
 
 theorem _root_.SeLe4n.Model.SystemState.releaseInsertOn_machine (st : SystemState) (c : CoreId)
     (s : SeLe4n.SchedContextId) (t : UInt64) : (st.releaseInsertOn c s t).machine = st.machine := by
   unfold SystemState.releaseInsertOn SystemState.releaseInsertFresh SystemState.releaseLinkIn
+    SystemState.releaseSetPrev
   split
   · rfl
-  · dsimp only; split <;> rfl
+  · dsimp only; split <;> split <;> rfl
 
 /-- A key-change mark raises reschedule flags only. -/
 theorem markKeyChangeFrom (pre st : SystemState) (t : SeLe4n.ThreadId)

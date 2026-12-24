@@ -21,7 +21,7 @@ file text.  Raw text includes docstrings and comments, so prose could both
 The mitigations in place were conventions ("match a definition, not a mention",
 `grep -v '^…--'`), and a convention is not a mechanism: it holds until someone
 writes an ordinary sentence.  There is evidence of the cost in the tree — a
-comment in `PriorityInheritance/PerCore.lean` was deliberately broken across
+comment in `Scheduler/CoreDispatch.lean` was deliberately broken across
 two lines so the AK7 line-oriented counter would not see the pattern it was
 describing.  Contorting the prose to appease the scanner is the tell that the
 scanner is reading the wrong thing.

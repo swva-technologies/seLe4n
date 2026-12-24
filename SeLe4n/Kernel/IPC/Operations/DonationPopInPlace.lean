@@ -70,11 +70,9 @@ the specification's). -/
             let ho := r.headOfCode
             let outer := popOuterCode st r
             let op := ot.priority
-            let od := ot.deadline
             let odom := ot.domain
             let oe := hasSufficientBudget st ot
             let hp := ht.priority
-            let hd := ht.deadline
             let hdom := ht.domain
             let he := hasSufficientBudget st ht
             let s1 := st.updateSchedContext scId fun s =>
@@ -90,7 +88,7 @@ the specification's). -/
             let s5 := s4.updateTcb holder fun t =>
               { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
             markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
-              (markCandidacyGainFor s5 owner oe) owner op od odom) holder he) holder hp hd hdom
+              (markCandidacyGainFor s5 owner oe) owner op odom) holder he) holder hp hdom
 
 /-- The resolver of the outer caller answers the caller one frame below the
 head, whose code `popOuterCode` reads. -/

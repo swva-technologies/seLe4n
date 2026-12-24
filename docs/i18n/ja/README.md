@@ -91,8 +91,10 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
   グコンテキストで動作します。`donationChainAcyclic` が循環的な提供を排除します
 - **予算に基づく IPC タイムアウト** — 予算を使い切ったブロック中のスレッドは、
   そのエンドポイントのキューから取り除かれます（`timeoutThread`）
-- **優先度継承** — 推移的な伝播と、機械検査されたブロッキング循環の不在
-  （`blockingAcyclic`）、そして有界な逆転の定理（`pip_bounded_inversion`）
+- **定数時間のスケジューリング** — seL4 と同じく、ドメインと優先度ごとに一つの実行可能
+  キューとビットマップ。スレッドの選択、追加、削除は一定の手数で終わり、選ばれるのが最高
+  優先度のスレッドであることが証明されています
+  （`chooseThreadEffectiveOnCore_selects_highest`）
 - **有界な遅延** — 最悪応答時間のパラメトリックな上界
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   （`bounded_scheduling_latency_exists`、コアごとの形もあり）。
@@ -268,7 +270,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -310,7 +312,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **パッシブサーバー** | SchedContext の提供 | 不変条件 `donationChainAcyclic` を持つ検証済みの提供 |
 | **IPC** | エンドポイントごとに 1 本のキュー、TCB を通じて連結 | エンドポイントごとに送信キューと受信キュー。どちらも TCB を通じて連結され、任意の位置から O(1) で除去可能。予算に基づくタイムアウト |
 | **情報フロー** | 二値の high/low 分割 | 設定可能な N ドメインポリシー、`enforcementBoundaryExtended_count` で固定される強制境界、ステップごとの非干渉定理、承認された各機密解除に対するケイパビリティ制御の監査証跡 |
-| **優先度継承** | カーネルにはない | ブロッキング循環のない、機械検査された推移的 PIP と有界な逆転の定理 |
 | **有界な遅延** | 形式的な WCRT 上界はない | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`。活性モジュール上で証明 |
 | **オブジェクトストア** | 物理アドレス上のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列 |
 | **メモリマッピング** | カーネルは W^X を強制しない | フレームごとの W^X を不変条件として強制。メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |

@@ -94,9 +94,10 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
   циклические передачи
 - **Тайм-ауты IPC по бюджету** — заблокированный поток с исчерпанным бюджетом
   удаляется из очереди своего endpoint (`timeoutThread`)
-- **Наследование приоритетов** — транзитивное распространение с машинно
-  проверенным отсутствием циклов блокировки (`blockingAcyclic`) и теоремой об
-  ограниченной инверсии (`pip_bounded_inversion`)
+- **Планирование за постоянное время** — одна очередь готовых на домен и
+  приоритет с битовой картой, как в seL4: выбор, постановка и удаление потока
+  занимают фиксированное число шагов, и доказано, что выбран поток с наивысшим
+  приоритетом (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Ограниченная задержка** — параметрическая граница времени отклика в худшем
   случае, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, с вариантом на ядро), доказанная над
@@ -278,7 +279,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -320,7 +321,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Пассивные серверы** | Передача SchedContext | Проверенная передача с инвариантом `donationChainAcyclic` |
 | **IPC** | Одна очередь на endpoint, связанная через TCB | Очередь отправки и очередь приёма на endpoint, обе связаны через TCB с удалением за O(1) из любой позиции; тайм-ауты по бюджету |
 | **Информационные потоки** | Бинарное разбиение high/low | Настраиваемая политика с N доменами, граница применения, закреплённая `enforcementBoundaryExtended_count`, теорема невмешательства для каждого шага и журнал аудита под управлением capability для каждой разрешённой деклассификации |
-| **Наследование приоритетов** | Нет в ядре | Машинно проверенное транзитивное PIP без циклов блокировки, с теоремой об ограниченной инверсии |
 | **Ограниченная задержка** | Нет формальной границы WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доказано над модулями живости |
 | **Хранилище объектов** | Объекты по физическим адресам | Массив, индексируемый идентификатором объекта: поиск или запись — одна ячейка; CNode — плоские массивы слотов, как в seL4 |
 | **Отображение памяти** | W^X ядром не обеспечивается | W^X для каждого кадра как инвариант; проверки типа памяти отвергают некэшируемый псевдоним ОЗУ |

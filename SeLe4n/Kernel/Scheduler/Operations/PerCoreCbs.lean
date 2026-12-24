@@ -1341,8 +1341,7 @@ theorem timeoutBlockedThreads_replenishQueueOnCore (st : SystemState)
     · rfl
 
 /-- WS-ZA ZA6.3: the context a budget-exhausting tick writes back — the unit run
-from `now - 1` charged by `now` (WS-ZA ZA6.4, `SchedContext.chargeBudget`), and
-its deadline moved on. -/
+from `now - 1` charged by `now` (WS-ZA ZA6.4, `SchedContext.chargeBudget`). -/
 abbrev spentSchedContext (sc : SchedContext) (now : UInt64) : SchedContext :=
   (sc.chargeBudget (timeSub now 1) 1 now)
 

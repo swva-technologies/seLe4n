@@ -625,10 +625,10 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
 caller popped and blocked on the reply, the reply object linked, the receiver
 made ready, the transfer in place, with `donating` the caller's context `scId` lent
 to the receiver in place on the state the transfer left (migrating its
-replenishments from `donorHome` to `doneeHome`), the receiver's priority walk,
-then the receiver's frame with the transfer's report, its words read from the
-caller's saved registers `rf`, which the take leaves unwritten.  One body for
-both kinds of call, so the transfer's word reads are compiled once. -/
+replenishments from `donorHome` to `doneeHome`), then the receiver's frame with the
+transfer's report, its words read from the caller's saved registers `rf`, which the take
+leaves unwritten.  One body for both kinds of call, so the transfer's word reads are
+compiled once. -/
 @[noinline] def performCallTakeCapsLending (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
@@ -652,7 +652,7 @@ both kinds of call, so the transfer's word reads are compiled once. -/
 delivered**: the WithCaps receive takes the caller in place and runs the
 specification's transfer on the state the take left; the transfer keeps every
 thread's binding and carries every thread, so the rendezvous still dequeues a
-caller and donates nothing, and runs the receiver's priority walk; the caller
+caller and donates nothing; the caller
 stays blocked, so its completion stages nothing, and staging the receiver's
 message with the transfer's report writes `performCallTakeCapsLending`'s
 state, lending nothing. -/
@@ -2994,8 +2994,8 @@ theorem replierTcb_of_replyTransferring {st : SystemState} {tid : SeLe4n.ThreadI
   | none => rw [h] at hNI; simp at hNI
   | some t => exact ⟨t, rfl⟩
 
-/-- As `performReplyCapsOfReplier`, on every reply-stack shape of a caller
-recording no server (`performReplyPopCapsDelivered`). -/
+/-- **A reply that transfers capabilities, on every reply-stack shape**
+(`performReplyPopCapsDelivered`), the replier's words read from its TCB. -/
 @[noinline] def performReplyPopCapsOfReplier (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
@@ -3009,10 +3009,9 @@ recording no server (`performReplyPopCapsDelivered`). -/
         (routedExtraCaps stcb.registerContext) rvf rvr rb rrn rrg rrz keep recv
   | none => performReplyPopDelivered st c rid layout rf len badgeWord badged core keep recv
 
-/-- **The reply arm on a reply that transfers capabilities, its caller
-recording no server, on every reply-stack shape**: the reply leg, the written
-pop, the transfer and the frame in place (`performReplyPopCapsDelivered`,
-`replyTransferChecked_popCapsWritten`). -/
+/-- **The reply arm on a reply that transfers capabilities, on every
+reply-stack shape**: the reply leg, the written pop, the transfer and the frame in place
+(`performReplyPopCapsDelivered`, `replyTransferChecked_popCapsWritten`). -/
 theorem performReplyPopCapsOfReplier_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
@@ -3050,9 +3049,9 @@ theorem performReplyPopCapsOfReplier_eq_general (ctx : LabelingContext)
     rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes hK hNoF
     hFlow hS hRq keep]
 
-/-- **The reply arm's writes on a popped reply, its caller recording no
-server** (`performFaultReplyPopAnswer`, `performReplyPopDelivered`,
-`performReplyPopCapsOfReplier`).  Out of line, as `replyHeldInPlaceWrite`. -/
+/-- **The reply arm's writes, after its checks** (`performFaultReplyPopAnswer`,
+`performReplyPopDelivered`, `performReplyPopCapsOfReplier`).  Out of line, so
+the arm holds nothing across them. -/
 @[noinline] def replyPopWrite (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
@@ -3074,22 +3073,18 @@ server** (`performFaultReplyPopAnswer`, `performReplyPopDelivered`,
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- WS-ZA ZA4.7: the checked reply arm (`dispatchWithCapChecked`'s `.reply`
-case), refusing in the state it was handed (`endpointReplyCheckedArmR_eq`).  A
-reply to an unfaulted caller blocked on it whose checks all pass before any
-write (`replyWakesInPlace`) writes in place on a state nothing else holds
-(`performReplyRendezvous`, `replyTransferChecked_inPlace`), and one to a
-faulted caller under the same checks answers its fault in place
-(`performFaultReplyAnswer`, `faultReplyTransferChecked_inPlace`), as one on a
-donated reply or to a caller recording no server does
-(`performFaultReplyPopAnswer`, `performFaultReplyPopAnswer`), the answer the
-`.replyRecv` arm shares (`performFaultAnswer`).  An unfaulted caller is
-answered by the message alone when the reply transfers no capability
+case), refusing in the state it was handed (`endpointReplyCheckedArmR_eq`).
+Every check runs first (the pop's as `replyPopRefusalCode`), then the writes run
+in place on a state nothing else holds (`replyPopWrite`): the reply leg and the
+written pop on every reply-stack shape.  A faulted caller then has its fault
+answered (`performFaultReplyPopAnswer`), the answer the `.replyRecv` arm shares
+(`performFaultAnswer`).  An unfaulted caller is answered by the message alone
+(`performReplyPopDelivered`) when the reply transfers no capability
 (`replyTransferInertW`: the reply capability lacks the grant right, or the
-caller has no IPC buffer or names no receive slot); any other reply takes the
-in-place arm that runs seL4's `doReplyTransfer` capability transfer after the
-reply's writes (`replyHeldInPlaceWrite`, `replyHeldPopWrite`,
-`replyPopWrite`), the reply capability read as its words: the reply
-object, its badge and whether it grants. -/
+caller has no IPC buffer or names no receive slot); any other reply runs seL4's
+`doReplyTransfer` capability transfer after the reply's writes
+(`performReplyPopCapsOfReplier`).  The reply capability is read as its words:
+the reply object, its badge and whether it grants. -/
 @[inline] def endpointReplyArmOnR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
@@ -4342,8 +4337,8 @@ noncomputable def endpointReplyLongGeneralR (ctx : LabelingContext) (rf : SeLe4n
     { length := len, extraCaps := extraCaps, label := label } (longReplyRegs st tid rf len) tid
     executingCore cap keep st
 
-/-- As `performReplyPopCapsLongOfReplier`, on every reply-stack shape of a
-caller recording no server (`performReplyPopCapsDeliveredLong`). -/
+/-- **A long reply that transfers capabilities, on every reply-stack shape**
+(`performReplyPopCapsDeliveredLong`), the replier's words read from its TCB. -/
 @[noinline] def performReplyPopCapsLongOfReplier (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
@@ -4363,23 +4358,16 @@ caller recording no server (`performReplyPopCapsDeliveredLong`). -/
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- The checked reply arm for a reply of `len` words, more than four, refusing
-in the state it was handed (`endpointReplyLongCheckedArmR_eq`).  A reply to a
-caller blocked on it whose checks all pass before any write
-(`replyWakesAnyInPlace`) wakes the caller without the message, runs the
-server's priority walk, then answers a fault (`performFaultReplyAnswerLong`,
-seL4's `handleFaultReply`, its restart words past the fourth read from the
-replier's IPC buffer) or writes the inline words into the caller's saved
-registers and copies the rest from the replier's IPC buffer into the caller's
-(`performReplyDeliveredLong`), as seL4's `doReplyTransfer` does, running the
-capability transfer in place first when the reply transfers one
-(`performReplyCapsLongOfReplier`).  Any other reply refuses where the pop's
-refusal code, read on the entry state, says so, and otherwise runs the reply
-leg and the written pop (`replyPopWritten`) on every reply-stack shape, then
-the fault answer or the transfer and the long frame
-(`performFaultReplyPopAnswerLong`, `performFaultReplyPopAnswerLong`,
-`performReplyPopCapsLongOfReplier`, `performReplyPopCapsLongOfReplier`).
-No reply takes the specification's dispatch.  The reply capability is read as
-its words. -/
+in the state it was handed (`endpointReplyLongCheckedArmR_eq`).  It refuses
+where the pop's refusal code, read on the entry state, says so, and otherwise
+runs the reply leg and the written pop (`replyPopWritten`) on every reply-stack
+shape.  It then answers a fault (`performFaultReplyPopAnswerLong`, seL4's
+`handleFaultReply`, its restart words past the fourth read from the replier's
+IPC buffer), or runs the capability transfer in place, writes the inline words
+into the caller's saved registers and copies the rest from the replier's IPC
+buffer into the caller's (`performReplyPopCapsLongOfReplier`), as seL4's
+`doReplyTransfer` does.  No reply takes the specification's dispatch.  The reply
+capability is read as its words. -/
 @[inline] def endpointReplyLongArmOnR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid0 : SeLe4n.ReplyId) (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) :

@@ -331,7 +331,7 @@ theorem updateConsumed_runQueueStage (st : SystemState) (s : SeLe4n.SchedContext
   · intro hInv x
     exact congrArg (Option.map TCB.placement) (updateSchedContext_getTcb? st s _ hInv x)
   · exact fun hInv => StateMono.of_getTcb (updateSchedContext_getTcb? st s _ hInv)
-  · exact fun hInv => .updateSchedContext st s _ hInv (fun _ => ⟨rfl, rfl, rfl⟩)
+  · exact fun hInv => .updateSchedContext st s _ hInv (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
   · exact fun hInv => .updateSchedContext st s _ hInv (fun sc => by simp)
   · exact fun hInv => Kernel.YieldLinksKept.updateSchedContext st s _ hInv (fun _ => rfl)
   · exact fun hInv => Kernel.NotificationLinksKept.updateSchedContext st s _ hInv

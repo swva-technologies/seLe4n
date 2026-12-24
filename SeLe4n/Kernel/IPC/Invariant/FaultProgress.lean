@@ -289,6 +289,15 @@ theorem faultDeliverOnCoreChecked_leaves_thread_not_runnable (lctx : LabelingCon
   unfold dispatchableOnCore at h
   exact ⟨fun hQ => h (Or.inl hQ), fun hC => h (Or.inr hC)⟩
 
+/-- The end of an empty scheduling point makes no thread dispatchable. -/
+theorem parkUnfundedHeadOnCore_preserves_not_dispatchable (st : SystemState) (c : CoreId)
+    (u : SeLe4n.ThreadId) (h : ¬ dispatchableOnCore st u c) :
+    ¬ dispatchableOnCore (parkUnfundedHeadOnCore st c) u c := by
+  unfold dispatchableOnCore at h ⊢
+  rintro (hm | hc)
+  · exact h (.inl (parkUnfundedHeadOnCore_mem_runQueueOnCore st c c hm))
+  · exact h (.inr (by rwa [parkUnfundedHeadOnCore_currentOnCore] at hc))
+
 /-- **WS-BP BP7.6**: the reschedule handler makes no thread dispatchable on its
 core except the one it chose, and it chooses from that core's run queue — so a
 thread that was not dispatchable there stays so.  The chooser's pick is a member
@@ -300,6 +309,7 @@ theorem handleRescheduleSgiOnCore_preserves_not_dispatchable
     (hStep : handleRescheduleSgiOnCore st c = .ok st')
     (h : ¬ dispatchableOnCore st u c) :
     ¬ dispatchableOnCore st' u c := by
+  have h0 := h
   unfold dispatchableOnCore at h ⊢
   have hQ : u ∉ st.scheduler.runQueueOnCore c := fun hm => h (Or.inl hm)
   have hC : st.scheduler.currentOnCore c ≠ some u := fun hc => h (Or.inr hc)
@@ -308,16 +318,15 @@ theorem handleRescheduleSgiOnCore_preserves_not_dispatchable
   · exact absurd hStep (by simp)
   · split at hStep
     · rw [← Except.ok.inj hStep]
-      simp only [SystemState.clearReschedulePendingOnCore_scheduler,
-        SchedulerState.clearReschedulePendingOnCore_runQueueOnCore,
-        SchedulerState.clearReschedulePendingOnCore_currentOnCore,
-        dropCurrentOnCore_runQueueOnCore, dropCurrentOnCore_currentOnCore_self]
+      refine parkUnfundedHeadOnCore_preserves_not_dispatchable _ c u ?_
+      unfold dispatchableOnCore
+      rw [dropCurrentOnCore_runQueueOnCore, dropCurrentOnCore_currentOnCore_self]
       rintro (hm | hc)
       · rcases preemptCurrentOnCore_mem_runQueueOnCore_self st c _ u hm with hm' | hc'
         · exact hQ hm'
         · exact hC hc'
       · cases hc
-    · rw [← Except.ok.inj hStep]; exact h
+    · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_not_dispatchable st c u h0
   · split at hStep
     · rename_i tid hChoose _
       have hMem : tid ∈ st.scheduler.runQueueOnCore c :=
@@ -334,16 +343,15 @@ theorem handleRescheduleSgiOnCore_preserves_not_dispatchable
         · exact hC' hc
       · split at hStep
         · rw [← Except.ok.inj hStep]
-          simp only [SystemState.clearReschedulePendingOnCore_scheduler,
-            SchedulerState.clearReschedulePendingOnCore_runQueueOnCore,
-            SchedulerState.clearReschedulePendingOnCore_currentOnCore,
-            dropCurrentOnCore_runQueueOnCore, dropCurrentOnCore_currentOnCore_self]
+          refine parkUnfundedHeadOnCore_preserves_not_dispatchable _ c u ?_
+          unfold dispatchableOnCore
+          rw [dropCurrentOnCore_runQueueOnCore, dropCurrentOnCore_currentOnCore_self]
           rintro (hm | hc)
           · rcases preemptCurrentOnCore_mem_runQueueOnCore_self st c _ u hm with hm' | hc'
             · exact hQ hm'
             · exact hC hc'
           · cases hc
-        · rw [← Except.ok.inj hStep]; exact h
+        · rw [← Except.ok.inj hStep]; exact parkUnfundedHeadOnCore_preserves_not_dispatchable st c u h0
     · rw [← Except.ok.inj hStep]; exact h
 
 end SeLe4n.Kernel

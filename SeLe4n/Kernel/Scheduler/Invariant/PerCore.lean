@@ -138,26 +138,6 @@ def currentTimeSlicePositiveOnCore (st : SystemState) (c : CoreId) : Prop :=
     | some tcb => tcb.timeSlice > 0
     | none => True
 
-/-- SM4.C: per-core EDF.  Per-core form of `edfCurrentHasEarliestDeadline`:
-core `c`'s current thread has the earliest deadline among same-domain,
-same-priority runnable threads on core `c`. -/
-def edfCurrentHasEarliestDeadlineOnCore (st : SystemState) (c : CoreId) : Prop :=
-  match st.scheduler.currentOnCore c with
-  | none => True
-  | some curTid =>
-      match st.getTcb? curTid with
-      | some curTcb =>
-          ∀ tid, tid ∈ (st.scheduler.runQueueOnCore c).toList →
-            match st.getTcb? tid with
-            | some tcb =>
-                tcb.domain = curTcb.domain →
-                tcb.priority = curTcb.priority →
-                tcb.priority = curTcb.priority →
-                curTcb.deadline.toNat = 0 ∨
-                (tcb.deadline.toNat = 0 ∨ curTcb.deadline.toNat ≤ tcb.deadline.toNat)
-            | none => True
-      | none => True
-
 /-- SM4.C / WS-SM SM5.I: per-core register-context match.  Per-core form of
 `contextMatchesCurrent`: when core `c` has a current thread, **core `c`'s
 register bank** (`machine.regsOnCore c` — the SM5.I per-core register banks)
@@ -344,32 +324,6 @@ theorem currentTimeSlicePositiveOnCore_bootCore_iff (st : SystemState) :
     | none => simp
     | some obj => cases obj <;> simp
 
-theorem edfCurrentHasEarliestDeadlineOnCore_bootCore_iff (st : SystemState) :
-    edfCurrentHasEarliestDeadlineOnCore st bootCoreId ↔ edfCurrentHasEarliestDeadline st := by
-  unfold edfCurrentHasEarliestDeadlineOnCore edfCurrentHasEarliestDeadline
-  cases hCur : st.scheduler.currentOnCore bootCoreId with
-  | none => simp
-  | some curTid =>
-    simp only
-    unfold SystemState.getTcb?
-    cases hObjCur : (st.objects[curTid.toObjId]? : Option KernelObject) with
-    | none => simp
-    | some objCur =>
-      cases objCur with
-      | tcb curTcb =>
-        simp
-        constructor
-        all_goals
-          intro h tid hMem
-          have hSpec := h tid hMem
-          cases hObj : (st.objects[tid.toObjId]? : Option KernelObject) with
-          | none => rw [hObj] at *; trivial
-          -- With the bucket reading spelled as one accessor on both sides the
-          -- specialised hypothesis IS the goal, so it closes directly; the
-          -- `simp_all` remains for the non-TCB constructors.
-          | some obj => cases obj <;> (rw [hObj] at hSpec; first | exact hSpec | simp_all)
-      | _ => simp
-
 theorem contextMatchesCurrentOnCore_bootCore_iff (st : SystemState) :
     contextMatchesCurrentOnCore st bootCoreId ↔ contextMatchesCurrent st := by
   -- WS-SM SM5.I: at the boot core `regsOnCore bootCoreId` *is* the single-core
@@ -497,8 +451,8 @@ theorem effectiveParamsMatchRunQueueOnCore_bootCore_iff (st : SystemState) :
 
 /-- WS-SM SM4.C.29: the aggregate per-core scheduler invariant at core `c`.
 
-This is the per-core slice of `schedulerInvariantBundleFull`: the same ten
-conjuncts (the base triad + the five WS-F6/H6 structural invariants +
+This is the per-core slice of `schedulerInvariantBundleFull`: the same nine
+conjuncts (the base triad + the four WS-F6/H6 structural invariants +
 `schedulerPriorityMatch` + `domainTimeRemainingPositive`), each lifted to
 core `c`.  The full bundle's one *system-wide* conjunct
 (`domainScheduleEntriesPositive`, which reads the immutable, core-shared
@@ -516,7 +470,6 @@ def schedulerInvariant_perCore (st : SystemState) (c : CoreId) : Prop :=
   currentThreadValidOnCore st c ∧
   timeSlicePositiveOnCore st c ∧
   currentTimeSlicePositiveOnCore st c ∧
-  edfCurrentHasEarliestDeadlineOnCore st c ∧
   contextMatchesCurrentOnCore st c ∧
   runnableThreadsAreTCBsOnCore st c ∧
   schedulerPriorityMatchOnCore st c ∧
@@ -559,24 +512,20 @@ theorem schedulerInvariant_perCore_to_timeSlicePositive {st : SystemState} {c : 
 theorem schedulerInvariant_perCore_to_currentTimeSlicePositive {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : currentTimeSlicePositiveOnCore st c := h.2.2.2.2.1
 
-theorem schedulerInvariant_perCore_to_edfCurrentHasEarliestDeadline {st : SystemState} {c : CoreId}
-    (h : schedulerInvariant_perCore st c) : edfCurrentHasEarliestDeadlineOnCore st c :=
-  h.2.2.2.2.2.1
-
 theorem schedulerInvariant_perCore_to_contextMatchesCurrent {st : SystemState} {c : CoreId}
-    (h : schedulerInvariant_perCore st c) : contextMatchesCurrentOnCore st c := h.2.2.2.2.2.2.1
+    (h : schedulerInvariant_perCore st c) : contextMatchesCurrentOnCore st c := h.2.2.2.2.2.1
 
 theorem schedulerInvariant_perCore_to_runnableThreadsAreTCBs {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : runnableThreadsAreTCBsOnCore st c :=
-  h.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.1
 
 theorem schedulerInvariant_perCore_to_schedulerPriorityMatch {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : schedulerPriorityMatchOnCore st c :=
-  h.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.1
 
 theorem schedulerInvariant_perCore_to_domainTimeRemainingPositive {st : SystemState} {c : CoreId}
     (h : schedulerInvariant_perCore st c) : domainTimeRemainingPositiveOnCore st c :=
-  h.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2
 
 -- ============================================================================
 -- §3.4  Base per-core invariant (mirroring `schedulerInvariantBundle`)
@@ -586,7 +535,7 @@ theorem schedulerInvariant_perCore_to_domainTimeRemainingPositive {st : SystemSt
 -- aggregate corresponding to the 3-conjunct cross-subsystem
 -- `schedulerInvariantBundle` (`queueCurrentConsistent ∧ runQueueUnique ∧
 -- currentThreadValid`).  The §3 aggregate `schedulerInvariant_perCore`
--- mirrors the *Full* bundle (10 conjuncts); some operations — notably
+-- mirrors the *Full* bundle (9 conjuncts); some operations — notably
 -- `chooseThread` — only preserve the base triad, not the full bundle,
 -- so without this aggregate their per-core preservation has no typed
 -- form to carry the evidence through.  Per the implement-the-improvement
@@ -999,12 +948,11 @@ dropped (it is not per-core). -/
 theorem schedulerInvariantBundleFull_to_perCore_bootCore {st : SystemState}
     (h : schedulerInvariantBundleFull st) :
     schedulerInvariant_perCore st bootCoreId := by
-  obtain ⟨⟨hQCC, hRQU, hCTV⟩, hTSP, hCTSP, hEDF, hCMC, hRAT, hSPM, hDTR, _hDSE⟩ := h
-  refine ⟨hQCC, hRQU, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hDTR⟩
+  obtain ⟨⟨hQCC, hRQU, hCTV⟩, hTSP, hCTSP, hCMC, hRAT, hSPM, hDTR, _hDSE⟩ := h
+  refine ⟨hQCC, hRQU, ?_, ?_, ?_, ?_, ?_, ?_, hDTR⟩
   · exact (currentThreadValidOnCore_bootCore_iff st).mpr hCTV
   · exact (timeSlicePositiveOnCore_bootCore_iff st).mpr hTSP
   · exact (currentTimeSlicePositiveOnCore_bootCore_iff st).mpr hCTSP
-  · exact (edfCurrentHasEarliestDeadlineOnCore_bootCore_iff st).mpr hEDF
   · exact (contextMatchesCurrentOnCore_bootCore_iff st).mpr hCMC
   · exact (runnableThreadsAreTCBsOnCore_bootCore_iff st).mpr hRAT
   · exact (schedulerPriorityMatchOnCore_bootCore_iff st).mpr hSPM
@@ -1016,12 +964,11 @@ content. -/
 theorem schedulerInvariant_perCore_bootCore_to_bundleFull {st : SystemState}
     (h : schedulerInvariant_perCore st bootCoreId)
     (hDSE : domainScheduleEntriesPositive st) : schedulerInvariantBundleFull st := by
-  obtain ⟨hQCC, hRQU, hCTV, hTSP, hCTSP, hEDF, hCMC, hRAT, hSPM, hDTR⟩ := h
-  refine ⟨⟨hQCC, hRQU, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, hDTR, hDSE⟩
+  obtain ⟨hQCC, hRQU, hCTV, hTSP, hCTSP, hCMC, hRAT, hSPM, hDTR⟩ := h
+  refine ⟨⟨hQCC, hRQU, ?_⟩, ?_, ?_, ?_, ?_, ?_, hDTR, hDSE⟩
   · exact (currentThreadValidOnCore_bootCore_iff st).mp hCTV
   · exact (timeSlicePositiveOnCore_bootCore_iff st).mp hTSP
   · exact (currentTimeSlicePositiveOnCore_bootCore_iff st).mp hCTSP
-  · exact (edfCurrentHasEarliestDeadlineOnCore_bootCore_iff st).mp hEDF
   · exact (contextMatchesCurrentOnCore_bootCore_iff st).mp hCMC
   · exact (runnableThreadsAreTCBsOnCore_bootCore_iff st).mp hRAT
   · exact (schedulerPriorityMatchOnCore_bootCore_iff st).mp hSPM
@@ -1102,13 +1049,12 @@ theorem default_schedulerInvariant_perCore (c : CoreId) :
       tid ∉ ((default : SystemState).scheduler.runQueueOnCore c) := by
     intro tid hMem
     exact hNotMemList tid ((RunQueue.mem_toList_iff_mem _ tid).2 hMem)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [queueCurrentConsistentOnCore, hCur]
   · simp only [runQueueUniqueOnCore, hRQ, RunQueue.toList_empty]; exact List.nodup_nil
   · simp only [currentThreadValidOnCore, hCur]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · simp only [currentTimeSlicePositiveOnCore, hCur]
-  · simp only [edfCurrentHasEarliestDeadlineOnCore, hCur]
   · simp only [contextMatchesCurrentOnCore, hCur]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · intro tid hMem; exact absurd hMem (hNotMem tid)
@@ -1221,14 +1167,6 @@ theorem currentTimeSlicePositiveOnCore_frame {st st' : SystemState} {c : CoreId}
   have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
   unfold currentTimeSlicePositiveOnCore; simp only [hCur, hTcb]
 
-theorem edfCurrentHasEarliestDeadlineOnCore_frame {st st' : SystemState} {c : CoreId}
-    (hCur : st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c)
-    (hRQ : st'.scheduler.runQueueOnCore c = st.scheduler.runQueueOnCore c)
-    (hObj : st'.objects = st.objects) :
-    edfCurrentHasEarliestDeadlineOnCore st' c ↔ edfCurrentHasEarliestDeadlineOnCore st c := by
-  have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
-  unfold edfCurrentHasEarliestDeadlineOnCore; simp only [hCur, hRQ, hTcb]
-
 theorem contextMatchesCurrentOnCore_frame {st st' : SystemState} {c : CoreId}
     (hCur : st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c)
     (hRegs : st'.machine.regsOnCore c = st.machine.regsOnCore c)
@@ -1325,7 +1263,7 @@ theorem schedulerInvariant_perCore_frame {st st' : SystemState} {c : CoreId}
   have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
   simp only [schedulerInvariant_perCore, queueCurrentConsistentOnCore, runQueueUniqueOnCore,
     currentThreadValidOnCore, timeSlicePositiveOnCore, currentTimeSlicePositiveOnCore,
-    edfCurrentHasEarliestDeadlineOnCore, contextMatchesCurrentOnCore,
+    contextMatchesCurrentOnCore,
     runnableThreadsAreTCBsOnCore, schedulerPriorityMatchOnCore,
     domainTimeRemainingPositiveOnCore,
     hCur, hRQ, hDTR, hRegs, hTcb]
@@ -1448,7 +1386,7 @@ theorem schedulerInvariant_perCore_frame_idle {st st' : SystemState} {c : CoreId
   have hTcb : ∀ tid, st'.getTcb? tid = st.getTcb? tid := SystemState.getTcb?_frame hObj
   simp only [schedulerInvariant_perCore, queueCurrentConsistentOnCore, runQueueUniqueOnCore,
     currentThreadValidOnCore, timeSlicePositiveOnCore, currentTimeSlicePositiveOnCore,
-    edfCurrentHasEarliestDeadlineOnCore, contextMatchesCurrentOnCore,
+    contextMatchesCurrentOnCore,
     runnableThreadsAreTCBsOnCore, schedulerPriorityMatchOnCore,
     domainTimeRemainingPositiveOnCore,
     hCurNone', hCurNone, hRQ, hDTR, hTcb]
@@ -1768,13 +1706,12 @@ theorem schedulerInvariant_perCore_holds_if_idle (st : SystemState) (c : CoreId)
       tid ∉ (st.scheduler.runQueueOnCore c) := by
     intro tid hMem
     exact hNotMemList tid ((RunQueue.mem_toList_iff_mem _ tid).2 hMem)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [queueCurrentConsistentOnCore, hCurNone]
   · simp only [runQueueUniqueOnCore, hRQEmpty]; exact List.nodup_nil
   · simp only [currentThreadValidOnCore, hCurNone]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · simp only [currentTimeSlicePositiveOnCore, hCurNone]
-  · simp only [edfCurrentHasEarliestDeadlineOnCore, hCurNone]
   · simp only [contextMatchesCurrentOnCore, hCurNone]
   · intro tid hMem; exact absurd hMem (hNotMemList tid)
   · intro tid hMem; exact absurd hMem (hNotMem tid)

@@ -43,28 +43,23 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind allCores numCores)
 open SeLe4n.Kernel.CoreDispatch (crossCoreSgiBody currentSlotChangeSgis
   computeCrossCoreSgis)
 
-/-- A thread's effective scheduling key as the diff compares it: the effective
-priority, the effective deadline's value and the domain (`effectiveSchedParams`),
-or `none` when no TCB is stored under the id. -/
+/-- A thread's scheduling key as the diff compares it: its
+priority and its domain (`TCB.schedKey`), or `none` when no TCB is stored under the id. -/
 def schedKeyView (st : SystemState) (t : SeLe4n.ThreadId) :
-    Option (SeLe4n.Priority × Nat × SeLe4n.DomainId) :=
-  (st.getTcb? t).map fun tcb =>
-    ((effectiveSchedParams st tcb).1, (effectiveSchedParams st tcb).2.1.val,
-      (effectiveSchedParams st tcb).2.2)
+    Option (SeLe4n.Priority × SeLe4n.DomainId) :=
+  (st.getTcb? t).map SeLe4n.Model.TCB.schedKey
 
 /-- The thread's claim to a CPU it holds did not weaken from `pre` to `post`:
-its effective priority did not drop, its effective deadline did not move later
-and its domain did not move (the selector admits only threads of the core's
+its priority did not drop and its domain did not move (the selector admits only threads of the core's
 active domain).  A thread with no TCB in `post` claims nothing. -/
 def schedKeyNotWeakened (pre post : SystemState) (t : SeLe4n.ThreadId) : Prop :=
   ∀ kq, schedKeyView post t = some kq →
-    ∃ kp, schedKeyView pre t = some kp ∧ kp.1.val ≤ kq.1.val ∧ kq.2.1 ≤ kp.2.1 ∧
-      kq.2.2 = kp.2.2
+    ∃ kp, schedKeyView pre t = some kp ∧ kp.1.val ≤ kq.1.val ∧ kq.2 = kp.2
 
 /-- Whether the chooser may pick a thread at all on budget grounds
 (`hasSufficientBudget`: unbound, or bound to a context with budget left), or
 `none` when no TCB is stored under the id.  The chooser reads this beside the
-key (`chooseBestRunnableEffective`), so the coverage reads it too. -/
+key (`chooseThreadEffectiveOnCore`), so the coverage reads it too. -/
 def budgetEligibleView (st : SystemState) (t : SeLe4n.ThreadId) : Option Bool :=
   (st.getTcb? t).map (hasSufficientBudget st)
 
@@ -79,8 +74,8 @@ queued on `c` afterwards was queued there before with the same key and did not
 become budget-eligible, the current slot is unchanged, and its occupant's claim
 did not weaken.  (Removing a queued thread, a queued thread losing its budget,
 or strengthening the current one, stales nothing.)  These are everything the
-chooser and the reschedule gate read (`chooseBestRunnableEffective_eq_of_views`,
-`handleRescheduleOnCoreDecision_eq_of_views`). -/
+chooser and the reschedule gate read
+(`handleRescheduleOnCoreDecision_eq_of_views`). -/
 def coreDecisionUnstaled (pre post : SystemState) (c : CoreId) : Prop :=
   (∀ t, post.queuedOn c t = true →
       pre.queuedOn c t = true ∧ schedKeyView pre t = schedKeyView post t ∧
@@ -351,19 +346,19 @@ macro_rules | `(tactic| bank_kept) => `(tactic|
 
 theorem schedKeyNotWeakened_refl (st : SystemState) (t : SeLe4n.ThreadId) :
     schedKeyNotWeakened st st t :=
-  fun kq h => ⟨kq, h, Nat.le_refl _, Nat.le_refl _, rfl⟩
+  fun kq h => ⟨kq, h, Nat.le_refl _, rfl⟩
 
 theorem schedKeyNotWeakened_trans {a b c : SystemState} {t : SeLe4n.ThreadId}
     (h₁ : schedKeyNotWeakened a b t) (h₂ : schedKeyNotWeakened b c t) :
     schedKeyNotWeakened a c t := by
   intro kq hq
-  obtain ⟨kb, hb, hb1, hb2, hb3⟩ := h₂ kq hq
-  obtain ⟨ka, ha, ha1, ha2, ha3⟩ := h₁ kb hb
-  exact ⟨ka, ha, Nat.le_trans ha1 hb1, Nat.le_trans hb2 ha2, hb3.trans ha3⟩
+  obtain ⟨kb, hb, hb1, hb2⟩ := h₂ kq hq
+  obtain ⟨ka, ha, ha1, ha2⟩ := h₁ kb hb
+  exact ⟨ka, ha, Nat.le_trans ha1 hb1, hb2.trans ha2⟩
 
 theorem schedKeyNotWeakened_of_eq {pre post : SystemState} {t : SeLe4n.ThreadId}
     (h : schedKeyView pre t = schedKeyView post t) : schedKeyNotWeakened pre post t :=
-  fun kq hq => ⟨kq, h.trans hq, Nat.le_refl _, Nat.le_refl _, rfl⟩
+  fun kq hq => ⟨kq, h.trans hq, Nat.le_refl _, rfl⟩
 
 theorem candidacyNotGained_refl (st : SystemState) (t : SeLe4n.ThreadId) :
     candidacyNotGained st st t := id
@@ -457,9 +452,7 @@ theorem reschedulePendingCovers_trans {e : CoreId} {a b d : SystemState}
 /-- The key view of a stored TCB, spelled out. -/
 theorem schedKeyView_of_getTcb {st : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     (h : st.getTcb? t = some tcb) :
-    schedKeyView st t =
-      some ((effectiveSchedParams st tcb).1, (effectiveSchedParams st tcb).2.1.val,
-        (effectiveSchedParams st tcb).2.2) := by
+    schedKeyView st t = some tcb.schedKey := by
   simp [schedKeyView, h]
 
 /-- Every object rule of the diff that fires names a remote core whose
@@ -495,8 +488,8 @@ theorem crossCoreSgiBody_some_staled {pre post : SystemState} {e : CoreId} {oid 
             refine ⟨by simpa using hNotExec, fun hU => hFire ?_⟩
             obtain ⟨hIn, hKey, -⟩ := hU.1 _ hQ
             rw [schedKeyView_of_getTcb hPre, schedKeyView_of_getTcb hPostTcb] at hKey
-            simp only [Option.some.injEq, Prod.mk.injEq] at hKey
-            simp [hIn, hKey.1, hKey.2.1, hKey.2.2]
+            simp only [Option.some.injEq] at hKey
+            simp [hIn, hKey]
       next hNotQ =>
         split at h
         next preCur hFind =>
@@ -520,15 +513,13 @@ theorem crossCoreSgiBody_some_staled {pre post : SystemState} {e : CoreId} {oid 
                 simp only [Option.some.injEq, Prod.mk.injEq] at h
                 obtain ⟨rfl, -⟩ := h
                 refine ⟨by simpa using hNotExec, fun hU => ?_⟩
-                obtain ⟨kp, hkp, h1, h2, h3⟩ := hU.2.2 _ hPostCur _
+                obtain ⟨kp, hkp, h1, h3⟩ := hU.2.2 _ hPostCur _
                   (schedKeyView_of_getTcb hPostTcb)
                 rw [schedKeyView_of_getTcb hPre] at hkp
                 simp only [Option.some.injEq] at hkp
                 subst hkp
                 simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hWeak
-                simp only at h1 h2 h3
-                rcases hWeak with (hw | hw) | hw
-                · omega
+                rcases hWeak with hw | hw
                 · omega
                 · exact hw h3.symm
               · exact absurd h (by simp)
@@ -584,50 +575,21 @@ theorem computeCrossCoreSgis_mem_flags_of_covers {e : CoreId} {pre post : System
 
 /-! ### Key frames -/
 
-/-- A TCB rewrite that keeps the three fields the effective key reads and the
+/-- A TCB rewrite that keeps the two fields the effective key reads and the
 binding budget eligibility reads. -/
 def schedKeyFieldsEq (a b : TCB) : Prop :=
-  b.priority = a.priority ∧ b.deadline = a.deadline ∧
+  b.priority = a.priority ∧
     b.schedContextBinding = a.schedContextBinding ∧
     b.domain = a.domain
 
 theorem schedKeyFieldsEq_ipcState (a : TCB) (s : ThreadIpcState) :
-    schedKeyFieldsEq a (a.setIpcState s) := ⟨rfl, rfl, rfl, rfl⟩
+    schedKeyFieldsEq a (a.setIpcState s) := ⟨rfl, rfl, rfl⟩
 
-/-- The effective key reads only the thread's own key fields (WS-SX SX6.4: a
-scheduling context carries no part of it). -/
-theorem resolveEffectivePrioDeadline_congr {st st' : SystemState} {a b : TCB}
-    (hK : schedKeyFieldsEq a b) :
-    resolveEffectivePrioDeadline st' b = resolveEffectivePrioDeadline st a := by
-  obtain ⟨hP, hD, -, -⟩ := hK
-  unfold resolveEffectivePrioDeadline
-  rw [hP, hD]
-
-/-- The full key agrees when the two-component key and the domain do. -/
-theorem effectiveSchedParams_eq_of {st st' : SystemState} {a b : TCB}
-    (hR : resolveEffectivePrioDeadline st' b = resolveEffectivePrioDeadline st a)
-    (hDom : b.domain = a.domain) :
-    effectiveSchedParams st' b = effectiveSchedParams st a := by
-  have h1 := effectiveSchedParams_priority_deadline_eq_resolve st' b
-  have h2 := effectiveSchedParams_priority_deadline_eq_resolve st a
-  rw [hR, ← h2] at h1
-  have hd : (effectiveSchedParams st' b).2.2 = (effectiveSchedParams st a).2.2 :=
-    (effectiveSchedParams_domain_eq st' b).trans
-      (hDom.trans (effectiveSchedParams_domain_eq st a).symm)
-  revert h1 hd
-  generalize effectiveSchedParams st' b = x
-  generalize effectiveSchedParams st a = y
-  obtain ⟨x1, x2, x3⟩ := x
-  obtain ⟨y1, y2, y3⟩ := y
-  simp only [Prod.mk.injEq]
-  rintro ⟨rfl, rfl⟩ rfl
-  exact ⟨rfl, rfl, rfl⟩
-
-/-- The full key reads only the thread's own key fields. -/
-theorem effectiveSchedParams_congr {st st' : SystemState} {a b : TCB}
-    (hK : schedKeyFieldsEq a b) :
-    effectiveSchedParams st' b = effectiveSchedParams st a :=
-  effectiveSchedParams_eq_of (resolveEffectivePrioDeadline_congr hK) hK.2.2.2
+/-- The key reads only the thread's own key fields (WS-SX SX6.4: a scheduling
+context carries no part of it). -/
+theorem schedKey_congr {a b : TCB} (hK : schedKeyFieldsEq a b) : b.schedKey = a.schedKey := by
+  unfold SeLe4n.Model.TCB.schedKey
+  rw [hK.1, hK.2.2]
 
 /-- Budget eligibility reads the binding and the contexts' budget signs alone. -/
 theorem hasSufficientBudget_congr {st st' : SystemState} {a b : TCB}
@@ -703,10 +665,7 @@ theorem schedKeyView_of_objectsAgreeOffRunLinks {st st' : SystemState}
     (h : st'.objectsAgreeOffRunLinks st) (t : SeLe4n.ThreadId) :
     schedKeyView st' t = schedKeyView st t := by
   unfold schedKeyView
-  simp only [effectiveSchedParams_of_objectsAgreeOffRunLinks st st' _]
-  exact TCB.map_proj_eq_of_map_withoutRunLinks_eq (fun tcb =>
-    ((effectiveSchedParams st tcb).1, (effectiveSchedParams st tcb).2.1.val,
-      (effectiveSchedParams st tcb).2.2)) (h.getTcb? t)
+  exact TCB.map_proj_eq_of_map_withoutRunLinks_eq SeLe4n.Model.TCB.schedKey (h.getTcb? t)
 
 /-- A key-preserving TCB rewrite moves no thread's key. -/
 theorem schedKeyView_rewriteObject_tcb {st : SystemState} {tid : SeLe4n.ThreadId}
@@ -718,15 +677,11 @@ theorem schedKeyView_rewriteObject_tcb {st : SystemState} {tid : SeLe4n.ThreadId
   · subst hEq
     unfold schedKeyView
     rw [SystemState.rewriteObject_tcb_getTcb?_self st t t' h hInv, hOld]
-    simp only [Option.map_some, effectiveSchedParams_congr (st := st) hK]
+    simp only [Option.map_some, schedKey_congr hK]
   · have hNe : tid.toObjId ≠ t.toObjId :=
       fun h' => hEq (SeLe4n.ThreadId.toObjId_injective _ _ h').symm
     unfold schedKeyView
     rw [SystemState.rewriteObject_getTcb?_ne st _ _ h hInv t hNe]
-    cases st.getTcb? t with
-    | none => rfl
-    | some x => simp only [Option.map_some, effectiveSchedParams_congr (st := st)
-                  (⟨rfl, rfl, rfl, rfl⟩ : schedKeyFieldsEq x x)]
 
 /-! ### Coverage from frames -/
 
@@ -861,13 +816,13 @@ theorem removeRunnableOnCore_currentKept (e : CoreId) (st : SystemState)
 
 /-- The hook writes flags only, so no key moves through it. -/
 @[simp] theorem schedKeyView_markKeyChangeFor (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (t : SeLe4n.ThreadId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (t : SeLe4n.ThreadId) :
     schedKeyView (markKeyChangeFor st tid k) t = schedKeyView st t :=
   markKeyChangeFor_extract_frame (fun s => schedKeyView s t) st tid k (fun _ _ => rfl)
 
 /-- The hook writes flags only, so no budget eligibility moves through it. -/
 @[simp] theorem budgetEligibleView_markKeyChangeFor (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (t : SeLe4n.ThreadId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (t : SeLe4n.ThreadId) :
     budgetEligibleView (markKeyChangeFor st tid k) t = budgetEligibleView st t :=
   markKeyChangeFor_extract_frame (fun s => budgetEligibleView s t) st tid k (fun _ _ => rfl)
 
@@ -906,30 +861,27 @@ theorem markKeyChangeFor_reschedulePendingOnCore_of_moved {pre mid : SystemState
     (hPre : pre.getTcb? tid = some tcb)
     (hMem : mid.queuedOn c tid = true)
     (hMoved : schedKeyView mid tid ≠ schedKeyView pre tid) :
-    (markKeyChangeFor mid tid (effectiveSchedParams pre tcb)).scheduler.reschedulePendingOnCore c
+    (markKeyChangeFor mid tid tcb.schedKey).scheduler.reschedulePendingOnCore c
       = true := by
   simp only [markKeyChangeFor, markReschedulePendingWhere_reschedulePendingOnCore,
     Concurrency.mem_allCores, decide_true, Bool.and_true, hMem, Bool.and_true]
   cases hT : mid.getTcb? tid with
   | none => simp
   | some x =>
-    have hNe : ¬ ((effectiveSchedParams pre tcb).1 = (effectiveSchedParams mid x).1 ∧
-        (effectiveSchedParams pre tcb).2.1.val = (effectiveSchedParams mid x).2.1.val ∧
-        (effectiveSchedParams pre tcb).2.2 = (effectiveSchedParams mid x).2.2) := by
-      rintro ⟨h1, h2, h3⟩
+    have hNe : ¬ (tcb.schedKey.1 = x.schedKey.1 ∧ tcb.schedKey.2 = x.schedKey.2) := by
+      rintro ⟨h1, h2⟩
       apply hMoved
-      simp only [schedKeyView, hT, hPre, Option.map_some, h1, h2, h3]
+      simp only [schedKeyView, hT, hPre, Option.map_some]
+      rw [Prod.ext h1 h2]
     simp only [Option.map_some]
-    rcases Decidable.not_and_iff_not_or_not.mp hNe with h | h
-    · simp [h]
-    · rcases Decidable.not_and_iff_not_or_not.mp h with h | h <;> simp [h]
+    rcases Decidable.not_and_iff_not_or_not.mp hNe with h | h <;> simp [h]
 
 theorem markKeyChangeFor_reschedulePendingOnCore_of_weakened {pre mid : SystemState}
     {tid : SeLe4n.ThreadId} {tcb : TCB} {c : CoreId}
     (hPre : pre.getTcb? tid = some tcb)
     (hCur : mid.scheduler.currentOnCore c = some tid)
     (hW : ¬ schedKeyNotWeakened pre mid tid) :
-    (markKeyChangeFor mid tid (effectiveSchedParams pre tcb)).scheduler.reschedulePendingOnCore c
+    (markKeyChangeFor mid tid tcb.schedKey).scheduler.reschedulePendingOnCore c
       = true := by
   simp only [markKeyChangeFor, markReschedulePendingWhere_reschedulePendingOnCore,
     Concurrency.mem_allCores, decide_true, Bool.and_true, hCur, beq_self_eq_true]
@@ -937,22 +889,19 @@ theorem markKeyChangeFor_reschedulePendingOnCore_of_weakened {pre mid : SystemSt
   | none =>
     exact absurd (fun kq hq => by simp [schedKeyView, hT] at hq) hW
   | some x =>
-    have hLt : (effectiveSchedParams mid x).1.val < (effectiveSchedParams pre tcb).1.val ∨
-        (effectiveSchedParams pre tcb).2.1.val < (effectiveSchedParams mid x).2.1.val ∨
-        (effectiveSchedParams pre tcb).2.2 ≠ (effectiveSchedParams mid x).2.2 := by
+    have hLt : x.schedKey.1.val < tcb.schedKey.1.val ∨
+        tcb.schedKey.2 ≠ x.schedKey.2 := by
       apply Classical.byContradiction
       intro hNot
       apply hW
       intro kq hq
       simp only [schedKeyView, hT, Option.map_some, Option.some.injEq] at hq
       subst hq
-      refine ⟨((effectiveSchedParams pre tcb).1, (effectiveSchedParams pre tcb).2.1.val,
-        (effectiveSchedParams pre tcb).2.2), by simp [schedKeyView, hPre], ?_, ?_, ?_⟩
+      refine ⟨tcb.schedKey, by simp [schedKeyView, hPre], ?_, ?_⟩
       · exact Nat.le_of_not_lt fun h => hNot (Or.inl h)
-      · exact Nat.le_of_not_lt fun h => hNot (Or.inr (Or.inl h))
-      · exact Classical.byContradiction fun h => hNot (Or.inr (Or.inr fun h' => h h'.symm))
+      · exact Classical.byContradiction fun h => hNot (Or.inr fun h' => h h'.symm)
     simp only [Option.map_some]
-    rcases hLt with h | h | h <;> simp [h]
+    rcases hLt with h | h <;> simp [h]
 
 /-- **Coverage when no key moved.**  A step that moves no thread's key, gains no
 unflagged candidacy, and leaves every remote core flagged or with its slots kept
@@ -988,7 +937,7 @@ theorem markKeyChangeFor_covers {e : CoreId} {pre mid : SystemState}
       ((∀ t, mid.queuedOn c t = true → pre.queuedOn c t = true) ∧
         mid.scheduler.currentOnCore c = pre.scheduler.currentOnCore c)) :
     reschedulePendingCovers e pre
-      (markKeyChangeFor mid tid (effectiveSchedParams pre tcb)) := by
+      (markKeyChangeFor mid tid tcb.schedKey) := by
   intro c hc
   cases hFl : mid.scheduler.reschedulePendingOnCore c
   case true => exact Or.inl (markKeyChangeFor_reschedulePendingOnCore_mono _ _ _ _ hFl)
@@ -1115,7 +1064,7 @@ theorem markKeyChangeFrom_flagged (pre mid : SystemState) (tid : SeLe4n.ThreadId
   | some tcb =>
     let m' := markCandidacyGainFor mid tid (hasSufficientBudget pre tcb)
     have hEq : markKeyChangeFrom pre mid tid =
-        markKeyChangeFor m' tid (effectiveSchedParams pre tcb) := by
+        markKeyChangeFor m' tid tcb.schedKey := by
       unfold markKeyChangeFrom; rw [hT]
     have hWm : schedKeyNotWeakened pre m' tid ↔ schedKeyNotWeakened pre mid tid := by
       unfold schedKeyNotWeakened; simp only [m', schedKeyView_markCandidacyGainFor]
@@ -1168,7 +1117,7 @@ key hook over the candidacy hook) is the pre-state hook. -/
 theorem markKeyChangeFor_markCandidacyGainFor_eq {pre mid : SystemState}
     {tid : SeLe4n.ThreadId} {tcb : TCB} (hPre : pre.getTcb? tid = some tcb) :
     markKeyChangeFor (markCandidacyGainFor mid tid (hasSufficientBudget pre tcb)) tid
-      (effectiveSchedParams pre tcb) = markKeyChangeFrom pre mid tid := by
+      tcb.schedKey = markKeyChangeFrom pre mid tid := by
   unfold markKeyChangeFrom; rw [hPre]
 
 /-- **The candidacy hook alone covers a write that moves no key.**  WS-SX SX6.4:
@@ -1209,8 +1158,7 @@ theorem markCandidacyGainFor_covers {e : CoreId} {pre mid : SystemState}
 
 /-! ### The key inputs as an object-store relation
 
-The effective key reads a TCB's four key fields and a scheduling context's
-deadline, and budget eligibility reads the binding and the context's budget
+The key reads a TCB's key fields, and budget eligibility reads the binding and the context's budget
 sign; nothing else in the object store is read by either.  `keyInputsOf`
 projects one object slot onto exactly that, so "no chooser input moved" is a
 property of the object store that composes by `.trans` and that a single store
@@ -1222,10 +1170,10 @@ ZA4.5: the coverage reads queue membership off the TCB links, so the core is an
 input too).  A scheduling context contributes whether budget is left
 (`hasSufficientBudget`); WS-SX SX6.4: no part of the key. -/
 def keyInputsOf : Option KernelObject →
-    Option ((SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding ×
+    Option ((SeLe4n.Priority × SchedContextBinding ×
       SeLe4n.DomainId × Nat) ⊕ Bool)
   | some (.tcb t) =>
-      some (.inl (t.priority, t.deadline, t.schedContextBinding, t.domain,
+      some (.inl (t.priority, t.schedContextBinding, t.domain,
         t.runCoreCode))
   | some (.schedContext sc) => some (.inr sc.budgetRemaining.isPositive)
   | _ => none
@@ -1276,7 +1224,6 @@ theorem keyInputsOf_eq_of_offRunLinks {a b : Option KernelObject}
         obtain ⟨t, rfl, e⟩ := KernelObject.withoutRunLinks_eq_tcb hw
         have hc := hr t t' rfl rfl
         simp only [keyInputsOf, hc, TCB.proj_eq_of_withoutRunLinks_eq TCB.priority e,
-          TCB.proj_eq_of_withoutRunLinks_eq TCB.deadline e,
           TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding e,
           TCB.proj_eq_of_withoutRunLinks_eq TCB.domain e]
       · have hNot : ∀ t', o' ≠ .tcb t' := fun t' h => ht ⟨t', h⟩
@@ -1339,11 +1286,11 @@ theorem keyInputsEq.runCoresAgree {pre post : SystemState} (h : keyInputsEq pre 
     | none => cases o <;> simp_all [keyInputsOf]
     | some o' => cases o <;> cases o' <;> simp_all [keyInputsOf]
 
-/-- A TCB's four key fields. -/
+/-- A TCB's three key fields. -/
 def tcbKeyFields (t : TCB) :
-    SeLe4n.Priority × SeLe4n.Deadline × SchedContextBinding ×
+    SeLe4n.Priority × SchedContextBinding ×
       SeLe4n.DomainId :=
-  (t.priority, t.deadline, t.schedContextBinding, t.domain)
+  (t.priority, t.schedContextBinding, t.domain)
 
 /-- One slot's key inputs fix a TCB's key fields there. -/
 theorem getTcb?_keyFields_of_keyInputsOf {pre post : SystemState} {t : SeLe4n.ThreadId}
@@ -1405,7 +1352,7 @@ theorem budgetEligibleView_eq_of_keyFields {pre post : SystemState} {t : SeLe4n.
   · simp at hT
   · simp at hT
   · simp only [Option.map_some, Option.some.injEq, tcbKeyFields, Prod.mk.injEq] at hT ⊢
-    exact hasSufficientBudget_congr hSc hT.2.2.1
+    exact hasSufficientBudget_congr hSc hT.2.1
 
 /-- Equal key inputs give equal budget eligibility for every thread. -/
 theorem budgetEligibleView_eq_of_keyInputsEq {pre post : SystemState} (h : keyInputsEq pre post)
@@ -1414,23 +1361,22 @@ theorem budgetEligibleView_eq_of_keyInputsEq {pre post : SystemState} (h : keyIn
     (getSchedContext?_budget_of_keyInputsEq h)
 
 /-- The full key reads the thread's key fields alone. -/
-theorem effectiveSchedParams_congr_keyFields {st st' : SystemState} {a b : TCB}
+theorem schedKey_congr_keyFields {a b : TCB}
     (hK : tcbKeyFields b = tcbKeyFields a) :
-    effectiveSchedParams st' b = effectiveSchedParams st a := by
+    b.schedKey = a.schedKey := by
   simp only [tcbKeyFields, Prod.mk.injEq] at hK
-  exact effectiveSchedParams_congr hK
+  exact schedKey_congr hK
 
 /-- Equal key inputs give equal keys for every thread. -/
 theorem schedKeyView_eq_of_keyInputsEq {pre post : SystemState} (h : keyInputsEq pre post)
     (t : SeLe4n.ThreadId) : schedKeyView post t = schedKeyView pre t := by
   have hT := getTcb?_keyFields_of_keyInputsEq h t
   unfold schedKeyView
-  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
-  · rfl
+  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
   · simp at hT
   · simp at hT
   · simp only [Option.map_some, Option.some.injEq] at hT ⊢
-    rw [effectiveSchedParams_congr_keyFields hT]
+    exact schedKey_congr_keyFields hT
 
 /-- Equal key inputs followed by a run-queue link rewrite move no thread's key. -/
 theorem schedKeyView_of_keyInputsEq_offRunLinks {pre mid post : SystemState}
@@ -1604,12 +1550,11 @@ theorem schedKeyView_eq_of_keyInputsEqExcept {tid : SeLe4n.ThreadId} {pre post :
   have hNe : t.toObjId ≠ tid.toObjId := fun e => ht (SeLe4n.ThreadId.toObjId_injective _ _ e)
   have hT := getTcb?_keyFields_of_keyInputsOf (h.1 _ hNe)
   unfold schedKeyView
-  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
-  · rfl
+  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
   · simp at hT
   · simp at hT
   · simp only [Option.map_some, Option.some.injEq] at hT ⊢
-    rw [effectiveSchedParams_congr_keyFields hT]
+    exact schedKey_congr_keyFields hT
 
 /-- A TCB update at `tid` moves no key input but `tid`'s. -/
 theorem keyInputsEqExcept_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId}
@@ -1830,7 +1775,7 @@ theorem stepCovers_markKeyChangeFor {e : CoreId} {pre mid : SystemState}
     (hTid : (mid.getTcb? tid).isSome)
     (hResK : residentKeptOffCore e pre mid := by resident_kept)
     (hBank : banksKeptOffCore e pre mid := by bank_kept) :
-    stepCovers e pre (markKeyChangeFor mid tid (effectiveSchedParams pre tcb)) :=
+    stepCovers e pre (markKeyChangeFor mid tid tcb.schedKey) :=
   ⟨markKeyChangeFor_covers hPre (fun _ ht => schedKeyView_eq_of_keyInputsEqExcept hKeys ht)
     (fun _ _ _ t _ => by
       by_cases ht : t = tid
@@ -1849,23 +1794,21 @@ theorem stepCovers_markKeyChangeFor {e : CoreId} {pre mid : SystemState}
 
 The views the coverage compares (`schedKeyView`, `budgetEligibleView`) are the
 whole of what the reschedule decision reads of a thread: the chooser
-(`chooseBestRunnableEffective`) reads a walked thread's TCB presence, its
-domain, `hasSufficientBudget` and `resolveEffectivePrioDeadline`; the gate
-(`candidateOutranksCurrentOnCore`, `currentOutsideActiveDomainOnCore`) reads the
-current thread's and the candidate's resolved key and the current's domain.
+(`chooseThreadEffectiveOnCore`) reads the picked head's TCB presence, its domain
+and `hasSufficientBudget`; the gate (`candidateOutranksCurrentOnCore`,
+`currentOutsideActiveDomainOnCore`) reads the current thread's and the
+candidate's key.
 Each theorem below states that reading as a congruence, so a component the
 views left out would fail to prove here rather than drift.  (The dispatch's
 affinity check reads `cpuAffinity`, which the run-queue placement invariant
 `runQueueAffinityConsistentOnCore` makes true of every queued candidate.) -/
 
-/-- Equal key views: both TCBs absent, or both present with the same resolved
-key and domain. -/
+/-- Equal key views: both TCBs absent, or both present with the same key. -/
 theorem schedKeyView_eq_cases {st st' : SystemState} {t : SeLe4n.ThreadId}
     (h : schedKeyView st' t = schedKeyView st t) :
     (st.getTcb? t = none ∧ st'.getTcb? t = none) ∨
     ∃ a b, st.getTcb? t = some a ∧ st'.getTcb? t = some b ∧
-      resolveEffectivePrioDeadline st' b = resolveEffectivePrioDeadline st a ∧
-      b.domain = a.domain := by
+      b.schedKey = a.schedKey := by
   cases ha : st.getTcb? t with
   | none =>
     left
@@ -1881,17 +1824,7 @@ theorem schedKeyView_eq_cases {st st' : SystemState} {t : SeLe4n.ThreadId}
     | some b =>
       refine ⟨a, b, rfl, rfl, ?_⟩
       rw [schedKeyView_of_getTcb hb, schedKeyView_of_getTcb ha] at h
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨h1, h2, h3⟩ := h
-      have h2' : (effectiveSchedParams st' b).2.1 = (effectiveSchedParams st a).2.1 := by
-        revert h2
-        generalize (effectiveSchedParams st' b).2.1 = x
-        generalize (effectiveSchedParams st a).2.1 = y
-        intro h2; cases x; cases y; simp_all
-      refine ⟨?_, ?_⟩
-      · rw [← effectiveSchedParams_priority_deadline_eq_resolve,
-          ← effectiveSchedParams_priority_deadline_eq_resolve, h1, h2']
-      · rw [← effectiveSchedParams_domain_eq st' b, ← effectiveSchedParams_domain_eq st a, h3]
+      exact Option.some.inj h
 
 /-- Equal eligibility views of two present TCBs: the same budget answer. -/
 theorem hasSufficientBudget_eq_of_budgetEligibleView {st st' : SystemState}
@@ -1900,59 +1833,29 @@ theorem hasSufficientBudget_eq_of_budgetEligibleView {st st' : SystemState}
     hasSufficientBudget st' b = hasSufficientBudget st a := by
   unfold budgetEligibleView at h; rw [ha, hb] at h; simpa using h
 
-/-- **The chooser reads the views.**  Over a walk whose threads agree on both
-views (and on the caller's filter), the budget-aware scan returns the same
-answer. -/
-theorem chooseBestRunnableEffective_eq_of_views {st st' : SystemState}
-    {el el' : TCB → Bool} :
-    ∀ (l : List SeLe4n.ThreadId)
-      (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)),
-      (∀ t ∈ l, schedKeyView st' t = schedKeyView st t ∧
-        budgetEligibleView st' t = budgetEligibleView st t ∧
-        ∀ a b, st.getTcb? t = some a → st'.getTcb? t = some b → el' b = el a) →
-      chooseBestRunnableEffective st' el' l best = chooseBestRunnableEffective st el l best
-  | [], _, _ => rfl
-  | t :: rest, best, h => by
-    obtain ⟨hK, hE, hEl⟩ := h t (List.mem_cons_self ..)
-    have hRest := fun x hx => h x (List.mem_cons_of_mem _ hx)
-    unfold chooseBestRunnableEffective
-    rcases schedKeyView_eq_cases hK with ⟨ha, hb⟩ | ⟨a, b, ha, hb, hR, -⟩
-    · simp only [ha, hb]
-      exact chooseBestRunnableEffective_eq_of_views rest best hRest
-    · simp only [ha, hb, hEl a b ha hb, hasSufficientBudget_eq_of_budgetEligibleView ha hb hE, hR]
-      exact chooseBestRunnableEffective_eq_of_views rest _ hRest
-
-/-- The domain-filtered scan reads the views and the active domain alone (the
-filter reads the domain the key view carries). -/
-theorem chooseBestRunnableInDomainEffective_eq_of_views {st st' : SystemState}
-    (l : List SeLe4n.ThreadId) (dom : SeLe4n.DomainId)
-    (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
-    (h : ∀ t ∈ l, schedKeyView st' t = schedKeyView st t ∧
-      budgetEligibleView st' t = budgetEligibleView st t) :
-    chooseBestRunnableInDomainEffective st' l dom best =
-      chooseBestRunnableInDomainEffective st l dom best := by
-  unfold chooseBestRunnableInDomainEffective
-  refine chooseBestRunnableEffective_eq_of_views l best fun t ht => ⟨(h t ht).1, (h t ht).2, ?_⟩
-  intro a b ha hb
-  rcases schedKeyView_eq_cases (h t ht).1 with ⟨ha', -⟩ | ⟨a', b', ha', hb', -, hD⟩
-  · rw [ha] at ha'; cases ha'
-  · rw [ha] at ha'; rw [hb] at hb'; cases ha'; cases hb'; rw [hD]
-
-/-- **Core `c`'s selection reads the views**: equal walks, an equal active
-domain, and walked threads equal on both views give the same choice. -/
+/-- **Core `c`'s selection reads the views**: an equal pick off the ready-queue
+ends, an equal active domain, and a picked thread equal on both views give the
+same choice. -/
 theorem chooseThreadEffectiveOnCore_eq_of_views {st st' : SystemState} {c : CoreId}
-    (hMax : st'.runMaxBucketWalk c = st.runMaxBucketWalk c)
-    (hAll : st'.runQueueWalk c = st.runQueueWalk c)
+    (hPick : (st'.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c) =
+      (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c))
     (hDom : st'.scheduler.activeDomainOnCore c = st.scheduler.activeDomainOnCore c)
-    (hV : ∀ t, (t ∈ st.runMaxBucketWalk c ∨ t ∈ st.runQueueWalk c) →
+    (hV : ∀ t : SeLe4n.ThreadId,
+      t.word = (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c) →
       schedKeyView st' t = schedKeyView st t ∧
         budgetEligibleView st' t = budgetEligibleView st t) :
     chooseThreadEffectiveOnCore st' c = chooseThreadEffectiveOnCore st c := by
-  unfold chooseThreadEffectiveOnCore chooseBestInWalksEffective
-  rw [hMax, hAll, hDom,
-    chooseBestRunnableInDomainEffective_eq_of_views _ _ _ fun t ht => hV t (Or.inl ht),
-    chooseBestRunnableInDomainEffective_eq_of_views (st.runQueueWalk c) _ _
-      fun t ht => hV t (Or.inr ht)]
+  have hCode : chooseThreadEffectiveOnCoreCode st' c = chooseThreadEffectiveOnCoreCode st c := by
+    unfold chooseThreadEffectiveOnCoreCode
+    simp only [hDom, hPick]
+    obtain ⟨hK, hE⟩ := hV ⟨(st.scheduler.runQueueEndsOnCore c).pick
+      (st.scheduler.activeDomainOnCore c)⟩ rfl
+    rcases schedKeyView_eq_cases hK with ⟨ha, hb⟩ | ⟨a, b, ha, hb, hR⟩
+    · simp only [ha, hb]
+    · have hD : b.domain = a.domain := congrArg Prod.snd hR
+      simp only [ha, hb, hD, hasSufficientBudget_eq_of_budgetEligibleView ha hb hE]
+  unfold chooseThreadEffectiveOnCore
+  rw [hCode]
 
 /-- **The preemption gate reads the key views** of the current thread and the
 candidate. -/
@@ -1967,11 +1870,13 @@ theorem candidateOutranksCurrentOnCore_eq_of_views {st st' : SystemState} {c : C
   cases hc : st.scheduler.currentOnCore c with
   | none => rfl
   | some cur =>
-    rcases schedKeyView_eq_cases (hCurV cur hc) with ⟨ha, hb⟩ | ⟨a, b, ha, hb, hR, -⟩
+    rcases schedKeyView_eq_cases (hCurV cur hc) with ⟨ha, hb⟩ | ⟨a, b, ha, hb, hR⟩
     · simp only [ha, hb]
-    · rcases schedKeyView_eq_cases hTid with ⟨ha', hb'⟩ | ⟨a', b', ha', hb', hR', -⟩
+    · have hP : b.priority = a.priority := congrArg Prod.fst hR
+      rcases schedKeyView_eq_cases hTid with ⟨ha', hb'⟩ | ⟨a', b', ha', hb', hR'⟩
       · simp only [ha, hb, ha', hb']
-      · simp only [ha, hb, ha', hb', hR, hR']
+      · have hP' : b'.priority = a'.priority := congrArg Prod.fst hR'
+        simp only [ha, hb, ha', hb', hP, hP']
 
 /-- **The domain-drop check reads the current thread's key view.** -/
 theorem currentOutsideActiveDomainOnCore_eq_of_views {st st' : SystemState} {c : CoreId}
@@ -1984,8 +1889,9 @@ theorem currentOutsideActiveDomainOnCore_eq_of_views {st st' : SystemState} {c :
   cases hc : st.scheduler.currentOnCore c with
   | none => rfl
   | some cur =>
-    rcases schedKeyView_eq_cases (hCurV cur hc) with ⟨ha, hb⟩ | ⟨a, b, ha, hb, -, hD⟩
+    rcases schedKeyView_eq_cases (hCurV cur hc) with ⟨ha, hb⟩ | ⟨a, b, ha, hb, hR⟩
     · simp only [ha, hb]
-    · simp only [ha, hb, hD]
+    · have hD : b.domain = a.domain := congrArg Prod.snd hR
+      simp only [ha, hb, hD]
 
 end SeLe4n.Kernel

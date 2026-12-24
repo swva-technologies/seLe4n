@@ -475,7 +475,7 @@ theorem endpointReplyCrossCoreDispatch_ok_target_ready
 
 The reply chain is *not* invariant-preserving stage by stage, and this is the
 theorem that says what it is instead.  `endpointReplyOnCore` wakes the answered
-caller `.ready` while the recorded server still holds `.donated _ caller`; the
+caller `.ready` while the server still holds `.donated _ caller`; the
 donated SchedContext comes back only at the next stage, because the server needs
 that budget *while* it replies (the AUD-3 ordering).  So the intermediate state
 satisfies `ipcInvariantFullExceptDonationOwner … target` and nothing stronger, and
@@ -855,8 +855,8 @@ frame heading a context bound to nobody, because there the pop was the identity
 while the leg had already relaxed the chain at that frame.  The pop now pops that
 head as seL4-MCS's `reply_pop` does (`popUnheldReplyHead`), closing the
 relaxation exactly as the held pop does, so the theorem is unconditional beyond
-the chain itself.  The caller recording no server -- its server finalised -- is
-covered the same way: the reply leg and the pop, with no chain walk. -/
+the chain itself.  The caller whose server was finalised is
+covered the same way: the reply leg and the pop. -/
 theorem endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState)

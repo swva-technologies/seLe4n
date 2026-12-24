@@ -1290,7 +1290,7 @@ theorem cancelBoundDonationOnCore_refined {st st' : SystemState}
       (fun sc => { sc with boundThreadCode := 0, isActive := false }) hInv
     have h1 := (SystemState.releaseStateAgree.updateSchedContext st scId
       (fun sc => { sc with boundThreadCode := 0, isActive := false }) hInv
-      (fun _ => ⟨rfl, rfl, rfl⟩)).refined hRef
+      (fun _ => ⟨rfl, rfl, rfl, rfl⟩)).refined hRef
     have h2 := SchedContextOps.purgeReplenishment_refined h1 scId
     have hX := SchedContextOps.purgeReplenishment_objects_invExt _ scId hMid
     have h3 := (SystemState.releaseStateAgree.of_getSchedContext?
@@ -3532,7 +3532,7 @@ theorem cancelBoundDonationOnCore_runQueueStage {st st' : SystemState}
             (SystemState.updateSchedContext_getTcb? st scId _ hInv x)
         · exact fun hInv => SystemState.StateMono.of_getTcb
             (SystemState.updateSchedContext_getTcb? st scId _ hInv)
-        · exact fun hInv => .updateSchedContext st scId _ hInv (fun _ => ⟨rfl, rfl, rfl⟩)
+        · exact fun hInv => .updateSchedContext st scId _ hInv (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
         · exact fun hInv => .updateSchedContext st scId _ hInv
         · exact fun hInv => Kernel.YieldLinksKept.updateSchedContext st scId _ hInv (fun _ => rfl)
         · exact fun hInv => Kernel.NotificationLinksKept.updateSchedContext st scId _ hInv

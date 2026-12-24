@@ -160,7 +160,7 @@ def frozenStateAgrees (fs : FrozenSystemState) (ls : SystemState) : Bool :=
   -- WS-ZA ZA4.5: the live buckets are read off the boot core's run-queue links
   -- (`bootRunQueueOrder`, `bootRunQueuePrio`), the same derivation `freeze`
   -- takes them from; under the link agreement they are the queue's
-  -- (`freezeScheduler_byPriority_eq`).
+  -- (`freezeScheduler_byPriority_bucket`).
   let lorder := bootRunQueueOrder ls
   let lb := SeLe4n.Kernel.RunQueue.byPriorityTableOf lorder (bootRunQueuePrio ls)
   let queueAgree :=
@@ -210,21 +210,6 @@ sharing is a theorem here.
 
 `frozenRunAgrees` above is the behavioural half; this is the definitional one,
 and unlike that half it needs no fixture to be decisive. -/
-
-/-- **And the frozen resume compares the same priority the live resume compares**
-(`v0.35.134`).  `resumeThread`'s preemption test is
-`(resolveEffectivePrioDeadline st tcb).1`, which is `TCB.priority`
-unconditionally, and `frozenResumeThread` compares the same field.
-
-Stated over the accessor rather than over the transition because the two
-transitions differ in more than the comparison (the live one re-enqueues the
-outgoing thread and calls `schedule`; the frozen spelling of that is clearing
-`current`), so an equality of the programs is false while an equality of the
-*readings* is the whole of what was wrong. -/
-theorem frozenResumePreemptionReading_eq_live
-    (ls : SystemState) (tcb : TCB) :
-    tcb.priority = (resolveEffectivePrioDeadline ls tcb).1 :=
-  (resolveEffectivePrioDeadline_fst_eq_priority ls tcb).symm
 
 /-! ## The obligation: claiming coverage means running both
 

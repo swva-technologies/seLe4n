@@ -3456,8 +3456,7 @@ donated, and passes it down; OD4.2 widened the guard, OD4.1 gave the push a
 reply-stack frame so the pop can find its way back, and this is the payoff.
 
 Two conclusions, because a passive server needs both to run: its own binding
-names the context (so `resolveEffectivePrioDeadline` reads a real reservation
-rather than falling back to the legacy TCB priority), and the context's
+names the context (so it runs on a real reservation), and the context's
 `boundThread` names it back (so the CBS engine charges *it*).  The `.donated`
 premise on the caller is exactly "call depth ≥ 2": a caller holding a donation
 is an intermediate server of a longer chain, by construction of the chain. -/

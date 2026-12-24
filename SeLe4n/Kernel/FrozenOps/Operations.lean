@@ -125,7 +125,7 @@ Mirrors `chooseThread` — scans `byPriority` buckets for an eligible thread
 in the active domain, skipping the current thread (dequeue-on-dispatch).
 
 The highest priority with an eligible thread decides, as in the live
-`chooseThreadOnCore`: `byPriority` holds its keys in ascending priority order,
+`chooseThreadEffectiveOnCore`: `byPriority` holds its keys in ascending priority order,
 so the fold meets the buckets lowest first and each bucket holding an eligible
 thread replaces the choice the lower ones made.  The last replacement is the
 highest such bucket's first eligible thread. -/
@@ -1485,10 +1485,10 @@ def frozenConfigureResumeBound (st : FrozenSystemState) (t : SeLe4n.ThreadId)
 
 /-- Z8-H: Frozen SchedContext configure — update scheduling parameters.
 Mirrors `schedContextConfigure` in frozen state. SchedContext is passthrough-
-frozen (no internal RHTables), so this is a straightforward lookup + store.
-Validates parameters and checks admission control against frozen state.
+frozen (no internal RHTables), so this is a straightforward lookup + store
+after the parameters are validated.
 
-WS-SX SX6.4: the context carries no priority, deadline or domain — those are
+WS-SX SX6.4: the context carries no priority or domain — those are
 the bound thread's own, as in seL4-MCS — so, like the live configure, this writes
 the context alone and propagates nothing to the bound thread. -/
 def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
@@ -1515,35 +1515,27 @@ def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
         let updated : SeLe4n.Kernel.SchedContext :=
           SeLe4n.Kernel.SchedContextOps.configuredSchedContext budget period extraRefills badge flags
              st.machine.timer keep sc
-        -- Admission control: collect all SchedContexts from frozen store
-        let allScs := st.objects.fold (init := []) fun acc _id obj =>
-          match obj with
-          | .schedContext sc' => if sc'.scId.toObjId == scId then acc else sc' :: acc
-          | _ => acc
-        if SeLe4n.Kernel.admissionCheck allScs updated then
-          -- WS-ZA ZA6.37: the live configure's release-queue writes, mirrored:
-          -- the context off the queue its own link names
-          -- (`frozenPurgeReplenishment`, the live `purgeReplenishment`) before
-          -- the record is stored, and a bound context placed on its thread's
-          -- home core's queue by its refills (`frozenReleasePlace`, the live
-          -- `releasePlace`) before the propagation reads the stored state.
-          let scIdTyped : SeLe4n.SchedContextId := ⟨scId.word⟩
-          match frozenWithObjectStored (frozenPurgeReplenishment st scIdTyped) scId
-              (.schedContext updated) with
-          | .ok stStored =>
-            -- WS-ZA ZA6.4: then the live resume tail (`frozenConfigureResumeBound`)
-            -- over the stored state, as the live `configureResumeBound` runs
-            -- whenever the bound thread exists.
-            match sc.boundThread with
-            | none => .ok ((), stStored)
-            | some boundTid =>
-              let st' := frozenReleasePlace stStored (frozenDetermineTargetCore st boundTid) scIdTyped
-              match frozenLookupTcb st' boundTid with
-              | none => .ok ((), st')
-              | some _ => .ok ((), frozenConfigureResumeBound st' boundTid updated)
-          | .error e => .error e
-        else
-          .error .resourceExhausted
+        -- WS-ZA ZA6.37: the live configure's release-queue writes, mirrored:
+        -- the context off the queue its own link names
+        -- (`frozenPurgeReplenishment`, the live `purgeReplenishment`) before
+        -- the record is stored, and a bound context placed on its thread's
+        -- home core's queue by its refills (`frozenReleasePlace`, the live
+        -- `releasePlace`) before the propagation reads the stored state.
+        let scIdTyped : SeLe4n.SchedContextId := ⟨scId.word⟩
+        match frozenWithObjectStored (frozenPurgeReplenishment st scIdTyped) scId
+            (.schedContext updated) with
+        | .ok stStored =>
+          -- WS-ZA ZA6.4: then the live resume tail (`frozenConfigureResumeBound`)
+          -- over the stored state, as the live `configureResumeBound` runs
+          -- whenever the bound thread exists.
+          match sc.boundThread with
+          | none => .ok ((), stStored)
+          | some boundTid =>
+            let st' := frozenReleasePlace stStored (frozenDetermineTargetCore st boundTid) scIdTyped
+            match frozenLookupTcb st' boundTid with
+            | none => .ok ((), st')
+            | some _ => .ok ((), frozenConfigureResumeBound st' boundTid updated)
+        | .error e => .error e
       | _ => .error .objectNotFound
 
 /-- Z8-H: Frozen SchedContext bind — bind a thread to a SchedContext.
@@ -2073,8 +2065,7 @@ fact.
    the resume.
 
 2. **The preemption comparison reads `TCB.priority`**, which is what the live
-   comparison's `resolveEffectivePrioDeadline` resolves to
-   (`resolveEffectivePrioDeadline_fst_eq_priority`).
+   comparison reads.
 
 Clearing `current` **is** the frozen spelling of the live re-enqueue-then-
 schedule: dispatch here is `current := some tid` with the thread left in its
@@ -2210,16 +2201,13 @@ def frozenSetMCPriority (callerTid targetTid : SeLe4n.ThreadId)
         -- `v0.35.99`: the ceiling on the TCB, then the capped base priority
         -- through the shared writer -- the live `setMCPriorityOnCore`'s own
         -- control flow (rewrite the ceiling, then `applyPriorityChangeOnCore`).
-        -- Two divergences closed here, mirror images of each other: the cap is
-        -- compared against `threadBasePriority`, which reads the *reservation*
-        -- for a `.bound` thread and which this arm read off the TCB; and the
-        -- capped value was written to the TCB alone, where the live path writes
-        -- both homes.
+        -- A priority has one home, the TCB, so the cap is compared against
+        -- and written to that field alone, as the live path does.
         let targetTcb' := { targetTcb with maxControlledPriority := newMCP }
         match frozenWithObjectStored st targetTid.toObjId (.tcb targetTcb') with
         | .error e => .error e
         | .ok st1 =>
-          if (st1.threadBasePriority targetTcb').val > newMCP.val then
+          if (targetTcb'.priority).val > newMCP.val then
             match frozenWriteBasePriority st1 targetTid targetTcb' newMCP with
             | .ok st' => .ok ((), st')
             | .error e => .error e

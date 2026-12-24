@@ -14,10 +14,9 @@ import SeLe4n.Kernel.IPC.CrossCore.FaultPopDelivered
 /-!
 # A long reply on every reply-stack shape, written in place
 
-A reply of more than four words whose caller the reply does not wake in its
-slots alone (`replyWakesAnyInPlace`) runs the written pop (`replyPopWritten`)
-after the reply leg, as the short reply does: on a donated reply object, to a
-caller recording no server, or on a reply object linked to nothing.  A faulted
+A reply of more than four words runs the written pop (`replyPopWritten`) after
+the reply leg, as the short reply does, whether the reply object heads a donated
+context, an unheld one, or is linked to nothing.  A faulted
 caller is then answered from the replier's registers and IPC buffer
 (`performFaultAnswerLong`, seL4's `handleFaultReply`); any other runs the
 capability transfer in place and writes the long frame last
@@ -41,8 +40,8 @@ theorem ipcBufferReadsAgree_replyDispatchWritten_empty (st : SystemState) (c : S
 
 /-! ## The long fault reply -/
 
-/-- **A long fault reply to a caller recording no server, answered**: the reply
-leg with no message, the written pop, then the fault answer. -/
+/-- **A long fault reply, answered**: the reply leg with no message, the written
+pop, then the fault answer. -/
 @[noinline] def performFaultReplyPopAnswerLong (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (replier : SeLe4n.ThreadId)
@@ -113,9 +112,8 @@ theorem performFaultReplyPopAnswerLong_eq (st : SystemState) (c : SeLe4n.ThreadI
 
 /-! ## The long reply that transfers capabilities -/
 
-/-- **A long reply to a caller recording no server that transfers
-capabilities, delivered**: the reply leg, the written pop, the transfer, then
-the long frame. -/
+/-- **A long reply that transfers capabilities, delivered**: the reply leg, the
+written pop, the transfer, then the long frame. -/
 @[noinline] def performReplyPopCapsDeliveredLong (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)

@@ -15,13 +15,11 @@ and pop (`ReplyRecvArm`, as the blocking receive runs them), the reply leg's
 transfer, the server's context return on its bound notification, the take (the
 sender popped, made ready and woken, the server handed its message), the arm's
 deschedule of the server that gave its context back (seL4-MCS's
-`reply_pop` on the donated arm leaves the server passive), and the server's
-priority walk.  The arm's reply leg and pop are joined to the specification
-once per arm (`ReplyRecvArm.legPop`), the take after them once for every arm
-(`replyRecvAnsweringOnCore_take_of_pop`), so the take's shapes (the short and
-the long message, the capability transfer, the fault answer) are each written
-once over the arm.
--/
+`reply_pop` on the donated arm leaves the server passive).  The arm's reply leg and pop
+are joined to the specification once per arm (`ReplyRecvArm.legPop`), the take after
+them once for every arm (`replyRecvAnsweringOnCore_take_of_pop`), so the take's shapes
+(the short and the long message, the capability transfer, the fault answer) are each
+written once over the arm. -/
 
 namespace SeLe4n.Kernel
 
@@ -34,13 +32,11 @@ neighbours' run-queue links, so the sender the take reads (not the caller)
 keeps every word it is read for (WS-SX SX32). -/
 
 theorem runUnlinkLinks_keepsSendCaps (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : UInt64) : SystemState.objectsKeepSendCaps (st.runUnlinkLinks t pv nx bpv bnx) st := by
+    (pv nx : UInt64) : SystemState.objectsKeepSendCaps (st.runUnlinkLinks t pv nx) st := by
   unfold SystemState.runUnlinkLinks
   exact .trans (SystemState.mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
     (.trans (SystemState.updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))
-    (.trans (SystemState.updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))
-    (.trans (SystemState.updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))
-    (SystemState.updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl)))))
+    (SystemState.updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl)))
 
 theorem removeRunnableOnCore_keepsSendCaps (st : SystemState) (tid : SeLe4n.ThreadId)
     (c : CoreId) : SystemState.objectsKeepSendCaps (removeRunnableOnCore st tid c) st := by
@@ -48,7 +44,7 @@ theorem removeRunnableOnCore_keepsSendCaps (st : SystemState) (tid : SeLe4n.Thre
   show ((st.runRemoveOnCore c tid).objects[k]?).map _ = _
   rw [SystemState.runRemoveOnCore_objects]
   split
-  · exact runUnlinkLinks_keepsSendCaps st tid _ _ _ _ k
+  · exact runUnlinkLinks_keepsSendCaps st tid _ _ k
   · rfl
 
 /-- The fault answer keeps every other thread's send-capability words. -/
@@ -244,7 +240,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       _, _, hEq, hPopR⟩
 
 /-- **The post-receive half after a take that dequeued no `Call`** is the arm's
-deschedule and the server's priority walk: the donated arm's server, which
+deschedule: the donated arm's server, which
 gave its context back, is taken off its core; every other arm keeps it. -/
 theorem postReceive_noCall (arm : ReplyRecvArm) (scId : SeLe4n.SchedContextId)
     (tid s : SeLe4n.ThreadId) (X : SystemState)
@@ -256,8 +252,7 @@ theorem postReceive_noCall (arm : ReplyRecvArm) (scId : SeLe4n.SchedContextId)
 end ReplyRecvArm
 
 /-- **The take's writes keep every buffer read**: the pop, the sender's and
-the server's state writes, the wake, the arm's deschedule and the priority
-walk write no buffer. -/
+the server's state writes, the wake and the arm's deschedule write no buffer. -/
 theorem ReplyRecvArm.takeState_wordsAgree (arm : ReplyRecvArm) (Q : SystemState)
     (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (tid : SeLe4n.ThreadId) (core : CoreId) (m : IpcMessage) :
@@ -277,7 +272,7 @@ arm's `returned` on `P`, and the reply leg's transfer answers `(summary, S2)`,
 a sender `s` at the head of the send queue on the state the server's context
 return leaves, blocked by a routed capability-free send and not delivering a
 fault, whose take writes only its slots, is taken (`receiveTake_delivered`);
-the arm's deschedule and the server's priority walk follow, then the caller's
+the arm's deschedule follows, then the caller's
 answer. -/
 theorem replyRecvAnsweringOnCore_take_of_pop (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} (answer : Option Architecture.FaultReplyOutcome)
@@ -396,7 +391,7 @@ send queue, blocked by a routed capability-free send, not delivering a fault,
 whose take writes only its slots (each read on the pre-state), and a reply-leg
 transfer answering `(summary, S2)` within the transfer's frame, the composite
 is the arm's reply leg and pop, the transfer, the server's context return, the
-take, the arm's deschedule and the server's priority walk, then the caller's
+take and the arm's deschedule, then the caller's
 answer; the sender on the state the return leaves keeps every word the take
 reads.  The one equality every take shape is joined to the specification
 through: the reply leg and pop per arm (`ReplyRecvArm.legPop`), the take once
@@ -471,7 +466,7 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
 /-- **The take's writes before the server's own frame, over the arm**: the
 sender popped, made ready and woken, the server made ready, the arm's
-deschedule, the server's priority walk, then the caller's frame with the
+deschedule, then the caller's frame with the
 transfer's report (read from the server's saved registers `rf`). -/
 @[inline] def ReplyRecvArm.takeLegs (arm : ReplyRecvArm) (capInfo : Nat) (Y : SystemState)
     (c tid s : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (nextCode : UInt64) (core : CoreId)
@@ -632,8 +627,7 @@ theorem ReplyRecvArm.pop_leg_hold (arm : ReplyRecvArm) {scId : SeLe4n.SchedConte
 
 /-- **The reply-receive meeting a waiting sender, over every arm, its reply
 transferring nothing, delivered**: the arm's reply leg and pop, the server's
-context return, the take, the arm's deschedule, the server's priority walk and
-the caller's frame (`ReplyRecvArm.takeLegs`). -/
+context return, the take, the arm's deschedule and the caller's frame (`ReplyRecvArm.takeLegs`). -/
 @[noinline] def performReplyRecvArmTakeLegs (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
@@ -736,7 +730,7 @@ theorem replyRecvOnCore_arm_takeDelivered (arm : ReplyRecvArm)
 /-- **The reply-receive meeting a waiting sender, over every arm, its reply
 leg transferring, delivered**: the arm's reply leg and pop, the transfer in
 place on no endpoint, the server's context return, the take, the arm's
-deschedule, the server's priority walk, then the caller's frame with the
+deschedule, then the caller's frame with the
 transfer's report.  The replier and the caller enter as the words the transfer
 reads of them, all read before the reply's writes. -/
 @[noinline] def performReplyRecvArmTakeCapsLegs (arm : ReplyRecvArm)
@@ -1032,8 +1026,8 @@ theorem ReplyRecvArm.takeFrame_stagedLong (arm : ReplyRecvArm) (st0 Y : SystemSt
 
 /-- **The reply-receive meeting a waiting sender, over every arm, its reply
 transferring nothing, delivered, at more than four words**: the arm's reply leg and pop, the server's
-context return, the take, the arm's deschedule, the server's priority walk and
-the caller's frame (`ReplyRecvArm.takeLegsLong`). -/
+context return, the take, the arm's deschedule and the caller's frame
+(`ReplyRecvArm.takeLegsLong`). -/
 @[noinline] def performReplyRecvArmTakeLegsLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
@@ -1140,7 +1134,7 @@ theorem replyRecvOnCore_arm_takeDeliveredLong (arm : ReplyRecvArm)
 /-- **The reply-receive meeting a waiting sender, over every arm, its reply
 leg transferring, delivered**: the arm's reply leg and pop, the transfer in
 place on no endpoint, the server's context return, the take, the arm's
-deschedule, the server's priority walk, then the caller's frame with the
+deschedule, then the caller's frame with the
 transfer's report.  The replier and the caller enter as the words the transfer
 reads of them, all read before the reply's writes. -/
 @[noinline] def performReplyRecvArmTakeCapsLegsLong (arm : ReplyRecvArm)
@@ -1290,8 +1284,8 @@ theorem replyRecvOnCore_arm_takeCapsDeliveredLong (arm : ReplyRecvArm)
 /-! ### The fault answer -/
 
 /-- **The fault take's writes before the server's own frame, over the arm**:
-the sender popped, made ready and woken, the server made ready, the arm's
-deschedule and the server's priority walk.  The caller's fault was answered
+the sender popped, made ready and woken, the server made ready and the arm's
+deschedule.  The caller's fault was answered
 before the receive (WS-SX SX32, seL4's `doReplyTransfer` before `handleRecv`),
 so nothing of it is left here. -/
 @[inline] def ReplyRecvArm.faultTakeLegs (arm : ReplyRecvArm) (Y : SystemState)
@@ -1398,8 +1392,8 @@ theorem ReplyRecvArm.faultTakeFrame_staged (arm : ReplyRecvArm) (Q : SystemState
 /-- **The reply-receive answering a fault and taking a waiting sender, over
 every arm, in place**: the arm's reply leg with no message
 (`ReplyRecvArm.faultLeg`) and pop, the fault answer (`performFaultAnswer`) in
-the reply step, then the server's context return, the take, the arm's
-deschedule and the server's priority walk (`ReplyRecvArm.faultTakeLegs`). -/
+the reply step, then the server's context return, the take and the arm's
+deschedule. -/
 @[noinline] def performReplyRecvArmFaultTakeLegs (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)

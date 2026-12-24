@@ -1020,7 +1020,7 @@ theorem lockSetForSyscall_reply_covers_replyInstallCdt
 footprint.
 
 **WS-OD OD3.5** dropped the non-delegation hypothesis PR #892 review round 6
-added: the footprint now names the recorded server's TCB and the second
+added: the footprint now names the context holder's TCB and the second
 SchedContext hand-off, so a delegated reply declares like any other. -/
 theorem lockSetForSyscall_replyRecv_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)

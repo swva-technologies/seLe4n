@@ -19,232 +19,6 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (bootCoreId CoreId SgiKind)
 
 -- ============================================================================
--- M-03/WS-E6: EDF (Earliest Deadline First) tie-breaking
--- ============================================================================
-
-/-- M-03/WS-E6: Three-level scheduling comparison predicate.
-
-Returns `true` when the incumbent candidate (`incTid`) should be replaced
-by the challenger (`chalTid`). The three-level policy is:
-1. **Priority:** higher numeric priority strictly wins.
-2. **EDF:** at equal priority, earlier (lower nonzero) deadline wins.
-   A nonzero deadline always beats a zero (no-deadline) challenger at
-   equal priority.
-3. **FIFO:** if both priority and deadline are equal (or both zero),
-   the incumbent is retained (first-in-queue stability).
-
-This mirrors seL4 MCS scheduling semantics where sporadic servers use
-deadline-based selection within fixed-priority bands.
-
-S5-I: Within equal priority levels, tie-breaking follows EDF (Earliest
-Deadline First). When deadlines are also equal, the incumbent is retained
-(line `cd < id` with strict less-than), implementing FIFO ordering among
-equal-priority equal-deadline threads. This matches seL4's round-robin
-behavior at each priority level. -/
-def isBetterCandidate
-    (incPrio : SeLe4n.Priority) (incDeadline : SeLe4n.Deadline)
-    (chalPrio : SeLe4n.Priority) (chalDeadline : SeLe4n.Deadline) : Bool :=
-  if chalPrio.toNat > incPrio.toNat then true
-  else if chalPrio.toNat < incPrio.toNat then false
-  else -- equal priority: EDF tie-breaking
-    match chalDeadline.toNat, incDeadline.toNat with
-    | 0, _ => false  -- challenger has no deadline: never beats incumbent
-    | _, 0 => true   -- challenger has deadline, incumbent doesn't: challenger wins
-    | cd, id => cd < id  -- both have deadlines: earlier wins; equal = FIFO (retain incumbent)
-
-/-- M-03/WS-E6: FIFO stability — a candidate is never strictly better than itself. -/
-theorem isBetterCandidate_irrefl (prio : SeLe4n.Priority) (dl : SeLe4n.Deadline) :
-    isBetterCandidate prio dl prio dl = false := by
-  unfold isBetterCandidate
-  simp [show ¬(prio.toNat > prio.toNat) from by omega]
-  cases h : dl.toNat with
-  | zero => rfl
-  | succ n => simp [Nat.lt_irrefl]
-
-/-- M-03/WS-E6: Strict ordering — if A beats B, then B does not beat A. -/
-theorem isBetterCandidate_asymm
-    (p1 p2 : SeLe4n.Priority) (d1 d2 : SeLe4n.Deadline)
-    (h : isBetterCandidate p1 d1 p2 d2 = true) :
-    isBetterCandidate p2 d2 p1 d1 = false := by
-  unfold isBetterCandidate at h ⊢
-  -- Goal: does (p1 as challenger) beat (p2 as incumbent)? We need false.
-  -- Hypothesis h: does (p2 as challenger) beat (p1 as incumbent)? Known true.
-  -- Split on the goal's priority check: p1.toNat > p2.toNat?
-  by_cases hGt : p1.toNat > p2.toNat
-  · -- p1 > p2: then at h, since p2 is challenger and p1 is incumbent,
-    -- p2.toNat > p1.toNat is false, and p2.toNat < p1.toNat is true → h says false=true
-    have : ¬(p2.toNat > p1.toNat) := by omega
-    simp [this, show p2.toNat < p1.toNat from by omega] at h
-  · by_cases hLt : p1.toNat < p2.toNat
-    · -- p1 < p2: goal reduces to false. Done!
-      simp [show ¬(p1.toNat > p2.toNat) from hGt, hLt]
-    · -- p1 = p2: equal priority, EDF tie-breaking
-      have hEq : p1.toNat = p2.toNat := by omega
-      -- In h: p2.toNat > p1.toNat is false, p2.toNat < p1.toNat is false → EDF
-      simp [show ¬(p2.toNat > p1.toNat) from by omega,
-            show ¬(p2.toNat < p1.toNat) from by omega] at h
-      -- In goal: p1.toNat > p2.toNat is false, p1.toNat < p2.toNat is false → EDF
-      simp [hGt, show ¬(p1.toNat < p2.toNat) from hLt]
-      -- h and goal are now about deadline comparisons in opposite directions
-      revert h
-      cases hd2 : d2.toNat with
-      | zero => simp
-      | succ n =>
-          cases hd1 : d1.toNat with
-          | zero => simp
-          | succ m => simp; omega
-
-/-- WS-H6: transitivity for the strict candidate-preference relation. -/
-theorem isBetterCandidate_transitive
-    (p1 p2 p3 : SeLe4n.Priority) (d1 d2 d3 : SeLe4n.Deadline)
-    (h12 : isBetterCandidate p1 d1 p2 d2 = true)
-    (h23 : isBetterCandidate p2 d2 p3 d3 = true) :
-    isBetterCandidate p1 d1 p3 d3 = true := by
-  unfold isBetterCandidate at h12 h23 ⊢
-  by_cases h31 : p3.toNat > p1.toNat
-  · simp [h31]
-  · have hLe31 : p3.toNat ≤ p1.toNat := Nat.le_of_not_gt h31
-    by_cases h13 : p1.toNat < p3.toNat
-    · omega
-    · have hSecondAtLeastFirst : p2.toNat > p1.toNat ∨ p2.toNat = p1.toNat := by
-        by_cases hp : p2.toNat > p1.toNat
-        · exact Or.inl hp
-        · have : p2.toNat = p1.toNat := by
-            have hp' : ¬(p2.toNat < p1.toNat) := by
-              intro hlt
-              simp [Nat.not_lt.mpr (Nat.le_of_lt hlt), hlt] at h12
-            omega
-          exact Or.inr this
-      have hThirdAtLeastSecond : p3.toNat > p2.toNat ∨ p3.toNat = p2.toNat := by
-        by_cases hp : p3.toNat > p2.toNat
-        · exact Or.inl hp
-        · have : p3.toNat = p2.toNat := by
-            have hp' : ¬(p3.toNat < p2.toNat) := by
-              intro hlt
-              simp [Nat.not_lt.mpr (Nat.le_of_lt hlt), hlt] at h23
-            omega
-          exact Or.inr this
-      have hEqP : p1.toNat = p2.toNat ∧ p2.toNat = p3.toNat := by
-        have hge12 : p2.toNat ≥ p1.toNat := by omega
-        have hge23 : p3.toNat ≥ p2.toNat := by omega
-        have hle13 : p3.toNat ≤ p1.toNat := hLe31
-        omega
-      rcases hEqP with ⟨hEq12, hEq23⟩
-      simp [hEq12, hEq23] at h12 h23 ⊢
-      revert h12 h23
-      cases hd1 : d1.toNat <;> cases hd2 : d2.toNat <;> cases hd3 : d3.toNat <;> simp
-      omega
-
-/-- M-03/WS-E6: Three-level scheduling selection.
-
-Folds over the runnable list accumulating the best candidate using the
-three-level `isBetterCandidate` predicate. The accumulator carries
-`(ThreadId × Priority × Deadline)` to avoid re-reading the object store.
-
-AF-49: FIFO tie-breaking is implicit in list order — `isBetterCandidate`
-uses strict less-than (`cd < id`), so equal-priority equal-deadline
-challengers never displace the incumbent. Since `RunQueue.insert` appends
-to tail and the flat list preserves insertion order, the first-enqueued
-thread at a given (priority, deadline) is naturally selected first. -/
-def chooseBestRunnableBy
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (eligible : TCB → Bool)
-    (runnable : List SeLe4n.ThreadId)
-    (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  match runnable with
-  | [] => .ok best
-  | tid :: rest =>
-      match objects tid.toObjId with
-      | some (.tcb tcb) =>
-          let best' :=
-            if eligible tcb then
-              match best with
-              | none => some (tid, tcb.priority, tcb.deadline)
-              | some (_, bestPrio, bestDl) =>
-                  if isBetterCandidate bestPrio bestDl tcb.priority tcb.deadline then
-                    some (tid, tcb.priority, tcb.deadline)
-                  else
-                    best
-            else
-              best
-          chooseBestRunnableBy objects eligible rest best'
-      -- WS-SM SM8.B (PR #861 review round 15): **skip** an entry whose object is
-      -- not a TCB rather than failing the scan.
-      --
-      -- This arm used to return `.error .schedulerInvariantViolation`, which
-      -- made the *whole* selection fail — both the max-bucket scan and the
-      -- full-list fallback — for every future call, because nothing on the
-      -- failure path removes the offending entry.  One stale entry therefore
-      -- wedged a core permanently, and the retype destroy path could produce one
-      -- (it swept only the boot core; see `removeRunnableFromAllCores`).
-      --
-      -- The invariant that no such entry exists is unchanged and still carried:
-      -- `runnableThreadsAreTCBs` (`Scheduler/Invariant.lean`) and its per-core
-      -- form.  What changes is that the scheduler's *liveness* no longer depends
-      -- on it — a violation now costs one unschedulable thread instead of one
-      -- dead core.  Skipping is also the only safe direction: the entry cannot
-      -- be dispatched, since there is no TCB to switch to.
-      | _ => chooseBestRunnableBy objects eligible rest best
-
-def chooseBestRunnableInDomain
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (runnable : List SeLe4n.ThreadId)
-    (activeDomain : SeLe4n.DomainId)
-    (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  chooseBestRunnableBy objects (fun tcb => tcb.domain == activeDomain) runnable best
-
-/-- WS-G4/F-P07: Bucket-first scheduling selection.
-
-Scans only the max-priority bucket for domain-eligible threads, reducing
-best-candidate selection from O(t) to O(k) where k is the bucket size
-(typically 1-3 in real systems). Falls back to full-list scan if the
-max-priority bucket contains no eligible thread (e.g., all max-priority
-threads are in a different domain). -/
-def chooseBestInBucket
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (rq : RunQueue)
-    (activeDomain : SeLe4n.DomainId) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  let maxBucket := rq.maxPriorityBucket
-  match chooseBestRunnableInDomain objects maxBucket activeDomain none with
-  | .error e => .error e
-  | .ok (some result) => .ok (some result)
-  | .ok none =>
-    -- Max-priority bucket had no eligible thread in this domain;
-    -- fall back to full-list scan.
-    chooseBestRunnableInDomain objects rq.toList activeDomain none
-
-/-- WS-H6: bucket-first candidate selection is definitionally equivalent
-to "scan max bucket then fallback to full scan" semantics. -/
-theorem bucketFirst_fullScan_equivalence
-    (objects : SeLe4n.ObjId → Option KernelObject)
-    (rq : RunQueue)
-    (activeDomain : SeLe4n.DomainId) :
-    chooseBestInBucket objects rq activeDomain =
-      (match chooseBestRunnableInDomain objects rq.maxPriorityBucket activeDomain none with
-       | .error e => .error e
-       | .ok (some result) => .ok (some result)
-       | .ok none => chooseBestRunnableInDomain objects rq.toList activeDomain none) := by
-  rfl
-
--- ============================================================================
--- Z4-B / WS-RC R5.C.1: Effective scheduling parameter resolution
--- ============================================================================
---
--- WS-RC R5.C.1 (DEEP-SCH-02) full deprecation: The pre-R5 partial
--- `effectivePriority` helper (returning `Option (Priority × Deadline ×
--- DomainId)`, its helper theorems and the bridge theorem to
--- `effectiveSchedParams` are RETIRED.  All
--- callers now route through the total `effectiveSchedParams` helper
--- (defined below in the R5.C section), which falls back to TCB fields on
--- SC-lookup failure (matching `resolveEffectivePrioDeadline`'s
--- discipline).  Under `schedContextStoreConsistent` (part of
--- `crossSubsystemInvariant`), the SC-missing path is unreachable in
--- production, so the migration is semantics-preserving.
---
--- ============================================================================
 -- Z4-C: Budget eligibility predicate
 -- ============================================================================
 
@@ -271,705 +45,110 @@ theorem hasSufficientBudget_unbound (st : SystemState) (tcb : TCB)
     hasSufficientBudget st tcb = true := by
   simp [hasSufficientBudget, h]
 
--- ============================================================================
--- Z4-D/E: SchedContext-aware scheduling selection
--- ============================================================================
-
-/-- Z4-D/E: Resolve effective priority and deadline for a TCB.
-
-Returns the priority/deadline pair to use for scheduling comparison: the
-thread's own priority and its own deadline, at every binding.  **WS-SX SX6.4**: a scheduling context carries no priority,
-deadline or domain (seL4-MCS's `sched_context_t` holds budget, period and
-refills; priority and domain are `tcb->tcbPriority` and `tcb->tcbDomain`), so
-nothing here reads the store; the state argument is the resolver's historical
-signature, which every scheduler caller passes.
-
-**WS-OD (v0.35.3) — the donee's priority is its own.**  A donation moves a
-reservation, and a reservation carries budget and period — not the right to be
-scheduled at the donor's band. -/
-@[inline] def resolveEffectivePrioDeadline (_st : SystemState) (tcb : TCB)
-    : SeLe4n.Priority × SeLe4n.Deadline :=
-  (tcb.priority, tcb.deadline)
-
-/-- WS-RR (`v0.35.133`): the base-priority half of the selector's resolution
-**is** `TCB.priority` — the bucket key `schedulerPriorityMatch` records —
-at every binding and with **no hypothesis**.
-
-This is the bridge that lets the run-queue inserts (`resolveInsertPriority`,
-used by the bound budget re-enqueue) preserve
-`schedulerPriorityMatchOnCore`, and it is what makes a TCB-field comparison of
-*priorities* sound wherever the selector's own ordering is the subject.
-
-**Deadlines have no counterpart and must not be read as having one** — see the
-`chooseThreadEffectiveOnCore` gate below: bind copies only the priority, so a
-TCB-*deadline* comparison still diverges from the selector for exactly the bound
-threads CBS exists for. -/
-theorem resolveEffectivePrioDeadline_fst_eq_priority
-    (st : SystemState) (tcb : TCB) :
-    (resolveEffectivePrioDeadline st tcb).1 = tcb.priority := rfl
-
-/-- WS-OD (v0.35.3): the base-priority half of `resolveEffectivePrioDeadline`
-**is** `SystemState.threadBasePriority`, unconditionally.  This is the pin that
-`Selection.lean`'s resolver and `Model/State.lean`'s canonical answer to "what
-priority does this thread run at" cannot diverge: a site that classified
-`.donated` the other way would fail to elaborate here. -/
-theorem resolveEffectivePrioDeadline_fst_eq_threadBasePriority
-    (st : SystemState) (tcb : TCB) :
-    (resolveEffectivePrioDeadline st tcb).1 =
-      st.threadBasePriority tcb := by
-  cases hb : tcb.schedContextBinding <;>
-    simp [resolveEffectivePrioDeadline, SystemState.threadBasePriority]
-
--- WS-RR (`v0.35.133`) tombstone: `resolveEffectivePrioDeadline_fst_of_donated`
--- lived here.  Its conclusion is now `resolveEffectivePrioDeadline_fst_eq_priority`
--- at every binding, so a `.donated`-specific restatement would assert nothing its
--- unconditional form does not; the WS-OD payoff it carried — that the donee runs at
--- its OWN band — is what that theorem says everywhere.  Tier 3 refuses the name.
-
--- ============================================================================
--- R5.C (DEEP-SCH-02): Total effective-scheduling-parameter resolution
--- ============================================================================
---
--- Pre-R5, the two helpers `effectivePriority` (returned `Option (Priority ×
--- Deadline × DomainId)`) and `resolveEffectivePrioDeadline` (returns total
--- `Priority × Deadline`) diverged on how to handle a "bound thread with
--- missing SchedContext" — the former returned `none`, the latter fell back
--- to TCB fields.  The runtime-checked invariant
--- `schedContextStoreConsistent` (part of `crossSubsystemInvariant`) makes
--- this case unreachable, so both helpers were arguably correct in their
--- domains, but callers seeing one or the other API had to thread the
--- distinction.
---
--- R5.C unifies the convention by introducing `effectiveSchedParams` — a
--- total variant that always returns a triple by falling back to TCB
--- fields on SC-lookup failure (matching `resolveEffectivePrioDeadline`'s
--- discipline).
---
--- WS-RC R5.C.1 (DEEP-SCH-02) full deprecation: The partial
--- `effectivePriority` and its helper theorems are now RETIRED (see the
--- Z4-B section above).  Only the total `effectiveSchedParams` form
--- remains.
-
-/-- R5.C (DEEP-SCH-02): Total effective-scheduling-parameter resolution.
-
-Returns `(priority, deadline, domain)` unconditionally: the thread's
-priority, its deadline and its domain, at every binding.  **WS-SX SX6.4**: all
-three are thread-owned, as in seL4-MCS, where a scheduling context carries
-budget, period and refills alone; a donee keeps its own band, deadline and
-partition, matching what the scheduler does, since every live domain filter
-reads `tcb.domain`.
-
-This is the canonical call-side API for any consumer that wants to read
-"the thread's effective scheduling parameters". -/
-@[inline] def effectiveSchedParams (_st : SystemState) (tcb : TCB)
-    : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId :=
-  (tcb.priority, tcb.deadline, tcb.domain)
-
-/-- WS-ZA ZA4.5: the effective parameters read no run-queue link. -/
-theorem effectiveSchedParams_of_objectsAgreeOffRunLinks
-    (st st' : SystemState) (tcb : TCB) :
-    effectiveSchedParams st' tcb = effectiveSchedParams st tcb := by
-  unfold effectiveSchedParams
-  simp only
-
-/-- R5.C: `effectiveSchedParams` agrees with `resolveEffectivePrioDeadline`
-on the `(priority, deadline)` pair. The third component (`domain`) is
-unique to `effectiveSchedParams`. This is the bridge that lets callers
-switch between the two without changing behaviour. -/
-theorem effectiveSchedParams_priority_deadline_eq_resolve
-    (st : SystemState) (tcb : TCB) :
-    ((effectiveSchedParams st tcb).1, (effectiveSchedParams st tcb).2.1)
-      = resolveEffectivePrioDeadline st tcb := by
-  -- Both sides read the thread's own fields (WS-SX SX6.4).
-  rfl
-
-/-- The priority component, as the two-component resolver reports it. -/
-theorem effectiveSchedParams_fst_eq_resolve (st : SystemState) (tcb : TCB) :
-    (effectiveSchedParams st tcb).1 = (resolveEffectivePrioDeadline st tcb).1 := by
-  rw [← effectiveSchedParams_priority_deadline_eq_resolve]
-
-/-- The deadline component, as the two-component resolver reports it. -/
-theorem effectiveSchedParams_snd_fst_eq_resolve (st : SystemState) (tcb : TCB) :
-    (effectiveSchedParams st tcb).2.1 = (resolveEffectivePrioDeadline st tcb).2 := by
-  rw [← effectiveSchedParams_priority_deadline_eq_resolve]
-
-/-- R5.C: `effectiveSchedParams` is total. -/
-theorem effectiveSchedParams_total (st : SystemState) (tcb : TCB) :
-    ∃ triple, effectiveSchedParams st tcb = triple :=
-  ⟨_, rfl⟩
-
-/-- **The resolver's priority component IS `TCB.priority`**, at every
-binding and whatever the store holds -- `resolveEffectivePrioDeadline_fst_eq_priority`'s
-sibling for the triple-valued resolver, and the fact that makes the frozen
-surface able to answer the same question.
-
-**Derived** from the pair bridge above rather than re-split over the arms, so
-the two resolvers cannot come to disagree about the priority without this
-failing to elaborate. -/
-theorem effectiveSchedParams_fst_eq_priority (st : SystemState) (tcb : TCB) :
-    (effectiveSchedParams st tcb).1 = tcb.priority := by
-  have hPair := effectiveSchedParams_priority_deadline_eq_resolve st tcb
-  have hFst : (effectiveSchedParams st tcb).1 = (resolveEffectivePrioDeadline st tcb).1 :=
-    congrArg Prod.fst hPair
-  rw [hFst, resolveEffectivePrioDeadline_fst_eq_priority]
-
-/-- **The reported domain is the THREAD's, at every binding**: a scheduling
-context carries no domain (WS-SX SX6.4), and every live domain filter reads
-`tcb.domain` (`chooseBestRunnableInDomainEffective`). -/
-theorem effectiveSchedParams_domain_eq (st : SystemState) (tcb : TCB) :
-    (effectiveSchedParams st tcb).2.2 = tcb.domain := rfl
-
-
-/-- AG1-A: Resolve the effective insertion priority for RunQueue re-enqueue.
-
-When a thread is re-inserted into the RunQueue (budget refill, yield, bind),
-the insertion priority is the thread's own.  This helper looks up the thread's
-TCB and reads it through `resolveEffectivePrioDeadline`.
-
-If the TCB lookup fails (invariant violation — unreachable under
-`crossSubsystemInvariant`), falls back to the lowest priority (seL4's
-`seL4_MinPrio`).  WS-SX SX6.4: a scheduling context carries no priority to fall
-back to. -/
+/-- The priority a thread's run-queue re-entry is made at (budget refill,
+yield, bind): its own.  A lookup failure, unreachable under
+`crossSubsystemInvariant`, falls back to the lowest priority (seL4's
+`seL4_MinPrio`). -/
 @[inline] def resolveInsertPriority (st : SystemState) (tid : SeLe4n.ThreadId) :
     SeLe4n.Priority :=
-  -- AN10-B (DEF-AK7-F.reader.hygiene): typed-helper migration.
   match st.getTcb? tid with
-  | some tcb => (resolveEffectivePrioDeadline st tcb).1
-  | none     => ⟨0⟩  -- defensive fallback
+  | some tcb => tcb.priority
+  | none     => ⟨0⟩
 
-section
-/-- AK2-A/AK2-B bridge: the bucket a thread is keyed by **is** the priority
-selection reads.
+-- ============================================================================
+-- Per-core thread selection
+-- ============================================================================
 
-**WS-RR (`v0.35.133`): this pin held two resolvers together and now holds one.**
-`effectiveBucketPriority` mirrored `resolveEffectivePrioDeadline`'s
-classification because `Invariant.lean` sits below this module and could not
-call it; with `TCB.priority` the only home both are `TCB.priority`, so
-what remains to split is the shape of `resolveEffectivePrioDeadline`'s own
-`match`, whose every arm now yields the same base. -/
-theorem effectiveBucketPriority_eq_resolveEffective
-    (st : SystemState) (tcb : TCB) :
-    effectiveBucketPriority st tcb = (resolveEffectivePrioDeadline st tcb).1 := by
-  unfold effectiveBucketPriority resolveEffectivePrioDeadline TCB.priority
-  rfl
+/-- The scheduling key of a thread: its priority and its domain, the two words
+the ready queue files it under.  A scheduling context carries neither, as in
+seL4 (`tcb->tcbPriority`, `tcb->tcbDomain`). -/
+@[inline] def _root_.SeLe4n.Model.TCB.schedKey (t : TCB) : SeLe4n.Priority × SeLe4n.DomainId :=
+  (t.priority, t.domain)
 
+/-- **Core `c`'s selection, as a thread word** (seL4's `chooseThread`): the head
+of the highest non-empty ready queue of `c`'s active domain, read off the
+domain's priority bitmap in constant time (`RunQueueEnds.pick`), where that
+thread holds budget, and `0` otherwise.  A head without budget is not selected;
+the scheduling point takes it off the queue (`parkUnfundedHeadOnCore`), so it
+stands before the threads behind it for one entry at most. -/
+def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt64 :=
+  let dom := st.scheduler.activeDomainOnCore c
+  let k := (st.scheduler.runQueueEndsOnCore c).pick dom
+  if k = 0 then 0 else
+    match st.getTcb? ⟨k⟩ with
+    | some tcb => if tcb.domain = dom ∧ hasSufficientBudget st tcb = true then k else 0
+    | none => 0
 
-/-- Z4-D/E: SchedContext-aware three-level scheduling selection.
-
-Extends `chooseBestRunnableBy` with two SchedContext enhancements:
-1. **Budget eligibility** (Z4-D): Threads with exhausted SchedContext budgets
-   are excluded via the composed `eligible` predicate.
-2. **Effective priority** (Z4-E): Priority and deadline are resolved from the
-   SchedContext when bound, falling back to TCB fields when unbound.
-
-The three-level comparison logic (`isBetterCandidate`) is unchanged — only
-the priority/deadline source and eligibility filter differ. -/
-@[specialize] def chooseBestRunnableEffective
-    (st : SystemState)
-    (eligible : TCB → Bool)
-    (runnable : List SeLe4n.ThreadId)
-    (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  match runnable with
-  | [] => .ok best
-  | tid :: rest =>
-      match st.getTcb? tid with
-      | some tcb =>
-          let best' :=
-            if eligible tcb && hasSufficientBudget st tcb then
-              let (prio, dl) := resolveEffectivePrioDeadline st tcb
-              match best with
-              | none => some (tid, prio, dl)
-              | some (_, bestPrio, bestDl) =>
-                  if isBetterCandidate bestPrio bestDl prio dl then
-                    some (tid, prio, dl)
-                  else
-                    best
-            else
-              best
-          chooseBestRunnableEffective st eligible rest best'
-      -- WS-SM SM8.B (PR #861 review round 15): skip, do not fail — see
-      -- `chooseBestRunnableBy` above for why.  This budget-aware variant is the
-      -- one the live SGI handler reaches (`chooseThreadEffectiveOnCore` →
-      -- `handleRescheduleSgiOnCore`), so it carries the same hazard and takes
-      -- the same repair; leaving the two arms different would be worse than
-      -- either choice, since the two scans are meant to agree
-      -- (`chooseBestRunnableEffective_eq_chooseBestRunnableBy`).
-      | _ => chooseBestRunnableEffective st eligible rest best
-
-/-- WS-SM SM8.B: the budget-aware scan never fails; it is the scan the live
-SGI handler reaches (`chooseThreadEffectiveOnCore` → `handleRescheduleSgiOnCore`),
-and a run-queue entry that resolves to no TCB is skipped. -/
-theorem chooseBestRunnableEffective_always_ok
-    (st : SystemState) (eligible : TCB → Bool) :
-    ∀ (list : List SeLe4n.ThreadId)
-      (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)),
-      ∃ r, chooseBestRunnableEffective st eligible list best = .ok r := by
-  intro list
-  induction list with
-  | nil => intro best; exact ⟨best, rfl⟩
-  | cons hd tl ih =>
-    intro best
-    unfold chooseBestRunnableEffective
-    cases st.getTcb? hd with
-    | none => exact ih _
-    | some _ => exact ih _
-
-/-- A scan over threads none of which is the reserved id `⟨0⟩`, from a
-candidate that is none or no reserved id, selects no reserved id: the selection
-names a thread a link word can hold. -/
-theorem chooseBestRunnableEffective_ne_reserved (st : SystemState) (eligible : TCB → Bool) :
-    ∀ (list : List SeLe4n.ThreadId)
-      (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)),
-      (∀ t ∈ list, t.val ≠ 0) → (∀ b ∈ best, b.1.val ≠ 0) →
-      ∀ r, chooseBestRunnableEffective st eligible list best = .ok r → ∀ b ∈ r, b.1.val ≠ 0 := by
-  intro list
-  induction list with
-  | nil => intro best _ hB r h; cases h; exact hB
-  | cons hd tl ih =>
-    intro best hL hB r h
-    have hTl : ∀ t ∈ tl, t.val ≠ 0 := fun t ht => hL t (List.mem_cons_of_mem _ ht)
-    have hHd : hd.val ≠ 0 := hL hd List.mem_cons_self
-    unfold chooseBestRunnableEffective at h
-    cases hT : st.getTcb? hd with
-    | none => rw [hT] at h; exact ih best hTl hB r h
-    | some tcb =>
-      rw [hT] at h
-      refine ih _ hTl ?_ r h
-      intro b hb
-      revert hb
-      split
-      · cases best with
-        | none => simp only [Option.mem_def, Option.some.injEq]; intro e; subst e; exact hHd
-        | some bb =>
-          obtain ⟨_, _, _⟩ := bb
-          dsimp only
-          split
-          · simp only [Option.mem_def, Option.some.injEq]; intro e; subst e; exact hHd
-          · exact hB b
-      · exact hB b
-/-- Z4-D/E: SchedContext-aware domain-filtered selection. -/
-def chooseBestRunnableInDomainEffective
-    (st : SystemState)
-    (runnable : List SeLe4n.ThreadId)
-    (activeDomain : SeLe4n.DomainId)
-    (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  chooseBestRunnableEffective st (fun tcb => tcb.domain == activeDomain) runnable best
-
-/-- Z4-D/E: SchedContext-aware bucket-first selection.
-
-Uses the effective selection variant for both the max-priority bucket scan
-and the full-list fallback. -/
-def chooseBestInBucketEffective
-    (st : SystemState)
-    (rq : RunQueue)
-    (activeDomain : SeLe4n.DomainId) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  let maxBucket := rq.maxPriorityBucket
-  match chooseBestRunnableInDomainEffective st maxBucket activeDomain none with
-  | .error e => .error e
-  | .ok (some result) => .ok (some result)
-  | .ok none =>
-    chooseBestRunnableInDomainEffective st rq.toList activeDomain none
-
-/-- WS-ZA ZA4.5: the bucket-first selection over a highest bucket and a whole
-queue given as lists — `chooseBestInBucketEffective` with the queue's lists
-(`chooseBestInBucketEffective_eq_walks`), and the selection over the lists
-walked along the threads' run-queue links. -/
-def chooseBestInWalksEffective
-    (st : SystemState)
-    (maxBucket all : List SeLe4n.ThreadId)
-    (activeDomain : SeLe4n.DomainId) :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) :=
-  match chooseBestRunnableInDomainEffective st maxBucket activeDomain none with
-  | .error e => .error e
-  | .ok (some result) => .ok (some result)
-  | .ok none =>
-    chooseBestRunnableInDomainEffective st all activeDomain none
-
-theorem chooseBestInBucketEffective_eq_walks (st : SystemState) (rq : RunQueue)
-    (activeDomain : SeLe4n.DomainId) :
-    chooseBestInBucketEffective st rq activeDomain =
-      chooseBestInWalksEffective st rq.maxPriorityBucket rq.toList activeDomain := rfl
-
-/-- WS-SM SM5.A.1: per-core thread selection (plan
-WS-SM SM5 §3.1).
-
-The per-core analogue of `chooseThread`: selects the highest-priority
-runnable thread in core `c`'s active scheduling domain, reading **only**
-core `c`'s run-queue slot (`runQueueOnCore c`) and active-domain slot
-(`activeDomainOnCore c`).  This single-core-slot read footprint is the
-per-core-independence property proven in SM5.A.3
-(`chooseThreadOnCore_perCore_independence`): the selection on core `c` is
-unaffected by writes to any other core's scheduler slots.
-
-It is a **pure read** — no state is threaded or mutated (the result is the
-selection alone, not a `(choice, state)` pair).  The legacy `chooseThread`
-(SM5.A.5) is this function specialised to `bootCoreId` and lifted into the
-`Kernel` monad with the state threaded unchanged.
-
-**Return type rationale, and what changed (PR #861 review rounds 15/40).**
-The plan's pseudocode returns a bare `Option ThreadId`; the implementation
-returns `Except KernelError (Option ThreadId)`, and that type is retained.
-
-A run-queue entry that fails to resolve to a TCB is now **skipped**, not
-surfaced as `.schedulerInvariantViolation`.  The earlier contract said the
-opposite, and the reason for the change is that surfacing it was not
-fail-closed in practice: round 15 found that a retype could leave a destroyed
-thread's id in a secondary core's queue, after which the error failed that
-core's *entire* selection scan on every later call, with nothing ever removing
-the entry — the core was wedged permanently.  Skipping the entry keeps
-selection total (`chooseBestRunnableBy_always_ok` and its effective sibling
-`chooseBestRunnableEffective_always_ok`) so a corrupt entry costs one
-candidate rather than the core.
-
-The consequence for callers is that a malformed queue is **not** reported here;
-`runnableThreadsAreTCBs` remains the invariant that says such an entry cannot
-arise, and `chooseThreadOnCore_ok_of_runnableTCBs` (SM5.A.4) still relates the
-two.  The error type is kept because the *effective* selector can still fail
-for budget-resolution reasons, and because narrowing it would churn every
-caller for no gain.
-
-Selection policy is identical to `chooseThread`: bucket-first
-priority/EDF/FIFO via `chooseBestInBucket` (no budget filter — the
-budget-aware variant is `chooseThreadEffective`). -/
-noncomputable def chooseThreadOnCore (st : SystemState) (c : CoreId) :
-    Except KernelError (Option SeLe4n.ThreadId) :=
-  match chooseBestInBucket st.getObject? (st.scheduler.runQueueOnCore c)
-      (st.scheduler.activeDomainOnCore c) with
-  | .error e => .error e
-  | .ok none => .ok none
-  | .ok (some (tid, _, _)) => .ok (some tid)
-
-/-- M-03/M-05 WS-E6/WS-G4: Choose the highest-priority runnable thread from the
-active domain using deterministic selection: priority > EDF deadline > FIFO.
-
-WS-G4/F-P07: Uses bucket-first strategy — scans only the max-priority bucket
-first (O(k) where k is bucket size), falling back to full-list scan only if
-the max-priority bucket has no eligible thread in the active domain.
-
-S5-I: FIFO tie-breaking semantics — within a priority level, `List.head?` on
-the filtered candidate list selects the first thread inserted (FIFO order).
-When multiple threads share the same priority and EDF deadline,
-`isBetterCandidate` retains the incumbent (`cd < id` with strict less-than),
-so the earliest-queued thread wins. This matches seL4's round-robin behavior
-at each fixed-priority band.
-
-This is a pure read operation — the system state is returned unchanged.
-If no runnable thread exists in the active domain, selection returns `none`. -/
-noncomputable def chooseThread : Kernel (Option SeLe4n.ThreadId) :=
-  fun st =>
-    match chooseThreadOnCore st bootCoreId with
-    | .error e => .error e
-    | .ok result => .ok (result, st)
-
-/-- WS-SM SM5.A.5: the legacy single-core `chooseThread` is exactly the
-per-core selection `chooseThreadOnCore` specialised to the boot core,
-lifted into the `Kernel` monad (`chooseThread` is a pure read, so the
-state is threaded unchanged).  `rfl` because that is now the literal
-definition; this names the migration so downstream rewrites can appeal to
-it without re-`unfold`ing both layers. -/
-theorem chooseThread_eq_chooseThreadOnCore_bootCore (st : SystemState) :
-    chooseThread st =
-      (match chooseThreadOnCore st bootCoreId with
-       | .error e => .error e
-       | .ok result => .ok (result, st)) := rfl
-
-set_option compiler.extract_closed false in
-/-- WS-SM SM5.A (budget-aware companion to `chooseThreadOnCore`): per-core
-SchedContext-aware thread selection.
-
-The per-core analogue of `chooseThreadEffective`: selects the
-highest-*effective*-priority runnable thread in core `c`'s active domain that
-also has sufficient CBS budget, reading only core `c`'s run-queue slot and
-active-domain slot (plus the global object store for the SchedContext/budget
-lookups, which is held under the implicit ObjStore lock like every
-transition).  Pure read.
-
-Unlike `chooseThreadOnCore` (which mirrors the non-budget `chooseThread`),
-this respects CBS budgets via `hasSufficientBudget` — a thread whose
-SchedContext budget is exhausted is **not** selected.  The legacy
-`chooseThreadEffective` is this function specialised to `bootCoreId` and
-lifted into the `Kernel` monad.  Returns `Except KernelError (Option
-ThreadId)` for the same fail-closed reason as `chooseThreadOnCore`. -/
+/-- Core `c`'s selection: the thread `chooseThreadEffectiveOnCoreCode` names, if
+any.  A pure read of `c`'s ready-queue ends and active domain and of the picked
+thread's TCB and scheduling context; it never refuses. -/
 def chooseThreadEffectiveOnCore (st : SystemState) (c : CoreId) :
     Except KernelError (Option SeLe4n.ThreadId) :=
-  match chooseBestInWalksEffective st (st.runMaxBucketWalk c) (st.runQueueWalk c)
-      (st.scheduler.activeDomainOnCore c) with
-  | .error e => .error e
-  | .ok none => .ok none
-  | .ok (some (tid, _, _)) => .ok (some tid)
-
-/-- WS-ZA ZA4.5: the selection walks the threads' run-queue links; where they
-agree with core `c`'s queue (`runQueueRefinedOnCore`) it is the bucket-first
-scan of the queue itself. -/
-theorem chooseThreadEffectiveOnCore_eq_queue {st : SystemState} {c : CoreId}
-    (hR : st.runQueueRefinedOnCore c) :
-    chooseThreadEffectiveOnCore st c =
-      match chooseBestInBucketEffective st (st.scheduler.runQueueOnCore c)
-          (st.scheduler.activeDomainOnCore c) with
-      | .error e => .error e
-      | .ok none => .ok none
-      | .ok (some (tid, _, _)) => .ok (some tid) := by
-  unfold chooseThreadEffectiveOnCore
-  rw [hR.runMaxBucketWalk_eq, hR.runQueueWalk_eq]; rfl
-
-/-- WS-ZA ZA4.5: `chooseThreadOnCore` read along the threads' run-queue links,
-so it has executable code; equal to it wherever the links refine core `c`'s
-queue (`chooseThreadOnCoreByLinks_eq`). -/
-def chooseThreadOnCoreByLinks (st : SystemState) (c : CoreId) :
-    Except KernelError (Option SeLe4n.ThreadId) :=
-  match (match chooseBestRunnableInDomain st.getObject? (st.runMaxBucketWalk c)
-            (st.scheduler.activeDomainOnCore c) none with
-         | .error e => Except.error e
-         | .ok (some result) => Except.ok (some result)
-         | .ok none => chooseBestRunnableInDomain st.getObject? (st.runQueueWalk c)
-            (st.scheduler.activeDomainOnCore c) none) with
-  | .error e => .error e
-  | .ok none => .ok none
-  | .ok (some (tid, _, _)) => .ok (some tid)
-
-theorem chooseThreadOnCoreByLinks_eq {st : SystemState} {c : CoreId}
-    (hR : st.runQueueRefinedOnCore c) :
-    chooseThreadOnCoreByLinks st c = chooseThreadOnCore st c := by
-  unfold chooseThreadOnCoreByLinks chooseThreadOnCore chooseBestInBucket
-  rw [hR.runMaxBucketWalk_eq, hR.runQueueWalk_eq]
-
-/-- WS-ZA ZA4.5: **the selection scan with the best candidate in scalars.**
-`chooseBestRunnableEffective` carries the best candidate as an
-`Option (ThreadId × Priority × Deadline)` and returns it in an `Except`, so each
-improvement builds a record and the result two more; this scan carries whether
-a candidate was found and its thread, priority and deadline as separate
-arguments and returns only the chosen thread's code, `0` for none and `t + 1`
-for `t` (`chooseBestRunnableEffectiveCode_eq`). -/
-def chooseBestRunnableEffectiveCode (st : SystemState) (eligible : TCB → Bool) :
-    List SeLe4n.ThreadId → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → UInt64
-  | [], found, bt, _, _ => if found then bt.word else 0
-  | tid :: rest, found, bt, bp, bd =>
-      match st.getTcb? tid with
-      | some tcb =>
-          if eligible tcb && hasSufficientBudget st tcb then
-            let pd := resolveEffectivePrioDeadline st tcb
-            if !found || isBetterCandidate bp bd pd.1 pd.2 then
-              chooseBestRunnableEffectiveCode st eligible rest true tid pd.1 pd.2
-            else chooseBestRunnableEffectiveCode st eligible rest found bt bp bd
-          else chooseBestRunnableEffectiveCode st eligible rest found bt bp bd
-      | none => chooseBestRunnableEffectiveCode st eligible rest found bt bp bd
-
-/-- The link word of the thread a selection result names: `0` for none (or a
-failed scan, which `chooseBestRunnableEffective_always_ok` rules out), the id
-itself for `t`, as the current-thread word stores it. -/
-def selectionCode :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) → UInt64
-  | .ok (some (t, _, _)) => t.word
-  | _ => 0
-
-theorem chooseBestRunnableEffectiveCode_eq (st : SystemState) (eligible : TCB → Bool)
-    (l : List SeLe4n.ThreadId) (found : Bool) (bt : SeLe4n.ThreadId) (bp : SeLe4n.Priority)
-    (bd : SeLe4n.Deadline) :
-    chooseBestRunnableEffectiveCode st eligible l found bt bp bd =
-      selectionCode (chooseBestRunnableEffective st eligible l
-        (if found then some (bt, bp, bd) else none)) := by
-  induction l generalizing found bt bp bd with
-  | nil => cases found <;> rfl
-  | cons tid rest ih =>
-    unfold chooseBestRunnableEffectiveCode chooseBestRunnableEffective
-    cases hT : st.getTcb? tid with
-    | none => simp only [ih]
-    | some tcb =>
-      simp only
-      by_cases hE : (eligible tcb && hasSufficientBudget st tcb) = true
-      · rw [if_pos hE, if_pos hE]
-        cases found
-        · simp only [Bool.not_false, Bool.true_or, if_true, ih]; rfl
-        · simp only [Bool.not_true, Bool.false_or, if_true]
-          split
-          · rw [ih]; simp only [if_true]
-          · rw [ih]; simp only [if_true]
-      · rw [if_neg hE, if_neg hE, ih]
-
-/-- WS-ZA ZA4.5: core `c`'s selection as a thread code, the bucket-first scan of
-`chooseBestInBucketEffective` run through `chooseBestRunnableEffectiveCode`
-(`chooseThreadEffectiveOnCore_eq_code`). -/
-noncomputable def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt64 :=
-  let dom := st.scheduler.activeDomainOnCore c
-  let k := chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
-      (st.runMaxBucketWalk c) false default default default
-  if k = 0 then chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
-      (st.runQueueWalk c) false default default default
-  else k
+  if chooseThreadEffectiveOnCoreCode st c = 0 then .ok none
+  else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩)
 
 theorem chooseThreadEffectiveOnCore_eq_code (st : SystemState) (c : CoreId) :
     chooseThreadEffectiveOnCore st c =
       if chooseThreadEffectiveOnCoreCode st c = 0 then .ok none
-      else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩) := by
-  unfold chooseThreadEffectiveOnCore chooseBestInWalksEffective chooseThreadEffectiveOnCoreCode
-    chooseBestRunnableInDomainEffective
-  simp only [chooseBestRunnableEffectiveCode_eq, Bool.false_eq_true, if_false]
-  obtain ⟨r1, h1⟩ := chooseBestRunnableEffective_always_ok st
-    (fun tcb => tcb.domain == st.scheduler.activeDomainOnCore c)
-    (st.runMaxBucketWalk c) none
-  -- The walks stop at the empty word, so the selection names no reserved id.
-  have hNone : ∀ b ∈ (none : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)),
-      b.1.val ≠ 0 := fun _ h => by cases h
-  rw [h1]
-  cases r1 with
-  | some r =>
-    obtain ⟨t, p, d⟩ := r
-    have hw : t.word ≠ 0 := fun h => (chooseBestRunnableEffective_ne_reserved st _ _ none
-        (fun _ h => LinkedQueue.ne_zero_of_mem_walk h) hNone _ h1 _ rfl)
-        ((SeLe4n.ThreadId.val_eq_zero_iff t).2 h)
-    simp only [selectionCode, if_neg hw]
-  | none =>
-    obtain ⟨r2, h2⟩ := chooseBestRunnableEffective_always_ok st
-      (fun tcb => tcb.domain == st.scheduler.activeDomainOnCore c)
-      (st.runQueueWalk c) none
-    simp only [selectionCode, if_true]
-    rw [h2]
-    cases r2 with
-    | some r =>
-      obtain ⟨t, p, d⟩ := r
-      have hw : t.word ≠ 0 := fun h => (chooseBestRunnableEffective_ne_reserved st _ _ none
-          (fun _ h => LinkedQueue.ne_zero_of_mem_walk h) hNone _ h2 _ rfl)
-          ((SeLe4n.ThreadId.val_eq_zero_iff t).2 h)
-      simp only [if_neg hw]
-    | none => rfl
+      else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩) := rfl
 
-/-- `resolveEffectivePrioDeadline` as its two halves, so a scan can read them
-without building the pair. -/
-theorem resolveEffectivePrioDeadline_eq (st : SystemState) (tcb : TCB) :
-    resolveEffectivePrioDeadline st tcb =
-      (tcb.priority, tcb.deadline) := rfl
+/-- Core `c`'s selection names a thread the store holds, in `c`'s active domain,
+with budget. -/
+theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} {k : UInt64}
+    (hk : k ≠ 0) (h : chooseThreadEffectiveOnCoreCode st c = k) :
+    k = (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c) ∧
+    ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c ∧
+      hasSufficientBudget st tcb = true := by
+  unfold chooseThreadEffectiveOnCoreCode at h
+  dsimp only at h
+  split at h
+  · exact absurd h.symm hk
+  · split at h
+    · rename_i tcb hT
+      split at h
+      · rename_i hE; subst h; exact ⟨rfl, tcb, hT, hE⟩
+      · exact absurd h.symm hk
+    · exact absurd h.symm hk
 
-/-- WS-ZA ZA4.5: **the code scan walking the threads' run-queue links.**  The
-scan `chooseBestRunnableEffectiveCode` runs over the threads in the domain
-`dom`, each read once from the object store with its link on core `c` read off
-the same TCB — along the bucket links when `bucket` holds, else along the
-queue links — from code `k` for at most `n` steps, with no list and no closure
-built (`chooseOnLinksCode_eq`). -/
-def chooseOnLinksCode (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId) (bucket : Bool) :
-    Nat → UInt64 → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → UInt64
-  | 0, _, found, bt, _, _ => if found then bt.word else 0
-  | n + 1, k, found, bt, bp, bd =>
-      if k = 0 then (if found then bt.word else 0) else
-      let tid : SeLe4n.ThreadId := ⟨k⟩
-      match st.getTcb? tid with
-      | some tcb =>
-          let nx := tcb.runNextOn c bucket
-          if (tcb.domain == dom) && hasSufficientBudget st tcb then
-            let pp := tcb.priority
-            let pdl := tcb.deadline
-            if !found || isBetterCandidate bp bd pp pdl then
-              chooseOnLinksCode st dom c bucket n nx true tid pp pdl
-            else chooseOnLinksCode st dom c bucket n nx found bt bp bd
-          else chooseOnLinksCode st dom c bucket n nx found bt bp bd
-      | none => chooseOnLinksCode st dom c bucket n 0 found bt bp bd
+/-- The thread at the head of core `c`'s highest ready queue in the active
+domain, as its word, where it holds no budget; `0` otherwise. -/
+def unfundedHeadCodeOnCore (st : SystemState) (c : CoreId) : UInt64 :=
+  let k := (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c)
+  if k = 0 then 0 else
+    match st.getTcb? ⟨k⟩ with
+    | some tcb => if hasSufficientBudget st tcb then 0 else k
+    | none => 0
 
-theorem chooseOnLinksCode_eq (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId)
-    (bucket : Bool) (n : Nat) (k : UInt64)
-    (found : Bool) (bt : SeLe4n.ThreadId) (bp : SeLe4n.Priority) (bd : SeLe4n.Deadline) :
-    chooseOnLinksCode st dom c bucket n k found bt bp bd =
-      chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
-        (LinkedQueue.walk (fun t => if bucket then (st.runLinkOn c t).bucketNext
-          else (st.runLinkOn c t).next) n k) found bt bp bd := by
-  induction n generalizing k found bt bp bd with
-  | zero => rfl
-  | succ n ih =>
-    by_cases hk : k = 0
-    · subst hk; simp only [chooseOnLinksCode, LinkedQueue.walk]; rfl
-    · cases hT : st.getTcb? ⟨k⟩ with
-      | none =>
-        have hL : st.runLinkOn c ⟨k⟩ = RunQueue.RunQueueLink.none := by
-          unfold SystemState.runLinkOn; rw [hT]
-        simp only [chooseOnLinksCode, LinkedQueue.walk, if_neg hk, chooseBestRunnableEffectiveCode,
-          hT, ih, hL]
-        cases bucket <;> rfl
-      | some tcb =>
-        have hL : st.runLinkOn c ⟨k⟩ = tcb.runLinkOn c := by
-          unfold SystemState.runLinkOn; rw [hT]
-        simp only [chooseOnLinksCode, LinkedQueue.walk, if_neg hk, chooseBestRunnableEffectiveCode,
-          ih, hT, hL, resolveEffectivePrioDeadline_eq, TCB.runNextOn_eq]
+/-- **The end of a scheduling point that selected nothing.**  With no unfunded
+thread at the head of core `c`'s queue the decision is final and `c`'s flag is
+cleared.  Otherwise that thread leaves the queue, as seL4's `postpone` moves one
+to the release queue (its refill places it again), and `c`'s flag stays up: the
+core owes itself the decision over what stood behind it.  One thread a
+scheduling point, so the work is constant however many unfunded threads a user
+program has queued. -/
+def parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) : SystemState :=
+  let k := unfundedHeadCodeOnCore st c
+  if k = 0 then st.clearReschedulePendingOnCore c
+  else (st.runRemoveOnCore c ⟨k⟩).markReschedulePendingOnCore c
 
-/-- WS-ZA ZA4.5: core `c`'s selection code read straight off the threads'
-run-queue links and the core's ends: the max-priority bucket through its
-bucket links, then the whole queue through its queue links, each bounded by the
-queue's size.  Equal to `chooseThreadEffectiveOnCoreCode`
-(`chooseThreadEffectiveOnCoreCode_eq_walk`), which the compiler runs in its
-place. -/
-def chooseThreadEffectiveOnCoreCodeWalk (st : SystemState) (c : CoreId) : UInt64 :=
-  let e := st.scheduler.runQueueEndsOnCore c
-  let dom := st.scheduler.activeDomainOnCore c
-  let bucketHead := (RunQueue.endsOf e.buckets ⟨e.maxPrio⟩).head
-  let k := chooseOnLinksCode st dom c true e.size bucketHead false default default default
-  if k = 0 then chooseOnLinksCode st dom c false e.size e.head false default default default
-  else k
+/-- The two outcomes of `parkUnfundedHeadOnCore`. -/
+theorem parkUnfundedHeadOnCore_cases (st : SystemState) (c : CoreId) :
+    parkUnfundedHeadOnCore st c = st.clearReschedulePendingOnCore c ∨
+      ∃ t, parkUnfundedHeadOnCore st c =
+        (st.runRemoveOnCore c t).markReschedulePendingOnCore c := by
+  unfold parkUnfundedHeadOnCore
+  dsimp only
+  split
+  · exact .inl rfl
+  · exact .inr ⟨_, rfl⟩
 
-@[csimp] theorem chooseThreadEffectiveOnCoreCode_eq_walk :
-    @chooseThreadEffectiveOnCoreCode = @chooseThreadEffectiveOnCoreCodeWalk := by
-  funext st c
-  unfold chooseThreadEffectiveOnCoreCode chooseThreadEffectiveOnCoreCodeWalk
-    SystemState.runMaxBucketWalk SystemState.runQueueWalk
-  simp only [chooseOnLinksCode_eq, Bool.false_eq_true, if_true, if_false]
-
-/-- Core `c`'s selection as the compiler runs it: the code read straight off
-the run-queue links (`chooseThreadEffectiveOnCoreCode`, run as its walk), so no
-thread list is built.  Inlined, so a caller's match on the result builds
-neither the `Except` nor the `Option`. -/
-@[inline] def chooseThreadEffectiveOnCoreCompiled (st : SystemState) (c : CoreId) :
-    Except KernelError (Option SeLe4n.ThreadId) :=
-  let k := chooseThreadEffectiveOnCoreCode st c
-  if k = 0 then .ok none else .ok (some ⟨k⟩)
-
-@[csimp] theorem chooseThreadEffectiveOnCore_eq_compiled :
-    @chooseThreadEffectiveOnCore = @chooseThreadEffectiveOnCoreCompiled := by
-  funext st c
-  exact chooseThreadEffectiveOnCore_eq_code st c
-
-/-- Z4-D/E: SchedContext-aware thread selection.
-
-Uses `chooseBestInBucketEffective` which filters by budget eligibility and
-resolves effective priorities from SchedContext objects. This is used by the
-extended scheduler operations (`scheduleEffective`,
-`handleYieldWithBudget`). The original `chooseThread` is preserved for
-backward compatibility with existing preservation proofs.
-
-WS-SM SM5.A: now defined as the per-core `chooseThreadEffectiveOnCore`
-specialised to the boot core (symmetric with the `chooseThread` migration). -/
-def chooseThreadEffective : Kernel (Option SeLe4n.ThreadId) :=
+/-- `chooseThreadEffectiveOnCore` on the boot core as a kernel step, which
+changes nothing. -/
+noncomputable def chooseThread : Kernel (Option SeLe4n.ThreadId) :=
   fun st =>
     match chooseThreadEffectiveOnCore st bootCoreId with
     | .error e => .error e
     | .ok result => .ok (result, st)
-
-/-- WS-SM SM5.A: the legacy `chooseThreadEffective` is exactly the per-core
-budget-aware selection specialised to the boot core, lifted into the `Kernel`
-monad. `rfl` by definition. -/
-theorem chooseThreadEffective_eq_chooseThreadEffectiveOnCore_bootCore (st : SystemState) :
-    chooseThreadEffective st =
-      (match chooseThreadEffectiveOnCore st bootCoreId with
-       | .error e => .error e
-       | .ok result => .ok (result, st)) := rfl
-
-/-- Z4-D/E: `chooseThreadEffective` is read-only — preserves state. -/
-theorem chooseThreadEffective_preserves_state
-    (st st' : SystemState)
-    (next : Option SeLe4n.ThreadId)
-    (hStep : chooseThreadEffective st = .ok (next, st')) :
-    st' = st := by
-  unfold chooseThreadEffective chooseThreadEffectiveOnCore at hStep
-  cases hPick : chooseBestInWalksEffective st (st.runMaxBucketWalk bootCoreId)
-      (st.runQueueWalk bootCoreId) (st.scheduler.activeDomainOnCore bootCoreId) with
-  | error e => simp [hPick] at hStep
-  | ok best =>
-      cases best with
-      | none =>
-          rcases (by simpa [hPick] using hStep : none = next ∧ st = st') with ⟨_, hSt⟩
-          simpa using hSt.symm
-      | some triple =>
-          obtain ⟨tid, prio, dl⟩ := triple
-          rcases (by simpa [hPick] using hStep : some tid = next ∧ st = st') with ⟨_, hSt⟩
-          simpa using hSt.symm
 
 /-- WS-H12c/H-03/V5-D: Save the outgoing (current) thread's machine registers into
 its TCB `registerContext` field. If no thread is current, returns the state
@@ -1019,7 +198,7 @@ boundaries.
 Design rationale for keeping `SystemState` return type (not `Except`):
 - 20+ preservation theorems unfold `saveOutgoingContext` by name
 - Changing to `Except` would require cascading updates through `schedule`,
-  `scheduleEffective`, `switchDomain`, and all their callers (~100 proof sites)
+  `switchDomain`, and all their callers (~100 proof sites)
 - The unreachability proof below provides equivalent formal assurance
 - `saveOutgoingContextChecked` at API boundaries catches any invariant violation -/
 theorem saveOutgoingContext_always_succeeds_under_currentThreadValid
@@ -1280,64 +459,12 @@ theorem restoreIncomingContextOnCoreUnlessCurrent_regsOnCore_self_of_ne (st : Sy
   rw [restoreIncomingContextOnCoreUnlessCurrent_of_ne st c tid hNe]
   exact restoreIncomingContextOnCore_regsOnCore_self st c tid tcb hTcb
 
-/-- Z4-D/E: For a system with all unbound threads, the effective selection
-reduces to the original selection. -/
-theorem chooseBestRunnableEffective_unbound_equiv
-    (st : SystemState)
-    (eligible : TCB → Bool)
-    (runnable : List SeLe4n.ThreadId)
-    (best : Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline))
-    (hAllUnbound : ∀ tid ∈ runnable, ∀ tcb : TCB,
-      st.getTcb? tid = some tcb →
-      tcb.schedContextBinding = .unbound) :
-    chooseBestRunnableEffective st eligible runnable best =
-    chooseBestRunnableBy st.getObject? eligible runnable best := by
-  induction runnable generalizing best with
-  | nil => simp [chooseBestRunnableEffective, chooseBestRunnableBy]
-  | cons tid rest ih =>
-    simp only [chooseBestRunnableEffective, chooseBestRunnableBy]
-    have hRest : ∀ t ∈ rest, ∀ tcb : TCB,
-        st.getTcb? t = some tcb →
-        tcb.schedContextBinding = .unbound :=
-      fun t hMemRest => hAllUnbound t (List.mem_cons_of_mem _ hMemRest)
-    -- The two sides scrutinise different accessors — `getTcb?` on the left,
-    -- `getObject?` on the right — so the split is taken on the kind-agnostic
-    -- one and the typed reading is derived from it.  `getTcb?_eq_some_iff` is
-    -- what relates them, and the `_ => ` arms are where they agree by both
-    -- answering "not a TCB here".
-    cases hObj : st.getObject? tid.toObjId with
-    | none =>
-      have hT : st.getTcb? tid = none := by
-        unfold SeLe4n.Model.SystemState.getTcb?
-        rw [show st.objects[tid.toObjId]? = none from hObj]
-      rw [hT]; exact ih best hRest
-    | some obj =>
-      cases obj with
-      | tcb tcb =>
-        have hT : st.getTcb? tid = some tcb :=
-          (SeLe4n.Model.SystemState.getTcb?_eq_some_iff st tid tcb).mpr hObj
-        have hMem : tid ∈ tid :: rest := List.mem_cons_self ..
-        have hUnb := hAllUnbound tid hMem tcb hT
-        rw [hT]
-        simp [hasSufficientBudget_unbound st tcb hUnb, Bool.and_true,
-              resolveEffectivePrioDeadline]
-        apply ih
-        intro t hMemRest
-        exact hAllUnbound t (List.mem_cons_of_mem _ hMemRest)
-      | _ =>
-        all_goals (
-          first
-          | (have hT : st.getTcb? tid = none := by
-               unfold SeLe4n.Model.SystemState.getTcb?
-               rw [show st.objects[tid.toObjId]? = _ from hObj]
-             rw [hT]; exact ih best hRest))
-
 -- ============================================================================
 -- WS-SM SM5.B — Per-core context switch (`switchToThreadOnCore`)
 -- ============================================================================
 --
 -- The per-core analogue of seL4's `switchToThread`: dispatch a chosen thread
--- `tid` on a specific core `c`.  Unlike the read-only `chooseThreadOnCore`
+-- `tid` on a specific core `c`.  Unlike the read-only `chooseThreadEffectiveOnCore`
 -- (SM5.A), this is a state *transition* (it mutates the run queue, the current
 -- thread, and the machine register file), so its definition lives here in the
 -- production `Selection.lean` module alongside the other switch primitives
@@ -1347,7 +474,7 @@ theorem chooseBestRunnableEffective_unbound_equiv
 -- rejects-remote, run-queue-excludes-current, cross-core independence,
 -- lock-set, totality, decidability) live in the staged module
 -- `Scheduler.Operations.PerCoreSwitchToThread`, mirroring how SM5.A split the
--- production `chooseThreadOnCore` (here) from its staged theorem collection
+-- production `chooseThreadEffectiveOnCore` (here) from its staged theorem collection
 -- (`PerCoreChooseThread`).  SM5.C's cross-core wake / SGI handler is the first
 -- runtime exerciser.
 
@@ -1516,18 +643,18 @@ Performs, in order:
 Failure modes are explicit (fail-closed `Except`):
 - `tid` does not resolve to a TCB → `.schedulerInvariantViolation`.  A chosen
   thread must be a real TCB; a corrupted run-queue entry is surfaced, never
-  silently dispatched (mirrors `chooseThreadOnCore`'s discipline).
+  silently dispatched (mirrors `chooseThreadEffectiveOnCore`'s discipline).
 - `tid`'s `cpuAffinity` binds it to a core `c' ≠ c` → `.threadOnDifferentCore`
   (SM5.B.4 / Theorem 3.2.3): cross-core migration is a separate explicit
   operation, never an implicit side effect of a context switch.
 
 Returns the updated `SystemState` on success.  The single-state form (rather
-than the `Kernel` monad) mirrors `chooseThreadOnCore`: SM5.C wraps it in the
+than the `Kernel` monad) mirrors `chooseThreadEffectiveOnCore`: SM5.C wraps it in the
 per-core dispatch loop and the `withLockSet` acquisition over
 `switchToThreadOnCoreLockSet` (the object-store + run-queue write locks).
 
 **Relationship to `schedule` (deliberately distinct, not a missed
-unification).**  `schedule`/`scheduleEffective` *drop* the outgoing thread —
+unification).**  `schedule` *drops* the outgoing thread —
 under dequeue-on-dispatch the previous current was already removed from the run
 queue when it was dispatched, so `schedule` does not re-enqueue it
 (re-enqueue-on-preemption is the caller's job: `timerTick` / `handleYield` /
@@ -1536,7 +663,7 @@ it **does** re-enqueue the preempted thread (Theorem 3.2.2), as the SM5.C
 cross-core wake / SGI handler requires when it preempts a running thread to
 admit a higher-priority one.  Because the preempt-vs-drop semantics genuinely
 differ, the two are *not* unified into one primitive (and there is no
-`rfl`-bridge, unlike `chooseThread = chooseThreadOnCore bootCoreId`); they share
+`rfl`-bridge, unlike `chooseThread = chooseThreadEffectiveOnCore bootCoreId`); they share
 only the conceptual dequeue→restore→set-current tail.
 
 **Per-core register model (SM4.B per-core banks).**  The abstract machine
@@ -1579,7 +706,7 @@ def switchToThreadOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreI
 -- runnable, enqueue it on its *target* core (determined by its CPU affinity)
 -- and — if that core is not the one currently executing the wake — emit a
 -- `.reschedule` SGI so the target core re-runs its scheduler.  As with SM5.A's
--- `chooseThreadOnCore` and SM5.B's `switchToThreadOnCore`, the transitions live
+-- `chooseThreadEffectiveOnCore` and SM5.B's `switchToThreadOnCore`, the transitions live
 -- here in production `Selection.lean`; the forward-looking SM5.C theorems
 -- (lock-sets, wake / SGI / handler semantics, losslessness, the SGI delivery
 -- latency bound, the affinity-control op) live in the staged module
@@ -2332,7 +1459,7 @@ other half — the unpinned one — and it is the half nothing stated: a thread 
 `bootCoreId`, which is core `0`, and every binding declares at least one PE
 (`PlatformBinding.coreCountPos`, carried onto the machine by
 `declaredCoreCountAgrees`).  Together with the two refusals, no thread is ever
-enqueued on a core `chooseThreadOnCore` would find empty.
+enqueued on a core `chooseThreadEffectiveOnCore` would find empty.
 
 Stated against `machine.declaredCoreCount` rather than against a binding's
 `coreCount` because that is what a kernel transition can read; the hypothesis is
@@ -3003,7 +2130,7 @@ is needed (`none`).
 
 Returns the post-wake state paired with the optional SGI to emit.  The pure
 single-state-plus-SGI form (rather than the `BaseIO` form that actually fires
-the SGI over the FFI) mirrors `chooseThreadOnCore` / `switchToThreadOnCore`:
+the SGI over the FFI) mirrors `chooseThreadEffectiveOnCore` / `switchToThreadOnCore`:
 SM5.C's runtime dispatch loop reads the executing core from `TPIDR_EL1`
 (`Concurrency.currentCoreId`), commits the state under the `wakeThreadLockSet`
 `withLockSet` bracket, then emits the returned SGI via `Concurrency.emitWakeSgi`
@@ -3050,100 +2177,36 @@ Proven equal (`wakeThread_eq_impl`). -/
   | none => rfl
   | some _ => simp only; split <;> rfl
 
-/-- WS-SM SM5.C.5 (audit-pass-3; selection-aligned since PR #880 round 7): does
-the budget-eligible candidate `tid` outrank core `c`'s current thread — in the
-**selector's own strict-preference order**?
-
-- `true` when the core is idle (`currentOnCore c = none`) — no running thread to
-  protect, so the candidate dispatches.
-- otherwise, `true` exactly when `isBetterCandidate` prefers the candidate over
-  the current thread on their **resolved** effective scheduling parameters
-  (`resolveEffectivePrioDeadline`): strictly higher effective priority, or — at
-  equal effective priority — an earlier resolved deadline, where "no deadline"
-  (`0`) loses to any deadline and equal deadlines keep FIFO, so no gratuitous
-  preemption fires and a lower-priority or later-deadline candidate waits in
-  the run queue for the next scheduling point.
-
-**Why resolved parameters (PR #880 round 7).**  The selector this gate
-predicts (`chooseThreadEffectiveOnCore` → `chooseBestRunnableEffective`)
-orders candidates by `resolveEffectivePrioDeadline` — for a bound or donated
-thread the SchedContext's *deadline*.  For
-*priorities* a TCB-field comparison is sound, and since WS-RR (`v0.35.133`)
-**unconditionally**: with `TCB.priority` the base's one home the resolver's
-first component *is* `tcb.priority` at every binding, which
-`resolveEffectivePrioDeadline_fst_eq_priority` (above) states with no
-hypothesis.  Until that cut it read `sc.priority` at `.bound`, so the bridge
-needed an agreement the bind and configure propagations established; since
-WS-SX SX6.4 a scheduling context carries no priority or deadline at all.
-**Deadlines were where the two readings parted**: the bind copied only the
-priority, and the configure moved the context's deadline with the TCB field
-untouched.  A TCB-deadline comparison (the round-6 form) therefore
-diverged from the selector exactly for the bound threads CBS scheduling
-exists for: two equal-priority bound threads with TCB deadlines `0` and SC
-deadlines 20 / 10 select the earlier-deadline candidate at any scheduling
-point, while the TCB-based gate refused the very poke that creates that
-scheduling point.  Comparing what selection compares closes the gap by
-construction — `candidateOutranksCurrentOnCore_eq_isBetterCandidate` pins the
-gate to the selector's ordering, so `handleRescheduleSgiOnCore` (which applies
-this gate to the selector's own choice) is exactly "switch iff the selector's
-best strictly beats the incumbent".
-
-Two deliberate consequences of the alignment, both matching what selection
-would do at the next scheduling point: an equal-effective-priority
-**deadline-bearing candidate now displaces a deadline-less current** (the
-selector's challenger-has-deadline arm — EDF treats "no deadline" as latest),
-and the round-6 same-domain / equal-base-priority conjuncts are gone — the
-live consumer's candidate is already domain-filtered by
-`chooseThreadEffectiveOnCore`, and selection orders by effective (not base)
-priority.  The `_, _ => true` arm (current TID does not resolve to a TCB) is
-unreachable under `currentThreadValidOnCore`; it dispatches the
-run-queue-validated candidate as a making-progress recovery rather than
-keeping a corrupt current. -/
+/-- Does the candidate `tid` outrank core `c`'s current thread?  An idle core
+admits any candidate; otherwise the candidate's priority must be strictly
+higher, so a thread of the current thread's own band waits its turn, as seL4's
+fixed-priority policy has it.  The arm for a current thread that resolves to no
+TCB (unreachable under `currentThreadValidOnCore`) admits the candidate, which
+makes progress rather than keep a corrupt current. -/
 noncomputable def candidateOutranksCurrentOnCore (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Bool :=
   match st.scheduler.currentOnCore c with
   | none => true
   | some curTid =>
       match st.getTcb? curTid, st.getTcb? tid with
-      | some curTcb, some tidTcb =>
-          isBetterCandidate (resolveEffectivePrioDeadline st curTcb).1
-            (resolveEffectivePrioDeadline st curTcb).2
-            (resolveEffectivePrioDeadline st tidTcb).1
-            (resolveEffectivePrioDeadline st tidTcb).2
+      | some curTcb, some tidTcb => decide (curTcb.priority.val < tidTcb.priority.val)
       | _, _ => true
 
-/-- WS-SM (PR #880 round 7, the alignment contract): with a resolving current
-and candidate, the preemption gate **is** the selector's strict-preference
-relation `isBetterCandidate`, applied to the same
-`resolveEffectivePrioDeadline` parameters `chooseBestRunnableEffective` orders
-by.  The gate and the selection it predicts cannot diverge — on any pair of
-scheduling parameters, bound, donated or unbound. -/
-theorem candidateOutranksCurrentOnCore_eq_isBetterCandidate (st : SystemState)
+/-- With a resolving current and candidate, the preemption gate is the strict
+priority comparison. -/
+theorem candidateOutranksCurrentOnCore_eq_lt (st : SystemState)
     (c : CoreId) (tid curTid : SeLe4n.ThreadId) (curTcb tidTcb : TCB)
     (hCur : st.scheduler.currentOnCore c = some curTid)
     (hCurTcb : st.getTcb? curTid = some curTcb)
     (hTidTcb : st.getTcb? tid = some tidTcb) :
     candidateOutranksCurrentOnCore st c tid =
-      isBetterCandidate (resolveEffectivePrioDeadline st curTcb).1
-        (resolveEffectivePrioDeadline st curTcb).2
-        (resolveEffectivePrioDeadline st tidTcb).1
-        (resolveEffectivePrioDeadline st tidTcb).2 := by
+      decide (curTcb.priority.val < tidTcb.priority.val) := by
   unfold candidateOutranksCurrentOnCore
   simp only [hCur, hCurTcb, hTidTcb]
 
-/-- WS-ZA ZA5.2: `isBetterCandidate` over the words its arguments wrap. -/
-@[inline] def isBetterCandidateCode (incPrio incDeadline chalPrio chalDeadline : Nat) : Bool :=
-  if chalPrio > incPrio then true
-  else if chalPrio < incPrio then false
-  else
-    match chalDeadline, incDeadline with
-    | 0, _ => false
-    | _, 0 => true
-    | cd, id => cd < id
-
 /-- WS-ZA ZA5.2: the compiled `candidateOutranksCurrentOnCore`.  The core's
-current thread is read as its code and each side's parameters as words, so
-neither the `some` of the current slot nor a priority/deadline pair is built. -/
+current thread is read as its word, so no `some` of the current slot is
+built. -/
 def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Bool :=
   let k := st.scheduler.currentCode.get c
@@ -3153,10 +2216,7 @@ def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
     | some curTcb =>
       match st.getTcb? tid with
       | none => true
-      | some tidTcb =>
-        isBetterCandidateCode (curTcb.priority).val
-          (curTcb.deadline.val)
-          (tidTcb.priority).val (tidTcb.deadline.val)
+      | some tidTcb => decide (curTcb.priority.val < tidTcb.priority.val)
 
 @[csimp] theorem candidateOutranksCurrentOnCore_eq_impl :
     @candidateOutranksCurrentOnCore = @candidateOutranksCurrentOnCoreImpl := by
@@ -3169,47 +2229,7 @@ def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
   · simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
     cases st.getTcb? ⟨k⟩ with
     | none => rfl
-    | some curTcb =>
-      cases st.getTcb? tid with
-      | none => rfl
-      | some tidTcb =>
-        simp only [resolveEffectivePrioDeadline,
-          isBetterCandidateCode, isBetterCandidate]
-        rfl
-
-/-- WS-SM (PR #880 round 7): the preemption gate fires on EDF displacement over
-the **resolved** deadlines — at equal resolved effective priority, a candidate
-whose resolved deadline is set and earlier than the current thread's (where a
-deadline-less current counts as latest) opens the gate, so the wake's
-`.reschedule` results in a switch at the receiver instead of being dropped
-until a later timer scheduling point.  This is the round-6 EDF-displacement
-property restated on the parameters selection actually compares — a bound
-thread's SchedContext deadline now displaces, even while both TCB deadline
-fields sit at `0`. -/
-theorem candidateOutranksCurrentOnCore_of_edf_earlier (st : SystemState)
-    (c : CoreId) (tid curTid : SeLe4n.ThreadId) (curTcb tidTcb : TCB)
-    (hCur : st.scheduler.currentOnCore c = some curTid)
-    (hCurTcb : st.getTcb? curTid = some curTcb)
-    (hTidTcb : st.getTcb? tid = some tidTcb)
-    (hPrio : (resolveEffectivePrioDeadline st curTcb).1.toNat
-        = (resolveEffectivePrioDeadline st tidTcb).1.toNat)
-    (hTidDl : (resolveEffectivePrioDeadline st tidTcb).2.toNat ≠ 0)
-    (hEarlier : (resolveEffectivePrioDeadline st curTcb).2.toNat = 0 ∨
-        (resolveEffectivePrioDeadline st tidTcb).2.toNat
-          < (resolveEffectivePrioDeadline st curTcb).2.toNat) :
-    candidateOutranksCurrentOnCore st c tid = true := by
-  rw [candidateOutranksCurrentOnCore_eq_isBetterCandidate st c tid curTid
-    curTcb tidTcb hCur hCurTcb hTidTcb]
-  unfold isBetterCandidate
-  rw [if_neg (by omega), if_neg (by omega)]
-  cases hTid : (resolveEffectivePrioDeadline st tidTcb).2.toNat with
-  | zero => exact absurd hTid hTidDl
-  | succ n =>
-      cases hCurD : (resolveEffectivePrioDeadline st curTcb).2.toNat with
-      | zero => rfl
-      | succ m =>
-          simp only [decide_eq_true_eq]
-          omega
+    | some curTcb => cases st.getTcb? tid <;> rfl
 
 /-- Is core `c`'s current thread outside the core's active domain?  `false` for
 an idle core, for the core's own idle thread (whose dispatch the idle fallback
@@ -3249,11 +2269,8 @@ in its run queue (`chooseThreadEffectiveOnCore`, SM5.A §6 — the CBS/SchedCont
 selector the production timer path uses, so a reschedule cannot dispatch a
 budget-exhausted thread) and, **only if that candidate outranks the current
 thread** (`candidateOutranksCurrentOnCore` — the selector's own
-strict-preference order over the resolved effective parameters: strictly
-higher effective priority, or an earlier resolved deadline at equal effective
-priority, PR #880 round 7), switch to it (`switchToThreadOnCore`, SM5.B).
-Since the gate *is* `isBetterCandidate` on `resolveEffectivePrioDeadline`
-(`candidateOutranksCurrentOnCore_eq_isBetterCandidate`), this handler is
+strict-preference order: a strictly higher priority), switch to it
+(`switchToThreadOnCore`, SM5.B).  This handler is
 exactly "switch iff the selector's best strictly beats the incumbent".
 Consumed by the `.reschedule` SGI receiver (`PerCoreRescheduleEntry`), by
 `resumeThread` for its **local** wake arm (PR #811
@@ -3283,7 +2300,7 @@ tick's own local counterpart of the same receiver decision.
 
 Two audit-pass-3 / Codex-P1 fixes land here: (1) **budget-awareness** — the
 selector is `chooseThreadEffectiveOnCore`, not the budget-skipping
-`chooseThreadOnCore`, matching the production CBS timer path; (2) **preemption
+`chooseThreadEffectiveOnCore`, matching the production CBS timer path; (2) **preemption
 policy** — the explicit `candidateOutranksCurrentOnCore` gate.
 
 Composes the SM5.A selection and SM5.B switch.  Its lock-set
@@ -3303,8 +2320,8 @@ noncomputable def handleRescheduleSgiOnCore (st : SystemState) (c : CoreId) :
       -- An incumbent outside the active domain is dropped even with nothing to
       -- run in its place: the core idles rather than keep it.
       if currentOutsideActiveDomainOnCore st c then
-        .ok ((dropCurrentOnCore st c).clearReschedulePendingOnCore c)
-      else .ok (st.clearReschedulePendingOnCore c)
+        .ok (parkUnfundedHeadOnCore (dropCurrentOnCore st c) c)
+      else .ok (parkUnfundedHeadOnCore st c)
   | .ok (some tid) =>
       -- Any in-domain candidate displaces an out-of-domain incumbent.
       if currentOutsideActiveDomainOnCore st c || candidateOutranksCurrentOnCore st c tid then
@@ -3317,16 +2334,16 @@ noncomputable def handleRescheduleSgiOnCore (st : SystemState) (c : CoreId) :
         -- so the operations that end in one check everything before writing.
         | .error _ =>
           if currentOutsideActiveDomainOnCore st c then
-            .ok ((dropCurrentOnCore st c).clearReschedulePendingOnCore c)
-          else .ok (st.clearReschedulePendingOnCore c)
+            .ok (parkUnfundedHeadOnCore (dropCurrentOnCore st c) c)
+          else .ok (parkUnfundedHeadOnCore st c)
       else .ok (st.clearReschedulePendingOnCore c)
 
 /-- WS-ZA ZA5.2: core `c`'s decision when nothing is dispatched: an incumbent
 outside the active domain is dropped, and the flag is cleared. -/
 @[inline] def rescheduleNoCandidateOnCore (st : SystemState) (c : CoreId) : SystemState :=
   if currentOutsideActiveDomainOnCore st c then
-    (dropCurrentOnCore st c).clearReschedulePendingOnCore c
-  else st.clearReschedulePendingOnCore c
+    parkUnfundedHeadOnCore (dropCurrentOnCore st c) c
+  else parkUnfundedHeadOnCore st c
 
 /-- WS-ZA ZA5.2: `handleRescheduleSgiOnCore`'s state, which it always reaches
 (`handleRescheduleSgiOnCore_eq_state`): the handler never refuses.  The

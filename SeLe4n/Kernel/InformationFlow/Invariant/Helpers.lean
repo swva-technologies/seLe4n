@@ -199,7 +199,7 @@ theorem projectObjects_of_objectsAgreeOffRunLinks
     | none => rw [h.get_none_iff.mpr e]
     | some o => cases o with
       | tcb t =>
-        obtain ⟨t', _, _, _, _, _, _, _, _, _, _, _, ht', rfl⟩ := h.get_tcb_fwd e
+        obtain ⟨t', _, _, _, _, _, _, _, _, _, ht', rfl⟩ := h.get_tcb_fwd e
         rw [ht']; rfl
       | _ => rw [h.get_of_not_tcb (fun _ e => KernelObject.noConfusion e) e]
   · rfl
@@ -207,7 +207,7 @@ theorem projectObjects_of_objectsAgreeOffRunLinks
 /-- A context with its release successor cleared: what every reader but the
 release queue's walk sees of it. -/
 def _root_.SeLe4n.Kernel.SchedContext.withoutReleaseNext (sc : SchedContext) : SchedContext :=
-  { sc with releaseNextCode := 0 }
+  { sc with releaseNextCode := 0, releasePrevCode := 0 }
 
 /-- An object with a context's release successor cleared. -/
 def _root_.SeLe4n.Model.KernelObject.withoutReleaseNext : KernelObject → KernelObject
@@ -252,14 +252,28 @@ theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
     | some o => cases o <;> rfl
   · rfl
 
+/-- Any context's release predecessor rewritten in its slot. -/
+theorem setPrev (st : SystemState) (s : SeLe4n.SchedContextId) (n p : UInt64) :
+    releaseWriteAt s (st.releaseSetPrev n p) st := by
+  unfold SystemState.releaseSetPrev
+  split
+  · exact refl s st
+  · intro x _
+    rw [SystemState.objects_mapSchedContextInPlace]
+    split
+    · cases st.objects[x]? with
+      | none => rfl
+      | some o => cases o <;> rfl
+    · rfl
+
 theorem releaseUnlinkOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
     releaseWriteAt s (st.releaseUnlinkOn c s) st := by
   unfold SystemState.releaseUnlinkOn
   split
   · dsimp only
     split
-    · exact congr rfl (mapSelf st s _)
-    · exact congr rfl ((mapNext _ s _ _).trans (mapSelf st s _))
+    · exact congr rfl ((mapSelf _ s _).trans (setPrev st s _ _))
+    · exact congr rfl ((mapNext _ s _ _).trans ((mapSelf _ s _).trans (setPrev st s _ _)))
   · exact refl s st
 
 theorem releaseRemoveOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) :
@@ -271,8 +285,8 @@ theorem releaseLinkIn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) 
   unfold SystemState.releaseLinkIn
   dsimp only
   split
-  · exact congr rfl (mapSelf st s _)
-  · exact congr rfl ((mapNext _ s _ _).trans (mapSelf st s _))
+  · exact congr rfl ((mapSelf _ s _).trans (setPrev st s _ _))
+  · exact congr rfl ((mapNext _ s _ _).trans ((mapSelf _ s _).trans (setPrev st s _ _)))
 
 theorem releaseInsertOn (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
     releaseWriteAt s (st.releaseInsertOn c s t) st := by

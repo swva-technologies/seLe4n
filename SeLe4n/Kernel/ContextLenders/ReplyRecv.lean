@@ -214,8 +214,7 @@ reply's recorded caller, read at the pre-reply state through
 `calledFrame_labelEq` and carried across the reply leg's links shrink), the
 reply's capability transfer, the answer to the replied-to caller (in the reply
 step, seL4's `doReplyTransfer`), the return, the receive leg, the lend (its
-label equation from the receive gate `hG` and the waiters `hW`) and the
-priority hand-off. -/
+label equation from the receive gate `hG` and the waiters `hW`). -/
 theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
     {answer : Option Architecture.FaultReplyOutcome} {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage} {grant : Bool}

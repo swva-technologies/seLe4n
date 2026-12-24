@@ -21,13 +21,12 @@ run-queue links" instead.  This is the relation seL4's refinement uses for
 
 namespace SeLe4n.Model
 
-/-- The TCB with its six run-queue fields cleared: everything any reader
+/-- The TCB with its four run-queue fields cleared: everything any reader
 outside the run queue can see.  WS-ZA ZA4.7: and the
 four fields a blocked sender's capability fills in (`TCB.setSendCap`), which
 only the receive that takes its message reads (`blockedSenderMessage`). -/
 def TCB.withoutRunLinks (t : TCB) : TCB :=
   { t with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
-           runBucketPrevCode := 0, runBucketNextCode := 0,
            ipcBadge := 0, ipcBadged := false, ipcCanGrant := false, ipcCanGrantReply := false, ipcFaultSend := false }
 
 /-- An object with a TCB's run-queue fields cleared; every other kind as is. -/
@@ -55,13 +54,11 @@ theorem KernelObject.withoutRunLinks_eq_tcb {o : KernelObject} {t : TCB}
   | _ => cases h
 
 /-- Two TCBs that agree off the run-queue links: the first is the second with
-its six run-queue fields rewritten — the form a proof can `subst`. -/
+its four run-queue fields rewritten — the form a proof can `subst`. -/
 theorem TCB.eq_withRunLinks_of_withoutRunLinks_eq {t t' : TCB}
     (e : t'.withoutRunLinks = t.withoutRunLinks) :
     t' = { t with runCoreCode := t'.runCoreCode, runPrio := t'.runPrio,
                   runPrevCode := t'.runPrevCode, runNextCode := t'.runNextCode,
-                  runBucketPrevCode := t'.runBucketPrevCode,
-                  runBucketNextCode := t'.runBucketNextCode,
                   ipcBadge := t'.ipcBadge, ipcBadged := t'.ipcBadged,
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend } := by
   cases t; cases t'
@@ -74,8 +71,6 @@ theorem TCB.eq_withRunAndSpaceLinks_of_eq {t t' : TCB}
     (e : t'.withoutRunLinks.withoutLinks = t.withoutRunLinks.withoutLinks) :
     t' = { t with runCoreCode := t'.runCoreCode, runPrio := t'.runPrio,
                   runPrevCode := t'.runPrevCode, runNextCode := t'.runNextCode,
-                  runBucketPrevCode := t'.runBucketPrevCode,
-                  runBucketNextCode := t'.runBucketNextCode,
                   ipcBadge := t'.ipcBadge, ipcBadged := t'.ipcBadged,
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend,
                   spaceLinks := t'.spaceLinks } := by
@@ -117,9 +112,8 @@ theorem TCB.exists_of_map_withoutRunLinks_eq {a : Option TCB} {t : TCB}
 /-- A TCB rewrite that reads no run-queue field: rewriting those fields first
 changes nothing off them. -/
 def TCB.RunLinksBlind (f : TCB → TCB) : Prop :=
-  ∀ (t : TCB) (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
+  ∀ (t : TCB) (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
     (f { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
-                runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs }).withoutRunLinks =
       (f t).withoutRunLinks
 
@@ -412,20 +406,18 @@ theorem linkWords (x : SeLe4n.ObjId) :
 form a proof can `subst`, so every non-run field it reads off the post-state TCB
 is, by definition, the pre-state TCB's. -/
 theorem get_tcb_back {x : SeLe4n.ObjId} {t' : TCB} (hx : st'.objects[x]? = some (.tcb t')) :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
       st.objects[x]? = some (.tcb t) ∧
       t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
-                    runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs } := by
   obtain ⟨t, ht, e⟩ := h.get_tcb' hx
-  exact ⟨t, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withRunLinks_of_withoutRunLinks_eq e⟩
+  exact ⟨t, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withRunLinks_of_withoutRunLinks_eq e⟩
 
 /-- The same, from `st` to `st'`. -/
 theorem get_tcb_fwd {x : SeLe4n.ObjId} {t : TCB} (hx : st.objects[x]? = some (.tcb t)) :
-    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
       st'.objects[x]? = some (.tcb t') ∧
       t = { t' with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
-                    runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs } :=
   h.symm.get_tcb_back hx
 
@@ -568,8 +560,7 @@ theorem runAppendLinks_objectsAgreeOffRunLinks (st : SystemState) (c : CoreId)
     objectsAgreeOffRunLinks (st.runAppendLinks c t p) st := by
   unfold runAppendLinks
   exact .trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-      (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
+    (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
 
 theorem runEnqueueAdmitted_objects (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
@@ -621,21 +612,19 @@ theorem runEnqueueOnCore_objects_invExtK (st : SystemState) (c : CoreId) (t : Se
   · exact hK
 
 theorem runUnlinkLinks_objectsAgreeOffRunLinks (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : UInt64) :
-    objectsAgreeOffRunLinks (st.runUnlinkLinks t pv nx bpv bnx) st := by
+    (pv nx : UInt64) :
+    objectsAgreeOffRunLinks (st.runUnlinkLinks t pv nx) st := by
   unfold runUnlinkLinks
   exact .trans (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
     (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
-      (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))))
+      (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
 
 theorem runRemoveOnCore_objectsAgreeOffRunLinks (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) :
     objectsAgreeOffRunLinks (st.runRemoveOnCore c t) st := by
   have h := runRemoveOnCore_objects st c t
   split at h
-  · exact .congr h rfl (runUnlinkLinks_objectsAgreeOffRunLinks _ _ _ _ _ _)
+  · exact .congr h rfl (runUnlinkLinks_objectsAgreeOffRunLinks _ _ _ _)
   · exact .of_objects_eq h
 
 /-- A step that writes only run-queue links keeps the state fields. -/
@@ -715,7 +704,7 @@ theorem runAppendLinks_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
     onlyObjectsSchedulerDiffer (st.runAppendLinks c t p) st := by
   unfold runAppendLinks
-  exact .trans (.updateTcbAtCode _ _ _) (.trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _))
+  exact .trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _)
 
 theorem runEnqueueAdmitted_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
@@ -744,15 +733,14 @@ theorem runEnqueueOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : Core
   rw [(runEnqueueOnCore_onlyObjectsSchedulerDiffer st c t p).eq]
 
 theorem runUnlinkLinks_onlyObjectsSchedulerDiffer (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : UInt64) : onlyObjectsSchedulerDiffer (st.runUnlinkLinks t pv nx bpv bnx) st := by
+    (pv nx : UInt64) : onlyObjectsSchedulerDiffer (st.runUnlinkLinks t pv nx) st := by
   unfold runUnlinkLinks
-  exact .trans (.mapTcbInPlace _ _ _) (.trans (.updateTcbAtCode _ _ _) (.trans (.updateTcbAtCode _ _ _)
-    (.trans (.updateTcbAtCode _ _ _) (.updateTcbAtCode _ _ _))))
+  exact .trans (.mapTcbInPlace _ _ _) (.trans (.updateTcbAtCode _ _ _) (.updateTcbAtCode _ _ _))
 
 theorem runRemoveOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) : onlyObjectsSchedulerDiffer (st.runRemoveOnCore c t) st := by
   unfold runRemoveOnCore; dsimp only; split
-  · exact .withScheduler (.withScheduler (runUnlinkLinks_onlyObjectsSchedulerDiffer _ _ _ _ _ _) _) _
+  · exact .withScheduler (.withScheduler (runUnlinkLinks_onlyObjectsSchedulerDiffer _ _ _ _) _) _
   · exact .withScheduler (.refl _) _
 
 /-- A run-queue write leaves the machine where it was. -/
@@ -783,15 +771,13 @@ macro_rules | `(tactic| resident_frame) => `(tactic|
 def runEnqueueEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : RunQueueEnds :=
   if (st.runLinkOn c t).queued then st.scheduler.runQueueEndsOnCore c
-  else (st.scheduler.runQueueEndsOnCore c).append t p
+  else (st.scheduler.runQueueEndsOnCore c).append (st.runDomainOf t) p t
 
 /-- Core `c`'s ends once `t` is dequeued there. -/
 def runRemoveEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueEnds :=
   let L := st.runLinkOn c t
   if L.queued then
-    (st.scheduler.runQueueEndsOnCore c).unlink L.prev L.next L.bucketPrev L.bucketNext L.prio
-      (fun n h => RunQueue.maxPrioWalkBy
-        ((st.runUnlinkLinks t L.prev L.next L.bucketPrev L.bucketNext).runLinkOn c) n h 0)
+    (st.scheduler.runQueueEndsOnCore c).unlink L.dom L.prio L.prev L.next
   else st.scheduler.runQueueEndsOnCore c
 
 theorem runEnqueueAdmitted_scheduler (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
@@ -1175,21 +1161,19 @@ theorem runEnqueueAdmitted_getTcb?_isSome (st : SystemState) (c : CoreId) (t y :
   · rfl
   · show ((st.runAppendLinks c t p).getTcb? y).isSome = _
     unfold runAppendLinks; dsimp only
-    rw [updateTcbAtCode_getTcb?_isSome, updateTcbAtCode_getTcb?_isSome,
-      mapTcbInPlace_getTcb?_isSome]
+    rw [updateTcbAtCode_getTcb?_isSome, mapTcbInPlace_getTcb?_isSome]
 
 theorem runUnlinkLinks_objects_invExtK (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : UInt64) (hK : st.objects.invExtK) :
-    (st.runUnlinkLinks t pv nx bpv bnx).objects.invExtK :=
+    (pv nx : UInt64) (hK : st.objects.invExtK) :
+    (st.runUnlinkLinks t pv nx).objects.invExtK :=
   mapTcbInPlace_objects_invExtK _ _ _ (updateTcbAtCode_objects_invExtK _ _ _
-    (updateTcbAtCode_objects_invExtK _ _ _ (updateTcbAtCode_objects_invExtK _ _ _
-      (updateTcbAtCode_objects_invExtK _ _ _ hK))))
+    (updateTcbAtCode_objects_invExtK _ _ _ hK))
 
 theorem runRemoveOnCore_objects_invExtK (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hK : st.objects.invExtK) : (st.runRemoveOnCore c t).objects.invExtK := by
   rw [runRemoveOnCore_objects]
   split
-  · exact runUnlinkLinks_objects_invExtK _ _ _ _ _ _ hK
+  · exact runUnlinkLinks_objects_invExtK _ _ _ _ hK
   · exact hK
 
 /-- Storing one object at one key over two stores that agree off the run-queue
@@ -1241,9 +1225,9 @@ set_option hygiene false in
 macro_rules
   | `(tactic| run_links_back $e at $t $h) =>
     `(tactic| (first
-                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
+                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
                     ($e).get_tcb_back $h
-                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
+                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
                     ($e).get_tcb_back $h
                clear $h
                have $h := hPreRunLinks
@@ -1256,9 +1240,9 @@ set_option hygiene false in
 macro_rules
   | `(tactic| run_links_fwd $e at $t $h) =>
     `(tactic| (first
-                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
+                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
                     ($e).get_tcb_fwd $h
-                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
+                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
                     ($e).get_tcb_fwd $h
                clear $h
                have $h := hPostRunLinks

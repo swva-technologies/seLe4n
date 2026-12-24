@@ -160,9 +160,9 @@ theorem handleRescheduleSgiOnCore_stateMono {st st' : SystemState} {c : CoreId}
   · split at h
     · rw [Except.ok.injEq] at h; subst h
       exact ((dropCurrentOnCore_runQueueSwitchStage st c).trans_stage
-        (SystemState.RunQueueStage.clearReschedulePendingOnCore _ _)).2.2 hInv hR
+        (SystemState.RunQueueStage.parkUnfundedHeadOnCore _ _)).2.2 hInv hR
     · rw [Except.ok.injEq] at h; subst h
-      exact (SystemState.RunQueueStage.clearReschedulePendingOnCore _ _).2.2 hInv hR
+      exact (SystemState.RunQueueStage.parkUnfundedHeadOnCore _ _).2.2 hInv hR
   · rename_i tid hChoose
     split at h
     · split at h
@@ -177,9 +177,9 @@ theorem handleRescheduleSgiOnCore_stateMono {st st' : SystemState} {c : CoreId}
       · split at h
         · rw [Except.ok.injEq] at h; subst h
           exact ((dropCurrentOnCore_runQueueSwitchStage st c).trans_stage
-            (SystemState.RunQueueStage.clearReschedulePendingOnCore _ _)).2.2 hInv hR
+            (SystemState.RunQueueStage.parkUnfundedHeadOnCore _ _)).2.2 hInv hR
         · rw [Except.ok.injEq] at h; subst h
-          exact (SystemState.RunQueueStage.clearReschedulePendingOnCore _ _).2.2 hInv hR
+          exact (SystemState.RunQueueStage.parkUnfundedHeadOnCore _ _).2.2 hInv hR
     · rw [Except.ok.injEq] at h; subst h
       exact (SystemState.RunQueueStage.clearReschedulePendingOnCore _ _).2.2 hInv hR
 

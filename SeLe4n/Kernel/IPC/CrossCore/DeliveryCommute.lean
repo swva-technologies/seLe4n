@@ -15,8 +15,8 @@ run queue reads or writes.  Every
 write it makes is a slot write
 (`TcbWriteCommute`), so the delivery commutes with each of them: written first
 or written last, the state is the same.  The fast IPC paths use this to write a
-delivered message where the specification stages it, after the priority walk,
-without building the message.
+delivered message where the specification stages it, without building the
+message.
 
 The commutations are stated once, over the **answer slots** — the message
 slots and the fault kind (`TCB.withAnswerSlots`), which a fault restart also
@@ -113,8 +113,8 @@ theorem markKeyFlagsOver_objects (st : SystemState) (tid : SeLe4n.ThreadId) (rc 
     split <;> rfl
 
 theorem markKeyChangeParts_objects (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    (markKeyChangeParts st tid p0 d0 dom0).objects = st.objects := by
+    (dom0 : SeLe4n.DomainId) :
+    (markKeyChangeParts st tid p0 dom0).objects = st.objects := by
   unfold markKeyChangeParts
   split
   · dsimp only
@@ -183,13 +183,19 @@ theorem determineTargetCore_answer (st : SystemState) (y : SeLe4n.ThreadId) :
   rcases getTcb?_answer_cases r ρ μ π κ st y with h | ⟨_, h⟩ <;> rw [h]
   cases st.getTcb? y <;> rfl
 
+theorem runDomainOf_answer (st : SystemState) (y : SeLe4n.ThreadId) :
+    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runDomainOf y = st.runDomainOf y := by
+  unfold SystemState.runDomainOf
+  rcases getTcb?_answer_cases r ρ μ π κ st y with h | ⟨_, h⟩ <;> rw [h]
+  cases st.getTcb? y <;> rfl
+
 theorem runAppendLinks_answer (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runAppendLinks c t p =
       (st.runAppendLinks c t p).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold SystemState.runAppendLinks
-  simp only [SystemState.mapTcbInPlace_scheduler]
-  rw [SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
+  simp only [SystemState.mapTcbInPlace_scheduler, runDomainOf_answer]
+  rw [SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
     SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
   all_goals intros; rfl
 
@@ -198,7 +204,7 @@ theorem runAppendOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.Threa
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runAppendOnCore c t p =
       (st.runAppendOnCore c t p).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold SystemState.runAppendOnCore
-  rw [runAppendLinks_answer]
+  rw [runDomainOf_answer, runAppendLinks_answer]
   rfl
 
 theorem runEnqueueAdmitted_answer (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
@@ -255,30 +261,15 @@ theorem enqueueRunnableOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n
     | none => rfl
     | some tcb => exact hBody tcb.priority
 
-theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkLinks t pv nx bpv bnx =
-      (st.runUnlinkLinks t pv nx bpv bnx).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
+theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkLinks t pv nx =
+      (st.runUnlinkLinks t pv nx).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold SystemState.runUnlinkLinks
   dsimp only
-  rw [SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
-    SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
+  rw [SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
+    SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
     SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
   all_goals intros; rfl
-
-theorem runMaxPrioWalk_answer (st : SystemState) (c : CoreId) (n : Nat) (k : UInt64) (acc : Nat) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runMaxPrioWalk c n k acc =
-      st.runMaxPrioWalk c n k acc := by
-  rw [SystemState.runMaxPrioWalk_eq, SystemState.runMaxPrioWalk_eq]
-  congr 1
-  funext y
-  exact runLinkOn_answer r ρ μ π κ st c y
-
-theorem runUnlinkMaxPrio_answer (st : SystemState) (c : CoreId) (pv nx bpv bnx : UInt64)
-    (p : SeLe4n.Priority) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkMaxPrio c pv nx bpv bnx p =
-      st.runUnlinkMaxPrio c pv nx bpv bnx p := by
-  unfold SystemState.runUnlinkMaxPrio
-  simp only [SystemState.mapTcbInPlace_scheduler, runMaxPrioWalk_answer]
 
 theorem runRemoveOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runRemoveOnCore c t =
@@ -290,18 +281,6 @@ theorem runRemoveOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.Threa
   · dsimp only
     rw [runUnlinkLinks_answer]
     simp only [SystemState.mapTcbInPlace_scheduler]
-    have hw : (fun n h => RunQueue.maxPrioWalkBy
-        (((st.runUnlinkLinks t (st.runLinkOn c t).prev (st.runLinkOn c t).next
-          (st.runLinkOn c t).bucketPrev (st.runLinkOn c t).bucketNext).mapTcbInPlace r
-          (TCB.withAnswerSlots ρ μ π κ)).runLinkOn c) n h 0) =
-        (fun n h => RunQueue.maxPrioWalkBy
-        ((st.runUnlinkLinks t (st.runLinkOn c t).prev (st.runLinkOn c t).next
-          (st.runLinkOn c t).bucketPrev (st.runLinkOn c t).bucketNext).runLinkOn c) n h 0) := by
-      funext n h
-      congr 1
-      funext y
-      exact runLinkOn_answer r ρ μ π κ _ c y
-    rw [hw]
     rfl
   · rfl
 
@@ -325,12 +304,6 @@ theorem runRequeueOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.Thre
   rw [runRemoveOnCore_answer, runEnqueueAdmitted_answer]
   rfl
 
-theorem effectiveSchedParams_answer (st : SystemState) (t : TCB) :
-    effectiveSchedParams (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t =
-      effectiveSchedParams st t := by
-  unfold effectiveSchedParams
-  simp only
-
 theorem markKeyFlagsOver_answer (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :
     markKeyFlagsOver (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid rc w cs =
@@ -345,20 +318,20 @@ theorem markKeyFlagsOver_answer (st : SystemState) (tid : SeLe4n.ThreadId) (rc :
     · exact ih st
 
 theorem markKeyChangeParts_answer (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    markKeyChangeParts (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid p0 d0 dom0 =
-      (markKeyChangeParts st tid p0 d0 dom0).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
+    (dom0 : SeLe4n.DomainId) :
+    markKeyChangeParts (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid p0 dom0 =
+      (markKeyChangeParts st tid p0 dom0).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold markKeyChangeParts
   have hBody : ∀ t : TCB,
-      (if (p0 == t.priority && d0.val == (t.deadline).val &&
+      (if (p0 == t.priority &&
             dom0 == t.domain) = true then st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)
        else markKeyFlagsOver (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid t.runCoreCode
-          (decide (t.priority.val < p0.val) || decide (d0.val < (t.deadline).val) ||
+          (decide (t.priority.val < p0.val) ||
             dom0 != t.domain) allCores) =
-      (if (p0 == t.priority && d0.val == (t.deadline).val &&
+      (if (p0 == t.priority &&
             dom0 == t.domain) = true then st
        else markKeyFlagsOver st tid t.runCoreCode
-          (decide (t.priority.val < p0.val) || decide (d0.val < (t.deadline).val) ||
+          (decide (t.priority.val < p0.val) ||
             dom0 != t.domain) allCores).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
     intro t
     split
@@ -371,9 +344,6 @@ theorem markKeyChangeParts_answer (st : SystemState) (tid : SeLe4n.ThreadId) (p0
   · cases st.getTcb? tid with
     | none => rfl
     | some t => simp only [Option.map_some]; exact hBody t
-
-theorem deadline_withAnswerSlots (t : TCB) :
-    (TCB.withAnswerSlots ρ μ π κ t).deadline = t.deadline := rfl
 
 /-- A TCB update at a thread commutes with the delivery when it is at another
 thread or leaves the message slots alone. -/
@@ -481,24 +451,11 @@ theorem enqueueRunnableOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply enqueueRunnableOnCore_answer <;> assumption
 
-theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkLinks t pv nx bpv bnx =
-      (st.runUnlinkLinks t pv nx bpv bnx).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
+theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkLinks t pv nx =
+      (st.runUnlinkLinks t pv nx).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply runUnlinkLinks_answer <;> assumption
-
-theorem runMaxPrioWalk_msg (st : SystemState) (c : CoreId) (n : Nat) (k : UInt64) (acc : Nat) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runMaxPrioWalk c n k acc =
-      st.runMaxPrioWalk c n k acc := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply runMaxPrioWalk_answer <;> assumption
-
-theorem runUnlinkMaxPrio_msg (st : SystemState) (c : CoreId) (pv nx bpv bnx : UInt64)
-    (p : SeLe4n.Priority) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkMaxPrio c pv nx bpv bnx p =
-      st.runUnlinkMaxPrio c pv nx bpv bnx p := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply runUnlinkMaxPrio_answer <;> assumption
 
 theorem runRemoveOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runRemoveOnCore c t =
@@ -525,12 +482,6 @@ theorem runRequeueOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadI
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply runRequeueOnCore_answer <;> assumption
 
-theorem effectiveSchedParams_msg (st : SystemState) (t : TCB) :
-    effectiveSchedParams (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) t =
-      effectiveSchedParams st t := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply effectiveSchedParams_answer <;> assumption
-
 theorem markKeyFlagsOver_msg (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :
     markKeyFlagsOver (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid rc w cs =
@@ -539,14 +490,11 @@ theorem markKeyFlagsOver_msg (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Na
   apply markKeyFlagsOver_answer <;> assumption
 
 theorem markKeyChangeParts_msg (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (d0 : SeLe4n.Deadline) (dom0 : SeLe4n.DomainId) :
-    markKeyChangeParts (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid p0 d0 dom0 =
-      (markKeyChangeParts st tid p0 d0 dom0).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
+    (dom0 : SeLe4n.DomainId) :
+    markKeyChangeParts (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid p0 dom0 =
+      (markKeyChangeParts st tid p0 dom0).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply markKeyChangeParts_answer <;> assumption
-
-theorem deadline_withMessageSlots (t : TCB) :
-    (TCB.withMessageSlots ρ μ π t).deadline = t.deadline := rfl
 
 /-- A TCB update at a thread commutes with the delivery when it is at another
 thread or leaves the message slots alone. -/

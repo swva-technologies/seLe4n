@@ -57,7 +57,7 @@ noncomputable def markKeyChangeOf (t? : Option TCB) (budget : Bool) (post : Syst
     (tid : SeLe4n.ThreadId) : SystemState :=
   match t? with
   | some tcb => markKeyChangeFor (markCandidacyGainFor post tid budget) tid
-      (effectiveSchedParams post tcb)
+      tcb.schedKey
   | none => markReschedulePendingWhere post
       (fun c => post.queuedOn c tid || post.scheduler.currentOnCore c == some tid)
       Concurrency.allCores

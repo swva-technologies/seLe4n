@@ -579,9 +579,6 @@ theorem retireFinalObject_schedKeyView (ec : CoreId) (target finalWord : UInt64)
   have hpre : st.getTcb? t = some x := (SystemState.getTcb?_eq_some_iff st t x).mpr hk
   unfold schedKeyView
   rw [hx, hpre]
-  simp only [Option.map_some, Option.some.injEq]
-  rw [effectiveSchedParams_congr_keyFields (st := st)
-    (st' := retireFinalObject ec target finalWord st) (a := x) (b := x) rfl]
 
 /-- **The retire keeps the budget eligibility of every thread it keeps**, by the
 same context-stays argument. -/
@@ -644,7 +641,7 @@ theorem retireFinalObject_stepCovers (e ec : CoreId) (target finalWord : UInt64)
     | none => rw [hx] at hq; cases hq
     | some x => exact retireFinalObject_schedKeyView ec target finalWord st hObjInv hx
   refine ⟨⟨fun c _ => .inr ⟨fun t ht => ⟨(hQ c t) ▸ ht, ?_⟩, by rw [hS],
-      fun t _ kq hq => ⟨kq, ((hView t kq hq).symm.trans hq), Nat.le_refl _, Nat.le_refl _, rfl⟩⟩,
+      fun t _ kq hq => ⟨kq, ((hView t kq hq).symm.trans hq), Nat.le_refl _, rfl⟩⟩,
     reschedulePendingMonotone_of_scheduler_eq hS,
     currentKeptOffCore_of_eq fun c _ => by rw [hS],
     residentKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]), banksKeptOffCore_of_eq (by rw [(retireFinalObject_fields ec target finalWord st).2.2]),
@@ -727,13 +724,12 @@ theorem schedKeyView_eq_of_slotUnread {pre post : SystemState} {X : SeLe4n.ObjId
     schedKeyView post t = schedKeyView pre t := by
   have hT := getTcb?_keyFields_of_keyInputsOf (hFrame _ ht)
   unfold schedKeyView
-  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
-  · rfl
+  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
   · simp at hT
   · simp at hT
   · rename_i b a
     simp only [Option.map_some, Option.some.injEq] at hT ⊢
-    rw [effectiveSchedParams_congr_keyFields hT]
+    exact schedKey_congr_keyFields hT
 
 /-- The budget-eligibility twin of `schedKeyView_eq_of_slotUnread`: a step that
 moves no key input off slot `X` keeps the eligibility of every thread neither
@@ -746,13 +742,13 @@ theorem budgetEligibleView_eq_of_slotUnread {pre post : SystemState} {X : SeLe4n
     budgetEligibleView post t = budgetEligibleView pre t := by
   have hT := getTcb?_keyFields_of_keyInputsOf (hFrame _ ht)
   unfold budgetEligibleView
-  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> simp only [hq, hp] at hT ⊢
+  cases hq : post.getTcb? t <;> cases hp : pre.getTcb? t <;> rw [hq, hp] at hT
   · rfl
   · simp at hT
   · simp at hT
   · rename_i b a
     simp only [Option.map_some, Option.some.injEq, tcbKeyFields, Prod.mk.injEq] at hT ⊢
-    rw [hasSufficientBudget_congr_binding hT.2.2.1 (fun sc hsc =>
+    rw [hasSufficientBudget_congr_binding hT.2.1 (fun sc hsc =>
       getSchedContext?_budget_of_keyInputsOf (hFrame _ (hNo a hp sc hsc)))]
 
 /-- One slot's key inputs fix whether the thread living there is queued on a core. -/
@@ -789,7 +785,7 @@ theorem schedContextBindingBidirectional.boundSchedContextsPresent {st : SystemS
 
 /-- **A step that fills one empty slot with an object queued nowhere covers**:
 no thread placed before it lives at the slot (each has a TCB) or reads its
-deadline there (the binding reciprocity names a scheduling context stored
+budget there (the binding reciprocity names a scheduling context stored
 elsewhere), so every key a remote decision read is unchanged, and the new
 object joins no run queue. -/
 theorem stepCovers_of_freshSlot (e : CoreId) {pre post : SystemState} {X : SeLe4n.ObjId}
@@ -937,7 +933,7 @@ theorem untypedRetypeObject_preserves_boundSchedContextsPresent {src dst : CSpac
       cases o with
       | tcb tcb0 =>
         simp only [keyInputsOf, Option.some.injEq, Sum.inl.injEq, Prod.mk.injEq] at hk
-        obtain ⟨sc, hS⟩ := hP t tcb0 scId hpre (hk.2.2.1 ▸ hB)
+        obtain ⟨sc, hS⟩ := hP t tcb0 scId hpre (hk.2.1 ▸ hB)
         have hne : scId.toObjId ≠ childId := by
           intro hEq; rw [hEq, hAbs] at hS; cases hS
         have hk2 := hFrame _ hne
@@ -1847,8 +1843,7 @@ theorem receiveReturnSchedContext_stepCovers (e : CoreId) (blocks : Bool) (st : 
 
 /-- The per-core reply-and-receive covers on its `.ok`: the reply leg, the
 donation pop, the reply leg's capability transfer, seL4-MCS `receiveIPC`'s return,
-the receive leg, the post-receive donation, the chain walk and the
-staging. -/
+the receive leg, the post-receive donation and the staging. -/
 theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
     {answer : Option Architecture.FaultReplyOutcome} {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId}

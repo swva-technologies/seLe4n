@@ -472,7 +472,7 @@ theorem endpointReply_preserves_ipcSchedulerContractPredicates
     | blockedOnCall _ => simp [hIpc] at hStep
     | blockedOnReply epId =>
       simp only [hIpc] at hStep
-      -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
+      -- WS-ZA ZA6.34: a caller whose server is gone is answered too (seL4-MCS doReplyTransfer)
       -- Both branches share identical 5-conjunct proof after authorization resolves.
       -- Helper: given st1 from storeTcbIpcStateAndMessage, prove the 5 conjuncts.
       suffices ∀ st1, storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st1 →

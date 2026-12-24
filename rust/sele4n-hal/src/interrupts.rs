@@ -150,7 +150,7 @@ pub fn enable_serror() {
 /// # use sele4n_hal::interrupts::with_interrupts_disabled;
 /// # fn do_atomic_work() -> u64 { 42 }
 /// let result = with_interrupts_disabled(|| {
-///     // Critical section: scheduler transitions, PIP propagation,
+///     // Critical section: scheduler transitions,
 ///     // endpoint queue mutations, donation chain operations.
 ///     do_atomic_work()
 /// });

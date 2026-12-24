@@ -110,12 +110,12 @@ theorem applyPriorityChangeOnCore_confinedToCores (base st' : SystemState)
       [determineTargetCore base tid, executingCore] := by
   have hA := observableSlotsConfinedToCores_then_flagOnly
     (priorityUpdateAndMigrate_confinedToCores base tid tcb p (determineTargetCore base tid))
-    (markKeyChangeFor_confinedToCores _ tid (effectiveSchedParams base tcb))
+    (markKeyChangeFor_confinedToCores _ tid tcb.schedKey)
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   generalize hMid : markKeyChangeFor
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource base tid tcb p) tid p
-        (determineTargetCore base tid)) tid (effectiveSchedParams base tcb) = mid at hStep hA
+        (determineTargetCore base tid)) tid tcb.schedKey = mid at hStep hA
   have hC := priorityRescheduleOnCore_confinedToCores _ st' _ executingCore shouldPreempt sgi hStep
   refine observableSlotsConfinedToCores_mono ?_
     (observableSlotsConfinedToCores.append hA hC)

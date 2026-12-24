@@ -45,8 +45,8 @@ per-object lock-set discipline:
   becomes `blockedOnReply` (not woken), exactly as single-core.
 * The composed ReplyRecv, `endpointReplyRecvOnCore`, lives in
   `IPC/CrossCore/EndpointReplyRecv.lean`: the reply leg above, the donation pop,
-  the capability-installing receive leg, the post-receive donation and the
-  receive leg's priority hand-off — the one transition the `.replyRecv` arm runs.
+  the capability-installing receive leg and the post-receive donation — the one
+  transition the `.replyRecv` arm runs.
 
 The single-core forms (in `IPC.DualQueue.Transport`) remain the canonical
 bootCore semantics; these cross-core transitions substitute only the scheduler
@@ -1964,12 +1964,11 @@ state `st` acquires — `lockSet_replyRecv` with the new sender (the receive-leg
 rendezvous head), the returned SchedContext, and its original owner all
 **pre-resolved from `st`**.  The new sender is the endpoint's send-queue head (the
 thread the receive leg rendezvouses with, if any); the donation pair is resolved
-from the replyRecv invoker `replier` — the common non-delegated case, where
-`replier` *is* the recorded server it received the request on.  (The live dispatch's
-donation pop, `replyRecvPopDonation`, keys the **old** return on
-the *recorded* server — like the delegatable plain `.reply` path — so a delegated
-`replyRecv` returns the previous caller's donation from the server that actually
-holds it, while still donating any new received `Call` to the receiver.) -/
+from the answered frame.  (The live dispatch's donation pop,
+`replyRecvPopDonation`, returns the context the answered frame heads — like the
+delegatable plain `.reply` path — so a delegated `replyRecv` returns the previous
+caller's donation from the thread that actually holds it, while still donating
+any new received `Call` to the receiver.) -/
 noncomputable def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (target : SeLe4n.ThreadId)
     (endpointObjId : SeLe4n.ObjId) : LockSet :=
@@ -2010,10 +2009,9 @@ noncomputable def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : 
   -- server's own TCB write lock had no room left under a `maxLockSetSize` of
   -- nine.  The note that stood here said so, and named the refusing theorem.
   -- **WS-OD OD3.5 is the "future consumer that finds room"** it anticipated —
-  -- the ceiling is eleven, the entry resolver declares
-  -- (`lockSetForSyscall_replyRecv_delegated_declares`), and the refusal it
-  -- named (`lockSetForSyscall_replyRecv_delegated`, concluding `none`) is
-  -- retired.  New code must not read the delegated case as falling back to the
+  -- the entry resolver declares (`lockSetForSyscall_replyRecv_eq`), and the
+  -- refusal it named (`lockSetForSyscall_replyRecv_delegated`, concluding
+  -- `none`) is retired.  New code must not read the delegated case as falling back to the
   -- coarse serialisation.
   -- The re-donated SchedContext comes from the same send-queue head `newSender?`
   -- does, through the resolver `.call` uses for the same question.
@@ -3732,9 +3730,9 @@ placement writes) — a list, because the purge writes no core when the context
 sits on no release queue.
 
 The deschedule core is a *parameter*, not the executing core, because the
-recorded server can be a different thread from the reply-cap holder and can be
-running on a different core (`determineExecutingCore st expected`, PR #822
-review) — the same reason `applyReplyDonationOnCore` takes it.
+thread holding the context can be a different thread from the reply-cap holder
+and can be running on a different core — the same reason
+`applyReplyDonationOnCore` takes it.
 
 **WS-RR RR8.12**: spelled through `schedFootprintOfCores`, the shared answer to
 "what is a scheduler-domain footprint over these core sets". -/
@@ -5855,8 +5853,7 @@ resolver off the pre-state is the leg's binding frame: `callDonationSchedContext
 reads two bindings, the rendezvous writes none, and a pre-state `none` is therefore
 the post-state's answer too
 (`endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none`).  The
-payoffs are `applyReceiveRendezvousDonation_eq_self_of_no_donation`,
-`applyReceiveRendezvousHandoff_replenishQueueOnCore_of_no_donation` and
+payoffs are `applyReceiveRendezvousDonation_eq_self_of_no_donation` and
 `schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_no_donation`, and the
 coverage claim `schedLockSet_endpointReceiveOnCore_covers_donation` is stated at the
 donation's OWN resolver on its own state, so a migration the transition performs is

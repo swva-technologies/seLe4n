@@ -80,8 +80,10 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
   क्लाइंट दान करता है; `donationChainAcyclic` चक्रीय दान को बाहर रखता है
 - **बजट-संचालित IPC टाइमआउट** — जिस अवरुद्ध थ्रेड का बजट समाप्त हो जाए, वह अपने
   एंडपॉइंट की कतार से हटा दिया जाता है (`timeoutThread`)
-- **प्राथमिकता वंशानुक्रम** — सकर्मक प्रसार, मशीन-जाँचित अवरोध-चक्र-मुक्ति
-  (`blockingAcyclic`) और सीमित व्युत्क्रम प्रमेय (`pip_bounded_inversion`)
+- **स्थिर-समय शेड्यूलिंग** — seL4 की तरह हर डोमेन और प्राथमिकता के लिए एक तैयार कतार
+  और एक बिटमैप: थ्रेड को चुनना, कतार में लगाना और हटाना निश्चित चरणों में होता है, और
+  चुना गया थ्रेड सर्वोच्च प्राथमिकता वाला सिद्ध है
+  (`chooseThreadEffectiveOnCore_selects_highest`)
 - **सीमित विलंब** — सबसे खराब प्रतिक्रिया-समय की प्राचलिक सीमा,
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, प्रति-कोर रूप सहित),
@@ -253,7 +255,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -294,7 +296,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **निष्क्रिय सर्वर** | SchedContext दान | `donationChainAcyclic` अपरिवर्तनीय के साथ सत्यापित दान |
 | **IPC** | प्रति एंडपॉइंट एक कतार, TCB से जुड़ी | प्रति एंडपॉइंट एक भेजने और एक प्राप्ति कतार, दोनों TCB से जुड़ी और किसी भी स्थान से O(1) में हटाने योग्य; बजट-संचालित टाइमआउट |
 | **सूचना प्रवाह** | द्विआधारी high/low विभाजन | विन्यास-योग्य N-डोमेन नीति, `enforcementBoundaryExtended_count` द्वारा तय प्रवर्तन सीमा, प्रति चरण एक अहस्तक्षेप प्रमेय, और हर अधिकृत डीक्लासिफ़िकेशन के लिए capability-नियंत्रित ऑडिट ट्रेल |
-| **प्राथमिकता वंशानुक्रम** | कर्नेल में नहीं | अवरोध-चक्र-मुक्त, मशीन-जाँचित सकर्मक PIP, सीमित व्युत्क्रम प्रमेय सहित |
 | **सीमित विलंब** | कोई औपचारिक WCRT सीमा नहीं | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, लाइवनेस मॉड्यूलों पर सिद्ध |
 | **ऑब्जेक्ट स्टोर** | भौतिक पतों पर ऑब्जेक्ट | ऑब्जेक्ट आईडी से अनुक्रमित सरणी: पढ़ना या लिखना एक सेल है; CNode seL4 की तरह सपाट स्लॉट सरणियाँ |
 | **मेमोरी मैपिंग** | कर्नेल W^X लागू नहीं करता | प्रति फ़्रेम W^X अपरिवर्तनीय के रूप में लागू; मेमोरी-प्रकार जाँचें RAM के बिना-कैश उपनाम को अस्वीकार करती हैं |

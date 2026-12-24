@@ -15,7 +15,7 @@ the queue pop.  This file carries the rest of a `.replyRecv` receive leg: the
 reads it makes, which are equal through the answer when the thread they read
 is not `r`; the receiver's and the sender's state and message stores; the
 reply links; the wake; the queue append; the pre-receive donation's cleanup;
-the context return; the post-receive donation and the priority hand-off.
+the context return; the post-receive donation.
 
 The answer here keeps the stashed receive reply (`π = id`): both answers do
 (the stage and the restart), and a reply's stash check reads it
@@ -495,10 +495,9 @@ theorem markKeyChangeFrom_answer (pre post : SystemState) (tid : SeLe4n.ThreadId
     rw [markKeyChangeFrom_of_getTcb _ _ tid _ hT', markKeyChangeFrom_of_getTcb _ _ tid _ hT,
       hasSufficientBudget_answer, markCandidacyGainFor_answer]
     have hP : (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).priority = t.priority ∧
-        (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).deadline = t.deadline ∧
         (if r = tid then TCB.withAnswerSlots ρ μ id κ t else t).domain = t.domain := by
-      split <;> exact ⟨rfl, rfl, rfl⟩
-    rw [hP.1, hP.2.1, hP.2.2, markKeyChangeParts_answer]
+      split <;> exact ⟨rfl, rfl⟩
+    rw [hP.1, hP.2, markKeyChangeParts_answer]
 
 end Marks
 

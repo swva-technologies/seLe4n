@@ -28,20 +28,11 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
   else
     throw <| IO.userError s!"frozen-ops check failed [{label}]"
 
-/-- Core `c`'s priority-`p` bucket, walked along the threads' bucket links from
-the bucket's head: the executable reading of
-`(st.scheduler.runQueueOnCore c).atPriority p`, whose run queue is a proof-only
-ghost (bridge `runQueueRefinedOnCore.bucket_walk_eq`, pinned below). -/
+/-- The threads queued on core `c` at domain 0 and priority `p`, read along the
+threads' links from the queue's head (`SystemState.readyQueueWalk_eq`). -/
 private def bucketOnCore (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (p : SeLe4n.Priority) : List SeLe4n.ThreadId :=
-  SeLe4n.Kernel.LinkedQueue.walk (fun t => (st.runLinkOn c t).bucketNext)
-    (st.scheduler.runQueueEndsOnCore c).size
-    (SeLe4n.Kernel.RunQueue.endsOf (st.scheduler.runQueueEndsOnCore c).buckets p).head
-
-example (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (p : SeLe4n.Priority)
-    (h : st.runQueueRefinedOnCore c) :
-    bucketOnCore st c p = (st.scheduler.runQueueOnCore c).atPriority p :=
-  h.bucket_walk_eq p
+  st.readyQueueWalk c st.objects.capacity (SystemState.readyPlace 0 p.val)
 
 /-- Helper: construct a minimal empty FrozenSystemState. -/
 private def emptyFrozenState : FrozenSystemState :=
@@ -49,7 +40,7 @@ private def emptyFrozenState : FrozenSystemState :=
 
 /-- Helper: construct a test TCB. -/
 private def mkTcb (tid : Nat) (prio : Nat := 0) (dom : Nat := 0) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
 
 /-- Helper: construct a FrozenSystemState with given objects. -/
@@ -2685,7 +2676,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
 runnable thread, on both surfaces.**
 
 The live bind re-bucketed only a thread already on a run queue, so a runnable
-thread on none kept a reservation it could never spend — `chooseThreadOnCore`
+thread on none kept a reservation it could never spend — `chooseThreadEffectiveOnCore`
 selects exclusively from `runQueueOnCore`.  `v0.35.158`'s reclaim parks exactly
 such a thread and names a bind as its recovery, so this is that recovery made to
 work; seL4-MCS's `schedContext_bindTCB` ends in `SCHED_ENQUEUE` (read at

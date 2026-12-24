@@ -121,6 +121,13 @@ theorem clearReschedulePendingOnCore (st : SystemState) (c : CoreId) (hInv : st.
 theorem markReschedulePendingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (st.markReschedulePendingOnCore c) := withScheduler _ _ hInv
 
+theorem parkUnfundedHeadOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
+    RecordsFrame st (parkUnfundedHeadOnCore st c) :=
+  parkUnfundedHeadOnCore_ind (P := fun s => RecordsFrame st s)
+    (clearReschedulePendingOnCore st c hInv) fun t =>
+      have h := runRemoveOnCore st c t hInv
+      h.trans (markReschedulePendingOnCore _ c h.invExt)
+
 theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
     (hInv : st.objects.invExt) (h : handleRescheduleSgiOnCore st c = .ok st') :
     RecordsFrame st st' := by
@@ -130,8 +137,8 @@ theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
   · split at h
     · cases h
       have h1 := dropCurrentOnCore st c hInv
-      exact h1.trans (clearReschedulePendingOnCore _ c h1.invExt)
-    · cases h; exact clearReschedulePendingOnCore st c hInv
+      exact h1.trans (parkUnfundedHeadOnCore _ c h1.invExt)
+    · cases h; exact parkUnfundedHeadOnCore st c hInv
   · split at h
     · split at h
       · cases h
@@ -141,8 +148,8 @@ theorem handleRescheduleSgiOnCore {st st' : SystemState} {c : CoreId}
       · split at h
         · cases h
           have h1 := dropCurrentOnCore st c hInv
-          exact h1.trans (clearReschedulePendingOnCore _ c h1.invExt)
-        · cases h; exact clearReschedulePendingOnCore st c hInv
+          exact h1.trans (parkUnfundedHeadOnCore _ c h1.invExt)
+        · cases h; exact parkUnfundedHeadOnCore st c hInv
     · cases h; exact clearReschedulePendingOnCore st c hInv
 
 theorem dispatchVacatedCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :

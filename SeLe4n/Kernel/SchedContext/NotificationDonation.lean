@@ -670,7 +670,7 @@ one core, queued on none — they flag at most the core already flagged. -/
         | some c => st2.markReschedulePendingOnCore c
         | none => st2
       markKeyChangeFor (markCandidacyGainFor st3 tid (hasSufficientBudget st tcb)) tid
-        (effectiveSchedParams st tcb)
+        tcb.schedKey
 
 /-- **seL4's three writes, as compiled**: every word the flag hooks compare is
 read before the first write, and the context and the thread are each rewritten
@@ -685,7 +685,6 @@ the slot), so a kernel entry running the return builds no object. -/
     | none => st
     | some tcb =>
       let p := tcb.priority
-      let d := tcb.deadline
       let dom := tcb.domain
       let e := hasSufficientBudget st tcb
       let rc := runningCoreOf? st tid
@@ -695,7 +694,7 @@ the slot), so a kernel entry running the return builds no object. -/
       let st3 := match rc with
         | some c => st2.markReschedulePendingOnCore c
         | none => st2
-      markKeyChangeParts (markCandidacyGainFor st3 tid e) tid p d dom
+      markKeyChangeParts (markCandidacyGainFor st3 tid e) tid p dom
 
 @[csimp] theorem schedContextReturnLinks_eq_impl :
     @schedContextReturnLinks = @schedContextReturnLinksImpl := by

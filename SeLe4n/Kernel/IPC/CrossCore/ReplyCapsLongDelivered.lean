@@ -14,14 +14,12 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyCapsReturnDelivered
 
 seL4's `doReplyTransfer` runs `doIPCTransfer` whatever the message's length:
 `transferCaps`, then the inline words and the words the replier's IPC buffer
-holds past them.  A reply of more than four words to a caller the reply wakes
-in place (`performReplyDeliveredLong`) writes its own state in place; here the
-transfer runs in place after those writes (`capTransferK`, on no endpoint) and
-the long frame is written last with the transfer's report
-(`deliverLongCapsFrame`).  The count is the replier's frame's, under the grant
-right, and none without it, so the same writer answers a reply whose transfer
-moves nothing.  Every other reply-stack shape runs the written pop first
-(`LongReplyPopDelivered.lean`).
+holds past them.  A reply of more than four words runs the transfer in place
+after its own writes (`capTransferK`, on no endpoint) and writes the long frame
+last with the transfer's report (`deliverLongCapsFrame`).  The count is the
+replier's frame's, under the grant right, and none without it, so the same
+writer answers a reply whose transfer moves nothing.  The arm that runs it,
+after the written pop, is `LongReplyPopDelivered.lean`'s.
 -/
 
 namespace SeLe4n.Kernel

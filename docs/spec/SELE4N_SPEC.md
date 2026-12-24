@@ -2732,7 +2732,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
 
    **Skipped sub-tasks (N/A for seLe4n's object model)**:
    - **SM3.A.5 (Reply)**: seLe4n encodes reply discipline through
-     TCB state (`blockedOnReply`, `pipBoost`) rather than a
+     TCB state (`blockedOnReply`) rather than a
      first-class Reply kernel object.
    - **SM3.A.8 (Page)**: seLe4n stores page mappings inline in
      `VSpaceRoot.mappings`; per-PTE locking is rejected by §4.3
@@ -2925,17 +2925,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      `LockSet.insertOrMerge_mem` + `lockSetOfList_mem_inv` +
      `LockSet.fst_inj_at_pairs` + `LockSet.union_mem_inv`
      (audit-pass-1) + `LockSet.containsKey_iff` (audit-pass-2).
-   - `.chainStart` (6 entries; 3 at audit-pass-5, a fourth at
-     SM6.E, two more at WS-OD OD3.14):
-     `pipChainStart_endpointCall`/`endpointReply`/`replyRecv`,
-     `pipChainStart_tcbSuspend`, and OD3.14's
-     `pipChainStart_replyRecvReceiveLeg` /
-     `pipChainStart_endpointReceive` — structural signal to SM3.C
-     that a transition invokes a dynamic PIP chain walk whose
-     length is state-discovered.  The count is per **walk**, not
-     per syscall: `.replyRecv` performs two, and its reply leg's
-     marker names the *recorded server* it walks from rather than
-     the receiver.
+   - `.chainStart`: retired at `v0.37.184`.  Its entries named where a
+     transition's inheritance walk began; no transition walks a chain (§8.13).
 
    Plus per-category count witnesses, partition-sum theorem,
    Nodup-on-identifiers and Nodup-on-descriptions witnesses
@@ -2951,8 +2942,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    naming only the source CNode would be **false** of the transition, and
    demanding an entry for it would force a footprint to exist in order to
    satisfy a number.  `permittedKinds .cspaceRevoke` says which kinds a
-   future declaration may contain, in the shape the PIP chain walk's
-   `pipChainStart_<τ>` markers take for the same reason.
+   future declaration may contain.
 
    **Production/staged partition**: all five SM3.B modules
    (`LockSet`, `LockIdProjection`, `LockSetTransitions`,
@@ -3035,9 +3025,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      +11 runtime assertions (72 → 83).
 
    **Audit-pass-4 refinements** (deepest deep audit; closes one
-   remaining defense-in-depth gap in audit-pass-3's donation fix
-   and acknowledges PIP-chain dynamic locking; land in the same
-   v0.31.9 release cut):
+   remaining defense-in-depth gap in audit-pass-3's donation fix;
+   land in the same v0.31.9 release cut):
 
    * **`originalOwner` separated for defense-in-depth**:
      audit-pass-3's `lockSet_endpointReply` and
@@ -3052,75 +3041,12 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      violation, both objects are correctly locked.  This makes
      the reply paths symmetric with `lockSet_tcbSuspend`.
 
-   * **PIP-chain dynamic-locking acknowledged**: traced the live `.call`
-     and `.reply` arms through
-     `propagatePipChainCrossCore` /
-     `revertPriorityInheritance`.  (Traced through the single-core
-     `endpointCallWithDonation` when this note was written; that definition
-     was deleted at `v0.35.192`, superseded by
-     `endpointCallCrossCoreDispatch`.)  These walk arbitrarily-long
-     blocking-graph chains, touching TCB `pipBoost` fields.
-     Chain length is state-discovered, not statically
-     pre-resolvable.  Plan §4.1's "variable number of locks"
-     provision applies — SM3.C will handle PIP locks via
-     dynamic ladder extension preserving the SM0.I lock-id
-     total order's deadlock-freedom.  This is the
-     genuinely-dynamic case explicitly permitted by the plan.
-
    * **Test-coverage expansion**: 95 → 96 runtime assertions
      (+1 for the invariant-drift defense-in-depth assertion).
 
-   **Audit-pass-5 refinements** (structural PIP-chain
-   obligation encoded at the type level; implements the chain-
-   start signal audit-pass-4 only acknowledged as a doc note,
-   per CLAUDE.md's `Implement-the-improvement` rule; land in
-   the same v0.31.9 release cut):
-
-   * **3 new `pipChainStart_<τ>` declarations** for the 3
-     PIP-invoking transitions:
-     - `pipChainStart_endpointCall` — mirrors `receiverTid`
-       (no waiting receiver ⇒ no chain).
-     - `pipChainStart_endpointReply` — always emits revertPIP
-       at `callerTid`.
-     - `pipChainStart_replyRecv` — always emits revertPIP at
-       `callerTid`.
-     Each returns `Option ThreadId` exposing the chain start
-     point as structural metadata about the transition (a
-     "follow this dynamic obligation" signal), not a lockSet
-     element.  Defense-in-depth: the chain-start TCB is
-     contained in the static lockSet (verified by 2 runtime
-     assertions).
-   * **Structural separation from `lockSet_<τ>`**: Plan §4.1's
-     `lockSet : args → Finset` signature is preserved unchanged.
-     The chain-start hint is separate, surfacing the dynamic
-     obligation explicitly at the type level — SM3.C cannot
-     forget to handle the chain.
-   * **New SM3.C.11 sub-task** in
-     `docs/dev_history/planning/SMP_PER_OBJECT_LOCKS_PLAN.md` §5.3
-     covering the dynamic chain-walk locking design:
-     `withDynamicChainExtension` combinator (optimistic walk +
-     verify, `ObjId.val` ascending discipline, bounded
-     retries; deleted at WS-LS LS2.4, the chain being declared
-     statically since RR7.40), the held-chain properties,
-     `dynamic_chain_deadlock_free` theorem, the termination
-     result — **three theorems**, not the one `walkAndAcquire_terminates`
-     this paragraph used to name, which was never authored under that
-     spelling: `walkAndAcquireAux_terminated_length_le` (the fuel
-     bound), `walkAndAcquire_terminated_length_bounded` (the top-level
-     boundedness witness) and `walkAndAcquire_total` (totality) —
-     per-transition wrappers, and 6 sub-sub-tasks (SM3.C.11.a..f).  SM3.C
-     lifts from 4 PRs / 10 sub-tasks to 5 PRs / 11 sub-tasks.
-   * **Inventory expansion**: 87 → 90 entries (+3 in the NEW
-     `chainStart` category).  `lockSetTheorems_chainStart_count
-     = 3` new witness; partition-sum updated to 6-way.  *(The 90
-     is that cut's figure and is kept as the record of it; the
-     inventory is now `lockSetTheorems.length = 99`,
-     which `lockSetTheorems_count` pins by `decide`.  Quote the
-     theorem, not this line.)*
-   * **Test-coverage expansion**: 96 → 106 runtime assertions
-     (+10 = +9 §16 `runPipChainStartChecks` + 1 inventory
-     chainStart check).  3 new surface anchors + 6 new
-     decidable examples + 4 new tier-3 surface anchors.
+   **Audit-pass-5 refinements** gave each transition that walked an inheritance
+   chain a marker naming where the walk began; markers and walks left the kernel
+   at `v0.37.184` (§8.13).
 
    **Audit-pass-6 refinements** (external Codex code-review
    closure on PR #793; 4 P1 high-severity + 1 P2 medium-severity
@@ -3195,7 +3121,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      checks).
 
 2.10. **WS-SM Phase SM3.C (post-SM3.B) two-phase-locking discipline,
-   `lockSetHeld` predicate, dynamic PIP chain-walk locking** — closes
+   `lockSetHeld` predicate** — closes
    §5.3 of the per-object-locks plan (11 sub-tasks; 10 LANDED, SM3.C.9
    deferred to SM5+).  Wires SM3.B's per-transition `lockSet`
    declarations into the verified 2PL combinator that SM3.D
@@ -3404,29 +3330,12 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    with no pin makes no agreement claim, and extending the pinned set is
    what closes the class rather than the instance.
 
-   **SM3.C.11 — dynamic PIP chain-walk locking**: the 3 PIP-invoking
-   transitions (`.call`/`.reply`/`.replyRecv`) walk a blocking chain
-   whose length is state-discovered, so no static lockSet can contain
-   the chain TCBs.  `withDynamicChainExtension` (deleted at WS-LS
-   LS2.4; the chain's footprint is declared statically at the seams
-   since RR7.40) consumed the SM3.B
-   `pipChainStart_<τ>` signal and walks the chain via `walkAndAcquire`
-   (a fuel-bounded — `MAX_PIP_RETRIES = 64` — pure function returning a
-   `WalkOutcome`).  The deadlock-freedom witness
-   `walkAndAcquire_path_ascending_in_ObjId_if_terminated` proves that
-   any terminating walk produces a path whose `ObjId.val`s are
-   strictly ascending — the SM0.I total-order discipline that closes
-   any potential wait-cycle (two cores walking different chains
-   cannot deadlock because each only ever holds locks at strictly
-   ascending `ObjId.val`).  A held chain has four properties
-   (write-locks held + ObjId-ascending + path-starts-at-start +
-   path-follows-blockingServer), proven separately by the walker and
-   the chain's lock acquisition.
-
-   *Since WS-LS LS3.1 (`v0.36.70`) `WithLockSet.lean`, `LockSetHeld.lean`,
-   `WithLockSetInventory.lean` and `tests/WithLockSetSuite.lean` are deleted:
+   **SM3.C.11 — dynamic chain-walk locking**: a combinator that extended a
+   footprint along a blocking chain at run time, deleted at WS-LS LS2.4; the
+   chain walks themselves left the kernel at `v0.37.184` (§8.13).  WS-LS also
+   deleted `WithLockSetInventory.lean` and `tests/WithLockSetSuite.lean`:
    `withLockSet` is the bracket over `LockedSystemState` in `BracketSpec.lean`
-   and `held` / `heldAll` live on `LockState`.*
+   and `held` / `heldAll` live on `LockState`.
 
    **SM3.C inventory (71 entries)**: `withLockSetTheorems` in
    `WithLockSetInventory.lean` aggregates the SM3.C theorems across 5
@@ -3510,16 +3419,11 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `LockSet`-level `acquireAll_establishes_lockSetHeld` with automatic
    ObjId-distinctness from `Nodup` keys + state resolution) — the
    growing phase genuinely establishes the `lockSetHeld` precondition.
-   SM3.C.11.c gains conjunct-1 establishment
-   (`chainLockSeq_acquire_establishes_pathHeld`) + the `blockingServer`
-   transport (the full-four-conjunct capstone over the runtime
-   combinator, `withDynamicChainExtension_establishes_dynamicChainHeld`,
-   went with the combinator at WS-LS LS2.4).  SM3.C.11.d
-   gains the two-core deadlock-freedom theorems
-   (`dynamic_chain_deadlock_free` / `dynamic_chain_no_mutual_wait`).
-   Tests gain RAII-release, populated-state establishment,
-   observer-atomicity, and a real 3-TCB multi-step blocking chain
-   (`5 → 7 → 10`).  Inventory grows 71 → 86; all new theorems
+   (SM3.C.11's dynamic chain extension, its establishment lemmas and its
+   two-core deadlock-freedom theorems are retired at `v0.37.184`: no
+   transition walks a chain of threads.)
+   Tests gain RAII-release, populated-state establishment and
+   observer-atomicity.  Inventory grows 71 → 86; all new theorems
    axiom-clean.
 
    **Items deferred past v1.0.0 with correctness impact**: NONE
@@ -3704,8 +3608,7 @@ capability is resolved through one boundary that applies it
 so only the invoked capability answers `0`.  A
 configure's budget or period below the least or above `MAX_PERIOD` (`UINT64_MAX / 8`
 ticks, since v0.37.21) is `rangeError` with
-`configureMinBudget` and `configureMaxPeriod`, a deadline word above `MAX_PERIOD`
-is `invalidArgument 4`, and a budget above its period
+`configureMinBudget` and `configureMaxPeriod`, and a budget above its period
 `rangeError` with the least budget and the period, all answered in the decode
 before the context is looked up, as seL4-MCS's
 `decodeSchedControl_ConfigureFlags` answers them.  The discriminant round trip is over codes, the
@@ -3884,9 +3787,8 @@ handler.  RR4 replaces that path with seL4's fault IPC:
   abandon applied in place, nothing decoded or built
   (`faultReplyApplyOnCore_decode_eq_performFaultAnswer`); each composite is
   proven the transition's (`IPC/CrossCore/FaultAnswerInPlace.lean`).  The
-  `.reply` arm applies it on every fault kind and reply shape
-  (`faultReplyTransferChecked_inPlace`, and on every reply-stack shape through
-  the written pop, `faultReplyTransferChecked_popWritten`).  Before this, a `.replyRecv` answer
+  `.reply` arm applies it on every fault kind and reply-stack shape, through
+  the written pop (`faultReplyTransferChecked_popWritten`).  Before this, a `.replyRecv` answer
   woke the faulted thread `.ready` with its fault record still set, so the
   next ordinary `.reply` it received — from any server it later called — took
   the fault branch and could set its PC.
@@ -3951,10 +3853,7 @@ handler.  RR4 replaces that path with seL4's fault IPC:
   (`IPC/Invariant/FaultProgress.lean`, production) proves that after fault
   delivery the faulting thread is neither on any core's run queue nor any
   core's current thread — on *both* dispositions, delivered and suspended —
-  so the fault cannot re-fire in a loop.  The theorem needed a lemma the
-  tree did not have: the cross-core priority-inheritance chain walk
-  (`propagatePipChainCrossCore`) never adds a run-queue member, proven by
-  induction on its fuel.  `faultDeliverOnCoreChecked_not_dispatchable` carries
+  so the fault cannot re-fire in a loop.  `faultDeliverOnCoreChecked_not_dispatchable` carries
   it through the policy gate, so a refusal cannot reintroduce the livelock.
 
 The hardware seam is `@[export lean_handle_fault]`
@@ -5079,7 +4978,7 @@ alongside the latent inventory (closing SMP-H3).
    definitional, these proved lemmas — not `rfl`/iota — drive every
    post-write read reduction, which is how the whole production import
    closure (scheduler operations + preservation, SchedContext,
-   lifecycle, IPC, priority inheritance, information-flow projection +
+   lifecycle, IPC, information-flow projection +
    NI, architecture invariants, cross-subsystem, boot, freeze) re-proves
    without behavioural change. `default_state_perCoreInitialized`
    (SM4.B.9) and `SchedulerState.ext_perCore` (SM4.B.10) anchor the
@@ -5123,8 +5022,7 @@ alongside the latent inventory (closing SMP-H3).
    invariant.
 
    **Binding writers (`v0.36.53`, KSC-1 PR B2a).**  Lending and returning a
-   scheduling context rewrite two threads' bindings, and so their effective
-   deadlines, with no run-queue write.  Both end in `markKeyChangeFrom pre
+   scheduling context rewrite two threads' bindings with no run-queue write.  Both end in `markKeyChangeFrom pre
    post tid` for each thread: the key is read on `pre` and every core whose
    queue holds the thread when its key moved, or whose `current` slot holds
    it when its key weakened, is flagged (`markKeyChangeFrom_flagged`).  Their
@@ -5132,7 +5030,7 @@ alongside the latent inventory (closing SMP-H3).
    scheduler is unchanged except the flags.
 
    **Coverage through the dispatcher (`v0.36.54`, KSC-1 PR B2b).**  The
-   bound unbind and resume's boost write end in the same hook.  `stepCovers
+   bound unbind ends in the same hook.  `stepCovers
    e pre post` (every core the diff names is flagged by the step or was
    already pending, and no flag is lowered) is proved on the executing core
    for every arm the checked dispatcher routes, for the checked dispatch, the
@@ -5165,12 +5063,11 @@ alongside the latent inventory (closing SMP-H3).
 
    **The key includes the domain (`v0.36.57`).**  The selector admits a
    thread only when `tcb.domain` is the core's active domain, so a domain
-   move changes eligibility as surely as a priority or deadline move.  The
-   key `markKeyChangeFor` compares and `crossCoreSgiBody` diffs is now
-   `effectiveSchedParams` (`priority × deadline × domain`): a queued
-   thread's key moved when any of the three changed, and a current
-   thread's weakened when its priority dropped, its deadline grew later or
-   its domain changed.  Reconfiguring a scheduling context that moves its
+   move changes eligibility as surely as a priority move.  The
+   key `markKeyChangeFor` compares and `crossCoreSgiBody` diffs is
+   `TCB.schedKey` (`priority × domain`): a queued thread's key moved when
+   either changed, and a current thread's weakened when its priority dropped
+   or its domain changed.  Reconfiguring a scheduling context that moves its
    bound thread's domain therefore pokes the core the thread is queued or
    running on; before, neither the diff nor the flags did.  The receiver
    (`handleRescheduleSgiOnCore`) re-selects over the queue, so a queued
@@ -5214,13 +5111,12 @@ alongside the latent inventory (closing SMP-H3).
    adds the per-core layer SM5 consumes.  New module
    `SeLe4n/Kernel/Scheduler/Invariant/PerCore.lean` (~380 LoC, staged
    via `Platform/Staged.lean`):
-   - **§1 (16 per-core predicate forms)** — the full per-core slice of
+   - **§1 (15 per-core predicate forms)** — the full per-core slice of
      `schedulerInvariantBundleExtended`'s genuinely-per-core conjuncts:
      `queueCurrentConsistentOnCore` / `runQueueUniqueOnCore` /
      `currentThreadValidOnCore` / `currentThreadInActiveDomainOnCore` /
      `timeSlicePositiveOnCore` / `currentTimeSlicePositiveOnCore` /
-     `edfCurrentHasEarliestDeadlineOnCore` / `contextMatchesCurrentOnCore`
-     / `runnableThreadsAreTCBsOnCore` / `schedulerPriorityMatchOnCore` /
+     `contextMatchesCurrentOnCore` / `runnableThreadsAreTCBsOnCore` / `schedulerPriorityMatchOnCore` /
      `domainTimeRemainingPositiveOnCore` / `currentBudgetPositiveOnCore`
      / `budgetPositiveOnCore` / `replenishmentPipelineOrderOnCore` /
      `replenishQueueValidOnCore` / `effectiveParamsMatchRunQueueOnCore`.
@@ -5326,8 +5222,8 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   reschedule, interrupt, fault, unknown-syscall and FP/SIMD siblings, through
   each step's `MappingStage`) and by the taint-word frame; every compiled read
   that used to walk them reads
-  the object table instead (the capacity check, the PIP-chain fuel, the
-  information-flow index, the SGI and admission walks, `storeIsFresh`, the
+  the object table instead (the capacity check, the
+  information-flow index, the SGI walk, `storeIsFresh`, the
   store-locality kind checks), each proven independent of the table's
   iteration order.
 - **Bound predicate**: `objectCountBounded st` asserts
@@ -6076,10 +5972,8 @@ capability to a reply, `finaliseFinalObject` runs `finaliseReply`, seL4 MCS's
 `finaliseCap` on a reply.  A reply a caller waits on is removed as
 `reply_remove`'s non-head branch removes it: the caller's blocked call is
 cancelled through `cancelIpcBlocking`'s reply arm (the reply leaves its stack,
-the caller is restored with its cancellation frame, both reply links are
-cleared and the caller leaves its server's reply-waiter queue, so no waiter
-names a server through a destroyed reply), the priority boost the caller lent
-its server is reverted (`finaliseReplyRevert`), and the caller is made
+the caller is restored with its cancellation frame and both reply links are
+cleared), and the caller is made
 `.Inactive` through the thread finalise's suspend, not woken.  A core's FP/SIMD
 or resident hold on the caller stays, as seL4 keeps a lazily saved context
 across `setThreadState Inactive`.  A reply a blocked receiver has stashed is
@@ -6164,31 +6058,28 @@ thread blocked on a reply is admitted when the reply cancel admits it
 of its context, which stays with the thread that holds it, and nothing is
 handed back (`finaliseCutReplyCaller`).  A thread's own context, bound or on
 loan, is unbound and goes back to no one (`schedContext_unbindTCB`).  Every
-caller waiting on the thread is left blocked on its reply with no server
-recorded (`finaliseThreadOrphanWaiters`, a walk bounded by the thread's own
-`replyWaitersCount` that refuses no waiter, `orphanReplyWaiters_endsAll`),
-because seL4 records no server for a caller: the reply still names it, and any
-holder of the reply capability may answer it.  The reply legs answer such a
-caller as `doReplyTransfer` does, the reply leg and then the pop at the answered
-frame, with no chain walk; the model keeps its `some expected` replier check
-where a server is recorded, a confused-deputy hardening that seL4 does not have.
+caller waiting on the thread stays blocked on its reply and nothing is written
+for it, because a caller names no server, as in seL4: the reply still names the
+caller, and any holder of the reply capability may answer it.  The reply legs
+answer every caller as `doReplyTransfer` does, the reply leg and then the pop at
+the answered frame.
 A context that heads a stack no thread holds is popped as `reply_pop` pops it
 (`popUnheldReplyHead`): to the answered caller, settled on its home core, when
 the caller holds no context, and otherwise only the head comes off the context,
 which is bound to no one (`severUnheldSchedContext`).  Where the answered
 reply object heads a context no thread holds, both spines write in place: the
-reply (`performReplyPopUnheldDelivered`, `replyTransferChecked_popUnheldWritten`)
+reply (`performReplyPopDelivered`, `replyTransferChecked_popWritten`)
 and the reply-receive, which then blocks the replier on its endpoint
 (`performReplyRecvArmDelivered`, `replyRecvOnCore_arm_delivered`, the
 receive's checks read on the pre-state and carried across the reply leg and the
 pop by `popUnheldSettled_receiveGuard`), so `orphan-root-answers-server` and
-`orphan-reply-recv` read 0.  A reply to a caller recording no server whose
+`orphan-reply-recv` read 0.  A reply whose
 reply object is linked to nothing (the state a donated unbind leaves once the
 server is finalised) writes in place on every shape: the plain reply
-(`performReplyPopUnheldDelivered`), a faulted caller's answer
-(`performFaultReplyPopUnheldAnswer`, `performFaultReplyPopUnheldAnswerLong`), a
-long message and a capability transfer (`performReplyPopUnheldCapsDelivered`,
-`performReplyPopUnheldCapsDeliveredLong`), each proven the specification's
+(`performReplyPopDelivered`), a faulted caller's answer
+(`performFaultReplyPopAnswer`, `performFaultReplyPopAnswerLong`), a
+long message and a capability transfer (`performReplyPopCapsDelivered`,
+`performReplyPopCapsDeliveredLong`), each proven the specification's
 through one derivation of the dispatch (`endpointReplyCrossCoreDispatch_written`), so
 `donated-unbind-root-replies`, `unlinked-long-root-replies`,
 `unlinked-reply-installs-cap`, `unlinked-cap-fault-delivered` and
@@ -6198,7 +6089,7 @@ writes in place on the same shapes, the receive leg blocking the replier
 (`performReplyRecvArmDelivered`, `performReplyRecvArmFaultAnswer`,
 `performReplyRecvArmCapsDelivered` and their long forms), each proven the
 specification's through one composite
-(`replyRecvAnsweringOnCore_unlinked_inPlace`, the receive's checks carried
+(`replyRecvAnsweringOnCore_arm_inPlace`, the receive's checks carried
 across the reply leg by `storeReplyLeg_receiveGuard`), so `unlinked-reply-recv`,
 `unlinked-reply-recv-installs-cap`, `unlinked-long-reply-recv`,
 `unlinked-long-reply-recv-installs-cap`, `unlinked-fault-root-reply-recv` and
@@ -6220,8 +6111,8 @@ context or pops the stack's last frame (`replyIsStackBottom`), so
 sender already queued, the reply-receive takes it in place over the same arms
 through one composed take (WS-SX SX26, `ReplyRecvTakeComposed.lean`): the arm is
 read once on the pre-state (`replyRecvTakeArmCode`), the take's checks are
-carried across each arm's leg and pop (`storeReplyRendezvous_takeGuard`,
-`storeReplyLeg_takeGuard`, `popUnheldSettled_takeGuard`, the donated and held
+carried across each arm's leg and pop (`storeReplyLeg_takeGuard`,
+`popUnheldSettled_takeGuard`, the donated and held
 pops' carries) and the context return, and one equality joins the take to the
 specification for every answer and length (`replyRecvAnsweringOnCore_arm_take`,
 `performReplyRecvArm{Take,TakeCaps,FaultTake}Delivered` and their long forms).
@@ -6264,7 +6155,7 @@ path checks on its entry state before it writes, and then writes without
 refusing (WS-SX SX29): the reply (`endpointReplyOnCoreChecked`), the splice
 (`cutReplyFrameOutOrSelfChecked`), the pop (`replyRecvPopDonationChecked`),
 the receive's three steps (`cleanupPreReceiveDonationMigratedChecked`,
-`applyReceiveRendezvousHandoffChecked`,
+`applyReceiveRendezvousDonationChecked`,
 `endpointReceiveDualWithCapsOnCoreChecked`) and the receive body
 (`endpointReceiveDualOnCoreChecked`, taking a plain sender, a call sender and
 a blocking receiver in place, and running the specification where its check
@@ -6306,7 +6197,7 @@ seL4's way: the holder is unbound and keeps waiting, its IPC unended, as
 `schedContext_unbindTCB` leaves it — `v0.36.136` retired `passiveServerIdle`,
 the IPC conjunct that forbade an unbound sender or caller, rather than restating
 it, since seL4 states no such invariant.  The IPC bundle, the reachable
-state (reply waiters, PIP, donation chain), the run-queue entry stage,
+state (donation chain), the run-queue entry stage,
 reschedule coverage, the reply-stack write census
 (`schedContextUnbindReply_preserves_donationChainWellFormed`) and the
 projection (`finaliseReply_hidden`, `finaliseSchedContextDeschedule_hidden`)
@@ -6770,10 +6661,10 @@ Every kernel object has a decidable well-formedness predicate:
   `SeLe4n/Kernel/RefusalCarryingEndpoint.lean`.  Each arm decides every refusal
   on the state it was handed, so a refused call reports that state, and then
   performs the rendezvous on a state nothing else holds (`storeSendRendezvous`,
-  `storeCallRendezvous`, `storeReplyRendezvous`); each fast arm is proven equal
+  `storeCallRendezvous`, `storeReplyLeg`); each fast arm is proven equal
   to its specification arm (`endpointCallCheckedArmR_eq`,
   `endpointReplyCheckedArmR_eq`, through `callDispatchChecked_inPlace` and
-  `replyTransferChecked_inPlace`), so every theorem about the specification
+  `replyTransferChecked_popWritten`), so every theorem about the specification
   holds of the executed arm.
 - **A delivered message lives in the receiver's registers** (`v0.36.86`, WS-ZA
   ZA4.7).  As in seL4, delivery writes the return frame into the receiver's
@@ -6783,9 +6674,10 @@ Every kernel object has a decidable well-formedness predicate:
   of at most four words straight from the sender's registers
   (`SeLe4n/Kernel/Architecture/RegisterMessage.lean`) and write it into the
   receiver's as six machine words (`performCallDelivered`,
-  `performReplyDelivered`, `performSendDelivered`); each is proven equal to the
-  specification's staged rendezvous (`stageWokenDelivery_performCallRendezvous`,
-  `performReplyRendezvous_eq_delivered`, `sendRendezvous_eq_delivered`).
+  `performReplyPopDelivered`, `performSendDelivered`); each is proven equal to
+  the specification's staged rendezvous
+  (`stageWokenDelivery_performCallRendezvous`,
+  `replyTransferChecked_popWritten`, `sendRendezvous_eq_delivered`).
 - **Endpoint queue ends are scalar codes** (`v0.36.87`, WS-ZA ZA4.7).  An
   endpoint holds its send and receive queues' heads and tails as four codes
   (`0` for none, `t + 1` for `some t`); `Endpoint.sendQ` and
@@ -6807,12 +6699,10 @@ Every kernel object has a decidable well-formedness predicate:
   receive resolves its reply capability in continuation form
   (`resolveRecvReplyK`, equal to `resolveRecvReplyIdR`) and carries the reply
   object as its code into the block guard and the blocking store.
-- **The current thread and the boost are scalar codes** (`v0.36.90`, WS-ZA
+- **The current thread is a scalar code** (`v0.36.90`, WS-ZA
   ZA4.7).  The scheduler holds `currentCode` and the machine `residentCode`, one
   word per core (`0` for none, `t + 1` for `t`); `currentOnCore`,
-  `residentOnCore`, `current` and `resident` are the derived views.  A TCB
-  holds `pipBoostCode` (`Priority.optCode`), read through `TCB.pipBoost`, and
-  the waiter walk's maximum is computed as its code (`computeMaxWaiterCode`).
+  `residentOnCore`, `current` and `resident` are the derived views.
   The syscall entry receives the committed current thread as its code
   (`currentAsCode`) and records it on the HAL from that word.
 - **Notification waits and wakes in place** (`v0.36.91`, WS-ZA ZA4.7).  A
@@ -6852,7 +6742,7 @@ Every kernel object has a decidable well-formedness predicate:
   equal to the specification arm (`dispatchReplyRecvCheckedR_eq`).  The
   receive leg's checks, including the scan for a stashed reply, are decided
   on the pre-state and carried across the reply leg
-  (`storeReplyRendezvous_receiveGuard`).
+  (`storeReplyLeg_receiveGuard`).
 - **Objects own their cells from the moment they enter the store**
   (`v0.36.94`, WS-ZA ZA4.11).  `KernelObject.unshare` is the identity in the
   specification and, as compiled (`KernelObject.unshare_eq_impl`), rebuilds
@@ -7117,7 +7007,7 @@ Every kernel object has a decidable well-formedness predicate:
   faulting thread, `v0.37.161`), a queued fault's receive and the reply write
   the handler's and the faulter's cells in place
   (`faultDeliverHandledWords_eq`, `receiveFaultTake_delivered_ok`,
-  `faultReplyTransferChecked_inPlace`); a capability fault is named from the
+  `faultReplyTransferChecked_popWritten`); a capability fault is named from the
   decode and lookup the syscall entry ran (`syscallEntryCheckedK_outcome_eq`);
   and the FP/SIMD release captures into the owner's own context, which the
   thread's retype makes with its TCB, as seL4 allocates FPU state.  Every
@@ -7203,11 +7093,11 @@ Every kernel object has a decidable well-formedness predicate:
   Completeness: every core whose decision the tick staled is flagged, and in
   the SGI set unless it is the ticking core
   (`perCoreTimerTickStep_stepCovers`, `perCoreTimerTickStep_sgis_complete`,
-  `perCoreTimerTickStep_sgis_cover_diff`, `perCoreTimerTickStep_raised_self`).
+  `perCoreTimerTickStep_sgis_cover_diff`).
   The coverage relation reads everything the chooser reads, budget
   eligibility included (`keyInputsOf`, `candidacyNotGained`), and the
   chooser's result depends only on those views
-  (`chooseBestRunnableEffective_eq_of_views`).  The drain, the refill and the
+  (`chooseThreadEffectiveOnCore_eq_of_views`).  The drain, the refill and the
   exhausting charge write in place (`refillSchedContextImpl`,
   `refillRecord_eq`, `budgetExhaustOnCoreImpl`; since ZA6.3 the drain walks
   the linked release queue, `drainDueOnCore`), and boot gives each idle TCB its
@@ -7242,7 +7132,7 @@ Every kernel object has a decidable well-formedness predicate:
   old home's frame is saved by that core at its next kernel entry
   (`Architecture.saveVacatedFrameOnCore`, after the HAL's stall,
   `Concurrency.stallChangedCores`), and until then no other core resumes the
-  thread (`PriorityInheritance.deferResidentElsewhere`).  The projection
+  thread (`CoreDispatch.deferResidentElsewhere`).  The projection
   erases the successor link and, since `v0.36.193` (ZA6.30), keeps each
   context's release core and release time, so each core's release queue is
   projected filtered to the observable contexts
@@ -7287,14 +7177,11 @@ Every kernel object has a decidable well-formedness predicate:
     capability is refused (`.invalidCapability`).  Bind and unbind stay on the
     context's capability.  Boot installs core `c`'s control in the root task's
     CNode at slot `base + c` (`schedControlBootSlots`; RPi5 slots 12–15, QEMU
-    `virt` slots 16–19).  ABI: MR0 the context's capability address, MR1
-    budget, MR2 period, MR3 `priority | domain << 8`, MR4 (the IPC buffer's
-    overflow word) deadline.  MR3 holds the priority in bits 0–7 and the domain
-    in bits 8–11; the kernel refuses a word of 4096 or more
-    (`decodeSchedContextConfigureArgsChecked`, `.invalidArgument`), and the
-    Rust encoder refuses a priority above 255 or a domain above 15
-    (`InvalidSyscallArgument`) rather than masking either into another valid
-    configuration.  The frozen configure mirrors the resume tail
+    `virt` slots 16–19).  ABI: the context is the
+    message's extra capability 0, MR0 the budget, MR1 the period, MR2 the extra
+    refills, MR3 the badge and MR4 the flags; the kernel range-checks the first
+    three (`decodeSchedContextConfigureArgsChecked`, `.rangeError`) and stores
+    the badge and flags as given.  The frozen configure mirrors the resume tail
     (`frozenConfigureResumeBound`), so a parked bound thread it places is one
     `frozenChooseThread` can select.
   - **Refills.**  The charge is seL4-MCS's: `refillBudgetCheck`
@@ -7304,18 +7191,16 @@ Every kernel object has a decidable well-formedness predicate:
     configure is head-only: `refillUpdate` for a context in use (configured
     before, its bound thread runnable, not round robin) and `refillNew` for any
     other (`refill_update` / `refill_new`, `configureKeepsHead`,
-    `configuredSchedContext`), so the budget is held once.  Admission counts
-    every context in the object store, the reconfigured one at its new
-    parameters (`checkAdmission`).
+    `configuredSchedContext`), so the budget is held once.  A configure tests
+    no total utilization, as seL4-MCS's does not: how much of a core its
+    contexts may reserve is for the holder of the core's scheduling control to
+    decide.
   - **Words.**  Since `v0.37.177` every time and amount is a machine word, as
     seL4-MCS's `ticks_t` is: `Budget` and `Period`, the refill record, the
     clock and the release keys.  A sum past the word is held at the word's
     greatest value (`timeAdd`), so the order between two times never inverts;
     a well-formed context's amounts sum to its budget, which fits
-    (`schedContextWellFormed_refillTotal_lt`), so they are exact.  Admission
-    computes each per-mille utilisation in words, one binary digit at a time
-    (`utilizationWord`), equal to the specification's
-    (`admissionAdmits_eq_impl`).  A charge and a configure's refill update each
+    (`schedContextWellFormed_refillTotal_lt`), so they are exact.  A charge and a configure's refill update each
     write the context once (`refillBudgetCheckImpl`, `refillUpdateImpl`).
   - **No refill is stranded.**  `SystemState.releaseNoRefillStranded`: every
     context whose holder is active (`heldReleaseKey?`) and whose head refill is
@@ -7333,11 +7218,10 @@ Every kernel object has a decidable well-formedness predicate:
     state-invariant surface.
   - **Proofs.**  Refill conservation (`refillsConserved`: the refills plus the
     remaining budget sum to the configured budget) is part of
-    `schedContextWellFormed` and preserved by the charge, the release, the
-    deadline update and both configure forms
+    `schedContextWellFormed` and preserved by the charge, the release
+    and both configure forms
     (`chargeBudget_preserves_schedContextWellFormed`,
     `releaseReadyHead_preserves_schedContextWellFormed`,
-    `cbsUpdateDeadline_preserves_schedContextWellFormed`,
     `configuredSchedContext_schedContextWellFormed`).  The window bound: a
     context runs at most its budget in any window of one period
     (`refill_window_bound`, `rpi5_cbs_window_budget_bounded`).
@@ -7524,7 +7408,7 @@ Every kernel object has a decidable well-formedness predicate:
     settle, is retired; the live suspend is the `.tcbSuspend` arm.
   - **The release wakes the deferring core.**  The settle that moves a core's
     resident record off a thread queued on another core raises that core's
-    reschedule flag (`PriorityInheritance.pokeReleasedResident`,
+    reschedule flag (`CoreDispatch.pokeReleasedResident`,
     `settleResidencyOnCore_pokes`), and every entry fires the flags its settle
     raised as `.reschedule` SGIs, so the deferred thread runs at that core's
     next entry, not after its idle thread's time slice.  The settle keeps the
@@ -7753,8 +7637,9 @@ Every kernel object has a decidable well-formedness predicate:
   exerciser's third and fourth threads measure each at 0.
   Since `v0.36.204` (ZA6.35) the gate holds every kernel entry at 0 and a
   retype's carve at exactly its object's cells (`CLAUDE.md`, *A kernel entry
-  allocates nothing*).  A core's run-queue buckets are a fixed array by
-  priority, as seL4's `ksReadyQueues` is (`BucketTable`).  A capability copy
+  allocates nothing*).  A core's run queue is a fixed table of queue heads by
+  domain and priority with a two-level bitmap, as seL4's `ksReadyQueues` is
+  (`ReadyTable`).  A capability copy
   writes the destination slot's own words in place, whatever its target.  A
   send of more than four words copies its overflow words from the sender's
   IPC buffer into the receiver's in place (`sendLongRoutedArm`,
@@ -7814,12 +7699,11 @@ Every kernel object has a decidable well-formedness predicate:
   by `capTransferK_eq`), then the receiver's frame is written with the
   transfer's report.  The transfer writes no thread's binding or IPC state
   (`receiveTransferCaps_keepsBindings`, `receiveTransferCaps_carriesThreads`),
-  so the donation and priority hand-off it precedes read what the
-  specification reads.  The receiver's side is read in the pre-state
+  so the donation it precedes reads what the specification reads.  The receiver's side is read in the pre-state
   (`receiverCapTarget?`).  A granting reply of at most four words to an
   unfaulted caller that the reply wakes in place installs in place too
-  (`performReplyCapsDelivered`, `replyTransferChecked_caps_inPlace`): the
-  caller is woken and the server's priority chain walked, then the same loop
+  (`performReplyPopCapsDelivered`, `replyTransferChecked_popCapsWritten`): the
+  caller is woken and the reply stack popped, then the same loop
   runs on no endpoint, so nothing unwraps (`capTransferK_eq_at`), from the
   replier's request read off its own saved frame
   (`ReplyFrameCounted.of_decode`).  Since `v0.37.8` the same holds at any
@@ -7829,14 +7713,11 @@ Every kernel object has a decidable well-formedness predicate:
   receiver's (`performSendCapsDeliveredLong`, `performCallCapsDeliveredLong`,
   `performTakeCapsDeliveredLong`, `performCallTakeCapsDeliveredLong`); a
   granting reply on a donated reply object hands the loaned context back down
-  its stack in place before the transfer, and one to a caller recording no
-  server returns the context no thread holds in place before it, both through
-  the written reply pop on every reply-stack shape
-  (`performReplyPopCapsDelivered`, `performReplyPopUnheldCapsDelivered`,
-  `replyTransferChecked_popCapsWritten`,
-  `replyTransferChecked_popUnheldCapsWritten`); a reply of more than four words
-  does each of these with the long frame (`performReplyCapsDeliveredLong`,
-  `performReplyPopCapsDeliveredLong`, `performReplyPopUnheldCapsDeliveredLong`,
+  its stack in place before the transfer, and one on a context no thread holds
+  returns it in place before the transfer, both through the written reply pop on
+  every reply-stack shape (`performReplyPopCapsDelivered`,
+  `replyTransferChecked_popCapsWritten`); a reply of more than four words
+  does each of these with the long frame (`performReplyPopCapsDeliveredLong`,
   `LongReplyPopDelivered.lean`), and answers a faulted caller on every
   reply-stack shape from its IPC buffer (`performFaultReplyPopAnswerLong`,
   `faultReplyTransferChecked_popWrittenLong`), so no reply takes the
@@ -7861,21 +7742,20 @@ Every kernel object has a decidable well-formedness predicate:
   in place after the reply leg (and its transfer, when it installs): the
   sender's message words are kept across the reply's writes
   (`SenderWordsKept`, `ReplyRecvTakeFrame.lean`), the take's guard is carried
-  across them and the transfer (`storeReplyRendezvous_takeGuard`,
+  across them and the transfer (`storeReplyLeg_takeGuard`,
   `takeGuard_of_transferFrame`), and the composite is proven the
   specification's over every reply arm (`replyRecvOnCore_arm_takeDelivered`,
   `replyRecvOnCore_arm_takeCapsDelivered`, routed by `replyRecvArmTakeR` over
   `replyRecvTakeArmCode`).  The take writes the server's own frame out
   of line after its legs (`writeTakerFrame`), once the arm has released the
   server's register file, which it reads the reply from.  The long
-  reply-receive on a donated reply object or to a caller recording no server
-  writes in place too, inert and installing
+  reply-receive on a donated or unheld context writes in place too, inert and installing
   (`replyRecvOnCore_arm_deliveredLong` and their installing forms;
   `ReplyRecvBlockComposed.lean`).  A long reply or reply-receive answering a
   faulted caller answers it in place on each shape the short answer does, as
   seL4's `handleFaultReply` does, its restart words past the fourth read from
   the replier's IPC buffer (`performFaultAnswerLong`, `faultReplyWordLong`;
-  `faultReplyTransferChecked_inPlaceLong` and its donated and unheld forms,
+  `faultReplyTransferChecked_popWrittenLong`,
   `replyRecvTransferOnCore_arm_fault_inPlaceLong` and its donated and
   unheld forms; `LongFaultAnswerInPlace.lean`).  Since `v0.37.15` (WS-UC
   UC2) every in-place arm's store guard (`storeLeavesIndexAndTypes`) asks
@@ -8798,8 +8678,8 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `seL4_Yield`; `yieldOnCore` in `Scheduler/Operations/Core.lean`).  The
   caller forfeits what is left of its allotment on the core it runs on.  A
   caller bound to a SchedContext (or running on a donated one) gives up its
-  remaining budget until the next refill: the budget is charged in full, the
-  refill is scheduled one period on and the CBS deadline moves
+  remaining budget until the next refill: the budget is charged in full and the
+  refill is scheduled one period on
   (`spendBudgetOnCore`, the part of the timer's budget-exhausted arm the two
   share).  An unbound caller ends its time slice and goes to the back of its
   priority queue with a fresh slice (`sliceExpireOnCore`, the timer's
@@ -8882,9 +8762,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   ranked below the caller is requeued and the consumed time returns at once)
   and `sched-context-yield-to-linked` (the link, the partner's run until it
   blocks, and the caller's activation, counted over the whole round trip, with
-  the resumed caller's `x1` and the cleared link checked).  The head enqueue's
-  bucket ends are rewritten in their cell (`prependEndsImpl`,
-  `prependEnds_eq_impl`).
+  the resumed caller's `x1` and the cleared link checked).
 - **The per-core scheduler steps are inside the non-interference step
   relation** (`v0.36.193`, WS-ZA ZA6.30;
   `InformationFlow/PerCoreSchedulerNonInterference.lean`).  The projection
@@ -9075,11 +8953,11 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   restore was staged; `build.rs` pins the order (`is_restored_frame_return`).
   Since `v0.36.40` a core another core has vacated (a remote deschedule cleared
   its slot while its thread still ran there) is always staged one: the fault,
-  unknown-syscall and FP/SIMD entries run `PriorityInheritance.dispatchVacatedCore`
+  unknown-syscall and FP/SIMD entries run `CoreDispatch.dispatchVacatedCore`
   (`faultEntryDeliver_vacated`, `fpAccessEntryStep_vacated`), where they had
   committed nothing and the trap layer halted the PE.  Since `v0.36.41` every
   state-committing entry ends its commit in
-  `PriorityInheritance.settleResidencyOnCore`: a vacated core is handed a
+  `CoreDispatch.settleResidencyOnCore`: a vacated core is handed a
   successor, a thread still resident on another core is not resumed here
   (`deferResidentElsewhere_current_not_elsewhere`), and the thread the core
   resumes at EL0 is recorded as its resident thread (`MachineState.resident`),
@@ -9801,22 +9679,10 @@ for the per-sub-task narrative.
   theorems, and `cleanupDonatedSchedContext` with them; the destroy
   path's arms are `cancelBoundDonationOnCore`,
   `cancelDonatedDonationOnCore` and `cancelDonationArmOnCore`.
-* **R5.B (DEEP-SUSP-01) — PIP recomputation on resume**: `resumeThread`
-  re-derives `pipBoost` from the post-suspend blocking graph via
-  `PriorityInheritance.computeMaxWaiterPriority`.  Three structural
-  witnesses (`restoreToReady_objectIndex_eq`,
-  `restoreToReady_objects_eq_at_tid`,
-  `resumeThread_pipBoost_consistent_post_restore`) in
-  `SeLe4n/Kernel/Lifecycle/Invariant/SuspendPreservation.lean`.
-* **R5.C (DEEP-SCH-02) — `effectivePriority` API uniformity**: new
-  total form `effectiveSchedParams` returning
-  `Priority × Deadline × DomainId`; bridge witness
-  `effectiveSchedParams_priority_deadline_eq_resolve` in
-  `SeLe4n/Kernel/Scheduler/Operations/Selection.lean`.  **R5.C.1 full
-  deprecation (v0.31.2)**: the partial `effectivePriority` def + 3
-  helper theorems + bridge `effectivePriority_some_eq_effectiveSchedParams`
-  are RETIRED.  All callers (`TraceModel.lean`, `Preservation.lean`,
-  `PriorityInheritanceSuite.lean`) migrated to `effectiveSchedParams`.
+* **R5.B and R5.C (DEEP-SUSP-01, DEEP-SCH-02)** — the boost recomputed on
+  resume and the resolver of effective parameters: both left the kernel at
+  `v0.37.184` with priority inheritance; a thread's parameters are its own TCB's
+  (§8.13).
 * **R5.D (DEEP-SCH-03) — shared `restoreToReady` helper**: the
   IPC-state-clearing transition shared between `cancelIpcBlocking`
   (suspend G2) and `resumeThread` (H3) extracted as `restoreToReady`
@@ -9837,21 +9703,9 @@ for the per-sub-task narrative.
   a field added to the restore reaches both by construction.
 * **`v0.35.134` — the frozen resume's three scheduling steps**: the same
   cut found `frozenResumeThread` performing none of the live resume's
-  scheduling work — the clear above, the `pipBoost` recompute from the
-  post-restore blocking graph (live H3b), and a preemption test on the
-  **effective** rather than the base priority (live H5).  The last
-  disagreed with the live kernel in both directions whenever either
-  thread carried an inherited boost.  The shared readings are now
-  theorems rather than coincidences:
-  `effectiveSchedParams_fst_eq_boostedPriority`
-  (`Scheduler/Operations/Selection.lean`) states that the resolver's
-  priority component **is** `TCB.boostedPriority` at every binding,
-  derived from the existing pair bridge, and
-  `frozenComputeMaxWaiterPriority_eq_live_reading`
-  (`FrozenOps/Agreement.lean`) carries it across to the frozen waiter
-  fold, quantified over every live state because the reading reads none
-  of it.  Witnesses: `tests/SuspendResumeSuite.lean` SR-032/033/034,
-  each computing the retired reading beside the live one.
+  scheduling work: the clear above and the preemption test at the end.  Both
+  surfaces run them since that cut; the preemption test reads the threads'
+  own priorities (§8.13).  Witnesses: `tests/SuspendResumeSuite.lean`.
 * **R5.E (DEEP-SCH-04) — surface `.missingSchedContext`**:
   `timerTickBudget` rejects with `KernelError.missingSchedContext`
   (new discriminant 52) when a bound-budget thread references an
@@ -9868,8 +9722,8 @@ for the per-sub-task narrative.
   membership precondition formally.  Function definition unchanged.
 * **R5.G (DEEP-SCH-06) — domain propagation in
   `schedContextConfigure`**: domain-propagation block mirroring the
-  existing priority-propagation block, closing the
-  `boundThreadDomainConsistent` invariant-drift path.  Two witness
+  then-existing priority-propagation block (a scheduling context has carried
+  neither field since WS-SX SX6.4).  Two witness
   theorems in `SeLe4n/Kernel/SchedContext/Invariant/Preservation.lean`
   (`schedContextConfigure_bound_tcb_domain_eq`,
   `schedContextConfigure_domain_noop_when_eq`).
@@ -10221,42 +10075,29 @@ assertions are known to discriminate; a mutation of the arm to the local
 variant fails exactly the one that names the claim.
 
 ### 8.12 Scheduling Context Objects
-A `SchedContext` is a first-class kernel object containing CPU budget, period,
-priority, deadline, and domain parameters for CBS (Constant Bandwidth Server)
-scheduling. Threads bind to SchedContexts via the `schedContextBinding` field
-(unbound | bound | donated). `effectiveSchedParams`
-(`Scheduler/Operations/Selection.lean`) is the canonical accessor: the
-**deadline** comes from the SchedContext the thread runs on, the **domain**
-from the one it owns, and the **priority** from the thread's own field at
-every binding, since `v0.35.133` gave a base priority one home.  (A second
-accessor, `threadSchedulingParams`, stood in `Model/Object/Structures.lean`
-as the Z1-N migration bridge and still read the reservation's priority; it had
-no consumer and is deleted at `v0.35.134` — PR #897's review.)
+A `SchedContext` is a first-class kernel object holding a CPU budget and a
+period for CBS (Constant Bandwidth Server) scheduling, as seL4-MCS's does.
+Threads bind to SchedContexts via the `schedContextBinding` field (unbound |
+bound | donated).  A context carries no priority, domain or deadline: those of a
+thread are its own (`TCB.priority`, `TCB.domain`, §8.13).
 
 Key types: `Budget` (CPU time in ticks), `Period` (replenishment period),
-`Bandwidth` (budget/period pair for admission control), `ReplenishmentEntry`
+`ReplenishmentEntry`
 (CBS replenishment event), `SchedContextBinding` (thread ↔ SchedContext relationship).
 
 #### 8.12.1 CBS Budget Engine
 The CBS budget engine (`Kernel/SchedContext/Budget.lean`) provides pure-function
 budget management operations with machine-checked invariants:
 
-- **Budget consumption**: `consumeBudget` decrements `budgetRemaining` with
-  saturating arithmetic (cannot go negative).
-- **Replenishment scheduling**: `scheduleReplenishment` creates a
-  `ReplenishmentEntry` eligible one period in the future and truncates the
-  replenishment list to `maxReplenishments` (= 8).
-- **Replenishment processing**: `processReplenishments` partitions the
-  replenishment list by eligibility time, sums eligible amounts, and refills
-  `budgetRemaining` capped at the configured `budget` ceiling via `applyRefill`.
-  `applyRefill` also synchronizes `isActive` to reflect whether budget is positive.
-- **CBS deadline rule**: `cbsUpdateDeadline` assigns `deadline := currentTime +
-  period` when a SchedContext is replenished after budget exhaustion.
-- **Combined entry point**: `cbsBudgetCheck` composes consume → exhaust check →
-  replenishment scheduling → processing → deadline update into a single
-  atomic step returning `(updatedSc, wasPreempted)`.
-- **Admission control**: `admissionCheck` verifies that adding a new SchedContext
-  does not exceed total utilization of 1000 per-mille (100% bandwidth).
+- **The charge**: `refillBudgetCheck` (seL4-MCS's `refill_budget_check`) takes a
+  thread's usage off its context's refills and schedules the used part one
+  period on; `chargeBudget` is the form the timer tick and the yield run.
+- **The release**: `releaseReadyHead` merges the refills whose time has come
+  into the head, and `refillUnblockCheck` is seL4-MCS's `refill_unblock_check`.
+- **The configure**: `refillNew` and `refillUpdate` (seL4-MCS's `refill_new` and
+  `refill_update`) set a context's refills for a new budget and period.
+- **Admission**: none in the kernel, as in seL4-MCS; the parameters of one
+  context are checked (`validateSchedContextParams`), their sum is not.
 
 Invariants (`Kernel/SchedContext/Invariant/Defs.lean`):
 - `budgetWithinBounds`: `budgetRemaining ≤ budget ≤ period`
@@ -10299,16 +10140,14 @@ including `insert_preserves_sorted`, `popDue_preserves_sorted`,
 
 #### 8.12.3 Scheduler Integration
 The CBS budget engine and replenishment queue are wired into the scheduler via
-`effectiveSchedParams` (the total successor to the retired
-`effectivePriority`; resolves scheduling params from SchedContext if bound, TCB
-fields if unbound), `hasSufficientBudget` (budget eligibility predicate),
-`chooseThreadEffective` (budget-filtered selection chain), and `timerTickBudget`
+`hasSufficientBudget` (budget eligibility predicate),
+`chooseThreadEffectiveOnCore` (the ready table's highest queue head, refused
+when it has no budget to run), and `timerTickBudget`
 (3-branch: unbound legacy / bound decrement / bound exhaustion+preempt).
 
 6 new invariants: `budgetPositive`, `currentBudgetPositive`,
 `schedContextsWellFormed`, `replenishQueueValid`, `schedContextBindingConsistent`,
-`effectiveParamsMatchRunQueue`, `boundThreadDomainConsistent` (AE3-A: enforces
-`tcb.domain = sc.domain` for all bound thread-SchedContext pairs). Extended
+`effectiveParamsMatchRunQueue`. Extended
 bundle: `schedulerInvariantBundleExtended` (16-tuple: original 9 + 7 new).
 Backward compatible: existing `chooseThread`/`schedule`/`timerTick`/`handleYield`
 preserved unchanged.
@@ -10318,16 +10157,14 @@ preserved unchanged.
 (18), `.schedContextUnbind` (19). Capability-gated operations:
 `validateSchedContextParams`, `schedContextConfigure` (validate + admit + store),
 `schedContextBind` (bidirectional TCB↔SchedContext binding + RunQueue
-re-insertion + domain consistency enforcement: `tcb.domain == sc.domain`
-required), `schedContextUnbind` (unbind + preemption guard + RunQueue
+re-insertion), `schedContextUnbind` (unbind + preemption guard + RunQueue
 removal). Since `v0.36.167` (WS-ZA ZA6.4) the configure is invoked on a
 per-core SchedControl capability, not on the context's own, and the
 kernel-internal `schedContextYieldTo` budget transfer, which broke refill
 conservation, is removed (seL4's `seL4_SchedContext_YieldTo` invocation is
 built in ZA6.5 to ZA6.29: ZA6.5's consumed-time accounting landed at
 `v0.36.168` and the invocation itself at `v0.36.192`). 7
-preservation theorems including `schedContextBind_output_bidirectional` and
-`schedContextConfigure_admission_excludes_eq`. API dispatch via
+preservation theorems including `schedContextBind_output_bidirectional`. API dispatch via
 `dispatchCapabilityOnly` shared path.
 
 Since `v0.35.182` (WS-RR RR8.12 Cut B2) the bind also **places** a parked
@@ -10354,14 +10191,12 @@ re-arms it, so the parked thread waits for its manager — the WS-CB residual in
 **PR #897 review (`v0.35.96`): the frozen bind and unbind mirror the live guards
 and the live clears.**  `frozenSchedContextBind` refuses, in the live order and
 with the live error codes, a reservation that heads a reply stack
-(`.illegalState`), a cross-domain bind (`.invalidArgument`) and a thread whose own
+(`.illegalState`) and a thread whose own
 reply frame is on a live stack (`.illegalState`, decided by
 `frozenReplyFrameOnLiveStack`, which asks one-step **reciprocity** rather than
-`next.isSome`); it propagates `sc.priority` to the bound TCB, as AK2-B's live
-write does, so a frozen post-bind state no longer falsifies
-`boundThreadPriorityConsistent`.  (Both operations also cleared the reservation
+`next.isSome`).  (Both operations also cleared the reservation
 origin the live ones cleared, until WS-SX SX12 deleted that field.)
-Before this cut the mirror carried one of the four refusals, neither write, and so
+Before this cut the mirror carried one of the refusals, and so
 **succeeded where the kernel refuses** — the direction that matters on a
 differential surface.  Witnessed by `FO-047` / `FO-047b` / `FO-047c`, each refusal
 half paired with a control asserting the live side really refuses.
@@ -10406,28 +10241,6 @@ the same predicate that discharges the donation's caller-blocked proof
 obligation; `replyRecvReturnDonation` calls it rather than carrying its own copy.
 The step is the identity wherever there is nothing to donate, so every result
 taken before it survives on the states it held for.
-
-**...and the hand-off carries the caller's priority, not only its budget**
-(WS-OD OD3.14, v0.34.141). A donation moves the scheduling context, hence the
-caller's **base** priority; `resolveEffectivePrioDeadline` is
-`max basePrio pipBoost`, so the caller's inherited **boost** — what
-`propagatePipChainCrossCore` installs by walking `blockingServer` — travelled by
-no route at all on the `.receive` arm. A chain `D → C → S`, with `D` blocked on
-`C` dequeued into `.blockedOnReply` on the passive server `S`, therefore
-left `D`'s priority stopping dead at `C`: **unbounded priority inversion**, on
-the arm a passive server takes its first request with, and biting even with no
-donation, since `applyCallDonation` is the identity for an already-`.bound`
-receiver that still gains the waiter. `applyReceiveRendezvousHandoff` is the
-donation and the chain walk under **one** reading of `rendezvousDequeuedCall`,
-so the two provably fire on the same states. The same defect existed at a
-sibling: `.replyRecv`'s walk starts at the *recorded server*, which is the
-receiver only on a non-delegated reply, so `applyReceiveLegPipHandoff` adds the
-receiver's walk gated on the equality that makes the first walk be it.
-`maxLockSetSize` does not move — a blocking chain is state-discovered and
-unbounded, so its locks are declared through the `pipChainStart_<τ>` markers the
-SM3.C walker consumes rather than through `lockSet_<τ>`, which is what keeps the
-static footprint honest; the marker family grows with the *walks* rather than
-the syscalls, and `.replyRecv` declares two.
 
 **One ReplyRecv transition** (audit IPC-2, `v0.36.49`). The `.replyRecv` arm of
 both dispatch tables calls `endpointReplyRecvOnCore`
@@ -10728,8 +10541,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `IPC/Operations/Endpoint.lean`, where the resolver's module can see it (the
   frames themselves were reachable from the footprint's module all along, which an
   earlier statement of this paragraph denied).  The payoffs are
-  `applyReceiveRendezvousDonation_eq_self_of_no_donation`,
-  `applyReceiveRendezvousHandoff_replenishQueueOnCore_of_no_donation` and
+  `applyReceiveRendezvousDonation_eq_self_of_no_donation` and
   `…_no_replenishQueue_of_no_donation`, and §3.26 measures the third shape — a
   `Call` to an active server — against the `Call`-keyed retired reading.  The
   declaration is true in both directions by
@@ -10742,10 +10554,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   and, since `v0.35.161`, `…_of_blocked` says a block writes exactly what the
   migrated pre-receive return writes, the whole-leg frame that claimed *none on
   either path* having been true only because the transition omitted the write
-  (register row 57).  The arm's PIP chain walk stays
-  declared *dynamically* through `pipChainSchedFootprint` and the
-  `pipChainStart_endpointReceive` obligation, since a walked chain is unbounded and
-  no static footprint can enumerate it.  `maxLockSetSize` is unmoved, a
+  (register row 57).  `maxLockSetSize` is unmoved, a
   `SchedLockSet` carrying no cardinality bound.
 
   **And the OBJECT-domain members follow the same guard** (WS-RR RR8.16,
@@ -10824,7 +10633,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   **And the `.call` and `.reply` arms declare theirs, over write sets that now live
   in production** (WS-RR RR8.12 Cut C3a, `v0.35.163`).
   `schedLockSet_endpointCallOnCore` is `schedFootprintOfCores` of
-  `endpointCallDispatchWriteSet` — the arm's SM8.B write set — and of
+  `endpointCallWriteSet` — the arm's SM8.B write set — and of
   `endpointCallDispatchReplenishCores`, the donation's pair read the way the
   dispatch reads it: the guard `callDonationSchedContext?` at the WithCaps
   post-state, the two homes off the pre-state.  `schedLockSet_endpointReplyOnCore`
@@ -10842,12 +10651,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `…_covers_deschedule` and `…_covers_donation` on the reply side;
   `…_covers_dispatch_of_no_fault`, `…_covers_dispatch_of_fault` and
   `…_contains_abandon_runQueue_write` on the arm), and the empty segments are exact
-  in both directions over four new frames, among them the walk's
-  `propagatePipChainCrossCore_replenishQueueOnCore`, which needs no object-store
-  hypothesis.  The chain walks are in the run segments — each write set re-runs
-  the spine to the state its walk starts from and appends `pipChainWriteSet`
-  there, for `.call`, `.reply` and `.replyRecv` alike — with the
-  `pipChainStart_*` obligations adding the object domain's per-member TCB lock.
+  in both directions over their frames.
   The RR2.10 parametric `.reply` footprint's executing-core member is an
   over-declaration on a false justification (the reversion re-buckets each member
   on its *home* core), which the derived form drops.  Five write sets and one
@@ -11299,15 +11103,9 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   as the decisive case.
 
   **And `.receive`'s coverage names a sub-composition** (WS-RR RR8.12 Cut C6f,
-  `v0.35.179`).  It is the one declared arm whose priority-inheritance walk sits
-  outside its run segment — declared dynamically through `pipChainSchedFootprint`
-  — so `schedLockSet_endpointReceiveOnCore_coversWrites` is stated at the receive
-  leg composed with WS-OD OD3.6's donation, which is what that footprint bounded; a
-  claim at the whole hand-off was false of it, and a Tier 3 negative refused that
-  spelling.  Since WS-LS LS2.3 (`v0.36.67`) the footprint carries the walk's own
-  write set by simulation (`endpointReceiveHandoffChainWriteSet`), the theorem is
-  stated of `applyReceiveRendezvousHandoff`, the whole hand-off the arm runs, and
-  the negative refuses the leg-only spelling instead.  What made the leg statable is
+  `v0.35.179`).  `schedLockSet_endpointReceiveOnCore_coversWrites` is stated at
+  the receive leg composed with WS-OD OD3.6's donation, the whole hand-off the
+  arm runs.  What made the leg statable is
   `endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head` and its block-path
   sibling: the thread the leg reports is decided by the *pre-state* send queue, so
   a footprint resolved before the transition and a donation resolved after it name
@@ -11656,8 +11454,7 @@ because each is false without the other.
 `passiveServerHoldsDonatedContext_atCallDepthTwo` states what the workstream was
 opened to make true: a passive server reached at call depth ≥ 2 holds a
 scheduling context **and** that context's `boundThread` names it back — the first
-so `resolveEffectivePrioDeadline` reads a real reservation rather than falling
-back to the legacy TCB priority, the second so the CBS engine charges it.  The
+so the server runs on a real reservation, the second so the CBS engine charges it.  The
 `onCore` instance adds the replenishment migration, so the reservation's refills
 land on the core that now runs the server.
 
@@ -11914,16 +11711,12 @@ Seven properties of the surface this leaves.
    cancellation reclaim still ask; its argument is the holder while the
    trigger's is the answered caller.
 
-5. **The priority-inheritance reversion is unmoved**, because it keys on waiters
-   rather than on donations — a walk from the context's `boundThread` would
-   start at the wrong thread on exactly a delegated reply.
-
-6. **The two reply footprints still resolve their donation members through the
+5. **The two reply footprints still resolve their donation members through the
    binding**, and `lockSet_endpointReplyOnCore_covers_headDrivenPop` is what says
    they cover what the head-driven pop writes.  Repointing them is HP6.2, the
    cut that makes the divergence reachable.
 
-7. **The frozen mirror is head-driven too** (HP4.7).
+6. **The frozen mirror is head-driven too** (HP4.7).
    `frozenEndpointReplyWithDonationReturn` reads
    `frozenReplyFrameHeadHolder? st replyId` — no resolution needed there, because
    `replyId` *is* the presented capability and `frozenEndpointReply` refuses it
@@ -12162,12 +11955,7 @@ Four things this section fixes for a reader.
    was corrected rather than acted on.  Of the three facts, two are *eliminated*
    and one is *migrated*.
 
-3. **`recordedReplyServer?` is not retired with the resolver built over it.**  The
-   priority-inheritance chain walk reads it, because that walk keys on waiters
-   rather than on donations, and on a delegated reply the recorded server is not
-   the holder.
-
-4. **The evidence HP2 produced is kept as an executed witness rather than as a
+3. **The evidence HP2 produced is kept as an executed witness rather than as a
    theorem.**  `tests/SmpCrossCoreReplySuite.lean` computes the retired
    binding-driven reading beside the live one on the agreeing shape and on the
    orphan head, with the retired spelling private to that suite — so "the two
@@ -12448,150 +12236,50 @@ the reclaim with **only** its binding rewritten
 supplies the blocking state, the reply-object agreement and the queue links the three later
 steps each need separately.
 
-### 8.13 Priority Inheritance Protocol
-Priority inversion via Call/Reply IPC is mitigated by a deterministic Priority
-Inheritance Protocol (PIP). When a client blocks on a server via `Call`, the
-server's effective scheduling priority is transiently elevated to match the
-highest-priority client transitively waiting on it.
+### 8.13 Priorities
+A thread runs at its own priority and in its own domain, `TCB.priority` and
+`TCB.domain`, whatever its binding and whoever waits on it, as in seL4.  Both
+are typed to seL4's ranges (`Priority` a byte, `DomainId` one of the kernel's 16
+domains), so each names a row or a column of a core's ready-queue table without
+a check, and a priority above 255 is refused by the decode
+(`decodeSetPriorityArgs`).  `TCB.schedKey` is the pair the scheduler orders by.
 
-**TCB field**: `pipBoost : Option Priority := none`. When `some p`, the
-thread's effective priority is `max(SchedContext.priority, p)`.
+**There is no priority inheritance**, as seL4 has none (since `v0.37.184`,
+WS-SX SX53.3).  A server is given its clients' highest priority when it is set
+up; a passive server runs a client's work on the client's donated scheduling
+context, at the server's own priority and in the server's own domain.  A
+donation moves the budget and the period, never a scheduling parameter, so no
+write to one thread's parameters reaches another thread's.  The earlier
+transitive protocol walked a chain of blocked threads and a server's waiters,
+both as long as user programs made them.
 
-**Blocking graph**: `waitersOf` (all direct waiters, read from the
-reply-waiter queue), `blockingChain` (transitive upward walk).
-Acyclicity is a system-level invariant (`blockingAcyclic`); chain depth is
-bounded by `objects.size` (the object count; WS-UC UC2).
+**Ready queues** (`Kernel/Scheduler/ReadyTable.lean`,
+`RunQueueThreadLinks.lean`).  Each core holds one queue per domain and
+priority, as seL4's `ksReadyQueues`: a table of the first and the last thread of
+each queue, and for each domain a bitmap with one bit per priority, set exactly
+when that queue holds a thread (`RunQueueEnds.bits`).  The queued threads are
+linked through their TCBs (`TCB.runLinkOn`: the core, priority and domain they
+are queued under, and both neighbours), so an enqueue, a removal from any
+position and the reading of the highest occupied priority each take a fixed
+number of steps.  Within a queue the order is first in, first out.
+`runQueueRefinedOnCore` states that the table and the links are the abstract
+run queue, and every kernel entry keeps it.
 
-**Reply-waiter queues** (since `v0.36.84`, WS-ZA ZA4.6): the threads blocked on
-a reply from a server form a queue linked through their TCBs, as seL4 links
-endpoint queues.  Each TCB carries four codes (reply-waiter predecessor and
-successor, and, as a server, its queue's head and count); call and the receive
-of a call link the caller under the server last in the operation, and reply,
-the cancellation of a reply wait and timeout unlink it.  `waitersOf` reads the
-queue off these links, and the compiled maximum waiter priority walks the codes
-with no object scan and no list.  The invariant `replyWaitersConsistent`
-(`SeLe4n/Kernel/Scheduler/ReplyWaiters.lean`) states that every server's queue
-is a list of distinct threads linked both ways from its head, as long as its
-count, whose members are exactly the threads reply-blocked on that server; that
-a reply-blocked thread's server is a live thread and not itself; and that a
-thread blocked on no server holds no reply-waiter links; it is a conjunct of `ipcReachable`, preserved by every IPC arm the
-dispatcher runs.  A thread that still has reply waiters cannot be destroyed
-(`revocationRequired`), so a TCB retyped at its id inherits no waiter.
-Since `v0.37.0` (WS-ZA ZA6.37) the single-core reference operations link and
-unlink waiters as the per-core ones do (`endpointCall` and the receive of a
-call link the caller, `endpointReply` and `endpointReplyRecv`'s reply leg
-unlink it; the frozen operations do not yet), and the invariant is a conjunct
-of `SystemState.kernelRecordsSound` (`SeLe4n/Kernel/KernelRecords/Frame.lean`,
-with `teardownWellFormed`, `faultRecordParked` and the physical-address width
-bound), which the started boot establishes
-(`bootFromPlatformCheckedStartedFor_kernelRecordsSound`) and every committing
-entry keeps (`RecordsStage`; `KernelRecords/Entry.lean` and
-`syscallDispatchEntryState_recordsStage` in `KernelRecords/SyscallEntry.lean`,
-each entry closed on the records as `*_preserves_kernelRecordsSound`), from
-`ipcReachable` and the caller's readiness at the dispatch state.  The
-dispatcher's traversal covers every arm: the reply-receive keeps the records
-over the in-place fault answer and the ordinary reply alike
-(`RecordsStage.replyRecvTransferOnCore`).
-
-**Operations**:
-- `computeMaxWaiterPriority`: maximum effective priority among direct waiters
-- `updatePipBoostOnCore`: single-thread pipBoost recompute + conditional run queue migration on the holder's home core; `updatePipBoost` is its boot-core instance (one body since `v0.35.66`, the TCB write an in-place rewrite under the witnessed lookup)
-- `propagatePriorityInheritance`: chain walk applying updatePipBoost at each step
-- `revertPriorityInheritance`: structurally identical to propagation (same updatePipBoost)
-
-**Integration points**:
-- `endpointCallCrossCoreDispatch`: propagates PIP after Call completes (D4-L;
-  the single-core `endpointCallWithDonation` held this integration point until
-  `v0.35.192` deleted it as superseded)
-- `endpointReplyWithDonation`: reverts PIP after Reply unblocks client (D4-M)
-- `endpointReplyRecvOnCore`: reverts PIP from the recorded server for ReplyRecv,
-  and hands the receive leg's priority off on a delegated reply (D4-M, WS-OD
-  OD3.14; the single-core `endpointReplyRecvWithDonation` held this integration
-  point until `v0.36.49` deleted it as an orphan)
-- `suspendThread`: reverts PIP before cleanup pipeline (D4-N)
-- `timeoutThread`: reverts PIP when timed-out client was in `blockedOnReply` (D4-N)
-- `setPriorityOnCore`, `setMCPriorityOnCore` and `schedContextConfigure`'s bound
-  priority write: when the thread whose priority changes is reply-blocked, the
-  server it waits on holds a boost computed from the old priority, so each ends
-  by re-walking the chain from that server (`repropagateFromWaiter`,
-  `PriorityInheritance/Propagate.lean`, since `v0.36.58`).  Their lock
-  footprints and cross-core write sets name the chain's home cores
-  (`waiterChainWriteSet`, read from the pre-state: the priority write moves no
-  home core and no blocking edge).  The single-core `setPriorityOp` /
-  `setMCPriorityOp` and the frozen twins do not re-walk yet; the CBS plan's
-  CB1.9 (`inheritanceConsistent`) closes them.
-- API dispatch (Call/Reply/ReplyRecv): PIP propagation/reversion applied inline
-  for both enforced (`dispatchWithCapChecked`) and non-enforced (`dispatchWithCap`)
-  paths, ensuring consistent behavior regardless of information-flow enforcement
-
-**Composition with SchedContext donation (Z7)**: `effectiveSchedParams`
-computes `max(basePrio, pipBoost)`, where `basePrio` is
-`SystemState.threadBasePriority` — since `v0.35.133` the thread's **own**
-`TCB.priority` at every binding, that being the base's one home.  So PIP provides
-the boost whenever the transitive client priority exceeds the server's own band.
-
-Since `v0.35.3` a thread's scheduling parameters split in two, and the split is
-`SchedContextBinding`'s own: **reservation-owned** parameters (budget, period,
-deadline) come from the SchedContext a thread *runs on* (`scId?` — `.bound` or
-`.donated`), while **thread-owned** parameters (base priority, domain) come from
-the thread's own TCB fields, mirrored onto the SchedContext it *owns*
-(`ownScId?` — `.bound` alone) by the AK2-B propagation convention.
-
-Since `v0.35.133` for the band and `v0.35.136` for the domain, that mirror is
-**write-only**: a reservation still configures its bound thread's band and
-partition, but no scheduling decision reads either of its fields — every band
-read is `tcb.priority` (`resolveEffectivePrioDeadline_fst_eq_boostedPriority`)
-and every domain read is `tcb.domain` (`effectiveSchedParams_domain_eq`), both
-unconditional — so each parameter has one reading home and no reader can see a
-stale mirror.  That closes the `v0.35.98` divergence structurally rather than by
-adding a writer: a `seL4_TCB_SetPriority` demotion of a bound thread used to
-re-bucket it at the new band while every later wake re-inserted it at the old
-one, permanently, because the run queue is keyed by `TCB.boostedPriority` and the
-resolver read the reservation's field.
-
-**What that does *not* buy is the invariant, and PR #897's review is where the
-distinction gets printed** (`v0.35.136`).  The *writes* are still two, so
-`boundThreadPriorityConsistent` and `boundThreadDomainConsistent` are facts about
-their writers — `schedContextBind`, `schedContextConfigureBoundPropagate` and
-`updatePrioritySource` — and not invariants of the system.
-`returnDonatedSchedContext`'s bottom arm installs a `.bound` binding and writes
-neither home, so a reservation whose band or domain moved while it was on loan
-comes back disagreeing: a `.tcbSetPriority` on the **unbound** donor writes its
-TCB alone, and a `schedContextConfigure` of the **donated** reservation writes
-`sc.priority` and `sc.domain` alone (its propagation being gated on the donee's
-`ownScId?`, which is `none`).  Neither reconciliation is available to the pop —
-`tcb.* := sc.*` would undo a demotion or migrate a partition on an IPC reply, and
-`sc.* := tcb.*` would retune what a SchedContext capability's holder had just set
-and is projection-visible besides — so the closure is to stop storing either
-parameter twice, which is WS-CB's (`docs/REGISTERED_DEBT.md` table C).  Nothing
-is mis-scheduled by the residue, and the refutation is executed rather than
-asserted: `tests/PriorityManagementSuite.lean`'s `pm_od_09`/`pm_od_10`.
-
-A donation
-therefore moves budget, period and deadline and **not** priority or domain: a
-passive server runs its client's work on the client's reservation, at the
-server's own band and in the server's own partition, and rises to the client's
-band only through priority inheritance.  That is seL4-MCS's split, where both
-parameters are TCB fields (`tcb->tcbPriority`, `tcb->tcbDomain`) and the
-scheduling context carries budget and period.
-
-The chain walk (`propagatePipChainCrossCore`, completed on the `.receive` arm at
-`v0.34.141`) is therefore the only priority route between a client and the
-server it calls.  Before that cut the donated reservation supplied both
-thread-owned parameters for the donee, which crossed authority in both
-directions: `.tcbSetPriority` on the donee wrote the **client's** reservation,
-and `schedContextConfigure` on the client's reservation rewrote the **server's**
-own priority and domain — the latter migrating a thread between partitions on a
-capability that says nothing about it.  Every reader and writer of a thread-owned
-parameter now classifies through `ownScId?`, and each reader is pinned to
-`SystemState.threadBasePriority` by theorem.
-
-**Bounded inversion**: Priority inversion is bounded by
-`objects.size × WCRT(effectiveSchedParams)` ticks (parametric in WCRT).
+**Selection** (`chooseThreadEffectiveOnCore`,
+`Kernel/Scheduler/Operations/Selection.lean`) reads the head of the active
+domain's highest occupied queue and picks it when it may run on the core and has
+budget; it reads no other thread.  When that head has no budget the scheduling
+point picks nothing, takes the head off its queue
+(`parkUnfundedHeadOnCore`; the thread's context is on the release queue, which
+wakes it) and leaves the core's reschedule flag up, so the core takes another
+scheduling point at once: one thread per entry, however many are unfunded.  The
+kernel keeps threads without budget off the ready queues, so the case is a
+safeguard.  `chooseThreadEffectiveOnCore_selects_highest` states that no queued
+thread of the active domain has a higher priority than the one picked.
 
 ### 8.14 Bounded Latency Theorem
 The kernel's first machine-checked liveness property: a conditional worst-case
-response time (WCRT) bound for the CBS-aware, PIP-enhanced scheduler. This is a
+response time (WCRT) bound for the CBS-aware scheduler. This is a
 proof-only phase with zero kernel code changes.
 
 **Trace model** (`Kernel/Scheduler/Liveness/TraceModel.lean`): `SchedulerStep`
@@ -12618,11 +12306,8 @@ where D is the domain schedule length, L_max is the maximum domain entry length,
 N is the count of higher-or-equal effective priority threads, B is the maximum
 budget, and P is the maximum period in the priority band.
 
-**PIP enhancement**: `countHigherOrEqual_mono_threshold` proves that PIP-boosted
-threads have fewer higher-priority competitors (monotonicity in threshold).
-`pip_enhanced_wcrt_le_base` proves the PIP-enhanced WCRT bound is tighter than
-the base bound. This closes the previously parametric WCRT in D4's bounded
-inversion theorem.
+**Monotonicity**: `countHigherOrEqual_mono_threshold` proves that a thread of a
+higher priority has fewer competitors at or above it.
 
 **Evidence**: 58 surface anchor tests in `tests/LivenessSuite.lean`. Zero
 sorry/axiom.
@@ -12640,7 +12325,8 @@ kernel invariants:
 
 2. **`hBandProgress`** (M-25): Once the domain is active and the thread is
    runnable, higher-priority thread preemption completes within the CBS budget
-   bound `N × (B + P)`. This depends on CBS admission control and the
+   bound `N × (B + P)`. This depends on how much of the core the
+   contexts reserve, which user level decides, and on the
    `eventuallyExits` hypothesis (below).
 
 **Sub-dependency — `eventuallyExits`** (M-24): `hBandProgress` internally
@@ -13037,7 +12723,7 @@ constructor masks or proves its byte and no operation needs a validity premise.
 The kernel's non-interference (NI) guarantees cover all kernel-primitive
 transitions via 35 `NonInterferenceStep` constructors in
 `SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean`. These include IPC
-(with SchedContext donation and priority inheritance protocol propagation),
+(with SchedContext donation),
 scheduling (including domain rotation via `ComposedNonInterferenceStep`),
 capability operations, lifecycle, and decode/dispatch paths. The
 `dispatchSyscallChecked_preserves_projection` theorem (`API.lean`) bridges

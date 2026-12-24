@@ -325,9 +325,8 @@ SX8.3 adds label 36 (`SchedContext_UnbindObject`) and lets SchedContext_Unbind
 take a context from a holder that has it by donation: the holder, then the
 notification, then the reply stack the context heads
 (`schedContextUnbindReply`, shared with context finalisation), and answers
-in place every reply shape to a caller recording no server on a reply object
-linked to nothing (`replyDispatch_unlinked_inPlace`), and every reply-receive
-shape on it (`replyRecvAnsweringOnCore_unlinked_inPlace`). Under the owner's
+in place every reply and reply-receive shape on a reply object linked to nothing
+(`replyRecvAnsweringOnCore_arm_inPlace`). Under the owner's
 decisions D25–D30 it also carries `contextLendersLabelsEqual` (every lender on a
 context's stack carries the context's label, equality since SX16) across every
 kernel entry, so a
@@ -693,8 +692,8 @@ share one reservation and nothing outside the component is delayed by more than
 that reservation.  The root scheduler becomes **EDF-first** (maintainer's
 decision at planning time): deadlines are kernel-owned CBS deadlines, priority
 is the tie-break for deadline-bearing threads and the order of the legacy
-unbound class, and priority inheritance becomes deadline inheritance for the
-EDF class — a change to the flat model that CB1 lands as three switch cuts,
+unbound class (no inheritance: seL4 has none, and the kernel's went at
+`v0.37.184`) — a change to the flat model that CB1 lands as three switch cuts,
 each with its proofs and its fixture refresh, before any server exists.  Servers are core-homed, members
 share the server's security label, and every generalising cut after CB1
 carries the theorem that the model is unchanged on states without servers.
@@ -2623,7 +2622,7 @@ BP4.2 evidence.
 **PR #904's review, and the rows this PR had registered, are fixed rather than
 registered** (`v0.36.41`).  Seven things new code must respect.  (1) **A core
 records the thread its registers hold at EL0** (`MachineState.resident`,
-written by `PriorityInheritance.settleResidencyOnCore`, the last step of every
+written by `CoreDispatch.settleResidencyOnCore`, the last step of every
 state-committing entry's atomic commit): a remote deschedule empties a core's
 `current` slot while the thread still runs there, and the next EL0 exception on
 that core now saves its frame into the resident thread
@@ -2683,6 +2682,16 @@ code may assume:
   never a raw cut at QEMU's default address; a lane that boots `raspi5b` builds
   rpi5_machine with `scripts/setup_rpi5_machine.sh`, and rpi5_machine moves
   only by editing that script's pin, in its own PR.
+- **Priorities are fixed numbers and the scheduler walks nothing** (WS-SX
+  SX53.3, `v0.37.184`).  The kernel has no priority inheritance, no thread
+  deadline and no list of a server's waiting clients, as seL4 has none; a
+  constraint below that speaks of a boost, a chain walk or a chain marker is
+  about code that is gone.  A thread's key is `TCB.schedKey`; the run queue is
+  the ready-queue table (`ReadyTable.lean`) and the threads' links, never a list
+  searched; a scheduling point reads one queue head
+  (`chooseThreadEffectiveOnCore`) and ends with `parkUnfundedHeadOnCore` when it
+  picks nothing.  A new kernel loop whose length a user program sets fails Tier 1
+  (`LoopBoundCensus`).  A configure does not sum utilization over contexts.
 - **No kernel entry allocates (WS-ZA, closed `v0.37.0`).**  New code on the syscall path
   follows the WS-ZA plan's rules D1–D5 (the plan is archived; see the `WS-ZA` row
   of *Archived plans by ID*).
@@ -2915,9 +2924,9 @@ code may assume:
   declared lock on the tree's most-travelled IPC path, and a `.replyRecv` on one
   core and a `.tcbSuspend` of that queued caller on another had provably
   disjoint footprints while both writing it.  Both members are declared now
-  (`receiveRendezvousDonatedSc?`, `recordedReplyServer?`, both threaded through
-  `lockSet_endpointReplyRecvOnCore`), the delegated case declares
-  (`lockSetForSyscall_replyRecv_delegated_declares`) rather than falling back to
+  (`receiveRendezvousDonatedSc?` and the answered frame's holder, both threaded
+  through `lockSet_endpointReplyRecvOnCore`), the delegated case declares
+  (`lockSetForSyscall_replyRecv_eq`) rather than falling back to
   the coarse serialisation, and `lockSetForSyscall_replyRecv_delegated` — which
   concluded `none` — is retired.  New code must not read that refusal as live.
   The
@@ -2948,9 +2957,7 @@ code may assume:
   new code must respect.  (1) **The arity is an argument, not a definition.**
   `sortedSchedCorePair` and `sortedSchedCoreTriple` were this question at two
   arities and are **deleted**, with a Tier 3 negative refusing each tree-wide;
-  a footprint needing four cores passes a four-element list, and a footprint
-  resolved from a *walk* passes whatever the walk found
-  (`pipChainSchedFootprint` does).  (2) **A hand-inlined `if`-chain over two
+  a footprint needing four cores passes a four-element list.  (2) **A hand-inlined `if`-chain over two
   cores is the same defect**: `cancelDonatedDonationOnCoreSchedLockSet` carried
   one for eleven cuts, forty lines below a comment asserting the shared
   definition was used everywhere below it, and its uniqueness and ordering
@@ -3034,10 +3041,7 @@ code may assume:
   covers six per-core slots of which the replenish queue is **not** one.  (4)
   **`.receive` and `.replyRecv` are deliberately still undeclared at this cut**:
   both donate, so their replenish segments are non-empty and their cores come from
-  the migration rather than from a confinement write set, and `.receive`'s chain
-  leg is not pre-state computable at all (`receiveRendezvousHandoffWriteSet` takes
-  the post-donation state) — those cores are declared through the dynamic chain
-  extension, as the object domain declares them.  `.receive` is declared at Cut
+  the migration rather than from a confinement write set.  `.receive` is declared at Cut
   8a-ii (`v0.35.107`, the bullet below), `.replyRecv` at Cut C2 (`v0.35.162`, the bullet after that), `.call` and `.reply` at Cut C3a (`v0.35.163`, the bullet after those), and the three TCB-control arms at Cut C3b-i (`v0.35.167`, the bullet after that).  **And that sentence named two arms where the
   derivation gives many more** (`v0.35.104`, found by running the sweep on this
   note rather than by a review): four arms declare a scheduler footprint and the
@@ -3108,12 +3112,7 @@ code may assume:
   (`endpointReceiveHandoffReplenishCores_of_blocked_returning`, with
   `…_eq_migration` the licence that the pre-state pair **is** the migration's),
   and the whole-leg frame is retired for per-path ones — see the standing
-  constraint on the pre-receive return below.  (3) **The chain walk is declared
-  dynamically, not statically.**  The arm also runs `applyReceiverPipHandoff`,
-  whose cores are state-discovered; `PriorityInheritance.pipChainSchedFootprint`
-  declares them per walked member and `pipChainStart_endpointReceive` is the SM3.C
-  obligation that ties the walk to it.  A static footprint that tried to
-  enumerate them would be a footprint over an unbounded set.  (4) **Two more
+  constraint on the pre-receive return below.  (3) **Two more
   production relocations, for the reason `v0.35.59` states.**
   `endpointReceiveDualWriteSet` and
   `endpointReceiveDualWithCapsOnCore_scheduler_eq` were declared in the staged
@@ -3240,7 +3239,7 @@ code may assume:
   return first the intermediate state *is* the violation being closed, and a
   Tier 3 negative refuses the swapped order.  (2) **The prefix is
   `abortPendingIpcOnEndpoint`, not `timeoutThread`** — the timeout's objects-only
-  half, without the wake and the priority-inheritance revert — because
+  half, without the wake — because
   `cancelIpcBlocking_scheduler_eq` has four cross-core consumers and must stay
   true.  (3) **The reclaim is all-or-nothing**: a refused return discards the
   abort, since `cancelledCallerDonation?` resolves through the *holder* and can
@@ -3392,14 +3391,7 @@ code may assume:
   queue's well-formedness), so every stage carries `wellFormed` forward
   (`handleRescheduleSgiOnCore_preserves_unplaced`,
   `switchToThreadOnCore_preserves_unplaced`) and the holder's TCB is never
-  consulted; the placed direction's resolvability chain
-  (`propagatePipChainCrossCore_getTcb?_isSome` and its siblings) went with it.
-  The chain walk's run-queue and `current` frames
-  moved to `Scheduler/PriorityInheritance/Propagate.lean` for the reason the second
-  cut named a prefix — `IPC/Invariant/FaultProgress.lean`, where they sat, imports
-  `IPC.CrossCore.Fault`, which imports `Cancellation` — and its three
-  `_not_mem_of_not_mem` forms were retired with them, the biconditional being the
-  answer.  **And the single-core reference path reads it too, since `v0.35.93`**
+  consulted; the placed direction's resolvability chain went with it.  **And the single-core reference path reads it too, since `v0.35.93`**
   (RR8.12's fifth cut): `cancelIpcBlockingReclaimed` and the wake family (the
   holder-deschedule family since `v0.35.158`) were
   declared in `IPC/CrossCore/Cancellation.lean`, which *imports*
@@ -3492,12 +3484,10 @@ code may assume:
   `sameSchedContextBindings.of_objects_getElem_eq` for the wake of a `.ready`
   thread — so a pre-state `none` is the post-state's answer
   (`endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none`).
-  (d) **Three payoffs, at three units**: the donation step is the identity
+  (d) **Two payoffs, at two units**: the donation step is the identity
   (`applyReceiveRendezvousDonation_eq_self_of_no_donation`, over the general
-  `applyReceiveRendezvousDonation_of_no_donation` in `Donation.lean`), the arm's
-  whole hand-off writes no replenish queue
-  (`applyReceiveRendezvousHandoff_replenishQueueOnCore_of_no_donation` — not the
-  identity, since the chain walk still runs), and the footprint declares no
+  `applyReceiveRendezvousDonation_of_no_donation` in `Donation.lean`), and the
+  footprint declares no
   replenish lock
   (`schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_no_donation`).
   (e) **The coverage claim is stated at the donation's OWN resolver on its OWN
@@ -3512,17 +3502,7 @@ code may assume:
   below; until then `receiveRendezvousDonatedSc?` and `endpointCallDonatedSc?`
   declared a SchedContext write lock for a donation the resolver declines.
 
-  (6) **The claim is made about the step the ARM runs, not only about the donation.**
-  `API.lean`'s `.receive` arm calls `applyReceiveRendezvousHandoff`, which is the
-  donation **and** WS-OD OD3.14's priority-inheritance walk under one guard, so
-  `applyReceiveRendezvousHandoff_eq_self_of_blockedOnSend` sits beside the
-  donation-level fact — *a proxy is not the fact*, and a consumer reaching for the
-  component would be reasoning about a sub-step of the transition it brackets.  The
-  walk writes run queues rather than replenish queues (declared dynamically through
-  `pipChainSchedFootprint`), so the replenish segment's own licence is still the
-  donation half; both exist so neither can be read as the other.
-
-  (7) **The witness computes the retired readings beside the live one.**
+  (6) **The witness computes the retired readings beside the live one.**
   `tests/SmpIpcSuite.lean` §3.26 drives three shapes through the live operations —
   a `Call` to a passive server (both cores declared, and the donation hands the
   context over at the state it runs on), a plain `Send` (the sender-keyed reading
@@ -3667,8 +3647,7 @@ code may assume:
   `LockSet` is capped at `maxLockSetSize`, so a footprint naming only the source
   CNode would be **false** of the transition — which this project rates worse
   than no footprint at all.  `permittedKinds .cspaceRevoke` says which kinds a
-  future declaration may contain, in the shape the PIP chain walk's
-  `pipChainStart_<τ>` markers take for the same reason.  The inventory's coverage
+  future declaration may contain.  The inventory's coverage
   claim is therefore stated over `declaresStaticLockFootprint` — a total
   classification with its own `_false_iff` pin — rather than against
   `SyscallId.count`, because demanding an entry for this arm would force a
@@ -3954,7 +3933,7 @@ code may assume:
   that correction is the cut's own finding: every step of both composites falls
   into one of three classes rather than needing a pullback — it preserves every
   `ipcState` (the queue splice, the capability transfer, the reply link, the
-  SchedContext donation, the priority-inheritance walk, the run-queue removal, each
+  SchedContext donation, the run-queue removal, each
   getting `ipcStateFrame`, the relation `QueueSplicePreservation.lean` already owned
   for this question), it writes `.ready` (`storeTcbReceiveComplete` and the wake's
   `enqueueRunnableOnCore`, which *shrink* the blocked-sender set and are therefore
@@ -4024,8 +4003,8 @@ code may assume:
   step's lift would have been a fresh case analysis over predicates it does not
   touch.  Six things new code must respect.  (1) **The scheduler frame takes TCB
   SURVIVAL, not store equality.**  A step that rewrites the current thread's own
-  TCB — the reply leg's `ipcState` write, the donation's binding write, the
-  walk's `pipBoost` write — is the common case, and equality would refuse exactly
+  TCB — the reply leg's `ipcState` write, the donation's binding write — is the
+  common case, and equality would refuse exactly
   the steps the frame exists for; a Tier 3 negative refuses that hypothesis
   coming back.  (2) **The narrower frame is at the fields the invariant reads**:
   `SchedulerState` has nine and the base invariant reads `current` and
@@ -4198,8 +4177,8 @@ code may assume:
   reply pop's is the import graph's.**  `returnDonatedSchedContext` is declared in
   `IPC/Operations/Endpoint.lean`, below both bundle modules, so its lifts are
   beside the bundles; `applyCallDonationOnCore` is declared in
-  `IPC/Operations/Donation.lean`, which composes the priority-inheritance walk and
-  so sits *above* the scheduler-invariant layer — neither bundle module can name
+  `IPC/Operations/Donation.lean`, which sits *above* the scheduler-invariant
+  layer — neither bundle module can name
   it.  Its lifts are therefore in `IPC/CrossCore/EndpointCallDispatch.lean` beside
   the chain that composes them, and the docstring says which fact decides that
   rather than leaving a reader to infer a convention.
@@ -4355,19 +4334,13 @@ code may assume:
   public `restoreToReadyMidState` — a pin between two spellings of one prefix is
   the signal to make one of them the definition.  The R5.D shim
   `clearTcbIpcFields` and its theorems went in the same cut, having no consumer.
-  The same signal closed the single-thread PIP boost update at `v0.35.66`:
-  `updatePipBoost` and `updatePipBoostOnCore` were two copies of one body
-  differing in the literal core, held together by an `rfl`, so the single-core
-  name is now *defined* as the per-core update at `bootCoreId` and
-  `updatePipBoost_eq_updatePipBoostOnCore_bootCore` stays as the equation
-  consumers rewrite with — definitional, and still the fact that the two cannot
-  diverge.  What is still raw is registered with its measurement (65 sites in 52
+  What is still raw is registered with its measurement (65 sites in 52
   executable declarations across 22 files after `v0.35.64`; 60 in 47 across 22
   after `v0.35.65` moved the scheduler's context-save family —
   `saveOutgoingContext`, `saveOutgoingContextChecked`,
   `saveOutgoingContextOnCore`, `preemptCurrentOnCore` — and
   `setThreadCpuAffinity`; **53 in 41 across 20** after `v0.35.66` moved
-  `enqueueRunnableOnCore`, `updatePipBoostOnCore`, `timerTick`,
+  `enqueueRunnableOnCore`, `timerTick`,
   `refillSchedContext` and `handleYieldWithBudget`; **43 in 37 across 17** after
   `v0.35.67` moved `timerTickBudget`, `timerTickBudgetOnCore`,
   `enqueueIdleThreadOnCore` and the trace model's `stepPost`; unchanged at
@@ -4696,27 +4669,6 @@ code may assume:
   return, and must not add a bundle theorem that threads `donationOwnerValid` on
   such a state: it would be vacuous rather than conditional, which is how the
   nine pre-RR3.12 reply bundles asserted nothing on the ordinary seL4-MCS path.
-- **...and the bare reply and the leg the kernel dispatches disagree about
-  delegated authority** (PR #895 review round 22).  `endpointReplyOnCore` dropped
-  the `replier == expected` gate at PR #822 review 6J-lYm — authority is the
-  presented reply capability, which the dispatch resolves, and seL4-MCS reply
-  caps are delegatable — while the **bare** `endpointReply`, `endpointReplyRecv`
-  and the single-core `endpointReplyWithDonation` that composes the first still
-  carry it.  The live `.reply` arm routes through
-  `replyTransferOnCoreChecked` → `endpointReplyCrossCoreDispatch`, so **the
-  kernel admits a delegated reply-cap holder and the single-core composites
-  refuse one**, whatever `endpointReplyOnCore`'s "mirrors the single-core
-  `endpointReply`" wording suggests.  Two things new code must respect.  (1) The
-  divergence is pinned in both directions —
-  `endpointReplyCrossCoreDispatch_independent_of_replier` (every use of `replier`
-  is the unused `_replier`, so a delegate gets the non-delegated behaviour) and
-  `endpointReplyWithDonation_refuses_delegated_replier` — so a coverage claim, a
-  refinement or a mirror must name *which* spelling it is about; `frozenBranchLiveLeg`
-  and `frozenBranchLiveOperation` carry the frozen surface's counterparts as data
-  for exactly that reason.  (2) The direction is fail-**closed** (legitimate
-  authority declined, never illegitimate authority admitted) and the single-core
-  composite has no production caller, so this is a divergence to respect rather
-  than a hole; giving the question one answer is registered debt.
 - **A bare endpoint splice's post-state does not satisfy
   `ipcStateQueueMembershipConsistent`.**  `endpointQueueRemoveDual` takes a
   thread out of its endpoint queue and deliberately does **not** touch that
@@ -4828,8 +4780,7 @@ code may assume:
   `EndpointCallInvariant` surface and is staged with it — CI builds it on every
   PR through `Platform.Staged`; a linked kernel image does not.  The `.reply`
   chain's (`IPC/CrossCore/EndpointReplyDispatchInvariant.lean`), the
-  priority-inheritance walk's (`IPC/Invariant/DonationPreservation.lean` §8),
-  the send/receive/stash/wait and `replyRecvReturnDonation` bundles are all
+  send/receive/stash/wait and `replyRecvReturnDonation` bundles are all
   production (`EndpointReplyInvariant` always was — the first staging rationale
   misnamed it).  Production code must not cite the call chain's bundle.  RR3.22 (v0.34.43)
   closed two of the four gaps this bullet used to list: the `endpointReplyRecvOnCore`
@@ -5376,16 +5327,10 @@ code may assume:
   caller's context is now donated to an `.unbound` receiver exactly as this
   kernel's own `.receive` arm and seL4-MCS's `receiveIPC` → `reply_push
   (canDonate)` donate (`replyRecvPostReceiveDonation`'s `none` arm runs
-  `applyRendezvousCallDonation` then the walk); `replyRecvPostReceiveReplenishCores`'s
+  `applyRendezvousCallDonation`); `replyRecvPostReceiveReplenishCores`'s
   `none` arm widened in the same cut, the licence takes the declined-donation
   premise, and `tests/SmpIpcSuite.lean` §3.29 (b)'s rows are flipped to the
-  donation.  (6) **The two chain
-  walks are in the run segment**: `endpointReplyRecvWriteSet` re-runs the spine to the
-  state each walk starts from and appends `pipChainWriteSet` there, so the walked
-  members' run queues are static members, and the `pipChainStart_replyRecv*`
-  obligations add the object domain's per-member TCB locks through
-  `pipChainSchedFootprint` (`v0.35.162` said "declared dynamically"; corrected at
-  Cut C3a).  `maxLockSetSize` is unmoved.  §3.29 drives all three shapes through the live
+  donation.  `maxLockSetSize` is unmoved.  §3.29 drives all three shapes through the live
   operations — the steady state with a second client on a third core (three cores
   named), the legacy client (none), and a delegated invoker that blocks holding a
   loan (all four) — asserting the segment, the footprint and the post-state
@@ -5393,7 +5338,7 @@ code may assume:
 - **...and the `.call` and `.reply` arms declare theirs, over write sets that now
   live in production** (WS-RR RR8.12 Cut C3a, `v0.35.163`).
   `schedLockSet_endpointCallOnCore` (`IPC/CrossCore/EndpointCallDispatch.lean` §3)
-  is `schedFootprintOfCores` of `endpointCallDispatchWriteSet` — the arm's SM8.B
+  is `schedFootprintOfCores` of `endpointCallWriteSet` — the arm's SM8.B
   write set, which `endpointCallCrossCoreDispatch_confinedToCores` is stated at —
   and of `endpointCallDispatchReplenishCores`, the donation's pair;
   `schedLockSet_endpointReplyOnCore` (`EndpointReplyDispatch.lean` §6) is the same
@@ -5401,7 +5346,7 @@ code may assume:
   the return's pair; and `schedLockSet_replyTransferOnCore` (`Fault.lean` §6) is
   the **arm's** — seL4's `doReplyTransfer` branch — over the dispatch's at the
   message each branch hands it, plus on an abandon the faulted thread's home core.
-  **Inert** until the bracket cut.  Six things new code must respect.  (1) **A
+  **Inert** until the bracket cut.  Five things new code must respect.  (1) **A
   replenish segment mirrors the dispatch's own guard at the state the dispatch
   asks it**: the `.call` segment asks `callDonationSchedContext?` at the WithCaps
   post-state and reads the two homes off the pre-state, exactly as
@@ -5424,31 +5369,18 @@ code may assume:
   (4) **Coverage is at the resolved cores, and the RR2.4 shape is covered while
   the RR2.10 shape is not**: `schedLockSet_endpointCallOnCore_covers_parametric`
   holds because every core the parametric `.call` footprint declares is written;
-  the parametric `.reply` footprint declares the executing core's run queue on the
-  ground that the reversion re-buckets "locally", which is false — it re-buckets
-  each member on its *home* core, and nothing in the dispatch writes the
-  replier's own core — so that member is an over-declaration the derived form
+  the parametric `.reply` footprint declares the executing core's run queue, and
+  nothing in the dispatch writes the replier's own core — so that member is an over-declaration the derived form
   drops, and what is covered is the donation-return footprint the parametric form
   declares correctly (`…_covers_donation`, `…_covers_migration`,
   `…_covers_deschedule`).  (5) **The empty segments are exact in both
   directions** (`…_no_replenishQueue_of_no_donation` / `_of_no_receiver` /
   `_of_no_head` against `endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_donation`
   / `_of_no_receiver`, `endpointReplyCrossCoreDispatch_replenishQueueOnCore_of_no_head`
-  and the arm's `replyTransferOnCore_replenishQueueOnCore_of_dispatch`), over four
-  new frames — the bare and WithCaps call legs', the declined donation's, and the
-  walk's `propagatePipChainCrossCore_replenishQueueOnCore`, which needs **no**
-  object-store hypothesis: a claim about what a transition writes should not have
-  to assume the invariant it preserves.  (6) **The chain walks are in the run
-  segments**, for `.call`, `.reply` and `.replyRecv` alike: each write set re-runs
-  the spine to the state its walk starts from and appends `pipChainWriteSet`
-  there, so the walked members' run queues are static members, bounded by the
-  object count (a `SchedLockSet` carries no cardinality bound); what the
-  `pipChainStart_*` obligations still add through `pipChainSchedFootprint` is the
-  object domain's per-member TCB write lock, which no scheduler footprint can
-  name.  `.receive` (Cut 8a-ii) is the one declared arm whose walk is not in its
-  run segment.  Five write sets and one frame moved here from the staged
+  and the arm's `replyTransferOnCore_replenishQueueOnCore_of_dispatch`), over
+  the frames of the bare and WithCaps call legs and of the declined donation.
+  Three write sets and one frame moved here from the staged
   `InformationFlow/NonInterferenceCrossCore.lean` (`endpointCallWriteSet`,
-  `endpointCallDispatchChainWriteSet`, `endpointCallDispatchWriteSet`,
   `replyDonationDescheduleCores`, `endpointReplyDispatchWriteSet`,
   `endpointCallWithCapsOnCore_scheduler_eq`), each with a tombstone, the
   confinement theorems staying staged — the layering rule Cuts 5, 7, 8a-ii and C2
@@ -5984,15 +5916,10 @@ code may assume:
   the moment either side moved, so the write set is still the arm's own; what
   changed is that the duplicate is now asserted, with the restart's *empty* append
   as its control — a write set naming every core satisfies neither.
-- **...and a coverage claim's UNIT is what the footprint bounds, which may be a
-  sub-composition** (WS-RR RR8.12 Cut C6f, `v0.35.179`).  `.receive` is the one
-  declared arm whose chain walk sits **outside** its run segment — the walk's
-  cores are state-discovered and are declared dynamically through
-  `pipChainSchedFootprint` — so `schedLockSet_endpointReceiveOnCore_coversWrites`
-  is stated at the leg composed with WS-OD OD3.6's donation, and a claim at the
-  whole hand-off would be *false* of that footprint.  A Tier 3 negative refuses
-  that spelling, because a coverage theorem naming the wrong unit reads exactly
-  like one naming the right one.  Three things new code must respect.
+- **...and a coverage claim's UNIT is what the footprint bounds** (WS-RR RR8.12
+  Cut C6f, `v0.35.179`).  `schedLockSet_endpointReceiveOnCore_coversWrites`
+  is stated at the leg composed with WS-OD OD3.6's donation, which is the whole
+  hand-off the arm runs.  Three things new code must respect.
 
   (1) **A footprint resolved BEFORE a transition and a resolver read AFTER it
   must be shown to name the same thing.**  The arm hands the hand-off the thread
@@ -6133,291 +6060,14 @@ code may assume:
   `select_changed_anchors.py` writes its `# derivation:` line to stderr and the
   invocation had merged it in with `2>&1`.  The gate was right; read a shortfall as
   a question about the selection before reading it as a question about the anchors.
-- **A thread's base priority has ONE home: `TCB.priority`** (`v0.35.133`).  It had
-  **two** until this cut — the TCB field and, mirrored onto it by the AK2-B
-  propagation convention, its reservation's `SchedContext.priority` — with
-  `SystemState.threadBasePriority` choosing between them by
-  `SchedContextBinding.ownScId?` and `boundThreadPriorityConsistent` keeping the
-  pair in step.  The pair is what `v0.35.98` found `.tcbSetPriority` not
-  maintaining: a demotion re-bucketed the thread at its new band while every
-  later wake re-inserted it at the old one, permanently, because the run queue is
-  keyed by `TCB.boostedPriority` (the thread's field) and the resolver read the
-  reservation's.  A demotion that does not stick is a temporal-isolation break in
-  exactly the mixed-criticality deployments MCS exists for, and it needed no
-  authority beyond what the syscall already requires.
-
-  **The remedy is structural rather than another writer** — for *reads*, and
-  `v0.35.136` is where that qualification stops being implied and starts being
-  printed.  This paragraph said "with one home the pair is unfalsifiable by
-  construction, so a stale mirror is not a defect that was fixed but a state no
-  writer can reach", and PR #897's review found the writer: the collapse gave the
-  band one **reading** home and left it two **writing** homes, so a stale mirror
-  is still reachable and `boundThreadPriorityConsistent` is still falsifiable —
-  it just no longer mis-schedules anything, which is the whole of what the
-  collapse bought.  See the standing constraint *a `bound*Consistent` predicate
-  is a writer fact* below for the two routes and the register row.  Six things
-  new code must respect.
-
-  (1) **Every reader reads `TCB.priority`, at every binding.**  Five did the
-  classification and all five are collapsed: `SystemState.threadBasePriority`,
-  `resolveEffectivePrioDeadline`, `effectiveSchedParams`,
-  `getCurrentPriorityChecked` and the frozen
-  `FrozenSystemState.threadBasePriority`.  `threadBasePriority_eq`,
-  `effectiveBucketPriority_eq` and `FrozenSystemState.threadBasePriority_eq` are
-  the `rfl` statements of that, and `FrozenSystemState.threadBasePriority_eq_live`
-  is the live/frozen agreement — which under two homes could only be stated per
-  binding and under a consistency hypothesis, and is now the strongest form such
-  an agreement can take.
-
-  (2) **`effectiveBucketPriority` was the THIRD copy of the resolver and its body
-  is gone.**  It mirrored `resolveEffectivePrioDeadline` because
-  `Scheduler/Invariant.lean` sits below `Selection.lean` and could not call it —
-  a second implementation held in step by a pin, which is the shape this project
-  spends its length retiring and which existed only because there were two bases
-  to choose between.  It is `TCB.boostedPriority` now and the pin is `rfl`.
-
-  (3) **The run-queue invariants moved with the readers, and then COLLAPSED.**
-  `effectiveParamsMatchRunQueue` and `effectiveParamsMatchRunQueueOnCore` asserted
-  on their `.bound` arm that the recorded bucket equals the RESERVATION's
-  `priority`.  That was over-strong the moment the base had one home — the queue
-  is keyed by `TCB.boostedPriority` — and under two homes it was precisely the
-  conjunct that had to hold for the `v0.35.98` defect not to strand a demoted
-  thread.  With all three arms saying the same thing the binding case analysis is
-  **deleted**, and auditing this cut's own diff is what showed that keeping it was
-  wrong rather than merely untidy.  Its `.bound` arm ended `| _ => True`, so a
-  bound thread whose reservation did not resolve was silently excused from the
-  bucket claim: *a scanner's default branch is a decision* one artefact over — a
-  **predicate's** default arm is one too, and that one excused a case nobody chose
-  to excuse.  And under two homes this predicate and `schedulerPriorityMatch` were
-  **jointly unsatisfiable** for any bound thread whose mirror had drifted, which is
-  the S-H04 over-constraint `Scheduler/Operations/Core.lean`'s own header records
-  — so the collapse is what makes the pair satisfiable rather than merely shorter.
-
-  (4) **Three theorems retire into one, and the HYPOTHESES are the point.**
-  `boostedPriority_eq_resolve_unbound` (AI3-A) related the selector's base
-  component to `TCB.boostedPriority` at `.unbound`;
-  `resolveEffectivePrioDeadline_fst_eq_boostedPriority_of_agree` (SM5.I) extended
-  it to `.bound` **under the `boundThreadPriorityConsistent` agreement specialised
-  to the thread**; `resolveEffectivePrioDeadline_fst_of_donated` (WS-OD) was the
-  `.donated` payoff.  With one home the `.bound` arm reads the TCB field like the
-  other two, so that agreement hypothesis is discharged by nothing at all — and a
-  name like `_of_agree` kept past its hypothesis is not merely redundant, it
-  *teaches a false dependency*: a reader would go on believing that weakening the
-  bind/configure propagation costs the selector its priority ordering.  It does
-  not.  The three are deleted for the one unconditional
-  `resolveEffectivePrioDeadline_fst_eq_boostedPriority`, with a tombstone and
-  three Tier 3 negatives.  **Deadlines have no counterpart and must not be read as
-  having one**: bind copies only the priority, so a TCB-*deadline* comparison still
-  diverges from the selector for exactly the bound threads CBS exists for, which is
-  what the `chooseThreadEffectiveOnCore` gate says.
-
-  (5) **`SchedContext.priority` survives as what it always was on the WRITE side**
-  — the band a reservation *configures* its bound thread to, propagated into the
-  TCB by `schedContextBind` and `schedContextConfigureBoundPropagate` — and no
-  scheduling decision reads it.  `boundThreadPriorityConsistent` is therefore no
-  longer load-bearing for any read; it is **kept, not retired**, as the only
-  artefact stating that the propagation happened, which is a real property of those
-  two writers and not a tautology.  A new *reader* of `SchedContext.priority` as a
-  thread's band is the defect this cut closed; a new *writer* still propagates.
-  **And a justification that names a constraint the cut removed invites deleting a
-  live write**: `schedContextBind`'s propagation comment said the two run-queue
-  invariants *jointly force* `tcb.priority = sc.priority` with no operation
-  establishing it — its whole stated reason, and false the moment neither predicate
-  read a reservation.  When a cut retires a constraint, sweep the comments that
-  cite it as a *reason*, not only the ones that cite it as a fact.
-
-  (6) **A witness for a collapsed mirror lives on the state the collapse makes
-  UNREACHABLE.**  The soundness argument and the testability problem are the same
-  sentence: on a state satisfying `boundThreadPriorityConsistent` the two readings
-  agree *by construction*, so a fixture built there asserts nothing about which one
-  is live and passes either way.  What discriminates is a **drifted** state — the
-  shape `v0.35.98` produced — and four fixtures in this tree were already sitting
-  on one, which is why all four failed when the readers collapsed.  The instinct on
-  such a failure is to make the fixture consistent; that is right for a fixture
-  whose subject is the *operation* and wrong for one whose subject is *which field
-  the operation reads*, and doing it everywhere would have left the cut with no
-  decisive witness at all.  So `AK8-E.2` and `AN10-D.6` keep their drifted states
-  and flip their expectations; `PM-010b` becomes consistent because its subject is
-  the cap firing, with `PM-010c` added to carry the drifted half; and the
-  `v0.35.99` frozen-ceiling witness is restated over **both** branches of the cap,
-  since the divergence it was written for has no state left to arise on and what
-  survives is that the two surfaces fire *and decline* together.  Generalising:
-  when a cut makes two readings agree everywhere, the only witness that can fail on
-  a revert is one standing on the disagreement the cut abolished — keep it, name it
-  as such, and say in the fixture why the state is one the kernel no longer
-  reaches.
-
-  The collapse is behaviour-preserving on every reachable state, and that is
-  measured rather than argued: `schedContextConfigurePropagates` is
-  `ownScId? = some scId`, which is exactly the condition the retired resolver
-  classified on, so the two readings differ only where the mirror had already gone
-  stale — and the golden trace is byte-identical at 239/239 with the whole library
-  building.
-
-  The **frozen** surface writes the configured band too (`v0.35.99`):
-
-  `FrozenSystemState.threadBasePriority` is its reader and
-  `frozenWriteBasePriority` the one writer both `frozenSetPriority` and
-  `frozenSetMCPriority`'s ceiling call, so a new frozen priority operation reads
-  and writes the pair the way the live one does rather than growing a second
-  answer.
-
-  **And a priority write moves the thread's run-queue BUCKET, on both surfaces**
-  (`v0.35.101`, reported on PR #897).  `TCB.boostedPriority` is
-  `priority.raisedBy pipBoost`, so a **base** write moves the run-queue key exactly
-  as an inherited-**boost** write does, and every live writer of either re-buckets:
-  `updatePipBoostOnCore`, `migrateRunQueueBucketOnCore` (which
-  `applyPriorityChangeOnCore` composes) and `schedContextBind`'s Z5-G3 step.  On the
-  frozen surface the mechanics were spelled *inline* in `frozenUpdatePipBoost`, so
-  only the boost half was answered and three base writers moved nothing.  They are
-  one definition now — `frozenQueuedAnywhere`, `frozenRebucketRunnable` and
-  `frozenWriteTcbRebucketed` (`FrozenOps/Core.lean`, beside `frozenEnsureRunnable`)
-  — and a new frozen writer of either field calls them.  Two things new code must
-  respect.  (1) **The guard is per-operation and the mechanics are shared**, because
-  the live writers disagree about the guard and faithfully: `updatePipBoostOnCore`
-  migrates only `if oldPrio != newPrio` while the base writers migrate whenever the
-  thread is queued, and the difference is observable — `RunQueue.insert` appends, so
-  a remove-and-reinsert at an unchanged key moves the thread to its bucket's tail,
-  and `frozenRunAgrees` compares buckets as **lists**.  (2) **The key is the live
-  accessor**, read off the record being written: `frozenEnsureRunnable` and
-  `frozenChooseThread` already read `TCB.boostedPriority`, so "which bucket does this
-  thread belong in" has no frozen-specific answer and must not acquire one.  The
-  third site was found by sweeping the *question* rather than the two the review
-  named: `frozenSchedContextConfigure` propagated **neither** thread-owned parameter
-  and re-bucketed nothing, so every frozen post-configure state with a bound owner
-  falsified `boundThreadPriorityConsistent` **and** `boundThreadDomainConsistent`.
-
-  What `v0.35.98` measured, on the live per-core dispatch path: a
-  `seL4_TCB_SetPriority` demotion of a bound thread from 50 to 10 re-bucketed it
-  at 10 and its first wake re-inserted it at **50**, the band the demotion had
-  removed — permanently, since every later wake reads the same stale field.  A
-  demotion that does not stick is a temporal-isolation break in the
-  mixed-criticality deployments MCS exists for, and it needed no authority
-  beyond what the syscall already requires.
-
-  **And the frozen surface reads the same field because the live resolvers read
-  it, which is now a theorem rather than a coincidence** (`v0.35.134`).
-  `effectiveSchedParams_fst_eq_boostedPriority` states that the triple-valued
-  resolver's priority component **is** `TCB.boostedPriority`, unconditionally and
-  derived from the existing pair bridge; `FrozenOps.Agreement`'s
-  `frozenComputeMaxWaiterPriority_eq_live_reading` carries that across to the
-  frozen waiter fold, quantified over *every* live state because the reading
-  turns out to read none of it.  PR #897's review reported the two as diverging,
-  correctly against `v0.35.132`; `v0.35.133` closed it and swept neither the
-  prose nor the missing pin, which is this file's own *sweep the forward-looking
-  prose* rule unrun at the cut that made it stale.
-
-  **Sweeping that question found `frozenResumeThread` reading the wrong priority
-  in three places**, and the three are what a mirror looks like when nothing
-  compares it.  It cleared `ipcState` alone where the live `restoreToReady`
-  clears five fields — the fifth, `pendingReceiveReply`, keeps `replyIsStashed`
-  true and so makes lifecycle cleanup of that Reply answer `revocationRequired`
-  with no receive pending; it carried the pre-suspend `pipBoost` where the live
-  resume re-derives it from the post-restore blocking graph; and it compared the
-  two **base** priorities where the live test compares the effective ones, so the
-  surfaces disagreed in both directions whenever either thread carried a boost.
-  Three things new code must respect.  (1) **The field clear is
-  `TCB.restoredToReady`** (`Model/Object/Types.lean`, beside `TCB.boostedPriority`
-  and `TCB.blockingServer?`), because it had *no name to call* — it was spelled
-  inline inside `updateTcb`'s lambda, which is why the mirror carried four fewer
-  fields; both surfaces call it now, so a field added to the restore reaches both
-  by construction.  (2) **A frozen scheduling decision reads
-  `TCB.boostedPriority`**, never `TCB.priority`, and the live counterpart to cite
-  is `resolveEffectivePrioDeadline_fst_eq_boostedPriority`.  (3) **Clearing
-  `current` is the frozen spelling of the live re-enqueue-then-schedule** —
-  dispatch here is `current := some tid` with the thread left in its bucket — so
-  that one is *not* a divergence, which was checked rather than assumed.
-
-  What made all three invisible is worth more than the instances: none of the
-  three frozen-resume scenarios sets `scheduler.current`, so the preemption
-  branch was unexecuted, and `.tcbResume` is outside `FrozenOpBranch.all`, so no
-  differential reached it — while the live side has had four scenarios for the
-  same two steps since R5.B and PR #811.  `frozenOpUncheckedReason` had recorded
-  the gap as *"adapter owed"* the whole time.  **A stated reason bounds nothing**;
-  it says who owes the work, and until it is paid a cut that touches a live
-  transition with a frozen mirror sweeps the mirror by reading both bodies.
-
-  **And the collapse had a SIXTH reader and an unswept theorem family**
-  (`v0.35.134`, PR #897's review against `v0.35.133` itself).
-  `threadSchedulingParams` (`Model/Object/Structures.lean`) — the Z1-N migration
-  bridge, reachable from the root-imported model API — still took a `.bound` or
-  `.donated` thread's band from `sc.priority`.  It is **deleted**, not
-  collapsed, and on measurement: zero consumers anywhere in the tree, so
-  collapsing it would have produced a fourth reading nobody asks.  New code
-  reads `effectiveSchedParams`.
-
-  The family is the same rule one file over.  `v0.35.133` deleted
-  `resolveEffectivePrioDeadline`'s three arm-specific readings *because a name
-  kept past its hypothesis teaches a false dependency*, and left
-  `effectiveBucketPriority`'s six standing with hypotheses the same collapse had
-  made dead — three binding-arm instances of the unconditional lemma, one about
-  an expression shape the accessor no longer contains, and two frames demanding
-  that SchedContext lookups agree of an accessor that reads no store.  All six
-  are gone for the unconditional `effectiveBucketPriority_congr`, and the one
-  consumer lost seventy lines of case analysis for one citation.  **When a cut
-  collapses a definition, the theorems whose hypotheses that definition supplied
-  are part of the collapse** — the sweep is the family, not the body.
-
-- **A `bound*Consistent` predicate is a WRITER fact, not an invariant — and the
-  domain mirror had the same hole** (`v0.35.136`, PR #897's review, reported for
-  the priority half).  `returnDonatedSchedContext`'s bottom arm installs a
-  `.bound` binding and writes neither the recipient's `priority` / `domain` nor
-  the reservation's, so whichever home moved while the reservation was on loan
-  comes back disagreeing: `boundThreadPriorityConsistent` and
-  `boundThreadDomainConsistent` are both **false** on a state the kernel reaches.
-  Five things new code must respect.
-
-  (1) **Two routes, both ordinary syscalls, and the second breaks both predicates
-  at once.**  `.tcbSetPriority` on the **unbound** donor writes its TCB alone —
-  correctly, since it owns no reservation to mirror to — and
-  `schedContextConfigure` of the **donated** reservation writes `sc.priority` and
-  `sc.domain` alone, also correctly, the propagation being gated on the donee's
-  `ownScId?`, which is `none` (WS-OD `v0.35.3`, and the whole point of that gate).
-  Either way the pop then rebinds the origin under the disagreement.
-
-  (2) **Neither reconciliation is available to the pop**, which is what makes this
-  a fact about the *writers* rather than a defect in the pop.  `tcb.* := sc.*`
-  would undo a demotion, or **migrate a thread's partition**, on an IPC reply — at
-  the instance of a holder of a capability on the *reservation*, which says
-  nothing about the thread, and which is the crossing WS-OD closed from the other
-  side.  `sc.* := tcb.*` would silently retune what that capability's holder had
-  just set, and is projection-**visible** besides, since `SchedContext.priority`
-  survives `projectKernelObject`.  A cut that decides otherwise must change
-  `donationReturnSchedContext_priority` / `…_domain`, which exist so that it has
-  to.
-
-  (3) **The domain now has one reading home too.**  `v0.35.133` collapsed the
-  *band*'s readers and left `effectiveSchedParams`'s `.bound` arm reporting
-  `sc.domain`, on the stated ground that the domain mirror had *"no writer known
-  to break it"* — and this finding is that writer.  `effectiveSchedParams_domain_eq`
-  is the unconditional pin that every arm reports `tcb.domain`, the sibling of
-  `effectiveSchedParams_fst_eq_boostedPriority`; it was **free**, the component
-  having no live consumer (every domain filter reads `tcb.domain` directly through
-  `chooseBestRunnableInDomainEffective`) and the golden trace staying
-  byte-identical.  *A stated reason that no writer exists is a claim about every
-  writer, and it is the kind that ages.*
-
-  (4) **So the residue is a verification gap and not a scheduling one**, and that
-  distinction is measured rather than asserted: the origin resumes at its own band
-  in its own partition.  `boundThreadPriorityConsistent` is consumed by nothing at
-  all; `boundThreadDomainConsistent` is a conjunct of
-  `schedulerInvariantBundleExtended`, whose scope is the boot and scheduler
-  surface, and no IPC transition claims that bundle — so no theorem in the tree is
-  false.  A proof that takes either predicate of a post-pop state is asking for a
-  premise the kernel refutes.
-
-  (5) **The refutation is executed, and it has a control.**
-  `tests/PriorityManagementSuite.lean`'s `pm_od_09` drives the configure and
-  the pop as **live operations** and asserts both pairs disagree; `pm_od_10` is
-  the same fixture and the same pop with the reconfiguration omitted, where both
-  pairs agree — which is what makes the witness a statement about the
-  reconfiguration rather than about the pop, and what shows the pop is not what
-  breaks the agreement but what *installs the binding under which it is asserted*.
-  The closure is the model change `v0.35.133`'s register row named and deferred —
-  retire `SchedContext.priority` and `SchedContext.domain` as thread-band homes,
-  which is what seL4-MCS does, its `sched_context` carrying neither — and it is
-  **WS-CB**'s, whose plan already reshapes this surface.
-
+- **A thread's priority and domain have ONE home: its TCB.**  The scheduler, the
+  run-queue key (`TCB.schedKey`), the priority syscalls and the frozen mirrors
+  read `TCB.priority` and `TCB.domain` and nothing else.  A scheduling context
+  carries neither (WS-SX SX6.4) and there is no inherited boost (`v0.37.184`), as
+  in seL4-MCS, so a donation, a loan's return, a configure or a waiting client
+  never changes the key a thread is queued under.  A server that must run at its
+  clients' priority is given that priority when it is set up.  New code must not
+  add a second source for either field.
 - **The scheduler liveness trace model is boot-core-pinned** (SM4.C.11's
   residual).  SM5.J lifted the per-core Liveness *predicates* at v0.31.64 —
   `eventuallyExitsOnCore`, `higherBandExhaustedOnCore`,
@@ -7220,10 +6870,10 @@ code may assume:
   vacated stages a successor** (`v0.36.40`): a remote deschedule clears a slot
   while the thread still runs there, so the fault, unknown-syscall and FP/SIMD
   entries can find no current thread; they run
-  `PriorityInheritance.dispatchVacatedCore` rather than committing nothing, since
+  `CoreDispatch.dispatchVacatedCore` rather than committing nothing, since
   an entry that stages no restore halts the PE — an unprivileged denial of
   service of every partition on that core.  Since `v0.36.41` every
-  state-committing entry ends in `PriorityInheritance.settleResidencyOnCore`,
+  state-committing entry ends in `CoreDispatch.settleResidencyOnCore`,
   which subsumes that rule and records the core's resident thread (the WS-BP
   section's `v0.36.41` paragraph); a new trap entry calls it too.  A kernel-origin exception halts the core too,
   and that one *is* the contract: `halt_if_kernel_origin` (an EL1-origin
@@ -7897,12 +7547,12 @@ code may assume:
   propositions, not registrations.**
   `SeLe4n/Kernel/Concurrency/PhaseTheoremManifest.lean` registers one entry per
   phase SM0..SM10, each naming the theorem inventories that phase owns.  Those
-  inventories hold **1142 entries**, of which **918 are theorems**: the
-  inventories register a phase's whole surface, so 224 entries are `def`s —
-  lock-set footprints, PIP chain-start markers, per-core invariant predicates,
+  inventories hold **832 entries**, of which **668 are theorems**: the
+  inventories register a phase's whole surface, so 164 entries are `def`s —
+  lock-set footprints, per-core invariant predicates,
   WCRT cost functions — and
   every inventory's construction macro proves only that the name *resolves*,
-  never that its type is a `Prop`.  **Quote 918, and quote it as theorems; 1142
+  never that its type is a `Prop`.  **Quote 668, and quote it as theorems; 832
   is the entry count.**  A `List.length` cannot tell the two apart, so the
   propositionality census at the end of that module resolves each identifier
   against the environment and fails elaboration on drift.  **Eight of the eleven

@@ -47,7 +47,7 @@ full bundle.
      where a minimal scheduler witness is required.
 
 4. **Full bundle**:
-   * `schedulerInvariantBundleFull` — adds time-slice, domain, EDF,
+   * `schedulerInvariantBundleFull` — adds time-slice, domain, context,
      context-matches, and priority-match conjuncts. Consumed by top-level
      liveness/WCRT theorems. Full preservation proofs for the primary
      transitions (`schedule`, `handleYield`, `timerTick`, `switchDomain`,
@@ -245,107 +245,6 @@ def currentTimeSlicePositive (st : SystemState) : Prop :=
     | some (.tcb tcb) => tcb.timeSlice > 0
     | _ => True
 
-/-- AK2-B (S-H04) helper: the bucket a thread is keyed by.
-
-**WS-RR (`v0.35.133`): this was the THIRD copy of the priority resolver, and
-the one-home collapse retires its body.**  It mirrored
-`resolveEffectivePrioDeadline`'s classification here because `Invariant.lean`
-sits below `Selection.lean` and cannot call it — a second implementation kept
-in step by `effectiveBucketPriority_eq_resolveEffective`, which is the shape
-this project spends its length retiring and which it kept only because the base
-had two homes to choose between.
-
-With `TCB.priority` the only home there is nothing to classify: the bucket is
-`TCB.priority` at every binding, the import-cycle objection has no
-subject, and the pin against `resolveEffectivePrioDeadline` becomes the
-statement that both are that accessor.  The name is kept because the run-queue
-invariants are stated over it and it says *which* question is being asked; what
-is gone is the second answer. -/
-def effectiveBucketPriority (_st : SystemState) (tcb : TCB) : SeLe4n.Priority :=
-  tcb.priority
-
-/-- The collapse, stated: the bucket is the thread's own priority,
-whatever the binding and whatever the store holds.  Every arm-specific reading
-this helper used to need is this theorem. -/
-@[simp] theorem effectiveBucketPriority_eq (st : SystemState) (tcb : TCB) :
-    effectiveBucketPriority st tcb = tcb.priority := rfl
-
-/-- **The bucket is insensitive to the store, so the frame is a congruence.**
-
-`effectiveBucketPriority` reads the TCB and nothing else, so "preserved
-whenever the thread's SchedContext lookup agrees" is a statement with a dead
-hypothesis: the conclusion holds for *any* two states.  Stated at the strength
-the accessor has. -/
-theorem effectiveBucketPriority_congr (st st' : SystemState) (tcb : TCB) :
-    effectiveBucketPriority st' tcb = effectiveBucketPriority st tcb := rfl
-
--- **Six theorems stood here and are DELETED at `v0.35.134`** -- the sweep
--- `v0.35.133` owed its own sibling family and did not run.
---
--- That cut collapsed this accessor's body to `TCB.priority` and deleted
--- `resolveEffectivePrioDeadline`'s three arm-specific readings for the stated
--- reason that *every arm-specific reading the resolver used to need is the
--- unconditional theorem*.  The identical family over **this** accessor was left
--- standing one file over, with hypotheses the collapse had made dead:
---
---   * `effectiveBucketPriority_of_unbound`, `_of_bound_sc_missing`,
---     `_of_donated` -- each `effectiveBucketPriority_eq` under a binding
---     hypothesis nothing reads.  A name like `_of_bound_sc_missing` kept past
---     its hypothesis does not merely repeat the unconditional lemma, it
---     *teaches a false dependency*: a reader concludes the bucket still turns
---     on whether a SchedContext resolves.
---   * `effectiveBucketPriority_lookup_non_sc` -- a lemma about the expression
---     `match … | some (.schedContext sc) => sc.priority | _ => tcb.priority`,
---     which this accessor no longer contains and which occurs nowhere else.  A
---     theorem whose subject is gone is the tautological pin this project
---     retires: it reads in a report exactly like a check that decides
---     something.
---   * `effectiveBucketPriority_frame` and `_frame_weak` -- replaced by the
---     unconditional `effectiveBucketPriority_congr` above, which is strictly
---     stronger; `_frame_weak`'s one consumer
---     (`Scheduler/Operations/Preservation.lean`) cites the congruence.
---
--- All six were `rfl`, five had no consumer at all, and three carried
--- `unused variable` warnings that said so.  Tier 3 negatives refuse each name.
-
-
--- ============================================================================
--- M-03/WS-E6: EDF scheduling invariant
--- ============================================================================
-
-/-- M-03/WS-E6/WS-H6: The currently scheduled thread has the earliest deadline
-among all runnable threads **in the same scheduling domain** at the same
-priority level. This captures the domain-partitioned EDF policy: within equal
-effective priority, equal base priority and equal domain, the thread with the
-most urgent deadline is selected.
-
-**WS-H6 fix:** The original definition quantified over all runnable threads
-regardless of domain, which was unprovable for a domain-aware scheduler that
-only selects among same-domain candidates. Adding the domain constraint
-aligns the invariant with `chooseBestRunnableInDomain` semantics.
-
-**AI3-A:** Added `TCB.priority` guard. The RunQueue buckets
-threads by effective priority, so deadline ordering is only meaningful among
-threads in the same effective priority bucket. Threads at a lower effective
-priority are not considered during bucket-based selection and thus fall
-outside the EDF comparison scope. -/
-def edfCurrentHasEarliestDeadline (st : SystemState) : Prop :=
-  match (st.scheduler.currentOnCore bootCoreId) with
-  | none => True
-  | some curTid =>
-      match st.objects[curTid.toObjId]? with
-      | some (.tcb curTcb) =>
-          ∀ tid, tid ∈ st.scheduler.runnable →
-            match st.objects[tid.toObjId]? with
-            | some (.tcb tcb) =>
-                tcb.domain = curTcb.domain →
-                tcb.priority = curTcb.priority →
-                tcb.priority = curTcb.priority →
-                curTcb.deadline.toNat = 0 ∨
-                (tcb.deadline.toNat = 0 ∨ curTcb.deadline.toNat ≤ tcb.deadline.toNat)
-            | _ => True
-      | _ => True
-
 -- ============================================================================
 -- WS-H12c/H-03: Per-TCB register context invariant
 -- ============================================================================
@@ -395,8 +294,8 @@ theorem contextMatchesCurrent_of_regs_eq {st : SystemState} {tid : SeLe4n.Thread
 
 -- Full Scheduler Invariant Bundle — extends the structural triad with
 -- `timeSlicePositive`, `currentTimeSlicePositive`,
--- `edfCurrentHasEarliestDeadline`, `contextMatchesCurrent`, and
--- `runnableThreadsAreTCBs` (WS-F6/D3 6-tuple extension).
+-- `contextMatchesCurrent`, and
+-- `runnableThreadsAreTCBs` (WS-F6/D3 extension).
 
 -- ============================================================================
 -- WS-F6/D3: Runnable threads type-safety invariant
@@ -418,16 +317,10 @@ def runnableThreadsAreTCBs (st : SystemState) : Prop :=
 -- WS-H6: RunQueue priority-match predicate
 -- ============================================================================
 
-/-- WS-H6/AI3-A: The RunQueue's recorded priority (`priorityOf`) matches the
-effective priority for every run-queue member.
-
-The bucket is `effectiveBucketPriority`, which agrees with
-`resolveEffectivePrioDeadline` used by selection, so selection and insertion
-agree on the same priority across all thread states.
-
-Together with the run queue's layout (`RunQueue.mem_atPriority`), this enables the bucket-first scheduling
-proof: if a thread has the same effective priority as the selected candidate,
-it must reside in the same priority bucket. -/
+/-- WS-H6/AI3-A: the priority the run queue records for a thread
+(`priorityOf`) is the thread's own, for every member.  The ready queue files a
+thread under its recorded priority, so the pick of the highest non-empty queue
+is the pick of the highest thread priority. -/
 def schedulerPriorityMatch (st : SystemState) : Prop :=
   ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId) →
     match st.objects[tid.toObjId]? with
@@ -460,7 +353,7 @@ def domainScheduleEntriesPositive (st : SystemState) : Prop :=
   ∀ e, e ∈ st.scheduler.domainSchedule → e.length > 0
 
 /-- R6-D/L-12/V5-H/X2-A: Extended full scheduler invariant bundle.
-    9-tuple: base triad + timeSlice + EDF + context + runnableAreTCBs +
+    8-tuple: base triad + timeSlice + context + runnableAreTCBs +
     priorityMatch + domainTimeRemainingPositive + domainScheduleEntriesPositive.
     `schedulerPriorityMatch` ensures the RunQueue's priority index stays in sync
     with the authoritative TCB priority in the object store.
@@ -470,7 +363,7 @@ def domainScheduleEntriesPositive (st : SystemState) : Prop :=
     `switchDomain_preserves_domainTimeRemainingPositive`. -/
 def schedulerInvariantBundleFull (st : SystemState) : Prop :=
   schedulerInvariantBundle st ∧ timeSlicePositive st ∧
-  currentTimeSlicePositive st ∧ edfCurrentHasEarliestDeadline st ∧
+  currentTimeSlicePositive st ∧
   contextMatchesCurrent st ∧ runnableThreadsAreTCBs st ∧
   schedulerPriorityMatch st ∧ domainTimeRemainingPositive st ∧
   domainScheduleEntriesPositive st
@@ -478,7 +371,7 @@ def schedulerInvariantBundleFull (st : SystemState) : Prop :=
 /-- WS-H12e: Project `contextMatchesCurrent` from the full scheduler bundle. -/
 theorem schedulerInvariantBundleFull_to_contextMatchesCurrent {st : SystemState}
     (h : schedulerInvariantBundleFull st) : contextMatchesCurrent st :=
-  h.2.2.2.2.1
+  h.2.2.2.1
 
 /-- R6-D: schedulerPriorityMatch is preserved when both runQueue and objects
 are unchanged. -/

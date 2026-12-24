@@ -32,7 +32,7 @@ the SM5.G invariants maintained by the live domain tick):
 * `.domainSchedule` — SM5.G.3: `activeDomainOnCore_isInDomainSchedule`
   establishment / per-other-core preservation / SMP preservation, and the
   plan §3.7 Theorem 3.7.1 membership form.
-* `.respects` — SM5.G.4: `chooseThreadOnCore_respects_activeDomain` (+ the
+* `.respects` — SM5.G.4: `chooseThreadEffectiveOnCore_respects_activeDomain` (+ the
   budget-aware companion and the fold-eligibility helpers).
 * `.independence` — SM5.G.5: cross-core domain independence + the
   `advanceDomainOnCoreLockSet` footprint, its acquisition-order witness, its
@@ -65,7 +65,7 @@ inductive PerCoreDomainCategory where
   | bridge
   /-- SM5.G.3 `activeDomainOnCore_isInDomainSchedule` establish / preserve / membership. -/
   | domainSchedule
-  /-- SM5.G.4 `chooseThreadOnCore_respects_activeDomain` + helpers. -/
+  /-- SM5.G.4 `chooseThreadEffectiveOnCore_respects_activeDomain` + helpers. -/
   | respects
   /-- SM5.G.5 cross-core independence + footprint. -/
   | independence
@@ -186,12 +186,6 @@ def perCoreDomainTheorems : List PerCoreDomainTheorem :=
     pcdt! "advanceDomainOnCore_activeDomain_mem: post-rotation active domain is in the schedule"
       advanceDomainOnCore_activeDomain_mem .domainSchedule,
     -- ── SM5.G.4 respects_activeDomain (.respects) ──
-    pcdt! "chooseBestRunnableBy_result_eligible: a selected candidate passed the eligibility filter"
-      chooseBestRunnableBy_result_eligible .respects,
-    pcdt! "chooseBestInBucket_result_eligible: a bucket-first selection records an in-domain thread"
-      chooseBestInBucket_result_eligible .respects,
-    pcdt! "chooseThreadOnCore_respects_activeDomain: a selected thread is in core c's active domain (SM5.G.4)"
-      chooseThreadOnCore_respects_activeDomain .respects,
     pcdt! "chooseThreadEffectiveOnCore_respects_activeDomain: the budget-aware companion respects the domain"
       chooseThreadEffectiveOnCore_respects_activeDomain .respects,
     -- ── SM5.G.5 cross-core independence + footprint (.independence) ──
@@ -223,11 +217,6 @@ def perCoreDomainTheorems : List PerCoreDomainTheorem :=
       switchDomainOnCore_domainTimeRemainingOnCore_self .bridge,
     pcdt! "switchDomainOnCore_domainTriple_eq_advanceDomainOnCore: the FULL domain-triple bridge (all 3 fields)"
       switchDomainOnCore_domainTriple_eq_advanceDomainOnCore .bridge,
-    -- ── SM5.G completion: respects-without-hwf eligibility helpers (.respects) ──
-    pcdt! "chooseBestRunnableEffective_result_eligible: budget-aware fold records an in-domain thread (no hwf)"
-      chooseBestRunnableEffective_result_eligible .respects,
-    pcdt! "chooseBestInBucketEffective_result_eligible: budget-aware bucket selection records an in-domain thread (no hwf)"
-      chooseBestInBucketEffective_result_eligible .respects,
     -- ── SM5.G completion: cross-core footprint witnesses (.independence) ──
     pcdt! "advanceDomainOnCoreLockSet_pairwise_le: footprint keys form a valid acquisition order"
       advanceDomainOnCoreLockSet_pairwise_le .independence,
@@ -292,10 +281,9 @@ def perCoreDomainTheorems : List PerCoreDomainTheorem :=
     pcdt! "scheduleDomainOnCore_preserves_domainConsistentOnCore: live domain tick preserves domain consistency"
       scheduleDomainOnCore_preserves_domainConsistentOnCore .livePreservation]
 
-/-- WS-SM SM5.G: the inventory has 67 substantive entries (39 at the initial SM5.G
-landing + 28 from the completion audit-pass).  A regression that adds a new SM5.G
+/-- WS-SM SM5.G: the inventory's size.  A regression that adds a new SM5.G
 theorem without registering it fails this count witness at the Tier-3 surface check. -/
-theorem perCoreDomainTheorems_count : perCoreDomainTheorems.length = 75 := by decide
+theorem perCoreDomainTheorems_count : perCoreDomainTheorems.length = 70 := by decide
 
 /-- WS-SM SM5.G: 14 entries in the `rotation` category. -/
 theorem perCoreDomainTheorems_rotation_count :
@@ -313,9 +301,9 @@ theorem perCoreDomainTheorems_bridge_count :
 theorem perCoreDomainTheorems_domainSchedule_count :
     (perCoreDomainTheorems.filter (fun t => t.category == .domainSchedule)).length = 6 := by decide
 
-/-- WS-SM SM5.G: 6 entries in the `respects` category (+2 completion: budget eligibility helpers). -/
+/-- WS-SM SM5.G: the `respects` category. -/
 theorem perCoreDomainTheorems_respects_count :
-    (perCoreDomainTheorems.filter (fun t => t.category == .respects)).length = 6 := by decide
+    (perCoreDomainTheorems.filter (fun t => t.category == .respects)).length = 1 := by decide
 
 /-- WS-SM SM5.G: 10 entries in the `independence` category (+2 completion: pairwise + write-containment). -/
 theorem perCoreDomainTheorems_independence_count :

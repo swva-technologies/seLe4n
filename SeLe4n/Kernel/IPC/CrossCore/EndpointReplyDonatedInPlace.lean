@@ -192,8 +192,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
           try (with_reducible rfl)
         all_goals
             try simp only [Option.map_some, TCB.withMessageSlots_priority,
-              TCB.withMessageSlots_domain, deadline_withMessageSlots,
-              hasSufficientBudget_withMessageSlots]
+              TCB.withMessageSlots_domain, hasSufficientBudget_withMessageSlots]
         all_goals
             try dsimp only
         all_goals

@@ -24,9 +24,8 @@ the words the specification's message holds.
 
 Each shape the short fault answer runs in place has its long form here:
 
-* `.reply` waking its caller in its slots (`performFaultReplyAnswerLong`,
-  `faultReplyTransferChecked_inPlaceLong`); on every other reply-stack shape
-  the reply runs the written pop first (`LongReplyPopDelivered.lean`);
+* `.reply` on every reply-stack shape, after the written pop
+  (`performFaultReplyPopAnswerLong`, `LongReplyPopDelivered.lean`);
 * `.replyRecv` blocking on the endpoint after any reply arm
   (`performReplyRecvArmFaultAnswerLong`, `ReplyRecvBlockComposed.lean`).
 

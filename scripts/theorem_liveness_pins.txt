@@ -15,7 +15,6 @@ SeLe4n.Kernel.default_configTimeSlicePositive	a closed statement over concrete d
 SeLe4n.Kernel.default_notificationLinksAgree	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.default_replenishmentPipelineOrder	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.default_schedulerInvariantStructuralExtended_smp	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.effectiveSchedParams_unbound_legacy	its autoParam auxiliary is compiled into the kernel image (scripts/kernel_image_survivors.json); deleting it changes the image, so it waits for a row that rebuilds and re-pins the image
 SeLe4n.Kernel.embedLegacyLabel_kernelTrusted	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.embedLegacyLabel_public	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.enforcementBoundaryExtended_eq_canonical	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -145,15 +144,6 @@ SeLe4n.Kernel.DomainFlowPolicy.allowAll_wellFormed	a closed statement over concr
 SeLe4n.Kernel.DomainFlowPolicy.linearOrder_reflexive	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.DomainFlowPolicy.linearOrder_transitive	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.DomainFlowPolicy.linearOrder_wellFormed	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_blockingGraph_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_chain_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_compute_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_consistent_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_descriptions_nodup	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_resume_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_updateBoost_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_wake_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.CoreDispatch.perCorePipTheorems_witness_count	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.SchedLinkFrame.yieldStep	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.UncoveredLockDomain.all_nodup	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.CNode.empty_slotsUnique	a closed statement over concrete definitions: elaborating it is a build-time check

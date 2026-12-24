@@ -93,9 +93,10 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
   передачі
 - **Тайм-аути IPC за бюджетом** — заблокований потік із вичерпаним бюджетом
   видаляється з черги свого endpoint (`timeoutThread`)
-- **Успадкування пріоритетів** — транзитивне поширення з машинно перевіреною
-  відсутністю циклів блокування (`blockingAcyclic`) і теоремою про обмежену
-  інверсію (`pip_bounded_inversion`)
+- **Планування за сталий час** — одна черга готових на домен і пріоритет з
+  бітовою картою, як у seL4: вибір, додавання та вилучення потоку займають
+  фіксовану кількість кроків, і доведено, що вибрано потік з найвищим
+  пріоритетом (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Обмежена затримка** — параметрична межа часу відгуку в найгіршому
   випадку, `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, з варіантом на ядро), доведена над
@@ -276,7 +277,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -317,7 +318,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Пасивні сервери** | Передача SchedContext | Перевірена передача з інваріантом `donationChainAcyclic` |
 | **IPC** | Одна черга на endpoint, зв'язана через TCB | Черга надсилання та черга приймання на endpoint, обидві зв'язані через TCB з видаленням за O(1) з будь-якої позиції; тайм-аути за бюджетом |
 | **Інформаційні потоки** | Бінарний поділ high/low | Налаштовувана політика з N доменами, межа застосування, закріплена `enforcementBoundaryExtended_count`, теорема невтручання для кожного кроку та журнал аудиту під керуванням capability для кожної дозволеної декласифікації |
-| **Успадкування пріоритетів** | Немає в ядрі | Машинно перевірене транзитивне PIP без циклів блокування, з теоремою про обмежену інверсію |
 | **Обмежена затримка** | Немає формальної межі WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доведено над модулями живості |
 | **Сховище об'єктів** | Об'єкти за фізичними адресами | Масив, індексований ідентифікатором об'єкта: пошук чи запис — одна комірка; CNode — пласкі масиви слотів, як у seL4 |
 | **Відображення пам'яті** | W^X ядро не забезпечує | W^X для кожного кадру як інваріант; перевірки типу пам'яті відхиляють некешований псевдонім ОЗП |

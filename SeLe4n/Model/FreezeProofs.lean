@@ -173,40 +173,116 @@ theorem lookup_freeze_objectIndexSet (ist : IntermediateState) (k : SeLe4n.ObjId
 -- AK7-B (F-H02 / HIGH): Lookup-equivalence for scheduler runQueue sub-maps
 -- ============================================================================
 
-/-- AK7-B: Lookup equivalence for `runQueue.byPriority` across freeze.
-Mirrors `lookup_freeze_interfaceRegistry` for the scheduler priority-indexed
-thread queues. -/
-theorem lookup_freeze_byPriority (ist : IntermediateState) (p : SeLe4n.Priority)
-    (hR : ist.state.runQueueRefinedOnCore bootCoreId) :
-    (ist.state.scheduler.runQueueOnCore bootCoreId).byPriorityTable.get? p =
-      (freeze ist).scheduler.byPriority.get? p := by
-  show _ = (freezeScheduler ist.state).byPriority.get? p
-  rw [freezeScheduler_byPriority_eq hR]
-  exact freezeMap_get?_eq _ _ (ist.state.scheduler.runQueueOnCore bootCoreId).byPriorityTable
-   p
-    (ist.state.scheduler.runQueueOnCore bootCoreId).byPriorityTable_invExtK.1
+open SeLe4n.Kernel in
+/-- What a table of buckets answers at a priority: the threads of the order at
+that priority, in the order. -/
+theorem byPriorityTableOf_get? (prio : SeLe4n.ThreadId → SeLe4n.Priority) (p : SeLe4n.Priority)
+    (l : List SeLe4n.ThreadId) :
+    ((RunQueue.byPriorityTableOf l prio).get? p).getD [] = l.filter (fun t => prio t == p) := by
+  have key : ∀ (l : List SeLe4n.ThreadId) (acc : RHTable SeLe4n.Priority (List SeLe4n.ThreadId)),
+      acc.invExtK → ((l.foldl (fun t tid =>
+        t.insert (prio tid) ((t.get? (prio tid)).getD [] ++ [tid])) acc).get? p).getD [] =
+      (acc.get? p).getD [] ++ l.filter (fun t => prio t == p) := by
+    intro l
+    induction l with
+    | nil => intro acc _; simp
+    | cons y r ih =>
+      intro acc h
+      rw [List.foldl_cons, ih _ (RHTable.insert_preserves_invExtK _ _ _ h),
+        RHTable_getElem?_insert _ _ _ h.1]
+      by_cases e : prio y = p
+      · subst e; simp
+      · have e' : (prio y == p) = false := by simp [e]
+        simp only [e', List.filter_cons, Bool.false_eq_true, ↓reduceIte]
+  unfold RunQueue.byPriorityTableOf
+  rw [key _ _ (RHTable.empty_invExtK 16 (by omega)), RHTable.getElem?_empty]
+  rfl
 
-/-- AK7-B: Lookup equivalence for `runQueue.threadPriority` across freeze. -/
-theorem lookup_freeze_threadPriority (ist : IntermediateState) (tid : SeLe4n.ThreadId)
-    (hR : ist.state.runQueueRefinedOnCore bootCoreId) :
-    (ist.state.scheduler.runQueueOnCore bootCoreId).threadPriorityTable.get? tid =
-      (freeze ist).scheduler.threadPriority.get? tid := by
-  show _ = (freezeScheduler ist.state).threadPriority.get? tid
-  rw [freezeScheduler_threadPriority_eq hR]
-  exact freezeMap_get?_eq _ _ (ist.state.scheduler.runQueueOnCore bootCoreId).threadPriorityTable
-   tid
-    (ist.state.scheduler.runQueueOnCore bootCoreId).threadPriorityTable_invExtK.1
+open SeLe4n.Kernel in
+/-- A table of buckets is extensional. -/
+theorem byPriorityTableOf_invExtK (l : List SeLe4n.ThreadId)
+    (prio : SeLe4n.ThreadId → SeLe4n.Priority) :
+    (RunQueue.byPriorityTableOf l prio).invExtK := by
+  unfold RunQueue.byPriorityTableOf
+  generalize hA : RHTable.empty 16 _ = acc
+  have hX : acc.invExtK := hA ▸ RHTable.empty_invExtK 16 (by omega)
+  exact RunQueue.foldl_insert_invExtK (fun t tid => (prio tid, (t.get? (prio tid)).getD [] ++ [tid]))
+    l acc hX
 
-/-- AK7-B: Lookup equivalence for the run queue's membership across freeze. -/
-theorem lookup_freeze_membership (ist : IntermediateState) (tid : SeLe4n.ThreadId)
-    (hR : ist.state.runQueueRefinedOnCore bootCoreId) :
-    (ist.state.scheduler.runQueueOnCore bootCoreId).membershipTable.get? tid =
-      (freeze ist).scheduler.membership.get? tid := by
-  show _ = (freezeScheduler ist.state).membership.get? tid
-  rw [freezeScheduler_membership_eq hR]
-  exact freezeMap_get?_eq _ _ (ist.state.scheduler.runQueueOnCore bootCoreId).membershipTable
-   tid
-    (ist.state.scheduler.runQueueOnCore bootCoreId).membershipTable_invExtK.1
+open SeLe4n.Kernel in
+/-- A table from threads is extensional and answers its function on the listed
+threads. -/
+theorem threadTable_spec {β : Type} (g : SeLe4n.ThreadId → β) (l : List SeLe4n.ThreadId)
+    (x : SeLe4n.ThreadId) (acc : RHTable SeLe4n.ThreadId β) (hX : acc.invExtK)
+    (hE : acc.get? x = none) :
+    (l.foldl (fun t tid => t.insert tid (g tid)) acc).invExtK ∧
+      (l.foldl (fun t tid => t.insert tid (g tid)) acc).get? x =
+        if x ∈ l then some (g x) else none :=
+  ⟨RunQueue.foldl_insert_invExtK (fun _ tid => (tid, g tid)) l acc hX,
+    hE ▸ RunQueue.foldl_insert_get_key g x l acc hX⟩
+
+section FreezeRunQueue
+
+open SeLe4n.Kernel
+
+-- The order reads the core's 4096 queues; nothing below unfolds it.
+attribute [local irreducible] bootRunQueueOrder SystemState.runQueueWalk
+
+variable {st : SystemState}
+
+theorem bootRunQueueOrder_eq (st : SystemState) :
+    bootRunQueueOrder st = st.runQueueWalk bootCoreId := by unfold bootRunQueueOrder; rfl
+
+/-- **Each frozen bucket holds its ready queues in their queue order**: the
+bucket at `p`, read at one domain, is the abstract queue's threads of that
+domain and priority. -/
+theorem freezeScheduler_byPriority_bucket (h : st.runQueueRefinedOnCore bootCoreId)
+    (d : SeLe4n.DomainId) (p : SeLe4n.Priority) :
+    (((freezeScheduler st).byPriority.get? p).getD []).filter
+        (fun t => (st.runLinkOn bootCoreId t).dom == d) =
+      (st.scheduler.runQueueOnCore bootCoreId).toList.filter
+        (RunQueue.inBucket (st.runLinkOn bootCoreId) d.val p.val) := by
+  have hF : (freezeScheduler st).byPriority.get? p =
+      (RunQueue.byPriorityTableOf (bootRunQueueOrder st) (bootRunQueuePrio st)).get? p :=
+    (freezeMap_get?_eq _ _ _ p (byPriorityTableOf_invExtK _ _).1).symm
+  rw [hF, byPriorityTableOf_get?, List.filter_filter, bootRunQueueOrder_eq,
+    ← SystemState.runQueueWalk_filter_bucket h d.val_lt p.val_lt]
+  refine List.filter_congr fun t _ => ?_
+  rw [Bool.eq_iff_iff]
+  unfold RunQueue.inBucket bootRunQueuePrio
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  exact and_congr ⟨fun e => by rw [e], SeLe4n.DomainId.ext⟩ ⟨fun e => by rw [e], SeLe4n.Priority.ext⟩
+
+/-- The frozen priority of a thread is the priority it is queued at. -/
+theorem freezeScheduler_threadPriority_get? (h : st.runQueueRefinedOnCore bootCoreId)
+    (t : SeLe4n.ThreadId) :
+    (freezeScheduler st).threadPriority.get? t =
+      (st.scheduler.runQueueOnCore bootCoreId).priorityOf t := by
+  have hT := threadTable_spec (bootRunQueuePrio st) (bootRunQueueOrder st) t _
+    (RHTable.empty_invExtK 16 (by omega)) (RHTable.getElem?_empty 16 (by omega) t)
+  refine (freezeMap_get?_eq _ _ _ t hT.1.1).symm.trans (hT.2.trans ?_)
+  rw [bootRunQueueOrder_eq]
+  by_cases hm : t ∈ st.scheduler.runQueueOnCore bootCoreId
+  · obtain ⟨p, hp⟩ := RunQueue.priorityOf_of_mem hm
+    rw [if_pos ((SystemState.mem_runQueueWalk h t).mpr hm), hp]
+    exact congrArg some (h.queued t p hp).2
+  · rw [if_neg (fun hw => hm ((SystemState.mem_runQueueWalk h t).mp hw)),
+      RunQueue.priorityOf_none_of_not_mem _ t hm]
+
+/-- The frozen membership is the queue's. -/
+theorem freezeScheduler_membership_get? (h : st.runQueueRefinedOnCore bootCoreId)
+    (t : SeLe4n.ThreadId) :
+    (freezeScheduler st).membership.get? t =
+      if (st.scheduler.runQueueOnCore bootCoreId).contains t then some () else none := by
+  have hT := threadTable_spec (fun _ => ()) (bootRunQueueOrder st) t _
+    (RHTable.empty_invExtK 16 (by omega)) (RHTable.getElem?_empty 16 (by omega) t)
+  refine (freezeMap_get?_eq _ _ _ t hT.1.1).symm.trans (hT.2.trans ?_)
+  rw [bootRunQueueOrder_eq]
+  by_cases hm : (st.scheduler.runQueueOnCore bootCoreId).contains t = true
+  · rw [if_pos ((SystemState.mem_runQueueWalk h t).mpr hm), if_pos hm]
+  · rw [if_neg (fun hw => hm ((SystemState.mem_runQueueWalk h t).mp hw)), if_neg hm]
+
+end FreezeRunQueue
 
 -- ============================================================================
 -- Q6-B: CNode Radix Lookup Equivalence
@@ -502,12 +578,17 @@ def apiInvariantBundle_frozenDirectFull (fst : FrozenSystemState) : Prop :=
     (∀ (oid : ObjId),
         sst.objectIndexSet.contains oid = fst.objectIndexSet.contains oid) ∧
     -- Scheduler sub-maps
-    (∀ (p : SeLe4n.Priority),
-        (sst.scheduler.runQueueOnCore bootCoreId).byPriorityTable.get? p = fst.scheduler.byPriority.get? p) ∧
+    (∀ (d : SeLe4n.DomainId) (p : SeLe4n.Priority),
+        ((fst.scheduler.byPriority.get? p).getD []).filter
+            (fun t => (sst.runLinkOn bootCoreId t).dom == d) =
+          (sst.scheduler.runQueueOnCore bootCoreId).toList.filter
+            (SeLe4n.Kernel.RunQueue.inBucket (sst.runLinkOn bootCoreId) d.val p.val)) ∧
     (∀ (tid : SeLe4n.ThreadId),
-        (sst.scheduler.runQueueOnCore bootCoreId).threadPriorityTable.get? tid = fst.scheduler.threadPriority.get? tid) ∧
+        fst.scheduler.threadPriority.get? tid =
+          (sst.scheduler.runQueueOnCore bootCoreId).priorityOf tid) ∧
     (∀ (tid : SeLe4n.ThreadId),
-        (sst.scheduler.runQueueOnCore bootCoreId).membershipTable.get? tid = fst.scheduler.membership.get? tid) ∧
+        fst.scheduler.membership.get? tid =
+          if (sst.scheduler.runQueueOnCore bootCoreId).contains tid then some () else none) ∧
     -- --------------------------------------------------------------------
     -- Non-map fields: bitwise equality
     -- --------------------------------------------------------------------
@@ -584,9 +665,9 @@ theorem freeze_preserves_direct_invariants_full (ist : IntermediateState)
   · exact fun iid => lookup_freeze_interfaceRegistry ist iid
   · exact fun oid => lookup_freeze_objectTypes ist oid
   · exact fun oid => lookup_freeze_objectIndexSet ist oid
-  · exact fun p => lookup_freeze_byPriority ist p (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId)
-  · exact fun tid => lookup_freeze_threadPriority ist tid (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId)
-  · exact fun tid => lookup_freeze_membership ist tid (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId)
+  · exact fun d p => freezeScheduler_byPriority_bucket (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) d p
+  · exact fun tid => freezeScheduler_threadPriority_get? (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) tid
+  · exact fun tid => freezeScheduler_membership_get? (hInv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 bootCoreId) tid
   -- Non-map fields (19)
   · exact (freeze_preserves_machine ist).symm
   · exact (freeze_preserves_objectIndex ist).symm

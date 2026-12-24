@@ -1490,7 +1490,7 @@ inductive CrossCoreTransition where
   second leg (PR #873 rounds 6 and 7). -/
   | endpointReceiveDualWithCaps
   /-- SM6.C — the **live** `.replyRecv` arm, `replyRecvTransferOnCore`: both legs,
-  the donation pop and re-donation, the priority hand-off, and a faulted caller's
+  the donation pop and re-donation, and a faulted caller's
   fault answer.  (Audit IPC-2,
   `v0.36.49`: the separate entry for a two-leg composite below the donation is
   gone with that composite, which no arm ran.) -/

@@ -4210,32 +4210,32 @@ domain `0` and the executing core, which nothing reads. -/
     (kOk : Nat → Nat → SeLe4n.DomainId → Concurrency.CoreId → α) : α :=
   match newType with
   | .frame =>
-      if sizeBits = 0 then kOk 0 0 (.ofNat 0) executingCore else kErr (.invalidArgument 0)
+      if sizeBits = 0 then kOk 0 0 ⟨⟨0, by decide⟩⟩ executingCore else kErr (.invalidArgument 0)
   | .pageTable =>
-      if sizeBits = 0 then kOk 3 0 (.ofNat 0) executingCore else kErr (.invalidArgument 0)
+      if sizeBits = 0 then kOk 3 0 ⟨⟨0, by decide⟩⟩ executingCore else kErr (.invalidArgument 0)
   | .untyped =>
       if minUntypedSizeBits ≤ sizeBits ∧ sizeBits ≤ maxUntypedSizeBits then
-        kOk 1 sizeBits (.ofNat 0) executingCore
+        kOk 1 sizeBits ⟨⟨0, by decide⟩⟩ executingCore
       else kErr (.invalidArgument 0)
   | .vspaceRoot =>
-      if sizeBits = 0 then kOk 2 0 (.ofNat 0) executingCore else kErr (.invalidArgument 0)
+      if sizeBits = 0 then kOk 2 0 ⟨⟨0, by decide⟩⟩ executingCore else kErr (.invalidArgument 0)
   | .tcb =>
       if sizeBits = 0 then
         kOk 4 0 (st.scheduler.activeDomainOnCore executingCore) executingCore
       else kErr (.invalidArgument 0)
   | .endpoint =>
-      if sizeBits = 0 then kOk 5 0 (.ofNat 0) executingCore else kErr (.invalidArgument 0)
+      if sizeBits = 0 then kOk 5 0 ⟨⟨0, by decide⟩⟩ executingCore else kErr (.invalidArgument 0)
   | .notification =>
-      if sizeBits = 0 then kOk 6 0 (.ofNat 0) executingCore else kErr (.invalidArgument 0)
+      if sizeBits = 0 then kOk 6 0 ⟨⟨0, by decide⟩⟩ executingCore else kErr (.invalidArgument 0)
   | .reply =>
-      if sizeBits = 0 then kOk 8 0 (.ofNat 0) executingCore else kErr (.invalidArgument 0)
+      if sizeBits = 0 then kOk 8 0 ⟨⟨0, by decide⟩⟩ executingCore else kErr (.invalidArgument 0)
   | .cnode =>
       if minCNodeRadixBits ≤ sizeBits ∧ sizeBits ≤ maxCNodeRadixBits then
-        kOk 7 sizeBits (.ofNat 0) executingCore
+        kOk 7 sizeBits ⟨⟨0, by decide⟩⟩ executingCore
       else kErr (.invalidArgument 0)
   | .schedContext =>
       if minSchedContextSizeBits ≤ sizeBits ∧ sizeBits ≤ maxUntypedSizeBits then
-        kOk 9 sizeBits (.ofNat 0) executingCore
+        kOk 9 sizeBits ⟨⟨0, by decide⟩⟩ executingCore
       else kErr (.invalidArgument 0)
   | .asidPool => kErr .invalidTypeTag
 
@@ -4245,7 +4245,7 @@ theorem carveRequestWordsK_eq {α : Type} (st : SystemState) (executingCore : Co
     carveRequestWordsK st executingCore newType sizeBits kErr kOk =
       match carveRequestOf? st executingCore newType sizeBits with
       | .error e => kErr e
-      | .ok req => kOk req.kindWord req.sizeWord (req.domainWord (.ofNat 0))
+      | .ok req => kOk req.kindWord req.sizeWord (req.domainWord ⟨⟨0, by decide⟩⟩)
           (req.coreWord executingCore) := by
   cases newType
   all_goals simp only [carveRequestWordsK, carveRequestOf?]

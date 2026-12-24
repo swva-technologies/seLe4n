@@ -496,16 +496,15 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
       | none => acc) []
 
 /-- WS-G4: RunQueue internal consistency — every thread the boot core's queue
-    walks to, along its TCB's run-queue links, records a priority and sits in
-    that priority's bucket walk.  The link agreement maintains this
+    walks to, along its TCB's run-queue links, sits in the ready queue of its
+    TCB's domain and priority.  The link agreement maintains this
     structurally, but we verify it at runtime as a safety net. -/
 private def runQueueThreadPriorityConsistentB (st : SystemState) : Bool :=
-  let e := st.scheduler.runQueueEndsOnCore bootCoreId
   (st.runQueueWalk bootCoreId).all fun tid =>
-    match st.queuedPriorityOn bootCoreId tid with
-    | some p =>
-        (st.runLinksWalk bootCoreId true e.size
-          (SeLe4n.Kernel.RunQueue.endsOf e.buckets p).head).contains tid
+    match st.getTcb? tid with
+    | some t =>
+        (st.readyQueueWalk bootCoreId st.objects.capacity
+          (SystemState.readyPlace t.domain.val t.priority.val)).contains tid
     | none => false
 
 /-- WS-F7/D1a: Threads blocked on endpoint send must not appear in the runnable list.

@@ -16,10 +16,10 @@ caller's run queue.  The specification (`endpointReplyOnCore` inside
 `endpointReplyCrossCoreDispatch` inside `replyTransferOnCoreChecked`) reaches
 each write through a step that may refuse, so its compiled form keeps the
 pre-state alive for the refusal and copies every table it writes.  Here every
-refusal is ruled out before the first write (`replyWakesInPlace`), the writes
-run on a state nothing else holds (`performReplyRendezvous`), and the result is
-proven equal to the specification (`replyTransferChecked_inPlace`).  The
-argument is the call rendezvous's (`EndpointCallInPlace`): each write rewrites
+refusal is ruled out before the first write (`replyWakesInPlace`) and the reply
+leg writes in its slots (`storeReplyLeg`); the arm runs the written pop after it
+(`ReplyPopDelivered`).  The argument is the call rendezvous's
+(`EndpointCallInPlace`): each write rewrites
 a key where it stands or maps one slot's value, so no key moves.
 -/
 
@@ -36,10 +36,8 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood
 object each rewritten where they stand, each store changing only `objects`, the
 caller an unreserved thread, its reply object heading no stack and below no
 frame.  Whether the caller carries a fault is the arm's question, not the
-slots': an ordinary reply asks that it does not (`replyTransferChecked_inPlace`),
-a fault reply that it does (`faultReplyTransferChecked_inPlace`), and a
-reply-receive, whose reply leg is the ordinary reply's either way, does not
-ask. -/
+slots': the ordinary reply, the fault reply and the reply-receive share this
+test. -/
 @[inline] def replyWakesInPlace (st : SystemState) (c : SeLe4n.ThreadId) (_ct : TCB)
     (rid : SeLe4n.ReplyId) : Bool :=
   !c.isReserved &&

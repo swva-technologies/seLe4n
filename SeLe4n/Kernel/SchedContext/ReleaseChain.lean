@@ -10,13 +10,14 @@
 import SeLe4n.Prelude
 
 /-!
-# Singly linked chains of scheduling contexts
+# Linked chains of scheduling contexts
 
 WS-ZA ZA6.3: each core's release queue keeps its scheduling contexts in a
-singly linked list whose links are stored in the contexts (`SchedContext.releaseNextCode`)
-and whose head is stored per core, as seL4-MCS links its release queue through
+doubly linked list whose links are stored in the contexts
+(`SchedContext.releaseNextCode`, `releasePrevCode`) and whose head is stored per core, as seL4-MCS links its release queue through
 the threads.  This module is the representation-independent part: a list `l`
-*is* the chain a link function `nx` describes from a head code (`Chain`), and
+*is* the chain a link function `nx` describes from a head code (`Chain`), the
+previous links name each later member's predecessor (`Back`), and
 the three edits the release queue performs — placing a context between two
 members, unlinking a member, and dropping a prefix — are proven to give the
 chain of the edited list, given only what the edit wrote at each member.
@@ -289,32 +290,93 @@ theorem Chain.predBefore_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : L
       · simp only [ht, if_false, decide_false, Bool.not_false]
         exact ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf) _
 
-/-- The code of `s`'s predecessor read from `h` (`p` when `s` is the first). -/
-def predOf (nx : SchedContextId → UInt64) (s : SchedContextId) : Nat → UInt64 → UInt64 → UInt64
-  | 0, p, _ => p
-  | f + 1, p, h =>
-    if h = 0 then p else if decode h = s then p else predOf nx s f h (nx (decode h))
+/-! ## The previous links -/
 
-theorem Chain.predOf_eq {nx : SchedContextId → UInt64} {h : UInt64} {A B : List SchedContextId}
-    {s : SchedContextId} (hc : Chain nx h (A ++ s :: B)) (h0 : ∀ x ∈ A ++ s :: B, x.val ≠ 0)
-    (hs : s ∉ A) {f : Nat}
-    (hf : (A ++ s :: B).length ≤ f) (p : UInt64) : predOf nx s f p h = lastCode p A := by
-  induction A generalizing h f p with
-  | nil =>
-    cases f with
-    | zero => simp at hf
-    | succ f =>
-      obtain ⟨rfl, -⟩ := hc
-      simp [predOf, code_ne_zero (h0 s (List.mem_cons_self ..))]
+/-- **The previous links agree with `l`**: every member after the first names
+the one before it.  The first member's word is not read. -/
+def Back (pv : SchedContextId → UInt64) : List SchedContextId → Prop
+  | x :: y :: r => pv y = code x ∧ Back pv (y :: r)
+  | _ => True
+
+/-- The previous links of `A ++ B` are `A`'s, `B`'s, and the one across. -/
+theorem back_append {pv : SchedContextId → UInt64} {A B : List SchedContextId} :
+    Back pv (A ++ B) ↔ Back pv A ∧ Back pv B ∧
+      ∀ a, A.getLast? = some a → ∀ b, B.head? = some b → pv b = code a := by
+  induction A with
+  | nil => simp [Back]
   | cons x r ih =>
-    cases f with
-    | zero => simp at hf
-    | succ f =>
-      obtain ⟨rfl, hr⟩ := hc
-      have hxs : x ≠ s := fun e => hs (e ▸ List.mem_cons_self ..)
-      simp only [predOf, code_ne_zero (h0 x (List.mem_cons_self ..)), if_false, decode_code, hxs,
-        lastCode_cons]
-      exact ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (fun m => hs (List.mem_cons_of_mem _ m))
-        (by simpa using hf) _
+    cases r with
+    | nil =>
+      cases B with
+      | nil => simp [Back]
+      | cons y t => simp [Back, and_comm]
+    | cons z t =>
+      simp only [List.cons_append, Back] at ih ⊢
+      rw [ih, List.getLast?_cons_cons, and_assoc]
+
+/-- `Back` reads `pv` only at the members after the first. -/
+theorem Back.congr {pv pv' : SchedContextId → UInt64} {l : List SchedContextId}
+    (h : Back pv l) (hEq : ∀ x ∈ l.tail, pv' x = pv x) : Back pv' l := by
+  induction l with
+  | nil => trivial
+  | cons x r ih =>
+    cases r with
+    | nil => trivial
+    | cons y t =>
+      refine ⟨(hEq y (List.mem_cons_self ..)).trans h.1, ih h.2 fun z hz => ?_⟩
+      exact hEq z (List.mem_cons_of_mem _ hz)
+
+/-- A member after the first names the member before it. -/
+theorem Back.prev_eq {pv : SchedContextId → UInt64} {A B : List SchedContextId}
+    {s : SchedContextId} (h : Back pv (A ++ s :: B)) (hA : A ≠ []) : pv s = lastCode 0 A := by
+  rw [lastCode_eq_getLast?]
+  cases hl : A.getLast? with
+  | none => exact absurd (List.getLast?_eq_none_iff.mp hl) hA
+  | some a => exact (back_append.mp h).2.2 a hl s rfl
+
+/-- **Unlinking `x`**: the member after it names the member before it. -/
+theorem Back.unlink {pv pv' : SchedContextId → UInt64} {A B : List SchedContextId}
+    {x : SchedContextId} (h : Back pv (A ++ x :: B)) (hnd : (A ++ B).Nodup)
+    (hEq : ∀ z ∈ A ++ B, B.head? ≠ some z → pv' z = pv z)
+    (hHd : ∀ z, B.head? = some z → pv' z = lastCode 0 A) : Back pv' (A ++ B) := by
+  obtain ⟨hA, hXB, -⟩ := back_append.mp h
+  have hB : Back pv B := (back_append (A := [x]).mp hXB).2.1
+  have hd : ∀ a ∈ A, ∀ b ∈ B, a ≠ b := fun a ha b hb => (List.nodup_append.mp hnd).2.2 a ha b hb
+  refine back_append.mpr ⟨hA.congr fun z hz => ?_, hB.congr fun z hz => ?_, fun a ha b hb => ?_⟩
+  · have hzA := List.mem_of_mem_tail hz
+    exact hEq z (List.mem_append_left _ hzA) fun e => hd z hzA z (List.mem_of_head? e) rfl
+  · refine hEq z (List.mem_append_right _ (List.mem_of_mem_tail hz)) fun e => ?_
+    have hndB := (List.nodup_append.mp hnd).2.1
+    cases B with
+    | nil => cases e
+    | cons b t =>
+      cases Option.some.inj e
+      exact (List.nodup_cons.mp hndB).1 hz
+  · rw [hHd b hb, lastCode_eq_getLast?, ha]
+
+/-- **Placing `y` between `A` and `B`**: `y` names `A`'s last member and `B`'s
+first names `y`. -/
+theorem Back.insert {pv pv' : SchedContextId → UInt64} {A B : List SchedContextId}
+    {y : SchedContextId} (h : Back pv (A ++ B)) (hnd : (A ++ B).Nodup)
+    (hEq : ∀ z ∈ A ++ B, B.head? ≠ some z → pv' z = pv z)
+    (hHd : ∀ z, B.head? = some z → pv' z = code y)
+    (hY : pv' y = lastCode 0 A) : Back pv' (A ++ y :: B) := by
+  obtain ⟨hA, hB, -⟩ := back_append.mp h
+  have hd : ∀ a ∈ A, ∀ b ∈ B, a ≠ b := fun a ha b hb => (List.nodup_append.mp hnd).2.2 a ha b hb
+  have hB' : Back pv' B := hB.congr fun z hz => by
+    refine hEq z (List.mem_append_right _ (List.mem_of_mem_tail hz)) fun e => ?_
+    have hndB := (List.nodup_append.mp hnd).2.1
+    cases B with
+    | nil => cases e
+    | cons b t =>
+      cases Option.some.inj e
+      exact (List.nodup_cons.mp hndB).1 hz
+  refine back_append.mpr ⟨hA.congr fun z hz => ?_, ?_, fun a ha b hb => ?_⟩
+  · have hzA := List.mem_of_mem_tail hz
+    exact hEq z (List.mem_append_left _ hzA) fun e => hd z hzA z (List.mem_of_head? e) rfl
+  · exact back_append (A := [y]).mpr ⟨trivial, hB', fun a ha b hb => by
+      cases Option.some.inj ha; exact hHd b hb⟩
+  · cases Option.some.inj hb
+    rw [hY, lastCode_eq_getLast?, ha]
 
 end SeLe4n.Kernel.ReleaseChain

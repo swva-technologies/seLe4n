@@ -804,8 +804,8 @@ theorem applyReplyDonationOnCore_keep_currentOnCore {st st' : SystemState}
         rw [returnDonatedSchedContext_scheduler_eq st s _ _ _ n hS]; rfl)
 
 /-- **The cross-core reply, keeping the current slot, keeps core `c`'s current
-thread** (WS-SX SX36.2): the reply leg and the chain walk write no current slot,
-and the return keeps it. -/
+thread** (WS-SX SX36.2): the reply leg writes no current slot, and the return
+keeps it. -/
 theorem endpointReplyCrossCoreDispatch_keep_currentOnCore {replier target t : SeLe4n.ThreadId}
     {msg : IpcMessage} {c : CoreId} {st st' : SystemState} {x : Option (CoreId × SgiKind)}
     (hInv : st.objects.invExt)

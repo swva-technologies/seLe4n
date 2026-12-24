@@ -1021,9 +1021,17 @@ theorem clearReschedulePendingOnCore_confinedToCores (st : SystemState) (c : Cor
   ⟨fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp,
    fun _ _ => by simp, fun _ _ => rfl⟩
 
+/-- The end of an empty scheduling point is confined to its own core: it takes at
+most one thread off that core's queue. -/
+theorem parkUnfundedHeadOnCore_confinedToCores (st : SystemState) (c : CoreId) :
+    observableSlotsConfinedToCores st (parkUnfundedHeadOnCore st c) [c] :=
+  ⟨fun c' hc => parkUnfundedHeadOnCore_runQueueOnCore_ne st c c' (fun e => hc (by simp [e])),
+   fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp,
+   fun _ _ => by simp⟩
+
 /-- KSC-1: the key-change writer only raises flags, so it is confined to no core. -/
 theorem markKeyChangeFor_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     observableSlotsConfinedToCores st (markKeyChangeFor st tid k) [] :=
   ⟨fun _ _ => by rw [markKeyChangeFor_runQueueOnCore],
    fun _ _ => by rw [markKeyChangeFor_currentOnCore],

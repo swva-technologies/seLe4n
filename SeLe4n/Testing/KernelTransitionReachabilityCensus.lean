@@ -1121,7 +1121,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.bindPerformBody
   , `SeLe4n.Kernel.cancelIpcBlockingOnCore
   , `SeLe4n.Kernel.chooseThread
-  , `SeLe4n.Kernel.chooseThreadEffective
   , `SeLe4n.Kernel.chooseThreadInDomain
   , `SeLe4n.Kernel.cleanupPreReceiveDonation
   , `SeLe4n.Kernel.commitKernelAction
@@ -1404,7 +1403,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- form the timer step runs (`scheduleDomainOnCore_eq_state`); the step runs
   -- `scheduleDomainOnCoreState`, which never refuses.
   , `SeLe4n.Kernel.scheduleDomainOnCore
-  , `SeLe4n.Kernel.scheduleEffective
   , `SeLe4n.Kernel.scheduleOrIdleOnCore
   , `SeLe4n.Kernel.setLockAt
   , `SeLe4n.Kernel.setThreadCpuAffinityOp

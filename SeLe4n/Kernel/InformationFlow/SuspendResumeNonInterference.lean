@@ -210,7 +210,7 @@ invariant and the queue's agreement with the links at the state it reaches. -/
 theorem schedulingPointHidden.of_shrink {ctx : LabelingContext} {observer : IfObserver}
     {c : CoreId} {st st' : SystemState} (h : schedulingPointHidden ctx observer st c)
     (hS : schedulingPointShrink c st st') (hInv : st'.objects.invExt)
-    (hRef : st'.runQueueRefinedOnCore c) : schedulingPointHidden ctx observer st' c :=
+    (hRef : st'.runQueueRefined) : schedulingPointHidden ctx observer st' c :=
   ⟨hInv, hRef, fun t ht => h.queue t (hS.queue t ht), fun t ht => h.current t (hS.current t ht),
     h.idle⟩
 
@@ -234,26 +234,6 @@ theorem cancelYieldTo_preserves_projection_of_hidden (st : SystemState) (t : SeL
           _ SchedContext.yieldCleared hInv
           (fun x => by simp [projectKernelObject, SchedContext.yieldCleared])).projection
   · rfl
-
-/-- A core whose queue holds only hidden threads is seen with an empty queue, so
-a step invisible on that core keeps its queue hidden. -/
-theorem queueHiddenOn_of_lowEquivalent {st st' : SystemState} {c : CoreId}
-    (hL : lowEquivalentOnCore ctx observer st' st c) (h : queueHiddenOn ctx observer st c) :
-    queueHiddenOn ctx observer st' c := by
-  intro x hx
-  have e : projectRunnableOnCore ctx observer st' c = projectRunnableOnCore ctx observer st c :=
-    congrArg ObservableState.runnable hL
-  have h0 : projectRunnableOnCore ctx observer st c = [] := by
-    unfold projectRunnableOnCore
-    refine List.filter_eq_nil_iff.mpr fun y hy => ?_
-    rw [h y ((RunQueue.mem_toList_iff_mem _ _).mp hy)]
-    exact Bool.false_ne_true
-  cases hO : threadObservable ctx observer x
-  · rfl
-  · have hm : x ∈ projectRunnableOnCore ctx observer st' c :=
-      List.mem_filter.mpr ⟨(RunQueue.mem_toList_iff_mem _ _).mpr hx, hO⟩
-    rw [e, h0] at hm
-    cases hm
 
 -- Folded: with the candidate a link word, `whnf` of the scheduling point's
 -- state otherwise evaluates the run-queue walk over an opaque state.
@@ -352,7 +332,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
   have hK7 := hK6.trans (schedulingPointShrink.cancelYieldTo ec S6 vtid.val)
   generalize cancelYieldTo S6 vtid.val = S7 at hStep hP7 hL7 hK7
   -- the executing core's scheduling point
-  have hSP := hSched.of_shrink (hK.trans hK7) hL7.1 (hL7.2 ec)
+  have hSP := hSched.of_shrink (hK.trans hK7) hL7.1 hL7.2
   obtain ⟨g, e⟩ := Lifecycle.Suspend.suspendRescheduleOnCore_eq_state S7 rc ec wc
   rw [e, Except.ok.injEq, Prod.mk.injEq] at hStep
   rw [← hStep.1]
@@ -364,7 +344,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
     have hLE := handleRescheduleOnCoreState_lowEquivalent S7 ec hSP
     have hLR := (handleRescheduleSgiOnCore_runQueueEntryStage
       (handleRescheduleSgiOnCore_eq_state S7 ec)).1.links hL7.1 hL7.2
-    exact ⟨(hLE bootCoreId).trans hP0, ⟨hLR.1, hLR.2 ec, queueHiddenOn_of_lowEquivalent (hLE ec)
+    exact ⟨(hLE bootCoreId).trans hP0, ⟨hLR.1, hLR.2, queueHiddenOn_of_lowEquivalent (hLE ec)
       hSP.queue, currentHiddenOn_of_lowEquivalent hLE hSP.current, hSP.idle⟩, hLR.2⟩
   unfold Lifecycle.Suspend.suspendRescheduleState
   repeat' split
@@ -596,7 +576,7 @@ theorem resumeThreadOnCore_preserves_projection {st st' : SystemState}
                 (Lifecycle.Suspend.resumeReadyMidState st vtid.val) vtid.val) vtid.val
                 (determineTargetCore st vtid.val))
               (determineTargetCore st vtid.val) vtid.val) executingCore :=
-            ⟨hLC.1, hLC.2 executingCore,
+            ⟨hLC.1, hLC.2,
               queueHiddenOn_enqueueRunnableOnCore hHigh
                 (fun x hx => hSched.queue x (hKB.queue x hx)),
               fun t ht => hSched.current t (hKB.current t (by
@@ -645,7 +625,7 @@ theorem retireThenResume_preserves_projection {st st' : SystemState}
   have hE := retirePendingFaultForResume_scheduler_eq st vtid.val
   refine (resumeThreadOnCore_preserves_projection hValid hHigh
     (bindingLabelsEqual_of_shrink hBind hF.links.binding)
-    (hSched.of_shrink (schedulingPointShrink.of_scheduler_eq hE) hL.1 (hL.2 executingCore)) hL.2
+    (hSched.of_shrink (schedulingPointShrink.of_scheduler_eq hE) hL.1 hL.2) hL.2
     (hH.retirePendingFaultForResume vtid.val hInv) hStep).trans hP
 
 /-- **The live `.tcbResume` arm (`restartThreadOnCore`, seL4's `restart`)

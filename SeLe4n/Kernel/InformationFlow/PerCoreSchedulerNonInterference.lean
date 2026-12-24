@@ -412,7 +412,7 @@ queue in agreement with the links, by which the chosen thread is queued. -/
 structure schedulingPointHidden (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : Prop where
   objects : st.objects.invExt
-  refined : st.runQueueRefinedOnCore c
+  refined : st.runQueueRefined
   queue : queueHiddenOn ctx observer st c
   current : currentHiddenOn ctx observer st c
   idle : threadObservable ctx observer (Kernel.idleThreadId c) = false
@@ -491,6 +491,39 @@ theorem idleFallbackOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     · intro t e; cases e; exact hIdle
   · exact setCurrentOnCore_lowEquivalent st c none hCur (fun _ e => by cases e)
 
+/-- A core whose queue holds only hidden threads is seen with an empty queue, so
+a step invisible on that core keeps its queue hidden. -/
+theorem queueHiddenOn_of_lowEquivalent {st st' : SystemState} {c : CoreId}
+    (hL : lowEquivalentOnCore ctx observer st' st c) (h : queueHiddenOn ctx observer st c) :
+    queueHiddenOn ctx observer st' c := by
+  intro x hx
+  have e : projectRunnableOnCore ctx observer st' c = projectRunnableOnCore ctx observer st c :=
+    congrArg ObservableState.runnable hL
+  have h0 : projectRunnableOnCore ctx observer st c = [] := by
+    unfold projectRunnableOnCore
+    refine List.filter_eq_nil_iff.mpr fun y hy => ?_
+    rw [h y ((RunQueue.mem_toList_iff_mem _ _).mp hy)]
+    exact Bool.false_ne_true
+  cases hO : threadObservable ctx observer x
+  · rfl
+  · have hm : x ∈ projectRunnableOnCore ctx observer st' c :=
+      List.mem_filter.mpr ⟨(RunQueue.mem_toList_iff_mem _ _).mpr hx, hO⟩
+    rw [e, h0] at hm
+    cases hm
+
+/-- **The end of an empty scheduling point** on a core whose queue holds hidden
+threads: the one it can take off the queue is one of them. -/
+theorem parkUnfundedHeadOnCore_lowEquivalent (st : SystemState) (c : CoreId)
+    (hR : st.runQueueRefinedOnCore c) (hQ : queueHiddenOn ctx observer st c) :
+    lowEquivalent_smp ctx observer (parkUnfundedHeadOnCore st c) st := by
+  unfold parkUnfundedHeadOnCore
+  dsimp only
+  split
+  · exact clearReschedulePendingOnCore_lowEquivalent st c
+  · rename_i hk
+    exact lowEquivalent_smp_trans (markReschedulePendingOnCore_lowEquivalent _ c)
+      (runRemoveOnCore_lowEquivalent st c _ (hQ _ (unfundedHeadCodeOnCore_mem hR hk)))
+
 /-- **`scheduleEffectiveOnCoreState` is invisible on every core** when what it
 reads is hidden (`schedulingPointHidden`): the outgoing context's save is
 erased, the thread it chooses is queued on core `c` and so hidden, and the
@@ -507,14 +540,19 @@ theorem scheduleEffectiveOnCoreState_lowEquivalent (st : SystemState) (c : CoreI
   generalize hk : chooseThreadEffectiveOnCoreCode st c = k
   by_cases hk0 : k = 0
   · rw [if_pos hk0]
-    exact lowEquivalent_smp_trans (clearReschedulePendingOnCore_lowEquivalent _ c)
-      (lowEquivalent_smp_trans (idleFallbackOnCore_lowEquivalent _ c hCurSave h.idle) hSave)
+    have hIdleL := lowEquivalent_smp_trans
+      (idleFallbackOnCore_lowEquivalent _ c hCurSave h.idle) hSave
+    have hSaveR := (saveOutgoingContextOnCore_runQueueStage st c).1 h.objects h.refined
+    have hIdleR := (idleFallbackOnCore_runQueueDispatchStage
+      (saveOutgoingContextOnCore st c) c).1.links hSaveR.1 hSaveR.2
+    exact lowEquivalent_smp_trans (parkUnfundedHeadOnCore_lowEquivalent _ c (hIdleR.2 c)
+      (queueHiddenOn_of_lowEquivalent (hIdleL c) h.queue)) hIdleL
   · rw [if_neg hk0]
     have hMem : (⟨k⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
       have hc := chooseThreadEffectiveOnCore_eq_code st c
       rw [hk, if_neg hk0] at hc
       exact (RunQueue.mem_toList_iff_mem _ _).mp
-        (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ h.refined hc)
+        (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ (h.refined c) hc)
     have hT := h.queue _ hMem
     have hDeq := runRemoveOnCore_lowEquivalent (ctx := ctx) (observer := observer)
       (saveOutgoingContextOnCore st c) c _ hT
@@ -531,15 +569,17 @@ theorem scheduleEffectiveOnCoreState_lowEquivalent (st : SystemState) (c : CoreI
     · intro t e; cases e; exact hT
 
 /-- Core `c`'s decision with nothing to dispatch: an out-of-domain incumbent
-dropped, the flag cleared. -/
+dropped, an unfunded queue head parked or the flag cleared. -/
 theorem rescheduleNoCandidateOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c) :
+    (h : schedulingPointHidden ctx observer st c) :
     lowEquivalent_smp ctx observer (rescheduleNoCandidateOnCore st c) st := by
   unfold rescheduleNoCandidateOnCore
   split
-  · exact lowEquivalent_smp_trans (clearReschedulePendingOnCore_lowEquivalent _ c)
-      (dropCurrentOnCore_lowEquivalent st c hInv hCur)
-  · exact clearReschedulePendingOnCore_lowEquivalent st c
+  · have hD := dropCurrentOnCore_lowEquivalent st c h.objects h.current
+    have hDR := (dropCurrentOnCore_runQueueSwitchStage st c).1.links h.objects h.refined
+    exact lowEquivalent_smp_trans (parkUnfundedHeadOnCore_lowEquivalent _ c (hDR.2 c)
+      (queueHiddenOn_of_lowEquivalent (hD c) h.queue)) hD
+  · exact parkUnfundedHeadOnCore_lowEquivalent st c (h.refined c) h.queue
 
 -- Folded: with the candidate a link word, `whnf` of the dispatched state
 -- otherwise evaluates the run-queue removal and the restore over an opaque state.
@@ -556,13 +596,13 @@ theorem handleRescheduleOnCoreState_lowEquivalent (st : SystemState) (c : CoreId
   generalize hk : chooseThreadEffectiveOnCoreCode st c = k
   by_cases hk0 : k = 0
   · rw [if_pos hk0]
-    exact rescheduleNoCandidateOnCore_lowEquivalent st c h.objects h.current
+    exact rescheduleNoCandidateOnCore_lowEquivalent st c h
   · rw [if_neg hk0]
     have hMem : (⟨k⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
       have hc := chooseThreadEffectiveOnCore_eq_code st c
       rw [hk, if_neg hk0] at hc
       exact (RunQueue.mem_toList_iff_mem _ _).mp
-        (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ h.refined hc)
+        (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ (h.refined c) hc)
     have hT := h.queue _ hMem
     split
     · split
@@ -584,8 +624,8 @@ theorem handleRescheduleOnCoreState_lowEquivalent (st : SystemState) (c : CoreId
             rw [restoreIncomingContextOnCoreUnlessCurrent_scheduler] at e
             exact hCurDeq t e
           · intro t e; cases e; exact hT
-        · exact rescheduleNoCandidateOnCore_lowEquivalent st c h.objects h.current
-      · exact rescheduleNoCandidateOnCore_lowEquivalent st c h.objects h.current
+        · exact rescheduleNoCandidateOnCore_lowEquivalent st c h
+      · exact rescheduleNoCandidateOnCore_lowEquivalent st c h
     · exact clearReschedulePendingOnCore_lowEquivalent st c
 
 /-- The reschedule SGI's handler, in its `Except` form. -/
@@ -667,7 +707,7 @@ variable {ctx : LabelingContext} {observer : IfObserver}
 
 /-- A key hook raises reschedule flags only. -/
 theorem markKeyChangeFor_lowEquivalent (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (k : SeLe4n.Priority × SeLe4n.DomainId) :
     lowEquivalent_smp ctx observer (markKeyChangeFor st tid k) st :=
   fun d => markKeyChangeFor_extract_frame (fun s => projectStateOnCore ctx observer s d) st tid k
     (fun _ _ => rfl)
@@ -984,7 +1024,7 @@ theorem spendBudgetOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : S
 
 /-- The exhausting charge's timeout pass, at the spent state, has nothing to do. -/
 def exhaustQuiet (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (scId : SchedContextId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (scId : SchedContextId)
     (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64) : Prop :=
   timeoutPassQuiet (markKeyChangeFor
     (spendBudgetOnCore st c tid scId sc hSc (timeSub st.machine.timer ticks) ticks) tid k) scId = true
@@ -992,7 +1032,7 @@ def exhaustQuiet (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
 /-- **A budget exhausted on the tick** is invisible when the thread and its
 context are hidden and the timeout pass is quiet. -/
 theorem budgetExhaustOnCore_lowEquivalent (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (scId : SchedContextId)
+    (k : SeLe4n.Priority × SeLe4n.DomainId) (scId : SchedContextId)
     (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
     (hT : threadHidden ctx observer tid) (hS : objectObservable ctx observer scId.toObjId = false)
     (hInv : st.objects.invExt) (hQ : exhaustQuiet st c tid k scId sc hSc ticks) :
@@ -1012,7 +1052,7 @@ def chargeHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemSta
     objectObservable ctx observer scId.toObjId = false) ∧
   ∀ scId sc (hSc : st.getSchedContext? scId = some sc),
     tcb.schedContextBinding.scId? = some scId →
-    exhaustQuiet st c tid (effectiveSchedParams st tcb) scId sc hSc 1
+    exhaustQuiet st c tid tcb.schedKey scId sc hSc 1
 
 /-- **The tick's charge** is invisible when the charged thread, its context and
 the timeout pass are hidden. -/
@@ -1142,7 +1182,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     rw [processReplenishmentsDueOnCore_currentOnCore_eq] at ht
     exact h.current t ht
   have hSPP : schedulingPointHidden ctx observer (timerTickOnCorePrepared st c) c :=
-    ⟨hIP, hRP c, hD.2.2.2.2, fun t ht => (hCurP t ht).1, h.idle⟩
+    ⟨hIP, hRP, hD.2.2.2.2, fun t ht => (hCurP t ht).1, h.idle⟩
   have hPoint : ∀ tid tcb (hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb) st3 b,
       (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid →
       timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, b) →
@@ -1155,7 +1195,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
       hD.2.2.2.2
     have hK := timerTickBudgetOnCore_currentOnCore _ c tid tcb hTcb c
     rw [hB] at hL hQ hK
-    exact ⟨lowEquivalent_smp_trans hL hL0, hI3, hR3 c, hQ,
+    exact ⟨lowEquivalent_smp_trans hL hL0, hI3, hR3, hQ,
       fun t ht => (hCurP t (hK ▸ ht)).1, h.idle⟩
   rcases timerTickOnCore_cases st c with ⟨_, e⟩ | ⟨_, _, _, e⟩ |
       ⟨tid, tcb, hTcb, st3, hCur, hB, e⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, e⟩ <;> rw [e]
@@ -1232,7 +1272,7 @@ theorem yieldOnCore_lowEquivalent {st st' : SystemState} {c : CoreId}
       subst h
       have hK := yieldChargeOnCore_currentOnCore hC c
       refine lowEquivalent_smp_trans (scheduleEffectiveOnCoreState_lowEquivalent st2 c
-        ⟨hI2, hR2 c, hQ c hH.queue, fun t ht => (hH.current t (hK ▸ ht)).1, hH.idle⟩) hL
+        ⟨hI2, hR2, hQ c hH.queue, fun t ht => (hH.current t (hK ▸ ht)).1, hH.idle⟩) hL
 
 end Charges
 
@@ -1562,7 +1602,7 @@ theorem yieldToLink_lowEquivalent_of (st2 : SystemState) (c : CoreId) (s : SeLe4
     rw [SystemState.runEnqueueHeadOnCore_currentOnCore, SystemState.runEnqueueHeadOnCore_currentOnCore,
       SystemState.runDescheduleOnCore_currentOnCore_of_current _ c caller hCur1 c, if_pos rfl]
   refine lowEquivalent_smp_trans (handleRescheduleOnCoreState_lowEquivalent _ c
-    ⟨hI4, hR4 c, queueHiddenOn_runEnqueueHeadOnCore _ hTH.1
+    ⟨hI4, hR4, queueHiddenOn_runEnqueueHeadOnCore _ hTH.1
       (queueHiddenOn_runEnqueueHeadOnCore _ hCH.1
         (queueHiddenOn_runDescheduleOnCore (queueHiddenOn_runRemoveOnCore hQ0))),
       (fun x hx => by rw [hNone] at hx; cases hx), hIdle⟩) ?_
@@ -1856,7 +1896,7 @@ theorem perCoreRescheduleEntry_commits (coreId : UInt64) :
         let (pokes, kind, context, tableBase, asid, code, writes, icache) ←
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
-            let pending := mid.scheduler.reschedulePending
+            let pending := mid.scheduler.reschedulePending.set c false
             let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c,
               Architecture.restoreContextOnCore post c,
@@ -1883,7 +1923,7 @@ theorem secondaryKernelMain_commits (coreId : UInt64) :
         let (pokes, kind, context, tableBase, asid, code, writes, icache) ←
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
-            let pending := mid.scheduler.reschedulePending
+            let pending := mid.scheduler.reschedulePending.set c false
             let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c,
               Architecture.restoreContextOnCore post c,
@@ -2262,7 +2302,7 @@ inductive PerCoreNonInterferenceStep (ctx : LabelingContext) (observer : IfObser
       (hRef : st.releaseQueueRefined) (hRH : releaseHiddenOn ctx observer st c) :
       PerCoreNonInterferenceStep ctx observer st (processReplenishmentsDueOnCore st c now)
   | budgetExhaust {st : SystemState} (c : CoreId) (tid : SeLe4n.ThreadId)
-      (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) (scId : SchedContextId)
+      (k : SeLe4n.Priority × SeLe4n.DomainId) (scId : SchedContextId)
       (sc : SchedContext) (hSc : st.getSchedContext? scId = some sc) (ticks : UInt64)
       (hT : threadHidden ctx observer tid) (hS : objectObservable ctx observer scId.toObjId = false)
       (hInv : st.objects.invExt) (hQ : exhaustQuiet st c tid k scId sc hSc ticks) :

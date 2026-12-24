@@ -34,13 +34,12 @@ answers, so that caller is hidden with the receiver.
   receiver.
 * **The composite** (`endpointReplyRecvAnsweringOnCore`): the reply leg, the
   pop, the reply's capability transfer, the caller's answer, seL4-MCS's return,
-  the receive leg with its transfer, the post-receive donation and the priority
-  hand-off.  The threads the receive leg writes beyond the receiver (the send
-  queue's head and its successor, the receive queue's tail) carry the
-  endpoint's label under the endpoint queues' labels, carried to the leg's
-  state by the reply step's frames.  The two transfers' CNodes are taken hidden
-  (`capTransferHidden`, the hidden-target kind the authority policy derives,
-  D81).
+  the receive leg with its transfer and the post-receive donation.  The threads the
+  receive leg writes beyond the receiver (the send queue's head and its successor, the
+  receive queue's tail) carry the endpoint's label under the endpoint queues' labels,
+  carried to the leg's state by the reply step's frames.  The two transfers' CNodes are
+  taken hidden (`capTransferHidden`, the hidden-target kind the authority policy
+  derives, D81).
 -/
 
 namespace SeLe4n.Kernel

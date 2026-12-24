@@ -90,8 +90,7 @@ open SeLe4n.Kernel.Concurrency
    core's timer tick — therefore had its deschedule land on the boot core, where
    it is not, so the step was a complete no-op on exactly the delegated reply the
    `expectedCore` resolution was introduced for.  The server is `.unbound` by
-   then and `resolveEffectivePrioDeadline`'s `.unbound` arm returns its legacy
-   TCB priority, so it would be selected on its own core and run charged to no
+   then, so it would be selected on its own core and run charged to no
    reservation.  `placedCoreOf?` is the *fact*; `determineExecutingCore` was a
    proxy for it, and this project has now met that substitution at four sites.
 

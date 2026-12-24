@@ -2571,7 +2571,7 @@ theorem endpointReply_preserves_blockedThreadsPendingMessageConsistent
     | blockedOnCall _ => simp [hIpc] at hStep
     | blockedOnReply epId =>
       simp only [hIpc] at hStep
-      -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
+      -- WS-ZA ZA6.34: a caller whose server is gone is answered too (seL4-MCS doReplyTransfer)
       suffices ∀ st1, storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st1 →
           blockedThreadsPendingMessageConsistent (ensureRunnable st1 target) by
         cases hMsg : storeTcbIpcStateAndMessage st target .ready (some msg) with

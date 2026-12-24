@@ -99,7 +99,7 @@ instance (c : DeploymentSchedulingConfig) : Decidable c.wellFormed := by
 * `timerFrequencyHz = 54_000_000` — BCM2712 ARM Generic Timer crystal.
 * `cbsPeriodTicks = 10_000` — ≈ 185 µs at 54 MHz (typical real-time workload).
 * `maxPriorityBands = 256` — seL4 MCS convention (8-bit priority field).
-* `maxDomains = 16` — matches `SeLe4n.Kernel.SchedContextOps.numDomainsVal`.
+* `maxDomains = 16` — matches `SeLe4n.Kernel.SchedContextOps.numDomains`.
 * `configDefaultTimeSlice = 1000` — 1 ms timer-tick quantum default.
 * `admissibleUtilisation = 750` — 75 % hard admission ceiling, leaves
   25 % headroom for kernel overhead / interrupt service. -/
@@ -264,7 +264,7 @@ theorem rpi5_higherBandExhausted_from_progresses
     (progresses :
       ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId).toList →
         (match resolveEffectivePriority st tid with
-         | some (p, _, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
+         | some (p, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
          | none => False) →
         CanonicalDeploymentProgress trace tid startIdx) :
     higherBandExhausted trace st targetPrio targetDomain startIdx := by
@@ -284,7 +284,7 @@ theorem rpi5_higherBandExhausted_empty_band
     (targetPrio : Priority) (targetDomain : DomainId) (startIdx : Nat)
     (hNoHigher : ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId).toList →
       match resolveEffectivePriority st tid with
-      | some (p, _, d) => ¬(d.val = targetDomain.val ∧ p.val > targetPrio.val)
+      | some (p, d) => ¬(d.val = targetDomain.val ∧ p.val > targetPrio.val)
       | none => True) :
     higherBandExhausted trace st targetPrio targetDomain startIdx :=
   higherBandExhausted_when_no_higher trace st targetPrio targetDomain
@@ -492,7 +492,7 @@ theorem rpi5_higherBandExhausted_from_progressesOnCore
     (progresses :
       ∀ tid, tid ∈ (st.scheduler.runQueueOnCore c).toList →
         (match resolveEffectivePriority st tid with
-         | some (p, _, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
+         | some (p, d) => d.val = targetDomain.val ∧ p.val > targetPrio.val
          | none => False) →
         CanonicalDeploymentProgressOnCore trace tid startIdx c) :
     higherBandExhaustedOnCore trace st targetPrio targetDomain startIdx c := by

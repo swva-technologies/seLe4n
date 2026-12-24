@@ -273,7 +273,7 @@ theorem endpointCallWithCapsOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
       | (rename_i hU; exact savedRegsKeptExcept.thenUnwritten h0 (receiveTransferCaps_savedRegsUnwritten h0.2 hU))
 
 /-- The live call writes only its caller's saved registers: the rendezvous,
-the lend to a passive receiver, and the chain walk from it. -/
+and the lend to a passive receiver. -/
 theorem endpointCallCrossCoreDispatch_savedRegsKept (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (payload : SendPayload) (c : CoreId)
     {st : SystemState} (hInv : st.objects.invExt) :

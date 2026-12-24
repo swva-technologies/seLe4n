@@ -30,9 +30,8 @@ unchecked dispatch (audit IPC-2, `v0.36.49`).  It composes, in seL4-MCS's
    capability's grant right), into the answered caller's receive slot;
 4. the capability-installing receive leg, `endpointReceiveDualWithCapsOnCore`,
    which re-links the same Reply object to the next caller;
-5. the post-receive donation, `replyRecvPostReceiveDonation`; and
-6. the receive leg's priority hand-off, `applyReceiveLegPipHandoff`, then the
-   answer to the replied-to caller and the receive leg's completed-sender stager.
+5. the post-receive donation, `replyRecvPostReceiveDonation`, then the answer to
+   the replied-to caller and the receive leg's completed-sender stager.
 
 **A faulted caller is answered as `.reply` answers it.**  The reply leg's caller
 may be a thread whose fault the server is handling: fault delivery is a Call
@@ -1060,8 +1059,8 @@ noncomputable def replyRecvPostReceiveDonationWriteSet (tid nextThread : SeLe4n.
         -- that omitted them would be false of exactly that arm.
         replyRecvHolderDescheduleWriteSet tid holder st
       else descheduleAtPlacementCores st holder
-/-- The cores the `.replyRecv` tail writes after the post-receive donation: the
-receive leg's priority hand-off, on the donation's post-state.  A refused
+/-- The cores the `.replyRecv` tail writes after the post-receive donation: none
+when the donation commits.  A refused
 donation reports the nothing-received outcome on `stR`, the state the receive
 leg was handed (checks first: no part of the receive survives), so that
 outcome's cores are named on `stR`.  The answer to the replied-to caller is no
@@ -1078,16 +1077,10 @@ noncomputable def replyRecvPostDonationTailCores
 
 /-- SM8.B.2: **the cores the live `.replyRecv` may write** — the answered
 caller's home core, the receive leg's set at the reply's post-state, the
-donation leg's set at the receive's post-state, and (**WS-OD OD3.14**) the
-receive leg's priority hand-off at the donation return's post-state. Each leg is
-read at the state that leg actually runs at, which is the discipline
-`endpointCallDispatchChainWriteSet` established: reading a later leg at `st`
-would name a different chain.
-
-The fourth leg is empty on every **non-delegated** reply, because there the
-donation return's own walk already started at the receiver and OD3.14's gate
-makes this step the identity — so no pin taken against the three-leg set moves
-on any state a non-delegated `.replyRecv` reaches. -/
+donation leg's set at the receive's post-state, and the tail's, which is empty
+unless the donation is refused. Each leg is
+read at the state that leg actually runs at: reading a later leg at `st`
+would name a different endpoint and context. -/
 noncomputable def endpointReplyRecvAnsweringWriteSet (answer : Option Architecture.FaultReplyOutcome)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)

@@ -754,9 +754,10 @@ theorem machineRegs_beq_iff (o₁ o₂ : Option RegisterFile) :
 
 /-! WS-ZA ZA4.5: the observer views read along the threads' run-queue links.
 `ObservableState.onCore` reads the run queue through its proof-only ghost, so
-it has no executable code.  The forms below read the links instead; each is
-equal to its ghost form wherever the links refine core `c`'s queue, which every
-reachable state carries (`runQueueRefined`). -/
+it has no executable code.  The forms below read the links instead; wherever the
+links refine core `c`'s queue, which every reachable state carries
+(`runQueueRefined`), each is its ghost form with the runnable threads listed
+ready queue by ready queue (`readingOrder`). -/
 
 /-- `ObservableState.onCore`, read along the links. -/
 def ObservableState.onCoreByLinks (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
@@ -766,7 +767,9 @@ def ObservableState.onCoreByLinks (ctx : LabelingContext) (c : CoreId) (L : Secu
 theorem onCoreByLinks_eq (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
     {s : SystemState} (h : s.runQueueRefinedOnCore c) (hA : s.bookkeepingAgrees)
     (hInv : s.objects.invExt) :
-    ObservableState.onCoreByLinks ctx c L s = ObservableState.onCore ctx c L s :=
+    ObservableState.onCoreByLinks ctx c L s =
+      { ObservableState.onCore ctx c L s with
+        runnable := s.readingOrder c (ObservableState.onCore ctx c L s).runnable } :=
   projectStateOnCoreByLinks_eq ctx _ h hA hInv
 
 /-- `ObservableState.sliceOnCore`, read along the links. -/
@@ -777,9 +780,14 @@ def ObservableState.sliceOnCoreByLinks (ctx : LabelingContext) (c : CoreId)
 theorem sliceOnCoreByLinks_eq (ctx : LabelingContext) (c : CoreId) (L : SecurityLabel)
     {s : SystemState} (h : s.runQueueRefinedOnCore c) (hA : s.bookkeepingAgrees)
     (hInv : s.objects.invExt) :
-    ObservableState.sliceOnCoreByLinks ctx c L s = ObservableState.sliceOnCore ctx c L s := by
+    ObservableState.sliceOnCoreByLinks ctx c L s =
+      { ObservableState.sliceOnCore ctx c L s with
+        runnable := s.readingOrder c (ObservableState.sliceOnCore ctx c L s).runnable } := by
   unfold ObservableState.sliceOnCoreByLinks ObservableState.sliceOnCore
   rw [onCoreByLinks_eq ctx c L h hA hInv]
+  generalize ObservableState.onCore ctx c L s = o
+  generalize s.readingOrder c = f
+  rfl
 
 /-- `lowEquivalentSliceOnCoreCheckWithRegs`, read along the links. -/
 def lowEquivalentSliceOnCoreCheckWithRegsByLinks (ctx : LabelingContext) (c : CoreId)
@@ -789,15 +797,21 @@ def lowEquivalentSliceOnCoreCheckWithRegsByLinks (ctx : LabelingContext) (c : Co
     ((ObservableState.onCoreByLinks ctx c L s₁).machineRegs
       == (ObservableState.onCoreByLinks ctx c L s₂).machineRegs)
 
+/-- The check over the links decides the ghost check's comparison with each
+side's runnable threads listed ready queue by ready queue. -/
 theorem lowEquivalentSliceOnCoreCheckWithRegsByLinks_eq (ctx : LabelingContext)
     (c : CoreId) (L : SecurityLabel) {s₁ s₂ : SystemState}
     (h₁ : s₁.runQueueRefinedOnCore c) (h₂ : s₂.runQueueRefinedOnCore c)
     (hA₁ : s₁.bookkeepingAgrees) (hA₂ : s₂.bookkeepingAgrees)
     (hInv₁ : s₁.objects.invExt) (hInv₂ : s₂.objects.invExt) :
     lowEquivalentSliceOnCoreCheckWithRegsByLinks ctx c L s₁ s₂
-      = lowEquivalentSliceOnCoreCheckWithRegs ctx c L s₁ s₂ := by
-  unfold lowEquivalentSliceOnCoreCheckWithRegsByLinks lowEquivalentSliceOnCoreCheckWithRegs
-    lowEquivalentSliceOnCore
+      = (decide ({ ObservableState.sliceOnCore ctx c L s₁ with
+            runnable := s₁.readingOrder c (ObservableState.sliceOnCore ctx c L s₁).runnable }
+          = { ObservableState.sliceOnCore ctx c L s₂ with
+            runnable := s₂.readingOrder c (ObservableState.sliceOnCore ctx c L s₂).runnable }) &&
+        ((ObservableState.onCore ctx c L s₁).machineRegs
+          == (ObservableState.onCore ctx c L s₂).machineRegs)) := by
+  unfold lowEquivalentSliceOnCoreCheckWithRegsByLinks
   rw [sliceOnCoreByLinks_eq ctx c L h₁ hA₁ hInv₁, sliceOnCoreByLinks_eq ctx c L h₂ hA₂ hInv₂,
     onCoreByLinks_eq ctx c L h₁ hA₁ hInv₁, onCoreByLinks_eq ctx c L h₂ hA₂ hInv₂]
 

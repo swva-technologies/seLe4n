@@ -162,7 +162,7 @@ theorem secondaryKernelMain_def (coreId : UInt64) :
         let (pokes, kind, context, tableBase, asid, code, writes, icache) ←
           Platform.FFI.modifyGetKernelState (fun st =>
             let mid := ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2
-            let pending := mid.scheduler.reschedulePending
+            let pending := mid.scheduler.reschedulePending.set c false
             let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore mid c) c
             ((pending.raised post.scheduler.reschedulePending, Architecture.restoreCommitKindOnCore post c, Architecture.restoreContextOnCore post c,
               Architecture.restoreTableBaseOnCore post c, Architecture.restoreAsidOnCore post c,

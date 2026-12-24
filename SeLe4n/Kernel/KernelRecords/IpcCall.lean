@@ -16,7 +16,7 @@ WS-ZA ZA6.37.  A call meeting a receiver makes the receiver, which the queue
 holds blocked on the receive, `.ready`, and parks the caller on the reply; a call
 meeting nobody parks the caller on the call.  Every thread the call moves goes
 from an unparked state or into a parked one, so every fault record stays parked
-whatever the caller held.  The lend and the chain walk keep every record view.
+whatever the caller held.  The lend keeps every record view.
 -/
 
 namespace SeLe4n.Kernel

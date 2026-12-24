@@ -277,7 +277,7 @@ private def sendMsgE : IpcMessage :=
 -- `.Inactive` default: a context returned to a thread is settled only while its
 -- holder is active (`settleReturnedContext`, seL4's `schedContext_resume`).
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩, spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot), ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff, threadState := .Ready }
 
 /-- The 4-thread / 4-core IPC workload: two client/server pairs, one per core
@@ -855,7 +855,7 @@ private def runDonationChecks : IO Unit := do
     -- Priority is the thread's own, as in seL4: a lent context carries none.
     assertBool "the server runs at its own priority (20), not the client's 60"
       (match stCall.getTcb? donServer with
-       | some t => decide ((resolveEffectivePrioDeadline stCall t).1 = ⟨20⟩) | none => false)
+       | some t => decide (t.priority = ⟨20⟩) | none => false)
     -- Dispatch the woken donated server on its HOME core (core 1) so it is CURRENT
     -- there before the reply: the reply is issued from the core the server runs
     -- on, so the server must be current on core 1 for the scenario to be the one
@@ -3022,7 +3022,7 @@ private def runActiveServerReceiveChecks : IO Unit := do
       let stHandoff := stRecv
       assertBool "the receiver keeps its own priority (20), not the caller's 60"
         (match stHandoff.getTcb? donServer with
-         | some t => decide ((resolveEffectivePrioDeadline stHandoff t).1 = ⟨20⟩)
+         | some t => decide (t.priority = ⟨20⟩)
          | none => false)
       assertBool "the active receiver keeps its OWN SchedContext (no donation fired)"
         (match stHandoff.getTcb? donServer with
@@ -4119,8 +4119,7 @@ private def runCallReplyFootprintChecks : IO Unit := do
     -- The call's replenish segment, write set and lock footprint are
     -- specification objects, proven for every state rather than sampled here:
     -- the segment is the donation's pair of homes
-    -- (`endpointCallDispatchReplenishCores_of_donation`), the write set is the
-    -- live arm's on a rendezvous (`endpointCallDispatchWriteSet_eq_live_of_rendezvous`),
+    -- (`endpointCallDispatchReplenishCores_of_donation`),
     -- and the footprint names the executing core's and the receiver's run queues,
     -- covers the donation's replenish pair and the RR2.4 parametric set, and
     -- covers the arm's writes.
@@ -4662,12 +4661,11 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
     -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
 
 /-- **seL4 `receiveIPC`'s link rule, on the receive-side lock set.**  A dequeued
-`Call` is linked to the reply -- and only then donated to and queued on the
-receiver's reply waiters -- when its cap grants (`Grant` or `GrantReply`) and the
+`Call` is linked to the reply -- and only then donated to the receiver -- when
+its cap grants (`Grant` or `GrantReply`) and the
 receive supplies a reply object; otherwise it is delivered and left `Inactive`.
 The receive-side members key on that same test, so the no-link shapes declare no
-SchedContext lock and no reply-waiter head, and the live transition is measured
-writing neither. -/
+SchedContext lock, and the live transition is measured writing none. -/
 private def runReceiveLinkRuleLockChecks : IO Unit := do
   IO.println "--- seL4 receiveIPC link rule: the receive lock set follows the link ---"
   -- (f) a queued `Call` whose cap grants no reply, to a passive server.

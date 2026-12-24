@@ -290,7 +290,6 @@ theorem releaseUnlinkOn_ledger (st : SystemState) (c k) :
     (recordPhysicalWrites st ws).releaseUnlinkOn c k = recordPhysicalWrites (st.releaseUnlinkOn c k) ws := by
   rw [SystemState.releaseUnlinkOn_eq_impl]
   unfold SystemState.releaseUnlinkOnImpl
-  simp only [SystemState.releasePredOf_eq]
   show (if st.releaseQueuedOn c k then _ else _) = _
   split <;> rfl
 theorem releaseLinkIn_ledger (st : SystemState) (c k t) :
@@ -745,8 +744,8 @@ theorem endpointReceiveDualWithCapsOnCore_ledger_of_noCaps (e : SeLe4n.ObjId) (r
     · rfl
     · simp only [receiveTransferCaps]
 /-- **The receive tail commutes with a recording** where the dequeued sender
-asks to transfer nothing: the context return, the receive leg, the post-receive
-donation and the priority hand-off record nothing of their own, so a recording
+asks to transfer nothing: the context return, the receive leg and the post-receive
+donation record nothing of their own, so a recording
 made before the tail is the recording made after it (WS-SX D58). -/
 theorem replyRecvReceiveTail_ledger (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ec : CoreId)

@@ -50,12 +50,9 @@ core's run queue *changed* across `pre → post`.  Two material cases:
   home core.  (The earlier priority-only gate dropped this SGI — the live wake
   arrived only at the home core's next timer tick.)
 * a **re-bucketing / re-ranking** — the thread was already runnable on its home
-  core but its *effective* priority, deadline or domain (`effectiveSchedParams`,
-  all three components — audit closure: within-bucket selection is EDF, so a
-  deadline-only change re-ranks the candidate without moving its bucket; and
-  the selector admits only threads of the core's active domain, so a domain
-  move can make a queued thread eligible) changed: a priority change
-  or a `schedContextConfigure` deadline or domain rewrite.  An *immaterial*
+  core but its priority or domain (`TCB.schedKey`) changed: the selector admits
+  only threads of the core's active domain, so a domain move can make a queued
+  thread eligible.  An *immaterial*
   rewrite (every component unchanged on an already-runnable thread) fires
   nothing.
 * a **deschedule** (WS-SM SM6.E) — the thread was *actively current* on its remote
@@ -66,12 +63,11 @@ core's run queue *changed* across `pre → post`.  Two material cases:
   suspended thread until its next timer tick.)
 * a **weakened current** (WS-SM SM6.E, PR #831 review 2 + audit closure) — the
   thread is still current on the same core in both `pre` and `post` but its
-  claim to the CPU weakened: its effective priority *dropped*, its effective deadline moved *later* (EDF re-ranking —
-  `schedContextConfigure`) or its domain moved (`schedContextConfigure`; the
+  claim to the CPU weakened: its priority *dropped* or its domain moved (the
   running thread may have left the core's active domain): a ready thread on
   that core may now outrank the running choice, or the running one may no
   longer be eligible, so the core must re-run its scheduling decision.  A strengthening
-  (priority raise / deadline pulled earlier) fires nothing (the running choice
+  (a priority raise) fires nothing (the running choice
   can only outrank strictly more), and a still-current thread is not in the
   run queue (dequeue-on-dispatch), so the queue rules never cover this case.
 
@@ -106,12 +102,10 @@ def crossCoreSgiBody (pre post : SystemState) (execCore : CoreId) (oid : ObjId)
         -- effective bucket is unchanged (not a re-bucketing).
         if home == execCore then none
         else if pre.queuedOn home tpost.tid
-            && ((SeLe4n.Kernel.effectiveSchedParams pre tpre).1
-                  == (SeLe4n.Kernel.effectiveSchedParams post tpost).1)
-            && ((SeLe4n.Kernel.effectiveSchedParams pre tpre).2.1.val
-                  == (SeLe4n.Kernel.effectiveSchedParams post tpost).2.1.val)
-            && ((SeLe4n.Kernel.effectiveSchedParams pre tpre).2.2
-                  == (SeLe4n.Kernel.effectiveSchedParams post tpost).2.2) then none
+            && (tpre.schedKey.1
+                  == tpost.schedKey.1)
+            && (tpre.schedKey.2
+                  == tpost.schedKey.2) then none
         else some (home, SgiKind.reschedule)
       else
         -- CURRENT rules (descheduled / weakened), keyed on the core the
@@ -128,14 +122,12 @@ def crossCoreSgiBody (pre post : SystemState) (execCore : CoreId) (oid : ObjId)
             -- descheduled-current (WS-SM SM6.E): a cross-core cancellation
             -- removed the running victim — poke the core that was executing it.
             some (preCur, SgiKind.reschedule)
-          else if ((SeLe4n.Kernel.effectiveSchedParams post tpost).1.val
-                < (SeLe4n.Kernel.effectiveSchedParams pre tpre).1.val)
-              || ((SeLe4n.Kernel.effectiveSchedParams pre tpre).2.1.val
-                < (SeLe4n.Kernel.effectiveSchedParams post tpost).2.1.val)
-              || ((SeLe4n.Kernel.effectiveSchedParams pre tpre).2.2
-                != (SeLe4n.Kernel.effectiveSchedParams post tpost).2.2) then
-            -- weakened-current (PR #831 review 2): still current, effective
-            -- priority dropped, deadline later or domain moved — the running
+          else if (tpost.schedKey.1.val
+                < tpre.schedKey.1.val)
+              || (tpre.schedKey.2
+                != tpost.schedKey.2) then
+            -- weakened-current (PR #831 review 2): still current, priority
+            -- dropped or domain moved — the running
             -- core must re-run its decision.  A raise fires nothing.
             some (preCur, SgiKind.reschedule)
           else none
@@ -193,8 +185,8 @@ theorem exists_of_mem_objectRuleSgis {pre post : SystemState} {execCore : CoreId
 
 /-- WS-SM SM5.F.4 (SM6 dispatch decision): the cross-core `.reschedule` SGIs a
 transition `pre → post` warrants, derived from the state diff — one per *remote*
-(home ≠ `execCore`) thread whose *effective* run-queue bucket
-(`resolveEffectivePrioDeadline`) changed,
+(home ≠ `execCore`) thread whose scheduling key
+(`TCB.schedKey`) changed,
 coalesced by target core.  This is the dispatch for the generic syscall path, which
 returns only a post-state. -/
 def computeCrossCoreSgis (pre post : SystemState) (execCore : CoreId) : List (CoreId × SgiKind) :=
@@ -289,9 +281,8 @@ pure function, in the project's style; the `BaseIO` entry seam calls it once.
 The `.error` arm keeps the committed post-state (fail-closed: a reschedule that
 cannot pick a successor must not discard the transition that just committed).
 It is reachable only through `switchToThreadOnCore`'s own rejections — the
-*selection* side is total, since `chooseBestRunnableEffective_always_ok` (this
-PR, review round 15) made the scan skip a non-TCB entry rather than fail.  That
-is what lets this be stated without a scheduler-invariant hypothesis. -/
+*selection* side is total.  That is what lets this be stated without a
+scheduler-invariant hypothesis. -/
 noncomputable def scheduleLocalSuccessorFrom (caller? : Option SeLe4n.ThreadId) (post : SystemState)
     (execCore : CoreId) : SystemState :=
   if localSuccessorNeededFrom caller? post execCore then
@@ -869,14 +860,14 @@ theorem scheduleLocalSuccessor_dispatches (pre post : SystemState) (execCore : C
     ⟨_, hSwitch⟩ hHandle
 
 /-- WS-SM SM8.B: and the selection side cannot be what blocks it.  A vacated
-core whose run queue holds no budget-eligible thread keeps the committed
-post-state — the honest idle outcome, distinct from the defect it replaces
+core that selects nothing keeps the committed post-state, off which at most an
+unfunded thread leaves the head of its queue — the honest idle outcome, distinct from the defect it replaces
 (which idled a core whose queue *did* hold an eligible thread). -/
 theorem scheduleLocalSuccessor_idle_of_no_candidate (pre post : SystemState) (execCore : CoreId)
     (hNeeded : localSuccessorNeeded pre post execCore = true)
     (hChosen : chooseThreadEffectiveOnCore post execCore = .ok none) :
     scheduleLocalSuccessor pre post execCore
-      = post.clearReschedulePendingOnCore execCore := by
+      = parkUnfundedHeadOnCore post execCore := by
   have hIn : currentOutsideActiveDomainOnCore post execCore = false := by
     unfold currentOutsideActiveDomainOnCore
     rw [localSuccessorNeeded_post_none pre post execCore hNeeded]
@@ -1015,15 +1006,15 @@ theorem crossCoreSgiBody_remote_deboost_current (pre post : SystemState)
         pre.scheduler.currentOnCore c == some tpost.tid) = some preCur)
     (hRemote : preCur ≠ execCore)
     (hPostCur : post.scheduler.currentOnCore preCur = some tpost.tid)
-    (hDrop : (SeLe4n.Kernel.resolveEffectivePrioDeadline post tpost).1.val
-        < (SeLe4n.Kernel.resolveEffectivePrioDeadline pre tpre).1.val) :
+    (hDrop : tpost.priority.val
+        < tpre.priority.val) :
     crossCoreSgiBody pre post execCore oid
       = some (preCur, SgiKind.reschedule) := by
   unfold crossCoreSgiBody SystemState.getObject?
   rw [hPost]
   simp only [hPre, hFind]
   rw [if_neg (by simp [hPostNotRq]), if_neg (by simpa using hRemote),
-      if_neg (by simp [hPostCur]), if_pos (by simp [SeLe4n.Kernel.effectiveSchedParams_fst_eq_resolve, hDrop])]
+      if_neg (by simp [hPostCur]), if_pos (by simp [SeLe4n.Model.TCB.schedKey, hDrop])]
 
 /-- WS-SM SM5.F.4: every SGI the diff-based dispatch emits is a `.reschedule` — it
 pokes cores only to reschedule, never with a foreign SGI kind. -/

@@ -19,7 +19,7 @@ This module is the SM5.C deliverable of the WS-SM Phase 5 per-core scheduler
 cross-core wake transitions themselves (`enqueueRunnableOnCore`,
 `determineTargetCore`, `wakeThread`, `handleRescheduleSgiOnCore`,
 `setThreadCpuAffinity`) live in the production module
-`Scheduler.Operations.Selection`, alongside the SM5.A `chooseThreadOnCore` and
+`Scheduler.Operations.Selection`, alongside the SM5.A `chooseThreadEffectiveOnCore` and
 SM5.B `switchToThreadOnCore` primitives this phase composes; this module
 collects the *forward-looking* SM5.C theorems — the wake / SGI-handler
 lock-sets, the wake-semantics theorems (SGI emission, target-run-queue
@@ -179,7 +179,7 @@ theorem wakeThreadLockSet_pairwise_le (target : CoreId) :
 
 /-- WS-SM SM5.C.3 / SM5.C.5: the lock-set footprint of the target-core
 reschedule-SGI handler `handleRescheduleSgiOnCore c`.  The handler re-chooses
-(`chooseThreadOnCore`, read footprint) and switches (`switchToThreadOnCore`,
+(`chooseThreadEffectiveOnCore`, read footprint) and switches (`switchToThreadOnCore`,
 write footprint) on core `c`; the switch's write footprint subsumes the
 selection's read footprint, so the handler's footprint *is* the switch's
 (`switchToThreadOnCoreLockSet c`): the object-store + run-queue write locks. -/
@@ -799,13 +799,14 @@ theorem dropCurrentOnCore_runnableThreadsAreTCBsOnCore (st : SystemState) (c : C
 -- ============================================================================
 
 /-- WS-SM SM5.C.5: when the SGI handler's budget-aware re-choose finds no
-eligible thread (`chooseThreadEffectiveOnCore = .ok none`), the handler is the
-identity — core `c` keeps running whatever it was (or idles); no spurious
-dispatch is invented. -/
+eligible thread (`chooseThreadEffectiveOnCore = .ok none`), the handler
+dispatches nothing — core `c` keeps running whatever it was (or idles) and at
+most an unfunded thread leaves the head of its queue
+(`parkUnfundedHeadOnCore`). -/
 theorem handleRescheduleSgiOnCore_idle_when_none (st : SystemState) (c : CoreId)
     (hc : chooseThreadEffectiveOnCore st c = .ok none)
     (hIn : currentOutsideActiveDomainOnCore st c = false) :
-    handleRescheduleSgiOnCore st c = .ok (st.clearReschedulePendingOnCore c) := by
+    handleRescheduleSgiOnCore st c = .ok (parkUnfundedHeadOnCore st c) := by
   simp only [handleRescheduleSgiOnCore, hc, hIn, Bool.false_eq_true, ↓reduceIte]
 
 /-- An incumbent outside core `c`'s active domain is dropped when nothing
@@ -814,7 +815,7 @@ theorem handleRescheduleSgiOnCore_drops_when_none (st : SystemState) (c : CoreId
     (hc : chooseThreadEffectiveOnCore st c = .ok none)
     (hOut : currentOutsideActiveDomainOnCore st c = true) :
     handleRescheduleSgiOnCore st c
-      = .ok ((dropCurrentOnCore st c).clearReschedulePendingOnCore c) := by
+      = .ok (parkUnfundedHeadOnCore (dropCurrentOnCore st c) c) := by
   simp only [handleRescheduleSgiOnCore, hc, hOut, ↓reduceIte]
 
 /-- An incumbent outside core `c`'s active domain is displaced by any in-domain
@@ -897,16 +898,16 @@ theorem handleRescheduleSgiOnCore_preserves_objects_invExt (st : SystemState)
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact preemptCurrentOnCore_preserves_objects_invExt st c _ hInv
-    · rw [Except.ok.injEq] at h; subst h; exact hInv
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_objects_invExt _ c (preemptCurrentOnCore_preserves_objects_invExt st c _ hInv)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_objects_invExt st c hInv
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_preserves_objects_invExt st c _ sSw hInv hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact preemptCurrentOnCore_preserves_objects_invExt st c _ hInv
-        · rw [Except.ok.injEq] at h; subst h; exact hInv
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_objects_invExt _ c (preemptCurrentOnCore_preserves_objects_invExt st c _ hInv)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_objects_invExt st c hInv
     · rw [Except.ok.injEq] at h; subst h; exact hInv
 
 /-- WS-RR RR2.17: the SGI handler's only object write is the preempted thread's
@@ -923,16 +924,16 @@ theorem handleRescheduleSgiOnCore_notification_backward (st : SystemState) (c : 
   split at hStep
   · exact absurd hStep (by simp)
   · split at hStep
-    · rw [Except.ok.injEq] at hStep; subst hStep; exact preemptCurrentOnCore_notification_backward st c _ hInv oid ntfn h
-    · rw [Except.ok.injEq] at hStep; subst hStep; exact h
+    · rw [Except.ok.injEq] at hStep; subst hStep; exact preemptCurrentOnCore_notification_backward st c _ hInv oid ntfn ((parkUnfundedHeadOnCore_notification (dropCurrentOnCore st c) c).mp h)
+    · rw [Except.ok.injEq] at hStep; subst hStep; exact (parkUnfundedHeadOnCore_notification st c).mp h
   · split at hStep
     · split at hStep
       · rename_i sSw hSw
         rw [Except.ok.injEq] at hStep; subst hStep
         exact switchToThreadOnCore_notification_backward st c _ sSw hInv oid ntfn hSw h
       · split at hStep
-        · rw [Except.ok.injEq] at hStep; subst hStep; exact preemptCurrentOnCore_notification_backward st c _ hInv oid ntfn h
-        · rw [Except.ok.injEq] at hStep; subst hStep; exact h
+        · rw [Except.ok.injEq] at hStep; subst hStep; exact preemptCurrentOnCore_notification_backward st c _ hInv oid ntfn ((parkUnfundedHeadOnCore_notification (dropCurrentOnCore st c) c).mp h)
+        · rw [Except.ok.injEq] at hStep; subst hStep; exact (parkUnfundedHeadOnCore_notification st c).mp h
     · rw [Except.ok.injEq] at hStep; subst hStep; exact h
 
 /-- WS-SM SM5.F.6 (PR #811 P2-5 support): the SGI handler frames out **any** thread
@@ -952,18 +953,16 @@ theorem handleRescheduleSgiOnCore_getTcb?_ne_current (st : SystemState) (c : Cor
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h
-      exact preemptCurrentOnCore_getTcb?_ne_current st c _ tid hInv hNe
-    · rw [Except.ok.injEq] at h; subst h; rfl
+    · rw [Except.ok.injEq] at h; subst h; exact (parkUnfundedHeadOnCore_getTcb?_withoutRunLinks _ c tid).trans (preemptCurrentOnCore_getTcb?_ne_current st c _ tid hInv hNe)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_getTcb?_withoutRunLinks st c tid
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_getTcb?_ne_current st c _ tid sSw hInv hNe hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h
-          exact preemptCurrentOnCore_getTcb?_ne_current st c _ tid hInv hNe
-        · rw [Except.ok.injEq] at h; subst h; rfl
+        · rw [Except.ok.injEq] at h; subst h; exact (parkUnfundedHeadOnCore_getTcb?_withoutRunLinks _ c tid).trans (preemptCurrentOnCore_getTcb?_ne_current st c _ tid hInv hNe)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_getTcb?_withoutRunLinks st c tid
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 /-- WS-SM SM5.C.5 (cross-core independence): the SGI handler on core `c` leaves
@@ -979,16 +978,16 @@ theorem handleRescheduleSgiOnCore_independent_of_other_core (st : SystemState)
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact ⟨dropCurrentOnCore_currentOnCore_ne st c c' hcc, (dropCurrentOnCore_runQueueOnCore st c c').trans (preemptCurrentOnCore_runQueueOnCore_ne st c _ c' hcc)⟩
-    · rw [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+    · rw [Except.ok.injEq] at h; subst h; exact ⟨(parkUnfundedHeadOnCore_currentOnCore _ c c').trans (dropCurrentOnCore_currentOnCore_ne st c c' hcc), (parkUnfundedHeadOnCore_runQueueOnCore_ne _ c c' hcc).trans ((dropCurrentOnCore_runQueueOnCore st c c').trans (preemptCurrentOnCore_runQueueOnCore_ne st c _ c' hcc))⟩
+    · rw [Except.ok.injEq] at h; subst h; exact ⟨parkUnfundedHeadOnCore_currentOnCore st c c', parkUnfundedHeadOnCore_runQueueOnCore_ne st c c' hcc⟩
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_independent_of_other_core st c c' _ sSw hcc hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact ⟨dropCurrentOnCore_currentOnCore_ne st c c' hcc, (dropCurrentOnCore_runQueueOnCore st c c').trans (preemptCurrentOnCore_runQueueOnCore_ne st c _ c' hcc)⟩
-        · rw [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+        · rw [Except.ok.injEq] at h; subst h; exact ⟨(parkUnfundedHeadOnCore_currentOnCore _ c c').trans (dropCurrentOnCore_currentOnCore_ne st c c' hcc), (parkUnfundedHeadOnCore_runQueueOnCore_ne _ c c' hcc).trans ((dropCurrentOnCore_runQueueOnCore st c c').trans (preemptCurrentOnCore_runQueueOnCore_ne st c _ c' hcc))⟩
+        · rw [Except.ok.injEq] at h; subst h; exact ⟨parkUnfundedHeadOnCore_currentOnCore st c c', parkUnfundedHeadOnCore_runQueueOnCore_ne st c c' hcc⟩
     · rw [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
 
 -- ── PR #880 round 7: per-conjunct SGI-handler preservation ──
@@ -1034,16 +1033,16 @@ theorem handleRescheduleSgiOnCore_replenishQueueOnCore (st : SystemState) (c : C
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_replenishQueueOnCore st c c'
-    · rw [Except.ok.injEq] at h; subst h; rfl
+    · rw [Except.ok.injEq] at h; subst h; exact (parkUnfundedHeadOnCore_replenishQueueOnCore _ c c').trans (dropCurrentOnCore_replenishQueueOnCore st c c')
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_replenishQueueOnCore st c c'
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_replenishQueueOnCore st c _ sSw c' hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_replenishQueueOnCore st c c'
-        · rw [Except.ok.injEq] at h; subst h; rfl
+        · rw [Except.ok.injEq] at h; subst h; exact (parkUnfundedHeadOnCore_replenishQueueOnCore _ c c').trans (dropCurrentOnCore_replenishQueueOnCore st c c')
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_replenishQueueOnCore st c c'
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 /-- WS-SM (PR #880 round 7): the SGI handler never advances the global timer. -/
@@ -1055,16 +1054,16 @@ theorem handleRescheduleSgiOnCore_machine_timer (st : SystemState) (c : CoreId)
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact congrArg (·.timer) (dropCurrentOnCore_machine st c)
-    · rw [Except.ok.injEq] at h; subst h; rfl
+    · rw [Except.ok.injEq] at h; subst h; exact congrArg (·.timer) ((parkUnfundedHeadOnCore_machine _ c).trans (dropCurrentOnCore_machine st c))
+    · rw [Except.ok.injEq] at h; subst h; exact congrArg (·.timer) (parkUnfundedHeadOnCore_machine st c)
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_machine_timer st c _ sSw hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact congrArg (·.timer) (dropCurrentOnCore_machine st c)
-        · rw [Except.ok.injEq] at h; subst h; rfl
+        · rw [Except.ok.injEq] at h; subst h; exact congrArg (·.timer) ((parkUnfundedHeadOnCore_machine _ c).trans (dropCurrentOnCore_machine st c))
+        · rw [Except.ok.injEq] at h; subst h; exact congrArg (·.timer) (parkUnfundedHeadOnCore_machine st c)
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 /-- WS-RR (bind/unbind affinity closure): the SGI handler preserves every
@@ -1080,16 +1079,16 @@ theorem handleRescheduleSgiOnCore_determineTargetCore (st : SystemState) (c : Co
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_determineTargetCore st c hInv t
-    · rw [Except.ok.injEq] at h; subst h; rfl
+    · rw [Except.ok.injEq] at h; subst h; exact (parkUnfundedHeadOnCore_determineTargetCore _ c t).trans (dropCurrentOnCore_determineTargetCore st c hInv t)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_determineTargetCore st c t
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_determineTargetCore st c _ sSw hInv hSw t
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_determineTargetCore st c hInv t
-        · rw [Except.ok.injEq] at h; subst h; rfl
+        · rw [Except.ok.injEq] at h; subst h; exact (parkUnfundedHeadOnCore_determineTargetCore _ c t).trans (dropCurrentOnCore_determineTargetCore st c hInv t)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_determineTargetCore st c t
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 /-- WS-RR (bind/unbind affinity closure): the SGI handler preserves every
@@ -1104,16 +1103,16 @@ theorem handleRescheduleSgiOnCore_boundThread (st : SystemState) (c : CoreId)
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact preemptCurrentOnCore_boundThread st c _ hInv scId
-    · rw [Except.ok.injEq] at h; subst h; rfl
+    · rw [Except.ok.injEq] at h; subst h; exact (congrArg _ (parkUnfundedHeadOnCore_getSchedContext? _ c scId)).trans (preemptCurrentOnCore_boundThread st c _ hInv scId)
+    · rw [Except.ok.injEq] at h; subst h; exact congrArg _ (parkUnfundedHeadOnCore_getSchedContext? st c scId)
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_boundThread st c _ sSw hInv hSw scId
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact preemptCurrentOnCore_boundThread st c _ hInv scId
-        · rw [Except.ok.injEq] at h; subst h; rfl
+        · rw [Except.ok.injEq] at h; subst h; exact (congrArg _ (parkUnfundedHeadOnCore_getSchedContext? _ c scId)).trans (preemptCurrentOnCore_boundThread st c _ hInv scId)
+        · rw [Except.ok.injEq] at h; subst h; exact congrArg _ (parkUnfundedHeadOnCore_getSchedContext? st c scId)
     · rw [Except.ok.injEq] at h; subst h; rfl
 
 
@@ -1129,16 +1128,16 @@ theorem handleRescheduleSgiOnCore_preserves_currentThreadValidOnCore (st : Syste
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_currentThreadValidOnCore st c
-    · rw [Except.ok.injEq] at h; subst h; exact hValid
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadValidOnCore (dropCurrentOnCore_currentThreadValidOnCore st c)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadValidOnCore hValid
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_establishes_currentThreadValidOnCore st c _ sSw hInv hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_currentThreadValidOnCore st c
-        · rw [Except.ok.injEq] at h; subst h; exact hValid
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadValidOnCore (dropCurrentOnCore_currentThreadValidOnCore st c)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadValidOnCore hValid
     · rw [Except.ok.injEq] at h; subst h; exact hValid
 
 /-- WS-SM (PR #880 round 7): the SGI handler preserves per-core
@@ -1152,16 +1151,16 @@ theorem handleRescheduleSgiOnCore_preserves_queueCurrentConsistentOnCore (st : S
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_queueCurrentConsistentOnCore st c
-    · rw [Except.ok.injEq] at h; subst h; exact hQcc
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_queueCurrentConsistentOnCore (dropCurrentOnCore_queueCurrentConsistentOnCore st c)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_queueCurrentConsistentOnCore hQcc
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_establishes_queueCurrentConsistentOnCore st c _ sSw hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_queueCurrentConsistentOnCore st c
-        · rw [Except.ok.injEq] at h; subst h; exact hQcc
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_queueCurrentConsistentOnCore (dropCurrentOnCore_queueCurrentConsistentOnCore st c)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_queueCurrentConsistentOnCore hQcc
     · rw [Except.ok.injEq] at h; subst h; exact hQcc
 
 /-- WS-SM (PR #880 round 7): the SGI handler preserves the per-core
@@ -1177,16 +1176,16 @@ theorem handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore (st : Sy
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_contextMatchesCurrentOnCore st c
-    · rw [Except.ok.injEq] at h; subst h; exact hCtx
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_contextMatchesCurrentOnCore (dropCurrentOnCore_contextMatchesCurrentOnCore st c)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_contextMatchesCurrentOnCore hCtx
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_establishes_contextMatchesCurrentOnCore st c _ sSw hInv hCtx hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_contextMatchesCurrentOnCore st c
-        · rw [Except.ok.injEq] at h; subst h; exact hCtx
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_contextMatchesCurrentOnCore (dropCurrentOnCore_contextMatchesCurrentOnCore st c)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_contextMatchesCurrentOnCore hCtx
     · rw [Except.ok.injEq] at h; subst h; exact hCtx
 
 /-- WS-SM (PR #880 round 7): the SGI handler preserves per-core
@@ -1202,16 +1201,16 @@ theorem handleRescheduleSgiOnCore_preserves_runnableThreadsAreTCBsOnCore (st : S
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_runnableThreadsAreTCBsOnCore st c hInv hRat hValid
-    · rw [Except.ok.injEq] at h; subst h; exact hRat
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_runnableThreadsAreTCBsOnCore (dropCurrentOnCore_runnableThreadsAreTCBsOnCore st c hInv hRat hValid)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_runnableThreadsAreTCBsOnCore hRat
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_preserves_runnableThreadsAreTCBsOnCore st c _ sSw hInv hRat hValid hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_runnableThreadsAreTCBsOnCore st c hInv hRat hValid
-        · rw [Except.ok.injEq] at h; subst h; exact hRat
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_runnableThreadsAreTCBsOnCore (dropCurrentOnCore_runnableThreadsAreTCBsOnCore st c hInv hRat hValid)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_runnableThreadsAreTCBsOnCore hRat
     · rw [Except.ok.injEq] at h; subst h; exact hRat
 
 /-- WS-SM (PR #880 round 7): the SGI handler preserves per-core run-queue
@@ -1225,16 +1224,16 @@ theorem handleRescheduleSgiOnCore_preserves_runQueueOnCore_nodup (st : SystemSta
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact preemptCurrentOnCore_preserves_runQueueOnCore_nodup st c _ hnd
-    · rw [Except.ok.injEq] at h; subst h; exact hnd
+    · rw [Except.ok.injEq] at h; subst h; exact RunQueue.toList_nodup _
+    · rw [Except.ok.injEq] at h; subst h; exact RunQueue.toList_nodup _
   · split at h
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
         exact switchToThreadOnCore_preserves_runQueueOnCore_nodup st c _ sSw hnd hSw
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact preemptCurrentOnCore_preserves_runQueueOnCore_nodup st c _ hnd
-        · rw [Except.ok.injEq] at h; subst h; exact hnd
+        · rw [Except.ok.injEq] at h; subst h; exact RunQueue.toList_nodup _
+        · rw [Except.ok.injEq] at h; subst h; exact RunQueue.toList_nodup _
     · rw [Except.ok.injEq] at h; subst h; exact hnd
 
 /-- WS-SM (PR #880 round 7): the SGI handler preserves per-core
@@ -1252,8 +1251,8 @@ theorem handleRescheduleSgiOnCore_preserves_currentThreadInActiveDomainOnCore
   split at h
   · exact absurd h (by simp)
   · split at h
-    · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_currentThreadInActiveDomainOnCore st c
-    · rw [Except.ok.injEq] at h; subst h; exact hDom
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadInActiveDomainOnCore (dropCurrentOnCore_currentThreadInActiveDomainOnCore st c)
+    · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadInActiveDomainOnCore hDom
   · rename_i tid hChoose
     split at h
     · split at h
@@ -1277,8 +1276,8 @@ theorem handleRescheduleSgiOnCore_preserves_currentThreadInActiveDomainOnCore
           SchedulerState.clearReschedulePendingOnCore_activeDomainOnCore,
           SystemState.clearReschedulePendingOnCore_getTcb?, hCur, hg, hAct, hdom, hDomEq]
       · split at h
-        · rw [Except.ok.injEq] at h; subst h; exact dropCurrentOnCore_currentThreadInActiveDomainOnCore st c
-        · rw [Except.ok.injEq] at h; subst h; exact hDom
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadInActiveDomainOnCore (dropCurrentOnCore_currentThreadInActiveDomainOnCore st c)
+        · rw [Except.ok.injEq] at h; subst h; exact parkUnfundedHeadOnCore_currentThreadInActiveDomainOnCore hDom
     · rw [Except.ok.injEq] at h; subst h; exact hDom
 
 -- ============================================================================

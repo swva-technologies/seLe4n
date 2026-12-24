@@ -96,7 +96,7 @@ with CDT-specific frame lemmas.
   remain accepted by design — (i) domain-schedule index exposure via
   `projectActiveDomain` (scheduling transparency); (ii) domain time remaining
   via `projectDomainTimeRemaining` (scheduling transparency); (iii) replenish
-  queue length through admission control latency; (iv) runnable queue length
+  queue length through its insertion latency; (iv) runnable queue length
   via `projectRunnable` filtering (only cross-domain-observable threads are
   filtered, but same-domain count is visible). These are documented in
   `docs/spec/SELE4N_SPEC.md` §7.8 under "Accepted Covert Channels" — the
@@ -128,12 +128,8 @@ with CDT-specific frame lemmas.
   post-reconfigure state). AK2-G wires the remove-before-insert at all
   known stale-configuration sites.
 
-- **SC-L3** `getCurrentPriority` silent fallback: reading the current
-  thread's effective priority yields priority 0 if the thread has no TCB
-  or its SchedContext is missing. This fallback is a DEFENSIVE invariant-
-  depending read: under `schedulerPriorityMatch` + `currentThreadValid`
-  the fallback is unreachable. Cross-referenced with AE3-E/F documentation
-  on the invariant chain in `Scheduler/Operations/Core.lean`.
+- **SC-L3** closed: a thread's priority is read from its own TCB alone, so the
+  read has no fallback.
 -/
 
 -- ============================================================================
@@ -2445,7 +2441,7 @@ theorem endpointReply_preserves_projection
     rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hStep
     cases hIpc : tcb.ipcState with
     | blockedOnReply ep =>
-      -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
+      -- WS-ZA ZA6.34: a caller whose server is gone is answered too (seL4-MCS doReplyTransfer)
       simp only [hIpc] at hStep
       cases hStore : storeTcbIpcStateAndMessage st target .ready (some msg) with
       | error e => simp [hStore] at hStep
@@ -2784,7 +2780,7 @@ theorem endpointReplyRecv_preserves_projection
     -- Case split on ipcState
     cases hIpc : tcb.ipcState with
     | blockedOnReply ep =>
-      -- WS-ZA ZA6.34: a caller recording no server is answered too (seL4-MCS doReplyTransfer)
+      -- WS-ZA ZA6.34: a caller whose server is gone is answered too (seL4-MCS doReplyTransfer)
       simp only [hIpc] at hStep
       cases hStore : storeTcbIpcStateAndMessage st replyTarget .ready (some replyMsg) with
       | error e => simp [hStore] at hStep
@@ -3913,7 +3909,7 @@ theorem clearReschedulePendingOnCore_preserves_projection
 `markKeyChangeFor` is the identity or one `markReschedulePendingOnCore`. -/
 theorem markKeyChangeFor_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.Deadline × SeLe4n.DomainId) :
+    (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId) :
     projectState ctx observer (markKeyChangeFor st tid k) =
       projectState ctx observer st :=
   markKeyChangeFor_extract_frame (projectState ctx observer) st tid k
@@ -4622,7 +4618,7 @@ theorem setPriorityOp_preserves_projection
                 (SchedContext.PriorityManagement.updatePrioritySource st vTargetTid.val targetTcb newPriority)
                 vTargetTid.val newPriority).scheduler.currentOnCore bootCoreId == some vTargetTid.val &&
               decide (newPriority.val <
-                (SchedContext.PriorityManagement.getCurrentPriority st targetTcb).val)) = true
+                targetTcb.priority.val)) = true
         · -- schedule branch
           rw [if_pos hCond] at hStep
           split at hStep

@@ -1001,8 +1001,8 @@ theorem applyCallDonationOnCore_preserves_capabilityInvariantBundle
 the base SMP scheduler invariant** — the leg and the donation, each by its own lift.
 
 `hNotCur` is the leg's own precondition and nothing else's: the donation moves no
-thread's placement and the chain walk re-buckets on each member's *home* core, so
-neither can make a woken receiver current where it was not. -/
+thread's placement, so it cannot make a woken receiver current where it was
+not. -/
 theorem endpointCallCrossCoreDispatch_preserves_schedulerInvariantBase_smp
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
@@ -1044,7 +1044,7 @@ theorem endpointCallCrossCoreDispatch_preserves_schedulerInvariantBase_smp
 under the capability subsystem's own transfer premises and nothing else.
 
 The hypothesis reaches exactly one step of the chain — `receiveTransferCaps`, inside
-the leg — because the donation and the chain walk write no CNode and neither CDT
+the leg — because the donation writes no CNode and neither CDT
 table.  The `.reply` chain's counterpart
 (`endpointReplyCrossCoreDispatch_preserves_capabilityInvariantBundle`) takes
 nothing at all, which is the difference between a chain that installs
@@ -1103,7 +1103,7 @@ theorem endpointCallWithCapsOnCore_preserves_capabilityInvariantBundle_of_no_cap
   exact hBare
 
 /-- **WS-RR RR8.16** (`v0.35.200`): ...and the whole `.call` chain, same
-condition — the donation and the chain walk never reach a capability transfer. -/
+condition — the donation never reaches a capability transfer. -/
 theorem endpointCallCrossCoreDispatch_preserves_capabilityInvariantBundle_of_no_caps
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)

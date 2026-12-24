@@ -779,7 +779,7 @@ theorem applyCallDonationOnCore_stepCovers (e : CoreId) {st st' : SystemState}
   · exact h1
   · exact stepCovers_trans h1 (migrateSchedContextReplenishment_stepCovers e _ _ _ _)
 
-/-- The receive rendezvous' hand-off covers: the lend, then the chain walk. -/
+/-- The receive rendezvous' hand-off, the lend, covers. -/
 theorem applyReceiveRendezvousDonation_stepCovers (e : CoreId) {st st' : SystemState}
     {receiver dequeued : SeLe4n.ThreadId} (hInv : st.objects.invExt)
     (h : applyReceiveRendezvousDonation st receiver dequeued = .ok st') :
@@ -930,8 +930,7 @@ theorem endpointCallWithCapsOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.
          have hF := receiveTransferCaps_keyFrame hCInv hU
          exact ⟨stepCovers_trans hC hF.stepCovers, hF.2.2⟩)
 
-/-- The live call covers: the rendezvous, the lend to a passive receiver, and
-the chain walk from it. -/
+/-- The live call covers: the rendezvous and the lend to a passive receiver. -/
 theorem endpointCallCrossCoreDispatch_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
     {caller : SeLe4n.ThreadId} {payload : SendPayload}
     {executingCore : CoreId} {st : SystemState}

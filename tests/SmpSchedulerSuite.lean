@@ -25,7 +25,7 @@ The fixture `stFourCore` binds one user thread to each of the 4 RPi5 cores
 its own per-core run queue.  The 50+ runtime scenarios cover:
 
 * **§1** per-core selection — each core selects its own bound thread, and never a
-  thread bound to a different core (`chooseThreadOnCore`, SM5.A);
+  thread bound to a different core (`chooseThreadEffectiveOnCore`, SM5.A);
 * **§2** cross-core independence — mutating one core's run queue frames every other
   core's selection (SM5.A.3);
 * **§3** affinity admission — each thread is admitted only on its bound core
@@ -76,7 +76,7 @@ private def tD : SeLe4n.ThreadId := ThreadId.ofNat 103
 
 /-- A user TCB at `tid`, priority `prio`, domain `dom`, bound to core `aff`. -/
 private def mkTcb (tid prio dom : Nat) (aff : CoreId) : TCB :=
-  { tid := ThreadId.ofNat tid, priority := ⟨prio⟩, domain := ⟨dom⟩,
+  { tid := ThreadId.ofNat tid, priority := .ofNat prio, domain := .ofNat dom,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)),
     ipcBuffer := SeLe4n.VAddr.ofNat 0, cpuAffinity := some aff }
 
@@ -109,7 +109,7 @@ private def threadLabel (t : SeLe4n.ThreadId) : String :=
 The per-core idle thread is recognised explicitly so the no-stall fallback reads as
 "the idle thread" rather than an anonymous id. -/
 private def selLabel (st : SystemState) (c : CoreId) : String :=
-  match chooseThreadOnCoreByLinks st c with
+  match chooseThreadEffectiveOnCore st c with
   | .ok (some t) => if t == idleThreadId c then "the idle thread" else threadLabel t
   | .ok none     => "idle-fallback"
   | .error _     => "selection-error"
@@ -149,20 +149,20 @@ private def assertBool (name : String) (b : Bool) : IO Unit := do
 
 private def runSelectionScenarios : IO Unit := do
   IO.println "--- §1 per-core selection (4-thread / 4-core workload) ---"
-  assertBool "core 0 selects its bound thread A" (selectsByLinks stFourCore c0 tA)
-  assertBool "core 1 selects its bound thread B" (selectsByLinks stFourCore c1 tB)
-  assertBool "core 2 selects its bound thread C" (selectsByLinks stFourCore c2 tC)
-  assertBool "core 3 selects its bound thread D" (selectsByLinks stFourCore c3 tD)
+  assertBool "core 0 selects its bound thread A" (kernelSelects stFourCore c0 tA)
+  assertBool "core 1 selects its bound thread B" (kernelSelects stFourCore c1 tB)
+  assertBool "core 2 selects its bound thread C" (kernelSelects stFourCore c2 tC)
+  assertBool "core 3 selects its bound thread D" (kernelSelects stFourCore c3 tD)
   -- Each core selects only its OWN thread — never a thread bound to another core.
-  assertBool "core 0 does NOT select B (bound to core 1)" (!selectsByLinks stFourCore c0 tB)
-  assertBool "core 0 does NOT select C (bound to core 2)" (!selectsByLinks stFourCore c0 tC)
-  assertBool "core 0 does NOT select D (bound to core 3)" (!selectsByLinks stFourCore c0 tD)
-  assertBool "core 3 does NOT select A (bound to core 0)" (!selectsByLinks stFourCore c3 tA)
+  assertBool "core 0 does NOT select B (bound to core 1)" (!kernelSelects stFourCore c0 tB)
+  assertBool "core 0 does NOT select C (bound to core 2)" (!kernelSelects stFourCore c0 tC)
+  assertBool "core 0 does NOT select D (bound to core 3)" (!kernelSelects stFourCore c0 tD)
+  assertBool "core 3 does NOT select A (bound to core 0)" (!kernelSelects stFourCore c3 tA)
   -- All four cores schedule a thread (no core stalls on the full workload).
-  assertBool "core 0 makes a selection (not idle-fallback)" (!idleFallbackByLinks stFourCore c0)
-  assertBool "core 1 makes a selection (not idle-fallback)" (!idleFallbackByLinks stFourCore c1)
-  assertBool "core 2 makes a selection (not idle-fallback)" (!idleFallbackByLinks stFourCore c2)
-  assertBool "core 3 makes a selection (not idle-fallback)" (!idleFallbackByLinks stFourCore c3)
+  assertBool "core 0 makes a selection (not idle-fallback)" (!kernelSelectsNone stFourCore c0)
+  assertBool "core 1 makes a selection (not idle-fallback)" (!kernelSelectsNone stFourCore c1)
+  assertBool "core 2 makes a selection (not idle-fallback)" (!kernelSelectsNone stFourCore c2)
+  assertBool "core 3 makes a selection (not idle-fallback)" (!kernelSelectsNone stFourCore c3)
 
 -- ============================================================================
 -- §2  Cross-core independence — mutating one core frames the others
@@ -178,14 +178,14 @@ private def runIndependenceScenarios : IO Unit := do
   IO.println "--- §2 cross-core independence (mutate core 1, frame 0/2/3) ---"
   -- Core 1's selection changes (its queue is now empty) ...
   assertBool "core 1's selection changed after its run-queue mutation"
-    (!selectsByLinks stMutatedCore1 c1 tB)
+    (!kernelSelects stMutatedCore1 c1 tB)
   -- ... but cores 0/2/3 are completely unaffected (same selection as before).
   assertBool "core 0 still selects A after core 1's mutation (frame)"
-    (selectsByLinks stMutatedCore1 c0 tA)
+    (kernelSelects stMutatedCore1 c0 tA)
   assertBool "core 2 still selects C after core 1's mutation (frame)"
-    (selectsByLinks stMutatedCore1 c2 tC)
+    (kernelSelects stMutatedCore1 c2 tC)
   assertBool "core 3 still selects D after core 1's mutation (frame)"
-    (selectsByLinks stMutatedCore1 c3 tD)
+    (kernelSelects stMutatedCore1 c3 tD)
   -- The per-core run queues are genuinely distinct slots.
   assertBool "core 0's run queue is unchanged by core 1's mutation"
     (decide ((stMutatedCore1.runQueueWalk c0) = (stFourCore.runQueueWalk c0)))
@@ -259,7 +259,7 @@ private def runWcrtScenarios : IO Unit := do
   IO.println "--- §6 WCRT under fine locks (SM5.J RPi5 bound per core) ---"
   -- tCs = 60 (µs): chooseThread = 360, switch = 360, wake = 360, timer = 540, replenish = 180.
   assertBool "core 0 chooseThread lock-WCRT = 360 (= 2·3·60)"
-    (decide (WCRT_lockSet (chooseThreadOnCoreLockSet c0) 60 = 360))
+    (decide (WCRT_lockSet (chooseThreadEffectiveOnCoreLockSet c0) 60 = 360))
   assertBool "core 3 timerTick lock-WCRT = 540 (= 3·3·60)"
     (decide (WCRT_lockSet (timerTickOnCoreLockSet c3) 60 = 540))
   assertBool "core 2 wake lock-WCRT = 360 (= 2·3·60)"
@@ -295,7 +295,7 @@ private def runIdleScenarios : IO Unit := do
   assertBool "core 0 (emptied) with idle stored: idle is dispatchable"
     (decide (idleDispatchableOnCore stCore0Idle c0 = true))
   assertBool "core 0 (emptied) with idle stored: selection signals the fallback (idle is never queued)"
-    (idleFallbackByLinks stCore0Idle c0)
+    (kernelSelectsNone stCore0Idle c0)
   assertBool "core 0 (emptied) with idle stored: the scheduling point runs idle (no stall)"
     (match scheduleEffectiveOnCore stCore0Idle c0 with
      | .ok s => s.scheduler.currentOnCore c0 == some (idleThreadId c0)
@@ -305,7 +305,7 @@ private def runIdleScenarios : IO Unit := do
     (!decide (idleThreadId c0 ∈ (stCore0Idle.runQueueWalk c1)))
   -- The other cores still schedule their own threads (idle is only a core-0 fallback).
   assertBool "core 1 still selects B while core 0 idles"
-    (selectsByLinks stCore0Idle c1 tB)
+    (kernelSelects stCore0Idle c1 tB)
 
 -- ============================================================================
 -- §8  Multi-step dynamic simulation (concurrent dispatch + cross-core round-trip)
@@ -318,7 +318,7 @@ from `stFourCore` is unaffected. -/
 private def tE : SeLe4n.ThreadId := ThreadId.ofNat 104
 
 /-- `stFourCore` plus the blocked thread `E` in the object store (no run-queue entry).
-`chooseThreadOnCore` / `determineTargetCore` on A–D are unchanged (E is in no queue). -/
+`chooseThreadEffectiveOnCore` / `determineTargetCore` on A–D are unchanged (E is in no queue). -/
 private def stWithBlocked : SystemState :=
   { stFourCore with objects := stFourCore.objects.insert tE.toObjId (.tcb (mkTcb 104 30 0 c3)) }
 
@@ -396,7 +396,7 @@ private def roundTripDispatchLabel : String :=
 -- ============================================================================
 
 /-- The deterministic 4-core scheduler trace — each line is COMPUTED from the actual
-`chooseThreadOnCore` / `determineTargetCore` / `wakeThread` / `switchToThreadOnCore`
+`chooseThreadEffectiveOnCore` / `determineTargetCore` / `wakeThread` / `switchToThreadOnCore`
 decisions on `stFourCore`, so a scheduling-logic regression diverges the golden
 fixture.  Every line carries the `[smp-4core]` prefix (the fixture extraction key). -/
 private def fourCoreTraceLines : List String :=

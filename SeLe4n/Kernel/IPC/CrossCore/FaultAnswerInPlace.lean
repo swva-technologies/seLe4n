@@ -32,8 +32,7 @@ in place, and proves each composite the specification's:
   the fault reply leg here (`storeFaultReplyLeg`);
 * `.reply` on every reply-stack shape, through the written pop
   (`performFaultReplyPopAnswer`, `FaultPopDelivered.lean`), built on the fault
-  reply legs here and in `FaultInPlace.lean`; its rendezvous form is
-  `performFaultReplyAnswer` (`FaultInPlace.lean`).
+  reply legs here and in `FaultInPlace.lean`.
 
 None builds the fault record, the reply's message, the outcome or a frame.
 -/

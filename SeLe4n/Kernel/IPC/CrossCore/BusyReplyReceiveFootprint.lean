@@ -33,7 +33,7 @@ read off the leg run from `st`: the leg's own pre-receive return
 (`receivePreReturnReplenishCores`) and the donation of the `Call` it dequeues
 (`rendezvousCallDonationReplenishCores`, at the state the donation runs on).
 Each is the set its step's own frame names, so the footprint and the frame read
-one answer; the chain walk that follows moves no reservation. -/
+one answer. -/
 noncomputable def endpointReceiveLegReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) :
     List CoreId :=

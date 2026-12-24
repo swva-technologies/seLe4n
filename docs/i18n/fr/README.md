@@ -95,9 +95,10 @@ points ci-dessous y renvoient.
   donations circulaires
 - **Délais d'IPC pilotés par le budget** — un thread bloqué dont le budget est
   épuisé est retiré de la file de son endpoint (`timeoutThread`)
-- **Héritage de priorité** — propagation transitive avec absence de cycles de
-  blocage vérifiée par machine (`blockingAcyclic`) et un théorème d'inversion
-  bornée (`pip_bounded_inversion`)
+- **Ordonnancement en temps constant** — une file d'attente par domaine et
+  priorité avec une table de bits, comme dans seL4 : choisir, insérer et retirer
+  un thread prennent un nombre fixe d'étapes, et le choix est prouvé être le plus
+  prioritaire (`chooseThreadEffectiveOnCore_selects_highest`)
 - **Latence bornée** — une borne paramétrique du temps de réponse au pire cas,
   `wcrtBound D L_max N B P = D × L_max + N × (B + P)`
   (`bounded_scheduling_latency_exists`, avec une forme par cœur), prouvée sur
@@ -283,7 +284,7 @@ SeLe4n/
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
-│   ├── Scheduler/               Run queues, selection, priority inheritance, liveness (WCRT)
+│   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
@@ -325,7 +326,6 @@ par fichier, voir [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Serveurs passifs** | Donation de SchedContext | Donation vérifiée avec l'invariant `donationChainAcyclic` |
 | **IPC** | Une file par endpoint, chaînée à travers les TCB | Une file d'envoi et une file de réception par endpoint, toutes deux chaînées à travers les TCB avec retrait en O(1) à toute position ; délais pilotés par le budget |
 | **Flux d'information** | Partition binaire haut/bas | Politique configurable à N domaines, frontière d'application épinglée par `enforcementBoundaryExtended_count`, un théorème de non-interférence par pas, et une piste d'audit contrôlée par capacité pour chaque déclassification autorisée |
-| **Héritage de priorité** | Absent du noyau | PIP transitif vérifié par machine, sans cycles de blocage, avec un théorème d'inversion bornée |
 | **Latence bornée** | Aucune borne WCRT formelle | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, prouvée sur les modules de vivacité |
 | **Magasin d'objets** | Objets à des adresses physiques | Un tableau indexé par identifiant d'objet : une lecture ou une écriture est une cellule ; les CNodes sont des tableaux plats d'emplacements comme dans seL4 |
 | **Mappage mémoire** | W^X non imposé par le noyau | W^X imposé par cadre comme invariant ; les contrôles du type de mémoire refusent un alias non mis en cache de la RAM |

@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Invariant.PerCorePreservation
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 
 /-!
 # WS-SM SM4.C audit-pass-4 — Per-operation per-core preservation test suite
@@ -82,27 +83,22 @@ open SeLe4n.Kernel.Concurrency
 -- (full plan §3.4 Pattern 1 coverage: every per-core conjunct × every op).
 #check @schedule_preserves_timeSlicePositiveOnCore_smp
 #check @schedule_preserves_currentTimeSlicePositiveOnCore_smp
-#check @schedule_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
 #check @schedule_preserves_contextMatchesCurrentOnCore_smp
 #check @schedule_preserves_schedulerPriorityMatchOnCore_smp
 #check @handleYield_preserves_timeSlicePositiveOnCore_smp
 #check @handleYield_preserves_currentTimeSlicePositiveOnCore_smp
-#check @handleYield_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
 #check @handleYield_preserves_contextMatchesCurrentOnCore_smp
 #check @handleYield_preserves_schedulerPriorityMatchOnCore_smp
 #check @timerTick_preserves_timeSlicePositiveOnCore_smp
 #check @timerTick_preserves_currentTimeSlicePositiveOnCore_smp
-#check @timerTick_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
 #check @timerTick_preserves_contextMatchesCurrentOnCore_smp
 #check @timerTick_preserves_schedulerPriorityMatchOnCore_smp
 #check @switchDomain_preserves_timeSlicePositiveOnCore_smp
 #check @switchDomain_preserves_currentTimeSlicePositiveOnCore_smp
-#check @switchDomain_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
 #check @switchDomain_preserves_contextMatchesCurrentOnCore_smp
 #check @switchDomain_preserves_schedulerPriorityMatchOnCore_smp
 #check @scheduleDomain_preserves_timeSlicePositiveOnCore_smp
 #check @scheduleDomain_preserves_currentTimeSlicePositiveOnCore_smp
-#check @scheduleDomain_preserves_edfCurrentHasEarliestDeadlineOnCore_smp
 #check @scheduleDomain_preserves_contextMatchesCurrentOnCore_smp
 #check @scheduleDomain_preserves_schedulerPriorityMatchOnCore_smp
 
