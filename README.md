@@ -162,7 +162,7 @@ pointers into it.
 |-----------|-------|
 | **Version** | `0.37.186` |
 | **Lean toolchain** | `v4.28.0` |
-| **Production Lean LoC** | 733,168 across 800 files |
+| **Production Lean LoC** | 733,165 across 800 files |
 | **Test Lean LoC** | 92,673 across 71 test suites |
 | **Proved declarations** | 27,957 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), and the host test `sele4n-lean-boundary` |

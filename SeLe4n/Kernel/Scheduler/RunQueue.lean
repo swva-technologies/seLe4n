@@ -51,10 +51,7 @@ theorem ext_entries {a b : RunQueue} (h : a.entries = b.entries) : a = b := by
   cases a; cases b; cases h; rfl
 
 /-- The queue with no thread. -/
-def empty : RunQueue := ⟨[], List.nodup_nil, by simp⟩
-
-instance : Inhabited RunQueue where default := empty
-instance : EmptyCollection RunQueue where emptyCollection := empty
+noncomputable def empty : RunQueue := ⟨[], List.nodup_nil, by simp⟩
 
 /-- The queued threads, in the order they joined the queue. -/
 def toList (rq : RunQueue) : List ThreadId := rq.entries.map Prod.fst
