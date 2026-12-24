@@ -646,7 +646,7 @@ worst-case execution time to each deployment. WS-ET turns the loop census
 (`SeLe4n/Testing/LoopBounds.lean`) into theorems: a turn bound per loop (ET2),
 preemption points for the walks seL4 also leaves unpreemptible (ET3), one
 preemption contract for every long operation (ET4), a bound per kernel entry
-(ET5), a per-entry figure over the compiled IR (ET6), the masked-interrupt
+(ET5), a per-entry figure in machine instructions (ET6), the masked-interrupt
 stretch and the per-lock critical section that `admissibleCriticalSection`
 leaves as a parameter (ET7), and a QEMU check against the figures (ET8). Plan:
 [`ENTRY_TIME_BOUND_PLAN.md`](../planning/ENTRY_TIME_BOUND_PLAN.md).
