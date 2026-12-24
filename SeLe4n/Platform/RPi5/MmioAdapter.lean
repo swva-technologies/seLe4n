@@ -396,7 +396,7 @@ def isDeviceRangeWithinRegion (addr : PAddr) (n : Nat) : Bool :=
     layout but structurally unsound). The range check now uses
     `isDeviceRangeWithinRegion` which requires the ENTIRE 4-byte range
     `[addr, addr+4)` to lie within a SINGLE declared `.device` region. -/
-def mmioWrite32 (addr : PAddr) (val : UInt32) : Kernel Unit :=
+noncomputable def mmioWrite32 (addr : PAddr) (val : UInt32) : Kernel Unit :=
   fun st =>
     if !isAligned addr 4 then .error .mmioUnaligned
     -- AK9-D (P-M02): Region-local range check (stronger than AF3-B)
@@ -427,7 +427,7 @@ def mmioWrite32 (addr : PAddr) (val : UInt32) : Kernel Unit :=
 
     AK9-D (P-M02) tightening: 8-byte range must lie within a single
     `.device` region, via `isDeviceRangeWithinRegion`. -/
-def mmioWrite64 (addr : PAddr) (val : UInt64) : Kernel Unit :=
+noncomputable def mmioWrite64 (addr : PAddr) (val : UInt64) : Kernel Unit :=
   fun st =>
     if !isAligned addr 8 then .error .mmioUnaligned
     -- AK9-D (P-M02): Region-local range check for 64-bit writes
@@ -676,7 +676,7 @@ def mmioReadBytes32 (mem : PAddr → UInt8) (addr : PAddr) : UInt32 :=
     not capture. Use this function for GIC status/acknowledge registers.
 
     Returns `mmioUnaligned` if `addr` is not 4-byte aligned. -/
-def mmioWrite32W1C (addr : PAddr) (clearMask : UInt32) : Kernel Unit :=
+noncomputable def mmioWrite32W1C (addr : PAddr) (clearMask : UInt32) : Kernel Unit :=
   fun st =>
     if !isAligned addr 4 then .error .mmioUnaligned
     -- AK9-D (P-M02): Region-local range check (stronger than AF3-B) — entire

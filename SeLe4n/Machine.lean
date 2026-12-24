@@ -220,7 +220,7 @@ variable {α β : Type}
 /-- The proof-only function with `f`'s values.  Computable and free: every
 field is erased, so `f` is not kept, and inlined it compiles even where `f`
 is proof-only. -/
-@[inline] def ofFn (f : α → β) : GhostFn α β where
+@[macro_inline] def ofFn (f : α → β) : GhostFn α β where
   rel a b := f a = b
   total a := ⟨f a, rfl⟩
   unique _ _ _ h₁ h₂ := h₁.symm.trans h₂
@@ -339,8 +339,8 @@ offset from the base, one subtraction, is below the size (`contains_eq_word`). -
   by_cases h : r.base.word ≤ addr.word
   · have hle : r.base.word.toNat ≤ addr.word.toNat := UInt64.le_iff_toNat_le.mp h
     rw [UInt64.toNat_sub_of_le _ _ h]
-    simp only [h, hle, decide_true, Bool.true_and, decide_eq_decide]
-    omega
+    simp only [h, hle, decide_true, Bool.true_and]
+    exact decide_eq_decide.mpr (by omega)
   · have hle : ¬ r.base.word.toNat ≤ addr.word.toNat := fun h' => h (UInt64.le_iff_toNat_le.mpr h')
     simp only [h, hle, decide_false, Bool.false_and]
 
@@ -350,7 +350,8 @@ def overlaps (r₁ r₂ : MemoryRegion) : Bool :=
 
 theorem contains_iff (r : MemoryRegion) (addr : PAddr) :
     r.contains addr = true ↔ r.base.toNat ≤ addr.toNat ∧ addr.toNat < r.endAddr := by
-  simp [contains, endAddr]
+  unfold contains endAddr
+  simp
 
 /-- WS-H11/A-05: A memory region is well-formed when its size is positive and its end
     address does not overflow the physical address space. This is a `Prop` proof
@@ -2737,7 +2738,8 @@ private theorem not_overlaps_of_within {r r' x x' : MemoryRegion}
     (hr : regionNonEmptyWithin r' r) (hx : regionNonEmptyWithin x' x)
     (h : (!r.overlaps x) = true) : (!r'.overlaps x') = true := by
   unfold regionNonEmptyWithin MemoryRegion.endAddr at hr hx
-  simp only [MemoryRegion.overlaps, MemoryRegion.endAddr, Bool.not_eq_true',
+  unfold MemoryRegion.overlaps MemoryRegion.endAddr at h ⊢
+  simp only [Bool.not_eq_true',
     Bool.and_eq_false_iff, decide_eq_false_iff_not, Nat.not_lt] at h ⊢
   omega
 
