@@ -7707,7 +7707,7 @@ run_check "INVARIANT" rg -n '^theorem kernelCodeWriteSites_complete($|[ ({:\[\]]
 run_check "INVARIANT" rg -n '^theorem kernelCodeWriteSites_owe_pou_clean($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 # SM7.D.1 typed operand + effect algebra + per-core model ops.
 run_check "INVARIANT" rg -n '^inductive ICacheInvalidation($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^def applyICacheInvalidation($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def applyICacheInvalidation($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^def icFetchOnCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^def icInvalidateOnCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem icInvalidateOnCore_icacheOnCore_ne($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
@@ -7715,9 +7715,9 @@ run_check "INVARIANT" rg -n '^def icInvalidateBroadcast($|[ ({:\[\]])' SeLe4n/Ke
 run_check "INVARIANT" rg -n '^theorem icInvalidateBroadcast_reaches_all_cores($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem icBroadcastReach_cover($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 # SM7.D.1 mounted per-core state + its carriage.
-run_check "INVARIANT" rg -n '  perCoreICache : Vector ICacheState numCores' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '  perCoreICache : SeLe4n\.GhostVector ICacheState numCores' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n '^theorem default_perCoreICache($|[ ({:\[\]])' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n '  perCoreICache     : _root_\.Vector ICacheState numCores' SeLe4n/Model/FrozenState.lean
+run_check "INVARIANT" rg -n '  perCoreICache     : SeLe4n\.GhostVector ICacheState numCores' SeLe4n/Model/FrozenState.lean
 run_check "INVARIANT" rg -n '^theorem freeze_preserves_perCoreICache($|[ ({:\[\]])' SeLe4n/Model/FrozenState.lean
 run_check "INVARIANT" rg -n '  perCoreICache : s2\.perCoreICache = s1\.perCoreICache' SeLe4n/Kernel/IPC/Invariant/LookupCongruence.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatform_perCoreICache_eq($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
