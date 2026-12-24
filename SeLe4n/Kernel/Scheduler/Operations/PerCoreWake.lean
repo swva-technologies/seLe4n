@@ -2232,8 +2232,7 @@ theorem wakeOrdering_synchronizesWith (execCore tgtCore : CoreId)
     rw [ht]
     have hbeq_ab : (wakeReleaseEvent execCore loc v == wakeAcquireEvent tgtCore loc v) = false := by
       rw [beq_eq_false_iff_ne]; exact hne
-    simp only [List.idxOf_cons, beq_self_eq_true, hbeq_ab, cond_true, cond_false]
-    omega
+    simp [List.idxOf_cons, hbeq_ab]
 
 /-- WS-SM SM5.C.4 (the headline ordering theorem): the run-queue publication
 **happens-before** the target core observes it on the SGI.  Lifts the

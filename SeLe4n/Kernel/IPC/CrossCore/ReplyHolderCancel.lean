@@ -97,7 +97,7 @@ theorem cancelReplyHolder_currentOnCore (st : SystemState) (holder : SeLe4n.Thre
             rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq s s1 _ _ hS]
             exact h)
           (fun s _ _ _ _ h _ _ _ => by
-            dsimp only
+            dsimp -failIfUnchanged only
             rw [markKeyChangeFrom_currentOnCore, SystemState.updateTcb_scheduler]; exact h)
           st tcb rfl
       rw [← hCut, Lifecycle.Suspend.cancelIpcBlocking_scheduler_eq]

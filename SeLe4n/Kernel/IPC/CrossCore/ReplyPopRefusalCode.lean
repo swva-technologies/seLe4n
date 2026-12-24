@@ -60,7 +60,9 @@ theorem replyStackOuterCaller?_at_head {st : SystemState} {rid : SeLe4n.ReplyId}
   | none => rfl
   | some b =>
     dsimp only
-    cases hB : st.getReply? b with
+    obtain ⟨q, hB⟩ : ∃ q, st.getReply? b = q := ⟨_, rfl⟩
+    simp only [hB]
+    cases q with
     | none => rfl
     | some bR =>
       dsimp only

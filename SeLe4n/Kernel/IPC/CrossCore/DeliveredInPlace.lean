@@ -84,13 +84,14 @@ theorem stageDeliveredMessage_holdMessage (X : SystemState) (r : SeLe4n.ThreadId
   | none => exact mapTcbInPlace_eq_self_of_getTcb?_none X r _ hT
   | some t =>
     simp only [Option.map_some, TCB.withMessageSlots_ipcState, TCB.withMessageSlots_pendingMessage]
-    split
-    · rw [messageOverflowWrites_of_size_le _ _ _ hSz, Architecture.recordPhysicalWrites_nil]
+    by_cases h : t.ipcState = .ready
+    · simp only [h, ↓reduceIte]
+      rw [messageOverflowWrites_of_size_le _ _ _ hSz, Architecture.recordPhysicalWrites_nil]
       unfold Architecture.writeDeliveredFrameToTcb
       rw [SystemState.updateTcb_eq_mapTcbInPlace (X.mapTcbInPlace r (holdMessage msg)) _ _,
         SystemState.mapTcbInPlace_mapTcbInPlace]
       rfl
-    · rfl
+    · simp only [h, ↓reduceIte]
 
 /-- An object update that leaves every TCB alone commutes with a delivery. -/
 theorem modifyObject_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)

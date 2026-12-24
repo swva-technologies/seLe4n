@@ -162,7 +162,9 @@ theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
       | some r =>
         obtain ⟨rid, prevCaller, replyBadge, replyGrant⟩ := r
         dsimp only
-        cases hAns : replyRecvReplyAnswers ctx st tid prevCaller <;>
+        obtain ⟨ans, hAns⟩ : ∃ b, replyRecvReplyAnswers ctx st tid prevCaller = b := ⟨_, rfl⟩
+        simp only [hAns]
+        cases ans <;>
           simp -iota only [↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or] <;>
           (try dsimp only)
         case true =>
@@ -219,7 +221,7 @@ theorem resolveReplyRecvK_eq_of {α : Type} (st : SystemState) (tid : SeLe4n.Thr
   | error e =>
     dsimp only
     unfold KernelError.capFaultLookup
-    dsimp only
+    dsimp -failIfUnchanged only
     rw [KernelError.lookupRefused_word]
   | ok ref =>
     unfold replyRecvCapK
@@ -1199,27 +1201,32 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   | none => rfl
   | some root =>
   dsimp only
-  rw [lookupSlotFromK_eq]
+  simp only [lookupSlotFromK_eq]
   cases lookupSlotFrom root _ st with
   | error e => rfl
   | ok ref =>
     dsimp only
-    cases SystemState.lookupSlotCap st ref with
+    obtain ⟨q, hq⟩ : ∃ q, SystemState.lookupSlotCap st ref = q := ⟨_, rfl⟩
+    simp only [hq]
+    cases q with
     | none => rfl
     | some rc =>
       dsimp only
-      cases rc.target <;> try rfl
+      obtain ⟨tg, htg⟩ : ∃ t, rc.target = t := ⟨_, rfl⟩
+      simp only [htg]
+      cases tg <;> try rfl
       rename_i rid
       unfold replyTaintEdges
       dsimp only
-      cases st.getReply? rid with
+      obtain ⟨qr, hqr⟩ : ∃ q, st.getReply? rid = q := ⟨_, rfl⟩
+      simp only [hqr]
+      cases qr with
       | none => rfl
       | some r =>
         dsimp only [Option.bind_some]
         unfold Reply.caller
-        generalize r.callerCode = k
         unfold SeLe4n.ThreadId.ofLinkCode
-        by_cases hk : k = 0 <;> simp [hk]
+        by_cases hk : r.callerCode = 0 <;> simp [hk]
 
 theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (hRR : decoded.syscallId = .replyRecv)
@@ -1348,7 +1355,9 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
       | some q =>
         obtain ⟨rid, c, b, g⟩ := q
         dsimp only
-        cases replyRecvReplyAnswers ctx st tid c with
+        obtain ⟨ans, hAns⟩ : ∃ b, replyRecvReplyAnswers ctx st tid c = b := ⟨_, rfl⟩
+        simp only [hAns]
+        cases ans with
         | false => rfl
         | true =>
           simp -iota only [↓reduceIte]
@@ -1637,10 +1646,10 @@ theorem dispatchOperandCheckedR_replyRecv_refuses_of_refusedOnEntry (ctx : Label
             rw [hS] at hE
             dsimp only at hE
             by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
-            · exact ⟨_, by rw [if_pos hIdle]⟩
-            rw [if_neg hIdle]
-            rw [if_neg hIdle] at hE
-            dsimp only at hE
+            · exact ⟨_, by simp only [hIdle, ↓reduceIte]; rfl⟩
+            simp only [hIdle, Bool.false_eq_true, ↓reduceIte]
+            simp only [hIdle, Bool.false_eq_true, ↓reduceIte] at hE
+            dsimp -failIfUnchanged only at hE
             apply replyRecvOperandArmThenTaintR_refuses_unchanged
             cases hA : syscallTargetAccepted .replyRecv st cap
             · exact .inr (.inl rfl)

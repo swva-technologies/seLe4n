@@ -289,9 +289,9 @@ theorem descheduleReturnedHolder_msg (keep : Bool) (core : CoreId) (st : SystemS
   · exact descheduleAtPlacement_msg r ρ μ π st t
   · simp only [descheduleReturnedHolder, descheduleKeepingCurrentOnCore,
       SystemState.mapTcbInPlace_scheduler, if_true]
-    split
-    · rfl
-    · exact descheduleAtPlacement_msg r ρ μ π st t
+    by_cases h : st.scheduler.currentOnCore core = some t
+    · simp only [h, ↓reduceIte]
+    · simp only [h, ↓reduceIte]; exact descheduleAtPlacement_msg r ρ μ π st t
 
 end SettleMoves
 

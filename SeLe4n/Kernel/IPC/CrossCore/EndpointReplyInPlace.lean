@@ -263,7 +263,7 @@ theorem cutReplyFrameOutOrSelfInPlace_objects_of_not_reply {st : SystemState} {k
     (cutReplyFrameOutOrSelfInPlace st rid).objects[k]? = st.objects[k]? :=
   cutReplyFrameOutOrSelfInPlace_induct (P := fun s => s.objects[k]? = st.objects[k]?)
     (fun s id f h => by
-      dsimp only at h ⊢
+      dsimp -failIfUnchanged only at h ⊢
       rw [storeReplyWith_objects_of_not_reply (k := k) (by rw [h]; exact hk) id f, h]) rfl rid
 
 theorem objects_updateTcb_ne (s : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB)
@@ -542,7 +542,7 @@ theorem cutReplyFrameOutOrSelfInPlace_noHead {st : SystemState} {rid : SeLe4n.Re
     | (repeat' refine storeReplyWith_noHead ?_ ?_) <;>
         first
           | exact h
-          | (intro x sc hx; simp only [Reply.unlinkedFrom] at hx; (repeat' split at hx) <;> simp_all [Reply.next])
+          | (intro x sc hx; simp -failIfUnchanged only [Reply.unlinkedFrom] at hx; (repeat' split at hx) <;> simp_all [Reply.next])
 
 /-- **The reply leg heads no validated context where the pre-state's frame
 headed none**: the leg's writes make no SchedContext, keep a heading frame's

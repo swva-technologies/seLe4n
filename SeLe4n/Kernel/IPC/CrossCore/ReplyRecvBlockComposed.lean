@@ -405,7 +405,8 @@ theorem replyRecvAnsweringOnCore_blocks_inPlace
       (storeReplyLeg st c rid msg)
     have h := replyRecvOnCore_blocks_transfer st epId tid c rid msg grant core ct ep0 ep hSz hT hIpc
       hRO hG hS hXf hE0 hR0 hA0 hG0 hNe
-    simpa only [CapTransferSummary.capInfo_empty] using h
+    simp only [CapTransferSummary.capInfo_empty] at h
+    exact h
   | some f =>
   obtain ⟨hEq, hHead⟩ := replyOnCore_inPlace st tid c ct ep0 rid msg core hSz
     hT hIpc hRO hG
@@ -741,7 +742,8 @@ theorem replyRecvAnsweringOnCore_donated_inPlace
         (determineTargetCore st c))
       (by rw [hSc]; exact replyRecvReplyTransfer_of_inert none st tid c grant ct hTc hInert _)
       hE1 hR1 hA1 hG1 (fun e => hNe e.symm)
-    simpa only [CapTransferSummary.capInfo_empty] using h
+    simp only [CapTransferSummary.capInfo_empty] at h
+    exact h
   | some f =>
   have hF := faultReplyApplyOnCore_answerGuardFrame (popDonationSettledInPlace
     (storeReplyLeg st c rid msg) c tid scId (determineTargetCore st c)) c f

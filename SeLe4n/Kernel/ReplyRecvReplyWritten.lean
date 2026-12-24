@@ -754,7 +754,7 @@ theorem replyRecvAnsweringReplyLegR_eq_stepK
       (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) × SystemState)))
     (fun r s => .ok (r, s)) tid c rid grant layout rf len label badgeWord badged core st msg hMsg
     hA hL hRq
-  dsimp only at h
+  dsimp -failIfUnchanged only at h
   rw [← h]
   cases replyRecvAnsweringReplyLegR (replyRecvCallerFaultAnswer? st c label msg) tid rid c
         (replyRecvLegMessage (replyRecvCallerFaultAnswer? st c label msg) msg) core
@@ -791,7 +791,7 @@ theorem replyRecvAnsweringReplyLegR_eq_stepKLong
       (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) × SystemState)))
     (fun r s => .ok (r, s)) tid c rid grant rf len label badgeWord badged core st msg stcb hMsg
     hA hLen hSzL hS hReq
-  dsimp only at h
+  dsimp -failIfUnchanged only at h
   rw [← h]
   cases replyRecvAnsweringReplyLegR (replyRecvCallerFaultAnswer? st c label msg) tid rid c
         (replyRecvLegMessage (replyRecvCallerFaultAnswer? st c label msg) msg) core
