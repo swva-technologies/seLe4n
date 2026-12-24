@@ -84,11 +84,10 @@ theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg :
     all_goals first
       | exact hRefl
       | exact A
-      | exact A.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ A.invExt))
+      | exact A
       | (rename_i hD
          have F := RecordsFrame.applyReplyDonationOnCore A.invExt hD
-         exact A.trans (of_frame (F.trans
-           (RecordsFrame.propagatePipChainCrossCore _ _ _ _ F.invExt))))
+         exact A.trans (of_frame (F)))
       | (rename_i hD
          exact A.trans (of_frame (RecordsFrame.applyReplyDonationOnCore A.invExt hD)))
 

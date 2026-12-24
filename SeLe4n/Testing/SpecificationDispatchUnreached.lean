@@ -68,7 +68,6 @@ def receiveSpecifications : Array Name :=
   #[`SeLe4n.Kernel.endpointReceiveDualOnCore,
     `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore,
     `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode,
-    `SeLe4n.Kernel.applyReceiveRendezvousHandoff,
     `SeLe4n.Kernel.applyReceiveRendezvousDonation,
     `SeLe4n.Kernel.applyRendezvousCallDonation,
     `SeLe4n.Kernel.replyRecvAnsweringReceiveLegR,

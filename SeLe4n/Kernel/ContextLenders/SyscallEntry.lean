@@ -90,22 +90,21 @@ theorem LendersStep.replyRecvTransferStoppedState {ctx : LabelingContext}
     LendersStep ctx st
       (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) := by
   refine ⟨fun hF => ?_, replyRecvTransferStoppedState_objects_invExt hInv⟩
-  have hNR : ∀ (rs : SeLe4n.ThreadId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
+  have hNR : ∀ (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
       (s : SystemState), s.objects.invExt →
-      LendersFrame s (replyRecvNothingReceived rs core ret? s) := by
-    intro rs ret? s hS
+      LendersFrame s (replyRecvNothingReceived core ret? s) := by
+    intro ret? s hS
     unfold replyRecvNothingReceived
     cases ret? with
-    | none => exact LendersFrame.propagatePipChainCrossCore s rs core _ hS
+    | none => exact LendersFrame.refl hS
     | some p =>
       obtain ⟨_, holder⟩ := p
       try dsimp only
       by_cases hK : s.scheduler.currentOnCore core = some holder
       · rw [descheduleKeepingCurrentOnCore_of_current s holder core hK]
-        exact LendersFrame.propagatePipChainCrossCore s rs core _ hS
+        exact LendersFrame.refl hS
       rw [descheduleKeepingCurrentOnCore_of_not_current s holder core hK]
-      exact (LendersFrame.descheduleAtPlacement s holder hS).andThen fun h =>
-        LendersFrame.propagatePipChainCrossCore _ rs core _ h
+      exact LendersFrame.descheduleAtPlacement s holder hS
   rcases replyRecvTransferStoppedState_cases epId tid rid prevCaller label msg grant core st with
     hE | ⟨hA, e, hB⟩
   · rw [hE]; exact hF
@@ -134,7 +133,7 @@ theorem LendersStep.replyRecvTransferStoppedState {ctx : LabelingContext}
   have FR := LendersStep.receiveReturnSchedContext (ctx := ctx) true _ tid FA.invExt
   have S1 := FR.stage (FA.stage (F1.stage (F0.stage (A.stage hF))))
   rw [hTail]
-  exact (hNR _ _ _ FR.invExt).stage S1
+  exact (hNR _ _ FR.invExt).stage S1
 
 /-- **A reply-receive whose receive is read after its reply carries equal
 lending labels where it stops** (WS-SX SX36.1): the legs before the receive as
@@ -148,22 +147,21 @@ theorem LendersStep.replyRecvTransferThenStoppedState {ctx : LabelingContext}
     (hC : replyAnsweredCaller? st rid = some prevCaller) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState
       (replyRecvTransferThenR recvEp tid rid prevCaller label msg grant core) st) := by
-  have hNR : ∀ (rs : SeLe4n.ThreadId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
+  have hNR : ∀ (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
       (s : SystemState), s.objects.invExt →
-      LendersFrame s (replyRecvNothingReceived rs core ret? s) := by
-    intro rs ret? s hS
+      LendersFrame s (replyRecvNothingReceived core ret? s) := by
+    intro ret? s hS
     unfold replyRecvNothingReceived
     cases ret? with
-    | none => exact LendersFrame.propagatePipChainCrossCore s rs core _ hS
+    | none => exact LendersFrame.refl hS
     | some p =>
       obtain ⟨_, holder⟩ := p
       try dsimp only
       by_cases hK : s.scheduler.currentOnCore core = some holder
       · rw [descheduleKeepingCurrentOnCore_of_current s holder core hK]
-        exact LendersFrame.propagatePipChainCrossCore s rs core _ hS
+        exact LendersFrame.refl hS
       rw [descheduleKeepingCurrentOnCore_of_not_current s holder core hK]
-      exact (LendersFrame.descheduleAtPlacement s holder hS).andThen fun h =>
-        LendersFrame.propagatePipChainCrossCore _ rs core _ h
+      exact LendersFrame.descheduleAtPlacement s holder hS
   rcases replyRecvTransferThenR_stoppedState_cases recvEp tid rid prevCaller label msg grant core st
     with hE | ⟨hA, e, hB⟩
   · rw [hE]; exact LendersStep.refl hInv
@@ -193,11 +191,11 @@ theorem LendersStep.replyRecvTransferThenStoppedState {ctx : LabelingContext}
       (calledFrame_labelEq hF.1 hC A.links)).stage (A.stage hF)))
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hTail⟩
   · rw [hS]
-    have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ FA.invExt
+    have N := hNR ret? _ FA.invExt
     exact ⟨fun hF => N.stage (S0 hF), N.invExt⟩
   have FR := LendersStep.receiveReturnSchedContext (ctx := ctx) true _ tid FA.invExt
   rw [hTail]
-  have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ FR.invExt
+  have N := hNR ret? _ FR.invExt
   exact ⟨fun hF => N.stage (FR.stage (S0 hF)), N.invExt⟩
 
 /-- **The state a refusal of the checked entry reports**, a labelled step:
@@ -210,7 +208,7 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
     LendersStep ctx st (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with hE | ⟨_, holder, -, -, hE⟩ | hA | hB
   · rw [hE]; exact LendersStep.refl hInv
-  · rw [hE]; exact LendersStep.cancelReplyHolder st holder e hInv
+  · rw [hE]; exact LendersStep.cancelReplyHolder st holder hInv
   · obtain ⟨tid, tcb, decoded, ref, -, hCur, hObj, hDec, -, -, cap, epId, rid, c, badge, grant, -,
       -, -, -, hTgt, -, -, hR, -, -, hS⟩ := hA
     have hRegs : lookupThreadRegisterContext tid st = .ok (tcb.registerContext, st) := by

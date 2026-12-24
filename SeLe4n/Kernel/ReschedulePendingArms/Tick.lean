@@ -290,24 +290,8 @@ theorem abortPendingIpcOnEndpoint_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} 
         exact keyInputsEq_trans (endpointQueueRemove_keyInputsEq hInv hEQR)
           (keyInputsEq_storeObject hInv1 hS (by rw [lookupTcb_some_objects _ _ _ hLook]; rfl))
 
-/-- The priority-inheritance revert covers: each step is a boost update, which
-flags the cores its key change stales. -/
-theorem revertPriorityInheritance_stepCovers (e : CoreId) (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      stepCovers e st (PriorityInheritance.revertPriorityInheritance st tid fuel) := by
-  induction fuel with
-  | zero => intro st _ _; exact stepCovers_refl e st
-  | succ fuel ih =>
-    intro st tid hInv
-    have h1 := updatePipBoostOnCore_stepCovers e Concurrency.bootCoreId st tid hInv
-    have hI1 := PriorityInheritance.updatePipBoost_preserves_objects_invExt st tid hInv
-    simp only [PriorityInheritance.revertPriorityInheritance]
-    split
-    · exact stepCovers_trans h1 (ih _ _ hI1)
-    · exact h1
-
 /-- **A thread's timeout covers**: the abort is object-only, the wake flags the
-core it places on, and the revert's boosts flag what their key changes stale. -/
+core it places on, and the waiter unlink writes no key. -/
 theorem timeoutThread_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {st : SystemState}
     {r : SystemState × Option (CoreId × SgiKind)} (hInv : st.objects.invExt)
@@ -319,15 +303,12 @@ theorem timeoutThread_stepCovers (e : CoreId) {epId : SeLe4n.ObjId} {isRecvQ : B
     have hA := abortPendingIpcOnEndpoint_stepCovers e hInv hAbort
     have hI2 := abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hAbort
     have hW := (wakeThread_stepCovers e st2 tid ec hI2).1
-    have hIW := wakeThread_preserves_objects_invExt st2 tid ec hI2
     dsimp only at h
     split at h
     · rename_i serverId _
       cases h
-      exact stepCovers_trans hA (stepCovers_trans hW (stepCovers_trans
-        (unlinkReplyWaiter_stepCovers e _ tid serverId)
-        (revertPriorityInheritance_stepCovers e _ _ serverId
-          (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hIW))))
+      exact stepCovers_trans hA (stepCovers_trans hW
+        (unlinkReplyWaiter_stepCovers e _ tid serverId))
     · cases h
       exact stepCovers_trans hA hW
 

@@ -1253,39 +1253,6 @@ theorem setThreadCpuAffinityWithMigration_preserves_perCoreCbsInvariant_smp
 -- replenish queue.
 -- ============================================================================
 
-/-- WS-SM SM5.H (frame): a PIP-boost update never touches any replenish queue (it
-writes only the boosted thread's TCB object + its boot-core run-queue bucket). -/
-theorem updatePipBoost_replenishQueueOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (c : CoreId) :
-    (PriorityInheritance.updatePipBoost st tid).scheduler.replenishQueueOnCore c
-      = st.scheduler.replenishQueueOnCore c := by
-  simp only [PriorityInheritance.updatePipBoost, PriorityInheritance.updatePipBoostOnCore,
-    SystemState.rewriteObject]
-  split
-  · rename_i tcb hObj _
-    split
-    · rfl
-    · split
-      · split
-        · rw [markKeyChangeFor_replenishQueueOnCore]; simp
-        · rw [markKeyChangeFor_replenishQueueOnCore]
-      · rw [markKeyChangeFor_replenishQueueOnCore]
-  · rfl
-
-/-- WS-SM SM5.H (frame): reverting priority inheritance never touches any
-replenish queue (every recursion step is a `updatePipBoost`). -/
-theorem revertPriorityInheritance_replenishQueueOnCore (st : SystemState)
-    (tid : SeLe4n.ThreadId) (c : CoreId) (fuel : Nat) :
-    (PriorityInheritance.revertPriorityInheritance st tid fuel).scheduler.replenishQueueOnCore c
-      = st.scheduler.replenishQueueOnCore c := by
-  induction fuel generalizing st tid with
-  | zero => rfl
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    split
-    · rw [ih]; exact updatePipBoost_replenishQueueOnCore st tid c
-    · exact updatePipBoost_replenishQueueOnCore st tid c
-
 /-- WS-SM SM5.H (frame): making a thread runnable never touches any replenish
 queue (it writes only the boot-core run-queue slot). -/
 theorem ensureRunnable_replenishQueueOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -1333,9 +1300,6 @@ theorem timeoutThread_replenishQueueOnCore (epId : SeLe4n.ObjId) (isReceiveQ : B
     split at h <;>
       · simp only [Except.ok.injEq] at h
         subst h
-        first
-          | rw [revertPriorityInheritance_replenishQueueOnCore]
-          | skip
         try rw [SystemState.unlinkReplyWaiter_scheduler]
         rw [wakeThread_replenishQueueOnCore]
         show st2.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c

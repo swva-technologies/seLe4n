@@ -2996,7 +2996,7 @@ private def sd053_serverFirstLink : IO Unit := do
         expect "sd053b_busy_reply_names_caller"
           (SeLe4n.Kernel.busyReplyHolder? st' server (some rid) == some caller)
           "a reply linked to a blocked caller is busy with that caller"
-        let stC := SeLe4n.Kernel.cancelReplyHolder st' caller bootCoreId
+        let stC := SeLe4n.Kernel.cancelReplyHolder st' caller
         expect "sd053b_busy_reply_cancel_frees_reply"
           ((stC.getReply? rid).any (fun r => decide (r.caller = none)) &&
            SeLe4n.Kernel.busyReplyHolder? stC server (some rid) == none)
@@ -3006,7 +3006,7 @@ private def sd053_serverFirstLink : IO Unit := do
             decide (t.ipcState = .ready) && decide (t.threadState = .Inactive)))
           "the cancelled holder leaves its reply wait and is Inactive, as seL4's cancelIPC leaves it"
         expect "sd053b_ready_holder_cancel_is_identity"
-          ((SeLe4n.Kernel.cancelReplyHolder stC caller bootCoreId).getTcb? caller ==
+          ((SeLe4n.Kernel.cancelReplyHolder stC caller).getTcb? caller ==
             stC.getTcb? caller)
           "a holder no longer blocked is not cancelled again"
     | .error _ => failLine "sd053b" "server-first Call rendezvous should succeed and link"

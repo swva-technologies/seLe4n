@@ -662,10 +662,9 @@ leg (`storeReplyLeg`), and the caller off the server's reply waiters. -/
 /-- The reply's state: the writes, the server's priority walk, and the
 caller's delivered message staged in its return frame. -/
 @[noinline] def performReplyRendezvous (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage) : SystemState :=
   Architecture.stageDeliveredMessage
-    (PriorityInheritance.propagatePipChainCrossCore
-      (storeReplyRendezvous st c server rid msg) server core).1 c 0
+    (storeReplyRendezvous st c server rid msg) c 0
 
 /-- **The reply leg, in place**, on a reply object linked to nothing or heading
 a stack (the splice is the identity on both), whether or not the caller records
@@ -950,8 +949,7 @@ theorem replyDispatch_inPlace (st : SystemState) (replier c server : SeLe4n.Thre
     (hSRes : server.isReserved = false)
     (hG : replyWakesAnyInPlace st c rid = true) (keep : Bool := false) :
     ∃ sgi, endpointReplyCrossCoreDispatch replier c msg core st keep =
-      ((PriorityInheritance.propagatePipChainCrossCore
-        (storeReplyRendezvous st c server rid msg) server core).1, .ok sgi) := by
+      ((storeReplyRendezvous st c server rid msg), .ok sgi) := by
   have hCRes : c.isReserved = false := (replyWakesAnyInPlace_spec hG).1
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   obtain ⟨hEq, hHead⟩ := replyOnCore_inPlaceAny st replier c server ct ep rid msg core hSz
@@ -989,7 +987,7 @@ theorem replyTransferChecked_inPlace (ctx : LabelingContext) (st : SystemState)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyRendezvous st c server rid msg core) := by
+      .ok ((), performReplyRendezvous st c server rid msg) := by
   have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hNF : threadHasPendingFault st c = false := by

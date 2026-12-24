@@ -554,7 +554,7 @@ theorem replyRecvTransferStoppedState_runQueueEntryStage {epId : SeLe4n.ObjId}
   rw [hTail]
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   exact (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+    (replyRecvNothingReceived_runQueueStage _ _ _).entry
 
 open SeLe4n.Model.SystemState in
 /-- **The run queues agree across a reply-receive whose receive is read after
@@ -662,11 +662,11 @@ theorem replyRecvTransferThenStoppedState_runQueueEntryStage
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hTail⟩
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
-    exact ((hE.trans hPopS).entry.trans AS).trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+    exact ((hE.trans hPopS).entry.trans AS).trans (replyRecvNothingReceived_runQueueStage _ _ _).entry
   rw [hTail]
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   exact (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+    (replyRecvNothingReceived_runQueueStage _ _ _).entry
 
 /-- **The caller's answer keeps the executing core's current thread** where the
 answered caller is another thread: the staged frame and the restart write a TCB
@@ -694,17 +694,16 @@ theorem replyRecvAnswerCaller_currentOnCore (answer : Option Architecture.FaultR
 whatever holder it deschedules: a holder current there keeps the slot
 (`descheduleKeepingCurrentOnCore`), any other is removed where it is placed,
 and the priority-inheritance walk moves no current slot. -/
-theorem replyRecvNothingReceived_currentOnCore (rs : SeLe4n.ThreadId) (c : CoreId)
+theorem replyRecvNothingReceived_currentOnCore (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) {S : SystemState}
     {tid : SeLe4n.ThreadId} (h : S.scheduler.currentOnCore c = some tid) :
-    (replyRecvNothingReceived rs c ret? S).scheduler.currentOnCore c = some tid := by
+    (replyRecvNothingReceived c ret? S).scheduler.currentOnCore c = some tid := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]; exact h
+  | none => exact h
   | some p =>
     obtain ⟨_, holder⟩ := p
     dsimp only
-    rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]
     by_cases hH : S.scheduler.currentOnCore c = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current S holder c hH]; exact h
     · rw [descheduleKeepingCurrentOnCore_of_not_current S holder c hH]
@@ -717,7 +716,7 @@ theorem replyRecvNothingReceived_currentOnCore (rs : SeLe4n.ThreadId) (c : CoreI
 and the executing core's current thread** (WS-SX SX36.1): the run-queue reading
 of `replyRecvNothingReceivedAfterReply_facts`. -/
 theorem replyRecvNothingReceivedAfterReply_entryFacts
-    {answer : Option Architecture.FaultReplyOutcome} {t prev rs : SeLe4n.ThreadId}
+    {answer : Option Architecture.FaultReplyOutcome} {t prev : SeLe4n.ThreadId}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {rid : SeLe4n.ReplyId}
     {st st1 popped st1p : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)}
     {ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {xs : CapTransferSummary}
@@ -727,8 +726,8 @@ theorem replyRecvNothingReceivedAfterReply_entryFacts
     (hPop : replyRecvPopDonation rid prev st1 = .ok (ret?, popped))
     (hX : replyRecvReplyTransfer answer st t prev grant popped = .ok (xs, st1p)) :
     queueHeadBlockedConsistent
-        (replyRecvNothingReceived rs c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) ∧
-      (replyRecvNothingReceived rs c ret?
+        (replyRecvNothingReceived c ret? (replyRecvAnswerCaller answer st1p prev xs.capInfo)) ∧
+      (replyRecvNothingReceived c ret?
         (replyRecvAnswerCaller answer st1p prev xs.capInfo)).scheduler.currentOnCore c = some t := by
   obtain ⟨tcb0, hT0, hRun, -⟩ := hD.runnable hCur
   have hNe : prev ≠ t := by
@@ -758,8 +757,8 @@ theorem replyRecvNothingReceivedAfterReply_entryFacts
   have B := ((show EndpointsAndIpcStatesBack st1 popped from ⟨hPE, hPT⟩).trans
     (show EndpointsAndIpcStatesBack popped st1p from ⟨hXE, hXT⟩)).trans
     ((show EndpointsAndIpcStatesBack st1p _ from ⟨hE, hT⟩).trans
-      (replyRecvNothingReceived_endpointsAndIpcStatesBack rs c ret? _ hIa))
-  exact ⟨B.queueHeadBlocked hQ1, replyRecvNothingReceived_currentOnCore rs c ret?
+      (replyRecvNothingReceived_endpointsAndIpcStatesBack c ret? _ hIa))
+  exact ⟨B.queueHeadBlocked hQ1, replyRecvNothingReceived_currentOnCore c ret?
     (replyRecvAnswerCaller_currentOnCore answer xs.capInfo hCp hNe)⟩
 
 /-- **The holder-only deschedule keeps core `c`'s current thread** (WS-SX
@@ -831,9 +830,6 @@ theorem endpointReplyCrossCoreDispatch_keep_currentOnCore {replier target t : Se
     all_goals first
       | (cases h; done)
       | (cases h; exact hC)
-      | (cases h; rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]; exact hC)
-      | (rename_i hRet; cases h; rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]
-         exact applyReplyDonationOnCore_keep_currentOnCore hI1 hRet hC)
       | (rename_i hRet; cases h; exact applyReplyDonationOnCore_keep_currentOnCore hI1 hRet hC)
 
 /-- **The `.reply` arm's transition, keeping the current slot, keeps core `c`'s
@@ -924,7 +920,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
           (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
         hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
       · rw [hEq]; exact (RunQueueStage.refl _).entry
-      · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd e
+      · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd
       · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
@@ -970,7 +966,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
         hEq | ⟨_, hd, -, -, hEq⟩ | hB
       · rw [hEq]; exact ⟨E1.queueHeads, hCur1⟩
       · rw [hEq]
-        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd e E1.objInv E1.queueHeadCancelFacts,
+        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd E1.objInv E1.queueHeadCancelFacts,
           by rw [cancelReplyHolder_currentOnCore]; exact hCur1⟩
       · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
         -- state the signal arm's reply left, or on the nothing-received state

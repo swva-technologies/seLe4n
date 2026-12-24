@@ -302,25 +302,6 @@ theorem countHigherOrEqual_mono_threshold
         intro ⟨hd, hp⟩; exact ⟨hd, by omega⟩)
     · exact hab
 
-/-- D5-M: PIP-enhanced WCRT bound. When PIP boosts a thread's priority,
-the WCRT bound is computed at the boosted effective priority, yielding
-a tighter (≤) bound. -/
-theorem pip_enhanced_wcrt_le_base
-    (D L_max N_base N_boosted B P : Nat)
-    (hN : N_boosted ≤ N_base) :
-    wcrtBound D L_max N_boosted B P ≤ wcrtBound D L_max N_base B P := by
-  simp only [wcrtBound]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_right (B + P) hN) (D * L_max)
-
-/-- D5-M: PIP bounded inversion integrates with WCRT. The total priority
-inversion time for a blocking chain of depth `chainDepth` is bounded by
-`chainDepth × WCRT`. With D4's `pip_bounded_inversion`, the chain depth
-is ≤ `objects.size`, giving a concrete inversion bound. -/
-theorem pip_wcrt_integration
-    (wcrt chainDepth : Nat) :
-    PriorityInheritance.pipSingleLinkBound wcrt chainDepth = chainDepth * wcrt :=
-  rfl
-
 -- ============================================================================
 -- WS-SM SM5.J.4 — per-core (∀ core) generalisation of the R5 WCRT bound
 -- ============================================================================

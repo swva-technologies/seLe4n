@@ -383,4 +383,10 @@ theorem blockingAcyclic_of_subgraph
   rw [hSize] at hMem
   exact hPre tid (blockingChain_subgraph_prefix st st' tid _ hServer tid hMem)
 
+/-- `blockingServer` reads the thread's own object alone. -/
+theorem blockingServer_congr_objects (st₁ st₂ : SystemState) (t : ThreadId)
+    (h : st₁.objects[t.toObjId]? = st₂.objects[t.toObjId]?) :
+    blockingServer st₁ t = blockingServer st₂ t := by
+  simp only [blockingServer, SystemState.getTcb?_congr_at h]
+
 end SeLe4n.Kernel.PriorityInheritance

@@ -79,21 +79,21 @@ theorem replyRecvSkipReply_eq (ctx : LabelingContext) (decoded : SyscallDecodeRe
     (hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true) :
     endpointReceiveCheckedArmR ctx tid true decoded.replyCPtr executingCore cap st =
       match receiveResolvedArm ctx decoded gate tid epId executingCore
-          (cancelRecvBusyReply ctx tid gate decoded executingCore st) with
+          (cancelRecvBusyReply ctx tid gate decoded st) with
       | .ok r => .ok r
-      | .error e => .error (e, cancelRecvBusyReply ctx tid gate decoded executingCore st) :=
+      | .error e => .error (e, cancelRecvBusyReply ctx tid gate decoded st) :=
   endpointReceiveCheckedArmR_eq_resolved ctx decoded tid executingCore gate cap st epId _ _
     hCaller hRoot (by rw [receiveReplyAddr?_of_replyRecv' hRR]; rfl) hTgt hFlow
 
 theorem replyRecvSkipReport_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
+    (tid : SeLe4n.ThreadId) (gate : SyscallGate)
     (cap : Capability) (st : SystemState) (epId : SeLe4n.ObjId)
     (hRR : decoded.syscallId = .replyRecv)
     (hRoot : gate.cspaceRootCap = callerCspaceRoot st tid)
     (hTgt : cap.target = .object epId)
     (hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true) :
-    receiveArmReport ctx tid true decoded.replyCPtr executingCore cap st =
-      cancelRecvBusyReply ctx tid gate decoded executingCore st := by
+    receiveArmReport ctx tid true decoded.replyCPtr cap st =
+      cancelRecvBusyReply ctx tid gate decoded st := by
   unfold receiveArmReport cancelReceiveArmBusyReply cancelRecvBusyReply
   rw [hTgt]
   dsimp only
@@ -123,7 +123,7 @@ theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
     dsimp only
     cases hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid)
     case false =>
-      have hRA : receiveArmReport ctx tid true decoded.replyCPtr executingCore cap st = st := by
+      have hRA : receiveArmReport ctx tid true decoded.replyCPtr cap st = st := by
         unfold receiveArmReport; rw [hTgt]; dsimp only; rw [hFlow]; rfl
       have hAR : replyRecvAnsweringReport ctx tid decoded.msgInfo decoded.msgRegs
           decoded.replyCPtr executingCore cap st = st := by
@@ -134,14 +134,14 @@ theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
       callerExtraCapsFailK_eq]
     have hSkip := replyRecvSkipReply_eq ctx decoded tid executingCore gate cap st epId hRR hCaller
       hRoot hTgt hFlow
-    have hRep := replyRecvSkipReport_eq ctx decoded tid executingCore gate cap st epId hRR hRoot hTgt
+    have hRep := replyRecvSkipReport_eq ctx decoded tid gate cap st epId hRR hRoot hTgt
       hFlow
     cases hXc : callerExtraCapsFault? st tid decoded.msgInfo.extraCaps with
     | some xf =>
       dsimp only
       rw [hSkip, hRep]
       cases receiveResolvedArm ctx decoded gate tid epId executingCore
-        (cancelRecvBusyReply ctx tid gate decoded executingCore st) <;> rfl
+        (cancelRecvBusyReply ctx tid gate decoded st) <;> rfl
     | none =>
     dsimp only
     rw [hRep]
@@ -158,7 +158,7 @@ theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
         dsimp only
         rw [hSkip]
         cases receiveResolvedArm ctx decoded gate tid epId executingCore
-          (cancelRecvBusyReply ctx tid gate decoded executingCore st) <;> rfl
+          (cancelRecvBusyReply ctx tid gate decoded st) <;> rfl
       | some r =>
         obtain ⟨rid, prevCaller, replyBadge, replyGrant⟩ := r
         dsimp only
@@ -179,9 +179,9 @@ theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
         case false =>
           rw [hSkip]
           cases receiveResolvedArm ctx decoded gate tid epId executingCore
-            (cancelRecvBusyReply ctx tid gate decoded executingCore st) <;> rfl
+            (cancelRecvBusyReply ctx tid gate decoded st) <;> rfl
   | _ =>
-    have hRA : receiveArmReport ctx tid true decoded.replyCPtr executingCore cap st = st := by
+    have hRA : receiveArmReport ctx tid true decoded.replyCPtr cap st = st := by
       unfold receiveArmReport; rw [hTgt]
     have hAR : replyRecvAnsweringReport ctx tid decoded.msgInfo decoded.msgRegs
         decoded.replyCPtr executingCore cap st = st := by

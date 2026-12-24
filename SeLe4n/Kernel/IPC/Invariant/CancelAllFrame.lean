@@ -202,7 +202,7 @@ def FinaliseReplyStep (P : SystemState → Prop) : Prop :=
   ∀ (s : SystemState) (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.ThreadId) (t : TCB), P s →
     s.getObject? x = some (.reply r) → SeLe4n.ThreadId.linkIs r.callerCode c = true → s.getTcb? c = some t →
     replyCallerFinalisable s x r c t = true →
-    P (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?)
+    P (cancelIpcBlockingReclaimed c t s)
 
 /-- **The cut a thread's own final delete makes of the reply it waits on**
 (WS-ZA ZA6.34, seL4-MCS's `reply_remove_tcb`): the caller `c` (its TCB `t`),
@@ -825,7 +825,7 @@ the cut (`Lifecycle.Suspend.cutCancelledCallerHead`) leaves the reply at `x` nam
 `c` back with no upward link to a context, and `c`'s thread record as it was but
 for the owner code the cut clears on a holder, so the reply finalisation's check
 admits the removal there (`replyCallerFinalisable`), and the removal
-(`finaliseCutReplyCaller`) is the reply finalisation's cancel and revert. -/
+(`finaliseCutReplyCaller`) is the reply finalisation's cancel. -/
 theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (hInv : s.objects.invExt)
     (hX : s.getObject? x = some (.reply r)) (hC : SeLe4n.ThreadId.linkIs r.callerCode c = true)
@@ -838,9 +838,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
       replyStackLinkIsHead r1.next = false ∧
       t1.replyObjectCode = t.replyObjectCode ∧
       finaliseCutReplyCaller (Lifecycle.Suspend.cutCancelledCallerHead s t) c =
-        finaliseReplyRevert
-          (finaliseReplyCancel (Lifecycle.Suspend.cutCancelledCallerHead s t) r1 c t1)
-          t1.blockingServer? := by
+        (finaliseReplyCancel (Lifecycle.Suspend.cutCancelledCallerHead s t) r1 c t1) := by
   obtain ⟨hNB, -, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerCuttable_parts hF
   have hF0 := hF
   simp only [replyCallerCuttable, Bool.and_eq_true, beq_iff_eq] at hF0
@@ -2134,40 +2132,6 @@ theorem releaseStep (st : SystemState) : FinaliseScReleaseStep (FinaliseFrame st
   intro s s' _ _ _ _ h _ _ _ _ hOk
   exact h.trans (cancelBoundDonationOnCore h.invExt hOk)
 
-/-- **The priority-inheritance walk**: boosts and run-queue moves, threads
-rewritten keeping their slots. -/
-theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : Concurrency.CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    FinaliseFrame st (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1 := by
-  refine ⟨.of_onlyObjectsSchedulerDiffer (propagatePipChainCrossCore_onlyObjectsSchedulerDiffer fuel st s ec),
-    PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st s ec fuel hInv,
-    fun oid => ?_, fun oid => ?_,
-    le_propagatePipChainCrossCore_objects_capacity fuel st s ec (Nat.le_refl _)⟩
-  · rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv oid with
-      e | ⟨pre, post, hp, hq, hC, hL, -⟩
-    · exact Or.inl e
-    · exact Or.inr ⟨.tcb pre, .tcb post, hp, hq, rfl, by simp [KernelObject.tcbSlots, hC, hL], rfl,
-        finaliseWritable_tcb pre⟩
-  · -- The walk rewrites threads only, their pip boost and run links: reply
-    -- links and loans are kept.
-    rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv oid with
-      e | ⟨pre, post, hp, hq, -, -, -⟩
-    · exact Or.inl e
-    · obtain ⟨ty, p, hy, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-        fuel hInv ⟨oid.word⟩ post hq
-      rw [show (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
-      cases hy
-      refine Or.inr ⟨.tcb pre, .tcb post, hp, hq, objectLoanKept_tcb ⟨?_, fun s o hb => ?_⟩⟩
-      · exact TCB.proj_eq_of_withoutRunLinks_eq (·.replyObjectCode) hE
-      · rw [← TCB.proj_eq_of_withoutRunLinks_eq (·.schedContextBinding) hE]; exact hb
-
-/-- The revert of a finalised reply's caller's boost. -/
-theorem finaliseReplyRevert (st : SystemState) (server? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : FinaliseFrame st (SeLe4n.Kernel.finaliseReplyRevert st server?) := by
-  cases server? with
-  | none => exact .refl hInv
-  | some s => exact propagatePip st s _ _ hInv
-
 /-- A thread's yield link cancelled: its context's end then its own cleared. -/
 theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     FinaliseFrame st (SeLe4n.Kernel.cancelYieldTo st t) := by
@@ -2625,32 +2589,6 @@ theorem releaseCores (st : SystemState) (t : SeLe4n.ThreadId) :
     bindingWordsKeptOrCleared st (finaliseThreadReleaseCores st t) :=
   of_objects_eq (finaliseThreadReleaseCores_objects st t)
 
-/-- The priority-inheritance walk: threads rewritten off their run links. -/
-theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : Concurrency.CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    bindingWordsKeptOrCleared st (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1 :=
-  fun oid => by
-    rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv oid with
-      e | ⟨pre, post, hp, hq, -⟩
-    · exact .inl (by rw [e])
-    · obtain ⟨ty, p, hy, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-        fuel hInv ⟨oid.word⟩ post hq
-      rw [show (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
-      cases hy
-      rw [hp, hq]
-      exact .inl (show (post.scBindingScCode, post.scBindingOwnerCode, 0, 0) =
-          (pre.scBindingScCode, pre.scBindingOwnerCode, 0, 0) by
-        rw [TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingScCode) hE,
-          TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingOwnerCode) hE])
-
-/-- The revert of a finalised reply's caller's boost. -/
-theorem finaliseReplyRevert (st : SystemState) (server? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    bindingWordsKeptOrCleared st (SeLe4n.Kernel.finaliseReplyRevert st server?) := by
-  cases server? with
-  | none => exact refl _
-  | some s => exact propagatePip st s _ _ hInv
-
 /-- The unlink of a waiter from its server's reply-waiter queue. -/
 theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) :
     bindingWordsKeptOrCleared st (st.unlinkReplyWaiter w s) :=
@@ -3102,7 +3040,7 @@ theorem replyStep (st : SystemState) : FinaliseReplyStep (FinaliseFrameAny st) :
   intro s x r c t h hX hC _ hG
   obtain ⟨-, -, -, -, ⟨ep, rt, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hG
   have h1 := FinaliseFrameAny.cancelIpcBlockingReclaimed s c t h.invExt hB
-  exact h.trans (h1.trans (FinaliseFrame.finaliseReplyRevert _ _ h1.invExt).any)
+  exact h.trans (h1.trans (FinaliseFrame.refl h1.invExt).any)
 
 /-- The yield steps, as the closure asks them. -/
 theorem yieldStep (st : SystemState) : FinaliseYieldStep (FinaliseFrameAny st) :=
@@ -3430,11 +3368,6 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
     · cases hOk
   · exact (hC (hS s1 _ _)).trans ((hSt hSt1).trans h)
   · obtain ⟨-, -, -, -, ⟨ep, rt, hB⟩, -, -, -, -⟩ := replyCallerFinalisable_parts hG
-    have hRev : ∀ (a : SystemState) (sv : Option SeLe4n.ThreadId),
-        (finaliseReplyRevert a sv).cdt = a.cdt := by
-      intro a sv; cases sv with
-      | none => rfl
-      | some v => exact PriorityInheritance.propagatePipChainCrossCore_cdt _ a v _
     have hRecl : (cancelIpcBlockingReclaimed c t s).cdt =
         (Lifecycle.Suspend.cancelIpcBlocking s c t).cdt := by
       unfold cancelIpcBlockingReclaimed
@@ -3450,7 +3383,7 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
       have eC := congrArg SystemState.cdt hEq
       exact eC.trans ((hSt hS4).trans ((hSt hS3).trans ((storeDonationHeadPop_cdt_eq hClear).trans
         (hSt hS1))))
-    rw [hRev, hRecl, cancelIpcBlocking_replyArm_unfold s c t hB]
+    rw [hRecl, cancelIpcBlocking_replyArm_unfold s c t hB]
     replace h : (Lifecycle.Suspend.returnDonationToCancelledCaller s c t).cdt = st.cdt :=
       hRet.trans h
     have hCons : ∀ (a : SystemState), (Lifecycle.Suspend.consumeReplyLink a c t).cdt = a.cdt := by

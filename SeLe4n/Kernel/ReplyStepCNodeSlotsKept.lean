@@ -370,11 +370,6 @@ theorem descheduleAtPlacement_cnodeSlotsKept (st : SystemState) (tid : SeLe4n.Th
     CNodeSlotsKept st (descheduleAtPlacement st tid) :=
   .of_kindPreservingWrite (descheduleAtPlacement_kindPreservingWrite st tid)
 
-theorem propagatePipChainCrossCore_cnodeSlotsKept (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    CNodeSlotsKept st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  .of_kindPreservingWrite (propagatePipChainCrossCore_kindPreservingWrite st tid ec fuel hInv)
-
 /-- The reply's donation pop keeps every CNode. -/
 theorem applyReplyDonationOnCore_cnodeSlotsKept {st st' : SystemState} {rid : SeLe4n.ReplyId}
     {targetVtid : SeLe4n.ValidThreadId} {ownerHome : Concurrency.CoreId}
@@ -423,7 +418,7 @@ theorem endpointReplyCrossCoreDispatch_cnodeSlotsKept {replier target : SeLe4n.T
         | some _ =>
           dsimp only
           cases hA : answeredReplyObject? st target with
-          | none => exact k1.trans (propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _ hI1)
+          | none => exact k1
           | some rid =>
             dsimp only
             cases hT : SeLe4n.ThreadId.toValid? target with
@@ -434,8 +429,7 @@ theorem endpointReplyCrossCoreDispatch_cnodeSlotsKept {replier target : SeLe4n.T
                   keep executingCore with
               | error _ => exact .refl _
               | ok s2 =>
-                exact (hDon rid tv s2 hD).1.trans
-                  (propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _ (hDon rid tv s2 hD).2)
+                exact (hDon rid tv s2 hD).1
       | none =>
         dsimp only
         cases hA : answeredReplyObject? st target with

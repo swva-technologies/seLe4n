@@ -201,39 +201,6 @@ theorem applyReceiveRendezvousDonation_replyViews_eq {st st' : SystemState}
   · exact applyRendezvousCallDonation_replyViews_eq hInv h
   · cases h; rfl
 
-theorem applyReceiverPipHandoff_replyViews_eq (st : SystemState) (r : SeLe4n.ThreadId)
-    (c : CoreId) (hInv : st.objects.invExt) :
-    (applyReceiverPipHandoff st r c).replyViews = st.replyViews :=
-  propagatePipChainCrossCore_replyViews_eq _ _ _ _ hInv
-
-theorem applyReceiveRendezvousHandoff_replyViews_eq {st st' : SystemState}
-    {r d : SeLe4n.ThreadId} {c : CoreId} (hInv : st.objects.invExt)
-    (h : applyReceiveRendezvousHandoff st r d c = .ok st') : st'.replyViews = st.replyViews := by
-  unfold applyReceiveRendezvousHandoff at h
-  split at h
-  · cases h
-  · rename_i s1 h1
-    cases h
-    have hV := applyReceiveRendezvousDonation_replyViews_eq hInv h1
-    have hI1 : s1.objects.invExt := by
-      unfold applyReceiveRendezvousDonation at h1
-      split at h1
-      · exact applyRendezvousCallDonation_preserves_objects_invExt _ _ _ _ hInv h1
-      · cases h1; exact hInv
-    split
-    · rw [applyReceiverPipHandoff_replyViews_eq _ _ _ hI1, hV]
-    · exact hV
-
-theorem applyReceiveLegPipHandoff_replyViews_eq (st : SystemState) (r d w : SeLe4n.ThreadId)
-    (c : CoreId) (hInv : st.objects.invExt) :
-    (applyReceiveLegPipHandoff st r d w c).replyViews = st.replyViews := by
-  unfold applyReceiveLegPipHandoff
-  split
-  · rfl
-  · split
-    · exact applyReceiverPipHandoff_replyViews_eq _ _ _ hInv
-    · rfl
-
 /-- **The pop at an unheld head keeps the reply views**: it rewrites the
 recipient's binding and settles the context, or severs the context and writes
 no thread — no reply-view field. -/
@@ -385,9 +352,7 @@ theorem endpointCallCrossCoreDispatch_preserves_replyWaitersConsistent
         | exact hB
         | (rename_i hD
            exact replyWaitersConsistent.of_views
-            ((propagatePipChainCrossCore_replyViews_eq _ _ _ _
-              (applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _ hI hD)).trans
-              (applyCallDonationOnCore_replyViews_eq hI hD)) hB)
+            ((applyCallDonationOnCore_replyViews_eq hI hD)) hB)
 
 /-- **The live reply keeps the reply-waiter queues consistent**: the reply
 unlinks the answered caller; the donation return and the priority reversion
@@ -411,12 +376,10 @@ theorem endpointReplyCrossCoreDispatch_preserves_replyWaitersConsistent
         | exact hC
         | exact hB
         | exact replyWaitersConsistent.of_views
-            (propagatePipChainCrossCore_replyViews_eq _ _ _ _ hI) hB
+            (rfl) hB
         | (rename_i hD
            exact replyWaitersConsistent.of_views
-            ((propagatePipChainCrossCore_replyViews_eq _ _ _ _
-              (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hI hD)).trans
-              (applyReplyDonationOnCore_replyViews_eq hI hD)) hB)
+            ((applyReplyDonationOnCore_replyViews_eq hI hD)) hB)
         | (rename_i hD
            exact replyWaitersConsistent.of_views
             (applyReplyDonationOnCore_replyViews_eq hI hD) hB)
@@ -533,10 +496,10 @@ theorem replyRecvHolderDeschedule_objects_invExt (t h : SeLe4n.ThreadId) (st : S
   · exact hInv
   · exact descheduleAtPlacement_preserves_objects_invExt _ _ hInv
 
-theorem replyRecvPostReceiveDonation_replyViews_eq {t srv nxt : SeLe4n.ThreadId} {c : CoreId}
+theorem replyRecvPostReceiveDonation_replyViews_eq {t nxt : SeLe4n.ThreadId}
     {ret : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
     (hInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation t srv nxt c ret st = .ok ((), st')) :
+    (h : replyRecvPostReceiveDonation t nxt ret st = .ok ((), st')) :
     st'.replyViews = st.replyViews := by
   unfold replyRecvPostReceiveDonation at h
   split at h
@@ -545,24 +508,18 @@ theorem replyRecvPostReceiveDonation_replyViews_eq {t srv nxt : SeLe4n.ThreadId}
       · cases h
       · rename_i _ st2 hD
         cases h
-        rw [propagatePipChainCrossCore_replyViews_eq _ _ _ _
-          (applyRendezvousCallDonation_preserves_objects_invExt _ _ _ _ hInv hD),
-          applyRendezvousCallDonation_replyViews_eq hInv hD]
-    · cases h; exact propagatePipChainCrossCore_replyViews_eq _ _ _ _ hInv
+        rw [applyRendezvousCallDonation_replyViews_eq hInv hD]
+    · cases h; exact rfl
   · split at h
     · split at h
       · cases h
       · rename_i holder _ _ _ hD
         cases h
         have hI := replyRecvHolderDeschedule_objects_invExt t holder st hInv
-        rw [propagatePipChainCrossCore_replyViews_eq _ _ _ _
-          (applyRendezvousCallDonation_preserves_objects_invExt _ _ _ _ hI hD),
-          applyRendezvousCallDonation_replyViews_eq hI hD,
+        rw [applyRendezvousCallDonation_replyViews_eq hI hD,
           replyRecvHolderDeschedule_replyViews_eq]
     · cases h
-      rw [propagatePipChainCrossCore_replyViews_eq _ _ _ _
-        (descheduleAtPlacement_preserves_objects_invExt _ _ hInv),
-        descheduleAtPlacement_replyViews_eq]
+      rw [descheduleAtPlacement_replyViews_eq]
 
 /-- Answering the `.replyRecv` caller keeps the reply views, on both answers. -/
 theorem replyRecvAnswerCaller_replyViews_eq (answer : Option Architecture.FaultReplyOutcome)
@@ -613,7 +570,6 @@ theorem endpointReplyRecvOnCore_preserves_replyWaitersConsistent
   have hB1 := endpointReplyOnCore_preserves_replyWaitersConsistent tid prevCaller msg ec st hInv hC
   have hI1 := endpointReplyOnCore_preserves_objects_invExt tid prevCaller msg ec st hInv
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   cases hR : endpointReplyOnCore tid prevCaller msg ec st with
   | mk st1 res1 =>
     rw [hR] at h hB1 hI1 hRecv1 hHead1
@@ -657,10 +613,9 @@ theorem endpointReplyRecvOnCore_preserves_replyWaitersConsistent
           · cases h
           · rename_i st3 hD
             cases h
-            have hI3 := replyRecvPostReceiveDonation_preserves_objects_invExt _ _ _ _ _ _ _ _ hI2 hD
+            have hI3 := replyRecvPostReceiveDonation_preserves_objects_invExt _ _ _ _ _ _ hI2 hD
             refine replyWaitersConsistent.of_views ?_ hB2
-            rw [applyReceiveLegPipHandoff_replyViews_eq _ _ _ _ _ hI3,
-              replyRecvPostReceiveDonation_replyViews_eq hI2 hD]
+            rw [replyRecvPostReceiveDonation_replyViews_eq hI2 hD]
 
 -- ============================================================================
 -- §4  Send: a woken receiver and a blocked sender wait on no server

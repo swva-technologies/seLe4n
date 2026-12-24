@@ -55,12 +55,11 @@ form: the compiled take runs `performReceiveCallLending`, one body for both valu
 noncomputable def performReceiveCallDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) :
+    (donorHome doneeHome : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (rr dn : Bool) (holder : SeLe4n.ThreadId) :
     SystemState :=
-  let Y := (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs (storeReceiveCallReady st endpointId s nextCode receiver rid)
-        s receiver scId donorHome doneeHome core true) receiver core).1
+  let Y := (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+        s receiver scId donorHome doneeHome true)
   writeDeliveredFrameIfReady Y receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
     (fun _ => Y.mapTcbInPlace receiver (holdMessage
@@ -86,20 +85,19 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
           .ok (s, { results := #[] }, none)) ∧
-      applyReceiveRendezvousHandoff (receiveCallTakeState st endpointId s sTcb receiver rid)
-          receiver s core =
-        .ok (applyReceiverPipHandoff (migrateSchedContextReplenishment
+      applyReceiveRendezvousDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
+          receiver s =
+        .ok (migrateSchedContextReplenishment
           (donateSchedContextInPlace (receiveCallTakeState st endpointId s sTcb receiver rid)
             s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩
-          (determineTargetCore st s) (determineTargetCore st receiver)) receiver core) ∧
-      Architecture.stageDeliveredMessage (applyReceiverPipHandoff (migrateSchedContextReplenishment
+          (determineTargetCore st s) (determineTargetCore st receiver)) ∧
+      Architecture.stageDeliveredMessage (migrateSchedContextReplenishment
             (donateSchedContextInPlace (receiveCallTakeState st endpointId s sTcb receiver rid)
               s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩
-            (determineTargetCore st s) (determineTargetCore st receiver)) receiver core) receiver 0 =
+            (determineTargetCore st s) (determineTargetCore st receiver)) receiver 0 =
         performReceiveCallDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
-          ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
-          core sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
-          sTcb.ipcBadged false false receiver receiver ∧
+          ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
+          sTcb.ipcBadged false false receiver ∧
       rendezvousDequeuedCall (receiveCallTakeState st endpointId s sTcb receiver rid) s = true ∧
       applyRendezvousCallDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
           receiver s =
@@ -234,20 +232,10 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     rw [hTake]
     simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     rfl
-  · unfold applyReceiveRendezvousHandoff
-    rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall, hDonE]
-    simp only [hCall, ↓reduceIte]
-  · obtain ⟨x1, hx1, e1⟩ := donateSchedContextInPlace_ipcStateCarried T s receiver ⟨k⟩ s x hx
-    have hx2 : (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k⟩) ⟨k⟩
-        (determineTargetCore st s) (determineTargetCore st receiver)).getTcb? s = some x1 :=
-      (migrateSchedContextReplenishment_getTcb? _ _ _ _ _).trans hx1
-    obtain ⟨x', hx', hxI'⟩ := propagatePipChainCrossCore_ipcStateCarried _ receiver core s x1
-      hx2
-    unfold applyReceiverPipHandoff
-    rw [← hT', receiveCallTakeState_eq_hold _ _ _ _ _ _,
+  · rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall, hDonE]
+  · rw [← hT', receiveCallTakeState_eq_hold _ _ _ _ _ _,
       donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ hRS,
       migrateSchedContextReplenishment_mapTcbInPlace]
-    rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s
         sTcb).registers.size ≤ 4 := by
       rw [hS.2]
@@ -295,12 +283,11 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     (hS : BlockedSenderShort st endpointId s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveCallDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
-        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
-        core sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged rr dn holder rs := by
+        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged rr dn holder := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -350,8 +337,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     rw [← hTdef, receiveCallTakeState_determineTargetCore,
       receiveCallTakeState_determineTargetCore, CapTransferSummary.capInfo_empty,
       receiveCallTakeState_eq_hold _ _ _ _ _ _,
-      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0
         sTcb).registers.size ≤ 4 := by
       rw [hS.2]
@@ -421,17 +407,16 @@ theorem ipcBufferReadsAgree_migrateDonateInPlace (X : SystemState)
     (migrateSchedContextReplenishment_machine _ scS dh rh)).trans
     (ipcBufferReadsAgree_donateSchedContextInPlace X donor donee scS)
 
-/-- **The middle of a take reads every buffer alike**: the holder's deschedule,
-the lend and the chain walk write no VSpace root, buffer address, frame or
-machine word. -/
-theorem receiveCallMidW_bufferReadsAgree (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+/-- **The middle of a take reads every buffer alike**: the holder's deschedule
+and the lend write no VSpace root, buffer address, frame or machine word. -/
+theorem receiveCallMidW_bufferReadsAgree (rr dn : Bool) (holder : SeLe4n.ThreadId)
     (X : SystemState) (s receiver : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (donating : Bool) :
-    ipcBufferReadsAgree (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core
+    (donorHome doneeHome : CoreId) (donating : Bool) :
+    ipcBufferReadsAgree (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome
       donating) X := by
   cases donating
-  · exact receiveCallMidW_noLend_bufferReadsAgree rr dn holder rs X s receiver scId donorHome
-      doneeHome core
+  · exact receiveCallMidW_noLend_bufferReadsAgree rr dn holder X s receiver scId donorHome
+      doneeHome
   unfold receiveCallMidW
   dsimp only
   have h1 : ipcBufferReadsAgree (if (rr && dn && !decide (holder = receiver)) = true then
@@ -441,27 +426,22 @@ theorem receiveCallMidW_bufferReadsAgree (rr dn : Bool) (holder rs : SeLe4n.Thre
     · exact .refl _
   generalize (if (rr && dn && !decide (holder = receiver)) = true then
     descheduleAtPlacement X holder else X) = X1 at h1 ⊢
-  rw [if_pos rfl]
-  have h2 := (ipcBufferReadsAgree_migrateDonateInPlace X1 s receiver scId donorHome doneeHome).trans h1
-  split
-  · exact (ipcBufferReadsAgree_propagatePipChainCrossCore _ _ _).trans h2
-  · exact h2
+  exact (ipcBufferReadsAgree_migrateDonateInPlace X1 s receiver scId donorHome doneeHome).trans h1
 
 /-- **The receive's take of a blocked long caller that lends, delivered**:
 `performReceiveCallDeliveredLong` with the caller's context lent to the
-receiver in place between the caller's link and the receiver's priority walk
+receiver in place after the caller's link
 (`performReceiveCallDonatingDelivered`'s lend). The proofs'
 form: the compiled take runs `performReceiveCallLendingLong`, one body for both values of its
 `donating` flag. -/
 noncomputable def performReceiveCallDonatingDeliveredLong (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) :
+    (donorHome doneeHome : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (rr dn : Bool) (holder : SeLe4n.ThreadId) :
     SystemState :=
-  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs (storeReceiveCallReady st endpointId s nextCode receiver rid)
-        s receiver scId donorHome doneeHome core true) receiver core).1 receiver
+  deliverLongSendFrame (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+        s receiver scId donorHome doneeHome true) receiver
     SeLe4n.arm64DefaultLayout rf len s badgeWord badged 0
 
 /-- **The donating long take that succeeds, delivered**: as
@@ -490,13 +470,12 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveCallDonatingDeliveredLong st endpointId s sTcb.queueNextCode receiver rid
-        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
-        core sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
-        sTcb.ipcBadged rr dn holder rs := by
+        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
+        sTcb.ipcBadged rr dn holder := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -546,8 +525,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     rw [← hTdef, receiveCallTakeState_determineTargetCore,
       receiveCallTakeState_determineTargetCore, CapTransferSummary.capInfo_empty,
       receiveCallTakeState_eq_hold _ _ _ _ _ _,
-      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
     have hAP := ipcBufferReadsAgree_storePopHead st endpointId false d0 sTcb.queueNext
     have hReadP : ∀ j, j < mi.length - 4 → ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr
         (storePopHead st endpointId false d0 sTcb.queueNext) d0 j = .ok w := fun j hj => by
@@ -557,9 +535,8 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     have hGt := (routedLong_length hR).1
     have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
     rw [hSz] at hGt
-    have hAX := (ipcBufferReadsAgree_propagatePipChainCrossCore _ receiver core).trans
-      ((receiveCallMidW_bufferReadsAgree rr dn holder rs _ d0 receiver ⟨sTcb.scBindingScCode⟩
-        (determineTargetCore st d0) (determineTargetCore st receiver) core true).trans
+    have hAX := ((receiveCallMidW_bufferReadsAgree rr dn holder _ d0 receiver ⟨sTcb.scBindingScCode⟩
+        (determineTargetCore st d0) (determineTargetCore st receiver) true).trans
       ((ipcBufferReadsAgree_storeReceiveCallReady st endpointId d0 sTcb.queueNextCode
         receiver rid).trans hAP.symm))
     unfold performReceiveCallDonatingDeliveredLong
@@ -574,13 +551,12 @@ form: the compiled take runs `performFaultReceiveLending`, one body for both val
 noncomputable def performFaultReceiveDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
+    (donorHome doneeHome : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
-    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) :
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (rr dn : Bool) (holder : SeLe4n.ThreadId) :
     SystemState :=
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs (storeReceiveCallReady st endpointId s nextCode receiver rid)
-        s receiver scId donorHome doneeHome core true) receiver core).1 receiver
+  deliverFaultFrame (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+        s receiver scId donorHome doneeHome true) receiver
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- **The donating fault take that succeeds, delivered**: as
@@ -599,15 +575,14 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performFaultReceiveDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
-        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
-        core (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
+        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
         sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
         sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
-        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 rr dn holder rs := by
+        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 rr dn holder := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -656,8 +631,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     rw [← hTdef, receiveCallTakeState_determineTargetCore,
       receiveCallTakeState_determineTargetCore, CapTransferSummary.capInfo_empty,
       receiveCallTakeState_eq_hold _ _ _ _ _ _,
-      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
     have hMsg : blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0
         sTcb = faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
@@ -669,8 +643,8 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     rw [hMsg]
     unfold performFaultReceiveDonatingDelivered
     exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
-      (ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ receiver core)
-        (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _ _ _)
+      (ipcStateHolds.of_carried (ipcStateCarried_refl _)
+        (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
           (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 sTcb rt hRTo
             hRS)))).symm
 
@@ -689,13 +663,11 @@ false, `performReceiveCallDonatingDelivered` where it is true. -/
 @[noinline] def performReceiveCallLending (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (donorHome doneeHome : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (donating : Bool)
-    (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
+    (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
-  let Y := (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core donating)
-      receiver core).1
+  let Y := (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome donating)
   writeDeliveredFrameIfReady Y receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
     (fun _ => Y.mapTcbInPlace receiver (holdMessage
@@ -707,12 +679,11 @@ theorem performReceiveCallLending_false (st : SystemState) (endpointId : SeLe4n.
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
-    performReceiveCallLending st endpointId s nextCode receiver rid scId donorHome doneeHome
-        core rf len badgeWord badged false
-        rr dn holder rs =
+    {rr dn : Bool} {holder : SeLe4n.ThreadId} :
+    performReceiveCallLending st endpointId s nextCode receiver rid scId donorHome doneeHome rf len badgeWord badged false
+        rr dn holder =
       performReceiveCallDelivered st endpointId s nextCode receiver rid core rf len badgeWord
-        badged rr dn holder rs := by
+        badged rr dn holder := by
   unfold performReceiveCallLending performReceiveCallDelivered
   rfl
 
@@ -720,14 +691,13 @@ theorem performReceiveCallLending_false (st : SystemState) (endpointId : SeLe4n.
 `performReceiveCallDonatingDelivered`. -/
 theorem performReceiveCallLending_true (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
-    performReceiveCallLending st endpointId s nextCode receiver rid scId donorHome doneeHome
-        core rf len badgeWord badged true
-        rr dn holder rs =
+    {rr dn : Bool} {holder : SeLe4n.ThreadId} :
+    performReceiveCallLending st endpointId s nextCode receiver rid scId donorHome doneeHome rf len badgeWord badged true
+        rr dn holder =
       performReceiveCallDonatingDelivered st endpointId s nextCode receiver rid scId donorHome
-        doneeHome core rf len badgeWord badged rr dn holder rs := by
+        doneeHome rf len badgeWord badged rr dn holder := by
   unfold performReceiveCallLending performReceiveCallDonatingDelivered
   rfl
 
@@ -737,13 +707,11 @@ not**: `performReceiveCallDeliveredLong` where `donating` is false,
 @[noinline] def performReceiveCallLendingLong (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (donorHome doneeHome : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (donating : Bool)
-    (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
+    (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
-  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core donating)
-      receiver core).1 receiver
+  deliverLongSendFrame (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome donating) receiver
     SeLe4n.arm64DefaultLayout rf len s badgeWord badged 0
 
 /-- The non-lending value of the linked long take is
@@ -752,12 +720,12 @@ theorem performReceiveCallLendingLong_false (st : SystemState) (endpointId : SeL
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId} :
     performReceiveCallLendingLong st endpointId s nextCode receiver rid scId donorHome
-        doneeHome core rf len badgeWord badged false
-        rr dn holder rs =
+        doneeHome rf len badgeWord badged false
+        rr dn holder =
       performReceiveCallDeliveredLong st endpointId s nextCode receiver rid core rf len
-        badgeWord badged rr dn holder rs := by
+        badgeWord badged rr dn holder := by
   unfold performReceiveCallLendingLong performReceiveCallDeliveredLong
   rfl
 
@@ -765,14 +733,14 @@ theorem performReceiveCallLendingLong_false (st : SystemState) (endpointId : SeL
 `performReceiveCallDonatingDeliveredLong`. -/
 theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId} :
     performReceiveCallLendingLong st endpointId s nextCode receiver rid scId donorHome
-        doneeHome core rf len badgeWord badged true
-        rr dn holder rs =
+        doneeHome rf len badgeWord badged true
+        rr dn holder =
       performReceiveCallDonatingDeliveredLong st endpointId s nextCode receiver rid scId
-        donorHome doneeHome core rf len badgeWord badged rr dn holder rs := by
+        donorHome doneeHome rf len badgeWord badged rr dn holder := by
   unfold performReceiveCallLendingLong performReceiveCallDonatingDeliveredLong
   rfl
 
@@ -782,14 +750,12 @@ theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe
 @[noinline] def performFaultReceiveLending (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
+    (donorHome doneeHome : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (donating : Bool)
-    (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
+    (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core donating)
-      receiver core).1 receiver
+  deliverFaultFrame (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome donating) receiver
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- The non-lending value of the fault take is `performFaultReceiveDelivered`. -/
@@ -798,12 +764,11 @@ theorem performFaultReceiveLending_false (st : SystemState) (endpointId : SeLe4n
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool) (w0 w1 lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
-    performFaultReceiveLending st endpointId s nextCode receiver rid scId donorHome doneeHome
-        core badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 false
-        rr dn holder rs =
+    {rr dn : Bool} {holder : SeLe4n.ThreadId} :
+    performFaultReceiveLending st endpointId s nextCode receiver rid scId donorHome doneeHome badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 false
+        rr dn holder =
       performFaultReceiveDelivered st endpointId s nextCode receiver rid core badgeWord badged
-        k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 rr dn holder rs := by
+        k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 rr dn holder := by
   unfold performFaultReceiveLending performFaultReceiveDelivered
   rfl
 
@@ -811,14 +776,13 @@ theorem performFaultReceiveLending_false (st : SystemState) (endpointId : SeLe4n
 `performFaultReceiveDonatingDelivered`. -/
 theorem performFaultReceiveLending_true (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool) (w0 w1 lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
-    performFaultReceiveLending st endpointId s nextCode receiver rid scId donorHome doneeHome
-        core badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 true
-        rr dn holder rs =
+    {rr dn : Bool} {holder : SeLe4n.ThreadId} :
+    performFaultReceiveLending st endpointId s nextCode receiver rid scId donorHome doneeHome badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 true
+        rr dn holder =
       performFaultReceiveDonatingDelivered st endpointId s nextCode receiver rid scId donorHome
-        doneeHome core badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 rr dn holder rs := by
+        doneeHome badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 rr dn holder := by
   unfold performFaultReceiveLending performFaultReceiveDonatingDelivered
   rfl

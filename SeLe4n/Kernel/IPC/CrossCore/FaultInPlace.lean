@@ -242,12 +242,9 @@ theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid msg core) (some r) 0 =
       Architecture.stageDeliveredMessage
-        ((PriorityInheritance.propagatePipChainCrossCore
-          (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
-          r core).1.mapTcbInPlace r (holdMessage msg)) r 0 := by
+        ((storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core).mapTcbInPlace r (holdMessage msg)) r 0 := by
   unfold performCallRendezvous
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext, Architecture.stageWokenDelivery_some]
 
 /-- The message length of the fault a kind code names (`faultMessageLength`). -/
 @[inline] def faultLengthOfKind (k : Nat) (lk : UInt64) : Nat :=
@@ -770,8 +767,7 @@ message, the priority walk, then the fault delivered in place
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 r
+  deliverFaultFrame (storeCallRendezvousReady st endpointId caller r nextCode rid core) r
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- The context words of a fault's words are its context's, whichever the fault. -/
@@ -837,7 +833,7 @@ theorem performFaultCallDelivered_eq (st : SystemState) (endpointId : SeLe4n.Obj
   unfold performFaultCallDelivered
   have h := deliverFaultFrame_eq _ r (ThreadFaultWords.ofFault f ctx) f
     (ThreadFaultWords.fault?_ofFault f ctx) cap.badgeWord cap.badged
-    (ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ r core) hReady)
+    (ipcStateHolds.of_carried (ipcStateCarried_refl _) hReady)
   rw [ThreadFaultWords.context_ofFault] at h
   exact h
 
@@ -854,17 +850,15 @@ theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome msg core)
         (some r) 0 =
       Architecture.stageDeliveredMessage
-        ((PriorityInheritance.propagatePipChainCrossCore
-          (migrateSchedContextReplenishment
+        ((migrateSchedContextReplenishment
             (donateSchedContextInPlace
               (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
-              caller r scId) scId donorHome doneeHome) r core).1.mapTcbInPlace r
+              caller r scId) scId donorHome doneeHome).mapTcbInPlace r
           (holdMessage msg)) r 0 := by
   unfold performCallDonating
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some]
 
 /-- **The fault's donating call rendezvous, delivered**: the handler woken
 without the message, the faulting thread's SchedContext donated to the passive
@@ -877,10 +871,9 @@ the pre-state), the priority walk, then the fault delivered in place
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
-  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment
+  deliverFaultFrame (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid
-          core) caller r scId) scId donorHome doneeHome) r core).1 r
+          core) caller r scId) scId donorHome doneeHome) r
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
 /-- **The delivered donating fault is the specification's delivery** of the
@@ -904,7 +897,7 @@ theorem performFaultCallDonatingDelivered_eq (st : SystemState) (endpointId : Se
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome
           (faultMessage f ctx cap.badge) core) (some r) 0 := by
   rw [stageWokenDelivery_performCallDonating_held _ _ _ _ _ _ _ _ _ _ _ hNe hNext]
-  have hR := ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ r core)
+  have hR := ipcStateHolds.of_carried (ipcStateCarried_refl _)
     (ipcStateHolds.of_carried
       (ipcStateCarried_migrateSchedContextReplenishment _ scId donorHome doneeHome)
       (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ caller r scId)
@@ -1110,11 +1103,10 @@ theorem wordAt_regMessageRegs (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe
 message (`storeFaultReplyRendezvous`), the server's priority walk, then the
 fault answer (`performFaultAnswer`) from the reply's own registers. -/
 @[noinline] def performFaultReplyAnswer (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
+    (rid : SeLe4n.ReplyId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (n : Nat) : SystemState :=
-  performFaultAnswer (PriorityInheritance.propagatePipChainCrossCore
-      (storeFaultReplyRendezvous st c server rid) server core).1 c kind label
+  performFaultAnswer (storeFaultReplyRendezvous st c server rid) c kind label
     ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
 
 /-- **The fault reply, in place**: a reply to a thread blocked on it carrying a
@@ -1135,7 +1127,7 @@ theorem faultReplyTransferChecked_inPlace (ctx : LabelingContext) (st : SystemSt
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
         st keep =
-      .ok ((), performFaultReplyAnswer st c server rid core ct.faultKind mi.label ct.faultIp
+      .ok ((), performFaultReplyAnswer st c server rid ct.faultKind mi.label ct.faultIp
         ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
         ct.faultX6 ct.faultX7 layout rf (min mi.length layout.msgRegs.size)) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT

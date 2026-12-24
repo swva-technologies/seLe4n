@@ -41,8 +41,7 @@ theorem ipcBufferReadsAgree_replyDispatchWritten_empty (st : SystemState) (c : S
       exact (ipcBufferReadsAgree_replyPopWritten _ rid c _ keep core).trans
         (ipcBufferReadsAgree_storeFaultReplyLeg st c rid)
   | some s =>
-      exact (ipcBufferReadsAgree_propagatePipChainCrossCore _ s core).trans
-        ((ipcBufferReadsAgree_replyPopWritten _ rid c _ keep core).trans
+      exact ((ipcBufferReadsAgree_replyPopWritten _ rid c _ keep core).trans
           (ipcBufferReadsAgree_storeFaultReplyRendezvous st c s rid))
 
 /-! ## The long fault reply -/
@@ -56,8 +55,7 @@ the fault answer from the replier's registers and IPC buffer. -/
     (rf : SeLe4n.RegisterFile) (len : Nat) (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeFaultReplyRendezvous st c server rid
   performFaultAnswerLong (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
-      else (PriorityInheritance.propagatePipChainCrossCore
-        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
+      else (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core))
     c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 replier rf len
 
 /-- **A long fault reply to a caller recording no server, answered**: the reply
@@ -158,7 +156,7 @@ moves nothing, so the same writer answers a reply whose transfer is inert. -/
     (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
-  replyCapsLongTail (replyCapsHeldPop S1 rid c server keepCurrent core recv)
+  replyCapsLongTail (replyCapsHeldPop S1 rid c keepCurrent core recv)
     c replier rf len badgeWord badged svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
 
 /-- **A long reply to a caller recording no server that transfers
@@ -225,8 +223,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
-  have hAX := (ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
-    ((ipcBufferReadsAgree_replyPopWritten _ rid c
+  have hAX := ((ipcBufferReadsAgree_replyPopWritten _ rid c
       (determineTargetCore (storeReplyRendezvousReady st c server rid) c) keep core).trans
       (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid))
   unfold replyTransferOnCoreChecked
@@ -238,8 +235,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
   simp only [SystemState.unlinkReplyWaiterOpt]
   rw [show (storeReplyLeg st c rid (longReplyMessage st replier rf mi.length badgeWord badged)).unlinkReplyWaiter c server = storeReplyRendezvous st c server rid (longReplyMessage st replier rf mi.length badgeWord badged) from rfl,
     storeReplyRendezvous_eq_hold _ _ _ _ _]
-  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id]
   unfold replyTransferCaps
   rw [replyCapRequest_of_routedReplyLong st replier stcb rf capAddr mi sid g hS hRf hR hRead, hTgt]
   unfold performReplyPopCapsDeliveredLong replyCapsHeldPop replyCapsLongTail

@@ -1147,10 +1147,9 @@ the server's, word by word, as seL4's `copyMRs` does. -/
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  deliverLongCallFrame (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment
+  deliverLongCallFrame (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid
-          core) caller r scId) scId donorHome doneeHome) r core).1 r
+          core) caller r scId) scId donorHome doneeHome) r
     layout rf len caller badgeWord badged
 
 /-- **The staged donating call is the delivered one** for a message of more
@@ -1168,18 +1167,15 @@ theorem stageWokenDelivery_performCallDonating_long (st : SystemState)
         (some r) 0 =
       performCallDonatingDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid scId
         donorHome doneeHome layout rf len badgeWord badged core := by
-  have hA : ipcBufferReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment
+  have hA : ipcBufferReadsAgree (migrateSchedContextReplenishment
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r
-          (ThreadId.linkCode next) rid core) caller r scId) scId donorHome doneeHome) r core).1 st :=
-    (ipcBufferReadsAgree_propagatePipChainCrossCore _ r core).trans
-      ((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome).trans
+          (ThreadId.linkCode next) rid core) caller r scId) scId donorHome doneeHome) st :=
+    ((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome).trans
         (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r _ rid core))
   unfold performCallDonating performCallDonatingDeliveredLong deliverLongCallFrame
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0 hA.words hSize hLen]
 
 /-- **The checked long call arm's linking rendezvous, written in place**: the
@@ -1487,12 +1483,11 @@ replenishment's migration where the caller lends its context, then the
 server's priority walk.  With nothing to transfer `Z` is the rendezvous's
 state and this is `callLinkWritten`. -/
 noncomputable def callLinkCapsWritten (st : SystemState) (caller r : SeLe4n.ThreadId)
-    (core : Concurrency.CoreId) (Z : SystemState) : SystemState :=
+    (Z : SystemState) : SystemState :=
   match callDonationSchedContext? st caller r with
-  | some sc => (PriorityInheritance.propagatePipChainCrossCore
-      (migrateSchedContextReplenishment (donateSchedContextInPlace Z caller r sc) sc
-        (determineTargetCore st caller) (determineTargetCore st r)) r core).1
-  | none => (PriorityInheritance.propagatePipChainCrossCore Z r core).1
+  | some sc => (migrateSchedContextReplenishment (donateSchedContextInPlace Z caller r sc) sc
+        (determineTargetCore st caller) (determineTargetCore st r))
+  | none => Z
 
 /-- The transfer's state and report after the linking rendezvous. -/
 noncomputable def callLinkTransfer (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -1538,7 +1533,7 @@ theorem endpointCallCrossCoreDispatch_linkCaps_ok {st S : SystemState}
     (hLk : callRendezvousLinks st r payload = true)
     (h : endpointCallCrossCoreDispatch endpointId caller payload core st =
       (S, .ok (summary, sgi))) :
-    S = callLinkCapsWritten st caller r core
+    S = callLinkCapsWritten st caller r
         (callLinkTransfer st endpointId caller r rt rid payload core).2 ∧
       summary = (callLinkTransfer st endpointId caller r rt rid payload core).1 ∧
       sgi = (wakeThread ((storePopHead st endpointId true r rt.queueNext).updateTcb r

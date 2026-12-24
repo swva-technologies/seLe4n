@@ -4,7 +4,11 @@ Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Ipc
 import SeLe4n.Kernel.IPC.Invariant.CancellationBundle
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.SchedContext.Invariant.Preservation
 
 /-!
@@ -552,9 +556,9 @@ theorem handleRescheduleSgiOnCore_runQueueEntryStage {st st' : SystemState}
 
 /-- The suspend's scheduling point: a reschedule on the executing core or nothing. -/
 theorem suspendRescheduleOnCore_runQueueEntryStage {st st' : SystemState}
-    {runningCore executingCore : Concurrency.CoreId} {wasCurrent localDeboosted : Bool}
+    {runningCore executingCore : Concurrency.CoreId} {wasCurrent : Bool}
     {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
-    (h : suspendRescheduleOnCore st runningCore executingCore wasCurrent localDeboosted =
+    (h : suspendRescheduleOnCore st runningCore executingCore wasCurrent =
       .ok (st', sgi?)) : SystemState.RunQueueEntryStage st st' := by
   unfold suspendRescheduleOnCore at h
   repeat' split at h
@@ -696,26 +700,13 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
     case isTrue => cases hStep; exact (RunQueueStage.refl _).entry
     case isFalse hA =>
       have hS12 : RunQueueStage (cancelIpcKeepingContexts st vtid.val tcb)
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact RunQueueStage.refl _
-        | some serverId => exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _
+          (cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact RunQueueStage.refl _
       have hP12 : (cancelIpcKeepingContexts st vtid.val tcb).objects.invExt →
-          placedCoreOf? (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+          placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             = placedCoreOf? (cancelIpcKeepingContexts st vtid.val tcb) vtid.val := by
         intro hInv1
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => rfl
-        | some serverId =>
-          exact placedCoreOf?_congr_of_bits _ fun c =>
-            ⟨PriorityInheritance.propagatePipChainCrossCore_queuedOn _ _ _ _ _ _ hInv1,
-              by rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore]⟩
+        rfl
       have hS3 := hS1.trans hS12
       refine SystemState.RunQueueEntryStage.trans ?_
         (suspendRescheduleOnCore_runQueueEntryStage hStep)
@@ -1011,9 +1002,7 @@ theorem applyPriorityChangeOnCore_runQueueEntryStage {st st' : SystemState}
   exact ((((SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p).trans
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid p
       (determineTargetCore st tid))).trans
-    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb)).trans
-      (PriorityInheritance.repropagateFromWaiter_runQueueStage _ tid ec
-        st.objects.size))).entry).trans
+    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb)))).entry).trans
     (priorityRescheduleOnCore_runQueueEntryStage h)
 
 theorem setPriorityOnCore_runQueueEntryStage {st st' : SystemState}
@@ -1574,18 +1563,6 @@ def _root_.SeLe4n.Model.SystemState.currentContextPlaceableOnCore (st : SystemSt
     tcb.schedContextBinding.scId? = some scId → st.getSchedContext? scId = some sc →
     sc.boundThread.isSome = true ∧ st.releaseFreeFor c scId = true
 
-/-- The priority-inheritance revert: one boost write per chain link. -/
-theorem revertPriorityInheritance_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (fuel : Nat) : RunQueueStage st (PriorityInheritance.revertPriorityInheritance st tid fuel) := by
-  induction fuel generalizing st tid with
-  | zero => exact RunQueueStage.refl _
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have hB := PriorityInheritance.updatePipBoostOnCore_runQueueStage st Concurrency.bootCoreId tid
-    split
-    · exact hB.trans (ih _ _)
-    · exact hB
-
 /-- The timeout of one IPC-blocked thread: the abort, the wake and the revert —
 inside a scheduling point other than a block, where the blocked thread is no
 core's current one. -/
@@ -1606,8 +1583,7 @@ theorem timeoutThread_runQueueWindowStage {p : SchedPoint}
     dsimp only at h
     split at h
     · rw [Except.ok.injEq] at h; subst h
-      exact hS.trans (((SystemState.unlinkReplyWaiter_runQueueStage _ _ _).trans
-        (revertPriorityInheritance_runQueueStage _ _ _)).window p)
+      exact hS.trans (((SystemState.unlinkReplyWaiter_runQueueStage _ _ _)).window p)
     · rw [Except.ok.injEq] at h; subst h; exact hS
 
 /-- The bound-context timeout pass: a fold of timeouts, each of a thread blocked

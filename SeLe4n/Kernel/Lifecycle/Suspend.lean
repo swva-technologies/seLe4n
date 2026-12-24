@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
@@ -2621,50 +2621,6 @@ open SeLe4n.Kernel
 -- qualified reference.
 export SeLe4n.Kernel (runningCoreOf?)
 
-/-- A core's current thread and its effective priority, as `currentEffectivePrio?`
-snapshots them.  Its own structure rather than a pair, so the thread id is a
-plain word field and is never boxed. -/
-structure PrioSnapshot where
-  /-- The thread current on the core. -/
-  thread : SeLe4n.ThreadId
-  /-- Its effective run-queue priority. -/
-  prio : Nat
-
-/-- WS-SM SM6.E (PR #831 review 2): snapshot of core `ec`'s current thread and
-its *effective* run-queue priority (`resolveEffectivePrioDeadline`), taken at
-suspend entry.  `none` when the core is idle or its current slot does not
-resolve to a TCB.  The suspend pipeline's PIP revert (G2b) can lower a chain
-member's effective priority; comparing this snapshot against the post-pipeline
-value (`currentDeboostedFrom`) detects a disinheritance of the core's own
-running thread — the one case no `.reschedule` SGI can cover (SGIs poke only
-*remote* cores). -/
-def currentEffectivePrio? (st : SystemState) (ec : CoreId)
-    : Option PrioSnapshot :=
-  match st.scheduler.currentOnCore ec with
-  | some curTid =>
-    match st.getTcb? curTid with
-    | some curTcb => some ⟨curTid, (resolveEffectivePrioDeadline st curTcb).1.val⟩
-    | none => none
-  | none => none
-
-/-- WS-SM SM6.E (PR #831 review 2): is the snapshotted thread STILL current on
-core `ec` with a strictly *lower* effective priority than at snapshot time?
-When true, the suspend must run a local scheduling point
-(`handleRescheduleSgiOnCore`): a ready thread whose priority sits between the
-deboosted current's base and its old donation must preempt now, not at the
-next timer tick.  A raise (or an unchanged priority) triggers nothing — the
-running choice can only outrank strictly more than before. -/
-def currentDeboostedFrom (post : SystemState) (ec : CoreId)
-    (snapshot : Option PrioSnapshot) : Bool :=
-  match snapshot with
-  | some ⟨curTid, prePrio⟩ =>
-    (post.scheduler.currentOnCore ec == some curTid)
-      && (match post.getTcb? curTid with
-          | some curTcb =>
-              decide ((resolveEffectivePrioDeadline post curTcb).1.val < prePrio)
-          | none => false)
-  | none => false
-
 /-- D1-G: Suspend a thread — the complete suspension sequence, seL4-MCS's
 `suspend`.
 
@@ -2711,41 +2667,12 @@ noncomputable def suspendThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- flags; PIP reversion re-buckets run-queue entries), so the entry-time
       -- read is the just-before-G4 value.
       let wasCurrent : Bool := (st.scheduler.currentOnCore bootCoreId) == some tid
-      -- Local-disinheritance precapture (PR #831 review 2): the boot core's
-      -- current thread's entry-time effective priority.  The G2b PIP revert
-      -- can LOWER it (the current thread may be a chain member — e.g. the
-      -- boot core is running the victim's server), and a deboosted-but-
-      -- still-current thread gets no scheduling point from the wasCurrent
-      -- arm, so the drop is re-checked at G7.
-      let bootCurPre := currentEffectivePrio? st bootCoreId
-      -- D4-N (WS-SM SM6.E ordering fix): capture the upstream blocking server
-      -- BEFORE G2 clears the victim's `ipcState` (the reply-blocking edge is
-      -- the only record of the chain), and run the PIP revert AFTER G2.
-      -- `revertPriorityInheritance` recomputes each chain member's `pipBoost`
-      -- from the *current* `waitersOf`; the pre-fix revert-at-the-victim ran
-      -- before the victim left the server's waiter set, so every link
-      -- recomputed to its old value (a no-op) and the server retained the
-      -- suspended victim's donated boost indefinitely — the reply-replay
-      -- barrier means no later reply-path revert ever runs for the consumed
-      -- reply either.  `timeoutThread` (D4-N) has always used this
-      -- capture → clear → revert-from-server order; the suspend pipeline now
-      -- matches it.  (The victim's own `pipBoost` is deliberately NOT
-      -- recomputed: its waiters stay blocked on it across suspension, so its
-      -- boost is still earned — and the old victim-leg recompute was a
-      -- fixed-point no-op for exactly that reason.)
-      let maybeBlockingServer := PriorityInheritance.blockingServer st tid
       -- G2 (WS-ZA ZA6.33): seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`):
       -- the endpoint and notification waits dequeued from the one object the
       -- thread state names, and a reply wait ended by `reply_remove_tcb` — the
       -- frame cut off its stack and off the context it heads, which stays with
       -- the thread it is bound to.  Nothing is handed back and nothing refuses.
       let st := cancelIpcKeepingContexts st tid tcb
-      -- G2b (D4-N): revert PIP from the captured upstream server — now that
-      -- the victim's `ipcState` is cleared, `waitersOf` no longer includes
-      -- it, so the chain recompute genuinely drops the victim's donation.
-      let st := match maybeBlockingServer with
-        | some serverId => PriorityInheritance.revertPriorityInheritance st serverId
-        | none => st
       -- G4: Remove from run queue — AN10-residual-1 (commit 2): typed entry-point.
       let st := removeRunnableValid st vtid
       -- G5: Clear pending state — AN10-residual-1 (commit 3): typed entry-point.
@@ -2771,20 +2698,7 @@ noncomputable def suspendThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
         | .ok ((), st') => .ok st'
         | .error e => .error e
       else
-        -- Local-disinheritance recheck (PR #831 review 2): the boot core's
-        -- entry-time current thread is STILL current but the G2b revert
-        -- lowered its effective priority — a ready thread whose priority
-        -- sits between the deboosted current's base and its old donation
-        -- must preempt now, not at the next timer tick.  The gated per-core
-        -- handler (`handleRescheduleSgiOnCore`, boot instance) switches only
-        -- when a queue candidate strictly outranks the deboosted current
-        -- (`candidateOutranksCurrentOnCore`), re-enqueueing the old current.
-        if currentDeboostedFrom st bootCoreId bootCurPre then
-          match handleRescheduleSgiOnCore st bootCoreId with
-          | .ok st' => .ok st'
-          | .error e => .error e
-        else
-          .ok st
+        .ok st
   | none => .error (.invalidArgument 0)
 
 -- ============================================================================

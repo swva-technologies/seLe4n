@@ -43,7 +43,6 @@ open Lean Elab Command
 
 /-- Non-interference: two low-equivalent runs stay low-equivalent, and an operation on what an observer cannot see leaves its projection unchanged. -/
 def noninterferenceTheorems : List Name := [
-  ``SeLe4n.Kernel.updatePipBoost_preserves_projection,
   ``SeLe4n.Kernel.clearReschedulePendingOnCore_preserves_projection,
   ``SeLe4n.Kernel.composedNI_withSwitchDomain,
   ``SeLe4n.Kernel.cspaceCopy_preserves_lowEquivalent,
@@ -135,7 +134,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.notificationWaiterCancel_hidden,
   ``SeLe4n.Kernel.orphanReplyWaiter_hidden,
   ``SeLe4n.Kernel.projectKernelObject_idempotent,
-  ``SeLe4n.Kernel.propagatePIP_preserves_projection,
   ``SeLe4n.Kernel.queueNeighbourPatch_preserves_projection_high,
   ``SeLe4n.Kernel.receiveCompletesSignal_lowEquivalent,
   ``SeLe4n.Kernel.releasePlace_lowEquivalent_pair,
@@ -147,7 +145,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.returnDonationToCancelledCaller_preserves_projection,
   ``SeLe4n.Kernel.returnUnheldSchedContext_preserves_projection,
   ``SeLe4n.Kernel.untypedStage_preserves_lowEquivalent,
-  ``SeLe4n.Kernel.revertPIP_preserves_projection,
   ``SeLe4n.Kernel.rewriteObject_lowEquivalent_pair,
   ``SeLe4n.Kernel.runEnqueueOnCore_lowEquivalent_pair,
   ``SeLe4n.Kernel.schedContextBindPerform_lowEquivalent_pair,

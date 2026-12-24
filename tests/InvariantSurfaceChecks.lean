@@ -8,7 +8,6 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
 import SeLe4n.Kernel.IPC.CrossCore.CancellationNI
 import SeLe4n.Platform.DeviceTree
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.ChainFootprint
 import SeLe4n.Kernel.Capability.CSpaceWalkFootprint
 import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
 import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
@@ -101,8 +100,11 @@ import SeLe4n.Kernel.SchedLockBracket
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdle
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdleInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDispatch
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCoreInventory
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomain
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomainInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
@@ -253,7 +255,6 @@ open SeLe4n.Kernel.Concurrency
 #check @schedLockSet_endpointCallOnCore_coversWrites
 #check @schedLockSet_endpointReceiveOnCore_coversWrites
 #check @receiveCallTakesInPlace_lendsNothing
-#check @replyRecvRendezvousChainCores
 #check @lendSchedContextInPlace
 #check @applyRendezvousCallDonation_lendInPlace
 #check @lendSchedContextInPlace_msg
@@ -300,20 +301,17 @@ open SeLe4n.Kernel.Concurrency
 #check @LendersStep.schedContextBindPerform
 #check @LendersStep.sendSignalOnCore
 #check @chainObjectsKept.receiveTransferCaps
-#check @chainObjectsKept.propagatePipChainCrossCore
 #check @applyCallDonation_preserves_lendingLabelsEqual
 #check @endpointCallWithCapsOnCore_preserves_lendingLabelsEqual
 #check @endpointCallCrossCoreDispatch_preserves_lendingLabelsEqual
 #check @endpointCallCrossCoreDispatchChecked_preserves_lendingLabelsEqual
 #check @FaultLendPremises
-#check @applyReceiveRendezvousHandoff_preserves_lendingLabelsEqual
 #check @endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual
 #check @chainObjectsKept.endpointSendDualOnCore
 #check @endpointSendCrossCoreDispatchChecked_lendersStage
 #check @LendersStep.notificationSignalBoundCrossCoreDispatchChecked
 #check @LendersStep.notificationSignalDeclassifiedCrossCoreDispatch
 #check @LendersStep.cancelIpcKeepingContexts
-#check @LendersStep.suspendCancelRevert
 #check @LendersStep.cancelReplyHolder
 #check @chainObjectsKept.notificationWaitOnCore
 #check @LendersFrame.notificationWaitCrossCoreDispatchChecked
@@ -617,7 +615,6 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.Liveness.wcrtBound
 #check @SeLe4n.Kernel.Liveness.wcrtBound_unfold
 #check @SeLe4n.Kernel.Liveness.countHigherOrEqual_mono_threshold
-#check @SeLe4n.Kernel.Liveness.pip_enhanced_wcrt_le_base
 #check @SeLe4n.Kernel.Liveness.domainRotationTotal_le_bound
 #check @SeLe4n.Kernel.Liveness.fifoProgressBound
 #check @SeLe4n.Kernel.Liveness.bandExhaustionBound
@@ -625,8 +622,6 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.PriorityInheritance.blockingChain_step
 #check @SeLe4n.Kernel.PriorityInheritance.blockingChain_congr
 #check @SeLe4n.Kernel.PriorityInheritance.blockingAcyclic_frame
-#check @SeLe4n.Kernel.PriorityInheritance.pip_congruence
-#check @SeLe4n.Kernel.PriorityInheritance.pip_revert_congruence
 #check @SeLe4n.Kernel.crossSubsystemInvariant_to_blockingAcyclic
 end CoreInvariantSurface
 
@@ -3049,7 +3044,6 @@ open SeLe4n.Kernel
 #check @timerTickBudgetOnCore_unbound_not_preempted
 #check @timerTickBudgetOnCore_unbound_preempts
 #check @timerTickBudgetOnCore_preserves_objects_invExt
-#check @revertPriorityInheritance_preserves_objects_invExt
 #check @timeoutThread_preserves_objects_invExt
 #check @timeoutBlockedThreads_preserves_objects_invExt
 #check @scheduleEffectiveOnCore_preserves_objects_invExt
@@ -3239,42 +3233,6 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWak
 #check @computeMaxWaiterPriorityOnCore_no_waiters
 #check @computeMaxWaiterPriorityOnCore_le_global
 #check @computeMaxWaiterPriorityOnCore_frame
--- SM5.F.2 updatePipBoostOnCore + bridge / frame / preservation.
-#check @updatePipBoostOnCore
-#check @updatePipBoost_eq_updatePipBoostOnCore_bootCore
-#check @updatePipBoostOnCore_preserves_objects_invExt
-#check @updatePipBoostOnCore_objects_ne
-#check @updatePipBoostOnCore_preserves_objectIndex
-#check @updatePipBoostOnCore_preserves_blockingServer
-#check @updatePipBoostOnCore_preserves_blockingAcyclic
-#check @updatePipBoostOnCore_runQueueOnCore_ne
-#check @updatePipBoostOnCore_currentOnCore
-#check @updatePipBoostOnCore_getTcb?_pipBoost
--- SM5.F.3 pipBoost_perCore_consistent.
-#check @optPriorityVal_pipBoost_le_effectiveSchedParams
-#check @pipBoost_perCore_consistent
--- SM5.F.2 pipBoostWithWake (cross-core PIP wake).
-#check @pipBoostWithWake
-#check @pipBoostWithWake_state
-#check @pipBoostWithWake_no_sgi_if_local
-#check @pipBoostWithWake_emits_sgi_if_remote
-#check @pipBoostWithWake_no_sgi_if_noop
-#check @pipBoostWithWake_sgi_is_reschedule
-#check @pipBoostWithWake_emits_at_most_one_sgi
-#check @pipBoostWithWake_preserves_objects_invExt
-#check @pipBoostWithWake_preserves_blockingAcyclic
-#check @pipBoostWithWake_bootCore_unbound
--- SM5.F.4 propagatePipChainCrossCore (donation chain across cores).
-#check @propagatePipChainCrossCore
-#check @propagatePipChainCrossCore_zero
-#check @propagatePipChainCrossCore_step
-#check @propagatePipChainCrossCoreState
-#check @propagatePipChainCrossCoreState_step
-#check @propagatePipChainCrossCore_preserves_objects_invExt
-#check @propagatePipChainCrossCore_preserves_blockingAcyclic
-#check @propagatePipChainCrossCore_zero_sgis
-#check @propagatePipChainCrossCore_no_sgis_head_terminal
-#check @propagatePipChainCrossCore_head_sgi_remote
 -- SM5.F.5/.6 restoreToReadyOnCore / restoreToReadyWithWake.
 #check @restoreToReadyOnCore
 #check @restoreToReadyWithWake
@@ -3288,40 +3246,12 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWak
 #check @restoreToReadyWithWake_emits_sgi_if_remote
 #check @restoreToReadyWithWake_sgi_is_reschedule
 #check @restoreToReadyWithWake_preserves_objects_invExt
--- SM5.F.7/.8 per-core blocking graph.
-#check @blockingServerOnCore
-#check @blockingServerOnCore_eq_global_of_onCore
-#check @blockingServerOnCore_none_of_offCore
-#check @blockingServerOnCore_implies_global
-#check @blockingServerOnCore_subgraph
-#check @blockingGraphOnCore_consistent
-#check @blockingChainOnCore
-#check @blockingChainOnCore_subset
-#check @blockingAcyclicOnCore
-#check @blockingAcyclic_perCore
--- SM5.F.9 aggregate witness + inventory witnesses.
-#check @priorityInheritance_perCore_witness
-#check @perCorePipTheorems_count
-#check @perCorePipTheorems_partition_sum
-#check @perCorePipTheorems_identifiers_nodup
 -- SM5.F completion pass: B5 full decomposition, B6 dominance, B7 home-core
 -- stability + chain SGI completeness, C9 runnability gate, B8 full witness,
 -- D11 memory-model HB, F13 complete resume, and the cross-core wake dispatch.
 #check @computeMaxWaiterPriority_eq_sup_perCore
 #check @computeMaxWaiterPriority_value
 #check @computeMaxWaiterPriorityOnCore_value
-#check @updatePipBoostOnCore_getTcb?_cpuAffinity
-#check @updatePipBoostOnCore_eq_self_of_getTcb?_none
-#check @updatePipBoostOnCore_determineTargetCore
-#check @updatePipBoostOnCore_establishes_perCore_dominance
-#check @pipBoostWithWake_no_sgi_if_not_runnable
-#check @propagatePipChainCrossCore_head_emission_mem
-#check @propagatePipChainCrossCore_tail_sgis_mem
-#check @propagatePipChainCrossCore_sgis_all_reschedule
-#check @SeLe4n.Kernel.endpointReply_donation_chain_length_bounded
-#check @propagatePipChainCrossCore_second_link_sgi_remote
-#check @propagatePipChainCrossCore_singleCore_no_sgis
-#check @propagatePipChainCrossCoreState_singleCore_eq_propagate
 #check @SeLe4n.Kernel.Concurrency.wakeOrdering_synchronizesWith
 #check @SeLe4n.Kernel.Concurrency.wakeOrdering_happensBefore
 #check @resumeReadyMidState_getTcb?_restart
@@ -3336,13 +3266,10 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWak
 #check @resumeThreadOnCore_rejects_non_tcb
 #check @resumeThreadOnCore_local_no_sgi
 #check @resumeThreadOnCore_remote_sgi
-#check @priorityInheritance_perCore_witness_full
 #check @computeCrossCoreSgis
 #check @computeCrossCoreSgis_all_reschedule
 #check @computeCrossCoreSgis_nil_single_core
 #check @emitBoostWakeSgi
-#check @perCorePipTheorems_memoryModel_count
-#check @perCorePipTheorems_dispatch_count
 end PriorityInheritancePerCore
 
 /-! ## `PerCoreDomain` -/
@@ -3647,17 +3574,12 @@ open SeLe4n.Kernel
 #check @runQueueSafetyOnCore
 #check @schedulerInvariantStructuralRegNodup_perCore_to_runQueueSafety
 #check @ensureRunnable_preserves_runQueueSafetyOnCore
-#check @updatePipBoost_preserves_runQueueSafetyOnCore
-#check @revertPriorityInheritance_preserves_runQueueSafetyOnCore
 -- PR #880 round 8: the timeout wake is the cross-core wake — run-queue
 -- safety through the target-core enqueue (every core, unconditional), and the
 -- every-core current frames (timeout atom + the PIP walk it composes).
 #check @enqueueRunnableOnCore_preserves_runQueueSafetyOnCore
 #check @wakeThread_preserves_runQueueSafetyOnCore
 #check @timeoutThread_currentOnCore_eq
-#check @SeLe4n.Kernel.PriorityInheritance.updatePipBoost_currentOnCore_eq
-#check @SeLe4n.Kernel.PriorityInheritance.propagate_currentOnCore_eq
-#check @SeLe4n.Kernel.PriorityInheritance.revert_currentOnCore_eq
 #check @timeoutThread_preserves_runQueueSafetyOnCore
 #check @timeoutBlockedThreads_preserves_runQueueSafetyOnCore
 #check @replenishOnCore_preserves_runQueueSafetyOnCore
@@ -3679,8 +3601,6 @@ open SeLe4n.Kernel
 #check @default_allThreadsTimeSlicePositive
 #check @enqueueRunnableOnCore_preserves_allThreadsTimeSlicePositive
 #check @wakeThread_preserves_allThreadsTimeSlicePositive
-#check @updatePipBoost_preserves_allThreadsTimeSlicePositive
-#check @revertPriorityInheritance_preserves_allThreadsTimeSlicePositive
 #check @endpointQueueRemove_preserves_allThreadsTimeSlicePositive
 #check @timeoutThread_preserves_allThreadsTimeSlicePositive
 #check @timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive

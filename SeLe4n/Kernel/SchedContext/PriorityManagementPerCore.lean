@@ -221,15 +221,11 @@ def applyPriorityChangeOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : 
   priorityRescheduleOnCore
     -- The reschedule-SGI accumulator (KSC-1): after the write and the
     -- re-bucket, flag the target's core exactly when its effective key
-    -- changed (a queued target) or dropped (a current one).  Then, when the
-    -- target is reply-blocked on a server, re-walk the inheritance chain from
-    -- that server, whose boost was computed from the target's old priority.
-    (PriorityInheritance.repropagateFromWaiter
-      (markKeyChangeFor
+    -- changed (a queued target) or dropped (a current one).
+    (markKeyChangeFor
         (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid newPriority
           (determineTargetCore st tid))
         tid (effectiveSchedParams st tcb))
-      tid executingCore st.objects.size)
     (Lifecycle.Suspend.runningCoreOf? st tid) executingCore shouldPreempt
 
 /-- WS-SM SM8.B: a non-preempting change (a raise, or a ceiling that does not
@@ -237,12 +233,10 @@ bite) surfaces no SGI. -/
 theorem applyPriorityChangeOnCore_no_preempt (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (newPriority : SeLe4n.Priority) (executingCore : CoreId) :
     applyPriorityChangeOnCore st tid tcb newPriority executingCore false
-      = .ok (PriorityInheritance.repropagateFromWaiter
-              (markKeyChangeFor
+      = .ok ((markKeyChangeFor
                 (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid
                   newPriority (determineTargetCore st tid))
-                tid (effectiveSchedParams st tcb))
-              tid executingCore st.objects.size, none) := by
+                tid (effectiveSchedParams st tcb)), none) := by
   simp [applyPriorityChangeOnCore, priorityRescheduleOnCore]
 
 /-- WS-SM SM8.B (operation): **set a thread's priority, across cores.**
@@ -344,31 +338,27 @@ theorem setMCPriorityOnCore_of_admitted (st : SystemState)
           (fun t => { t with maxControlledPriority := newMCP })]
 
 /-- WS-ZA ZA5.2: the priority change's state effect (`applyPriorityChangeOnCore`
-before its preemption seam), with every read of the pre-state — the home core,
-the thread's old key as its three parts, the chain walk's fuel — made before the
+before its preemption seam), with every read of the pre-state — the home core
+and the thread's old key as its three parts — made before the
 first write, so neither the state nor the thread's TCB is held across a write
 and each is written in its slot (`applyPriorityChangeState_eq`). -/
 @[inline] def applyPriorityChangeState (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (newPriority : SeLe4n.Priority) (executingCore : CoreId) : SystemState :=
+    (newPriority : SeLe4n.Priority) : SystemState :=
   let home := determineTargetCore st tid
   let p0 := tcb.boostedPriority
   let d0 := tcb.deadline
   let dom0 := tcb.domain
-  let fuel := st.objects.size
   let st1 := updatePrioritySource st tid tcb newPriority
   let st2 := migrateRunQueueBucketOnCore st1 tid newPriority home
-  let st3 := markKeyChangeParts st2 tid p0 d0 dom0
-  PriorityInheritance.repropagateFromWaiter st3 tid executingCore fuel
+  markKeyChangeParts st2 tid p0 d0 dom0
 
 theorem applyPriorityChangeState_eq (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (newPriority : SeLe4n.Priority) (executingCore : CoreId) :
-    applyPriorityChangeState st tid tcb newPriority executingCore =
-      PriorityInheritance.repropagateFromWaiter
-        (markKeyChangeFor
+    (newPriority : SeLe4n.Priority) :
+    applyPriorityChangeState st tid tcb newPriority =
+      (markKeyChangeFor
           (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid
             newPriority (determineTargetCore st tid))
-          tid (effectiveSchedParams st tcb))
-        tid executingCore st.objects.size := by
+          tid (effectiveSchedParams st tcb)) := by
   rw [markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
   rfl
 
@@ -384,7 +374,7 @@ the pre-state before the first write, so the state is not held across one. -/
   | some tcb =>
     let here := decide (newPriority.val < (getCurrentPriority st tcb).val) &&
       (runningCoreOf? st tid).isEqSome executingCore
-    let st' := applyPriorityChangeState st tid tcb newPriority executingCore
+    let st' := applyPriorityChangeState st tid tcb newPriority
     if here then handleRescheduleOnCoreState st' executingCore else st'
   | none => st
 
@@ -422,7 +412,7 @@ theorem setPriorityOnCore_of_admitted (st : SystemState)
         unfold setPriorityOnCore setPriorityPerform applyPriorityChangeOnCore
         simp only [hC, hA, hT, ← applyPriorityChangeState_eq]
         obtain ⟨sgi, hS⟩ := priorityRescheduleOnCore_eq_state
-          (applyPriorityChangeState st vTargetTid.val targetTcb newPriority executingCore)
+          (applyPriorityChangeState st vTargetTid.val targetTcb newPriority)
           (runningCoreOf? st vTargetTid.val) executingCore
           (decide (newPriority.val < (getCurrentPriority st targetTcb).val))
         refine ⟨sgi, ?_⟩

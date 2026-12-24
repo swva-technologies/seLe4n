@@ -13,7 +13,11 @@ import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
 import SeLe4n.Kernel.API
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 
 /-!
@@ -1091,40 +1095,6 @@ theorem observableSlotsConfinedToCores_then_flagOnly {st stMid st' : SystemState
     observableSlotsConfinedToCores st st' cs :=
   List.append_nil cs ▸ observableSlotsConfinedToCores.append h₁ h₂
 
-
-/-- SM8.B.2: a PIP re-bucketing writes core `c`'s run queue and the boosted
-TCB, and nothing else per-core. -/
-theorem updatePipBoostOnCore_confinedToCores (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) :
-    observableSlotsConfinedToCores st (updatePipBoostOnCore st c tid) [c] := by
-  refine ⟨fun c' hc => updatePipBoostOnCore_runQueueOnCore_ne st c c' tid
-            (fun h => hc (by simp [h])),
-          fun c' _ => updatePipBoostOnCore_currentOnCore st c c' tid, ?_, ?_, ?_, ?_⟩
-  all_goals intro c' _
-  all_goals simp only [updatePipBoostOnCore, SystemState.getTcb?]
-  all_goals repeat' split
-  all_goals first
-    | rfl
-    | (simp only [markKeyChangeFor_activeDomainOnCore,
-        markKeyChangeFor_domainTimeRemainingOnCore,
-        markKeyChangeFor_domainScheduleIndexOnCore, markKeyChangeFor_machine,
-        SystemState.runRequeueOnCore_scheduler, SystemState.runRequeueOnCore_machine,
-        SystemState.rewriteObject_scheduler, SystemState.rewriteObject_machine,
-        SchedulerState.setRunQueueEndsOnCore_activeDomainOnCore,
-        SchedulerState.setRunQueueEndsOnCore_domainTimeRemainingOnCore,
-        SchedulerState.setRunQueueEndsOnCore_domainScheduleIndexOnCore,
-        SchedulerState.setRunQueueOnCore_activeDomainOnCore,
-        SchedulerState.setRunQueueOnCore_domainTimeRemainingOnCore,
-        SchedulerState.setRunQueueOnCore_domainScheduleIndexOnCore]
-       try rfl)
-
-/-- SM8.B.2: one chain step writes exactly the boosted thread's home core. -/
-theorem pipBoostWithWake_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId)
-    (executingCore : CoreId) :
-    observableSlotsConfinedToCores st (pipBoostWithWake st tid executingCore).1
-      [determineTargetCore st tid] :=
-  updatePipBoostOnCore_confinedToCores st (determineTargetCore st tid) tid
-
 -- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `pipChainWriteSet` moved to
 -- `Scheduler/PriorityInheritance/Propagate.lean`, beside the walk it mirrors.
 -- It was declared here, in a STAGED module, and the `.replyRecv` write sets that
@@ -1133,28 +1103,6 @@ theorem pipBoostWithWake_confinedToCores (st : SystemState) (tid : SeLe4n.Thread
 -- the owner is in the wrong layer*, for the fifth time in this row (Cuts 5 and 7
 -- moved four others for the same reason).  It keeps the `SeLe4n.Kernel`
 -- namespace it was declared in, so the move renames nothing.
-
-/-- SM8.B.2 (**SM5.F, cross-core**): the chain walk's per-core writes stay inside
-`pipChainWriteSet`. By induction on the fuel, composing one
-`pipBoostWithWake_confinedToCores` per step. -/
-theorem propagatePipChainCrossCore_confinedToCores (executingCore : CoreId) :
-    ∀ (fuel : Nat) (st : SystemState) (startTid : SeLe4n.ThreadId),
-      observableSlotsConfinedToCores st
-        (propagatePipChainCrossCore st startTid executingCore fuel).1
-        (pipChainWriteSet st startTid executingCore fuel)
-  | 0, st, _ => observableSlotsConfinedToCores_of_eq _ rfl
-  | fuel + 1, st, startTid => by
-      rw [propagatePipChainCrossCore_step]
-      simp only [pipChainWriteSet]
-      cases hNext : blockingServer st startTid with
-      | none =>
-        exact pipBoostWithWake_confinedToCores st startTid executingCore
-      | some nextServer =>
-        exact observableSlotsConfinedToCores.append
-          (pipBoostWithWake_confinedToCores st startTid executingCore)
-          (propagatePipChainCrossCore_confinedToCores executingCore fuel
-            (pipBoostWithWake st startTid executingCore).1 nextServer)
-
 
 /-- **WS-RR RR7.22 (residual, remediation)**: the migrated teardown writes no
 observable slot beyond the plain teardown's — a replenish queue is not one. -/
@@ -1324,157 +1272,5 @@ theorem applyReceiveRendezvousDonation_confinedToCores (st st' : SystemState)
     rw [hCall] at hStep
     simp only [if_true] at hStep
     exact applyRendezvousCallDonation_confinedToCores st st' receiver dequeued hStep
-
-/-- **WS-OD OD3.14: the cores the receive rendezvous' hand-off may write.**
-
-OD3.6's donation half is per-core silent, so this is exactly the chain walk's own
-write set — the receiver's home core, and every boosted server's above it.  On a
-receive that dequeued no `Call` neither half runs and the set is empty.
-
-Like `.call`'s `endpointCallLiveWriteSet`, the chain leg is **not** computable
-from the pre-state: the walk runs at the *post-donation* state, and the donation
-rewrites SchedContext bindings that `determineTargetCore` reads.  `chainState` is
-therefore a parameter rather than something this definition pretends to recover;
-callers instantiate it at the donation's own result. -/
-def receiveRendezvousHandoffWriteSet (st : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (chainState : SystemState) : List CoreId :=
-  if rendezvousDequeuedCall st dequeued then
-    pipChainWriteSet chainState receiver executingCore chainState.objects.size
-  else []
-
-/-- **WS-OD OD3.14**: the hand-off's per-core writes stay inside that set.
-
-Two legs composed, and nothing new: the donation is `[]`-confined (OD3.6) and
-the walk is confined to `pipChainWriteSet` at the state it runs on (SM8.B.2).
-The declared set is the walk's alone because widening `[]` into it is free
-(`observableSlotsConfinedToCores_mono`) — stating the union `[] ++ …` would
-declare the same cores in a shape every consumer would have to normalise. -/
-theorem applyReceiveRendezvousHandoff_confinedToCores (st stDon st' : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hDon : applyReceiveRendezvousDonation st receiver dequeued = .ok stDon)
-    (hStep : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st') :
-    observableSlotsConfinedToCores st st'
-      (receiveRendezvousHandoffWriteSet st receiver dequeued executingCore stDon) := by
-  obtain ⟨stDon', hDon', hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st st' receiver dequeued executingCore hStep
-  have hSame : stDon' = stDon := by rw [hDon'] at hDon; exact Except.ok.inj hDon
-  subst hSame
-  have hDonConf : observableSlotsConfinedToCores st stDon' [] :=
-    applyReceiveRendezvousDonation_confinedToCores st stDon' receiver dequeued hDon'
-  unfold receiveRendezvousHandoffWriteSet
-  cases hCall : rendezvousDequeuedCall st dequeued with
-  | false =>
-      rw [hCall] at hEq
-      simp only [Bool.false_eq_true, if_false] at hEq
-      subst hEq
-      simp only [Bool.false_eq_true, if_false]
-      exact hDonConf
-  | true =>
-      rw [hCall] at hEq
-      simp only [if_true] at hEq
-      subst hEq
-      simp only [if_true]
-      unfold applyReceiverPipHandoff
-      exact observableSlotsConfinedToCores.append hDonConf
-        (propagatePipChainCrossCore_confinedToCores executingCore
-          stDon'.objects.size stDon' receiver)
-
--- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `receiveLegPipHandoffWriteSet` moved to `Kernel/IPC/Operations/Donation.lean`, beside the
--- transition it describes.  A write set declared in a STAGED module is one the
--- production scheduler footprint cannot read, which is the layering rule Cuts 5
--- and 7 applied four times over.  The CONFINEMENT theorem stays here: it is an
--- SM8.B claim about `observableSlotsConfinedToCores`, which is this module's.
-
-/-- **WS-OD OD3.14**: the receive leg's hand-off writes only inside that set —
-nothing at all on the two identity arms, and the chain walk's own cores on the
-third. -/
-theorem applyReceiveLegPipHandoff_confinedToCores (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) :
-    observableSlotsConfinedToCores st
-      (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore)
-      (receiveLegPipHandoffWriteSet st receiver dequeued alreadyWalked executingCore) := by
-  unfold applyReceiveLegPipHandoff receiveLegPipHandoffWriteSet applyReceiverPipHandoff
-  split
-  · exact observableSlotsConfinedToCores_refl st []
-  · split
-    · exact propagatePipChainCrossCore_confinedToCores executingCore st.objects.size st
-        receiver
-    · exact observableSlotsConfinedToCores_refl st []
-
-
-/-- SM8.B.2: **the cores the live cross-core `.call` may write.**
-
-`endpointCallCrossCoreDispatch` is not just `endpointCallOnCore`: it runs the
-transition (in its WithCaps form), then `applyCallDonation`, then
-`propagatePipChainCrossCore`. The donation is per-core silent, but the chain
-walk re-buckets each boosted server's run queue on that server's **home** core,
-which the endpoint call's own write set does not name. A claim about the live
-dispatch has to be made against the union — anything narrower is false.
-
-**The chain leg is not computable from the pre-state, and this signature says
-so.** The live walk is `propagatePipChainCrossCore st'' receiverTid`: it starts
-at the *resolved receiver*, not the caller, and runs at the *post-donation*
-state, not `st`. Both matter — the call blocks the caller on reply and the
-donation rewrites SchedContext bindings, so `blockingServer` at `st''` is
-genuinely not `blockingServer` at `st`, and a pre-state walk from the caller
-would name a different chain. An earlier form of this definition did exactly
-that and was wrong (PR #861 review).
-
-So `chainState` and `chainStart` are explicit parameters rather than something
-this definition pretends to recover: instantiate them at the post-donation state
-and the receiver `endpointCallReceiver? st endpointId` resolves. The
-`pipChainWriteSet` leg is then sound by
-`propagatePipChainCrossCore_confinedToCores` at that state. -/
-def endpointCallLiveWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (executingCore : CoreId) (chainState : SystemState)
-    (chainStart : SeLe4n.ThreadId) : List CoreId :=
-  endpointCallWriteSet st endpointId executingCore
-    ++ pipChainWriteSet chainState chainStart executingCore
-        chainState.objects.size
-
-/-- SM8.B.2: the live write set contains the below-API one, so a core outside it
-is outside both. The composition rule that makes the union the right premise. -/
-theorem endpointCallWriteSet_subset_live (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (executingCore : CoreId) (chainState : SystemState) (chainStart : SeLe4n.ThreadId)
-    (c : CoreId)
-    (h : c ∉ endpointCallLiveWriteSet st endpointId executingCore chainState chainStart) :
-    c ∉ endpointCallWriteSet st endpointId executingCore :=
-  fun hm => h (List.mem_append.mpr (Or.inl hm))
-
-theorem pipChainWriteSet_subset_live (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (executingCore : CoreId) (chainState : SystemState) (chainStart : SeLe4n.ThreadId)
-    (c : CoreId)
-    (h : c ∉ endpointCallLiveWriteSet st endpointId executingCore chainState chainStart) :
-    c ∉ pipChainWriteSet chainState chainStart executingCore
-          chainState.objects.size :=
-  fun hm => h (List.mem_append.mpr (Or.inr hm))
-
-/-- SM8.B.2: **the composition rule for the live `.call` legs.**
-
-Read the signature literally: `stTrans` and `stDon` are *arbitrary* states and
-`hTrans` / `hDonation` are *hypotheses about them*. This is a composition
-lemma; on its own it establishes nothing about `endpointCallCrossCoreDispatch`.
-
-It is no longer the end of the story. §5b below discharges those premises from
-an actual dispatch result — `endpointCallCrossCoreDispatch_confinedToCores`,
-whose write set mirrors the dispatch's own control flow and instantiates this
-rule at the resolved receiver and the post-donation state. This theorem is what
-that one composes with. -/
-theorem endpointCallLive_confinedToCores (st stTrans stDon : SystemState)
-    (endpointId : SeLe4n.ObjId) (executingCore : CoreId) (chainStart : SeLe4n.ThreadId)
-    (hTrans : observableSlotsConfinedToCores st stTrans
-      (endpointCallWriteSet st endpointId executingCore))
-    (hDonation : observableSlotsConfinedToCores stTrans stDon []) :
-    observableSlotsConfinedToCores st
-      (propagatePipChainCrossCore stDon chainStart executingCore
-        stDon.objects.size).1
-      (endpointCallLiveWriteSet st endpointId executingCore stDon chainStart) :=
-  observableSlotsConfinedToCores.append
-    (observableSlotsConfinedToCores_mono
-      (by intro c hc; simpa using hc)
-      (observableSlotsConfinedToCores.append hTrans hDonation))
-    (propagatePipChainCrossCore_confinedToCores executingCore
-      stDon.objects.size stDon chainStart)
 
 end SeLe4n.Kernel

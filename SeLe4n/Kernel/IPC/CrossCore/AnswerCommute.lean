@@ -390,47 +390,6 @@ theorem markKeyChangeParts_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (p0
     · rfl
     · exact markKeyFlagsOver_ledger ws st _ _ _ _
 
-theorem updatePipBoostOnCore_ledger (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.updatePipBoostOnCore (recordPhysicalWrites st ws) c tid =
-      recordPhysicalWrites (PriorityInheritance.updatePipBoostOnCore st c tid) ws := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  show (match st.getTcb? tid with | some tcb => _ | none => _) = _
-  cases st.getTcb? tid with
-  | none => rfl
-  | some tcb =>
-    dsimp only
-    rw [← PriorityInheritance.optCode_computeMaxWaiterPriority,
-      PriorityInheritance.computeMaxWaiterPriority_frame st (recordPhysicalWrites st ws) tid rfl,
-      PriorityInheritance.optCode_computeMaxWaiterPriority]
-    split
-    · rfl
-    · rw [updateTcb_ledger ws st tid _]
-      split
-      · rw [runRequeueOnCore_ledger, markKeyChangeParts_ledger]
-      · rw [markKeyChangeParts_ledger]
-
-theorem propagatePipChainStateWalk_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (fuel : Nat) :
-    PriorityInheritance.propagatePipChainStateWalk (recordPhysicalWrites st ws) tid fuel =
-      recordPhysicalWrites (PriorityInheritance.propagatePipChainStateWalk st tid fuel) ws := by
-  induction fuel generalizing st tid with
-  | zero => rfl
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    show (match PriorityInheritance.blockingServer st tid with | some s => _ | none => _) = _
-    rw [show determineTargetCore (recordPhysicalWrites st ws) tid = determineTargetCore st tid from rfl,
-      updatePipBoostOnCore_ledger ws st _ _]
-    cases PriorityInheritance.blockingServer st tid with
-    | none => rfl
-    | some s => exact ih _ _
-
-theorem propagatePipChainCrossCore_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId) :
-    (PriorityInheritance.propagatePipChainCrossCore (recordPhysicalWrites st ws) tid ec).1 =
-      recordPhysicalWrites (PriorityInheritance.propagatePipChainCrossCore st tid ec).1 ws := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks,
-    PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  exact propagatePipChainStateWalk_ledger ws st tid _
-
 end Ledger
 
 /-! ## The answer is an answer-slot write -/

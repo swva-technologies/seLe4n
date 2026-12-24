@@ -805,23 +805,17 @@ theorem applyCallDonationOnCore_stepCovers (e : CoreId) {st st' : SystemState}
   · exact stepCovers_trans h1 (migrateSchedContextReplenishment_stepCovers e _ _ _ _)
 
 /-- The receive rendezvous' hand-off covers: the lend, then the chain walk. -/
-theorem applyReceiveRendezvousHandoff_stepCovers (e : CoreId) {st st' : SystemState}
-    {receiver dequeued : SeLe4n.ThreadId} {executingCore : CoreId} (hInv : st.objects.invExt)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st') :
+theorem applyReceiveRendezvousDonation_stepCovers (e : CoreId) {st st' : SystemState}
+    {receiver dequeued : SeLe4n.ThreadId} (hInv : st.objects.invExt)
+    (h : applyReceiveRendezvousDonation st receiver dequeued = .ok st') :
     stepCovers e st st' ∧ st'.objects.invExt := by
-  obtain ⟨stDon, hDon, rfl⟩ := applyReceiveRendezvousHandoff_ok_decompose _ _ _ _ _ h
-  have hD : stepCovers e st stDon ∧ stDon.objects.invExt := by
-    unfold applyReceiveRendezvousDonation at hDon
-    split at hDon
-    · unfold applyRendezvousCallDonation at hDon
-      split at hDon
-      · exact applyCallDonationOnCore_stepCovers e hInv hDon
-      · cases hDon
-    · cases hDon; exact ⟨stepCovers_refl e st, hInv⟩
-  split
-  · obtain ⟨hW, hWInv⟩ := propagatePipChainCrossCore_stepCovers e executingCore _ stDon receiver hD.2
-    exact ⟨stepCovers_trans hD.1 hW, hWInv⟩
-  · exact hD
+  unfold applyReceiveRendezvousDonation at h
+  split at h
+  · unfold applyRendezvousCallDonation at h
+    split at h
+    · exact applyCallDonationOnCore_stepCovers e hInv h
+    · cases h
+  · cases h; exact ⟨stepCovers_refl e st, hInv⟩
 
 /-! ### Return-frame staging -/
 
@@ -990,8 +984,7 @@ theorem endpointCallCrossCoreDispatch_stepCovers (e : CoreId) {endpointId : SeLe
       | exact ⟨hC, hCInv⟩
       | (rename_i hD
          obtain ⟨hDc, hDInv⟩ := ((applyCallDonationOnCore_stepCovers e hCInv) hD)
-         exact (propagatePipChainCrossCore_stepCovers e executingCore _ _ _ hDInv).imp_left
-           (stepCovers_trans (stepCovers_trans hC hDc)))
+         exact ⟨stepCovers_trans hC hDc, hDInv⟩)
 
 theorem endpointCallCrossCoreDispatchChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId} {payload : SendPayload}
@@ -1188,12 +1181,9 @@ theorem endpointReplyCrossCoreDispatch_stepCovers (e : CoreId) {replier target :
     all_goals first
       | exact hRefl
       | exact ⟨hR, hRInv⟩
-      | exact propagatePipChainCrossCore_stepCovers e executingCore _ _ _ hRInv |>.imp_left
-          (stepCovers_trans hR)
       | (rename_i hD
          obtain ⟨hDc, hDInv⟩ := applyReplyDonationOnCore_stepCovers e hRInv hD
-         exact (propagatePipChainCrossCore_stepCovers e executingCore _ _ _ hDInv).imp_left
-           (stepCovers_trans (stepCovers_trans hR hDc)))
+         exact ⟨stepCovers_trans hR hDc, hDInv⟩)
       | (rename_i hD
          obtain ⟨hDc, hDInv⟩ := applyReplyDonationOnCore_stepCovers e hRInv hD
          exact ⟨stepCovers_trans hR hDc, hDInv⟩)
@@ -1657,10 +1647,10 @@ theorem replyRecvPopDonation_stepCovers (e : CoreId) {rid : SeLe4n.ReplyId}
       exact popUnheldReplyHead_stepCovers e hInv hPop
 
 theorem replyRecvPostReceiveDonation_stepCovers (e : CoreId)
-    {tid recordedServer nextThread : SeLe4n.ThreadId} {serverCore : CoreId}
+    {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
     (hInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok ((), st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold replyRecvPostReceiveDonation at h
@@ -1670,11 +1660,9 @@ theorem replyRecvPostReceiveDonation_stepCovers (e : CoreId)
       · cases h
       · rename_i st2 hD
         cases h
-        obtain ⟨hDc, hDInv⟩ := applyRendezvousCallDonation_stepCovers e hInv hD
-        exact (propagatePipChainCrossCore_stepCovers e serverCore _ st2 recordedServer hDInv).imp_left
-          (stepCovers_trans hDc)
+        exact applyRendezvousCallDonation_stepCovers e hInv hD
     · cases h
-      exact propagatePipChainCrossCore_stepCovers e serverCore _ st recordedServer hInv
+      exact ⟨stepCovers_refl _ _, hInv⟩
   · rename_i holder
     split at h
     · split at h
@@ -1688,23 +1676,8 @@ theorem replyRecvPostReceiveDonation_stepCovers (e : CoreId)
           · exact ⟨stepCovers_refl e st, hInv⟩
           · exact descheduleAtPlacement_stepCovers e st holder hInv
         obtain ⟨hDc, hDInv⟩ := applyRendezvousCallDonation_stepCovers e hH.2 hD
-        exact (propagatePipChainCrossCore_stepCovers e serverCore _ st2 recordedServer hDInv).imp_left
-          (stepCovers_trans (stepCovers_trans hH.1 hDc))
+        exact ⟨stepCovers_trans hH.1 hDc, hDInv⟩
     · cases h
-      obtain ⟨hP, hPInv⟩ := descheduleAtPlacement_stepCovers e st holder hInv
-      exact (propagatePipChainCrossCore_stepCovers e serverCore _ _ recordedServer hPInv).imp_left
-        (stepCovers_trans hP)
-
-theorem applyReceiveLegPipHandoff_stepCovers (e : CoreId) (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hInv : st.objects.invExt) :
-    stepCovers e st (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore) ∧
-      (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore).objects.invExt := by
-  unfold applyReceiveLegPipHandoff
-  split
-  · exact ⟨stepCovers_refl e st, hInv⟩
-  split
-  · exact propagatePipChainCrossCore_stepCovers e executingCore _ st receiver hInv
-  · exact ⟨stepCovers_refl e st, hInv⟩
+      exact descheduleAtPlacement_stepCovers e st holder hInv
 
 end SeLe4n.Kernel

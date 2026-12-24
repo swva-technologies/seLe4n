@@ -98,32 +98,25 @@ end FinaliseFrameAny
 /-- **A reply holder's cancel is a finalisation write**: the IPC cancel, the
 chain revert and the `Inactive` write. -/
 theorem cancelReplyHolder_finaliseFrameAny (st : SystemState) (holder : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (hInv : st.objects.invExt) :
-    FinaliseFrameAny st (cancelReplyHolder st holder executingCore) := by
-  rcases cancelReplyHolder_cases st holder executingCore with h | ⟨tcb, -, -, h⟩
+    (hInv : st.objects.invExt) :
+    FinaliseFrameAny st (cancelReplyHolder st holder) := by
+  rcases cancelReplyHolder_cases st holder with h | ⟨tcb, -, -, h⟩
   · rw [h]; exact .refl hInv
   · rw [h]
-    have h1 : FinaliseFrameAny st
-        (Lifecycle.Suspend.suspendCancelRevert st holder tcb executingCore) := by
-      unfold Lifecycle.Suspend.suspendCancelRevert
-      have h0 := FinaliseFrameAny.cancelIpcKeepingContexts st holder tcb hInv
-      dsimp only
-      split
-      · exact h0.trans (FinaliseFrame.propagatePip _ _ _ _ h0.invExt).any
-      · exact h0
+    have h1 := FinaliseFrameAny.cancelIpcKeepingContexts st holder tcb hInv
     exact h1.trans (FinaliseFrame.updateTcb _ holder _ h1.invExt).any
 
 /-- A reply holder's cancel keeps the object table well formed. -/
 theorem cancelReplyHolder_objects_invExt (st : SystemState) (holder : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (hInv : st.objects.invExt) :
-    (cancelReplyHolder st holder executingCore).objects.invExt :=
-  (cancelReplyHolder_finaliseFrameAny st holder executingCore hInv).invExt
+    (hInv : st.objects.invExt) :
+    (cancelReplyHolder st holder).objects.invExt :=
+  (cancelReplyHolder_finaliseFrameAny st holder hInv).invExt
 
 /-- **A reply holder's cancel writes no CNode**, so every capability resolves on
 the cancelled state as it resolved on the state it was handed. -/
 theorem cancelReplyHolder_getCNode? (st : SystemState) (holder : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (hInv : st.objects.invExt) (id : SeLe4n.ObjId) :
-    (cancelReplyHolder st holder executingCore).getCNode? id = st.getCNode? id :=
-  (cancelReplyHolder_finaliseFrameAny st holder executingCore hInv).write.getCNode? id
+    (hInv : st.objects.invExt) (id : SeLe4n.ObjId) :
+    (cancelReplyHolder st holder).getCNode? id = st.getCNode? id :=
+  (cancelReplyHolder_finaliseFrameAny st holder hInv).write.getCNode? id
 
 end SeLe4n.Kernel

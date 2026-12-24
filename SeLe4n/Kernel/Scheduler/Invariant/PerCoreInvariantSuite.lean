@@ -20,8 +20,9 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreScheduleFrames
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsPreservation
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsAffinity
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Preservation
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # WS-SM SM5.I — Per-core invariant suite
@@ -2340,100 +2341,8 @@ theorem setRunQueueOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
         (hPre c).2
 
 open SeLe4n.Kernel.PriorityInheritance in
-/-- WS-SM SM5.I.8 (PIP atom): `updatePipBoost` preserves the base safety invariant
-on every core.  Its only object write is the boosted thread's `pipBoost` (same
-`registerContext` — atom 1); its only scheduler write is the boot-core priority
-rebucket (`remove`+`insert`, membership-preserving — atom 2). -/
-theorem updatePipBoost_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp (updatePipBoost st tid) := by
-  simp only [updatePipBoost, updatePipBoostOnCore, SystemState.rewriteObject]
-  split
-  · -- The witnessed arm carries the accessor equation as its second binder.
-    rename_i tcb hOld _
-    split
-    · exact hPre
-    · -- the boost changed: `st' = insert tid {tcb with pipBoost := newBoost}`.
-      let tcb' : TCB := { tcb with pipBoostCode := SeLe4n.Priority.optCode (computeMaxWaiterPriority st tid) }
-      have hst' : schedulerInvariantStructuralRegNodup_smp
-          { st with objects := st.objects.insert tid.toObjId (.tcb tcb') } :=
-        objects_insert_tcb_sameReg_preserves_schedulerInvariantStructuralRegNodup_smp
-          st tid tcb tcb' hInv hOld rfl hPre
-      split
-      · -- tid ∈ runQueue boot
-        split
-        · -- oldPrio ≠ newPrio: rebucket the boot run queue.
-          -- getTcb? facts for `st'` (the objects insert).
-          have hself : ({ st with objects := st.objects.insert tid.toObjId (.tcb tcb') } : SystemState).getTcb? tid = some tcb' := by
-            simp only [SystemState.getTcb?]
-            rw [ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv]
-          have hne : ∀ x : SeLe4n.ThreadId, x ≠ tid → ({ st with objects := st.objects.insert tid.toObjId (.tcb tcb') } : SystemState).getTcb? x = st.getTcb? x := by
-            intro x hx
-            have hNe : ¬ (tid.toObjId == x.toObjId) = true := fun h => hx (SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq h)).symm
-            simp only [SystemState.getTcb?]
-            rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
-          -- The rebucket: remove tid then re-insert at the new priority; the
-          -- KSC-1 key-change flag wraps the write.
-          refine markKeyChangeFor_preserves_schedulerInvariantStructuralRegNodup_smp _ _ _ ?_
-          -- The re-key writes run-queue links too (WS-ZA ZA4.5), which the
-          -- invariant does not read: argue on the queue write alone.
-          let s1 : SystemState := { st with objects := st.objects.insert tid.toObjId (.tcb tcb') }
-          let p := (resolveEffectivePrioDeadline s1 tcb').1
-          let rq := (s1.scheduler.runQueueOnCore bootCoreId).rekey tid p
-          have hS : ∀ c', schedulerInvariantStructuralRegNodup_perCore
-              { s1 with scheduler := s1.scheduler.setRunQueueOnCore bootCoreId rq } c' →
-              schedulerInvariantStructuralRegNodup_perCore (s1.runRequeueOnCore bootCoreId tid p) c' :=
-            fun _ h => schedulerInvariantStructuralRegNodup_perCore_of_flagOnlyWrite
-              (s1 := { s1 with scheduler := s1.scheduler.setRunQueueOnCore bootCoreId rq })
-              (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks s1 bootCoreId tid p) (by simp)
-              (fun x => by
-                by_cases hx : x = bootCoreId
-                · subst hx; simp [rq]
-                · simp [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm hx)])
-              (fun _ => by simp) h
-          refine fun c' => hS c' ?_
-          revert c'
-          refine setRunQueueOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
-            s1 bootCoreId _ ?_ ?_ ?_ hst'
-          · exact RunQueue.toList_nodup _
-          · -- members are TCBs: the re-key moves no thread in or out
-            intro t ht
-            have hmem := (RunQueue.mem_rekey _ tid _ t).mp ((RunQueue.mem_toList_iff_mem _ t).mp ht)
-            by_cases hnetid : t = tid
-            · exact ⟨tcb', by rw [hnetid]; exact hself⟩
-            · obtain ⟨tcbt, htcbt⟩ := (hPre bootCoreId).1.1.2.2 t
-                ((RunQueue.mem_toList_iff_mem _ t).mpr hmem)
-              exact ⟨tcbt, by rw [hne t hnetid]; exact htcbt⟩
-          · -- current ∉ re-keyed queue
-            intro t hcur hmem
-            have hcur0 : st.scheduler.currentOnCore bootCoreId = some t := hcur
-            have hqcc := (hPre bootCoreId).1.1.1
-            simp only [queueCurrentConsistentOnCore, hcur0] at hqcc
-            exact hqcc ((RunQueue.mem_toList_iff_mem _ t).mpr
-              ((RunQueue.mem_rekey _ tid _ t).mp ((RunQueue.mem_toList_iff_mem _ t).mp hmem)))
-        · exact markKeyChangeFor_preserves_schedulerInvariantStructuralRegNodup_smp _ _ _ hst'
-      · exact markKeyChangeFor_preserves_schedulerInvariantStructuralRegNodup_smp _ _ _ hst'
-  · exact hPre
 
 open SeLe4n.Kernel.PriorityInheritance in
-/-- WS-SM SM5.I.8 (PIP chain): `revertPriorityInheritance` preserves the base
-safety invariant — a fuel-bounded chain of `updatePipBoost`, each step preserving
-both the invariant (the atom above) and `objects.invExt`. -/
-theorem revertPriorityInheritance_preserves_schedulerInvariantStructuralRegNodup_smp
-    (fuel : Nat) : ∀ (st : SystemState) (tid : SeLe4n.ThreadId),
-      st.objects.invExt → schedulerInvariantStructuralRegNodup_smp st →
-      schedulerInvariantStructuralRegNodup_smp (revertPriorityInheritance st tid fuel) := by
-  induction fuel with
-  | zero => intro st tid _ hPre; simp only [revertPriorityInheritance]; exact hPre
-  | succ fuel' ih =>
-    intro st tid hInv hPre
-    simp only [revertPriorityInheritance]
-    have hst' := updatePipBoost_preserves_schedulerInvariantStructuralRegNodup_smp st tid hInv hPre
-    have hInv' := updatePipBoost_preserves_objects_invExt st tid hInv
-    split
-    · exact ih (updatePipBoost st tid) _ hInv' hst'
-    · exact hst'
 
 /-- WS-SM SM5.I.8 (general object atom): any objects-only change that leaves the
 scheduler and register banks fixed, keeps every `getTcb?` resolvable, and
@@ -2701,8 +2610,7 @@ theorem timeoutThread_preserves_schedulerInvariantStructuralRegNodup_smp
       · simp only [Except.ok.injEq] at hStep
         subst hStep
         first
-          | exact revertPriorityInheritance_preserves_schedulerInvariantStructuralRegNodup_smp
-              _ _ _ (hInv3U _) (hPre3U _)
+          | exact (hPre3U _)
           | exact hPre3
 
 open SeLe4n.Kernel.PriorityInheritance in
@@ -2734,7 +2642,7 @@ theorem timeoutThread_currentOnCore_eq
       · simp only [Except.ok.injEq] at hStep
         subst hStep
         first
-          | rw [revert_currentOnCore_eq, SchedulerState.currentOnCore,
+          | rw [SchedulerState.currentOnCore,
               SystemState.unlinkReplyWaiter_scheduler, ← SchedulerState.currentOnCore, hWake,
               hAbortSched]
           | rw [hWake, hAbortSched]
@@ -3000,55 +2908,12 @@ theorem runQueueSafetyOnCore_of_markKeyChangeFor (st : SystemState) (tid : SeLe4
     (fun x hx => by rw [markKeyChangeFor_getTcb?]; exact hx) h
 
 open SeLe4n.Kernel.PriorityInheritance in
-/-- `updatePipBoost` frames core `c`'s run queue when `c ≠ bootCoreId` (its only
-run-queue write is the boot-core rebucket). -/
-theorem updatePipBoost_runQueueOnCore_ne (st : SystemState) (tid : SeLe4n.ThreadId)
-    (c : CoreId) (hc : c ≠ bootCoreId) :
-    (updatePipBoost st tid).scheduler.runQueueOnCore c = st.scheduler.runQueueOnCore c :=
-  updatePipBoostOnCore_runQueueOnCore_ne st bootCoreId c tid (Ne.symm hc)
 
 open SeLe4n.Kernel.PriorityInheritance in
-/-- `updatePipBoost` keeps every `getTcb?` resolvable (its only object writes are
-the boosted TCB's `pipBoost` and run-queue links, TCB→TCB updates). -/
-theorem updatePipBoost_getTcb?_isSome (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) (hx : (st.getTcb? x).isSome) :
-    ((updatePipBoost st tid).getTcb? x).isSome :=
-  updatePipBoostOnCore_getTcb?_isSome st bootCoreId tid hInv x hx
 
 open SeLe4n.Kernel.PriorityInheritance in
-/-- WS-SM SM5.I.8: `updatePipBoost` preserves the qcc-free run-queue safety bundle
-on core `c`: the boot rebucket keeps run-queue membership and uniqueness, and every resolving thread still resolves. -/
-theorem updatePipBoost_preserves_runQueueSafetyOnCore (st : SystemState)
-    (tid : SeLe4n.ThreadId) (c : CoreId) (hInv : st.objects.invExt)
-    (h : runQueueSafetyOnCore st c) :
-    runQueueSafetyOnCore (updatePipBoost st tid) c := by
-  obtain ⟨hRat, hNd⟩ := h
-  refine ⟨?_,
-    updatePipBoostOnCore_runQueueUniqueOnCore st bootCoreId tid c hNd⟩
-  intro t ht
-  have hm : t ∈ st.scheduler.runQueueOnCore c :=
-    (updatePipBoostOnCore_mem_runQueueOnCore st bootCoreId c tid t).mp
-      ((RunQueue.mem_toList_iff_mem _ t).mp ht)
-  obtain ⟨tcbt, htcbt⟩ := hRat t ((RunQueue.mem_toList_iff_mem _ t).mpr hm)
-  exact Option.isSome_iff_exists.mp (updatePipBoost_getTcb?_isSome st tid hInv t (by simp [htcbt]))
 
 open SeLe4n.Kernel.PriorityInheritance in
-/-- WS-SM SM5.I.8: `revertPriorityInheritance` preserves the qcc-free run-queue
-safety bundle on core `c` — a fuel-bounded fold of `updatePipBoost`. -/
-theorem revertPriorityInheritance_preserves_runQueueSafetyOnCore (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId),
-      st.objects.invExt → runQueueSafetyOnCore st c →
-      runQueueSafetyOnCore (revertPriorityInheritance st tid fuel) c := by
-  induction fuel with
-  | zero => intro st tid c _ h; simp only [revertPriorityInheritance]; exact h
-  | succ fuel' ih =>
-    intro st tid c hInv h
-    simp only [revertPriorityInheritance]
-    have h' := updatePipBoost_preserves_runQueueSafetyOnCore st tid c hInv h
-    have hInv' := updatePipBoost_preserves_objects_invExt st tid hInv
-    split
-    · exact ih (updatePipBoost st tid) _ c hInv' h'
-    · exact h'
 
 /-- WS-SM SM5.I.8 (objects frame, storeObject): storing a `.tcb v` keeps every
 `getTcb?` resolvable (`tid` ↦ the stored TCB; every other key unchanged). -/
@@ -3138,7 +3003,7 @@ theorem timeoutThread_preserves_runQueueSafetyOnCore
     split at hStep
     · simp only [Except.ok.injEq] at hStep
       subst hStep
-      exact revertPriorityInheritance_preserves_runQueueSafetyOnCore _ _ _ _ (hInv3U _) (h3U _)
+      exact (h3U _)
     · simp only [Except.ok.injEq] at hStep
       subst hStep
       exact h3
@@ -3196,48 +3061,6 @@ theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
 -- budget-tick timeout chain.  Both write TCBs only via `{tcb with pipBoost := …}`,
 -- which preserves `timeSlice`.
 -- ----------------------------------------------------------------------------
-
-/-- WS-SM SM5.I global strengthening: `updatePipBoost` preserves
-`allThreadsTimeSlicePositive`: off the run-queue links it agrees with the bare
-`pipBoost` write, which leaves every `timeSlice` unchanged. -/
-theorem updatePipBoost_preserves_allThreadsTimeSlicePositive (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (h : allThreadsTimeSlicePositive st) :
-    allThreadsTimeSlicePositive (PriorityInheritance.updatePipBoost st tid) := by
-  refine allThreadsTimeSlicePositive_frame ?_ h
-  intro x tcb' hx
-  obtain ⟨r, hr, hre⟩ :=
-    (PriorityInheritance.updatePipBoostOnCore_objectsAgreeOffRunLinks st bootCoreId tid).getTcb?_some' hx
-  have hTs : tcb'.timeSlice = r.timeSlice := TCB.proj_eq_of_withoutRunLinks_eq (·.timeSlice) hre
-  by_cases hxtid : x = tid
-  · subst hxtid
-    cases hpre : st.getTcb? x with
-    | none =>
-      rw [PriorityInheritance.pipBoostWrite_eq_self_of_getTcb?_none st x hpre, hpre] at hr
-      cases hr
-    | some tcb =>
-      obtain ⟨p, hp⟩ := PriorityInheritance.pipBoostWrite_objects_at st x tcb hpre hObjInv
-      rw [hp] at hr; cases hr
-      exact ⟨tcb, rfl, hTs⟩
-  · have hNe : ¬ (tid.toObjId == x.toObjId) = true :=
-      fun hh => hxtid (SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq hh)).symm
-    rw [SystemState.getTcb?_congr_at (PriorityInheritance.pipBoostWrite_objects_ne st tid _ hNe hObjInv)] at hr
-    exact ⟨r, hr, hTs⟩
-
-/-- WS-SM SM5.I global strengthening: `revertPriorityInheritance` preserves
-`allThreadsTimeSlicePositive`.  Fuel induction over the blocking-chain walk; each
-step is `updatePipBoost` (which preserves it). -/
-theorem revertPriorityInheritance_preserves_allThreadsTimeSlicePositive (st : SystemState)
-    (tid : SeLe4n.ThreadId) (fuel : Nat) (hInv : st.objects.invExt)
-    (h : allThreadsTimeSlicePositive st) :
-    allThreadsTimeSlicePositive (PriorityInheritance.revertPriorityInheritance st tid fuel) := by
-  induction fuel generalizing st tid with
-  | zero => simpa [PriorityInheritance.revertPriorityInheritance] using h
-  | succ f ih =>
-      have hst' := PriorityInheritance.updatePipBoost_preserves_objects_invExt st tid hInv
-      have h' := updatePipBoost_preserves_allThreadsTimeSlicePositive st tid hInv h
-      rw [PriorityInheritance.revertPriorityInheritance]; split
-      · exact ih _ _ hst' h'
-      · exact h'
 
 -- ----------------------------------------------------------------------------
 -- WS-SM SM5.I global strengthening (step 2d): allThreadsTimeSlicePositive through
@@ -3497,9 +3320,7 @@ theorem timeoutThread_preserves_allThreadsTimeSlicePositive
       · simp only [Except.ok.injEq] at hStep
         subst hStep
         first
-          | exact revertPriorityInheritance_preserves_allThreadsTimeSlicePositive _ _ _
-              (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hInv3)
-              (allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+          | exact (allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
                 (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _) h3)
           | exact h3
 

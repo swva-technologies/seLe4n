@@ -6322,56 +6322,12 @@ theorem endpointReceiveHandoffReplenishCores_of_donating_call_rendezvous (st : S
       senderTcb callEp hEp hHead hTcb hCall hGrant hReply) hDon]
   rw [hFrame sender hObjInv hEp hHead, hFrame receiver hObjInv hEp hHead]
 
-/-- **WS-RR RR8.12**: the scheduler-domain footprint of the live `.receive` arm —
-the object-store table write lock, the run-queue write lock of the one core the
-receive leg moves, and the replenish-queue write locks of the two endpoints
-WS-OD OD3.6's donation migrates between — or, on the block path, of the two the
-receiver's own pre-receive donation return migrates between (`v0.35.161`,
-register row 57).
-
-**Every core is derived; nothing is a parameter.**  The run segment is
-`endpointReceiveDualWriteSet`, which the arm's own SM8.B confinement theorem
-`endpointReceiveDualWithCapsOnCore_confinedToCores` is stated at, so the footprint
-and the confinement claim cannot name different cores (Cut 7's rule).  The
-replenish segment is `endpointReceiveHandoffReplenishCores`, which is the
-donation's own pair by theorem.  The remaining arguments are the syscall's own
-operands, so a bracket resolving this footprint has everything it needs before the
-transition runs.
-
-**The chain walk, by simulation (WS-LS LS2.3).** The arm also runs
-`applyReceiverPipHandoff`, which re-buckets each blocking-chain member's run
-queue on *that member's* home core.  The chain is state-discovered — it runs at
-the post-donation state, and the donation rewrites the SchedContext bindings
-`determineTargetCore` reads — so until LS2.3 this footprint left it out and
-`PriorityInheritance.pipChainSchedFootprint` declared it per walked member, a
-nested bracket no export reached.  `endpointReceiveHandoffChainWriteSet` now
-re-runs the leg and the donation from the pre-state and reads the walk's own
-write set (`pipChainWriteSet`) at the state the walk really runs on, exactly as
-`.call`'s `endpointCallDispatchChainWriteSet` has since RR2.7: a footprint
-resolved before the transition runs, naming every core the whole hand-off
-writes, so `schedLockSet_endpointReceiveOnCore_coversWrites` is stated of the
-arm's step and not of its donation half. -/
-noncomputable def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
-    (executingCore : CoreId) : List CoreId :=
-  match endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st with
-  | (_, .error _) => []
-  | (st1, .ok (dequeued, _, _)) =>
-    match applyReceiveRendezvousDonation st1 receiver dequeued with
-    | .error _ => []
-    | .ok stDon =>
-      if rendezvousDequeuedCall st1 dequeued then
-        pipChainWriteSet stDon receiver executingCore
-          stDon.objects.size
-      else []
-
 noncomputable def schedLockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores
-    (endpointReceiveDualWriteSet st endpointId executingCore
-      ++ endpointReceiveHandoffChainWriteSet st endpointId receiver replyId executingCore)
+    (endpointReceiveDualWriteSet st endpointId executingCore)
     (endpointReceiveHandoffReplenishCores st endpointId receiver replyId.isSome)
 
 -- No `_write_only` / `_pairwise_le` restatement here, and that is deliberate: both
@@ -6455,37 +6411,6 @@ theorem applyReceiveRendezvousDonation_eq_self_of_blockedOnSend
       replyId executingCore st ep sender senderTcb sendEp
       hObjInv hEp hHead hTcb hSend)
 
-/-- **WS-RR RR8.12 (PR #897 Codex review)**: and the step the live arm actually runs
-is the identity too — *a proxy is not the fact*.
-
-`API.lean`'s `.receive` arm runs `applyReceiveRendezvousHandoff`, which is WS-OD
-OD3.6's donation **and** OD3.14's priority-inheritance walk under one guard, so the
-donation alone is a component rather than the arm's stage.  Both halves are gated on
-`rendezvousDequeuedCall`, so on a plain `Send` rendezvous neither fires: the whole
-hand-off is the identity, which is stronger than the component fact and is what a
-bracket consumer over this arm needs.
-
-(The walk writes run queues rather than replenish queues — declared dynamically
-through `PriorityInheritance.pipChainSchedFootprint` — so the *replenish* segment's
-own licence is the donation half; this states the arm's step so that neither half
-can be read as the other.) -/
-theorem applyReceiveRendezvousHandoff_eq_self_of_blockedOnSend
-    (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId)
-    (executingCore handoffCore : CoreId) (st : SystemState)
-    (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
-    (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
-    (hTcb : lookupTcb st sender = some senderTcb)
-    (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
-    applyReceiveRendezvousHandoff
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver sender handoffCore
-      = .ok (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 :=
-  applyReceiveRendezvousHandoff_of_no_call _ receiver sender handoffCore
-    (endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
-      replyId executingCore st ep sender senderTcb sendEp
-      hObjInv hEp hHead hTcb hSend)
-
 /-- **WS-RR RR8.12 (PR #897 Codex review)**: and so the `.receive` footprint declares
 **no** replenish-queue lock on a plain `Send` rendezvous — the sibling of
 `schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_blocked`, for the path that
@@ -6558,43 +6483,6 @@ theorem applyReceiveRendezvousDonation_eq_self_of_no_donation
     (endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none endpointId receiver
       replyId executingCore st ep sender hObjInv hEp hHead
       hNone)
-
-/-- **WS-RR RR8.12 Cut C1 (arm-level payoff)**: and the step the live arm actually
-runs — WS-OD OD3.14's hand-off, the donation **and** the priority-inheritance walk
-under one guard — writes no replenish queue on such a `Call` either.  Unlike the
-plain-`Send` shape it is not the identity: the guard fires, so the walk runs; but the
-donation half is the identity (`applyReceiveRendezvousDonation_eq_self_of_no_donation`)
-and the walk is a frame on every core's replenish queue
-(`propagatePipChainCrossCore_replenish_readings`), which is the proposition the empty
-segment is about — *a proxy is not the fact*, so the claim is made of the arm's step
-and not only of its component. -/
-theorem applyReceiveRendezvousHandoff_replenishQueueOnCore_of_no_donation
-    (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId)
-    (executingCore handoffCore : CoreId) (st : SystemState)
-    (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb receiverTcb : TCB)
-    (hObjInv : st.objects.invExt)
-    (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendQ.head = some sender)
-    (hTcb : lookupTcb st sender = some senderTcb)
-    (hRecv : lookupTcb st receiver = some receiverTcb)
-    (hNone : callDonationSchedContext? st sender receiver = none)
-    (st'' : SystemState) (c : CoreId)
-    (hHandoff : applyReceiveRendezvousHandoff
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver sender handoffCore = .ok st'') :
-    st''.scheduler.replenishQueueOnCore c
-      = (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1.scheduler.replenishQueueOnCore c := by
-  obtain ⟨stDon, hDon, hEq⟩ := applyReceiveRendezvousHandoff_ok_decompose _ st'' receiver sender
-    handoffCore hHandoff
-  rw [applyReceiveRendezvousDonation_eq_self_of_no_donation endpointId receiver replyId executingCore st ep sender senderTcb receiverTcb hObjInv
-    hEp hHead hTcb hRecv hNone] at hDon
-  obtain rfl := Except.ok.inj hDon
-  subst hEq
-  split
-  · unfold applyReceiverPipHandoff
-    exact (PriorityInheritance.propagatePipChainCrossCore_replenish_readings _ receiver
-      handoffCore _
-      (endpointReceiveDualWithCapsOnCore_preserves_objects_invExt endpointId receiver replyId executingCore st hObjInv)).1 c
-  · rfl
 
 /-- **WS-RR RR8.12 Cut C1**: and so the `.receive` footprint declares **no**
 replenish-queue lock on a queued `Call` the resolver declines — the third sibling,

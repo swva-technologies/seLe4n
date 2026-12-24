@@ -1,3 +1,20 @@
+## v0.37.184 — Priorities are fixed numbers, as in seL4 (WS-SX SX53.3)
+
+### Priority inheritance is removed
+
+A thread blocked on a reply lent its priority to the server it was waiting for,
+and to the server that server was waiting for. Every call, reply, cancellation
+and priority change walked that chain and, at each server on it, the list of
+callers waiting there. Both lengths were set by user programs. seL4 has no
+priority inheritance: a server that must not be delayed is given its clients'
+highest priority when the system is set up, and the kernel's scheduler reads one
+number per thread.
+
+- **The walks are gone.** The boost computation, its propagation along the
+  blocking chain on one core and across cores, the retry of a chain that grew
+  underneath a walk, and the wake-ups they sent are deleted, together with their
+  theorems, suites and lock footprints.
+
 ## v0.37.183 — The kernel keeps no list a user program can stretch for its translations, page tables or carved objects (WS-SX SX53.3)
 
 ### The TLB and instruction-cache views are proof-only

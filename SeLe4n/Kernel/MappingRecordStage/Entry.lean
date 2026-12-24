@@ -343,8 +343,7 @@ theorem replyRecvTransferStoppedState_mappingStage {epId : SeLe4n.ObjId} {tid : 
     (fun _ _ _ _ _ _ h => receiveTransferCaps_mappingStage h)
     (fun a s t n _ => replyRecvAnswerCaller_mappingStage a s t n)
     (fun s t _ => receiveReturnSchedContext_mappingStage true s t)
-    (fun s t _ => descheduleAtPlacement_mappingStage s t)
-    (fun _ _ _ _ => propagatePipChainCrossCore_mappingStage) hInv hInv
+    (fun s t _ => descheduleAtPlacement_mappingStage s t) hInv hInv
 
 
 /-- The state a refusal of the checked entry reports
@@ -354,7 +353,7 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
     (st : SystemState) : MappingStage st (cancelReceiveBusyReply ctx e st) := by
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact MappingStage.refl _
-  · rw [h]; exact cancelReplyHolder_mappingStage _ _ _
+  · rw [h]; exact cancelReplyHolder_mappingStage _ _
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
     exact replyRecvEntryRefusalTaint_induct (fun x => MappingStage st x)
@@ -370,7 +369,6 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
       (fun a s t n _ => replyRecvAnswerCaller_mappingStage a s t n)
       (fun s t _ => receiveReturnSchedContext_mappingStage true s t)
       (fun s t _ => descheduleAtPlacement_mappingStage s t)
-      (fun _ _ _ _ => propagatePipChainCrossCore_mappingStage)
       (fun _ _ _ _ _ _ _ _ _ _ hT => replyTransferOnCoreChecked_mappingStage hT)
       (fun _ _ _ _ h => h.trans (MappingStage.of_objectsAgreeOffTaint applySyscallTaint_invExt
         (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)))

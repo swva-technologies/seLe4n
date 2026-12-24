@@ -146,40 +146,30 @@ hidden holder, with the context the dequeued thread lends: the holder's deschedu
 across the deschedule, which keeps every binding), then the inheritance walk
 from the recorded server. -/
 theorem replyRecvPostReceiveDonation_preserves_projection
-    {tid recordedServer nextThread : SeLe4n.ThreadId} {serverCore : CoreId}
+    {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hNextHigh : threadObservable ctx observer nextThread = false)
-    (hServerHigh : threadObservable ctx observer recordedServer = false)
     (hHolderHigh : ∀ sc holder, returned? = some (sc, holder) →
       threadObservable ctx observer holder = false)
     (hCtx0 : ∀ s, callDonationSchedContext? st nextThread tid = some s →
       objectObservable ctx observer s.toObjId = false)
     (hInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st =
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st =
       .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
-  have hCoh := hValid.coherenceImpliesObjectHigh observer
   unfold replyRecvPostReceiveDonation at h
   split at h
   · split at h
     · split at h
       · cases h
-      rename_i st2 hD
+      rename_i hD
       cases h
-      have hI2 := applyRendezvousCallDonation_preserves_objects_invExt st st2 tid nextThread hInv hD
-      rw [propagatePipChainCrossCore_preserves_projection ctx observer hCoh hBlockingChainHigh _ _ _ _
-        hServerHigh hI2]
       exact applyRendezvousCallDonation_preserves_projection hValid hReceiverHigh hNextHigh hCtx0
         hInv hD
     · cases h
-      exact propagatePipChainCrossCore_preserves_projection ctx observer hCoh hBlockingChainHigh _ _
-        _ _ hServerHigh hInv
+      exact rfl
   · rename_i sc holder
     have hHd := hHolderHigh sc holder rfl
     have hRL := replyRecvHolderDeschedule_objectsAgreeOffRunLinks tid holder st
@@ -193,17 +183,13 @@ theorem replyRecvPostReceiveDonation_preserves_projection
     split at h
     · split at h
       · cases h
-      rename_i st2 hD
+      rename_i hD
       cases h
-      have hI2 := applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread hIX hD
-      rw [propagatePipChainCrossCore_preserves_projection ctx observer hCoh hBlockingChainHigh _ _ _ _
-        hServerHigh hI2, applyRendezvousCallDonation_preserves_projection hValid hReceiverHigh
+      rw [applyRendezvousCallDonation_preserves_projection hValid hReceiverHigh
         hNextHigh (fun s hS => hCtx0 s (callDonationSchedContext?_some_of_sameSchedContextBindings
           (sameSchedContextBindings.of_objectsAgreeOffRunLinks hRL) nextThread tid s hS)) hIX hD]
       exact hPX
     · cases h
-      rw [propagatePipChainCrossCore_preserves_projection ctx observer hCoh hBlockingChainHigh _ _ _ _
-        hServerHigh (descheduleAtPlacement_preserves_objects_invExt st holder hInv)]
       exact descheduleAtPlacement_preserves_projection ctx observer st holder hHd
 
 /-- **What the reply-receive's receive leg reads beyond the receiver and the
@@ -314,7 +300,6 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
     (executingCore := c) hObjInv
   unfold replyRecvReceiveLegHidden at hLegH
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   generalize hR : endpointReplyOnCore tid prevCaller msg c st = r at h A hP1 hI1 hK1 hLegH
   obtain ⟨st1, res1⟩ := r
   cases res1 with
@@ -407,20 +392,10 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   rename_i st3 hPost
   simp only [Except.ok.injEq, Prod.mk.injEq] at h
   obtain ⟨-, rfl⟩ := h
-  have hP3 := replyRecvPostReceiveDonation_preserves_projection hValid hBlockingChainHigh
-    hReceiverHigh hDeq.1 hServerHigh hHolder hDeq.2 hInv2 hPost
+  have hP3 := replyRecvPostReceiveDonation_preserves_projection hValid
+    hReceiverHigh hDeq.1 hHolder hDeq.2 hInv2 hPost
   have hI3 := (RecordsFrame.replyRecvPostReceiveDonation hInv2 hPost).invExt
-  have hP4 : projectState ctx observer (applyReceiveLegPipHandoff st3 tid nextThread
-      ((recordedReplyServer? st prevCaller).getD tid) c) = projectState ctx observer st3 := by
-    unfold applyReceiveLegPipHandoff
-    split
-    · rfl
-    split
-    · unfold applyReceiverPipHandoff
-      exact propagatePipChainCrossCore_preserves_projection ctx observer hCoh hBlockingChainHigh _ _
-        _ _ hReceiverHigh hI3
-    · rfl
-  rw [hP4, hP3, hP2, hPR, hPA, hPp, hPq, hP1]
+  rw [hP3, hP2, hPR, hPA, hPp, hPq, hP1]
 
 /-- **The `.replyRecv` arm's transition (`replyRecvTransferOnCore`) is
 invisible**: a refused pop admission writes nothing; otherwise the composite at
@@ -499,12 +474,12 @@ structure ReplyRecvArmHidden (ctx : LabelingContext) (observer : IfObserver)
     (epId : SeLe4n.ObjId) (ec : CoreId) (st : SystemState) : Prop where
   busyReply : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k → k ≠ 0 →
     st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb
-  cancelledIndex : objectIndexSetComplete (cancelRecvBusyReply ctx tid gate decoded ec st)
+  cancelledIndex : objectIndexSetComplete (cancelRecvBusyReply ctx tid gate decoded st)
   receiveLeg : receiveLegHidden ctx observer
     (receiveReturnSchedContext
       (Syscall.wordReceiveBlocks
-        (callerSyscallWord (cancelRecvBusyReply ctx tid gate decoded ec st) tid))
-      (cancelRecvBusyReply ctx tid gate decoded ec st) tid)
+        (callerSyscallWord (cancelRecvBusyReply ctx tid gate decoded st) tid))
+      (cancelRecvBusyReply ctx tid gate decoded st) tid)
     epId tid
   replyTransfer : ∀ rid prevCaller b g,
     resolveReplyRecvReply gate decoded st = .ok (some (rid, prevCaller, b, g)) →
@@ -559,12 +534,12 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
   rw [hT] at h
   dsimp only at h
   have hAlone : receiveResolvedArm ctx decoded gate tid epId ec
-      (cancelRecvBusyReply ctx tid gate decoded ec st) = .ok ((), st') →
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st') →
       projectState ctx observer st' = projectState ctx observer st := fun hR => by
     split at h
     · cases h
     rename_i hGate
-    exact receiveResolvedArm_afterBusyReplyCancel_preserves_projection hValid hBlockingChainHigh
+    exact receiveResolvedArm_afterBusyReplyCancel_preserves_projection hValid
       hReceiverHigh (endpointFlowGate_implies_eq ctx epId _ _ (by simpa using hGate)).symm
       H.busyReply hQ hN hObjInv hIdx hLend H.cancelledIndex H.receiveLeg hR
   split at h

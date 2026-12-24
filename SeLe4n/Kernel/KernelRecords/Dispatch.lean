@@ -111,37 +111,30 @@ structure RecordsArmPremises (st : SystemState) : Prop where
 cancel and its revert, as the suspend runs them, then the `Inactive` write,
 which leaves the holder parked. -/
 theorem RecordsStage.cancelReplyHolder (st : SystemState) (holder : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) : RecordsStage st (SeLe4n.Kernel.cancelReplyHolder st holder ec) := fun h => by
+    : RecordsStage st (SeLe4n.Kernel.cancelReplyHolder st holder) := fun h => by
   have hI := KernelRecords.objects_invExt h
-  rcases cancelReplyHolder_cases st holder ec with e | ⟨tcb, hL, -, e⟩
+  rcases cancelReplyHolder_cases st holder with e | ⟨tcb, hL, -, e⟩
   · rw [e]; exact h
   rw [e]
   have hT : st.getTcb? holder = some tcb :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr (lookupTcb_some_objects st holder tcb hL)
   have S1 := RecordsStep.cancelIpcKeepingContexts st holder tcb hI
   have W1 := cancelIpcKeepingContexts_waitersStage st holder tcb hT
-  have S2 : RecordsStep st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) ∧
-      WaitersStage st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) := by
-    unfold Lifecycle.Suspend.suspendCancelRevert; dsimp only; split
-    · exact ⟨S1.trans (RecordsStep.of_frame
-          (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S1.invExt)),
-        W1.trans (WaitersStage.of_frame fun hI' => RecordsFrame.propagatePipChainCrossCore _ _ _ _ hI')⟩
-    · exact ⟨S1, W1⟩
-  have S3 := S2.1.trans (RecordsStep.updateTcb _ holder S2.1.invExt
+  have S3 := S1.trans (RecordsStep.updateTcb _ holder S1.invExt
     (f := fun t => { t with threadState := .Inactive })
     fun _ _ => TcbStaysParked.of_parked (.inl rfl))
-  have W3 := S2.2.trans (WaitersStage.updateTcb _ holder (f := fun t => { t with threadState := .Inactive })
+  have W3 := W1.trans (WaitersStage.updateTcb _ holder (f := fun t => { t with threadState := .Inactive })
     fun _ => rfl)
   exact RecordsStage.of_step S3 (fun hC => (W3 hI hC).2) h
 
 /-- A reply holder's cancel leaves every other thread `.ready` in IPC. -/
 theorem CallerReady.cancelReplyHolder {st : SystemState} {tid holder : SeLe4n.ThreadId}
-    {ec : Concurrency.CoreId} (hInv : st.objects.invExt) (hNe : tid ≠ holder)
-    (h : CallerReady st tid) : CallerReady (SeLe4n.Kernel.cancelReplyHolder st holder ec) tid := by
+    (hInv : st.objects.invExt) (hNe : tid ≠ holder)
+    (h : CallerReady st tid) : CallerReady (SeLe4n.Kernel.cancelReplyHolder st holder) tid := by
   obtain ⟨t, hT, hR⟩ := h
-  have e := cancelReplyHolder_ipcStateKeptExcept st holder ec hInv tid hNe
+  have e := cancelReplyHolder_ipcStateKeptExcept st holder hInv tid hNe
   rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hT] at e
-  cases h' : (SeLe4n.Kernel.cancelReplyHolder st holder ec).getTcb? tid with
+  cases h' : (SeLe4n.Kernel.cancelReplyHolder st holder).getTcb? tid with
   | none => rw [h'] at e; cases e
   | some t' =>
     rw [h'] at e
@@ -204,13 +197,8 @@ theorem suspendThreadOnCore_target_ipcReady {st st' : SystemState}
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx0) hNR hx0I x
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)
       have F2 : RecordsFrame (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact RecordsFrame.refl hI1
-        | some serverId => exact RecordsFrame.propagatePipChainCrossCore _ _ _ _ hI1
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact RecordsFrame.refl hI1
       have F3 := F2.trans (RecordsFrame.descheduleAt _ vtid.val (placedCoreOf? st vtid.val)
         F2.invExt)
       have F4 := F3.core.trans (show RecordsCoreFrame _
@@ -970,7 +958,6 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option Architecture.FaultRepl
       grant c st = .ok (summary, st')) :
     RecordsStep st st' := by
   unfold _root_.SeLe4n.Kernel.endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   have A := ReplyLegStep.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := msg)
     (c := c) hInv
   revert h A
@@ -1024,8 +1011,7 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option Architecture.FaultRepl
   rename_i st3 hPost
   cases h
   have F3 := RecordsFrame.replyRecvPostReceiveDonation S2.invExt hPost
-  have F4 := RecordsFrame.applyReceiveLegPipHandoff st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) c F3.invExt
+  have F4 := RecordsFrame.refl F3.invExt
   exact (((Ans.trans (.of_frame FR)).trans S2).trans (.of_frame F3)).trans (.of_frame F4)
 
 
@@ -1058,7 +1044,6 @@ theorem RecordsStage.endpointReplyRecvAnsweringOnCore
     fun hW => by
       have hOk := h
       unfold _root_.SeLe4n.Kernel.endpointReplyRecvAnsweringOnCore at hOk
-      dsimp only at hOk
       cases hRl : _root_.SeLe4n.Kernel.endpointReplyOnCore tid prevCaller msg c st with
       | mk st1 res1 =>
       rw [hRl] at hOk
@@ -1205,25 +1190,25 @@ theorem receiveResolvedArm_recordsStage (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (epId : SeLe4n.ObjId)
     (st st' : SystemState) (P : RecordsArmPremises st) (hCaller : CallerReady st tid)
     (h : receiveResolvedArm ctx decoded gate tid epId executingCore
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     RecordsStage st st' := by
   unfold receiveResolvedArm at h
   have hInv := P.deletes.2.1.2.1
   have hIpc := P.deletes.2.1.1
-  have hSC : RecordsStage st (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st).objects.invExt ∧
-      queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      CallerReady (cancelRecvBusyReply ctx tid gate decoded executingCore st) tid := by
-    rcases cancelRecvBusyReply_cases ctx tid gate decoded executingCore st with e | ⟨hd, hne, e⟩ <;>
+  have hSC : RecordsStage st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt ∧
+      queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      CallerReady (cancelRecvBusyReply ctx tid gate decoded st) tid := by
+    rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;>
       rw [e]
     · exact ⟨.refl _, hInv, hIpc.queueHeadBlockedConsistent, hCaller⟩
-    · exact ⟨RecordsStage.cancelReplyHolder st hd executingCore,
-        cancelReplyHolder_objects_invExt st hd executingCore hInv,
-        cancelReplyHolder_queueHeadBlockedConsistent st hd executingCore hInv
+    · exact ⟨RecordsStage.cancelReplyHolder st hd,
+        cancelReplyHolder_objects_invExt st hd hInv,
+        cancelReplyHolder_queueHeadBlockedConsistent st hd hInv
           (.of_ipcInvariantFull hIpc),
         hCaller.cancelReplyHolder hInv (Ne.symm hne)⟩
   obtain ⟨hS, hIC, hQC, hCC⟩ := hSC
-  generalize cancelRecvBusyReply ctx tid gate decoded executingCore st = stC at h hS hIC hQC hCC
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hS hIC hQC hCC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is completed.
     cases hRes : resolveRecvReplyId gate decoded stC with
@@ -1259,7 +1244,7 @@ theorem receiveResolvedArm_recordsStage (ctx : LabelingContext)
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hQC hCC
     exact hS.trans ((receiveReturnSchedContext_recordsStage _ _ _).trans ((RecordsStage.of_fst_eq
       (RecordsStage.endpointReceiveDualWithCapsOnCore hIR hQR hCR) hRecv).trans
-      ((RecordsStage.of_frameK fun hI => RecordsFrame.applyReceiveRendezvousHandoff hI hHand).trans
+      ((RecordsStage.of_frameK fun hI => RecordsFrame.applyReceiveRendezvousDonation hI hHand).trans
         (RecordsStage.of_frameK fun hI => RecordsFrame.stageDeliveredMessage _ _ _ hI))))
   · cases h
 

@@ -489,8 +489,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
                 have hDonInv : stDon.objects.invExt :=
                   ((applyCallDonationOnCore_preserves_objects_invExt stWc stDon callerV receiverV
                       _ _ hWithCapsInv) hDon)
-                exact propagatePipChainCrossCore_preserves_ipcInvariantFull stDon receiverTid
-                  executingCore _ hDonInv hDonFull
+                exact hDonFull
 
 
 end SeLe4n.Kernel

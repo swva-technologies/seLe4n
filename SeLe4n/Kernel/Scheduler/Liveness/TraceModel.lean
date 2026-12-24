@@ -8,7 +8,9 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Operations.Core
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.BoundedInversion
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 
 namespace SeLe4n.Kernel.Liveness
 

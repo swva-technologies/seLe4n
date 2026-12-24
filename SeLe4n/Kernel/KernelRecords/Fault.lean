@@ -230,7 +230,7 @@ theorem endpointCallCrossCoreDispatch_callerParked {endpointId : SeLe4n.ObjId}
       | (intro _ _; exact P1)
       | (rename_i hD; intro _ _
          have F := ((RecordsFrame.applyCallDonationOnCore S.invExt) hD)
-         exact (P1.frame F).frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ F.invExt))
+         exact (P1.frame F).frame (RecordsFrame.refl F.invExt))
       | (intro _ h; cases h)
 
 -- ============================================================================

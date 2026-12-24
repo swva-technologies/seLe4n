@@ -130,7 +130,6 @@ open SeLe4n.Testing
 #check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_donation
 #check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_donation
 #check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_receiver
-#check @SeLe4n.Kernel.endpointCallDispatchWriteSet_eq_live_of_rendezvous
 #check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_coversWrites
 #check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_contains_executing_runQueue_write
 #check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_contains_receiver_runQueue_write
@@ -149,7 +148,6 @@ open SeLe4n.Testing
 #check @endpointReplyOnCore_replay_rejected
 #check @endpointReplyOnCore_atomic_under_lockSet
 #check @endpointReplyRecv_lockSet_correct
-#check @endpointReply_donation_chain_length_bounded
 -- SM6.D.2: the six IPC operations preserve every core's bundle view (production):
 #check @endpointSendDual_preserves_ipcInvariantFull_perCore
 #check @endpointReceiveDual_preserves_ipcInvariantFull_perCore
@@ -161,7 +159,6 @@ open SeLe4n.Testing
 -- SchedContext donation (SM6.A.5 / SM6.C.3) + cross-core PIP (production):
 #check @applyCallDonation
 #check @applyReplyDonationOnCore
-#check @SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore
 -- Capability transfer across cores (SM6.A.8, production):
 #check @ipcUnwrapCaps
 -- Info-flow-checked cross-core dispatch + its flow theorems (production):
@@ -3076,10 +3073,6 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
       assertBool "the active receiver keeps its OWN SchedContext (no donation fired)"
         (match stHandoff.getTcb? donServer with
          | some t => decide (t.schedContextBinding = .bound scHandoffServer) | none => false)
-      -- The sibling step, `.replyRecv`'s receive-leg hand-off, is the identity
-      -- exactly when the reply leg's walk started at the receiver: that is
-      -- `applyReceiveLegPipHandoff_of_not_delegated` and `_cases`, proved for every
-      -- state (its pre-hand-off state is internal to the compiled receive leg).
   -- NEGATIVE: a receive that BLOCKS dequeues nobody, so the guard is false and
   -- neither half of the hand-off runs.  This is the arm that keeps every result
   -- taken before OD3.14 true on the states it held for.

@@ -4649,7 +4649,7 @@ completes, and `.replyRecv` invokes **two** (WS-OD OD3.14):
   walked from the caller), and **WS-OD OD3.14** adds a
   second walk from the receiver on a *delegated* reply, where the first
   does not reach it.
-* `applyReceiveRendezvousHandoff` (**WS-OD OD3.14**): calls
+* `applyReceiveRendezvousDonation` (**WS-OD OD3.14**): calls
   `propagatePipChainCrossCore receiverTid` when the receive leg dequeued a
   queued `Call`, so the caller now blocked on this receiver can lend it its
   priority.  Before OD3.14 the `.receive` arm performed no walk and the
@@ -4802,7 +4802,7 @@ queued `Call` and `none` otherwise, so it carries the same fact
 
 /-- **WS-OD OD3.14**: chain-start hint for `.receive`.
 
-`applyReceiveRendezvousHandoff` invokes `propagatePipChainCrossCore receiverTid`
+`applyReceiveRendezvousDonation` invokes `propagatePipChainCrossCore receiverTid`
 **only on the rendezvous path** — when the receive dequeued a queued `Call`, so
 that caller is now `.blockedOnReply` on this receiver and its priority must
 reach the scheduler through the receiver's `pipBoost`.  A receive that blocked,

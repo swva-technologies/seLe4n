@@ -147,17 +147,6 @@ theorem applyReplyDonationOnCore_endpointsAndIpcStatesBack {st st' : SystemState
   · exact severUnheldSchedContext_endpoint_backward hInv hS k ep hk
   · exact keepDonatedSchedContext_endpoint_backward hInv hK k ep hk
 
-/-- The priority-inheritance walk writes no endpoint and no IPC state. -/
-theorem propagatePipChainCrossCore_endpointsAndIpcStatesBack (st : SystemState)
-    (t : SeLe4n.ThreadId) (c : CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    EndpointsAndIpcStatesBack st (PriorityInheritance.propagatePipChainCrossCore st t c fuel).1 := by
-  refine ⟨fun k ep hk => ?_, fun y x hT =>
-    PriorityInheritance.propagatePipChainCrossCore_tcb_ipcState_backward st t c fuel hInv y x hT⟩
-  rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st t c hInv k with
-    hE | ⟨pre, post, -, hPost, -⟩
-  · rw [← hE]; exact hk
-  · rw [hPost] at hk; cases hk
-
 /-- **A whole cross-core reply keeps the endpoint heads blocked and keeps
 every `.ready` thread `.ready`**: the reply leg makes only its target `.ready`
 (`endpointReplyOnCore_preserves_queueHeadBlockedConsistent`), and the donation
@@ -194,12 +183,10 @@ theorem endpointReplyCrossCoreDispatch_receiveLegFacts {replier target t : SeLe4
       all_goals first
         | (cases h; done)
         | (cases h; exact EndpointsAndIpcStatesBack.refl _)
-        | (cases h; exact propagatePipChainCrossCore_endpointsAndIpcStatesBack _ _ _ _ hInv1)
+        | (cases h; exact .refl _)
         | (rename_i st2 hD
            cases h
-           exact (applyReplyDonationOnCore_endpointsAndIpcStatesBack hInv1 hD).trans
-             (propagatePipChainCrossCore_endpointsAndIpcStatesBack _ _ _ _
-               (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hD)))
+           exact (applyReplyDonationOnCore_endpointsAndIpcStatesBack hInv1 hD))
         | (rename_i st2 hD
            cases h
            exact applyReplyDonationOnCore_endpointsAndIpcStatesBack hInv1 hD)
@@ -301,12 +288,10 @@ theorem endpointReplyCrossCoreDispatch_endpoint_backward {replier target : SeLe4
       all_goals first
         | (cases h; done)
         | (cases h; exact EndpointsAndIpcStatesBack.refl _)
-        | (cases h; exact propagatePipChainCrossCore_endpointsAndIpcStatesBack _ _ _ _ hInv1)
+        | (cases h; exact .refl _)
         | (rename_i st2 hD
            cases h
-           exact (applyReplyDonationOnCore_endpointsAndIpcStatesBack hInv1 hD).trans
-             (propagatePipChainCrossCore_endpointsAndIpcStatesBack _ _ _ _
-               (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hD)))
+           exact (applyReplyDonationOnCore_endpointsAndIpcStatesBack hInv1 hD))
         | (rename_i st2 hD
            cases h
            exact applyReplyDonationOnCore_endpointsAndIpcStatesBack hInv1 hD)
@@ -389,13 +374,13 @@ theorem EndpointsAndIpcStatesBack.of_objectsAgreeOffRunLinks {st st' : SystemSta
 /-- **The nothing-received outcome writes no endpoint and no IPC state**: the
 holder's deschedule keeping the current slot moves only run-queue links, and the
 priority-inheritance walk writes neither. -/
-theorem replyRecvNothingReceived_endpointsAndIpcStatesBack (rs : SeLe4n.ThreadId) (c : CoreId)
+theorem replyRecvNothingReceived_endpointsAndIpcStatesBack (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (S : SystemState)
     (hInv : S.objects.invExt) :
-    EndpointsAndIpcStatesBack S (replyRecvNothingReceived rs c ret? S) := by
+    EndpointsAndIpcStatesBack S (replyRecvNothingReceived c ret? S) := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => exact propagatePipChainCrossCore_endpointsAndIpcStatesBack _ _ _ _ hInv
+  | none => exact .refl _
   | some p =>
     obtain ⟨_, holder⟩ := p
     dsimp only
@@ -404,14 +389,14 @@ theorem replyRecvNothingReceived_endpointsAndIpcStatesBack (rs : SeLe4n.ThreadId
       (.of_objectsAgreeOffRunLinks (descheduleAtPlacement_objectsAgreeOffRunLinks _ _))
     have hI := descheduleKeepingCurrentOnCore_induct (fun _ b => b.objects.invExt)
       S holder c hInv (descheduleAtPlacement_preserves_objects_invExt _ _ hInv)
-    exact hD.trans (propagatePipChainCrossCore_endpointsAndIpcStatesBack _ _ _ _ hI)
+    exact hD
 
 /-- **The nothing-received state after a reply holds only endpoints of the
 entry state** (WS-SX SX36.1): the reply leg, the pop, the reply's transfer, the
 caller's answer and the nothing-received outcome write no endpoint but the
 reply leg's, read backward. -/
 theorem replyRecvNothingReceivedAfterReply_endpoint_backward
-    {answer : Option Architecture.FaultReplyOutcome} {t prev rs : SeLe4n.ThreadId}
+    {answer : Option Architecture.FaultReplyOutcome} {t prev : SeLe4n.ThreadId}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {rid : SeLe4n.ReplyId}
     {st st1 popped st1p : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)}
     {ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {xs : CapTransferSummary}
@@ -420,7 +405,7 @@ theorem replyRecvNothingReceivedAfterReply_endpoint_backward
     (hPop : replyRecvPopDonation rid prev st1 = .ok (ret?, popped))
     (hX : replyRecvReplyTransfer answer st t prev grant popped = .ok (xs, st1p)) :
     ∀ (e : SeLe4n.ObjId) (ep : Endpoint),
-      (replyRecvNothingReceived rs c ret?
+      (replyRecvNothingReceived c ret?
           (replyRecvAnswerCaller answer st1p prev xs.capInfo)).objects[e]? =
         some (.endpoint ep) →
       st.objects[e]? = some (.endpoint ep) := by
@@ -437,7 +422,7 @@ theorem replyRecvNothingReceivedAfterReply_endpoint_backward
   have B := ((show EndpointsAndIpcStatesBack st1 popped from ⟨hPE, hPT⟩).trans
     (show EndpointsAndIpcStatesBack popped st1p from ⟨hXE, hXT⟩)).trans
     ((show EndpointsAndIpcStatesBack st1p _ from ⟨hE, hT⟩).trans
-      (replyRecvNothingReceived_endpointsAndIpcStatesBack rs c ret? _ hIa))
+      (replyRecvNothingReceived_endpointsAndIpcStatesBack c ret? _ hIa))
   exact fun e ep he => hEB e ep (B.1 e ep he)
 
 end SeLe4n.Kernel

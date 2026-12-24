@@ -478,41 +478,6 @@ theorem ipcStateCarried_mapTcbInPlace (s : SystemState) (r : SeLe4n.ThreadId) (g
     exact ⟨g x, by rw [SystemState.mapTcbInPlace_getTcb?_self, hx]; rfl, hg x⟩
   · exact ⟨x, by rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ e]; exact hx, rfl⟩
 
-theorem updatePipBoostOnCore_ipcStateCarried (s : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
-    ipcStateCarried s (PriorityInheritance.updatePipBoostOnCore s c t) := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  split
-  · dsimp only
-    split
-    · exact fun _ x hx => ⟨x, hx, rfl⟩
-    · rw [SystemState.updateTcb_eq_mapTcbInPlace s t
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode s t })]
-      refine ((ipcStateCarried_mapTcbInPlace s t
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode s t })
-        (fun _ => rfl)).trans ?_).trans
-        (ipcStateCarried_of_objects_eq (markKeyChangeParts_objects _ _ _ _ _))
-      split
-      · exact ipcStateCarried_of_agree
-          (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ _ _ _)
-      · exact fun _ x hx => ⟨x, hx, rfl⟩
-  · exact fun _ x hx => ⟨x, hx, rfl⟩
-
-theorem propagatePipChainCrossCore_ipcStateCarried (s : SystemState) (t : SeLe4n.ThreadId)
-    (ec : CoreId) :
-    ipcStateCarried s (PriorityInheritance.propagatePipChainCrossCore s t ec).1 := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  dsimp only
-  generalize s.objects.size = fuel
-  induction fuel generalizing s t with
-  | zero => exact fun _ x hx => ⟨x, hx, rfl⟩
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    split
-    · exact (updatePipBoostOnCore_ipcStateCarried s _ t).trans
-        (ih _ _)
-    · exact updatePipBoostOnCore_ipcStateCarried s _ t
-
 /-- Staging a thread other than the one a delivered frame is written to is the
 identity when that thread is blocked. -/
 theorem stageDeliveredMessage_writeDeliveredFrameIfReady_blocked (X : SystemState)

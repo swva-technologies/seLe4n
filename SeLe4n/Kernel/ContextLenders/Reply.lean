@@ -256,9 +256,9 @@ theorem endpointReplyCrossCoreDispatch {replier target : SeLe4n.ThreadId} {msg :
     all_goals first
       | exact refl hInv
       | exact of_frame A
-      | exact of_frame (A.andThen fun h => LendersFrame.propagatePipChainCrossCore _ _ _ _ h)
+      | exact of_frame (A)
       | (refine LendersStep.andThen ?_ fun h =>
-           of_frame (LendersFrame.propagatePipChainCrossCore _ _ _ _ h)
+           of_frame (LendersFrame.refl h)
          apply hPop <;> assumption)
       | (apply hPop <;> assumption)
 

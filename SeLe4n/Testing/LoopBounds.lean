@@ -182,9 +182,6 @@ def bounds : List (Bound × List String) := [
   -- the scheduler's selection, priority and release walks
   (.owed, [
     "SeLe4n.Kernel.PriorityInheritance.maxWaiterCode",
-    "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
-    "SeLe4n.Kernel.PriorityInheritance.propagatePipChainStateWalk",
-    "SeLe4n.Kernel.PriorityInheritance.revertPriorityInheritance",
     "SeLe4n.Kernel.chooseOnLinksCode",
     "SeLe4n.Kernel.orphanReplyWaiters",
     "SeLe4n.Model.SystemState.releasePredOf",

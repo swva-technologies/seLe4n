@@ -557,7 +557,6 @@ theorem finaliseReplyStep_keepsIpcInvariantFull : FinaliseReplyStep finaliseLoan
   obtain ⟨-, hNotRes, -, -, ⟨ep, rt, hB⟩, -, hN, hP, hBud⟩ := replyCallerFinalisable_parts hF
   obtain ⟨hResolves, hOwed, hHolder, hStack⟩ :=
     finaliseReply_armPremises h.2.1 h.1 h.2.2 hX hT hF
-  have hW' := finaliseReplyStep_keepsLentContextHeads h.2.1 h.1 h.2.2 hX hT hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have hOff : sweptThreadOffQueueChains s c := by
@@ -569,12 +568,7 @@ theorem finaliseReplyStep_keepsIpcInvariantFull : FinaliseReplyStep finaliseLoan
     (ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
       (.of_releaseLinks (cancelIpcBlockingMigrated_agree c t s)) h0)
   have hI1 := (FinaliseFrameAny.cancelIpcBlockingReclaimed s c t h.2.1 hB).invExt
-  revert hW'
-  cases hSv : t.blockingServer? with
-  | none => exact fun hW' => ⟨h1, hI1, hW'⟩
-  | some sv =>
-    exact fun hW' => ⟨propagatePipChainCrossCore_preserves_ipcInvariantFull _ sv _ _ hI1 h1,
-      (FinaliseFrame.propagatePip _ sv _ _ hI1).invExt, hW'⟩
+  exact ⟨h1, hI1, finaliseReplyStep_keepsLentContextHeads h.2.1 h.1 h.2.2 hX hT hF⟩
 
 /-- **A thread's notification cancel, without the wake, keeps the bundle**
 (`cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull`), wherever the

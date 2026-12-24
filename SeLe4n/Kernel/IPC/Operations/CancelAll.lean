@@ -731,16 +731,6 @@ reply's own link, which the admission has already read. -/
   if replyStackLinkIsHead r.next then cancelIpcBlockingReclaimed c t st
   else Lifecycle.Suspend.cancelIpcBlocking st c t
 
-/-- **The boost a finalised reply's caller lent its server, reverted**: the
-priority-inheritance walk from the server the caller was blocked on (`server?`,
-read on the pre-state), as the suspend's revert runs it.  The walk's state does
-not depend on the core it is run from
-(`PriorityInheritance.propagatePipChainCrossCore_state_core_independent`). -/
-@[inline] def finaliseReplyRevert (st : SystemState) (server? : Option SeLe4n.ThreadId) : SystemState :=
-  match server? with
-  | some s => (PriorityInheritance.propagatePipChainCrossCore st s Concurrency.bootCoreId).1
-  | none => st
-
 /-- **Whether the cancel of the thread `c` (its TCB `t`), blocked on a reply, is
 admitted**, read on the state it runs on before any write: the reply `t` waits on
 (its reply code) is stored, names `c` back as its caller, and admits its caller's
@@ -757,16 +747,15 @@ read is `O(1)`. -/
 /-- **The removal of the reply the thread `c` waits on, after its head is cut**:
 on the state the cut left, `c`'s reply (read off its thread record there) is
 removed as the reply's own finalisation removes a reply heading no stack
-(`finaliseReplyCancel`'s splice arm, admitted by `replyCallerFinalisable`), and the
-boost `c` lent its server reverted (`finaliseReplyRevert`).  A state the cut
-leaves where the check refuses is left alone. -/
+(`finaliseReplyCancel`'s splice arm, admitted by `replyCallerFinalisable`).  A
+state the cut leaves where the check refuses is left alone. -/
 def finaliseCutReplyCaller (st : SystemState) (c : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? c with
   | some t =>
     match st.getObject? ⟨t.replyObjectCode⟩ with
     | some (.reply r) =>
       if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode⟩ r c t then
-        finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer?
+        (finaliseReplyCancel st r c t)
       else st
     | _ => st
   | none => st
@@ -836,10 +825,8 @@ def finaliseCutReplyCallerImpl (st : SystemState) (c : SeLe4n.ThreadId) : System
     | some (.reply r) =>
       if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode⟩ r c t then
         let serverCode := replyCallerServerCode t
-        finaliseReplyRevert
-          (if replyStackLinkIsHead r.next then cancelHeadReplyCaller st c t
+        (if replyStackLinkIsHead r.next then cancelHeadReplyCaller st c t
            else finaliseReplyCancelSplice st c t serverCode)
-          (SeLe4n.ThreadId.ofOptCode serverCode)
       else st
     | _ => st
   | none => st
@@ -851,8 +838,7 @@ def finaliseCutReplyCallerImpl (st : SystemState) (c : SeLe4n.ThreadId) : System
   split
   · split
     · split
-      · split <;> simp only [cancelHeadReplyCaller_eq, finaliseReplyCancelSplice_eq,
-          ofOptCode_replyCallerServerCode]
+      · split <;> simp only [cancelHeadReplyCaller_eq, finaliseReplyCancelSplice_eq]
       · rfl
     · rfl
   · rfl
@@ -1679,8 +1665,7 @@ def finaliseReplyUnheld (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) (c : S
     match st1.getTcb? c with
     | some t1 =>
       if SeLe4n.ThreadId.linkIs r1.callerCode c && replyCallerFinalisable st1 x r1 c t1 then
-        finaliseThreadSuspend (finaliseReplyRevert (finaliseReplyCancel st1 r1 c t1)
-          t1.blockingServer?) c
+        finaliseThreadSuspend (finaliseReplyCancel st1 r1 c t1) c
       else st1
     | none => st1
   | _ => st1
@@ -1690,8 +1675,7 @@ still waits on it** (`reply_remove`, then `reply_unlink`): the caller's blocked
 call is cancelled (`finaliseReplyCancel`: a head reply popped, its context
 handed back to the caller; any other reply spliced out of its stack; then the
 caller restored and set to restart, the reply's caller link and the
-caller's reply link cleared, the caller off its server's reply-waiter queue), the boost it lent its server reverted
-(`finaliseReplyRevert`), and the caller made `.Inactive`
+caller's reply link cleared, the caller off its server's reply-waiter queue), and the caller made `.Inactive`
 (`finaliseThreadSuspend`, seL4's `setThreadState Inactive`).  Only when the
 pre-state admits it (`replyCallerFinalisable`), checks before writes; a reply
 heading a context no thread holds — its holder's finalisation unbound it — is
@@ -1708,7 +1692,7 @@ noncomputable def finaliseReply (x : SeLe4n.ObjId) (st : SystemState) : SystemSt
       match st.getTcb? c with
       | some t =>
         if replyCallerFinalisable st x r c t then
-          finaliseThreadSuspend (finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer?) c
+          finaliseThreadSuspend (finaliseReplyCancel st r c t) c
         else if replyUnheldPopAdmitted st x r c t then finaliseReplyUnheld st x r c
         else st
       | none => st
@@ -1722,22 +1706,18 @@ when the restore and the consume write it, and is rewritten there. -/
 @[inline] def finaliseReplyCaller (st : SystemState) (r : Reply) (c : SeLe4n.ThreadId)
     (t : TCB) : SystemState :=
   if replyStackLinkIsHead r.next then
-    let serverCode := replyCallerServerCode t
-    finaliseThreadSuspend (finaliseReplyRevert (cancelHeadReplyCaller st c t)
-      (SeLe4n.ThreadId.ofOptCode serverCode)) c
+    finaliseThreadSuspend (cancelHeadReplyCaller st c t) c
   else
     let serverCode := replyCallerServerCode t
-    finaliseThreadSuspend (finaliseReplyRevert (finaliseReplyCancelSplice st c t serverCode)
-      (SeLe4n.ThreadId.ofOptCode serverCode)) c
+    finaliseThreadSuspend (finaliseReplyCancelSplice st c t serverCode) c
 
 theorem finaliseReplyCaller_eq (st : SystemState) (r : Reply) (c : SeLe4n.ThreadId) (t : TCB) :
     finaliseReplyCaller st r c t =
-      finaliseThreadSuspend (finaliseReplyRevert (finaliseReplyCancel st r c t)
-        t.blockingServer?) c := by
+      finaliseThreadSuspend (finaliseReplyCancel st r c t) c := by
   unfold finaliseReplyCaller finaliseReplyCancel
   split
-  · simp only [cancelHeadReplyCaller_eq, ofOptCode_replyCallerServerCode]
-  · simp only [finaliseReplyCancelSplice_eq, ofOptCode_replyCallerServerCode]
+  · simp only [cancelHeadReplyCaller_eq]
+  · simp only [finaliseReplyCancelSplice_eq]
 
 /-- **`finaliseReply` as compiled** (`finaliseReplyCaller`). -/
 def finaliseReplyImpl (x : SeLe4n.ObjId) (st : SystemState) : SystemState :=

@@ -84,7 +84,6 @@ open SeLe4n.Testing
 #check @timerTickBudgetOnCore_preserves_objects_invExt
 #check @timeoutThread_preserves_objects_invExt
 #check @timeoutBlockedThreads_preserves_objects_invExt
-#check @revertPriorityInheritance_preserves_objects_invExt
 #check @scheduleEffectiveOnCore_preserves_objects_invExt
 
 -- SM5.D.2 headline theorems + preservation.

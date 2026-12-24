@@ -463,7 +463,6 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdleInventory
 -- compile-time identifier-validation macro + per-category count + partition-sum +
 -- Nodup witnesses; mirrors `PerCoreIdleInventory`.  A renamed/removed SM5.F theorem
 -- fails this module's elaboration.
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCoreInventory
 -- WS-SM SM5.G: the per-core domain-scheduling theorem surface — SM5.G.2
 -- `advanceDomainOnCore` (pure per-core domain rotation) + frame lemmas + single-step
 -- index/domain/time formulas + the `advanceDomainOnCoreN` iteration and cyclic

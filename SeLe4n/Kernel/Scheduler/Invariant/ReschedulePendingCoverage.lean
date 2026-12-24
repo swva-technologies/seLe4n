@@ -8,7 +8,10 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # The reschedule flags cover the commit diff

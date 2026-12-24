@@ -700,9 +700,9 @@ theorem descheduleAtPlacement_ledger (st : SystemState) (t) :
   | none => rfl
   | some c => exact removeRunnableOnCore_ledger ws st t c
 /-- The post-receive donation commutes with a recording. -/
-theorem replyRecvPostReceiveDonation_ledger (tid rs nt : SeLe4n.ThreadId) (sc : CoreId) (ret) (st : SystemState) :
-    replyRecvPostReceiveDonation tid rs nt sc ret (recordPhysicalWrites st ws) =
-      (replyRecvPostReceiveDonation tid rs nt sc ret st).map (fun p => (p.1, recordPhysicalWrites p.2 ws)) := by
+theorem replyRecvPostReceiveDonation_ledger (tid nt : SeLe4n.ThreadId) (ret) (st : SystemState) :
+    replyRecvPostReceiveDonation tid nt ret (recordPhysicalWrites st ws) =
+      (replyRecvPostReceiveDonation tid nt ret st).map (fun p => (p.1, recordPhysicalWrites p.2 ws)) := by
   unfold replyRecvPostReceiveDonation
   rw [show rendezvousDequeuedCall (recordPhysicalWrites st ws) nt = rendezvousDequeuedCall st nt from rfl]
   cases ret with
@@ -712,8 +712,8 @@ theorem replyRecvPostReceiveDonation_ledger (tid rs nt : SeLe4n.ThreadId) (sc : 
     · rw [applyRendezvousCallDonation_ledger]
       cases applyRendezvousCallDonation st tid nt with
       | error e => rfl
-      | ok s2 => dsimp only [Except.map]; rw [propagatePipChainCrossCore_ledger]
-    · rw [propagatePipChainCrossCore_ledger]; rfl
+      | ok s2 => rfl
+    · rfl
   | some p =>
     obtain ⟨_, holder⟩ := p
     dsimp only
@@ -726,19 +726,9 @@ theorem replyRecvPostReceiveDonation_ledger (tid rs nt : SeLe4n.ThreadId) (sc : 
     · rw [hD, applyRendezvousCallDonation_ledger]
       cases applyRendezvousCallDonation _ tid nt with
       | error e => rfl
-      | ok s2 => dsimp only [Except.map]; rw [propagatePipChainCrossCore_ledger]
-    · rw [descheduleAtPlacement_ledger, propagatePipChainCrossCore_ledger]; rfl
-/-- The priority hand-off commutes with a recording. -/
-theorem applyReceiveLegPipHandoff_ledger (st : SystemState) (r d a ec) :
-    applyReceiveLegPipHandoff (recordPhysicalWrites st ws) r d a ec =
-      recordPhysicalWrites (applyReceiveLegPipHandoff st r d a ec) ws := by
-  unfold applyReceiveLegPipHandoff
-  rw [show rendezvousDequeuedCall (recordPhysicalWrites st ws) d = rendezvousDequeuedCall st d from rfl]
-  split
-  · rfl
-  · split
-    · exact propagatePipChainCrossCore_ledger ws st r ec
-    · rfl
+      | ok s2 => rfl
+    · rw [descheduleAtPlacement_ledger]; rfl
+
 /-- **The receive commutes with a recording** where the dequeued sender asks to transfer nothing (`receiveCapRequest`), so the transfer records nothing. -/
 theorem endpointReceiveDualWithCapsOnCore_ledger_of_noCaps (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId)
     (rid : Option SeLe4n.ReplyId) (ec : CoreId) (st : SystemState)
@@ -759,23 +749,23 @@ asks to transfer nothing: the context return, the receive leg, the post-receive
 donation and the priority hand-off record nothing of their own, so a recording
 made before the tail is the recording made after it (WS-SX D58). -/
 theorem replyRecvReceiveTail_ledger (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (rs : SeLe4n.ThreadId) (ec : CoreId)
+    (rid : SeLe4n.ReplyId) (ec : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hNoCaps : receiveCapRequest (receiveReturnSchedContext true Z tid) epId = none) :
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true (recordPhysicalWrites Z ws) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)) =
+          | .ok ((), st3) => .ok (summary, st3)) =
     (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonation tid rs nextThread ec ret? st2 with
+          match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
-          | .ok ((), st3) => .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread rs ec)).map
+          | .ok ((), st3) => .ok (summary, st3)).map
       (fun p : CapTransferSummary × SystemState => (p.1, recordPhysicalWrites p.2 ws)) := by
   rw [receiveReturnSchedContext_ledger,
     endpointReceiveDualWithCapsOnCore_ledger_of_noCaps ws _ _ _ _ _ hNoCaps]
@@ -784,12 +774,11 @@ theorem replyRecvReceiveTail_ledger (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
   · rfl
   · dsimp only
     rw [replyRecvPostReceiveDonation_ledger]
-    cases replyRecvPostReceiveDonation tid rs nt ec ret? st2 with
+    cases replyRecvPostReceiveDonation tid nt ret? st2 with
     | error e => rfl
     | ok w =>
       obtain ⟨⟨⟩, st3⟩ := w
       dsimp only [Except.map]
-      rw [applyReceiveLegPipHandoff_ledger]
 end Ledger
 
 end SeLe4n.Kernel

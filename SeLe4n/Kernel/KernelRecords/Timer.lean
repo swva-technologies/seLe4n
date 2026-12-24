@@ -112,7 +112,7 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
     · rename_i server _
       rw [Except.ok.injEq] at h; subst h
       have S2 := S1.trans (unlinkReplyWaiter _ tid server S1.invExt)
-      exact S2.trans (of_frame (RecordsFrame.revertPriorityInheritance _ _ _ S2.invExt))
+      exact S2
     · rw [Except.ok.injEq] at h; subst h; exact S1
 
 end RecordsStep

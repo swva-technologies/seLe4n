@@ -10,7 +10,11 @@ import SeLe4n.Kernel.SchedContext.YieldLinkFrame
 import SeLe4n.Kernel.SchedContext.YieldLinkInvariant
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.SlotConfinement.Predicate
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 
 /-! # The current thread's activation at entry exit
 

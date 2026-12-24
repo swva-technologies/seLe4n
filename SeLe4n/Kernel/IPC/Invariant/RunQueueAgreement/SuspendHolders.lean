@@ -251,10 +251,9 @@ theorem handleRescheduleSgiOnCore_bindingLinksAgree {st st' : SystemState} {c : 
     · cases h; exact fun _ => rfl
 
 theorem suspendRescheduleOnCore_bindingLinksAgree {st st' : SystemState}
-    {runningCore executingCore : CoreId} {wasCurrent localDeboosted : Bool}
+    {runningCore executingCore : CoreId} {wasCurrent : Bool}
     {sgi? : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent
-      localDeboosted = .ok (st', sgi?)) : bindingLinksAgree st st' := by
+    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent = .ok (st', sgi?)) : bindingLinksAgree st st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
   repeat' split at h
   all_goals first
@@ -365,9 +364,9 @@ theorem bindingLinksAgree.updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f 
 /-- The suspend's tail after its two writes to the victim: the release removal,
 the yield-link cancel and the scheduling point write no binding. -/
 private theorem suspendTail_holdersNameTheirContexts {a b : SystemState} {t : SeLe4n.ThreadId}
-    {f : TCB → TCB} {r e : CoreId} {w l : Bool} {g : Option (CoreId × Concurrency.SgiKind)}
+    {f : TCB → TCB} {r e : CoreId} {w : Bool} {g : Option (CoreId × Concurrency.SgiKind)}
     (h : Lifecycle.Suspend.suspendRescheduleOnCore
-      (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread (a.updateTcb t f) t) t) r e w l
+      (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread (a.updateTcb t f) t) t) r e w
         = .ok (b, g))
     (P : a.objects.invExt ∧ holdersNameTheirContexts a)
     (hf : ∀ x, (f x).scBindingScCode = x.scBindingScCode ∧
@@ -407,44 +406,18 @@ theorem suspendThreadOnCore_holdersNameTheirContexts {st st' : SystemState}
         ⟨Lifecycle.Suspend.cancelIpcKeepingContexts_preserves_objects_invExt st vtid.val tcb hInv,
           cancelIpcBlocking_holdersNameTheirContexts _ vtid.val tcb hI0
             (cutCancelledCallerHead_holdersNameTheirContexts st tcb hInv hH)⟩
-      have S2 : (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).objects.invExt ∧
-          holdersNameTheirContexts (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId =>
-          exact ⟨PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt _ _ _ _ S1.1,
-            holdersNameTheirContexts.of_binding (SchedLinkFrame.propagatePip _ _ _ _ S1.1).binding
-              S1.2⟩
-      have S3 : (descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-               | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-                   (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-               | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)).objects.invExt ∧
-          holdersNameTheirContexts (descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-               | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-                   (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-               | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) :=
+      have S3 : (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)).objects.invExt ∧
+          holdersNameTheirContexts (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) :=
         ⟨by
           unfold descheduleAt
           cases placedCoreOf? st vtid.val with
-          | none => exact S2.1
-          | some k => exact removeRunnableOnCore_objects_invExt _ _ k S2.1,
-        holdersNameTheirContexts.of_binding (SchedLinkFrame.descheduleAt _ _ _).binding S2.2⟩
+          | none => exact S1.1
+          | some k => exact removeRunnableOnCore_objects_invExt _ _ k S1.1,
+        holdersNameTheirContexts.of_binding (SchedLinkFrame.descheduleAt _ _ _).binding S1.2⟩
       have S4 : (Lifecycle.Suspend.clearPendingStateValid
-            (descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-               | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-                   (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-               | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt ∧
+            (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt ∧
           holdersNameTheirContexts (Lifecycle.Suspend.clearPendingStateValid
-            (descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-               | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-                   (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId c).1
-               | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) vtid) := by
+            (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)) vtid) := by
         unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
         refine ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ S3.1,
           holdersNameTheirContexts.of_binding (bindingLinksAgree.updateTcb _ _ _ S3.1 ?_) S3.2⟩

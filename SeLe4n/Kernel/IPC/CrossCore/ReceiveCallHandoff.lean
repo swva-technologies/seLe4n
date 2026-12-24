@@ -185,12 +185,12 @@ theorem receiveLegDeschedule_agree (b : Bool) (holder : SeLe4n.ThreadId) (T : Sy
 other than the caller's. -/
 theorem receiveCallMidW_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
     (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (rr dn : Bool)
-    (holder rs : SeLe4n.ThreadId) (X : SystemState) (s receiver : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId) (donating : Bool)
+    (holder : SeLe4n.ThreadId) (X : SystemState) (s receiver : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId) (donating : Bool)
     (hC : r ≠ s) :
-    receiveCallMidW rr dn holder rs (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) s receiver
-        scId donorHome doneeHome core donating =
-      (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core
+    receiveCallMidW rr dn holder (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) s receiver
+        scId donorHome doneeHome donating =
+      (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome
         donating).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   unfold receiveCallMidW
   dsimp only
@@ -220,106 +220,60 @@ theorem receiveCallMidW_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → 
     · rw [donateSchedContextInPlace_msg r ρ μ π X1 s receiver scId hC,
         migrateSchedContextReplenishment_mapTcbInPlace]
     · rfl
-  rw [h2]
-  split
-  · exact propagatePipChainCrossCore_msg r ρ μ π _ rs core
-  · rfl
+  exact h2
 
 /-- **The hand-off of a dequeued caller that lends, succeeding, is the written
-middle and the receiver's walk**: the lend of the caller's context between the
+middle**: the lend of the caller's context between the
 two threads' home cores, read off the state the take left. -/
-theorem receiveRendezvousHandoffG_call_lend {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    {T S2 : SystemState} {receiver d : SeLe4n.ThreadId} {core : CoreId}
+theorem receiveRendezvousHandoffG_call_lend {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    {T S2 : SystemState} {receiver d : SeLe4n.ThreadId}
     {sc : SeLe4n.SchedContextId}
     (hCall : rendezvousDequeuedCall T d = true)
     (hDon : callDonationSchedContext? T d receiver = some sc)
-    (h2 : receiveRendezvousHandoffG rr dn holder rs T receiver d core = .ok S2) :
-    S2 = (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs T d receiver sc (determineTargetCore T d)
-        (determineTargetCore T receiver) core true) receiver core).1 := by
+    (h2 : receiveRendezvousHandoffG rr dn holder T receiver d = .ok S2) :
+    S2 = (receiveCallMidW rr dn holder T d receiver sc (determineTargetCore T d)
+        (determineTargetCore T receiver) true) := by
   cases rr
   · rw [receiveRendezvousHandoffG_false] at h2
-    unfold applyReceiveRendezvousHandoff at h2
     rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
-    split at h2
-    · cases h2
-    · rename_i Y hY
-      simp only [hCall, ↓reduceIte, Except.ok.injEq] at h2
-      subst h2
-      rw [applyRendezvousCallDonation_ok_lend hDon hY]
-      rfl
+    rw [applyRendezvousCallDonation_ok_lend hDon h2]
+    rfl
   · unfold receiveRendezvousHandoffG at h2
     rw [if_pos rfl, if_pos hCall] at h2
     have hA := receiveLegDeschedule_agree (dn && !decide (holder = receiver)) holder T
     generalize hX : (if (dn && !decide (holder = receiver)) = true then
       descheduleAtPlacement T holder else T) = X1 at h2 hA
-    split at h2
-    · cases h2
-    · rename_i Y hY
-      cases h2
-      rw [applyRendezvousCallDonation_ok_lend
-          ((callDonationSchedContext?_of_objectsAgreeOffRunLinks hA d receiver).trans hDon) hY,
-        determineTargetCore_of_objectsAgreeOffRunLinks hA,
-        determineTargetCore_of_objectsAgreeOffRunLinks hA]
-      subst hX
-      by_cases hR : (rs == receiver) = true
-      · have e := eq_of_beq hR
-        subst e
-        unfold receiveCallMidW
-        dsimp only
-        rw [beq_self_eq_true rs]
-        rfl
-      · unfold receiveCallMidW
-        dsimp only
-        rw [Bool.eq_false_iff.mpr hR]
-        rfl
+    rw [applyRendezvousCallDonation_ok_lend
+        ((callDonationSchedContext?_of_objectsAgreeOffRunLinks hA d receiver).trans hDon) h2,
+      determineTargetCore_of_objectsAgreeOffRunLinks hA,
+      determineTargetCore_of_objectsAgreeOffRunLinks hA]
+    subst hX
+    rfl
 
 /-- **The hand-off of a dequeued caller that lends nothing, succeeding, is the
-written middle and the receiver's walk**: the middle lends nothing, whatever
+written middle**: the middle lends nothing, whatever
 context and home cores it is handed. -/
-theorem receiveRendezvousHandoffG_call_nothing {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    {T S2 : SystemState} {receiver d : SeLe4n.ThreadId} {core : CoreId}
+theorem receiveRendezvousHandoffG_call_nothing {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    {T S2 : SystemState} {receiver d : SeLe4n.ThreadId}
     (hCall : rendezvousDequeuedCall T d = true)
     (hNone : callDonationSchedContext? T d receiver = none)
-    (h2 : receiveRendezvousHandoffG rr dn holder rs T receiver d core = .ok S2)
+    (h2 : receiveRendezvousHandoffG rr dn holder T receiver d = .ok S2)
     (sc : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId) :
-    S2 = (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs T d receiver sc donorHome doneeHome core false)
-      receiver core).1 := by
+    S2 = (receiveCallMidW rr dn holder T d receiver sc donorHome doneeHome false) := by
   cases rr
   · rw [receiveRendezvousHandoffG_false] at h2
-    unfold applyReceiveRendezvousHandoff at h2
     rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
-    split at h2
-    · cases h2
-    · rename_i Y hY
-      simp only [hCall, ↓reduceIte, Except.ok.injEq] at h2
-      subst h2
-      rw [applyRendezvousCallDonation_ok_self hNone hY]
-      rfl
+    rw [applyRendezvousCallDonation_ok_self hNone h2]
+    rfl
   · unfold receiveRendezvousHandoffG at h2
     rw [if_pos rfl, if_pos hCall] at h2
     have hA := receiveLegDeschedule_agree (dn && !decide (holder = receiver)) holder T
     generalize hX : (if (dn && !decide (holder = receiver)) = true then
       descheduleAtPlacement T holder else T) = X1 at h2 hA
-    split at h2
-    · cases h2
-    · rename_i Y hY
-      cases h2
-      rw [applyRendezvousCallDonation_ok_self
-          ((callDonationSchedContext?_of_objectsAgreeOffRunLinks hA d receiver).trans hNone) hY]
-      subst hX
-      by_cases hR : (rs == receiver) = true
-      · have e := eq_of_beq hR
-        subst e
-        unfold receiveCallMidW
-        dsimp only
-        rw [beq_self_eq_true rs]
-        rfl
-      · unfold receiveCallMidW
-        dsimp only
-        rw [Bool.eq_false_iff.mpr hR]
-        rfl
+    rw [applyRendezvousCallDonation_ok_self
+        ((callDonationSchedContext?_of_objectsAgreeOffRunLinks hA d receiver).trans hNone) h2]
+    subst hX
+    rfl
 
 /-- **A rendezvous donation that lends nothing commits nothing**, on two valid
 threads. -/
@@ -336,22 +290,19 @@ theorem applyRendezvousCallDonation_ok_of_none {X : SystemState}
   exact hNone
 
 /-- **The hand-off of a dequeued caller that lends nothing succeeds**, at the
-written middle and the receiver's walk. -/
-theorem receiveRendezvousHandoffG_call_nothing_ok {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    {T : SystemState} {receiver d : SeLe4n.ThreadId} {core : CoreId}
+written middle. -/
+theorem receiveRendezvousHandoffG_call_nothing_ok {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    {T : SystemState} {receiver d : SeLe4n.ThreadId}
     {dv rv : SeLe4n.ValidThreadId}
     (hdv : d.toValid? = some dv) (hrv : receiver.toValid? = some rv)
     (hCall : rendezvousDequeuedCall T d = true)
     (hNone : callDonationSchedContext? T d receiver = none)
     (sc : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId) :
-    receiveRendezvousHandoffG rr dn holder rs T receiver d core =
-      .ok (PriorityInheritance.propagatePipChainCrossCore
-        (receiveCallMidW rr dn holder rs T d receiver sc donorHome doneeHome core false)
-        receiver core).1 := by
-  have hOk : ∃ Z, receiveRendezvousHandoffG rr dn holder rs T receiver d core = .ok Z := by
+    receiveRendezvousHandoffG rr dn holder T receiver d =
+      .ok (receiveCallMidW rr dn holder T d receiver sc donorHome doneeHome false) := by
+  have hOk : ∃ Z, receiveRendezvousHandoffG rr dn holder T receiver d = .ok Z := by
     cases rr
     · rw [receiveRendezvousHandoffG_false]
-      unfold applyReceiveRendezvousHandoff
       rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall,
         applyRendezvousCallDonation_ok_of_none hdv hrv hNone]
       exact ⟨_, rfl⟩

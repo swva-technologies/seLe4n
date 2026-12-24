@@ -110,8 +110,6 @@ BOOT_PINNED = {
     "resumeThread":              "boot-core resume; per-core form is resumeThreadOnCore",
     "suspendThread":             "boot-core suspend; per-core form is suspendThreadOnCore",
     "migrateRunQueueBucket":     "re-buckets runQueueOnCore bootCoreId; per-core form is migrateRunQueueBucketOnCore",
-    "propagatePriorityInheritance": "boot-core chain walk; per-core form is propagatePipChainCrossCore",
-    "updatePipBoost":            "boot-core re-bucket; per-core form is updatePipBoostOnCore",
     # NOTE (round 29): `handleRescheduleSgi` used to sit here.  The
     # elaborated-environment engine fails closed on a watched name it cannot
     # resolve, and that is how we learned there is no such constant — only

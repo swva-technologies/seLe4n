@@ -87,39 +87,6 @@ theorem storeObject_written {st st' : SystemState} {w : SeLe4n.ThreadId} {obj : 
   unfold SystemState.savedRegs SystemState.getTcb?
   rw [storeObject_objects_ne st st' w.toObjId t.toObjId obj hne hInv h]
 
-/-- The boost's object write rewrites one boost code. -/
-theorem of_pipBoostWrite (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (pipBoostWrite st tid) := by
-  unfold pipBoostWrite
-  split
-  · rename_i tcb h _
-    dsimp only
-    split
-    · exact .refl _
-    · exact .rewriteObject_tcb _ hInv ((SystemState.getTcb?_eq_some_iff _ _ _).mp h) rfl
-  · exact .refl _
-
-/-- A boost update writes a boost code and run-queue links. -/
-theorem of_updatePipBoostOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : savedRegsKeptExcept W st (updatePipBoostOnCore st c tid) :=
-  (of_pipBoostWrite st tid hInv).trans (.of_runLinks (updatePipBoostOnCore_objectsAgreeOffRunLinks st c tid))
-
-/-- The priority-inheritance revert writes boost codes and run-queue links. -/
-theorem of_revertPriorityInheritance (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      savedRegsKeptExcept W st (revertPriorityInheritance st tid fuel) := by
-  induction fuel with
-  | zero => intro st _ _; exact .refl _
-  | succ fuel ih =>
-    intro st tid hInv
-    have h1 : savedRegsKeptExcept W st (updatePipBoost st tid) :=
-      of_updatePipBoostOnCore st Concurrency.bootCoreId tid hInv
-    have hI1 := updatePipBoost_preserves_objects_invExt st tid hInv
-    simp only [revertPriorityInheritance]
-    split
-    · exact h1.trans (ih _ _ hI1)
-    · exact h1
-
 end savedRegsKeptExcept
 
 /-- **A thread's timeout writes that thread alone**: the queue removal writes
@@ -148,9 +115,7 @@ theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     · rename_i serverId _
       cases h
       exact (hA.trans hW).trans
-        ((savedRegsUnwritten.of_unlinkReplyWaiter _ tid serverId hIW).kept.trans
-          (savedRegsKeptExcept.of_revertPriorityInheritance _ _ serverId
-            (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hIW)))
+        ((savedRegsUnwritten.of_unlinkReplyWaiter _ tid serverId hIW).kept)
     · cases h
       exact hA.trans hW
 

@@ -86,14 +86,8 @@ theorem suspendThreadOnCore_waitersStage {st st' : SystemState} {vtid : SeLe4n.V
     case isFalse hA =>
       have S1 := cancelIpcKeepingContexts_waitersStage st vtid.val tcb hT
       have S2 : WaitersStage st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId =>
-          exact S1.trans (.of_frame fun h => RecordsFrame.propagatePipChainCrossCore _ _ _ _ h)
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact S1
       have S3 := S2.trans (.of_frame fun h => RecordsFrame.descheduleAt _ vtid.val
         (placedCoreOf? st vtid.val) h)
       have S4 := S3.trans (show WaitersStage _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by

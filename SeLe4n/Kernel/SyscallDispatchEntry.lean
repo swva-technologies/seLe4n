@@ -15,7 +15,11 @@
 -- staged" marker replaced with this landing note per the implement-the-improvement
 -- rule; see WS-SM SM6.)
 
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
 -- WS-LS LS2.4: the atomic step the seam commits, the footprint the entry's own

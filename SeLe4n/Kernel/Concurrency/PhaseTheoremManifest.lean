@@ -21,7 +21,6 @@ import SeLe4n.Kernel.Concurrency.Locks.SerializabilityInventory
 import SeLe4n.Kernel.Scheduler.Operations.CrossCoreWakeInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTimerInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreIdleInventory
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCoreInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreDomainInventory
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbsInventory
 import SeLe4n.Kernel.Scheduler.Invariant.PerCoreInvariantSuiteInventory
@@ -182,7 +181,7 @@ structure PhaseTheoremEntry where
   /-- **Theorems** among those entries: the entries whose declaration type is a
       `Prop`.  This is the number `smpInventoriedTheoremCount` sums, and it is
       *not* `entryCount`: the inventories register a phase's whole surface, so
-      183 of the 942 entries are `def`s — lock-set footprints, per-core
+      170 of the 844 entries are `def`s — lock-set footprints, per-core
       invariant predicates, WCRT cost functions — rather than proofs.  Checked
       against the environment by the census at the end of this module, which
       fails elaboration on drift; zero for every non-theorem kind. -/
@@ -230,11 +229,11 @@ def smpPhaseTheoremManifest : List PhaseTheoremEntry :=
       label := "SM5 — per-core scheduler",
       kind := .theoremInventory,
       inventories := ["crossCoreWakeTheorems", "perCoreTimerTheorems",
-                      "perCoreIdleTheorems", "perCorePipTheorems",
-                      "perCoreDomainTheorems", "perCoreCbsTheorems",
-                      "perCoreInvariantSuiteTheorems", "perCoreWcrtTheorems"],
-      entryCount := 642,
-      theoremCount := 572 },
+                      "perCoreIdleTheorems", "perCoreDomainTheorems",
+                      "perCoreCbsTheorems", "perCoreInvariantSuiteTheorems",
+                      "perCoreWcrtTheorems"],
+      entryCount := 544,
+      theoremCount := 487 },
     { phase := .crossCoreIpc,
       label := "SM6 — cross-core IPC",
       kind := .unregistered,
@@ -355,16 +354,16 @@ theorem smpPhase_perObjectLocks_entryCount_eq_inventories :
       serializabilityTheorems_count]
   decide
 
-/-- SM5's registered **entry** count is the sum of its eight SM5.C–J
-    inventories' lengths.  Of those 642 entries, 572 are propositions. -/
+/-- SM5's registered **entry** count is the sum of its seven SM5.C–E and SM5.G–J
+    inventories' lengths.  Of those 544 entries, 487 are propositions. -/
 theorem smpPhase_perCoreScheduler_entryCount_eq_inventories :
     smpPhaseEntryCount .perCoreScheduler
       = crossCoreWakeTheorems.length + perCoreTimerTheorems.length
-        + perCoreIdleTheorems.length + PriorityInheritance.perCorePipTheorems.length
+        + perCoreIdleTheorems.length
         + perCoreDomainTheorems.length + perCoreCbsTheorems.length
         + perCoreInvariantSuiteTheorems.length + perCoreWcrtTheorems.length := by
   rw [crossCoreWakeTheorems_count, perCoreTimerTheorems_count,
-      perCoreIdleTheorems_count, PriorityInheritance.perCorePipTheorems_count,
+      perCoreIdleTheorems_count,
       perCoreDomainTheorems_count, perCoreCbsTheorems_count,
       perCoreInvariantSuiteTheorems_count, perCoreWcrtTheorems_count]
   decide
@@ -411,20 +410,20 @@ here is written twice. -/
     summands are each pinned to a real inventory length above.  Changing any
     inventory changes this number, and the Tier-0 gate fails until the
     manifest and `docs/smp_theorem_manifest.json` agree with the tree. -/
-theorem smp_inventoried_theorem_count : smpInventoriedTheoremCount = 759 := by
+theorem smp_inventoried_theorem_count : smpInventoriedTheoremCount = 674 := by
   decide
 
-/-- Entries in the same inventories: 942, of which 183 are `def`s rather than
+/-- Entries in the same inventories: 844, of which 170 are `def`s rather than
     proofs.  Kept beside the theorem count so the gap is a number a reader can
     see, not a caveat they have to be told. -/
-theorem smp_inventoried_entry_count : smpInventoriedEntryCount = 942 := by
+theorem smp_inventoried_entry_count : smpInventoriedEntryCount = 844 := by
   decide
 
 /-- The two differ, and by how much.  Stated so that collapsing them — quoting
     1111 as a theorem count, which this module did until `v0.34.27` — is a
     visible edit rather than a silent one. -/
 theorem smp_inventoried_theorem_count_lt_entry_count :
-    smpInventoriedTheoremCount + 183 = smpInventoriedEntryCount := by
+    smpInventoriedTheoremCount + 170 = smpInventoriedEntryCount := by
   decide
 
 /-- The total is the sum of the two phases that carry inventories today.
@@ -453,7 +452,7 @@ deletion fails elaboration rather than leaving a dangling string in
 that a string resolves — which is exactly the gap this anchor closes on the
 Lean side and `generate_smp_theorem_manifest.py` closes on the tree side.
 
-Fourteen inventories: twelve theorem inventories plus the two assumption
+Thirteen inventories: eleven theorem inventories plus the two assumption
 ledgers, each with its size witness. -/
 example : True := by
   let _ := @lockSetTheorems
@@ -470,8 +469,6 @@ example : True := by
   let _ := @perCoreTimerTheorems_count
   let _ := @perCoreIdleTheorems
   let _ := @perCoreIdleTheorems_count
-  let _ := @PriorityInheritance.perCorePipTheorems
-  let _ := @PriorityInheritance.perCorePipTheorems_count
   let _ := @perCoreDomainTheorems
   let _ := @perCoreDomainTheorems_count
   let _ := @perCoreCbsTheorems
@@ -571,7 +568,6 @@ def censusInventories : List (String × Name × List String) :=
   , census_entry SeLe4n.Kernel.crossCoreWakeTheorems
   , census_entry SeLe4n.Kernel.perCoreTimerTheorems
   , census_entry SeLe4n.Kernel.perCoreIdleTheorems
-  , census_entry SeLe4n.Kernel.PriorityInheritance.perCorePipTheorems
   , census_entry SeLe4n.Kernel.perCoreDomainTheorems
   , census_entry SeLe4n.Kernel.perCoreCbsTheorems
   , census_entry SeLe4n.Kernel.perCoreInvariantSuiteTheorems

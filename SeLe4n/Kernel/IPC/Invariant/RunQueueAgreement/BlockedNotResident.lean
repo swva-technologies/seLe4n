@@ -714,7 +714,7 @@ theorem endpointCallCrossCoreDispatch_readyKeptStage (endpointId : SeLe4n.ObjId)
       | (rename_i hD; exact r0.trans s0
           ((readyKeptStage.of_frame (applyCallDonationOnCore_runQueueFrameStage hD)).transFrame
             (applyCallDonationOnCore_runQueueFrameStage hD)
-            (.of_stage (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _))))
+            (.of_stage (.refl _))))
 
 /-- **The fault suspend keeps every thread's readiness**: the deschedule is a
 stage, and the off-queue write sets the thread state, not the IPC state. -/

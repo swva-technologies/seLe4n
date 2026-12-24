@@ -338,7 +338,6 @@ import SeLe4n.Kernel.RadixTree
 -- instead; `Platform/Staged.lean` says why each cannot be here.
 import SeLe4n.Kernel.Scheduler.PriorityInheritance
 import SeLe4n.Kernel.FrozenOps
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.ChainFootprint
 -- **Every live mapping is recorded** (WS-ZA ZA5.4 part 37): the address-space
 -- arms' and the reset's preservation of `SystemState.liveMappingsRecorded`, over
 -- the arms' definitions in `Kernel.API`, which no kernel module downstream of

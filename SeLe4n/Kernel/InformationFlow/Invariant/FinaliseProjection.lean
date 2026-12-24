@@ -994,9 +994,7 @@ theorem finaliseReplyCallerCancel_objectIndexFacts (s : SystemState) (c : SeLe4n
   rw [eC]
   have h1 := cancelIpcBlocking_replyArm_objectIndexFacts _ c t1 hI0 hB hC0
   have hI1 := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt _ c t1 hI0
-  have f4 := FinaliseFrame.finaliseReplyRevert _ t1.blockingServer? hI1
-  exact ⟨f4.invExt, objectIndexFacts_of_writeAny f4.any.write
-    (by have e := congrArg SystemState.objectIndexSet f4.rest; exact e) h1⟩
+  exact ⟨hI1, h1⟩
 
 /-- **A finalised thread's reservation unbind is invisible** when the thread and
 its scheduling context are hidden; it keeps the thread's IPC state and its
@@ -1209,29 +1207,15 @@ theorem finaliseReplyCallerCancel_binding {s : SystemState} {c : SeLe4n.ThreadId
         (sameSchedContextBindings_of_objectsAgreeOffReplyLinks
           (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks s3 c _)))
   have hIc := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt S c t1 hIS
-  have hSameV : sameSchedContextBindings S
-      (finaliseReplyRevert (Lifecycle.Suspend.cancelIpcBlocking S c t1) t1.blockingServer?) := by
-    unfold finaliseReplyRevert
-    cases t1.blockingServer? with
-    | none => exact hSame
-    | some sv => exact hSame.trans (propagatePipChainCrossCore_sameSchedContextBindings _ _ _ _ hIc)
-  refine ⟨(FinaliseFrame.finaliseReplyRevert _ _ hIc).invExt, ?_⟩
+  refine ⟨hIc, ?_⟩
   -- The caller is still a thread after the cancel.
-  obtain ⟨tv, hTv⟩ : ∃ tv, (finaliseReplyRevert (Lifecycle.Suspend.cancelIpcBlocking S c t1)
-      t1.blockingServer?).getTcb? c = some tv := by
+  obtain ⟨tv, hTv⟩ : ∃ tv, (Lifecycle.Suspend.cancelIpcBlocking S c t1).getTcb? c = some tv := by
     obtain ⟨t2, hL1, -⟩ := Lifecycle.Suspend.cancelIpcBlocking_tcb_lookup S c t1 c.toObjId t1 hIS hTo
     have hS1 : ((Lifecycle.Suspend.cancelIpcBlocking S c t1).getTcb? c).isSome := by
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hL1]; rfl
-    have hS3 : ((finaliseReplyRevert (Lifecycle.Suspend.cancelIpcBlocking S c t1)
-        t1.blockingServer?).getTcb? c).isSome := by
-      unfold finaliseReplyRevert
-      cases t1.blockingServer? with
-      | none => exact hS1
-      | some sv =>
-        exact PriorityInheritance.propagatePipChainCrossCore_getTcb?_isSome _ _ _ _ hIc c hS1
-    exact Option.isSome_iff_exists.mp hS3
+    exact Option.isSome_iff_exists.mp hS1
   refine ⟨tv, hTv, ?_⟩
-  obtain ⟨t0, h0, e0⟩ := hSameV c tv ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTv)
+  obtain ⟨t0, h0, e0⟩ := hSame c tv ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTv)
   rw [hTo] at h0
   cases h0
   exact (TCB.scBindingScCode_eq_of_binding e0.symm).trans hK
@@ -1272,10 +1256,6 @@ theorem finaliseReplyCallerCancel_hidden (ctx : LabelingContext) (observer : IfO
     {s : SystemState} {c : SeLe4n.ThreadId} {t : TCB} (hInv : s.objects.invExt)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete s)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hT : s.getTcb? c = some t) (hHigh : threadObservable ctx observer c = false)
     (hRh : replyHeadContextHidden ctx observer s t) :
     projectState ctx observer (finaliseReplyCallerCancel s c t) = projectState ctx observer s := by
@@ -1306,16 +1286,7 @@ theorem finaliseReplyCallerCancel_hidden (ctx : LabelingContext) (observer : IfO
   have hP1 := cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer S
     c t1 ep rt hB hValid hHigh hI0 hC0
     (cancelledDonationContextHigh_of_no_donation ctx observer S c t1 hNoDon) hNoOwe
-  have hI1 := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt S c t1 hI0
-  unfold finaliseReplyRevert
-  cases hSv : t1.blockingServer? with
-  | none => exact hP1.trans hP0
-  | some sv =>
-    rw [propagatePipChainCrossCore_preserves_projection ctx observer
-      (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh _ sv _ _
-      (hBlockingChainHigh S _ sv hHigh (by
-        unfold PriorityInheritance.blockingServer; rw [hT1]; exact hSv)) hI1]
-    exact hP1.trans hP0
+  exact hP1.trans hP0
 
 /-- **A finalised thread's IPC cancel is invisible** when the thread, the
 object it is blocked on and its queue neighbours are hidden, and — a caller
@@ -1326,10 +1297,6 @@ theorem finaliseThreadCancel_hidden (ctx : LabelingContext) (observer : IfObserv
     (hInv : s.objects.invExt) (hT : s.getTcb? tid = some t)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete s)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hThr : threadObservable ctx observer tid = false)
     (hTh : objectObservable ctx observer tid.toObjId = false)
     (hW : ∀ x, waitsOn x t.ipcState → objectObservable ctx observer x = false)
@@ -1368,8 +1335,7 @@ theorem finaliseThreadCancel_hidden (ctx : LabelingContext) (observer : IfObserv
   · next e hB => exact hEnd e true (hW e (by simp [waitsOn, hB]))
   · next e hB => exact hEnd e false (hW e (by simp [waitsOn, hB]))
   · next e hB => exact hEnd e false (hW e (by simp [waitsOn, hB]))
-  · exact ⟨finaliseReplyCallerCancel_hidden ctx observer hInv hValid hIdx
-      hBlockingChainHigh hT hThr hRh, (finaliseReplyCallerCancel_binding hInv hT).1⟩
+  · exact ⟨finaliseReplyCallerCancel_hidden ctx observer hInv hValid hIdx hT hThr hRh, (finaliseReplyCallerCancel_binding hInv hT).1⟩
   · exact ⟨rfl, hInv⟩
 
 /-- **A finalised thread's IPC cancel keeps the object index complete**: the notification and endpoint cancels keep the index and fill no
@@ -1686,10 +1652,6 @@ theorem finaliseThread_hidden (ctx : LabelingContext) (observer : IfObserver)
     {st : SystemState} {x : SeLe4n.ObjId} (hInv : st.objects.invExt)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hX : objectObservable ctx observer x = false) (hH : threadFinaliseHidden ctx observer st x) :
     projectState ctx observer (finaliseThread x st) = projectState ctx observer st := by
   unfold finaliseThread; dsimp only
@@ -1709,8 +1671,7 @@ theorem finaliseThread_hidden (ctx : LabelingContext) (observer : IfObserver)
     obtain ⟨hP1, hI1, t1, hT1, e1, e2, e3, e4, e5, e6, -, e7⟩ :=
       finaliseThreadUnbindNotification_hidden ctx observer hInv hT hG hX h1
     have hIdx1 := finaliseThreadUnbindNotification_index hInv hT hG hIdx
-    obtain ⟨hP2, hI2⟩ := finaliseThreadCancel_hidden ctx observer hI1 hT1 hValid hIdx1
-      hBlockingChainHigh h8 hX
+    obtain ⟨hP2, hI2⟩ := finaliseThreadCancel_hidden ctx observer hI1 hT1 hValid hIdx1 h8 hX
       (by rw [e1]; exact h3) (by rw [e2]; exact h4) (by rw [e3]; exact h5)
       (by rw [e4]; exact h6) (by rw [e5]; exact h7)
       (fun r sc hR hN => h9 r sc (by
@@ -2055,10 +2016,6 @@ theorem finaliseReplyUnheld_hidden (ctx : LabelingContext) (observer : IfObserve
     {st : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.ThreadId} {t : TCB}
     (hInv : st.objects.invExt) (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hX : st.getObject? x = some (.reply r)) (hT : st.getTcb? c = some t)
     (hF0 : replyCallerFinalisable st x r c t = false)
     (hU : replyUnheldPopAdmitted st x r c t = true)
@@ -2094,20 +2051,9 @@ theorem finaliseReplyUnheld_hidden (ctx : LabelingContext) (observer : IfObserve
         have hI2 := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st1 c t1 hI1
         have eC : finaliseReplyCancel st1 r1 c t1 = Lifecycle.Suspend.cancelIpcBlocking st1 c t1 := by
           unfold finaliseReplyCancel; rw [hHead]; rfl
-        have hRev : projectState ctx observer
-            (finaliseReplyRevert (Lifecycle.Suspend.cancelIpcBlocking st1 c t1) t1.blockingServer?) =
-            projectState ctx observer (Lifecycle.Suspend.cancelIpcBlocking st1 c t1) := by
-          unfold finaliseReplyRevert
-          cases hSv : t1.blockingServer? with
-          | none => rfl
-          | some sv =>
-            exact propagatePipChainCrossCore_preserves_projection ctx observer
-              (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh _ sv _ _
-              (hBlockingChainHigh st1 _ sv hHigh (by
-                unfold PriorityInheritance.blockingServer; rw [hT1]; exact hSv)) hI2
         rw [eC, finaliseThreadSuspend_hidden ctx observer _ _
-          (FinaliseFrame.finaliseReplyRevert _ _ hI2).invExt
-          (hValid.coherenceImpliesObjectHigh observer _ hHigh) hHigh, hRev, hP1, hP]
+          hI2
+          (hValid.coherenceImpliesObjectHigh observer _ hHigh) hHigh, hP1, hP]
       · exact hP
     · exact hP
   · exact hP
@@ -2118,8 +2064,7 @@ hidden: the cancel's reply arm, with the donation return a head reply makes
 migration (`cancelIpcBlockingMigrated_preserves_projection`), the deschedule of
 the thread the context is taken from, hidden since the hidden caller lent it the
 context (`descheduledHolderHigh_of_donationOwnerFlowsToHolder`, from the loan the
-admission reads: `finaliseReply_armPremises`), the boost revert along the
-caller's blocking chain (`propagatePipChainCrossCore_preserves_projection`), and
+admission reads: `finaliseReply_armPremises`), and
 the caller's suspend (`finaliseThreadSuspend_hidden`); a stashed reply's unlink
 (`finaliseReplyUnstash_hidden`). -/
 theorem finaliseReply_hidden (ctx : LabelingContext) (observer : IfObserver)
@@ -2128,10 +2073,6 @@ theorem finaliseReply_hidden (ctx : LabelingContext) (observer : IfObserver)
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hH : replyFinaliseHidden ctx observer st x) :
     projectState ctx observer (finaliseReply x st) = projectState ctx observer st := by
   unfold finaliseReply
@@ -2162,25 +2103,13 @@ theorem finaliseReply_hidden (ctx : LabelingContext) (observer : IfObserver)
                 hP1]
           have hI1 := cancelIpcBlockingReclaimed_objects_invExt ⟨r.callerCode⟩ t st
             (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st ⟨r.callerCode⟩ t hInv)
-          have hRev : projectState ctx observer
-              (finaliseReplyRevert (cancelIpcBlockingReclaimed ⟨r.callerCode⟩ t st)
-                t.blockingServer?) =
-              projectState ctx observer (cancelIpcBlockingReclaimed ⟨r.callerCode⟩ t st) := by
-            unfold finaliseReplyRevert
-            cases hS : t.blockingServer? with
-            | none => rfl
-            | some sv =>
-              exact propagatePipChainCrossCore_preserves_projection ctx observer
-                (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh _ sv _ _
-                (hBlockingChainHigh st _ sv hHigh (by
-                  unfold PriorityInheritance.blockingServer; rw [hT]; exact hS)) hI1
           rw [finaliseReplyCancel_eq hX hF, finaliseThreadSuspend_hidden ctx observer _ _
-            (FinaliseFrame.finaliseReplyRevert _ _ hI1).invExt
-            (hValid.coherenceImpliesObjectHigh observer _ hHigh) hHigh, hRev, hPR]
+            hI1
+            (hValid.coherenceImpliesObjectHigh observer _ hHigh) hHigh, hPR]
         · next hF0 =>
           split
           · next hU =>
-            exact finaliseReplyUnheld_hidden ctx observer hInv hValid hIdx hBlockingChainHigh
+            exact finaliseReplyUnheld_hidden ctx observer hInv hValid hIdx
               hX hT (by simpa using hF0) hU (hH.1 r hX (by simpa using h0))
               (fun sc => hH.2.2 r sc hX)
           · rfl
@@ -2211,10 +2140,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false) :
+    :
     projectState ctx observer (finaliseFinalObject target st) = projectState ctx observer st := by
   unfold finaliseFinalObject
   split
@@ -2303,10 +2229,10 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
           · exact hP1
         · exact hP1
       · exact hP1
-    · exact finaliseThread_hidden ctx observer h.2.1 hValid hIdx hBlockingChainHigh hX
+    · exact finaliseThread_hidden ctx observer h.2.1 hValid hIdx hX
         (hTF h0)
     · exact finaliseSchedContext_hidden ctx observer h.2.1 hX (hSF h0)
-    · exact finaliseReply_hidden ctx observer h.2.1 h.1 hLc hFlow hValid hIdx hBlockingChainHigh
+    · exact finaliseReply_hidden ctx observer h.2.1 h.1 hLc hFlow hValid hIdx
         (hRF h0)
     · rfl
   · rfl
@@ -2329,10 +2255,6 @@ private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
     (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
@@ -2345,7 +2267,7 @@ private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
     (fun h0 => (hRP h0).of_root_back (fun r hr => (hF.write.roots_iff _ r).1 hr)
       (.of_pools_eq hF.ghosts.asidPools hF.asidPoolView)),
     finaliseFinalObject_preserves_projection ctx observer target h hLc hx hW hBd hTF hSF hRF hFlow
-      hValid hIdx hBlockingChainHigh]
+      hValid hIdx]
 
 /-- WS-ZA ZA6.32: **a line's state write is invisible to an observer its
 interrupt node is hidden from**: the projection shows a line's state through
@@ -2392,10 +2314,6 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
     (hLabelled : idPoolsLabelled ctx st)
     (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
@@ -2408,7 +2326,7 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
   rcases releaseFinalRegistration_cases target st with hE | ⟨ep, h0, hEp, hC, hRev⟩
   · rw [hE]
     exact finaliseThenRetire_preserves_projection ctx observer ec target finalWord h hLc hx hW hBd
-      hTF hSF hRF hFlow hValid hIdx hBlockingChainHigh hNamed hLabelled hRP
+      hTF hSF hRF hFlow hValid hIdx hNamed hLabelled hRP
   -- WS-ZA ZA5.5: the release revokes the registration the endpoint records,
   -- which names that endpoint, hidden from the observer; it rewrites that
   -- endpoint alone, so every hypothesis, which reads threads, notifications,
@@ -2452,8 +2370,7 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     hValid
     (fun oid hne => by
       rw [hSetEq]
-      exact hIdx oid (fun hn => hne ((revokeService_objects_none_iff hRev hObjInv oid).2 hn)))
-    hBlockingChainHigh hNamed
+      exact hIdx oid (fun hn => hne ((revokeService_objects_none_iff hRev hObjInv oid).2 hn))) hNamed
     (idPoolsLabelled_of_idPools_eq hLabelled hFr.ghosts.pools.1)
     (fun h0 => (hRP h0).of_root_back
       (fun r hr => hBk hr (fun _ e => by cases e)) (.of_pools_eq hFr.ghosts.asidPools hFr.asidPoolView))).trans hP0

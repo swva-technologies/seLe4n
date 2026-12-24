@@ -164,11 +164,11 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
         · rw [h2]
           exact (replyRecvTransferThenStoppedState_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW).1
       · rw [hX]
-        obtain ⟨c1, i1⟩ := cancelReplyHolder_stepCovers (otherCore e) _ hd e iW
+        obtain ⟨c1, i1⟩ := cancelReplyHolder_stepCovers (otherCore e) _ hd iW
         refine ⟨contextMatchesCurrentOnCore_of_savedRegs
           (by rw [cancelReplyHolder_currentOnCore]; exact hC0) hC0 ?_
           (c1.banksKept e (ne_otherCore e)) hSp, c1, i1⟩
-        rcases cancelReplyHolder_savedRegsWrittenFree (e := otherCore e) (holder := hd) (ec := e)
+        rcases cancelReplyHolder_savedRegsWrittenFree (e := otherCore e) (holder := hd)
           iW (blockedCurrentNowhere_of_currentDequeuedUnique E1.dequeued) hBNR1 tid with x | x
         · exact x
         · exact absurd hC0 (x e (ne_otherCore e)).1

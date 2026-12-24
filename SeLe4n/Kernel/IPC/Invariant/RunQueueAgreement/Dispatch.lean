@@ -1257,7 +1257,6 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
       queueHeadBlockedConsistent (endpointReplyOnCore tid prevCaller msg c st).1 := fun _ hOk =>
     endpointReplyOnCore_preserves_queueHeadBlockedConsistent tid prevCaller msg c st hInv hQ hOk
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   generalize endpointReplyOnCore tid prevCaller msg c st = p at hE h hC1 hInv1 hEB hCB hQ1 hPrev
   obtain ⟨st1, r⟩ := p
   dsimp only at hE hC1 hInv1 hEB hCB hQ1 hPrev
@@ -1335,9 +1334,7 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
   have hAll := (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans hR
   obtain ⟨hI2, hR2⟩ := hAll.1.links hInv hRf
   have hD2 := hAll.2 hInv hRf hR2 hD
-  have hPH := (replyRecvPostReceiveDonation_runQueueStage hI2 hR2 (hD2.coherent nt) hPost).trans
-    (applyReceiveLegPipHandoff_runQueueStage st3 tid nt
-      ((recordedReplyServer? st prevCaller).getD tid) c)
+  have hPH := (replyRecvPostReceiveDonation_runQueueStage hI2 hR2 (hD2.coherent nt) hPost)
   exact hAll.trans hPH.entry
 
 /-- A receive run on its busy-reply-cancelled state keeps the run queues in
@@ -1349,21 +1346,21 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
     (st st' : SystemState)
     (P : SyscallArmPremises st executingCore tid)
     (h : receiveResolvedArm ctx decoded gate tid epId executingCore
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     SystemState.RunQueueEntryStage st st' := by
   unfold receiveResolvedArm at h
   -- WS-SX SX4: the busy reply's holder is cancelled first; the receive then
   -- runs from the cancelled state, which keeps every premise it reads.
   have hSC : SystemState.RunQueueEntryStage st
-        (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      endpointHeadsWakeable (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st).scheduler.currentOnCore
+        (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      endpointHeadsWakeable (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      (cancelRecvBusyReply ctx tid gate decoded st).scheduler.currentOnCore
         executingCore = some tid ∧
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st).activeAt tid := by
-    rcases cancelRecvBusyReply_cases ctx tid gate decoded executingCore st with e | ⟨hd, hne, e⟩ <;>
+      (cancelRecvBusyReply ctx tid gate decoded st).activeAt tid := by
+    rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;>
       rw [e]
     · exact ⟨(RunQueueStage.refl _).entry, P.endpointHeads, P.current, P.currentActive⟩
-    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd executingCore,
+    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd,
         cancelReplyHolder_endpointHeadsWakeable P.objInv P.dequeued
           P.toEntryPremises.queueHeadCancelFacts,
         by rw [cancelReplyHolder_currentOnCore]; exact P.current,
@@ -1371,7 +1368,7 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
   obtain ⟨hS, hHC, hCurC, hActC⟩ := hSC
   obtain ⟨hIC, hRC⟩ := hS.1.links P.objInv P.refined
   have hDC := hS.2 P.objInv P.refined hRC P.dequeued
-  generalize cancelRecvBusyReply ctx tid gate decoded executingCore st = stC
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC
     at h hS hHC hCurC hActC hIC hRC hDC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
@@ -1423,7 +1420,7 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
         hCurR P.notIdle hActR) hRecv
     obtain ⟨_, hR2⟩ := E.1.links hIR hRR
     exact runQueueEntryStage_trans_of_invExt (hS.trans R.entry) fun _ _ => E.trans
-      ((applyReceiveRendezvousHandoff_runQueueStage
+      ((applyReceiveRendezvousDonation_runQueueStage
           ((E.2 hIR hRR hR2 hDR).coherent _) hHand).trans
         (stageDeliveredMessage_runQueueStage _ _ _)).entry
   · cases h

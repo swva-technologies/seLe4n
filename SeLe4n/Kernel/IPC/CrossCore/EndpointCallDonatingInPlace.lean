@@ -264,10 +264,9 @@ noncomputable def performCallDonating (st : SystemState) (endpointId : SeLe4n.Ob
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment
+  (migrateSchedContextReplenishment
       (donateSchedContextInPlace (storeCallRendezvous st endpointId caller r next rid msg core)
-        caller r scId) scId donorHome doneeHome) r core).1
+        caller r scId) scId donorHome doneeHome)
 
 /-- `performCallDonating` behind the successor's link word
 (`performCallDonatingCode_eq`). -/
@@ -275,10 +274,9 @@ noncomputable def performCallDonating (st : SystemState) (endpointId : SeLe4n.Ob
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment
+  (migrateSchedContextReplenishment
       (donateSchedContextInPlace (storeCallRendezvousCode st endpointId caller r nextCode rid msg
-        core) caller r scId) scId donorHome doneeHome) r core).1
+        core) caller r scId) scId donorHome doneeHome)
 
 theorem performCallDonatingCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
@@ -299,10 +297,9 @@ saved registers. -/
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment
+  let X := (migrateSchedContextReplenishment
       (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid core)
-        caller r scId) scId donorHome doneeHome) r core).1
+        caller r scId) scId donorHome doneeHome)
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
@@ -353,8 +350,7 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
   unfold performCallDonating performCallDonatingDelivered
   rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
-    migrateSchedContextReplenishment_mapTcbInPlace,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+    migrateSchedContextReplenishment_mapTcbInPlace, Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]

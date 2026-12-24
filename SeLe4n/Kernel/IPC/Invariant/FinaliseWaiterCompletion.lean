@@ -174,121 +174,6 @@ theorem updateTcb (st : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB)
 
 end WaiterFrame
 
--- ============================================================================
--- The priority-inheritance walk keeps every thread off the run queues off them
--- ============================================================================
-
-open SeLe4n.Kernel.Concurrency (CoreId) in
-/-- **A boost keeps a thread off every run queue off them**: its object write
-rewrites the holder's `pipBoost` alone, and its bucket re-key moves only a
-holder already queued on the core, whose run-core code is not zero. -/
-theorem updatePipBoostOnCore_runCoreCode_zero (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (y : SeLe4n.ThreadId) (t : TCB)
-    (hT : st.getTcb? y = some t) (h0 : t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) :
-    ∃ t', (PriorityInheritance.updatePipBoostOnCore st c tid).getTcb? y = some t' ∧
-      t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
-  have hMark : ∀ (S : SystemState) k, (markKeyChangeFor S tid k).getTcb? y = S.getTcb? y :=
-    fun S k => by unfold SystemState.getTcb?; rw [markKeyChangeFor_objects]
-  cases hTid : st.getTcb? tid with
-  | none =>
-    unfold PriorityInheritance.updatePipBoostOnCore
-    rw [SystemState.getTcbWitnessed?_eq_none hTid]
-    exact ⟨t, hT, h0⟩
-  | some tcb =>
-    have hRw : ∀ (new : TCB) (hA : st.rewriteAdmissible tid.toObjId (.tcb new)),
-        new.runCoreCode = tcb.runCoreCode →
-        ∃ t', (st.rewriteObject tid.toObjId (.tcb new) hA).getTcb? y = some t' ∧
-          t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
-      intro new hA hNew
-      by_cases hy : tid.toObjId = y.toObjId
-      · have hyt : y = tid :=
-          Classical.byContradiction fun hne => threadId_toObjId_ne hne hy
-        subst hyt
-        rw [hTid] at hT; cases hT
-        refine ⟨new, ?_, hNew.trans h0⟩
-        rw [SystemState.getTcb?_eq_some_iff]
-        exact SystemState.rewriteObject_objects_self _ _ _ hA hInv
-      · exact ⟨t, by rw [SystemState.rewriteObject_getTcb?_ne _ _ _ hA hInv y hy]; exact hT, h0⟩
-    unfold PriorityInheritance.updatePipBoostOnCore
-    simp only [SystemState.getTcbWitnessed?_eq_some hTid]
-    split
-    · exact ⟨t, hT, h0⟩
-    · split
-      · rename_i hQ
-        split
-        · have hyt : y ≠ tid := by
-            intro e; subst e
-            rw [hTid] at hT; cases hT
-            unfold SystemState.queuedOn at hQ; rw [hTid] at hQ
-            simp only [beq_iff_eq] at hQ; omega
-          have hReq : ∀ (S : SystemState) (p : SeLe4n.Priority),
-              (∃ t1, S.getTcb? y = some t1 ∧ t1.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) →
-              ∃ t2, (S.runRequeueOnCore c tid p).getTcb? y = some t2 ∧ t2.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
-            intro S p ⟨t1, h1, zeroA⟩
-            have hM := SystemState.runRequeueOnCore_runCoreCode_ne S c tid y p hyt
-            rw [h1] at hM
-            cases h2 : (S.runRequeueOnCore c tid p).getTcb? y with
-            | none => rw [h2] at hM; cases hM
-            | some t2 =>
-              rw [h2] at hM
-              simp only [Option.map_some, Option.some.injEq] at hM
-              exact ⟨t2, rfl, hM.trans zeroA⟩
-          rw [hMark]; exact hReq _ _ (hRw _ _ rfl)
-        · rw [hMark]; exact hRw _ _ rfl
-      · rw [hMark]; exact hRw _ _ rfl
-
-open SeLe4n.Kernel.Concurrency (CoreId) in
-/-- ...and so does the whole chain walk, by induction on the fuel. -/
-theorem propagatePipChainCrossCore_runCoreCode_zero (ec : CoreId) :
-    ∀ (fuel : Nat) (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      ∀ (y : SeLe4n.ThreadId) (t : TCB), st.getTcb? y = some t → t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores →
-      ∃ t', (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1.getTcb? y = some t' ∧
-        t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores
-  | 0, st, _, _, _, t, hT, h0 => ⟨t, hT, h0⟩
-  | n + 1, st, tid, hInv, y, t, hT, h0 => by
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    have hB := PriorityInheritance.pipBoostWithWake_preserves_objects_invExt st tid ec hInv
-    obtain ⟨t1, h1, zeroA⟩ := updatePipBoostOnCore_runCoreCode_zero st
-      (determineTargetCore st tid) tid hInv y t hT h0
-    simp only
-    split
-    · exact propagatePipChainCrossCore_runCoreCode_zero ec n _ _ hB y t1 h1 zeroA
-    · exact ⟨t1, h1, zeroA⟩
-
-namespace WaiterFrame
-
-open SeLe4n.Kernel.Concurrency (CoreId) in
-/-- **The priority-inheritance walk keeps every thread and every reply**: it
-rewrites `pipBoost` and run links alone (`propagatePipChainCrossCore_tcb_backward`),
-keeps a thread off the run queues off them, and writes no reply. -/
-theorem propagate (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat)
-    (hInv : st.objects.invExt) (E : SeLe4n.ThreadId → Prop) :
-    WaiterFrame st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 E := by
-  have hBack : ∀ (v : SeLe4n.ThreadId) (t' : TCB),
-      (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1.getTcb? v = some t' →
-      ∃ t, st.getTcb? v = some t ∧ TCB.waiterKeyEq t' t := by
-    intro v t' ht'
-    obtain ⟨t, p, hPre, hEq⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st tid
-      ec fuel hInv v t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp ht')
-    have k := TCB.waiterKeyEq.of_withoutRunLinks hEq
-    exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPre, k⟩
-  refine ⟨fun v t _ ht => ?_, fun v t' _ ht' => hBack v t' ht', fun k r hk _ _ => ?_⟩
-  · have hS := PriorityInheritance.propagatePipChainCrossCore_getTcb?_isSome fuel st tid ec hInv v
-      (by rw [ht]; rfl)
-    obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp hS
-    obtain ⟨t0, h0, k0⟩ := hBack v t' ht'
-    rw [ht] at h0; cases h0
-    refine ⟨t', ht', k0, fun z => ?_⟩
-    obtain ⟨t2, h2, zeroB⟩ := propagatePipChainCrossCore_runCoreCode_zero ec fuel st tid hInv v t ht z
-    rw [ht'] at h2; cases h2; exact zeroB
-  · unfold SystemState.getObject? at hk ⊢
-    rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st tid ec hInv k with
-      e | ⟨pre, -, hp, -, -, -, -⟩
-    · rw [e]; exact hk
-    · rw [hk] at hp; cases hp
-
-end WaiterFrame
-
 namespace WaiterFrame
 
 /-- **A deschedule keeps every other thread and every reply**: it writes run
@@ -379,11 +264,10 @@ theorem finaliseReplyRevertCancel_noHead (st : SystemState) {x : SeLe4n.ObjId}
     (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧
       t.replyObject = some ⟨x.word⟩ ∧
       Lifecycle.Suspend.cancelledCallerDonation? st c t = none ∧
-      finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer? = finaliseReplyRevert
-        (SystemState.unlinkReplyWaiterOpt
+      (finaliseReplyCancel st r c t) = (SystemState.unlinkReplyWaiterOpt
           (Lifecycle.Suspend.consumeReplyLink
             (Lifecycle.Suspend.restoreToReadyCancelled (cutThreadReplyFrameOut st t) c) c t)
-          c t.blockingServer?) t.blockingServer? := by
+          c t.blockingServer?) := by
   obtain ⟨-, -, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
   have hD : Lifecycle.Suspend.cancelledCallerDonation? st c t = none := by
     rcases replyCallerFinalisable_cases hR hF with ⟨-, hD⟩ | ⟨s, -, -, -, hN, -⟩
@@ -401,8 +285,8 @@ theorem finaliseReplyRevertCancel_noHead_schedLinkFrame (st : SystemState)
     (hR : st.getObject? x = some (.reply r))
     (hNH : replyStackLinkIsHead r.next = false)
     (hF : replyCallerFinalisable st x r c t = true) :
-    SchedLinkFrame st (finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer?) ∧
-      (finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer?).objects.invExt := by
+    SchedLinkFrame st (finaliseReplyCancel st r c t) ∧
+      (finaliseReplyCancel st r c t).objects.invExt := by
   obtain ⟨⟨ep, rt, hB⟩, -, hD, hEq⟩ := finaliseReplyRevertCancel_noHead st hR hNH hF
   rw [hEq]
   have F := SchedLinkFrame.replyCancelTail st c t hInv
@@ -412,8 +296,7 @@ theorem finaliseReplyRevertCancel_noHead_schedLinkFrame (st : SystemState)
       c t.blockingServer?).objects.invExt := by
     rw [← cancelIpcBlocking_replyArm_of_noDonation st c t hB hD]
     exact Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st c t hInv
-  exact ⟨F.trans (SchedLinkFrame.finaliseReplyRevert _ _ hI),
-    (FinaliseFrame.finaliseReplyRevert _ _ hI).invExt⟩
+  exact ⟨F, hI⟩
 
 -- ============================================================================
 -- The walk ends every waiter
@@ -474,18 +357,6 @@ theorem serverKept.trans {a b c : SystemState} {x : SeLe4n.ThreadId} (h₁ : ser
 theorem WaiterFrame.serverKept {a b : SystemState} {E : SeLe4n.ThreadId → Prop}
     (h : WaiterFrame a b E) {x : SeLe4n.ThreadId} (hx : ¬ E x) : serverKept a b x :=
   fun tx hX => h.fwd x tx hx hX
-
-/-- The boost revert keeps every thread and every reply, and the store's
-invariant. -/
-theorem finaliseReplyRevert_frame (s : SystemState) (hInv : s.objects.invExt)
-    (o : Option SeLe4n.ThreadId) (E : SeLe4n.ThreadId → Prop) :
-    WaiterFrame s (finaliseReplyRevert s o) E ∧ (finaliseReplyRevert s o).objects.invExt := by
-  cases o with
-  | none => exact ⟨.refl _ _, hInv⟩
-  | some y =>
-    exact ⟨WaiterFrame.propagate s y Concurrency.bootCoreId s.objects.size hInv E,
-      PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt s y
-        Concurrency.bootCoreId s.objects.size hInv⟩
 
 -- ============================================================================
 -- The orphan walk ends every waiter

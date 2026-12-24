@@ -167,7 +167,7 @@ theorem endpointCallCrossCoreDispatch {endpointId : SeLe4n.ObjId} {caller : SeLe
       | exact S
       | (rename_i hD
          have F := ((RecordsFrame.applyCallDonationOnCore S.invExt) hD)
-         exact S.trans (of_frame (F.trans (RecordsFrame.propagatePipChainCrossCore _ _ _ _ F.invExt))))
+         exact S.trans (of_frame (F)))
 
 theorem endpointCallCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId : SeLe4n.ObjId}
     {caller : SeLe4n.ThreadId} {payload : SendPayload}

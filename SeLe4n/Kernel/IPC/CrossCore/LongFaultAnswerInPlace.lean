@@ -211,11 +211,10 @@ no message (`storeFaultReplyRendezvous`), the server's priority walk, then the
 fault answer (`performFaultAnswerLong`) from the replier's registers and IPC
 buffer. -/
 @[noinline] def performFaultReplyAnswerLong (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
+    (rid : SeLe4n.ReplyId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (replier : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) : SystemState :=
-  performFaultAnswerLong (PriorityInheritance.propagatePipChainCrossCore
-      (storeFaultReplyRendezvous st c server rid) server core).1 c kind label
+  performFaultAnswerLong (storeFaultReplyRendezvous st c server rid) c kind label
     ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 replier rf len
 
 /-- **The long fault reply, in place**: a reply of `len` words, more than four,
@@ -239,7 +238,7 @@ theorem faultReplyTransferChecked_inPlaceLong (ctx : LabelingContext) (st : Syst
         (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
           (overflowRegsFrom st replier 0 (len - 4)).toArray) msg grant core
         st keep =
-      .ok ((), performFaultReplyAnswerLong st c server rid core ct.faultKind label ct.faultIp
+      .ok ((), performFaultReplyAnswerLong st c server rid ct.faultKind label ct.faultIp
         ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
         ct.faultX6 ct.faultX7 replier rf len) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -249,9 +248,8 @@ theorem faultReplyTransferChecked_inPlaceLong (ctx : LabelingContext) (st : Syst
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_some]
   obtain ⟨sgi, hD⟩ := replyDispatch_inPlace st replier c server ct ep rid IpcMessage.empty core
     (by simp [IpcMessage.empty]) hT hIpc hRO hSRes hG keep
-  have hW : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (storeReplyRendezvous st c server rid IpcMessage.empty) server core).1 st :=
-    ((ipcBufferReadsAgree_propagatePipChainCrossCore _ server core
+  have hW : ipcWordReadsAgree (storeReplyRendezvous st c server rid IpcMessage.empty) st :=
+    ((ipcBufferReadsAgree.refl _
       ).trans
       (ipcBufferReadsAgree_storeFaultReplyRendezvous st c server rid)).words
   unfold replyTransferOnCoreChecked

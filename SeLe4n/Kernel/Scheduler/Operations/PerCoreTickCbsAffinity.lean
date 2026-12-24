@@ -378,27 +378,6 @@ theorem enqueueRunnableOnCore_homeBindFrame (st : SystemState) (c : CoreId)
   ⟨fun x => enqueueRunnableOnCore_determineTargetCore_eq st c t x hInv,
    fun s => enqueueRunnableOnCore_boundThread st c t hInv s⟩
 
-/-- A priority-inheritance boost write. -/
-theorem updatePipBoostOnCore_homeBindFrame (st : SystemState) (c : CoreId)
-    (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    homeBindFrame st (PriorityInheritance.updatePipBoostOnCore st c t) :=
-  ⟨fun x => PriorityInheritance.updatePipBoostOnCore_determineTargetCore st c t x hInv,
-   fun s => by rw [PriorityInheritance.updatePipBoostOnCore_getSchedContext? st c t hInv]⟩
-
-/-- The priority-inheritance revert: one boost write per chain link. -/
-theorem revertPriorityInheritance_homeBindFrame (st : SystemState) (t : SeLe4n.ThreadId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    homeBindFrame st (PriorityInheritance.revertPriorityInheritance st t fuel) := by
-  induction fuel generalizing st t with
-  | zero => exact .refl _
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have hB := updatePipBoostOnCore_homeBindFrame st bootCoreId t hInv
-    split
-    · exact hB.trans (ih _ _
-        (PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st bootCoreId t hInv))
-    · exact hB
-
 /-- The timeout's abort: its endpoint splice and the timed-out TCB keep every
 thread's placement, and it writes no SchedContext. -/
 theorem abortPendingIpcOnEndpoint_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
@@ -458,9 +437,7 @@ theorem timeoutThread_homeBindFrame {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
     split at h
     · rw [Except.ok.injEq] at h; subst h
       exact hW.trans ((homeBindFrame.of_agreeOffRunLinks
-        (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _)).trans
-        (revertPriorityInheritance_homeBindFrame _ _ _
-          (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hInvW)))
+        (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks _ _ _)))
     · rw [Except.ok.injEq] at h; subst h; exact hW
 
 /-- The exhausted context's timeout pass: its bound thread is timed out when it

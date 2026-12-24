@@ -423,59 +423,6 @@ theorem runRequeueOnCore (S : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
       simp only [Option.map_some, Option.some.injEq] at hM
       rw [hM]; exact hb t1 h1
 
-/-- **A boost keeps every run-core code bounded**: its write keeps the holder's
-code, and its re-key leaves the holder queued on the core it was on. -/
-theorem updatePipBoostOnCore (s : SystemState) (c : CoreId) (tid y : SeLe4n.ThreadId)
-    (hInv : s.objects.invExt) (hb : runCodeBounded s y) :
-    runCodeBounded (PriorityInheritance.updatePipBoostOnCore s c tid) y := by
-  have hMark : ∀ (S : SystemState) k, runCodeBounded S y → runCodeBounded (markKeyChangeFor S tid k) y :=
-    fun S k h t ht => h t (by unfold SystemState.getTcb? at ht ⊢; rwa [markKeyChangeFor_objects] at ht)
-  cases hTid : s.getTcb? tid with
-  | none =>
-    unfold PriorityInheritance.updatePipBoostOnCore
-    rw [SystemState.getTcbWitnessed?_eq_none hTid]
-    exact hb
-  | some tcb =>
-    have hRw : ∀ (new : TCB) (hA : s.rewriteAdmissible tid.toObjId (.tcb new)),
-        new.runCoreCode = tcb.runCoreCode →
-        runCodeBounded (s.rewriteObject tid.toObjId (.tcb new) hA) y := by
-      intro new hA hNew t' ht'
-      by_cases hy : tid.toObjId = y.toObjId
-      · have hyt : y = tid :=
-          Classical.byContradiction fun hne => threadId_toObjId_ne hne hy
-        subst hyt
-        have hSelf := SystemState.rewriteObject_objects_self _ _ _ hA hInv
-        have e : (s.rewriteObject y.toObjId (.tcb new) hA).getTcb? y = some new :=
-          (SystemState.getTcb?_eq_some_iff _ _ _).mpr hSelf
-        rw [e] at ht'; cases ht'
-        rw [hNew]; exact hb tcb hTid
-      · rw [SystemState.rewriteObject_getTcb?_ne _ _ _ hA hInv y hy] at ht'
-        exact hb t' ht'
-    unfold PriorityInheritance.updatePipBoostOnCore
-    simp only [SystemState.getTcbWitnessed?_eq_some hTid]
-    split
-    · exact hb
-    · split
-      · split
-        · exact hMark _ _ (runRequeueOnCore _ c tid _ y (hRw _ _ rfl))
-        · exact hMark _ _ (hRw _ _ rfl)
-      · exact hMark _ _ (hRw _ _ rfl)
-
-/-- ...and so does the whole chain walk, by induction on the fuel. -/
-theorem propagate (ec : CoreId) :
-    ∀ (fuel : Nat) (s : SystemState) (tid y : SeLe4n.ThreadId), s.objects.invExt →
-      runCodeBounded s y →
-      runCodeBounded (PriorityInheritance.propagatePipChainCrossCore s tid ec fuel).1 y
-  | 0, _, _, _, _, hb => hb
-  | n + 1, s, tid, y, hInv, hb => by
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    have hB := PriorityInheritance.pipBoostWithWake_preserves_objects_invExt s tid ec hInv
-    have h1 := updatePipBoostOnCore s (determineTargetCore s tid) tid y hInv hb
-    simp only
-    split
-    · exact propagate ec n _ _ y hB h1
-    · exact h1
-
 end runCodeBounded
 
 -- ============================================================================
@@ -593,10 +540,7 @@ theorem replyStep : FinaliseReplyStep (finaliseCarried st y) := by
     · exact ⟨hM, hMI⟩
     · exact ⟨runCodeBounded.descheduleAtPlacement _ _ y hM,
         descheduleAtPlacement_preserves_objects_invExt _ _ hMI⟩
-  unfold finaliseReplyRevert
-  split
-  · exact runCodeBounded.propagate _ _ _ _ y hD.2 hD.1
-  · exact hD.1
+  exact hD.1
 
 /-- WS-ZA ZA6.34: own-cancel's head cut (`reply_remove_tcb`) carries it: it keeps
 the invariant (`finaliseStepInvariant.cut`), is a run-queue stage, a finalisation
@@ -763,7 +707,7 @@ theorem finaliseReplyRevertCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId}
     {y : SeLe4n.ObjId} {r : Reply}
     (hInv : s.objects.invExt) (hX : s.getTcb? x = some t1)
     (hG : replyCallerFinalisable s y r x t1 = true) :
-    ∃ t2, (finaliseReplyRevert (finaliseReplyCancel s r x t1) t1.blockingServer?).getTcb? x =
+    ∃ t2, (finaliseReplyCancel s r x t1).getTcb? x =
         some t2 ∧ t2.cancelKey = TCB.quietKey t1.bindKey := by
   · obtain ⟨-, -, -, -, ⟨ep, rt, hB⟩, -⟩ := replyCallerFinalisable_parts hG
     have hCI := Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s x t1 hInv
@@ -809,12 +753,7 @@ theorem finaliseReplyRevertCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId}
         · exact hMI
         · exact descheduleAtPlacement_preserves_objects_invExt _ _ hMI
       · exact ⟨tcbProjKept.refl _, hCI⟩
-    have hRv := tcbProjKept.of_waiterFrame (g := TCB.cancelKey)
-      (finaliseReplyRevert_frame _ hF.2 t1.blockingServer? (fun _ => False)).1
-      (fun u v k => by
-        obtain ⟨-, a2, -, a4, a5, -, a7, a8, a9⟩ := k
-        simp only [TCB.cancelKey, a2, a4, a5, a7, a8, a9])
-    obtain ⟨t3, h3, k3⟩ := (hRv.trans hF.1).get h2
+    obtain ⟨t3, h3, k3⟩ := hF.1.get h2
     exact ⟨t3, h3, k3.trans k2⟩
 
 /-- **A finalised thread's own reply cancel quiets it** (WS-ZA ZA6.34): on a

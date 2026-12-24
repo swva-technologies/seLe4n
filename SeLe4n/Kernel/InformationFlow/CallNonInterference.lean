@@ -230,10 +230,6 @@ theorem endpointCallCrossCoreDispatch_preserves_projection {epId : SeLe4n.ObjId}
     {caller : SeLe4n.ThreadId} {payload : SendPayload} {ec : CoreId}
     {st st' : SystemState} {r : CapTransferSummary × Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hCallerHigh : threadObservable ctx observer caller = false)
     (hG : ctx.threadLabelOf caller = ctx.endpointLabelOf epId)
     (hQ : endpointQueueLabelsAgree ctx st)
@@ -289,9 +285,7 @@ theorem endpointCallCrossCoreDispatch_preserves_projection {epId : SeLe4n.ObjId}
               (by rw [hCv]; exact hCO)
               (by rw [hRv]; exact hValid.coherenceImpliesObjectHigh observer rcv hRH) hInv1 hDon
             have hInv2 := applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _ hInv1 hDon
-            exact (propagatePipChainCrossCore_preserves_projection ctx observer
-              (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh s2 rcv ec _ hRH
-              hInv2).trans (hP2.trans hP1)
+            exact (hP2.trans hP1)
         · cases h
       · cases h; exact hP1
     · cases h; exact hP1
@@ -304,10 +298,6 @@ theorem endpointCallCrossCoreDispatchChecked_preserves_projection {epId : SeLe4n
     {caller : SeLe4n.ThreadId} {payload : SendPayload} {ec : CoreId}
     {st st' : SystemState} {r : CapTransferSummary × Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hCallerHigh : threadObservable ctx observer caller = false)
     (hQ : endpointQueueLabelsAgree ctx st)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
@@ -323,7 +313,7 @@ theorem endpointCallCrossCoreDispatchChecked_preserves_projection {epId : SeLe4n
   · rename_i hGate
     have hG : ctx.threadLabelOf caller = ctx.endpointLabelOf epId :=
       (twoWayLabelGate_iff_eq _ _).mp (endpointFlowGate_implies_twoWay ctx epId _ _ hGate)
-    exact endpointCallCrossCoreDispatch_preserves_projection hValid hBlockingChainHigh
+    exact endpointCallCrossCoreDispatch_preserves_projection hValid
       hCallerHigh hG hQ hTransfer hObjInv hIdx hBind h
   · cases h
 
@@ -334,10 +324,6 @@ theorem endpointCallCrossCoreDispatchChecked_staged_preserves_projection
     {epId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId} {payload : SendPayload} {ec : CoreId}
     {st st' : SystemState} {summary : CapTransferSummary} {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hCallerHigh : threadObservable ctx observer caller = false)
     (hQ : endpointQueueLabelsAgree ctx st)
     (hTransfer : ∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
@@ -360,7 +346,7 @@ theorem endpointCallCrossCoreDispatchChecked_staged_preserves_projection
       exact this
     · cases h
   exact (stageWokenDelivery_preserves_projection ctx observer st' _ _ hInv').trans
-    (endpointCallCrossCoreDispatchChecked_preserves_projection hValid hBlockingChainHigh
+    (endpointCallCrossCoreDispatchChecked_preserves_projection hValid
       hCallerHigh hQ hTransfer hObjInv hIdx hBind h)
 
 end CallProjection

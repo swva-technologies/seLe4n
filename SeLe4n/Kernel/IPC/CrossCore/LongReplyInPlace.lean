@@ -212,9 +212,8 @@ registers `rf`) written into the caller's saved registers and its overflow
 words copied from its IPC buffer into the caller's (`deliverLongSendFrame`). -/
 @[noinline] def performReplyDeliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) : SystemState :=
-  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
-      (storeReplyRendezvousReady st c server rid) server core).1 c
+    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
+  deliverLongSendFrame (storeReplyRendezvousReady st c server rid) c
     SeLe4n.arm64DefaultLayout rf len replier badgeWord badged 0
 
 /-- **The reply rendezvous is the delivered one** for a message of more than
@@ -222,16 +221,15 @@ four words, its inline words read in the replier's registers and the rest in
 its IPC buffer. -/
 theorem performReplyRendezvous_eq_deliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool)
     (hLen : 4 ≤ len) :
     performReplyRendezvous st c server rid
         (longSendMessage SeLe4n.arm64DefaultLayout rf st replier len
-          (SeLe4n.Badge.opt badgeWord badged)) core =
-      performReplyDeliveredLong st c server rid rf len replier badgeWord badged core := by
+          (SeLe4n.Badge.opt badgeWord badged)) =
+      performReplyDeliveredLong st c server rid rf len replier badgeWord badged := by
   unfold performReplyRendezvous performReplyDeliveredLong
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+  rw [storeReplyRendezvous_eq_hold _ _ _ _ _]
   exact (deliverLongSendFrame_eq _ st c replier SeLe4n.arm64DefaultLayout rf len badgeWord badged 0
-    ((ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
-      (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)).words rfl hLen).symm
+    ((ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)).words rfl hLen).symm
 
 end SeLe4n.Kernel

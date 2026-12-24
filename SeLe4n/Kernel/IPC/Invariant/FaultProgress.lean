@@ -188,15 +188,12 @@ theorem endpointCallCrossCoreDispatch_caller_not_runnable
                         stW.scheduler.currentOnCore executingCore :=
                     ((applyCallDonationOnCore_runQueue_current_eq stW stD
                         callerV receiverV _ _ executingCore) hDon)
-                  have hEq : (PriorityInheritance.propagatePipChainCrossCore stD receiverTid
-                      executingCore).1 = st' := congrArg Prod.fst hStep
+                  have hEq : stD = st' := congrArg Prod.fst hStep
                   subst hEq
                   refine ⟨?_, ?_⟩
-                  · rw [PriorityInheritance.propagatePipChainCrossCore_mem_runQueueOnCore _ stD
-                      receiverTid caller executingCore executingCore, hDonSched.1]
+                  · rw [hDonSched.1]
                     exact hW.1
-                  · rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore _ stD receiverTid
-                      executingCore executingCore, hDonSched.2]
+                  · rw [hDonSched.2]
                     exact hW.2
               · exact absurd (congrArg Prod.snd hStep) (by simp)
             · have hEq : stW = st' := congrArg Prod.fst hStep

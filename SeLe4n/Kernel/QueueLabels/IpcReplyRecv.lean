@@ -63,7 +63,6 @@ theorem endpointReplyRecvAnsweringOnCore
       grant c st = .ok (summary, st')) :
     QueueLabelsGrowFrame tid epId st st' := by
   unfold _root_.SeLe4n.Kernel.endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   have A := QueueLabelsFrame.endpointReplyOnCore (replier := tid) (target := prevCaller)
     (msg := msg) (c := c) hInv
   revert h A
@@ -111,8 +110,7 @@ theorem endpointReplyRecvAnsweringOnCore
   rename_i st3 hPost
   cases h
   have F3 := RecordsFrame.replyRecvPostReceiveDonation S2.invExt hPost
-  have F4 := RecordsFrame.applyReceiveLegPipHandoff st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) c F3.invExt
+  have F4 := RecordsFrame.refl F3.invExt
   exact ((((A.trans (.of_frame F1)).trans FA).trans (.of_frame FR)).thenGrow S2).thenFrame
     (.of_frame (F3.trans F4))
 

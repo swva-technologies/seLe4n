@@ -1306,8 +1306,7 @@ theorem endpointCallCrossCoreDispatch_runQueueEntryStage (endpointId : SeLe4n.Ob
       | (rename_i hD; exact s0.trans ((((applyCallDonationOnCore_runQueueStage
           (by
             rw [SeLe4n.ThreadId.toValid?_some_val_eq caller _ (by assumption)]
-            exact a0 (callKeepsCallerActive_of_head (by assumption) (by assumption)))) hD)).trans
-          (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _)).entry)
+            exact a0 (callKeepsCallerActive_of_head (by assumption) (by assumption)))) hD))).entry)
 
 -- ============================================================================
 -- Delivery staging and fault delivery

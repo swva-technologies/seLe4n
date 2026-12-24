@@ -47,24 +47,6 @@ theorem schedulingPointHidden_of_frame {st st' : SystemState} {c : CoreId}
   ⟨hInv, hRef c, fun t ht => h.queue t ((hMem t).mp ht),
     fun t ht => h.current t (hCur ▸ ht), h.idle⟩
 
-/-- The inheritance re-walk changes no core's run-queue membership. -/
-theorem repropagateFromWaiter_mem_runQueueOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec c : CoreId) (fuel : Nat) (x : SeLe4n.ThreadId) :
-    x ∈ (PriorityInheritance.repropagateFromWaiter st tid ec fuel).scheduler.runQueueOnCore c ↔
-      x ∈ st.scheduler.runQueueOnCore c := by
-  rcases PriorityInheritance.repropagateFromWaiter_cases st tid ec fuel with h | ⟨server, -, h⟩
-  · rw [h]
-  · rw [h]; exact PriorityInheritance.propagatePipChainCrossCore_mem_runQueueOnCore _ _ _ _ _ _
-
-/-- The inheritance re-walk writes no core's `current` slot. -/
-theorem repropagateFromWaiter_currentOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec c : CoreId) (fuel : Nat) :
-    (PriorityInheritance.repropagateFromWaiter st tid ec fuel).scheduler.currentOnCore c =
-      st.scheduler.currentOnCore c := by
-  rcases PriorityInheritance.repropagateFromWaiter_cases st tid ec fuel with h | ⟨server, -, h⟩
-  · rw [h]
-  · rw [h]; exact PriorityInheritance.propagatePipChainCrossCore_currentOnCore _ _ _ _ _
-
 /-- **The priority ops' preemption seam is invisible on every core** when the
 executing core's scheduling point is hidden: the remote and the no-preempt
 arms return the state they were given, and the local arm is the executing
@@ -93,13 +75,6 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
     {sgi : Option (CoreId × Concurrency.SgiKind)}
     (hTargetThreadHigh : threadObservable ctx observer tid = false)
     (hTargetObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hCoherent : ∀ t : SeLe4n.ThreadId,
-        threadObservable ctx observer t = false →
-        objectObservable ctx observer t.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-        threadObservable ctx observer t = false →
-        PriorityInheritance.blockingServer s t = some server →
-        threadObservable ctx observer server = false)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hStep : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb newPriority
@@ -110,16 +85,12 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
     st tid tcb newPriority (determineTargetCore st tid) (effectiveSchedParams st tcb) hSched.objects
   have hProjMid :
       projectState ctx observer
-        (PriorityInheritance.repropagateFromWaiter
-          (markKeyChangeFor
+        (markKeyChangeFor
             (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
               (SchedContext.PriorityManagement.updatePrioritySource st tid tcb newPriority)
               tid newPriority (determineTargetCore st tid))
-            tid (effectiveSchedParams st tcb))
-          tid executingCore st.objects.size) = projectState ctx observer st :=
-    (repropagateFromWaiter_preserves_projection ctx observer hCoherent hBlockingChainHigh
-        _ _ _ _ hTargetThreadHigh hObjMid).trans
-      ((markKeyChangeFor_preserves_projection ctx observer _ _ _).trans
+            tid (effectiveSchedParams st tcb)) = projectState ctx observer st :=
+    ((markKeyChangeFor_preserves_projection ctx observer _ _ _).trans
         ((migrateRunQueueBucketOnCore_preserves_projection ctx observer _ tid newPriority _
             hTargetThreadHigh).trans
           (updatePrioritySource_preserves_projection ctx observer st tid tcb newPriority
@@ -128,17 +99,15 @@ theorem applyPriorityChangeOnCore_preserves_projection {st st' : SystemState}
     ((SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb newPriority).trans
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid newPriority
         (determineTargetCore st tid))).trans
-    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb)).trans
-      (PriorityInheritance.repropagateFromWaiter_runQueueStage _ tid executingCore
-        st.objects.size))
+    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb)))
   obtain ⟨hInvMid, hRefMid⟩ := hStage.1.links hSched.objects hRefined
   have hSchedMid := schedulingPointHidden_of_frame hSched hInvMid hRefMid
     (fun x => by
-      rw [repropagateFromWaiter_mem_runQueueOnCore, markKeyChangeFor_runQueueOnCore,
+      rw [markKeyChangeFor_runQueueOnCore,
         migrateRunQueueBucketOnCore_mem_runQueueOnCore,
         SchedContext.PriorityManagement.updatePrioritySource_scheduler_eq])
     (by
-      rw [repropagateFromWaiter_currentOnCore, markKeyChangeFor_currentOnCore,
+      rw [markKeyChangeFor_currentOnCore,
         migrateRunQueueBucketOnCore_currentOnCore,
         SchedContext.PriorityManagement.updatePrioritySource_scheduler_eq])
   exact ((priorityRescheduleOnCore_lowEquivalent hSchedMid hStep) bootCoreId).trans hProjMid
@@ -152,13 +121,6 @@ theorem setPriorityOnCore_preserves_projection
     (sgi : Option (CoreId × Concurrency.SgiKind))
     (hTargetThreadHigh : threadObservable ctx observer vTargetTid.val = false)
     (hTargetObjHigh : objectObservable ctx observer vTargetTid.val.toObjId = false)
-    (hCoherent : ∀ t : SeLe4n.ThreadId,
-        threadObservable ctx observer t = false →
-        objectObservable ctx observer t.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-        threadObservable ctx observer t = false →
-        PriorityInheritance.blockingServer s t = some server →
-        threadObservable ctx observer server = false)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hStep : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
@@ -169,8 +131,7 @@ theorem setPriorityOnCore_preserves_projection
   · split at hStep
     · exact absurd hStep (by simp)
     · split at hStep
-      · exact applyPriorityChangeOnCore_preserves_projection hTargetThreadHigh hTargetObjHigh
-          hCoherent hBlockingChainHigh hSched hRefined hStep
+      · exact applyPriorityChangeOnCore_preserves_projection hTargetThreadHigh hTargetObjHigh hSched hRefined hStep
       · exact absurd hStep (by simp)
   · exact absurd hStep (by simp)
 
@@ -184,13 +145,6 @@ theorem setMCPriorityOnCore_preserves_projection
     (sgi : Option (CoreId × Concurrency.SgiKind))
     (hTargetThreadHigh : threadObservable ctx observer vTargetTid.val = false)
     (hTargetObjHigh : objectObservable ctx observer vTargetTid.val.toObjId = false)
-    (hCoherent : ∀ t : SeLe4n.ThreadId,
-        threadObservable ctx observer t = false →
-        objectObservable ctx observer t.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-        threadObservable ctx observer t = false →
-        PriorityInheritance.blockingServer s t = some server →
-        threadObservable ctx observer server = false)
     (hSched : schedulingPointHidden ctx observer st executingCore)
     (hRefined : st.runQueueRefined)
     (hStep : SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid vTargetTid
@@ -219,8 +173,7 @@ theorem setMCPriorityOnCore_preserves_projection
           (fun _ => Iff.rfl) rfl
         dsimp only at hStep
         split at hStep
-        · exact (applyPriorityChangeOnCore_preserves_projection hTargetThreadHigh hTargetObjHigh
-            hCoherent hBlockingChainHigh hSchedMcp hRefMcp hStep).trans hProjMcp
+        · exact (applyPriorityChangeOnCore_preserves_projection hTargetThreadHigh hTargetObjHigh hSchedMcp hRefMcp hStep).trans hProjMcp
         · rw [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨hs, -⟩ := hStep
           exact hs ▸ hProjMcp

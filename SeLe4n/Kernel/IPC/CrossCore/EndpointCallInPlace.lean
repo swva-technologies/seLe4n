@@ -326,16 +326,14 @@ call dispatch commits on a rendezvous that donates nothing. -/
 noncomputable def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore
-    (storeCallRendezvous st endpointId caller r next rid msg core) r core).1
+  (storeCallRendezvous st endpointId caller r next rid msg core)
 
 /-- `performCallRendezvous` behind the successor's link word
 (`performCallRendezvousCode_eq`). -/
 @[noinline] def performCallRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore
-    (storeCallRendezvousCode st endpointId caller r nextCode rid msg core) r core).1
+  (storeCallRendezvousCode st endpointId caller r nextCode rid msg core)
 
 theorem performCallRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)

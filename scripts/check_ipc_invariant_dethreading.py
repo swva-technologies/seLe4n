@@ -384,8 +384,6 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerInventory.lean", "syntax"): 1,
     ("SeLe4n/Kernel/Scheduler/Operations/PerCoreWcrtInventory.lean", "macro_rules"): 1,
     ("SeLe4n/Kernel/Scheduler/Operations/PerCoreWcrtInventory.lean", "syntax"): 1,
-    ("SeLe4n/Kernel/Scheduler/PriorityInheritance/PerCoreInventory.lean", "macro_rules"): 1,
-    ("SeLe4n/Kernel/Scheduler/PriorityInheritance/PerCoreInventory.lean", "syntax"): 1,
     # WS-ZA ZA4.5: the `run_links_back` / `run_links_fwd` tactics -- two
     # tactic-category macros -- and (WS-ZA ZA6.8) two `resident_frame`
     # alternatives over the run-queue writers' machine frames; they mint no

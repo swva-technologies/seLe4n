@@ -437,31 +437,6 @@ theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.
     (SystemState.unlinkReplyWaiter_objectsAgreeOffRunLinks st w s)).linksShrink,
    SystemState.unlinkReplyWaiter_objects_invExt st w s hInv⟩
 
-theorem updatePipBoostOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : LendersFrame st (PriorityInheritance.updatePipBoostOnCore st c t) :=
-  of_kept ⟨fun x r hx =>
-      ((PriorityInheritance.updatePipBoostOnCore_reply_schedContext_iff st c t hInv x).1 r).mp hx,
-    fun x sc hx =>
-      ((PriorityInheritance.updatePipBoostOnCore_reply_schedContext_iff st c t hInv x).2 sc).mp hx,
-    bindingViewsShrink_of_objects fun x => by
-      rcases PriorityInheritance.updatePipBoostOnCore_keepsScBindingAt st c t hInv x with
-        e | ⟨pre, post, h1, h2, hS, hO⟩
-      · exact .of_eq (by rw [e])
-      · rw [h2]; exact .ofTcb h1 (.inr ⟨hS, hO⟩)⟩
-    (RecordsFrame.updatePipBoostOnCore st c t hInv)
-
-theorem revertPriorityInheritance (st : SystemState) (t : SeLe4n.ThreadId) (fuel : Nat)
-    (hInv : st.objects.invExt) :
-    LendersFrame st (PriorityInheritance.revertPriorityInheritance st t fuel) := by
-  induction fuel generalizing st t with
-  | zero => exact refl hInv
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have F := updatePipBoostOnCore st Concurrency.bootCoreId t hInv
-    split
-    · exact F.andThen fun h => ih _ _ h
-    · exact F
-
 theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
     {ec : CoreId} {st : SystemState} {r : SystemState × Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -478,8 +453,7 @@ theorem timeoutThread {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.Th
     split at h
     · rename_i server _
       rw [Except.ok.injEq] at h; subst h
-      exact (L1.andThen fun h => unlinkReplyWaiter _ tid server h).andThen
-        fun h => revertPriorityInheritance _ _ _ h
+      exact L1.andThen fun h => unlinkReplyWaiter _ tid server h
     · rw [Except.ok.injEq] at h; subst h; exact L1
 
 end LendersFrame

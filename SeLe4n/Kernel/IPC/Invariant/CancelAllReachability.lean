@@ -1372,39 +1372,6 @@ theorem consumeReplyLink (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
   · rename_i rid _
     exact consumeCallerReply hInv (SystemState.consumeCallerReply_eq_link st c rid)
 
-/-- The PIP chain walk: each thread it writes keeps every field but its run
-links and its boost (`propagatePipChainCrossCore_tcb_backward`). -/
-theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : Concurrency.CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    NtfnFrame st (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1 := by
-  have hBack : ∀ (k : SeLe4n.ObjId) (tx : TCB),
-      (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1.objects[k]? = some (.tcb tx) →
-      ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tcbNtfnFieldsKept tx ty := by
-    intro k tx hx
-    obtain ⟨ty, p, hy, e⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-      fuel hInv ⟨k.word⟩ tx hx
-    exact ⟨ty, hy, (tcbNtfnFieldsKept.of_withoutRunLinks e).trans ⟨fun _ => Iff.rfl, rfl, rfl, rfl⟩⟩
-  refine ⟨fun k n => ⟨PriorityInheritance.propagatePipChainCrossCore_notification_backward st s ec
-    fuel hInv k n, fun hk => ?_⟩, fun k ty hy => ?_, hBack⟩
-  · rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv k with
-      e | ⟨pre, -, hp, -, -, -, -⟩
-    · rw [e]; exact hk
-    · rw [hp] at hk; cases hk
-  · rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv k with
-      e | ⟨pre, post, hp, hq, -, -, -⟩
-    · exact ⟨ty, by rw [e]; exact hy, .refl ty⟩
-    · rw [hp] at hy; cases hy
-      obtain ⟨ty', hy', r⟩ := hBack k post hq
-      rw [hp] at hy'; cases hy'
-      exact ⟨post, hq, r⟩
-
-/-- The revert of a finalised reply's caller's boost. -/
-theorem finaliseReplyRevert (st : SystemState) (server? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : NtfnFrame st (SeLe4n.Kernel.finaliseReplyRevert st server?) := by
-  cases server? with
-  | none => exact .refl st
-  | some s => exact propagatePip st s _ _ hInv
-
 end NtfnFrame
 
 -- ============================================================================
@@ -1929,9 +1896,9 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
     (hC : SeLe4n.ThreadId.linkIs r.callerCode c = true) (hT : s.getTcb? c = some t)
     (hF : replyCallerFinalisable s x r c t = true) :
     finaliseStepInvariant
-        (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) ∧
+        (cancelIpcBlockingReclaimed c t s) ∧
       timeoutBudgetFrame s
-        (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+        (cancelIpcBlockingReclaimed c t s) := by
   have hI := finaliseReplyStep_keepsIpcInvariantFull s x r c t ⟨h.1, h.2.1, h.2.2.2.2.2⟩ hX hC hT hF
   obtain ⟨-, hNotRes, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
   have hTo := (SystemState.getTcb?_eq_some_iff s c t).mp hT
@@ -1977,8 +1944,7 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
   have hInvM : (cancelIpcBlockingReclaimed c t s).objects.invExt :=
     cancelIpcBlockingReclaimed_objects_invExt c t s hInvC
   have nAll := ((nC.trans (NtfnFrame.of_reach (ReachFieldFrame.of_agreeOffReleaseLinks
-    (cancelIpcBlockingMigrated_agree c t s)))).trans (NtfnFrame.of_agreeOffRunLinks hAgM)).trans
-    (NtfnFrame.finaliseReplyRevert _ t.blockingServer? hInvM)
+    (cancelIpcBlockingMigrated_agree c t s)))).trans (NtfnFrame.of_agreeOffRunLinks hAgM))
   have q := nAll.parts h.2.2.1
   -- The reply-waiter queues.
   have hRW1 := cancelIpcBlocking_preserves_replyWaitersConsistent s c t hT h.2.1 h.2.2.2.1
@@ -1986,14 +1952,6 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
     refine SystemState.replyWaitersConsistent.of_views ?_ hRW1
     unfold cancelIpcBlockingReclaimed
     rw [descheduleUnboundHolder_replyViews_eq, cancelIpcBlockingMigrated_replyViews_eq]
-  have hRW : (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s)
-      t.blockingServer?).replyWaitersConsistent := by
-    unfold finaliseReplyRevert
-    cases t.blockingServer? with
-    | none => exact hRWM
-    | some sv =>
-      exact SystemState.replyWaitersConsistent.of_views
-        (propagatePipChainCrossCore_replyViews_eq _ sv _ _ hInvM) hRWM
   -- The donation chains.
   have hC1 : donationChainWellFormed s1 := by
     rw [← hS1]; exact cutThreadReplyFrameOut_preserves_donationChainWellFormed R t g0.invExt hC0
@@ -2061,13 +2019,7 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
     donationChainWellFormed_of_frame (finaliseWrite.donationChainFrame (.of_agreeOffRunLinks hAgM))
       (donationChainWellFormed_of_frame (finaliseWrite.donationChainFrame
         (.of_agreeOffReleaseLinks (cancelIpcBlockingMigrated_agree c t s))) hC4)
-  have hC5 : donationChainWellFormed
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
-    unfold finaliseReplyRevert
-    cases t.blockingServer? with
-    | none => exact hCM
-    | some sv => exact propagatePipChainCrossCore_preserves_donationChainWellFormed _ sv _ _ hInvM hCM
-  exact ⟨⟨hI.1, hI.2.1, q.1, hRW, hC5, hI.2.2⟩, q.2⟩
+  exact ⟨⟨hI.1, hI.2.1, q.1, hRWM, hCM, hI.2.2⟩, q.2⟩
 
 /-- A stashed reply's unlink carries it, and frames every budget: the
 receiver's stash, a field neither the queues nor the budgets read, rewritten in

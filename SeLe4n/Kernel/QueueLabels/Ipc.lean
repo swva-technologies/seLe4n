@@ -199,8 +199,7 @@ theorem endpointCallCrossCoreDispatch {endpointId : SeLe4n.ObjId} {caller : SeLe
       | exact S
       | (rename_i hD
          have F := ((RecordsFrame.applyCallDonationOnCore S.invExt) hD)
-         exact S.thenFrame (.of_frame (F.trans
-           (RecordsFrame.propagatePipChainCrossCore _ _ _ _ F.invExt))))
+         exact S.thenFrame (.of_frame (F)))
 
 /-- **The per-core receive blocks at most its receiver, on its endpoint**: the
 sender it meets is made `.ready` or blocked on its reply. -/

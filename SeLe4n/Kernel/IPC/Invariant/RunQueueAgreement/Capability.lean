@@ -901,14 +901,6 @@ theorem updateSchedContext_runQueueFrameStage (st : SystemState) (scId : SeLe4n.
     rw [hU]
   · exact congrArg MachineState.residentCode (SystemState.updateSchedContext_machine st scId _)
 
-/-- The revert of a finalised reply's caller's boost is a run-queue stage
-(`propagatePipChainCrossCore_runQueueStage`). -/
-theorem finaliseReplyRevert_runQueueStage (st : SystemState) (server? : Option SeLe4n.ThreadId) :
-    SystemState.RunQueueStage st (finaliseReplyRevert st server?) := by
-  cases server? with
-  | none => exact .refl st
-  | some s => exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage st s _ _
-
 /-- The finalisation's notification unbind is a run-queue stage. -/
 theorem finaliseUnbindStep_runQueueEntryStage (st : SystemState) :
     FinaliseUnbindStep (SystemState.RunQueueEntryStage st) :=
@@ -955,12 +947,11 @@ theorem finaliseScReleaseStep_runQueueEntryStage (st : SystemState) :
     FinaliseScReleaseStep (SystemState.RunQueueEntryStage st) :=
   fun _ _ _ _ _ _ h _ _ _ _ hOk => h.trans (cancelBoundDonationOnCore_runQueueStage hOk).entry
 
-/-- A reply-blocked caller's cancel with its boost reverted is a run-queue stage. -/
+/-- A reply-blocked caller's cancel is a run-queue stage. -/
 theorem finaliseReplyStep_runQueueEntryStage (st : SystemState) :
     FinaliseReplyStep (SystemState.RunQueueEntryStage st) :=
   fun s _ _ c t h _ _ _ _ =>
-    h.trans ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
-      (finaliseReplyRevert_runQueueStage _ _)).entry
+    h.trans (cancelIpcBlockingReclaimed_runQueueStage s c t).entry
 
 /-- WS-ZA ZA6.33: **the head cut is a run-queue stage**: a reply stored over
 itself, a context's head cleared (no refill field), and a holder's

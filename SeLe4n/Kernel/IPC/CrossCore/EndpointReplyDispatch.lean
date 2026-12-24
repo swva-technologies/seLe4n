@@ -966,7 +966,7 @@ noncomputable def endpointReplyCrossCoreDispatch
               | none =>
                   -- No answered frame: nothing heads a context through it, so the
                   -- pop is the identity and only the reversion runs.
-                  ((PriorityInheritance.propagatePipChainCrossCore st1 expected executingCore).1,
+                  (st1,
                     .ok replySgi?)
               | some rid =>
                 match SeLe4n.ThreadId.toValid? target with
@@ -978,7 +978,7 @@ noncomputable def endpointReplyCrossCoreDispatch
                       (determineTargetCore st1 target) keepCurrent executingCore with
                   | .error e => (st, .error e)
                   | .ok st2 =>
-                      ((PriorityInheritance.propagatePipChainCrossCore st2 expected executingCore).1, .ok replySgi?)
+                      (st2, .ok replySgi?)
           | none => (st, .error (.invalidArgument 0))
       | none =>
           -- **WS-ZA ZA6.34**: a caller recording no server -- its server was
@@ -1147,42 +1147,6 @@ theorem endpointReplyCrossCoreDispatchChecked_eq_unchecked_of_flow
   endpointReplyCrossCoreDispatchChecked_flow_allowed ctx replier target msg executingCore st hAllow
 
 -- ============================================================================
--- §5  SM6.C.9 — Reply donation-chain length bound (donation k > 2)
--- ============================================================================
-
-/-- WS-SM SM6.C.9 (reply chain length bound): the cross-core priority-inheritance
-**reversion** the reply dispatch runs (`propagatePipChainCrossCore` over the
-unblocked caller's blocking chain) emits **at most `fuel`** cross-core SGIs —
-with the default `fuel := objects.size`, at most one per kernel object.  A
-deep donation chain (k > 2 nested passive servers) therefore terminates and pokes
-a bounded number of remote cores: the chain walk is structurally recursive on
-fuel, and the acyclicity invariant
-(`propagatePipChainCrossCore_preserves_blockingAcyclic`) guarantees it never
-revisits a holder, so `objects.size` fuel always exhausts the chain. -/
-theorem endpointReply_donation_chain_length_bounded
-    (st : SystemState) (caller : SeLe4n.ThreadId) (executingCore : CoreId) (fuel : Nat) :
-    (PriorityInheritance.propagatePipChainCrossCore st caller executingCore fuel).2.length ≤ fuel := by
-  induction fuel generalizing st caller with
-  | zero => simp [PriorityInheritance.propagatePipChainCrossCore]
-  | succ n ih =>
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    cases hsgi : (PriorityInheritance.pipBoostWithWake st caller executingCore).2 with
-    | none =>
-      cases hbs : PriorityInheritance.blockingServer st caller with
-      | none => simp [hsgi]
-      | some nextServer =>
-        simp only [hsgi]
-        exact Nat.le_trans
-          (by simpa using ih (PriorityInheritance.pipBoostWithWake st caller executingCore).1 nextServer)
-          (Nat.le_succ n)
-    | some s =>
-      cases hbs : PriorityInheritance.blockingServer st caller with
-      | none => simp only [hsgi]; exact Nat.succ_le_succ (Nat.zero_le n)
-      | some nextServer =>
-        simp only [hsgi, List.singleton_append, List.length_cons]
-        exact Nat.succ_le_succ (ih (PriorityInheritance.pipBoostWithWake st caller executingCore).1 nextServer)
-
--- ============================================================================
 -- §6  WS-RR RR8.12 Cut C3a — the live `.reply` dispatch's per-core write set and
 --     its scheduler-domain footprint
 -- ============================================================================
@@ -1205,11 +1169,10 @@ theorem endpointReply_donation_chain_length_bounded
 /-- SM8.B.2: **the cores the live cross-core `.reply` may write**, recovered from
 the pre-state by mirroring `endpointReplyCrossCoreDispatch`'s own control flow —
 same recorded-server resolution, same server-core resolution, same donation
-return — so the walk is keyed where the dispatch keys it: on the *recorded
-server* at the *post-donation* state.
+return.
 
-Three legs on the success path: the answered caller's home core, the recorded
-server's own core, and the reverted chain's home cores. Every arm on which the
+Two legs on the success path: the answered caller's home core and the core the
+context's holder is placed on. Every arm on which the
 dispatch fails closed returns `[]`, which is exact — those arms return the
 pre-state unchanged.
 
@@ -1228,11 +1191,10 @@ noncomputable def endpointReplyDispatchWriteSet (replier target : SeLe4n.ThreadI
           | some _expectedV =>
               -- **WS-HP HP4.4**: the mirror follows the dispatch onto the answered
               -- frame and the answered caller, including the arm where there is no
-              -- frame to pop and only the reply leg and the chain walk run.
+              -- frame to pop and only the reply leg runs.
               match answeredReplyObject? st target with
               | none =>
-                  ([determineTargetCore st target]
-                    ++ pipChainWriteSet st1 expected executingCore st1.objects.size)
+                  [determineTargetCore st target]
               | some rid =>
                 match SeLe4n.ThreadId.toValid? target with
                 | none => []
@@ -1242,7 +1204,7 @@ noncomputable def endpointReplyDispatchWriteSet (replier target : SeLe4n.ThreadI
                   match applyReplyDonationOnCore st1 rid targetV
                       (determineTargetCore st1 target) with
                   | .error _ => []
-                  | .ok st2 =>
+                  | .ok _ =>
                       -- `v0.35.37`: the donation return's leg is the descheduled
                       -- thread's **placement**, read off the same resolver the step
                       -- uses, so the write set and the transition cannot name
@@ -1253,14 +1215,11 @@ noncomputable def endpointReplyDispatchWriteSet (replier target : SeLe4n.ThreadI
                       -- `st1` because that is the state the donation return runs on,
                       -- and through the trigger because the thread it deschedules is
                       -- the trigger's holder.
-                      ([determineTargetCore st target]
-                        ++ replyDonationDescheduleCores st1 rid
-                        ++ pipChainWriteSet st2 expected executingCore
-                             st2.objects.size)
+                      [determineTargetCore st target] ++ replyDonationDescheduleCores st1 rid
           | none => []
       | none =>
           -- WS-ZA ZA6.34: the caller recording no server -- the reply leg and
-          -- the pop, with no chain walk.
+          -- the pop.
           match answeredReplyObject? st target with
           | none => [determineTargetCore st target]
           | some rid =>
@@ -1405,11 +1364,7 @@ the confinement claim cannot name different cores (Cut 7's rule).  The replenish
 segment is `endpointReplyDispatchReplenishCores`, the return's own pair by
 construction.  Both mirror the dispatch's own control flow.
 
-**The chain walk is in the run segment, not left to the dynamic extension.**
-`endpointReplyDispatchWriteSet` appends `pipChainWriteSet` at the post-return state
-the reversion really starts from, so every run queue it re-buckets is a static
-member here; what `pipChainStart_endpointReply`'s dynamic walker still adds is the
-object domain's per-member TCB write lock.  The RR2.10 parametric
+The RR2.10 parametric
 `endpointReplyCrossCoreDispatchLockSet` is the shape this refines, and this
 footprint deliberately does **not** cover it member for member: that form declares
 the executing core's run queue on a justification that is false — the reversion
@@ -1524,7 +1479,7 @@ theorem schedLockSet_endpointReplyOnCore_covers_deschedule (replier target : SeL
   unfold endpointReplyDispatchWriteSet
   simp only [hReply, hSrv, hEV, hRid, hTV, hRet]
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-  exact Or.inl (Or.inr hPlaced)
+  exact Or.inr hPlaced
 
 /-- **WS-RR RR8.12 Cut C3a (coverage, the settle)**: on the returning arm the
 footprint covers the replenish-queue write lock of every core the return's settle
@@ -1584,7 +1539,7 @@ theorem schedLockSet_endpointReplyOnCore_covers_donation (replier target : SeLe4
   unfold endpointReplyDispatchWriteSet
   simp only [hReply, hSrv, hEV, hRid, hTV, hRet]
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-  exact Or.inl (Or.inr hPlaced)
+  exact Or.inr hPlaced
 
 /-- **WS-RR RR8.12 Cut C3a (the empty segment, footprint side)**: where the
 answered frame heads no context the footprint names no replenish-queue lock —
@@ -1667,8 +1622,7 @@ theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_of_no_head
       cases hRid : answeredReplyObject? st target with
       | none =>
         rw [hRid] at hDisp; simp only [] at hDisp
-        rw [← (Prod.mk.inj hDisp).1,
-          PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
+        rw [← (Prod.mk.inj hDisp).1]
         exact hLeg
       | some rid =>
         rw [hRid] at hDisp; simp only [] at hDisp
@@ -1686,7 +1640,6 @@ theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_of_no_head
           | ok st2 =>
             rw [hRet] at hDisp; simp only [] at hDisp
             rw [← (Prod.mk.inj hDisp).1,
-              PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore,
               applyReplyDonationOnCore_replenishQueueOnCore_of_no_head st1 st2 rid targetV _
                 (hNoHead rid hRid) hRet c]
             exact hLeg
@@ -1734,7 +1687,7 @@ theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_ne
           rw [hEv] at hne
           simp only at hne
           split
-          · simp only [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
+          · simp only []
             exact hFrame
           · rename_i rid hRid
             rw [hRid] at hne
@@ -1755,7 +1708,7 @@ theorem endpointReplyCrossCoreDispatch_replenishQueueOnCore_ne
                 | ok st2f =>
                 rw [hR0] at hne
                 simp only at hne
-                simp only [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
+                simp only []
                 rw [applyReplyDonationOnCore_replenishQueueOnCore_of_not_mem st1 st2 rid targetV
                   target c hInv1 hne hDon]
                 exact hFrame

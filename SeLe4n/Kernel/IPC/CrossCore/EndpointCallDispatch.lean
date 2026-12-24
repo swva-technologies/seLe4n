@@ -19,7 +19,8 @@ import SeLe4n.Kernel.IPC.DualQueue.WithCaps
 import SeLe4n.Kernel.IPC.Operations.Donation
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.InformationFlow.Enforcement.Wrappers
 
 /-!
@@ -146,7 +147,7 @@ noncomputable def endpointCallCrossCoreDispatch
                 -- cross-core SGI from. On the boot core with an unbound receiver this
                 -- is state-identical to the single-core `propagatePriorityInheritance`
                 -- (`pipBoostWithWake … bootCoreId` of an unbound thread = `updatePipBoost`).
-                ((PriorityInheritance.propagatePipChainCrossCore st'' receiverTid executingCore).1,
+                (st'',
                  .ok (summary, sgi))
           | _, _ => (st', .error (.invalidArgument 0))
         else (st', .ok (summary, sgi))
@@ -311,61 +312,6 @@ theorem endpointCallWithCapsOnCore_replenishQueueOnCore (endpointId : SeLe4n.Obj
   rw [endpointCallWithCapsOnCore_scheduler_eq]
   exact endpointCallOnCore_replenishQueueOnCore endpointId caller _ executingCore st c
 
-/-- SM8.B.2: **the chain leg the live `.call` actually walks**, recovered from
-the pre-state by mirroring `endpointCallCrossCoreDispatch`'s own control flow —
-same receiver resolution, same WithCaps call, same `applyCallDonation` — so the
-walk is keyed on the *resolved receiver* at the *post-donation* state, which is
-where the dispatch keys it. Every arm on which the dispatch does not walk a
-chain returns `[]`.
-
-Relocated to production at **WS-RR RR8.12 Cut C3a**, beside the dispatch it mirrors,
-so the scheduler-domain footprint `schedLockSet_endpointCallOnCore` can read it; its
-confinement theorem is in the production `SlotConfinement/IpcArms.lean` since
-WS-LS LS2.3. -/
-noncomputable def endpointCallDispatchChainWriteSet
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
-    (executingCore : CoreId)
-    (st : SystemState) : List CoreId :=
-  let maybeReceiver := match st.getEndpoint? endpointId with
-    | some ep => ep.receiveQ.head
-    | none => none
-  match endpointCallWithCapsOnCore endpointId caller payload executingCore st with
-  | (_, .error _) => []
-  | (st', .ok _) =>
-      match maybeReceiver with
-      | some receiverTid =>
-        -- No reply linked, no donation (`endpointCallCrossCoreDispatch`).
-        if callRendezvousLinks st receiverTid payload then
-          match SeLe4n.ThreadId.toValid? caller, SeLe4n.ThreadId.toValid? receiverTid with
-          | some callerV, some receiverV =>
-            -- WS-RR RR2.7: mirrors the dispatch's own migrating donation, so the
-            -- chain state named here is the state the dispatch really walks from.
-            match applyCallDonationOnCore st' callerV receiverV
-                (determineTargetCore st caller) (determineTargetCore st receiverTid) with
-            | .error _ => []
-            | .ok st'' =>
-                pipChainWriteSet st'' receiverTid executingCore st''.objects.size
-          | _, _ => []
-        else []
-      | none => []
-
-/-- SM8.B.2: **the cores the live cross-core `.call` may write** — the endpoint
-call's own two-core set, plus the chain the dispatch really walks. A function of
-the dispatch's own arguments, so it can be evaluated at a call site rather than
-supplied by hand.
-
-Relocated to production at **WS-RR RR8.12 Cut C3a**, beside the dispatch it mirrors,
-so the scheduler-domain footprint `schedLockSet_endpointCallOnCore` can read it; its
-confinement theorem is in the production `SlotConfinement/IpcArms.lean` since
-WS-LS LS2.3. -/
-noncomputable def endpointCallDispatchWriteSet
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
-    (executingCore : CoreId)
-    (st : SystemState) : List CoreId :=
-  endpointCallWriteSet st endpointId executingCore
-    ++ endpointCallDispatchChainWriteSet endpointId caller payload
-        executingCore st
-
 /-- **WS-RR RR8.16 (`v0.35.189`)**: and installing the call's capabilities writes
 no binding either (`ipcUnwrapCaps_sameSchedContextBindings`), so the whole leg the
 live `.call` arm runs is a binding frame — the sending-side counterpart of
@@ -431,8 +377,7 @@ theorem endpointCallDonatedSc?_some_of_post
 
 /-- **WS-RR RR8.12 Cut C3a**: the replenish-queue cores the live `.call` dispatch's
 donation migrates between — the caller's home and the receiver's — recovered from
-the pre-state by mirroring `endpointCallCrossCoreDispatch`'s own control flow, as
-`endpointCallDispatchChainWriteSet` mirrors it for the chain: the same WithCaps
+the pre-state by mirroring `endpointCallCrossCoreDispatch`'s own control flow: the same WithCaps
 leg, the same receiver, the same two `toValid?`s, and the donation's own guard
 `callDonationSchedContext?` asked of the two threads the dispatch asks it of, **at
 the WithCaps post-state**, which is where `applyCallDonationOnCore` reads it.  The
@@ -538,12 +483,11 @@ theorem endpointCallDispatchReplenishCores_of_no_receiver (endpointId : SeLe4n.O
 
 /-- **WS-RR RR8.12 Cut C3a**: the scheduler-domain footprint of the live `.call`
 arm — the object-store table write lock, the run-queue write locks of every core
-the dispatch writes (the caller's own, the receiver's home on a rendezvous, and
-the home of each priority-inheritance chain member the walk re-buckets), and the
+the dispatch writes (the caller's own, and the receiver's home on a rendezvous), and the
 replenish-queue write locks of the two cores the donation migrates between.
 
 **Every core is derived; nothing is a parameter.**  The run segment is
-`endpointCallDispatchWriteSet`, the arm's own SM8.B write set, which
+`endpointCallWriteSet`, the arm's own SM8.B write set, which
 `endpointCallCrossCoreDispatch_confinedToCores` is stated at — so the footprint and
 the confinement claim cannot name different cores (Cut 7's rule).  The replenish
 segment is `endpointCallDispatchReplenishCores`, the donation's own pair by
@@ -551,24 +495,16 @@ construction.  Both mirror the dispatch's own control flow, so the footprint's
 resolution and the transition's are one computation, and a bracket resolving this
 footprint has everything it needs before the transition runs.
 
-**The chain walk is in the run segment, not left to the dynamic extension.**
-`endpointCallDispatchWriteSet` appends `pipChainWriteSet` at the post-donation
-state the walk really starts from, so every run queue the reversion re-buckets is a
-static member here — bounded by the object count rather than by a constant, which
-a `LockSet` permits, carrying no cardinality bound.  What
-`pipChainStart_endpointCall`'s dynamic walker still adds is the object domain's
-per-member TCB write lock, which no scheduler footprint can name.  The RR2.4
+The RR2.4
 parametric `endpointCallCrossCoreDispatchLockSet` is the shape this refines:
 on the rendezvous arm whose donation resolves, this footprint covers it at the
-resolved cores (`…_covers_parametric`), and names besides the chain members the
-parametric form left to the walker. -/
+resolved cores (`…_covers_parametric`). -/
 noncomputable def schedLockSet_endpointCallOnCore
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId)
     (st : SystemState) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores
-    (endpointCallDispatchWriteSet endpointId caller payload
-      executingCore st)
+    (endpointCallWriteSet st endpointId executingCore)
     (endpointCallDispatchReplenishCores endpointId caller payload
       executingCore st)
 
@@ -585,9 +521,7 @@ theorem schedLockSet_endpointCallOnCore_contains_executing_runQueue_write
       ∈ schedLockSet_endpointCallOnCore endpointId caller payload
           executingCore st := by
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_
-  unfold endpointCallDispatchWriteSet
-  exact List.mem_append.mpr
-    (Or.inl (executingCore_mem_endpointCallWriteSet st endpointId executingCore))
+  exact executingCore_mem_endpointCallWriteSet st endpointId executingCore
 
 /-- **WS-RR RR8.12 Cut C3a**: and with a receiver waiting, that receiver's home
 core — resolved through `endpointCallReceiver?`, the resolver the object-domain
@@ -600,7 +534,6 @@ theorem schedLockSet_endpointCallOnCore_contains_receiver_runQueue_write
       ∈ schedLockSet_endpointCallOnCore endpointId caller payload
           executingCore st := by
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_
-  unfold endpointCallDispatchWriteSet
   rw [endpointCallWriteSet_of_receiver st endpointId executingCore receiver hRecv]
   simp
 
@@ -640,9 +573,7 @@ theorem schedLockSet_endpointCallOnCore_covers_donation (endpointId : SeLe4n.Obj
 /-- **WS-RR RR8.12 Cut C3a (the RR2.4 footprint is covered)**: on the same arm the
 derived footprint covers the parametric `endpointCallCrossCoreDispatchLockSet`
 at the resolved cores — the executing core and the receiver's home in its run
-segment, the caller's and receiver's homes in its replenish segment — and names in
-addition every chain member's home, which the parametric form leaves to the dynamic
-extension.  The RR2.4 lemmas are stated over the parametric shape; this is what
+segment, the caller's and receiver's homes in its replenish segment .  The RR2.4 lemmas are stated over the parametric shape; this is what
 carries them to the footprint the syscall resolver consumes. -/
 theorem schedLockSet_endpointCallOnCore_covers_parametric (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (payload : SendPayload)
@@ -668,10 +599,9 @@ theorem schedLockSet_endpointCallOnCore_covers_parametric (endpointId : SeLe4n.O
   unfold endpointCallCrossCoreDispatchLockSet schedLockSet_endpointCallOnCore
   rw [hSeg]
   refine schedFootprintOfCores_subset (fun c hc => ?_) (fun _ h => h)
-  unfold endpointCallDispatchWriteSet
   rw [endpointCallWriteSet_of_receiver st endpointId executingCore receiverTid hRecv]
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  simp only [List.mem_append, List.mem_cons]
+  simp only [List.mem_cons]
   rcases hc with h | h <;> simp [h]
 
 /-- **WS-RR RR8.12 Cut C3a (the empty segment, footprint side)**: where the guard
@@ -779,7 +709,6 @@ theorem endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_donation
     rw [hDon] at hDisp
     simp only [] at hDisp
     rw [← (Prod.mk.inj hDisp).1,
-      PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore,
       applyCallDonationOnCore_replenishQueueOnCore_of_no_donation stWith stDon callerV
         receiverV _ _ hNone hDon c]
     exact hWithRep
@@ -831,7 +760,7 @@ theorem endpointCallCrossCoreDispatch_replenishQueueOnCore_ne (endpointId : SeLe
             split
             · exact hFrame
             · rename_i st'' hDon
-              simp only [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
+              simp only []
               cases hSc : callDonationSchedContext? stW callerV.val receiverV.val with
               | none =>
                   rw [applyCallDonationOnCore_replenishQueueOnCore_of_no_donation stW st''
@@ -1023,9 +952,7 @@ theorem endpointCallCrossCoreDispatch_preserves_objects_invExt
               · split
                 · exact hWc
                 · rename_i stD hDon
-                  exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt
-                    _ _ _ _
-                    (((applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _ hWc) hDon))
+                  exact (((applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _ hWc) hDon))
               · exact hWc
             · exact hWc
           · exact hWc
@@ -1122,9 +1049,7 @@ theorem endpointCallCrossCoreDispatch_preserves_schedulerInvariantBase_smp
               · split
                 · exact hWc
                 · rename_i stD hDon
-                  exact propagatePipChainCrossCore_preserves_schedulerInvariantBase_smp _ _ _ _
-                    (((applyCallDonationOnCore_preserves_objects_invExt _ _ _ _ _ _ hWcInv) hDon))
-                    (((applyCallDonationOnCore_preserves_schedulerInvariantBase_smp _ _ _ _ _ _
+                  exact (((applyCallDonationOnCore_preserves_schedulerInvariantBase_smp _ _ _ _ _ _
                         hWcInv hWc) hDon))
               · exact hWc
             · exact hWc
@@ -1166,8 +1091,7 @@ theorem endpointCallCrossCoreDispatch_preserves_capabilityInvariantBundle
               · split
                 · exact hWc
                 · rename_i stD hDon
-                  exact propagatePipChainCrossCore_preserves_capabilityInvariantBundle _ _ _ _
-                    (((applyCallDonationOnCore_preserves_capabilityInvariantBundle _ _ _ _ _ _
+                  exact (((applyCallDonationOnCore_preserves_capabilityInvariantBundle _ _ _ _ _ _
                         hWc) hDon))
               · exact hWc
             · exact hWc
@@ -1221,8 +1145,7 @@ theorem endpointCallCrossCoreDispatch_preserves_capabilityInvariantBundle_of_no_
               · split
                 · exact hWc
                 · rename_i stD hDon
-                  exact propagatePipChainCrossCore_preserves_capabilityInvariantBundle _ _ _ _
-                    (((applyCallDonationOnCore_preserves_capabilityInvariantBundle _ _ _ _ _ _
+                  exact (((applyCallDonationOnCore_preserves_capabilityInvariantBundle _ _ _ _ _ _
                         hWc) hDon))
               · exact hWc
             · exact hWc

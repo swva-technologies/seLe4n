@@ -136,12 +136,6 @@ theorem of_descheduleAt (st : SystemState) (tid : SeLe4n.ThreadId) (placed : Opt
   | none => exact .refl hInv
   | some c => exact of_removeRunnableOnCore st tid c hInv
 
-theorem of_propagate (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId) (fuel : Nat)
-    (hInv : st.objects.invExt) :
-    savedRegsUnwritten st (PriorityInheritance.propagatePipChainCrossCore st tid c fuel).1 :=
-  ⟨.of_propagatePipChainCrossCore st tid c fuel hInv,
-    (propagatePipChainCrossCore_stepCovers c c fuel st tid hInv).2⟩
-
 end savedRegsUnwritten
 
 namespace savedRegsUnwritten
@@ -317,7 +311,7 @@ theorem endpointCallCrossCoreDispatch_savedRegsKept (endpointId : SeLe4n.ObjId)
       | exact h0
       | (rename_i hD
          have h1 := savedRegsUnwritten.of_applyCallDonationOnCore h0.2 hD
-         exact savedRegsKeptExcept.thenUnwritten h0 (h1.trans (savedRegsUnwritten.of_propagate _ _ _ _ h1.2)))
+         exact savedRegsKeptExcept.thenUnwritten h0 h1)
 
 /-- WS-SX SX45: **a fault's call writes no saved register.**  seL4's fault
 delivery leaves a faulter its call links no reply to `Inactive` without moving
@@ -656,21 +650,15 @@ theorem endpointReceiveDualWithCapsOnCore_savedRegsKept (endpointId : SeLe4n.Obj
       | exact h0
       | (rename_i hU; exact savedRegsKeptExcept.thenUnwritten h0 (receiveTransferCaps_savedRegsUnwritten h0.2 hU))
 
-/-- The receive rendezvous' hand-off writes no saved register: the lend, then
-the chain walk. -/
-theorem applyReceiveRendezvousHandoff_savedRegsUnwritten {st st' : SystemState}
-    {receiver dequeued : SeLe4n.ThreadId} {c : CoreId} (hInv : st.objects.invExt)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued c = .ok st') :
+/-- The receive rendezvous' hand-off writes no saved register. -/
+theorem applyReceiveRendezvousDonation_savedRegsUnwritten {st st' : SystemState}
+    {receiver dequeued : SeLe4n.ThreadId} (hInv : st.objects.invExt)
+    (h : applyReceiveRendezvousDonation st receiver dequeued = .ok st') :
     savedRegsUnwritten st st' := by
-  obtain ⟨stDon, hDon, rfl⟩ := applyReceiveRendezvousHandoff_ok_decompose _ _ _ _ _ h
-  have h1 : savedRegsUnwritten st stDon := by
-    unfold applyReceiveRendezvousDonation at hDon
-    split at hDon
-    · exact savedRegsUnwritten.of_applyRendezvousCallDonation hInv hDon
-    · cases hDon; exact .refl hInv
-  split
-  · exact h1.trans (savedRegsUnwritten.of_propagate _ _ _ _ h1.2)
-  · exact h1
+  unfold applyReceiveRendezvousDonation at h
+  split at h
+  · exact savedRegsUnwritten.of_applyRendezvousCallDonation hInv h
+  · cases h; exact .refl hInv
 
 /-! ### Reply -/
 
@@ -726,8 +714,8 @@ theorem applyReplyDonationOnCore_savedRegsUnwritten {st st' : SystemState} {rid 
       · exact savedRegsUnwritten.of_keepDonatedSchedContextResolved hInv h
     · cases h
 
-/-- The live reply writes no saved register: the reply leg, the donation
-return and the chain walk from the recorded server. -/
+/-- The live reply writes no saved register: the reply leg and the donation
+return. -/
 theorem endpointReplyCrossCoreDispatch_savedRegsUnwritten (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (c : CoreId) {st : SystemState} (hInv : st.objects.invExt) (keep : Bool := false) :
     savedRegsUnwritten st (endpointReplyCrossCoreDispatch replier target msg c st keep).1 := by
@@ -743,10 +731,6 @@ theorem endpointReplyCrossCoreDispatch_savedRegsUnwritten (replier target : SeLe
     all_goals first
       | exact .refl hInv
       | exact h0
-      | exact h0.trans (savedRegsUnwritten.of_propagate _ _ _ _ h0.2)
-      | (rename_i hD
-         have h1 := h0.trans (applyReplyDonationOnCore_savedRegsUnwritten h0.2 hD)
-         exact h1.trans (savedRegsUnwritten.of_propagate _ _ _ _ h1.2))
       | (rename_i hD
          exact h0.trans (applyReplyDonationOnCore_savedRegsUnwritten h0.2 hD))
 
@@ -788,10 +772,10 @@ theorem replyRecvPopDonation_savedRegsUnwritten {rid : SeLe4n.ReplyId} {target :
       exact savedRegsUnwritten.of_popUnheldReplyHead hInv hPop
 
 theorem replyRecvPostReceiveDonation_savedRegsUnwritten
-    {tid recordedServer nextThread : SeLe4n.ThreadId} {serverCore : CoreId}
+    {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
     (hInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok ((), st')) :
     savedRegsUnwritten st st' := by
   unfold replyRecvPostReceiveDonation at h
@@ -801,10 +785,9 @@ theorem replyRecvPostReceiveDonation_savedRegsUnwritten
       · cases h
       · rename_i st2 hD
         cases h
-        have h1 := savedRegsUnwritten.of_applyRendezvousCallDonation hInv hD
-        exact h1.trans (savedRegsUnwritten.of_propagate _ _ _ _ h1.2)
+        exact savedRegsUnwritten.of_applyRendezvousCallDonation hInv hD
     · cases h
-      exact savedRegsUnwritten.of_propagate _ _ _ _ hInv
+      exact .refl hInv
   · rename_i holder
     have hH : savedRegsUnwritten st (replyRecvHolderDeschedule tid holder st) := by
       unfold replyRecvHolderDeschedule
@@ -816,21 +799,9 @@ theorem replyRecvPostReceiveDonation_savedRegsUnwritten
       · cases h
       · rename_i st2 hD
         cases h
-        have h1 := hH.trans (savedRegsUnwritten.of_applyRendezvousCallDonation hH.2 hD)
-        exact h1.trans (savedRegsUnwritten.of_propagate _ _ _ _ h1.2)
+        exact hH.trans (savedRegsUnwritten.of_applyRendezvousCallDonation hH.2 hD)
     · cases h
-      have hP := savedRegsUnwritten.of_descheduleAt st holder (placedCoreOf? st holder) hInv
-      exact hP.trans (savedRegsUnwritten.of_propagate _ _ _ _ hP.2)
-
-theorem applyReceiveLegPipHandoff_savedRegsUnwritten (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (c : CoreId) (hInv : st.objects.invExt) :
-    savedRegsUnwritten st (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked c) := by
-  unfold applyReceiveLegPipHandoff
-  split
-  · exact .refl hInv
-  split
-  · exact savedRegsUnwritten.of_propagate _ _ _ _ hInv
-  · exact .refl hInv
+      exact savedRegsUnwritten.of_descheduleAt st holder (placedCoreOf? st holder) hInv
 
 /-! ### The threads the staging names -/
 
@@ -936,13 +907,13 @@ theorem receiveArmCompletion_savedRegsWrittenFree {epId : SeLe4n.ObjId} {tid : S
     (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendQ.head) = some w → offCoreFree e base w)
     (hRecv : endpointReceiveDualWithCapsOnCore epId tid replyId ec st
       = (s1, .ok (dequeued, summary, sgi)))
-    (hHand : applyReceiveRendezvousHandoff s1 tid dequeued ec = .ok stDon) :
+    (hHand : applyReceiveRendezvousDonation s1 tid dequeued = .ok stDon) :
     savedRegsWrittenFree e base st
       stDon ∧
     stDon.objects.invExt := by
   have h1 := endpointReceiveDualWithCapsOnCore_savedRegsKept epId tid replyId ec hInv
   rw [hRecv] at h1
-  have h2 := applyReceiveRendezvousHandoff_savedRegsUnwritten h1.2 hHand
+  have h2 := applyReceiveRendezvousDonation_savedRegsUnwritten h1.2 hHand
   exact ⟨(savedRegsWrittenFree.of_kept h1.1 hHead).trans h2.writtenFree, h2.2⟩
 
 /-- WS-ZA ZA6.26: **the receive arm writes only the woken sender and the
@@ -957,7 +928,7 @@ theorem receiveArm_savedRegsWrittenFree {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
     (hCaller : offCoreFree ec base tid)
     (hRecv : endpointReceiveDualWithCapsOnCore epId tid replyId ec st
       = (s1, .ok (dequeued, summary, sgi)))
-    (hHand : applyReceiveRendezvousHandoff s1 tid dequeued ec = .ok stDon) :
+    (hHand : applyReceiveRendezvousDonation s1 tid dequeued = .ok stDon) :
     savedRegsWrittenFree ec base st (Architecture.stageDeliveredMessage
       stDon
       tid n) := by
@@ -1118,7 +1089,6 @@ theorem endpointReplyRecvOnCore_savedRegsWrittenFree {epId : SeLe4n.ObjId}
       = .ok (summary, st')) :
     savedRegsWrittenFree e st st st' ∧ st'.objects.invExt := by
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   have h0 := endpointReplyOnCore_savedRegsUnwritten tid prevCaller msg ec hInv
   have hB0 := endpointReplyOnCore_endpoint_backward tid prevCaller msg ec st hInv
   revert h h0 hB0
@@ -1180,30 +1150,27 @@ theorem endpointReplyRecvOnCore_savedRegsWrittenFree {epId : SeLe4n.ObjId}
   rename_i st3 hPost
   cases h
   have h3 := replyRecvPostReceiveDonation_savedRegsUnwritten h2v.2 hPost
-  have h4 := h3.trans (applyReceiveLegPipHandoff_savedRegsUnwritten st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) ec h3.2)
+  have h4 := h3
   exact ⟨hA.trans (h1r.writtenFree.trans ((savedRegsWrittenFree.of_kept h2v.1 hF).trans
     h4.writtenFree)), h4.2⟩
 
 /-- The nothing-received outcome writes no saved register: a placement
-deschedule where the pop handed a context back, then the priority-inheritance
-walk. -/
-theorem replyRecvNothingReceived_savedRegsUnwritten (rs : SeLe4n.ThreadId) (c : CoreId)
+deschedule where the pop handed a context back. -/
+theorem replyRecvNothingReceived_savedRegsUnwritten (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
     (hInv : s.objects.invExt) :
-    savedRegsUnwritten s (replyRecvNothingReceived rs c ret? s) := by
+    savedRegsUnwritten s (replyRecvNothingReceived c ret? s) := by
   unfold replyRecvNothingReceived
   cases ret? with
-  | none => exact savedRegsUnwritten.of_propagate _ _ _ _ hInv
+  | none => exact .refl hInv
   | some p =>
     obtain ⟨_, holder⟩ := p
     try dsimp only
     by_cases hK : s.scheduler.currentOnCore c = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current s holder c hK]
-      exact savedRegsUnwritten.of_propagate _ _ _ _ hInv
+      exact .refl hInv
     rw [descheduleKeepingCurrentOnCore_of_not_current s holder c hK]
-    have hP := savedRegsUnwritten.of_descheduleAt s holder (placedCoreOf? s holder) hInv
-    exact hP.trans (savedRegsUnwritten.of_propagate _ _ _ _ hP.2)
+    exact savedRegsUnwritten.of_descheduleAt s holder (placedCoreOf? s holder) hInv
 
 /-- **A refused reply-receive writes only the answered caller's and the send
 queue's head's saved registers** (WS-SX SX34): the legs it ran before it
@@ -1259,7 +1226,7 @@ theorem replyRecvTransferStoppedState_savedRegsWrittenFree {epId : SeLe4n.ObjId}
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hAw i5 hTail hB2
   have h1r := savedRegsUnwritten.receiveReturn true st1a tid i5
   rw [hTail]
-  have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h1r.2
+  have h3 := replyRecvNothingReceived_savedRegsUnwritten ec ret? _ h1r.2
   exact ⟨hAw.trans (h1r.writtenFree.trans h3.writtenFree), h3.2⟩
 
 /-- **The after-reply composite's stop writes only the answered caller's and
@@ -1317,11 +1284,11 @@ theorem replyRecvTransferThenStoppedState_savedRegsWrittenFree
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hTail⟩
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
-    have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ i5
+    have h3 := replyRecvNothingReceived_savedRegsUnwritten ec ret? _ i5
     exact ⟨hAw.trans h3.writtenFree, h3.2⟩
   have h1r := savedRegsUnwritten.receiveReturn true st1a tid i5
   rw [hTail]
-  have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h1r.2
+  have h3 := replyRecvNothingReceived_savedRegsUnwritten ec ret? _ h1r.2
   exact ⟨hAw.trans (h1r.writtenFree.trans h3.writtenFree), h3.2⟩
 
 end SeLe4n.Kernel

@@ -144,7 +144,6 @@ open SeLe4n.Testing
 -- `IPC/CrossCore/EndpointReplyRecv.lean`), which both dispatch tables call.
 
 -- SM6.C.9 reply donation-chain length bound:
-#check @endpointReply_donation_chain_length_bounded
 
 -- ============================================================================
 -- §2  Elaboration-time examples (Tier-3): theorems apply to typed inputs
@@ -942,7 +941,7 @@ private def runUnheldOrphanSeverChecks : IO Unit := do
      | none => false)
 
 private def runDispatchChecks : IO Unit := do
-  IO.println "--- §3.6 SM6.C cross-core dispatch + SM6.C.9 chain bound ---"
+  IO.println "--- §3.6 SM6.C cross-core dispatch ---"
   -- The live cross-core reply dispatch wakes the remote caller on its home core.
   let (st', res) := replyArm serverTid clientRemoteTid replyMsg bootCoreId stBase
   assertBool "cross-core reply dispatch succeeds"
@@ -952,9 +951,6 @@ private def runDispatchChecks : IO Unit := do
      | some (tgt, kind) => decide (tgt = core1 ∧ kind = SgiKind.reschedule) | none => false)
   assertBool "cross-core reply dispatch enqueues the remote caller on core 1"
     ((st'.queuedOn core1 clientRemoteTid))
-  -- SM6.C.9: the cross-core PIP-revert chain emits at most `fuel` SGIs.
-  assertBool "donation-chain PIP reversion emits at most `fuel` (=8) cross-core SGIs"
-    (decide ((PriorityInheritance.propagatePipChainCrossCore stBase serverTid bootCoreId 8).2.length ≤ 8))
 
 /-- The server with its saved message-info word set to `word` (`x1`, the word
 the entry spilled into its TCB). -/

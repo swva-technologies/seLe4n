@@ -360,22 +360,21 @@ donation, the migration and the walk on the state the transfer left, then the
 long frame carrying the report. -/
 @[noinline] def finishCallCapsDonatingLong (capInfo : Nat) (Y : SystemState)
     (caller r : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome : Concurrency.CoreId) (core : Concurrency.CoreId)
+    (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  deliverLongCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
-      doneeHome) r core).1 r layout rf len caller badgeWord badged
+  deliverLongCapsFrame capInfo (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
+      doneeHome) r layout rf len caller badgeWord badged
 
 /-- **A long call's last writes, with the transfer's report**: the receiver's
 priority walk on the state the transfer left, then the long frame carrying the
 report and the caller `s`'s overflow words.  The report comes first, so it is
 read before the state is handed over. -/
 @[noinline] def finishCallCapsLong (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
-    (core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
+    (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge)
     (badged : Bool) : SystemState :=
-  deliverLongCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore Y r core).1 r layout
+  deliverLongCapsFrame capInfo Y r layout
     rf len s badgeWord badged
 
 /-- **The call rendezvous that transfers capabilities, of more than four
@@ -399,12 +398,12 @@ frame with the transfer's report. -/
       finishCallCapsDonatingLong
         (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-        caller r scId donorHome doneeHome core layout rf len badgeWord badged
+        caller r scId donorHome doneeHome layout rf len badgeWord badged
     else
     finishCallCapsLong
       (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-      r core layout rf len caller badgeWord badged
+      r layout rf len caller badgeWord badged
 
 /-- **The staged long call rendezvous that transfers capabilities is the
 delivered one**: the specification's transfer after the rendezvous, the
@@ -424,7 +423,7 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged)) core) with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery
-          (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
+          st'' (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
@@ -437,9 +436,9 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt
     (fun i Y => if false then
-      finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome core layout rf len
+      finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome layout rf len
         badgeWord badged
-    else finishCallCapsLong i Y r core layout rf len caller badgeWord badged)
+    else finishCallCapsLong i Y r layout rf len caller badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
@@ -452,10 +451,10 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (ipcWordReadsAgree_receiveTransferCaps _ _ _ hT).trans hA.words
   rw [hT]
   simp only [mapStepState]
-  rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
-  exact (deliverLongCapsFrame_eq (PriorityInheritance.propagatePipChainCrossCore Y1 r core).1 st r
+  rw [Architecture.stageWokenDelivery_some]
+  exact (deliverLongCapsFrame_eq Y1 st r
     caller layout rf len badgeWord badged s.capInfo
-    ((ipcBufferReadsAgree_propagatePipChainCrossCore Y1 r core).words.trans hAY1)
+    (hAY1)
     hSize hLen).symm
 
 /-- **The long call that links no reply and transfers capabilities,

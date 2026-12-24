@@ -50,7 +50,7 @@ noncomputable def restartThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.
 noncomputable def restartThreadOnCoreReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List CoreId :=
   match restartCancelledState? st vtid executingCore with
-  | some st1 => suspendThreadReplenishCores st vtid executingCore ++
+  | some st1 => suspendThreadReplenishCores st vtid ++
       resumeThreadOnCoreReplenishCores (retirePendingFaultForResume st1 vtid.val) vtid
   | none => resumeThreadOnCoreReplenishCores st vtid
 

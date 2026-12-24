@@ -48,14 +48,8 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     case isFalse hA =>
       have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
       have S2 : QueueLabelsFrame st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId =>
-          exact S1.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S1.invExt))
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact S1
       have S3 := S2.trans (of_frame (RecordsFrame.descheduleAt _ vtid.val
         (placedCoreOf? st vtid.val) S2.invExt))
       have S4 := S3.trans (show QueueLabelsFrame _

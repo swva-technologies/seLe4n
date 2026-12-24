@@ -187,16 +187,6 @@ theorem of_endpointReplyOnCore
   · exact (of_endpointReply st r1 expected target msg hObjInv hR).trans
       (of_offSchedulerLinks hA.objects)
 
-
-/-- The priority-inheritance revert writes only threads' priorities and run links. -/
-theorem of_propagatePipChainCrossCore (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
-    (fuel : Nat) (hObjInv : st.objects.invExt) :
-    notificationsAndBindingsKept st
-      (PriorityInheritance.propagatePipChainCrossCore st tid c fuel).1 :=
-  of_kindPreservingWrite (propagatePipChainCrossCore_kindPreservingWrite st tid c fuel hObjInv)
-    (fun oid n h => PriorityInheritance.propagatePipChainCrossCore_notification_backward
-      st tid c fuel hObjInv oid n h)
-
 /-- The donated context's return, on each of its five arms. -/
 theorem of_applyReplyDonationOnCore (st st' : SystemState) (rid : SeLe4n.ReplyId)
     (targetVtid : SeLe4n.ValidThreadId) (ownerHome : CoreId) (hObjInv : st.objects.invExt)
@@ -238,15 +228,13 @@ theorem of_endpointReplyCrossCoreDispatch
           split
           · split
             · split
-              · exact hRep.trans (of_propagatePipChainCrossCore _ _ _ _ hInv1)
+              · exact hRep
               · split
                 · exact refl st
                 · split
                   · exact refl st
                   · rename_i st2 hRet
-                    exact (hRep.trans (of_applyReplyDonationOnCore _ _ _ _ _ hInv1 hRet)).trans
-                      (of_propagatePipChainCrossCore _ _ _ _
-                        (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hRet))
+                    exact (hRep.trans (of_applyReplyDonationOnCore _ _ _ _ _ hInv1 hRet))
             · exact refl st
           · split
             · exact hRep

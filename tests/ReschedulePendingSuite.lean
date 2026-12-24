@@ -8,7 +8,11 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.Invariant.ReschedulePendingCoverage
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
@@ -107,8 +111,6 @@ private def cur1 : SeLe4n.ThreadId := ThreadId.ofNat 210
 private def boss : SeLe4n.ThreadId := ThreadId.ofNat 220
 /-- A high-base server (10) bound to core 1 with a low (5) waiter — the
 immaterial-boost fixture. -/
-private def srvHi : SeLe4n.ThreadId := ThreadId.ofNat 202
-private def cliLo : SeLe4n.ThreadId := ThreadId.ofNat 203
 
 private def vCur1 : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 210, by decide⟩
 private def vBoss : SeLe4n.ValidThreadId := ⟨ThreadId.ofNat 220, by decide⟩
@@ -147,14 +149,6 @@ private def stBase : SystemState :=
 /-- `srv` parked (no run queue anywhere); `cur1` current on core 1. -/
 private def stNoRq : SystemState :=
   { baseObjects with scheduler := baseObjects.scheduler.setCurrentOnCore core1 (some cur1) }
-
-/-- The immaterial-boost fixture: boosting `srvHi` by `cliLo`'s 5 leaves its
-effective priority at its base 10. -/
-private def stImmaterial : SystemState :=
-  let base := ((BootstrapBuilder.empty.withObject srvHi.toObjId
-      (.tcb (mkReadyTcb 202 10 (some core1) .Ready))).withObject
-    cliLo.toObjId (.tcb (mkWaiterTcb 203 5 202))).build
-  enqueueAllOnCore base core1 [(srvHi, ⟨10⟩)]
 
 private def assertBool (name : String) (b : Bool) : IO Unit := do
   if b then
@@ -206,26 +200,6 @@ private def ofExcept (name : String) (r : Except KernelError (SystemState × Opt
   | .error e =>
     IO.println s!"  FAIL: {name} returned {repr e}"
     throw (IO.userError s!"{name} failed")
-
-/-- §2.1 the cross-core PIP boost (`pipBoostWithWake`). -/
-private def runBoostChecks : IO Unit := do
-  IO.println "--- §2.1 pipBoostWithWake ---"
-  let (post, sgi) := pipBoostWithWake stBase srv core0
-  checkDiff "remote material boost of a queued server" stBase post core0 true
-  expectRaised "remote material boost" stBase post core0 [core1]
-  assertBool "remote material boost: the live SGI is (core1, .reschedule)"
-    (sgi == some (core1, .reschedule))
-  let (postLocal, _) := pipBoostWithWake stBase srv core1
-  checkDiff "local boost (executing on the home core)" stBase postLocal core1 true
-  expectRaised "local boost" stBase postLocal core1 []
-  let (postImm, sgiImm) := pipBoostWithWake stImmaterial srvHi core0
-  checkDiff "immaterial boost (effective priority unchanged)" stImmaterial postImm core0 true
-  expectRaised "immaterial boost" stImmaterial postImm core0 []
-  assertBool "immaterial boost: core 1's flag stays false (precision)" (!(flagOf postImm core1))
-  assertBool "immaterial boost: the live diff emits no SGI" (sgiImm == none)
-  let (postNoRq, _) := pipBoostWithWake stNoRq srv core0
-  checkDiff "boost of a non-runnable server" stNoRq postNoRq core0 true
-  expectRaised "boost of a non-runnable server" stNoRq postNoRq core0 []
 
 /-- §2.2 wakes: `wakeThread` and `restoreToReadyWithWake`. -/
 private def runWakeChecks : IO Unit := do
@@ -491,7 +465,6 @@ private def stNoRqAllMarked : SystemState :=
 private def runMonotonicityChecks : IO Unit := do
   IO.println "--- §4 monotonicity ---"
   assertBool "fixture: every core flagged" (allFlagged stAllMarked)
-  assertBool "pipBoostWithWake keeps every flag" (allFlagged (pipBoostWithWake stAllMarked srv core0).1)
   assertBool "wakeThread keeps every flag" (allFlagged (wakeThread stNoRqAllMarked srv core0).1)
   assertBool "removeRunnableOnCore keeps every flag"
     (allFlagged (removeRunnableOnCore stAllMarked cur1 core1))
@@ -507,7 +480,6 @@ private def runMonotonicityChecks : IO Unit := do
 
 def runReschedulePendingChecks : IO Unit := do
   IO.println "=== Reschedule-pending accumulator differential suite ==="
-  runBoostChecks
   runWakeChecks
   runRemovalChecks
   runSuspendChecks

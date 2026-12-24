@@ -421,19 +421,18 @@ Its re-donation is the third live hand-off, and it migrates its own
 replenishments for the same reason; the deschedule and the chain walk write no
 replenish queue at all. -/
 theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_smp
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st st' : SystemState) (u : Unit)
     (hObjInv : st.objects.invExt)
     (hCons : replenishQueueAffinityConsistent_smp st)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok (u, st')) :
     replenishQueueAffinityConsistent_smp st' := by
   have hPip : ∀ (s : SystemState), s.objects.invExt → replenishQueueAffinityConsistent_smp s →
       replenishQueueAffinityConsistent_smp
-        (PriorityInheritance.propagatePipChainCrossCore s recordedServer serverCore).1 :=
+        s :=
     fun s hInv hc =>
-      propagatePipChainCrossCore_preserves_replenishQueueAffinityConsistent_smp s recordedServer
-        serverCore _ hInv hc
+      hc
   -- ...and the same two facts for the step BOTH arms now run, proved once at
   -- the step itself rather than per core at each consumer (round 11).
   -- **Quantified over the thread** (PR #897 review): both arms deschedule the
@@ -463,10 +462,10 @@ theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_
         | ok st2 =>
             rw [hDon] at h; simp only [] at h; cases h
             exact hPip _
-              (applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread
+              (applyRendezvousCallDonation_preserves_objects_invExt _ _ tid nextThread
                 hObjInv hDon)
               (applyRendezvousCallDonation_preserves_replenishQueueAffinityConsistent_smp
-                _ st2 tid nextThread hObjInv hCons hDon)
+                _ _ tid nextThread hObjInv hCons hDon)
   | some pair =>
     obtain ⟨_scId, holder⟩ := pair
     simp only [] at h
@@ -501,10 +500,10 @@ theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_
         | ok st2 =>
             rw [hDon] at h; simp only [] at h; cases h
             exact hPip _
-              (applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread
+              (applyRendezvousCallDonation_preserves_objects_invExt _ _ tid nextThread
                 hSObj hDon)
               (applyRendezvousCallDonation_preserves_replenishQueueAffinityConsistent_smp
-                _ st2 tid nextThread hSObj hSCons hDon)
+                _ _ tid nextThread hSObj hSCons hDon)
 
 /-- **WS-RR RR7.34**: the live SchedContext hand-offs, as one relation.
 
@@ -583,7 +582,7 @@ inductive PerCoreDonationStep (st st' : SystemState) : Prop
   /-- …and donates the next request's context after it. -/
   | replyRecvPostReceive (tid recordedServer nextThread : SeLe4n.ThreadId)
       (serverCore : Concurrency.CoreId) (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (u : Unit)
-      (hStep : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+      (hStep : replyRecvPostReceiveDonation tid nextThread returned? st
           = .ok (u, st'))
   /-- **`v0.35.161`**: the cross-core receive leg's block path returns the
   receiver's own donated context to its owner before it parks
@@ -629,7 +628,7 @@ theorem donation_perCore_consistent (st st' : SystemState)
         rid target st st' returned? hObjInv hRef hCons h
   | replyRecvPostReceive tid recordedServer nextThread serverCore returned? u h =>
       exact replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_smp
-        tid recordedServer nextThread serverCore returned? st st' u hObjInv hCons h
+        tid nextThread returned? st st' u hObjInv hCons h
   | preReceiveReturn receiver h =>
       exact cleanupPreReceiveDonationMigrated_preserves_replenishQueueAffinityConsistent_smp
         st st' receiver hObjInv hCons h
@@ -1013,7 +1012,7 @@ so there is nothing to transport it across, and the fused statement's
 `hReceiverNotAwaitingReply` -- which existed only to carry it through the pop's
 binding trichotomy -- has no subject here. -/
 theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
     (st st' : SystemState) (u : Unit)
     (hObjInv : st.objects.invExt)
@@ -1024,7 +1023,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
     (hDequeuedNotOwner : ∀ (tid' : SeLe4n.ThreadId) (tcb : TCB)
         (scId : SeLe4n.SchedContextId),
         st.getTcb? tid' = some tcb → tcb.schedContextBinding ≠ .donated scId nextThread)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
         = .ok (u, st')) :
     ipcInvariantFull st' := by
   unfold replyRecvPostReceiveDonation at h
@@ -1035,8 +1034,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
     | false =>
         rw [hCall] at h; simp only [Bool.false_eq_true, if_false, Except.ok.injEq,
           Prod.mk.injEq] at h
-        exact h.2 ▸ propagatePipChainCrossCore_preserves_ipcInvariantFull st recordedServer
-          serverCore _ hObjInv hInv
+        exact h.2 ▸ hInv
     | true =>
         rw [hCall] at h; simp only [if_true] at h
         cases hDon : applyRendezvousCallDonation st tid nextThread with
@@ -1053,8 +1051,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
             have hObjInv2 : st2.objects.invExt :=
               applyReceiveRendezvousDonation_preserves_objects_invExt _ st2 tid
                 nextThread hObjInv hStep
-            exact h.2 ▸ propagatePipChainCrossCore_preserves_ipcInvariantFull st2
-              recordedServer serverCore _ hObjInv2 hInv2
+            exact h.2 ▸ hInv2
   | some pair =>
     obtain ⟨scIdP, holder⟩ := pair
     simp only [] at h
@@ -1070,8 +1067,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
             (descheduleAtPlacement_objectsAgreeOffRunLinks _ _) hInv
         have hDeschedInvExt : (descheduleAtPlacement st holder).objects.invExt :=
           descheduleAtPlacement_preserves_objects_invExt st holder hObjInv
-        exact h.2 ▸ propagatePipChainCrossCore_preserves_ipcInvariantFull _ recordedServer
-          serverCore _ hDeschedInvExt hDesched
+        exact h.2 ▸ hDesched
     | true =>
         rw [hCall] at h; simp only [if_true] at h
         -- The deschedule runs first on this arm.  It writes no object, so the
@@ -1128,8 +1124,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
             have hObjInv2 : st2.objects.invExt :=
               applyReceiveRendezvousDonation_preserves_objects_invExt _ st2 tid
                 nextThread hSObj hStep
-            exact h.2 ▸ propagatePipChainCrossCore_preserves_ipcInvariantFull st2
-              recordedServer serverCore _ hObjInv2 hInv2
+            exact h.2 ▸ hInv2
 
 theorem replyRecvPostReceiveReplenishCores_none_of_no_call (tid nextThread : SeLe4n.ThreadId)
     (st : SystemState) (h : rendezvousDequeuedCall st nextThread = false) :
@@ -1466,12 +1461,12 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_no_preReturn
 
 /-- The post-receive half on a pop that handed nothing back and a receive leg that
 dequeued no `Call` is the chain walk from the recorded server, and nothing else. -/
-theorem replyRecvPostReceiveDonation_ok_none_eq (tid recordedServer nextThread : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId) (st st' : SystemState) (u : Unit)
+theorem replyRecvPostReceiveDonation_ok_none_eq (tid nextThread : SeLe4n.ThreadId)
+    (st st' : SystemState) (u : Unit)
     (hNoCall : rendezvousDequeuedCall st nextThread = false)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore none st
+    (h : replyRecvPostReceiveDonation tid nextThread none st
       = .ok (u, st')) :
-    st' = (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1 := by
+    st' = st := by
   unfold replyRecvPostReceiveDonation at h
   simp only [hNoCall, Bool.false_eq_true, if_false] at h
   exact ((Prod.mk.inj (Except.ok.inj h)).2).symm
@@ -1479,13 +1474,13 @@ theorem replyRecvPostReceiveDonation_ok_none_eq (tid recordedServer nextThread :
 /-- On a pop that handed nothing back and a receive leg that dequeued a `Call`, the
 post-receive half is the donation `.receive` makes (`applyRendezvousCallDonation`)
 followed by the chain walk from the recorded server. -/
-theorem replyRecvPostReceiveDonation_ok_none_call (tid recordedServer nextThread : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId) (st st' : SystemState) (u : Unit)
+theorem replyRecvPostReceiveDonation_ok_none_call (tid nextThread : SeLe4n.ThreadId)
+    (st st' : SystemState) (u : Unit)
     (hCall : rendezvousDequeuedCall st nextThread = true)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore none st
+    (h : replyRecvPostReceiveDonation tid nextThread none st
       = .ok (u, st')) :
     ∃ st2, applyRendezvousCallDonation st tid nextThread = .ok st2 ∧
-      st' = (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer serverCore).1 := by
+      st' = st2 := by
   unfold replyRecvPostReceiveDonation at h
   simp only [hCall, if_true] at h
   cases hDon : applyRendezvousCallDonation st tid nextThread with
@@ -1497,27 +1492,21 @@ theorem replyRecvPostReceiveDonation_ok_none_call (tid recordedServer nextThread
 /-- ...so it writes no replenish queue outside its segment (WS-RR RR2.20's frame
 over the walk, and the donation's own frame at the cores it migrates between)... -/
 theorem replyRecvPostReceiveDonation_replenishQueueOnCore_of_none
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
-    (st st' : SystemState) (u : Unit) (hObjInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore none st
+    (tid nextThread : SeLe4n.ThreadId)
+    (st st' : SystemState) (u : Unit)
+    (h : replyRecvPostReceiveDonation tid nextThread none st
       = .ok (u, st')) (c : Concurrency.CoreId)
     (hne : c ∉ replyRecvPostReceiveReplenishCores tid nextThread none st) :
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   cases hCall : rendezvousDequeuedCall st nextThread with
   | false =>
-    rw [replyRecvPostReceiveDonation_ok_none_eq tid recordedServer nextThread serverCore st st' u
+    rw [replyRecvPostReceiveDonation_ok_none_eq tid nextThread st st' u
       hCall h]
-    exact (PriorityInheritance.propagatePipChainCrossCore_replenish_readings st recordedServer
-      serverCore _ hObjInv).1 c
   | true =>
-    obtain ⟨st2, hDon, rfl⟩ := replyRecvPostReceiveDonation_ok_none_call tid recordedServer
-      nextThread serverCore st st' u hCall h
+    obtain ⟨st2, hDon, rfl⟩ := replyRecvPostReceiveDonation_ok_none_call tid
+      nextThread st st' u hCall h
     rw [replyRecvPostReceiveReplenishCores_none_of_call tid nextThread st hCall] at hne
-    have hInv2 := applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread
-      hObjInv hDon
-    rw [(PriorityInheritance.propagatePipChainCrossCore_replenish_readings st2 recordedServer
-      serverCore _ hInv2).1 c,
-      applyRendezvousCallDonation_replenishQueueOnCore_ne _ st2 tid nextThread c hne hDon]
+    exact applyRendezvousCallDonation_replenishQueueOnCore_ne _ _ tid nextThread c hne hDon
 
 /-- **WS-RR RR8.12 Cut C6e (the exactness frame)**: the post-receive half writes no
 replenish queue outside `replyRecvPostReceiveReplenishCores` — the FOOTPRINT's own
@@ -1531,18 +1520,17 @@ segment names — read at the *descheduled* state, as the segment reads them, wh
 sound because the deschedule writes no replenish queue
 (`replyRecvHolderDeschedule_replenishQueueOnCore`) — then the walk. -/
 theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
     (st st' : SystemState) (u : Unit) (c : Concurrency.CoreId) (hObjInv : st.objects.invExt)
     (hne : c ∉ replyRecvPostReceiveReplenishCores tid nextThread returned? st)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok (u, st')) :
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   cases hRet : returned? with
   | none =>
     subst hRet
-    exact replyRecvPostReceiveDonation_replenishQueueOnCore_of_none tid recordedServer nextThread
-      serverCore st st' u hObjInv h c hne
+    exact replyRecvPostReceiveDonation_replenishQueueOnCore_of_none tid nextThread st st' u h c hne
   | some pair =>
     obtain ⟨scId, holder⟩ := pair
     subst hRet
@@ -1564,8 +1552,7 @@ theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
       | ok st2 =>
         rw [hDon] at h
         simp only [] at h
-        have hEq : (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer
-            serverCore).1 = st' := ((Prod.mk.inj (Except.ok.inj h)).2)
+        have hEq : st2 = st' := ((Prod.mk.inj (Except.ok.inj h)).2)
         rw [← hEq]
         have hInv2 : st2.objects.invExt := by
           have hI1 : (replyRecvHolderDeschedule tid holder st).objects.invExt := by
@@ -1574,39 +1561,31 @@ theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
             · exact hObjInv
             · exact descheduleAtPlacement_preserves_objects_invExt st holder hObjInv
           exact applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread hI1 hDon
-        rw [(PriorityInheritance.propagatePipChainCrossCore_replenish_readings st2 recordedServer
-          serverCore _ hInv2).1 c,
-          applyRendezvousCallDonation_replenishQueueOnCore_ne _ st2 tid nextThread c hne hDon,
+        rw [applyRendezvousCallDonation_replenishQueueOnCore_ne _ st2 tid nextThread c hne hDon,
           hDesch c]
     · rw [if_neg hCall] at h
-      have hEq : (PriorityInheritance.propagatePipChainCrossCore
-          (descheduleAtPlacement st holder) recordedServer serverCore).1 = st' :=
+      have hEq : (descheduleAtPlacement st holder) = st' :=
         ((Prod.mk.inj (Except.ok.inj h)).2)
       rw [← hEq,
-        (PriorityInheritance.propagatePipChainCrossCore_replenish_readings _ recordedServer
-          serverCore _ (descheduleAtPlacement_preserves_objects_invExt st holder hObjInv)).1 c,
         descheduleAtPlacement_replenishQueueOnCore]
 
 
-/-- ...and keeps object-store integrity, which the walk after it reads. -/
+/-- ...and keeps object-store integrity, on a pop that returned nothing. -/
 theorem replyRecvPostReceiveDonation_preserves_objects_invExt_of_none
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (tid nextThread : SeLe4n.ThreadId)
     (st st' : SystemState) (u : Unit) (hObjInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore none st
+    (h : replyRecvPostReceiveDonation tid nextThread none st
       = .ok (u, st')) :
     st'.objects.invExt := by
   cases hCall : rendezvousDequeuedCall st nextThread with
   | false =>
-    rw [replyRecvPostReceiveDonation_ok_none_eq tid recordedServer nextThread serverCore st st' u
+    rw [replyRecvPostReceiveDonation_ok_none_eq tid nextThread st st' u
       hCall h]
-    exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st recordedServer
-      serverCore _ hObjInv
+    exact hObjInv
   | true =>
-    obtain ⟨st2, hDon, rfl⟩ := replyRecvPostReceiveDonation_ok_none_call tid recordedServer
-      nextThread serverCore st st' u hCall h
-    exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st2
-      recordedServer serverCore _
-      (applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread hObjInv hDon)
+    obtain ⟨st2, hDon, rfl⟩ := replyRecvPostReceiveDonation_ok_none_call tid
+      nextThread st st' u hCall h
+    exact (applyRendezvousCallDonation_preserves_objects_invExt _ _ tid nextThread hObjInv hDon)
 
 /-- **WS-RR RR8.12 Cut C6e**: the post-receive half keeps object-store integrity on
 **every** arm, which is what the walk after it and the `.replyRecv` composite's own
@@ -1614,17 +1593,17 @@ frames read.  The `_of_none` sibling below is this at `returned? = none`; it was
 only form the tree had, so a composite that did not know which arm the half took
 could not carry `invExt` past it at all. -/
 theorem replyRecvPostReceiveDonation_preserves_objects_invExt
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+    (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
     (st st' : SystemState) (u : Unit) (hObjInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok (u, st')) :
     st'.objects.invExt := by
   cases hRet : returned? with
   | none =>
     subst hRet
-    exact replyRecvPostReceiveDonation_preserves_objects_invExt_of_none tid recordedServer
-      nextThread serverCore st st' u hObjInv h
+    exact replyRecvPostReceiveDonation_preserves_objects_invExt_of_none tid
+      nextThread st st' u hObjInv h
   | some pair =>
     obtain ⟨scId, holder⟩ := pair
     subst hRet
@@ -1643,20 +1622,14 @@ theorem replyRecvPostReceiveDonation_preserves_objects_invExt
       | ok st2 =>
         rw [hDon] at h
         simp only [] at h
-        have hEq : (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer
-            serverCore).1 = st' := ((Prod.mk.inj (Except.ok.inj h)).2)
+        have hEq : st2 = st' := ((Prod.mk.inj (Except.ok.inj h)).2)
         rw [← hEq]
-        exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st2
-          recordedServer serverCore _
-          (applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread hDeschInv hDon)
+        exact (applyRendezvousCallDonation_preserves_objects_invExt _ _ tid nextThread hDeschInv hDon)
     · rw [if_neg hCall] at h
-      have hEq : (PriorityInheritance.propagatePipChainCrossCore
-          (descheduleAtPlacement st holder) recordedServer serverCore).1 = st' :=
+      have hEq : (descheduleAtPlacement st holder) = st' :=
         ((Prod.mk.inj (Except.ok.inj h)).2)
       rw [← hEq]
-      exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt _
-        recordedServer serverCore _
-        (descheduleAtPlacement_preserves_objects_invExt st holder hObjInv)
+      exact (descheduleAtPlacement_preserves_objects_invExt st holder hObjInv)
 
 
 /-- **WS-RR RR8.12 Cut C2 (the exactness licence)**: where the segment is empty —
@@ -1695,8 +1668,8 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_of_no_donation
     (hRet : receiveReturnReplenishCoresAt true (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver = [])
     (hPre : receivePreReturn? (receiveReturnSchedContext true (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver) endpointId
       receiver = none)
-    (hPost : replyRecvPostReceiveDonation receiver ((recordedReplyServer? st prevCaller).getD receiver)
-        nextThread executingCore
+    (hPost : replyRecvPostReceiveDonation receiver
+        nextThread
         none st2 = .ok ((), st3))
     (hDecl : replyRecvPostReceiveReplenishCores receiver nextThread none st2 = [])
     (hBody : endpointReplyRecvAnsweringOnCore answer endpointId receiver replyId prevCaller msg grant executingCore st = .ok (summary', stOut))
@@ -1727,7 +1700,7 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_of_no_donation
       (receiveReturnSchedContext_objects_invExt true st1a receiver hInv1a)
     rw [hRecv] at h; exact h
   have hInv3 : st3.objects.invExt :=
-    replyRecvPostReceiveDonation_preserves_objects_invExt_of_none _ _ _ _ st2 st3 () hInv2 hPost
+    replyRecvPostReceiveDonation_preserves_objects_invExt_of_none _ _ st2 st3 () hInv2 hPost
   -- the legs' frames
   have hR1 : st1.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
     have h := endpointReplyOnCore_replenishQueueOnCore receiver prevCaller msg executingCore st c
@@ -1739,16 +1712,10 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_of_no_donation
     rw [hRecv, receiveReturnSchedContext_replenishQueueOnCore_ne true st1a receiver hInv1a c
       (by rw [hRet]; simp), hRa, replyRecvReplyTransfer_scheduler_eq hX] at h; exact h
   have hR3 : st3.scheduler.replenishQueueOnCore c = st2.scheduler.replenishQueueOnCore c :=
-    replyRecvPostReceiveDonation_replenishQueueOnCore_of_none _ _ _ _ st2 st3 () hInv2 hPost c
+    replyRecvPostReceiveDonation_replenishQueueOnCore_of_none _ _ st2 st3 () hPost c
       (by rw [hDecl]; simp)
   rw [← hOut]
-  rcases applyReceiveLegPipHandoff_cases st3 receiver nextThread
-      ((recordedReplyServer? st prevCaller).getD receiver) executingCore with hH | hH
-  · rw [hH, hR3, hR2, hR1]
-  · rw [hH]
-    unfold applyReceiverPipHandoff
-    rw [(PriorityInheritance.propagatePipChainCrossCore_replenish_readings st3 receiver
-      executingCore st3.objects.size hInv3).1 c, hR3, hR2, hR1]
+  rw [hR3, hR2, hR1]
 
 
 /-- **WS-RR RR8.12 Cut C6e (the exactness frame)**: the live `.replyRecv` arm
@@ -1846,9 +1813,7 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_ne
                 (receiveReturnSchedContext true st1a receiver) st2
                 nextThread summary sgi2 c
                 (receiveReturnSchedContext_objects_invExt true st1a receiver hInv1a) hnePre hRecv
-            cases hPost : replyRecvPostReceiveDonation receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                executingCore
+            cases hPost : replyRecvPostReceiveDonation receiver nextThread
                 returned? st2 with
             | error e => rw [hPost] at hBody; simp only [] at hBody; cases hBody
             | ok p3 =>
@@ -1857,24 +1822,14 @@ theorem endpointReplyRecvOnCore_replenishQueueOnCore_ne
               simp only [] at hBody
               have hR3 : st3.scheduler.replenishQueueOnCore c
                   = st2.scheduler.replenishQueueOnCore c :=
-                replyRecvPostReceiveDonation_replenishQueueOnCore_ne receiver
-                  ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                  executingCore
+                replyRecvPostReceiveDonation_replenishQueueOnCore_ne receiver nextThread
                   returned? st2 st3 u c hInv2 hnePost hPost
               have hInv3 : st3.objects.invExt :=
-                replyRecvPostReceiveDonation_preserves_objects_invExt receiver
-                  ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                  executingCore
+                replyRecvPostReceiveDonation_preserves_objects_invExt receiver nextThread
                   returned? st2 st3 u hInv2 hPost
               have hOut := (Prod.mk.inj (Except.ok.inj hBody)).2
               rw [← hOut]
-              rcases applyReceiveLegPipHandoff_cases st3 receiver nextThread
-                  ((recordedReplyServer? st prevCaller).getD receiver) executingCore with hH | hH
-              · rw [hH, hR3, hR2, hR1p, hR1]
-              · rw [hH]
-                unfold applyReceiverPipHandoff
-                rw [(PriorityInheritance.propagatePipChainCrossCore_replenish_readings st3 receiver
-                  executingCore st3.objects.size hInv3).1 c, hR3, hR2, hR1p, hR1]
+              rw [hR3, hR2, hR1p, hR1]
 
 
 /-- **WS-RR RR8.12 Cut C6f (the exactness frame)**: the `.receive` arm's leg and
@@ -2097,19 +2052,16 @@ theorem endpointReplyRecvOnCore_preserves_objects_invExt
           | ok pair =>
             rcases pair with ⟨nextThread, recvSummary, recvSgi⟩
             simp only [] at hStep
-            cases hDon : replyRecvPostReceiveDonation receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                executingCore returnedSc? st2 with
+            cases hDon : replyRecvPostReceiveDonation receiver nextThread returnedSc? st2 with
             | error e => rw [hDon] at hStep; exact absurd hStep (by simp)
             | ok pair2 =>
               rcases pair2 with ⟨u2, st3⟩
               rw [hDon] at hStep
               simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
               rw [← hStep.2]
-              have hInv3 := replyRecvPostReceiveDonation_preserves_objects_invExt receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread executingCore
+              have hInv3 := replyRecvPostReceiveDonation_preserves_objects_invExt receiver nextThread
                 returnedSc? st2 st3 u2 hInv2 hDon
-              exact applyReceiveLegPipHandoff_preserves_objects_invExt _ _ _ _ _ hInv3
+              exact hInv3
 
 open SeLe4n.Kernel.Concurrency in
 /-- **Audit IPC-2** (**WS-LS LS2.1**: over the pair, hypothesis-free): under the

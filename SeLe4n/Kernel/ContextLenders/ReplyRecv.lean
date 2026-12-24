@@ -41,19 +41,6 @@ theorem replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId) (st : SystemSta
   · exact refl hInv
   · exact descheduleAtPlacement st holder hInv
 
-/-- The receive leg's priority hand-off. -/
-theorem applyReceiveLegPipHandoff (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hInv : st.objects.invExt) :
-    LendersFrame st (_root_.SeLe4n.Kernel.applyReceiveLegPipHandoff st receiver dequeued
-      alreadyWalked executingCore) := by
-  unfold _root_.SeLe4n.Kernel.applyReceiveLegPipHandoff
-  split
-  · exact refl hInv
-  split
-  · exact propagatePipChainCrossCore st receiver executingCore _ hInv
-  · exact refl hInv
-
 /-- The answer to the replied-to caller: its delivered message staged, or its
 fault answered. -/
 theorem replyRecvAnswerCaller (answer : Option Architecture.FaultReplyOutcome)
@@ -122,9 +109,9 @@ theorem replyRecvHolderDeschedule_objectsAgreeOffRunLinks (tid holder : SeLe4n.T
 /-- **The post-receive half carries equal lending labels**: the lend of the dequeued
 `Call`'s context to the receiver (after the holder's deschedule, which writes
 run-queue links alone, so the lend and its admission read the same thread
-records), or the deschedule, then the priority walk. -/
+records), or the deschedule. -/
 theorem replyRecvPostReceiveDonation_preserves_lendingLabelsEqual {ctx : LabelingContext}
-    {tid recordedServer nextThread : SeLe4n.ThreadId} {serverCore : CoreId}
+    {tid nextThread : SeLe4n.ThreadId}
     {returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)} {st st' : SystemState}
     (hP : LendersPremises st)
     (hPH : ∀ sc holder, returned? = some (sc, holder) →
@@ -133,7 +120,7 @@ theorem replyRecvPostReceiveDonation_preserves_lendingLabelsEqual {ctx : Labelin
     (hFlow : rendezvousDequeuedCall st nextThread = true →
       ∀ s, callDonationSchedContext? st nextThread tid = some s →
       ctx.threadLabelOf tid = ctx.threadLabelOf nextThread)
-    (h : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (h : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok ((), st')) :
     lendingLabelsEqual ctx st' := by
   unfold replyRecvPostReceiveDonation at h
@@ -142,16 +129,13 @@ theorem replyRecvPostReceiveDonation_preserves_lendingLabelsEqual {ctx : Labelin
     · rename_i hCall
       split at h
       · cases h
-      rename_i st2 hD
+      rename_i hD
       cases h
-      have hD' : applyReceiveRendezvousDonation st tid nextThread = .ok st2 := by
+      have hD' : applyReceiveRendezvousDonation st tid nextThread = .ok st' := by
         unfold applyReceiveRendezvousDonation; rw [hCall]; exact hD
-      have h1 := applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hP hIn hFlow hD'
-      exact LendersStage.of_kept (chainObjectsKept.propagatePipChainCrossCore _ _ _ _
-        (applyReceiveRendezvousDonation_preserves_objects_invExt _ _ _ _ hP.invExt hD')) h1
+      exact applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hP hIn hFlow hD'
     · cases h
-      exact LendersStage.of_kept (chainObjectsKept.propagatePipChainCrossCore _ _ _ _ hP.invExt)
-        hIn
+      exact hIn
   · rename_i sc holder
     have hRL := replyRecvHolderDeschedule_objectsAgreeOffRunLinks tid holder st
     have hPX := hPH sc holder rfl
@@ -161,23 +145,20 @@ theorem replyRecvPostReceiveDonation_preserves_lendingLabelsEqual {ctx : Labelin
     · rename_i hCall
       split at h
       · cases h
-      rename_i st2 hD
+      rename_i hD
       cases h
       have hCallX : rendezvousDequeuedCall (replyRecvHolderDeschedule tid holder st) nextThread
           = true := by rw [rendezvousDequeuedCall_of_objectsAgreeOffRunLinks hRL]; exact hCall
       have hD' : applyReceiveRendezvousDonation (replyRecvHolderDeschedule tid holder st) tid
-          nextThread = .ok st2 := by
+          nextThread = .ok st' := by
         unfold applyReceiveRendezvousDonation; rw [hCallX]; exact hD
-      have h1 := applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hPX hInX
+      exact applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hPX hInX
         (fun _ s hS => hFlow hCall s
           (callDonationSchedContext?_some_of_sameSchedContextBindings
             (sameSchedContextBindings.of_objectsAgreeOffRunLinks hRL) nextThread tid s hS)) hD'
-      exact LendersStage.of_kept (chainObjectsKept.propagatePipChainCrossCore _ _ _ _
-        (applyReceiveRendezvousDonation_preserves_objects_invExt _ _ _ _ hPX.invExt hD')) h1
     · cases h
       have F := LendersFrame.descheduleAtPlacement st holder hP.invExt
-      exact (F.andThen fun hI => LendersFrame.propagatePipChainCrossCore _ recordedServer
-        serverCore _ hI).stage hIn
+      exact F.stage hIn
 
 /-- **The lending labels hold at the reply step's state** (WS-SX SX32, the state
 a refused receive reports, WS-SX SX33): the reply leg, the pop (its owner the
@@ -248,7 +229,6 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
     LendersStage ctx st st' := by
   intro hF
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   have A := LendersFrame.endpointReplyOnCore (replier := tid) (target := prevCaller) (msg := msg)
     (c := c) hInv
   have AW := QueueLabelsFrame.endpointReplyOnCore (replier := tid) (target := prevCaller)
@@ -317,8 +297,7 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
   have h2 := replyRecvPostReceiveDonation_preserves_lendingLabelsEqual hP3 hPH h1
     (fun _ _ _ => hEq) hPost
   have hI3 := (RecordsFrame.replyRecvPostReceiveDonation hP3.invExt hPost).invExt
-  have F4 := LendersFrame.applyReceiveLegPipHandoff st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) c hI3
+  have F4 := LendersFrame.refl hI3
   exact F4.stage h2
 
 /-- **The `.replyRecv` arm's transition carries equal lending labels**: the

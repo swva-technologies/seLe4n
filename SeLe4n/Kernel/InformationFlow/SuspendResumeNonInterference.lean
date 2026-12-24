@@ -98,13 +98,8 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     case isFalse hA =>
       have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
       have S2 : LendersFrame st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId => exact S1.andThen fun h => propagatePipChainCrossCore _ _ _ _ h
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact S1
       have S3 := S2.andThen fun h => descheduleAt _ vtid.val (placedCoreOf? st vtid.val) h
       have S4 := S3.andThen fun h =>
         (show LendersFrame _ (Lifecycle.Suspend.clearPendingStateValid _ vtid) by
@@ -170,13 +165,6 @@ theorem cancelIpcKeepingContexts (c : CoreId) (st : SystemState) (t : SeLe4n.Thr
         rw [Lifecycle.Suspend.cancelIpcBlocking_scheduler_eq]; rfl)
     (by unfold Lifecycle.Suspend.cancelIpcKeepingContexts
         rw [Lifecycle.Suspend.cancelIpcBlocking_scheduler_eq]; rfl))
-
-/-- The inheritance walk re-buckets threads inside the queues that hold them. -/
-theorem propagatePipChainCrossCore (c : CoreId) (st : SystemState) (t : SeLe4n.ThreadId)
-    (ec : CoreId) (fuel : Nat) :
-    schedulingPointShrink c st (PriorityInheritance.propagatePipChainCrossCore st t ec fuel).1 :=
-  ⟨fun x h => (PriorityInheritance.propagatePipChainCrossCore_mem_runQueueOnCore _ _ _ _ _ _).mp h,
-   fun _ h => by rwa [PriorityInheritance.propagatePipChainCrossCore_currentOnCore] at h⟩
 
 /-- The deschedule takes the thread off one queue and one current slot. -/
 theorem descheduleAt (c : CoreId) (st : SystemState) (t : SeLe4n.ThreadId)
@@ -277,7 +265,7 @@ binding labels across the frame), the yield-link cancel (two words the
 projection strips) and the executing core's scheduling point, which reads
 only what it read at the entry, less what the teardown took off. -/
 theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
-    {vtid : SeLe4n.ValidThreadId} {p : Option CoreId} {rc ec : CoreId} {wc ld : Bool}
+    {vtid : SeLe4n.ValidThreadId} {p : Option CoreId} {rc ec : CoreId} {wc : Bool}
     {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
@@ -289,7 +277,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
       (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread
         ((Lifecycle.Suspend.clearPendingStateValid (descheduleAt S2 vtid.val p) vtid).updateTcb
           vtid.val (fun t => { t with threadState := .Inactive })) vtid.val) vtid.val)
-      rc ec wc ld = .ok (st', sgi)) :
+      rc ec wc = .ok (st', sgi)) :
     projectState ctx observer st' = projectState ctx observer st ∧
       schedulingPointHidden ctx observer st' ec ∧ st'.runQueueRefined := by
   have hObjHigh := hValid.coherenceImpliesObjectHigh observer vtid.val hVictimHigh
@@ -365,7 +353,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
   generalize cancelYieldTo S6 vtid.val = S7 at hStep hP7 hL7 hK7
   -- the executing core's scheduling point
   have hSP := hSched.of_shrink (hK.trans hK7) hL7.1 (hL7.2 ec)
-  obtain ⟨g, e⟩ := Lifecycle.Suspend.suspendRescheduleOnCore_eq_state S7 rc ec wc ld
+  obtain ⟨g, e⟩ := Lifecycle.Suspend.suspendRescheduleOnCore_eq_state S7 rc ec wc
   rw [e, Except.ok.injEq, Prod.mk.injEq] at hStep
   rw [← hStep.1]
   have hP0 := hP7.trans (hP5.trans hP)
@@ -419,16 +407,10 @@ theorem cancelIpcKeepingContexts_preserves_projection_of_hidden {st : SystemStat
 /-- **The suspend (`suspendThreadOnCore`) is invisible**, and it leaves the
 executing core's scheduling point hidden and the run queues refined: an
 `Inactive` victim is left as it is; otherwise the IPC cancel
-(`cancelIpcKeepingContexts_preserves_projection_of_hidden`), the inheritance
-revert from the hidden server (`propagatePipChainCrossCore_preserves_projection`),
-then the tail (`suspendTail_projection_schedulingPoint`). -/
+(`cancelIpcKeepingContexts_preserves_projection_of_hidden`), then the tail (`suspendTail_projection_schedulingPoint`). -/
 theorem suspendThreadOnCore_projection_schedulingPoint {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId} {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
@@ -452,54 +434,19 @@ theorem suspendThreadOnCore_projection_schedulingPoint {st st' : SystemState}
     have hL1 := (cancelIpcKeepingContexts_runQueueStage st vtid.val tcb).1.links hInv hRefined
     have hF1 := LendersFrame.cancelIpcKeepingContexts st vtid.val tcb hInv
     have hK1 := schedulingPointShrink.cancelIpcKeepingContexts executingCore st vtid.val tcb
-    cases hBS : PriorityInheritance.blockingServer st vtid.val with
-    | none =>
-      rw [hBS] at hStep
-      dsimp only at hStep
-      exact suspendTail_projection_schedulingPoint hValid hVictimHigh hBind hSched hP1 hL1.1 hL1.2 hK1
-        hF1.links.binding hStep
-    | some srv =>
-      rw [hBS] at hStep
-      dsimp only at hStep
-      generalize hS2 : (PriorityInheritance.propagatePipChainCrossCore
-        (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) srv executingCore).1 = S2
-        at hStep
-      have hP2 : projectState ctx observer S2 = projectState ctx observer st := by
-        rw [← hS2]
-        exact (propagatePipChainCrossCore_preserves_projection ctx observer
-          (hValid.coherenceImpliesObjectHigh observer) hBlockingChainHigh _ srv executingCore _
-          (hBlockingChainHigh st _ srv hVictimHigh hBS) hL1.1).trans hP1
-      have hL2 : S2.objects.invExt ∧ S2.runQueueRefined := by
-        rw [← hS2]
-        exact (PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ srv executingCore
-          _).1.links hL1.1 hL1.2
-      have hF2 : LendersFrame st S2 := by
-        rw [← hS2]
-        exact hF1.andThen fun h => LendersFrame.propagatePipChainCrossCore _ srv executingCore _ h
-      have hK2 : schedulingPointShrink executingCore st S2 := by
-        rw [← hS2]
-        exact hK1.trans (schedulingPointShrink.propagatePipChainCrossCore executingCore _ srv
-          executingCore _)
-      exact suspendTail_projection_schedulingPoint hValid hVictimHigh hBind hSched hP2 hL2.1 hL2.2 hK2
-        hF2.links.binding hStep
+    exact suspendTail_projection_schedulingPoint hValid hVictimHigh hBind hSched hP1 hL1.1 hL1.2
+      hK1 hF1.links.binding hStep
   · cases hStep
 
 /-- **The live `.tcbSuspend` arm (`suspendThreadOnCore`) preserves the
 projection** when the victim is hidden, with the context its reply frame heads
-and the executing core's scheduling point; the blocking graph never leads from a
-hidden thread to a visible one, and the entry's labels agree (the queue links,
+and the executing core's scheduling point, and the entry's labels agree (the queue links,
 the notification links, the binding pairs).  An `Inactive` victim is left as it
 is.  Otherwise: the IPC cancel
-(`cancelIpcKeepingContexts_preserves_projection_of_hidden`), the inheritance
-revert from the hidden server (`propagatePipChainCrossCore_preserves_projection`),
-then the tail (`suspendTail_projection_schedulingPoint`). -/
+(`cancelIpcKeepingContexts_preserves_projection_of_hidden`), then the tail (`suspendTail_projection_schedulingPoint`). -/
 theorem suspendThreadOnCore_preserves_projection {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId} {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
@@ -509,7 +456,7 @@ theorem suspendThreadOnCore_preserves_projection {st st' : SystemState}
     (hIdx : objectIndexSetComplete st)
     (hStep : Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore = .ok (st', sgi)) :
     projectState ctx observer st' = projectState ctx observer st :=
-  (suspendThreadOnCore_projection_schedulingPoint hValid hBlockingChainHigh hVictimHigh hRh hQ hN
+  (suspendThreadOnCore_projection_schedulingPoint hValid hVictimHigh hRh hQ hN
     hBind hSched hRefined hIdx hStep).1
 
 /-- The retired closure form `suspendThread_preserves_projection` (its
@@ -517,10 +464,6 @@ projection premise for every result the suspend reaches) follows from the step
 form, over the operation the `.tcbSuspend` arm calls. -/
 example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
@@ -530,7 +473,7 @@ example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId
     (hIdx : objectIndexSetComplete st) :
     ∀ stFinal sgi, Lifecycle.Suspend.suspendThreadOnCore st vtid executingCore = .ok (stFinal, sgi) →
       projectState ctx observer stFinal = projectState ctx observer st :=
-  fun _ _ hStep => suspendThreadOnCore_preserves_projection hValid hBlockingChainHigh hVictimHigh
+  fun _ _ hStep => suspendThreadOnCore_preserves_projection hValid hVictimHigh
     hRh hQ hN hBind hSched hRefined hIdx hStep
 
 /-- **The resume's ready mark is invisible** for a hidden thread: the IPC clear,
@@ -717,10 +660,6 @@ binding words (`LendersFrame.suspendThreadOnCore`) and the holders
 theorem restartThreadOnCore_preserves_projection {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId} {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
@@ -734,8 +673,7 @@ theorem restartThreadOnCore_preserves_projection {st st' : SystemState}
   rcases Lifecycle.Suspend.restartThreadOnCore_cases hStep with hRes | ⟨st1, sgi1, hSus, hRes⟩ |
     ⟨rfl, -⟩
   · exact retireThenResume_preserves_projection hValid hHigh hBind hSched hRefined hH hRes
-  · obtain ⟨hP1, hSP1, hR1⟩ := suspendThreadOnCore_projection_schedulingPoint hValid
-      hBlockingChainHigh hHigh hRh hQ hN hBind hSched hRefined hIdx hSus
+  · obtain ⟨hP1, hSP1, hR1⟩ := suspendThreadOnCore_projection_schedulingPoint hValid hHigh hRh hQ hN hBind hSched hRefined hIdx hSus
     exact (retireThenResume_preserves_projection hValid hHigh
       (bindingLabelsEqual_of_shrink hBind (LendersFrame.suspendThreadOnCore hInv hSus).links.binding)
       hSP1 hR1 (suspendThreadOnCore_holdersNameTheirContexts hInv hH hSus) hRes).trans hP1
@@ -746,10 +684,6 @@ projection premise for every result the resume reaches) follows from the step
 form, over the operation the `.tcbResume` arm calls. -/
 example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId}
     (hValid : LabelingContextValid ctx)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-      threadObservable ctx observer t = false →
-      PriorityInheritance.blockingServer s t = some server →
-      threadObservable ctx observer server = false)
     (hHigh : threadObservable ctx observer vtid.val = false)
     (hRh : ∀ tcb, st.getTcb? vtid.val = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
@@ -759,7 +693,7 @@ example {st : SystemState} {vtid : SeLe4n.ValidThreadId} {executingCore : CoreId
     (hIdx : objectIndexSetComplete st) :
     ∀ stFinal sgi, Lifecycle.Suspend.restartThreadOnCore st vtid executingCore = .ok (stFinal, sgi) →
       projectState ctx observer stFinal = projectState ctx observer st :=
-  fun _ _ hStep => restartThreadOnCore_preserves_projection hValid hBlockingChainHigh hHigh hRh hQ
+  fun _ _ hStep => restartThreadOnCore_preserves_projection hValid hHigh hRh hQ
     hN hBind hSched hRefined hH hIdx hStep
 
 end SuspendResumeProjection

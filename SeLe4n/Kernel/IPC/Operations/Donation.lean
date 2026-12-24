@@ -8,7 +8,8 @@
 -/
 
 import SeLe4n.Kernel.IPC.DualQueue.Transport
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.IPC.Operations.Donation.Primitives
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
 
@@ -113,7 +114,7 @@ noncomputable def endpointReplyWithDonation
       | some targetVtid =>
         match answered? with
         | none =>
-            .ok ((), PriorityInheritance.revertPriorityInheritance st' replier)
+            .ok ((), st')
         | some rid =>
           match applyReplyDonation st' rid targetVtid with
           | .error e => .error e
@@ -121,7 +122,7 @@ noncomputable def endpointReplyWithDonation
             -- D4-M: Revert PIP — the client (target) is unblocked, so the replier's
             -- pipBoost must be recomputed from remaining waiters. Propagate reversion
             -- upward through the chain.
-            .ok ((), PriorityInheritance.revertPriorityInheritance st'' replier)
+            .ok ((), st'')
       | none => .error (.invalidArgument 0)
 
 -- **Audit IPC-2 (`v0.36.49`): `endpointReplyRecvWithDonation` is DELETED.**
@@ -154,12 +155,12 @@ theorem endpointReplyWithDonation_unfold
        match SeLe4n.ThreadId.toValid? target with
        | some targetVtid =>
          match answeredReplyObject? st target with
-         | none => .ok ((), PriorityInheritance.revertPriorityInheritance st' replier)
+         | none => .ok ((), st')
          | some rid =>
            match applyReplyDonation st' rid targetVtid with
            | .error e => .error e
            | .ok st'' =>
-             .ok ((), PriorityInheritance.revertPriorityInheritance st'' replier)
+             .ok ((), st'')
        | none => .error (.invalidArgument 0)) := by
   rfl
 
@@ -699,30 +700,6 @@ theorem applyCallDonationOnCore_preserves_replenishQueueAffinityConsistent_smp
 -- WS-RR RR2.20 — the PIP chain walk preserves the SM5.H affinity invariant
 -- ============================================================================
 
-/-- WS-RR RR2.20: **the cross-core priority-inheritance chain walk preserves
-replenish-queue affinity consistency.**
-
-Not because it re-establishes anything, but because it is a *frame*: the walk
-writes `pipBoost` on the chain's TCBs and re-keys their run-queue buckets, and
-the affinity invariant reads none of that — it reads core `c`'s replenish queue,
-`getSchedContext?` and `determineTargetCore`, all three of which
-`propagatePipChainCrossCore_replenish_readings` shows the walk leaves alone.
-
-This module is the composite's home because it is the only place in the tree
-that imports both `PriorityInheritance.Propagate` and
-`SchedContext.ReplenishAffinity`; adding either import to the other module
-closes a cycle through `IPC.Operations.Timeout`. -/
-theorem propagatePipChainCrossCore_preserves_replenishQueueAffinityConsistent_smp
-    (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat)
-    (hObjInv : st.objects.invExt)
-    (hCons : replenishQueueAffinityConsistent_smp st) :
-    replenishQueueAffinityConsistent_smp
-      (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 := by
-  obtain ⟨hRepl, hSc, hTgt⟩ :=
-    PriorityInheritance.propagatePipChainCrossCore_replenish_readings st tid ec fuel hObjInv
-  intro c
-  exact (replenishQueueAffinityConsistentOnCore_congr (hRepl c) hSc hTgt).mpr (hCons c)
-
 /-- **WS-OD OD3.6: seL4-MCS's `maybeDonateSchedContext`, asked once.**
 
 A receive that rendezvouses with a queued `Call` hands the caller's scheduling
@@ -1154,231 +1131,5 @@ theorem rendezvousDequeuedCall_blockedOnReply (st : SystemState)
     rw [hL] at h
     revert h
     cases hIpc : tcb.ipcState <;> simp_all
-
--- ============================================================================
--- WS-OD OD3.14 — the receive rendezvous' PRIORITY hand-off
--- ============================================================================
-
-/-- **WS-OD OD3.14: the receive-side priority hand-off.**
-
-A rendezvous that dequeued a `Call` leaves that caller `.blockedOnReply _ (some
-receiver)`, and `computeMaxWaiterPriority` — the value `updatePipBoostOnCore`
-installs — is a maximum over exactly the threads in that state.  So the
-receiver's `pipBoost` is the **only** channel by which a blocked caller's
-priority reaches the scheduler: `resolveEffectivePrioDeadline` takes the base
-priority from the SchedContext for `.bound` and `.donated` alike and then
-applies `max basePrio pipBoost`, so OD3.6's donation carries the caller's *base*
-priority to the receiver and carries no boost at all.  Without this walk a chain
-`D → C → S` — `D` blocked on `C`, `C` dequeued into `.blockedOnReply` on the
-passive server `S` — leaves `D`'s inherited priority stopping dead at `C`, which
-is unbounded priority inversion for `D`.  It bites with **no** donation too:
-`applyCallDonation` is the identity when the receiver is already `.bound`, and
-that receiver still gains the waiter.
-
-The walk starts **at the receiver** and runs upward, which is the same start
-point `.call` uses from its own receiver (`endpointCallCrossCoreDispatch`) and
-the same one `.replyRecv` reaches when its reply is not delegated.  Stating it as
-the chain walk rather than a single boost is what keeps it correct where the
-receiver is itself blocked deeper in a chain; where it is not, `blockingServer`
-terminates the walk after the receiver's own link.
-
-The SGI list is discarded, as at every other propagation site: the syscall seam
-derives its cross-core pokes from the `(pre, post)` diff
-(`computeCrossCoreSgis`), so a run-queue bucket this walk migrates on a remote
-core surfaces there.  The walk's **state** does not depend on `executingCore` at
-all — that argument decides only which SGIs the discarded list carries. -/
-noncomputable def applyReceiverPipHandoff (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (executingCore : CoreId) : SystemState :=
-  (PriorityInheritance.propagatePipChainCrossCore st receiver executingCore).1
-
-/-- **WS-OD OD3.14**: both halves of a receive rendezvous' hand-off — the
-scheduling context (OD3.6) and the priority — under **one** reading of the
-guard.
-
-The guard is read from the *pre*-state `st`, once, and governs both halves, so
-the donation and the boost provably fire on exactly the same states.  A second
-reading on the post-donation state would be a second answer to a question this
-one already asks, and would owe an `ipcState` frame lemma for the donation
-before it could be trusted to agree.
-
-Total, and inert where it must be: on a receive that blocked, and on a plain
-`Send` rendezvous, `rendezvousDequeuedCall` is false and this is `.ok st` — so
-every result taken before OD3.14 survives on the states it held for, exactly as
-OD3.6's donation did. -/
-noncomputable def applyReceiveRendezvousHandoff (st : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId) :
-    Except KernelError SystemState :=
-  match applyReceiveRendezvousDonation st receiver dequeued with
-  | .error e => .error e
-  | .ok stDon =>
-      .ok (if rendezvousDequeuedCall st dequeued then
-             applyReceiverPipHandoff stDon receiver executingCore
-           else stDon)
-
-/-- WS-OD OD3.14: a receive that dequeued no `Call` commits nothing at all —
-neither a donation nor a boost. -/
-@[simp] theorem applyReceiveRendezvousHandoff_of_no_call (st : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (h : rendezvousDequeuedCall st dequeued = false) :
-    applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st := by
-  unfold applyReceiveRendezvousHandoff
-  rw [applyReceiveRendezvousDonation_of_no_call st receiver dequeued h]
-  simp only [h, Bool.false_eq_true, if_false]
-
-/-- WS-OD OD3.14: and on a `Call` rendezvous it is OD3.6's donation followed by
-the chain walk from the receiver. -/
-theorem applyReceiveRendezvousHandoff_of_call (st stDon : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hCall : rendezvousDequeuedCall st dequeued = true)
-    (hDon : applyRendezvousCallDonation st receiver dequeued = .ok stDon) :
-    applyReceiveRendezvousHandoff st receiver dequeued executingCore =
-      .ok (applyReceiverPipHandoff stDon receiver executingCore) := by
-  unfold applyReceiveRendezvousHandoff
-  rw [applyReceiveRendezvousDonation_of_call st receiver dequeued hCall, hDon]
-  simp only [hCall, if_true]
-
-/-- **WS-OD OD3.14**: the hand-off decomposes into OD3.6's donation and the
-chain walk, so every consumer composes the two existing obligation sets rather
-than re-deriving either.
-
-The `if` in the conclusion is the *pre*-state guard, which is what makes this a
-decomposition rather than a restatement: a consumer that has already branched on
-`rendezvousDequeuedCall` rewrites it away. -/
-theorem applyReceiveRendezvousHandoff_ok_decompose (st st'' : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st'') :
-    ∃ stDon, applyReceiveRendezvousDonation st receiver dequeued = .ok stDon ∧
-      st'' = (if rendezvousDequeuedCall st dequeued then
-                applyReceiverPipHandoff stDon receiver executingCore
-              else stDon) := by
-  unfold applyReceiveRendezvousHandoff at h
-  cases hDon : applyReceiveRendezvousDonation st receiver dequeued with
-  | error e => rw [hDon] at h; simp only [] at h; cases h
-  | ok stDon =>
-      rw [hDon] at h
-      simp only [Except.ok.injEq] at h
-      exact ⟨stDon, rfl, h.symm⟩
-
-/-- WS-OD OD3.14: the hand-off keeps the SM5.H replenish-queue affinity — the
-donation does (OD3.6) and the chain walk is a frame over it (RR2.20).
-
-`hObjInvDon` is the object-store invariant *after* the donation; the walk's frame
-argument reads it, and `Donation.lean` sits below the module that proves the
-donation preserves it, so it is a hypothesis here and discharged at the composite
-in `IPC/Invariant/DonationPreservation.lean`. -/
-theorem applyReceiveRendezvousHandoff_preserves_replenishQueueAffinityConsistent_smp
-    (st st'' : SystemState) (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId)
-    (hObjInv : st.objects.invExt)
-    (hObjInvDon : ∀ stDon, applyReceiveRendezvousDonation st receiver dequeued = .ok stDon →
-      stDon.objects.invExt)
-    (hCons : replenishQueueAffinityConsistent_smp st)
-    (h : applyReceiveRendezvousHandoff st receiver dequeued executingCore = .ok st'') :
-    replenishQueueAffinityConsistent_smp st'' := by
-  obtain ⟨stDon, hDon, hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st st'' receiver dequeued executingCore h
-  have hConsDon : replenishQueueAffinityConsistent_smp stDon :=
-    applyReceiveRendezvousDonation_preserves_replenishQueueAffinityConsistent_smp
-      st stDon receiver dequeued hObjInv hCons hDon
-  subst hEq
-  split
-  · exact propagatePipChainCrossCore_preserves_replenishQueueAffinityConsistent_smp
-      stDon receiver executingCore _ (hObjInvDon stDon hDon) hConsDon
-  · exact hConsDon
-
-/-- **WS-OD OD3.14: the receive leg's priority hand-off on an arm that has
-already walked from another thread.**
-
-`.replyRecv` runs two legs and each changes a waiter set: the reply leg removes
-the answered caller from the *recorded server*'s, and the receive leg adds the
-newly dequeued caller to the *receiver*'s.  A single walk from the recorded
-server covers both **exactly when the two threads coincide** — which is every
-non-delegated reply, since `recordedReplyServer?` then answers `tid` (and so does
-its `.getD tid` default when the reply records no server at all).
-
-On a **delegated** reply they differ, and `blockingServer` does not relate them:
-the receiver has just completed a rendezvous, so it is not `.blockedOnReply` on
-anything, and the reply leg's upward walk therefore never reaches it.  The newly
-dequeued caller's priority is then lost exactly as it was on `.receive` before
-OD3.14 — the same defect at a sibling site, which is why it is closed in the same
-cut rather than left to read as covered.
-
-`alreadyWalked` is the thread the arm's earlier walk started from, so the gate is
-the equality that makes that walk **be** this one, not an enumeration of cases.
-The rendezvous guard is read at the state this step runs on, which needs no frame
-lemma about the steps between: the question it asks is "is there a caller blocked
-on the receiver *here*", and that is the state whose boost is being recomputed. -/
-noncomputable def applyReceiveLegPipHandoff (st : SystemState) (receiver dequeued : SeLe4n.ThreadId)
-    (alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) : SystemState :=
-  if alreadyWalked == receiver then st
-  else if rendezvousDequeuedCall st dequeued then
-    applyReceiverPipHandoff st receiver executingCore
-  else st
-
-/- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: relocated from the staged
-`InformationFlow/NonInterferenceCrossCore.lean`, beside the step it describes, so
-a production scheduler footprint can read it.  Its confinement theorem is in
-the production `SlotConfinement/Legs.lean` since WS-LS LS2.3.  The
-`SeLe4n.Kernel` namespace is unchanged, so nothing is renamed. -/
-/-- **WS-OD OD3.14: the cores the receive leg's hand-off may write.**
-
-Unlike the receive arm's `receiveRendezvousHandoffWriteSet`, this one *is*
-computable from the pre-state: the step runs at the very state it reads, because
-the arm that calls it has already committed its donation return. -/
-noncomputable def receiveLegPipHandoffWriteSet (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) :
-    List CoreId :=
-  if alreadyWalked == receiver then []
-  else if rendezvousDequeuedCall st dequeued then
-    pipChainWriteSet st receiver executingCore st.objects.size
-  else []
-
-/-- WS-OD OD3.14: a **non-delegated** reply changes nothing — the arm's earlier
-walk started at the receiver, so this step is the identity and every result taken
-before OD3.14 survives verbatim on the states it held for. -/
-@[simp] theorem applyReceiveLegPipHandoff_of_not_delegated (st : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId) :
-    applyReceiveLegPipHandoff st receiver dequeued receiver executingCore = st := by
-  unfold applyReceiveLegPipHandoff
-  simp
-
-/-- WS-OD OD3.14: and so does a delegated reply whose receive leg dequeued no
-`Call` — there is no new waiter to carry. -/
-@[simp] theorem applyReceiveLegPipHandoff_of_no_call (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId)
-    (h : rendezvousDequeuedCall st dequeued = false) :
-    applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore = st := by
-  unfold applyReceiveLegPipHandoff
-  split
-  · rfl
-  · simp only [h, Bool.false_eq_true, if_false]
-
-/-- WS-OD OD3.14: the step is either the identity or the chain walk from the
-receiver — the disjunction every consumer's frame argument splits on. -/
-theorem applyReceiveLegPipHandoff_cases (st : SystemState)
-    (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) :
-    applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore = st ∨
-    applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore =
-      applyReceiverPipHandoff st receiver executingCore := by
-  unfold applyReceiveLegPipHandoff
-  split
-  · exact Or.inl rfl
-  · split
-    · exact Or.inr rfl
-    · exact Or.inl rfl
-
-/-- WS-OD OD3.14: the receive leg's hand-off keeps SM5.H's replenish-queue
-affinity — the identity arm trivially, the walk arm by RR2.20's frame. -/
-theorem applyReceiveLegPipHandoff_preserves_replenishQueueAffinityConsistent_smp
-    (st : SystemState) (receiver dequeued alreadyWalked : SeLe4n.ThreadId)
-    (executingCore : CoreId)
-    (hObjInv : st.objects.invExt)
-    (hCons : replenishQueueAffinityConsistent_smp st) :
-    replenishQueueAffinityConsistent_smp
-      (applyReceiveLegPipHandoff st receiver dequeued alreadyWalked executingCore) := by
-  rcases applyReceiveLegPipHandoff_cases st receiver dequeued alreadyWalked executingCore with
-    hEq | hEq <;> rw [hEq]
-  · exact hCons
-  · exact propagatePipChainCrossCore_preserves_replenishQueueAffinityConsistent_smp
-      st receiver executingCore _ hObjInv hCons
 
 end SeLe4n.Kernel

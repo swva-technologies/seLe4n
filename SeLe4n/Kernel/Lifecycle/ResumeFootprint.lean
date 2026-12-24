@@ -10,7 +10,11 @@
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.IPC.Operations.Fault
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.Scheduler.SchedFootprint
 
 /-!

@@ -109,24 +109,24 @@ theorem receiveResolvedArm_lendersStage (ctx : LabelingContext) (decoded : Sysca
     (st st' : SystemState) (hInv : st.objects.invExt) (hIpc : ipcInvariantFull st)
     (hCaller : CallerReady st tid) (hW : endpointWaitersLabelsEqual ctx st)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
-    (hP : ReceiveLendersPremises (cancelRecvBusyReply ctx tid gate decoded ec st) tid gate
+    (hP : ReceiveLendersPremises (cancelRecvBusyReply ctx tid gate decoded st) tid gate
       decoded epId ec)
     (h : receiveResolvedArm ctx decoded gate tid epId ec
-      (cancelRecvBusyReply ctx tid gate decoded ec st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     LendersStage ctx st st' := by
   unfold receiveResolvedArm at h
-  have hSC : LendersStep ctx st (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
-      queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
-      CallerReady (cancelRecvBusyReply ctx tid gate decoded ec st) tid := by
-    rcases cancelRecvBusyReply_cases ctx tid gate decoded ec st with e | ⟨hd, hne, e⟩ <;> rw [e]
+  have hSC : LendersStep ctx st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      queueHeadBlockedConsistent (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      CallerReady (cancelRecvBusyReply ctx tid gate decoded st) tid := by
+    rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;> rw [e]
     · exact ⟨.refl hInv, hIpc.queueHeadBlockedConsistent, hCaller⟩
-    · exact ⟨LendersStep.cancelReplyHolder st hd ec hInv,
-        cancelReplyHolder_queueHeadBlockedConsistent st hd ec hInv (.of_ipcInvariantFull hIpc),
+    · exact ⟨LendersStep.cancelReplyHolder st hd hInv,
+        cancelReplyHolder_queueHeadBlockedConsistent st hd hInv (.of_ipcInvariantFull hIpc),
         hCaller.cancelReplyHolder hInv (Ne.symm hne)⟩
   obtain ⟨hS, hQC, hCC⟩ := hSC
   have hIC := hS.invExt
-  have hWC := (QueueLabelsFrame.cancelRecvBusyReply ctx tid gate decoded ec st hInv).waiters hW
-  generalize cancelRecvBusyReply ctx tid gate decoded ec st = stC at h hP hS hIC hQC hCC hWC
+  have hWC := (QueueLabelsFrame.cancelRecvBusyReply ctx tid gate decoded st hInv).waiters hW
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hP hS hIC hQC hCC hWC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · cases hRes : resolveRecvReplyId gate decoded stC with
     | error _ => rw [hRes] at h; cases h
@@ -176,10 +176,10 @@ theorem receiveResolvedArm_lendersStage (ctx : LabelingContext) (decoded : Sysca
     have h1 := endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual epId tid r ec _ hIR
       hChainR hF
     rw [hRecv] at h1
-    have h2 := applyReceiveRendezvousHandoff_preserves_lendingLabelsEqual hPM h1
+    have h2 := applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hPM h1
       (fun _ _ _ => hEq) hHand
     exact LendersStage.of_kept (chainObjectsKept.stageDeliveredMessage _ _ _
-      (applyReceiveRendezvousHandoff_preserves_objects_invExt _ _ _ _ _ hPM.invExt hHand)) h2
+      (applyReceiveRendezvousDonation_preserves_objects_invExt _ _ _ _ hPM.invExt hHand)) h2
   · cases h
 
 /-- **A reply-receive whose receive completes its bound notification**: the

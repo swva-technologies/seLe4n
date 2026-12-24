@@ -327,10 +327,6 @@ def perCoreCbsTheorems : List PerCoreCbsTheorem :=
     pccbst! "setThreadCpuAffinityWithMigrationLockSet_size_le_maxLockSetSize: within the SM3.D WCRT cap"
       setThreadCpuAffinityWithMigrationLockSet_size_le_maxLockSetSize .lockSet,
     -- ── SM5.H.2 (A2/A4, §14) the live-tick CBS bridge (.liveTick) ──
-    pccbst! "updatePipBoost_replenishQueueOnCore: a PIP-boost update frames every replenish queue"
-      updatePipBoost_replenishQueueOnCore .liveTick,
-    pccbst! "revertPriorityInheritance_replenishQueueOnCore: PIP reversion frames every replenish queue"
-      revertPriorityInheritance_replenishQueueOnCore .liveTick,
     pccbst! "ensureRunnable_replenishQueueOnCore: making a thread runnable frames every replenish queue"
       ensureRunnable_replenishQueueOnCore .liveTick,
     pccbst! "timeoutThread_replenishQueueOnCore: timing out one IPC-blocked thread frames every replenish queue"
@@ -367,7 +363,7 @@ def perCoreCbsTheorems : List PerCoreCbsTheorem :=
     pccbst! "setThreadCpuAffinityWithMigration_sgi_happensBefore: the composite's emitted SGI targets the new home, is a .reschedule, and the state write happens-before the new home observes it"
       setThreadCpuAffinityWithMigration_sgi_happensBefore .memoryModel]
 
-/-- WS-SM SM5.H: the inventory has 111 substantive entries (audit-pass-2: +8 for
+/-- WS-SM SM5.H: the inventory has 109 substantive entries (audit-pass-2: +8 for
 the SM5.H.4 D15 composite + the §18 SGI characterisation + the tightened C10 HB).
 A regression that adds a new SM5.H theorem without registering it fails this count
 witness at the Tier-3 surface check.  Three left when the migration's
@@ -375,7 +371,7 @@ happens-before pair and the affinity write's read-back, copies of
 `wakeOrdering_synchronizesWith`, `wakeOrdering_happensBefore` and
 `setThreadCpuAffinity_sets_affinity`, were deleted: the wake's inventory
 registers them. -/
-theorem perCoreCbsTheorems_count : perCoreCbsTheorems.length = 111 := by decide
+theorem perCoreCbsTheorems_count : perCoreCbsTheorems.length = 109 := by decide
 
 /-- WS-SM SM5.H: 6 entries in the `predicate` category. -/
 theorem perCoreCbsTheorems_predicate_count :
@@ -409,9 +405,9 @@ theorem perCoreCbsTheorems_budget_count :
 theorem perCoreCbsTheorems_lockSet_count :
     (perCoreCbsTheorems.filter (fun t => t.category == .lockSet)).length = 20 := by decide
 
-/-- WS-SM SM5.H: 8 entries in the `liveTick` category. -/
+/-- WS-SM SM5.H: 6 entries in the `liveTick` category. -/
 theorem perCoreCbsTheorems_liveTick_count :
-    (perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 8 := by decide
+    (perCoreCbsTheorems.filter (fun t => t.category == .liveTick)).length = 6 := by decide
 
 /-- WS-SM SM5.H: 1 entry in the `memoryModel` category. -/
 theorem perCoreCbsTheorems_memoryModel_count :

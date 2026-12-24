@@ -14,7 +14,11 @@ import SeLe4n.Kernel.Lifecycle.Invariant.CancellationReplyShape
 import SeLe4n.Kernel.Concurrency.Locks.ResolvedFootprintBounds
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.Scheduler.Operations.ResumeDelivery
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.PerCore
+import SeLe4n.Kernel.Scheduler.CoreDispatch
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 import SeLe4n.Kernel.SchedContext.SchedContextFootprint
 import SeLe4n.Testing.StateBuilder
@@ -194,8 +198,6 @@ open SeLe4n.Testing
 
 -- PR #831 review 2: disinheritance scheduling points (local preemption gate +
 -- the diff seam's deboosted-current rule) + the factored G7 dispatch.
-#check @Lifecycle.Suspend.currentEffectivePrio?
-#check @Lifecycle.Suspend.currentDeboostedFrom
 #check @Lifecycle.Suspend.suspendRescheduleOnCore
 #check @Lifecycle.Suspend.suspendRescheduleOnCore_sgi_shape
 #check @Lifecycle.Suspend.suspendRescheduleOnCore_local_no_sgi

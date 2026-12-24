@@ -8,7 +8,8 @@
 -/
 
 import SeLe4n.Kernel.IPC.DualQueue.Core
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
@@ -655,8 +656,7 @@ noncomputable def timeoutThread
     -- the remaining waiters.
     match maybeBlockingServer with
     | some serverId =>
-      .ok (PriorityInheritance.revertPriorityInheritance
-        (woken.1.unlinkReplyWaiter tid serverId) serverId, woken.2)
+      .ok ((woken.1.unlinkReplyWaiter tid serverId), woken.2)
     | none => .ok woken
 
 /-- The revert a timed-out reply waiter's server takes, chosen by the flag
@@ -665,7 +665,7 @@ the wake's code is not copied into two branches. -/
 @[noinline] def timeoutRevertIf (named : Bool) (server : UInt64) (tid : SeLe4n.ThreadId)
     (st : SystemState) : SystemState :=
   if named then
-    PriorityInheritance.revertPriorityInheritance (st.unlinkReplyWaiter tid ⟨server⟩) ⟨server⟩
+    (st.unlinkReplyWaiter tid ⟨server⟩)
   else st
 
 /-- `timeoutThread` as the compiler runs it: the blocking server read as its two

@@ -356,8 +356,8 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
       st2.objects.invExt ∧
       (∀ (tid' : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
         st2.getTcb? tid' = some tcb → tcb.schedContextBinding ≠ .donated scId tid) ∧
-      (∀ st3, replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid)
-          nextThread ec
+      (∀ st3, replyRecvPostReceiveDonation tid
+          nextThread
           (replyRecvPoppedDonation rid prevCaller
             (endpointReplyOnCore tid prevCaller msg ec st).1)
           st2 = .ok ((), st3) →
@@ -365,7 +365,6 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
     (hStep : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant ec st = .ok (summary, stOut)) :
     ipcInvariantFull stOut ∧ stOut.objects.invExt := by
   unfold endpointReplyRecvAnsweringOnCore at hStep
-  dsimp only at hStep
   have hExc1 := endpointReplyOnCore_preserves_ipcInvariantFullExceptDonationOwner tid
     prevCaller msg ec st hReach.ipcInvariantFull hReach.objects_invExt
     hReach.allTimeoutBudgetsNone
@@ -449,9 +448,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
                     simp only at hStep
                     obtain ⟨hObjInv2, hNotOwner2, hObjInv3f⟩ :=
                       hReturnStage nextThread summary2 sgi2 st2 hRecv
-                    cases hRet : replyRecvPostReceiveDonation tid
-                        ((recordedReplyServer? st prevCaller).getD tid) nextThread
-                        ec returnedSc? st2 with
+                    cases hRet : replyRecvPostReceiveDonation tid nextThread returnedSc? st2 with
                     | error e => rw [hRet] at hStep; cases hStep
                     | ok pair3 =>
                         obtain ⟨u3, st3⟩ := pair3; cases u3
@@ -459,8 +456,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
                         simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
                         obtain ⟨rfl, hOut⟩ := hStep
                         have hInv3 := replyRecvPostReceiveDonation_preserves_ipcInvariantFull
-                          tid ((recordedReplyServer? st prevCaller).getD tid) nextThread
-                          ec
+                          tid nextThread
                           returnedSc? st2 st3 () hObjInv2 hInv2 hNotOwner2
                           (endpointReceiveDualWithCapsOnCore_dequeuedNotOwner epId tid (some rid) ec
                             _ st2 nextThread summary2 sgi2 hObjInv1p hInv1p hNotOwner2 hRecv) hRet
@@ -470,12 +466,8 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
                         -- `pipBoost` and run-queue buckets on a delegated reply and
                         -- is the identity otherwise, so it contributes a frame and
                         -- no obligation.
-                        have hObjInv3P := applyReceiveLegPipHandoff_preserves_objects_invExt st3
-                          tid nextThread ((recordedReplyServer? st prevCaller).getD tid) ec
-                          hObjInv3
-                        have hInv3P := applyReceiveLegPipHandoff_preserves_ipcInvariantFull st3
-                          tid nextThread ((recordedReplyServer? st prevCaller).getD tid) ec
-                          hObjInv3 hInv3
+                        have hObjInv3P := hObjInv3
+                        have hInv3P := hInv3
                         rw [← hOut]
                         exact ⟨hInv3P, hObjInv3P⟩
 
@@ -646,8 +638,8 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
       st2.objects.invExt ∧
       (∀ (tid' : SeLe4n.ThreadId) (tcb : TCB) (scId : SeLe4n.SchedContextId),
         st2.getTcb? tid' = some tcb → tcb.schedContextBinding ≠ .donated scId tid) ∧
-      (∀ st3, replyRecvPostReceiveDonation tid ((recordedReplyServer? st prevCaller).getD tid)
-          nextThread executingCore
+      (∀ st3, replyRecvPostReceiveDonation tid
+          nextThread
           (replyRecvPoppedDonation rid prevCaller
             (endpointReplyOnCore tid prevCaller
               (replyRecvArmLegMessage decoded st prevCaller replyBadge)
@@ -788,7 +780,7 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
     (hSel : receivesWithoutReply decoded tid st)
     (hTgt : cap.target = .object epId)
     (hStep : receiveResolvedArm ctx decoded gate tid epId executingCore
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     ipcInvariantFull st' := by
   have hBudgets := hPack.reachable.allTimeoutBudgetsNone
   have hInv := hPack.reachable.ipcInvariantFull
@@ -907,16 +899,14 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
               -- states it over this very stage's committed state.
               -- **WS-OD OD3.14**: and the priority half runs with it,
               -- under one reading of the guard, so the composition passes
-              -- through the hand-off rather than the donation alone.  The
-              -- chain walk adds no obligation: it writes `pipBoost` and
-              -- run-queue buckets, which the bundle reads nowhere.
+              -- through the hand-off rather than the donation alone.
               split at hStep
               · cases hStep
               next stDon hDonation =>
                   simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
                   have hDonInv : ipcInvariantFull stDon :=
-                    applyReceiveRendezvousHandoff_preserves_ipcInvariantFull st1 stDon
-                      tid nextThread executingCore hObjInv1 hRecvInv
+                    applyReceiveRendezvousDonation_preserves_ipcInvariantFull st1 stDon
+                      tid nextThread hObjInv1 hRecvInv
                       (fun s sTcb sc0 hs => by
                         rw [hRecv] at hRecvNotOwner
                         exact hRecvNotOwner s sTcb sc0 hs)
@@ -927,8 +917,8 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
                           exact hRecvNotOwner s sTcb sc0 hs) hRecv)
                       hDonation
                   have hDonObj : stDon.objects.invExt :=
-                    applyReceiveRendezvousHandoff_preserves_objects_invExt st1 stDon
-                      tid nextThread executingCore hObjInv1 hDonation
+                    applyReceiveRendezvousDonation_preserves_objects_invExt st1 stDon
+                      tid nextThread hObjInv1 hDonation
                   rw [← hStep]
                   exact stageDeliveredMessage_preserves_ipcInvariantFull _ tid _
                     hDonObj hDonInv

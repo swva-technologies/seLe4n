@@ -134,12 +134,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
   ⟨(chainObjectsKept.updateTcb st t f hInv hf).linksShrink,
    SystemState.updateTcb_preserves_objects_invExt st t f hInv⟩
 
-theorem repropagateFromWaiter (st : SystemState) (t : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    LendersFrame st (PriorityInheritance.repropagateFromWaiter st t ec fuel) :=
-  PriorityInheritance.repropagateFromWaiter_preserves (LendersFrame st) st t ec fuel
-    (fun s _ => propagatePipChainCrossCore st s ec fuel hInv) (refl hInv)
-
 theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreId} {ec : CoreId}
     {sp : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.priorityRescheduleOnCore st running? ec sp =
@@ -150,7 +144,7 @@ theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreI
   · exact handleRescheduleSgiOnCore hInv hH
 
 /-- The priority ops' shared effect: the source write, the re-bucket, the key
-hook, the chain re-walk and the preemption seam. -/
+hook and the preemption seam. -/
 theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -167,8 +161,7 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
     · exact runRequeueOnCore _ _ _ _ h
     · exact refl h)
   have F3 := F2.andThen fun h => markKeyChangeFor _ t (effectiveSchedParams st tcb) h
-  have F4 := F3.andThen fun h => repropagateFromWaiter _ t ec st.objects.size h
-  exact F4.andThen fun h' => priorityRescheduleOnCore h' h
+  exact F3.andThen fun h' => priorityRescheduleOnCore h' h
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
@@ -947,10 +940,9 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   · exact refl hInv
 
 theorem suspendRescheduleOnCore {st st' : SystemState} {runningCore executingCore : CoreId}
-    {wasCurrent localDeboosted : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    {wasCurrent : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
-    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent
-      localDeboosted = .ok (st', sgi?)) : LendersFrame st st' := by
+    (h : Lifecycle.Suspend.suspendRescheduleOnCore st runningCore executingCore wasCurrent = .ok (st', sgi?)) : LendersFrame st st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at h
   repeat' split at h
   all_goals first
@@ -979,14 +971,8 @@ theorem LendersStep.suspendThreadOnCore {ctx : LabelingContext} {st st' : System
     case isFalse hA =>
       have S1 := LendersStep.cancelIpcKeepingContexts (ctx := ctx) st vtid.val tcb hInv
       have S2 : LendersStep ctx st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact S1
-        | some serverId =>
-          exact S1.andThen fun h => .of_frame (LendersFrame.propagatePipChainCrossCore _ _ _ _ h)
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact S1
       have S3 := S2.andThen fun h =>
         LendersStep.of_frame (LendersFrame.descheduleAt _ vtid.val (placedCoreOf? st vtid.val) h)
       have S4 := S3.andThen fun h => LendersStep.of_frame
@@ -1203,28 +1189,22 @@ namespace LendersStep
 variable {ctx : LabelingContext}
 
 /-- **A reply-blocked caller's cancel**, its lent context handed back to it (the
-cancel's pop, to the frame's recorded caller: D41) and its holder descheduled,
-then its server's boost reverted. -/
+cancel's pop, to the frame's recorded caller: D41) and its holder descheduled. -/
 theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : s.objects.invExt) :
-    LendersStep ctx s (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+    LendersStep ctx s (cancelIpcBlockingReclaimed c t s) := by
   have S1 : LendersStep ctx s (cancelIpcBlockingMigrated c t s) := by
     have S := cancelIpcBlocking (ctx := ctx) s c t hInv
     rcases cancelIpcBlockingMigrated_cases c t s with h | ⟨_, _, _, _, h⟩ <;> rw [h]
     · exact S
     · exact S.andThen fun h => of_frame (LendersFrame.settleReturnedContext _ _ _ h)
-  have S2 : LendersStep ctx s (cancelIpcBlockingReclaimed c t s) := by
-    unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
-    split
-    · exact S1
-    · exact S1.andThen fun h => of_frame (LendersFrame.of_finaliseFrame
-        (FinaliseFrame.descheduleAt _ _ _ h)
-        (FinaliseBindingShrink.refl h |>.step (bindingWordsKeptOrCleared.descheduleAt _ _ _)
-          (FinaliseFrame.descheduleAt _ _ _ h).invExt))
-  exact S2.andThen fun h => of_frame (LendersFrame.of_finaliseFrame
-    (FinaliseFrame.finaliseReplyRevert _ _ h)
-    (FinaliseBindingShrink.refl h |>.step (bindingWordsKeptOrCleared.finaliseReplyRevert _ _ h)
-      (FinaliseFrame.finaliseReplyRevert _ _ h).invExt))
+  unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
+  split
+  · exact S1
+  · exact S1.andThen fun h => of_frame (LendersFrame.of_finaliseFrame
+      (FinaliseFrame.descheduleAt _ _ _ h)
+      (FinaliseBindingShrink.refl h |>.step (bindingWordsKeptOrCleared.descheduleAt _ _ _)
+        (FinaliseFrame.descheduleAt _ _ _ h).invExt))
 
 /-- **The pop of a reply heading a context no thread holds**, a labelled step:
 the admission reads the reply as its context's head, so its recorded caller,

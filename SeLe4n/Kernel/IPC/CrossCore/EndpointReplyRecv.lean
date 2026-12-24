@@ -409,8 +409,8 @@ frame's head context's `boundThread`, and HP6.8's splice makes the two differ on
 reachable states.  Both deschedule arms therefore name the holder the pop
 returned and both walks keep `recordedServer`; the two coincide on every
 non-delegated reply, so this is the pre-fix body verbatim there. -/
-noncomputable def replyRecvPostReceiveDonation (tid recordedServer : SeLe4n.ThreadId)
-    (nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+noncomputable def replyRecvPostReceiveDonation (tid : SeLe4n.ThreadId)
+    (nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) : Except KernelError (Unit × SystemState) :=
     match returned? with
     | none =>
@@ -424,11 +424,9 @@ noncomputable def replyRecvPostReceiveDonation (tid recordedServer : SeLe4n.Thre
             match applyRendezvousCallDonation st tid nextThread with
             | .error e => .error e
             | .ok st2 =>
-                .ok ((), (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer
-                  serverCore).1)
+                .ok ((), st2)
         else
-            .ok ((), (PriorityInheritance.propagatePipChainCrossCore st recordedServer
-              serverCore).1)
+            .ok ((), st)
     | some (_, holder) =>
         if rendezvousDequeuedCall st nextThread then
             -- New Call: donate to the RECEIVER `tid`, not the (possibly delegated)
@@ -451,7 +449,7 @@ noncomputable def replyRecvPostReceiveDonation (tid recordedServer : SeLe4n.Thre
                 (replyRecvHolderDeschedule tid holder st) tid nextThread with
             | .error e => .error e
             | .ok st2 =>
-                .ok ((), (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer serverCore).1)
+                .ok ((), st2)
         else
             -- **The same deschedule, resolved the same way** (PR #895 review
             -- round 11).  This arm passed `serverCore` — which `endpointReplyRecvOnCore`
@@ -469,8 +467,7 @@ noncomputable def replyRecvPostReceiveDonation (tid recordedServer : SeLe4n.Thre
             -- bystander that still held its own reservation while the real holder
             -- stayed runnable and unbudgeted.  The walk below still starts at
             -- `recordedServer`, because that one keys on waiters.
-            .ok ((), (PriorityInheritance.propagatePipChainCrossCore
-              (descheduleAtPlacement st holder) recordedServer serverCore).1)
+            .ok ((), (descheduleAtPlacement st holder))
 
 /-- **The post-receive donation, each refusal carrying the state it stopped
 in** (WS-SX SX34): `replyRecvPostReceiveDonation` with the dequeued caller's
@@ -480,8 +477,8 @@ deschedule where the pop handed a context back) and nothing reads the state
 handed in once the donation has written.  It is the post-receive donation with
 the refusal's state forgotten, with no assumption
 (`replyRecvPostReceiveDonationR_eq`). -/
-noncomputable def replyRecvPostReceiveDonationR (tid recordedServer : SeLe4n.ThreadId)
-    (nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+noncomputable def replyRecvPostReceiveDonationR (tid : SeLe4n.ThreadId)
+    (nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) : RefusalCarrying Unit :=
   fun st =>
     match returned? with
@@ -490,29 +487,24 @@ noncomputable def replyRecvPostReceiveDonationR (tid recordedServer : SeLe4n.Thr
             match applyRendezvousCallDonationR tid nextThread st with
             | .error es => .error es
             | .ok st2 =>
-                .ok ((), (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer
-                  serverCore).1)
+                .ok ((), st2)
         else
-            .ok ((), (PriorityInheritance.propagatePipChainCrossCore st recordedServer
-              serverCore).1)
+            .ok ((), st)
     | some (_, holder) =>
         if rendezvousDequeuedCall st nextThread then
             match applyRendezvousCallDonationR tid nextThread
                 (replyRecvHolderDeschedule tid holder st) with
             | .error es => .error es
             | .ok st2 =>
-                .ok ((), (PriorityInheritance.propagatePipChainCrossCore st2 recordedServer
-                  serverCore).1)
+                .ok ((), st2)
         else
-            .ok ((), (PriorityInheritance.propagatePipChainCrossCore
-              (descheduleAtPlacement st holder) recordedServer serverCore).1)
+            .ok ((), (descheduleAtPlacement st holder))
 
-theorem replyRecvPostReceiveDonationR_eq (tid recordedServer nextThread : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId)
+theorem replyRecvPostReceiveDonationR_eq (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
-    (replyRecvPostReceiveDonationR tid recordedServer nextThread serverCore returned? st).mapError
+    (replyRecvPostReceiveDonationR tid nextThread returned? st).mapError
         Prod.fst =
-      replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st := by
+      replyRecvPostReceiveDonation tid nextThread returned? st := by
   unfold replyRecvPostReceiveDonationR replyRecvPostReceiveDonation
   simp only [← applyRendezvousCallDonationR_eq]
   repeat' (first | rfl | (split <;> (try (rename_i h; simp only [h, refusalCarrying_mapError_error,
@@ -535,35 +527,33 @@ current on `serverCore` is descheduled at its placement, as before.  On a
 receive that dequeued no `Call` this differs from `replyRecvPostReceiveDonation`
 only there: a successful receive is not followed by a fault, so that arm keeps
 its deschedule at the step. -/
-noncomputable def replyRecvNothingReceived (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+noncomputable def replyRecvNothingReceived (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
     SystemState :=
   match returned? with
-  | none => (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1
+  | none => st
   | some (_, holder) =>
-      (PriorityInheritance.propagatePipChainCrossCore
-        (descheduleKeepingCurrentOnCore st holder serverCore) recordedServer serverCore).1
+      (descheduleKeepingCurrentOnCore st holder serverCore)
 
 /-- `replyRecvNothingReceived` over the words it reads of the context handed
 back: whether one came back and the thread it came from.  The compiled leg
 calls this, so no `Option` of the pair is built to pass. -/
-def replyRecvNothingReceivedW (recordedServer : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
+def replyRecvNothingReceivedW (serverCore : Concurrency.CoreId)
     (returned : Bool) (holder : SeLe4n.ThreadId) (st : SystemState) : SystemState :=
   if returned then
-    (PriorityInheritance.propagatePipChainCrossCore
-      (descheduleKeepingCurrentOnCore st holder serverCore) recordedServer serverCore).1
-  else (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1
+    (descheduleKeepingCurrentOnCore st holder serverCore)
+  else st
 
 /-- On a pop that handed nothing back, a post-receive donation the resolver
 declines (`callDonationSchedContext?` answering `none`: the receiver already holds
 a context, the dequeued caller holds none, or the two are one thread) is the chain
 walk alone, whether or not a `Call` was dequeued. -/
-theorem replyRecvPostReceiveDonation_none_of_declined (tid recordedServer nextThread : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId) (st : SystemState) (nextV tidV : SeLe4n.ValidThreadId)
+theorem replyRecvPostReceiveDonation_none_of_declined (tid nextThread : SeLe4n.ThreadId)
+    (st : SystemState) (nextV tidV : SeLe4n.ValidThreadId)
     (hNV : nextThread.toValid? = some nextV) (hTV : tid.toValid? = some tidV)
     (hNone : callDonationSchedContext? st nextThread tid = none) :
-    replyRecvPostReceiveDonation tid recordedServer nextThread serverCore none st =
-      .ok ((), (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1) := by
+    replyRecvPostReceiveDonation tid nextThread none st =
+      .ok ((), st) := by
   have h := applyReceiveRendezvousDonation_of_no_donation st tid nextThread nextV tidV hNV hTV hNone
   unfold applyReceiveRendezvousDonation at h
   unfold replyRecvPostReceiveDonation
@@ -574,12 +564,12 @@ theorem replyRecvPostReceiveDonation_none_of_declined (tid recordedServer nextTh
 
 /-- ...and on a receive leg that blocked, which hands back the receiver itself as
 the thread it dequeued, that is always so: a thread donates nothing to itself. -/
-theorem replyRecvPostReceiveDonation_none_self (tid recordedServer : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId) (st : SystemState) (hRes : tid.isReserved = false) :
-    replyRecvPostReceiveDonation tid recordedServer tid serverCore none st =
-      .ok ((), (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1) := by
+theorem replyRecvPostReceiveDonation_none_self (tid : SeLe4n.ThreadId)
+    (st : SystemState) (hRes : tid.isReserved = false) :
+    replyRecvPostReceiveDonation tid tid none st =
+      .ok ((), st) := by
   obtain ⟨tidV, hTV⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff tid).mpr hRes)
-  exact replyRecvPostReceiveDonation_none_of_declined tid recordedServer tid serverCore st tidV tidV
+  exact replyRecvPostReceiveDonation_none_of_declined tid tid st tidV tidV
     hTV hTV (callDonationSchedContext?_self st tid)
 
 /-- **WS-RM RM5.2**: the donation the pop handed back — the scheduling context
@@ -840,7 +830,6 @@ noncomputable def endpointReplyRecvAnsweringOnCore (answer : Option Architecture
     -- `prevCaller` donated its SC to) and its home core BEFORE the reply leg consumes
     -- `prevCaller.blockedOnReply` — on a delegated reply cap this differs from the
     -- receiver `tid`, and the OLD donation return must key on it (not on `tid`).
-    let recordedServer := (recordedReplyServer? st prevCaller).getD tid
     match endpointReplyOnCore tid prevCaller msg executingCore st with
     | (_, .error e) => .error e
     | (st1, .ok _replySgi) =>
@@ -898,7 +887,7 @@ noncomputable def endpointReplyRecvAnsweringOnCore (answer : Option Architecture
             -- question, and the boot-core fallback this cut retired.  The walk's
             -- state is independent of the core
             -- (`propagatePipChainCrossCore_state_core_independent`).
-            match replyRecvPostReceiveDonation tid recordedServer nextThread executingCore
+            match replyRecvPostReceiveDonation tid nextThread
                 returnedSc? st2 with
             | .error e => .error e
             | .ok ((), st3) =>
@@ -914,8 +903,7 @@ noncomputable def endpointReplyRecvAnsweringOnCore (answer : Option Architecture
                 -- was on `.receive` before OD3.14 -- the same defect at a sibling
                 -- site.  Gated on the equality that makes the earlier walk BE
                 -- this one, so the non-delegated arm is unchanged.
-                .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
-                  executingCore)
+                .ok (summary, st3)
 
 /-- **The composite after its entry-state reads** (WS-SX SX33, checks first): the
 reply-receive composite with the three values it reads off its entry state
@@ -926,7 +914,7 @@ the leg runs and the entry state is handed to the leg alone. -/
 @[noinline] noncomputable def endpointReplyRecvAnsweringBody (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) : Except KernelError (CapTransferSummary × SystemState) :=
     match endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -943,12 +931,11 @@ the leg runs and the entry state is handed to the leg alone. -/
               (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
         | (_, .error e) => .error e
         | (st2, .ok (nextThread, summary, _)) =>
-            match replyRecvPostReceiveDonation tid recordedServer nextThread executingCore
+            match replyRecvPostReceiveDonation tid nextThread
                 returnedSc? st2 with
             | .error e => .error e
             | .ok ((), st3) =>
-                .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
-                  executingCore)
+                .ok (summary, st3)
 
 /-- The composite with its entry-state reads taken first, so the reply leg is
 handed the entry state alone (`endpointReplyRecvAnsweringOnCore_eq_checked`). -/
@@ -958,7 +945,6 @@ noncomputable def endpointReplyRecvAnsweringOnCoreChecked (answer : Option Archi
     (executingCore : Concurrency.CoreId) (st : SystemState) :
     Except KernelError (CapTransferSummary × SystemState) :=
   endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore
-    ((recordedReplyServer? st prevCaller).getD tid)
     (if answer.isSome then none else replyCapRequest st tid grant)
     (receiverCapTarget? st prevCaller) st
 
@@ -1101,24 +1087,6 @@ theorem replyRecvCallerAwaitsReply_of_replyRecvTransferOnCore_ok {epId : SeLe4n.
 -- They keep the `SeLe4n.Kernel` namespace they were declared in, so the move
 -- renames nothing and every reference in the tree is untouched.
 
-/-- SM8.B.2: the tail the post-receive half's non-rendezvous arm takes —
-deschedule the now-passive **holder** at its placement, then revert the
-**recorded server's** chain from the post-deschedule state.
-
-Two threads, because the arm performs two steps that ask different questions
-(PR #897 review): the deschedule is about the thread the pop unbound and the walk
-about the thread the answered caller recorded.  A write set that named one thread
-for both would be false of exactly the orphan head HP6.8's splice produces. -/
-noncomputable def replyRecvDescheduleAndWalkWriteSet (holder recordedServer : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId) (st : SystemState) : List Concurrency.CoreId :=
-  -- The deschedule's cores come from the SAME resolver the step uses, not from
-  -- `serverCore`: this arm removed the server at `determineExecutingCore`'s
-  -- answer until round 11, so the footprint named a core the transition did not
-  -- write and omitted the one it did.
-  descheduleAtPlacementCores st holder
-    ++ pipChainWriteSet (descheduleAtPlacement st holder)
-      recordedServer serverCore
-      (descheduleAtPlacement st holder).objects.size
 /-- **PR #895 review round 8**: the cores `replyRecvHolderDeschedule` may write.
 
 None when the holder *is* the receiver, where the step is the identity because
@@ -1130,64 +1098,44 @@ noncomputable def replyRecvHolderDescheduleWriteSet (tid holder : SeLe4n.ThreadI
   if holder = tid then []
   else descheduleAtPlacementCores st holder
 /-- **The cores the nothing-received outcome (`replyRecvNothingReceived`) may
-write**, mirroring its two arms: the chain walk from `recordedServer` where the
-pop handed nothing back, and the holder's deschedule at its placement followed
-by that walk where it handed a context back.  A refused receive, and a refused
+write**, mirroring its two arms: none where the pop handed nothing back, and the
+holder's deschedule at its placement where it handed a context back.  A refused receive, and a refused
 post-receive donation, report that outcome (WS-SX SX34, D60's option (b)), so
 the reply-receive's footprint names these cores on both error arms. -/
-noncomputable def replyRecvNothingReceivedWriteSet (recordedServer : SeLe4n.ThreadId)
+noncomputable def replyRecvNothingReceivedWriteSet
     (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
     List Concurrency.CoreId :=
   match returned? with
-  | none => pipChainWriteSet st recordedServer serverCore st.objects.size
+  | none => []
   | some (_, holder) =>
       -- The holder-only deschedule (WS-SX SX36.2) writes no core where the
-      -- holder is `serverCore`'s current thread, so the walk runs on `st`.
-      if st.scheduler.currentOnCore serverCore = some holder then
-        pipChainWriteSet st recordedServer serverCore st.objects.size
-      else replyRecvDescheduleAndWalkWriteSet holder recordedServer serverCore st
-/-- The chain walk's cores after the post-receive half's `Call` donation: the
-walk from `recordedServer` on the donation's post-state.  A refused donation
-names none here: the whole receive is refused, and the nothing-received outcome
-it reports is named, on the receive's own state, by the tail
-(`replyRecvPostDonationTailCores`). -/
-noncomputable def replyRecvRendezvousChainCores (st : SystemState) (tid nextThread recordedServer : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId) : List Concurrency.CoreId :=
-  match applyRendezvousCallDonation st tid nextThread with
-  | .error _ => []
-  | .ok st2 => pipChainWriteSet st2 recordedServer serverCore st2.objects.size
-
+      -- holder is `serverCore`'s current thread.
+      if st.scheduler.currentOnCore serverCore = some holder then []
+      else descheduleAtPlacementCores st holder
 /-- SM8.B.2 / WS-RR RR2.20 / **WS-RM (`v0.35.6`)**: **the cores the post-receive
-half may write**, mirroring its own control flow.  Three shapes: a rendezvous
-arm (on either pop answer) donates (per-core silent) and walks from the
-post-donation state; the arm that popped nothing and dequeued no `Call` walks the
-chain from its pre-state; the remaining arm deschedules the recorded server on
-its own core first.  A refused donation refuses the whole receive, whose
+half may write**, mirroring its own control flow.  The donation is per-core
+silent, so an arm that popped nothing writes no core; the arms that popped a
+context deschedule its holder, unless a rendezvous hands the receiver, which is
+that holder, a new one.  A refused donation refuses the whole receive, whose
 nothing-received outcome the tail names (`replyRecvPostDonationTailCores`).
 
 The arm is selected by `returned?` — the context the pop handed back — rather
 than by re-reading a binding the pop has already cleared, which is the same
 reason the transition takes it as an argument. -/
-noncomputable def replyRecvPostReceiveDonationWriteSet (tid recordedServer nextThread : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId)
+noncomputable def replyRecvPostReceiveDonationWriteSet (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
     (st : SystemState) : List Concurrency.CoreId :=
   match returned? with
-  | none =>
-      if rendezvousDequeuedCall st nextThread then
-        replyRecvRendezvousChainCores st tid nextThread recordedServer serverCore
-      else pipChainWriteSet st recordedServer serverCore st.objects.size
+  | none => []
   | some (_, holder) =>
       if rendezvousDequeuedCall st nextThread then
         -- The deschedule's cores come FIRST, because it runs first: the
         -- holder is taken off its own core before the new client's context
         -- is donated to the invoker (PR #895 review round 8).  A footprint
         -- that omitted them would be false of exactly that arm.
-        replyRecvHolderDescheduleWriteSet tid holder st ++
-          (replyRecvRendezvousChainCores (replyRecvHolderDeschedule tid holder st) tid nextThread
-              recordedServer serverCore)
-      else replyRecvDescheduleAndWalkWriteSet holder recordedServer serverCore st
+        replyRecvHolderDescheduleWriteSet tid holder st
+      else descheduleAtPlacementCores st holder
 /-- The cores the `.replyRecv` tail writes after the post-receive donation: the
 receive leg's priority hand-off, on the donation's post-state.  A refused
 donation reports the nothing-received outcome on `stR`, the state the receive
@@ -1196,14 +1144,13 @@ outcome's cores are named on `stR`.  The answer to the replied-to caller is no
 longer here: it is written in the reply step (WS-SX SX32), and its cores are
 read there. -/
 noncomputable def replyRecvPostDonationTailCores
-    (receiver nextThread recordedServer : SeLe4n.ThreadId)
+    (receiver nextThread : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (stR st2 : SystemState) :
     List Concurrency.CoreId :=
-  match replyRecvPostReceiveDonation receiver recordedServer nextThread executingCore returned? st2 with
-  | .error _ => replyRecvNothingReceivedWriteSet recordedServer executingCore returned? stR
-  | .ok (_, st3) =>
-      receiveLegPipHandoffWriteSet st3 receiver nextThread recordedServer executingCore
+  match replyRecvPostReceiveDonation receiver nextThread returned? st2 with
+  | .error _ => replyRecvNothingReceivedWriteSet executingCore returned? stR
+  | .ok _ => []
 
 /-- SM8.B.2: **the cores the live `.replyRecv` may write** — the answered
 caller's home core, the receive leg's set at the reply's post-state, the
@@ -1253,16 +1200,12 @@ noncomputable def endpointReplyRecvAnsweringWriteSet (answer : Option Architectu
                -- A refused receive reports the nothing-received outcome on the
                -- receive's state (WS-SX SX34), so its cores are named here.
                | (sE, .error _) =>
-                  replyRecvNothingReceivedWriteSet
-                    ((recordedReplyServer? st prevCaller).getD receiver) executingCore
+                  replyRecvNothingReceivedWriteSet executingCore
                     returnedSc? sE
                | (st2, .ok (nextThread, _, _)) =>
                   -- The hand-off runs on the donation's post-state.
-                  replyRecvPostReceiveDonationWriteSet receiver
-                    ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                    executingCore returnedSc? st2 ++
-                    (replyRecvPostDonationTailCores receiver nextThread
-                        ((recordedReplyServer? st prevCaller).getD receiver) executingCore
+                  replyRecvPostReceiveDonationWriteSet receiver nextThread returnedSc? st2 ++
+                    (replyRecvPostDonationTailCores receiver nextThread executingCore
                         returnedSc? (receiveReturnSchedContext true
                           (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver)
                         st2)))))
@@ -1518,7 +1461,7 @@ noncomputable def replyRecvAfterReplyStopCores (answer : Option Architecture.Fau
           | .error _ => []
           | .ok (xs, st1p) =>
             replyRecvAnswerCores answer st1p prevCaller ++
-              replyRecvNothingReceivedWriteSet ((recordedReplyServer? st prevCaller).getD receiver)
+              replyRecvNothingReceivedWriteSet
                 executingCore returnedSc?
                 (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo))
 

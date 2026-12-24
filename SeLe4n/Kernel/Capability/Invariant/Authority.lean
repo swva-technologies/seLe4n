@@ -863,45 +863,6 @@ theorem storeObject_preserves_capabilityInvariantBundle_of_kind
     (storeObject_kindPreservingWriteUpToBindings hObjInv hStore hPre hKind hNotCnode hSlots
       hUntyped)
 
-/-- WS-RR RR8.16 (`v0.35.199`): the walk's own `kindPreservingWrite`, so a chain
-that ends in it is a `.trans` rather than a second pointwise argument. -/
-theorem propagatePipChainCrossCore_kindPreservingWrite (st : SystemState)
-    (startTid : SeLe4n.ThreadId) (ec : SeLe4n.Kernel.Concurrency.CoreId) (fuel : Nat)
-    (hInv : st.objects.invExt) :
-    kindPreservingWrite st
-      (SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1 := by
-  refine ⟨fun oid => ?_,
-    (SeLe4n.Kernel.propagatePipChainCrossCore_onlyObjectsSchedulerDiffer fuel st startTid ec).ghostsKept⟩
-  unfold kindPreservingWriteAt
-  rcases SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st
-      startTid ec hInv oid with hEq | ⟨pre, post, hPre, hPost, hC, hL, hB, hW⟩
-  · exact Or.inl hEq
-  · exact Or.inr ⟨.tcb pre, .tcb post, hPre, hPost, rfl, by simp [KernelObject.objectType],
-      by simp [KernelObject.tcbSlots, hC, hL], rfl, by simp [KernelObject.bindingCodes, hB],
-      by simp only [KernelObject.tableBackLinks, hW], rfl⟩
-
-/-- WS-RR RR8.16 (`v0.35.197`): **the priority-inheritance chain walk preserves the
-capability invariant bundle** — the first instance of the frame above, and one of
-the two steps every cross-core IPC chain ends in.
-
-One application: the walk writes no CDT table and its every object write replaces
-a TCB with a TCB (`propagatePipChainCrossCore_objects_pointwise`), so the frame's
-four transport hypotheses collapse.  It lives beside the frame it instantiates
-rather than beside the walk, because `Propagate.lean` is upstream of this module
-and cannot name the bundle. -/
-theorem propagatePipChainCrossCore_preserves_capabilityInvariantBundle
-    (st : SystemState) (startTid : SeLe4n.ThreadId)
-    (ec : SeLe4n.Kernel.Concurrency.CoreId) (fuel : Nat)
-    (h : capabilityInvariantBundle st) :
-    capabilityInvariantBundle
-      (SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1 := by
-  have hInv : st.objects.invExt := h.2.2.2.2.1
-  exact capabilityInvariantBundle_of_kindPreserving h
-    (SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore_cdt fuel st startTid ec)
-    (SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st
-      startTid ec fuel hInv)
-    (propagatePipChainCrossCore_kindPreservingWrite st startTid ec fuel hInv)
-
 /-- WS-RR RR8.16 (`v0.35.199`): **the donation return preserves the capability
 invariant bundle.**
 

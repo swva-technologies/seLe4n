@@ -11,8 +11,9 @@ import SeLe4n.Kernel.InformationFlow.Invariant.Helpers
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.IPC.Operations.Donation
 import SeLe4n.Kernel.IPC.Operations.Fault
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Propagate
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Preservation
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 -- AK6-F: Imports needed for per-op projection preservation theorems over
 -- the capability-only dispatch arms of the public API.
 import SeLe4n.Kernel.Architecture.IpcBufferValidation
@@ -3452,135 +3453,7 @@ theorem applyCallDonation_preserves_projection
         callerVtid.val receiverVtid.val scId hObjInv hOk (hScHigh scId hSc) hCallerObjHigh
         hReceiverObjHigh
 
-/-- AE1-F3: `propagatePriorityInheritance` preserves NI projection when
-the starting thread and its entire blocking chain are non-observable.
-
-`propagatePriorityInheritance` walks the blocking chain from `startTid`,
-calling `updatePipBoost` at each step. `updatePipBoost` modifies only:
-1. The TCB's `pipBoost` field (at `tid.toObjId`)
-2. The scheduler run queue (remove/re-insert at new priority)
-
-When all threads in the chain are non-observable:
-- TCB modifications are at non-observable ObjIds → invisible to projectObjects
-- Run queue modifications are on non-observable ThreadIds → invisible to projectRunnable
-
-The `hBlockingChainHigh` hypothesis requires that the blocking chain from
-`startTid` stays within the high domain — i.e., if a high thread is blocked
-on a server, that server is also high. This follows from the domain-separation
-property of the labeling context in well-formed deployments. -/
-theorem updatePipBoost_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hCoherent : ∀ t : SeLe4n.ThreadId,
-        threadObservable ctx observer t = false →
-        objectObservable ctx observer t.toObjId = false)
-    (hTidHigh : threadObservable ctx observer tid = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (PriorityInheritance.updatePipBoost st tid) =
-    projectState ctx observer st := by
-  have hObjHigh := hCoherent tid hTidHigh
-  simp only [projectState]; congr 1
-  · -- projectObjects: the boost's store is its object write's off the run-queue
-    -- links the projection strips (WS-ZA ZA4.5), and the write is at
-    -- tid.toObjId (non-observable)
-    refine (projectObjects_of_objectsAgreeOffRunLinks ctx observer
-      (PriorityInheritance.updatePipBoostOnCore_objectsAgreeOffRunLinks st bootCoreId tid)).trans ?_
-    funext oid
-    simp only [projectObjects, SystemState.getObject?]
-    cases hObs : objectObservable ctx observer oid
-    · rfl
-    · simp only [ite_true]; congr 1
-      exact PriorityInheritance.pipBoostWrite_objects_ne st tid oid (by
-        intro h; rw [(eq_of_beq h).symm] at hObs; simp [hObjHigh] at hObs) hObjInv
-  · -- projectRunnable: filter by threadObservable excludes non-observable tid
-    simp only [projectRunnable, SchedulerState.runnable]
-    exact PriorityInheritance.updatePipBoost_toList_filter_neg st tid
-      (threadObservable ctx observer) hTidHigh
-  · -- projectCurrent
-    simp only [projectCurrent, PriorityInheritance.updatePipBoost_preserves_current]
-  · -- projectActiveDomain
-    simp only [projectActiveDomain,
-      PriorityInheritance.updatePipBoost_preserves_activeDomain]
-  · -- projectIrqSignalLines
-    funext irq; simp only [projectIrqSignalLines,
-      PriorityInheritance.updatePipBoost_preserves_irqSignalLines]
-  · -- projectObjectIndex
-    simp only [projectObjectIndex,
-      PriorityInheritance.updatePipBoost_preserves_objectIndex]
-  · -- projectDomainTimeRemaining
-    simp only [projectDomainTimeRemaining,
-      PriorityInheritance.updatePipBoost_preserves_domainTimeRemaining]
-  · -- projectDomainSchedule
-    simp only [projectDomainSchedule,
-      PriorityInheritance.updatePipBoost_preserves_domainSchedule]
-  · -- projectDomainScheduleIndex
-    simp only [projectDomainScheduleIndex,
-      PriorityInheritance.updatePipBoost_preserves_domainScheduleIndex]
-  · -- projectMachineRegs
-    simp only [projectMachineRegs,
-      PriorityInheritance.updatePipBoost_preserves_current,
-      PriorityInheritance.updatePipBoost_preserves_machine]
-  · -- projectMemory
-    simp only [projectMemory,
-      PriorityInheritance.updatePipBoost_preserves_machine]
-  pools_close
-
-theorem propagatePIP_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (startTid : SeLe4n.ThreadId) (fuel : Nat)
-    (hCoherent : ∀ tid : SeLe4n.ThreadId,
-        threadObservable ctx observer tid = false →
-        objectObservable ctx observer tid.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (tid server : SeLe4n.ThreadId),
-        threadObservable ctx observer tid = false →
-        PriorityInheritance.blockingServer s tid = some server →
-        threadObservable ctx observer server = false)
-    (hStartHigh : threadObservable ctx observer startTid = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer
-      (PriorityInheritance.propagatePriorityInheritance st startTid fuel) =
-    projectState ctx observer st := by
-  induction fuel generalizing startTid st with
-  | zero =>
-    simp [PriorityInheritance.propagatePriorityInheritance]
-  | succ n ih =>
-    simp only [PriorityInheritance.propagatePriorityInheritance]
-    have hUpdProj := updatePipBoost_preserves_projection ctx observer st startTid
-      hCoherent hStartHigh hObjInv
-    have hUpdInv := PriorityInheritance.updatePipBoost_preserves_objects_invExt
-      st startTid hObjInv
-    split
-    · -- blockingServer st startTid = some nextServer
-      rename_i nextServer hBS
-      have hNextHigh := hBlockingChainHigh st startTid nextServer hStartHigh hBS
-      rw [ih (PriorityInheritance.updatePipBoost st startTid) nextServer
-        hNextHigh hUpdInv]
-      exact hUpdProj
-    · -- blockingServer st startTid = none
-      exact hUpdProj
-
-/-- AE1-F3 (dual): `revertPriorityInheritance` preserves projection.
-By `revert_eq_propagate`, this follows from `propagatePIP_preserves_projection`. -/
-theorem revertPIP_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (fuel : Nat)
-    (hCoherent : ∀ tid : SeLe4n.ThreadId,
-        threadObservable ctx observer tid = false →
-        objectObservable ctx observer tid.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (tid server : SeLe4n.ThreadId),
-        threadObservable ctx observer tid = false →
-        PriorityInheritance.blockingServer s tid = some server →
-        threadObservable ctx observer server = false)
-    (hTidHigh : threadObservable ctx observer tid = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer
-      (PriorityInheritance.revertPriorityInheritance st tid fuel) =
-    projectState ctx observer st := by
-  rw [PriorityInheritance.revert_eq_propagate]
-  exact propagatePIP_preserves_projection ctx observer st tid fuel
-    hCoherent hBlockingChainHigh hTidHigh hObjInv
-
-/-- AE1-F5: Composed call-with-donation-and-PIP path preserves NI projection
+/-- AE1-F5: Composed call-with-donation path preserves NI projection
 when the full call path yields a projection-equivalent state.
 
 This theorem provides the interface for the `endpointCallWithDonationHigh`
@@ -3588,7 +3461,6 @@ constructor in `NonInterferenceStep`. The proof obligation for the `hProj`
 parameter is discharged at the API dispatch level by composing:
 1. `endpointCall_preserves_projection` (existing)
 2. `applyCallDonation_preserves_projection` (AE1-F1)
-3. `propagatePIP_preserves_projection` (AE1-F3)
 
 See `endpointCallWithDonationHigh` constructor for usage. -/
 theorem endpointCallWithDonation_preserves_lowEquivalent
@@ -4364,95 +4236,6 @@ theorem runQueueOnCore_remove_insert_preserves_projection_at_high
       SchedulerState.setRunQueueOnCore_domainScheduleIndexOnCore,
       SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hc]
     rfl
-
-/-- The per-core boost of a **high** thread preserves the projection: it writes
-the thread's TCB, re-buckets it on its home core and may raise a reschedule
-flag, and none of the three is visible to a low observer. -/
-theorem updatePipBoostOnCore_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) (tid : SeLe4n.ThreadId)
-    (hTidHigh : threadObservable ctx observer tid = false)
-    (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (PriorityInheritance.updatePipBoostOnCore st c tid) =
-      projectState ctx observer st := by
-  unfold PriorityInheritance.updatePipBoostOnCore
-  split
-  · dsimp only
-    split
-    · rfl
-    · have hObj : ∀ (o : KernelObject) h,
-          projectState ctx observer (st.rewriteObject tid.toObjId o h) =
-            projectState ctx observer st := by
-        intro o h
-        dsimp only [SystemState.rewriteObject]
-        exact objects_insert_preserves_projection_high ctx observer st tid.toObjId _
-          hTidObjHigh hObjInv
-      split
-      · split
-        · rw [markKeyChangeFor_preserves_projection,
-            runRequeueOnCore_preserves_projection ctx observer _ c tid _ hTidHigh]
-          exact hObj _ _
-        · rw [markKeyChangeFor_preserves_projection]; exact hObj _ _
-      · rw [markKeyChangeFor_preserves_projection]; exact hObj _ _
-  · rfl
-
-/-- The cross-core chain walk preserves the projection when it starts at a high
-thread and the blocking graph never leads from a high thread to a low one — the
-hypotheses `propagatePIP_preserves_projection` takes for the boot-core walk. -/
-theorem propagatePipChainCrossCore_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (hCoherent : ∀ t : SeLe4n.ThreadId,
-        threadObservable ctx observer t = false →
-        objectObservable ctx observer t.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-        threadObservable ctx observer t = false →
-        PriorityInheritance.blockingServer s t = some server →
-        threadObservable ctx observer server = false)
-    (st : SystemState) (startTid : SeLe4n.ThreadId)
-    (ec : SeLe4n.Kernel.Concurrency.CoreId) (fuel : Nat)
-    (hStartHigh : threadObservable ctx observer startTid = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1 =
-      projectState ctx observer st := by
-  induction fuel generalizing st startTid with
-  | zero => rfl
-  | succ n ih =>
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    have hBoost : projectState ctx observer (PriorityInheritance.pipBoostWithWake st startTid ec).1 =
-        projectState ctx observer st := by
-      rw [PriorityInheritance.pipBoostWithWake_state]
-      exact updatePipBoostOnCore_preserves_projection ctx observer st _ startTid hStartHigh
-        (hCoherent startTid hStartHigh) hObjInv
-    have hInv' := PriorityInheritance.pipBoostWithWake_preserves_objects_invExt st startTid ec hObjInv
-    cases hBS : PriorityInheritance.blockingServer st startTid with
-    | none => exact hBoost
-    | some next =>
-      simp only
-      rw [ih _ next (hBlockingChainHigh st startTid next hStartHigh hBS) hInv']
-      exact hBoost
-
-/-- `repropagateFromWaiter` from a **high** waiter preserves the projection, under
-the chain hypotheses above. -/
-theorem repropagateFromWaiter_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (hCoherent : ∀ t : SeLe4n.ThreadId,
-        threadObservable ctx observer t = false →
-        objectObservable ctx observer t.toObjId = false)
-    (hBlockingChainHigh : ∀ (s : SystemState) (t server : SeLe4n.ThreadId),
-        threadObservable ctx observer t = false →
-        PriorityInheritance.blockingServer s t = some server →
-        threadObservable ctx observer server = false)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (ec : SeLe4n.Kernel.Concurrency.CoreId)
-    (fuel : Nat) (hTidHigh : threadObservable ctx observer tid = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (PriorityInheritance.repropagateFromWaiter st tid ec fuel) =
-      projectState ctx observer st := by
-  rcases PriorityInheritance.repropagateFromWaiter_cases st tid ec fuel with h | ⟨server, hS, h⟩
-  · rw [h]
-  · rw [h]
-    exact propagatePipChainCrossCore_preserves_projection ctx observer hCoherent
-      hBlockingChainHigh st server _ _ (hBlockingChainHigh st tid server hTidHigh hS) hObjInv
 
 -- ============================================================================
 -- WS-SM SM5.H.4 audit: information-flow non-interference for the `tcbSetAffinity`

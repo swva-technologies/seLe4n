@@ -848,43 +848,6 @@ theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {rid : SeLe4n.ReplyId} {
   exact (storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)).trans
     (updateSchedContext _ _ _ (storeObject_preserves_objects_invExt s s1 _ _ hInv hS) (fun _ => rfl))
 
-/-- **The priority-inheritance walk**: boosts and run-queue moves, threads
-rewritten keeping every field the invariants read. -/
-theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    SchedLinkFrame st (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1 := by
-  have hP : ∀ oid : SeLe4n.ObjId,
-      tcbSchedAuxOf (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1.objects[oid]? =
-        tcbSchedAuxOf st.objects[oid]? ∧
-      schedBindingLinksOf (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1.objects[oid]? =
-        schedBindingLinksOf st.objects[oid]? ∧
-      schedReleaseOf (PriorityInheritance.propagatePipChainCrossCore st s ec fuel).1.objects[oid]? =
-        schedReleaseOf st.objects[oid]? := by
-    intro oid
-    rcases PriorityInheritance.propagatePipChainCrossCore_objects_pointwise fuel st s ec hInv oid with
-      e | ⟨pre, post, hp, hq, -⟩
-    · rw [e]; exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨ty, p, hy, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-        fuel hInv ⟨oid.word⟩ post hq
-      rw [show (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
-      cases hy
-      rw [hp, hq]
-      have p1 := TCB.proj_eq_of_withoutRunLinks_eq (·.timeoutBudget) hE
-      have p2 := TCB.proj_eq_of_withoutRunLinks_eq (·.cpuAffinity) hE
-      have p3 := TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingScCode) hE
-      have p4 := TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingOwnerCode) hE
-      simp only at p1 p2 p3 p4
-      simp only [tcbSchedAuxOf, schedBindingLinksOf, schedReleaseOf, p1, p2, p3, p4, and_self]
-  exact ⟨fun oid => (hP oid).1, fun oid => (hP oid).2.1, fun oid => (hP oid).2.2,
-    PriorityInheritance.propagatePipChainCrossCore_releaseSlots st s ec fuel⟩
-
-/-- The revert of a finalised reply's caller's boost. -/
-theorem finaliseReplyRevert (st : SystemState) (server? : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : SchedLinkFrame st (SeLe4n.Kernel.finaliseReplyRevert st server?) := by
-  cases server? with
-  | none => exact .refl st
-  | some s => exact propagatePip st s _ _ hInv
-
 end SchedLinkFrame
 
 -- ============================================================================
@@ -1246,7 +1209,7 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
     (hInv : s.objects.invExt) (hI : schedContextLinkInvariant s)
     (hB : t.ipcState = .blockedOnReply ep rt) :
     schedContextLinkInvariant
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+      (cancelIpcBlockingReclaimed c t s) := by
   obtain ⟨bR, cR, qR⟩ := returnDonationToCancelledCaller_preserves_schedLinks s c t hInv
     hI.budgets hI.binding hI.replenishBound
   have gR := FinaliseFrameAny.returnDonationToCancelledCaller s c t hInv
@@ -1279,15 +1242,14 @@ theorem finaliseReplyCancel_preserves_schedContextLinkInvariant {s : SystemState
   have hM : schedContextLinkInvariant (cancelIpcBlockingMigrated c t s) :=
     ⟨bM, cM, qM, cancelIpcBlockingMigrated_establishes_replenishQueueAffinityConsistent_smp c t s
       hInv hI.refined hI.replenishAffinity, rM⟩
-  -- The holder's deschedule and the revert.
+  -- The holder's deschedule.
   have FD : SchedLinkFrame (cancelIpcBlockingMigrated c t s) (cancelIpcBlockingReclaimed c t s) :=
     SchedLinkFrame.of_agreeOffRunLinks
       (descheduleUnboundHolder_objectsAgreeOffRunLinks s (cancelIpcBlockingMigrated c t s) c t)
       (by unfold cancelIpcBlockingReclaimed descheduleUnboundHolder; split
           · rfl
           · exact descheduleAtPlacement_releaseSlots _ _)
-  exact (SchedLinkFrame.finaliseReplyRevert _ t.blockingServer?
-    (cancelIpcBlockingReclaimed_objects_invExt c t s hInvC)).preserves (FD.preserves hM)
+  exact FD.preserves hM
 
 -- ============================================================================
 -- §7b  The pop of a context no thread holds

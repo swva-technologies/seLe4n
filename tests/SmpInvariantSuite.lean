@@ -144,8 +144,6 @@ open SeLe4n.Testing
 #check @schedulerInvariantStructuralRegNodup_perCore_to_runQueueSafety
 #check @objects_frame_preserves_runQueueSafetyOnCore
 #check @ensureRunnable_preserves_runQueueSafetyOnCore
-#check @updatePipBoost_preserves_runQueueSafetyOnCore
-#check @revertPriorityInheritance_preserves_runQueueSafetyOnCore
 #check @timeoutThread_preserves_runQueueSafetyOnCore
 #check @timeoutBlockedThreads_preserves_runQueueSafetyOnCore
 #check @replenishOnCore_preserves_runQueueSafetyOnCore

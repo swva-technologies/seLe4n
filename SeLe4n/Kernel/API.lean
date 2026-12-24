@@ -699,10 +699,10 @@ noncomputable def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.
 place (`cancelReplyHolder`), committed as seL4's `cancelIPC` is; the state as it
 was when there is none. -/
 noncomputable def cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (gate : SyscallGate) (decoded : SyscallDecodeResult) (executingCore : Concurrency.CoreId)
+    (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) : SystemState :=
   let k := recvBusyReplyHolderCode ctx tid gate decoded st
-  if k = 0 then st else cancelReplyHolder st ⟨k⟩ executingCore
+  if k = 0 then st else cancelReplyHolder st ⟨k⟩
 
 /-- **The reply object a receive's reply capability names** — the lookup
 `resolveRecvReplyId` and `recvBusyReplyHolderCode` both make, without the
@@ -743,12 +743,12 @@ theorem recvBusyReplyHolderCode_holder {ctx : LabelingContext} {tid : SeLe4n.Thr
 /-- **A receive's busy-reply cancel is the identity, or a holder's cancel** —
 of a holder that is never the receiver itself. -/
 theorem cancelRecvBusyReply_cases (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (gate : SyscallGate) (decoded : SyscallDecodeResult) (executingCore : Concurrency.CoreId)
+    (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) :
-    cancelRecvBusyReply ctx tid gate decoded executingCore st = st ∨
+    cancelRecvBusyReply ctx tid gate decoded st = st ∨
       ∃ holder, holder ≠ tid ∧
-        cancelRecvBusyReply ctx tid gate decoded executingCore st =
-          cancelReplyHolder st holder executingCore := by
+        cancelRecvBusyReply ctx tid gate decoded st =
+          cancelReplyHolder st holder := by
   unfold cancelRecvBusyReply
   generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
   by_cases hk : k = 0
@@ -1231,9 +1231,9 @@ theorem recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied {ctx : LabelingContex
 /-- A receive whose named reply is busy with no other thread cancels nothing. -/
 theorem cancelRecvBusyReply_eq_self_of_busyReplyHolder?_none {ctx : LabelingContext}
     {tid : SeLe4n.ThreadId} {gate : SyscallGate} {decoded : SyscallDecodeResult}
-    {executingCore : Concurrency.CoreId} {st : SystemState}
+    {st : SystemState}
     (h : busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = none) :
-    cancelRecvBusyReply ctx tid gate decoded executingCore st = st := by
+    cancelRecvBusyReply ctx tid gate decoded st = st := by
   unfold cancelRecvBusyReply
   generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
   by_cases hk : k = 0
@@ -7755,7 +7755,7 @@ noncomputable def receiveResolvedArm (ctx : LabelingContext) (decoded : SyscallD
             -- performs is bounded by `receiveRendezvousHandoffWriteSet`,
             -- exactly as the flow-checked `.call` arm's own walk is bounded
             -- by `endpointCallLiveWriteSet`.
-            match applyReceiveRendezvousHandoff st' tid dequeued executingCore
+            match applyReceiveRendezvousDonation st' tid dequeued
                 with
             | .error e => .error e
             | .ok stDon =>
@@ -7797,9 +7797,9 @@ theorem receiveResolvedArm_error_of_replyFlowDenied {ctx : LabelingContext}
     (hRes : resolveReplyRecvReply gate decoded st = .ok (some (rid, c, b, g)))
     (hF : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = false) :
     receiveResolvedArm ctx decoded gate tid epId executingCore
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .error .replyCapInvalid := by
+      (cancelRecvBusyReply ctx tid gate decoded st) = .error .replyCapInvalid := by
   have h0 := recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied hRR hRes hF
-  have hC : cancelRecvBusyReply ctx tid gate decoded executingCore st = st := by
+  have hC : cancelRecvBusyReply ctx tid gate decoded st = st := by
     unfold cancelRecvBusyReply; simp only [h0, ↓reduceIte]
   rw [hC]
   unfold receiveResolvedArm resolveRecvReplyId
@@ -8029,7 +8029,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
           -- check that can refuse the receive asked of the state it was handed;
           -- the cancel is committed and the receive runs on the cancelled state.
           receiveResolvedArm ctx decoded gate tid epId executingCore
-            (cancelRecvBusyReply ctx tid gate decoded executingCore st)
+            (cancelRecvBusyReply ctx tid gate decoded st)
     | _ => fun _ => .error (.invalidCapability 0)
   -- U5-B/U-M01: IPC call — routed through enforcement wrapper (previously inline check).
   -- This ensures `.call` uses the same enforcement layer as all other policy-gated
@@ -8252,7 +8252,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
           match callerExtraCapsFault? st tid decoded.msgInfo.extraCaps with
           | some _ =>
             receiveResolvedArm ctx decoded gate tid epId executingCore
-              (cancelRecvBusyReply ctx tid gate decoded executingCore st)
+              (cancelRecvBusyReply ctx tid gate decoded st)
           | none =>
           match resolveReplyRecvReply gate decoded st with
           | .error e => .error e
@@ -8260,7 +8260,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
           -- (seL4-MCS `doReplyTransfer` returns), and the receive still runs.
           | .ok none =>
             receiveResolvedArm ctx decoded gate tid epId executingCore
-              (cancelRecvBusyReply ctx tid gate decoded executingCore st)
+              (cancelRecvBusyReply ctx tid gate decoded st)
           | .ok (some (rid, prevCaller, replyBadge, replyGrant)) =>
               -- WS-SX SX7.3: the reply capability is named by `replyRegister`
               -- (x6), so the reply's payload is the whole message, MR0 on.
@@ -8298,7 +8298,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
                 | .error e => .error e
               else
                 receiveResolvedArm ctx decoded gate tid epId executingCore
-                  (cancelRecvBusyReply ctx tid gate decoded executingCore st)
+                  (cancelRecvBusyReply ctx tid gate decoded st)
     | _ => fun _ => .error (.invalidCapability 0)
   -- WS-SM SM8.C.9: **the live declassification.**
   --
@@ -8498,7 +8498,7 @@ return of a bound notification's context and its leg. -/
 noncomputable def endpointReplyRecvAnsweringBodyThen (answer : Option Architecture.FaultReplyOutcome)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) : Except KernelError (CapTransferSummary × SystemState) :=
     match endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -8518,12 +8518,11 @@ noncomputable def endpointReplyRecvAnsweringBodyThen (answer : Option Architectu
             (receiveReturnSchedContext true stA tid) with
         | (_, .error e) => .error e
         | (st2, .ok (nextThread, summary, _)) =>
-            match replyRecvPostReceiveDonation tid recordedServer nextThread executingCore
+            match replyRecvPostReceiveDonation tid nextThread
                 returnedSc? st2 with
             | .error e => .error e
             | .ok ((), st3) =>
-                .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
-                  executingCore)
+                .ok (summary, st3)
 
 /-- **The arm's transition, its receive's endpoint read after the reply**:
 `replyRecvTransferOnCore` over `endpointReplyRecvAnsweringBodyThen`. -/
@@ -8534,7 +8533,7 @@ noncomputable def replyRecvTransferThen (recvEp : SystemState → Except KernelE
   if replyRecvPopAdmits st rid prevCaller then
     endpointReplyRecvAnsweringBodyThen (replyRecvCallerFaultAnswer? st prevCaller label msg) recvEp
       tid rid prevCaller (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg)
-      executingCore ((recordedReplyServer? st prevCaller).getD tid)
+      executingCore
       (if (replyRecvCallerFaultAnswer? st prevCaller label msg).isSome then none
         else replyCapRequest st tid grant)
       (receiverCapTarget? st prevCaller) st
@@ -8724,7 +8723,7 @@ before any of its writes, so a refused leg commits no part of the receive. -/
     (answer : Option Architecture.FaultReplyOutcome)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr)) :
     RefusalCarrying CapTransferSummary := fun st =>
   match endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -8741,34 +8740,31 @@ before any of its writes, so a refused leg commits no part of the receive. -/
       let stA := replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo
       match recvEp stA with
       | .error e =>
-          .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? stA)
+          .error (e, replyRecvNothingReceived executingCore returnedSc? stA)
       | .ok epId =>
       match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
           (receiveReturnSchedContext true stA tid) with
       | (s, .error e) =>
-          .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? s)
+          .error (e, replyRecvNothingReceived executingCore returnedSc? s)
       | (st2, .ok (nextThread, summary, _)) =>
-          match replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
+          match replyRecvPostReceiveDonationR tid nextThread
               returnedSc? st2 with
           | .error (e, _) =>
-              .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+              .error (e, replyRecvNothingReceived executingCore returnedSc?
                 (receiveReturnSchedContext true stA tid))
           | .ok ((), st3) =>
-              .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
-                executingCore)
+              .ok (summary, st3)
 
 /-- The refusal-carrying composite is the composite with the refusal's state
 forgotten, with no assumption. -/
 theorem endpointReplyRecvAnsweringBodyThenR_eq (answer : Option Architecture.FaultReplyOutcome)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) :
-    (endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller msg executingCore
-        recordedServer req target st).mapError Prod.fst =
-      endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore
-        recordedServer req target st := by
+    (endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller msg executingCore req target st).mapError Prod.fst =
+      endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore req target st := by
   unfold endpointReplyRecvAnsweringBodyThenR endpointReplyRecvAnsweringBodyThen
   cases hL : endpointReplyOnCore tid prevCaller msg executingCore st with
   | mk st1 r1 =>
@@ -8808,7 +8804,7 @@ theorem endpointReplyRecvAnsweringBodyThenR_eq (answer : Option Architecture.Fau
               obtain ⟨nextThread, summary, x⟩ := q
               dsimp only
               rw [← replyRecvPostReceiveDonationR_eq]
-              cases replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
+              cases replyRecvPostReceiveDonationR tid nextThread
                   ret st2 with
               | error es => obtain ⟨e, s⟩ := es; rfl
               | ok u => obtain ⟨⟨⟩, st3⟩ := u; rfl
@@ -8824,7 +8820,7 @@ noncomputable def replyRecvTransferThenR (recvEp : SystemState → Except Kernel
   if replyRecvPopAdmits st rid prevCaller then
     let answer := replyRecvCallerFaultAnswer? st prevCaller label msg
     endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller
-      (replyRecvLegMessage answer msg) executingCore ((recordedReplyServer? st prevCaller).getD tid)
+      (replyRecvLegMessage answer msg) executingCore
       (if answer.isSome then none else replyCapRequest st tid grant)
       (receiverCapTarget? st prevCaller) st
   else .error (.invalidArgument 0, st)
@@ -8838,7 +8834,7 @@ theorem replyRecvTransferThenR_eq (recvEp : SystemState → Except KernelError S
   unfold replyRecvTransferThenR replyRecvTransferThen
   by_cases hAd : replyRecvPopAdmits st rid prevCaller = true
   · rw [if_pos hAd, if_pos hAd]
-    exact endpointReplyRecvAnsweringBodyThenR_eq _ _ _ _ _ _ _ _ _ _ st
+    exact endpointReplyRecvAnsweringBodyThenR_eq _ _ _ _ _ _ _ _ _ st
   · rw [if_neg hAd, if_neg hAd]; rfl
 
 /-- **The reply-receive that completes a signal, in seL4's order, each refusal
@@ -8957,21 +8953,21 @@ stopped in**: the receive on `epId` and the post-receive donation of
 `endpointReplyRecvAnsweringBodyThenR`, a refusal reporting the nothing-received
 outcome.  Out of line, as the composite is. -/
 @[noinline] noncomputable def replyRecvAnsweringReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId)
     (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
     RefusalCarrying CapTransferSummary := fun stA =>
   match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
       (receiveReturnSchedContext true stA tid) with
   | (s, .error e) =>
-      .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? s)
+      .error (e, replyRecvNothingReceived executingCore returnedSc? s)
   | (st2, .ok (nextThread, summary, _)) =>
-      match replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
+      match replyRecvPostReceiveDonationR tid nextThread
           returnedSc? st2 with
       | .error (e, _) =>
-          .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+          .error (e, replyRecvNothingReceived executingCore returnedSc?
             (receiveReturnSchedContext true stA tid))
       | .ok ((), st3) =>
-          .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer executingCore)
+          .ok (summary, st3)
 
 /-- **The composite's receive step, its message staged**: the receive step
 (`replyRecvAnsweringReceiveLegR`) with the received message staged in the
@@ -8979,10 +8975,10 @@ receiver's frame.  The compiler runs the checked, written leg in its place
 (`replyRecvReceiveLegC`, by `replyRecvAnsweringReceiveLegS_eq_legC`), which
 runs no part of the receive's specification. -/
 noncomputable def replyRecvAnsweringReceiveLegS (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId)
     (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
     RefusalCarrying Unit := fun stA =>
-  match replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc? stA with
+  match replyRecvAnsweringReceiveLegR epId tid rid executingCore returnedSc? stA with
   | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
   | .error es => .error es
 
@@ -8991,19 +8987,18 @@ that step returns, then its receive step, with no assumption. -/
 theorem endpointReplyRecvAnsweringBodyThenR_split (answer : Option Architecture.FaultReplyOutcome)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
-    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
     (st : SystemState) :
-    endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller msg executingCore
-        recordedServer req target st =
+    endpointReplyRecvAnsweringBodyThenR answer recvEp tid rid prevCaller msg executingCore req target st =
       match replyRecvAnsweringReplyLegR answer tid rid prevCaller msg executingCore req target st with
       | .error es => .error es
       | .ok (returnedSc?, stA) =>
         match recvEp stA with
         | .error e =>
-            .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? stA)
+            .error (e, replyRecvNothingReceived executingCore returnedSc? stA)
         | .ok epId =>
-            replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc? stA := by
+            replyRecvAnsweringReceiveLegR epId tid rid executingCore returnedSc? stA := by
   unfold endpointReplyRecvAnsweringBodyThenR replyRecvAnsweringReplyLegR
     replyRecvAnsweringReceiveLegR
   cases endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -9289,7 +9284,7 @@ route: the compiled route runs its written form (`replyRecvAfterReplyRunW`),
 which runs no specification step. -/
 @[inline] noncomputable def replyRecvAfterReplyRunWith
     (leg : SeLe4n.ObjId → SeLe4n.ThreadId → SeLe4n.ReplyId → Concurrency.CoreId →
-      SeLe4n.ThreadId → Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
+      Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
     (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
@@ -9329,7 +9324,6 @@ which runs no specification step. -/
               ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else if replyRecvPopAdmits st rid prevCaller then
     let answer := replyRecvCallerFaultAnswer? st prevCaller decoded.msgInfo.label msg
-    let recordedServer := (recordedReplyServer? st prevCaller).getD tid
     match replyRecvAnsweringReplyLegR answer tid rid prevCaller (replyRecvLegMessage answer msg)
         executingCore (if answer.isSome then none else replyCapRequest st tid replyGrant)
         (receiverCapTarget? st prevCaller) st with
@@ -9341,15 +9335,14 @@ which runs no specification step. -/
       | .error e =>
         .error (e, replyRecvRefusalTaintStep prevCaller
           ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-          (replyRecvNothingReceived recordedServer executingCore returnedSc? stA))
+          (replyRecvNothingReceived executingCore returnedSc? stA))
       | .ok epId =>
         let sc := boundSignalTaintCode stA tid
         let so := receiveLegSourceCode stA epId
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match leg epId tid rid executingCore recordedServer returnedSc?
-            stA with
+        match leg epId tid rid executingCore returnedSc? stA with
         | .error (e, s) =>
           .error (e, replyRecvRefusalTaintStep prevCaller
             ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
@@ -9723,14 +9716,12 @@ receive's endpoint read answered. -/
 theorem endpointReplyRecvAnsweringBodyThen_ok {answer : Option Architecture.FaultReplyOutcome}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage}
-    {executingCore : Concurrency.CoreId} {recordedServer : SeLe4n.ThreadId}
+    {executingCore : Concurrency.CoreId}
     {req : Option (Capability × Array SeLe4n.CPtr)} {target : Option (TCB × Option CSpaceAddr)}
     {st : SystemState} {r : CapTransferSummary × SystemState}
-    (h : endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore
-      recordedServer req target st = .ok r) :
+    (h : endpointReplyRecvAnsweringBodyThen answer recvEp tid rid prevCaller msg executingCore req target st = .ok r) :
     ∃ s epId, recvEp s = .ok epId ∧
-      endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore
-        recordedServer req target st = .ok r := by
+      endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore req target st = .ok r := by
   unfold endpointReplyRecvAnsweringBodyThen at h
   unfold endpointReplyRecvAnsweringBody
   cases hL : endpointReplyOnCore tid prevCaller msg executingCore st with
@@ -11488,7 +11479,7 @@ theorem dispatchArm_receive_matches_returnShape
     (st0 : SystemState)
     -- WS-SX SX4: `st` is the state the receive runs on, its busy reply's holder
     -- cancelled (`cancelRecvBusyReply`) from the state `st0` the arm is handed.
-    (hCancel : cancelRecvBusyReply ctx tid gate decoded executingCore st0 = st)
+    (hCancel : cancelRecvBusyReply ctx tid gate decoded st0 = st)
     (hSyscall : decoded.syscallId = .receive)
     (hTarget : cap.target = .object epId)
     (hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true)
@@ -11513,7 +11504,7 @@ theorem dispatchArm_receive_matches_returnShape
     -- hypothesis names the hand-off rather than the donation alone -- the chain
     -- walk writes `pipBoost` and run-queue buckets, neither of which is a
     -- register context, so the frame conclusion is unchanged.
-    (hDon : applyReceiveRendezvousHandoff st' tid next executingCore
+    (hDon : applyReceiveRendezvousDonation st' tid next
         = .ok stDon)
     (hTcb : stDon.getTcb? tid = some tcb)
     (hReady : tcb.ipcState = .ready)
@@ -12075,7 +12066,7 @@ theorems:
   `storeObject_preserves_projection` + operation-specific frame lemmas
 - 11 explicit arms (via `dispatchWithCapChecked` match):
   `endpointSendDual_preserves_projection`, `endpointCall_preserves_projection`,
-  `propagatePIP_preserves_projection`, `applyCallDonation_preserves_projection`,
+  `applyCallDonation_preserves_projection`,
   etc.
 
 Combined with `projPreserving_preserves_lowEquivalent` (AE1-G2 in
@@ -12890,7 +12881,7 @@ theorem dispatchWithCapChecked_receive_delegates
     (replyIdOpt : Option SeLe4n.ReplyId) (st st0 : SystemState)
     -- WS-SX SX4: `st` is the state the receive runs on, its busy reply's holder
     -- cancelled from the state `st0` the arm is handed.
-    (hCancel : cancelRecvBusyReply ctx tid gate decoded executingCore st0 = st)
+    (hCancel : cancelRecvBusyReply ctx tid gate decoded st0 = st)
     (hSyscall : decoded.syscallId = .receive)
     (hTarget : cap.target = .object epId)
     -- The arm's gate: the two-way label check AND the endpoint override.
@@ -12917,8 +12908,7 @@ theorem dispatchWithCapChecked_receive_delegates
           (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid)
           with
        | (st', .ok (dequeued, summary, _)) =>
-           (match applyReceiveRendezvousHandoff st' tid dequeued
-                    executingCore with
+           (match applyReceiveRendezvousDonation st' tid dequeued with
             | .error e => .error e
             | .ok stDon =>
                 .ok ((), Architecture.stageDeliveredMessage
@@ -13104,7 +13094,7 @@ def syscallDelegates : SyscallId → Prop
         (replyIdOpt : Option SeLe4n.ReplyId) (st st0 : SystemState),
         -- WS-SX SX4: the receive runs on `st`, the state `st0` the arm is handed
         -- with its busy reply's holder cancelled.
-        cancelRecvBusyReply ctx tid gate decoded executingCore st0 = st →
+        cancelRecvBusyReply ctx tid gate decoded st0 = st →
         decoded.syscallId = .receive →
         cap.target = .object epId →
         -- The arm's gate is the two-way label check AND this endpoint's
@@ -13132,8 +13122,7 @@ def syscallDelegates : SyscallId → Prop
            -- admission.  The obligation names it: a delegation claim that omitted
            -- a step would be a claim about a different program.
            | (st', .ok (dequeued, summary, _)) =>
-               (match applyReceiveRendezvousHandoff st' tid dequeued
-                        executingCore with
+               (match applyReceiveRendezvousDonation st' tid dequeued with
                 | .error e => .error e
                 | .ok stDon =>
                     .ok ((), Architecture.stageDeliveredMessage

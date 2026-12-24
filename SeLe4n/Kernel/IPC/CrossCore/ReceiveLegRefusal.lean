@@ -32,21 +32,12 @@ the receive's, else the hand-off donation's. -/
   | some e => some e
   | none => handoffRefusal? endpointId receiver replyId st unbound
 
-/-- The hand-off refuses exactly as its donation does. -/
-theorem applyReceiveRendezvousHandoff_refusal (st : SystemState) (receiver dequeued : SeLe4n.ThreadId)
-    (c : Concurrency.CoreId) :
-    refusalOf (applyReceiveRendezvousHandoff st receiver dequeued c) =
-      receiveRendezvousDonationRefusal? st receiver dequeued := by
-  rw [← applyReceiveRendezvousDonation_refusal]
-  unfold applyReceiveRendezvousHandoff
-  cases applyReceiveRendezvousDonation st receiver dequeued <;> rfl
-
 /-- **The receive leg refuses as `receiveLegRefusal?` reads**, on any state. -/
 theorem receiveLeg_refusal (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (c : Concurrency.CoreId) (st : SystemState) :
     refusalOf (match endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st with
       | (st', .ok (dequeued, summary, _sgi)) =>
-          match applyReceiveRendezvousHandoff st' receiver dequeued c with
+          match applyReceiveRendezvousDonation st' receiver dequeued with
           | .error e => .error e
           | .ok stDon => .ok ((), Architecture.stageDeliveredMessage stDon receiver summary.capInfo)
       | (_, .error e) => .error e) = receiveLegRefusal? endpointId receiver replyId st := by
@@ -68,14 +59,14 @@ theorem receiveLeg_refusal (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thread
     by_cases hN : (receiveRendezvousSender? st endpointId).isNone = true
     · rw [if_pos hN]
       dsimp only
-      rw [← hDon _ (.refl _), ← applyReceiveRendezvousHandoff_refusal _ _ _ c]
-      cases applyReceiveRendezvousHandoff st' receiver dq c <;> rfl
+      rw [← hDon _ (.refl _), ← applyReceiveRendezvousDonation_refusal _ _ _]
+      cases applyReceiveRendezvousDonation st' receiver dq <;> rfl
     · obtain ⟨summary, st'', hT⟩ := receiveTransferCaps_ok (receiveCapRequest st endpointId)
         (some endpointId) (receiverCapTarget? st receiver) st'
       rw [if_neg hN, hT]
       dsimp only
       rw [← hDon _ (receiveTransferCaps_handoffReadsKept _ _ _ hT),
-        ← applyReceiveRendezvousHandoff_refusal _ _ _ c]
-      cases applyReceiveRendezvousHandoff st'' receiver dq c <;> rfl
+        ← applyReceiveRendezvousDonation_refusal _ _ _]
+      cases applyReceiveRendezvousDonation st'' receiver dq <;> rfl
 
 end SeLe4n.Kernel

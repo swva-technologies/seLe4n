@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.IPC.Invariant.LookupCongruence
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
 import SeLe4n.Kernel.IPC.Invariant.PerCoreBundlePreservation
@@ -2221,10 +2222,8 @@ theorem applyPriorityChangeOnCore_preserves_ipcInvariantFull
     (migrateRunQueueBucketOnCore_preserves_ipcInvariantFull _ _ _ _
       (updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre))
   exact priorityRescheduleOnCore_preserves_ipcInvariantFull _ _ _ _ _ _
-    (PriorityInheritance.repropagateFromWaiter_preserves_objects_invExt _ _ _ _ hObjMid)
-    (PriorityInheritance.repropagateFromWaiter_preserves ipcInvariantFull _ _ _ _
-      (fun _ _ => propagatePipChainCrossCore_preserves_ipcInvariantFull _ _ _ _ hObjMid hInvMid)
-      hInvMid) hStep
+    (hObjMid)
+    hInvMid hStep
 
 /-- `.tcbSetPriority`: authority check, then the priority write and bucket
 re-key — no conjunct-read field or membership moves. -/
@@ -4564,13 +4563,6 @@ theorem enqueueRunnableOnCore_preserves_ipcInvariantFull
         (hReady tcb hLk) hObjInv
       exact ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
 
-theorem resumeReadyMidState_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) :
-    (Lifecycle.Suspend.resumeReadyMidState st tid).objects.invExt := by
-  unfold Lifecycle.Suspend.resumeReadyMidState
-  exact SystemState.updateTcb_preserves_objects_invExt _ _ _
-    (Lifecycle.Suspend.restoreToReady_invExt st tid hObjInv)
-
 private theorem resumeReadyMidState_getTcb_ready
     (st : SystemState) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
@@ -4954,10 +4946,10 @@ private theorem clearPendingState_getElem_eq_of_quiescent
 
 /-- The suspend-tail scheduling point: at most one reschedule handler run. -/
 private theorem suspendRescheduleOnCore_preserves_ipcInvariantFull
-    (st st' : SystemState) (home ec : CoreId) (wasCur localDeboosted : Bool)
+    (st st' : SystemState) (home ec : CoreId) (wasCur : Bool)
     (sgi : Option (CoreId × Concurrency.SgiKind))
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hStep : Lifecycle.Suspend.suspendRescheduleOnCore st home ec wasCur localDeboosted = .ok (st', sgi)) :
+    (hStep : Lifecycle.Suspend.suspendRescheduleOnCore st home ec wasCur = .ok (st', sgi)) :
     ipcInvariantFull st' := by
   unfold Lifecycle.Suspend.suspendRescheduleOnCore at hStep
   split at hStep
@@ -4968,24 +4960,10 @@ private theorem suspendRescheduleOnCore_preserves_ipcInvariantFull
           cases hStep
           exact handleRescheduleSgiOnCore_preserves_ipcInvariantFull st ec st' hObjInv hInv hRes
       | error e => rw [hRes] at hStep; cases hStep
-    · split at hStep
-      · cases hRes : handleRescheduleSgiOnCore st ec with
-        | ok st4 =>
-            rw [hRes] at hStep
-            cases hStep
-            exact handleRescheduleSgiOnCore_preserves_ipcInvariantFull st ec st' hObjInv hInv hRes
-        | error e => rw [hRes] at hStep; cases hStep
-      · cases hStep
-        exact hInv
-  · split at hStep
-    · cases hRes : handleRescheduleSgiOnCore st ec with
-      | ok st4 =>
-          rw [hRes] at hStep
-          cases hStep
-          exact handleRescheduleSgiOnCore_preserves_ipcInvariantFull st ec st' hObjInv hInv hRes
-      | error e => rw [hRes] at hStep; cases hStep
     · cases hStep
       exact hInv
+  · cases hStep
+    exact hInv
 
 /-- The bound-donation cancel, read through a **view** of the thread: the
 binding the cancel matches on is `tcbV`'s, while the TCB it rewrites is the
@@ -5314,8 +5292,7 @@ theorem schedContextYieldToOnCore_preserves_ipcInvariantFull {s : SeLe4n.SchedCo
         · exact hC _ hO2 hI2
 
 /-- `.tcbSuspend` (dispatch arm): the whole per-core suspension pipeline —
-the IPC cancel (inert on a quiescent victim), PIP revert (empty for a `.ready`
-victim), the placement deschedule, pending-state clear, deactivation store, the
+the IPC cancel (inert on a quiescent victim), the placement deschedule, pending-state clear, deactivation store, the
 release removal (release links alone), the yield-link cancel and the local
 scheduling point — preserves `ipcInvariantFull`.  WS-ZA ZA6.33: seL4's
 `suspend` neither unbinds the victim's context nor returns a loan, so no binding
@@ -5348,11 +5325,6 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
             (by rw [hReady]; intro _ _ h; cases h)]
           exact cancelIpcBlocking_ready_id st vtid.val tcb hReady
         rw [hC] at hStep
-        have hBS : PriorityInheritance.blockingServer st vtid.val = none := by
-          unfold PriorityInheritance.blockingServer
-          simp [hLk, hReady]
-        rw [hBS] at hStep
-        dsimp only at hStep
         unfold Lifecycle.Suspend.clearPendingStateValid at hStep
         have hShapeD : ∀ tcbX : TCB, st.getTcb? vtid.val = some tcbX →
             tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧
@@ -5369,7 +5341,7 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
         have hInvR := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
           (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree _ vtid.val)) hInvI
         have hObjInvR := Lifecycle.Suspend.releaseRemoveThread_objects_invExt _ vtid.val hObjInvI
-        exact suspendRescheduleOnCore_preserves_ipcInvariantFull _ st' _ ec _ _ sgi
+        exact suspendRescheduleOnCore_preserves_ipcInvariantFull _ st' _ ec _ sgi
           (SystemState.cancelYieldTo_preserves_objects_invExt _ _ hObjInvR)
           (cancelYieldTo_preserves_ipcInvariantFull _ _ hObjInvR hInvR) hStep
 

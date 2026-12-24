@@ -450,84 +450,6 @@ theorem updateTcb_answer (st : SystemState) (x : SeLe4n.ThreadId) (f : TCB → T
     SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
   exact SystemState.mapTcbInPlace_swap st _ f hc
 
-theorem updatePipBoostOnCore_answer (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.updatePipBoostOnCore (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) c tid =
-      (PriorityInheritance.updatePipBoostOnCore st c tid).mapTcbInPlace r
-        (TCB.withAnswerSlots ρ μ π κ) := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  rw [← PriorityInheritance.optCode_computeMaxWaiterPriority, computeMaxWaiterPriority_answer,
-    ← PriorityInheritance.optCode_computeMaxWaiterPriority]
-  simp only [SeLe4n.Priority.ofOptCode_optCode]
-  have hBody : ∀ tcb : TCB,
-      (if (tcb.pipBoostCode == SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
-          st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)
-       else
-        markKeyChangeParts
-          (if (tcb.runCoreCode == c.val && tcb.boostedPriority !=
-                tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
-            ((st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).updateTcb tid fun x =>
-              { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }).runRequeueOnCore
-              c tid (tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid))
-          else (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).updateTcb tid fun x =>
-              { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) })
-          tid tcb.boostedPriority (tcb.deadline) tcb.domain) =
-      (if (tcb.pipBoostCode == SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then st
-       else
-        markKeyChangeParts
-          (if (tcb.runCoreCode == c.val && tcb.boostedPriority !=
-                tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
-            (st.updateTcb tid fun x =>
-              { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }).runRequeueOnCore
-              c tid (tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid))
-          else st.updateTcb tid fun x =>
-              { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) })
-          tid tcb.boostedPriority (tcb.deadline) tcb.domain).mapTcbInPlace r
-        (TCB.withAnswerSlots ρ μ π κ) := by
-    intro tcb
-    split
-    · rfl
-    · rw [updateTcb_answer r ρ μ π κ st tid _ ?_]
-      · split
-        · rw [runRequeueOnCore_answer, markKeyChangeParts_answer]
-        · rw [markKeyChangeParts_answer]
-      · intros; rfl
-  rcases getTcb?_answer_cases r ρ μ π κ st tid with h | ⟨_, h⟩ <;> rw [h]
-  · cases st.getTcb? tid with
-    | none => rfl
-    | some tcb => dsimp only; exact hBody tcb
-  · cases st.getTcb? tid with
-    | none => rfl
-    | some tcb =>
-      simp only [Option.map_some, TCB.withAnswerSlots_pipBoostCode, TCB.withAnswerSlots_boostedPriority,
-        TCB.withAnswerSlots_domain, TCB.withAnswerSlots_runCoreCode, TCB.withAnswerSlots_priority,
-        deadline_withAnswerSlots]
-      exact hBody tcb
-
-theorem propagatePipChainStateWalk_answer (st : SystemState) (tid : SeLe4n.ThreadId) (fuel : Nat) :
-    PriorityInheritance.propagatePipChainStateWalk
-        (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid fuel =
-      (PriorityInheritance.propagatePipChainStateWalk st tid fuel).mapTcbInPlace r
-        (TCB.withAnswerSlots ρ μ π κ) := by
-  induction fuel generalizing st tid with
-  | zero => rfl
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    rw [blockingServer_answer, determineTargetCore_answer, updatePipBoostOnCore_answer r ρ μ π κ st _ _]
-    split
-    · exact ih _ _
-    · rfl
-
-/-- **The priority walk commutes with the delivery.** -/
-theorem propagatePipChainCrossCore_answer (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId) :
-    (PriorityInheritance.propagatePipChainCrossCore
-        (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid ec).1 =
-      (PriorityInheritance.propagatePipChainCrossCore st tid ec).1.mapTcbInPlace r
-        (TCB.withAnswerSlots ρ μ π κ) := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks,
-    PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  exact propagatePipChainStateWalk_answer r ρ μ π κ st tid _
-
 end AnswerSlots
 
 /-! ## The message-slot write
@@ -729,30 +651,6 @@ theorem updateTcb_msg (st : SystemState) (x : SeLe4n.ThreadId) (f : TCB → TCB)
       (st.updateTcb x f).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply updateTcb_answer <;> assumption
-
-theorem updatePipBoostOnCore_msg (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
-    PriorityInheritance.updatePipBoostOnCore (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c tid =
-      (PriorityInheritance.updatePipBoostOnCore st c tid).mapTcbInPlace r
-        (TCB.withMessageSlots ρ μ π) := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply updatePipBoostOnCore_answer <;> assumption
-
-theorem propagatePipChainStateWalk_msg (st : SystemState) (tid : SeLe4n.ThreadId) (fuel : Nat) :
-    PriorityInheritance.propagatePipChainStateWalk
-        (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid fuel =
-      (PriorityInheritance.propagatePipChainStateWalk st tid fuel).mapTcbInPlace r
-        (TCB.withMessageSlots ρ μ π) := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply propagatePipChainStateWalk_answer <;> assumption
-
-/-- **The priority walk commutes with the delivery.** -/
-theorem propagatePipChainCrossCore_msg (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId) :
-    (PriorityInheritance.propagatePipChainCrossCore
-        (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid ec).1 =
-      (PriorityInheritance.propagatePipChainCrossCore st tid ec).1.mapTcbInPlace r
-        (TCB.withMessageSlots ρ μ π) := by
-  rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply propagatePipChainCrossCore_answer <;> assumption
 
 end MessageSlots
 

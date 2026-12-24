@@ -120,10 +120,7 @@ noncomputable def replyDispatchWritten (st : SystemState) (c : SeLe4n.ThreadId)
     (server? : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (core : CoreId) (keep : Bool) : SystemState :=
   let S1 := (storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?
-  let S2 := replyPopWritten S1 rid c (determineTargetCore S1 c) keep core
-  match server? with
-  | some x => (PriorityInheritance.propagatePipChainCrossCore S2 x core).1
-  | none => S2
+  replyPopWritten S1 rid c (determineTargetCore S1 c) keep core
 
 /-- **The reply's dispatch, written**: where the pop's refusal read on the entry
 state answers nothing, the dispatch commits `replyDispatchWritten`. -/
@@ -310,8 +307,7 @@ caller included. -/
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
   let X := (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
-      else (PriorityInheritance.propagatePipChainCrossCore
-        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
+      else (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core))
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
@@ -387,7 +383,7 @@ theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemStat
     storeReplyRendezvous_eq_hold _ _ _ _ _]
   subst hMsg
   rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
-    Architecture.regMessageFrameW_eq, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
+    Architecture.regMessageFrameW_eq,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz4),
     Architecture.returnFrameOfMessage_regMessageBody]

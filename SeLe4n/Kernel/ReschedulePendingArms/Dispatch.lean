@@ -1179,12 +1179,7 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
       have h1 := stepCovers_trans h.1 (cancelIpcBlockingReclaimed_stepCovers e s c t h.2)
       have hI1 := cancelIpcBlockingReclaimed_objects_invExt c t s
         (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s c t h.2)
-      unfold finaliseReplyRevert
-      cases t.blockingServer? with
-      | none => exact ⟨h1, hI1⟩
-      | some sv =>
-        exact ⟨stepCovers_trans h1 (propagatePipChainCrossCore_stepCovers e _ _ _ sv hI1).1,
-          (propagatePipChainCrossCore_stepCovers e _ _ _ sv hI1).2⟩)
+      exact ⟨h1, hI1⟩)
     (fun s _ _ tid _ h _ _ e => e ▸
       stepCoversInv_trans h.1 ((updateTcb_keyFrame s tid (f := TCB.stashCleared) (fun _ => rfl)
         h.2).stepCoversInv (hRes := by rw [SystemState.updateTcb_machine]) (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))))
@@ -1719,27 +1714,16 @@ theorem stepCovers_clearStash_stage {e : CoreId} {st s st' : SystemState}
         (hBank := banksKeptOffCore_of_eq (hStageB _)))
 
 /-- **A reply holder's cancel covers** (seL4-MCS `cancelIPC` on the reply's
-holder): the suspend's IPC cancel, the chain revert and the key-free
+holder): the suspend's IPC cancel and the key-free
 `Inactive` write. -/
 theorem cancelReplyHolder_stepCovers (e : CoreId) (st : SystemState)
-    (holder : SeLe4n.ThreadId) (ec : CoreId) (hInv : st.objects.invExt) :
-    stepCovers e st (cancelReplyHolder st holder ec) ∧
-      (cancelReplyHolder st holder ec).objects.invExt := by
-  rcases cancelReplyHolder_cases st holder ec with h | ⟨tcb, -, -, h⟩
+    (holder : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    stepCovers e st (cancelReplyHolder st holder) ∧
+      (cancelReplyHolder st holder).objects.invExt := by
+  rcases cancelReplyHolder_cases st holder with h | ⟨tcb, -, -, h⟩
   · rw [h]; exact ⟨stepCovers_refl e st, hInv⟩
   · rw [h]
-    have h1 : stepCovers e st (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec) ∧
-        (Lifecycle.Suspend.suspendCancelRevert st holder tcb ec).objects.invExt := by
-      obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st holder tcb hInv
-      unfold Lifecycle.Suspend.suspendCancelRevert
-      dsimp only
-      split
-      · rename_i srv _
-        have hc := propagatePipChainCrossCore_stepCovers e ec
-          (Lifecycle.Suspend.cancelIpcKeepingContexts st holder tcb).objects.size _ srv h1Inv
-        exact ⟨stepCovers_trans h1 hc.1, hc.2⟩
-      · exact ⟨h1, h1Inv⟩
-    obtain ⟨h1, h1Inv⟩ := h1
+    obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st holder tcb hInv
     exact ⟨stepCovers_trans h1 (stepCovers_of_keys_sched
         (keyInputsEq_updateTcb h1Inv (tid := holder)
           (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
@@ -1886,7 +1870,6 @@ theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
     (h : endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg grant executingCore st = .ok (summary, st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   obtain ⟨hR, hRInv⟩ := endpointReplyOnCore_stepCovers e (replier := tid) (target := prevCaller)
     (msg := msg) (executingCore := executingCore) hInv
   revert h hR hRInv
@@ -1940,10 +1923,8 @@ theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
   rename_i st3 hPost
   cases h
   obtain ⟨hD, hDInv⟩ := replyRecvPostReceiveDonation_stepCovers e hVInv hPost
-  obtain ⟨hW, hWInv⟩ := applyReceiveLegPipHandoff_stepCovers e st3 tid nextThread
-    ((recordedReplyServer? st prevCaller).getD tid) executingCore hDInv
   exact ⟨stepCovers_trans (stepCovers_trans (stepCovers_trans (stepCovers_trans
-    (stepCovers_trans (stepCovers_trans hR hP) hS1) hRt) hV) hD) hW, hWInv⟩
+    (stepCovers_trans hR hP) hS1) hRt) hV) hD, hDInv⟩
 
 /-- **seL4's `sendSignal` covers**, on a state where the binding pair holds: the
 wake (`notificationSignalBoundOnCore_stepCovers`), then the donation to the thread
@@ -2028,14 +2009,14 @@ theorem completeSignalArm_consumed_stepCovers (e : CoreId) {ctx : LabelingContex
 /-- A receive's busy-reply cancel covers. -/
 theorem cancelRecvBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (ec : CoreId) (st : SystemState) (hInv : st.objects.invExt) :
-    stepCovers e st (cancelRecvBusyReply ctx tid gate decoded ec st) ∧
-      (cancelRecvBusyReply ctx tid gate decoded ec st).objects.invExt := by
+    (st : SystemState) (hInv : st.objects.invExt) :
+    stepCovers e st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      (cancelRecvBusyReply ctx tid gate decoded st).objects.invExt := by
   unfold cancelRecvBusyReply
   dsimp only
   split
   · exact ⟨stepCovers_refl e st, hInv⟩
-  · exact cancelReplyHolder_stepCovers e st _ ec hInv
+  · exact cancelReplyHolder_stepCovers e st _ hInv
 
 /-- **A reply-receive whose receive completes its bound notification is
 covered**: the reply, then the wait's consumption and the badge register. -/
@@ -2061,13 +2042,13 @@ theorem receiveResolvedArm_cancelled_stepCovers (e : CoreId) {ctx : LabelingCont
     {epId : SeLe4n.ObjId} {st st' : SystemState} (hInv : st.objects.invExt)
     (hBi : schedContextBindingBidirectional st)
     (h : receiveResolvedArm ctx decoded gate tid epId e
-      (cancelRecvBusyReply ctx tid gate decoded e st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold receiveResolvedArm at h
-  obtain ⟨hC, hCInv⟩ := cancelRecvBusyReply_stepCovers e ctx tid gate decoded e st hInv
+  obtain ⟨hC, hCInv⟩ := cancelRecvBusyReply_stepCovers e ctx tid gate decoded st hInv
   have hBiC := cancelRecvBusyReply_bidirectional (ctx := ctx) (tid := tid) (gate := gate)
-    (decoded := decoded) (ec := e) hInv hBi
-  generalize cancelRecvBusyReply ctx tid gate decoded e st = stC at h hC hCInv hBiC
+    (decoded := decoded) hInv hBi
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hC hCInv hBiC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
     -- completes it -- the wait's consumption, then the badge register written.
@@ -2106,7 +2087,7 @@ theorem receiveResolvedArm_cancelled_stepCovers (e : CoreId) {ctx : LabelingCont
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hCInv
     obtain ⟨hV, hVInv⟩ := stepCovers_of_pair_eq
       (endpointReceiveDualWithCapsOnCore_stepCovers e hRtInv) hRecv
-    obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousHandoff_stepCovers e hVInv hHand
+    obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousDonation_stepCovers e hVInv hHand
     have hS2 := stageDeliveredMessage_keyFrame _ tid summ.capInfo hDInv
     exact stepCoversInv_trans
       (stepCovers_trans (stepCovers_trans (stepCovers_trans hC hRt) hV) hD)

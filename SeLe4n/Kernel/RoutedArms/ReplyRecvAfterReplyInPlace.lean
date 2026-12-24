@@ -166,7 +166,6 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
     (hT : st.objects[c.toObjId]? = some (.tcb ct)) (hRO : ct.replyObject = some rid)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hInert : replyTransferInert st tid ct grant = true) :
-    (recordedReplyServer? st c).getD tid = tid ∧
     replyRecvAnsweringReplyLegR none tid rid c
         { registers := Architecture.regMessageBody layout rf len, badge := badge } core
         (replyCapRequest st tid grant) (receiverCapTarget? st c) st =
@@ -182,10 +181,9 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
     have : maxMessageRegisters = 120 := rfl
     omega
-  obtain ⟨hRec, hNe, -, S1, x, hEq, hPop⟩ := ReplyRecvArm.legPop arm st tid c rid
+  obtain ⟨hNe, -, S1, x, hEq, hPop⟩ := ReplyRecvArm.legPop arm st tid c rid
     { registers := Architecture.regMessageBody layout rf len, badge := badge } core ct rp hAd hSz
     hT hRO hRp
-  refine ⟨hRec, ?_⟩
   have hPopR := replyRecvPopDonationR_eq rid c S1
   rw [hPop] at hPopR
   have hPopR' : replyRecvPopDonationR rid c S1 =
@@ -620,14 +618,13 @@ other arm the walk alone.  Nothing is built for the pop's return. -/
     (core : CoreId) (stA : SystemState) : SystemState :=
   match arm with
   | .donated =>
-    (PriorityInheritance.propagatePipChainCrossCore (descheduleKeepingCurrentOnCore stA tid core)
-      tid core).1
-  | _ => (PriorityInheritance.propagatePipChainCrossCore stA tid core).1
+    (descheduleKeepingCurrentOnCore stA tid core)
+  | _ => stA
 
 theorem replyRecvNothingReceivedArm_eq (arm : ReplyRecvArm) (scId : SeLe4n.SchedContextId)
     (tid : SeLe4n.ThreadId) (core : CoreId) (stA : SystemState) :
     replyRecvNothingReceivedArm arm tid core stA =
-      replyRecvNothingReceived tid core (arm.returned scId tid) stA := by
+      replyRecvNothingReceived core (arm.returned scId tid) stA := by
   cases arm <;> rfl
 
 /-- The decode the after-reply route's specification reads, from the routed
@@ -764,7 +761,6 @@ on the route's decode (`replyRecvAfterReplyRunW_eq`). -/
             (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
               ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else if replyRecvPopAdmits st rid prevCaller then
-    let recordedServer := (recordedReplyServer? st prevCaller).getD tid
     replyRecvReplyStepK prevCaller rid st
       (fun s => cond long
         (replyRecvReplyWrittenLong s tid prevCaller rid replyGrant rf decoded.msgInfo.length
@@ -780,14 +776,14 @@ on the route's decode (`replyRecvAfterReplyRunW_eq`). -/
       | .error e =>
         .error (e, replyRecvRefusalTaintStep prevCaller
           ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-          (replyRecvNothingReceivedCode recordedServer executingCore code stA))
+          (replyRecvNothingReceivedCode executingCore code stA))
       | .ok epId =>
         let sc := boundSignalTaintCode stA tid
         let so := receiveLegSourceCode stA epId
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match replyRecvReceiveLegCode epId tid rid executingCore recordedServer code stA with
+        match replyRecvReceiveLegCode epId tid rid executingCore code stA with
         | .error (e, s) =>
           .error (e, replyRecvRefusalTaintStep prevCaller
             ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
@@ -972,8 +968,8 @@ over whether the arm donates: the holder it names is the server either way. -/
 theorem replyRecvAnsweringReceiveLegS_returned (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (executingCore : CoreId) (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) :
-    replyRecvAnsweringReceiveLegS epId tid rid executingCore tid (arm.returned scId tid) =
-      replyRecvReceiveLegW epId tid rid executingCore tid arm.donates tid := by
+    replyRecvAnsweringReceiveLegS epId tid rid executingCore (arm.returned scId tid) =
+      replyRecvReceiveLegW epId tid rid executingCore arm.donates tid := by
   rw [replyRecvAnsweringReceiveLegS_eq_legC, replyRecvReceiveLegC_eq_words]
   cases arm <;> rfl
 
@@ -1017,7 +1013,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match replyRecvReceiveLegW epId tid rid executingCore tid arm.donates tid stA with
+        match replyRecvReceiveLegW epId tid rid executingCore arm.donates tid stA with
         | .error (e, s) =>
           replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk e.toDiscriminant
             (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
@@ -1087,7 +1083,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     obtain ⟨⟨⟨hLong, hLen⟩, hSig⟩, hCode⟩ := hG'
     subst hLong
     obtain ⟨ct, rp, hAd, hT, hRO, hRp, hF, hIn⟩ := replyRecvAfterReplyLegCode_spec hCode
-    obtain ⟨hRec, hLeg⟩ := replyRecvAnsweringReplyLegR_arm_inPlace
+    have hLeg := replyRecvAnsweringReplyLegR_arm_inPlace
       (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)) st tid c rid
       SeLe4n.arm64DefaultLayout rf len none grant executingCore ct rp hAd hLen hT hRO hRp hIn
     have hPop := hAd.popAdmits hT hRO
@@ -1105,7 +1101,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
     dsimp only [cond_false]
     rw [if_neg (by rw [hSig]; exact Bool.false_ne_true), if_pos hPop,
-      replyRecvCallerFaultAnswer?_eq_none _ _ _ _ hF, hRec]
+      replyRecvCallerFaultAnswer?_eq_none _ _ _ _ hF]
     dsimp only [replyRecvLegMessage, Option.isSome_none]
     rw [if_neg Bool.false_ne_true]
     have hLeg' : replyRecvAnsweringReplyLegR none tid rid c
@@ -1128,7 +1124,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
       dsimp only
       rw [withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq]
       rw [replyRecvAnsweringReceiveLegS_returned]
-      cases replyRecvReceiveLegW epId tid rid executingCore tid
+      cases replyRecvReceiveLegW epId tid rid executingCore
           (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).donates tid stA with
       | error es => obtain ⟨e, s⟩ := es; rfl
       | ok r => obtain ⟨u, s⟩ := r; rfl

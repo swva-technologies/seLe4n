@@ -1111,30 +1111,6 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) :
       exact ⟨u, hu, rfl, q⟩
   · exact refl s
 
-/-- **The priority-inheritance walk keeps every quiescent thread**: each thread
-it writes keeps every field but its run links and its boost, its reply-waiter
-links, and a clear run core. -/
-theorem propagate (s : SystemState) (x : SeLe4n.ThreadId) (ec : Concurrency.CoreId) (fuel : Nat)
-    (hInv : s.objects.invExt) :
-    quiescentThreadsKept s (PriorityInheritance.propagatePipChainCrossCore s x ec fuel).1 := by
-  intro y t ht q
-  have hS := PriorityInheritance.propagatePipChainCrossCore_getTcb?_isSome fuel s x ec hInv y
-    (by rw [ht]; rfl)
-  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp hS
-  obtain ⟨t0, p, h0, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward s x ec
-    fuel hInv y t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp ht')
-  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at ht; cases ht
-  obtain ⟨t2, h2, z⟩ := propagatePipChainCrossCore_runCoreCode_zero ec fuel s x hInv y t
-    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0) (threadLinksQuiescent_codes q).2.2.2.2.2.2.2.2.1
-  rw [ht'] at h2; cases h2
-  have hV := congrFun (propagatePipChainCrossCore_replyViews_eq s x ec fuel hInv)
-    y.toObjId
-  unfold SystemState.replyViews SystemState.getObject? at hV
-  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp ht', h0] at hV
-  simp only [objReplyView, Option.some.injEq] at hV
-  obtain ⟨q', e⟩ := threadLinksQuiescent_of_offRunLinks hE z hV q
-  exact ⟨t', ht', e, q'⟩
-
 end quiescentThreadsKept
 
 /-- A thread whose state word is at least `5` is blocked on a reply. -/
@@ -1144,13 +1120,13 @@ theorem TCB.ipcState_of_five_le {u : TCB} (h : 5 ≤ u.ipcStateCode) :
 
 /-- **The reply step keeps every quiescent thread**: the cancel writes the
 caller, which is reply-blocked, and threads it names; the replenishment
-migration writes contexts; the holder's deschedule and the boost revert keep
-every quiescent thread whatever they write. -/
+migration writes contexts; the holder's deschedule keeps every quiescent thread
+whatever it writes. -/
 theorem quiescentThreadsKept.replyStep (s : SystemState) (x : SeLe4n.ObjId) (r : Reply)
     (c : SeLe4n.ThreadId) (t : TCB) (hR : ipcReachable s) (hBind : schedContextBindingConsistent s)
     (hT : s.getTcb? c = some t) (hAdm : replyCallerFinalisable s x r c t = true) :
     quiescentThreadsKept s
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+      (cancelIpcBlockingReclaimed c t s) := by
   have h4 : 5 ≤ t.ipcStateCode := by
     unfold replyCallerFinalisable at hAdm
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hAdm
@@ -1173,11 +1149,7 @@ theorem quiescentThreadsKept.replyStep (s : SystemState) (x : SeLe4n.ObjId) (r :
     split
     · exact .refl _
     · exact .descheduleAtPlacement _ _
-  refine (k1.trans (k2.trans k3)).trans ?_
-  unfold finaliseReplyRevert
-  split
-  · exact .propagate _ _ _ _ (cancelIpcBlockingReclaimed_objects_invExt c t s i1)
-  · exact .refl _
+  exact k1.trans (k2.trans k3)
 
 -- ============================================================================
 -- §10  No step takes a new hold
@@ -1212,10 +1184,9 @@ theorem orphanStep (s : SystemState) (w x : SeLe4n.ThreadId) :
     (by unfold orphanReplyWaiter; rw [SystemState.unlinkReplyWaiter_machine]; rfl)
 
 /-- **The reply step takes no new hold**: the cancel moves the reschedule flag,
-the migration the release queues, the holder's deschedule only clears, and the
-revert moves no core's current thread. -/
+the migration the release queues, and the holder's deschedule only clears. -/
 theorem replyStep (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
-    threadHoldsShrink s (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+    threadHoldsShrink s (cancelIpcBlockingReclaimed c t s) := by
   have k2 : threadHoldsShrink (Lifecycle.Suspend.cancelIpcBlocking s c t)
       (cancelIpcBlockingMigrated c t s) := by
     refine .of_eq (fun c' => cancelIpcBlockingMigrated_currentOnCore c t s c') ?_
@@ -1227,16 +1198,7 @@ theorem replyStep (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
     split
     · exact .refl _
     · exact .descheduleAtPlacement _ _
-  refine ((cancelIpcBlocking s c t).trans (k2.trans k3)).trans ?_
-  unfold finaliseReplyRevert
-  split
-  · refine .of_eq (fun c' => PriorityInheritance.propagatePipChainCrossCore_currentOnCore _ _ _ _ c') ?_
-    rename_i srv _
-    have h := (propagatePipChainCrossCore_onlyObjectsSchedulerDiffer
-      (cancelIpcBlockingReclaimed c t s).objects.size (cancelIpcBlockingReclaimed c t s) srv
-      Concurrency.bootCoreId).eq
-    rw [h]
-  · exact .refl _
+  exact (cancelIpcBlocking s c t).trans (k2.trans k3)
 
 end threadHoldsShrink
 

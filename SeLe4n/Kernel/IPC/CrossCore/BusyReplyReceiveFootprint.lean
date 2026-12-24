@@ -50,12 +50,12 @@ entry's own state otherwise.  The wait's consumption and the badge register
 leave the guard's reads alone (`completeSignalArm_signalDonationCores_eq`), so
 this is exact: no over-approximation. -/
 noncomputable def receiveDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) : List CoreId :=
+    (replyId : Option SeLe4n.ReplyId) : List CoreId :=
   match busyReplyHolder? st receiver replyId with
   | none => signalDonationCores st (receiverBoundNotification st receiver) receiver
   | some holder =>
-      signalDonationCores (cancelReplyHolder st holder executingCore)
-        (receiverBoundNotification (cancelReplyHolder st holder executingCore) receiver) receiver
+      signalDonationCores (cancelReplyHolder st holder)
+        (receiverBoundNotification (cancelReplyHolder st holder) receiver) receiver
 
 /-- **The `.receive` arm's scheduler-domain footprint, its busy reply's cancel
 included** (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`).
@@ -89,17 +89,15 @@ noncomputable def schedLockSet_receiveCancellingHolderOnCore (st : SystemState) 
   schedFootprintOfCores
     ((match busyReplyHolder? st receiver replyId with
       | none => endpointReceiveDualWriteSet (receiveLegState st receiver) endpointId executingCore
-          ++ endpointReceiveHandoffChainWriteSet (receiveLegState st receiver) endpointId receiver
-            replyId executingCore
-      | some _ => Concurrency.allCores) ++ receiveDonationCores st receiver replyId executingCore)
+      | some _ => Concurrency.allCores) ++ receiveDonationCores st receiver replyId)
     ((match busyReplyHolder? st receiver replyId with
       | none => endpointReceiveHandoffReplenishCores (receiveLegState st receiver) endpointId
           receiver replyId.isSome ++ receiveReturnReplenishCores st receiver
       | some holder => endpointReceiveLegReplenishCores
-          (receiveLegState (cancelReplyHolder st holder executingCore) receiver)
+          (receiveLegState (cancelReplyHolder st holder) receiver)
           endpointId receiver replyId executingCore ++
-          receiveReturnReplenishCores (cancelReplyHolder st holder executingCore) receiver) ++
-      receiveDonationCores st receiver replyId executingCore)
+          receiveReturnReplenishCores (cancelReplyHolder st holder) receiver) ++
+      receiveDonationCores st receiver replyId)
 
 /-- The receive's footprint, busy reply or not, is a cores footprint. -/
 theorem schedLockSet_receiveCancellingHolderOnCore_ofCores (st : SystemState)

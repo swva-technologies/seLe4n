@@ -75,8 +75,7 @@ theorem endpointCallCrossCoreDispatch_crossCoreNonInterference (ctx : LabelingCo
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (c : CoreId)
     (hObjInv : st.objects.invExt)
-    (hne : c ∉ endpointCallDispatchWriteSet endpointId caller payload
-      executingCore st)
+    (hne : c ∉ endpointCallWriteSet st endpointId executingCore)
     (hShared : sharedViewUnchanged ctx observer st
       (endpointCallCrossCoreDispatch endpointId caller payload
         executingCore st).1) :
@@ -333,7 +332,6 @@ theorem setPriorityOnCore_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (st st' : SystemState)
     (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newPriority : SeLe4n.Priority)
     (executingCore c : CoreId) (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt)
     (hStep : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
       newPriority executingCore = .ok (st', sgi))
     (hne : c ∉ priorityControlWriteSet st vTargetTid.val executingCore)
@@ -341,7 +339,7 @@ theorem setPriorityOnCore_crossCoreNonInterference (ctx : LabelingContext)
     projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
   crossCoreNonInterference_ofCores ctx observer hne
     (setPriorityOnCore_confinedToCores st st' vCallerTid vTargetTid newPriority
-      executingCore sgi hObjInv hStep) hShared
+      executingCore sgi hStep) hShared
 
 /-- SM8.B.3 (**the live `.tcbSetMCPriority` arm, cross-core**): a ceiling change is
 invisible on every core outside the target's home and the executing core. -/

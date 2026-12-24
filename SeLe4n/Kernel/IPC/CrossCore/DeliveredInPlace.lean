@@ -175,8 +175,7 @@ ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1
+  let X := (storeCallRendezvousReady st endpointId caller r nextCode rid core)
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
@@ -197,8 +196,7 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
       performCallDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDelivered
-  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext, Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]
@@ -332,9 +330,8 @@ registers. -/
     (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (storeReplyRendezvousReady st c server rid) server core).1
+    : SystemState :=
+  let X := (storeReplyRendezvousReady st c server rid)
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
@@ -344,15 +341,13 @@ theorem performReplyRendezvous_eq_delivered (st : SystemState) (c server : SeLe4
     (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId)
     (hSz : Architecture.regMessageLength layout len ≤ 4) :
     performReplyRendezvous st c server rid
         { registers := Architecture.regMessageBody layout rf len,
-          badge := SeLe4n.Badge.opt badgeWord badged }
-        core =
-      performReplyDelivered st c server rid layout rf len badgeWord badged core := by
+          badge := SeLe4n.Badge.opt badgeWord badged } =
+      performReplyDelivered st c server rid layout rf len badgeWord badged := by
   unfold performReplyRendezvous performReplyDelivered
-  rw [Architecture.regMessageFrameW_eq, storeReplyRendezvous_eq_hold _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
+  rw [Architecture.regMessageFrameW_eq, storeReplyRendezvous_eq_hold _ _ _ _ _,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     Architecture.returnFrameOfMessage_regMessageBody]
@@ -395,10 +390,10 @@ its in-place paths too. -/
     (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) : SystemState :=
+    : SystemState :=
   performReplyRendezvous st c server rid
     { registers := Architecture.regMessageBody layout rf len,
-      badge := SeLe4n.Badge.opt badgeWord badged } core
+      badge := SeLe4n.Badge.opt badgeWord badged }
 
 /-- The checked reply arm's rendezvous: a reply of at most four words is
 delivered straight into the caller's registers (`performReplyDelivered`). -/
@@ -406,23 +401,22 @@ delivered straight into the caller's registers (`performReplyDelivered`). -/
     (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) : SystemState :=
+    : SystemState :=
   if Architecture.regMessageLength layout len ≤ 4 then
-    performReplyDelivered st c server rid layout rf len badgeWord badged core
-  else performReplyRendezvousRegs st c server rid layout rf len badgeWord badged core
+    performReplyDelivered st c server rid layout rf len badgeWord badged
+  else performReplyRendezvousRegs st c server rid layout rf len badgeWord badged
 
 theorem replyRendezvousDelivered_eq (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) :
-    replyRendezvousDelivered st c server rid layout rf len badgeWord badged core =
+    (badgeWord : SeLe4n.Badge) (badged : Bool) :
+    replyRendezvousDelivered st c server rid layout rf len badgeWord badged =
       performReplyRendezvous st c server rid
         { registers := Architecture.regMessageBody layout rf len,
-          badge := SeLe4n.Badge.opt badgeWord badged }
-        core := by
+          badge := SeLe4n.Badge.opt badgeWord badged } := by
   unfold replyRendezvousDelivered
   split
-  · next hSz => exact (performReplyRendezvous_eq_delivered _ _ _ _ _ _ _ _ _ _ hSz).symm
+  · next hSz => exact (performReplyRendezvous_eq_delivered _ _ _ _ _ _ _ _ _ hSz).symm
   · rfl
 
 /-! ### Send -/

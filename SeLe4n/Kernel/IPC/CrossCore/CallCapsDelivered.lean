@@ -257,22 +257,21 @@ donation and the replenishment's migration on the state the transfer left,
 the server's priority walk, then the frame carrying the report. -/
 @[noinline] def finishCallCapsDonating (capInfo : Nat) (Y : SystemState)
     (caller r : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome : Concurrency.CoreId) (core : Concurrency.CoreId)
+    (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  deliverCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore
-    (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
-      doneeHome) r core).1 r layout rf len badgeWord badged
+  deliverCapsFrame capInfo (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
+      doneeHome) r layout rf len badgeWord badged
 
 /-- **A call's last writes, with the transfer's report**: the receiver's
 priority walk on the state the transfer left, then the frame carrying the
 report.  The report comes first, so it is read before the state is handed
 over. -/
 @[noinline] def finishCallCaps (capInfo : Nat) (Y : SystemState) (r : SeLe4n.ThreadId)
-    (core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
+    (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     SystemState :=
-  deliverCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore Y r core).1 r layout
+  deliverCapsFrame capInfo Y r layout
     rf len badgeWord badged
 
 /-- **The call rendezvous that transfers capabilities, delivered**: the
@@ -297,11 +296,11 @@ them (`capTransferK`), read before the rendezvous. -/
       finishCallCapsDonating
         (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
         (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-        caller r scId donorHome doneeHome core layout rf len badgeWord badged
+        caller r scId donorHome doneeHome layout rf len badgeWord badged
     else
     finishCallCaps (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (capStepsApply endpointId true rvf rvr rb a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-      r core layout rf len badgeWord badged
+      r layout rf len badgeWord badged
 
 /-- **The staged call rendezvous that transfers capabilities is the delivered
 one**, for a message of at most four words read in the caller's registers: the
@@ -322,7 +321,7 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
             badge := SeLe4n.Badge.opt badgeWord badged } core) with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery
-          (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
+          st'' (some r) s.capInfo
       | .error _ => st) =
       performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
@@ -334,9 +333,9 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
   have hK := capTransferK_eq
     (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt (fun i Y => if false then
-      finishCallCapsDonating i Y caller r scId donorHome doneeHome core layout rf len badgeWord
+      finishCallCapsDonating i Y caller r scId donorHome doneeHome layout rf len badgeWord
         badged
-    else finishCallCaps i Y r core layout rf len badgeWord badged)
+    else finishCallCaps i Y r layout rf len badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
@@ -346,7 +345,7 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (some endpointId) (capTargetOf st rt) X
   rw [hT]
   simp only [mapStepState]
-  rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]

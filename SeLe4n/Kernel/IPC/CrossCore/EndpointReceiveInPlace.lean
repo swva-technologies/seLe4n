@@ -565,7 +565,7 @@ theorem receiveTake_delivered_of_message (st : SystemState) (endpointId : SeLe4n
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       mi.length sTcb.ipcBadgeView
     endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
-      applyReceiveRendezvousHandoff S4 receiver s core = .ok S4 ∧
+      applyReceiveRendezvousDonation S4 receiver s = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
           receiver 0 =
         performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
@@ -604,7 +604,7 @@ theorem receiveTake_delivered_of_message (st : SystemState) (endpointId : SeLe4n
   refine ⟨?_, ?_, ?_⟩
   · exact hTake
   · -- the dequeued sender was no caller: no donation
-    apply applyReceiveRendezvousHandoff_of_no_call
+    apply applyReceiveRendezvousDonation_of_no_call
     have hL : lookupTcb S4 s = lookupTcb W.1 s := by
       show lookupTcb (W.1.updateTcb receiver _) s = _
       unfold lookupTcb
@@ -666,7 +666,7 @@ theorem receiveTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId) (ep
       mi.length sTcb.ipcBadgeView
     endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
         (S4, .ok (s, { results := #[] }, W.2)) ∧
-      applyReceiveRendezvousHandoff S4 receiver s core = .ok S4 ∧
+      applyReceiveRendezvousDonation S4 receiver s = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
           receiver 0 =
         performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
@@ -880,7 +880,7 @@ theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : 
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       len sTcb.ipcBadgeView
     endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
-      applyReceiveRendezvousHandoff S4 receiver s core = .ok S4 ∧
+      applyReceiveRendezvousDonation S4 receiver s = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
           receiver 0 =
         performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
@@ -888,7 +888,7 @@ theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : 
   intro P W S4 f
   obtain ⟨hTake, hDQ, rt, hWr⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId core s d0
     sTcb sgi0 hE hH hT hNC hD
-  refine ⟨hTake, applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hDQ, ?_⟩
+  refine ⟨hTake, applyReceiveRendezvousDonation_of_no_call _ _ _ hDQ, ?_⟩
   have hS4 : S4 = (W.1.updateTcb receiver receiverReady).mapTcbInPlace receiver
       (holdMessage (blockedSenderMessage P s sTcb)) := by
     show W.1.updateTcb receiver _ = _

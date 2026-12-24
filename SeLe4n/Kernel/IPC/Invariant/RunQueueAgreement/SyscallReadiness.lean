@@ -36,15 +36,15 @@ open Architecture.SyscallArgDecode
 /-- **A reply holder's cancel blocks no thread** (WS-SX SX4): every other
 thread keeps its IPC state, and the holder was blocked before it. -/
 theorem cancelReplyHolder_readyKeptStage {S : SeLe4n.ThreadId → Prop} (st : SystemState)
-    (holder : SeLe4n.ThreadId) (ec : CoreId) :
-    readyKeptStage S st (cancelReplyHolder st holder ec) := fun hI _ t _ hRA x hx => by
+    (holder : SeLe4n.ThreadId) :
+    readyKeptStage S st (cancelReplyHolder st holder) := fun hI _ t _ hRA x hx => by
   by_cases hth : t = holder
   · subst hth
-    rcases cancelReplyHolder_cases st t ec with e | ⟨tcb, hL, hB, -⟩
+    rcases cancelReplyHolder_cases st t with e | ⟨tcb, hL, hB, -⟩
     · rw [e] at hx; exact hRA x hx
     · exact absurd (hRA tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr
         (lookupTcb_some_objects st t tcb hL))) hB
-  · have e := cancelReplyHolder_ipcStateKeptExcept st holder ec hI t hth
+  · have e := cancelReplyHolder_ipcStateKeptExcept st holder hI t hth
     rw [hx] at e
     cases h0 : st.getTcb? t with
     | none => rw [h0] at e; cases e
@@ -304,7 +304,6 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
       queueHeadBlockedConsistent (endpointReplyOnCore tid prevCaller msg c st).1 := fun _ hOk =>
     endpointReplyOnCore_preserves_queueHeadBlockedConsistent tid prevCaller msg c st hInv hQ hOk
   unfold endpointReplyRecvAnsweringOnCore at h
-  dsimp only at h
   generalize endpointReplyOnCore tid prevCaller msg c st = p at hE h hC1 hInv1 hEB hCB hQ1 hPrev
   obtain ⟨st1, r⟩ := p
   dsimp only at hE hC1 hInv1 hEB hCB hQ1 hPrev
@@ -381,9 +380,7 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
   have hAll := ((P.entry.trans AS).trans RR.entry).trans hR
   obtain ⟨hI2, hR2⟩ := hAll.1.links hInv hRf
   have hD2 := hAll.2 hInv hRf hR2 hD
-  have hPH := (replyRecvPostReceiveDonation_runQueueStage hI2 hR2 (hD2.coherent nt) hPost).trans
-    (applyReceiveLegPipHandoff_runQueueStage st3 tid nt
-      ((recordedReplyServer? st prevCaller).getD tid) c)
+  have hPH := (replyRecvPostReceiveDonation_runQueueStage hI2 hR2 (hD2.coherent nt) hPost)
   exact (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 ((readyKeptStage.of_stage RR).trans
     RR.1 (rR.trans hR.1 (readyKeptStage.of_stage hPH))))
 
@@ -494,7 +491,7 @@ theorem replyRecvTransferStoppedState_readyKeptStage {epId : SeLe4n.ObjId}
   have K := (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 (readyKeptStage.of_stage RR))
   have hAll := ((hE.trans hPopS).entry.trans AS).trans RR.entry
   rw [hTail]
-  exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
+  exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _))
 
 /-- **The after-reply composite's stop blocks no thread but the receiver**
 (WS-SX SX36.1): `replyRecvTransferStoppedState_readyKeptStage` for the composite
@@ -607,13 +604,13 @@ theorem replyRecvTransferThenStoppedState_readyKeptStage
     have P0 := hE.trans hPopS
     have E0 := P0.entry.trans AS
     exact ((readyKeptStage.of_stage P0).trans P0.1 AK).trans E0.1
-      (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
+      (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _))
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
   have P := hE.trans hPopS
   have K := (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 (readyKeptStage.of_stage RR))
   have hAll := ((hE.trans hPopS).entry.trans AS).trans RR.entry
   rw [hTail]
-  exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
+  exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _))
 
 /-! ### The scheduling arms -/
 
@@ -622,9 +619,9 @@ theorem handleRescheduleSgiOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} 
   fun hI hR => .of_stateMono (handleRescheduleSgiOnCore_stateMono h hI hR)
 
 theorem suspendRescheduleOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st' : SystemState}
-    {runningCore executingCore : CoreId} {wasCurrent localDeboosted : Bool}
+    {runningCore executingCore : CoreId} {wasCurrent : Bool}
     {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (h : suspendRescheduleOnCore st runningCore executingCore wasCurrent localDeboosted =
+    (h : suspendRescheduleOnCore st runningCore executingCore wasCurrent =
       .ok (st', sgi?)) : readyKeptStage S st st' := by
   unfold suspendRescheduleOnCore at h
   repeat' split at h
@@ -653,9 +650,7 @@ theorem applyPriorityChangeOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
   have A := (((SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p).trans
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid p
       (determineTargetCore st tid))).trans
-    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb)).trans
-      (PriorityInheritance.repropagateFromWaiter_runQueueStage _ tid ec
-        st.objects.size)))
+    ((markKeyChangeFor_runQueueStage _ tid (effectiveSchedParams st tcb))))
   exact (readyKeptStage.of_stage A).trans A.1 (priorityRescheduleOnCore_readyKeptStage h)
 
 theorem setPriorityOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st' : SystemState}
@@ -854,19 +849,11 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
     case isTrue => cases hStep; exact readyKeptStage.refl st
     case isFalse hA =>
       have hS12 : SystemState.RunQueueStage (cancelIpcKeepingContexts st vtid.val tcb)
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => cancelIpcKeepingContexts st vtid.val tcb) := by
-        cases PriorityInheritance.blockingServer st vtid.val with
-        | none => exact SystemState.RunQueueStage.refl _
-        | some serverId => exact PriorityInheritance.propagatePipChainCrossCore_runQueueStage _ _ _ _
+          (cancelIpcKeepingContexts st vtid.val tcb) := by
+        exact SystemState.RunQueueStage.refl _
       have hS3 := hS1.trans hS12
       have hD3 := descheduleAt_runQueueStage
-        (match PriorityInheritance.blockingServer st vtid.val with
-         | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-             (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-         | none => cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)
+        (cancelIpcKeepingContexts st vtid.val tcb) vtid.val (placedCoreOf? st vtid.val)
       have L := (hS3.1.trans hD3.1).trans
         ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
           (f := fun tcb => { tcb with
@@ -889,10 +876,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
             (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
               (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h))
       have hRR := releaseRemoveThread_runQueueFrameStage
-        (((descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+        (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
               pendingMessage := none
               timeoutBudget := none
@@ -901,10 +885,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
               queuePPrevTag := .detached }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val
       have hY := SystemState.cancelYieldTo_runQueueStage (releaseRemoveThread
-        (((descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-               (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => cancelIpcKeepingContexts st vtid.val tcb) vtid.val
+        (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
               pendingMessage := none
               timeoutBudget := none
@@ -993,8 +974,7 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
     (fun _ s1 x _ _ _ h _ _ hR _ hS _ _ _ _ =>
       readyEntry_stage h ((storeObject_replyOver_runQueueStage hR hS).trans
         (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))
-    (fun s _ _ c t h _ _ _ _ => readyEntry_stage h ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
-      (finaliseReplyRevert_runQueueStage _ _)))
+    (fun s _ _ c t h _ _ _ _ => readyEntry_stage h (cancelIpcBlockingReclaimed_runQueueStage s c t))
     (fun s _ _ tid _ h _ _ e => e ▸ readyEntry_stage h
       (SystemState.RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)))
     ⟨fun s t h => readyEntry_stage h (SystemState.cancelYieldTo_runQueueStage s t),
@@ -1668,24 +1648,24 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
     (st st' : SystemState)
     (P : SyscallArmPremises st executingCore tid)
     (h : receiveResolvedArm ctx decoded gate tid epId executingCore
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .ok ((), st')) :
+      (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     readyKeptStage (· = tid) st st' := by
   unfold receiveResolvedArm at h
   -- WS-SX SX4: the busy reply's holder cancelled first, which blocks no
   -- thread; the receive then runs from the cancelled state.
   have hSC : SystemState.RunQueueEntryStage st
-        (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      readyKeptStage (· = tid) st (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      endpointHeadsWakeable (cancelRecvBusyReply ctx tid gate decoded executingCore st) ∧
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st).scheduler.currentOnCore
+        (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      readyKeptStage (· = tid) st (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      endpointHeadsWakeable (cancelRecvBusyReply ctx tid gate decoded st) ∧
+      (cancelRecvBusyReply ctx tid gate decoded st).scheduler.currentOnCore
         executingCore = some tid ∧
-      (cancelRecvBusyReply ctx tid gate decoded executingCore st).activeAt tid := by
-    rcases cancelRecvBusyReply_cases ctx tid gate decoded executingCore st with e | ⟨hd, hne, e⟩ <;>
+      (cancelRecvBusyReply ctx tid gate decoded st).activeAt tid := by
+    rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;>
       rw [e]
     · exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _, P.endpointHeads, P.current,
         P.currentActive⟩
-    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd executingCore,
-        cancelReplyHolder_readyKeptStage st hd executingCore,
+    · exact ⟨cancelReplyHolder_runQueueEntryStage st hd,
+        cancelReplyHolder_readyKeptStage st hd,
         cancelReplyHolder_endpointHeadsWakeable P.objInv P.dequeued
           P.toEntryPremises.queueHeadCancelFacts,
         by rw [cancelReplyHolder_currentOnCore]; exact P.current,
@@ -1693,7 +1673,7 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
   obtain ⟨hS, hK, hHC, hCurC, hActC⟩ := hSC
   obtain ⟨hIC, hRC⟩ := hS.1.links P.objInv P.refined
   have hDC := hS.2 P.objInv P.refined hRC P.dequeued
-  generalize cancelRecvBusyReply ctx tid gate decoded executingCore st = stC
+  generalize cancelRecvBusyReply ctx tid gate decoded st = stC
     at h hS hK hHC hCurC hActC hIC hRC hDC
   by_cases hSig : receiveCompletesSignal ctx stC tid = true
   · -- seL4-MCS `receiveIPC`: the bound notification is active, so the receive
@@ -1749,7 +1729,7 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
       ((runQueueStage_of_pair_eq
       (endpointReceiveDualWithCapsOnCore_readyKeptStage _ _ _ _ _ hHR
         hCurR P.notIdle hActR) hRecv).trans E.1
-      (.of_stage ((applyReceiveRendezvousHandoff_runQueueStage
+      (.of_stage ((applyReceiveRendezvousDonation_runQueueStage
           ((E.2 hIR hRR hR2 hDR).coherent _) hHand).trans
         (stageDeliveredMessage_runQueueStage _ _ _)))))
   · cases h
@@ -2185,7 +2165,7 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
       · rw [hEq]; exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _⟩
       · rw [hEq]
-        exact ⟨cancelReplyHolder_runQueueEntryStage _ hd e, cancelReplyHolder_readyKeptStage _ hd e⟩
+        exact ⟨cancelReplyHolder_runQueueEntryStage _ hd, cancelReplyHolder_readyKeptStage _ hd⟩
       · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
@@ -2251,7 +2231,7 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         hEq | ⟨_, hd, -, -, hEq⟩ | hB
       · rw [hEq]; exact ⟨E1.queueHeads, hCur1⟩
       · rw [hEq]
-        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd e E1.objInv E1.queueHeadCancelFacts,
+        exact ⟨cancelReplyHolder_queueHeadBlockedConsistent _ hd E1.objInv E1.queueHeadCancelFacts,
           by rw [cancelReplyHolder_currentOnCore]; exact hCur1⟩
       · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
         -- state the signal arm's reply left, or on the nothing-received state

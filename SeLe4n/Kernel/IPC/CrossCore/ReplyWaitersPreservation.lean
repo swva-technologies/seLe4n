@@ -388,71 +388,6 @@ theorem markKeyChangeFor_replyViews_eq (st : SystemState) (t : SeLe4n.ThreadId)
     (markKeyChangeFor st t k).replyViews = st.replyViews :=
   replyViews_congr (markKeyChangeFor_objects st t k)
 
-theorem updatePipBoostOnCore_replyViews_eq (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : (updatePipBoostOnCore st c t).replyViews = st.replyViews := by
-  unfold updatePipBoostOnCore
-  split
-  · rename_i tcb hT _
-    have hO := (getTcb?_eq_some_iff st t tcb).1 hT
-    have hW : (st.rewriteObject t.toObjId (.tcb { tcb with pipBoostCode := SeLe4n.Priority.optCode (computeMaxWaiterPriority st t) })
-        (SystemState.rewriteAdmissible_tcb hT _)).replyViews = st.replyViews := by
-      funext x
-      rw [replyViews_rewriteObject _ _ _ _ hInv]
-      split
-      · rename_i hx; subst hx; rw [replyViews_of_tcb hO]; rfl
-      · rfl
-    dsimp only
-    split
-    · rfl
-    · split
-      · split
-        · rw [markKeyChangeFor_replyViews_eq, runRequeueOnCore_replyViews_eq, hW]
-        · rw [markKeyChangeFor_replyViews_eq, hW]
-      · rw [markKeyChangeFor_replyViews_eq, hW]
-  · rfl
-
-theorem updatePipBoost_replyViews_eq (st : SystemState) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : (updatePipBoost st t).replyViews = st.replyViews :=
-  updatePipBoostOnCore_replyViews_eq st _ t hInv
-
-theorem propagatePipChainCrossCore_replyViews_eq (st : SystemState) (t : SeLe4n.ThreadId)
-    (ec : CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    (propagatePipChainCrossCore st t ec fuel).1.replyViews = st.replyViews := by
-  induction fuel generalizing st t with
-  | zero => rfl
-  | succ n ih =>
-    rw [propagatePipChainCrossCore_step]
-    have hB := pipBoostWithWake_preserves_objects_invExt st t ec hInv
-    have hV : (pipBoostWithWake st t ec).1.replyViews = st.replyViews := by
-      rw [pipBoostWithWake_state]; exact updatePipBoostOnCore_replyViews_eq _ _ _ hInv
-    cases blockingServer st t with
-    | none => exact hV
-    | some s => exact (ih _ s hB).trans hV
-
-theorem propagatePriorityInheritance_replyViews_eq (st : SystemState) (t : SeLe4n.ThreadId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    (PriorityInheritance.propagatePriorityInheritance st t fuel).replyViews = st.replyViews := by
-  induction fuel generalizing st t with
-  | zero => rfl
-  | succ n ih =>
-    unfold PriorityInheritance.propagatePriorityInheritance
-    have hB := updatePipBoostOnCore_preserves_objects_invExt st Concurrency.bootCoreId t hInv
-    cases blockingServer st t with
-    | none => exact updatePipBoost_replyViews_eq st t hInv
-    | some s => exact (ih _ s hB).trans (updatePipBoost_replyViews_eq st t hInv)
-
-theorem revertPriorityInheritance_replyViews_eq (st : SystemState) (t : SeLe4n.ThreadId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    (PriorityInheritance.revertPriorityInheritance st t fuel).replyViews = st.replyViews := by
-  induction fuel generalizing st t with
-  | zero => rfl
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have hB := updatePipBoostOnCore_preserves_objects_invExt st Concurrency.bootCoreId t hInv
-    cases blockingServer st t with
-    | none => exact updatePipBoost_replyViews_eq st t hInv
-    | some s => exact (ih _ s hB).trans (updatePipBoost_replyViews_eq st t hInv)
-
 /-- **The timeout's abort readies the thread**: its server is cleared and
 nothing else in a view moves; the server cleared is the one the timeout reads. -/
 theorem abortPendingIpcOnEndpoint_replyViews {eid : SeLe4n.ObjId} {isRecv : Bool}
@@ -514,8 +449,6 @@ theorem timeoutThread_preserves_replyWaitersConsistent (eid : SeLe4n.ObjId) (isR
     · rename_i s hs
       cases h
       have hI3 := wakeThread_preserves_objects_invExt _ tid c hI2
-      refine replyWaitersConsistent.of_views (revertPriorityInheritance_replyViews_eq _ _ _
-        (SystemState.unlinkReplyWaiter_objects_invExt _ _ _ hI3)) ?_
       show ReplyViews.consistent _
       rw [replyViews_unlinkReplyWaiter, hV3]
       have hWSrv : v.server = some s := hSrv ▸ hs

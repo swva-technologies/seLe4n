@@ -157,24 +157,14 @@ open SeLe4n.Model
 -- ============================================================================
 
 #check @countHigherOrEqual_mono_threshold
-#check @pip_enhanced_wcrt_le_base
-#check @pip_wcrt_integration
 
 -- ============================================================================
--- Surface anchor: Priority-inheritance bounded inversion
--- ============================================================================
-
-#check @SeLe4n.Kernel.PriorityInheritance.pip_bounded_inversion
-
--- ============================================================================
--- Surface anchor: blockingChain/blockingAcyclic/pip_congruence theorems
+-- Surface anchor: blockingChain/blockingAcyclic theorems
 -- ============================================================================
 
 #check @SeLe4n.Kernel.PriorityInheritance.blockingChain_step
 #check @SeLe4n.Kernel.PriorityInheritance.blockingChain_congr
 #check @SeLe4n.Kernel.PriorityInheritance.blockingAcyclic_frame
-#check @SeLe4n.Kernel.PriorityInheritance.pip_congruence
-#check @SeLe4n.Kernel.PriorityInheritance.pip_revert_congruence
 
 -- ============================================================================
 -- Surface anchor: WS-RC R5 (Phase R5) — Scheduler / Lifecycle behaviour symmetry
@@ -377,10 +367,9 @@ def main : IO Unit := do
   IO.println "  ✓ BandExhaustion: bandExhaustionBound, monotonicity"
   IO.println "  ✓ DomainRotation: domainRotationBound, maxDomainLength_ge_each"
   IO.println "  ✓ WCRT: WCRTHypotheses, wcrtBound_unfold"
-  IO.println "  ✓ PIP: countHigherOrEqual_mono_threshold, pip_enhanced_wcrt_le_base"
-  IO.println "  ✓ Priority-inheritance bounded inversion"
+  IO.println "  ✓ countHigherOrEqual_mono_threshold"
   IO.println "  ✓ blockingChain_step, blockingChain_congr, blockingAcyclic_frame"
-  IO.println "  ✓ pip_congruence, pip_revert_congruence, crossSubsystem projection"
+  IO.println "  ✓ crossSubsystem projection"
   IO.println "  ✓ AN5-E: DeploymentSchedulingConfig + rpi5CanonicalConfig (DEF-AK2-K.4)"
   IO.println "  ✓ AN5-E: rpi5_canonicalConfig_eventuallyExits (substantive closure)"
   IO.println "  ✓ AN5-E.3b: rpi5_higherBandExhausted_from_progresses (bridge)"

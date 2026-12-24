@@ -189,7 +189,7 @@ the target's effective band exactly as `.tcbSetPriority`'s base change can. -/
 theorem schedLockSet_setPriorityOnCore_coversWrites (st st' : SystemState)
     (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newPriority : SeLe4n.Priority)
     (executingCore : CoreId) (sgi : Option (CoreId × Concurrency.SgiKind))
-    (S : LockSet) (hObjInv : st.objects.invExt)
+    (S : LockSet)
     (hStep : SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
       newPriority executingCore = .ok (st', sgi))
     (hS : LockSet.ofList?
@@ -199,7 +199,7 @@ theorem schedLockSet_setPriorityOnCore_coversWrites (st st' : SystemState)
     (priorityControlWriteSet st vTargetTid.val executingCore) [] st st'
     (LockSet.ofList?_pairs hS)
     (setPriorityOnCore_confinedToCores st st' vCallerTid vTargetTid newPriority executingCore
-      sgi hObjInv hStep)
+      sgi hStep)
     (fun d _ => setPriorityOnCore_replenishQueueOnCore st st' vCallerTid vTargetTid newPriority
       executingCore sgi d hStep)
 
@@ -318,7 +318,7 @@ theorem schedLockSet_suspendThreadOnCore_coversWrites (st st' : SystemState)
       = some S) :
     footprintCoversWrites S st st' :=
   footprintCoversWrites_of_confined S (suspendThreadOnCoreWriteSet st vtid executingCore)
-    (suspendThreadReplenishCores st vtid executingCore) st st'
+    (suspendThreadReplenishCores st vtid) st st'
     (LockSet.ofList?_pairs hS)
     (suspendThreadOnCore_confinedToCores st st' vtid executingCore sgi hStep)
     (fun d hd => suspendThreadOnCore_replenishQueueOnCore_ne st st' vtid executingCore sgi d
@@ -386,7 +386,7 @@ theorem schedLockSet_restartThreadOnCore_coversWrites (st st' : SystemState)
           rw [hC] at hPairs
           obtain ⟨S1, hS1⟩ := schedFootprintOfCores_ofList?_isSome
             (suspendThreadOnCoreWriteSet st vtid executingCore)
-            (suspendThreadReplenishCores st vtid executingCore)
+            (suspendThreadReplenishCores st vtid)
           obtain ⟨S2, hS2⟩ := schedFootprintOfCores_ofList?_isSome
             (resumeThreadOnCoreWriteSet (retirePendingFaultForResume st1 vtid.val) vtid executingCore)
             (resumeThreadOnCoreReplenishCores (retirePendingFaultForResume st1 vtid.val) vtid)
@@ -436,8 +436,7 @@ theorem schedLockSet_endpointCallOnCore_coversWrites (endpointId : SeLe4n.ObjId)
       (endpointCallCrossCoreDispatch endpointId caller payload
         executingCore st).1 :=
   footprintCoversWrites_of_confined S
-    (endpointCallDispatchWriteSet endpointId caller payload
-      executingCore st)
+    (endpointCallWriteSet st endpointId executingCore)
     (endpointCallDispatchReplenishCores endpointId caller payload
       executingCore st) st _ (LockSet.ofList?_pairs hS)
     (endpointCallCrossCoreDispatch_confinedToCores endpointId caller payload
@@ -538,15 +537,8 @@ theorem schedLockSet_replyRecvTransferOnCore_coversWrites (endpointId : SeLe4n.O
 /-- **Cut C6f (`v0.35.179`) / WS-LS LS2.3**: the live `.receive` ARM's coverage —
 the leg composed with the **whole hand-off**.
 
-Until LS2.3 the unit was the leg and the donation, because the chain walk
-sat outside the run segment; the footprint now carries the walk's own write
-set by simulation (`endpointReceiveHandoffChainWriteSet`), so the theorem is
-stated of `applyReceiveRendezvousHandoff`, the step `API.lean`'s arm runs.
-The run segment is the leg's own write set followed by the walk's at the
-post-donation state, which is exactly how the arm composes
-(`applyReceiveRendezvousHandoff_ok_decompose`); the replenish segment is the
-donation's pair, and the walk moves no scheduling context
-(`propagatePipChainCrossCore_replenishQueueOnCore`). -/
+The run segment is the leg's own write set, since the donation writes no run
+queue; the replenish segment is the donation's pair. -/
 theorem schedLockSet_endpointReceiveOnCore_coversWrites (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st st1 st' : SystemState) (dequeued : SeLe4n.ThreadId)
@@ -554,63 +546,25 @@ theorem schedLockSet_endpointReceiveOnCore_coversWrites (endpointId : SeLe4n.Obj
     (hObjInv : st.objects.invExt) (hHeads : queueHeadBlockedConsistent st)
     (hS : LockSet.ofList? (schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore) = some S)
     (hLeg : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st = (st1, .ok (dequeued, summary, sgi)))
-    (hHand : applyReceiveRendezvousHandoff st1 receiver dequeued executingCore = .ok st') :
+    (hHand : applyReceiveRendezvousDonation st1 receiver dequeued = .ok st') :
     footprintCoversWrites S st st' := by
-  obtain ⟨stDon, hDon, hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st1 st' receiver dequeued executingCore hHand
-  have hChain : endpointReceiveHandoffChainWriteSet st endpointId receiver replyId executingCore
-      = if rendezvousDequeuedCall st1 dequeued then
-          pipChainWriteSet stDon receiver executingCore stDon.objects.size
-        else [] := by
-    unfold endpointReceiveHandoffChainWriteSet
-    rw [hLeg]
-    simp only
-    rw [hDon]
   have hLegConf : observableSlotsConfinedToCores st st1
       (endpointReceiveDualWriteSet st endpointId executingCore) := by
     have h := endpointReceiveDualWithCapsOnCore_confinedToCores endpointId receiver replyId executingCore st hObjInv
     rw [hLeg] at h
     exact h
-  have hDonConf := applyReceiveRendezvousDonation_confinedToCores st1 stDon receiver dequeued hDon
-  have hReplDon : ∀ d : CoreId, d ∉ endpointReceiveHandoffReplenishCores st endpointId receiver replyId.isSome →
-      stDon.scheduler.replenishQueueOnCore d = st.scheduler.replenishQueueOnCore d :=
-    fun d hd => endpointReceiveLegAndDonation_replenishQueueOnCore_ne endpointId receiver replyId executingCore st st1 stDon dequeued summary sgi d
-      hObjInv hHeads hd hLeg hDon
-  refine footprintCoversWrites_of_confined S
-    (endpointReceiveDualWriteSet st endpointId executingCore
-      ++ endpointReceiveHandoffChainWriteSet st endpointId receiver replyId executingCore)
+  have hDonConf := applyReceiveRendezvousDonation_confinedToCores st1 st' receiver dequeued hHand
+  refine footprintCoversWrites_of_confined S (endpointReceiveDualWriteSet st endpointId executingCore)
     (endpointReceiveHandoffReplenishCores st endpointId receiver replyId.isSome) st st'
     (LockSet.ofList?_pairs hS) ?_ ?_
-  · refine observableSlotsConfinedToCores_mono (cs := endpointReceiveDualWriteSet st endpointId
-      executingCore ++ endpointReceiveHandoffChainWriteSet st endpointId receiver replyId
-      executingCore) ?_ ?_
-    · exact fun c hc => hc
-    rw [hChain]
-    subst hEq
-    cases hCall : rendezvousDequeuedCall st1 dequeued
-    · simp only [Bool.false_eq_true, if_false]
-      exact observableSlotsConfinedToCores.append hLegConf hDonConf
-    · simp only [if_true]
-      unfold applyReceiverPipHandoff
-      exact observableSlotsConfinedToCores.append hLegConf
-        (observableSlotsConfinedToCores_mono (fun _ hm => hm)
-          (observableSlotsConfinedToCores.append hDonConf
-            (propagatePipChainCrossCore_confinedToCores executingCore
-              stDon.objects.size stDon receiver)))
-  · intro d hd
-    subst hEq
-    cases hCall : rendezvousDequeuedCall st1 dequeued
-    · simp only [Bool.false_eq_true, if_false]
-      exact hReplDon d hd
-    · simp only [if_true]
-      unfold applyReceiverPipHandoff
-      rw [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore]
-      exact hReplDon d hd
+  · exact observableSlotsConfinedToCores_mono (fun c hc => by simpa using hc)
+      (observableSlotsConfinedToCores.append hLegConf hDonConf)
+  · exact fun d hd => endpointReceiveLegAndDonation_replenishQueueOnCore_ne endpointId receiver replyId
+      executingCore st st1 st' dequeued summary sgi d hObjInv hHeads hd hLeg hHand
 
 /-- **The receive's leg and hand-off move only the reservations its re-run leg
 names** (`endpointReceiveLegReplenishCores`): the leg's own pre-receive return
-and the donation of the `Call` it dequeues; the chain walk moves none
-(`propagatePipChainCrossCore_replenishQueueOnCore`).  No queue-head premise: the
+and the donation of the `Call` it dequeues.  No queue-head premise: the
 segment is read off the leg's own run, not predicted from the endpoint. -/
 theorem endpointReceiveLegAndHandoff_replenishQueueOnCore_ne (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
@@ -619,22 +573,16 @@ theorem endpointReceiveLegAndHandoff_replenishQueueOnCore_ne (endpointId : SeLe4
     (hne : c ∉ endpointReceiveLegReplenishCores st endpointId receiver replyId executingCore)
     (hLeg : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st =
       (st1, .ok (dequeued, summary, sgi)))
-    (hHand : applyReceiveRendezvousHandoff st1 receiver dequeued executingCore = .ok st') :
+    (hHand : applyReceiveRendezvousDonation st1 receiver dequeued = .ok st') :
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   unfold endpointReceiveLegReplenishCores at hne
   rw [hLeg] at hne
   simp only [List.mem_append, not_or] at hne
-  obtain ⟨stDon, hDon, hEq⟩ :=
-    applyReceiveRendezvousHandoff_ok_decompose st1 st' receiver dequeued executingCore hHand
   have hR1 := endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne endpointId receiver
     replyId executingCore st st1 dequeued summary sgi c hObjInv hne.1 hLeg
-  have hR2 := applyReceiveRendezvousDonation_replenishQueueOnCore_ne st1 stDon receiver dequeued c
-    hne.2 hDon
-  subst hEq
-  split
-  · unfold applyReceiverPipHandoff
-    rw [PriorityInheritance.propagatePipChainCrossCore_replenishQueueOnCore, hR2, hR1]
-  · rw [hR2, hR1]
+  have hR2 := applyReceiveRendezvousDonation_replenishQueueOnCore_ne st1 st' receiver dequeued c
+    hne.2 hHand
+  rw [hR2, hR1]
 
 /-- **A footprint naming every core's run queue covers a step that moves no
 reservation outside its replenish segment.** -/
@@ -673,17 +621,17 @@ theorem schedLockSet_receiveCancellingHolder_coversWrites (endpointId : SeLe4n.O
     (hObjInv : st.objects.invExt)
     (hS : S.pairs = schedFootprintOfCores Concurrency.allCores
       (endpointReceiveLegReplenishCores
-        (receiveLegState (cancelReplyHolder st holder executingCore) receiver) endpointId
+        (receiveLegState (cancelReplyHolder st holder) receiver) endpointId
         receiver replyId executingCore ++
-        receiveReturnReplenishCores (cancelReplyHolder st holder executingCore) receiver))
+        receiveReturnReplenishCores (cancelReplyHolder st holder) receiver))
     (hLeg : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore
-      (receiveLegState (cancelReplyHolder st holder executingCore) receiver) =
+      (receiveLegState (cancelReplyHolder st holder) receiver) =
         (st1, .ok (dequeued, summary, sgi)))
-    (hHand : applyReceiveRendezvousHandoff st1 receiver dequeued executingCore = .ok st') :
+    (hHand : applyReceiveRendezvousDonation st1 receiver dequeued = .ok st') :
     footprintCoversWrites S st st' :=
   footprintCoversWrites_of_allCores S _ st st' hS fun d hd => by
     simp only [List.mem_append, not_or] at hd
-    have hIC := cancelReplyHolder_objects_invExt st holder executingCore hObjInv
+    have hIC := cancelReplyHolder_objects_invExt st holder hObjInv
     rw [endpointReceiveLegAndHandoff_replenishQueueOnCore_ne endpointId receiver replyId
       executingCore _ st1 st' dequeued summary sgi d
       (receiveLegState_objects_invExt _ receiver hIC) hd.1 hLeg hHand,

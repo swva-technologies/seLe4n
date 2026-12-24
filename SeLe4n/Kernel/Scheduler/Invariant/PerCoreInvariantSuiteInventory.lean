@@ -282,10 +282,6 @@ def perCoreInvariantSuiteTheorems : List PerCoreInvariantSuiteTheorem :=
       storeObject_tcb_getTcb?_isSome .budgetClosure,
     pcist! "ensureRunnable_preserves_runQueueSafetyOnCore: the re-enqueue preserves run-queue safety"
       ensureRunnable_preserves_runQueueSafetyOnCore .budgetClosure,
-    pcist! "updatePipBoost_preserves_runQueueSafetyOnCore: the PIP boost preserves run-queue safety"
-      updatePipBoost_preserves_runQueueSafetyOnCore .budgetClosure,
-    pcist! "revertPriorityInheritance_preserves_runQueueSafetyOnCore: the PIP chain preserves run-queue safety"
-      revertPriorityInheritance_preserves_runQueueSafetyOnCore .budgetClosure,
     pcist! "timeoutThread_preserves_runQueueSafetyOnCore: the IPC timeout preserves run-queue safety (no hNotCur)"
       timeoutThread_preserves_runQueueSafetyOnCore .budgetClosure,
     pcist! "timeoutBlockedThreads_preserves_runQueueSafetyOnCore: the timeout fold preserves run-queue safety (closes SM5.F gap)"
@@ -303,8 +299,8 @@ def perCoreInvariantSuiteTheorems : List PerCoreInvariantSuiteTheorem :=
     pcist! "timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_closed: the FULLY CLOSED per-core capstone (no budget hyps)"
       timerTickOnCore_preserves_schedulerInvariantStructuralRegNodup_perCore_closed .budgetClosure]
 
-/-- WS-SM SM5.I: the inventory has 92 entries. -/
-theorem perCoreInvariantSuiteTheorems_count : perCoreInvariantSuiteTheorems.length = 92 := by decide
+/-- WS-SM SM5.I: the inventory has 90 entries. -/
+theorem perCoreInvariantSuiteTheorems_count : perCoreInvariantSuiteTheorems.length = 90 := by decide
 
 /-- WS-SM SM5.I: 13 entries in the `structural` category. -/
 theorem perCoreInvariantSuiteTheorems_structural_count :
@@ -322,9 +318,9 @@ theorem perCoreInvariantSuiteTheorems_suite_count :
 theorem perCoreInvariantSuiteTheorems_registerBank_count :
     (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .registerBank)).length = 39 := by decide
 
-/-- WS-SM SM5.I.8 / SM5.F: 16 entries in the `budgetClosure` category. -/
+/-- WS-SM SM5.I.8 / SM5.F: 14 entries in the `budgetClosure` category. -/
 theorem perCoreInvariantSuiteTheorems_budgetClosure_count :
-    (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .budgetClosure)).length = 16 := by decide
+    (perCoreInvariantSuiteTheorems.filter (fun t => t.category == .budgetClosure)).length = 14 := by decide
 
 /-- WS-SM SM5.I: per-category counts sum to the total. -/
 theorem perCoreInvariantSuiteTheorems_partition_sum :

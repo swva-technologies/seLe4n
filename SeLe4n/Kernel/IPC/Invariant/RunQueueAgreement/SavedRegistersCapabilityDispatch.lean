@@ -450,14 +450,6 @@ theorem of_releaseLinks {pre post : SystemState} (h : post.objectsAgreeOffReleas
         (fun _ e => KernelObject.noConfusion e) ((SystemState.getTcb?_eq_some_iff _ _ _).mp hQ))] at hP
       cases hP
 
-/-- The boost's re-walk from a waiter: nothing, or one propagation. -/
-theorem of_repropagateFromWaiter (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (PriorityInheritance.repropagateFromWaiter st tid ec fuel) := by
-  rcases PriorityInheritance.repropagateFromWaiter_cases st tid ec fuel with h | ⟨srv, -, h⟩
-  · rw [h]; exact refl st
-  · rw [h]; exact of_propagatePipChainCrossCore st srv ec fuel hInv
-
 end savedRegsKeptExcept
 
 /-- The notification unbind writes the thread's binding code and a
@@ -838,22 +830,19 @@ theorem applyPriorityChangeOnCore_schedPointPrefix {e : CoreId} {base st st' : S
       (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
       (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)).objects.invExt := by
     rw [markKeyChangeFor_objects]; exact hI2
-  have k : savedRegsKeptExcept (fun _ => False) st (PriorityInheritance.repropagateFromWaiter
-      (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
+  have k : savedRegsKeptExcept (fun _ => False) st (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
         (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
-        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)) tid e st.objects.size) :=
+        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb)) :=
     (((updatePrioritySource_savedRegsKeptExcept st tid tcb p hInv).trans
       (.of_runLinks (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objectsAgreeOffRunLinks
-        _ _ _ _))).trans (.of_objects_eq (markKeyChangeFor_objects _ _ _))).trans
-      (.of_repropagateFromWaiter _ tid e _ hI3)
-  have C := fun e' => (PriorityInheritance.repropagateFromWaiter_preserves
-    (fun s => stepCovers e' _ s ∧ s.objects.invExt) _ tid e st.objects.size
-    (fun server _ => propagatePipChainCrossCore_stepCovers e' e _ _ server hI3)
-    ⟨stepCovers_refl e' _, hI3⟩).1
+        _ _ _ _))).trans (.of_objects_eq (markKeyChangeFor_objects _ _ _)))
+  have C := fun e' => stepCovers_refl e' (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
+        (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+        (determineTargetCore st tid)) tid (effectiveSchedParams st tcb))
   obtain ⟨objs, hU⟩ := SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects st tid tcb p
   refine ⟨_, .of_kept k ((currentKeptOnCore.of_eq ?_).trans (.of_stepCovers C))
     (((C (otherCore e)).banksKept e (ne_otherCore e)).trans ?_)
-    (PriorityInheritance.repropagateFromWaiter_preserves_objects_invExt _ tid e _ hI3)
+    (hI3)
     (SchedContext.PriorityManagement.priorityRescheduleOnCore_state_cases _ _ _ _ _ _ h)⟩
   · rw [markKeyChangeFor_currentOnCore, migrateRunQueueBucketOnCore_currentOnCore, hU]
   · rw [markKeyChangeFor_machine, migrateRunQueueBucketOnCore_machine, hU]
@@ -1241,8 +1230,8 @@ theorem cancelIpcKeepingContexts_savedRegsWrittenFree {e : CoreId} {st : SystemS
 /-- WS-ZA ZA6.28: **the suspend's prefix writes no saved register but a blocked
 victim's, and not the executing core's slot or bank.**  The IPC cancel writes the
 victim only when it was blocked (`cancelIpcKeepingContexts_savedRegsWrittenFree`);
-the boost revert, the deschedule, the state clears, the release removal and the
-yield-link cancel write boost codes, run-queue and release links and state
+the deschedule, the state clears, the release removal and the
+yield-link cancel write run-queue and release links and state
 fields; and none puts a thread in the executing core's slot, so the thread its
 scheduling point saves was the core's current thread at the entry. -/
 theorem suspendThreadOnCore_schedPointPrefix {e : CoreId} {st st' : SystemState}
@@ -1265,82 +1254,62 @@ theorem suspendThreadOnCore_schedPointPrefix {e : CoreId} {st st' : SystemState}
       (cancelIpcKeepingContexts_stepCovers (otherCore e) st vtid.val tcb hInv).1.banksKept e
         (ne_otherCore e)
     have h1Inv := (cancelIpcKeepingContexts_stepCovers e st vtid.val tcb hInv).2
-    cases hBS : PriorityInheritance.blockingServer st vtid.val
-    case' none =>
-      rw [hBS] at h
-      dsimp only at h
-      generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at h hW1 hK1 hB1 h1Inv
-    case' some srv =>
-      rw [hBS] at h
-      dsimp only at h
-      have hc := fun e' => propagatePipChainCrossCore_stepCovers e' e
-        (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).objects.size _ srv h1Inv
-      replace hW1 := fun e' => (hW1 e').trans (.of_kept (W := fun _ => False)
-        (.of_propagatePipChainCrossCore _ srv e
-          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).objects.size h1Inv)
-        (fun _ h => h.elim))
-      replace hK1 := hK1.trans (.of_stepCovers fun e' => (hc e').1)
-      replace hB1 := ((hc (otherCore e)).1.banksKept e (ne_otherCore e)).trans hB1
-      replace h1Inv := (hc e).2
-      clear hc
-      generalize (PriorityInheritance.propagatePipChainCrossCore
-        (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) srv e).1 = s2 at h hW1 hK1 hB1 h1Inv
-    all_goals
-      have h4Inv : (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)).objects.invExt :=
-        descheduleAt_objects_invExt _ _ _ h1Inv
-      have h5Inv : (Lifecycle.Suspend.clearPendingStateValid
-          (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt :=
-        SystemState.updateTcb_preserves_objects_invExt _ _ _ h4Inv
-      have h6Inv := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-        (fun t => { t with threadState := .Inactive }) h5Inv
-      generalize hS6 : (Lifecycle.Suspend.clearPendingStateValid
-          (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).updateTcb vtid.val
-          (fun t => { t with threadState := .Inactive }) = s6 at h h6Inv
-      have hR := releaseRemoveThread_stepCovers (otherCore e) s6 vtid.val h6Inv
-      have h6rInv := hR.2
-      have h6bInv := SystemState.cancelYieldTo_preserves_objects_invExt _ vtid.val h6rInv
-      have k6 : savedRegsKeptExcept (fun _ => False) s2 s6 := by
-        rw [← hS6]
-        exact ((savedRegsKeptExcept.of_runLinks (by
-          unfold descheduleAt
-          split
-          · exact removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _
-          · exact .refl _)).trans
-          (show savedRegsKeptExcept _ (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val))
-            (Lifecycle.Suspend.clearPendingStateValid
-              (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid) from
-            .updateTcb _ vtid.val _ h4Inv (fun _ => rfl))).trans
-          (.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h5Inv (fun _ => rfl))
-      have k : savedRegsKeptExcept (fun _ => False) s2
-          (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val) vtid.val) :=
-        (k6.trans (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree s6 vtid.val))).trans
-          (cancelYieldTo_savedRegsKeptExcept _ vtid.val h6rInv)
-      have hK6 : currentKeptOnCore e s2 s6 := by
-        rw [← hS6]
-        exact (currentKeptOnCore.of_stepCovers fun e' =>
-          descheduleAt_stepCovers e' s2 vtid.val (placedCoreOf? st vtid.val)).trans
-          (.of_eq (by
-            rw [SystemState.updateTcb_scheduler]
-            unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
-            rw [SystemState.updateTcb_scheduler]))
-      have hK : currentKeptOnCore e st
-          (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val) vtid.val) :=
-        ((hK1.trans hK6).trans (.of_stepCovers fun e' =>
-          (releaseRemoveThread_stepCovers e' s6 vtid.val h6Inv).1)).trans
-          (.of_eq (by rw [SystemState.cancelYieldTo_scheduler]))
-      have hB6 : s6.machine.regsOnCore e = s2.machine.regsOnCore e := by
-        rw [← hS6]
-        refine Eq.trans ?_ ((descheduleAt_stepCovers (otherCore e) s2 vtid.val
-          (placedCoreOf? st vtid.val)).banksKept e (ne_otherCore e))
-        rw [SystemState.updateTcb_machine]
-        unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
-        rw [SystemState.updateTcb_machine]
-      have hBk : (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val)
-          vtid.val).machine.regsOnCore e = st.machine.regsOnCore e := by
-        rw [SystemState.cancelYieldTo_machine]
-        exact ((hR.1.banksKept e (ne_otherCore e)).trans hB6).trans hB1
-      exact ⟨_, fun e' => (hW1 e').trans (.of_kept k (fun _ h => h.elim)), hK, hBk, h6bInv,
-        (@Lifecycle.Suspend.suspendRescheduleOnCore_state_dichotomy _ _ _ _ _ _ _) h⟩
+    generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at h hW1 hK1 hB1 h1Inv
+    have h4Inv : (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)).objects.invExt :=
+      descheduleAt_objects_invExt _ _ _ h1Inv
+    have h5Inv : (Lifecycle.Suspend.clearPendingStateValid
+        (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).objects.invExt :=
+      SystemState.updateTcb_preserves_objects_invExt _ _ _ h4Inv
+    have h6Inv := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
+      (fun t => { t with threadState := .Inactive }) h5Inv
+    generalize hS6 : (Lifecycle.Suspend.clearPendingStateValid
+        (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid).updateTcb vtid.val
+        (fun t => { t with threadState := .Inactive }) = s6 at h h6Inv
+    have hR := releaseRemoveThread_stepCovers (otherCore e) s6 vtid.val h6Inv
+    have h6rInv := hR.2
+    have h6bInv := SystemState.cancelYieldTo_preserves_objects_invExt _ vtid.val h6rInv
+    have k6 : savedRegsKeptExcept (fun _ => False) s2 s6 := by
+      rw [← hS6]
+      exact ((savedRegsKeptExcept.of_runLinks (by
+        unfold descheduleAt
+        split
+        · exact removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _
+        · exact .refl _)).trans
+        (show savedRegsKeptExcept _ (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val))
+          (Lifecycle.Suspend.clearPendingStateValid
+            (descheduleAt s2 vtid.val (placedCoreOf? st vtid.val)) vtid) from
+          .updateTcb _ vtid.val _ h4Inv (fun _ => rfl))).trans
+        (.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h5Inv (fun _ => rfl))
+    have k : savedRegsKeptExcept (fun _ => False) s2
+        (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val) vtid.val) :=
+      (k6.trans (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree s6 vtid.val))).trans
+        (cancelYieldTo_savedRegsKeptExcept _ vtid.val h6rInv)
+    have hK6 : currentKeptOnCore e s2 s6 := by
+      rw [← hS6]
+      exact (currentKeptOnCore.of_stepCovers fun e' =>
+        descheduleAt_stepCovers e' s2 vtid.val (placedCoreOf? st vtid.val)).trans
+        (.of_eq (by
+          rw [SystemState.updateTcb_scheduler]
+          unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+          rw [SystemState.updateTcb_scheduler]))
+    have hK : currentKeptOnCore e st
+        (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val) vtid.val) :=
+      ((hK1.trans hK6).trans (.of_stepCovers fun e' =>
+        (releaseRemoveThread_stepCovers e' s6 vtid.val h6Inv).1)).trans
+        (.of_eq (by rw [SystemState.cancelYieldTo_scheduler]))
+    have hB6 : s6.machine.regsOnCore e = s2.machine.regsOnCore e := by
+      rw [← hS6]
+      refine Eq.trans ?_ ((descheduleAt_stepCovers (otherCore e) s2 vtid.val
+        (placedCoreOf? st vtid.val)).banksKept e (ne_otherCore e))
+      rw [SystemState.updateTcb_machine]
+      unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
+      rw [SystemState.updateTcb_machine]
+    have hBk : (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread s6 vtid.val)
+        vtid.val).machine.regsOnCore e = st.machine.regsOnCore e := by
+      rw [SystemState.cancelYieldTo_machine]
+      exact ((hR.1.banksKept e (ne_otherCore e)).trans hB6).trans hB1
+    exact ⟨_, fun e' => (hW1 e').trans (.of_kept k (fun _ h => h.elim)), hK, hBk, h6bInv,
+      (@Lifecycle.Suspend.suspendRescheduleOnCore_state_dichotomy _ _ _ _ _ _) h⟩
   · cases h
 
 /-- WS-ZA ZA6.25: **the suspend writes no saved register but a blocked victim's

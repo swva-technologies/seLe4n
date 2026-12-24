@@ -228,24 +228,19 @@ end RecordsStep
 namespace RecordsStep
 
 /-- **A reply-blocked caller's cancel**, its lent context handed back and its
-holder descheduled, then its server's boost reverted. -/
+holder descheduled. -/
 theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : s.objects.invExt) :
-    RecordsStep s (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) := by
+    RecordsStep s (cancelIpcBlockingReclaimed c t s) := by
   have S1 : RecordsStep s (cancelIpcBlockingMigrated c t s) := by
     have S := cancelIpcBlocking s c t hInv
     rcases cancelIpcBlockingMigrated_cases c t s with h | ⟨_, _, _, _, h⟩ <;> rw [h]
     · exact S
     · exact S.trans (of_frame (RecordsFrame.settleReturnedContext _ _ _ S.invExt))
-  have S2 : RecordsStep s (cancelIpcBlockingReclaimed c t s) := by
-    unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
-    split
-    · exact S1
-    · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
-  unfold finaliseReplyRevert
+  unfold cancelIpcBlockingReclaimed descheduleUnboundHolder
   split
-  · exact S2.trans (of_frame (RecordsFrame.propagatePipChainCrossCore _ _ _ _ S2.invExt))
-  · exact S2
+  · exact S1
+  · exact S1.trans (of_frame (RecordsFrame.descheduleAtPlacement _ _ S1.invExt))
 
 /-- **The finalisation keeps the address-space records and every fault record
 parked.** -/

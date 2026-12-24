@@ -12,7 +12,9 @@ import SeLe4n.Kernel.Scheduler.Operations.Core
 -- below can state the bound their names claim rather than the numeral it holds.
 import SeLe4n.Kernel.Concurrency.Locks.LockSet
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.Preservation
+import SeLe4n.Kernel.Scheduler.PriorityInheritance.Compute
+import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
+import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # WS-SM SM5.D — Per-core timer tick (forward-looking theorems)
@@ -714,20 +716,6 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
 -- each woken thread's home core is flagged (`markRescheduleTargets`), so its
 -- `.reschedule` SGI is read off the flags with the drain's.
 
-/-- WS-SM SM5.D.5 (preservation): `revertPriorityInheritance` preserves the
-object-store invariant — each fuel step is an `updatePipBoost` (a single TCB
-`insert`, `invExt`-preserving). -/
-theorem revertPriorityInheritance_preserves_objects_invExt (st : SystemState)
-    (tid : SeLe4n.ThreadId) (fuel : Nat) (hInv : st.objects.invExt) :
-    (PriorityInheritance.revertPriorityInheritance st tid fuel).objects.invExt := by
-  induction fuel generalizing st tid with
-  | zero => simpa [PriorityInheritance.revertPriorityInheritance] using hInv
-  | succ f ih =>
-      have hst' := PriorityInheritance.updatePipBoost_preserves_objects_invExt st tid hInv
-      rw [PriorityInheritance.revertPriorityInheritance]; split
-      · exact ih _ _ hst'
-      · exact hst'
-
 /-- WS-SM SM5.D.5 (preservation): `timeoutThread` preserves the object-store
 invariant — its writes are endpointQueueRemove (preserves), the TCB `storeObject`
 (insert), `ensureRunnable` (object-neutral), and `revertPriorityInheritance`
@@ -751,8 +739,7 @@ theorem timeoutThread_preserves_objects_invExt (epId : SeLe4n.ObjId) (isRecvQ : 
       · simp only [Except.ok.injEq] at hStep
         subst hStep
         first
-          | (apply revertPriorityInheritance_preserves_objects_invExt
-             exact SystemState.unlinkReplyWaiter_objects_invExt _ _ _
+          | (exact SystemState.unlinkReplyWaiter_objects_invExt _ _ _
                (wakeThread_preserves_objects_invExt _ _ execCore hInv2))
           | (exact wakeThread_preserves_objects_invExt _ _ execCore hInv2)
 

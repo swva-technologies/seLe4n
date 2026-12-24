@@ -77,8 +77,6 @@ run_check_with_timeout "TRACE" lake exe suspend_resume_suite
 run_check_with_timeout "TRACE" lake exe priority_management_suite
 # D3: IPC buffer configuration tests.
 run_check_with_timeout "TRACE" lake exe ipc_buffer_suite
-# D4: Priority Inheritance Protocol test suite.
-run_check_with_timeout "TRACE" lake exe priority_inheritance_suite
 # D5: Bounded latency / liveness surface anchor tests.
 run_check_with_timeout "TRACE" lake exe liveness_suite
 # T-03/AC6-A: Dedicated RegisterDecode + SyscallArgDecode test suite.
@@ -298,15 +296,6 @@ run_check_with_timeout "TRACE" lake exe smp_timer_suite
 # SM5.E.4 per-core idle locality (frame + affinity + cross-core), and the SM5.E
 # theorem-inventory partition counts.
 run_check_with_timeout "TRACE" lake exe smp_idle_suite
-
-# WS-SM SM5.F — per-core priority inheritance.  Runtime assertions on a concrete
-# cross-core blocking scenario (a server bound to a remote core with a
-# high-priority waiter on the boot core): SM5.F.1 per-core ≤ global decomposition
-# (computeMaxWaiterPriorityOnCore), SM5.F.2 cross-core PIP wake SGI emission
-# (pipBoostWithWake — remote material vs local), SM5.F.7 per-core blocking-graph
-# slice + consistency (blockingServerOnCore), SM5.F.6 cross-core resume wake
-# (restoreToReadyWithWake), and the SM5.F theorem-inventory partition counts.
-run_check_with_timeout "TRACE" lake exe smp_pip_suite
 
 # KSC-1 (reschedule-SGI accumulator, PR A) — the reschedule-pending flag is
 # inert until PR C switches the seams; this suite pins it to the live diff

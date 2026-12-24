@@ -30,8 +30,7 @@ the caller's home, the server's priority walk, then the fault answer. -/
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeFaultReplyRendezvous st c server rid
   performFaultAnswer (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
-      else (PriorityInheritance.propagatePipChainCrossCore
-        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
+      else (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core))
     c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
 
 /-- **A fault reply to a caller recording no server, answered**: the reply leg

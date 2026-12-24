@@ -910,35 +910,34 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
 /-- **The nothing-received outcome, at the code of what the pop returned**
 (`replyRecvPopReturnedCode`: the holder's id, 0 where the pop returned
 nothing): `replyRecvNothingReceived` with no context record built. -/
-def replyRecvNothingReceivedCode (recordedServer : SeLe4n.ThreadId) (serverCore : CoreId)
+def replyRecvNothingReceivedCode (serverCore : CoreId)
     (code : UInt64) (st : SystemState) : SystemState :=
-  if code = 0 then (PriorityInheritance.propagatePipChainCrossCore st recordedServer serverCore).1
-  else (PriorityInheritance.propagatePipChainCrossCore
-    (descheduleKeepingCurrentOnCore st ⟨code⟩ serverCore) recordedServer serverCore).1
+  if code = 0 then st
+  else (descheduleKeepingCurrentOnCore st ⟨code⟩ serverCore)
 
 /-- **The reply-receive's receive leg, at the code of what the pop returned**:
 `replyRecvReceiveLegC` reading whether the pop returned a context and its
 holder off the code (`replyRecvReceiveLegCode_eq`), so nothing is built. -/
 @[inline] def replyRecvReceiveLegCode (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (executingCore : CoreId) (recordedServer : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : CoreId)
     (code : UInt64) : RefusalCarrying Unit :=
   fun stA =>
     match replyRecvReceiveLegRefusal? epId tid rid stA with
     | some e =>
-        .error (e, replyRecvNothingReceivedCode recordedServer executingCore code
+        .error (e, replyRecvNothingReceivedCode executingCore code
           (receiveReturnSchedContextFast true stA tid.word))
     | none =>
         .ok ((), replyRecvReceiveLegPerform epId tid rid.word executingCore (code != 0)
-          (if code = 0 then tid else ⟨code⟩) recordedServer stA)
+          (if code = 0 then tid else ⟨code⟩) stA)
 
 /-- The receive leg at the pop's code is the receive leg at what the pop
 returns, both read on the entry state `st`. -/
 theorem replyRecvReceiveLegCode_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (executingCore : CoreId) (recordedServer : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState) (c : SeLe4n.ThreadId) (stA : SystemState) :
-    replyRecvReceiveLegCode epId tid rid executingCore recordedServer
+    replyRecvReceiveLegCode epId tid rid executingCore
         (replyRecvPopReturnedCode st rid c) stA =
-      replyRecvReceiveLegC epId tid rid executingCore recordedServer
+      replyRecvReceiveLegC epId tid rid executingCore
         (replyRecvPopReturned? st rid c) stA := by
   obtain ⟨h1, h2⟩ := replyRecvPopReturned?_of_code st rid c
   generalize replyRecvPopReturned? st rid c = ret at h1 h2
@@ -972,10 +971,10 @@ theorem replyRecvReplyStepK_congr_ok {β : Type} (c : SeLe4n.ThreadId) (rid : Se
 
 /-- The nothing-received outcome at the pop's code is the outcome at what the
 pop returns, both read on the entry state `st`. -/
-theorem replyRecvNothingReceivedCode_eq (recordedServer : SeLe4n.ThreadId) (serverCore : CoreId)
+theorem replyRecvNothingReceivedCode_eq (serverCore : CoreId)
     (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId) (stA : SystemState) :
-    replyRecvNothingReceivedCode recordedServer serverCore (replyRecvPopReturnedCode st rid c) stA =
-      replyRecvNothingReceived recordedServer serverCore (replyRecvPopReturned? st rid c) stA := by
+    replyRecvNothingReceivedCode serverCore (replyRecvPopReturnedCode st rid c) stA =
+      replyRecvNothingReceived serverCore (replyRecvPopReturned? st rid c) stA := by
   obtain ⟨h1, h2⟩ := replyRecvPopReturned?_of_code st rid c
   generalize replyRecvPopReturned? st rid c = ret at h1 h2
   generalize replyRecvPopReturnedCode st rid c = code at h1 h2

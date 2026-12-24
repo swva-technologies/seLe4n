@@ -324,9 +324,6 @@ theorem timeoutThread_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bool)
     split at h <;>
       · simp only [Except.ok.injEq] at h
         subst h
-        first
-          | rw [PriorityInheritance.revert_preserves_machine]
-          | skip
         try rw [SystemState.unlinkReplyWaiter_machine]
         rw [wakeThread_state_eq_enqueue, enqueueRunnableOnCore_machineEq]
         show st2.machine = st.machine

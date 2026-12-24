@@ -189,7 +189,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hRO : ct.replyObject = some rid)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp)) :
-    (recordedReplyServer? st c).getD tid = tid ∧ tid ≠ c ∧
+    tid ≠ c ∧
       st.objects.findsKey c.toObjId = true ∧
       ∃ S1 x, endpointReplyOnCore tid c msg core st = (S1, .ok x) ∧
         replyRecvPopDonation rid c S1 =
@@ -202,7 +202,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       simp only [replyWakesInPlace, Bool.and_eq_true] at hG
       exact hG.1.1.1.2
     obtain ⟨hEq, hHead⟩ := replyOnCore_inPlace st tid c tid ct ep0 rid msg core hSz hT hIpc hRO hG
-    refine ⟨by simp only [recordedReplyServer?, hTc, hIpc, Option.getD_some], hNe,
+    refine ⟨hNe,
       hFC, _, _, hEq, ?_⟩
     unfold replyRecvPopDonation
     rw [replyFrameHeadHolder?_of_no_head _ _ hHead]
@@ -220,8 +220,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
     obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
       hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
     rw [← storeReplyRendezvous_eq_hold _ _ _ _ _] at hPop
-    exact ⟨by simp only [recordedReplyServer?, hTc, hIpc, Option.getD_some],
-      fun e => hNe e.symm, hFC, _, _, hEq, hPop⟩
+    exact ⟨fun e => hNe e.symm, hFC, _, _, hEq, hPop⟩
   | held =>
     obtain ⟨⟨ep0, hIpc⟩, hG, rfl⟩ := hAd
     obtain ⟨rp', scId, sc, _, hRp', hN, _, _, _, hCode, hCRes, _, hNe, _, _, hLC, hFC,
@@ -234,8 +233,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
     obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
       hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
     rw [← storeReplyRendezvous_eq_hold _ _ _ _ _] at hPop
-    exact ⟨by simp only [recordedReplyServer?, hTc, hIpc, Option.getD_some],
-      fun e => hNe e.symm, hFC, _, _, hEq, hPop⟩
+    exact ⟨fun e => hNe e.symm, hFC, _, _, hEq, hPop⟩
   | unheld =>
     obtain ⟨⟨ep0, hIpc⟩, hG, hNe, rfl, rfl⟩ := hAd
     obtain ⟨rp', scId, hRp', hN, hCode, hCRes, hLC, hFC, hLR, hFR, hPopR, -⟩ :=
@@ -249,7 +247,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       hRO hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
     simp only [SystemState.unlinkReplyWaiterOpt] at hEq
     rw [← storeReplyLeg_eq_hold _ _ _ _] at hPopR
-    exact ⟨by simp only [recordedReplyServer?, hTc, hIpc, Option.getD_none], hNe, hFC,
+    exact ⟨hNe, hFC,
       _, _, hEq, hPopR⟩
   | unlinked =>
     obtain ⟨⟨ep0, hIpc⟩, hG, hNe⟩ := hAd
@@ -268,7 +266,7 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       simp only [Reply.consumed, hNext]
       rfl
     have hW : replyWakesInPlace st c ct rid = true := hG
-    refine ⟨by simp only [recordedReplyServer?, hTc, hIpc, Option.getD_none], hNe,
+    refine ⟨hNe,
       hFC, _, _, hEq, ?_⟩
     unfold replyRecvPopDonation
     rw [replyFrameHeadHolder?_of_no_head _ _ hHead]
@@ -279,10 +277,10 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
 deschedule and the server's priority walk: the donated arm's server, which
 gave its context back, is taken off its core; every other arm keeps it. -/
 theorem postReceive_noCall (arm : ReplyRecvArm) (scId : SeLe4n.SchedContextId)
-    (tid s : SeLe4n.ThreadId) (core : CoreId) (X : SystemState)
+    (tid s : SeLe4n.ThreadId) (X : SystemState)
     (h : rendezvousDequeuedCall X s = false) :
-    replyRecvPostReceiveDonation tid tid s core (arm.returned scId tid) X =
-      .ok ((), (PriorityInheritance.propagatePipChainCrossCore (arm.desched X tid) tid core).1) := by
+    replyRecvPostReceiveDonation tid s (arm.returned scId tid) X =
+      .ok ((), (arm.desched X tid)) := by
   cases arm <;> simp [replyRecvPostReceiveDonation, returned, desched, h]
 
 end ReplyRecvArm
@@ -293,10 +291,10 @@ walk write no buffer. -/
 theorem ReplyRecvArm.takeState_wordsAgree (arm : ReplyRecvArm) (Q : SystemState)
     (epId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (tid : SeLe4n.ThreadId) (core : CoreId) (m : IpcMessage) :
-    ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore (arm.desched
+    ipcWordReadsAgree (arm.desched
       ((wakeThread ((storePopHead Q epId false s next).updateTcb s receiverReady) s
-        core).1.updateTcb tid (callReceiverTcb m)) tid) tid core).1 Q := by
-  exact ((ipcBufferReadsAgree_propagatePipChainCrossCore _ tid core
+        core).1.updateTcb tid (callReceiverTcb m)) tid) Q := by
+  exact ((ipcBufferReadsAgree.refl _
     ).trans ((arm.ipcBufferReadsAgree_desched _ tid).trans
     ((ipcBufferReadsAgree_updateTcb _ tid (callReceiverTcb m) (fun _ => ⟨rfl, rfl⟩)).trans
     ((ipcBufferReadsAgree_wakeThread _ s core).trans
@@ -316,7 +314,6 @@ theorem replyRecvAnsweringOnCore_take_of_pop (arm : ReplyRecvArm)
     (st : SystemState) (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (grant : Bool) (core : CoreId) (ep : Endpoint) (s : SeLe4n.ThreadId)
     (capAddr : SeLe4n.CPtr) (mi : MessageInfo) {S1 P : SystemState} {x : Option (CoreId × SgiKind)}
-    (hRecS : (recordedReplyServer? st c).getD tid = tid)
     (hEq : endpointReplyOnCore tid c msg core st = (S1, .ok x))
     (hPop : replyRecvPopDonation rid c S1 = .ok (arm.returned scId tid, P))
     (hH : ep.sendQ.head = some s)
@@ -337,14 +334,13 @@ theorem replyRecvAnsweringOnCore_take_of_pop (arm : ReplyRecvArm)
     (hSC : s ≠ c) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
       .ok ({ results := #[] }, replyRecvStageLast answer
-        (PriorityInheritance.propagatePipChainCrossCore (arm.desched
+        (arm.desched
           ((wakeThread ((storePopHead (receiveReturnSchedContext true
               (replyRecvFaultFirst answer S2 c) tid) epId false s
               sTcb2.queueNext).updateTcb s receiverReady) s core).1.updateTcb tid
             (callReceiverTcb (blockedSenderMessage (storePopHead
               (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid) epId false s
-              sTcb2.queueNext) s sTcb2))) tid)
-          tid core).1 c summary.capInfo) := by
+              sTcb2.queueNext) s sTcb2))) tid) c summary.capInfo) := by
   generalize hY : replyRecvFaultFirst answer S2 c = Y at hE2 hT2 hG2 ⊢
   generalize hQ : receiveReturnSchedContext true Y tid = Q at hE2 hT2 hG2 ⊢
   obtain ⟨hRecv, -, -⟩ := receiveTake_delivered Q epId ep tid (some rid) core s sTcb2 capAddr mi
@@ -367,20 +363,20 @@ theorem replyRecvAnsweringOnCore_take_of_pop (arm : ReplyRecvArm)
       (by simp) (Ne.symm hNe) hEq hPop hXf
       (by rw [hQ, hSnd]; exact fun e => hSC (Option.some.inj e))
       (fun _ => .inr ⟨by rw [hQ]; exact hReq, fun s0 E hE => ?_⟩)]
-    · simp only [hRecS, hQ, hRecv, ReplyRecvArm.postReceive_noCall arm scId tid s core _ hNoCall]
-      simp [applyReceiveLegPipHandoff, replyRecvAnswerCaller, replyRecvStageLast]
-    · simp only [hRecS, hQ, hRecv, ReplyRecvArm.postReceive_noCall arm scId tid s core _ hNoCall]
+    · simp only [hQ, hRecv, ReplyRecvArm.postReceive_noCall arm scId tid s _ hNoCall]
+      simp [replyRecvAnswerCaller, replyRecvStageLast]
+    · simp only [hQ, hRecv, ReplyRecvArm.postReceive_noCall arm scId tid s _ hNoCall]
         at hE
-      simp [applyReceiveLegPipHandoff] at hE
+      simp at hE
       obtain ⟨-, rfl⟩ := hE
       exact (arm.takeState_wordsAgree Q epId s sTcb2.queueNext tid core _).trans
         (hQ ▸ (ipcBufferReadsAgree_receiveReturnSchedContext true S2 tid).words)
   | some f =>
     simp only [replyRecvFaultFirst] at hY
     unfold endpointReplyRecvAnsweringOnCore
-    simp only [hRecS, hEq, hPop, hXf, replyRecvAnswerCaller, hY, hQ, hRecv,
-      ReplyRecvArm.postReceive_noCall arm scId tid s core _ hNoCall]
-    simp [applyReceiveLegPipHandoff, replyRecvStageLast]
+    simp only [hEq, hPop, hXf, replyRecvAnswerCaller, hY, hQ, hRecv,
+      ReplyRecvArm.postReceive_noCall arm scId tid s _ hNoCall]
+    simp [replyRecvStageLast]
 
 end SeLe4n.Kernel
 
@@ -469,15 +465,15 @@ theorem replyRecvAnsweringOnCore_arm_take (arm : ReplyRecvArm)
         tid s sTcb2 = true ∧
       endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
         .ok ({ results := #[] }, replyRecvStageLast answer
-          (PriorityInheritance.propagatePipChainCrossCore (arm.desched
+          (arm.desched
             ((wakeThread ((storePopHead (receiveReturnSchedContext true
                 (replyRecvFaultFirst answer S2 c) tid) epId false s
                 sTcb2.queueNext).updateTcb s receiverReady) s core).1.updateTcb tid
               (callReceiverTcb (blockedSenderMessage (storePopHead
                 (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid) epId false s
                 sTcb2.queueNext) s sTcb2)))
-              tid) tid core).1 c summary.capInfo) := by
-  obtain ⟨hRecS, hNe, hFC, S1, x, hEq, hPop⟩ :=
+              tid) c summary.capInfo) := by
+  obtain ⟨hNe, hFC, S1, x, hEq, hPop⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid msg core ct rp hAd hSz hT hRO hRp
   have hST : s ≠ tid := by
     have h := hGt
@@ -497,7 +493,7 @@ theorem replyRecvAnsweringOnCore_arm_take (arm : ReplyRecvArm)
           .send capAddr mi := by rw [hK.regs]; exact hR
   have hF2 : sTcb2.ipcFaultSend = false := by rw [hK.faultSend]; exact hF
   exact ⟨sTcb2, hE2, hS2, hK, hG2, replyRecvAnsweringOnCore_take_of_pop arm answer st epId tid c
-    rid msg grant core ep s capAddr mi hRecS hEq hPop hH hXf hE2 hS2 hG2 hR2 hF2 hNe hSC⟩
+    rid msg grant core ep s capAddr mi hEq hPop hH hXf hE2 hS2 hG2 hR2 hF2 hNe hSC⟩
 
 end SeLe4n.Kernel
 
@@ -515,8 +511,8 @@ transfer's report (read from the server's saved registers `rf`). -/
     (badge : Option SeLe4n.Badge) : SystemState :=
   let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     receiverReady) s core).1
-  let Z := (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
-    receiverReady) tid) tid core).1
+  let Z := (arm.desched (W.updateTcb tid
+    receiverReady) tid)
   deliverReplyRecvCapsFrame capInfo Z c layout rf len badge
 
 /-- The arm's deschedule commutes with a held message. -/
@@ -549,13 +545,13 @@ theorem ReplyRecvArm.takeFrame_staged (arm : ReplyRecvArm) (Y : SystemState) (c 
       sTcb.registerContext 32 = .send capAddr mi)
     (hF : sTcb.ipcFaultSend = false) :
     Architecture.stageDeliveredMessage (Architecture.stageDeliveredMessage
-          (PriorityInheritance.propagatePipChainCrossCore (arm.desched
+          (arm.desched
             ((wakeThread ((storePopHead (Y.mapTcbInPlace c (holdMessage
                 { registers := Architecture.regMessageBody layout rf len, badge := badge }))
                 epId false s sTcb.queueNext).updateTcb s receiverReady) s core).1.updateTcb tid
               (callReceiverTcb (blockedSenderMessage (storePopHead (Y.mapTcbInPlace c (holdMessage
                 { registers := Architecture.regMessageBody layout rf len, badge := badge }))
-                epId false s sTcb.queueNext) s sTcb))) tid) tid core).1 c capInfo) tid 0 =
+                epId false s sTcb.queueNext) s sTcb))) tid) c capInfo) tid 0 =
       writeTakerFrame
         (arm.takeLegs capInfo Y c tid s epId sTcb.queueNextCode core layout rf len badge) tid
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
@@ -623,8 +619,8 @@ theorem ReplyRecvArm.takeFrame_staged (arm : ReplyRecvArm) (Y : SystemState) (c 
     ← SystemState.mapTcbInPlace_mapTcbInPlace, ← SystemState.updateTcb_eq_mapTcbInPlace W _ _,
     SystemState.mapTcbInPlace_swap _ (holdMessage msgS) (holdMessage m)
       (fun h => absurd h (fun e => hNe e.symm)),
-    arm.desched_hold, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-    arm.desched_hold, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
+    arm.desched_hold,
+    arm.desched_hold,
     SystemState.mapTcbInPlace_swap _ (holdMessage m) (holdMessage msgS) (fun h => absurd h hNe),
     stageDeliveredMessage_holdMessage_caps _ _ _ _
       (by rw [← hM, Architecture.regMessageBody_size]; exact hSz4),
@@ -634,10 +630,10 @@ theorem ReplyRecvArm.takeFrame_staged (arm : ReplyRecvArm) (Y : SystemState) (c 
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self,
       hW3r]; rfl
   obtain ⟨x1, hX1, hX1s⟩ := arm.desched_ipcStateCarried _ tid tid _ hWr
-  obtain ⟨x, hX, hX2s⟩ := propagatePipChainCrossCore_ipcStateCarried _ tid core tid _ hX1
+  obtain ⟨x, hX, hX2s⟩ := ipcStateCarried_refl _ tid _ hX1
   have hXs := hX2s.trans hX1s
-  generalize (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
-    receiverReady) tid) tid core).1 = Z at hX ⊢
+  generalize (arm.desched (W.updateTcb tid
+    receiverReady) tid) = Z at hX ⊢
   rw [show writeDeliveredFrameIfReady Z c (regMessageFrameCapsOpt layout rf len badge capInfo)
       (fun _ => Z.mapTcbInPlace c (holdMessage
         { registers := Architecture.regMessageBody layout rf len, badge := badge })) =
@@ -739,7 +735,7 @@ theorem replyRecvOnCore_arm_takeDelivered (arm : ReplyRecvArm)
           sTcb.ipcBadgeView).x5) := by
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
     rw [Architecture.regMessageBody_size]; unfold maxMessageRegisters; omega
-  obtain ⟨-, hNe, -, -⟩ :=
+  obtain ⟨hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid
       { registers := Architecture.regMessageBody layout rf len, badge := badge } core ct rp hAd
       hSz hT hRO hRp
@@ -858,7 +854,7 @@ theorem replyRecvOnCore_arm_takeCapsDelivered (arm : ReplyRecvArm)
         ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hSz : ¬ (Architecture.regMessageBody layout rf len).size > maxMessageRegisters := by
     rw [Architecture.regMessageBody_size]; unfold maxMessageRegisters; omega
-  obtain ⟨-, hNe, -, -⟩ :=
+  obtain ⟨hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid
       { registers := Architecture.regMessageBody layout rf len, badge := badge } core ct rp hAd
       hSz hT hRO hRp
@@ -927,8 +923,8 @@ overflow words copied into its buffer (`deliverLongReplyRecvFrame`). -/
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) : SystemState :=
   let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     receiverReady) s core).1
-  let Z := (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
-    receiverReady) tid) tid core).1
+  let Z := (arm.desched (W.updateTcb tid
+    receiverReady) tid)
   deliverLongReplyRecvFrame Z c rf len tid badge capInfo
 
 /-- **The long take's tail, over the arm**, stages the caller's held reply and
@@ -954,13 +950,13 @@ theorem ReplyRecvArm.takeFrame_stagedLong (arm : ReplyRecvArm) (st0 Y : SystemSt
       sTcb.registerContext 32 = .send capAddr mi)
     (hF : sTcb.ipcFaultSend = false) :
     Architecture.stageDeliveredMessage (Architecture.stageDeliveredMessage
-          (PriorityInheritance.propagatePipChainCrossCore (arm.desched
+          (arm.desched
             ((wakeThread ((storePopHead (Y.mapTcbInPlace c (holdMessage
                 { registers := longReplyRecvRegs rf st0 tid len, badge := badge }))
                 epId false s sTcb.queueNext).updateTcb s receiverReady) s core).1.updateTcb tid
               (callReceiverTcb (blockedSenderMessage (storePopHead (Y.mapTcbInPlace c (holdMessage
                 { registers := longReplyRecvRegs rf st0 tid len, badge := badge }))
-                epId false s sTcb.queueNext) s sTcb))) tid) tid core).1 c capInfo) tid 0 =
+                epId false s sTcb.queueNext) s sTcb))) tid) c capInfo) tid 0 =
       writeTakerFrame
         (arm.takeLegsLong capInfo Y c tid s epId sTcb.queueNextCode core rf len badge) tid
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
@@ -1033,13 +1029,11 @@ theorem ReplyRecvArm.takeFrame_stagedLong (arm : ReplyRecvArm) (st0 Y : SystemSt
     ← SystemState.mapTcbInPlace_mapTcbInPlace, ← SystemState.updateTcb_eq_mapTcbInPlace W _ _,
     SystemState.mapTcbInPlace_swap _ (holdMessage msgS) (holdMessage m)
       (fun h => absurd h (fun e => hNe e.symm)),
-    arm.desched_hold, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-    arm.desched_hold, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
+    arm.desched_hold,
+    arm.desched_hold,
     SystemState.mapTcbInPlace_swap _ (holdMessage m) (holdMessage msgS) (fun h => absurd h hNe)]
-  have hAZ : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (arm.desched (W.updateTcb tid receiverReady) tid) tid core).1 st0 :=
-    ((ipcBufferReadsAgree_propagatePipChainCrossCore _ tid core).trans
-      ((arm.ipcBufferReadsAgree_desched _ tid).trans (ipcBufferReadsAgree_updateTcb _ tid receiverReady (fun _ => ⟨rfl, rfl⟩)))).words.trans
+  have hAZ : ipcWordReadsAgree (arm.desched (W.updateTcb tid receiverReady) tid) st0 :=
+    (((arm.ipcBufferReadsAgree_desched _ tid).trans (ipcBufferReadsAgree_updateTcb _ tid receiverReady (fun _ => ⟨rfl, rfl⟩)))).words.trans
       hAW
   have hAZs := (ipcBufferReadsAgree_mapTcbInPlace _ tid (holdMessage msgS)
     (fun _ => ⟨rfl, rfl⟩)).words.trans hAZ
@@ -1050,10 +1044,10 @@ theorem ReplyRecvArm.takeFrame_stagedLong (arm : ReplyRecvArm) (st0 Y : SystemSt
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self,
       hW3r]; rfl
   obtain ⟨x1, hX1, hX1s⟩ := arm.desched_ipcStateCarried _ tid tid _ hWr
-  obtain ⟨x, hX, hX2s⟩ := propagatePipChainCrossCore_ipcStateCarried _ tid core tid _ hX1
+  obtain ⟨x, hX, hX2s⟩ := ipcStateCarried_refl _ tid _ hX1
   have hXs := hX2s.trans hX1s
-  generalize (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
-    receiverReady) tid) tid core).1 = Z at hX hAZ hAZs ⊢
+  generalize (arm.desched (W.updateTcb tid
+    receiverReady) tid) = Z at hX hAZ hAZs ⊢
   have hDr := (deliverLongReplyRecvFrame_getTcb?_ne Z c tid tid rf len badge capInfo hCT).trans hX
   generalize deliverLongReplyRecvFrame Z c rf len tid badge capInfo = D at hDr ⊢
   have hSzS : msgS.registers.size ≤ 4 := by
@@ -1141,7 +1135,7 @@ theorem replyRecvOnCore_arm_takeDeliveredLong (arm : ReplyRecvArm)
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5) := by
   have hSz := hSzL
-  obtain ⟨-, hNe, -, -⟩ :=
+  obtain ⟨hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid
       { registers := longReplyRecvRegs rf st tid len, badge := badge } core ct rp hAd
       hSz hT hRO hRp
@@ -1264,7 +1258,7 @@ theorem replyRecvOnCore_arm_takeCapsDeliveredLong (arm : ReplyRecvArm)
         ct.bufferFrame ct.bufferRights ct.ipcBuffer
         ct.rootNode ct.rootGuard ct.rootGuardSize) := by
   have hSz := hSzL
-  obtain ⟨-, hNe, -, -⟩ :=
+  obtain ⟨hNe, -, -⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid
       { registers := longReplyRecvRegs rf st tid len, badge := badge } core ct rp hAd
       hSz hT hRO hRp
@@ -1337,8 +1331,8 @@ so nothing of it is left here. -/
     SystemState :=
   let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     receiverReady) s core).1
-  (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
-    receiverReady) tid) tid core).1
+  (arm.desched (W.updateTcb tid
+    receiverReady) tid)
 
 /-- **The fault take's tail, over the arm**, stages the server's message as its
 frame, the arm's deschedule committed past the write
@@ -1355,10 +1349,10 @@ theorem ReplyRecvArm.faultTakeFrame_staged (arm : ReplyRecvArm) (Q : SystemState
         .send capAddr mi)
     (hF : sTcb.ipcFaultSend = false) :
     Architecture.stageDeliveredMessage
-        (PriorityInheritance.propagatePipChainCrossCore (arm.desched
+        (arm.desched
           ((wakeThread ((storePopHead Q epId false s sTcb.queueNext).updateTcb s receiverReady) s
             core).1.updateTcb tid (callReceiverTcb (blockedSenderMessage
-              (storePopHead Q epId false s sTcb.queueNext) s sTcb))) tid) tid core).1 tid 0 =
+              (storePopHead Q epId false s sTcb.queueNext) s sTcb))) tid) tid 0 =
       writeTakerFrame
         (arm.faultTakeLegs Q tid s epId sTcb.queueNextCode core) tid
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
@@ -1412,15 +1406,15 @@ theorem ReplyRecvArm.faultTakeFrame_staged (arm : ReplyRecvArm) (Q : SystemState
     core).1 = W at hW3r ⊢
   rw [SystemState.updateTcb_eq_mapTcbInPlace W _ _, ← holdMessage_receiverReady,
     ← SystemState.mapTcbInPlace_mapTcbInPlace, ← SystemState.updateTcb_eq_mapTcbInPlace W _ _,
-    arm.desched_hold, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+    arm.desched_hold]
   have hWr : (W.updateTcb tid receiverReady).getTcb? tid = some (receiverReady rt3) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self,
       hW3r]; rfl
   obtain ⟨xd, hX1, hX1s⟩ := arm.desched_ipcStateCarried _ tid tid _ hWr
-  obtain ⟨x, hX, hX2s⟩ := propagatePipChainCrossCore_ipcStateCarried _ tid core tid _ hX1
+  obtain ⟨x, hX, hX2s⟩ := ipcStateCarried_refl _ tid _ hX1
   have hXs := hX2s.trans hX1s
-  generalize (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
-    receiverReady) tid) tid core).1 = Z at hX ⊢
+  generalize (arm.desched (W.updateTcb tid
+    receiverReady) tid) = Z at hX ⊢
   have hSzS : msgS.registers.size ≤ 4 := by
     rw [hMsg]
     simp only [Architecture.regMessageBody_size, Architecture.regMessageLength]
@@ -1509,7 +1503,7 @@ theorem replyRecvTransferOnCore_arm_faultTake (arm : ReplyRecvArm)
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨-, hNe, -, -⟩ := arm.legPop (scId := scId) (home := home) st tid c rid
+  obtain ⟨hNe, -, -⟩ := arm.legPop (scId := scId) (home := home) st tid c rid
     IpcMessage.empty core ct rp hAd (by simp [IpcMessage.empty]) hT hRO hRp
   have hAns := replyRecvCallerFaultAnswer?_of_fault st c ct tf label
     { registers := Architecture.regMessageBody layout rf len, badge := badge } hTc hPF
@@ -1624,7 +1618,7 @@ theorem replyRecvTransferOnCore_arm_faultTakeLong (arm : ReplyRecvArm)
         (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           sTcb.ipcBadgeView).x5) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨-, hNe, -, -⟩ := arm.legPop (scId := scId) (home := home) st tid c rid
+  obtain ⟨hNe, -, -⟩ := arm.legPop (scId := scId) (home := home) st tid c rid
     IpcMessage.empty core ct rp hAd (by simp [IpcMessage.empty]) hT hRO hRp
   let msg : IpcMessage := { registers := longReplyRecvRegs rf st tid len, badge := badge }
   have hAns := replyRecvCallerFaultAnswer?_of_fault st c ct tf label msg hTc hPF

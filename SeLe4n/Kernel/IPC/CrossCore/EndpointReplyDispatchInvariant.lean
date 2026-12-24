@@ -496,11 +496,7 @@ theorem endpointReplyCrossCoreDispatch_ok_target_ready
               rw [hRid] at hTcb
               simp only at hTcb
               rw [SystemState.getTcb?_eq_some_iff] at hTcb
-              obtain ⟨u, hU, hIpc⟩ :=
-                PriorityInheritance.propagatePipChainCrossCore_tcb_ipcState_backward st1
-                  expected executingCore _ hReplyInv target t hTcb
-              rw [← hIpc]
-              exact hLeg' u ((SystemState.getTcb?_eq_some_iff st1 target u).mpr hU)
+              exact hLeg' t ((SystemState.getTcb?_eq_some_iff st1 target t).mpr hTcb)
           | some rid =>
             rw [hRid] at hOk hTcb
             simp only at hOk hTcb
@@ -519,13 +515,10 @@ theorem endpointReplyCrossCoreDispatch_ok_target_ready
                   applyReplyDonationOnCore_preserves_objects_invExt st1 st2 rid targetV _
                     hReplyInv hDon
                 rw [SystemState.getTcb?_eq_some_iff] at hTcb
-                obtain ⟨u, hU, hIpcU⟩ :=
-                  PriorityInheritance.propagatePipChainCrossCore_tcb_ipcState_backward st2
-                    expected executingCore _ hDonInv target t hTcb
                 obtain ⟨v, hV, hIpcV⟩ :=
                   applyReplyDonationOnCore_tcb_ipcState_backward st1 st2 rid targetV _
-                    hReplyInv hDon target.toObjId u hU
-                rw [← hIpcU, ← hIpcV]
+                    hReplyInv hDon target.toObjId t hTcb
+                rw [← hIpcV]
                 exact hLeg' v ((SystemState.getTcb?_eq_some_iff st1 target v).mpr hV)
 
 /-- **WS-RR RR3.12: the live cross-core `.reply` dispatch preserves
@@ -659,8 +652,7 @@ theorem endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull
           cases hRid : answeredReplyObject? st target with
           | none =>
               simp only
-              exact propagatePipChainCrossCore_preserves_ipcInvariantFull st1 expected
-                executingCore _ hReplyInv (hNoRid hRid)
+              exact (hNoRid hRid)
           | some rid =>
             simp only
             cases hTV : SeLe4n.ThreadId.toValid? target with
@@ -675,8 +667,7 @@ theorem endpointReplyCrossCoreDispatch_establishes_ipcInvariantFull
                 have hDonInv : st2.objects.invExt :=
                   applyReplyDonationOnCore_preserves_objects_invExt st1 st2 rid targetV _
                     hReplyInv hDon
-                exact propagatePipChainCrossCore_preserves_ipcInvariantFull st2 expected
-                  executingCore _ hDonInv (hPopFull rid targetV st2 hRid hTV hDon)
+                exact (hPopFull rid targetV st2 hRid hTV hDon)
 
 /-- WS-RR RR2.11 / WS-RR RR3.12: the live cross-core `.reply` dispatch preserves
 `ipcInvariantFull` on a reply whose answered caller donated nothing — the
@@ -1051,8 +1042,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
           cases hRid : answeredReplyObject? st target with
           | none =>
               simp only
-              exact propagatePipChainCrossCore_preserves_donationChainWellFormed st1 expected
-                executingCore _ hReplyInv (hNoRid hRid)
+              exact (hNoRid hRid)
           | some rid =>
             simp only
             cases hTV : SeLe4n.ThreadId.toValid? target with
@@ -1067,8 +1057,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
                 have hInv2 : st2.objects.invExt :=
                   applyReplyDonationOnCore_preserves_objects_invExt st1 st2 rid targetV _
                     hReplyInv hApply
-                exact propagatePipChainCrossCore_preserves_donationChainWellFormed st2 expected
-                  executingCore _ hInv2 (hPopChain rid targetV st2 hRid hApply)
+                exact (hPopChain rid targetV st2 hRid hApply)
 
 -- ============================================================================
 -- WS-RR RR8.16 (`v0.35.199`) — the reply path's two cross-subsystem bundles
@@ -1240,16 +1229,13 @@ theorem endpointReplyCrossCoreDispatch_preserves_objects_invExt
           split
           · split
             · split
-              · exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt
-                  _ _ _ _ hRep
+              · exact hRep
               · split
                 · exact hObjInv
                 · split
                   · exact hObjInv
                   · rename_i st2 hRet
-                    exact PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt
-                      _ _ _ _
-                      (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hRep hRet)
+                    exact (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hRep hRet)
             · exact hObjInv
           · split
             · exact hRep
@@ -1300,17 +1286,13 @@ theorem endpointReplyCrossCoreDispatch_preserves_schedulerInvariantBase_smp
           split
           · split
             · split
-              · exact propagatePipChainCrossCore_preserves_schedulerInvariantBase_smp
-                  _ _ _ _ hRepObj hRep
+              · exact hRep
               · split
                 · exact h
                 · split
                   · exact h
                   · rename_i st2 hRet
-                    exact propagatePipChainCrossCore_preserves_schedulerInvariantBase_smp
-                      _ _ _ _
-                      (applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hRepObj hRet)
-                      (applyReplyDonationOnCore_preserves_schedulerInvariantBase_smp hRepObj hRep hRet)
+                    exact (applyReplyDonationOnCore_preserves_schedulerInvariantBase_smp hRepObj hRep hRet)
             · exact h
           · split
             · exact hRep
@@ -1349,16 +1331,13 @@ theorem endpointReplyCrossCoreDispatch_preserves_capabilityInvariantBundle
           split
           · split
             · split
-              · exact propagatePipChainCrossCore_preserves_capabilityInvariantBundle
-                  _ _ _ _ hRep
+              · exact hRep
               · split
                 · exact h
                 · split
                   · exact h
                   · rename_i st2 hRet
-                    exact propagatePipChainCrossCore_preserves_capabilityInvariantBundle
-                      _ _ _ _
-                      (applyReplyDonationOnCore_preserves_capabilityInvariantBundle hRep hRet)
+                    exact (applyReplyDonationOnCore_preserves_capabilityInvariantBundle hRep hRet)
             · exact h
           · split
             · exact hRep

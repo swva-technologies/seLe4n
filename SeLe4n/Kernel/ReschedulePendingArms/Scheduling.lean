@@ -58,89 +58,6 @@ theorem priorityRescheduleOnCore_stepCovers (e : CoreId) (st st' : SystemState)
   · rw [hEq]; exact stepCovers_refl e st
   · exact handleRescheduleSgiOnCore_stepCovers e st st' hInv hH
 
-/-- **One boost update covers**: the boost write on the holder ends in the key
-hook, and the re-bucket keeps the queue's membership. -/
-theorem updatePipBoostOnCore_stepCovers (e c : CoreId) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    stepCovers e st (PriorityInheritance.updatePipBoostOnCore st c tid) := by
-  unfold PriorityInheritance.updatePipBoostOnCore
-  split
-  · rename_i tcb hT _
-    dsimp only
-    split
-    · exact stepCovers_refl e st
-    have hAdm := SystemState.rewriteAdmissible_tcb hT
-      { tcb with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }
-    have hK : keyInputsEqExcept tid st (st.rewriteObject tid.toObjId _ hAdm) := by
-      have := keyInputsEqExcept_updateTcb (f := fun t => { t with
-        pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }) hInv (by rw [hT]; rfl)
-      unfold SystemState.updateTcb at this
-      rw [SystemState.getTcbWitnessed?_eq_some hT] at this
-      exact this
-    have hAgree := SystemState.RunCoresAgree.rewriteObject_tcb
-      (tcb' := { tcb with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) })
-      hT hAdm hInv rfl
-    have hE0 : ∀ t, budgetEligibleView (st.rewriteObject tid.toObjId _ hAdm) t =
-        budgetEligibleView st t := budgetEligibleView_rewriteObject_tcb hT hAdm hInv rfl
-    split
-    · split
-      · rename_i hMem _
-        -- The re-key relinks queue neighbours' TCB run-queue fields, which no
-        -- key input reads (WS-ZA ZA4.5).
-        refine stepCovers_markKeyChangeFor hT (hK.trans_offRunLinks
-            (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ c tid _)
-            (fun y hy => SystemState.runRequeueOnCore_runCoreCode_ne _ c tid y _ hy))
-          (candidacyNotGained_of_eq ((budgetEligibleView_of_objectsAgreeOffRunLinks
-            (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ c tid _) tid).trans (hE0 tid)).symm)
-          (fun c' _ => Or.inr ⟨fun t ht => ?_, ?_⟩) (fun c' _ hF => ?_)
-          (currentKeptOffCore_of_eq fun c' _ => by
-            simp only [SystemState.runRequeueOnCore_scheduler, SystemState.rewriteObject_scheduler,
-              SchedulerState.setRunQueueOnCore_currentOnCore,
-              SchedulerState.setRunQueueEndsOnCore_currentOnCore])
-          (getTcb?_isSome_of_budgetEligibleView ((budgetEligibleView_of_objectsAgreeOffRunLinks
-            (SystemState.runRequeueOnCore_objectsAgreeOffRunLinks _ c tid _) tid).trans (hE0 tid)) hT)
-        · rw [SystemState.runRequeueOnCore_queuedOn] at ht
-          split at ht
-          · rename_i hy; subst hy
-            by_cases hc : c' = c
-            · subst hc; exact hMem
-            · simp [hc] at ht
-          · rwa [hAgree.queuedOn] at ht
-        · simp only [SystemState.runRequeueOnCore_scheduler, SystemState.rewriteObject_scheduler,
-            SchedulerState.setRunQueueOnCore_currentOnCore,
-            SchedulerState.setRunQueueEndsOnCore_currentOnCore]
-        · simp only [SystemState.runRequeueOnCore_scheduler, SystemState.rewriteObject_scheduler,
-            SchedulerState.setRunQueueOnCore_reschedulePendingOnCore,
-            SchedulerState.setRunQueueEndsOnCore_reschedulePendingOnCore]
-          exact hF
-      · exact stepCovers_markKeyChangeFor hT hK (candidacyNotGained_of_eq (hE0 tid).symm)
-          (fun c' _ => Or.inr ⟨fun t ht => by rwa [hAgree.queuedOn] at ht, rfl⟩) (fun c' _ hF => hF)
-          (currentKeptOffCore_refl e _) (getTcb?_isSome_of_budgetEligibleView (hE0 tid) hT)
-    · exact stepCovers_markKeyChangeFor hT hK (candidacyNotGained_of_eq (hE0 tid).symm)
-        (fun c' _ => Or.inr ⟨fun t ht => by rwa [hAgree.queuedOn] at ht, rfl⟩) (fun c' _ hF => hF)
-          (currentKeptOffCore_refl e _) (getTcb?_isSome_of_budgetEligibleView (hE0 tid) hT)
-  · exact stepCovers_refl e st
-
-/-- **The cross-core chain walk covers**: each link is one boost update. -/
-theorem propagatePipChainCrossCore_stepCovers (e ec : CoreId) (fuel : Nat) :
-    ∀ (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      stepCovers e st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 ∧
-        (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1.objects.invExt := by
-  induction fuel with
-  | zero => intro st _ hInv; exact ⟨stepCovers_refl e st, hInv⟩
-  | succ n ih =>
-    intro st tid hInv
-    rw [PriorityInheritance.propagatePipChainCrossCore_step]
-    have h1 := updatePipBoostOnCore_stepCovers e (determineTargetCore st tid) st tid hInv
-    have h1Inv := PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st
-      (determineTargetCore st tid) tid hInv
-    dsimp only
-    split
-    · rename_i next _
-      obtain ⟨h2, h2Inv⟩ := ih _ next h1Inv
-      exact ⟨stepCovers_trans h1 h2, h2Inv⟩
-    · exact ⟨h1, h1Inv⟩
-
 theorem updatePrioritySource_keyInputsEqExcept (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt)
     (hT : st.getTcb? tid = some tcb) :
@@ -1557,18 +1474,10 @@ theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4
   have hInvMk : (markKeyChangeFor mid tid (effectiveSchedParams st tcb)).objects.invExt := by
     rw [markKeyChangeFor_objects, ← hMid]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _ hInvU
-  -- The waiter-side chain re-walk: the identity, or one chain walk.
   have hRe : stepCovers e (markKeyChangeFor mid tid (effectiveSchedParams st tcb))
-        (PriorityInheritance.repropagateFromWaiter
-          (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) tid e st.objects.size) ∧
-      (PriorityInheritance.repropagateFromWaiter
-          (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) tid e
-          st.objects.size).objects.invExt :=
-    PriorityInheritance.repropagateFromWaiter_preserves
-      (fun s => stepCovers e (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) s ∧
-        s.objects.invExt) _ tid _ _
-      (fun server _ => propagatePipChainCrossCore_stepCovers e _ _ _ server hInvMk)
-      ⟨stepCovers_refl e _, hInvMk⟩
+        (markKeyChangeFor mid tid (effectiveSchedParams st tcb)) ∧
+      (markKeyChangeFor mid tid (effectiveSchedParams st tcb)).objects.invExt :=
+    ⟨stepCovers_refl e _, hInvMk⟩
   have h2 := priorityRescheduleOnCore_stepCovers e _ st' _ _ _ hRe.2 hStep
   refine ⟨stepCovers_trans (stepCovers_trans h1 hRe.1) h2, ?_⟩
   rcases SchedContext.PriorityManagement.priorityRescheduleOnCore_state_cases

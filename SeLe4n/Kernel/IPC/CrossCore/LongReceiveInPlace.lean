@@ -426,10 +426,9 @@ lend flag. -/
 noncomputable def performReceiveCallDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge)
-    (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
-  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs (storeReceiveCallReady st endpointId s nextCode receiver rid)
-        s receiver ⟨0⟩ core core core false) receiver core).1 receiver
+    (badged : Bool) (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
+  deliverLongSendFrame (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+        s receiver ⟨0⟩ core core false) receiver
     SeLe4n.arm64DefaultLayout rf len s badgeWord badged 0
 
 /-- A deschedule at the thread's placement keeps every buffer read. -/
@@ -441,12 +440,12 @@ theorem ipcBufferReadsAgree_descheduleAtPlacement (s : SystemState) (t : SeLe4n.
   · exact .refl _
 
 /-- **The middle of a take that lends nothing reads every buffer alike**: the
-holder's deschedule and the chain walk write no VSpace root, buffer address,
-frame or machine word. -/
-theorem receiveCallMidW_noLend_bufferReadsAgree (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+holder's deschedule writes no VSpace root, buffer address, frame or machine
+word. -/
+theorem receiveCallMidW_noLend_bufferReadsAgree (rr dn : Bool) (holder : SeLe4n.ThreadId)
     (X : SystemState) (s receiver : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) :
-    ipcBufferReadsAgree (receiveCallMidW rr dn holder rs X s receiver scId donorHome doneeHome core
+    (donorHome doneeHome : CoreId) :
+    ipcBufferReadsAgree (receiveCallMidW rr dn holder X s receiver scId donorHome doneeHome
       false) X := by
   unfold receiveCallMidW
   dsimp only
@@ -457,10 +456,7 @@ theorem receiveCallMidW_noLend_bufferReadsAgree (rr dn : Bool) (holder rs : SeLe
     · exact .refl _
   generalize (if (rr && dn && !decide (holder = receiver)) = true then
     descheduleAtPlacement X holder else X) = X1 at h1 ⊢
-  rw [if_neg Bool.false_ne_true]
-  split
-  · exact (ipcBufferReadsAgree_propagatePipChainCrossCore _ _ _).trans h1
-  · exact h1
+  exact h1
 
 /-- **The linked long take that succeeds, delivered**: as
 `receiveCallTake_delivered_ok` for a caller blocked by a routed capability-free
@@ -485,11 +481,11 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveCallDeliveredLong st endpointId s sTcb.queueNextCode receiver rid core
-        sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged rr dn holder rs := by
+        sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged rr dn holder := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -542,8 +538,7 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
         simp [donationOfBindings, SchedContextBinding.scId?]
     obtain rfl := receiveRendezvousHandoffG_call_nothing hCall hNone h2 ⟨0⟩ core core
     rw [CapTransferSummary.capInfo_empty, receiveCallTakeState_eq_hold _ _ _ _ _ _,
-      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
     have hAP := ipcBufferReadsAgree_storePopHead st endpointId false d0 sTcb.queueNext
     have hReadP : ∀ j, j < mi.length - 4 → ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr
         (storePopHead st endpointId false d0 sTcb.queueNext) d0 j = .ok w := fun j hj => by
@@ -553,8 +548,7 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
     have hGt := (routedLong_length hR).1
     have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
     rw [hSz] at hGt
-    have hAX := (ipcBufferReadsAgree_propagatePipChainCrossCore _ receiver core).trans
-      ((receiveCallMidW_noLend_bufferReadsAgree rr dn holder rs _ d0 receiver ⟨0⟩ core core core).trans
+    have hAX := ((receiveCallMidW_noLend_bufferReadsAgree rr dn holder _ d0 receiver ⟨0⟩ core core).trans
       ((ipcBufferReadsAgree_storeReceiveCallReady st endpointId d0 sTcb.queueNextCode receiver rid).trans hAP.symm))
     unfold performReceiveCallDeliveredLong
     exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout sTcb.registerContext
@@ -601,10 +595,9 @@ lend flag. -/
 noncomputable def performReceiveCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge)
-    (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
-  let Y := (PriorityInheritance.propagatePipChainCrossCore
-      (receiveCallMidW rr dn holder rs (storeReceiveCallReady st endpointId s nextCode receiver rid)
-        s receiver ⟨0⟩ core core core false) receiver core).1
+    (badged : Bool) (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
+  let Y := (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+        s receiver ⟨0⟩ core core false)
   writeDeliveredFrameIfReady Y receiver
     (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
     (fun _ => Y.mapTcbInPlace receiver (holdMessage
@@ -702,15 +695,13 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
           .ok (s, { results := #[] }, none)) ∧
-      applyReceiveRendezvousHandoff (receiveCallTakeState st endpointId s sTcb receiver rid)
-          receiver s core =
-        .ok (applyReceiverPipHandoff (receiveCallTakeState st endpointId s sTcb receiver rid)
-          receiver core) ∧
-      Architecture.stageDeliveredMessage (applyReceiverPipHandoff (receiveCallTakeState st endpointId s sTcb receiver rid)
-            receiver core) receiver 0 =
+      applyReceiveRendezvousDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
+          receiver s =
+        .ok (receiveCallTakeState st endpointId s sTcb receiver rid) ∧
+      Architecture.stageDeliveredMessage (receiveCallTakeState st endpointId s sTcb receiver rid) receiver 0 =
         performReceiveCallDelivered st endpointId s sTcb.queueNextCode receiver rid core
           sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-          false false receiver receiver := by
+          false false receiver := by
   obtain ⟨hTake, hIpc, hBs, hBr⟩ :=
     receiveCallTake_inPlace st endpointId ep receiver rid core s sTcb hE hH hT
       (receiveCallTakesReplyInPlace_of_inPlace hG)
@@ -755,12 +746,8 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
       unfold callDonatesNothing
       cases rt.schedContextBinding <;> cases sTcb.schedContextBinding <;>
         simp [donationOfBindings, SchedContextBinding.scId?]
-    unfold applyReceiveRendezvousHandoff
-    rw [applyReceiveRendezvousDonation_of_no_donation _ receiver s sv rv hsv hrv hNone]
-    simp only [hCall, ↓reduceIte]
-  · obtain ⟨x', hx', hxI'⟩ := propagatePipChainCrossCore_ipcStateCarried _ receiver core s x hx
-    unfold applyReceiverPipHandoff
-    rw [receiveCallTakeState_eq_hold _ _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+    exact applyReceiveRendezvousDonation_of_no_donation _ receiver s sv rv hsv hrv hNone
+  · rw [receiveCallTakeState_eq_hold _ _ _ _ _ _]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s
         sTcb).registers.size ≤ 4 := by
       rw [(blockedSender_of_routedCall _ s sTcb capAddr mi hR hF).2]
@@ -789,11 +776,11 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     (hS : BlockedSenderShort st endpointId s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
-    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveCallDelivered st endpointId s sTcb.queueNextCode receiver rid core
-        sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged rr dn holder rs := by
+        sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged rr dn holder := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -846,8 +833,7 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
         simp [donationOfBindings, SchedContextBinding.scId?]
     obtain rfl := receiveRendezvousHandoffG_call_nothing hCall hNone h2 ⟨0⟩ core core
     rw [CapTransferSummary.capInfo_empty, receiveCallTakeState_eq_hold _ _ _ _ _ _,
-      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0
         sTcb).registers.size ≤ 4 := by
       rw [hS.2]

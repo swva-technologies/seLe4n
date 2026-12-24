@@ -314,8 +314,6 @@ theorem endpointReplyCrossCoreDispatch_preserves_projection {replier target : Se
         cases hA : answeredReplyObject? st target with
         | none =>
           dsimp only
-          rw [propagatePipChainCrossCore_preserves_projection ctx observer hCoh hBlockingChainHigh
-            _ _ _ _ hEH hInv1]
           exact hP1
         | some rid =>
           dsimp only
@@ -328,8 +326,6 @@ theorem endpointReplyCrossCoreDispatch_preserves_projection {replier target : Se
             | ok st2 =>
               dsimp only
               obtain ⟨hP2, hInv2⟩ := hDon rid tv st2 hA hD
-              rw [propagatePipChainCrossCore_preserves_projection ctx observer hCoh
-                hBlockingChainHigh _ _ _ _ hEH hInv2]
               exact hP2
     | none =>
       dsimp only

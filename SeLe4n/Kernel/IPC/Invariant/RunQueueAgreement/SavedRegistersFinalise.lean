@@ -539,25 +539,6 @@ theorem of_restoreToReadyStaging_written (st : SystemState) (tid : SeLe4n.Thread
   unfold Lifecycle.Suspend.restoreToReadyStaging
   exact updateTcb_written st tid _ hInv hW
 
-/-- The boost's propagation writes boost codes and run-queue links alone. -/
-theorem of_propagatePipChainCrossCore (st : SystemState) (tid : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept W st (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1 :=
-  of_map fun x => SystemState.map_tcbField_eq_of_refines TCB.registerContext
-    (fun t0 hT0 => by
-      obtain ⟨t', hT'⟩ := Option.isSome_iff_exists.mp
-        (PriorityInheritance.propagatePipChainCrossCore_getTcb?_isSome fuel st tid ec hInv x
-          (by rw [hT0]; rfl))
-      obtain ⟨t1, p, h1, hw⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st tid
-        ec fuel hInv x t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT')
-      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h1] at hT0
-      cases hT0
-      exact ⟨t', hT', (TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hw).trans rfl⟩)
-    (fun t' hT' => by
-      obtain ⟨t1, _, h1, _⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st tid
-        ec fuel hInv x t' ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT')
-      exact ⟨t1, (SystemState.getTcb?_eq_some_iff _ _ _).mpr h1⟩)
-
 end savedRegsKeptExcept
 
 /-- **A cancellation writes the cancelled thread alone**: every arm removes it
@@ -596,22 +577,15 @@ theorem cancelIpcBlocking_savedRegsKeptExcept (st : SystemState) (v : SeLe4n.Thr
         (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks _ v _))
 
 /-- **A reply's caller cancel writes the caller alone**: the reclaim's extra
-steps write run-queue links and release fields, the boost's revert boost codes. -/
+steps write run-queue links and release fields. -/
 theorem finaliseReplyCancel_savedRegsKeptExcept (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     (hInv : st.objects.invExt) :
     savedRegsKeptExcept (· = c) st
-      (finaliseReplyRevert (cancelIpcBlockingReclaimed c t st) t.blockingServer?) := by
-  have hI1 := cancelIpcBlockingReclaimed_objects_invExt c t st
-    (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st c t hInv)
-  have h1 : savedRegsKeptExcept (· = c) st (cancelIpcBlockingReclaimed c t st) :=
-    (cancelIpcBlocking_savedRegsKeptExcept st c t hInv).trans
-      (savedRegsKeptExcept.of_map fun x => by
-        rw [← TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.registerContext
-          (cancelIpcBlockingReclaimed_getTcb? c t st x)])
-  unfold finaliseReplyRevert
-  cases t.blockingServer? with
-  | none => exact h1
-  | some sv => exact h1.trans (.of_propagatePipChainCrossCore _ sv _ _ hI1)
+      (cancelIpcBlockingReclaimed c t st) := by
+  exact (cancelIpcBlocking_savedRegsKeptExcept st c t hInv).trans
+    (savedRegsKeptExcept.of_map fun x => by
+      rw [← TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.registerContext
+        (cancelIpcBlockingReclaimed_getTcb? c t st x)])
 
 /-! ### The finalisation's other steps -/
 
@@ -827,8 +801,7 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
   · intro s x r c t h hO hC hT hF
     have R := h.1; have L := h.2.1
     obtain ⟨-, -, -, -, ⟨ep, rt, hSt⟩, -⟩ := replyCallerFinalisable_parts hF
-    exact step h (readyEntry_stage R ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
-        (finaliseReplyRevert_runQueueStage _ _)))
+    exact step h (readyEntry_stage R (cancelIpcBlockingReclaimed_runQueueStage s c t))
       (finaliseReplyStep_keepsIpcInvariantFull s x r c t L hO hC hT hF)
       (finaliseReplyCancel_savedRegsKeptExcept s c t L.2.1)
       (blocked h hT (by rw [hSt]; exact fun y => by cases y))

@@ -77,12 +77,6 @@ theorem migrateRunQueueBucketOnCore (st : SystemState) (t : SeLe4n.ThreadId)
   · exact runRequeueOnCore _ _ _ _ hInv
   · exact refl hInv
 
-theorem repropagateFromWaiter (st : SystemState) (t : SeLe4n.ThreadId) (ec : CoreId)
-    (fuel : Nat) (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.repropagateFromWaiter st t ec fuel) :=
-  PriorityInheritance.repropagateFromWaiter_preserves (RecordsFrame st) st t ec fuel
-    (fun s _ => propagatePipChainCrossCore st s ec fuel hInv) (refl hInv)
-
 /-- The priority ops' preemption seam: the reschedule on the executing core or
 nothing. -/
 theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreId} {ec : CoreId}
@@ -95,7 +89,7 @@ theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreI
   · exact handleRescheduleSgiOnCore hInv hH
 
 /-- The priority ops' shared effect: the source write, the re-bucket, the key
-hook, the chain re-walk and the preemption seam. -/
+hook and the preemption seam. -/
 theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
@@ -105,8 +99,7 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
   have F1 := updatePrioritySource st t tcb p hInv
   have F2 := F1.trans (migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt)
   have F3 := F2.trans (markKeyChangeFor _ t (effectiveSchedParams st tcb) F2.invExt)
-  have F4 := F3.trans (repropagateFromWaiter _ t ec st.objects.size F3.invExt)
-  exact F4.trans (priorityRescheduleOnCore F4.invExt h)
+  exact F3.trans (priorityRescheduleOnCore F3.invExt h)
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
@@ -497,43 +490,6 @@ theorem schedControlConfigure {core : CoreId} {vScId : SeLe4n.ValidObjId}
   · exact (setThreadCpuAffinityWithMigration hInv hM).andThen fun h' => schedContextConfigure h' h
 
 /-! ### Priority inheritance -/
-
-/-- The boost's write: one thread's boost rewritten in place. -/
-theorem pipBoostWrite (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.pipBoostWrite st t) := by
-  unfold PriorityInheritance.pipBoostWrite
-  split
-  · rename_i x h _
-    dsimp only
-    split
-    · exact refl hInv
-    · refine rewriteObject_tcb h _ ?_ _ hInv
-      rfl
-  · exact refl hInv
-
-theorem updatePipBoostOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : RecordsFrame st (PriorityInheritance.updatePipBoostOnCore st c t) :=
-  have P := pipBoostWrite st t hInv
-  P.trans (of_agreeOffRunLinks (PriorityInheritance.updatePipBoostOnCore_objectsAgreeOffRunLinks st c t)
-    ((updatePipBoostOnCore_replyViews_eq st c t hInv).trans P.replyViews.symm)
-    ((asid_of_onlyObjectsScheduler
-      (PriorityInheritance.updatePipBoostOnCore_onlyObjectsSchedulerDiffer st c t)).trans P.asid.symm)
-    (PriorityInheritance.updatePipBoostOnCore_preserves_objects_invExt st c t hInv)
-    ((width_of_onlyObjectsScheduler
-      (PriorityInheritance.updatePipBoostOnCore_onlyObjectsSchedulerDiffer st c t)).trans P.width.symm))
-
-/-- The chain revert: one boost per link. -/
-theorem revertPriorityInheritance (st : SystemState) (t : SeLe4n.ThreadId) (fuel : Nat)
-    (hInv : st.objects.invExt) :
-    RecordsFrame st (PriorityInheritance.revertPriorityInheritance st t fuel) := by
-  induction fuel generalizing st t with
-  | zero => exact refl hInv
-  | succ n ih =>
-    unfold PriorityInheritance.revertPriorityInheritance
-    have F := updatePipBoostOnCore st Concurrency.bootCoreId t hInv
-    split
-    · exact F.trans (ih _ _ F.invExt)
-    · exact F
 
 end RecordsFrame
 

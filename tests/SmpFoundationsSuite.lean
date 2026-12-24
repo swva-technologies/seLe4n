@@ -16,7 +16,6 @@ import SeLe4n.Kernel.Concurrency.Assumptions
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.SecondaryEntry
 import SeLe4n.Kernel.SchedLockBracket
-import SeLe4n.Kernel.Scheduler.PriorityInheritance.ChainFootprint
 import SeLe4n.Kernel.Capability.CSpaceWalkFootprint
 import SeLe4n.Kernel.Architecture.Assumptions
 import SeLe4n.Kernel.Architecture.TlbiForSharing
@@ -800,88 +799,19 @@ private def runCurrentCoreIdChecks : IO Unit := do
     (SeLe4n.Kernel.Concurrency.allCores.all (fun c =>
       decide (c.val < SeLe4n.Kernel.Concurrency.numCores)))
 
-private def runPipChainFootprintChecks : IO Unit := do
-  -- **WS-RR RR7.40**: the dynamic PIP chain, over a domain that can name its
-  -- locks.  SM3.C.11's walker acquired each member's TCB write lock -- every lock
-  -- the object domain could name -- while `updatePipBoostOnCore` also migrates
-  -- the member's run-queue bucket on its own home core.  That missing member is
-  -- what `UncoveredLockDomain.dynamicPipChain` recorded.
-  IO.println "--- §2.23 WS-RR RR7.40 dynamic PIP chain footprint ---"
-  let st : SeLe4n.Model.SystemState := default
-  let t1 : SeLe4n.ThreadId := ⟨1⟩
-  let t2 : SeLe4n.ThreadId := ⟨2⟩
-  let c0 : SeLe4n.Kernel.Concurrency.CoreId := SeLe4n.Kernel.Concurrency.bootCoreId
-  let visited : List SeLe4n.ThreadId := [t1, t2]
-  let fp := SeLe4n.Kernel.PriorityInheritance.pipChainSchedFootprint st visited
-  -- 1. Both segments are present: a TCB lock per member, a run-queue lock per
-  --    home core.  The second is the one the object domain could not express.
-  assertBool "every visited thread's TCB write lock is in the chain footprint"
-    (visited.all (fun t =>
-      fp.contains (SeLe4n.Kernel.Concurrency.LockKey.object
-        ⟨SeLe4n.Kernel.Concurrency.LockKind.tcb, t.toObjId⟩, .write)))
-  assertBool "every visited thread's HOME-CORE run-queue write lock is in it"
-    (visited.all (fun t =>
-      fp.contains (SeLe4n.Kernel.Concurrency.LockKey.runQueue
-        (SeLe4n.Kernel.determineTargetCore st t), .write)))
-  assertBool "the chain footprint is write-only"
-    (fp.all (fun p => decide (p.2 = SeLe4n.Kernel.Concurrency.AccessMode.write)))
-  -- 2. The home-core segment deduplicates: both threads are unbound here, so both
-  --    resolve to the boot core, and the segment names it once.
-  assertBool "two members sharing a home core name that core's lock once"
-    (decide ((SeLe4n.Kernel.PriorityInheritance.pipChainHomeCores st visited).length = 1) &&
-     decide ((SeLe4n.Kernel.PriorityInheritance.pipChainHomeCores st visited) = [c0]))
-  -- 3. The segment is bounded by the core count, never by a chain length.
-  assertBool "the home-core segment is bounded by numCores"
-    (decide ((SeLe4n.Kernel.PriorityInheritance.pipChainHomeCores st visited).length
-      ≤ SeLe4n.Kernel.Concurrency.numCores))
-  -- 4. The two segments are ordered object-then-runQueue.  Per-member coupling
-  --    would walk the `LockKey` ladder backwards at the second member; this
-  --    is the shape the ladder admits.
-  assertBool "the footprint's keys are LockKey-ascending"
-    (decide ((fp.map (·.1)).Pairwise (· ≤ ·)))
-  assertBool "the object segment precedes the run-queue segment"
-    (match fp.head?, fp.getLast? with
-     | some (SeLe4n.Kernel.Concurrency.LockKey.object _, _),
-       some (SeLe4n.Kernel.Concurrency.LockKey.runQueue _, _) => true
-     | _, _ => false)
-  -- 5. The fail-closed constructor: a chain that revisits a thread names one lock
-  --    twice, so no footprint is declared and the caller keeps its coarser
-  --    serialisation.  This is the acyclicity `blockingAcyclic` maintains.
-  assertBool "an acyclic chain declares a footprint"
-    (SeLe4n.Kernel.Concurrency.LockSet.ofList? fp |>.isSome)
-  assertBool "NEGATIVE: a chain revisiting a thread declares none"
-    (SeLe4n.Kernel.Concurrency.LockSet.ofList?
-      (SeLe4n.Kernel.PriorityInheritance.pipChainSchedFootprint st [t1, t2, t1]) |>.isNone)
-  -- 6. The visited list comes from the same `blockingServer` recursion the
-  --    transition walks, and is bounded by its fuel.
-  assertBool "the visited list is bounded by the walk's fuel"
-    (List.range 5 |>.all (fun n =>
-      decide ((SeLe4n.Kernel.PriorityInheritance.pipChainVisited st t1 n).length ≤ n)))
-  assertBool "a zero-fuel walk visits nobody, so declares an empty footprint"
-    (decide (SeLe4n.Kernel.PriorityInheritance.pipChainVisited st t1 0 = []))
-  -- 7. **PR #892 review round 5**: a chain that DESCENDS in `ObjId`.  A blocking
-  --    chain follows the blocking graph, which is not ordered by object id -- a
-  --    higher-numbered thread blocking on a lower-numbered one is an ordinary
-  --    state, and `pipChainVisited` has no ascending guard to refuse it.  The
-  --    resolved footprint is therefore NOT in ladder order, `ofList?` accepts it
-  --    (its check is key-uniqueness, which the list satisfies), and acquiring it
-  --    as listed would take `tcb 10` before `tcb 5` against any other operation
-  --    taking them the other way round -- a lock-order inversion, and a deadlock.
-  --    The domain sorts, so the sequence the bracket folds over is ascending.
-  let high : SeLe4n.ThreadId := ⟨10⟩
-  let low : SeLe4n.ThreadId := ⟨5⟩
-  let stChain : SeLe4n.Model.SystemState := { st with
-    objects := st.objects.insert high.toObjId
-      (.tcb (SeLe4n.Model.TCB.setIpcState
-            { tid := high, priority := ⟨10⟩, domain := ⟨0⟩,
-              spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (SeLe4n.ObjId.ofNat 0) (SeLe4n.ObjId.ofNat 0)),
-              ipcBuffer := SeLe4n.VAddr.ofNat 0
-              } (.blockedOnReply (SeLe4n.ObjId.ofNat 0) (some low)))) }
-  let descending := SeLe4n.Kernel.PriorityInheritance.pipChainVisited stChain high 4
-  assertBool "a higher-numbered thread blocking on a lower one walks downward"
-    (decide (descending = [high, low]))
-  let descendingFp :=
-    SeLe4n.Kernel.PriorityInheritance.pipChainSchedFootprint stChain descending
+private def runLockAcquisitionOrderChecks : IO Unit := do
+  -- A footprint listed out of ladder order: acquiring it as listed would take
+  -- `tcb 10` before `tcb 5` against any other operation taking them the other
+  -- way round, a lock-order inversion.  `ofList?` accepts it (its check is
+  -- key-uniqueness); the domain sorts, so the sequence the bracket folds over
+  -- is ascending.
+  IO.println "--- §2.23 lock acquisition order ---"
+  let lock (n : UInt64) : SeLe4n.Kernel.Concurrency.LockKey × SeLe4n.Kernel.Concurrency.AccessMode :=
+    (.object ⟨SeLe4n.Kernel.Concurrency.LockKind.tcb, ⟨n⟩⟩, .write)
+  let fp := [lock 5, lock 10]
+  let descendingFp := [lock 10, lock 5]
+  assertBool "NEGATIVE: a footprint naming one lock twice is refused"
+    (SeLe4n.Kernel.Concurrency.LockSet.ofList? [lock 5, lock 10, lock 5] |>.isNone)
   assertBool "NEGATIVE: the resolved footprint is NOT LockKey-ascending"
     (!decide ((descendingFp.map (·.1)).Pairwise (· ≤ ·)))
   assertBool "…and the fail-closed constructor still accepts it (its check is uniqueness)"
@@ -1408,7 +1338,7 @@ def runFoundationsChecks : IO Unit := do
   runCurrentCoreIdChecks
   runSecondaryKernelMainChecks
   runSchedLockDomainChecks
-  runPipChainFootprintChecks
+  runLockAcquisitionOrderChecks
   runCSpaceWalkFootprintChecks
   runTlbiForSharingChecks
   runSgiFfiBindingChecks

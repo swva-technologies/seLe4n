@@ -392,9 +392,7 @@ theorem endpointReplyRecvOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
             -- the completed plain sender's unit frame after the donation; both
             -- stagers frame the scheduler and the machine, so the donation's
             -- confinement transports across them unchanged.
-            cases hDon : replyRecvPostReceiveDonation receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                executingCore
+            cases hDon : replyRecvPostReceiveDonation receiver nextThread
                 returnedSc? st2 with
             | error e =>
                 rw [hDon] at hStep
@@ -403,31 +401,19 @@ theorem endpointReplyRecvOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
               rcases pair2 with ⟨u2, st3⟩
               rw [hDon] at hStep
               simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              have hConf := replyRecvPostReceiveDonation_confinedToCores receiver
-                ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                executingCore
+              have hConf := replyRecvPostReceiveDonation_confinedToCores receiver nextThread
                 returnedSc? st2 st3 u2 hDon
-              -- WS-OD OD3.14: the receive leg's priority hand-off is the fourth
-              -- leg, read at the state it runs at.  On a non-delegated reply it is
-              -- the identity and its declared set is empty.
-              have hPip := applyReceiveLegPipHandoff_confinedToCores st3 receiver nextThread
-                ((recordedReplyServer? st prevCaller).getD receiver) executingCore
               have hStaged : observableSlotsConfinedToCores st2 st'
-                  (replyRecvPostReceiveDonationWriteSet receiver
-                    ((recordedReplyServer? st prevCaller).getD receiver) nextThread
-                    executingCore returnedSc? st2 ++
-                    (replyRecvPostDonationTailCores receiver nextThread
-                        ((recordedReplyServer? st prevCaller).getD receiver) executingCore
+                  (replyRecvPostReceiveDonationWriteSet receiver nextThread returnedSc? st2 ++
+                    (replyRecvPostDonationTailCores receiver nextThread executingCore
                         returnedSc? (receiveReturnSchedContext true st1a receiver) st2)) := by
                 rw [← hStep.2]
-                have hTail : replyRecvPostDonationTailCores receiver nextThread
-                    ((recordedReplyServer? st prevCaller).getD receiver) executingCore
+                have hTail : replyRecvPostDonationTailCores receiver nextThread executingCore
                     returnedSc? (receiveReturnSchedContext true st1a receiver) st2 =
-                    receiveLegPipHandoffWriteSet st3 receiver nextThread
-                      ((recordedReplyServer? st prevCaller).getD receiver) executingCore := by
+                    [] := by
                   unfold replyRecvPostDonationTailCores; rw [hDon]
                 rw [hTail]
-                exact observableSlotsConfinedToCores.append hConf hPip
+                simpa only [List.append_nil] using hConf
               have hRetRecv := observableSlotsConfinedToCores.append hRetConf hRecv
               simp only [List.nil_append] at hRetRecv
               have hPopAns := observableSlotsConfinedToCores.append hPopConf hAnsConf
@@ -535,18 +521,6 @@ theorem setThreadCpuAffinityWithMigration_confinedToCores
   by_cases h1 : c = determineTargetCore st targetTid
   · exact .inl h1
   · right; simp only [h1, false_or, or_self] at hc; exact hc
-
-/-- The waiter-side chain re-walk writes only the cores its write set names. -/
-theorem repropagateFromWaiter_confinedToCores (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec : CoreId) (fuel : Nat) :
-    observableSlotsConfinedToCores st
-      (PriorityInheritance.repropagateFromWaiter st tid ec fuel)
-      (waiterChainWriteSet st tid ec fuel) := by
-  unfold PriorityInheritance.repropagateFromWaiter waiterChainWriteSet
-  cases blockingServer st tid with
-  | none => exact observableSlotsConfinedToCores_of_eq _ rfl
-  | some server =>
-    exact propagatePipChainCrossCore_confinedToCores _ _ st server
 
 /-- A priority write keeps every thread's affinity and IPC state — the two
 fields a home core and a blocking edge are read from. -/

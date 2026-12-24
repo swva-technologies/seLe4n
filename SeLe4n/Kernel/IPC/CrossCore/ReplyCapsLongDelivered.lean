@@ -57,13 +57,12 @@ without the message, the server's priority walk, the transfer in place on no
 endpoint, then the long frame with the transfer's report. -/
 @[noinline] def performReplyCapsDeliveredLong (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool)
     (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
     (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
     (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
     (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
-  replyCapsLongTail (PriorityInheritance.propagatePipChainCrossCore
-      (storeReplyRendezvousReady st c server rid) server core).1
+  replyCapsLongTail (storeReplyRendezvousReady st c server rid)
     c replier rf len badgeWord badged svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
 
 /-- What a routed long reply or reply-receive pins about its length. -/
@@ -113,7 +112,7 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyCapsDeliveredLong st c server rid rf mi.length replier badgeWord
-        badged core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        badged stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
           stcb.rootNode stcb.rootGuard stcb.rootGuardSize
         (if g then routedExtraCaps rf else 0) ct.bufferFrame ct.bufferRights ct.ipcBuffer
           ct.rootNode ct.rootGuard ct.rootGuardSize) := by
@@ -124,8 +123,7 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
   obtain ⟨sgi, hD⟩ := replyDispatch_inPlace st replier c server ct ep rid
     (longReplyMessage st replier rf mi.length badgeWord badged) core hSz' hT hIpc hRO hSRes hG keep
-  have hA := (ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
-    (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
+  have hA := (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid)
   unfold replyTransferOnCoreChecked
   rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -135,7 +133,7 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
     unfold receiverCapTarget? capTargetOf; rw [hTc]
   unfold replyTransferCaps
   rw [replyCapRequest_of_routedReplyLong st replier stcb rf capAddr mi sid g hS hRf hR hRead, hTgt]
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+  rw [storeReplyRendezvous_eq_hold _ _ _ _ _]
   unfold performReplyCapsDeliveredLong replyCapsLongTail
   exact replyHeldCapsLong_eq_delivered st _ c replier rf mi.length badgeWord badged stcb ct _
      hA hLen

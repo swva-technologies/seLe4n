@@ -25,14 +25,14 @@ open SeLe4n.Model
 
 /-- **The general hand-off refuses as its lend does**, on the state with the
 pop's holder taken off its core where the reply-receive takes it off. -/
-theorem receiveRendezvousHandoffG_refusal (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
-    (st : SystemState) (r d : SeLe4n.ThreadId) (c : Concurrency.CoreId) :
-    refusalOf (receiveRendezvousHandoffG rr dn holder rs st r d c) =
+theorem receiveRendezvousHandoffG_refusal (rr dn : Bool) (holder : SeLe4n.ThreadId)
+    (st : SystemState) (r d : SeLe4n.ThreadId) :
+    refusalOf (receiveRendezvousHandoffG rr dn holder st r d) =
       receiveRendezvousDonationRefusal?
         (if rr && dn && !decide (holder = r) then descheduleAtPlacement st holder else st) r d := by
   cases rr
   · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact applyReceiveRendezvousHandoff_refusal st r d c
+    exact applyReceiveRendezvousDonation_refusal st r d
   · simp only [Bool.true_and]
     unfold receiveRendezvousHandoffG
     rw [if_pos rfl]
@@ -44,7 +44,6 @@ theorem receiveRendezvousHandoffG_refusal (rr dn : Bool) (holder rs : SeLe4n.Thr
     · rw [if_pos hC, ← applyReceiveRendezvousDonation_refusal]
       unfold applyReceiveRendezvousDonation
       rw [hZ, if_pos hC]
-      cases applyRendezvousCallDonation Z r d <;> rfl
     · have hF : rendezvousDequeuedCall st d = false := by simpa using hC
       rw [if_neg hC]
       unfold receiveRendezvousDonationRefusal?
@@ -53,12 +52,12 @@ theorem receiveRendezvousHandoffG_refusal (rr dn : Bool) (holder rs : SeLe4n.Thr
 
 /-- **The receive leg with the general hand-off refuses as
 `receiveLegRefusal?` reads**, on any state, for either receive leg. -/
-theorem receiveLegG_refusal (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+theorem receiveLegG_refusal (rr dn : Bool) (holder : SeLe4n.ThreadId)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (c : Concurrency.CoreId) (st : SystemState) :
     refusalOf (match endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st with
       | (st', .ok (dequeued, summary, _sgi)) =>
-          match receiveRendezvousHandoffG rr dn holder rs st' receiver dequeued c with
+          match receiveRendezvousHandoffG rr dn holder st' receiver dequeued with
           | .error e => .error e
           | .ok stDon => .ok ((), Architecture.stageDeliveredMessage stDon receiver summary.capInfo)
       | (_, .error e) => .error e) = receiveLegRefusal? endpointId receiver replyId st := by
@@ -82,15 +81,15 @@ theorem receiveLegG_refusal (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
     by_cases hN : (receiveRendezvousSender? st endpointId).isNone = true
     · rw [if_pos hN]
       dsimp only
-      rw [← hDon _ (hKeep st'), ← receiveRendezvousHandoffG_refusal rr dn holder rs _ _ _ c]
-      cases receiveRendezvousHandoffG rr dn holder rs st' receiver dq c <;> rfl
+      rw [← hDon _ (hKeep st'), ← receiveRendezvousHandoffG_refusal rr dn holder _ _ _]
+      cases receiveRendezvousHandoffG rr dn holder st' receiver dq <;> rfl
     · obtain ⟨summary, st'', hT⟩ := receiveTransferCaps_ok (receiveCapRequest st endpointId)
         (some endpointId) (receiverCapTarget? st receiver) st'
       rw [if_neg hN, hT]
       dsimp only
       rw [← hDon _ ((hKeep st'').trans (receiveTransferCaps_handoffReadsKept _ _ _ hT)),
-        ← receiveRendezvousHandoffG_refusal rr dn holder rs _ _ _ c]
-      cases receiveRendezvousHandoffG rr dn holder rs st'' receiver dq c <;> rfl
+        ← receiveRendezvousHandoffG_refusal rr dn holder _ _ _]
+      cases receiveRendezvousHandoffG rr dn holder st'' receiver dq <;> rfl
 
 /-- **A receive given the reserved reply id succeeds only as the receive given
 none**: the reserved id is refused wherever the receive would link or stash

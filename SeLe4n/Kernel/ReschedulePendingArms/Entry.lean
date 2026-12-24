@@ -217,8 +217,7 @@ theorem replyRecvTransferStoppedState_stepCovers (e : CoreId) {epId : SeLe4n.Obj
         exact ⟨hK.stepCovers, hK.2.2⟩
       | some o => exact faultReplyApplyOnCore_stepCovers e s t o h)
     (fun s t h => receiveReturnSchedContext_stepCovers e true s t h)
-    (fun s t h => descheduleAtPlacement_stepCovers e s t h)
-    (fun s t c h => propagatePipChainCrossCore_stepCovers e c _ s t h) hInv
+    (fun s t h => descheduleAtPlacement_stepCovers e s t h) hInv
 
 
 /-- The state a refusal of the checked entry reports (`cancelReceiveBusyReply`)
@@ -230,7 +229,7 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
       (cancelReceiveBusyReply ctx ec st).objects.invExt := by
   rcases cancelReceiveBusyReply_cases_holder ctx ec st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact ⟨stepCovers_refl e st, hInv⟩
-  · rw [h]; exact cancelReplyHolder_stepCovers e st _ ec hInv
+  · rw [h]; exact cancelReplyHolder_stepCovers e st _ hInv
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
     exact replyRecvEntryRefusalTaint_induct (fun x => stepCovers e st x ∧ x.objects.invExt)
@@ -257,7 +256,6 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
         | some o => exact faultReplyApplyOnCore_stepCovers e s t o h)
       (fun s t h => receiveReturnSchedContext_stepCovers e true s t h)
       (fun s t h => descheduleAtPlacement_stepCovers e s t h)
-      (fun s t c h => propagatePipChainCrossCore_stepCovers e c _ s t h)
       (fun _ _ _ _ _ _ _ _ _ hs hT => replyTransferOnCoreChecked_stepCovers e hs hT)
       (fun _ _ _ _ h => ⟨stepCovers_trans h.1 (stepCovers_of_scheduler_eq
           (keyInputsEq_of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _))

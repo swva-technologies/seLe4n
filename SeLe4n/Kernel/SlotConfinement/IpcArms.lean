@@ -100,115 +100,64 @@ theorem endpointCallWithCapsOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
         executingCore st))
   simpa using h
 
--- **WS-RR RR8.12 Cut C3a (`v0.35.163`)**: `endpointCallDispatchChainWriteSet` and
--- `endpointCallDispatchWriteSet` moved to `IPC/CrossCore/EndpointCallDispatch.lean`
--- §3, beside the dispatch they mirror, so the production scheduler footprint
--- `schedLockSet_endpointCallOnCore` can read them.  The confinement theorem below
--- stays here: `observableSlotsConfinedToCores` is this module's predicate.
-
 /-- SM8.B.2 (**the live `.call` bound**): `endpointCallCrossCoreDispatch` — the
 function `API.dispatchWithCapChecked`'s `.call` arm routes through — writes no core
-outside `endpointCallDispatchWriteSet`.
+outside `endpointCallWriteSet`.
 
-This is the theorem the composition rule §5a was missing. The proof splits on
+The proof splits on
 exactly the scrutinees the dispatch splits on, so each branch's write set is the
 one that branch's states justify: the fail-closed arms, the no-receiver arm and
 the arm whose call links no reply stop at the WithCaps post-state (`endpointCallWriteSet`), and the rendezvous arm
-composes WithCaps, the per-core-silent donation and the chain walk at the
-post-donation state — `endpointCallLive_confinedToCores` instantiated at the
-receiver `ep.receiveQ.head` and the state `applyCallDonation` returns. -/
+composes WithCaps and the per-core-silent donation. -/
 theorem endpointCallCrossCoreDispatch_confinedToCores (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     observableSlotsConfinedToCores st
       (endpointCallCrossCoreDispatch endpointId caller payload
         executingCore st).1
-      (endpointCallDispatchWriteSet endpointId caller payload
-        executingCore st) := by
+      (endpointCallWriteSet st endpointId executingCore) := by
   have hCaps := endpointCallWithCapsOnCore_confinedToCores endpointId caller payload
     executingCore st hObjInv
-  -- A core outside the union is outside the endpoint-call leg, which is what
-  -- every arm short of the full rendezvous needs.
-  have hWiden : ∀ (stPost : SystemState) (extra : List CoreId),
-      observableSlotsConfinedToCores st stPost
-        (endpointCallWriteSet st endpointId executingCore) →
-      observableSlotsConfinedToCores st stPost
-        (endpointCallWriteSet st endpointId executingCore ++ extra) :=
-    fun _ _ h => observableSlotsConfinedToCores_mono
-      (fun _ hc => List.mem_append.mpr (Or.inl hc)) h
-  unfold endpointCallCrossCoreDispatch endpointCallDispatchWriteSet
-    endpointCallDispatchChainWriteSet
+  unfold endpointCallCrossCoreDispatch
   cases hWith : endpointCallWithCapsOnCore endpointId caller payload
       executingCore st with
   | mk stWith res =>
     rw [hWith] at hCaps
     cases res with
-    | error e => simp only []; exact hWiden _ _ hCaps
+    | error e => simp only []; exact hCaps
     | ok pair =>
       rcases pair with ⟨summary, sgi⟩
       simp only []
       cases hEp : st.getEndpoint? endpointId with
-      | none => simp only []; exact hWiden _ _ hCaps
+      | none => simp only []; exact hCaps
       | some ep =>
         simp only []
         cases hHead : ep.receiveQ.head with
-        | none => simp only []; exact hWiden _ _ hCaps
+        | none => simp only []; exact hCaps
         | some receiverTid =>
           simp only []
-          -- A call that links no reply donates nothing and walks no chain: it
+          -- A call that links no reply donates nothing: it
           -- stops at the WithCaps post-state.
           by_cases hLk : callRendezvousLinks st receiverTid payload = true
           rotate_left
-          · simp only [hLk, Bool.false_eq_true, ↓reduceIte]; exact hWiden _ _ hCaps
+          · simp only [hLk, Bool.false_eq_true, ↓reduceIte]; exact hCaps
           simp only [hLk, ↓reduceIte]
           cases hCallerV : SeLe4n.ThreadId.toValid? caller with
-          | none => simp only []; exact hWiden _ _ hCaps
+          | none => simp only []; exact hCaps
           | some callerV =>
             cases hRecvV : SeLe4n.ThreadId.toValid? receiverTid with
-            | none => simp only []; exact hWiden _ _ hCaps
+            | none => simp only []; exact hCaps
             | some receiverV =>
               simp only []
               cases hDon : applyCallDonationOnCore stWith callerV receiverV
                   (determineTargetCore st caller) (determineTargetCore st receiverTid) with
-              | error e => simp only []; exact hWiden _ _ hCaps
+              | error e => simp only []; exact hCaps
               | ok stDon =>
                 simp only []
-                exact endpointCallLive_confinedToCores st stWith stDon endpointId
-                  executingCore receiverTid hCaps
-                  (applyCallDonationOnCore_confinedToCores stWith stDon callerV receiverV
-                    (determineTargetCore st caller) (determineTargetCore st receiverTid) hDon)
-
-/-- SM8.B.2: on the rendezvous path the live write set **is** the §5a union,
-instantiated at the states the dispatch really produces, for a call that links
-a reply (one that links none walks no chain). Stated separately so
-the instantiation is visible rather than buried inside the proof above: the
-chain start is the resolved receiver and the chain state is the post-donation
-state, the two things the second review round said were being supplied by hand. -/
-theorem endpointCallDispatchWriteSet_eq_live_of_rendezvous (endpointId : SeLe4n.ObjId)
-    (caller : SeLe4n.ThreadId) (payload : SendPayload)
-    (executingCore : CoreId) (st stWith stDon : SystemState) (receiverTid : SeLe4n.ThreadId)
-    (callerV receiverV : SeLe4n.ValidThreadId) (summary : CapTransferSummary)
-    (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hRecv : (match st.getEndpoint? endpointId with
-              | some ep => ep.receiveQ.head
-              | none => none) = some receiverTid)
-    (hWith : endpointCallWithCapsOnCore endpointId caller payload
-      executingCore st = (stWith, .ok (summary, sgi)))
-    (hCallerV : SeLe4n.ThreadId.toValid? caller = some callerV)
-    (hLinks : callRendezvousLinks st receiverTid payload = true)
-    (hRecvV : SeLe4n.ThreadId.toValid? receiverTid = some receiverV)
-    (hDon : applyCallDonationOnCore stWith callerV receiverV
-      (determineTargetCore st caller) (determineTargetCore st receiverTid) = .ok stDon) :
-    endpointCallDispatchWriteSet endpointId caller payload
-        executingCore st
-      = endpointCallLiveWriteSet st endpointId executingCore stDon receiverTid := by
-  unfold endpointCallDispatchWriteSet endpointCallDispatchChainWriteSet endpointCallLiveWriteSet
-  cases hEp : st.getEndpoint? endpointId with
-  | none => rw [hEp] at hRecv; simp at hRecv
-  | some ep =>
-    rw [hEp] at hRecv
-    simp only [] at hRecv
-    simp only [hWith, hRecv, hLinks, ↓reduceIte, hCallerV, hRecvV, hDon]
+                exact observableSlotsConfinedToCores_mono (fun c hc => by simpa using hc)
+                  (observableSlotsConfinedToCores.append hCaps
+                    (applyCallDonationOnCore_confinedToCores stWith stDon callerV receiverV
+                      (determineTargetCore st caller) (determineTargetCore st receiverTid) hDon))
 
 -- ============================================================================
 -- §5c The live `.reply` arm itself
@@ -373,32 +322,6 @@ theorem applyReplyDonationOnCore_keep_cases {st sk sf : SystemState} {rid : SeLe
             · rw [descheduleKeepingCurrentOnCore_of_not_current _ _ _ hC]
               exact Or.inl rfl
 
-/-- The chain walk's cores do not see a run-link-only deschedule: it moves no
-home core and no blocking edge, and keeps the store's count. -/
-theorem pipChainWriteSet_descheduleAtPlacement (s0 : SystemState) (holder x : SeLe4n.ThreadId)
-    (ec : CoreId) (h0 : s0.objects.invExt) :
-    pipChainWriteSet (descheduleAtPlacement s0 holder) x ec
-        (descheduleAtPlacement s0 holder).objects.size
-      = pipChainWriteSet s0 x ec s0.objects.size := by
-  have hA := descheduleAtPlacement_objectsAgreeOffRunLinks s0 holder
-  have hI := descheduleAtPlacement_preserves_objects_invExt s0 holder h0
-  rw [hA.objects_size_eq hI h0]
-  exact pipChainWriteSet_congr ec _ _ _ x hI h0
-    (fun t => descheduleAtPlacement_determineTargetCore s0 holder t)
-    (fun t => blockingServer_of_objectsAgreeOffRunLinks _ _ t hA)
-
-/-- **The keep return's chain walk names the plain return's cores**, exactly. -/
-theorem applyReplyDonationOnCore_keep_pipChainWriteSet {st sk sf : SystemState}
-    {rid : SeLe4n.ReplyId} {targetVtid : SeLe4n.ValidThreadId} {ownerHome : CoreId}
-    {keep : Bool} {c : CoreId} (hObjInv : st.objects.invExt)
-    (hk : applyReplyDonationOnCore st rid targetVtid ownerHome keep c = .ok sk)
-    (hf : applyReplyDonationOnCore st rid targetVtid ownerHome = .ok sf)
-    (x : SeLe4n.ThreadId) (ec : CoreId) :
-    pipChainWriteSet sf x ec sf.objects.size = pipChainWriteSet sk x ec sk.objects.size := by
-  rcases applyReplyDonationOnCore_keep_cases hObjInv hk hf with h | ⟨holder, hsf, hInvK, _, _⟩
-  · rw [h]
-  · subst hsf; exact pipChainWriteSet_descheduleAtPlacement sk holder x ec hInvK
-
 /-- **The keep return's abandon core** is the plain return's, or the core the
 pre-state places the holder on. -/
 theorem applyReplyDonationOnCore_keep_faultAbandonCore {st sk sf : SystemState}
@@ -423,16 +346,6 @@ theorem applyReplyDonationOnCore_keep_faultAbandonCore {st sk sf : SystemState}
       unfold faultAbandonCore
       rw [descheduleAtPlacement_placedCoreOf?_ne sk holder t hT,
         descheduleAtPlacement_determineTargetCore]
-
-/-- The chain walk moves no placement and no home core, so no abandon core. -/
-theorem faultAbandonCore_propagatePipChainCrossCore (st : SystemState) (s : SeLe4n.ThreadId)
-    (ec : CoreId) (fuel : Nat) (h : st.objects.invExt) (t : SeLe4n.ThreadId) :
-    faultAbandonCore (propagatePipChainCrossCore st s ec fuel).1 t = faultAbandonCore st t := by
-  unfold faultAbandonCore
-  rw [placedCoreOf?_congr_of_bits t (fun c' =>
-      ⟨propagatePipChainCrossCore_queuedOn fuel st s t ec c' h,
-        by rw [propagatePipChainCrossCore_currentOnCore]⟩),
-    propagatePipChainCrossCore_determineTargetCore ec fuel st s h t]
 
 /-- **The keep dispatch's abandon core** is the plain dispatch's, or a core the
 declared `.reply` write set already names. -/
@@ -525,11 +438,9 @@ theorem endpointReplyCrossCoreDispatch_keep_faultAbandonCore (replier target : S
                   have hInvF := applyReplyDonationOnCore_preserves_objects_invExt _ _ _ _ _ hInv1 hDf
                   simp only [Prod.mk.injEq] at hk hf
                   obtain ⟨rfl, -⟩ := hk; obtain ⟨rfl, -⟩ := hf
-                  rw [faultAbandonCore_propagatePipChainCrossCore _ _ _ _ hInvK,
-                    faultAbandonCore_propagatePipChainCrossCore _ _ _ _ hInvF]
                   rcases applyReplyDonationOnCore_keep_faultAbandonCore hInv1 hDk hDf t with h | h
                   · exact Or.inl h
-                  · exact Or.inr (List.mem_append_left _ (List.mem_append_right _ h))
+                  · exact Or.inr (List.mem_append_right _ h)
 
 -- **WS-RR RR8.12 Cut C3a (`v0.35.163`)**: `endpointReplyDispatchWriteSet` moved to
 -- `IPC/CrossCore/EndpointReplyDispatch.lean` §6, beside the dispatch it mirrors, so
@@ -544,8 +455,8 @@ outside `endpointReplyDispatchWriteSet`.
 The proof splits on exactly the scrutinees the dispatch splits on, so each
 branch's write set is the one that branch's states justify. The fail-closed arms
 return the pre-state itself, so they are confined to `[]` and widen into
-anything; the success arm composes the reply, the donation return and the chain
-walk at the states the dispatch really produces. -/
+anything; the success arm composes the reply and the donation return at the
+states the dispatch really produces. -/
 theorem endpointReplyCrossCoreDispatch_confinedToCores (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt) (keep : Bool := false) :
@@ -598,9 +509,7 @@ theorem endpointReplyCrossCoreDispatch_confinedToCores (replier target : SeLe4n.
           cases hRid : answeredReplyObject? st target with
           | none =>
             simp only []
-            exact observableSlotsConfinedToCores.append hReply
-              (propagatePipChainCrossCore_confinedToCores executingCore
-                st1.objects.size st1 expected)
+            exact hReply
           | some rid =>
             simp only []
             cases hTV : SeLe4n.ThreadId.toValid? target with
@@ -622,15 +531,9 @@ theorem endpointReplyCrossCoreDispatch_confinedToCores (replier target : SeLe4n.
                 | error _ => rw [hDon, hR0] at hB; cases hB
                 | ok st2f =>
                 simp only []
-                -- The declared chain walk is read at the plain return's state; the
-                -- keep return's names the same cores (§5b-bis).
-                rw [applyReplyDonationOnCore_keep_pipChainWriteSet hInv1 hDon hR0]
-                exact observableSlotsConfinedToCores.append
-                  (observableSlotsConfinedToCores.append hReply
-                    (applyReplyDonationOnCore_confinedToCores st1 st2 rid targetV
-                      (determineTargetCore st1 target) hInv1 hDon))
-                  (propagatePipChainCrossCore_confinedToCores executingCore
-                    st2.objects.size st2 expected)
+                exact observableSlotsConfinedToCores.append hReply
+                  (applyReplyDonationOnCore_confinedToCores st1 st2 rid targetV
+                    (determineTargetCore st1 target) hInv1 hDon)
 
 -- ============================================================================
 -- §5c-bis  WS-RR RR8.12 Cut C6d — the live `.reply` ARM's confinement
@@ -847,26 +750,6 @@ theorem replyTransferOnCore_confinedToCores (replier callerTid : SeLe4n.ThreadId
 -- no core (`replyRecvPopDonation_confinedToCores`), so the arm's declared set is
 -- unchanged by the move.
 
--- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `replyRecvDescheduleAndWalkWriteSet` moved out of this module,
--- beside the transition it describes (since `v0.36.49` both live in
--- `IPC/CrossCore/EndpointReplyRecv.lean`).  A write set declared in a STAGED module is one the
--- production scheduler footprint cannot read, which is the layering rule Cuts 5
--- and 7 applied four times over.  The CONFINEMENT theorem stays here: it is an
--- SM8.B claim about `observableSlotsConfinedToCores`, which is this module's.
-
-theorem replyRecvDescheduleAndWalk_confinedToCores (holder recordedServer : SeLe4n.ThreadId)
-    (serverCore : CoreId) (st : SystemState) :
-    observableSlotsConfinedToCores st
-      (propagatePipChainCrossCore (descheduleAtPlacement st holder)
-        recordedServer serverCore
-        (descheduleAtPlacement st holder).objects.size).1
-      (replyRecvDescheduleAndWalkWriteSet holder recordedServer serverCore st) :=
-  observableSlotsConfinedToCores.append
-    (descheduleAtPlacement_confinedToCores st holder)
-    (propagatePipChainCrossCore_confinedToCores serverCore
-      (descheduleAtPlacement st holder).objects.size
-      (descheduleAtPlacement st holder) recordedServer)
-
 /-- **WS-RM (`v0.35.6`)**: the pop half writes **no** core.  Both its effects are
 per-core silent — the donation return writes neither a scheduler slot nor the
 machine, and SM8.A's `onCore_perCore_independence` puts the replenish queue
@@ -959,16 +842,15 @@ theorem replyRecvHolderDeschedule_confinedToCores (tid holder : SeLe4n.ThreadId)
 
 /-- SM8.B.2 / **WS-RM (`v0.35.6`)**: the post-receive half's per-core writes stay
 inside its write set.  The re-donation and *its* replenishment migration are
-per-core silent; what is not silent is the recorded server's deschedule and the
-chain reversion, and both are named. -/
+per-core silent; what is not silent is the holder's deschedule, and it is named. -/
 theorem replyRecvPostReceiveDonation_confinedToCores
-    (tid recordedServer nextThread : SeLe4n.ThreadId) (serverCore : CoreId)
+    (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
     (st st' : SystemState) (u : Unit)
-    (hStep : replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned? st
+    (hStep : replyRecvPostReceiveDonation tid nextThread returned? st
       = .ok (u, st')) :
     observableSlotsConfinedToCores st st'
-      (replyRecvPostReceiveDonationWriteSet tid recordedServer nextThread serverCore
+      (replyRecvPostReceiveDonationWriteSet tid nextThread
         returned? st) := by
   have hOkInj : ∀ {a b : SystemState},
       (Except.ok ((), a) : Except KernelError (Unit × SystemState)) = .ok (u, b) → a = b := by
@@ -978,50 +860,35 @@ theorem replyRecvPostReceiveDonation_confinedToCores
   cases returned? with
   | none =>
     simp only [] at hStep ⊢
-    split
-    · next hCall =>
-      simp only [hCall, if_true] at hStep
-      unfold replyRecvRendezvousChainCores
-      cases hDon : applyRendezvousCallDonation st tid nextThread with
+    split at hStep
+    · cases hDon : applyRendezvousCallDonation st tid nextThread with
       | error e => simp only [hDon] at hStep; exact absurd hStep (by simp)
       | ok st2 =>
         simp only [hDon] at hStep
         rw [← hOkInj hStep]
-        exact observableSlotsConfinedToCores.append
-          (applyRendezvousCallDonation_confinedToCores _ st2 _ _ hDon)
-          (propagatePipChainCrossCore_confinedToCores serverCore
-            st2.objects.size st2 recordedServer)
-    · next hCall =>
-      simp only [hCall, Bool.false_eq_true, if_false] at hStep
-      rw [← hOkInj hStep]
-      exact propagatePipChainCrossCore_confinedToCores serverCore st.objects.size st
-        recordedServer
+        exact applyRendezvousCallDonation_confinedToCores _ st2 _ _ hDon
+    · rw [← hOkInj hStep]
+      exact observableSlotsConfinedToCores_refl _ _
   | some pair =>
     obtain ⟨_scId, holder⟩ := pair
     simp only [] at hStep ⊢
     split
     · next hCall =>
       simp only [hCall, if_true] at hStep
-      unfold replyRecvRendezvousChainCores
       cases hDon : applyRendezvousCallDonation (replyRecvHolderDeschedule tid holder st) tid
           nextThread with
       | error e => simp only [hDon] at hStep; exact absurd hStep (by simp)
       | ok st2 =>
         simp only [hDon] at hStep
         rw [← hOkInj hStep]
-        -- Associated to the RIGHT so the declared set is `desched ++ ([] ++ pip)`,
-        -- which is `desched ++ pip` definitionally; the left association would
-        -- need `List.append_nil`.
-        exact observableSlotsConfinedToCores.append
-          (replyRecvHolderDeschedule_confinedToCores tid holder st)
+        exact observableSlotsConfinedToCores_mono (fun c hc => by simpa using hc)
           (observableSlotsConfinedToCores.append
-            (applyRendezvousCallDonation_confinedToCores _ st2 _ _ hDon)
-            (propagatePipChainCrossCore_confinedToCores serverCore
-              st2.objects.size st2 recordedServer))
+            (replyRecvHolderDeschedule_confinedToCores tid holder st)
+            (applyRendezvousCallDonation_confinedToCores _ st2 _ _ hDon))
     · next hCall =>
       simp only [hCall, Bool.false_eq_true, if_false] at hStep
       rw [← hOkInj hStep]
-      exact replyRecvDescheduleAndWalk_confinedToCores holder recordedServer serverCore st
+      exact descheduleAtPlacement_confinedToCores st holder
 
 /-- SM8.B.2: a scheduler- and machine-preserving prefix can be dropped from a
 confinement statement.
@@ -1288,9 +1155,9 @@ theorem handleRescheduleSgiOnCore_confinedToCores (st st' : SystemState) (c : Co
 **executing** core. Its remote leg is an SGI *return value*, not a state
 change: the home core is poked, and pokes are not writes. -/
 theorem suspendRescheduleOnCore_confinedToCores (st st' : SystemState)
-    (home executingCore : CoreId) (wasCurrentHome localDeboosted : Bool)
+    (home executingCore : CoreId) (wasCurrentHome : Bool)
     (sgi : Option (CoreId × Concurrency.SgiKind))
-    (h : suspendRescheduleOnCore st home executingCore wasCurrentHome localDeboosted
+    (h : suspendRescheduleOnCore st home executingCore wasCurrentHome
       = .ok (st', sgi)) :
     observableSlotsConfinedToCores st st' [executingCore] := by
   unfold suspendRescheduleOnCore at h
@@ -1604,10 +1471,9 @@ function `API.dispatchCapabilityOnly`'s `.tcbSuspend` arm routes through —
 writes no core outside `suspendThreadOnCoreWriteSet`.
 
 Four of its steps are per-core silent (both donation arms, `clearPendingState`,
-the `.Inactive` store); the four that are not are the teardown's own reclaim
+the `.Inactive` store); the three that are not are the teardown's own reclaim
 step (**WS-RR RR8.12**; the holder deschedule since `v0.35.158`), the
-priority-inheritance reversion, the placement dequeue and the G7 scheduling
-point, and all four are named. The closing `mono`
+placement dequeue and the G7 scheduling point, and all three are named. The closing `mono`
 is only re-ordering — the composition produces the cores in execution order, the
 declared set lists them in reading order. -/
 theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
@@ -1631,36 +1497,9 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
     · next hInact =>
       rw [if_neg hInact] at hStep
       have hCancel := cancelIpcKeepingContexts_confinedToCores st vtid.val tcb
-      -- The chain reversion, stated over the same `blockingServer` scrutinee the
-      -- transition and the write set both read, so the two stay in step.
-      have hPre : observableSlotsConfinedToCores st
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId =>
-             (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId =>
-             pipChainWriteSet (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId
-               executingCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).objects.size
-           | none => []) := by
-        cases hSrv : PriorityInheritance.blockingServer st vtid.val with
-        | none => exact hCancel
-        | some serverId =>
-          simpa only [List.nil_append] using observableSlotsConfinedToCores.append hCancel
-            (propagatePipChainCrossCore_confinedToCores executingCore _ _ serverId)
       have hD : observableSlotsConfinedToCores
-          (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId =>
-             (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
-          (descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
-           | some serverId =>
-             (PriorityInheritance.propagatePipChainCrossCore
-               (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-           | none => Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
+          (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
+          (descheduleAt (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)
             vtid.val (placedCoreOf? st vtid.val))
           (descheduleAtPlacementCores st vtid.val) :=
         descheduleAtPlacementCores_eq_toList st vtid.val ▸
@@ -1668,13 +1507,13 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
       have hAll := observableSlotsConfinedToCores.append
           (observableSlotsConfinedToCores.append
             (observableSlotsConfinedToCores.append
-              (observableSlotsConfinedToCores.append hPre hD)
+              (observableSlotsConfinedToCores.append hCancel hD)
               (clearPendingState_confinedToCores _ vtid.val))
             (suspendInactiveTail_confinedToCores _ vtid.val))
-          (suspendRescheduleOnCore_confinedToCores _ st' _ executingCore _ _ sgi hStep)
+          (suspendRescheduleOnCore_confinedToCores _ st' _ executingCore _ sgi hStep)
       refine observableSlotsConfinedToCores_mono (fun c hc => ?_) hAll
-      simp only [List.append_nil, List.mem_append, or_assoc] at hc ⊢
-      exact hc
+      simpa only [List.append_nil, List.mem_append, or_assoc, List.not_mem_nil, false_or]
+        using hc
 
 -- ============================================================================
 -- §5f The live `.tcbResume` arm

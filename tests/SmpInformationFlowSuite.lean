@@ -443,15 +443,7 @@ set_option maxRecDepth 8192
 -- walk's write set (proved by fuel induction) and the union that bounds the
 -- live `.call` arm.  Without these the cross-core write sets bound only the
 -- below-API transitions, and a claim about the live dispatch would be false.
-#check @updatePipBoostOnCore_confinedToCores
-#check @pipBoostWithWake_confinedToCores
-#check @pipChainWriteSet
-#check @propagatePipChainCrossCore_confinedToCores
 #check @applyCallDonation_confinedToCores
-#check @endpointCallLiveWriteSet
-#check @endpointCallWriteSet_subset_live
-#check @pipChainWriteSet_subset_live
-#check @endpointCallLive_confinedToCores
 #check @cancelIpcBlocking_confinedToCores
 #check @cancelIpcBlockingOnCore_confinedToCores
 #check @cancelIpcBlockingOnCore_crossCoreNonInterference
@@ -465,10 +457,7 @@ set_option maxRecDepth 8192
 #check @endpointCallWithCapsOnCore_scheduler_eq
 #check @endpointCallWithCapsOnCore_machine_eq
 #check @endpointCallWithCapsOnCore_confinedToCores
-#check @endpointCallDispatchChainWriteSet
-#check @endpointCallDispatchWriteSet
 #check @endpointCallCrossCoreDispatch_confinedToCores
-#check @endpointCallDispatchWriteSet_eq_live_of_rendezvous
 #check @endpointCallCrossCoreDispatch_crossCoreNonInterference
 -- The three live arms the fourth review round found uncovered.
 #check @linkCallerReply_confinedToCores
@@ -496,8 +485,6 @@ set_option maxRecDepth 8192
 #check @endpointReplyDispatchWriteSet
 #check @endpointReplyCrossCoreDispatch_confinedToCores
 #check @endpointReplyCrossCoreDispatch_crossCoreNonInterference
-#check @replyRecvDescheduleAndWalkWriteSet
-#check @replyRecvDescheduleAndWalk_confinedToCores
 #check @replyRecvPopDonation_confinedToCores
 #check @replyRecvPostReceiveDonationWriteSet
 #check @replyRecvPostReceiveDonation_confinedToCores
@@ -716,8 +703,6 @@ set_option maxRecDepth 8192
 #check @setPriorityOnCore_crossCoreNonInterference
 #check @setMCPriorityOnCore_confinedToCores
 #check @setMCPriorityOnCore_crossCoreNonInterference
-#check @repropagateFromWaiter_confinedToCores
-#check @priorityChangeMid_chainShape
 -- Round 15: the memory-subsystem arms, proven to write NO core rather than
 -- excused by an allowlist entry.
 #check @SchedulerMachineFramed

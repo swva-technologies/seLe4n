@@ -125,46 +125,6 @@ theorem ipcBufferReadsAgree_markKeyChangeParts (st : SystemState) (tid : SeLe4n.
     · exact markKeyFlagsOver_machine _ _ _ _ _
   · rfl
 
-/-- A priority boost keeps every read: it writes the holder's boost, its
-run-queue links and reschedule flags. -/
-theorem ipcBufferReadsAgree_updatePipBoostOnCore (st : SystemState) (c : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) :
-    ipcBufferReadsAgree (PriorityInheritance.updatePipBoostOnCore st c tid) st := by
-  rw [PriorityInheritance.updatePipBoostOnCore_eq_impl]
-  unfold PriorityInheritance.updatePipBoostOnCoreImpl
-  split
-  · dsimp only
-    split
-    · exact .refl _
-    · have a1 := ipcBufferReadsAgree_updateTcb st tid
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode st tid })
-        (fun _ => ⟨rfl, rfl⟩)
-      generalize st.updateTcb tid
-        (fun x => { x with pipBoostCode := PriorityInheritance.computeMaxWaiterCode st tid }) = s1 at a1
-      refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
-      split
-      · exact (ipcBufferReadsAgree_runRequeueOnCore s1 c tid _).trans a1
-      · exact a1
-  · exact .refl _
-
-/-- The priority walk keeps every read. -/
-theorem ipcBufferReadsAgree_propagatePipChainStateWalk :
-    ∀ (n : Nat) (st : SystemState) (tid : SeLe4n.ThreadId),
-      ipcBufferReadsAgree (PriorityInheritance.propagatePipChainStateWalk st tid n) st
-  | 0, st, _ => .refl st
-  | n + 1, st, tid => by
-    unfold PriorityInheritance.propagatePipChainStateWalk
-    have a1 := ipcBufferReadsAgree_updatePipBoostOnCore st (determineTargetCore st tid) tid
-    split
-    · exact (ipcBufferReadsAgree_propagatePipChainStateWalk n _ _).trans a1
-    · exact a1
-
-theorem ipcBufferReadsAgree_propagatePipChainCrossCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (ec : Concurrency.CoreId) :
-    ipcBufferReadsAgree (PriorityInheritance.propagatePipChainCrossCore st tid ec).1 st := by
-  rw [PriorityInheritance.propagatePipChainCrossCore_eq_walks]
-  exact ipcBufferReadsAgree_propagatePipChainStateWalk _ st tid
-
 /-- **The call rendezvous keeps every read**: it pops the endpoint's queue,
 wakes the receiver, blocks the caller on its reply, writes the reply object and
 links the caller to the receiver's reply waiters, never a VSpace root, a
@@ -206,10 +166,8 @@ every buffer where the call found it. -/
 theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (core : Concurrency.CoreId) :
-    ipcBufferReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-      (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 st :=
-  (ipcBufferReadsAgree_propagatePipChainCrossCore _ r core).trans
-    (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r nextCode rid core)
+    ipcBufferReadsAgree (storeCallRendezvousReady st endpointId caller r nextCode rid core) st :=
+  (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r nextCode rid core)
 
 /-! ## The delivery -/
 
@@ -229,8 +187,7 @@ receiver is, unexpectedly, not ready. -/
     (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  deliverLongCallFrame (PriorityInheritance.propagatePipChainCrossCore
-      (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 r
+  deliverLongCallFrame (storeCallRendezvousReady st endpointId caller r nextCode rid core) r
     layout rf len caller badgeWord badged
 
 /-- **The staged call rendezvous is the delivered one** for a message of more
@@ -250,8 +207,7 @@ theorem stageWokenDelivery_performCallRendezvous_long (st : SystemState)
       performCallDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDeliveredLong deliverLongCallFrame
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext, Architecture.stageWokenDelivery_some,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0
       (ipcBufferReadsAgree_callWoken st endpointId caller r _ rid core).words hSize hLen]
 

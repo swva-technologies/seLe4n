@@ -327,11 +327,10 @@ written pop (`replyPopWritten`) then the server's priority walk.  Out of line,
 so the transfer after it reads the popped state as one value rather than as a
 join over the two pops, which kept the transfer's slot offsets from folding. -/
 @[noinline] def replyCapsHeldPop (S1 : SystemState) (rid : SeLe4n.ReplyId)
-    (c server : SeLe4n.ThreadId) (keepCurrent : Bool) (core : Concurrency.CoreId)
+    (c : SeLe4n.ThreadId) (keepCurrent : Bool) (core : Concurrency.CoreId)
     (recv : Bool) : SystemState :=
   bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
-  else (PriorityInheritance.propagatePipChainCrossCore
-    (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+  else (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
 
 /-- **The pop a capability-transferring reply runs before its transfer, for a
 caller recording no server**: as `replyCapsHeldPop`, with no server to walk. -/
@@ -356,7 +355,7 @@ before the reply's writes. -/
     (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8)
     (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
-  let X := replyCapsHeldPop S1 rid c server keepCurrent core recv
+  let X := replyCapsHeldPop S1 rid c keepCurrent core recv
   capTransferK X c.toObjId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
@@ -430,8 +429,7 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
-  have hAX := (ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
-    ((ipcBufferReadsAgree_replyPopWritten _ rid c
+  have hAX := ((ipcBufferReadsAgree_replyPopWritten _ rid c
       (determineTargetCore (storeReplyRendezvousReady st c server rid) c) keep core).trans
       (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid))
   unfold replyTransferOnCoreChecked
@@ -444,8 +442,7 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
   rw [show (storeReplyLeg st c rid msg).unlinkReplyWaiter c server =
       storeReplyRendezvous st c server rid msg from rfl,
     storeReplyRendezvous_eq_hold _ _ _ _ _]
-  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id]
   unfold replyTransferCaps
   rw [hRq stcb hS, hTgt]
   subst hMsg

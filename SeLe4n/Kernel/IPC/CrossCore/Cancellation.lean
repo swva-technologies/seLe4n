@@ -3187,18 +3187,15 @@ namespace Lifecycle.Suspend
 reschedule seam factored out of `suspendThreadOnCore` so the SGI discipline is
 provable arm-by-arm.  `runningCore` is the core the victim was current on
 (`runningCoreOf?`; the executing core when it was current nowhere, since
-WS-RR RR8.6).  Four arms:
+WS-RR RR8.6).  Three arms:
 
 * victim was current on the **executing** core (`wasCurrent ∧ runningCore = ec`):
   reschedule inline, surface nothing;
 * victim was current on a **remote** core: surface that core's `.reschedule`
-  SGI — running the local preemption gate first iff the G2b PIP revert
-  deboosted the executing core's own current thread (`localDeboosted`,
-  PR #831 review 2);
-* victim not current anywhere: surface nothing — but still run the local
-  preemption gate on a local disinheritance. -/
+  SGI;
+* victim not current anywhere: surface nothing. -/
 noncomputable def suspendRescheduleOnCore (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool)
+    (wasCurrent : Bool)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   if wasCurrent then
     if runningCore == executingCore then
@@ -3206,44 +3203,34 @@ noncomputable def suspendRescheduleOnCore (st : SystemState) (runningCore execut
       | .ok st' => .ok (st', none)
       | .error e => .error e
     else
-      if localDeboosted then
-        match handleRescheduleSgiOnCore st executingCore with
-        | .ok st' => .ok (st', some (runningCore, SgiKind.reschedule))
-        | .error e => .error e
-      else
-        .ok (st, some (runningCore, SgiKind.reschedule))
+      .ok (st, some (runningCore, SgiKind.reschedule))
   else
-    if localDeboosted then
-      match handleRescheduleSgiOnCore st executingCore with
-      | .ok st' => .ok (st', none)
-      | .error e => .error e
-    else
-      .ok (st, none)
+    .ok (st, none)
 
 /-- `suspendRescheduleOnCore` as compiled: the local reschedule never refuses
 (`handleRescheduleSgiOnCore_eq_state`), so the state and the interrupt are each
 chosen once and the answer is built once. -/
 def suspendRescheduleOnCoreImpl (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool)
+    (wasCurrent : Bool)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let remote := wasCurrent && !(runningCore == executingCore)
-  let st' := if localDeboosted || (wasCurrent && !remote) then
+  let st' := if wasCurrent && !remote then
       handleRescheduleOnCoreState st executingCore else st
   .ok (st', if remote then some (runningCore, SgiKind.reschedule) else none)
 
 @[csimp] theorem suspendRescheduleOnCore_eq_impl :
     @suspendRescheduleOnCore = @suspendRescheduleOnCoreImpl := by
-  funext st runningCore executingCore wasCurrent localDeboosted
+  funext st runningCore executingCore wasCurrent
   unfold suspendRescheduleOnCore suspendRescheduleOnCoreImpl
   rw [handleRescheduleSgiOnCore_eq_state]
-  cases wasCurrent <;> cases localDeboosted <;> cases runningCore == executingCore <;> rfl
+  cases wasCurrent <;> cases runningCore == executingCore <;> rfl
 
 /-- WS-SM SM6.E (SGI discipline, G7-dispatch level): every SGI the dispatch
 surfaces is a `.reschedule` targeting the running core, and only when that core
 is remote. -/
 theorem suspendRescheduleOnCore_sgi_shape (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (c : CoreId) (k : SgiKind)
-    (h : suspendRescheduleOnCore st home ec wc ld = .ok (st', some (c, k))) :
+    (home ec : CoreId) (wc : Bool) (c : CoreId) (k : SgiKind)
+    (h : suspendRescheduleOnCore st home ec wc = .ok (st', some (c, k))) :
     c = home ∧ k = SgiKind.reschedule ∧ home ≠ ec := by
   unfold suspendRescheduleOnCore at h
   split at h
@@ -3253,26 +3240,16 @@ theorem suspendRescheduleOnCore_sgi_shape (st st' : SystemState)
       · cases h
     · rename_i hNotLocal
       have hne : home ≠ ec := fun hEq => hNotLocal (by simp [hEq])
-      split at h
-      · split at h
-        · injection h with h; injection h with h1 h2
-          injection h2 with h2; injection h2 with hc hk
-          exact ⟨hc.symm, hk.symm, hne⟩
-        · cases h
-      · injection h with h; injection h with h1 h2
-        injection h2 with h2; injection h2 with hc hk
-        exact ⟨hc.symm, hk.symm, hne⟩
-  · split at h
-    · split at h
-      · injection h with h; injection h with h1 h2; cases h2
-      · cases h
-    · injection h with h; injection h with h1 h2; cases h2
+      injection h with h; injection h with h1 h2
+      injection h2 with h2; injection h2 with hc hk
+      exact ⟨hc.symm, hk.symm, hne⟩
+  · injection h with h; injection h with h1 h2; cases h2
 
 /-- WS-SM SM6.E (G7-dispatch level): a local home surfaces no SGI. -/
 theorem suspendRescheduleOnCore_local_no_sgi (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi : Option (CoreId × SgiKind))
+    (home ec : CoreId) (wc : Bool) (sgi : Option (CoreId × SgiKind))
     (hLocal : home = ec)
-    (h : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi)) :
+    (h : suspendRescheduleOnCore st home ec wc = .ok (st', sgi)) :
     sgi = none := by
   unfold suspendRescheduleOnCore at h
   split at h
@@ -3282,11 +3259,7 @@ theorem suspendRescheduleOnCore_local_no_sgi (st st' : SystemState)
       · cases h
     · rename_i hNotLocal
       exact absurd (by simp [hLocal]) hNotLocal
-  · split at h
-    · split at h
-      · injection h with h; injection h with h1 h2; exact h2.symm
-      · cases h
-    · injection h with h; injection h with h1 h2; exact h2.symm
+  · injection h with h; injection h with h1 h2; exact h2.symm
 
 /-- WS-SM SM6.E (live wiring): the **complete** per-core suspend — the
 cross-core analogue of `suspendThread`, exactly as `resumeThreadOnCore`
@@ -3385,8 +3358,7 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- `suspendThreadOnCoreLockSet` declares it, and removed at below.
       -- Nothing between here and the removal moves a thread between scheduler
       -- slots: the IPC cancel writes objects and, at a cut head, reschedule
-      -- flags, and the priority-inheritance revert re-buckets a chain member
-      -- inside the queue it already sits in.
+      -- flags.
       let placed := placedCoreOf? st tid
       -- G7-precapture (PR #831 review 4, P1): the core ACTUALLY running the
       -- victim (`runningCoreOf?`) — its home on every committed state (the
@@ -3396,31 +3368,12 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- read because G7 asks a different question of it (which core must
       -- choose a successor) than G4 does (where the thread is).
       let runningCore? := runningCoreOf? st tid
-      -- Local-disinheritance precapture (PR #831 review 2): the executing
-      -- core's current thread's entry-time effective priority.  G2b's PIP
-      -- revert can LOWER it (the current thread may be a chain member — e.g.
-      -- the executing core is running the victim's server), and a
-      -- deboosted-but-still-current thread receives no SGI (the diff seam
-      -- pokes only *remote* cores), so the drop is re-checked at G7 and a
-      -- LOCAL scheduling point is run.
-      let execCurPre := currentEffectivePrio? st executingCore
-      -- G2-precapture (D4-N, SM6.E ordering fix — see `suspendThread`): the
-      -- reply-blocking edge is read before G2 clears it.
-      let maybeBlockingServer := PriorityInheritance.blockingServer st tid
       -- G2 (WS-ZA ZA6.33): seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`):
       -- the endpoint and notification waits dequeued from the one object the
       -- thread state names, a reply wait ended by `reply_remove_tcb` -- the
       -- frame cut off its stack and off the context it heads, which stays with
       -- the thread it is bound to.  Nothing is handed back and nothing refuses.
       let st := cancelIpcKeepingContexts st tid tcb
-      -- G2b (D4-N × SM5.F.4): revert the PIP chain from the captured server
-      -- on the post-teardown state, migrating each chain member's run-queue
-      -- bucket on its OWN home core (the boot-pinned `revertPriorityInheritance`
-      -- migrated only the boot queue — the SM5.F per-core-PIP-migration gap).
-      let st := match maybeBlockingServer with
-        | some serverId =>
-          (PriorityInheritance.propagatePipChainCrossCore st serverId executingCore).1
-        | none => st
       -- G4 (WS-RR RR8.6): deschedule the victim where the state places it —
       -- one removal, at the pre-captured placement, in place of the home
       -- removal and the running-core removal that used to stand here.
@@ -3437,80 +3390,26 @@ def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
       -- G6b (WS-ZA ZA6.6): the victim's yield link cancelled, seL4-MCS's
       -- `schedContext_cancelYieldTo` as the last write of its `suspend`.
       let st := cancelYieldTo st tid
-      -- Local-disinheritance recheck (PR #831 review 2): the executing core's
-      -- entry-time current thread is STILL current and its effective priority
-      -- dropped across the pipeline (the G2b revert deboosted it) — a ready
-      -- local thread may now outrank the running choice, and no SGI ever
-      -- reaches the executing core, so G7 must run the local preemption gate.
       suspendRescheduleOnCore st (runningCore?.getD executingCore) executingCore
-        runningCore?.isSome (currentDeboostedFrom st executingCore execCurPre)
+        runningCore?.isSome
   | none => .error (.invalidArgument 0)
 
 /-- WS-ZA ZA5.2: `suspendRescheduleOnCore`'s state, which it always reaches
 (`suspendRescheduleOnCore_eq_state`): the local scheduling point never refuses. -/
 def suspendRescheduleState (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool) : SystemState :=
+    (wasCurrent : Bool) : SystemState :=
   if wasCurrent then
     if runningCore == executingCore then handleRescheduleOnCoreState st executingCore
-    else if localDeboosted then handleRescheduleOnCoreState st executingCore
     else st
-  else if localDeboosted then handleRescheduleOnCoreState st executingCore
   else st
 
 theorem suspendRescheduleOnCore_eq_state (st : SystemState) (runningCore executingCore : CoreId)
-    (wasCurrent localDeboosted : Bool) :
-    ∃ sgi, suspendRescheduleOnCore st runningCore executingCore wasCurrent localDeboosted =
-      .ok (suspendRescheduleState st runningCore executingCore wasCurrent localDeboosted, sgi) := by
+    (wasCurrent : Bool) :
+    ∃ sgi, suspendRescheduleOnCore st runningCore executingCore wasCurrent =
+      .ok (suspendRescheduleState st runningCore executingCore wasCurrent, sgi) := by
   unfold suspendRescheduleOnCore suspendRescheduleState
   simp only [handleRescheduleSgiOnCore_eq_state]
-  split <;> (try split) <;> (try split) <;> exact ⟨_, rfl⟩
-
-/-- WS-ZA ZA5.2: the executing core's current thread's effective priority:
-`currentEffectivePrio?` without its pair or `some`.  With no current thread,
-or none in the store, it is 0, which the deboost test never reads as a
-priority: it reads none from the current code, and no priority falls below 0. -/
-@[inline] def currentEffectivePrioWord (st : SystemState) (ec : CoreId) : Nat :=
-  let k := st.scheduler.currentCode.get ec
-  if k = 0 then 0
-  else
-    match st.getTcb? ⟨k⟩ with
-    | some t => t.boostedPriority.val
-    | none => 0
-
-/-- WS-ZA ZA5.2: `currentDeboostedFrom` over the snapshot's current code and
-effective priority (`currentDeboostedFrom_eq_code`). -/
-def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode : UInt64) (prio : Nat) :
-    Bool :=
-  if curCode = 0 then false
-  else
-    post.scheduler.currentCode.get ec == curCode &&
-      (match post.getTcb? ⟨curCode⟩ with
-       | some t => decide (t.boostedPriority.val < prio)
-       | none => false)
-
-theorem currentDeboostedFrom_eq_code (st post : SystemState) (ec : CoreId) :
-    currentDeboostedFrom post ec (currentEffectivePrio? st ec) =
-      currentDeboostedFromCode post ec (st.scheduler.currentCode.get ec)
-        (currentEffectivePrioWord st ec) := by
-  unfold currentEffectivePrio? currentEffectivePrioWord
-  simp only [SchedulerState.currentOnCore]
-  generalize st.scheduler.currentCode.get ec = k
-  by_cases hk : k = 0
-  · simp only [hk, SeLe4n.ThreadId.ofLinkCode, ↓reduceIte]; rfl
-  · simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
-    cases hT : st.getTcb? ⟨k⟩ with
-    | none =>
-      unfold currentDeboostedFromCode
-      cases post.getTcb? ⟨k⟩ <;> simp [currentDeboostedFrom, hk]
-    | some t =>
-      unfold currentDeboostedFrom currentDeboostedFromCode
-      simp only [resolveEffectivePrioDeadline_eq, TCB.boostedPriority, hk, ↓reduceIte]
-      rw [currentOnCore_beq_some]
-      have hL : SeLe4n.ThreadId.linkIs (post.scheduler.currentCode.get ec) ⟨k⟩ =
-          (post.scheduler.currentCode.get ec == k) := by
-        by_cases h : post.scheduler.currentCode.get ec = k <;>
-          simp [SeLe4n.ThreadId.linkIs, h, hk]
-      rw [hL]; rfl
+  split <;> (try split) <;> exact ⟨_, rfl⟩
 
 -- ============================================================================
 -- §14  WS-RR RR2.17 — the `.tcbSuspend` operation preserves `ipcInvariant`
@@ -3559,12 +3458,12 @@ theorem clearPendingState_notification_backward (st : SystemState) (tid : SeLe4n
   · exact id
 
 /-- WS-RR RR2.17: a successful suspend-reschedule either left the state alone or
-ran exactly one `handleRescheduleSgiOnCore`.  Its four arms differ only in which
+ran exactly one `handleRescheduleSgiOnCore`.  Its three arms differ only in which
 SGI they surface, which is why every state-level consequence factors through this
 dichotomy instead of repeating the case split. -/
 theorem suspendRescheduleOnCore_state_dichotomy (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?)) :
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?)) :
     st' = st ∨ handleRescheduleSgiOnCore st ec = .ok st' := by
   revert hStep
   unfold suspendRescheduleOnCore
@@ -3576,36 +3475,22 @@ theorem suspendRescheduleOnCore_state_dichotomy (st st' : SystemState)
         intro hStep
         simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
         exact Or.inr (hStep.1 ▸ rfl)
-    · split
-      · cases hH : handleRescheduleSgiOnCore st ec with
-        | error e => intro hStep; cases hStep
-        | ok stH =>
-          intro hStep
-          simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-          exact Or.inr (hStep.1 ▸ rfl)
-      · intro hStep
-        simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-        exact Or.inl hStep.1.symm
-  · split
-    · cases hH : handleRescheduleSgiOnCore st ec with
-      | error e => intro hStep; cases hStep
-      | ok stH =>
-        intro hStep
-        simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-        exact Or.inr (hStep.1 ▸ rfl)
     · intro hStep
       simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
       exact Or.inl hStep.1.symm
+  · intro hStep
+    simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
+    exact Or.inl hStep.1.symm
 
 /-- WS-RR RR2.17: the suspend's local scheduling point frames every
 notification — its only object write is the preempted thread's context save. -/
 theorem suspendRescheduleOnCore_notification_backward (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
     (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) (ntfn : Notification)
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?))
     (h : st'.objects[oid]? = some (.notification ntfn)) :
     st.objects[oid]? = some (.notification ntfn) := by
-  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc ld sgi? hStep with
+  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc sgi? hStep with
     hEq | hH
   · exact hEq ▸ h
   · exact handleRescheduleSgiOnCore_notification_backward st ec st' hInv oid ntfn hH h
@@ -3613,11 +3498,11 @@ theorem suspendRescheduleOnCore_notification_backward (st st' : SystemState)
 /-- WS-RR RR2.17: the suspend's local scheduling point preserves the object-store
 invariant. -/
 theorem suspendRescheduleOnCore_preserves_objects_invExt (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
     (hInv : st.objects.invExt)
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?)) :
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?)) :
     st'.objects.invExt := by
-  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc ld sgi? hStep with
+  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc sgi? hStep with
     hEq | hH
   · exact hEq ▸ hInv
   · exact handleRescheduleSgiOnCore_preserves_objects_invExt st ec st' hInv hH
@@ -3653,7 +3538,7 @@ theorem suspendThreadOnCore_sgi_remote_reschedule (st st' : SystemState)
   split at h
   · split at h
     · cases h
-    · obtain ⟨hc, hk, hne⟩ := suspendRescheduleOnCore_sgi_shape _ _ _ _ _ _ _ _ h
+    · obtain ⟨hc, hk, hne⟩ := suspendRescheduleOnCore_sgi_shape _ _ _ _ _ _ _ h
       refine ⟨?_, hk, hc ▸ hne⟩
       cases hR : runningCoreOf? st vtid.val with
       | none => exact absurd (by simp [hR]) hne
@@ -3676,7 +3561,7 @@ theorem suspendThreadOnCore_local_no_sgi (st st' : SystemState)
   split at h
   · split at h
     · cases h; rfl
-    · exact suspendRescheduleOnCore_local_no_sgi _ _ _ _ _ _ _ hLocal h
+    · exact suspendRescheduleOnCore_local_no_sgi _ _ _ _ _ _ hLocal h
   · cases h
 
 /-- WS-ZA ZA6.33: **the suspend is total**: a thread that is held is
@@ -3689,7 +3574,7 @@ theorem suspendThreadOnCore_total (st : SystemState) (vtid : SeLe4n.ValidThreadI
   · exact ⟨st, none, by simp only [suspendThreadOnCore, hGet, hI, ↓reduceIte]⟩
   have hb : (tcb.threadState == .Inactive) = false := by simpa using hI
   simp only [suspendThreadOnCore, hGet, hb, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨sgi, h⟩ := suspendRescheduleOnCore_eq_state _ _ _ _ _
+  obtain ⟨sgi, h⟩ := suspendRescheduleOnCore_eq_state _ _ _ _
   exact ⟨_, sgi, h⟩
 
 end Lifecycle.Suspend
@@ -3909,18 +3794,6 @@ theorem releaseRemoveThread_ipcInvariantStage (st : SystemState) (tid : SeLe4n.T
    fun _ h => ipcInvariant_of_objectsAgreeOffSchedulerLinks
      (.of_releaseLinks (releaseRemoveThread_agree st tid)) h⟩
 
-/-- WS-RR RR2.17: the cross-core priority-inheritance revert is a stage — it
-writes `pipBoost` and run-queue buckets, never a notification. -/
-theorem propagatePipChainCrossCore_ipcInvariantStage (st : SystemState)
-    (serverId : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) :
-    IpcInvariantStage st (PriorityInheritance.propagatePipChainCrossCore st serverId ec fuel).1 :=
-  IpcInvariantStage.of_notification_backward
-    (fun h => PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt st
-      serverId ec fuel h)
-    (fun oid ntfn hInv hObj =>
-      PriorityInheritance.propagatePipChainCrossCore_notification_backward st serverId ec fuel
-        hInv oid ntfn hObj)
-
 /-- WS-RR RR2.17: the donation-cancellation dispatcher is a stage on the arm that
 succeeds; on an error arm the composite never reaches the next stage. -/
 theorem cancelSuspendDonation_ipcInvariantStage (st st' : SystemState)
@@ -3983,13 +3856,13 @@ theorem tcbStore_ipcInvariantStage (st st' : SystemState) (tid : SeLe4n.ThreadId
 
 /-- WS-RR RR2.17: the suspend's local scheduling point is a stage. -/
 theorem suspendRescheduleOnCore_ipcInvariantStage (st st' : SystemState)
-    (home ec : CoreId) (wc ld : Bool) (sgi? : Option (CoreId × SgiKind))
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?)) :
+    (home ec : CoreId) (wc : Bool) (sgi? : Option (CoreId × SgiKind))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?)) :
     IpcInvariantStage st st' :=
   IpcInvariantStage.of_notification_backward
-    (fun h => suspendRescheduleOnCore_preserves_objects_invExt st st' home ec wc ld sgi? h hStep)
+    (fun h => suspendRescheduleOnCore_preserves_objects_invExt st st' home ec wc sgi? h hStep)
     (fun oid ntfn hInv hObj =>
-      suspendRescheduleOnCore_notification_backward st st' home ec wc ld sgi? hInv oid ntfn
+      suspendRescheduleOnCore_notification_backward st st' home ec wc sgi? hInv oid ntfn
         hStep hObj)
 
 
@@ -4068,19 +3941,11 @@ theorem suspendThreadOnCore_ipcInvariantStage
       case isFalse =>
         -- Stages 1-2: the IPC teardown, then the cross-core PIP revert.
         refine IpcInvariantStage.trans (st' := ?_) ?_ ?_
-        · exact (match PriorityInheritance.blockingServer st vtid.val with
-                 | some serverId => (PriorityInheritance.propagatePipChainCrossCore
-                     (cancelIpcKeepingContexts st vtid.val tcb) serverId executingCore).1
-                 | none => cancelIpcKeepingContexts st vtid.val tcb)
-        · cases PriorityInheritance.blockingServer st vtid.val with
-          | none => exact cancelIpcKeepingContexts_ipcInvariantStage st vtid.val tcb
-          | some serverId =>
-              exact IpcInvariantStage.trans
-                (cancelIpcKeepingContexts_ipcInvariantStage st vtid.val tcb)
-                (propagatePipChainCrossCore_ipcInvariantStage _ serverId executingCore _)
+        · exact (cancelIpcKeepingContexts st vtid.val tcb)
+        · exact cancelIpcKeepingContexts_ipcInvariantStage st vtid.val tcb
         · -- Stage 3 onwards, on the post-revert state.
           refine IpcInvariantStage.trans ?_
-            (suspendRescheduleOnCore_ipcInvariantStage _ st' _ executingCore _ _ sgi? hStep)
+            (suspendRescheduleOnCore_ipcInvariantStage _ st' _ executingCore _ sgi? hStep)
           refine IpcInvariantStage.trans
             (descheduleAt_ipcInvariantStage _ vtid.val (placedCoreOf? st vtid.val)) ?_
           refine IpcInvariantStage.trans (clearPendingState_ipcInvariantStage _ vtid.val) ?_
@@ -4149,20 +4014,6 @@ theorem suspendThreadOnCore_preserves_ipcInvariant
 
 -- **WS-RR RR8.12 (fifth cut)**: the lemmas that read the reclaim step's own
 -- guards live with the step, in `SeLe4n/Kernel/Lifecycle/Suspend.lean`.
-
-/-- **WS-RR RR8.12 (Cut 4)**: G2b — the priority-inheritance revert frames every
-thread's placement.  A boost migrates a run-queue *bucket* and writes no
-`current` slot, so the walk neither admits nor drops a member anywhere. -/
-theorem propagatePipChainCrossCore_threadPlacedOnSomeCore (st : SystemState)
-    (startTid u : SeLe4n.ThreadId) (ec : CoreId) (fuel : Nat) (hInv : st.objects.invExt) :
-    threadPlacedOnSomeCore
-        (PriorityInheritance.propagatePipChainCrossCore st startTid ec fuel).1 u
-      = threadPlacedOnSomeCore st u :=
-  threadPlacedOnSomeCore_congr_at st _ u
-    (fun c => by
-      rw [PriorityInheritance.propagatePipChainCrossCore_currentOnCore fuel st startTid ec c])
-    (fun c =>
-      PriorityInheritance.propagatePipChainCrossCore_queuedOn fuel st startTid u ec c hInv)
 
 /-- **WS-RR RR8.12 (Cut 4)**: G4 — the placement removal is about the **victim**,
 so it frames every other thread's placement.  `threadPlacedOnSomeCore_congr` will
@@ -4276,13 +4127,13 @@ theorem handleRescheduleSgiOnCore_preserves_unplaced
 thread unplaced.  Its identity arms are immediate and its three handler arms are
 `handleRescheduleSgiOnCore`, through the dichotomy the module already states. -/
 theorem suspendRescheduleOnCore_preserves_unplaced
-    (st st' : SystemState) (home ec : CoreId) (wc ld : Bool)
+    (st st' : SystemState) (home ec : CoreId) (wc : Bool)
     (sgi? : Option (CoreId × SgiKind)) (u : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) (hR : st.runQueueRefinedOnCore ec)
-    (hStep : suspendRescheduleOnCore st home ec wc ld = .ok (st', sgi?))
+    (hStep : suspendRescheduleOnCore st home ec wc = .ok (st', sgi?))
     (h : threadPlacedOnSomeCore st u = false) :
     threadPlacedOnSomeCore st' u = false := by
-  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc ld sgi? hStep with
+  rcases suspendRescheduleOnCore_state_dichotomy st st' home ec wc sgi? hStep with
     hEq | hH
   · exact hEq ▸ h
   · exact handleRescheduleSgiOnCore_preserves_unplaced st st' ec u hInv hR hH h
