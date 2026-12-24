@@ -181,9 +181,9 @@ theorem unbindNotification_machine_eq {st st' : SystemState} {tcbId : SeLe4n.Thr
 theorem pageTableMap_machine_eq {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (hStep : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     st'.machine = st.machine := by
-  obtain ⟨_, _, _, _, _, -, -, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨_, _, _, _, -, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' hStep
-  rw [Architecture.writeSlotEntry_machine hW, storeObject_machine_eq _ _ _ _ hS2, Architecture.recordPhysicalWrites_machine,
+  rw [Architecture.writeSlotEntry_machine hW, Architecture.recordPhysicalWrites_machine,
     storeObject_machine_eq _ _ _ _ hS1]
 
 theorem pageTableUnmap_machine_eq {tableId : SeLe4n.ObjId} {st st' : SystemState}
@@ -314,7 +314,7 @@ theorem retirePendingFaultForResume_machine (st : SystemState) (tid : SeLe4n.Thr
 theorem vspaceMapFromFrameCap_machine_eq {tid : SeLe4n.ThreadId} {ec : CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) : st'.machine = st.machine := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   obtain ⟨_, _, _, _, hStore⟩ := cspaceRecordFrameMapping_ok_decompose _ _ st2 st' hRec
   exact (storeObject_machine_eq _ _ _ _ hStore).trans

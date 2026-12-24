@@ -290,12 +290,6 @@ private theorem mapValueAtImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
     ObjectStore :=
   s.mapValueAt id f
 
-/-- Rewrite the object at `id` by an `f` that leaves every object as it is
-(`modifyInPlace_of_id`), in its cell. -/
-@[inline] def modifyInPlace (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : ObjectStore :=
-  s.mapValueAt id f
-
 /-- Write `obj` at `id` without growing the store: a present id's cell is
 rewritten in place, an empty slot below the capacity takes a new cell, and an id
 past the capacity is left unwritten (`insert_eq_insertNoResize_of_room` says
@@ -1080,18 +1074,6 @@ theorem mapValueAt_id (s : ObjectStore) (k : SeLe4n.ObjId) : s.mapValueAt k id =
 /-- An update is the in-place update. -/
 theorem modify_eq_mapValueAt {s : ObjectStore} (id : SeLe4n.ObjId)
     (f : KernelObject → KernelObject) : s.modify id f = s.mapValueAt id f := rfl
-
-/-- An in-place rewrite by an update that leaves every object as it is
-changes nothing. -/
-theorem modifyInPlace_of_id (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) (hf : ∀ o, f o = o) : s.modifyInPlace id f = s := by
-  show s.mapValueAt id f = s
-  rw [show f = _root_.id from funext hf]; exact s.mapValueAt_id id
-
-/-- An in-place rewrite keeps the store's capacity. -/
-@[simp] theorem modifyInPlace_capacity (s : ObjectStore) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : (s.modifyInPlace id f).capacity = s.capacity :=
-  s.mapValueAt_capacity id f
 
 /-- An update of a present object in place is the write of its new value. -/
 theorem modify_of_getElem? {s : ObjectStore} {id : SeLe4n.ObjId} {obj : KernelObject}

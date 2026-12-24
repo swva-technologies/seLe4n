@@ -39,7 +39,7 @@ theorem teardownWellFormed_storeRoot {st st' : SystemState} {rid : SeLe4n.ObjId}
     (hGains : r.asid = SeLe4n.ASID.invalid →
       (∀ (v : SeLe4n.VAddr) (n : UInt64),
         r'.mappingEpochs[v]? = some n → r.mappingEpochs[v]? = some n) ∧
-      (∀ s ∈ r'.tables, s ∈ r.tables))
+      Architecture.entriesFall r.topEntries r'.topEntries)
     (hS : storeObject rid (.vspaceRoot r') st = .ok ((), st')) : teardownWellFormed st' := by
   have hB := Architecture.storeObject_shrunkRoot_preserves_vspaceInvariantBundle st st' rid
     r r' hT.2 hT.1 hObj hAsid hSub hGains hS
@@ -169,7 +169,7 @@ theorem storeRoot {st st' : SystemState} {rid : SeLe4n.ObjId} {r r' : VSpaceRoot
     (hGains : r.asid = SeLe4n.ASID.invalid →
       (∀ (v : SeLe4n.VAddr) (n : UInt64),
         r'.mappingEpochs[v]? = some n → r.mappingEpochs[v]? = some n) ∧
-      (∀ s ∈ r'.tables, s ∈ r.tables))
+      Architecture.entriesFall r.topEntries r'.topEntries)
     (hS : storeObject rid (.vspaceRoot r') st = .ok ((), st')) : RecordsStage st st' := fun h =>
   have hI := KernelRecords.objects_invExt h
   of_vspaceObjectOnlyWrite
@@ -198,28 +198,42 @@ end RecordsStage
 
 /-! ### The arms -/
 
-/-- WS-SX SX53.3 part 3.3: **the parent-entry write is no record**: it stores a
-root over a root with its top-level entries alone rewritten, or a table over a
-table. -/
+/-- WS-SX SX53.3 part 3.3: **an entry write below the top level is no record**:
+it stores a table over a table. -/
 theorem writeSlotEntry_recordsFrame {rootId : SeLe4n.ObjId} {level index : Nat}
-    {d e : UInt64} {st st' : SystemState} (hInv : st.objects.invExt)
+    {d e : UInt64} {st st' : SystemState} (hL : 1 < level) (hInv : st.objects.invExt)
     (h : Architecture.writeSlotEntry rootId level index d e st = .ok ((), st')) :
     RecordsFrame st st' := by
-  rcases Architecture.writeSlotEntry_cases h with hE | ⟨r, -, hr, hs⟩ | ⟨t, -, -, ht, hs⟩
+  rcases Architecture.writeSlotEntry_cases h with hE | ⟨r, hl, -, -⟩ | ⟨t, -, -, ht, hs⟩
   · rw [hE]; exact RecordsFrame.refl hInv
-  · exact RecordsFrame.storeObject hInv hs (by
-      rw [hr, recordViewOf_vspaceRoot, recordViewOf_vspaceRoot, withTopEntry_asid,
-        Architecture.mappings_withTopEntry, Architecture.mappingEpochs_withTopEntry,
-        Architecture.tables_withTopEntry])
+  · omega
   · exact RecordsFrame.storeObject hInv hs (by rw [ht]; simp only [recordViewOf])
 
 namespace RecordsStage
 
-/-- **The page-table install**: the table, then the root gaining a table slot —
-its ASID, translations and epochs kept. -/
+/-- **An entry write**: a table over a table, or a root over itself with one
+top-level entry written, its ASID, translations and epochs kept; where the root
+is one no ASID names, the entry written only falls. -/
+theorem writeSlotEntry {rootId : SeLe4n.ObjId} {level index : Nat} {d e : UInt64}
+    {st st' : SystemState}
+    (hG : ∀ root, st.objects[rootId]? = some (.vspaceRoot root) → root.asid = SeLe4n.ASID.invalid →
+      Architecture.entriesFall root.topEntries (root.withTopEntry index d e).topEntries)
+    (h : Architecture.writeSlotEntry rootId level index d e st = .ok ((), st')) :
+    RecordsStage st st' := fun hK => by
+  rcases Architecture.writeSlotEntry_cases h with hE | ⟨r, -, hr, hs⟩ | ⟨t, -, -, ht, hs⟩
+  · rw [hE]; exact hK
+  · exact storeRoot hr (SeLe4n.Kernel.withTopEntry_asid r index d e)
+      (fun v x hx => by rwa [Architecture.mappings_withTopEntry] at hx)
+      (fun hv => ⟨fun v n hn => by rwa [Architecture.mappingEpochs_withTopEntry] at hn,
+        hG r hr hv⟩) hs hK
+  · exact (RecordsFrame.storeObject (KernelRecords.objects_invExt hK) hs
+      (by rw [ht]; simp only [recordViewOf])).preserves hK
+
+/-- **The page-table install**: the table, then the one entry naming it, a named
+root's or a table's. -/
 theorem pageTableMap {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr} {st st' : SystemState}
     (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) : RecordsStage st st' := by
-  obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, hT, hR, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' h
   have hTo := (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT
   have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
@@ -227,13 +241,10 @@ theorem pageTableMap {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr} {st 
   intro hK
   have hI := KernelRecords.objects_invExt hK
   have F1 := RecordsFrame.storeObject hI hS1 (by rw [hTo]; rfl)
-  have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hI hS1]; exact hRo
-  refine (fun hK2 => (writeSlotEntry_recordsFrame (KernelRecords.objects_invExt hK2) hW).preserves
-    hK2) ?_
-  exact storeRoot (hS := hS2) (r := root) (by exact hR1) (by rfl) (fun _ _ h => by exact h)
-    (fun hV => absurd hV (Architecture.pageTableMap_root_named h hR))
-    (recordPhysicalWrites st1 _ (F1.preserves hK))
+  refine writeSlotEntry (fun R hR' hV => ?_) hW (recordPhysicalWrites st1 _ (F1.preserves hK))
+  rw [Architecture.recordPhysicalWrites_objects, storeObject_objects_ne _ _ _ _ _ hNe hI hS1, hRo] at hR'
+  cases hR'
+  exact absurd hV (Architecture.pageTableMap_root_named h hR)
 
 /-- **The assign**: an unnamed root stored back under the pool's free ASID —
 its translations and epochs kept — over (WS-SX SX53.2 part 8) the pool's entry
@@ -256,7 +267,8 @@ theorem asidPoolAssign {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} {st st' : S
         rw [SystemState.withAsidEntry_eq_objects]) hK
 
 /-- **The page-table removal**: the table's record cleared and, when its root
-still holds it, the root losing the table slot. -/
+still holds it, the root losing the translations beneath it and its one entry
+cleared. -/
 theorem pageTableUnmap {tableId : SeLe4n.ObjId} {st st' : SystemState}
     (h : Architecture.pageTableUnmap tableId st = .ok ((), st')) : RecordsStage st st' := by
   intro hK
@@ -302,12 +314,12 @@ theorem pageTableUnmap {tableId : SeLe4n.ObjId} {st st' : SystemState}
             split at h
             · cases h
             next st2 hS2 =>
-            refine (fun hK2 => (writeSlotEntry_recordsFrame (KernelRecords.objects_invExt hK2) h).preserves
-              hK2) ?_
+            refine writeSlotEntry (fun R _ _ => Architecture.entriesFall_writeEntry_zero R.topEntries _)
+              h ?_
             exact storeRoot (hS := hS2) (r := root) hR2 (by rfl)
               (fun _ _ h => Architecture.withoutSubtree_mappings_sub h)
               (fun _ => ⟨fun _ _ he => Architecture.withoutSubtree_mappingEpochs_sub he,
-                fun s hs => Architecture.withoutSubtree_tables_sub hs⟩)
+                Architecture.entriesFall.refl _⟩)
               (performDetachWrites st1 root inst tableId ((Ft hS1).preserves hK))
         · exact Fz h
 
@@ -437,7 +449,7 @@ theorem tagFrameMapping {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {frameId : S
     (fun _ _ h => by exact h)
     (fun hV => absurd (by rw [← hRA]; exact hV) (Architecture.resolveAsidRoot_some_ne_invalid hR))
     hK
-  have hKW := (writeSlotEntry_recordsFrame (KernelRecords.objects_invExt hK1) hW).preserves hK1
+  have hKW := (writeSlotEntry_recordsFrame (by decide) (KernelRecords.objects_invExt hK1) hW).preserves hK1
   exact (RecordsFrame.storeObject (KernelRecords.objects_invExt hKW) h2 (by rw [hFW]; rfl)).preserves hKW
 
 /-- **The VSpace map**: the checked map, the tag, and the mapping recorded on
@@ -446,7 +458,7 @@ theorem vspaceMapFromFrameCap {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (h : _root_.SeLe4n.Kernel.vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     RecordsStage st st' := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   obtain ⟨cn, _, hC, -, hS⟩ := cspaceRecordFrameMapping_ok_decompose _ _ st2 st' hRec
   refine (vspaceMapPageCheckedWithShootdownFromStatePerCore hMap).trans

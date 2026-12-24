@@ -49,7 +49,6 @@ def bounds : List (Bound × List String) := [
     "List.foldl._at_.SeLe4n.Kernel.Architecture.shootdownCatchUpPerCoreInWindow.spec_0",
     "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_0._redArg",
     "List.forIn'.loop._at_.SeLe4n.Kernel.completeShootdownRounds.spec_1._redArg",
-    "List.mapTR.loop._at_.SeLe4n.Model.KernelObject.unshareImpl.spec_0",
     "SeLe4n.Kernel.Architecture.coreListed",
     "SeLe4n.Kernel.Architecture.coresWindowOpsAllEq",
     "SeLe4n.Kernel.Architecture.coresWindowOpsMatch",
@@ -183,15 +182,6 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.cancelNotificationQueueImpl",
     "SeLe4n.Kernel.drainDueOnCore",
     "SeLe4n.Model.SystemState.releasePredBefore"]),
-  -- an address space's list of page tables
-  (.owed, [
-    "SeLe4n.Kernel.handRootSpareCellsFuel",
-    "SeLe4n.Kernel.rootDetachSplitLoop._redArg",
-    "SeLe4n.Kernel.slotPresentKeptIn._redArg",
-    "SeLe4n.Kernel.slotTableKeptIn._redArg",
-    "SeLe4n.Model.VSpaceRoot.slotHeldInW",
-    "SeLe4n.Model.VSpaceRoot.slotPresentInW",
-    "SeLe4n.Model.VSpaceRoot.slotTableInW"]),
   -- an untyped's child list and the search for the untyped that records an object
   (.owed, [
     "SeLe4n.Kernel.childListAdoptImpl",

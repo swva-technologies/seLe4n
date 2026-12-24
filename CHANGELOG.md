@@ -1,4 +1,6 @@
-## v0.37.179 — The TLB and instruction-cache views are proof-only (WS-SX SX53.3)
+## v0.37.180 — Bound the remaining loops a user program can stretch (WS-SX SX53.3)
+
+### The TLB and instruction-cache views are proof-only
 
 The compiled kernel kept a list of the translations and instruction lines each
 core may have cached. Nothing decided on those lists, but a map added an entry,
@@ -23,6 +25,33 @@ program mapped.
 - **Loop bounds and allocations.** Ten of the 34 loops a user program could
   stretch are gone. The allocation census's fresh total falls 322 to 311 and no
   row grows.
+
+### Page tables are found by walking their entries
+
+An address space no longer keeps a list of its page tables. Every page map,
+unmap and table install walked that list, so the work grew with the number of
+tables the address space held.
+
+- **At most three reads.** A lookup reads one entry per level from the root
+  (`walkTable`), as seL4's `lookupPTSlot` does. An entry's second word names the
+  object of the table beneath it, so no list and no search is needed.
+- **One record of a table.** The entries are the only record. Every table a walk
+  finds carries the install record of the position it was found at
+  (`tableRefsRecorded`), so no table is found twice, and the leaf entries hold
+  every translation (`tableEntriesAgree`). Both are proved kept by the maps, the
+  unmaps, the retype, the deletes, the revoke and the boot.
+- **A detach writes three words of the parent and its own page.** Taking a table
+  out clears the entry that names it; everything beneath is out of reach at once,
+  as in seL4. The walk over the address space's other tables is gone.
+- **One walk per map.** `.vspaceMap` checks the walk once, before any write.
+- **Code removed.** The table list, its spare cells, the list walks and the
+  separate "every mapping has its tables" invariant are deleted.
+- **Boot check.** The root server's three tables must have non-zero object ids,
+  since `0` marks an entry that names no table, and the kernel's boot root is
+  refused when a top-level entry is valid.
+- **Test printing.** The suites' `Repr` instances for three deleted types had
+  become an instance for every type, so a failing check could print the wrong
+  text for a field. They are gone.
 
 ## v0.37.178 — A bound for every loop of a delete (WS-SX SX53.3)
 

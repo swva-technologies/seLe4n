@@ -366,7 +366,7 @@ noncomputable def unmapPageState (executingCore : Concurrency.CoreId) (asid : Se
       let root' := root.unmapPage vaddr
       let w := Architecture.unmapExecutablePaddr st asid vaddr
       let st1 := storeObjectState rootId (.vspaceRoot root')
-        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st root' vaddr 0).toList)
+        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId vaddr 0).toList)
       let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
       let inv := Architecture.encodePageInvalidation asid vaddr
       let st2 := Architecture.drainInitiatorPerCoreView
@@ -414,7 +414,7 @@ def unmapPageStateCells (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID
       let root' := root.unmapPage vaddr
       let w := Architecture.unmapExecutablePaddr st asid vaddr
       let st1 := storeObjectState rootId (.vspaceRoot root')
-        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st root' vaddr 0).toList)
+        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId vaddr 0).toList)
       let st1 := Architecture.writeLeafEntryState rootId vaddr 0 0 st1
       let inv := Architecture.encodePageInvalidation asid vaddr
       let st2 := Architecture.drainInitiatorPerCoreView
@@ -526,12 +526,8 @@ theorem unmapLivePages_eq_ok_state (ec : Concurrency.CoreId) :
 so. -/
 theorem pageTable_entriesOnly_trans {t1 t2 t3 : PageTableObject}
     (hFirst : { t2 with entries := t1.entries } = t1) (hSecond : { t3 with entries := t2.entries } = t2) :
-    { t3 with entries := t1.entries } = t1 := by
-  cases t1; cases t2; cases t3
-  simp only [PageTableObject.mk.injEq] at hFirst hSecond ⊢
-  obtain ⟨a1, a2, a3, a4, a5, a6, -⟩ := hFirst
-  obtain ⟨b1, b2, b3, b4, b5, b6, -⟩ := hSecond
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, trivial⟩
+    { t3 with entries := t1.entries } = t1 :=
+  (congrArg (fun t : PageTableObject => { t with entries := t1.entries }) hSecond).trans hFirst
 
 /-- **A write that touches address translation objects only**: at every key
 the object is unchanged, a VSpace root on both sides, or a page table on both
@@ -931,7 +927,7 @@ theorem unmapPageState_asidPools (ec : Concurrency.CoreId) (asid : SeLe4n.ASID) 
       have hW := writeSlotEntryState_asidPools rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
         (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))
+            (Architecture.descriptorStore? st rootId vaddr 0).toList))
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hW ⊢
       split <;> exact hW.trans rfl
 
@@ -949,14 +945,14 @@ theorem unmapPageState_machine (ec : Concurrency.CoreId) (asid : SeLe4n.ASID) (v
     · dsimp only
       have hS : (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)).machine
+            (Architecture.descriptorStore? st rootId vaddr 0).toList)).machine
           = st.machine :=
         (storeObject_machine_eq _ _ _ _ (storeObject_eq_storeObjectState _ _ _)).trans
           (Architecture.recordPhysicalWrites_machine _ _)
       have hW := (Architecture.writeSlotEntry_machine (Architecture.writeSlotEntry_eq_state rootId 4
         (Architecture.leafEntryIndex vaddr) 0 0 (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)))).trans hS
+            (Architecture.descriptorStore? st rootId vaddr 0).toList)))).trans hS
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hW ⊢
       split <;> exact hW.trans rfl
 
@@ -975,13 +971,13 @@ theorem unmapPageState_poolsKeptFrom (ec : Concurrency.CoreId) (asid : SeLe4n.AS
     · have hO := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR).2.1
       have hP : SystemState.poolsKeptFrom (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))
+            (Architecture.descriptorStore? st rootId vaddr 0).toList))
           st :=
         (SystemState.poolsKeptFrom.storeObject_of_kind (old := .vspaceRoot root)
           (obj := .vspaceRoot (root.unmapPage vaddr)) (storeObject_eq_storeObjectState _ _ _)
           (by rw [Architecture.recordPhysicalWrites_objects]; exact hO) rfl).trans
           (SystemState.poolsKeptFrom.of_objects_eq (Architecture.recordPhysicalWrites_objects st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))
+            (Architecture.descriptorStore? st rootId vaddr 0).toList))
       have hP := (writeSlotEntryState_poolsKeptFrom rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _).trans hP
       dsimp only
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hP ⊢

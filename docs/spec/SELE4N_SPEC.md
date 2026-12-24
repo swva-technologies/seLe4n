@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.179` (`lakefile.toml`) |
+| **Package version** | `0.37.180` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 776,648 across 817 Lean files |
-| **Test LoC** | 96,146 across 74 Lean test suites |
-| **Proved declarations** | 29,473 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 773,812 across 816 Lean files |
+| **Test LoC** | 96,181 across 74 Lean test suites |
+| **Proved declarations** | 29,418 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -7984,44 +7984,40 @@ Every kernel object has a decidable well-formedness predicate:
   epoch never equals a later one as a 64-bit word
   (`tagFrameMapping_word_fresh`).  Reaching the bound takes `2^64` maps of one
   frame.
-- **A table is referenced from one place** (`v0.37.117`, D101).  Every slot an
-  address space holds names a page table whose install record is that slot
-  (`tableRefsRecorded`, l4v's `unique_table_refs` with `valid_vs_lookup`), so
-  two slots naming one table are one slot (`tableRefsRecorded.unique`).  Kept
-  by `pageTableMap`, `pageTableUnmap` and frame steps.
-- **Every mapping has its tables** (`v0.37.118`, SX53.3 part 3.2).  In an
-  address space with a table page, every translation's walk is complete: its
-  level-1 to level-3 slots are present (`mappingsCovered`,
-  `VSpaceRoot.walkComplete`), as seL4 maps a page only through the leaf table
-  `lookupPTSlot` reaches.  The kernel's own boot root has no table page and is
-  outside it.  `mappingsCovered` and `tableRefsRecorded` are each proved kept
-  by: the map (`vspaceMapPage`, the live frame map and the remap, which map only
-  where the walk is complete), the unmap and the live `.vspaceUnmap` arm,
-  `pageTableMap`, `pageTableUnmap`, the finalisation's detach, the carve and
-  the live `.untypedRetype` arm, `.cspaceDelete`, the zombie delete and the
-  finalising revoke, and the boot's root-server stage
-  (`installRootServer_preserves_mappingsCovered`,
-  `installRootServer_preserves_tableRefsRecorded`), which installs the three
-  tables on the walk to the IPC buffer before it maps the buffer.  They are not
+- **Tables are found by walking the entries** (`v0.37.180`, SX53.3).  An
+  address space keeps no list of its page tables.  `walkTable` reads one entry
+  per level from the root, as seL4's `lookupPTSlot` does, so a map, an unmap or
+  a table install reads at most three entries however many tables the address
+  space holds.
+- **A table is referenced from one place** (`v0.37.117`, D101).  Every table a
+  walk finds is a page table whose install record is the position it was found
+  at (`tableRefsRecorded`, l4v's `unique_table_refs` with `valid_vs_lookup`), so
+  no table is found at two positions (`tableRefsRecorded.unique`).  It is proved
+  kept by: the frame map, unmap and remap, `pageTableMap`, `pageTableUnmap`, the
+  finalisation's detach, the carve and the live `.untypedRetype` arm,
+  `.cspaceDelete`, the zombie delete and the finalising revoke, and the boot's
+  root-server stage (`installRootServer_preserves_tableRefsRecorded`), which
+  installs the three tables on the walk to the IPC buffer before it maps the
+  buffer.  A frame is mapped only where the walk finds its leaf table, and the
+  leaf entries hold every translation (`leafEntriesAgree`, below).  They are not
   yet carried as part of a whole-kernel invariant bundle across every
   transition.
 - **The checked boot establishes the table facts** (`v0.37.121`, SX53.3 part
   3.4).  The started stage (`bootFromPlatformCheckedStartedFor`, from
   `bootFromPlatform` through `linkBootCapabilities`) ends in a state meeting
-  `mappingsCovered`, `tableRefsRecorded` and `tableEntriesAgree`
-  (`bootFromPlatformCheckedStartedFor_mappingsCovered`,
-  `bootFromPlatformCheckedStartedFor_tableRefsRecorded`,
+  `tableRefsRecorded` and `tableEntriesAgree`
+  (`bootFromPlatformCheckedStartedFor_tableRefsRecorded`,
   `bootFromPlatformCheckedStartedFor_tableEntriesAgree`).  Up to the
   root-server stage no page table exists and every address space holds no
   table (`tablesAbsent`, `bootFromPlatformChecked_tablesAbsent`); the
-  root-server stage keeps the three facts and the linking writes derivation
+  root-server stage keeps both facts and the linking writes derivation
   links alone.  Two boot refusals of trusted platform configuration make this
   hold, of the same kind as the checks beside them and not ABI changes: a
   configured root's top-level entries must all be invalid
   (`bootSafeUserVSpaceRootCheck`, read in place by `TableEntries.allInvalid`),
   and the kernel's boot root must carry no table page
   (`bootSafeVSpaceRootCheck`, `VSpaceRootNoTablePage`).  The idle-slot check
-  reads a root's table slots and every top-level entry's object word
+  reads every top-level entry's object word
   (`vspaceRootReferencesReservedIdleSlot`).  The deployments decide their
   checks with each root's fresh entries read through
   `bootSafeObjectCheck_vspaceRoot_of_freshTop` and
@@ -8038,8 +8034,7 @@ Every kernel object has a decidable well-formedness predicate:
   the root holds one.  Each footprint, built from the root and leaf table
   resolved on the state the call is made in (which a remap's unmap keeps), is
   proved to hold for write the root, the leaf table, the frame and the frame
-  capability's CNode (`vspaceMapFromFrameCap_footprint_covers`,
-  `vspaceMapOrRemapFromFrameCap_footprint_covers`,
+  capability's CNode (`vspaceMapOrRemapFromFrameCap_footprint_covers`,
   `vspaceUnmapPage_footprint_covers`).  The leaf entry writes themselves are
   part 3.5.2, below.
 - **The frame map and unmap write the page's leaf entry** (`v0.37.123`, SX53.3
@@ -8081,8 +8076,7 @@ Every kernel object has a decidable well-formedness predicate:
   live root's translations beneath a detached table stay until the teardown's
   unmap pass, and no slot the root keeps reads them.  The second word of a
   leaf entry is the epoch's (part 3.5.4, below).  The clause is proved kept by every
-  transition the link agreement is: the table install (given
-  `mappingsCovered`, since a fresh leaf table covers no translation), the
+  transition the link agreement is: the table install (a fresh leaf table covers no translation), the
   table unmap and the detach (given each root's well-formed translation
   table), the frame map, unmap, remap and epoch tag, the teardown's unmap
   pass, the retype (a carved root maps nothing), the finalising delete and its

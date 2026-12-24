@@ -451,7 +451,7 @@ theorem vspaceMapFromFrameCap {tid : SeLe4n.ThreadId} {ec : CoreId}
     (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   obtain ⟨cn, _, -, -, hS⟩ := cspaceRecordFrameMapping_ok_decompose _ _ st2 st' hRec
   have hF := vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame ec _ _ _ _ st st1 hInv hMap
@@ -488,13 +488,12 @@ theorem pageTableMap {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr} {st 
     (hInv : st.objects.invExt)
     (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
-  obtain ⟨table, root, level, st1, st2, -, -, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, -, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' h
   have F1 := storeObject_other hInv hS1 (fun _ e => by cases e)
   have F2 : ∀ ws, QueueLabelsFrame st1 (Architecture.recordPhysicalWrites st1 ws) := fun _ =>
     of_objects_eq F1.invExt rfl (Architecture.recordPhysicalWrites_asidPools _ _)
-  exact ((F1.andThen fun _ => F2 _).andThen fun hI =>
-    storeObject_other hI hS2 (fun _ e => by cases e)).andThen fun hI => writeSlotEntry hI hW
+  exact (F1.andThen fun _ => F2 _).andThen fun hI => writeSlotEntry hI hW
 
 theorem pageTableUnmap {tableId : SeLe4n.ObjId} {st st' : SystemState} (hInv : st.objects.invExt)
     (h : Architecture.pageTableUnmap tableId st = .ok ((), st')) : QueueLabelsFrame st st' := by

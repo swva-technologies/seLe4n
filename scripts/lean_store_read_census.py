@@ -116,11 +116,8 @@ _TABLE_OPS = {
     # The update `mapValueAtImpl` applies between taking a cell out of its
     # slot and putting it back: an object in, an object out, no table access.
     "applyObjectUpdate": "other",
-    # The in-place form of `modify` whose update leaves the key's slot as it
-    # finds it when the key is absent.
-    "modifyInPlace": "write",
     # The object store's one rewrite of a present object in its cell, which
-    # `modify` and `modifyInPlace` both are.
+    # `modify` is.
     "mapValueAt": "write",
     "erase": "write",
     # The cell-placing forms the insert and erase compile to (a given entry
@@ -1747,8 +1744,6 @@ WRITE_PRIMITIVE_BODIES = {
         "`storeObject`'s compiled form (`@[csimp]`): the insert, and the index and type rows only when they change",
     ("SeLe4n/Model/State.lean", "modifyObject"):
         "the in-place object update (`ObjectStore.modify`) the compiled `updateTcb` and in-place stores run through",
-    ("SeLe4n/Model/State.lean", "modifyObjectInPlace"):
-        "the in-place slot write of an update that leaves every object as it is (`ObjectStore.modifyInPlace`)",
     ("SeLe4n/Model/State.lean", "rewriteObject"):
         "the proof-carrying in-place rewrite: the bare insert under `rewriteAdmissible`",
     ("SeLe4n/Model/State.lean", "withObjectInserted"):
@@ -2209,7 +2204,6 @@ INDIRECT_PRIMITIVES = {
     ("SeLe4n/Model/ObjectStore.lean", "insert"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insertNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modify"): 1,
-    ("SeLe4n/Model/ObjectStore.lean", "modifyInPlace"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "slotView"): 1,
 }
 

@@ -852,40 +852,51 @@ section EntryWriteProjection
 
 variable {ctx : LabelingContext} {observer : IfObserver}
 
-/-- A table a hidden root holds is hidden, when tables follow their roots'
-labels. -/
+/-- A table a walk from a hidden root finds is hidden, when tables follow their
+roots' labels. -/
 theorem tableLabelsFollowRoots.hidden {st : SystemState} (hL : tableLabelsFollowRoots ctx st)
-    {rootId : SeLe4n.ObjId} {root : VSpaceRoot} (hR : st.objects[rootId]? = some (.vspaceRoot root))
-    (hHigh : objectObservable ctx observer rootId = false) {s : PageTableSlot}
-    (hs : s ∈ root.tables) : objectObservable ctx observer s.table = false := by
+    {rootId : SeLe4n.ObjId} (hHigh : objectObservable ctx observer rootId = false) {level index : Nat}
+    (hW : Architecture.walkTable st rootId level index ≠ 0) :
+    objectObservable ctx observer ⟨Architecture.walkTable st rootId level index⟩ = false := by
   unfold objectObservable at hHigh ⊢
-  rw [hL rootId root s hR hs]; exact hHigh
+  rw [hL rootId level index hW]; exact hHigh
+
+/-- **A step after which every walk finds what it found or nothing keeps every
+table labelled as its root.** -/
+theorem tableLabelsFollowRoots.of_walksFall {st st' : SystemState}
+    (hL : tableLabelsFollowRoots ctx st)
+    (hW : ∀ r l i, Architecture.walkTable st' r l i = Architecture.walkTable st r l i ∨
+      Architecture.walkTable st' r l i = 0) : tableLabelsFollowRoots ctx st' := by
+  intro r l i h0
+  have hE := (hW r l i).resolve_right h0
+  rw [hE] at h0 ⊢
+  exact hL r l i h0
 
 /-- WS-SX SX53.3 part 3.3: **the parent-entry write is invisible** when the root
-and every table it holds are hidden: it stores the root's top level or one of
-those tables. -/
+and the table the walk finds one level up are hidden: it stores the root's top
+level or that table. -/
 theorem writeSlotEntry_preserves_projection {st st' : SystemState} {rootId : SeLe4n.ObjId}
     {level index : Nat} {d e : UInt64} (hObjInv : st.objects.invExt)
     (hRootHigh : objectObservable ctx observer rootId = false)
-    (hTabs : ∀ root, st.objects[rootId]? = some (.vspaceRoot root) → ∀ s ∈ root.tables,
-      objectObservable ctx observer s.table = false)
+    (hTab : Architecture.walkTable st rootId (level - 1) (index >>> 9) ≠ 0 →
+      objectObservable ctx observer
+        ⟨Architecture.walkTable st rootId (level - 1) (index >>> 9)⟩ = false)
     (h : Architecture.writeSlotEntry rootId level index d e st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   rcases Architecture.writeSlotEntry_cases h with hE | ⟨r, -, -, hs⟩ | ⟨t, -, hP, -, hs⟩
   · rw [hE]
   · exact storeObject_preserves_projection ctx observer _ _ _ _ hRootHigh hObjInv hs
-  · obtain ⟨root, s, hR, hm, he⟩ := Architecture.parentSlotTable_mem hP
-    rw [← he] at hs
-    exact storeObject_preserves_projection ctx observer _ _ _ _ (hTabs root hR s hm) hObjInv hs
+  · exact storeObject_preserves_projection ctx observer _ _ _ _
+      (hTab (by simpa [Architecture.parentSlotPresent] using hP)) hObjInv hs
 
 /-- WS-SX SX53.3 part 3.5.2: **a frame step's two writes are invisible** when
 its root is hidden and the tables follow their roots' labels: the root stored,
-then an entry of a table the root holds (the page's leaf entry), which carries
-the root's label (`tableLabelsFollowRoots`). -/
+then an entry of a table the walk from it finds (the page's leaf entry), which
+carries the root's label (`tableLabelsFollowRoots`). -/
 theorem storeThenWriteEntry_root_preserves_projection {pre st' : SystemState}
     {rootId : SeLe4n.ObjId} {root root' : VSpaceRoot} {level index : Nat} {d e : UInt64}
     (hObjInv : pre.objects.invExt) (hRo : pre.objects[rootId]? = some (.vspaceRoot root))
-    (hTables : root'.tables = root.tables)
+    (hB : root'.tableBased = root.tableBased) (hE : root'.topEntries = root.topEntries)
     (hRootHigh : objectObservable ctx observer rootId = false)
     (hLabels : tableLabelsFollowRoots ctx pre)
     (h : Architecture.storeThenWriteEntry rootId (.vspaceRoot root') rootId level index d e pre
@@ -894,86 +905,53 @@ theorem storeThenWriteEntry_root_preserves_projection {pre st' : SystemState}
   obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
   have h1 := storeObject_preserves_projection ctx observer _ _ _ _ hRootHigh hObjInv hS
   have hInvS := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  refine (writeSlotEntry_preserves_projection hInvS hRootHigh (fun r hr s hs => ?_) hW).trans h1
-  rw [storeObject_objects_eq _ _ _ _ hObjInv hS] at hr
-  cases hr
-  rw [hTables] at hs
-  exact hLabels.hidden hRo hRootHigh hs
-
-/-- WS-SX SX53.3 part 3.5.2: **a frame step's two writes keep every table
-labelled as its root**: the root stored keeps its tables, and the entry write
-below the top level keeps every root. -/
-theorem tableLabelsFollowRoots_storeThenWriteEntry_root {pre st' : SystemState}
-    {rootId : SeLe4n.ObjId} {root root' : VSpaceRoot} {level index : Nat} {d e : UInt64}
-    (hLv : 1 < level) (hObjInv : pre.objects.invExt)
-    (hRo : pre.objects[rootId]? = some (.vspaceRoot root))
-    (hTables : root'.tables = root.tables) (hL : tableLabelsFollowRoots ctx pre)
-    (h : Architecture.storeThenWriteEntry rootId (.vspaceRoot root') rootId level index d e pre
-      = .ok ((), st')) :
-    tableLabelsFollowRoots ctx st' := by
-  intro x r s hx hs
-  obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
-  have hInvS := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS
-  rw [Architecture.writeSlotEntry_deep_root_iff hLv hInvS hW] at hx
-  by_cases hK : x = rootId
-  · subst hK
-    rw [storeObject_objects_eq _ _ _ _ hObjInv hS] at hx
-    cases hx
-    rw [hTables] at hs
-    exact hL _ root s hRo hs
-  · rw [storeObject_objects_ne _ _ _ _ _ hK hObjInv hS] at hx
-    exact hL x r s hx hs
+  have hWalk := Architecture.walkTable_of_words
+    (Architecture.entryWords_storeRoot hObjInv hRo hB hE rfl hS rootId (level - 1) (index >>> 9))
+  refine (writeSlotEntry_preserves_projection hInvS hRootHigh (fun h0 => ?_) hW).trans h1
+  rw [hWalk] at h0 ⊢
+  exact hLabels.hidden hRootHigh h0
 
 /-- WS-SX SX53.3 part 3.5.2: **the unmap keeps every table labelled as its
-root.** -/
+root**: it stores the root with its top level kept and writes one entry
+invalid, so every walk finds what it found or nothing. -/
 theorem vspaceUnmapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {st st' : SystemState} (hObjInv : st.objects.invExt)
     (hL : tableLabelsFollowRoots ctx st)
     (h : Architecture.vspaceUnmapPage asid vaddr st = .ok ((), st')) :
     tableLabelsFollowRoots ctx st' := by
-  unfold Architecture.vspaceUnmapPage at h
-  cases hRes : Architecture.resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some pr =>
-    obtain ⟨rootId, root⟩ := pr
-    rw [hRes] at h
-    simp only at h
-    split at h
-    · cases h
-    · exact tableLabelsFollowRoots_storeThenWriteEntry_root (pre := Architecture.recordPhysicalWrites st _)
-        (by decide) hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-        (VSpaceRoot.unmapPage_tables root vaddr) hL h
-
+  obtain ⟨rootId, root, stS, hRes, -, -, hS, hW, -⟩ :=
+    Architecture.vspaceUnmapPage_ok_parts hObjInv h
+  have hRo := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
+  have hB : (root.unmapPage vaddr).tableBased = root.tableBased := rfl
+  have hE : (root.unmapPage vaddr).topEntries = root.topEntries := rfl
+  have hWalk := fun r l i => Architecture.walkTable_of_words
+    (Architecture.entryWords_storeRoot hObjInv hRo hB hE
+      (Architecture.recordPhysicalWrites_objects _ _) hS r l i)
+  refine hL.of_walksFall fun r l i => ?_
+  rw [← hWalk]
+  exact Architecture.objectsFall_walk (Architecture.objectsFall_writeSlotEntry_zero hW) r l i
 
 /-- WS-SX SX53.3 part 3.5.4: **the map keeps every table labelled as its
-root**: the root it stores keeps its tables (`VSpaceRoot.mapPage_tables_eq`),
-and the leaf entry write below the top level keeps every root. -/
+root**: the root it stores keeps its top level, and the leaf entry write
+changes no walk where every table a walk finds records its place. -/
 theorem vspaceMapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {paddr : SeLe4n.PAddr} {perms : PagePermissions}
-    {st st' : SystemState} (hObjInv : st.objects.invExt) (hL : tableLabelsFollowRoots ctx st)
+    {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hRefs : Architecture.tableRefsRecorded st) (hL : tableLabelsFollowRoots ctx st)
     (h : Architecture.vspaceMapPage asid vaddr paddr perms st = .ok ((), st')) :
     tableLabelsFollowRoots ctx st' := by
-  unfold Architecture.vspaceMapPage at h
-  cases hRes : Architecture.resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some pr =>
-    obtain ⟨rootId, root⟩ := pr
-    rw [hRes] at h
-    simp only at h
-    split at h
-    · cases h
-    · split at h
-      · cases h
-      · cases hM : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-        | none => rw [hM] at h; cases h
-        | some root' =>
-          rw [hM] at h
-          simp only at h
-          exact tableLabelsFollowRoots_storeThenWriteEntry_root
-            (pre := Architecture.recordPhysicalWrites st _) (by decide) hObjInv
-            (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms
-              (Architecture.mapPage_of_mapPageFresh hM)) hL h
+  obtain ⟨rootId, root, root', stS, hRes, hM, hS, hW, -⟩ :=
+    Architecture.vspaceMapPage_ok_parts hObjInv h
+  have hRo := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
+  obtain ⟨hB, hE⟩ := VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms hM
+  have hO0 := Architecture.recordPhysicalWrites_objects st (Architecture.descriptorStore? st rootId
+    vaddr (Architecture.userPageDescriptorValue paddr perms)).toList
+  have hWalk := fun r l i => Architecture.walkTable_of_words
+    (Architecture.entryWords_storeRoot hObjInv hRo hB hE hO0 hS r l i)
+  have hInvS := storeObject_preserves_objects_invExt _ _ _ _ (hO0.symm ▸ hObjInv) hS
+  have hRefsS := Architecture.tableRefsRecorded_storeRoot hObjInv hRefs hRo hB hE hO0 hS
+  exact hL.of_walksFall fun r l i => .inl
+    ((Architecture.walkTable_writeSlotEntry_leaf hInvS hRefsS hW r l i).trans (hWalk r l i))
 
 end EntryWriteProjection
 
@@ -1008,8 +986,10 @@ theorem vspaceMapPage_preserves_projection
           have hHigh := hRootHigh rootId root hResolve
           exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
             hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms
-              (Architecture.mapPage_of_mapPageFresh hMap)) hHigh hLabels hStep
+            (VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms
+              (Architecture.mapPage_of_mapPageFresh hMap)).1
+            (VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms
+              (Architecture.mapPage_of_mapPageFresh hMap)).2 hHigh hLabels hStep
 
 /-- WS-H9: vspaceMapPage preserves low-equivalence. -/
 theorem vspaceMapPage_preserves_lowEquivalent
@@ -1054,8 +1034,9 @@ theorem vspaceUnmapPage_preserves_projection
     · cases hStep
     · have hHigh := hRootHigh rootId root hResolve
       exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
+        (root' := root.unmapPage vaddr)
         hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-        (VSpaceRoot.unmapPage_tables root vaddr) hHigh hLabels hStep
+        rfl rfl hHigh hLabels hStep
 
 /-- WS-H9: vspaceUnmapPage preserves low-equivalence. -/
 theorem vspaceUnmapPage_preserves_lowEquivalent

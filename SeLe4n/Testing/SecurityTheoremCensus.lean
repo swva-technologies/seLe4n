@@ -280,7 +280,7 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.pageTableMap_preserves_projection,
   ``SeLe4n.Kernel.pageTableUnmap_preserves_projection,
   ``SeLe4n.Kernel.pageTableMap_preserves_tableLabelsFollowRoots,
-  ``SeLe4n.Kernel.tableLabelsFollowRoots.of_vspaceRootsShrink,
+  ``SeLe4n.Kernel.tableLabelsFollowRoots.of_objectsFall,
   ``SeLe4n.Kernel.vspaceMapPage_preserves_tableLabelsFollowRoots,
   ``SeLe4n.Kernel.vspaceMapPageCheckedWithShootdownFromStatePerCore_preserves_tableLabelsFollowRoots,
   ``SeLe4n.Kernel.tagFrameMapping_preserves_projection,

@@ -209,9 +209,8 @@ theorem qemuVirtExerciserBoundPlatformConfig_rootNonSentinel :
   decide
 
 theorem qemuVirtExerciserBoundPlatformConfig_rootSafe :
-    bootVSpaceRootSafe qemuVirtExerciserBoundPlatformConfig = true := by
-  unfold bootVSpaceRootSafe
-  decide
+    bootVSpaceRootSafe qemuVirtExerciserBoundPlatformConfig = true :=
+  qemuVirtBootVSpaceRoot_bootSafeCheck
 
 /-- The exerciser's checked boot takes its success arm — none of its refusals
     is reachable. -/

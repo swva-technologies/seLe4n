@@ -363,7 +363,7 @@ theorem vspaceMapFromFrameCap_keyFrame (tid : SeLe4n.ThreadId) (ec : CoreId)
     (args : Architecture.SyscallArgDecode.VSpaceMapArgs) (st st' : SystemState) (hObjInv : st.objects.invExt)
     (hStep : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     capabilityKeyFrame st st' := by
-  obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' hStep
   have k1 := vspaceObjectOnlyWrite_keyFrame
     (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ st st1 hObjInv hMap)
@@ -571,18 +571,13 @@ theorem pageTableMap_keyFrame (tableId rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VA
     (st st' : SystemState) (hObjInv : st.objects.invExt)
     (hStep : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     capabilityKeyFrame st st' := by
-  obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' hStep
   have hT' := (SystemState.getPageTable?_eq_some_iff st tableId table).mp hT
-  have hR' := (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).mp hR
   have k1 := storeObject_inert_keyFrame hObjInv hS1 (by rw [hT']; rfl) rfl
-  have hNe : rootId ≠ tableId := by
-    intro hEq; subst hEq; rw [hT'] at hR'; cases hR'
-  have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
-  have k2 := (k1.trans (recordPhysicalWrites_keyFrame k1.2.2 _)).trans
-    (storeObject_inert_keyFrame (recordPhysicalWrites_keyFrame k1.2.2 _).2.2 hS2
-    (by simp only [Architecture.recordPhysicalWrites_objects, hR1]; rfl) rfl)
+  have k2 := k1.trans (recordPhysicalWrites_keyFrame k1.2.2
+    (Architecture.slotStore? st1 rootId level (PageTableSlot.indexOf level vaddr)
+      (Architecture.tableDescriptorValue table.base)).toList)
   exact k2.trans (writeSlotEntry_keyFrame k2.2.2 hW)
 
 /-- WS-SX SX53.2 part 3: **the ASID assign keeps the capability key frame**: it
@@ -647,7 +642,7 @@ theorem pageTableUnmap_keyFrame (tableId : SeLe4n.ObjId) (st st' : SystemState)
               rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
             have k3 := performDetachWrites_keyFrame k1.2.2 root inst tableId
             dsimp only at hStep
-            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst))
                 (Architecture.performDetachWrites st1 root inst tableId) with
             | error e => rw [hS2] at hStep; cases hStep
             | ok p2 => ?_

@@ -87,11 +87,12 @@ theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreI
     · exact h
     · subst hx; exact absurd hp (hPT h0 pt)
   have hFall : SeLe4n.Kernel.Architecture.objectsFall st (retireFinalObject ec target recorder st) :=
-    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩,
+    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.rootFalls.refl r'⟩,
       fun id t' h => ⟨t', hPtB id t' h, SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine ⟨fun rid r' v p perms e hR hB hM hE => ?_,
     hL.2.1.of_drawnFrom (retireFinalObject_threadSlotsDrawnFrom ec target recorder st hInv),
-    SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hL.2.2.1 hRoot hPtF,
+    SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hL.2.2.1 hFall
+      (fun id pt hp => ⟨pt, hPtF id pt hp, rfl⟩),
     SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hL.2.2.2 hPtB⟩
   obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r' v p perms e (hRoot rid r' hR)
     (retireFinalObject_asidLookup_sub ec target recorder st hInv _ _ hB)
@@ -198,16 +199,16 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
     fun _ _ hR => hBack hR (fun _ h => by cases h) (fun _ h => by cases h)
   have hFall : SeLe4n.Kernel.Architecture.objectsFall st
       (threadSlotCopied st tid slot srcCNode srcSlot rights data) :=
-    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩,
+    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.rootFalls.refl r'⟩,
       fun id t' h => ⟨t', hBack h (fun _ h => by cases h) (fun _ h => by cases h),
         SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hR => ?_)
     (SystemState.mappingRecordsKept.of_fwd (fun r cap hc hm => ?_) (fun fid f hf => ?_))
     (threadSlotCopied_threadSlotsDrawnFrom hObjInv hT slot srcCNode srcSlot rights data)
     (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data)
-    (fun hTR => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hTR hRoot
-      (fun _ _ hp => threadSlotCopied_objects_pageTable hObjInv hT slot srcCNode srcSlot rights
-        data hp))
+    (fun hTR => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hTR hFall
+      (fun _ pt hp => ⟨pt, threadSlotCopied_objects_pageTable hObjInv hT slot srcCNode srcSlot
+        rights data hp, rfl⟩))
     (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC
       (fun _ _ hp => hBack hp (fun _ h => by cases h) (fun _ h => by cases h))) hL
   · exact ⟨r', hRoot rid r' hR, rfl,

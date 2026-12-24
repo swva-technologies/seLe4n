@@ -3110,7 +3110,7 @@ theorem retireCarvedObject_preserves_teardownWellFormed (st : SystemState) (x : 
       · exact .inr ⟨fun _ h => (by rw [hn] at h; cases h), fun _ h => (by rw [hn] at h; cases h)⟩
       · exact .inr ⟨fun _ h => (by rw [h5] at h; cases h), fun _ h => (by rw [h5] at h; cases h)⟩)
   have hShrink : vspaceRootsShrink st (retireCarvedObject st x) :=
-    fun oid r' h' => ⟨r', hBack oid r' h', rfl, fun _ _ hm => hm, hF oid, fun _ hs => hs,
+    fun oid r' h' => ⟨r', hBack oid r' h', rfl, fun _ _ hm => hm, hF oid, Architecture.entriesFall.refl _,
       hLk _ _⟩
   refine ⟨?_, hShrink⟩
   have hLkE := retireCarvedObject_asidLookup st x hI hSz
@@ -3187,7 +3187,7 @@ theorem retireRecordedObject_preserves_teardownWellFormed (ec : Concurrency.Core
       · exact .inr ⟨fun _ h => (by rw [hU'] at h; cases h), fun _ h => (by rw [hU'] at h; cases h)⟩)
     exact ⟨teardownWellFormed_of_roots_eq hI hL hR hW,
       fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, hF oid,
-        fun _ hs => hs, fun hb => by rwa [hL] at hb⟩, hZ⟩
+        Architecture.entriesFall.refl _, fun hb => by rwa [hL] at hb⟩, hZ⟩
   generalize retireUnrecord recorder x st = st1 at h1
   obtain ⟨hW1, hS1', hRoom1⟩ := h1
   obtain ⟨hW2, hS2⟩ := retireCarvedObject_preserves_teardownWellFormed st1 x hW1 hRoom1
@@ -3224,7 +3224,7 @@ theorem eraseRetiredObject_preserves_teardownWellFormed (st : SystemState) (x : 
     · exact .inr ⟨fun _ h => (by rw [hn] at h; cases h), fun _ h => (by rw [hn] at h; cases h)⟩)
   exact ⟨teardownWellFormed_of_roots_eq hI hL hR hW,
     fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, hF oid,
-      fun _ hs => hs, fun hb => by rwa [hL] at hb⟩⟩
+      Architecture.entriesFall.refl _, fun hb => by rwa [hL] at hb⟩⟩
 
 /-- **The retire keeps the teardown's state well formed and only shrinks
 roots**: the passive erase keeps every root

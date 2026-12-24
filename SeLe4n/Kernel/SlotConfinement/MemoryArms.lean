@@ -263,7 +263,7 @@ theorem vspaceMapFromFrameCap_confinedToCores
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs) (st st' : SystemState)
     (hStep : vspaceMapFromFrameCap tid executingCore args st = .ok ((), st')) :
     observableSlotsConfinedToCores st st' [] := by
-  obtain ⟨_, _, frame, st1, -, -, -, -, -, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨_, _, frame, st1, -, -, -, -, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid executingCore args st st' hStep
   -- WS-BP BP7.1 (`v0.36.7`): the mapping record is one CNode store, and
   -- (PR #904 review, `v0.36.41`) the epoch tag a root store and a frame store —

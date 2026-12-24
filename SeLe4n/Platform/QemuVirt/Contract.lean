@@ -80,8 +80,9 @@ theorem qemuVirtBootVSpaceRoot_translationsSafe :
 
 /-- The boot root passes the kernel boot root's safety check. -/
 theorem qemuVirtBootVSpaceRoot_bootSafeCheck :
-    bootSafeVSpaceRootCheck qemuVirtBootVSpaceRoot = true := by
-  decide
+    bootSafeVSpaceRootCheck qemuVirtBootVSpaceRoot = true :=
+  (bootSafeVSpaceRootCheck_iff _).mpr
+    ⟨by decide, rfl, SeLe4n.Model.TableEntries.fresh_entryIs ()⟩
 
 /-- The reserved id of the `virt` boot root — `1`, the smallest non-sentinel
     id, as on the RPi5, so the deployment's object layout is the same on both

@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Model.State
+import SeLe4n.Kernel.Architecture.TableWalk
 import SeLe4n.Kernel.InformationFlow.AuditRecord
 import SeLe4n.Kernel.Scheduler.IdleThread
 
@@ -1474,8 +1475,8 @@ labels each page table with its VSpace's label (a PageTable or VSpace
 capability's holder holds it only to an object of its own label, and a table is
 installed only through both).  A state predicate, like `asidControlConfined`:
 no boot check states it, and establishing it is the initialiser's obligation
-(D86).  Every step whose roots hold only tables they held before keeps it
-(`tableLabelsFollowRoots.of_vspaceRootsShrink`, which carries it across the
+(D86).  Every step whose walks find only tables they found before keeps it
+(`tableLabelsFollowRoots.of_walksFall`, which carries it across the
 finalising delete's slot delete, its table detach and its page teardown); the
 one step that adds a
 table to a root, the table install, keeps it when the table and the root share
@@ -1485,9 +1486,9 @@ obligation (WS-SX SX53.7), which folds it in and proves it preserved by every
 transition that creates or moves a capability; the projection theorems of the
 table install, the table unmap and the finalising delete take it as a premise. -/
 def tableLabelsFollowRoots (ctx : LabelingContext) (st : SystemState) : Prop :=
-  ∀ (rootId : SeLe4n.ObjId) (root : VSpaceRoot) (s : PageTableSlot),
-    st.objects[rootId]? = some (.vspaceRoot root) → s ∈ root.tables →
-      ctx.objectLabelOf s.table = ctx.objectLabelOf rootId
+  ∀ (rootId : SeLe4n.ObjId) (level index : Nat),
+    Architecture.walkTable st rootId level index ≠ 0 →
+      ctx.objectLabelOf ⟨Architecture.walkTable st rootId level index⟩ = ctx.objectLabelOf rootId
 
 /-- WS-RR RR5.5 (the opening half): **every** constructed deployment context is
     admitted by the guard, with no side conditions — the structure's own three

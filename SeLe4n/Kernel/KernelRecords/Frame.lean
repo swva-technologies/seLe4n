@@ -70,11 +70,12 @@ def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
     t.queuePrevCode, t.queueNextCode⟩
 
 /-- What the address-space records read of one VSpace root: its ASID, its
-translations, its mapping epochs and its installed table slots (the root's half
+translations, its mapping epochs, whether it owns a table page and its
+top-level entries (the root's half
 of `KernelObject.mappingView`). -/
 abbrev RootView :=
   SeLe4n.ASID × SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
-    SeLe4n.GhostMap SeLe4n.VAddr UInt64 × List PageTableSlot
+    SeLe4n.GhostMap SeLe4n.VAddr UInt64 × Bool × TableEntries
 
 /-- A slot's address-space view: a root's `RootView`, nothing of any other object. -/
 noncomputable def rootViewOf (o : Option KernelObject) : Option RootView :=
@@ -102,12 +103,12 @@ def _root_.SeLe4n.Model.Endpoint.recordView (e : Endpoint) : EndpointRecordView 
 abbrev RecordView := TcbRecordView ⊕ RootView ⊕ NtfnRecordView ⊕ EndpointRecordView ⊕ AsidPool
 
 /-- What the carried records read of one object slot: a TCB's record view, a
-VSpace root's ASID, translations, epochs and table slots, a notification's record view, an
+VSpace root's address-space view, a notification's record view, an
 endpoint's, or an ASID pool object whole (WS-SX SX53.2 part 8: the lookup reads the pool's
 entries); nothing of any other object. -/
 noncomputable def recordViewOf : Option KernelObject → Option RecordView
   | some (.tcb t) => some (.inl t.recordView)
-  | some (.vspaceRoot r) => some (.inr (.inl (r.asid, r.mappings, r.mappingEpochs, r.tables)))
+  | some (.vspaceRoot r) => some (.inr (.inl (r.asid, r.mappings, r.mappingEpochs, r.tableBased, r.topEntries)))
   | some (.notification n) => some (.inr (.inr (.inl n.recordView)))
   | some (.endpoint e) => some (.inr (.inr (.inr (.inl e.recordView))))
   | some (.asidPool p) => some (.inr (.inr (.inr (.inr p))))
@@ -117,7 +118,7 @@ noncomputable def recordViewOf : Option KernelObject → Option RecordView
     recordViewOf (some (.tcb t)) = some (.inl t.recordView) := rfl
 
 @[simp] theorem recordViewOf_vspaceRoot (r : VSpaceRoot) :
-    recordViewOf (some (.vspaceRoot r)) = some (.inr (.inl (r.asid, r.mappings, r.mappingEpochs, r.tables))) :=
+    recordViewOf (some (.vspaceRoot r)) = some (.inr (.inl (r.asid, r.mappings, r.mappingEpochs, r.tableBased, r.topEntries))) :=
   rfl
 
 @[simp] theorem recordViewOf_notification (n : Notification) :
@@ -161,7 +162,7 @@ theorem rootViewOf_eq_bind (o : Option KernelObject) :
 
 /-- A slot whose address-space view is `v` holds a root with that view. -/
 theorem root_of_rootViewOf {o : Option KernelObject} {v : RootView} (h : rootViewOf o = some v) :
-    ∃ r, o = some (.vspaceRoot r) ∧ (r.asid, r.mappings, r.mappingEpochs, r.tables) = v := by
+    ∃ r, o = some (.vspaceRoot r) ∧ (r.asid, r.mappings, r.mappingEpochs, r.tableBased, r.topEntries) = v := by
   cases o with
   | none => cases h
   | some x =>
@@ -182,21 +183,21 @@ theorem root_of_rootViews {a b : SystemState}
   simp only [Prod.mk.injEq] at he
   exact ⟨q, hq, he.1, he.2.1, he.2.2.1⟩
 
-/-- WS-SX SX53.2 part 3: **...and the same table slots.** -/
-theorem root_tables_of_rootViews {a b : SystemState}
+/-- WS-SX SX53.2 part 3: **...and the same top-level
+entries.** -/
+theorem root_topEntries_of_rootViews {a b : SystemState}
     (hV : ∀ k : SeLe4n.ObjId, rootViewOf b.objects[k]? = rootViewOf a.objects[k]?)
     {k : SeLe4n.ObjId} {r : VSpaceRoot} (h : a.objects[k]? = some (.vspaceRoot r)) :
-    ∃ q, b.objects[k]? = some (.vspaceRoot q) ∧ q.asid = r.asid ∧ q.tables = r.tables := by
+    ∃ q, b.objects[k]? = some (.vspaceRoot q) ∧ q.asid = r.asid ∧ q.topEntries = r.topEntries := by
   have hk := hV k
   rw [h] at hk
   obtain ⟨q, hq, he⟩ := root_of_rootViewOf hk
   simp only [Prod.mk.injEq] at he
-  exact ⟨q, hq, he.1, he.2.2.2⟩
+  exact ⟨q, hq, he.1, he.2.2.2.2⟩
 
 /-- **A step that keeps every ASID's binding and every root's address-space
 view keeps the state well formed**: the VSpace bundle reads a root's ASID,
-translations and epochs only, so a step may rewrite a root's table slots or
-base, and it reads the pool table through `asidLookup` alone, so a step may put
+translations, epochs and top-level entries only, and it reads the pool table through `asidLookup` alone, so a step may put
 a pool, which binds nothing, in a free slot of the table (WS-SX SX53.2 part 6;
 part 8, `RecordsStage.asidControlMakePool`). -/
 theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
@@ -228,10 +229,10 @@ theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
     exact ⟨q, hq, hqa.trans ha⟩
   · intro o r h hv
     obtain ⟨q, hq, ha, -, he⟩ := B h
-    obtain ⟨q', hq', -, ht⟩ := root_tables_of_rootViews (fun k => (hV k).symm) h
+    obtain ⟨q', hq', -, ht⟩ := root_topEntries_of_rootViews (fun k => (hV k).symm) h
     rw [hq] at hq'; cases hq'
     obtain ⟨hE, hT⟩ := c3d o q hq (ha ▸ hv)
-    exact ⟨fun v => he ▸ hE v, ht ▸ hT⟩
+    exact ⟨fun v => he ▸ hE v, fun j => ht ▸ hT j⟩
   · intro o r v p q h hm
     obtain ⟨x, hx, -, hmx, -⟩ := B h
     exact c4 o x v p q hx (hmx ▸ hm)

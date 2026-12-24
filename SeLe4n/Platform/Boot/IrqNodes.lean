@@ -358,8 +358,8 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
     · rw [e] at h; exact h
     · rw [e] at h; cases h
   have hOF : SeLe4n.Kernel.Architecture.objectsFall ist.state (installIrqNodes n ist).state :=
-    ⟨fun id r' h => ⟨r', hRootB id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl _⟩,
-      fun id t' h => ⟨t', hPtB id t' h, fun _ _ => ⟨rfl, rfl⟩⟩⟩
+    ⟨fun id r' h => ⟨r', hRootB id r' h, SeLe4n.Kernel.Architecture.rootFalls.refl _⟩,
+      fun id t' h => ⟨t', hPtB id t' h, SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine ⟨fun oid obj hObj => ?_,
     installIrqNodes_induct (fun i => bootQuiescentFields i.state) n
       (fun i e _ hq => createBootObject_bootQuiescentFields i e hq) ist hFields,
@@ -389,8 +389,8 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
       (.of_pools_eq (installIrqNodes_asidPools n ist)
         (SystemState.asidPoolView_congr (installIrqNodes_asidPools n ist)
           (installIrqNodes_asidPoolAt? hFresh)))
-      (fun hT => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hT hRootB
-        fun _ _ hp => installIrqNodes_objects_of_some hFresh hp)
+      (fun hT => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hT hOF
+        fun _ pt hp => ⟨pt, installIrqNodes_objects_of_some hFresh hp, rfl⟩)
       (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC hPtB) hMaps⟩
   · rcases installIrqNodes_objects_cases hFresh oid with e | ⟨-, e⟩
     · rw [e] at hObj; exact hShape oid obj hObj

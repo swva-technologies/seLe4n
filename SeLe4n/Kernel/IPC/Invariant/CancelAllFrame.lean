@@ -1641,7 +1641,7 @@ theorem roots_iff {st st' : SystemState} (h : finaliseWriteAny st st') (oid : Se
 so every leaf word stays. -/
 theorem objectsFall {st st' : SystemState} (h : finaliseWriteAny st st') :
     Architecture.objectsFall st st' :=
-  ⟨fun _ r' hr => ⟨r', h.keeps' hr (fun hw => hw.not_vspaceRoot rfl), Architecture.tablesFall.refl _⟩,
+  ⟨fun _ r' hr => ⟨r', h.keeps' hr (fun hw => hw.not_vspaceRoot rfl), Architecture.rootFalls.refl _⟩,
     fun _ t' ht => ⟨t', h.keeps' ht (fun hw => hw.not_pageTable rfl),
       Architecture.entriesFall.refl _⟩⟩
 
@@ -1745,7 +1745,7 @@ theorem preserves_teardownWellFormed {st st' : SystemState} (h : FinaliseFrameAn
   refine ⟨teardownWellFormed_of_roots_eq h.invExt h.asidLookup
     (h.write.roots_iff) hW, fun oid r' hR => ⟨r', (h.write.roots_iff oid r').1 hR, rfl,
       fun _ _ hm => hm, Architecture.leafWordsFall_of_objectsFall h.write.objectsFall oid,
-      fun _ hs => hs, fun hb => by
+      Architecture.entriesFall.refl _, fun hb => by
         rwa [h.asidLookup] at hb⟩⟩
 
 theorem slotCapAt {st st' : SystemState} (h : FinaliseFrameAny st st') (r : SlotRef) :

@@ -4768,26 +4768,16 @@ theorem pageTableMap_preserves_ipcInvariantFull (tableId rootId : SeLe4n.ObjId)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hStep : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     ipcInvariantFull st' := by
-  obtain ⟨table, root, level, st1, st2, hT, hR, -, -, -, -, hS1, hS2, hW⟩ :=
+  obtain ⟨table, root, level, st1, hT, -, -, -, -, -, hS1, hW⟩ :=
     Architecture.pageTableMap_ok tableId rootId vaddr st st' hStep
   have hT' := (SystemState.getPageTable?_eq_some_iff st tableId table).mp hT
-  have hR' := (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).mp hR
   have hInv1 := storeObject_inertNonCNode_preserves_ipcInvariantFull st st1 tableId _
     hObjInv hInv (Or.inr (by rw [hT']; trivial)) (by trivial)
     (fun _ h => KernelObject.noConfusion h) hS1
   have hObjInv1 := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS1
-  have hNe : rootId ≠ tableId := by
-    intro hEq; subst hEq; rw [hT'] at hR'; cases hR'
-  have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := by
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
-  refine writeSlotEntry_preserves_ipcInvariantFull
-    (storeObject_preserves_objects_invExt _ _ _ _
-      (by rw [Architecture.recordPhysicalWrites_objects]; exact hObjInv1) hS2) ?_ hW
-  exact storeObject_inertNonCNode_preserves_ipcInvariantFull
-    (Architecture.recordPhysicalWrites st1 _) st2 rootId _
-    hObjInv1 (ipcInvariantFull_recordPhysicalWrites hInv1)
-    (Or.inr (by simp only [Architecture.recordPhysicalWrites_objects, hR1]; trivial))
-    (by trivial) (fun _ h => KernelObject.noConfusion h) hS2
+  exact writeSlotEntry_preserves_ipcInvariantFull
+    (by rw [Architecture.recordPhysicalWrites_objects]; exact hObjInv1)
+    (ipcInvariantFull_recordPhysicalWrites hInv1) hW
 
 /-- **WS-BP BP7.1 (`v0.36.12`)**: removing a page table preserves
 `ipcInvariantFull`, for the same reason. -/
@@ -4835,7 +4825,7 @@ theorem pageTableUnmap_preserves_ipcInvariantFull (tableId : SeLe4n.ObjId)
             have hR1 : st1.objects[inst.root]? = some (.vspaceRoot root) := by
               rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hS1]; exact hR'
             dsimp only at hStep
-            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+            cases hS2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst))
                 (Architecture.performDetachWrites st1 root inst tableId) with
             | error e => rw [hS2] at hStep; cases hStep
             | ok p2 =>

@@ -68,7 +68,7 @@ resolves to is hidden and every table a root holds carries the root's label:
 each unmap stores its hidden root and invalidates the page's leaf entry in a
 table that root holds (`unmapPageState_preserves_projection`), the roots each
 later page's ASID resolves to were those roots before the earlier unmaps, and
-the labels follow the shrunken roots (`tableLabelsFollowRoots.of_vspaceRootsShrink`). -/
+the labels follow the shrunken roots (`tableLabelsFollowRoots.of_objectsFall`). -/
 theorem unmapLivePagesState_preserves_projection (ec : CoreId) :
     ∀ (ps : List MappedPage) (st : SystemState), teardownWellFormed st →
       tableLabelsFollowRoots ctx st →
@@ -83,7 +83,7 @@ theorem unmapLivePagesState_preserves_projection (ec : CoreId) :
       obtain ⟨rid, root, hR, hU⟩ := mappedPageLive_unmapPage hL
       obtain ⟨hW1, hS1, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hU
       refine (unmapLivePagesState_preserves_projection ec rest _ hW1
-          (hLb.of_vspaceRootsShrink hS1) ?_).trans
+          (hLb.of_objectsFall (unmapPageState_objectsFall hR hU)) ?_).trans
         (unmapPageState_preserves_projection ec p.asid p.vaddr st hW.1
           (hP p List.mem_cons_self) hLb)
       intro q hq rid' r' hR'
@@ -115,26 +115,29 @@ theorem detachPageTablesState_preserves_projection :
       have hInvR : (Architecture.performDetachWrites st root o.2 o.1).objects.invExt := by
         rw [Architecture.performDetachWrites_objects]; exact hW.1
       have hStore := storeObject_eq_storeObjectState o.2.root
-        (.vspaceRoot (root.withoutSubtree o.2 o.1))
+        (.vspaceRoot (root.withoutSubtree o.2))
         (Architecture.performDetachWrites st root o.2 o.1)
       have hS := storeObject_preserves_projection ctx observer _ _ o.2.root
-        (.vspaceRoot (root.withoutSubtree o.2 o.1)) (hO o List.mem_cons_self) hInvR hStore
+        (.vspaceRoot (root.withoutSubtree o.2)) (hO o List.mem_cons_self) hInvR hStore
       have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvR hStore
       have hObjS := storeObject_objects_eq _ _ _ _ hInvR hStore
+      have hB : (root.withoutSubtree o.2).tableBased = root.tableBased := rfl
+      have hTop : (root.withoutSubtree o.2).topEntries = root.topEntries := rfl
       have hE := writeSlotEntry_preserves_projection hInv1 (hO o List.mem_cons_self)
-        (fun r hr s hs => by
-          rw [hObjS] at hr
-          cases hr
-          exact hL.hidden hObj (hO o List.mem_cons_self) (Architecture.withoutSubtree_tables_sub hs))
+        (fun h0 => by
+          rw [Architecture.walkTable_of_words (Architecture.entryWords_storeRoot hW.1 hObj hB hTop
+            (Architecture.performDetachWrites_objects _ _ _ _) hStore o.2.root (o.2.level - 1)
+            (o.2.index >>> 9))] at h0 ⊢
+          exact hL.hidden (hO o List.mem_cons_self) h0)
         (Architecture.writeSlotEntry_eq_state o.2.root o.2.level o.2.index 0 0 _)
       have hStep : detachPageTablesState [o] st =
           Architecture.writeSlotEntryState o.2.root o.2.level o.2.index 0 0
-            (storeObjectState o.2.root (.vspaceRoot (root.withoutSubtree o.2 o.1))
+            (storeObjectState o.2.root (.vspaceRoot (root.withoutSubtree o.2))
               (Architecture.performDetachWrites st root o.2 o.1)) := by
         unfold detachPageTablesState; rw [hG]; rfl
-      obtain ⟨hW1, hS1, -⟩ := hOne
-      rw [hStep] at hW1 hS1
-      exact (detachPageTablesState_preserves_projection rest _ hW1 (hL.of_vspaceRootsShrink hS1)
+      obtain ⟨hW1, -, hF1, -⟩ := hOne
+      rw [hStep] at hW1 hF1
+      exact (detachPageTablesState_preserves_projection rest _ hW1 (hL.of_objectsFall hF1)
         (fun q hq => hO q (List.mem_cons_of_mem _ hq))).trans (hE.trans (hS.trans
           (performDetachWrites_preserves_projection st root o.2 o.1)))
 
@@ -177,26 +180,37 @@ theorem TCB.eq_withSpaces_of_withoutLinks {t t' : TCB} (h : t'.withoutLinks = t.
     _ = { t.withoutLinks with spaceLinks := t'.spaceLinks } := by rw [h]
     _ = { t with spaceCaps := t'.spaceCaps, spaceLinks := t'.spaceLinks } := by rw [hC]; rfl
 
-/-- **A page table after a slot delete is the one before it**: the delete
-stores a CNode or a thread over itself and splices derivation links. -/
-theorem cspaceDeleteSlot_pageTable_back {addr : CSpaceAddr} {st st' : SystemState}
+/-- **An object that holds no slot is, after a slot delete, the one before it**:
+the delete stores a CNode or a thread over itself and splices derivation
+links. -/
+theorem cspaceDeleteSlot_slotless_back {addr : CSpaceAddr} {st st' : SystemState}
     (hInv : st.objects.invExt) (h : SeLe4n.Kernel.cspaceDeleteSlot addr st = .ok ((), st'))
-    {k : SeLe4n.ObjId} {t : PageTableObject} (hk : st'.objects[k]? = some (.pageTable t)) :
-    st.objects[k]? = some (.pageTable t) := by
+    {k : SeLe4n.ObjId} {x : KernelObject} (hx : x.holdsSlots = false)
+    (hk : st'.objects[k]? = some x) : st.objects[k]? = some x := by
   obtain ⟨stC, hC, rfl⟩ := cspaceDeleteSlot_ok_decompose addr st st' h
   obtain ⟨o, hO, hH, hS⟩ := cspaceDeleteSlotCore_ok hC
   have hIC := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
-  have hkC : stC.objects[k]? = some (.pageTable t) := by
+  have hkC : stC.objects[k]? = some x := by
     rcases (spliceDeletedCdtNode_agree hIC addr).1 k with e | ⟨_, _, -, q, -⟩ | ⟨_, _, -, q, -⟩
     · rw [← e]; exact hk
-    · rw [q] at hk; cases hk
-    · rw [q] at hk; cases hk
+    · rw [q] at hk; cases hk; cases hx
+    · rw [q] at hk; cases hk; cases hx
   by_cases hK : k = addr.cnode
   · subst hK
     rw [storeObject_objects_eq st _ _ _ hInv hS] at hkC
-    cases o <;> simp [KernelObject.holdsSlots, KernelObject.removeSlotCap] at hH hkC
+    cases hkC
+    cases o <;> simp [KernelObject.holdsSlots, KernelObject.removeSlotCap] at hH hx
   · rw [storeObject_objects_ne st _ _ k _ hK hInv hS] at hkC
     exact hkC
+
+/-- **A slot delete changes no root and no page table.** -/
+theorem cspaceDeleteSlot_objectsFall {addr : CSpaceAddr} {st st' : SystemState}
+    (hInv : st.objects.invExt) (h : SeLe4n.Kernel.cspaceDeleteSlot addr st = .ok ((), st')) :
+    Architecture.objectsFall st st' :=
+  ⟨fun _ r' hr => ⟨r', cspaceDeleteSlot_slotless_back hInv h rfl hr,
+      Architecture.rootFalls.refl r'⟩,
+    fun _ t' ht => ⟨t', cspaceDeleteSlot_slotless_back hInv h rfl ht,
+      Architecture.entriesFall.refl _⟩⟩
 
 namespace spaceRootWrite
 
@@ -344,6 +358,8 @@ theorem cspaceDeleteSlotTeardown_preserves_projection {ec : CoreId} {addr : CSpa
     projectState ctx observer st2 = projectState ctx observer st1 := by
   have hW1 := cspaceDeleteSlot_preserves_teardownWellFormed hW hD
   have hS1 := cspaceDeleteSlot_shrinks hW hD
+  have hLabels1 : tableLabelsFollowRoots ctx st1 :=
+    hLabels.of_objectsFall (cspaceDeleteSlot_objectsFall hW.1 hD)
   rw [finaliseDestroyedCapabilities_eq_ok_state] at hF
   simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hF
   subst hF
@@ -356,11 +372,11 @@ theorem cspaceDeleteSlotTeardown_preserves_projection {ec : CoreId} {addr : CSpa
     obtain ⟨hn, pt, hpt, hi⟩ := mem_pageTablesOrphaned ho
     refine hTables o.1 hn pt o.2 ?_ hi
     rw [SystemState.getPageTable?_eq_some_iff] at hpt ⊢
-    exact cspaceDeleteSlot_pageTable_back hW.1 hD hpt
-  obtain ⟨hWd, hSd, -⟩ := detachPageTablesState_wellFormed (pageTablesOrphaned named st1) st1 hW1
+    exact cspaceDeleteSlot_slotless_back hW.1 hD rfl hpt
+  obtain ⟨hWd, hSd, hFd, -⟩ := detachPageTablesState_wellFormed (pageTablesOrphaned named st1) st1 hW1
   refine (unmapLivePagesState_preserves_projection ec _ _ hWd
-      ((hLabels.of_vspaceRootsShrink hS1).of_vspaceRootsShrink hSd) ?_).trans
-    (detachPageTablesState_preserves_projection _ st1 hW1 (hLabels.of_vspaceRootsShrink hS1) hOrph)
+      (hLabels1.of_objectsFall hFd) ?_).trans
+    (detachPageTablesState_preserves_projection _ st1 hW1 hLabels1 hOrph)
   intro p hp rid r hR
   obtain ⟨r0, hR0⟩ := resolveAsidRoot_back_of_shrink hW (hS1.trans hSd) hR
   exact hPages p hp rid r0 hR0

@@ -1336,18 +1336,14 @@ private def runBootInterfaceChecks : IO Unit := do
     assertBool s!"...and by the checked boot ({name})"
       ((SeLe4n.Platform.Boot.bootFromPlatformChecked cfg).isOk == false)
 
-/-- WS-SX SX53.3 part 3.4: a configured address space names an object at each
-    table slot and at each top-level entry's second word, so the idle-slot
-    check reads both; the object check refuses a configured root with a valid
+/-- WS-SX SX53.3 part 3.4: a configured address space names an object at
+    each top-level entry's second word, so the idle-slot check reads them; the object check refuses a configured root with a valid
     top-level entry, and the kernel root's check refuses a table page. -/
 def runBootVSpaceRootTableChecks : IO Unit := do
   let idleObj : SeLe4n.ObjId := (idleThreadId ⟨0, by decide⟩).toObjId
   let plain : VSpaceRoot := { asid := SeLe4n.ASID.ofNat 1 }
-  assertBool "a configured root with no slot and fresh entries references no idle slot"
+  assertBool "a configured root with fresh entries references no idle slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.vspaceRoot plain) == false)
-  assertBool "NEGATIVE: a root whose table slot names an idle object references the slot"
-    (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-      (.vspaceRoot { plain with tables := [⟨1, 0, idleObj⟩] }) == true)
   let named : VSpaceRoot := { plain with
     topEntries := (TableEntries.fresh ()).writeEntry 3 3
       (SeLe4n.Kernel.Architecture.tableEntryObjectWord idleObj) }
@@ -1366,6 +1362,9 @@ def runBootVSpaceRootTableChecks : IO Unit := do
   assertBool "NEGATIVE: the kernel's boot root with a table page is refused"
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck
       { kernelRoot with tableBaseWord := (SeLe4n.PAddr.ofNat 0x7F000).word, tableBased := true } == false)
+  assertBool "NEGATIVE: the kernel's boot root with a valid top-level entry is refused"
+    (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck
+      { kernelRoot with topEntries := valid.topEntries } == false)
 
 def runSmpIdleChecks : IO Unit := do
   IO.println "WS-SM SM5.E — Per-core idle thread suite"

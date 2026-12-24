@@ -8155,20 +8155,6 @@ it. -/
     (f : KernelObject → KernelObject) : SystemState :=
   { st with objects := st.objects.modify id f }
 
-/-- WS-ZA ZA5.4: **the object at `id` rewritten in its slot by an update that
-leaves every object as it is** (one that moves a `Squash` field, logically one
-value, between objects): the key's slot is written in place when it is found,
-and the state is unchanged (`modifyObjectInPlace_of_id`). -/
-@[specialize] def modifyObjectInPlace (st : SystemState) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) : SystemState :=
-  { st with objects := st.objects.modifyInPlace id f }
-
-theorem modifyObjectInPlace_of_id (st : SystemState) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) (hf : ∀ o, f o = o) :
-    st.modifyObjectInPlace id f = st := by
-  unfold modifyObjectInPlace
-  rw [ObjectStore.modifyInPlace_of_id _ _ _ hf]
-
 /-- WS-ZA ZA1.6: the object update a TCB update performs. -/
 @[inline] def mapTcbObject (f : TCB → TCB) : KernelObject → KernelObject
   | .tcb t => .tcb (f t)
@@ -9601,15 +9587,6 @@ write, so `capacity_kept` closes the capacity fields of `ghostsKept` and of
 
 @[simp] theorem modifyObject_asidPools (st : SystemState) (id : SeLe4n.ObjId)
     (f : KernelObject → KernelObject) : (st.modifyObject id f).asidPools = st.asidPools := rfl
-
-@[simp] theorem modifyObjectInPlace_objects_capacity (st : SystemState) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) :
-    (st.modifyObjectInPlace id f).objects.capacity = st.objects.capacity :=
-  ObjectStore.modifyInPlace_capacity _ _ _
-
-@[simp] theorem modifyObjectInPlace_asidPools (st : SystemState) (id : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) :
-    (st.modifyObjectInPlace id f).asidPools = st.asidPools := rfl
 
 @[simp] theorem le_updateTcb_objects_capacity {n : Nat} (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : TCB → TCB) (h : n ≤ st.objects.capacity) : n ≤ (st.updateTcb tid f).objects.capacity := by

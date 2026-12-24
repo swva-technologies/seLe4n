@@ -13,19 +13,18 @@ import SeLe4n.Platform.Boot.InitialThreads
 # The checked boot establishes the table facts
 
 WS-SX SX53.3 part 3.4: the boot's started stage (`bootFromPlatformCheckedStartedFor`)
-ends in a state where every translation has its tables
-(`bootFromPlatformCheckedStartedFor_mappingsCovered`), every slot names a table
-recorded there (`bootFromPlatformCheckedStartedFor_tableRefsRecorded`) and every
-address space's table entries agree with its table links
+ends in a state where every table a walk finds records the position it is found
+at (`bootFromPlatformCheckedStartedFor_tableRefsRecorded`) and every table entry
+agrees with the table or the translation it stands for
 (`bootFromPlatformCheckedStartedFor_tableEntriesAgree`), the last with its
 leaf clause (WS-SX SX53.3 part 3.5.3).
 
 Up to the root-server stage no page table exists and every address space holds
 no table (`tablesAbsent`): a configured root passes `bootSafeUserVSpaceRootCheck`
-(no slot, no mapping, every top-level entry invalid), the kernel's root passes
-`bootSafeVSpaceRootCheck` (no slot, no table page), and the idle threads, the
-starts and the interrupt nodes store threads and CNodes.  The root-server stage
-keeps the three facts (`SeLe4n.Platform.Boot.RootServerCoverage`,
+(no mapping, every top-level entry invalid), the kernel's root passes
+`bootSafeVSpaceRootCheck` (no table page), and the idle threads, the starts and
+the interrupt nodes store threads and CNodes.  The root-server stage keeps the
+two facts (`SeLe4n.Platform.Boot.RootServerCoverage`,
 `SeLe4n.Platform.Boot.BootTableCoverage`), and the linking writes derivation
 links alone.
 
@@ -44,40 +43,60 @@ open SeLe4n.Kernel.RobinHood
 -- No table before the root-server stage
 -- ============================================================================
 
-/-- **No page table, and every address space holds no table**: no slot, and,
-where it has a table page, no translation and every top-level entry invalid. -/
+/-- **No page table, and every address space holds no table**: where it has a
+table page, it has no translation and every top-level entry is invalid. -/
 def tablesAbsent (st : SystemState) : Prop :=
   (∀ (id : SeLe4n.ObjId) (t : PageTableObject), st.objects[id]? ≠ some (.pageTable t)) ∧
   ∀ (id : SeLe4n.ObjId) (r : VSpaceRoot), st.objects[id]? = some (.vspaceRoot r) →
-    r.tables = [] ∧
-      (r.tableBase.isSome = true → (∀ v : SeLe4n.VAddr, r.mappings[v]? = none) ∧
-        ∀ j, r.topEntries.entryIs j 0 0)
+    r.tableBased = true → (∀ v : SeLe4n.VAddr, r.mappings[v]? = none) ∧
+      ∀ j, r.topEntries.entryIs j 0 0
 
-/-- **A state with no table meets the three table facts.** -/
+/-- **No walk finds a table where none exists.** -/
+theorem tablesAbsent.walk {st : SystemState} (h : tablesAbsent st) (rootId : SeLe4n.ObjId)
+    (l i : Nat) : walkTable st rootId l i = 0 := by
+  cases hR : st.getVSpaceRoot? rootId with
+  | none => exact walkTable_of_root_none hR l i
+  | some r =>
+    cases hB : r.tableBased with
+    | false => exact walkTable_of_not_based hR hB l i
+    | true =>
+      have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
+      exact walkTable_of_top_clear hRo (h.2 rootId r hRo hB).2 l i
+
+/-- **A state with no table meets the table facts.** -/
 theorem tableFacts_of_tablesAbsent {st : SystemState} (h : tablesAbsent st) :
-    mappingsCovered st ∧ tableRefsRecorded st ∧ tableEntriesAgree st := by
-  obtain ⟨hP, hR⟩ := h
-  refine ⟨fun id r hr hB v e hv => ?_, fun id r s hr hs => ?_, ⟨fun id r hr hB => ?_,
-    fun id t ht => absurd ht (hP id t)⟩, fun id r hr hB => ?_⟩
-  · rw [((hR id r hr).2 hB).1 v] at hv; cases hv
-  · rw [(hR id r hr).1] at hs; cases hs
-  · obtain ⟨hT, hE⟩ := hR id r hr
-    have hW : ∀ l i, slotEntryWords st r l i = (0, 0) := fun l i =>
-      slotEntryWords_of_not_mem fun s hs => by rw [hT] at hs; cases hs
-    refine ⟨?_, fun j _ => ?_, fun s hs => by rw [hT] at hs; cases hs⟩
-    · unfold VSpaceRoot.slotsTree
-      rw [hT]
-      exact ⟨fun _ h => (by cases h), fun _ h => (by cases h), fun _ h => (by cases h)⟩
-    · rw [hW]; exact (hE hB).2 j
-  · obtain ⟨hT, hE⟩ := hR id r hr
-    refine ⟨fun v e hv => ?_, fun s hs => by rw [hT] at hs; cases hs⟩
-    rw [(hE hB).1 v] at hv; cases hv
+    tableRefsRecorded st ∧ tableEntriesAgree st := by
+  have hE : ∀ id l i, 1 ≤ l → entryWords st id l i = (0, 0) := fun id l i h1 => by
+    by_cases hl : l = 1
+    · subst hl
+      rw [entryWords_one]
+      cases hR : st.getVSpaceRoot? id with
+      | none => rfl
+      | some r =>
+        have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
+        dsimp only
+        cases hB : r.tableBased with
+        | false => exact topWords_of_not_based hB i
+        | true =>
+          have := (TableEntries.entryIs_iff _ _ _ _).1 ((h.2 id r hRo hB).2 i)
+          unfold topWords
+          split
+          · exact Prod.ext this.1 this.2
+          · rfl
+    · obtain ⟨m, rfl⟩ : ∃ m, l = m + 1 := ⟨l - 1, by omega⟩
+      rw [entryWords_succ _ _ (by omega), h.walk, tableWords_zero]
+  refine ⟨fun id l i h0 => absurd (h.walk id l i) h0,
+    ⟨fun id l i h1 _ => ?_, fun id t ht => absurd ht (h.1 id t), fun t => h.1 _ t⟩,
+    fun id r hr hB => ⟨fun v e hv => ?_, fun v _ => ?_⟩⟩
+  · rw [hE id l i h1]; exact (linkDescriptor_zero st).symm
+  · rw [(h.2 id r hr hB).1 v] at hv; cases hv
+  · rw [hE id 4 _ (by decide), mappingWords_of_unmapped ((h.2 id r hr hB).1 v)]
 
 /-- **A step that stores only objects other than page tables, and only roots
-with no slot and no table page, keeps the state free of tables.** -/
+with no table page, keeps the state free of tables.** -/
 theorem tablesAbsent_of_objects {st st' : SystemState} (h : tablesAbsent st)
     (hS : ∀ (k : SeLe4n.ObjId) (o : KernelObject), st'.objects[k]? = some o → st.objects[k]? = some o ∨
-      ((∀ t, o ≠ .pageTable t) ∧ ∀ r : VSpaceRoot, o = .vspaceRoot r → r.tables = [] ∧ r.tableBase = none)) :
+      ((∀ t, o ≠ .pageTable t) ∧ ∀ r : VSpaceRoot, o = .vspaceRoot r → r.tableBase = none)) :
     tablesAbsent st' := by
   refine ⟨fun id t ht => ?_, fun id r hr => ?_⟩
   · rcases hS id _ ht with hO | ⟨hN, -⟩
@@ -85,16 +104,16 @@ theorem tablesAbsent_of_objects {st st' : SystemState} (h : tablesAbsent st)
     · exact hN t rfl
   · rcases hS id _ hr with hO | ⟨-, hN⟩
     · exact h.2 id r hO
-    · obtain ⟨hT, hB⟩ := hN r rfl
-      exact ⟨hT, fun h' => by rw [hB] at h'; cases h'⟩
+    · have hB := hN r rfl
+      exact fun h' => by simp [VSpaceRoot.tableBase, h'] at hB
 
 /-- An object other than a thread's root or a table. -/
 private theorem storesNoTable_of_tcb {o : KernelObject} (t : TCB) (h : o = .tcb t) :
-    (∀ p, o ≠ .pageTable p) ∧ ∀ r : VSpaceRoot, o = .vspaceRoot r → r.tables = [] ∧ r.tableBase = none := by
+    (∀ p, o ≠ .pageTable p) ∧ ∀ r : VSpaceRoot, o = .vspaceRoot r → r.tableBase = none := by
   subst h; exact ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
 
 /-- **The configured objects hold no table**: the object check refuses every
-page table, and admits a root only with no slot, no mapping and every top-level
+page table, and admits a root only with no mapping and every top-level
 entry invalid (`bootSafeUserVSpaceRootCheck`). -/
 theorem bootFromPlatform_tablesAbsent (config : PlatformConfig)
     (hCfg : config.initialObjects.all (fun entry => bootSafeObjectCheck entry.obj) = true) :
@@ -107,21 +126,21 @@ theorem bootFromPlatform_tablesAbsent (config : PlatformConfig)
   · obtain ⟨-, -, -, hc⟩ := hE id _ ht
     cases hc
   · obtain ⟨e, -, hO, hc⟩ := hE id _ hr
-    obtain ⟨-, -, hT, hTop⟩ :=
+    obtain ⟨-, -, hTop⟩ :=
       (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRootCheck_iff r).1 hc
-    exact ⟨hT, fun _ => ⟨fun v => e.hMappings r hO v, hTop⟩⟩
+    exact fun _ => ⟨fun v => e.hMappings r hO v, hTop⟩
 
-/-- The kernel's root holds no slot and no table page, and the install stores
+/-- The kernel's root holds no table page, and the install stores
 it alone. -/
 theorem installBootVSpaceRoot_tablesAbsent (ist : IntermediateState) (id : SeLe4n.ObjId)
-    (vsr : VSpaceRoot) (hT : vsr.tables = []) (hB : vsr.tableBase = none)
+    (vsr : VSpaceRoot) (hB : vsr.tableBase = none)
     (h : tablesAbsent ist.state) : tablesAbsent (installBootVSpaceRoot ist id vsr).state := by
   refine tablesAbsent_of_objects h fun k o hk => ?_
   by_cases hEq : id = k
   · subst hEq
     rw [installBootVSpaceRoot_objects_lookup] at hk
     cases hk
-    exact .inr ⟨fun _ e => (by cases e), fun r e => by cases e; exact ⟨hT, hB⟩⟩
+    exact .inr ⟨fun _ e => (by cases e), fun r e => by cases e; exact hB⟩
   · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hk
     exact .inl hk
 
@@ -157,28 +176,22 @@ theorem installIrqNodes_tablesAbsent (n : Nat) (hn : n ≤ InterruptLineSet.capa
 -- The linking
 -- ============================================================================
 
-/-- **The linking keeps the three table facts**: it writes derivation links
+/-- **The linking keeps the table facts**: it writes derivation links
 alone, so every root and every page table is as it was. -/
 theorem linkBootCapabilities_tableFacts (config : PlatformConfig) (ist : IntermediateState)
-    (h : mappingsCovered ist.state ∧ tableRefsRecorded ist.state ∧ tableEntriesAgree ist.state) :
-    mappingsCovered (linkBootCapabilities config ist).state ∧
-      tableRefsRecorded (linkBootCapabilities config ist).state ∧
+    (h : tableRefsRecorded ist.state ∧ tableEntriesAgree ist.state) :
+    tableRefsRecorded (linkBootCapabilities config ist).state ∧
       tableEntriesAgree (linkBootCapabilities config ist).state := by
   have hA := linkBootCapabilities_agree config ist
-  have hK := tableLinksKept_of_agree hA
-  have hR : ∀ (id : SeLe4n.ObjId) (r : VSpaceRoot),
-      (linkBootCapabilities config ist).state.objects[id]? = some (.vspaceRoot r) →
-      ist.state.objects[id]? = some (.vspaceRoot r) := fun id r => (vspaceRoot_iff_of_agree hA id r).1
-  exact ⟨mappingsCovered_of_frame h.1 hR,
-    tableRefsRecorded_of_frame h.2.1 hR (fun id t => (hK.2 id t).2),
-    tableEntriesAgree_of_tableLinksKept hK h.2.2⟩
+  exact ⟨tableRefsRecorded_of_agree hA h.1,
+    tableEntriesAgree_of_tableLinksKept (tableLinksKept_of_agree hA) h.1 h.2⟩
 
 -- ============================================================================
 -- The checked boot
 -- ============================================================================
 
 /-- **The checked boot's result holds no table**: the configured objects pass
-the object check, the kernel's root passes its own (no slot, no table page), and
+the object check, the kernel's root passes its own (no table page), and
 enabling interrupts writes no object. -/
 theorem bootFromPlatformChecked_tablesAbsent (config : PlatformConfig) (ist : IntermediateState)
     (h : bootFromPlatformChecked config = .ok ist) : tablesAbsent ist.state := by
@@ -191,18 +204,17 @@ theorem bootFromPlatformChecked_tablesAbsent (config : PlatformConfig) (ist : In
   · unfold bootVSpaceRootSafe at hRoot
     rw [hE] at hRoot
     have hI := installBootVSpaceRoot_tablesAbsent _ entry.id entry.root
-      (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRoot)
       (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTablePage hRoot) hB
     exact tablesAbsent_of_objects hI fun k o hk => by
       rw [bootEnableInterruptsOp_objects_eq] at hk; exact .inl hk
 
-/-- **The started stage meets the three table facts**: no table exists through
+/-- **The started stage meets the table facts**: no table exists through
 the interrupt nodes, the root-server stage keeps the facts, and the linking
 writes derivation links alone. -/
 theorem bootFromPlatformCheckedStartedFor_tableFacts
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
-    mappingsCovered ist.state ∧ tableRefsRecorded ist.state ∧ tableEntriesAgree ist.state := by
+    tableRefsRecorded ist.state ∧ tableEntriesAgree ist.state := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   have hBaseAbsent : tablesAbsent base.state ∧ config.wellFormed = true := by
     cases hChecked : bootFromPlatformChecked config with
@@ -228,30 +240,22 @@ theorem bootFromPlatformCheckedStartedFor_tableFacts
       (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
       _ _ _ hStart (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))
   exact linkBootCapabilities_tableFacts config _
-    ⟨installRootServer_preserves_mappingsCovered config _ hI.1,
-      installRootServer_preserves_tableRefsRecorded config _ hI.2.1,
-      installRootServer_preserves_tableEntriesAgree config _ hI.2.1 hI.1
-        (rootServerBufferAligned_of_wellFormed hBaseAbsent.2) hI.2.2⟩
+    ⟨installRootServer_preserves_tableRefsRecorded config _ hI.1,
+      installRootServer_preserves_tableEntriesAgree config _ hI.1
+        (rootServerBufferAligned_of_wellFormed hBaseAbsent.2) hI.2⟩
 
-/-- **Every translation of the boot's address spaces has its tables.** -/
-theorem bootFromPlatformCheckedStartedFor_mappingsCovered
-    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
-    (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
-    mappingsCovered ist.state :=
-  (bootFromPlatformCheckedStartedFor_tableFacts cores config ist h).1
-
-/-- **Every slot of the boot's address spaces names a table recorded there.** -/
+/-- **Every table a walk of the boot's result finds records where it is found.** -/
 theorem bootFromPlatformCheckedStartedFor_tableRefsRecorded
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
     tableRefsRecorded ist.state :=
-  (bootFromPlatformCheckedStartedFor_tableFacts cores config ist h).2.1
+  (bootFromPlatformCheckedStartedFor_tableFacts cores config ist h).1
 
-/-- **The boot's address spaces' table entries agree with their table links.** -/
+/-- **The table entries of the boot's address spaces agree.** -/
 theorem bootFromPlatformCheckedStartedFor_tableEntriesAgree
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
     tableEntriesAgree ist.state :=
-  (bootFromPlatformCheckedStartedFor_tableFacts cores config ist h).2.2
+  (bootFromPlatformCheckedStartedFor_tableFacts cores config ist h).2
 
 end SeLe4n.Platform.Boot

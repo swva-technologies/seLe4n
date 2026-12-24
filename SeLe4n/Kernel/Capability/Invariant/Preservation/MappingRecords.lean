@@ -146,9 +146,8 @@ theorem FinaliseFrameAny.liveMappingsRecorded {st st' : SystemState} (h : Finali
       (fun _ f hf => ⟨f, h.write.keeps hf (not_finaliseWritableAny_frame f), rfl,
         FrameObject.modeLe_refl _⟩))
     h.threadSlotsDrawnFrom (.of_pools_eq h.asidPools h.asidPoolView)
-    (fun hT => Architecture.tableRefsRecorded_of_frame hT
-      (fun oid R hr => (h.write.roots_iff oid R).1 hr)
-      (fun _ _ hp => h.write.keeps hp (fun hw => finaliseWritableAny.not_pageTable hw rfl)))
+    (fun hT => Architecture.tableRefsRecorded_of_objectsFall hT h.write.objectsFall
+      (fun _ pt hp => ⟨pt, h.write.keeps hp (fun hw => finaliseWritableAny.not_pageTable hw rfl), rfl⟩))
     (fun hC => Architecture.clearTablesInvalid_of_tablesKept hC
       (fun _ _ hp => h.write.keeps' hp (fun hw => finaliseWritableAny.not_pageTable hw rfl))) hL
 
@@ -365,21 +364,19 @@ theorem cspaceClearFrameMapping_preserves_liveMappingsRecorded {addr : CSpaceAdd
       · exact e.trans hf
       · rw [hf] at hp; cases hp; cases hv
 
-/-- **A teardown whose roots only shrink keeps every table named by one
-slot**: a slot a root holds after, it held before, and the table it names is
-still a table with the same install record (the teardown rewrites a table's
+/-- **A teardown under which the objects only fall keeps every table
+recorded**: a table a walk finds after it, the walk found before, and that table
+is still one with the same install record (the teardown rewrites a table's
 entries alone). -/
-theorem tableRefsRecorded_of_rootsShrink {st st' : SystemState} (hS : vspaceRootsShrink st st')
+theorem tableRefsRecorded_of_teardown {st st' : SystemState} (hF : Architecture.objectsFall st st')
     (hV : vspaceObjectOnlyWrite st st') (h : Architecture.tableRefsRecorded st) :
     Architecture.tableRefsRecorded st' := by
-  refine Architecture.tableRefsRecorded_of_views h (fun id r' hr => ?_) (fun id pt hp => ?_)
-  · obtain ⟨r, hr0, -, -, -, hT, -⟩ := hS id r' hr
-    exact ⟨r, hr0, hT⟩
-  · rcases hV id with e | ⟨⟨r, hr⟩, -⟩ | ⟨t, t', ht, ht', hq⟩
-    · exact ⟨pt, e.trans hp, rfl⟩
-    · rw [hp] at hr; cases hr
-    · rw [hp] at ht; cases ht
-      exact ⟨t', ht', by rw [← hq]; rfl⟩
+  refine Architecture.tableRefsRecorded_of_objectsFall h hF fun id pt hp => ?_
+  rcases hV id with e | ⟨⟨r, hr⟩, -⟩ | ⟨t, t', ht, ht', hq⟩
+  · exact ⟨pt, e.trans hp, rfl⟩
+  · rw [hp] at hr; cases hr
+  · rw [hp] at ht; cases ht
+    exact ⟨t', ht', by rw [← hq]; rfl⟩
 
 /-- **One page's unmap keeps every table installed nowhere cleared**: it stores
 the root and writes the leaf entry invalid. -/
@@ -397,11 +394,11 @@ theorem unmapPageState_clearTablesInvalid (ec : Concurrency.CoreId) (asid : SeLe
   obtain ⟨hO, -⟩ := unmapPageState_tables (ec := ec) hR hT
   refine Architecture.clearTablesInvalid_of_objects_eq hO ?_
   have hInv0 : (Architecture.recordPhysicalWrites st
-      (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList).objects.invExt := by
+      (Architecture.descriptorStore? st rid vaddr 0).toList).objects.invExt := by
     rw [Architecture.recordPhysicalWrites_objects]; exact hInv
   have hS := storeObject_eq_storeObjectState rid (.vspaceRoot (r.unmapPage vaddr))
     (Architecture.recordPhysicalWrites st
-      (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList)
+      (Architecture.descriptorStore? st rid vaddr 0).toList)
   exact Architecture.clearTablesInvalid_writeSlotEntry_zero
     (storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS)
     (Architecture.clearTablesInvalid_storeRoot hInv0 hS
@@ -452,7 +449,8 @@ theorem vspaceUnmapFrameCap_preserves_liveMappingsRecorded (ec : Concurrency.Cor
       (fun r cap hc _ => ⟨r, cap, (hV.slotCapAt r).trans hc, rfl, rfl⟩)
       (fun _ f hf => ⟨f, hV.keeps_frame hf, rfl, FrameObject.modeLe_refl _⟩))
     hV.threadSlotsDrawnFrom
-    (.of_pools_eq hT1 hV1) (tableRefsRecorded_of_rootsShrink hSh hV)
+    (.of_pools_eq hT1 hV1) (tableRefsRecorded_of_teardown
+      (hEq ▸ unmapLivePagesState_objectsFall ec _ st hW) hV)
     (fun hC => by rw [hEq]; exact unmapLivePagesState_clearTablesInvalid ec _ st hW hC) hL
   refine cspaceClearFrameMapping_preserves_liveMappingsRecorded hW1.1 ?_ hL1 hC
   intro cap fid f rid root v perms e hc ht hf hr hB hm he hmap
@@ -523,13 +521,15 @@ theorem untypedSourceSetFull_preserves_liveMappingsRecorded {st : SystemState} {
 theorem cdtAddChild_preserves_liveMappingsRecorded {st : SystemState} {p c : SlotRef}
     {op : DerivationOp} (hInv : st.objects.invExt) (hL : st.liveMappingsRecorded) :
     (st.cdtAddChild p c op).liveMappingsRecorded :=
-  SystemState.liveMappingsRecorded.of_linkReach (SystemState.cdtAddChild_reach st p c op) hInv hL
+  SystemState.liveMappingsRecorded.of_linkReach (SystemState.cdtAddChild_reach st p c op) hInv
+    (SystemState.liveMappingsRecorded.of_objects_eq (st := st) rfl (.of_pools_eq rfl rfl) hL)
 
 /-- **A derivation-node move keeps the mappings recorded**: it writes link words. -/
 theorem cdtMove_preserves_liveMappingsRecorded {st : SystemState} {old new : SlotRef}
     (hInv : st.objects.invExt) (hL : st.liveMappingsRecorded) :
     (st.cdtMove old new).liveMappingsRecorded :=
-  SystemState.liveMappingsRecorded.of_linkReach (SystemState.cdtMove_reach st old new) hInv hL
+  SystemState.liveMappingsRecorded.of_linkReach (SystemState.cdtMove_reach st old new) hInv
+    (SystemState.liveMappingsRecorded.of_objects_eq (st := st) rfl (.of_pools_eq rfl rfl) hL)
 
 /-- **The core delete of a slot whose record another slot also holds keeps the
 mappings recorded**: every other slot keeps its capability, and a record the

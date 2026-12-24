@@ -76,7 +76,7 @@ theorem vspaceMapPage_ok_objects {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
           simp only at h
           obtain ⟨s1, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
           have hI0 : (Architecture.recordPhysicalWrites st
-              (Architecture.descriptorStore? st root' vaddr (Architecture.userPageDescriptorValue paddr perms)).toList).objects.invExt := hObjInv
+              (Architecture.descriptorStore? st rootId vaddr (Architecture.userPageDescriptorValue paddr perms)).toList).objects.invExt := hObjInv
           have hI1 := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _)
             _ _ _ hI0 hS
           have hAt1 := storeObject_objects_eq (Architecture.recordPhysicalWrites st _) _ _ _ hI0 hS
@@ -100,184 +100,75 @@ theorem vspaceMapPage_ok_objects {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
 section
 open SeLe4n.Kernel.Architecture
 
-/-- **A store over no page table, of a root holding only slots the root it
-replaces held, or of anything else, keeps every slot recorded.** -/
-theorem tableRefsRecorded_storeKeepingSlots {st st' : SystemState} {oid : SeLe4n.ObjId}
-    {obj : KernelObject} (hInv : tableRefsRecorded st) (hObjInv : st.objects.invExt)
-    (hOld : ∀ pt, st.objects[oid]? ≠ some (.pageTable pt))
-    (hObj : ∀ R', obj = .vspaceRoot R' →
-      ∃ R, st.objects[oid]? = some (.vspaceRoot R) ∧ ∀ s ∈ R'.tables, s ∈ R.tables)
-    (hStore : storeObject oid obj st = .ok ((), st')) : tableRefsRecorded st' := by
-  intro r R' s hr hs
-  have hKeep : ∀ (k : SeLe4n.ObjId) (pt : PageTableObject),
-      st.objects[k]? = some (.pageTable pt) → st'.objects[k]? = some (.pageTable pt) := by
-    intro k pt hp
-    have hNe : k ≠ oid := fun e => hOld pt (e ▸ hp)
-    rw [storeObject_objects_ne _ _ _ _ _ hNe hObjInv hStore]; exact hp
-  by_cases hEq : r = oid
-  · subst hEq
-    rw [storeObject_objects_eq _ _ _ _ hObjInv hStore] at hr
-    obtain ⟨R, hR, hSub⟩ := hObj R' (Option.some.inj hr)
-    obtain ⟨pt, hpt, hi⟩ := hInv r R s hR (hSub s hs)
-    exact ⟨pt, hKeep _ pt hpt, hi⟩
-  · rw [storeObject_objects_ne _ _ _ _ _ hEq hObjInv hStore] at hr
-    obtain ⟨pt, hpt, hi⟩ := hInv r R' s hr hs
-    exact ⟨pt, hKeep _ pt hpt, hi⟩
-
-/-- **The map keeps every slot recorded**: it rewrites the root's translations
-and no slot. -/
+/-- **The map keeps every table a walk finds recorded**: it rewrites the root's
+translations and a leaf entry. -/
 theorem vspaceMapPage_preserves_tableRefsRecorded {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {paddr : SeLe4n.PAddr} {perms : PagePermissions} {st st' : SystemState}
     (hObjInv : st.objects.invExt) (hInv : tableRefsRecorded st)
     (h : vspaceMapPage asid vaddr paddr perms st = .ok ((), st')) : tableRefsRecorded st' := by
-  unfold vspaceMapPage at h
-  cases hRes : resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some p =>
-  obtain ⟨rootId, root⟩ := p
-  rw [hRes] at h
-  simp only at h
+  obtain ⟨rootId, root, root', stS, hRes, hMap, hStore, hW, -⟩ := vspaceMapPage_ok_parts hObjInv h
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · cases hMF : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-      | none => rw [hMF] at h; cases h
-      | some root' =>
-        rw [hMF] at h
-        have hM := mapPage_of_mapPageFresh hMF
-        have hT : root'.tables = root.tables :=
-          VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hM
-        have hInv0 : (recordPhysicalWrites st (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList).objects.invExt := by
-          rw [recordPhysicalWrites_objects]; exact hObjInv
-        simp only at h
-        obtain ⟨s1, hS, hWE⟩ := storeThenWriteEntry_ok h
-        exact tableRefsRecorded_writeSlotEntry
-          (storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS)
-          (tableRefsRecorded_storeKeepingSlots (st := recordPhysicalWrites st _)
-            (by unfold tableRefsRecorded; rw [recordPhysicalWrites_objects]; exact hInv) hInv0
-            (fun pt e => by rw [recordPhysicalWrites_objects, hObj] at e; cases e)
-            (fun R' hR' => ⟨root, by rw [recordPhysicalWrites_objects]; exact hObj, by
-              cases hR'; rw [hT]; exact fun s hs => hs⟩) hS) hWE
+  obtain ⟨hB, hE⟩ := VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms hMap
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr
+    (userPageDescriptorValue paddr perms)).toList
+  exact tableRefsRecorded_writeSlotEntry_leaf
+    (storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore)
+    (tableRefsRecorded_storeRoot hObjInv hInv hObj hB hE h0 hStore) hW
 
-/-- **The unmap keeps every slot recorded**: it removes a translation and no
-slot. -/
+/-- **The unmap keeps every table a walk finds recorded**: it removes a
+translation and writes a leaf entry invalid. -/
 theorem vspaceUnmapPage_preserves_tableRefsRecorded {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (hObjInv : st.objects.invExt) (hInv : tableRefsRecorded st)
     (h : vspaceUnmapPage asid vaddr st = .ok ((), st')) : tableRefsRecorded st' := by
-  unfold vspaceUnmapPage at h
-  cases hRes : resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some p =>
-  obtain ⟨rootId, root⟩ := p
-  rw [hRes] at h
-  simp only at h
+  obtain ⟨rootId, root, stS, hRes, -, -, hStore, hW, -⟩ := vspaceUnmapPage_ok_parts hObjInv h
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
-  split at h
-  · cases h
-  generalize hU : root.unmapPage vaddr = root' at h
-  have hT : root'.tables = root.tables := by rw [← hU]; rfl
-  have hInv0 : (recordPhysicalWrites st (descriptorStore? st root' vaddr 0).toList).objects.invExt := by
-    rw [recordPhysicalWrites_objects]; exact hObjInv
-  obtain ⟨s1, hS, hWE⟩ := storeThenWriteEntry_ok h
-  exact tableRefsRecorded_writeSlotEntry
-    (storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS)
-    (tableRefsRecorded_storeKeepingSlots (st := recordPhysicalWrites st _)
-      (by unfold tableRefsRecorded; rw [recordPhysicalWrites_objects]; exact hInv) hInv0
-      (fun pt e => by rw [recordPhysicalWrites_objects, hObj] at e; cases e)
-      (fun R' hR' => ⟨root, by rw [recordPhysicalWrites_objects]; exact hObj, by
-        cases hR'; rw [hT]; exact fun s hs => hs⟩) hS) hWE
+  have hB : (root.unmapPage vaddr).tableBased = root.tableBased := rfl
+  have hE : (root.unmapPage vaddr).topEntries = root.topEntries := rfl
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr 0).toList
+  exact tableRefsRecorded_writeSlotEntry_leaf
+    (storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore)
+    (tableRefsRecorded_storeRoot hObjInv hInv hObj hB hE h0 hStore) hW
 
 /-- **The map keeps every table installed nowhere cleared**: it stores the root
-and writes a leaf entry of a table the root's slot names, which is installed. -/
+and writes a leaf entry of a table the walk finds, which is installed. -/
 theorem vspaceMapPage_preserves_clearTablesInvalid {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {paddr : SeLe4n.PAddr} {perms : PagePermissions} {st st' : SystemState}
     (hObjInv : st.objects.invExt) (hTR : tableRefsRecorded st) (hC : clearTablesInvalid st)
     (h : vspaceMapPage asid vaddr paddr perms st = .ok ((), st')) : clearTablesInvalid st' := by
-  unfold vspaceMapPage at h
-  cases hRes : resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some p =>
-  obtain ⟨rootId, root⟩ := p
-  rw [hRes] at h
-  simp only at h
+  obtain ⟨rootId, root, root', stS, hRes, hMap, hStore, hW, -⟩ := vspaceMapPage_ok_parts hObjInv h
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · cases hMF : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-      | none => rw [hMF] at h; cases h
-      | some root' =>
-        rw [hMF] at h
-        have hM := mapPage_of_mapPageFresh hMF
-        have hT : root'.tables = root.tables :=
-          VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hM
-        have hInv0 : (recordPhysicalWrites st (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList).objects.invExt := by
-          rw [recordPhysicalWrites_objects]; exact hObjInv
-        simp only at h
-        obtain ⟨s1, hS, hWE⟩ := storeThenWriteEntry_ok h
-        exact clearTablesInvalid_writeSlotEntry
-          (storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS)
-          (tableRefsRecorded_storeKeepingSlots (st := recordPhysicalWrites st _)
-            (by unfold tableRefsRecorded; rw [recordPhysicalWrites_objects]; exact hTR) hInv0
-            (fun pt e => by rw [recordPhysicalWrites_objects, hObj] at e; cases e)
-            (fun R' hR' => ⟨root, by rw [recordPhysicalWrites_objects]; exact hObj, by
-              cases hR'; rw [hT]; exact fun s hs => hs⟩) hS)
-          (clearTablesInvalid_storeRoot hInv0 hS
-            (clearTablesInvalid_of_objects_eq (recordPhysicalWrites_objects _ _) hC)) hWE
+  obtain ⟨hB, hE⟩ := VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms hMap
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr
+    (userPageDescriptorValue paddr perms)).toList
+  exact clearTablesInvalid_writeSlotEntry
+    (storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore)
+    (tableRefsRecorded_storeRoot hObjInv hTR hObj hB hE h0 hStore)
+    (clearTablesInvalid_storeRoot (h0 ▸ hObjInv) hStore (clearTablesInvalid_of_objects_eq h0 hC)) hW
 
 /-- **The map makes no leaf entry newly live**: it writes its own page's leaf
 entry with epoch `0`, which names no capability's mapping, and keeps every other
 leaf entry's words (`writeSlotEntry_leafEntryLive`); its store of the root keeps
-the root's slots. -/
+the root's top level. -/
 theorem vspaceMapPage_ok_leafEntryLive {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {paddr : SeLe4n.PAddr} {perms : PagePermissions} {st st' : SystemState}
     (hObjInv : st.objects.invExt) (hTR : tableRefsRecorded st)
     (h : vspaceMapPage asid vaddr paddr perms st = .ok ((), st'))
     {rid : SeLe4n.ObjId} {v : SeLe4n.VAddr} {e : UInt64}
     (hL : leafEntryLive st' rid v e = true) : leafEntryLive st rid v e = true := by
-  unfold vspaceMapPage at h
-  cases hRes : resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some p =>
-  obtain ⟨rootId, root⟩ := p
-  rw [hRes] at h
-  simp only at h
+  obtain ⟨rootId, root, root', stS, hRes, hMap, hStore, hW, -⟩ := vspaceMapPage_ok_parts hObjInv h
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · cases hMF : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-      | none => rw [hMF] at h; cases h
-      | some root' =>
-        rw [hMF] at h
-        have hM := mapPage_of_mapPageFresh hMF
-        have hT : root'.tables = root.tables :=
-          VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hM
-        have hInv0 : (recordPhysicalWrites st (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList).objects.invExt := by
-          rw [recordPhysicalWrites_objects]; exact hObjInv
-        simp only at h
-        obtain ⟨s1, hS, hWE⟩ := storeThenWriteEntry_ok h
-        have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS
-        have hTR1 := tableRefsRecorded_storeKeepingSlots (st := recordPhysicalWrites st _)
-            (by unfold tableRefsRecorded; rw [recordPhysicalWrites_objects]; exact hTR) hInv0
-            (fun pt e => by rw [recordPhysicalWrites_objects, hObj] at e; cases e)
-            (fun R' hR' => ⟨root, by rw [recordPhysicalWrites_objects]; exact hObj, by
-              cases hR'; rw [hT]; exact fun s hs => hs⟩) hS
-        rcases writeSlotEntry_leafEntryLive hI1 hTR1 hWE hL with ⟨-, -, he⟩ | ⟨-, hL1⟩
-        · subst he
-          rw [leafEntryLive_eq] at hL
-          simp at hL
-        · have hF0 : objectsFall st (recordPhysicalWrites st (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList) :=
-            objectsFall_of_objects fun id o ho => by rwa [recordPhysicalWrites_objects] at ho
-          have hF1 := objectsFall_storeObject hInv0
-            (by rw [recordPhysicalWrites_objects]; exact hObj) hS
-            (fun r' hr' => by cases hr'; exact ⟨root, rfl, tablesFall_of_eq hT⟩)
-            (fun _ h' => by cases h')
-          exact leafEntryLive_of_fall (leafWordsFall_of_objectsFall (hF0.trans hF1) rid) hL1
+  obtain ⟨hB, hE⟩ := VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms hMap
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr
+    (userPageDescriptorValue paddr perms)).toList
+  rcases writeSlotEntry_leafEntryLive
+      (storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore)
+      (tableRefsRecorded_storeRoot hObjInv hTR hObj hB hE h0 hStore) hW hL with
+    ⟨-, -, he⟩ | ⟨-, hL1⟩
+  · subst he
+    rw [leafEntryLive_eq] at hL
+    simp at hL
+  · rw [leafEntryLive_iff] at hL1 ⊢
+    rwa [entryWords_storeRoot hObjInv hObj hB hE h0 hStore rid 4 _ (by omega)] at hL1
 
 end
 
@@ -396,9 +287,10 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
     (ec : Concurrency.CoreId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs) (st st' : SystemState)
     (hW : teardownWellFormed st) (hPA : st.machine.physicalAddressWidth ≤ 48)
     (hL : st.liveMappingsRecorded)
+    (hReady : Architecture.asidTranslationReady st args.asid args.vaddr = true)
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     st'.liveMappingsRecorded := by
-  obtain ⟨frameSlot, frameCap, frame, st1, hR, hAdm, hLive, hReady, -, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨frameSlot, frameCap, frame, st1, hR, hAdm, hLive, -, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid ec args st st' h
   have hBnd : frame.base.toNat < 2 ^ 48 := Nat.lt_of_lt_of_le
     (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_bound _ _ _ _ _ st st1 hMap)
@@ -474,18 +366,25 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
   have hWk : ∀ k, (∀ t, st.objects[k]? ≠ some (KernelObject.pageTable t)) →
       stW.objects[k]? = stT.objects[k]? := fun k hX =>
     Architecture.writeSlotEntry_deep_eq_of_not_table (by decide) hIT hWr (hNTT k hX)
-  -- WS-SX words row: every table stays named by its one slot, and every leaf
+  -- WS-SX words row: every table stays named by its one entry, and every leaf
   -- entry live after a step that writes no leaf of its own was live before.
   have hTR0 : Architecture.tableRefsRecorded st := hL.2.2.1
   have hTRB := vspaceMapPage_preserves_tableRefsRecorded hW.1 hTR0 hB
-  have hTR1 : Architecture.tableRefsRecorded st1 := by
-    unfold Architecture.tableRefsRecorded; rw [hO1]; exact hTRB
+  have hTR1 : Architecture.tableRefsRecorded st1 :=
+    Architecture.tableRefsRecorded_of_objects hO1 hTRB
+  have hBT : (((root.withMappings (·.insert args.vaddr (frame.base, args.perms))).withEpochs
+      (·.erase args.vaddr)).withEpochs (·.insert args.vaddr (frame.mapEpoch + 1))).tableBased =
+      ((root.withMappings (·.insert args.vaddr (frame.base, args.perms))).withEpochs
+        (·.erase args.vaddr)).tableBased := rfl
+  have hET : (((root.withMappings (·.insert args.vaddr (frame.base, args.perms))).withEpochs
+      (·.erase args.vaddr)).withEpochs (·.insert args.vaddr (frame.mapEpoch + 1))).topEntries =
+      ((root.withMappings (·.insert args.vaddr (frame.base, args.perms))).withEpochs
+        (·.erase args.vaddr)).topEntries := rfl
   have hTRT : Architecture.tableRefsRecorded stT :=
-    tableRefsRecorded_storeKeepingSlots hTR1 hI1 (fun pt e => by rw [hAt1] at e; cases e)
-      (fun R' hR' => ⟨_, hAt1, by cases hR'; exact fun s hs => hs⟩) hS1
-  have hTRW := Architecture.tableRefsRecorded_writeSlotEntry hIT hTRT hWr
-  have hF1T : Architecture.objectsFall st1 stT := Architecture.objectsFall_storeObject hI1 hAt1 hS1
-    (fun r' hr' => by cases hr'; exact ⟨_, rfl, Architecture.tablesFall_of_eq rfl⟩)
+    Architecture.tableRefsRecorded_storeRoot hI1 hTR1 hAt1 hBT hET rfl hS1
+  have hTRW := Architecture.tableRefsRecorded_writeSlotEntry_leaf hIT hTRT hWr
+  have hF1T : Architecture.objectsFall st1 stT := Architecture.objectsFall_storeObject hAt1 hS1
+    (fun r' hr' => by cases hr'; exact ⟨_, rfl, Architecture.rootFalls_of_eq hBT hET⟩)
     (fun _ h' => by cases h')
   have hFB1 : Architecture.objectsFall stB st1 :=
     Architecture.objectsFall_of_objects fun id o ho => by rwa [hO1] at ho
@@ -557,9 +456,9 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
       ∀ t, st.objects[k]? ≠ some (KernelObject.pageTable t) := fun k o h ho t ht => by
     obtain ⟨t', h'⟩ := hTab' k t ht
     rw [h] at h'; cases h'; exact ho t' rfl
-  have hFW2 : Architecture.objectsFall stW st2 := Architecture.objectsFall_storeObject hIW hFrW hS2
+  have hFW2 : Architecture.objectsFall stW st2 := Architecture.objectsFall_storeObject hFrW hS2
     (fun _ h' => by cases h') (fun _ h' => by cases h')
-  have hF2' : Architecture.objectsFall st2 st' := Architecture.objectsFall_storeObject hI2 hCnSt2 hS3
+  have hF2' : Architecture.objectsFall st2 st' := Architecture.objectsFall_storeObject hCnSt2 hS3
     (fun _ h' => by cases h') (fun _ h' => by cases h')
   have hTab : st'.asidPools = st.asidPools := by
     rw [storeObject_asidPools hS3, storeObject_asidPools hS2,
@@ -598,9 +497,9 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
     by_cases h2 : rid = fid
     · rw [if_pos h2] at hR'; cases hR'
     rw [if_neg h2] at hR'
-    -- The root's store keeps its slots, so the map's leaf reads on through it.
+    -- The root's store keeps its top level, so the map's leaf reads on through it.
     have hDT : ∀ r v, Architecture.leafDescriptorAt stT r v = Architecture.leafDescriptorAt stB r v :=
-      fun r v => (Architecture.leafDescriptorAt_storeRoot_tables hI1 hAt1 (by rfl) rfl hS1 r v).trans
+      fun r v => (Architecture.leafDescriptorAt_storeRoot hI1 hAt1 hBT hET rfl hS1 r v).trans
         (Architecture.leafDescriptorAt_of_objects_eq hO1 r v)
     rcases Architecture.writeSlotEntry_leafEntryLive hIT hTRT hWr hEW with
       ⟨hr, hj, he⟩ | ⟨hne, hET⟩
@@ -617,8 +516,8 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
         (Architecture.leafDescriptorAt_of_objects_eq hO1 _ _).trans hDB
       have hLeafSet : Architecture.leafDescriptorAt stT rid args.vaddr ≠ 0 := by
         rw [hDT, hDB]; exact Architecture.userPageDescriptorValue_ne_zero _ _
-      obtain ⟨hP, hTb⟩ := Architecture.leafWalkReady_of_descriptor hLeafSet
-      have hDW := Architecture.leafDescriptorAt_writeSlotEntry_self hIT hP hTb hWr
+      have hDW := Architecture.leafDescriptorAt_writeSlotEntry_self hIT hTRT
+        (Architecture.walkTable_of_leafDescriptor hLeafSet) hWr
       rw [hD1] at hDW
       have hX := Architecture.leafTranslationAt?_of_descriptor hAlV hDW
         (by simpa [SeLe4n.pageBytes] using hAlP) hBnd
@@ -694,10 +593,10 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
     rw [if_neg h3] at hT
     exact .inr ⟨t', hT, hc⟩
   · intro _
-    have hTR2 := tableRefsRecorded_storeKeepingSlots hTRW hIW
-      (fun pt e => by rw [hFrW] at e; cases e) (fun R' h => by cases h) hS2
-    exact tableRefsRecorded_storeKeepingSlots hTR2 hI2
-      (fun pt e => by rw [hCnSt2] at e; cases e) (fun R' h => by cases h) hS3
+    exact Architecture.tableRefsRecorded_storeOther
+      (Architecture.tableRefsRecorded_storeOther hTRW hIW hFW2
+        (fun pt e => by rw [hFrW] at e; cases e) hS2) hI2 hF2'
+      (fun pt e => by rw [hCnSt2] at e; cases e) hS3
   · intro hC
     have hCB := vspaceMapPage_preserves_clearTablesInvalid hW.1 hTR0 hC hB
     have hC1 : Architecture.clearTablesInvalid st1 :=
@@ -717,76 +616,155 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
 -- §3  The address-space arms that remove a mapping or touch none
 -- ============================================================================
 
-/-- **An entry write whose leaf words only fall keeps the mappings recorded**:
-it writes a root's top level or one table's entry, so every slot, frame, binding
-and slot table is kept. -/
-theorem liveMappingsRecorded_of_writeSlotEntry {rootId : SeLe4n.ObjId} {level index : Nat}
-    {d e : UInt64} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hF : ∀ rid, Architecture.leafWordsFall st st' rid)
-    (hC : Architecture.clearTablesInvalid st → Architecture.clearTablesInvalid st')
-    (h : Architecture.writeSlotEntry rootId level index d e st = .ok ((), st'))
-    (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
-  have hV := writeSlotEntry_vspaceObjectOnlyWrite hInv h
-  refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hr => ?_)
-    (SystemState.mappingRecordsKept.of_fwd
-      (fun r cap hc _ => ⟨r, cap, (hV.slotCapAt r).trans hc, rfl, rfl⟩)
-      (fun _ f hf => ⟨f, hV.keeps_frame hf, rfl, FrameObject.modeLe_refl _⟩))
-    hV.threadSlotsDrawnFrom
-    (fun a rid hl => ⟨by rw [writeSlotEntry_asidLookup hInv h] at hl; exact hl,
-      by rw [(Architecture.writeSlotEntry_ghostsKept h).asidPools]⟩)
-    (fun hT => Architecture.tableRefsRecorded_writeSlotEntry hInv hT h) hC hL
-  obtain ⟨r, hr0, hEq⟩ := Architecture.writeSlotEntry_root_back hInv h hr
-  exact ⟨r, hr0, by rw [← hEq], hF rid⟩
+/-- **A step that rewrites roots and tables alone**: every key holds what it
+held, a root over a root, or a table over a table. -/
+def vspaceKindsOnly (st st' : SystemState) : Prop :=
+  ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
+    ((∃ r, st.objects[k]? = some (.vspaceRoot r)) ∧ ∃ r', st'.objects[k]? = some (.vspaceRoot r')) ∨
+    ((∃ t, st.objects[k]? = some (.pageTable t)) ∧ ∃ t', st'.objects[k]? = some (.pageTable t'))
 
-/-- **A store of one root that only loses translations and table slots keeps
-the mappings recorded**: the root keeps its ASID, no slot or frame moves, and a
-leaf read through a slot it keeps reads what it read before. -/
-theorem liveMappingsRecorded_of_rootShrinkStore {st st' : SystemState} {rootId : SeLe4n.ObjId}
-    {root root' : VSpaceRoot} (hRoot : st.objects[rootId]? = some (.vspaceRoot root))
-    (hAt : st'.objects[rootId]? = some (.vspaceRoot root'))
-    (hNe : ∀ k, k ≠ rootId → st'.objects[k]? = st.objects[k]?)
-    (hAsid : root'.asid = root.asid)
-    (hTF : Architecture.tablesFall root root') (hTS : ∀ s ∈ root'.tables, s ∈ root.tables)
-    (hL : st.liveMappingsRecorded)
-    (hA : SystemState.asidBindingsSub st st' := by asid_bindings_kept) :
-    st'.liveMappingsRecorded := by
-  have hFall : Architecture.objectsFall st st' := by
-    refine ⟨fun id r' h => ?_, fun id t' h => ?_⟩
-    · by_cases hk : id = rootId
-      · subst hk; rw [hAt] at h; cases h; exact ⟨root, hRoot, hTF⟩
-      · rw [hNe id hk] at h; exact ⟨r', h, Architecture.tablesFall.refl r'⟩
-    · by_cases hk : id = rootId
-      · rw [hk, hAt] at h; cases h
-      · rw [hNe id hk] at h; exact ⟨t', h, Architecture.entriesFall.refl _⟩
-  have hPT : ∀ (id : SeLe4n.ObjId) (t : PageTableObject),
-      st.objects[id]? = some (.pageTable t) → st'.objects[id]? = some (.pageTable t) := by
-    intro id t h
-    have hk : id ≠ rootId := fun hx => by rw [hx, hRoot] at h; cases h
-    rw [hNe id hk]; exact h
-  refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hR => ?_)
-    (SystemState.mappingRecordsKept.of_fwd (fun r cap hc _ => ?_) (fun fid f hf => ?_))
-    (SystemState.threadSlotsDrawnFrom.of_key rootId hNe fun t' hT => by rw [hAt] at hT; cases hT)
-    hA
-    (fun hT => Architecture.tableRefsRecorded_of_views hT (fun id r' hr => ?_)
-      (fun id pt hp => ⟨pt, hPT id pt hp, rfl⟩))
-    (fun hC => Architecture.clearTablesInvalid_of_tablesKept hC fun id t' ht' => by
-      have hk : id ≠ rootId := fun hx => by rw [hx, hAt] at ht'; cases ht'
-      rwa [hNe id hk] at ht') hL
-  · by_cases hk : rid = rootId
-    · subst hk; rw [hAt] at hR; cases hR
-      exact ⟨root, hRoot, hAsid, Architecture.leafWordsFall_of_objectsFall hFall _⟩
-    · rw [hNe rid hk] at hR
-      exact ⟨r', hR, rfl, Architecture.leafWordsFall_of_objectsFall hFall _⟩
-  · refine ⟨r, cap, ?_, rfl, rfl⟩
-    rw [SystemState.slotCapAt_eq_bind] at hc ⊢
-    by_cases hk : r.cnode = rootId
-    · rw [hk, hRoot] at hc; cases hc
-    · rw [hNe _ hk]; exact hc
-  · have hk : fid ≠ rootId := fun e => by subst e; rw [hRoot] at hf; cases hf
-    exact ⟨f, (hNe fid hk).trans hf, rfl, FrameObject.modeLe_refl _⟩
-  · by_cases hk : id = rootId
-    · subst hk; rw [hAt] at hr; cases hr; exact ⟨root, hRoot, hTS⟩
-    · rw [hNe id hk] at hr; exact ⟨r', hr, fun _ hs => hs⟩
+theorem vspaceKindsOnly.trans {s1 s2 s3 : SystemState} (h₁ : vspaceKindsOnly s1 s2)
+    (h₂ : vspaceKindsOnly s2 s3) : vspaceKindsOnly s1 s3 := fun k => by
+  rcases h₂ k with e₂ | ⟨⟨r, hr⟩, hr'⟩ | ⟨⟨t, ht⟩, ht'⟩
+  · rcases h₁ k with e₁ | h | h
+    · exact .inl (e₂.trans e₁)
+    · exact .inr (.inl ⟨h.1, e₂ ▸ h.2⟩)
+    · exact .inr (.inr ⟨h.1, e₂ ▸ h.2⟩)
+  · rcases h₁ k with e₁ | ⟨h, -⟩ | ⟨-, ⟨t', h'⟩⟩
+    · exact .inr (.inl ⟨⟨r, e₁ ▸ hr⟩, hr'⟩)
+    · exact .inr (.inl ⟨h, hr'⟩)
+    · rw [h'] at hr; cases hr
+  · rcases h₁ k with e₁ | ⟨-, ⟨r', h'⟩⟩ | ⟨h, -⟩
+    · exact .inr (.inr ⟨⟨t, e₁ ▸ ht⟩, ht'⟩)
+    · rw [h'] at ht; cases ht
+    · exact .inr (.inr ⟨h, ht'⟩)
+
+theorem vspaceKindsOnly.of_objects_eq {st st' : SystemState} (h : st'.objects = st.objects) :
+    vspaceKindsOnly st st' := fun k => .inl (by rw [h])
+
+theorem vspaceKindsOnly.storeRoot {st st' : SystemState} {k : SeLe4n.ObjId} {r r' : VSpaceRoot}
+    (hI : st.objects.invExt) (hR : st.objects[k]? = some (.vspaceRoot r))
+    (hS : storeObject k (.vspaceRoot r') st = .ok ((), st')) : vspaceKindsOnly st st' := fun j => by
+  by_cases hj : j = k
+  · subst hj; exact .inr (.inl ⟨⟨r, hR⟩, r', storeObject_objects_eq _ _ _ _ hI hS⟩)
+  · exact .inl (storeObject_objects_ne _ _ _ _ _ hj hI hS)
+
+theorem vspaceKindsOnly.storeTable {st st' : SystemState} {k : SeLe4n.ObjId}
+    {t t' : PageTableObject} (hI : st.objects.invExt) (hT : st.objects[k]? = some (.pageTable t))
+    (hS : storeObject k (.pageTable t') st = .ok ((), st')) : vspaceKindsOnly st st' := fun j => by
+  by_cases hj : j = k
+  · subst hj; exact .inr (.inr ⟨⟨t, hT⟩, t', storeObject_objects_eq _ _ _ _ hI hS⟩)
+  · exact .inl (storeObject_objects_ne _ _ _ _ _ hj hI hS)
+
+theorem vspaceKindsOnly.writeSlotEntry {rootId : SeLe4n.ObjId} {level index : Nat} {d e : UInt64}
+    {st st' : SystemState} (hI : st.objects.invExt)
+    (h : Architecture.writeSlotEntry rootId level index d e st = .ok ((), st')) :
+    vspaceKindsOnly st st' := fun k => by
+  rcases Architecture.writeSlotEntry_objects_shape hI h k with e | ⟨r, h1, h2⟩ | ⟨t, h1, h2⟩
+  · exact .inl e
+  · exact .inr (.inl ⟨⟨r, h1⟩, _, h2⟩)
+  · exact .inr (.inr ⟨⟨t, h1⟩, _, h2⟩)
+
+/-- **A step of roots and tables whose roots only shrink**: it keeps every
+binding, and every table installed nowhere cleared. -/
+structure VSpaceFall (st st' : SystemState) : Prop where
+  kinds : vspaceKindsOnly st st'
+  roots : SystemState.mappingRootsShrink st st'
+  asid : SystemState.asidBindingsSub st st'
+  clear : Architecture.clearTablesInvalid st → Architecture.clearTablesInvalid st'
+
+theorem VSpaceFall.trans {s1 s2 s3 : SystemState} (h₁ : VSpaceFall s1 s2) (h₂ : VSpaceFall s2 s3) :
+    VSpaceFall s1 s3 :=
+  ⟨h₁.kinds.trans h₂.kinds, h₁.roots.trans h₂.roots, h₁.asid.trans h₂.asid,
+    fun h => h₂.clear (h₁.clear h)⟩
+
+/-- **A step of roots and tables that keeps every table a walk finds recorded
+keeps the mappings recorded.** -/
+theorem VSpaceFall.live {st st' : SystemState} (h : VSpaceFall st st')
+    (hTR : Architecture.tableRefsRecorded st → Architecture.tableRefsRecorded st')
+    (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
+  SystemState.liveMappingsRecorded.of_shrink h.roots
+    (SystemState.mappingRecordsKept.of_fwd
+      (fun r cap hc _ => ⟨r, cap, by
+        rw [SystemState.slotCapAt_eq_bind] at hc ⊢
+        rcases h.kinds r.cnode with e | ⟨⟨R, hR⟩, -⟩ | ⟨⟨T, hT⟩, -⟩
+        · rw [e]; exact hc
+        · rw [hR] at hc; simp [KernelObject.slotCap] at hc
+        · rw [hT] at hc; simp [KernelObject.slotCap] at hc, rfl, rfl⟩)
+      (fun fid f hf => by
+        rcases h.kinds fid with e | ⟨⟨R, hR⟩, -⟩ | ⟨⟨T, hT⟩, -⟩
+        · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
+        · rw [hR] at hf; cases hf
+        · rw [hT] at hf; cases hf))
+    (fun tid t' s cap hT hC => by
+      rcases h.kinds tid with e | ⟨-, ⟨r', hr'⟩⟩ | ⟨-, ⟨t'', ht'⟩⟩
+      · exact .inr ⟨t', e ▸ hT, hC⟩
+      · rw [hT] at hr'; cases hr'
+      · rw [hT] at ht'; cases ht')
+    h.asid hTR h.clear hL
+
+/-- A step that keeps the objects and the pool table only falls. -/
+theorem VSpaceFall.of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
+    (hA : st'.asidPools = st.asidPools) : VSpaceFall st st' :=
+  ⟨.of_objects_eq hO,
+    fun rid r' hr => ⟨r', hO ▸ hr, rfl,
+      Architecture.leafWordsFall_of_objectsFall
+        (Architecture.objectsFall_of_objects fun _ _ h => hO ▸ h) rid⟩,
+    .of_objects_eq hA hO, Architecture.clearTablesInvalid_of_objects_eq hO⟩
+
+/-- **The invalid entry's write only falls.** -/
+theorem VSpaceFall.writeSlotEntry_zero {rootId : SeLe4n.ObjId} {level index : Nat}
+    {st st' : SystemState} (hI : st.objects.invExt)
+    (h : Architecture.writeSlotEntry rootId level index 0 0 st = .ok ((), st')) :
+    VSpaceFall st st' :=
+  ⟨.writeSlotEntry hI h, fun rid r' hr => by
+      obtain ⟨r, hr0, hEq⟩ := Architecture.writeSlotEntry_root_back hI h hr
+      exact ⟨r, hr0, by rw [← hEq],
+        Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_writeSlotEntry_zero h) rid⟩,
+    fun a rid hl => ⟨by rw [writeSlotEntry_asidLookup hI h] at hl; exact hl,
+      by rw [(Architecture.writeSlotEntry_ghostsKept h).asidPools]⟩,
+    fun hC => Architecture.clearTablesInvalid_writeSlotEntry_zero hI hC h⟩
+
+/-- **A root stored over a root, keeping its ASID, whose top level only
+falls, only falls.** -/
+theorem VSpaceFall.storeShrunkRoot {st st' : SystemState} {k : SeLe4n.ObjId} {r r' : VSpaceRoot}
+    (hI : st.objects.invExt) (hR : st.objects[k]? = some (.vspaceRoot r))
+    (hS : storeObject k (.vspaceRoot r') st = .ok ((), st')) (hAsid : r'.asid = r.asid)
+    (hTF : Architecture.rootFalls r r') : VSpaceFall st st' := by
+  have hF : Architecture.objectsFall st st' := Architecture.objectsFall_storeObject hR hS
+    (fun _ h => by cases h; exact ⟨r, rfl, hTF⟩) (fun _ h => by cases h)
+  refine ⟨.storeRoot hI hR hS, fun rid R' hr => ?_,
+    .of_pools_eq (storeObject_asidPools hS)
+      ((SystemState.poolsKeptFrom.storeObject_of_kind (old := .vspaceRoot r) hS hR rfl).asidPoolView
+        (storeObject_asidPools hS) hI),
+    Architecture.clearTablesInvalid_storeRoot hI hS⟩
+  by_cases hk : rid = k
+  · subst hk; rw [storeObject_objects_eq _ _ _ _ hI hS] at hr; cases hr
+    exact ⟨r, hR, hAsid, Architecture.leafWordsFall_of_objectsFall hF _⟩
+  · rw [storeObject_objects_ne _ _ _ _ _ hk hI hS] at hr
+    exact ⟨R', hr, rfl, Architecture.leafWordsFall_of_objectsFall hF _⟩
+
+/-- **A table stored uninstalled, its entries cleared, only falls.** -/
+theorem VSpaceFall.storeUninstalled {st st' : SystemState} {k : SeLe4n.ObjId}
+    {t : PageTableObject} (hI : st.objects.invExt) (hT : st.objects[k]? = some (.pageTable t))
+    (hS : storeObject k (.pageTable t.uninstalled) st = .ok ((), st')) : VSpaceFall st st' := by
+  have hF : Architecture.objectsFall st st' := Architecture.objectsFall_storeObject hT hS
+    (fun _ h => by cases h) (fun _ h => by
+      cases h
+      exact ⟨t, rfl, Architecture.entriesFall_of_clear t.entries
+        (TableEntries.clearAll_entryIs t.entries)⟩)
+  refine ⟨.storeTable hI hT hS, fun rid R' hr => ?_,
+    .of_pools_eq (storeObject_asidPools hS)
+      ((SystemState.poolsKeptFrom.storeObject_of_kind (old := .pageTable t) hS hT rfl).asidPoolView
+        (storeObject_asidPools hS) hI),
+    fun hC id t' ht' hn j => ?_⟩
+  · have hk : rid ≠ k := fun e => by rw [e, storeObject_objects_eq _ _ _ _ hI hS] at hr; cases hr
+    rw [storeObject_objects_ne _ _ _ _ _ hk hI hS] at hr
+    exact ⟨R', hr, rfl, Architecture.leafWordsFall_of_objectsFall hF _⟩
+  · by_cases hk : id = k
+    · rw [hk, storeObject_objects_eq _ _ _ _ hI hS] at ht'; cases ht'
+      exact TableEntries.clearAll_entryIs t.entries j
+    · exact hC id t' (by rwa [storeObject_objects_ne _ _ _ _ _ hk hI hS] at ht') hn j
 
 /-- **One page-table unmap keeps the mappings recorded**: its root loses the
 address's translation and epoch, and nothing else moves. -/
@@ -795,36 +773,17 @@ theorem vspaceUnmapPage_preserves_liveMappingsRecorded {asid : SeLe4n.ASID}
     (hL : st.liveMappingsRecorded)
     (h : Architecture.vspaceUnmapPage asid vaddr st = .ok ((), st')) :
     st'.liveMappingsRecorded := by
-  unfold Architecture.vspaceUnmapPage at h
-  cases hRes : Architecture.resolveAsidRoot st asid with
-  | none => rw [hRes] at h; cases h
-  | some pr =>
-    obtain ⟨rootId, root⟩ := pr
-    rw [hRes] at h
-    simp only at h
-    split at h
-    · cases h
-    generalize hUn : root.unmapPage vaddr = root' at h
-    -- WS-SX SX53.3 part 3.5.2: the root's store, then the leaf entry's write,
-    -- which keeps every object's kind.
-    obtain ⟨s1, hS, hWE⟩ := Architecture.storeThenWriteEntry_ok h
-    obtain ⟨-, hObj, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes
-    have hT : root'.tables = root.tables := by rw [← hUn]; rfl
-    have hTab : s1.asidPools = st.asidPools := (storeObject_asidPools hS).trans rfl
-    have hPK := SystemState.poolsKeptFrom.storeObject_of_kind hS
-      (show (Architecture.recordPhysicalWrites st _).objects[rootId]? = _ from hObj) rfl
-    have hL1 := liveMappingsRecorded_of_rootShrinkStore hObj
-      (storeObject_objects_eq (Architecture.recordPhysicalWrites st _) _ _ _ hW.1 hS)
-      (fun k hk => storeObject_objects_ne (Architecture.recordPhysicalWrites st _) _ _ k _ hk
-        hW.1 hS)
-      (by rw [← hUn]; rfl)
-      (Architecture.tablesFall_of_eq hT) (fun s hs => hT ▸ hs) hL
-      (.of_pools_eq hTab (SystemState.asidPoolView_congr hTab (hPK hW.1).2))
-    have hI1 := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _) _ _ _
-      hW.1 hS
-    exact liveMappingsRecorded_of_writeSlotEntry hI1
-      (Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_writeSlotEntry_zero hI1 hWE))
-      (fun hC => Architecture.clearTablesInvalid_writeSlotEntry_zero hI1 hC hWE) hWE hL1
+  obtain ⟨rootId, root, stS, hRes, -, -, hStore, hWr, -⟩ :=
+    Architecture.vspaceUnmapPage_ok_parts hW.1 h
+  obtain ⟨-, hObj, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes
+  have h0 := Architecture.recordPhysicalWrites_objects st
+    (Architecture.descriptorStore? st rootId vaddr 0).toList
+  have hF := (VSpaceFall.of_objects_eq h0 rfl).trans
+    ((VSpaceFall.storeShrunkRoot (r := root) (h0 ▸ hW.1) (h0 ▸ hObj) hStore rfl
+      (Architecture.rootFalls_of_eq rfl rfl)).trans
+    (VSpaceFall.writeSlotEntry_zero
+      (storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hW.1) hStore) hWr))
+  exact hF.live (fun hT => vspaceUnmapPage_preserves_tableRefsRecorded hW.1 hT h) hL
 
 /-- **The verified unmap the `.vspaceUnmap` arm runs writes the objects its
 page-table erase does**: the flush, the shootdown round, the drain and the
@@ -871,6 +830,28 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects
           subst hF
           exact ⟨stU, rfl, hObjsK⟩
 
+/-- **The verified unmap keeps every address's walk as complete as it was**
+(`Architecture.vspaceUnmapPage_ok_ready`). -/
+theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_ready
+    {ec : Concurrency.CoreId} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
+    {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hRefs : Architecture.tableRefsRecorded st)
+    (h : Architecture.vspaceUnmapPageWithShootdownAndIcacheBroadcast ec asid vaddr st
+      = .ok ((), st')) (v : SeLe4n.VAddr) :
+    Architecture.asidTranslationReady st' asid v = Architecture.asidTranslationReady st asid v := by
+  obtain ⟨stU, hU, hO⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects ec asid vaddr
+    st st' h
+  have hA : st'.asidPools = stU.asidPools :=
+    (vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_asidPools ec asid vaddr h).trans
+      (vspaceUnmapPage_asidPools asid vaddr hU).symm
+  rw [← Architecture.vspaceUnmapPage_ok_ready hObjInv hRefs hU v]
+  unfold Architecture.asidTranslationReady Architecture.walkMissingLevel?
+  rw [show Architecture.resolveAsidRoot st' asid = Architecture.resolveAsidRoot stU asid by
+    unfold Architecture.resolveAsidRoot SystemState.getVSpaceRoot?
+    rw [SystemState.asidLookup_congr (SystemState.asidPoolView_congr hA
+      (fun k => by unfold SystemState.asidPoolAt?; rw [hO])), hO]]
+  simp only [Architecture.walkTable_of_objects_eq hO]
+
 /-- **The `.vspaceUnmap` arm keeps the mappings recorded**: it removes one
 translation and its epoch, and records nothing a slot reads. -/
 theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_liveMappingsRecorded
@@ -895,125 +876,59 @@ theorem vspaceUnifyInstructionPage_preserves_liveMappingsRecorded {asid : SeLe4n
     (.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame h).2.1
       (Architecture.vspaceUnifyInstructionPage_frame h).1) hL
 
-/-- **The `.pageTableMap` arm keeps the mappings recorded.**  The table's store
-writes its install record and keeps its entries; the root's adds one slot
-naming that table, whose every entry is invalid while it was installed nowhere
-(`clearTablesInvalid`), so a leaf read through the new slot reads no valid
-entry; the parent entry's write is above the leaves.  No slot, frame or binding
-moves. -/
+/-- **The `.pageTableMap` arm keeps the mappings recorded.**  It writes the
+table's install record and the one entry that names the table, whose every entry
+is invalid while it was installed nowhere (`clearTablesInvalid`), so a leaf read
+through the new entry reads no valid entry (`Architecture.TableInstalled`).  No
+slot, frame or binding moves. -/
 theorem pageTableMap_preserves_liveMappingsRecorded {tableId rootId : SeLe4n.ObjId}
     {vaddr : SeLe4n.VAddr} {st st' : SystemState} (hObjInv : st.objects.invExt)
     (hL : st.liveMappingsRecorded)
     (h : Architecture.pageTableMap tableId rootId vaddr st = .ok ((), st')) :
     st'.liveMappingsRecorded := by
-  obtain ⟨table, root, level, st1, st2, hT, hR, hNI, -, -, hLvl, hS1, hS2, hW⟩ :=
-    Architecture.pageTableMap_ok tableId rootId vaddr st st' h
-  have hTo := (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT
-  have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
-  have hNone : table.installedIn = none := by simp [PageTableObject.installedIn, hNI]
-  have hSome : ∀ r l i, (table.installedAt r l i).installedIn = some (PageTableInstall.ofNat r l i) := by
-    intro r l i
-    simp [PageTableObject.installedIn, PageTableObject.installedAt, PageTableInstall.ofNat]
-  have hNe : rootId ≠ tableId := fun e => by subst e; rw [hTo] at hRo; cases hRo
-  have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS1
-  have hAt1 := storeObject_objects_eq _ _ _ _ hObjInv hS1
-  have hNe1 : ∀ k, k ≠ tableId → st1.objects[k]? = st.objects[k]? := fun k hk =>
-    storeObject_objects_ne _ _ _ _ _ hk hObjInv hS1
-  have hR1 : st1.objects[rootId]? = some (.vspaceRoot root) := (hNe1 _ hNe).trans hRo
-  -- The table's store: its entries kept, its record written.
-  have hFall1 : Architecture.objectsFall st st1 :=
-    Architecture.objectsFall_storeObject hObjInv hTo hS1 (fun _ h' => by cases h')
-      (fun t' h' => by cases h'; exact ⟨table, rfl, Architecture.entriesFall.refl _⟩)
-  have hL1 : st1.liveMappingsRecorded := by
-    refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hr => ?_)
-      (SystemState.mappingRecordsKept.of_fwd (fun r cap hc _ => ⟨r, cap, ?_, rfl, rfl⟩)
-        (fun fid f hf => ?_))
-      (SystemState.threadSlotsDrawnFrom.of_key tableId hNe1 fun t' hT' => by
-        rw [hAt1] at hT'; cases hT')
-      (.of_pools_eq (storeObject_asidPools hS1)
-        ((SystemState.poolsKeptFrom.storeObject_of_kind (old := .pageTable table) hS1 hTo
-          rfl).asidPoolView (storeObject_asidPools hS1) hObjInv))
-      (fun hTR rid R s hr hs => ?_)
-      (fun hC => Architecture.clearTablesInvalid_of_detachedKept hC fun id t' ht' hn => ?_) hL
-    · have hk : rid ≠ tableId := fun e => by rw [e, hAt1] at hr; cases hr
-      rw [hNe1 rid hk] at hr
-      exact ⟨r', hr, rfl, Architecture.leafWordsFall_of_objectsFall hFall1 _⟩
-    · rw [SystemState.slotCapAt_eq_bind] at hc ⊢
-      by_cases hk : r.cnode = tableId
-      · rw [hk, hTo] at hc; simp [KernelObject.slotCap] at hc
-      · rw [hNe1 _ hk]; exact hc
-    · have hk : fid ≠ tableId := fun e => by rw [e, hTo] at hf; cases hf
-      exact ⟨f, (hNe1 fid hk).trans hf, rfl, FrameObject.modeLe_refl _⟩
-    · have hk : rid ≠ tableId := fun e => by rw [e, hAt1] at hr; cases hr
-      rw [hNe1 rid hk] at hr
-      obtain ⟨pt, hpt, hi⟩ := hTR rid R s hr hs
-      have hs' : s.table ≠ tableId := fun e => by
-        rw [e, hTo] at hpt; cases hpt; rw [hNone] at hi; cases hi
-      exact ⟨pt, (hNe1 _ hs').trans hpt, hi⟩
+  obtain ⟨level, table, hT⟩ := Architecture.pageTableMap_installed hObjInv hL.2.2.1 hL.2.2.2 h
+  have hSome : (table.installedAt rootId level (PageTableSlot.indexOf level vaddr)).installedIn ≠
+      none := by simp [PageTableObject.installedIn, PageTableObject.installedAt]
+  have hK : vspaceKindsOnly st st' := fun k => by
+    by_cases hk : k = tableId
+    · subst hk; exact .inr (.inr ⟨⟨_, hT.before⟩, _, hT.after⟩)
+    · rcases hT.others k hk with e | ⟨-, -, R, hR, hR'⟩ | ⟨-, -, -, p, hp, hp'⟩
+      · exact .inl e
+      · exact .inr (.inl ⟨⟨R, hR⟩, _, hR'⟩)
+      · exact .inr (.inr ⟨⟨p, hp⟩, _, hp'⟩)
+  have hPools : st'.asidPools = st.asidPools := by
+    obtain ⟨_, _, _, st1, -, -, -, -, -, -, hS1, hW⟩ :=
+      Architecture.pageTableMap_ok tableId rootId vaddr st st' h
+    have hE := (Architecture.writeSlotEntry_ghostsKept hW).asidPools
+    rw [Architecture.recordPhysicalWrites_asidPools] at hE
+    exact hE.trans (storeObject_asidPools hS1)
+  have hP : ∀ k, st'.asidPoolAt? k = st.asidPoolAt? k := fun k => by
+    unfold SystemState.asidPoolAt?
+    rcases hK k with e | ⟨⟨r, h1⟩, r', h2⟩ | ⟨⟨t, h1⟩, t', h2⟩
+    · rw [e]
+    · rw [h1, h2]
+    · rw [h1, h2]
+  have hF : VSpaceFall st st' := by
+    refine ⟨hK, fun rid r' hr => ?_, .of_pools_eq hPools (SystemState.asidPoolView_congr hPools hP),
+      fun hC id t' ht' hn => ?_⟩
+    · have hk : rid ≠ tableId := fun e => by rw [e, hT.after] at hr; cases hr
+      have hw := hT.leafWordsFall rid
+      rcases hT.others rid hk with e | ⟨-, -, R, hR, hR'⟩ | ⟨-, -, -, p, -, hp'⟩
+      · exact ⟨r', e ▸ hr, rfl, hw⟩
+      · rw [hR'] at hr
+        obtain rfl := KernelObject.vspaceRoot.inj (Option.some.inj hr)
+        exact ⟨R, hR, by unfold VSpaceRoot.withTopEntry; rfl, hw⟩
+      · rw [hp'] at hr; cases hr
     · have hk : id ≠ tableId := fun e => by
-        rw [e, hAt1] at ht'; cases ht'; rw [hSome] at hn; cases hn
-      exact ⟨t', (hNe1 id hk).symm.trans ht', hn, rfl⟩
-  -- The root's store: one slot added, naming the table.
-  have hI1' : (Architecture.recordPhysicalWrites st1 (Architecture.slotStore? st1
-      (root.withTableSlot level (PageTableSlot.indexOf level vaddr) tableId) level
-      (PageTableSlot.indexOf level vaddr)).toList).objects.invExt := by
-    rw [Architecture.recordPhysicalWrites_objects]; exact hI1
-  have hI2 := storeObject_preserves_objects_invExt _ _ _ _ hI1' hS2
-  have hAt2 := storeObject_objects_eq _ _ _ _ hI1' hS2
-  have hNe2 : ∀ k, k ≠ rootId → st2.objects[k]? = st1.objects[k]? := fun k hk =>
-    (storeObject_objects_ne _ _ _ _ _ hk hI1' hS2).trans (by rw [Architecture.recordPhysicalWrites_objects])
-  have hT2 : st2.objects[tableId]? = some (.pageTable (table.installedAt rootId level
-      (PageTableSlot.indexOf level vaddr))) := (hNe2 _ hNe.symm).trans hAt1
-  have hF2 : ∀ rid, Architecture.leafWordsFall st1 st2 rid := fun rid =>
-    (Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_of_objects
-      fun id o h => by rwa [Architecture.recordPhysicalWrites_objects] at h) rid).trans
-      (Architecture.leafWordsFall_of_slotAdded hI1'
-        (by rw [Architecture.recordPhysicalWrites_objects]; exact hR1)
-        (fun t ht => by
-          rw [Architecture.recordPhysicalWrites_objects, hAt1] at ht; cases ht
-          exact hL.2.2.2 tableId table hTo hNone) hS2 rid)
-  have hL2 : st2.liveMappingsRecorded := by
-    refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hr => ?_)
-      (SystemState.mappingRecordsKept.of_fwd (fun r cap hc _ => ⟨r, cap, ?_, rfl, rfl⟩)
-        (fun fid f hf => ?_))
-      (SystemState.threadSlotsDrawnFrom.of_key rootId hNe2 fun t' hT' => by
-        rw [hAt2] at hT'; cases hT')
-      (.of_pools_eq ((storeObject_asidPools hS2).trans rfl)
-        ((SystemState.poolsKeptFrom.storeObject_of_kind (old := .vspaceRoot root) hS2
-          (by rw [Architecture.recordPhysicalWrites_objects]; exact hR1) rfl).asidPoolView
-          ((storeObject_asidPools hS2).trans rfl) hI1'))
-      (fun hTR rid R s hr hs => ?_)
-      (fun hC => Architecture.clearTablesInvalid_of_tablesKept hC fun id t' ht' => by
-        have hk : id ≠ rootId := fun e => by rw [e, hAt2] at ht'; cases ht'
-        rwa [hNe2 id hk] at ht') hL1
-    · by_cases hk : rid = rootId
-      · subst hk; rw [hAt2] at hr; cases hr
-        exact ⟨root, hR1, rfl, hF2 _⟩
-      · rw [hNe2 rid hk] at hr; exact ⟨r', hr, rfl, hF2 _⟩
-    · rw [SystemState.slotCapAt_eq_bind] at hc ⊢
-      by_cases hk : r.cnode = rootId
-      · rw [hk, hR1] at hc; simp [KernelObject.slotCap] at hc
-      · rw [hNe2 _ hk]; exact hc
-    · have hk : fid ≠ rootId := fun e => by rw [e, hR1] at hf; cases hf
-      exact ⟨f, (hNe2 fid hk).trans hf, rfl, FrameObject.modeLe_refl _⟩
-    · by_cases hk : rid = rootId
-      · subst hk; rw [hAt2] at hr; cases hr
-        simp only [VSpaceRoot.withTableSlot, List.mem_append, List.mem_singleton] at hs
-        rcases hs with hs | rfl
-        · obtain ⟨pt, hpt, hi⟩ := hTR _ root s hR1 hs
-          have hs' : s.table ≠ rid := fun e => by rw [e, hR1] at hpt; cases hpt
-          exact ⟨pt, (hNe2 _ hs').trans hpt, hi⟩
-        · exact ⟨_, hT2, hSome _ _ _⟩
-      · rw [hNe2 rid hk] at hr
-        obtain ⟨pt, hpt, hi⟩ := hTR rid R s hr hs
-        have hs' : s.table ≠ rootId := fun e => by rw [e, hR1] at hpt; cases hpt
-        exact ⟨pt, (hNe2 _ hs').trans hpt, hi⟩
-  -- The parent entry's write: above the leaves.
-  have hl : level ≠ 4 := by
-    obtain ⟨h3, -, -⟩ := Architecture.missingLevel?_some hLvl; omega
-  exact liveMappingsRecorded_of_writeSlotEntry hI2
-    (fun rid => Architecture.writeSlotEntry_leafWordsFall_of_ne_leaf hI2 hL2.2.2.1 hl hW rid)
-    (fun hC => Architecture.clearTablesInvalid_writeSlotEntry hI2 hL2.2.2.1 hC hW) hW hL2
+        rw [e, hT.after] at ht'; cases ht'; exact hSome hn
+      rcases hT.others id hk with e | ⟨-, -, R, -, hR'⟩ | ⟨-, h0, hid, p, hp, hp'⟩
+      · exact hC id t' (e ▸ ht') hn
+      · rw [hR'] at ht'; cases ht'
+      · rw [hp'] at ht'; cases ht'
+        have hNone : p.installedIn = none := (Architecture.installedIn_withEntry p _ _ _).symm.trans hn
+        exact absurd hid.symm (hL.2.2.1.not_found hp hNone _ _ _ h0)
+  exact hF.live
+    (fun hR => Architecture.pageTableMap_preserves_tableRefsRecorded hObjInv hR hL.2.2.2 h) hL
 
 /-- **WS-SX SX53.2 part 3: a root stored over a root keeps the mappings
 recorded when it holds no mapping epoch**: every other key keeps its object or
@@ -1026,9 +941,10 @@ root with the ASID. -/
 theorem liveMappingsRecorded_of_epochlessRootStore {st st' : SystemState} {k : SeLe4n.ObjId}
     {root root' : VSpaceRoot} (hPre : st.objects[k]? = some (.vspaceRoot root))
     (hK : st'.objects[k]? = some (.vspaceRoot root'))
+    (hRF : Architecture.rootFalls root root')
     (hNe : ∀ j, j ≠ k → st'.objects[j]? = st.objects[j]? ∨
       ((∃ p, st.objects[j]? = some (.asidPool p)) ∧ ∃ p', st'.objects[j]? = some (.asidPool p')))
-    (hNoTables : root'.tables = [])
+    (hTop : ∀ j, root'.topEntries.entryIs j 0 0)
     (hA : ∀ (a : SeLe4n.ASID) (rid : SeLe4n.ObjId), st'.asidLookup a = some rid → rid ≠ k →
       st.asidLookup a = some rid)
     (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
@@ -1048,9 +964,9 @@ theorem liveMappingsRecorded_of_epochlessRootStore {st st' : SystemState} {k : S
     refine ⟨fun id r' hr => ?_, fun id t' ht => ?_⟩
     · by_cases hk : id = k
       · subst hk; rw [hK] at hr; cases hr
-        exact ⟨root, hPre, fun l i hp => by rw [hNoTables] at hp; cases hp⟩
+        exact ⟨root, hPre, hRF⟩
       · exact ⟨r', hPost id _ hk hr (by simp [KernelObject.objectType]),
-          Architecture.tablesFall.refl _⟩
+          Architecture.rootFalls.refl _⟩
     · have hk : id ≠ k := fun e => by rw [e, hK] at ht; cases ht
       exact ⟨t', hPost id _ hk ht (by simp [KernelObject.objectType]),
         Architecture.entriesFall.refl _⟩
@@ -1060,7 +976,7 @@ theorem liveMappingsRecorded_of_epochlessRootStore {st st' : SystemState} {k : S
     have hk : id ≠ k := fun e => by rw [e, hPre] at ht; cases ht
     rw [hPre' id _ hk ht (by simp [KernelObject.objectType])]; exact ht
   refine ⟨fun rid root0 v p perms e hR hB hM hE => ?_, fun tid t s cap hT hc => ?_,
-    Architecture.tableRefsRecorded_of_views h.2.2.1 (fun id r' hr => ?_)
+    Architecture.tableRefsRecorded_of_objectsFall h.2.2.1 hFall
       (fun id pt hp => ⟨pt, hPT id pt hp, rfl⟩),
     Architecture.clearTablesInvalid_of_tablesKept h.2.2.2 fun id t' ht' => by
       have hk : id ≠ k := fun e => by rw [e, hK] at ht'; cases ht'
@@ -1069,13 +985,9 @@ theorem liveMappingsRecorded_of_epochlessRootStore {st st' : SystemState} {k : S
   · by_cases hr : tid = k
     · subst hr; rw [hK] at hT; cases hT
     · exact h.2.1 tid t s cap (hPost tid _ hr hT (by simp [KernelObject.objectType])) hc
-  · by_cases hk : id = k
-    · subst hk; rw [hK] at hr; cases hr
-      exact ⟨root, hPre, fun s hs => by rw [hNoTables] at hs; cases hs⟩
-    · exact ⟨r', hPost id _ hk hr (by simp [KernelObject.objectType]), fun _ hs => hs⟩
   by_cases hr : rid = k
   · subst hr
-    rw [Architecture.leafEntryLive_of_no_tables hK hNoTables] at hE; cases hE
+    rw [Architecture.leafEntryLive_of_top_clear hK hTop] at hE; cases hE
   · have hR0 := hPost rid _ hr hR (by simp [KernelObject.objectType])
     obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root0 v p perms e hR0
       (hA _ _ hB hr)

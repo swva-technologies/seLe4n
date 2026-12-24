@@ -35,18 +35,12 @@ noncomputable def KernelObject.unshare (o : KernelObject) : KernelObject := o
 
 @[simp] theorem KernelObject.unshare_eq (o : KernelObject) : o.unshare = o := rfl
 
-/-- A page table's slot cell, rebuilt when shared so the table owns its list
-cell and its slot record (WS-ZA ZA5.4). -/
-@[inline] def unshareTableSlot (s : PageTableSlot) : PageTableSlot :=
-  { s with levelWord := opaqueWord s.levelWord }
-
 /-- `KernelObject.unshare` as compiled.  Each record is rebuilt with one field
 passed through `opaqueId`, so a shared record is copied and an exclusive one
 written in place; a thread's register file, its saved FP/SIMD context (so the
 first release of its registers captures into a context the thread owns,
-`ffi_fp_capture_into`) and its slot words, a CNode's slot words, a VSpace root's top-level entries, and a
-page table's slot
-cell, are rebuilt the same way. -/
+`ffi_fp_capture_into`) and its slot words, a CNode's slot words, a VSpace root's top-level entries and a
+page table's entries are rebuilt the same way. -/
 def KernelObject.unshareImpl : KernelObject → KernelObject
   | .tcb t => .tcb { t with
       tid := ⟨opaqueWord t.tid.word⟩
@@ -73,8 +67,6 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
   | .frame f => .frame { f with base := SeLe4n.PAddr.ofWord (opaqueWord f.base.word) }
   | .pageTable p => .pageTable { p with
       base := SeLe4n.PAddr.ofWord (opaqueWord p.base.word)
-      slotCell := Quot.lift (fun a => Squash.mk (a.map unshareTableSlot))
-        (fun _ _ _ => Subsingleton.elim _ _) p.slotCell
       entries := p.entries.unshare }
   -- WS-SX SX53.2 part 8: a pool's record and its binding array.
   | .asidPool p => .asidPool { slot := opaqueId p.slot, entries := p.entries.unshare }
@@ -91,7 +83,7 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       TableEntries.unshare]
   case pageTable p =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueWord,
-      SeLe4n.PAddr.ofWord_word, TableEntries.unshare, PageTableObject.with_slotCell]
+      SeLe4n.PAddr.ofWord_word, TableEntries.unshare]
   case tcb t =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, CapArray.unshare_eq,
       WordArray.unshare_eq, opaqueWord]

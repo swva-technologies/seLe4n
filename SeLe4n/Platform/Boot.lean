@@ -1064,32 +1064,27 @@ theorem topEntriesNameIdleSlotBelow_of_allInvalid {t : TableEntries} (h : t.allI
     decide
 
 /-- PR #889 review round 8: a **VSpace root** — an ASID, a virtual-to-physical
-    map, its table's physical base (WS-BP BP7.1 slice 4b), its mapping epochs
-    (PR #904 review) and its slot cell in transit (`TableSlotCell`, which holds
-    nothing a proof reads) — holds no object, thread or scheduling-context id.
-    WS-SX SX53.3 part 3.4: two fields do: each table slot names the page table
-    it holds (`PageTableSlot.table`), and each top-level entry's second word
+    map, its table's physical base (WS-BP BP7.1 slice 4b) and its mapping epochs
+    (PR #904 review) — holds no object, thread or scheduling-context id.
+    WS-SX SX53.3 part 3.4: one field does: each top-level entry's second word
     names the table beneath it (`tableEntryObjectWord`, zero at an invalid
     entry, and object 0 is no idle slot).  Pinned by arity, so the pattern
     fails when a field is added. -/
 def vspaceRootReferencesReservedIdleSlot (vsr : VSpaceRoot) : Bool :=
   match vsr with
-  | ⟨_asid, _mappings, _tableBaseWord, _tableBased, tables, _mappingEpochsGhost, topEntries, _tableSlotSpare⟩ =>
-    tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
-      topEntriesNameIdleSlotBelow topEntries 512
+  | ⟨_asid, _mappings, _tableBaseWord, _tableBased, _mappingEpochsGhost, topEntries⟩ =>
+    topEntriesNameIdleSlotBelow topEntries 512
 
 /-- **WS-SX SX53.3 part 3.4**: a root whose top-level entries are all invalid
-    names an idle slot only through its table slots — the entries read through
+    names no idle slot — the entries read through
     `topEntriesNameIdleSlotBelow_of_allInvalid`, so a proof about a concrete root
-    built with fresh entries decides the rest without evaluating them. -/
+    built with fresh entries evaluates none of them. -/
 theorem vspaceRootReferencesReservedIdleSlot_of_allInvalid {vsr : VSpaceRoot}
     (h : vsr.topEntries.allInvalid = true) :
-    vspaceRootReferencesReservedIdleSlot vsr = vsr.tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) := by
+    vspaceRootReferencesReservedIdleSlot vsr = false := by
   cases vsr with
-  | mk asid mappings tableBaseWord tableBased tables mappingEpochsGhost topEntries tableSlotSpare =>
-    show (tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
-      topEntriesNameIdleSlotBelow topEntries 512) = _
-    rw [topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h, Bool.or_false]
+  | mk asid mappings tableBaseWord tableBased mappingEpochsGhost topEntries =>
+    exact topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h 512
 
 /-- **WS-BP BP7.1**: a **frame** — a physical address, a memory kind,
     a mapping epoch counter (PR #904 review) and a write-or-execute mode
@@ -1106,7 +1101,7 @@ def frameReferencesReservedIdleSlot (f : FrameObject) : Bool :=
     (`bootSafeObjectCheck`), so this arm only has to say where the id sits. -/
 def pageTableReferencesReservedIdleSlot (p : PageTableObject) : Bool :=
   match p with
-  | ⟨_base, installed, installRoot, _level, _index, _slotCell, _entries⟩ =>
+  | ⟨_base, installed, installRoot, _level, _index, _entries⟩ =>
     installed && SeLe4n.Kernel.isIdleObjId installRoot
 
 /-- WS-SX SX53.2 part 8: a boot **ASID pool** names an object in each entry
@@ -1583,7 +1578,7 @@ def bootTablePoolPageAdmissible (mc : SeLe4n.MachineConfig) (p : SeLe4n.PAddr) :
     address space owns a table page.**
 
     A thread's root needs a page of RAM for a table walk to start at; without
-    one nothing can be mapped into it (`VSpaceRoot.translationReady`) and the
+    one nothing can be mapped into it (no walk finds a table) and the
     context restore has nothing to install.  A carved root is carved *on* its
     page, and a configured root has no untyped to be carved from, so it takes a
     page of the binding's pool (`MachineConfig.bootTablePool`).  Three
@@ -2992,16 +2987,14 @@ def bootSafeObjectCheck (obj : KernelObject) : Bool :=
 theorem bootSafeObjectCheck_vspaceRoot_of_freshTop {r : VSpaceRoot}
     (h : r.topEntries = TableEntries.fresh ()) :
     bootSafeObjectCheck (.vspaceRoot r) =
-      (decide (0 < r.asid.val) && decide (r.asid.val ≤ asidPoolCount * asidPoolSize) &&
-        r.tables.isEmpty) :=
+      (decide (0 < r.asid.val) && decide (r.asid.val ≤ asidPoolCount * asidPoolSize)) :=
   SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRootCheck_of_freshTop h
 
 /-- **WS-SX SX53.3 part 3.4: the idle-slot check on a root built with fresh top
-    entries** reads its table slots alone (`vspaceRootReferencesReservedIdleSlot_of_allInvalid`). -/
+    entries** passes (`vspaceRootReferencesReservedIdleSlot_of_allInvalid`). -/
 theorem bootObjectReferencesReservedIdleSlot_vspaceRoot_of_freshTop {r : VSpaceRoot}
     (h : r.topEntries = TableEntries.fresh ()) :
-    bootObjectReferencesReservedIdleSlot (.vspaceRoot r) =
-      r.tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) :=
+    bootObjectReferencesReservedIdleSlot (.vspaceRoot r) = false :=
   vspaceRootReferencesReservedIdleSlot_of_allInvalid (by rw [h]; exact TableEntries.fresh_allInvalid ())
 
 set_option maxHeartbeats 400000 in
@@ -3268,11 +3261,11 @@ def bootVSpaceRootObjIdDistinct (config : PlatformConfig) : Bool :=
       ! config.initialObjects.any (fun e => e.id == entry.id)
 
 /-- The boot-safety gate's diagnostic: each conjunct of
-    `bootSafeVSpaceRootCheck`, named.  WS-SX SX53.2 part 3: an installed
-    table is refused too (`VSpaceRootNoTables`). -/
+    `bootSafeVSpaceRootCheck`, named.  WS-SX SX53.3 part 3.4: a table page is
+    refused too (`VSpaceRootNoTablePage`), so no table is found beneath it. -/
 def bootVSpaceRootUnsafeBootError : String :=
   "boot: bootVSpaceRoot fails boot-safety check (W^X / asid / paddr / non-empty mappings / " ++
-    "table room and vacant epochs / an installed table) (WS-RC R3 / DEEP-BOOT-01, WS-SX SX53.2)"
+    "table room and vacant epochs / a table page) (WS-RC R3 / DEEP-BOOT-01, WS-SX SX53.2)"
 
 /-- **WS-RC R3 (DEEP-BOOT-01)**: Boot-VSpaceRoot boot-safety gate.
     Returns `true` iff the boot VSpaceRoot entry (if any) passes the
@@ -8195,25 +8188,25 @@ theorem bootFromPlatformChecked_ok_bootObjectShape (config : PlatformConfig)
     · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid obj hObj
 
-/-- **WS-SX SX5.3**: every address space the checked boot installs holds no
-    intermediate table — the binding's root by its check
-    (`bootSafeVSpaceRootCheck_noTables`) and a configured root by its own
-    (`bootSafeUserVSpaceRoot`) — so no leaf entry of it is live
-    (`Architecture.leafEntryLive_of_no_tables`) and no table is named twice
-    (`Architecture.tableRefsRecorded`). -/
+/-- **WS-SX SX5.3**: no address space the checked boot installs holds an
+    intermediate table — every top-level entry of the binding's root
+    (`bootSafeVSpaceRootCheck_topClear`) and of a configured root
+    (`bootSafeUserVSpaceRoot`) is invalid — so every walk from it stops at the
+    top level (`Architecture.walkTable_of_top_clear`). -/
 theorem bootFromPlatformChecked_ok_noTables (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist) :
     ∀ (oid : SeLe4n.ObjId) (vs : VSpaceRoot),
-      ist.state.objects[oid]? = some (.vspaceRoot vs) → vs.tables = [] := by
+      ist.state.objects[oid]? = some (.vspaceRoot vs) →
+        ∀ j, vs.topEntries.entryIs j 0 0 := by
   obtain ⟨_, hSafeChk, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   obtain ⟨_, hRootSafe⟩ := bootFromPlatformChecked_ok_vspaceGates config ist h
   have hBase : ∀ (oid : SeLe4n.ObjId) (vs : VSpaceRoot),
       (bootFromPlatform config).state.objects[oid]? = some (.vspaceRoot vs) →
-        vs.tables = [] := by
+        ∀ j, vs.topEntries.entryIs j 0 0 := by
     intro oid vs hObj
     have hSafe := bootFromPlatform_objects_bootSafe config (fun e hMem =>
       bootSafeObjectCheck_sound _ (List.all_eq_true.mp hSafeChk e hMem)) oid _ hObj
-    exact (hSafe.2.2.2.2.1 vs rfl).2.2.1
+    exact (hSafe.2.2.2.2.1 vs rfl).2.2
   intro oid vs hObj
   rcases hShape with ⟨_, rfl⟩ | ⟨entry, hSome, rfl⟩
   · rw [bootEnableInterruptsOp_objects_eq] at hObj
@@ -8225,7 +8218,7 @@ theorem bootFromPlatformChecked_ok_noTables (config : PlatformConfig)
       cases hObj
       unfold bootVSpaceRootSafe at hRootSafe
       rw [hSome] at hRootSafe
-      exact SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRootSafe
+      exact SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_topClear hRootSafe
     · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid vs hObj
 
@@ -8661,10 +8654,10 @@ theorem bootFromPlatformChecked_ok_asidBindingsConsistent (config : PlatformConf
         rw [installBootVSpaceRoot_objects_lookup] at hr
         cases hr
         -- The binding's root, unnamed, carries no epoch (its entry's proof) and
-        -- no table (the gate admits it only with none).
+        -- no top-level entry (the gate admits it only with none).
         unfold bootVSpaceRootSafe at hRootSafe
         rw [hSome] at hRootSafe
-        refine ⟨fun v => ?_, SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRootSafe⟩
+        refine ⟨fun v => ?_, SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_topClear hRootSafe⟩
         rw [SeLe4n.GhostMap.getElem?_eq_get?]
         exact entry.hEpochs v
       · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hr
@@ -9652,7 +9645,9 @@ theorem emptyBoot_bootLinkedShape :
     fun o₁ _ _ _ h => (by rw [hO] at h; cases h),
     ⟨_, _, _, rfl⟩, ?_, ⟨?_, fun tid hMem => ?_⟩, ?_, fun k => ?_,
     fun _ _ _ _ _ _ h => (by rw [hO] at h; cases h), fun _ _ _ _ h => (by rw [hO] at h; cases h),
-    fun _ _ _ h => (by rw [hO] at h; cases h), fun _ _ h => (by rw [hO] at h; cases h)⟩
+    fun r l i h => absurd (SeLe4n.Kernel.Architecture.walkTable_of_root_none
+      (by unfold SystemState.getVSpaceRoot?; rw [hO]) l i) h,
+    fun _ _ h => (by rw [hO] at h; cases h)⟩
   · intro c
     refine SystemState.runQueueRefinedOnCore_of_empty (default_state_perCoreInitialized c).2.1
       (PerCoreVector.replicate_get _ _ c) (fun t => ?_)
@@ -9883,15 +9878,20 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
     · -- WS-SX SX5.3: no root carries an epoch, and no thread slot a record.
       have hNoT : ∀ (rid : SeLe4n.ObjId) (root : VSpaceRoot),
           (cores.foldl storeIdleThread base).state.objects[rid]? = some (.vspaceRoot root) →
-          root.tables = [] := fun rid root hR => by
+          ∀ j, root.topEntries.entryIs j 0 0 := fun rid root hR => by
         rcases foldl_storeIdleThread_objects_cases cores base rid _ hR with hB | ⟨c, _, hEq⟩
         · exact bootFromPlatformChecked_ok_noTables config base hChecked rid root hB
         · cases hEq
       refine SystemState.liveMappingsRecorded_of_noLiveLeaves
-        (fun rid root hR => .inl (SeLe4n.Kernel.Architecture.leafEntryLive_of_no_tables hR
-          (hNoT rid root hR)))
+        (fun rid root hR => .inl
+          (SeLe4n.Kernel.Architecture.leafEntryLive_of_top_clear hR (hNoT rid root hR)))
         (fun tid t sl cap hT hc => ?_)
-        (fun rid root sl hR hs => by rw [hNoT rid root hR] at hs; cases hs)
+        (fun rid l i h0 => absurd (by
+          cases hR : SystemState.getVSpaceRoot? (cores.foldl storeIdleThread base).state rid with
+          | none => exact SeLe4n.Kernel.Architecture.walkTable_of_root_none hR l i
+          | some root =>
+            have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
+            exact SeLe4n.Kernel.Architecture.walkTable_of_top_clear hRo (hNoT rid root hRo) l i) h0)
         (fun id t hT => by
           rcases foldl_storeIdleThread_objects_cases cores base id _ hT with hB | ⟨c, _, hEq⟩
           · exact absurd hB (bootFromPlatformChecked_ok_noPageTables config base hChecked id t)

@@ -83,7 +83,7 @@ def vspaceRootNonOverlap (st : SystemState) : Prop :=
     which resolves no root of `ASID.invalid`; so such a root's mappings are
     none a capability records, and a teardown, which unmaps through the ASID,
     owes it nothing.  The kernel's boot root meets it by the boot's checks (its
-    epoch table vacant, `VSpaceRootTableRoom`; no table, `VSpaceRootNoTables`). -/
+    epoch table vacant, `VSpaceRootTableRoom`; no table page, `VSpaceRootNoTablePage`). -/
 def asidBindingsConsistent (st : SystemState) : Prop :=
   (∀ asid oid, st.asidLookup asid = some oid →
     ∃ root, st.objects[oid]? = some (KernelObject.vspaceRoot root) ∧ root.asid = asid) ∧
@@ -91,7 +91,7 @@ def asidBindingsConsistent (st : SystemState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
     st.objects[oid]? = some (KernelObject.vspaceRoot root) →
     root.asid = SeLe4n.ASID.invalid →
-      (∀ v : SeLe4n.VAddr, root.mappingEpochs[v]? = none) ∧ root.tables = [])
+      (∀ v : SeLe4n.VAddr, root.mappingEpochs[v]? = none) ∧ ∀ j, root.topEntries.entryIs j 0 0)
 
 /-- A table entry is never `ASID.invalid`. -/
 theorem asidBindingsConsistent.ne_invalid {st : SystemState} (h : asidBindingsConsistent st)
@@ -258,7 +258,8 @@ private theorem asidBindingsConsistent_of_storeObject_vspaceRoot
     (hObjNe : ∀ oid, oid ≠ rootId → st'.objects[oid]? = st.objects[oid]?)
     (hAsidPreserved : root'.asid = root.asid)
     (hUntouched : root.asid = SeLe4n.ASID.invalid →
-      (∀ v : SeLe4n.VAddr, root'.mappingEpochs[v]? = none) ∧ root'.tables = [])
+      (∀ v : SeLe4n.VAddr, root'.mappingEpochs[v]? = none) ∧
+        ∀ j, root'.topEntries.entryIs j 0 0)
     (hConsist : asidBindingsConsistent st) :
     asidBindingsConsistent st' := by
   have hL : st'.asidLookup = st.asidLookup :=
@@ -389,7 +390,7 @@ theorem vspaceMapPage_success_preserves_vspaceInvariantBundle
             have hMapRoot := mapPage_of_mapPageFresh hMapRootF
             -- PR #845 review (P2), WS-BP BP7.2: a successful `mapPage` witnesses
             -- that both addresses are page-aligned (`pageMappingAligned_of_mapPage`).
-            have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0 (recordPhysicalWrites st (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList) = .ok ((), st') := by
+            have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0 (recordPhysicalWrites st (descriptorStore? st rootId vaddr (userPageDescriptorValue paddr perms)).toList) = .ok ((), st') := by
               simpa [hWx, hMapRootF, pageMappingAligned_of_mapPage hMapRoot] using hStep
             obtain ⟨stS, hStore, hW⟩ := storeThenWriteEntry_ok hSW
             have hWInv := storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjInv hStore
@@ -494,7 +495,7 @@ theorem vspaceUnmapPage_success_preserves_vspaceInvariantBundle
       | none => cases hUnmapRoot'
       | some root' =>
           have hUnmapRoot : root.unmapPage vaddr = root' := Option.some.inj hUnmapRoot'
-          have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) 0 0 (recordPhysicalWrites st (descriptorStore? st root' vaddr 0).toList) = .ok ((), st') := by
+          have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) 0 0 (recordPhysicalWrites st (descriptorStore? st rootId vaddr 0).toList) = .ok ((), st') := by
             simp only [hResolve] at hStep
             split at hStep
             · simp at hStep
@@ -603,28 +604,24 @@ theorem storeObject_shrunkRoot_preserves_vspaceInvariantBundle
     (hGains : root.asid = SeLe4n.ASID.invalid →
       (∀ (v : SeLe4n.VAddr) (n : UInt64),
         root'.mappingEpochs[v]? = some n → root.mappingEpochs[v]? = some n) ∧
-      (∀ s ∈ root'.tables, s ∈ root.tables))
+      entriesFall root.topEntries root'.topEntries)
     (hStore : storeObject rootId (.vspaceRoot root') st = .ok ((), st')) :
     vspaceInvariantBundle st' := by
   rcases hInv with ⟨hUniq, hNoOverlap, hConsist, hWxInv, hBoundInv, hCrossAsid, hCanonicalInv⟩
   -- WS-SX SX53.2 part 3: a root no ASID names is untouched, and the stored
   -- root gains no epoch and no table it did not have when it is one.
   have hUntouched : root.asid = SeLe4n.ASID.invalid →
-      (∀ v : SeLe4n.VAddr, root'.mappingEpochs[v]? = none) ∧ root'.tables = [] := by
+      (∀ v : SeLe4n.VAddr, root'.mappingEpochs[v]? = none) ∧
+        ∀ j, root'.topEntries.entryIs j 0 0 := by
     intro hV
     obtain ⟨hNoEp, hNoTab⟩ := hConsist.2.2 rootId root hObjRoot hV
     obtain ⟨hEpSub, hTabSub⟩ := hGains hV
-    refine ⟨fun v => ?_, ?_⟩
+    refine ⟨fun v => ?_, hTabSub.clear hNoTab⟩
     · cases hE : root'.mappingEpochs[v]? with
       | none => rfl
       | some n =>
         have := hEpSub v n hE
         rw [hNoEp v] at this; cases this
-    · cases hT : root'.tables with
-      | nil => rfl
-      | cons t ts =>
-        have := hTabSub t (by rw [hT]; exact List.mem_cons_self)
-        rw [hNoTab] at this; cases this
   have hObjEq : st'.objects[rootId]? = some (.vspaceRoot root') :=
     storeObject_objects_eq st st' rootId _ hObjInv hStore
   have hObjNe : ∀ oid, oid ≠ rootId → st'.objects[oid]? = st.objects[oid]? :=
@@ -677,7 +674,7 @@ theorem vspaceMapPage_ok_parts {st st' : SystemState} {asid : SeLe4n.ASID}
     ∃ rootId root root' stS, resolveAsidRoot st asid = some (rootId, root) ∧
       root.mapPage vaddr paddr perms = some root' ∧
       storeObject rootId (.vspaceRoot root')
-        (recordPhysicalWrites st (descriptorStore? st root' vaddr
+        (recordPhysicalWrites st (descriptorStore? st rootId vaddr
           (userPageDescriptorValue paddr perms)).toList) = .ok ((), stS) ∧
       writeSlotEntry rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0 stS =
         .ok ((), st') ∧
@@ -696,7 +693,7 @@ theorem vspaceMapPage_ok_parts {st st' : SystemState} {asid : SeLe4n.ASID}
       | some root' =>
         have hMapRoot := mapPage_of_mapPageFresh hMapRootF
         have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr)
-            (userPageDescriptorValue paddr perms) 0 (recordPhysicalWrites st (descriptorStore? st root'
+            (userPageDescriptorValue paddr perms) 0 (recordPhysicalWrites st (descriptorStore? st rootId
               vaddr (userPageDescriptorValue paddr perms)).toList) = .ok ((), st') := by
           simpa [hWx, hMapRootF, pageMappingAligned_of_mapPage hMapRoot] using hStep
         obtain ⟨stS, hStore, hW⟩ := storeThenWriteEntry_ok hSW
@@ -723,8 +720,8 @@ theorem vspaceMapPage_ok_parts {st st' : SystemState} {asid : SeLe4n.ASID}
 
 /-- **A successful map writes the page's descriptor into its leaf entry, and no
 other leaf entry**, where the walk to the address is complete (the live map's
-`asidTranslationReady` check, seL4's `lookupPTSlot`) and every slot names a
-recorded table. -/
+`asidTranslationReady` check, seL4's `lookupPTSlot`) and every table a walk
+finds records its place. -/
 theorem vspaceMapPage_ok_leaf {st st' : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {paddr : SeLe4n.PAddr} {perms : PagePermissions}
     (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
@@ -741,28 +738,28 @@ theorem vspaceMapPage_ok_leaf {st st' : SystemState} {asid : SeLe4n.ASID}
   have hAl : paddr.toNat % SeLe4n.pageBytes = 0 ∧ vaddr.toNat % SeLe4n.pageBytes = 0 := by
     have := pageMappingAligned_of_mapPage hMap
     simpa [pageMappingAligned, Bool.and_eq_true, beq_iff_eq] using this
-  have hTab : root'.tables = root.tables := VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hMap
-  have h0 := recordPhysicalWrites_objects st (descriptorStore? st root' vaddr
+  obtain ⟨hB, hE⟩ := VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms hMap
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr
     (userPageDescriptorValue paddr perms)).toList
   have hInvS := storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore
-  have hRefsS := tableRefsRecorded_storeRoot_tables hObjInv hRefs hObj hTab h0 hStore
+  have hRefsS := tableRefsRecorded_storeRoot hObjInv hRefs hObj hB hE h0 hStore
   have hObjS : stS.objects[rootId]? = some (.vspaceRoot root') :=
     storeObject_objects_eq _ _ _ _ (h0 ▸ hObjInv) hStore
-  have hWalk : root'.walkComplete vaddr = true := by
+  have hP : walkTable stS rootId 3 (leafEntryIndex vaddr >>> 9) ≠ 0 := by
+    rw [walkTable_of_words (entryWords_storeRoot hObjInv hObj hB hE h0 hStore rootId _ _)]
+    refine leafWalkReady ?_
     have h := hReady
-    simp only [asidTranslationReady, hRes, VSpaceRoot.translationReady, Bool.and_eq_true] at h
-    unfold VSpaceRoot.walkComplete VSpaceRoot.slotAt? at h ⊢
-    rw [hTab]; exact h.2
-  obtain ⟨hP, hT⟩ := leafWalkReady hObjS hRefsS hWalk hAl.2
+    simp only [asidTranslationReady, hRes] at h
+    simpa using h
   refine ⟨rootId, root, root', hRes, hRes', hAl.2, hAl.1,
-    leafDescriptorAt_writeSlotEntry_self hInvS hP hT hW, fun rid v hNe => ?_⟩
+    leafDescriptorAt_writeSlotEntry_self hInvS hRefsS hP hW, fun rid v hNe => ?_⟩
   rw [leafDescriptorAt_writeSlotEntry_ne hInvS hRefsS hW hNe,
-    leafDescriptorAt_storeRoot_tables hObjInv hObj hTab h0 hStore]
+    leafDescriptorAt_storeRoot hObjInv hObj hB hE h0 hStore]
 
 /-- **Two page-aligned addresses with one leaf entry are one address.** -/
 theorem eq_of_leafEntryIndex_eq {v v' : SeLe4n.VAddr} (h : v.toNat % SeLe4n.pageBytes = 0)
-    (h' : v'.toNat % SeLe4n.pageBytes = 0) (hI : leafEntryIndex v' = leafEntryIndex v) : v' = v := by
-  rw [← leafPageVAddr_leafEntryIndex h, ← leafPageVAddr_leafEntryIndex h', hI]
+    (h' : v'.toNat % SeLe4n.pageBytes = 0) (hI : leafEntryIndex v' = leafEntryIndex v) : v' = v :=
+  leafEntryIndex_inj h' h hI
 
 /-- **A leaf entry left as it was reads as the translation it read.** -/
 theorem leafTranslationAt?_of_descriptor_eq {st st' : SystemState} {rid : SeLe4n.ObjId}
@@ -789,7 +786,7 @@ theorem vspaceMapPage_ok_leafTranslation_ne {st st' : SystemState} {asid : SeLe4
 
 /-- TPI-001/WS-H11 round-trip #1: After a successful `vspaceMapPage`, `vspaceLookup` on the same
     ASID and vaddr returns the mapped physical address, read back off the page's leaf entry, where
-    the walk to the address is complete, every slot names a recorded table and the address fits
+    the walk to the address is complete, every table a walk finds is recorded and the address fits
     the descriptor's output field. -/
 theorem vspaceLookup_after_map
     (st st' : SystemState)
@@ -828,7 +825,7 @@ theorem vspaceUnmapPage_ok_parts {st st' : SystemState} {asid : SeLe4n.ASID}
     ∃ rootId root stS, resolveAsidRoot st asid = some (rootId, root) ∧
       vaddr.pageOffset = 0 ∧ leafDescriptorAt st rootId vaddr ≠ 0 ∧
       storeObject rootId (.vspaceRoot (root.unmapPage vaddr))
-        (recordPhysicalWrites st (descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList) =
+        (recordPhysicalWrites st (descriptorStore? st rootId vaddr 0).toList) =
         .ok ((), stS) ∧
       writeSlotEntry rootId 4 (leafEntryIndex vaddr) 0 0 stS = .ok ((), st') ∧
       resolveAsidRoot st' asid = some (rootId, root.unmapPage vaddr) := by
@@ -860,22 +857,8 @@ theorem vspaceUnmapPage_ok_parts {st st' : SystemState} {asid : SeLe4n.ASID}
           (hAsidEq ▸ hTablePost) hObjEq hAsidEq
       exact ⟨rootId, root, stS, rfl, hC.1, hC.2, hStore, hW, (hResW asid).trans hResolve'⟩
 
-/-- **A valid leaf entry sits in a present leaf table.** -/
-theorem leafWalkReady_of_descriptor {st : SystemState} {rootId : SeLe4n.ObjId} {v : SeLe4n.VAddr}
-    (h : leafDescriptorAt st rootId v ≠ 0) :
-    parentSlotPresent st rootId 4 (leafEntryIndex v) = true ∧
-      ∃ t, st.objects[parentSlotTable st rootId 4 (leafEntryIndex v)]? = some (.pageTable t) := by
-  unfold leafDescriptorAt at h
-  split at h
-  · next hP =>
-    refine ⟨hP, ?_⟩
-    cases hT : st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex v)) with
-    | none => rw [hT] at h; exact absurd rfl h
-    | some t => exact ⟨t, (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT⟩
-  · exact absurd rfl h
-
 /-- **A successful unmap writes the address's leaf entry invalid, and no other
-leaf entry**, where every slot names a recorded table. -/
+leaf entry**, where every table a walk finds is recorded. -/
 theorem vspaceUnmapPage_ok_leaf {st st' : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
     (hStep : vspaceUnmapPage asid vaddr st = .ok ((), st')) :
@@ -886,15 +869,41 @@ theorem vspaceUnmapPage_ok_leaf {st st' : SystemState} {asid : SeLe4n.ASID}
         leafDescriptorAt st' rid v = leafDescriptorAt st rid v := by
   obtain ⟨rootId, root, stS, hRes, hOff, hD, hStore, hW, hRes'⟩ := vspaceUnmapPage_ok_parts hObjInv hStep
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
-  have hTab : (root.unmapPage vaddr).tables = root.tables := VSpaceRoot.unmapPage_tables root vaddr
-  have h0 := recordPhysicalWrites_objects st (descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList
+  have hB : (root.unmapPage vaddr).tableBased = root.tableBased := rfl
+  have hE : (root.unmapPage vaddr).topEntries = root.topEntries := rfl
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr 0).toList
   have hInvS := storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore
-  have hRefsS := tableRefsRecorded_storeRoot_tables hObjInv hRefs hObj hTab h0 hStore
-  have hKeepS := leafDescriptorAt_storeRoot_tables hObjInv hObj hTab h0 hStore
-  obtain ⟨hP, hT⟩ := leafWalkReady_of_descriptor (st := stS) (by rw [hKeepS]; exact hD)
-  refine ⟨rootId, root, hRes, hRes', hOff, leafDescriptorAt_writeSlotEntry_self hInvS hP hT hW,
+  have hRefsS := tableRefsRecorded_storeRoot hObjInv hRefs hObj hB hE h0 hStore
+  have hKeepS := leafDescriptorAt_storeRoot hObjInv hObj hB hE h0 hStore
+  refine ⟨rootId, root, hRes, hRes', hOff, leafDescriptorAt_writeSlotEntry_zero hW,
     fun rid v hNe => ?_⟩
   rw [leafDescriptorAt_writeSlotEntry_ne hInvS hRefsS hW hNe, hKeepS]
+
+/-- **A successful unmap keeps the table every walk finds**, where every slot
+names a recorded table: it writes the root's ghost record and a leaf entry. -/
+theorem vspaceUnmapPage_ok_walks {st st' : SystemState} {asid : SeLe4n.ASID}
+    {vaddr : SeLe4n.VAddr} (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
+    (hStep : vspaceUnmapPage asid vaddr st = .ok ((), st')) (rid : SeLe4n.ObjId) (l i : Nat) :
+    walkTable st' rid l i = walkTable st rid l i := by
+  obtain ⟨rootId, root, stS, hRes, -, -, hStore, hW, -⟩ := vspaceUnmapPage_ok_parts hObjInv hStep
+  obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
+  have hB : (root.unmapPage vaddr).tableBased = root.tableBased := rfl
+  have hE : (root.unmapPage vaddr).topEntries = root.topEntries := rfl
+  have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr 0).toList
+  rw [walkTable_writeSlotEntry_leaf
+    (storeObject_preserves_objects_invExt _ _ _ _ (h0 ▸ hObjInv) hStore)
+    (tableRefsRecorded_storeRoot hObjInv hRefs hObj hB hE h0 hStore) hW]
+  exact walkTable_of_words (entryWords_storeRoot hObjInv hObj hB hE h0 hStore rid l i)
+
+/-- **A successful unmap keeps every address's walk as complete as it was.** -/
+theorem vspaceUnmapPage_ok_ready {st st' : SystemState} {asid : SeLe4n.ASID}
+    {vaddr : SeLe4n.VAddr} (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
+    (hStep : vspaceUnmapPage asid vaddr st = .ok ((), st')) (v : SeLe4n.VAddr) :
+    asidTranslationReady st' asid v = asidTranslationReady st asid v := by
+  obtain ⟨rootId, root, hRes, hRes', -⟩ := vspaceUnmapPage_ok_leaf hObjInv hRefs hStep
+  unfold asidTranslationReady walkMissingLevel?
+  rw [hRes, hRes']
+  simp only [vspaceUnmapPage_ok_walks hObjInv hRefs hStep]
 
 /-- TPI-001 round-trip #3: After a successful `vspaceUnmapPage`, `vspaceLookup` on the
     unmapped vaddr returns a translation fault (no mapping). -/
@@ -1016,7 +1025,7 @@ theorem vspaceMapPage_resolveAsidRoot_mapped
             have hMapRoot := mapPage_of_mapPageFresh hMapRootF
             -- PR #845 review (P2), WS-BP BP7.2: a successful `mapPage` witnesses
             -- that both addresses are page-aligned (`pageMappingAligned_of_mapPage`).
-            have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0 (recordPhysicalWrites st (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList) = .ok ((), st') := by
+            have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0 (recordPhysicalWrites st (descriptorStore? st rootId vaddr (userPageDescriptorValue paddr perms)).toList) = .ok ((), st') := by
               simpa [hWx, hMapRootF, pageMappingAligned_of_mapPage hMapRoot] using hStep
             obtain ⟨stS, hStore, hW⟩ := storeThenWriteEntry_ok hSW
             have hWInv := storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjInv hStore
@@ -1063,21 +1072,6 @@ theorem vspaceUnmapPage_resolveAsidRoot_agreement
     ∃ rootId root', resolveAsidRoot st' asid = some (rootId, root') :=
   let ⟨rootId, root, _, _, _, _, _, _, h⟩ := vspaceUnmapPage_ok_parts hObjInv hStep
   ⟨rootId, root.unmapPage vaddr, h⟩
-
-/-- **The unmap keeps the root its ASID resolves to, and that root's tables**:
-it rewrites only the root's proof-only translation and epoch views, so every
-leaf table the root resolves for any address is the one it resolved before
-(`leafTableAt?`). -/
-theorem vspaceUnmapPage_resolveAsidRoot_tables
-    {st st' : SystemState} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    (hObjInv : st.objects.invExt)
-    (hStep : vspaceUnmapPage asid vaddr st = .ok ((), st'))
-    {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
-    (hResolve : resolveAsidRoot st asid = some (rootId, root)) :
-    ∃ root', resolveAsidRoot st' asid = some (rootId, root') ∧ root'.tables = root.tables := by
-  obtain ⟨rootId', root', -, hR, -, -, -, -, h⟩ := vspaceUnmapPage_ok_parts hObjInv hStep
-  rw [hResolve] at hR; cases hR
-  exact ⟨_, h, rfl⟩
 
 -- ============================================================================
 -- AK3-B.5 (A-H01 / HIGH): W^X four-layer defense composition theorem

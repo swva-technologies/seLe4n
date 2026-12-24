@@ -73,12 +73,12 @@ theorem unmapPageState_cdt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
       have hW : (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
           (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
             (Architecture.recordPhysicalWrites st
-              (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))).cdt =
+              (Architecture.descriptorStore? st rootId vaddr 0).toList))).cdt =
             st.cdt := by
         rw [writeSlotEntryState_eq_with]
         exact storeObjectState_cdt rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)
+            (Architecture.descriptorStore? st rootId vaddr 0).toList)
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hW ⊢
       split <;> exact hW
 

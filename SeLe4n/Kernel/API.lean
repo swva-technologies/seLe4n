@@ -5033,7 +5033,10 @@ Resolve the invoked frame capability (`resolveVSpaceMapFrame`), check what
 that capability authorises the mapping to be (`frameMappingAdmissible`), check
 the frame's address against the platform memory map
 (`validateVSpaceMapPermsForMemoryKind`), and install the frame's own `base`
-through the per-core shootdown wrapper.  Named so the arm and every theorem
+through the per-core shootdown wrapper.  The walk to the address is the
+caller's check (`vspaceMapOrRemapFromFrameCap` refuses an incomplete one before
+either half runs), as `performPageInvocationMap` writes the slot its decode
+found.  Named so the arm and every theorem
 about it read one definition: `vspaceMapFromFrameCap_ok` is the decomposition
 each consumer takes instead of re-splitting four matches. -/
 def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
@@ -5056,13 +5059,6 @@ def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.C
         if !args.vaddr.inUserWindow then .error .addressOutOfBounds
         else if capabilityMappingLive st frameCap then
           .error (.invalidCapability vspaceMapFrameCapNumber)
-        -- WS-BP BP7.1 (`v0.36.12`): a carved address space maps a frame only
-        -- where every level of its walk is present.  WS-SX SX53.3 part 3.6:
-        -- refused as seL4's `decodeARMFrameInvocation` refuses it when
-        -- `lookupPTSlot` stops short, `seL4_FailedLookup` with the
-        -- missing-capability lookup fault and the bits the walk left.
-        else if !Architecture.asidTranslationReady st args.asid args.vaddr then
-          Architecture.asidWalkRefused st args.asid args.vaddr
         else
         -- AH1-D (M-01 fix): Validate permissions against memory kind before mapping.
         -- Device regions must not receive execute permission (undefined on ARM64).
@@ -5109,7 +5105,6 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
       resolveVSpaceMapFrame tid args st = .ok (frameSlot, frameCap, frame) ∧
       frameMappingAdmissible frameCap frame args.perms = .ok () ∧
       capabilityMappingLive st frameCap = false ∧
-      Architecture.asidTranslationReady st args.asid args.vaddr = true ∧
       validateVSpaceMapPermsForMemoryKind frame.base args.perms st.machine.memoryMap
         = .ok args.perms ∧
       Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore
@@ -5139,10 +5134,6 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
       cases hLive : capabilityMappingLive st frameCap
       · rw [hLive] at h
         simp only [Bool.false_eq_true, ↓reduceIte] at h
-        cases hReady : Architecture.asidTranslationReady st args.asid args.vaddr
-        · rw [hReady] at h; simp at h
-        rw [hReady] at h
-        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
         cases hV : validateVSpaceMapPermsForMemoryKind frame.base args.perms
             st.machine.memoryMap with
         | error e => rw [hV] at h; cases h
@@ -5164,7 +5155,7 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
               obtain ⟨epoch, st2⟩ := pr
               rw [hT] at h
               exact ⟨frameSlot, frameCap, frame, st1, by first | exact hR | rfl,
-                by first | exact hA | rfl, hLive, rfl, hV, by first | exact hM | rfl,
+                by first | exact hA | rfl, hLive, hV, by first | exact hM | rfl,
                 epoch, st2, hT, h⟩
       · rw [hLive] at h; simp at h
 
@@ -5190,29 +5181,6 @@ theorem vspaceMapFromFrameCap_ok_inUserWindow (tid : SeLe4n.ThreadId) (executing
       · rw [hW] at h; simp at h
       · rfl
 
-/-- WS-SX SX53.3 part 3.6: **a fresh map whose walk stops short is seL4's
-failed lookup**: past the frame's checks, the user window and the capability's
-live record, a root whose walk to the address is incomplete refuses the map
-with `seL4_FailedLookup`, not the source's, its lookup fault the missing
-capability with the bits `lookupPTSlot` left (`VSpaceRoot.walkBitsLeft`: 39, 30
-or 21), as `decodeARMFrameInvocation` answers. -/
-theorem vspaceMapFromFrameCap_failedLookup_of_walkIncomplete (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (args : VSpaceMapArgs) (st : SystemState)
-    {frameSlot : CSpaceAddr} {frameCap : Capability} {frame : FrameObject}
-    {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
-    (hRes : resolveVSpaceMapFrame tid args st = .ok (frameSlot, frameCap, frame))
-    (hA : frameMappingAdmissible frameCap frame args.perms = .ok ())
-    (hW : args.vaddr.inUserWindow = true)
-    (hLive : capabilityMappingLive st frameCap = false)
-    (hRoot : Architecture.resolveAsidRoot st args.asid = some (rootId, root))
-    (hReady : root.translationReady args.vaddr = false) :
-    vspaceMapFromFrameCap tid executingCore args st =
-      .error (.failedLookup false (.missingCapability (root.walkBitsLeft args.vaddr))) := by
-  unfold vspaceMapFromFrameCap
-  simp only [hRes, hA, hW, hLive, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    Architecture.asidTranslationReady, hRoot, hReady, Bool.not_false,
-    Architecture.asidWalkRefused, Architecture.mapWalkRefused_eq, Architecture.mapWalkRefusal_eq]
-
 /-- WS-SX SX53.3 part 3.6: **the refusal's reply frame**, the caller's
 registers as seL4's `replyFromKernel_error` leaves them for a
 `seL4_FailedLookup` with a missing-capability lookup fault: `x0` 0, the
@@ -5221,17 +5189,17 @@ message's length 3 in `x1` beside the failed lookup's label, then
 lookup-fault type `seL4_MissingCapability` (2) and the bits left, and `x5` 0.
 Three words fit the inline registers, so no IPC buffer is read or written. -/
 theorem mapWalkRefusal_errorFrame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    let f := Architecture.errorFrameFor st tid (Architecture.mapWalkRefusal root vaddr)
-    f.x0 = 0 ∧ f.x2 = 0 ∧ f.x3 = 2 ∧ f.x4 = (root.walkBitsLeft vaddr).toUInt64 ∧ f.x5 = 0 ∧
+    (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) :
+    let f := Architecture.errorFrameFor st tid (Architecture.mapWalkRefusal st rootId vaddr)
+    f.x0 = 0 ∧ f.x2 = 0 ∧ f.x3 = 2 ∧ f.x4 = (Architecture.walkBitsLeft st rootId vaddr).toUInt64 ∧ f.x5 = 0 ∧
       MessageInfo.decode f.x1.toNat =
         some { length := 3, extraCaps := 0,
                label := Architecture.errorLabel (.failedLookup false .invalidRoot) } := by
-  obtain ⟨hLen, h0, h1, h2, h3⟩ := Architecture.mapWalkRefusal_payload root vaddr
-  have hF := Architecture.errorFrameFor_of_le_four st tid (Architecture.mapWalkRefusal root vaddr)
+  obtain ⟨hLen, h0, h1, h2, h3⟩ := Architecture.mapWalkRefusal_payload st rootId vaddr
+  have hF := Architecture.errorFrameFor_of_le_four st tid (Architecture.mapWalkRefusal st rootId vaddr)
     (by omega)
   intro f
-  have hD := Architecture.errorFrame_x1_decodes (Architecture.mapWalkRefusal root vaddr) false
+  have hD := Architecture.errorFrame_x1_decodes (Architecture.mapWalkRefusal st rootId vaddr) false
   refine ⟨by simp [f, hF, Architecture.errorFrame], by simp [f, hF, Architecture.errorFrame, h0],
     by simp [f, hF, Architecture.errorFrame, h1], by simp [f, hF, Architecture.errorFrame, h2],
     by simp [f, hF, Architecture.errorFrame, h3], ?_⟩
@@ -5251,7 +5219,7 @@ theorem vspaceMapFromFrameCap_ok_records (tid : SeLe4n.ThreadId) (executingCore 
       SystemState.lookupSlotCap st frameSlot = some frameCap ∧
       SystemState.lookupSlotCap st' frameSlot =
         some (frameCap.withMapping (some { asid := args.asid, vaddr := args.vaddr, epoch := epoch })) := by
-  obtain ⟨frameSlot, frameCap, frame, st1, hR, -, -, -, -, hMap, epoch, st2, hT, hRec⟩ :=
+  obtain ⟨frameSlot, frameCap, frame, st1, hR, -, -, -, hMap, epoch, st2, hT, hRec⟩ :=
     vspaceMapFromFrameCap_ok tid executingCore args st st' h
   obtain ⟨_, _, _, _, _, _, -, hSlotCap⟩ :=
     resolveVSpaceMapFrame_ok_authorised tid args st frameSlot frameCap frame hR
@@ -5307,11 +5275,12 @@ a remap that passes these is refused by nothing the unmap leaves behind. -/
     (frame : FrameObject) : Except KernelError Unit :=
   match Architecture.resolveAsidRoot st args.asid with
   | none => .error .asidNotBound
-  | some (_, root) =>
+  | some (rootId, _) =>
     if !Architecture.pageMappingAligned args.vaddr frame.base then .error .alignmentError
     else if frameCap.mapAsid != args.asid then .error (.invalidCapability pageMapVSpaceCapNumber)
     else if frameCap.mapVaddr != args.vaddr then .error (.invalidArgument 0)
-    else if !root.translationReady args.vaddr then Architecture.mapWalkRefused root args.vaddr
+    else if !(Architecture.walkMissingLevel? st rootId args.vaddr).isNone then
+      Architecture.mapWalkRefused st rootId args.vaddr
     else
       match frameMappingAdmissible frameCap frame args.perms with
       | .error e => .error e
@@ -5517,7 +5486,20 @@ noncomputable def vspaceMapOrRemapFromFrameCap (tid : SeLe4n.ThreadId) (executin
               args.asid args.vaddr st with
           | .error e => .error e
           | .ok ((), st0) => vspaceMapFromFrameCap tid executingCore args st0
-      else vspaceMapFromFrameCap tid executingCore args st
+      else
+        match frameMappingAdmissible frameCap frame args.perms with
+        | .error e => .error e
+        | .ok () =>
+          -- WS-BP BP7.1 (`v0.36.12`): a carved address space maps a frame only
+          -- where every level of its walk is present.  WS-SX SX53.3 part 3.6:
+          -- refused as seL4's `decodeARMFrameInvocation` refuses it when
+          -- `lookupPTSlot` stops short, `seL4_FailedLookup` with the
+          -- missing-capability lookup fault and the bits the walk left.  Both
+          -- halves of a remap run past the same check (`vspaceRemapRefusal`),
+          -- so each mapping checks its walk once, before any write.
+          if args.vaddr.inUserWindow && !Architecture.asidTranslationReady st args.asid args.vaddr then
+            Architecture.asidWalkRefused st args.asid args.vaddr
+          else vspaceMapFromFrameCap tid executingCore args st
 
 /-- **A refused remap changes nothing**: a capability whose mapping is in place,
 refused by the remap's checks, is refused on the state the call was made in,
@@ -5542,9 +5524,13 @@ theorem vspaceRemapRefusal_failedLookup_of_walkIncomplete {st : SystemState}
     (hRoot : Architecture.resolveAsidRoot st args.asid = some (rootId, root))
     (hAl : Architecture.pageMappingAligned args.vaddr frame.base = true)
     (hAs : frameCap.mapAsid = args.asid) (hVa : frameCap.mapVaddr = args.vaddr)
-    (hReady : root.translationReady args.vaddr = false) :
+    (hMiss : Architecture.walkMissingLevel? st rootId args.vaddr ≠ none) :
     vspaceRemapRefusal st args frameCap frame =
-      .error (.failedLookup false (.missingCapability (root.walkBitsLeft args.vaddr))) := by
+      .error (.failedLookup false (.missingCapability (Architecture.walkBitsLeft st rootId args.vaddr))) := by
+  have hReady : (Architecture.walkMissingLevel? st rootId args.vaddr).isNone = false := by
+    cases h : Architecture.walkMissingLevel? st rootId args.vaddr with
+    | none => exact absurd h hMiss
+    | some _ => rfl
   unfold vspaceRemapRefusal
   simp only [hRoot, hAl, hAs, hVa, bne_self_eq_false, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, hReady, Bool.not_false, Architecture.mapWalkRefused_eq,
@@ -5564,9 +5550,9 @@ theorem vspaceMapOrRemapFromFrameCap_of_walkRefused (tid : SeLe4n.ThreadId)
     (hReady : Architecture.asidTranslationReady st args.asid args.vaddr = false) :
     vspaceMapOrRemapFromFrameCap tid executingCore args st =
       .error (Architecture.asidWalkRefusal st args.asid args.vaddr) := by
-  unfold vspaceMapOrRemapFromFrameCap vspaceMapFromFrameCap
-  simp only [hRes, hLive, Bool.false_eq_true, ↓reduceIte, hA, hW, Bool.not_true, hReady,
-    Bool.not_false, Architecture.asidWalkRefused_eq]
+  unfold vspaceMapOrRemapFromFrameCap
+  simp only [hRes, hLive, Bool.false_eq_true, ↓reduceIte, hA, hW, hReady,
+    Bool.not_false, Bool.and_self, Architecture.asidWalkRefused_eq]
 
 /-- **A fresh mapping its frame refuses changes nothing** (WS-SX SX43, D72): a
 capability whose recorded mapping is not in place, refused by the frame's own
@@ -5580,7 +5566,7 @@ theorem vspaceMapOrRemapFromFrameCap_of_frameRefused (tid : SeLe4n.ThreadId)
     (hLive : capabilityMappingLive st frameCap = false)
     (hR : frameMappingAdmissible frameCap frame args.perms = .error e) :
     vspaceMapOrRemapFromFrameCap tid executingCore args st = .error e := by
-  unfold vspaceMapOrRemapFromFrameCap vspaceMapFromFrameCap
+  unfold vspaceMapOrRemapFromFrameCap
   simp only [hRes, hLive, Bool.false_eq_true, ↓reduceIte, hR]
 
 /-- **What a successful map or remap consists of**: a fresh mapping from the
@@ -5602,7 +5588,43 @@ theorem vspaceMapOrRemapFromFrameCap_cases {tid : SeLe4n.ThreadId}
       · split at h
         · cases h
         · next st0 hU => exact .inr ⟨st0, hU, h⟩
-    · exact .inl h
+    · split at h
+      · cases h
+      · split at h
+        · simp at h
+        · exact .inl h
+
+/-- **A successful map or remap found its walk complete** on the state the call
+was made in: a remap by its own refusals, a fresh mapping by the check before
+it. -/
+theorem vspaceMapOrRemapFromFrameCap_ok_ready {tid : SeLe4n.ThreadId}
+    {executingCore : Concurrency.CoreId} {args : VSpaceMapArgs} {st st' : SystemState}
+    (h : vspaceMapOrRemapFromFrameCap tid executingCore args st = .ok ((), st')) :
+    Architecture.asidTranslationReady st args.asid args.vaddr = true := by
+  unfold vspaceMapOrRemapFromFrameCap at h
+  split at h
+  · cases h
+  · split at h
+    · split at h
+      · cases h
+      · next hRf =>
+        unfold vspaceRemapRefusal at hRf
+        split at hRf
+        · cases hRf
+        · next rootId root hRes =>
+          iterate 3
+            split at hRf
+            · cases hRf
+          split at hRf
+          · simp at hRf
+          · next hW => simpa [Architecture.asidTranslationReady, hRes] using hW
+    · split at h
+      · cases h
+      · split at h
+        · simp at h
+        · next hC =>
+          have hWin := vspaceMapFromFrameCap_ok_inUserWindow _ _ _ _ _ h
+          simpa [hWin] using hC
 
 /-- **A property both the unmap and a fresh mapping keep, and that composes,
 holds across a map or remap.** -/
@@ -6415,7 +6437,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                 vspaceMapFromFrameCap tid executingCore args s = .ok ((), s') →
                 ipcInvariantFull s' := by
               intro s s' hObjInv hInv hStep
-              obtain ⟨_, _, _, st1, _, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
+              obtain ⟨_, _, _, st1, _, _, _, _, hMap, epoch, st2, hT, hRec⟩ :=
                 vspaceMapFromFrameCap_ok tid executingCore args s s' hStep
               have hTag := tagFrameMapping_preserves_ipcInvariantFull _ _ _ st1 st2 epoch
                 (vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_frame _ _ _ _ _ s st1
@@ -11188,7 +11210,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
           cspaceRecordFrameMapping frameSlot
             { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
     intro s hS
-    obtain ⟨frameSlot, frameCap, frame, st1, hR, _, _, _, _, hMap, hRec⟩ :=
+    obtain ⟨frameSlot, frameCap, frame, st1, hR, _, _, _, hMap, hRec⟩ :=
       vspaceMapFromFrameCap_ok tid executingCore args s st' hS
     exact ⟨frameSlot, frameCap, frame, st1, hR, hMap, hRec⟩
   rcases vspaceMapOrRemapFromFrameCap_cases hOk with hM | ⟨st0, hU, hM⟩

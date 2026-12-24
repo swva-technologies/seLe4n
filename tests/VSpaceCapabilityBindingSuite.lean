@@ -1973,9 +1973,21 @@ private def decodeTableUnmap (tableSlot : Nat) : SyscallDecodeResult :=
 private def installOf (st : SystemState) (oid : Nat) : Option PageTableInstall :=
   (st.getPageTable? (SeLe4n.ObjId.ofNat oid)).bind (·.installedIn)
 
-/-- The (level, table) slots a root holds. -/
+/-- The tables the walks from a root find, each with its level: every top-level
+entry, then every entry of each table found, down to the leaf tables. -/
 private def slotsOf (st : SystemState) (oid : Nat) : Option (List (Nat × Nat)) :=
-  (rootAt st oid).map (fun r => r.tables.map (fun s => (s.level, s.table.toNat)))
+  (rootAt st oid).map fun _ =>
+    let root := SeLe4n.ObjId.ofNat oid
+    let below := fun (level : UInt64) (parents : List UInt64) =>
+      parents.flatMap fun p => (List.range 512).filterMap fun j =>
+        let i := p * 512 + UInt64.ofNat j
+        let t := walkTableW st root level i
+        if t == 0 then none else some (i, t)
+    let l1 := below 1 [0]
+    let l2 := below 2 (l1.map (·.1))
+    let l3 := below 3 (l2.map (·.1))
+    l1.map (fun e => (1, e.2.toNat)) ++ l2.map (fun e => (2, e.2.toNat)) ++
+      l3.map (fun e => (3, e.2.toNat))
 
 private def runPageTableChecks : IO Unit := do
   IO.println "-- §5k intermediate page tables: `.pageTableMap` / `.pageTableUnmap` (WS-BP BP7.1)"
@@ -2625,8 +2637,9 @@ private def runPhysicalWriteChecks : IO Unit := do
       (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3 }) st1 with
        | .ok ((), s) =>
            match s.getVSpaceRoot? carveVsp with
-           | some r => Architecture.descriptorStore? s r (SeLe4n.Testing.fixtureUserVAddr va) 0 == none &&
-                       Architecture.slotStore? s r 1 1 == none
+           | some _ =>
+             Architecture.descriptorStore? s carveVsp (SeLe4n.Testing.fixtureUserVAddr va) 0 == none &&
+               Architecture.slotStoreW s carveVsp 1 1 0 == none
            | none => false
        | .error _ => false)
   -- The thread-translation operands: a thread whose root owns a page and a

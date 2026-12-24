@@ -95,10 +95,10 @@ def simBootVSpaceRoot : VSpaceRoot :=
 theorem simBootVSpaceRoot_asid : simBootVSpaceRoot.asid = ASID.ofNat 0 := rfl
 
 /-- **WS-RC R3**: The simulation boot root passes the boot-safety predicate:
-    ASID 0, no table, no table page. -/
+    ASID 0, no table page, no top-level entry. -/
 theorem simBootVSpaceRoot_bootSafe :
     SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRoot simBootVSpaceRoot :=
-  ⟨Nat.zero_le _, rfl, rfl⟩
+  ⟨Nat.zero_le _, rfl, TableEntries.fresh_entryIs ()⟩
 
 /-- **WS-RC R3**: The simulation boot root passes the runtime-decidable
     boot-safety check (Bool form). -/

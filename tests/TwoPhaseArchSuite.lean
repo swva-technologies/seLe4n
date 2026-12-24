@@ -657,21 +657,22 @@ private def tph015h_simBootVSpaceRoot : IO Unit := do
     (!bootSafeObjectCheck (KernelObject.vspaceRoot
       SeLe4n.Platform.Sim.simBootVSpaceRoot))
 
-/-- TPH-015s (WS-SX SX53.2 part 3): the binding-root check refuses a kernel
-    root that installs an intermediate table.  The kernel's root is named by no
-    ASID (`globalVSpaceRoot`), so `asidBindingsConsistent` holds it to no mapping
-    epoch and no table; the check's `VSpaceRootNoTables` conjunct is what keeps
-    the boot from installing one.  The relation broken is that one alone: the
-    same root with no table is admitted, by the check and by the boot. -/
+/-- TPH-015s (WS-SX SX53.3 part 3.4): the binding-root check refuses a kernel
+    root that carries a table page.  The kernel's root is named by no ASID
+    (`globalVSpaceRoot`), so `asidBindingsConsistent` holds it to no mapping
+    epoch and no table; with no table page no walk starts at it, which is what
+    the check's `VSpaceRootNoTablePage` conjunct keeps.  The relation broken is
+    that one alone: the same root with no table page is admitted, by the check
+    and by the boot. -/
 private def tph015s_kernelRootTableRefused : IO Unit := do
   let base := SeLe4n.Platform.Sim.simBootVSpaceRoot
   let tabled : VSpaceRoot :=
-    { base with tables := [⟨1, 0, SeLe4n.ObjId.ofNat 7⟩] }
-  expect "TPH-015s a binding root with an installed table is refused"
+    { base with tableBaseWord := 0x7000, tableBased := true }
+  expect "TPH-015s a binding root with a table page is refused"
     (!SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck tabled)
-  expect "TPH-015s CONTROL: the same root with no table is admitted"
+  expect "TPH-015s CONTROL: the same root with no table page is admitted"
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck base)
-  -- The table slot leaves the translation and epoch views as they are, so
+  -- The table page leaves the translation and epoch views as they are, so
   -- the simulation root's facts carry over.
   let cfgOf : (root : VSpaceRoot) → root.mappingsGhost = base.mappingsGhost →
       root.mappingEpochsGhost = base.mappingEpochsGhost → PlatformConfig :=
@@ -687,11 +688,11 @@ private def tph015s_kernelRootTableRefused : IO Unit := do
               show SeLe4n.Platform.bootRootTranslationsSafe root
               unfold SeLe4n.Platform.bootRootTranslationsSafe VSpaceRoot.mappings
               rw [hM]; exact SeLe4n.Platform.Sim.simBootVSpaceRoot_translationsSafe } }
-  expect "TPH-015s the boot refuses a kernel root with an installed table, by the boot-safety gate"
+  expect "TPH-015s the boot refuses a kernel root with a table page, by the boot-safety gate"
     (match bootFromPlatformChecked (cfgOf tabled rfl rfl) with
       | .error e => e == bootVSpaceRootUnsafeBootError
       | .ok _ => false)
-  expect "TPH-015s CONTROL: the boot installs the same root with no table"
+  expect "TPH-015s CONTROL: the boot installs the same root with no table page"
     (match bootFromPlatformChecked (cfgOf base rfl rfl) with
       | .error _ => false
       | .ok _ => true)

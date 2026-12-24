@@ -136,7 +136,7 @@ theorem vspaceRemapRefusal_ok {st : SystemState}
     ∃ oid root, Architecture.resolveAsidRoot st args.asid = some (oid, root) ∧
       Architecture.pageMappingAligned args.vaddr frame.base = true ∧
       frameCap.mapAsid = args.asid ∧ frameCap.mapVaddr = args.vaddr ∧
-      root.translationReady args.vaddr = true ∧
+      Architecture.walkMissingLevel? st oid args.vaddr = none ∧
       frameMappingAdmissible frameCap frame args.perms = .ok () ∧
       args.vaddr.inUserWindow = true ∧
       (∃ p, Architecture.SyscallArgDecode.validateVSpaceMapPermsForMemoryKind frame.base
@@ -204,25 +204,24 @@ theorem capabilityMappingLive_of_leaf_zero {st : SystemState} {cap : Capability}
     | _ => rfl
   · simp [hM]
 
-/-- **The unmap in place leaves the address's leaf entry invalid.** -/
+/-- **The unmap in place leaves the address's leaf entry invalid**, whatever
+tables the walk to it meets. -/
 theorem leafDescriptorAt_vspaceUnmapPerformAt {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {rootId : SeLe4n.ObjId} {st : SystemState} {root : VSpaceRoot}
-    (hR : st.objects[rootId]? = some (.vspaceRoot root))
-    (hD : Architecture.leafDescriptorAt st rootId vaddr ≠ 0) :
+    (hR : st.objects[rootId]? = some (.vspaceRoot root)) :
     Architecture.leafDescriptorAt (vspaceUnmapPerformAt ec asid vaddr rootId st) rootId vaddr = 0 := by
-  obtain ⟨hO, -, -⟩ := vspaceUnmapPerformAt_fields (ec := ec) (asid := asid) (vaddr := vaddr) hR
-  rw [Architecture.leafDescriptorAt_of_objects_eq hO]
-  have hKeep := Architecture.leafDescriptorAt_storeVSpaceRootWith hR
-    (f := rootWithoutMapping vaddr) (VSpaceRoot.unmapPage_tables root vaddr) rootId vaddr
-  obtain ⟨hP, hT⟩ := Architecture.leafWalkReady_of_descriptor (by rw [hKeep]; exact hD)
-  exact Architecture.leafDescriptorAt_writeSlotEntryState_self hP hT
+  rw [Architecture.leafDescriptorAt_of_objects_eq
+    (vspaceUnmapPerformAt_fields (ec := ec) (asid := asid) (vaddr := vaddr) hR).1]
+  exact Architecture.leafDescriptorAt_writeSlotEntry_zero
+    (Architecture.writeSlotEntry_eq_state _ _ _ _ _ _)
 
 open SeLe4n.Kernel.RobinHood in
 /-- **A remap's map half is admitted on the state its unmap leaves**: the
 refusals passed before the unmap, and the unmap clears exactly the two the
 fresh mapping adds — the capability's live record and the address already
 mapped (its leaf entry written invalid) — so nothing it leaves behind refuses
-the map. -/
+the map.  The walk was checked by the remap's own refusals, once, before any
+write. -/
 theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
     (args : Architecture.SyscallArgDecode.VSpaceMapArgs) (st : SystemState)
     (frameCap : Capability) (frame : FrameObject) (rootId : SeLe4n.ObjId)
@@ -230,7 +229,7 @@ theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
     (hU : vspaceUnmapAdmittedAt st args.asid args.vaddr rootId = true) :
     vspaceMapAdmittedAt (vspaceUnmapPerformAt ec args.asid args.vaddr rootId st) args frameCap
       frame rootId = true := by
-  obtain ⟨oid, root0, hRes0, hAl, hAs, hVa, hTr, hAd, hWin, ⟨p, hV⟩, hCan, hPa, hWx, hRoom⟩ :=
+  obtain ⟨oid, root0, hRes0, hAl, hAs, hVa, -, hAd, hWin, ⟨p, hV⟩, hCan, hPa, hWx, hRoom⟩ :=
     vspaceRemapRefusal_ok hRf
   unfold vspaceUnmapAdmittedAt at hU
   cases hGR : st.getVSpaceRoot? rootId with
@@ -239,7 +238,7 @@ theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
   have hR : st.objects[rootId]? = some (.vspaceRoot root) :=
     (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).1 hGR
   simp only [hGR, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, bne_iff_ne, ne_eq] at hU
-  obtain ⟨⟨⟨⟨hRA, hNI⟩, -⟩, hD⟩, hH⟩ := hU
+  obtain ⟨⟨⟨⟨hRA, hNI⟩, -⟩, -⟩, hH⟩ := hU
   have hRes := resolveAsidRoot_of_holds hNI hH hR hRA
   rw [hRes] at hRes0
   have hEq := Option.some.inj hRes0
@@ -272,18 +271,17 @@ theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
     exact SystemState.asidLookup_of_asidHolds hH
   have hRes0 := resolveAsidRoot_of_holds hNI hH0 hR0 hRA
   have hErase : Architecture.leafDescriptorAt (vspaceUnmapPerformAt ec args.asid args.vaddr rootId st)
-      rootId args.vaddr = 0 := leafDescriptorAt_vspaceUnmapPerformAt hR hD
+      rootId args.vaddr = 0 := leafDescriptorAt_vspaceUnmapPerformAt hR
   have hNotLive : capabilityMappingLive (vspaceUnmapPerformAt ec args.asid args.vaddr rootId st)
       frameCap = false :=
     capabilityMappingLive_of_leaf_zero (by rw [hAs]; exact hRes0)
       (by rw [hVa]; exact hErase)
-  have hTr0 : (rootWithoutMapping args.vaddr root).translationReady args.vaddr = true := hTr
   have hA0 : (rootWithoutMapping args.vaddr root).asid = args.asid := hRA
   unfold Architecture.pageMappingAligned at hAl
   simp only [Bool.and_eq_true] at hAl
   unfold vspaceMapAdmittedAt
   rw [hAd, hNotLive, hM, hV, hGR0]
-  simp [Architecture.asidTranslationReady, hRes0, hErase, hTr0, hWin, hCan, hPa, hWx,
+  simp [hErase, hWin, hCan, hPa, hWx,
     Architecture.pageMappingAligned, hAl.1, hAl.2, hA0, hNI, hH0, hRoom]
 
 open SeLe4n.Kernel.RobinHood in
@@ -359,6 +357,7 @@ theorem vspaceMapOrRemapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId)
     (st : SystemState) (frameSlot : CSpaceAddr) (frameCap : Capability) (frame : FrameObject)
     (rootId : SeLe4n.ObjId)
     (hRes : resolveVSpaceMapFrame tid args st = .ok (frameSlot, frameCap, frame))
+    (hReady : Architecture.asidTranslationReady st args.asid args.vaddr = true)
     (hA : vspaceMapAdmittedAt st args frameCap frame rootId = true) :
     vspaceMapOrRemapFromFrameCap tid ec args st =
       .ok ((), vspaceMapPerformAt ec args.asid args.vaddr frame.base args.perms rootId
@@ -367,10 +366,18 @@ theorem vspaceMapOrRemapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId)
     have h := hA
     unfold vspaceMapAdmittedAt at h
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-    exact h.1.1.1.1.1.1.1.1.1.1.1.2
+    exact h.1.1.1.1.1.1.1.1.1.1.2
+  have hFA : frameMappingAdmissible frameCap frame args.perms = .ok () := by
+    have h := hA
+    unfold vspaceMapAdmittedAt at h
+    simp only [Bool.and_eq_true] at h
+    have h1 := h.1.1.1.1.1.1.1.1.1.1.1.1
+    split at h1
+    · next hU => exact hU
+    · cases h1
   unfold vspaceMapOrRemapFromFrameCap
   rw [hRes]
-  simp only [hLive, Bool.false_eq_true, ↓reduceIte]
+  simp only [hLive, Bool.false_eq_true, ↓reduceIte, hFA, hReady, Bool.not_true, Bool.and_false]
   exact vspaceMapFromFrameCap_of_admitted tid ec args st frameSlot frameCap frame rootId hRes hA
 
 /-- **A remap past its refusals takes its mapping down in place**: the root the

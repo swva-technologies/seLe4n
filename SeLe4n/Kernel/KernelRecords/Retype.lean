@@ -74,13 +74,13 @@ theorem ReplyViews.consistent_of_added {V V' : ReplyViews}
 translation, keeps the state well formed.**  A carved root holds no ASID
 (`ASID.invalid`) until an `ASIDPool_Assign` names it, so the store leaves the
 ASID lookup as it is (`storeObject_asidLookup`), and the unassigned root holds
-no mapping epochs and no tables. -/
+no mapping epochs and no valid top-level entry. -/
 theorem teardownWellFormed_storeFreshRoot {st st' : SystemState} {k : SeLe4n.ObjId}
     {r : VSpaceRoot} (hT : teardownWellFormed st) (hNone : st.objects[k]? = none)
     (hUnassigned : r.asid = SeLe4n.ASID.invalid)
     (hEmpty : ∀ v : SeLe4n.VAddr, r.mappings[v]? = none)
     (hEpochs : ∀ v : SeLe4n.VAddr, r.mappingEpochs[v]? = none)
-    (hTables : r.tables = [])
+    (hTop : ∀ j, r.topEntries.entryIs j 0 0)
     (hS : storeObject k (.vspaceRoot r) st = .ok ((), st')) : teardownWellFormed st' := by
   obtain ⟨hI, hB⟩ := hT
   have hEq : st'.objects[k]? = some (.vspaceRoot r) := storeObject_objects_eq st st' _ _ hI hS
@@ -115,7 +115,7 @@ theorem teardownWellFormed_storeFreshRoot {st st' : SystemState} {k : SeLe4n.Obj
     exact ⟨q, (hNe o hok).trans hq, hqa⟩
   · intro o q h hv
     rcases hBack o q h with ⟨rfl, rfl⟩ | ⟨-, h0⟩
-    · exact ⟨hEpochs, hTables⟩
+    · exact ⟨hEpochs, hTop⟩
     · exact c3c o q h0 hv
   · intro o q v p pm h hm; exact c4 o q v p pm (hMapBack o q v _ h hm) hm
   · intro o q v p pm h hm; exact c5 o q v p pm (hMapBack o q v _ h hm) hm
@@ -163,7 +163,7 @@ theorem storeFresh {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
     (hTcb : ∀ t, o = .tcb t → t.replyView = ReplyView.idle ∧ t.pendingFault = none)
     (hRoot : ∀ r, o = .vspaceRoot r → r.asid = SeLe4n.ASID.invalid ∧
       (∀ v : SeLe4n.VAddr, r.mappings[v]? = none) ∧ (∀ v : SeLe4n.VAddr, r.mappingEpochs[v]? = none) ∧
-      r.tables = [])
+      ∀ j, r.topEntries.entryIs j 0 0)
     (hPool : ∀ p, o = .asidPool p → ∀ a, p.entries.root? a = none)
     (hS : storeObject k o st = .ok ((), st')) : RecordsStage st st' := by
   intro hK
@@ -249,7 +249,7 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
       cases req <;> simp only [CarveRequest.object, KernelObject.vspaceRoot.injEq,
         reduceCtorEq] at hr
       subst hr
-      refine ⟨rfl, fun v => ?_, fun v => ?_, rfl⟩
+      refine ⟨rfl, fun v => ?_, fun v => ?_, TableEntries.fresh_entryIs ()⟩
       · rw [GhostMap.getElem?_eq_get?]
         exact VSpaceRoot.mappings_vacant_of_ghost rfl v
       · rw [GhostMap.getElem?_eq_get?]

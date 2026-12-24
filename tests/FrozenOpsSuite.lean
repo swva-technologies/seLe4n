@@ -474,21 +474,26 @@ private def fo008_cspaceLookupMissing : IO Unit := do
 /-- FO-009: frozenVspaceLookup — resolve virtual address -/
 private def fo009_vspaceLookup : IO Unit := do
   -- Create a frozen VSpaceRoot with one mapping: WS-SX words row, the
-  -- translation is its leaf entry, in the level-3 table its slot names.
+  -- translation is its leaf entry, in the level-3 table its walk finds: the
+  -- top level names the level-1 table, and each table's entry the next.
   let leaf : PageTableObject :=
     ({ base := SeLe4n.PAddr.ofNat 0x5000 } : PageTableObject).withEntry
       (SeLe4n.Kernel.Architecture.leafEntryIndex (SeLe4n.VAddr.ofNat 0x1000))
       (SeLe4n.Kernel.Architecture.userPageDescriptorValueDirect (SeLe4n.PAddr.ofNat 0x2000)
         default) 0
+  let naming := fun (table : UInt64) => ({ base := SeLe4n.PAddr.ofNat 0x6000 } : PageTableObject).withEntry 0
+    (SeLe4n.Kernel.Architecture.tableDescriptorWord (SeLe4n.PAddr.ofNat 0x6000)) table
   let vsr : FrozenVSpaceRoot :=
     { asid := ⟨1⟩
-      tables := [⟨3, 0, ⟨22⟩⟩] }
+      tableBase := some (SeLe4n.PAddr.ofNat 0x4000)
+      topEntries := (TableEntries.fresh ()).writeEntry 0
+        (SeLe4n.Kernel.Architecture.tableDescriptorWord (SeLe4n.PAddr.ofNat 0x6000)) 23 }
   -- WS-SX SX53.2 part 8: ASID 1's binding lives in the pool object slot 0 names.
   let pool : AsidPool :=
     { slot := 0,
       entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (by decide)) ⟨1⟩ (asidEntryWord ⟨20⟩) }
   let fst := { mkFrozenState [(⟨20⟩, .vspaceRoot vsr), (⟨21⟩, .asidPool pool),
-      (⟨22⟩, .pageTable leaf)] with
+      (⟨22⟩, .pageTable leaf), (⟨23⟩, .pageTable (naming 24)), (⟨24⟩, .pageTable (naming 22))] with
     asidPools := AsidPoolTable.withPools [(0, ⟨21⟩)] }
   match frozenVspaceLookup ⟨1⟩ (SeLe4n.VAddr.ofNat 0x1000) fst with
   | .ok ((paddr, _perms), _) =>
@@ -591,7 +596,9 @@ private def fo013c_cspaceDeleteRefusesInstalledTableCap : IO Unit := do
       installLevel := inst.levelWord, installIndex := inst.indexWord }
   let holding : FrozenVSpaceRoot :=
     { asid := ⟨1⟩
-      tables := [inst.slotFor ⟨42⟩] }
+      tableBase := some (SeLe4n.PAddr.ofNat 0x4000)
+      topEntries := (TableEntries.fresh ()).writeEntry inst.index
+        (SeLe4n.Kernel.Architecture.tableDescriptorWord table.base) 42 }
   let fst := mkFrozenState
     [(⟨10⟩, .cnode cn), (⟨42⟩, .pageTable table), (⟨20⟩, .vspaceRoot holding)]
   match frozenCspaceDelete ⟨10⟩ (SeLe4n.Slot.ofNat 3) fst with
@@ -599,7 +606,8 @@ private def fo013c_cspaceDeleteRefusesInstalledTableCap : IO Unit := do
   | .error e => expect "installed page table → revocationRequired" (e == .revocationRequired)
   -- CONTROL: the root no longer holds the table — the record is stale.
   let fstStale := mkFrozenState
-    [(⟨10⟩, .cnode cn), (⟨42⟩, .pageTable table), (⟨20⟩, .vspaceRoot { holding with tables := [] })]
+    [(⟨10⟩, .cnode cn), (⟨42⟩, .pageTable table), (⟨20⟩, .vspaceRoot
+      { holding with topEntries := TableEntries.fresh () })]
   match frozenCspaceDelete ⟨10⟩ (SeLe4n.Slot.ofNat 3) fstStale with
   | .ok _ => expect "CONTROL: a stale record → the delete succeeds" true
   | .error _ => throw <| IO.userError "the stale-record delete should succeed"

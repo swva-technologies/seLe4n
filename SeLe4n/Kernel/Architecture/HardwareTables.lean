@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Model.State
+import SeLe4n.Kernel.Architecture.TableWalk
 import SeLe4n.Kernel.Architecture.PageTable
 import SeLe4n.Kernel.Architecture.PhysicalWrite
 
@@ -15,12 +16,12 @@ import SeLe4n.Kernel.Architecture.PhysicalWrite
 # WS-BP BP7.2 — an address space's translation tables, as the walker reads them
 
 The model holds an address space as a `VSpaceRoot`: its top-level table page
-(`tableBase`), the intermediate tables installed under it (`tables`, one
-`PageTableSlot` per `(level, index)`), and its mappings.  The ARMv8 walker holds
-none of that — it reads **descriptors** out of **table pages**.  This module is
+(`tableBase`) and that page's entries (`topEntries`), each naming the page table
+beneath it, and its mappings.  The ARMv8 walker reads **descriptors** out of
+**table pages**.  This module is
 the function between the two: for an address space and a virtual address, which
 entry of which page the walker reads at each level, and what that entry must
-hold.  A transition that changes a mapping or a slot records the one store that
+hold.  A transition that changes a mapping or a table entry records the one store that
 makes memory agree (`PhysicalWrite.storeDescriptor` for a page,
 `PhysicalWrite.storeTableDescriptor` for a table), computed here from the
 committed state, and the syscall seam performs it.
@@ -70,30 +71,33 @@ theorem tableEntryAddressW_eq (base : SeLe4n.PAddr) (index : UInt64) :
   unfold tableEntryAddressW tableEntryAddress
   simp
 
-/-- **The table page at `(level, index)` of `root`** — level `0` is the root's
-own page, a deeper level the page of the table its slot holds. -/
-noncomputable def tablePageAt? (st : SystemState) (root : VSpaceRoot) (level index : Nat) :
+/-- **The table page at `(level, index)` of the address space at `rootId`** —
+level `0` is the root's own page, a deeper level the page of the table the walk
+finds there (`walkTable`). -/
+noncomputable def tablePageAt? (st : SystemState) (rootId : SeLe4n.ObjId) (level index : Nat) :
     Option SeLe4n.PAddr :=
-  if level = 0 then root.tableBase
-  else (root.slotAt? level index).bind fun s => (st.getPageTable? s.table).map (·.base)
+  if level = 0 then (st.getVSpaceRoot? rootId).bind (·.tableBase)
+  else if walkTable st rootId level index = 0 then none
+  else (st.getPageTable? ⟨walkTable st rootId level index⟩).map (·.base)
 
-/-- WS-ZA ZA5.4: `tablePageAt?` with the slot found by first-order loops
-(`VSpaceRoot.slotPresentIn`, `slotTableIn`), so no predicate closure or slot
-`some` is built (`tablePageAt?_eq_loops`). -/
-@[inline] def tablePageAtLoops (st : SystemState) (root : VSpaceRoot) (level index : Nat) :
+/-- `tablePageAt?` with the level and index as words. -/
+@[inline] def tablePageAtW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) :
     Option SeLe4n.PAddr :=
-  if level = 0 then root.tableBase
-  else if VSpaceRoot.slotPresentIn level index root.tables then
-    (st.getPageTable? (VSpaceRoot.slotTableIn level index root.tables)).map (·.base)
-  else none
+  if level == 0 then
+    match st.getVSpaceRoot? rootId with
+    | some root => root.tableBase
+    | none => none
+  else
+    let table := walkTableW st rootId level index
+    if table == 0 then none else (st.getPageTable? ⟨table⟩).map (·.base)
 
-@[csimp] theorem tablePageAt?_eq_loops : @tablePageAt? = @tablePageAtLoops := by
-  funext st root level index
-  unfold tablePageAt? tablePageAtLoops VSpaceRoot.slotAt?
-  split
-  · rfl
-  · exact VSpaceRoot.find?_bind_eq_slotTableIn level index root.tables
-      (fun t => (st.getPageTable? t).map (·.base))
+theorem tablePageAtW_eq (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) :
+    tablePageAtW st rootId level index = tablePageAt? st rootId level.toNat index.toNat := by
+  unfold tablePageAtW tablePageAt?
+  have h0 : (level == 0) = decide (level.toNat = 0) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
+  simp only [h0, walkTableW_eq, decide_eq_true_eq, beq_iff_eq]
+  cases st.getVSpaceRoot? rootId <;> rfl
 
 /-- A table descriptor naming the table page at `base`. -/
 noncomputable def tableDescriptorValue (base : SeLe4n.PAddr) : UInt64 :=
@@ -265,42 +269,22 @@ theorem userPageDescriptorValue_outputAddr (paddr : SeLe4n.PAddr) (perms : PageP
 entry the walker reads for `vaddr`.  `none` when the walk to `vaddr` has no
 level-3 table — there is no entry the walker could read, so there is nothing to
 write.  A map stores its page's descriptor, an unmap the invalid one. -/
-@[inline] def descriptorStore? (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)
+noncomputable def descriptorStore? (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
     (d : UInt64) : Option PhysicalWrite :=
-  if root.tableBase.isNone then none
-  else (tablePageAt? st root 3 (PageTableSlot.indexOf 3 vaddr)).map fun l3 =>
+  (tablePageAt? st rootId 3 (PageTableSlot.indexOf 3 vaddr)).map fun l3 =>
     .storeDescriptor (tableEntryAddress l3 (vaddr.toNat >>> 12)) d
-
-/-- `tablePageAt?` with the level and index as words: the level-`0` page is the
-root's own, a deeper one the page of the table its slot holds, found by the
-word loops (`tablePageAtW_eq`). -/
-@[inline] def tablePageAtW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
-    Option SeLe4n.PAddr :=
-  if level == 0 then root.tableBase
-  else if VSpaceRoot.slotPresentInW level index root.tables then
-    (st.getPageTable? (VSpaceRoot.slotTableInW level index root.tables)).map (·.base)
-  else none
-
-theorem tablePageAtW_eq (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
-    tablePageAtW st root level index = tablePageAt? st root level.toNat index.toNat := by
-  rw [tablePageAt?_eq_loops]
-  unfold tablePageAtW tablePageAtLoops
-  have h0 : (level == 0) = decide (level.toNat = 0) := by
-    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
-  simp only [h0, VSpaceRoot.slotPresentInW_eq, VSpaceRoot.slotTableInW_eq, decide_eq_true_eq]
 
 -- Extracts no boot-time constants into the kernel image.
 set_option compiler.extract_closed false in
 /-- `descriptorStore?` on the address's word: the level-3 index and the page
 number are shifts of the word (`descriptorStore?_eq_word`). -/
-@[inline] def descriptorStoreW (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)
+@[inline] def descriptorStoreW (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
     (d : UInt64) : Option PhysicalWrite :=
-  if root.tableBase.isNone then none
-  else (tablePageAtW st root 3 (PageTableSlot.indexOfW 3 vaddr)).map fun l3 =>
+  (tablePageAtW st rootId 3 (PageTableSlot.indexOfW 3 vaddr)).map fun l3 =>
     .storeDescriptor (tableEntryAddressW l3 (vaddr.word >>> 12)) d
 
 @[csimp] theorem descriptorStore?_eq_word : @descriptorStore? = @descriptorStoreW := by
-  funext st root vaddr d
+  funext st rootId vaddr d
   unfold descriptorStore? descriptorStoreW
   have hI : (vaddr.word >>> 12).toNat = vaddr.toNat >>> 12 := by
     simp only [UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val]; rfl
@@ -315,40 +299,14 @@ noncomputable def mappingDescriptorWord (root : VSpaceRoot) (vaddr : SeLe4n.VAdd
   | some (paddr, perms) => userPageDescriptorValue paddr perms
   | none => 0
 
-/-- **The store that makes memory agree with `root`'s mapping at `vaddr`**:
-`descriptorStore?` of the descriptor the root's view holds there. -/
-noncomputable def mappingStore? (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    Option PhysicalWrite :=
-  descriptorStore? st root vaddr (mappingDescriptorWord root vaddr)
-
-/-- **The store that makes memory agree with `root`'s slot `(level, index)`**:
-the entry of the parent table page that names the level-`level` table, holding
-its table descriptor when the slot is present and an invalid descriptor when it
-is not.  `none` when the parent has no page. -/
-noncomputable def slotStore? (st : SystemState) (root : VSpaceRoot) (level index : Nat) :
-    Option PhysicalWrite :=
-  (tablePageAt? st root (level - 1) (index >>> 9)).map fun parent =>
-    .storeTableDescriptor (tableEntryAddress parent index)
-      (match tablePageAt? st root level index with
-       | some base => tableDescriptorValue base
-       | none => 0)
-
-/-- WS-ZA ZA5.4: the descriptor word a slot's store writes, out of line: inlined,
-its two arms joined and the write carrying it was built at the join. -/
-@[noinline] def slotDescriptorWord (st : SystemState) (root : VSpaceRoot) (level index : Nat) :
-    UInt64 :=
-  match tablePageAt? st root level index with
-  | some base => tableDescriptorValue base
-  | none => 0
-
-/-- WS-ZA ZA5.4: `slotStore?` inlined into its readers, so the `Option` it
-answers cancels against the reader's match (`slotStore?_eq_inline`). -/
-@[inline] def slotStoreInline (st : SystemState) (root : VSpaceRoot) (level index : Nat) :
-    Option PhysicalWrite :=
-  (tablePageAt? st root (level - 1) (index >>> 9)).map fun parent =>
-    .storeTableDescriptor (tableEntryAddress parent index) (slotDescriptorWord st root level index)
-
-@[csimp] theorem slotStore?_eq_inline : @slotStore? = @slotStoreInline := rfl
+/-- **The store of table descriptor `d` into the entry naming the slot
+`(level, index)`** of the address space at `rootId`: the entry of the table page
+one level up.  An install stores the new table's descriptor, a detach the
+invalid one.  `none` where the walk finds no table one level up. -/
+noncomputable def slotStore? (st : SystemState) (rootId : SeLe4n.ObjId) (level index : Nat)
+    (d : UInt64) : Option PhysicalWrite :=
+  (tablePageAt? st rootId (level - 1) (index >>> 9)).map fun parent =>
+    .storeTableDescriptor (tableEntryAddress parent index) d
 
 /-- The level above a slot's, on words: `0` stays `0`, as `level - 1` does on
 numbers. -/
@@ -364,26 +322,17 @@ theorem parentLevelWord_toNat (level : UInt64) : (parentLevelWord level).toNat =
     simp only [beq_iff_eq, h, ↓reduceIte]
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]; rfl
 
-/-- `slotDescriptorWord` with the level and index as words. -/
-@[noinline] def slotDescriptorWordW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
-    UInt64 :=
-  match tablePageAtW st root level index with
-  | some base => tableDescriptorValue base
-  | none => 0
-
 /-- `slotStore?` with the level and index as words (`slotStoreW_eq`). -/
-@[inline] def slotStoreW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
-    Option PhysicalWrite :=
-  (tablePageAtW st root (parentLevelWord level) (index >>> 9)).map fun parent =>
-    .storeTableDescriptor (tableEntryAddressW parent index) (slotDescriptorWordW st root level index)
+@[inline] def slotStoreW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64)
+    (d : UInt64) : Option PhysicalWrite :=
+  (tablePageAtW st rootId (parentLevelWord level) (index >>> 9)).map fun parent =>
+    .storeTableDescriptor (tableEntryAddressW parent index) d
 
-theorem slotStoreW_eq (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
-    slotStoreW st root level index = slotStore? st root level.toNat index.toNat := by
+theorem slotStoreW_eq (st : SystemState) (rootId : SeLe4n.ObjId) (level index d : UInt64) :
+    slotStoreW st rootId level index d = slotStore? st rootId level.toNat index.toNat d := by
   have hI : (index >>> 9).toNat = index.toNat >>> 9 := by
     simp only [UInt64.toNat_shiftRight]; rfl
-  unfold slotStoreW slotDescriptorWordW
-  rw [slotStore?_eq_inline]
-  unfold slotStoreInline slotDescriptorWord
+  unfold slotStoreW slotStore?
   simp only [tablePageAtW_eq, parentLevelWord_toNat, hI, tableEntryAddressW_eq]
 
 /-- **Record physical writes**: append `ws` to the writes still owed, in order

@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.InformationFlow.OperationLiftNonInterference
 import SeLe4n.Kernel.InformationFlow.ReplyNonInterference
 import SeLe4n.Kernel.VSpaceRemapPerform
+import SeLe4n.Kernel.TableRecordLifecycle
 
 /-!
 # Set-of-cores arms, stated over their operations
@@ -363,9 +364,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_tableLabelsFoll
   obtain ⟨stU, hU, hObj⟩ :=
     vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects ec asid vaddr st st' h
   have hLU := vspaceUnmapPage_preserves_tableLabelsFollowRoots hObjInv hL hU
-  intro x r s hx hs
-  rw [hObj] at hx
-  exact hLU x r s hx hs
+  exact hLU.of_walksFall fun r l i => .inl (Architecture.walkTable_of_objects_eq hObj r l i)
 
 /-- **The map keeps every root of its ASID hidden**: the one root it rewrites is
 the one the ASID resolves to, hidden before it; every other object is as it was. -/
@@ -430,23 +429,22 @@ theorem tagFrameMapping_preserves_projection {asid : SeLe4n.ASID} {vaddr : SeLe4
   exact (storeObject_preserves_projection ctx observer stW st' frameId _ hFrameHigh hIW h2).trans
     (storeThenWriteEntry_root_preserves_projection
       (root' := root.withEpochs (·.insert vaddr (f.mapEpoch + 1)))
-      hObjInv hRo rfl (hRootHigh rootId root hR) hLabels hSW)
+      hObjInv hRo rfl rfl (hRootHigh rootId root hR) hLabels hSW)
 
 /-- WS-SX SX53.3 part 3.5.4: **the `.vspaceMap` arm's map keeps every table
 labelled as its root**: it is the map beside writes no object. -/
 theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_preserves_tableLabelsFollowRoots
     {ec : CoreId} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {paddr : SeLe4n.PAddr}
     {perms : PagePermissions} {st st' : SystemState}
-    (hObjInv : st.objects.invExt) (hL : tableLabelsFollowRoots ctx st)
+    (hObjInv : st.objects.invExt) (hRefs : Architecture.tableRefsRecorded st)
+    (hL : tableLabelsFollowRoots ctx st)
     (h : Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore ec asid vaddr paddr
       perms st = .ok ((), st')) :
     tableLabelsFollowRoots ctx st' := by
   obtain ⟨stV, hV, hObj⟩ :=
     vspaceMapPageCheckedWithShootdownFromStatePerCore_ok_objects ec asid vaddr paddr perms st st' h
-  have hLV := vspaceMapPage_preserves_tableLabelsFollowRoots hObjInv hL hV
-  intro x r s hx hs
-  rw [hObj] at hx
-  exact hLV x r s hx hs
+  have hLV := vspaceMapPage_preserves_tableLabelsFollowRoots hObjInv hRefs hL hV
+  exact hLV.of_walksFall fun r l i => .inl (Architecture.walkTable_of_objects_eq hObj r l i)
 
 /-- **The mapping's record on its capability is invisible** at a hidden CNode. -/
 theorem cspaceRecordFrameMapping_preserves_projection {addr : CSpaceAddr} {m : FrameMapping}
@@ -502,6 +500,7 @@ theorem vspaceMapFromFrameCap_preserves_projection {tid : SeLe4n.ThreadId} {ec :
       objectObservable ctx observer slot.cnode = false ∧
         objectObservable ctx observer (frameCapObjId cap) = false)
     (hLabels : tableLabelsFollowRoots ctx st)
+    (hRefs : Architecture.tableRefsRecorded st)
     (hObjInv : st.objects.invExt)
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -519,8 +518,6 @@ theorem vspaceMapFromFrameCap_preserves_projection {tid : SeLe4n.ThreadId} {ec :
       cases u
       rw [hAd] at h
       simp only at h
-      split at h
-      · cases h
       split at h
       · cases h
       split at h
@@ -554,7 +551,7 @@ theorem vspaceMapFromFrameCap_preserves_projection {tid : SeLe4n.ThreadId} {ec :
             have hP2 := tagFrameMapping_preserves_projection
               (resolveAsidRoot_hidden_of_rootsHidden hRoots1) hFr
               (vspaceMapPageCheckedWithShootdownFromStatePerCore_preserves_tableLabelsFollowRoots
-                hObjInv hLabels hM) hInv1 hT
+                hObjInv hRefs hLabels hM) hInv1 hT
             have hInv2 := (tagFrameMapping_ok_frame _ _ _ st1 st2 epoch hInv1 hT).1
             exact (cspaceRecordFrameMapping_preserves_projection hCN hInv2 h).trans
               (hP2.trans hP1)
@@ -573,11 +570,12 @@ theorem vspaceMapOrRemapFromFrameCap_preserves_projection {tid : SeLe4n.ThreadId
       objectObservable ctx observer slot.cnode = false ∧
         objectObservable ctx observer (frameCapObjId cap) = false)
     (hLabels : tableLabelsFollowRoots ctx st)
+    (hRefs : Architecture.tableRefsRecorded st)
     (hObjInv : st.objects.invExt)
     (h : vspaceMapOrRemapFromFrameCap tid ec args st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   rcases vspaceMapOrRemapFromFrameCap_cases h with hM | ⟨st0, hU, hM⟩
-  · exact vspaceMapFromFrameCap_preserves_projection hRoots hFrameHigh hLabels hObjInv hM
+  · exact vspaceMapFromFrameCap_preserves_projection hRoots hFrameHigh hLabels hRefs hObjInv hM
   · obtain ⟨hInv0, hW0, -⟩ :=
       vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_frame ec _ _ st st0 hObjInv hU
     have hP0 := vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_projection
@@ -590,7 +588,8 @@ theorem vspaceMapOrRemapFromFrameCap_preserves_projection {tid : SeLe4n.ThreadId
     exact (vspaceMapFromFrameCap_preserves_projection hRoots0
       (fun slot cap frame hr => hFrameHigh slot cap frame (hRes ▸ hr))
       (vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_tableLabelsFollowRoots hObjInv hLabels hU)
-      hInv0 hM).trans hP0
+      (vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_tableRefsRecorded ec _ _ hObjInv
+        hRefs hU) hInv0 hM).trans hP0
 
 end ArmOperationProjection
 

@@ -572,7 +572,9 @@ pair or `Except`; an arm produces
 `preempted` or `deleteStuck` only through a delete run's exits, and no code
 outside the delete runs builds a `KernelError` from a number without a theorem
 the confinement check reads; a new syscall arm that runs a delete run is
-marked by `invocationPreemptible`.
+marked by `invocationPreemptible`; a page table is found by walking the entries
+from its root (`walkTable`), the only record of it, and new code
+adds no list whose length a user program sets.
 
 ### WS-PK The reachable pack across a trace — PLANNED (registered v0.37.36 by WS-SX SX8, owner decision D29; opens right after WS-SX closes, before any other workstream)
 
