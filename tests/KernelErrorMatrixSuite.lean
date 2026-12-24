@@ -22,7 +22,7 @@ import SeLe4n.Kernel.IPC.DualQueue.Transport
 import SeLe4n.Kernel.IPC.DualQueue.WithCaps
 import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.SchedContext.PriorityManagement
-import SeLe4n.Kernel.Service.Operations
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.InformationFlow.Policy

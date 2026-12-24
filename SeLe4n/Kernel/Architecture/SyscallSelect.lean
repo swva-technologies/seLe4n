@@ -51,7 +51,6 @@ inductive CapType where
   | schedControl
   | irqControl
   | irqHandler
-  | serviceRegistry
   /-- WS-SX SX53.2 (D84): seL4's `ASIDControl` capability. -/
   | asidControl
   /-- WS-SX SX53.2 (D84): seL4's `ASIDPool` capability. -/
@@ -67,7 +66,6 @@ inductive CapType where
   | .schedControl _ => .schedControl
   | .irqControl _ => .irqControl
   | .irqHandler _ => .irqHandler
-  | .serviceRegistry _ => .serviceRegistry
   | .asidControl _ => .asidControl
   | .asidPool _ => .asidPool
 
@@ -109,7 +107,6 @@ def labelledOperationTakes (sid : SyscallId) : CapType → Bool
   -- target extra capability 0 (WS-SX SX6.7).
   | .auditTrail => sid == .auditRead || sid == .auditDrain || sid == .declassify ||
       sid == .declassifySignal
-  | .serviceRegistry => sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
   | .schedControl => sid == .schedContextConfigure
   | .irqControl => sid == .irqControlGet
   | .irqHandler => sid == .irqHandlerAck || sid == .irqHandlerSetNotification ||
@@ -373,7 +370,6 @@ def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord capWord infoWor
           | .schedControl _ => selectionCodeImpl sys (some .schedControl) label
           | .irqControl _ => selectionCodeImpl sys (some .irqControl) label
           | .irqHandler _ => selectionCodeImpl sys (some .irqHandler) label
-          | .serviceRegistry _ => selectionCodeImpl sys (some .serviceRegistry) label
           | .asidControl _ => selectionCodeImpl sys (some .asidControl) label
           | .asidPool _ => selectionCodeImpl sys (some .asidPool) label)
 

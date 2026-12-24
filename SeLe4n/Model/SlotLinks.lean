@@ -1464,9 +1464,6 @@ theorem cdtAddChild_fields (st : SystemState) (p c : SlotRef) (op : DerivationOp
 @[simp] theorem cdtAddChild_asidPools (st : SystemState) (p c : SlotRef) (op : DerivationOp) :
     (st.cdtAddChild p c op).asidPools = st.asidPools := by rw [cdtAddChild_fields]
 
-@[simp] theorem cdtAddChild_interfaceRegistry (st : SystemState) (p c : SlotRef) (op : DerivationOp) :
-    (st.cdtAddChild p c op).interfaceRegistry = st.interfaceRegistry := by rw [cdtAddChild_fields]
-
 @[simp] theorem cdtAddChild_tlb (st : SystemState) (p c : SlotRef) (op : DerivationOp) :
     (st.cdtAddChild p c op).tlb = st.tlb := by rw [cdtAddChild_fields]
 
@@ -1527,9 +1524,6 @@ theorem cdtSplice_fields (st : SystemState) (n : SlotRef) :
 @[simp] theorem cdtSplice_asidPools (st : SystemState) (n : SlotRef) :
     (st.cdtSplice n).asidPools = st.asidPools := by rw [cdtSplice_fields]
 
-@[simp] theorem cdtSplice_interfaceRegistry (st : SystemState) (n : SlotRef) :
-    (st.cdtSplice n).interfaceRegistry = st.interfaceRegistry := by rw [cdtSplice_fields]
-
 @[simp] theorem cdtSplice_tlb (st : SystemState) (n : SlotRef) :
     (st.cdtSplice n).tlb = st.tlb := by rw [cdtSplice_fields]
 
@@ -1589,9 +1583,6 @@ theorem cdtMove_fields (st : SystemState) (old new : SlotRef) :
 
 @[simp] theorem cdtMove_asidPools (st : SystemState) (old new : SlotRef) :
     (st.cdtMove old new).asidPools = st.asidPools := by rw [cdtMove_fields]
-
-@[simp] theorem cdtMove_interfaceRegistry (st : SystemState) (old new : SlotRef) :
-    (st.cdtMove old new).interfaceRegistry = st.interfaceRegistry := by rw [cdtMove_fields]
 
 @[simp] theorem cdtMove_tlb (st : SystemState) (old new : SlotRef) :
     (st.cdtMove old new).tlb = st.tlb := by rw [cdtMove_fields]

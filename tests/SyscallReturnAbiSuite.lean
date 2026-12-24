@@ -87,7 +87,6 @@ open SeLe4n.Platform.FFI
 #check @SeLe4n.Kernel.Architecture.returnMessageInfo_extraCaps_zero
 -- RA.B.8 — the per-arm shape-coherence family (over the live dispatch arms)
 #check @SeLe4n.Kernel.dispatchArm_notificationWait_matches_returnShape
-#check @SeLe4n.Kernel.dispatchArm_serviceQuery_matches_returnShape
 #check @SeLe4n.Kernel.dispatchArm_receive_matches_returnShape
 #check @SeLe4n.Kernel.dispatchArm_replyRecv_matches_returnShape
 #check @SeLe4n.Kernel.dispatchArm_replyRecv_signal_matches_returnShape
@@ -259,11 +258,6 @@ private def unbadgedCapPtr : Nat := 13
 the notification it signals is its extra capability 0, `declassCapPtr`). -/
 private def declassAuditCapPtr : Nat := 14
 
-/-- The service-registry capability the service query invokes (WS-SX SX6.7:
-the endpoint it reads is its extra capability 0, `epCapPtr`).  Not slot 15:
-`withReceiveSlot` installs the receive path's CNode capability there. -/
-private def registryCapPtr : Nat := 4
-
 private def ntfnCapWith (badgeWord : Nat) (badged : Bool) : Capability :=
   { Capability.of (.object ntfnId) (AccessRightSet.ofList [.read, .write]) with
     badgeWord := Badge.ofNatMasked badgeWord, badged }
@@ -286,8 +280,7 @@ private def sharedCnOf (replyCap : Capability) : SeLe4n.Model.CNode :=
        (SeLe4n.Slot.ofNat badgeOneCapPtr, ntfnCapWith 0x1 true),
        (SeLe4n.Slot.ofNat unbadgedCapPtr, ntfnCapWith 0x7 false),
        (SeLe4n.Slot.ofNat declassAuditCapPtr,
-        (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))),
-       (SeLe4n.Slot.ofNat registryCapPtr, Capability.serviceRegistry)]))
+        (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write])))]))
 
 private def sharedCn : SeLe4n.Model.CNode := sharedCnOf replyCapability
 
@@ -733,67 +726,6 @@ private def replyRecvCapsScenario (cn : SeLe4n.Model.CNode) (withSlot : Bool) :
     | _ => false
   pure (out1, stagedFrame st1 callerTid, slot0Occupied)
 
-/-- 9f: `.serviceQuery` — the `.word` shape end to end (the one value
-shape the blocked orderings do not exercise): a service registered on the
-endpoint, invoked on the service-registry capability with the endpoint
-capability as extra capability 0 (WS-SX SX6.7), its `ServiceId` staged
-as the caller's return word and carried in the outcome frame — the answer
-the pre-WS-RA arm computed and discarded. -/
--- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-private def queriedSid : Nat := epId.toNat
-
-private def serviceQueryScenario :
-    Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) := do
-  let iface : InterfaceSpec :=
-    { ifaceId := ⟨910⟩, methodCount := 1, maxMessageSize := 64,
-      maxResponseSize := 64, requiresGrant := false }
-  let ((), st1) ← Kernel.registerInterface iface twoThreadState
-  let ((), st2) ← Kernel.registerService
-    { iface := iface, endpointCap := epCap } st1
-  let st2 := SeLe4n.Testing.withSenderCapAddrs st2 callerTid #[SeLe4n.CPtr.ofNat epCapPtr]
-  dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.serviceQuery
-    (({ length := 0, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64)
-    registryCapPtr.toUInt64 0 0 0 st2
-
-/-- 9f-send: the same query issued with `Send` rather than `Call`.  seL4 writes
-an invocation's reply only on `Call` (`handleInvocation`'s `isCall`), so the
-query runs and the caller's registers are left as it trapped them.  Returns the
-caller's registers before and after. -/
-private def serviceQuerySendScenario :
-    Except KernelError (Kernel.Architecture.SyscallReturnFrame ×
-      Kernel.Architecture.SyscallReturnFrame) := do
-  let iface : InterfaceSpec :=
-    { ifaceId := ⟨910⟩, methodCount := 1, maxMessageSize := 64,
-      maxResponseSize := 64, requiresGrant := false }
-  let ((), st1) ← Kernel.registerInterface iface twoThreadState
-  let ((), st2) ← Kernel.registerService
-    { iface := iface, endpointCap := epCap } st1
-  let st2 := SeLe4n.Testing.withSenderCapAddrs st2 callerTid #[SeLe4n.CPtr.ofNat epCapPtr]
-  let (_, st3) ← SeLe4n.Testing.dispatchFromAbi trustedLabeling
-    SeLe4n.Kernel.Concurrency.bootCoreId Syscall.send.number.toUInt32
-    registryCapPtr.toUInt64
-    (SyscallId.serviceQuery.msgInfoWithLabel
-      (({ length := 0, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64))
-    0x22 0x33 0x44 0x55 0 0 0 0 0 st2
-  pure (stagedFrame st2 callerTid, stagedFrame st3 callerTid)
-
-/-- 9f': `.serviceRegister` end to end (WS-SX SX6.7): invoked on the
-service-registry capability, the endpoint it registers on extra capability 0,
-the interface's four words in x2-x5 and the fifth (no grant) the IPC buffer's
-overflow word, which reads zero.  Returns the dispatch's outcome and state. -/
-private def serviceRegisterScenario :
-    Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) := do
-  let iface : InterfaceSpec :=
-    { ifaceId := ⟨910⟩, methodCount := 1, maxMessageSize := 64,
-      maxResponseSize := 64, requiresGrant := false }
-  let ((), st1) ← Kernel.registerInterface iface twoThreadState
-  let st1 := SeLe4n.Testing.withSenderCapAddrs st1 callerTid #[SeLe4n.CPtr.ofNat epCapPtr]
-  SeLe4n.Testing.dispatchOperationFromAbi trustedLabeling SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.serviceRegister registryCapPtr.toUInt64
-    (({ length := 5, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64)
-    910 1 64 64 0 0 0 0 0 st1
-
 /-- 9g: a **self**-`.tcbSuspend`: the caller deschedules itself but does not
 IPC-block (`ipcState` stays `.ready`).  It is `Inactive`, so it is answered
 nothing — seL4's `handleInvocation` writes the reply only to a caller left
@@ -1066,10 +998,7 @@ private def returnAbiTraceLines : List String :=
   , (match sendThenReceiveScenario with
      | .ok (_, _, f) => s!"[ret-abi] completed-sender registers, unwritten: {frameCells f}"
      | .error e => s!"[ret-abi] completed-sender registers, unwritten: dispatch-error {reprStr e}")
-  -- RA.B.8: the `.word` shape's live outcome (the fourth value shape,
-  -- completing the fixture's coverage of the value surface).
-  , outcomeLine "word query (registered service 905)" serviceQueryScenario
-  -- WS-SM SM9.A.10: the two audit accessors, the sixth and seventh members of
+  -- WS-SM SM9.A.10: the two audit accessors, the `.word` members of
   -- the value-returning surface.  Recorded here rather than only asserted,
   -- because "the reader hands back a word it computed rather than the caller's
   -- own `x0`" is exactly the kind of claim a fixture makes checkable in a diff.
@@ -1241,57 +1170,6 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
         (out1 == .blocks)
       assertBool "9e: replyRecv staged the previous caller's frame (x2 = 31, x3 = 32, badge 0)"
         (frame.x0 == 0 && frame.x2 == 31 && frame.x3 == 32)
-  -- 9f — the `.word` shape end to end (the value shape §9a-§9e do not cover)
-  match serviceQueryScenario with
-  | .error e => assertBool s!"9f dispatches (got .error {reprStr e})" false
-  | .ok (out, st') => do
-      assertBool "9f: the query's outcome carries the resolved ServiceId in x0"
-        (match out with
-          | .returns f => f.x0 == queriedSid.toUInt64 && f.x1 == 0
-          | .blocks | .faulted | .resumes | .restarts => false)
-      assertBool "9f: the arm staged the word (the boundary read is of fresh data)"
-        ((stagedFrame st' callerTid).x0 == queriedSid.toUInt64)
-      assertBool "9f: the word decodes as a success value, end to end"
-        (match out with
-          | .returns f =>
-              rustDecodeResponse (postTrapRegs f) == .ok queriedSid.toUInt64 #[0, 0, 0, 0]
-          | .blocks | .faulted | .resumes | .restarts => false)
-  -- 9f-send — a query issued with Send writes no reply
-  match serviceQuerySendScenario with
-  | .error e => assertBool s!"9f-send dispatches (got .error {reprStr e})" false
-  | .ok (_, after) => do
-      assertBool s!"9f-send: no ServiceId is written under Send (got {reprStr after})"
-        (after.x0 != queriedSid.toUInt64)
-      assertBool "9f-send: x2-x5 are the words the caller trapped with"
-        (after.x2 == 0x22 && after.x3 == 0x33 && after.x4 == 0x44 && after.x5 == 0x55)
-  -- 9f' — the register on the registry capability, endpoint extra cap 0
-  match serviceRegisterScenario with
-  | .error e => assertBool s!"9f' dispatches (got .error {reprStr e})" false
-  | .ok (out, st') => do
-      -- A Call to a Unit invocation: seL4's `replyFromKernel_success_empty`
-      -- writes x0 and x1; x2-x5 keep the message words the caller trapped with.
-      assertBool s!"9f': the register returns the empty reply (got {reprStr out})"
-        (out == .returns { x0 := 0, x1 := 0, x2 := 910, x3 := 1, x4 := 64, x5 := 64 })
-      assertBool "9f': the endpoint now holds the registration"
-        (st'.serviceRegistry[(⟨epId.word⟩ : ServiceId)]?).isSome
-  -- 9f'' — the same register through the cross-core step the hardware runs
-  match (do
-      let ((), st1) ← Kernel.registerInterface
-        { ifaceId := ⟨910⟩, methodCount := 1, maxMessageSize := 64,
-          maxResponseSize := 64, requiresGrant := false } twoThreadState
-      pure st1 : Except KernelError SystemState) with
-  | .error e => assertBool s!"9f'' interface registers (got .error {reprStr e})" false
-  | .ok st1 => do
-      let st1 := SeLe4n.Testing.withSenderCapAddrs st1 callerTid #[SeLe4n.CPtr.ofNat epCapPtr]
-      let (r, stC) := SeLe4n.Testing.dispatchOperationCrossCoreStep trustedLabeling
-        SeLe4n.Kernel.Concurrency.bootCoreId SyscallId.serviceRegister
-        registryCapPtr.toUInt64
-        (({ length := 5, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64)
-        910 1 64 64 0 0 0 0 0 st1
-      assertBool s!"9f'': the cross-core register returns the empty reply (got {reprStr r.1})"
-        (r.1 == .returns { x0 := 0, x1 := 0, x2 := 910, x3 := 1, x4 := 64, x5 := 64 })
-      assertBool "9f'': the endpoint now holds the registration"
-        (stC.serviceRegistry[(⟨epId.word⟩ : ServiceId)]?).isSome
   -- 9g — the self-suspend returns-unit split (§3.5's parenthetical)
   match selfSuspendScenario with
   | .error e => assertBool s!"9g dispatches (got .error {reprStr e})" false

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.187-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -123,7 +123,7 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
   기밀 해제 감사 기록
 - **합성된 증명 계층** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`)은 각 서브시스템의 불변식 번들(스케줄러,
-  capability, IPC와 그 스케줄러 결합, 생명주기, 서비스 레지스트리, VSpace, 서브시스템
+  capability, IPC와 그 스케줄러 결합, 생명주기, VSpace, 서브시스템
   간, TLB·명령 캐시 일관성, TLB 슈트다운, 기밀 해제 감사 로그, 그리고 연결 구조 각각과
   그 고스트의 일치)을 하나의 의무로 묶어 부팅부터 모든 연산에 걸쳐 유지합니다
 - **멀티코어** — 코어별 스케줄링, 코어 간 IPC와 깨우기, TLB 슈트다운을 갖춘 4코어.
@@ -131,9 +131,6 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 - **3단계 상태** — 불변식 증인을 가진 빌더 단계가 조회 동등성이 증명된 불변 표현으로
   동결됩니다. 동결된 연산은 `frozenOpCoverage`가 나열하는 시스템 콜을 다루며,
   `frozenOpCoverage_count`로 고정됩니다
-- **서비스 레지스트리** — seL4에 없는 seLe4n 확장입니다. 서비스는 `serviceRegistry`
-  capability로 등록·조회되고 서비스를 제공하는 엔드포인트에 기록됩니다. 의존성 정책은
-  seL4와 같이 사용자 공간 서비스 관리자에게 맡깁니다
 
 ## 현재 상태
 
@@ -143,11 +140,11 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 
 | 항목 | 값 |
 |------|-----|
-| **버전** | `0.37.186` |
+| **버전** | `0.37.187` |
 | **Lean 툴체인** | `v4.28.0` |
-| **프로덕션 Lean LoC** | 800개 파일, 733,165줄 |
-| **테스트 Lean LoC** | 71개 테스트 스위트, 92,673줄 |
-| **증명된 선언** | 27,957개 theorem/lemma 선언 (sorry/axiom 제로) |
+| **프로덕션 Lean LoC** | 793개 파일, 726,596줄 |
+| **테스트 Lean LoC** | 71개 테스트 스위트, 91,782줄 |
+| **증명된 선언** | 27,656개 theorem/lemma 선언 (sorry/axiom 제로) |
 | **Rust 크레이트** | `sele4n-types`, `sele4n-abi`, `sele4n-sys`(사용자 공간 래퍼), `sele4n-hal`(커널의 하드웨어 계층), 호스트 테스트 `sele4n-lean-boundary` |
 | **대상 하드웨어** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **부팅 레인** | 모든 QEMU 레인은 먼저 [rpi5_machine](https://github.com/hatter6822/rpi5_machine)의 `raspi5b` 머신에서 Raspberry Pi 5 이미지를 부팅하고, 그다음 QEMU의 `virt`에서 `virt` 이미지를 부팅합니다 |
@@ -224,11 +221,11 @@ seLe4n은 계층형 계약으로 구성되며, 각 계층은 실행 가능한 �
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -260,7 +257,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -299,7 +295,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **유계 지연** | 형식적 WCRT 상한 없음 | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, 활성 모듈에서 증명 |
 | **객체 저장소** | 물리 주소의 객체 | 객체 ID로 색인되는 배열: 조회나 쓰기가 셀 하나. CNode는 seL4와 같이 평면 슬롯 배열 |
 | **메모리 매핑** | 커널이 W^X를 강제하지 않음 | 프레임별 W^X를 불변식으로 강제. 메모리 타입 검사가 RAM의 비캐시 별칭을 거부 |
-| **서비스 관리** | 커널 밖 | 엔드포인트의 capability 제어 서비스 레지스트리. 의존성 정책은 사용자 공간 |
 | **증명** | Isabelle/HOL, 정제를 통해 C 코드 대상 | Lean 4, 실행 가능한 전이와 같은 곳. sorry/axiom 0(개수는 위 표) |
 | **플랫폼** | C 수준 HAL | 타입이 있는 경계 계약을 가진 `PlatformBinding` 타입클래스와 Rust HAL |
 

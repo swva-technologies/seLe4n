@@ -96,43 +96,4 @@ theorem retirePendingFaultForResume_mappingStage (st : SystemState) (tid : SeLe4
 
 /-! ### The service registry -/
 
-/-- The registry's one object write — an endpoint's `serviceRegistered` — keeps the
-endpoint's kind and mapping facts. -/
-theorem serviceRecordRewrite_mappingStage {st st' : SystemState}
-    (hW : ServiceRecordRewrite st.objects st'.objects) (hG : SystemState.ghostsKept st' st) :
-    MappingStage st st' :=
-  MappingStage.of_mappingFactsKept (fun h => hW.invExt h) (fun h oid => by
-    rcases hW.lookup h oid with e | ⟨ep, c, h0, h1⟩
-    · exact .inl e
-    · exact .inr ⟨_, _, h0, h1, rfl, by simp [KernelObject.objectType], rfl, rfl⟩) hG
-
-/-- WS-SX SX53.2 part 8: **a service record's rewrite keeps every ASID pool
-object**: it rewrites one endpoint, over an endpoint. -/
-theorem serviceRecordRewrite_poolsKept {st st' : SystemState}
-    (hW : ServiceRecordRewrite st.objects st'.objects) : SystemState.poolsKeptFrom st' st :=
-  fun h => ⟨hW.invExt h, fun oid => by
-    unfold SystemState.asidPoolAt?
-    rcases hW.lookup h oid with e | ⟨_, _, h0, h1⟩
-    · rw [e]
-    · rw [h0, h1]⟩
-
-theorem registerService_mappingStage {reg : ServiceRegistration} {st st' : SystemState}
-    (h : registerService reg st = .ok ((), st')) : MappingStage st st' :=
-  serviceRecordRewrite_mappingStage (registerService_serviceRecordRewrite h) (by
-    have hP := serviceRecordRewrite_poolsKept (registerService_serviceRecordRewrite h)
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := registerService_ok h
-    exact ⟨rfl, rfl, rfl, by capacity_kept, ⟨rfl, rfl⟩, rfl, hP⟩)
-
-theorem revokeService_mappingStage {sid : ServiceId} {st st' : SystemState}
-    (h : revokeService sid st = .ok ((), st')) : MappingStage st st' :=
-  serviceRecordRewrite_mappingStage (revokeService_serviceRecordRewrite h) (by
-    have hP := serviceRecordRewrite_poolsKept (revokeService_serviceRecordRewrite h)
-    obtain ⟨_, _, _, rfl⟩ := revokeService_ok h
-    exact ⟨rfl, rfl, rfl, by capacity_kept, ⟨rfl, rfl⟩, rfl, hP⟩)
-
-theorem revokeServiceByRecordedRegistration_mappingStage {epId : SeLe4n.ObjId} {st st' : SystemState}
-    (h : revokeServiceByRecordedRegistration epId st = .ok ((), st')) : MappingStage st st' := by
-  obtain ⟨_, h⟩ := revokeServiceByRecordedRegistration_revokeService h
-  exact revokeService_mappingStage h
-
 end SeLe4n.Kernel

@@ -88,100 +88,55 @@ scenarios:
     function: runCapabilityAndArchitectureTrace
     subsystem: Architecture
     description: "adapter register write unsupported branch: SeLe4n.Model.KernelError.notImplement"
-  SRG-001:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "register service success: true"
-  SRG-002:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "duplicate register: SeLe4n.Model.KernelError.illegalState"
-  SRG-003:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "unknown interface: SeLe4n.Model.KernelError.objectNotFound"
-  SRG-004:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "invalid endpoint: SeLe4n.Model.KernelError.invalidCapability 0"
-  SRG-005:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "revoke service success: true"
-  SRG-006:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "revoke non-existent: SeLe4n.Model.KernelError.objectNotFound"
-  SRG-007:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "lookup by cap found sid: 30"
-  SRG-008:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "lookup non-matching: SeLe4n.Model.KernelError.objectNotFound"
-  SRG-009:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: ServiceRegistry
-    description: "chain success: iface=true svc=true"
   SST-021:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: CSpace
     description: "deep cnode radix fixture: some 12"
   SST-023:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: CSpace
     description: "deep cnode path lookup rights: { word := 3 }"
   SST-024:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: CSpace
     description: "deep cnode path bad-depth branch: SeLe4n.Model.KernelError.failedLookup false (S"
   SST-026:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: CSpace
     description: "deep cnode path guard-mismatch branch: SeLe4n.Model.KernelError.failedLookup fal"
   SST-028:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: Scheduler
     description: "large runnable queue length: 2"
   SST-030:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: Scheduler
     description: "large queue scheduled current: some 1"
   SST-032:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: Scheduler
     description: "context switch regs match incoming: true"
   SST-037:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: IPC
     description: "multi-endpoint receive senders: 1, 12"
   SST-041:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: Architecture
     description: "boundary memory low-address admitted"
   SST-043:
     source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runServiceAndStressTrace
-    subsystem: Service
+    function: runStressTrace
+    subsystem: Architecture
     description: "boundary memory high-address admitted"
   LEP-011:
     source: SeLe4n/Testing/MainTraceHarness.lean

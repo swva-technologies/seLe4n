@@ -40,7 +40,7 @@ bits 32 to 47 the mapping's ASID.  Never zero. -/
 
 theorem flagWord_toNat (b : Bool) : (flagWord b).toNat = b.toNat := by cases b <;> rfl
 
-theorem headWord_toNat {tag : UInt64} (hTag : tag.toNat < 9) (rights guardSize : UInt8)
+theorem headWord_toNat {tag : UInt64} (hTag : tag.toNat < 8) (rights guardSize : UInt8)
     (badged mapped : Bool) (asid : UInt16) :
     (headWord tag rights guardSize badged mapped asid).toNat =
       tag.toNat + 1 + 2 ^ 8 * rights.toNat + 2 ^ 16 * guardSize.toNat + 2 ^ 24 * badged.toNat
@@ -82,7 +82,7 @@ theorem and_mask_toNat (w : UInt64) (n : Nat) (m : UInt64) (hm : m.toNat = 2 ^ n
   rw [UInt64.toNat_and, hm, Nat.and_two_pow_sub_one_eq_mod]
 
 section
-variable {tag : UInt64} (hTag : tag.toNat < 9) (r g : UInt8) (b m : Bool) (a : UInt16)
+variable {tag : UInt64} (hTag : tag.toNat < 8) (r g : UInt8) (b m : Bool) (a : UInt16)
 include hTag
 
 theorem headWord_ne_zero : headWord tag r g b m a ≠ 0 := by
@@ -172,9 +172,9 @@ end
 /-- A constructor word read from a slot's head, a word past the last constructor
 read as an interrupt handler's (`CapTarget.ofTagWords`); no written head holds
 one (`headTag_headWord`). -/
-@[inline] def clampTag (k : UInt64) : UInt64 := if k < 9 then k else 5
+@[inline] def clampTag (k : UInt64) : UInt64 := if k < 8 then k else 5
 
-theorem clampTag_lt (k : UInt64) : clampTag k < 9 := by
+theorem clampTag_lt (k : UInt64) : clampTag k < 8 := by
   unfold clampTag; split
   · assumption
   · decide
@@ -198,7 +198,7 @@ theorem clampTag_lt (k : UInt64) : clampTag k < 9 := by
       cnodeGuardSize := headGuardSize head
       targetTag_lt := clampTag_lt _ }
 
-theorem targetTag_toNat_lt (c : Capability) : c.targetTag.toNat < 9 :=
+theorem targetTag_toNat_lt (c : Capability) : c.targetTag.toNat < 8 :=
   UInt64.lt_iff_toNat_lt.mp c.targetTag_lt
 
 theorem head_ne_zero (c : Capability) : c.head ≠ 0 :=

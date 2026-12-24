@@ -159,9 +159,6 @@ def bounds : List (Bound × List String) := [
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",
     "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop"]),
-  -- a binary search
-  (.turns ``Model.maxInterfaces, [
-    "SeLe4n.Model.InterfaceRegistry.searchFrom"]),
   -- halts the kernel when spent
   (.turns ``shootdownRoundLockAcquireFuel, [
     "SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf.go"]),

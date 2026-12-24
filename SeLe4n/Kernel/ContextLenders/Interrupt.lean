@@ -51,7 +51,7 @@ theorem endpointQueueRemoveDual {st st' : SystemState} {e : SeLe4n.ObjId} {isRec
     (h : _root_.SeLe4n.Kernel.endpointQueueRemoveDual e isRecv t st = .ok ((), st')) :
     chainObjectsKept st st' :=
   endpointQueueRemoveDual_carry (P := fun s => chainObjectsKept st s) e isRecv t st st'
-    (fun _ _ _ _ _ hInvS hStore _ hP =>
+    (fun _ _ _ _ _ hInvS hStore hP =>
       hP.trans (storeObject_other hInvS hStore (fun _ e => by cases e) (fun _ e => by cases e)))
     (fun _ _ _ _ _ _ hInvS hStore hP => hP.trans (storeTcbQueueLinks hInvS hStore))
     hInv h (refl st)

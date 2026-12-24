@@ -40,23 +40,6 @@ open SeLe4n.Model
 -- registry's, the registry being a sorted array that carries its own order).
 
 -- ============================================================================
--- registerInterface — insert into interfaceRegistry
--- ============================================================================
-
-/-- **WS-ZA ZA5.5**: install a service interface in the builder state, under
-its own id (WS-SX SX53.3 part 3.7.4.2: in its id's order in the sorted array,
-`InterfaceRegistry.insert`).  Only modifies `interfaceRegistry`; all other
-fields are unchanged. -/
-def registerInterface (ist : IntermediateState) (spec : InterfaceSpec) : IntermediateState where
-  state := { ist.state with
-    interfaceRegistry := ist.state.interfaceRegistry.insert spec }
-  hAllTables := ist.hAllTables
-  hPerObjectSlots := by
-    intro id cn hObj; exact ist.hPerObjectSlots id cn hObj
-  hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
-    ist.hLifecycleConsistent.types
-
--- ============================================================================
 -- Q3-B.4: createObject — simplified boot-time object creation
 -- ============================================================================
 

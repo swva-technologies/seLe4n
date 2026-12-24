@@ -12,7 +12,6 @@
 //! - `cspace` — CSpace operations: mint, copy, move, delete, reply-cap mint
 //! - `lifecycle` — Object lifecycle: retype with type tag validation
 //! - `vspace` — VSpace operations: map (with W^X enforcement), unmap
-//! - `service` — Service registry: register, revoke, query
 //! - `tcb` — TCB operations: suspend, resume, set priority/MCP, set IPC
 //!   buffer, set affinity, bind/unbind notification
 //! - `sched_context` — SchedContext operations: configure, bind, unbind
@@ -62,7 +61,6 @@ pub mod ipc;
 pub mod irq;
 pub mod lifecycle;
 pub mod sched_context;
-pub mod service;
 pub mod tcb;
 pub mod vspace;
 

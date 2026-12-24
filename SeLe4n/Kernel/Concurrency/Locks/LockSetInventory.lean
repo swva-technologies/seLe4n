@@ -155,12 +155,6 @@ def lockSetTheorems : List LockSetTheorem :=
       lockSet_auditRead .lockSet,
     lkst! "lockSet for auditDrain"
       lockSet_auditDrain .lockSet,
-    lkst! "lockSet for serviceRegister"
-      lockSet_serviceRegister .lockSet,
-    lkst! "lockSet for serviceRevoke"
-      lockSet_serviceRevoke .lockSet,
-    lkst! "lockSet for serviceQuery"
-      lockSet_serviceQuery .lockSet,
     lkst! "lockSet for schedContextConfigure"
       lockSet_schedContextConfigure .lockSet,
     lkst! "lockSet for schedContextBind"
@@ -248,12 +242,6 @@ def lockSetTheorems : List LockSetTheorem :=
       lockSet_consistent_auditRead .consistency,
     lkst! "lockSet_consistent for auditDrain"
       lockSet_consistent_auditDrain .consistency,
-    lkst! "lockSet_consistent for serviceRegister"
-      lockSet_consistent_serviceRegister .consistency,
-    lkst! "lockSet_consistent for serviceRevoke"
-      lockSet_consistent_serviceRevoke .consistency,
-    lkst! "lockSet_consistent for serviceQuery"
-      lockSet_consistent_serviceQuery .consistency,
     lkst! "lockSet_consistent for schedContextConfigure"
       lockSet_consistent_schedContextConfigure .consistency,
     lkst! "lockSet_consistent for schedContextBind"
@@ -335,21 +323,21 @@ def lockSetTheorems : List LockSetTheorem :=
     lkst! "LockSet.containsKey_iff: key membership iff exists mode"
       LockSet.containsKey_iff .algebra]
 
-/-- WS-SM SM3.B: the inventory has exactly 107 entries.  A cut that adds or
+/-- WS-SM SM3.B: the inventory has exactly 101 entries.  A cut that adds or
 removes a theorem without updating the inventory fails this count. -/
 theorem lockSetTheorems_count :
-    lockSetTheorems.length = 107 := by decide
+    lockSetTheorems.length = 101 := by decide
 
-/-- WS-SM SM3.B: 46 entries in the `lockSet` category (one per statically
+/-- WS-SM SM3.B: 43 entries in the `lockSet` category (one per statically
 declared SyscallId variant). -/
 theorem lockSetTheorems_lockSet_count :
-    (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 46 := by
+    (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 43 := by
   decide
 
-/-- WS-SM SM3.B: 46 entries in the `consistency` category (one per statically
+/-- WS-SM SM3.B: 43 entries in the `consistency` category (one per statically
 declared SyscallId variant). -/
 theorem lockSetTheorems_consistency_count :
-    (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 46 := by
+    (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 43 := by
   decide
 
 /-- WS-SM SM3.B: 6 entries in the `acquireSort` category

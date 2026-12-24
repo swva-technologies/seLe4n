@@ -24,8 +24,7 @@ The suite closes the gap noted by the v0.29.0 audit:
 > "No end-to-end test encoding via `sele4n-sys` wrappers and decoding via the
 >  Lean kernel — would have caught R-ABI-C01 immediately."
 
-**Coverage:** Two boundary scenarios per 5-arg syscall:
-- `serviceRegister` (syscallId 11) — 5 args, MR[4] in IPC buffer overflow.
+**Coverage:** Boundary scenarios for the 5-arg syscalls:
 - `schedContextConfigure` (syscallId 17) — 5 args, MR[4] in IPC buffer.
 
 Plus a representative 4-arg syscall (`cspaceMint`) and a 2-arg syscall
@@ -45,7 +44,6 @@ private def tag : String := "abi-rt"
 
 private def expect (label : String) (cond : Bool) : IO Unit :=
   expectCond tag label cond
-
 
 /-- Build a SystemState whose current thread has its msg registers (x2..x5)
     populated from the inline Rust encoding and whose IPC buffer is mapped
@@ -102,55 +100,6 @@ private def regsOf (st : SeLe4n.Model.SystemState) (tid : SeLe4n.ThreadId)
   match st.objects[tid.toObjId]? with
   | some (.tcb tcb) => tcb.registerContext
   | _ => default
-
-/-- AK4-G-T01: serviceRegister with 5 args — inline regs + 1 overflow from IPC buffer.
-    Verifies the Rust-encoded message decodes successfully in Lean. -/
-private def t01_service_register_full_abi : IO Unit := do
-  let syscallId := 11  -- serviceRegister
-  let msgLen := 5
-  let inline : Array UInt64 := #[7, 10, 256, 128]           -- x2..x5
-  let overflow : Array UInt64 := #[1]                        -- MR[4] = requiresGrant=1
-  let st := buildAbiState syscallId msgLen inline overflow
-  let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
-          (regsOf st tid) 32 with
-  | .error e =>
-    throw <| IO.userError s!"decode failed: {toString e}"
-  | .ok decoded =>
-    expect "overflowCount=1" (decoded.overflowCount == 1)
-    expect "msgRegs.size=5" (decoded.msgRegs.size == 5)
-    -- Now run the per-syscall decoder
-    match decodeServiceRegisterArgs decoded with
-    | .error e =>
-      throw <| IO.userError s!"per-syscall decode failed: {toString e}"
-    | .ok args =>
-      expect "interfaceId=7" (args.interfaceId.toNat == 7)
-      expect "methodCount=10" (args.methodCount == 10)
-      expect "maxMessageSize=256" (args.maxMessageSize == 256)
-      expect "maxResponseSize=128" (args.maxResponseSize == 128)
-      expect "requiresGrant=true" args.requiresGrant
-
-/-- AK4-G-T02: serviceRegister with methodCount > MAX → rejected.
-    AK4-B tightened validation should fail the out-of-range methodCount. -/
-private def t02_service_register_bounds_rejected : IO Unit := do
-  let syscallId := 11
-  let msgLen := 5
-  let inline : Array UInt64 := #[7, 2048, 256, 128]  -- methodCount=2048 > 1024
-  let overflow : Array UInt64 := #[0]
-  let st := buildAbiState syscallId msgLen inline overflow
-  let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
-          (regsOf st tid) 32 with
-  | .error _ =>
-    throw <| IO.userError "base decode unexpectedly failed"
-  | .ok decoded =>
-    match decodeServiceRegisterArgs decoded with
-    | .error (.invalidArgument _) =>
-      expect "methodCount>MAX rejected" true
-    | .error e =>
-      throw <| IO.userError s!"expected invalidArgument, got {toString e}"
-    | .ok _ =>
-      throw <| IO.userError "expected error, got ok"
 
 /-- AK4-G-T03: schedContextConfigure with 5 args — inline + 1 overflow.
     WS-SX SX6.4: seL4-MCS's `SchedControl_ConfigureFlags` words (budget,
@@ -274,16 +223,16 @@ private def t07_cspace_copy_minimal : IO Unit := do
 /-- AK4-G-T08: size invariant — `msgRegs.size = inlineCount + overflowCount`
     across all decoded results. -/
 private def t08_size_invariant_across_syscalls : IO Unit := do
-  -- Check invariant for 5-arg service_register
-  let st1 := buildAbiState 11 5 #[1, 10, 256, 128] #[1]
+  -- Check invariant for 5-arg schedContextConfigure
+  let st1 := buildAbiState 17 5 #[1000, 1000, 0, 0] #[0]
   let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState 11 st1 tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState 17 st1 tid SeLe4n.arm64DefaultLayout
           (regsOf st1 tid) 32 with
   | .ok d =>
-    expect "size-invariant serviceRegister"
+    expect "size-invariant schedContextConfigure"
       (d.msgRegs.size == d.inlineCount + d.overflowCount)
   | .error _ =>
-    throw <| IO.userError "serviceRegister decode failed"
+    throw <| IO.userError "schedContextConfigure decode failed"
   -- Check invariant for 5-arg cspaceMint
   let st2 := buildAbiState 4 5 #[10, 3, 20, 0x07 * 65536 + 64 * 256 + 64] #[42]
   match decodeSyscallArgsFromState 4 st2 tid SeLe4n.arm64DefaultLayout
@@ -294,37 +243,13 @@ private def t08_size_invariant_across_syscalls : IO Unit := do
   | .error _ =>
     throw <| IO.userError "cspaceMint decode failed"
 
-/-- AK4-G-T09: serviceRegister with `requires_grant = 2` (neither 0 nor 1) →
-    rejected with `.invalidMessageInfo` (AK4-B strict boolean parsing on the
-    overflow MR[4] slot). Exercises the full state-aware decode + bounds
-    validation path end-to-end. -/
-private def t09_service_register_grant_strict : IO Unit := do
-  let syscallId := 11
-  let msgLen := 5
-  let inline : Array UInt64 := #[7, 10, 256, 128]
-  let overflow : Array UInt64 := #[2]  -- requires_grant=2 → reject
-  let st := buildAbiState syscallId msgLen inline overflow
-  let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
-          (regsOf st tid) 32 with
-  | .error _ =>
-    throw <| IO.userError "base decode unexpectedly failed"
-  | .ok decoded =>
-    match decodeServiceRegisterArgs decoded with
-    | .error .invalidMessageInfo =>
-      expect "requires_grant=2 rejected" true
-    | .error e =>
-      throw <| IO.userError s!"expected invalidMessageInfo, got {toString e}"
-    | .ok _ =>
-      throw <| IO.userError "expected error, got ok"
-
 /-- AK4-G-T10: `ipcBufferReadMr` failure when the thread ID lookup fails.
     Uses a `tid` that does not exist in the object store — the helper returns
     `.threadNotFound`, and the decode clamps the 5-arg message to its four
     inline words (`clampToInline`), as seL4 clamps a message with no IPC
     buffer. -/
 private def t10_unknown_tid_fails : IO Unit := do
-  let syscallId := 11
+  let syscallId := 17
   let msgLen := 5
   let inline : Array UInt64 := #[7, 10, 256, 128]
   let overflow : Array UInt64 := #[0]
@@ -342,15 +267,12 @@ private def t10_unknown_tid_fails : IO Unit := do
 
 private def runAll : IO Unit := do
   IO.println "=== AbiRoundtripSuite (AK4-G) ==="
-  t01_service_register_full_abi
-  t02_service_register_bounds_rejected
   t03_sched_context_configure_full_abi
   t04_sc_configure_budget_above_period_rejected
   t05_cspace_mint_no_overflow
   t06_cspace_mint_rights_bits_ignored
   t07_cspace_copy_minimal
   t08_size_invariant_across_syscalls
-  t09_service_register_grant_strict
   t10_unknown_tid_fails
   IO.println "=== AbiRoundtripSuite PASSED (10 scenarios / 27 assertions) ==="
 

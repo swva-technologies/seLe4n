@@ -19,15 +19,14 @@ works forward: executable semantics and proofs are developed together, and the
 kernel *is* the specification. This eliminates the verification gap between
 specification and implementation.
 
-Current state (as of v0.37.186): 733,165 lines of production Lean across 800 files, 92,673 lines across 71 Lean test suites,
-27,957 theorem/lemma declarations, zero unsound constructs.
+Current state (as of v0.37.187): 726,596 lines of production Lean across 793 files, 91,782 lines across 71 Lean test suites,
+27,656 theorem/lemma declarations, zero unsound constructs.
 Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` key).
 
 ## 3. Architectural improvements over seL4
 
 | Area | seL4 | seLe4n |
 |------|------|--------|
-| **Service registry** | No kernel-level concept | Endpoint-backed registration and lookup; dependency policy in user space |
 | **CDT** | Mutable doubly-linked list | Node-stable with O(1) slot transfer |
 | **IPC queuing** | Intrusive linked list | Dual-queue with O(1) arbitrary removal |
 | **Information flow** | Binary partition | Parameterized N-domain labels |
@@ -39,7 +38,7 @@ Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` 
 ### Completed milestone slices
 
 Bootstrap, M1 (scheduler), M2 (capability), M3/M3.5 (IPC + coherence),
-M4-A/M4-B (lifecycle), M5 (service graph; removed at `v0.36.145`, the registry kept), M6 (architecture boundary),
+M4-A/M4-B (lifecycle), M5 (service graph and registry; the graph removed at `v0.36.145`, the registry with the service syscalls later), M6 (architecture boundary),
 M7 (audit remediation).
 
 ### Where the project is
@@ -188,10 +187,10 @@ what is *not* claimed and who owns each gap.
 ```
 ┌─────────────────────────────────────────────────────┐
 │  Kernel API  (SeLe4n/Kernel/API.lean)               │
-├────────┬────────┬──────┬───────────┬────────────────┤
-│Sched   │Capabil │ IPC  │ Lifecycle │ Service (ext)  │
-│ uler   │  ity   │      │           │                │
-├────────┴────────┴──────┴───────────┴────────────────┤
+├────────┬────────┬──────┬────────────────────────────┤
+│Sched   │Capabil │ IPC  │         Lifecycle          │
+│ uler   │  ity   │      │                            │
+├────────┴────────┴──────┴────────────────────────────┤
 │  Information Flow  (Policy, Projection, Enforcement) │
 ├─────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, Adapter, Assumptions)        │

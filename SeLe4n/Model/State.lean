@@ -19,8 +19,6 @@ import SeLe4n.Model.Object
 import SeLe4n.Model.Object.Unshare
 import SeLe4n.Kernel.Scheduler.RunQueue
 import SeLe4n.Kernel.SchedContext.ReplenishQueue
-import SeLe4n.Kernel.Service.Interface
-import SeLe4n.Kernel.Service.InterfaceRegistry
 import SeLe4n.Kernel.Architecture.TlbShootdown
 -- WS-SM SM7.D.1: the pure instruction-cache maintenance operand — the payload
 -- of the `pendingIcacheMaintenance` emission ledger mounted below.  Extracted
@@ -1535,11 +1533,6 @@ structure SystemState where
   objectIndexSetGhost : SeLe4n.Erased (SeLe4n.GhostSet SeLe4n.ObjId) := SeLe4n.Erased.mk default
   scheduler : SchedulerState
   lifecycle : LifecycleMetadata
-  /-- WS-Q1-B: Registry of concrete interface specifications keyed by InterfaceId.
-      WS-SX SX53.3 part 3.7.4.2: an array sorted by id, at most
-      `maxInterfaces` entries, filled at boot and read by binary search
-      (`InterfaceRegistry`). -/
-  interfaceRegistry : InterfaceRegistry := ⟨#[], List.Pairwise.nil, Nat.zero_le _⟩
   /-- WS-SX SX53.1 (D87): **the labels' object-id ranges and their free ids**,
       one pool per range, set at boot.  A retype draws its new objects' ids
       from the pool whose range holds its untyped's id (`drawnObjId?`), never
@@ -1952,11 +1945,11 @@ it; the kernel asks the object table. -/
 /-! The ghost readers reduce on a built record and fold back on a state's own
 ghost, so `simp` reads a store's ghost write as the value written. -/
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_interfaceRegistry f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_shootdownDescriptorSpare f_shootdownOpsSpare f_shootdownAsidDescriptorSpare f_shootdownAsidOpsSpare f_shootdownCollapseSpare f_shootdownCollapseOpsSpare f_perCoreTlb f_perCoreICache f_pendingIcacheMaintenance f_icacheLedgerSpare f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -6915,87 +6908,6 @@ theorem ownedSlots_eq_nil_of_not_holdsSlots
     cases o <;> first | rfl | simp [KernelObject.holdsSlots] at this
 
 end SystemState
-
-/-- **The service registry's view** (WS-ZA ZA5.9): a registration for each
-service id, or none.  Not a table: the registry is read off the endpoints. -/
-structure ServiceRegistryView where
-  /-- The registration under a service id, if any. -/
-  read : ServiceId → Option ServiceRegistration
-
-instance : GetElem? ServiceRegistryView ServiceId ServiceRegistration
-    (fun v sid => (v.read sid).isSome) where
-  getElem v sid h := (v.read sid).get h
-  getElem? v sid := v.read sid
-
-@[simp] theorem ServiceRegistryView.getElem?_eq (v : ServiceRegistryView) (sid : ServiceId) :
-    v[sid]? = v.read sid := rfl
-
-/-- Two views reading alike are one view. -/
-theorem ServiceRegistryView.ext {a b : ServiceRegistryView}
-    (h : ∀ sid : ServiceId, a[sid]? = b[sid]?) : a = b := by
-  cases a; cases b; congr; funext sid; exact h sid
-
-/-- **WS-ZA ZA5.9: the service registry, read off the endpoints.**  A service's
-identity is its endpoint's (ZA5.6), and the endpoint holds the registration's
-flag (ZA5.7) and words (ZA5.8), so the registration under `sid` is the one the
-endpoint with that id records: one read of the object store at that one key —
-O(1), never a scan — and no table.  This is the specification's registry; the
-compiled register, query and revoke read the endpoint's flag in place and never
-build the registration this returns. -/
-@[inline] def SystemState.serviceRegistry (st : SystemState) : ServiceRegistryView where
-  read sid :=
-    match st.getEndpoint? (⟨sid.word⟩ : SeLe4n.ObjId) with
-    | some ep =>
-      if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
-      else none
-    | none => none
-
-/-- The registry's entry under `sid`, read at its endpoint. -/
-theorem SystemState.serviceRegistry_getElem? (st : SystemState) (sid : ServiceId) :
-    st.serviceRegistry[sid]? =
-      match st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
-      | some (.endpoint ep) =>
-        if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
-        else none
-      | _ => none := by
-  show (match st.getEndpoint? (⟨sid.word⟩ : SeLe4n.ObjId) with
-    | some ep =>
-      if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
-      else none
-    | none => none) = _
-  unfold SystemState.getEndpoint?
-  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
-  | none => rfl
-  | some o => cases o <;> rfl
-
-/-- States with one object store have one registry. -/
-theorem SystemState.serviceRegistry_eq_of_objects {st st' : SystemState}
-    (h : st'.objects = st.objects) : st'.serviceRegistry = st.serviceRegistry :=
-  ServiceRegistryView.ext fun sid => by
-    rw [SystemState.serviceRegistry_getElem?, SystemState.serviceRegistry_getElem?, h]
-
-/-- **A store write away from a service's endpoint keeps its registry entry.** -/
-theorem SystemState.serviceRegistry_getElem?_insert_ne {st st' : SystemState}
-    {e : SeLe4n.ObjId} {o : KernelObject} (hInv : st.objects.invExt)
-    (hO : st'.objects = st.objects.insert e o) {sid : ServiceId}
-    (h : e ≠ (⟨sid.word⟩ : SeLe4n.ObjId)) :
-    st'.serviceRegistry[sid]? = st.serviceRegistry[sid]? := by
-  rw [SystemState.serviceRegistry_getElem?, SystemState.serviceRegistry_getElem?, hO]
-  rw [ObjectStore.getElem?_insert_ne st.objects _ (Ne.symm h) hInv]
-
-/-- **An endpoint written into the store answers the registry at its own id**
-with the record it holds. -/
-theorem SystemState.serviceRegistry_getElem?_insert_endpoint {st st' : SystemState}
-    {e : SeLe4n.ObjId} {ep : Endpoint} (hInv : st.objects.invExt)
-    (hO : st'.objects = st.objects.insert e (.endpoint ep)) :
-    st'.serviceRegistry[(⟨e.word⟩ : ServiceId)]? =
-      if ep.serviceRegistered then some (ep.service.registrationAt e) else none := by
-  rw [SystemState.serviceRegistry_getElem?, hO]
-  show (match (st.objects.insert e (.endpoint ep))[e]? with
-    | some (.endpoint ep) => if ep.serviceRegistered then some (ep.service.registrationAt e) else none
-    | _ => none) = _
-  rw [ObjectStore.getElem?_insert_self st.objects _ _ hInv]
-
 
 theorem storeObject_preserves_objectTypeMetadataConsistent
     (st st' : SystemState)

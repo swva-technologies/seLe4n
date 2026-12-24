@@ -17025,11 +17025,11 @@ theorem endpointReceiveDual_preserves_endpointQueueTailBlockedConsistent
                       (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)).objects[epId]? = some (.endpoint e) →
                       e.receiveQ.tail ≠ some receiver ∧ e.sendQ.tail ≠ some receiver := by
                     intro epId e hE
-                    obtain ⟨sv, hE'⟩ := (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true
+                    have hE' := (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true
                       hObjInv2).endpoint epId e hE
-                    exact hRecvNotTailPop epId (e.withService sv)
+                    exact hRecvNotTailPop epId e
                       (storeTcbIpcStateAndMessage_endpoint_backward pair.2.2 st2 pair.1 .ready none epId
-                        (e.withService sv) hObjInv1 hMsg hE')
+                        e hObjInv1 hMsg hE')
                   cases hPend : storeTcbIpcStateAndMessage (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) receiver .ready
                       (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) with
                   | error e => simp [hPend] at hStep

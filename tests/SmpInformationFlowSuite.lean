@@ -310,11 +310,6 @@ set_option maxRecDepth 8192
 #check @vspaceMapPage_confinedToCore
 #check @vspaceUnmapPage_confinedToCore
 #check @vspaceLookup_confinedToCore
-#check @registerService_confinedToCore
-#check @registerServiceChecked_confinedToCore
-#check @revokeService_confinedToCore
-#check @revokeServiceChecked_confinedToCore
-#check @serviceQueryStaged_confinedToCore
 #check @nonInterference_perCore_endpointSendDual
 #check @nonInterference_perCore_cspaceMint
 #check @nonInterference_perCore_cspaceRevoke
@@ -339,9 +334,6 @@ set_option maxRecDepth 8192
 #check @nonInterference_perCore_storeTcbQueueLinks
 #check @nonInterference_perCore_cspaceMutate
 #check @nonInterference_perCore_syscallDecodeError
-#check @nonInterference_perCore_registerServiceChecked
-#check @nonInterference_perCore_revokeServiceChecked
-#check @nonInterference_perCore_serviceQueryChecked
 #check @nonInterference_perCore_syscallDispatch
 #check @nonInterference_perCore_endpointCallWithDonation
 #check @nonInterference_perCore_endpointReplyWithReversion
@@ -1499,7 +1491,6 @@ set_option maxRecDepth 8192
 -- SM9.A.12 row already claimed.
 #check @Concurrency.lockSet_auditRead_staging_write_mem
 #check @Concurrency.lockSet_auditDrain_staging_write_mem
-#check @Concurrency.lockSet_serviceQuery_staging_write_mem
 -- (`lockSet_auditRead_size_le` / `_auditDrain_size_le` are anchored in
 -- `DeadlockFreedomSuite`, whose import set carries the §6b size family.)
 -- PR #870 round 7 — the audit trail's singleton discipline, both halves.
@@ -1511,10 +1502,6 @@ set_option maxRecDepth 8192
 #check @Concurrency.lockSet_auditRead_stateLevel_read_mem
 #check @Concurrency.lockSet_auditDrain_stateLevel_write_mem
 #check @Concurrency.auditState_footprints_share_serialization
--- WS-RR RR7.23 (register finding 5): the same pin for the service registry —
--- four writers, all declaring `stateLevelLock`, the retype's registry sweep
--- among them.
-#check @Concurrency.serviceRegistry_footprints_share_serialization
 -- (P1) the occupancy channel: CC-8's inventory entry and witness live in
 -- `CovertChannelPerCore` (§4.8 runs the literals and the record-layer flip);
 -- the bound and the live flip witness live in `AuditRead` §5c; the binding
@@ -5425,21 +5412,21 @@ private def runLeakageBoundChecks : IO Unit := do
 
 /-- §4.6  Per-core coverage of the operation taxonomy (SM8.B.3 / SM8.B.5). -/
 private def runPerCoreCoverageChecks : IO Unit := do
-  IO.println "--- §4.6 per-core coverage of the 31 kernel operations ---"
+  IO.println "--- §4.6 per-core coverage of the 28 kernel operations ---"
   assertBool "31 distinct per-core theorem names, one per KernelOperation"
     (decide (([ kernelOperationPerCoreNiTheorem .cspaceMint
               , kernelOperationPerCoreNiTheorem .endpointSendDual
               , kernelOperationPerCoreNiTheorem .handleInterrupt ]).length = 3) &&
      decide (kernelOperationPerCoreNiTheorem .cspaceMint
         ≠ kernelOperationPerCoreNiTheorem .endpointSendDual))
-  assertBool "27 of the 31 operations DERIVE their confinement; exactly 4 do not"
+  assertBool "24 of the 28 operations DERIVE their confinement; exactly 4 do not"
     (decide (perCoreConfinementDerived .endpointSendDual = true) &&
      decide (perCoreConfinementDerived .cspaceMint = true) &&
      decide (perCoreConfinementDerived .syscallDispatchHigh = false) &&
      decide (perCoreConfinementDerived .handleInterrupt = false) &&
      decide (perCoreConfinementDerived .endpointCallWithDonationHigh = false) &&
      decide (perCoreConfinementDerived .endpointReplyWithReversionHigh = false))
-  assertBool "the taxonomy count is 31 (single-core authority)"
+  assertBool "the taxonomy count is 28 (single-core authority)"
     (have _h : (List.length
         [KernelOperation.endpointSendDual, .cspaceMint,
          .cspaceRevoke,
@@ -5452,17 +5439,16 @@ private def runPerCoreCoverageChecks : IO Unit := do
          .storeTcbIpcStateAndMessageHigh, .storeTcbQueueLinksHigh,
          .cspaceMutateHigh,
          .syscallDecodeError, .syscallDispatchHigh,
-         .registerServiceChecked, .revokeServiceChecked, .serviceQueryChecked,
          .endpointCallWithDonationHigh, .endpointReplyWithReversionHigh,
-         .handleInterrupt]) = 31 := kernelOperation_count
+         .handleInterrupt]) = 28 := kernelOperation_count
      true)
 
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
 private def runEnforcementBoundaryChecks : IO Unit := do
   IO.println "--- §4.7 the per-core enforcement boundary ---"
-  assertBool "68 entries: 54 canonical (the 2PL bracket, the two audit readers, the declassifying signal, WS-BP BP7.1's untyped carve and reset and the two finalising destroyers, the space change, the two page-table operations, the yield, the Consumed invocation, the yieldTo invocation and the interrupt acknowledge) + 14 cross-core wrappers"
-    (decide (enforcementBoundaryPerCore.length = 70) &&
-     decide (enforcementBoundaryExtended.length = 56) &&
+  assertBool "67 entries: 53 canonical (the 2PL bracket, the two audit readers, the declassifying signal, WS-BP BP7.1's untyped carve and reset and the two finalising destroyers, the space change, the two page-table operations, the yield, the Consumed invocation, the yieldTo invocation and the interrupt acknowledge) + 14 cross-core wrappers"
+    (decide (enforcementBoundaryPerCore.length = 67) &&
+     decide (enforcementBoundaryExtended.length = 53) &&
      decide (crossCoreEnforcementEntries.length = 14))
   assertBool "every SyscallId is still covered by the extended boundary (single-core half)"
     (enforcementBoundaryPerCoreComplete)
@@ -8233,7 +8219,7 @@ private def runPhaseSurfaceChecks : IO Unit := do
     (decide ((KernelOperation.all.filter perCoreConfinementDerived).length
       + (KernelOperation.all.filter (fun op => !perCoreConfinementDerived op)).length
       = KernelOperation.all.length) &&
-     decide (KernelOperation.all.length = 31))
+     decide (KernelOperation.all.length = 28))
   -- LOAD-BEARING NEGATIVE for the enumeration itself: `all` is checked against
   -- the *type*, so a constructor omitted from it cannot pass unnoticed — which
   -- is what the element-by-element literals it replaced could not say.
@@ -8246,10 +8232,10 @@ private def runPhaseSurfaceChecks : IO Unit := do
      have _s := niStepCoverage_perCore_count
      decide (KernelOperation.all.eraseDups.length = KernelOperation.all.length))
   -- WS-ZA ZA6.30: the per-core step relation's coverage — the kernel operations
-  -- plus the scheduler steps and the interrupt entry, forty-seven distinct
+  -- plus the scheduler steps and the interrupt entry, forty-four distinct
   -- theorems, executed rather than only elaborated.
-  assertBool "per-core NI coverage names forty-seven distinct theorems"
-    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 47))
+  assertBool "per-core NI coverage names forty-four distinct theorems"
+    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 44))
 
 
 
@@ -9376,7 +9362,7 @@ private def runAuditLiveArmChecks : IO Unit := do
   assertBool "both audit syscalls are in the ABI, with different required rights"
     (decide (SyscallId.auditRead.toNat = 31) &&
      decide (SyscallId.auditDrain.toNat = 32) &&
-     decide (SyscallId.count = 48) &&
+     decide (SyscallId.count = 45) &&
      decide (syscallRequiredRight .auditRead = AccessRight.read) &&
      decide (syscallRequiredRight .auditDrain = AccessRight.write))
   assertBool "both return a WORD, so the boundary reads the staged frame rather than constructing"
@@ -9966,9 +9952,9 @@ private def runDeclassifiedSignalDefaultChecks : IO Unit := do
 /-- §11.6  SM9.C.8 / SM9.C.9 — the ABI, the live arm and the registries. -/
 private def runDeclassifiedSignalAbiChecks : IO Unit := do
   IO.println "--- §11.6 SM9.C.8 the syscall, end to end ---"
-  assertBool "the syscall is in the ABI at 33, count 48, requiring the notification's write right"
+  assertBool "the syscall is in the ABI at 33, count 45, requiring the notification's write right"
     (decide (SyscallId.declassifySignal.toNat = 33) &&
-     decide (SyscallId.count = 48) &&
+     decide (SyscallId.count = 45) &&
      decide (SyscallId.ofNat? 33 = some SyscallId.declassifySignal) &&
      decide (syscallRequiredRight .declassifySignal = AccessRight.write))
   -- The same right the ordinary signal needs: the declassification gates sit

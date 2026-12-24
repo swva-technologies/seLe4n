@@ -101,11 +101,7 @@ theorem retireFinalisedObject_faults (ec : CoreId) (target finalWord : UInt64) (
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
   · exact ⟨FaultsStayParked.of_tcb_back fun k t hT => by rwa [retireIrqNode_objects] at hT,
       retireIrqNode_physicalAddressWidth _ _⟩
-  · have F1 : RecordsFrame st (releaseFinalRegistration target st) :=
-      releaseFinalRegistration_closed (RecordsFrame st)
-        (fun _ _ _ F hR => F.trans (RecordsFrame.revokeService F.invExt hR)) target st
-        (RecordsFrame.refl hInv)
-    have S2 := (RecordsStep.of_frame F1).trans (RecordsStep.finaliseFinalObject target _ F1.invExt)
+  · have S2 := RecordsStep.finaliseFinalObject target st hInv
     refine ⟨S2.faults.trans (FaultsStayParked.of_tcb_back fun k t hT =>
       retireFinalObject_tcb_back ec target finalWord _ S2.invExt hT), ?_⟩
     rw [(retireFinalObject_fields ec target finalWord _).2.2]

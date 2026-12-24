@@ -482,7 +482,7 @@ enforced at the hardware level:
 The `timerTickOnCore` and `handleInterrupt` operations preserve the interrupt-disabled
 invariant: if entered with `interruptsEnabled = false`, the state remains
 `interruptsEnabled = false` on exit. This follows from the structure of kernel
-operations, which only modify `objects`, `scheduler`, `interfaceRegistry`, etc. —
+operations, which only modify `objects`, `scheduler`, etc. —
 none toggle `machine.interruptsEnabled`.
 -/
 

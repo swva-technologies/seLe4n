@@ -138,7 +138,7 @@ theorem bootFromPlatformCheckedStartedFor_kernelRecordsSound
     ist.state.kernelRecordsSound := by
   have hShape := bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h
   have hB := bootFromPlatformCheckedStartedFor_proofLayerInvariantBundle cores hNodup config ist h
-  exact ⟨⟨ist.hAllTables.objects.1, hB.2.2.2.2.2.2.1⟩,
+  exact ⟨⟨ist.hAllTables.objects.1, hB.2.2.2.2.2.1⟩,
     bootFromPlatformCheckedStartedFor_faultRecordParked cores config ist h,
     bootFromPlatformCheckedStartedFor_physicalAddressWidthWithinBound cores config ist h⟩
 

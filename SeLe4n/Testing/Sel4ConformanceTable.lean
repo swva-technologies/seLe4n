@@ -453,12 +453,9 @@ def modelRow (label : Nat) (name : String) (capType : CapType) (minLength : Nat)
   { label, name, decode := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, capType := some capType,
     minLength, extraCaps := 0, returns, errors := [], blocks := false, status := .modelOnly op }
 
-/-- The model-only labels, after seL4's last (56): the service registry, the
+/-- The model-only labels, after seL4's last (56): the
 reply-capability mint, the declassification audit and the affinity call. -/
 def modelLabelRows : List LabelRow := [
-  modelRow 57 "ServiceRegister" .serviceRegistry 5 .unit .serviceRegister,
-  modelRow 58 "ServiceRevoke" .serviceRegistry 0 .unit .serviceRevoke,
-  modelRow 59 "ServiceQuery" .serviceRegistry 0 .word .serviceQuery,
   modelRow 60 "MintReplyCap" (.object (some .cnode)) 2 .unit .mintReplyCap,
   modelRow 61 "Declassify" .auditTrail 0 .unit .declassify,
   modelRow 62 "AuditRead" .auditTrail 3 .word .auditRead,
@@ -642,12 +639,6 @@ def sel4RightRows : List RightRow := [
     status := .seL4 },
   { op := .vspaceUnmap, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1721, sel4 := none,
     status := .seL4 },
-  { op := .serviceRegister, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .write) },
-  { op := .serviceRevoke, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .write) },
-  { op := .serviceQuery, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .read) },
   { op := .notificationSignal, source := src "decodeInvocation (capNtfnCanSend)" "object/objecttype.c" 679, sel4 := some .write,
     status := .seL4 },
   { op := .notificationWait, source := src "handleRecv (capNtfnCanReceive)" "api/syscall.c" 501, sel4 := some .read,

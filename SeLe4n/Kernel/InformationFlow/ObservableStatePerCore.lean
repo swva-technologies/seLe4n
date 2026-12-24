@@ -1050,7 +1050,6 @@ theorem capTargetObservable_monotone (ctx : LabelingContext) {L₁ L₂ : Securi
   -- pool capability names its pool object.
   | asidControl _ => exact h
   | asidPool p => exact objectObservable_monotone ctx hFlow p h
-  | serviceRegistry _ => exact h
   | irqHandler l => exact objectObservable_monotone ctx hFlow (irqNodeIdW l) h
 
 /-- SM8.A.4: the SM7.D per-core instruction-cache view is invisible to every

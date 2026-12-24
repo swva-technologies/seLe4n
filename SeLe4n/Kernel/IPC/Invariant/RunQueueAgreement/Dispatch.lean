@@ -487,35 +487,6 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
           · refine RunQueueStage.entry ?_
             exact vspaceUnifyInstructionPage_runQueueStage hStep
     all_goals try cases hStep
-  case serviceRevoke =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, oid, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      obtain ⟨_, hRev⟩ := revokeServiceByRecordedRegistration_revokeService hStep
-      refine RunQueueStage.entry ?_
-      exact revokeService_runQueueStage hRev
-    all_goals try cases hStep
-  case serviceQuery =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, epId, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      cases hLkS : lookupServiceByRecordedRegistration epId st with
-      | error e => simp only [hLkS] at hStep; cases hStep
-      | ok pair =>
-          obtain ⟨reg, st1⟩ := pair
-          simp only [hLkS] at hStep
-          have hStEq : st1 = st := lookupServiceByRecordedRegistration_preserves_state epId st reg st1 hLkS
-          subst hStEq
-          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-          subst hStep
-          refine RunQueueStage.entry ?_
-          exact Architecture.writeCallReturnWord_of_frame (RunQueueStage _)
-            (RunQueueStage.of_frame rfl rfl rfl) (fun _ => writeReturnFrameToTcb_runQueueStage _ _ _)
-    all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case schedControl core =>
@@ -1528,17 +1499,6 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     split at h
     · refine RunQueueStage.entry ?_
       exact cspaceMove_runQueueStage h
-    · cases h
-  case none.serviceRegister.serviceRegistry _ =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    replace h := serviceEndpointArm_ok h
-    obtain ⟨_, epId, -, h⟩ := h
-    try dsimp only at h
-    unfold registerServiceChecked at h
-    split at h
-    · refine RunQueueStage.entry ?_
-      exact registerService_runQueueStage h
     · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h
