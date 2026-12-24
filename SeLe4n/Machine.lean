@@ -327,6 +327,8 @@ namespace MemoryRegion
 @[inline] def contains (r : MemoryRegion) (addr : PAddr) : Bool :=
   r.base.toNat ≤ addr.toNat && addr.toNat < r.endAddr
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `contains` on the addresses' words: the address is past the base and its
 offset from the base, one subtraction, is below the size, compared on the word
 (`contains_eq_word`). -/
@@ -2199,6 +2201,8 @@ def writeMem (ms : MachineState) (addr : PAddr) (value : UInt8) : MachineState :
 -- AK7-C (F-M01 / MEDIUM): Bounds-checked memory access helpers
 -- ============================================================================
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- AK7-C (F-M01): An address is in range of the declared memory map when it
     falls within at least one RAM region and its PA fits in the configured
     physical-address width.

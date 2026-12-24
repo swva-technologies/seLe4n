@@ -129,8 +129,9 @@ theorem bits_lt (m : PerCoreFlags) : m.bits < 16 := by
   rw [UInt8.toNat_toUInt64, UInt64.toNat_toUInt8]
   exact Nat.mod_eq_of_lt (by simp at h ⊢; omega)
 
-/-- Every flag clear. -/
-def none : PerCoreFlags := ⟨0, by decide⟩
+/-- Every flag clear. Out of line, so the compiled kernel reads this one
+constant rather than leaving it initialised and read by nothing. -/
+@[noinline] def none : PerCoreFlags := ⟨0, by decide⟩
 
 instance : Inhabited PerCoreFlags := ⟨none⟩
 

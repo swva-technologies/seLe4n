@@ -3990,6 +3990,8 @@ the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/
   simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
   omega
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `isIrqNodeObjId` as it runs: the id's word against the base, then its
 offset from the base against the count, with no `Nat` made of the id. -/
 @[inline] def isIrqNodeObjIdImpl (count : Nat) (oid : SeLe4n.ObjId) : Bool :=

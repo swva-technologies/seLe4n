@@ -197,6 +197,8 @@ already mapped; `none` where these checks pass. -/
         else none
 
 open Architecture.SyscallArgDecode in
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `vspaceMapFreshChecksRefusalAt` as it runs: the frame's base checked
 against the physical address width by a shift and for page alignment on its
 word, so no `Nat` is made of the address. -/
