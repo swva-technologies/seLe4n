@@ -41,8 +41,9 @@ Other 4.36 changes handled here:
 - **No longer compiled.** Nothing compiled references the edge helpers of the
   capability derivation tree (`moveEdges`, `spliceEdges`, `renameEdge`,
   `swapEdge`, `kidsIn`, …), `writeUInt64`, `writeDescriptor` or the three
-  MMIO writes. They are now `noncomputable`, and four unreached pins leave the
-  compiled-reach pin file.
+  MMIO writes. They are now `noncomputable`, so four unreached pins leave the
+  compiled-reach pin file, and `replaceSlot`, `spliceRootChains` and
+  `mmioWrite32` leave both boards' lists in `scripts/kernel_image_survivors.json`.
   Before this change the closure `Erased.map` received kept the edge helpers
   compiled.
 
