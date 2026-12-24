@@ -777,23 +777,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
     have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
     exact insert hInv fun ctx H => hN x hO ctx _ (H _ _ hO)
 
-/-- **A thread rewritten in its slot.** -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hN : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbNtfnKept x (g x)) :
-    NtfnLabelsKept st (st.mapTcbInPlace t g) :=
-  of_slot (k := t.toObjId) (fun j hj => by
-      rw [SystemState.objects_mapTcbInPlace]
-      simp only [beq_iff_eq, show ¬ t.toObjId = j from fun e => hj e.symm, if_false])
-    fun ctx H o' hO => by
-      rw [SystemState.objects_mapTcbInPlace] at hO
-      simp only [beq_self_eq_true, if_true] at hO
-      cases hS : st.objects[t.toObjId]? with
-      | none => rw [hS] at hO; cases hO
-      | some o =>
-        rw [hS] at hO
-        cases o <;> simp only [Option.map_some, KernelObject.mapTcb, Option.some.injEq] at hO <;>
-          subst hO <;> first | exact hN _ hS ctx _ (H _ _ hS) | exact H _ _ hS
-
 end NtfnLabelsKept
 
 /-- **A thread write that keeps its share of the endpoint queues' link
@@ -880,23 +863,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
     rw [SystemState.updateTcb_eq_of_some hT]
     have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
     exact insert hInv fun ctx H => hQ x hO ctx _ (H _ _ hO)
-
-/-- **A thread rewritten in its slot.** -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hQ : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbEndpointLinksKept x (g x)) :
-    EndpointQueueLabelsKept st (st.mapTcbInPlace t g) :=
-  of_slot (k := t.toObjId) (fun j hj => by
-      rw [SystemState.objects_mapTcbInPlace]
-      simp only [beq_iff_eq, show ¬ t.toObjId = j from fun e => hj e.symm, if_false])
-    fun ctx H o' hO => by
-      rw [SystemState.objects_mapTcbInPlace] at hO
-      simp only [beq_self_eq_true, if_true] at hO
-      cases hS : st.objects[t.toObjId]? with
-      | none => rw [hS] at hO; cases hO
-      | some o =>
-        rw [hS] at hO
-        cases o <;> simp only [Option.map_some, KernelObject.mapTcb, Option.some.injEq] at hO <;>
-          subst hO <;> first | exact hQ _ hS ctx _ (H _ _ hS) | exact H _ _ hS
 
 end EndpointQueueLabelsKept
 
@@ -987,35 +953,6 @@ theorem storeTcbReceiveComplete {st st' : SystemState} {t : SeLe4n.ThreadId}
       tcb_ntfn_kept) :
     QueueLabelsFrame st st' :=
   modifyTcb hInv h (fun _ => TcbWaitsKept.of_noWait (by simp)) hN
-
-/-- **A thread rewritten in its slot**, keeping its waits. -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hInv : st.objects.invExt) (hS : ∀ x, TcbWaitsKept x (g x))
-    (hN : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbNtfnKept x (g x) := by tcb_ntfn_kept)
-    (hQ : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbEndpointLinksKept x (g x) := by
-      tcb_endpoint_links_kept) :
-    QueueLabelsFrame st (st.mapTcbInPlace t g) := by
-  refine ⟨fun u tcb' e hU hW => ?_, NtfnLabelsKept.mapTcbInPlace st t hN,
-    EndpointQueueLabelsKept.mapTcbInPlace st t hQ,
-    SystemState.mapTcbInPlace_objects_invExt _ _ _ hInv, by asid_bindings_kept⟩
-  by_cases hk : t.toObjId = u.toObjId
-  · have hu : u = t := (SeLe4n.ThreadId.toObjId_injective _ _ hk).symm
-    subst hu
-    rw [SystemState.mapTcbInPlace_getTcb?_self] at hU
-    cases hT : st.getTcb? u with
-    | none => rw [hT] at hU; cases hU
-    | some x => rw [hT] at hU; cases hU; exact ⟨x, rfl, hS x e hW⟩
-  · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hk] at hU
-    exact ⟨tcb', hU, hW⟩
-
-theorem updateTcbAtCode (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
-    (hS : ∀ x, TcbWaitsKept x (g x)) (hN : ∀ x, TcbNtfnKept x (g x) := by tcb_ntfn_kept)
-    (hQ : ∀ x, TcbEndpointLinksKept x (g x) := by tcb_endpoint_links_kept) :
-    QueueLabelsFrame st (st.updateTcbAtCode k g) := by
-  unfold SystemState.updateTcbAtCode
-  split
-  · exact refl hInv
-  · exact mapTcbInPlace st _ hInv hS (fun x _ => hN x) fun x _ => hQ x
 
 end QueueLabelsFrame
 

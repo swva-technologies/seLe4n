@@ -51,7 +51,7 @@ open SeLe4n.Kernel
 open SeLe4n.Kernel.CoreDispatch
 open SeLe4n.Kernel.Concurrency
 open SeLe4n.Testing
-open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyWithWake suspendThreadOnCore)
+open SeLe4n.Kernel.Lifecycle.Suspend (suspendThreadOnCore)
 open SeLe4n.Kernel.SchedContext.PriorityManagement (setPriorityOnCore)
 
 -- ============================================================================
@@ -200,9 +200,9 @@ private def ofExcept (name : String) (r : Except KernelError (SystemState × Opt
     IO.println s!"  FAIL: {name} returned {repr e}"
     throw (IO.userError s!"{name} failed")
 
-/-- §2.2 wakes: `wakeThread` and `restoreToReadyWithWake`. -/
+/-- §2.2 wakes: `wakeThread`. -/
 private def runWakeChecks : IO Unit := do
-  IO.println "--- §2.2 wakeThread / restoreToReadyWithWake ---"
+  IO.println "--- §2.2 wakeThread ---"
   let (post, sgi) := wakeThread stNoRq srv core0
   checkDiff "remote wake" stNoRq post core0 true
   expectRaised "remote wake" stNoRq post core0 [core1]
@@ -210,9 +210,6 @@ private def runWakeChecks : IO Unit := do
   let (postLocal, _) := wakeThread stNoRq srv core1
   checkDiff "local wake" stNoRq postLocal core1 true
   expectRaised "local wake" stNoRq postLocal core1 []
-  let (postRes, _) := restoreToReadyWithWake stNoRq srv core0
-  checkDiff "remote resume" stNoRq postRes core0 true
-  expectRaised "remote resume" stNoRq postRes core0 [core1]
   let (postAlready, _) := wakeThread stBase srv core0
   checkDiff "wake of an already-queued server" stBase postAlready core0 false
 

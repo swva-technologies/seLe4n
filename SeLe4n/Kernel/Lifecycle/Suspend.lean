@@ -221,19 +221,6 @@ theorem restoreToReadyCancelled_lifecycle_eq (st : SystemState) (tid : SeLe4n.Th
 -- queue* (resume's H4) is per-core: a resumed thread re-enters its **home
 -- core**'s run queue at its own priority.
 
-/-- WS-SM SM5.F.5 (plan §3.6, resume H3a+H4 per-core): restore `tid` to ready on
-core `c`: `restoreToReady` clears its `ipcState` and intrusive queue links, and
-the SM5.C `enqueueRunnableOnCore` inserts it into core `c`'s run queue at its
-priority.
-
-It deliberately does NOT set `threadState := .Restart` — that transition is
-`resumeThread`'s H3c concern, kept out of the IPC-clearing helper exactly as the
-single-core `restoreToReady` does.  `restoreToReadyOnCore st bootCoreId tid` is
-the single-core re-ready (bucket on the boot core). -/
-noncomputable def restoreToReadyOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    : SystemState :=
-  enqueueRunnableOnCore (restoreToReady st tid) c tid
-
 /-- WS-SM SM5.F.6 (helper): the resume "ready mid-state" — IPC transients cleared
 (`restoreToReady`) and `threadState` set to `.Restart` — *before* the per-core
 run-queue enqueue, so the resume's object effect is provable independently of
@@ -437,55 +424,14 @@ def resumeSchedulable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
       | none => false
       | some sc => sc.budgetRemaining.isPositive
 
-/-- WS-SM SM5.F.6 (plan §3.6, resume cross-core wake): restore `tid` to **Ready** on
-its home core and, if that core is remote (≠ `executingCore`), return the
-`.reschedule` SGI it must receive.
-
-The cross-core resume wake, mirroring `wakeThread`: a thread
-resumed onto a remote core lands runnable there at its own priority, but that
-core is not running the resume, so it must be poked to re-evaluate (the resumed
-thread may outrank its current).  A local resume (home = executing) needs no SGI.
-
-PR #811 P2-3: the state path goes through `resumeReadyMidState` (which sets
-`threadState := .Restart`) *before* the per-core
-enqueue — so a remote resume never pokes a core to dispatch a run-queue entry whose
-TCB is still `.Inactive`.  This makes the state effect identical to the validated
-complete resume `resumeThreadOnCore` (this pure form simply omits the `.Inactive`
-precondition check, returning the state + optional SGI for SM5.I's runtime dispatch
-to fire after the state write is visible — the BKL ordering).  WS-ZA ZA6.33: so it
-takes the complete resume's context step too (`resumeContext`, seL4-MCS's
-`refill_unblock_check` and `schedContext_resume`), and a thread that is not
-schedulable (`resumeSchedulable`) is neither enqueued nor announced: its context
-is postponed, and the release that makes its refill ready enqueues it. -/
-def restoreToReadyWithWake (st : SystemState) (tid : SeLe4n.ThreadId)
-    (executingCore : CoreId) : SystemState × Option (CoreId × SgiKind) :=
-  let target := determineTargetCore st tid
-  -- The complete resume's H3 (`resumeThreadOnCore`): the ready mid-state, ended in
-  -- the key hook, then (WS-ZA ZA6.33) the context resumed (`resumeContext`); the
-  -- thread is enqueued only when schedulable (`resumeSchedulable`).
-  let st2 := resumeContext (markKeyChangeFrom st (resumeReadyMidState st tid) tid) tid target
-  if resumeSchedulable st2 tid then
-    let st' := enqueueRunnableOnCore st2 target tid
-    let sgi : Option (CoreId × SgiKind) :=
-      -- A schedulable resume makes `tid` runnable, so the only guard is remoteness: a remote resume always
-      -- warrants a `.reschedule`.  `getTcb?` guards against a non-TCB `tid` (no-op).
-      if target == executingCore then none
-      else match st.getTcb? tid with
-           | none => none
-           | some _ => some (target, SgiKind.reschedule)
-    (st', sgi)
-  else (st2, none)
-
 /-- WS-SM SM5.F.6 (plan §3.6, resume H1–H5 per-core): the **complete** per-core
-resume — the per-core analogue of `resumeThread`.  Unlike `restoreToReadyOnCore`
-(the IPC-clear+enqueue helper, parallel to the shared `restoreToReady`), this
-performs the full Inactive→Ready transition:
+resume — the per-core analogue of `resumeThread`.  It performs
+the full Inactive→Ready transition:
 
 1. **H1/H2** — validate `tid` is a TCB in `.Inactive` state
    (`invalidArgument` / `illegalState` otherwise), exactly as `resumeThread`.
 2. **H3a** — clear IPC transients (`restoreToReady`).
-3. **H3c** — set `threadState := .Restart` (the step `restoreToReadyOnCore`
-   deliberately omits, completing the resume), via the `resumeReadyMidState` helper.
+3. **H3c** — set `threadState := .Restart` via the `resumeReadyMidState` helper.
 4. **H3d** (WS-ZA ZA6.33) — seL4-MCS's `refill_unblock_check` and
    `schedContext_resume` on the context the thread runs on (`resumeContext`):
    its ready head moved to now, then postponed on the home core while its head

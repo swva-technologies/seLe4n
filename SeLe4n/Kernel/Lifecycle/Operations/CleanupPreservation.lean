@@ -3794,32 +3794,6 @@ theorem removeFromAllEndpointQueues_eq_blocking (st : SystemState) (tid : SeLe4n
       cases hv
     · exact endpointSweepBody_id_off st tid e hInv hOnly _ k v hk (fun _ h => h)
 
-/-- The targeted dequeue writes TCBs only through the splice: every TCB the
-splice leaves survives verbatim. -/
-theorem removeFromBlockingEndpoint_tcb_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (t0 : TCB)
-    (h : (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t0)) :
-    (removeFromBlockingEndpoint st tid e).objects[k]? = some (.tcb t0) := by
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc]
-  · exact h
-  · have hNe : e ≠ k := fun hek => by subst hek; rw [h] at hE; cases hE
-    rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hExt]; exact h
-
-/-- A TCB reading after the targeted dequeue is the splice's. -/
-theorem removeFromBlockingEndpoint_tcb_source (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (t' : TCB)
-    (h : (removeFromBlockingEndpoint st tid e).objects[k]? = some (.tcb t')) :
-    (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t') := by
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc] at h
-  · exact h
-  · by_cases hNe : e = k
-    · subst hNe
-      have := (SystemState.rewriteObject_objects_self _ e _ _ hExt).symm.trans h
-      cases this
-    · rwa [SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hExt] at h
-
 /-- An endpoint reading after the targeted dequeue had an endpoint at the same
 key before it. -/
 theorem removeFromBlockingEndpoint_endpoint_source (st : SystemState) (tid : SeLe4n.ThreadId)

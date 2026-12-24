@@ -8962,10 +8962,6 @@ theorem updateTcb_lifecycle (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB 
     (st.updateTcb tid f).lifecycle = st.lifecycle := by
   unfold updateTcb; split <;> rfl
 
-theorem updateTcb_objectIndex (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB) :
-    (st.updateTcb tid f).objectIndex = st.objectIndex := by
-  unfold updateTcb; split <;> rfl
-
 theorem updateTcb_objectIndexSet (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB) :
     (st.updateTcb tid f).objectIndexSet = st.objectIndexSet := by
   unfold updateTcb; split <;> rfl
@@ -9072,20 +9068,6 @@ theorem updateTcb_objects_size (st : SystemState) (tid : SeLe4n.ThreadId) (f : T
       rw [ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv]
       simp
   · rw [updateTcb_objects_ne st tid f k hk hInv]
-
-/-- WS-UC UC2: an insert over an occupied key keeps the object count. -/
-theorem objects_size_insert_of_present (st : SystemState) (k : SeLe4n.ObjId) (o : KernelObject)
-    (hInv : st.objects.invExt) (h : st.objects[k]? ≠ none) :
-    (st.objects.insert k o).size = st.objects.size := by
-  refine ObjectStore.size_eq_of_present_iff _ _
-    (ObjectStore.invExt_insert st.objects k o hInv) hInv fun x => ?_
-  show (st.objects.insert k o)[x]? ≠ none ↔ st.objects[x]? ≠ none
-  by_cases hk : x = k
-  · subst hk
-    rw [ObjectStore.getElem?_insert_self st.objects x _ hInv]
-    simp only [ne_eq, reduceCtorEq, not_false_eq_true, true_iff]
-    exact h
-  · rw [ObjectStore.getElem?_insert_ne st.objects _ hk hInv]
 
 theorem updateTcb_preserves_objectIndexSetComplete (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : TCB → TCB) (hInv : st.objects.invExt) (hC : objectIndexSetComplete st) :

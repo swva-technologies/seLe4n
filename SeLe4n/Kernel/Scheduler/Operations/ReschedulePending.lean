@@ -488,8 +488,7 @@ theorem mem_rescheduleSgisFromFlags_iff (pre post : PerCoreFlags) (c : CoreId)
   · rintro ⟨rfl, hpre, hpost⟩
     exact ⟨c, by simp [hpre, hpost], rfl, rfl⟩
 
-/-- Every flag-derived SGI is a `.reschedule` (the counterpart of
-`computeCrossCoreSgis_all_reschedule`). -/
+/-- Every flag-derived SGI is a `.reschedule`. -/
 theorem rescheduleSgisFromFlags_all_reschedule (pre post : PerCoreFlags)
     (p : CoreId × SgiKind) (h : p ∈ rescheduleSgisFromFlags pre post) :
     p.2 = SgiKind.reschedule := by
@@ -517,16 +516,6 @@ theorem rescheduleSgisFromFlags_nil_of_eq (v : PerCoreFlags) :
     (k : SeLe4n.Priority × SeLe4n.DomainId) (c : CoreId) (t : SeLe4n.ThreadId) :
     (markKeyChangeFor st tid k).queuedOn c t = st.queuedOn c t :=
   (SystemState.RunCoresAgree.of_objects (markKeyChangeFor_objects st tid k)).queuedOn c t
-
-/-- WS-ZA ZA4.5: the hook rewrites the scheduler alone. -/
-theorem markKeyChangeFor_onlyObjectsSchedulerDiffer (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    SystemState.onlyObjectsSchedulerDiffer (markKeyChangeFor st tid k) st :=
-  let post := markKeyChangeFor st tid k
-  ⟨markKeyChangeFor_extract_frame
-    (fun s : SystemState => ({ s with objects := post.objects, scheduler := post.scheduler } : SystemState))
-    st tid k (fun _ _ => rfl),
-    SystemState.poolsKeptFrom.of_objects_eq (markKeyChangeFor_objects st tid k)⟩
 
 @[simp] theorem markKeyChangeFor_objectIndex (st : SystemState) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId) :
@@ -870,12 +859,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
     (markKeyChangeFrom pre st tid).scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c :=
   markKeyChangeFrom_extract_frame (fun s => s.scheduler.replenishQueueOnCore c) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFor_releaseSlots (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    (markKeyChangeFor st tid k).scheduler.releaseSlots = st.scheduler.releaseSlots :=
-  markKeyChangeFor_extract_frame (fun s => s.scheduler.releaseSlots) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markKeyChangeFrom_releaseSlots (pre st : SystemState) (tid : SeLe4n.ThreadId) :

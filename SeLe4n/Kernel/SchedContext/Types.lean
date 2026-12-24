@@ -859,10 +859,6 @@ entry written into its fields and the rest into its slots (ZA6.3). -/
     (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).releaseAt = sc.releaseAt := by
   simp [SchedContext.withReplenishments]
 
-@[simp] theorem SchedContext.withReplenishments_releasePrevCode (sc : SchedContext)
-    (rs : List ReplenishmentEntry) : (sc.withReplenishments rs).releasePrevCode = sc.releasePrevCode := by
-  simp [SchedContext.withReplenishments]
-
 /-- WS-ZA ZA6.3: a slot written reads back; every other slot reads as before. -/
 theorem SchedContext.tailSlot_setTailSlot (sc : SchedContext) (i j : Nat) (e : ReplenishmentEntry)
     (hi : i < refillTailCapacity) :

@@ -2796,10 +2796,6 @@ run_check "INVARIANT" rg -n '^theorem updateTcb_preservesFieldsOutside\b' SeLe4n
 run_negative_check "INVARIANT" rg -n 'objects\.insert' SeLe4n/Kernel/Lifecycle/Suspend.lean
 # The restore is the typed rewrite -- bounded to the declaration.
 run_check "INVARIANT" bash -lc 'rg -U -n "^def restoreToReadyStaging \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*st\.updateTcb tid fun tcb" SeLe4n/Kernel/Lifecycle/Suspend.lean'
-# The per-core re-ready IS the mid-state followed by the enqueue, by
-# definition -- the private copy the priority-inheritance module carried, pinned
-# to the operation by `rfl`, is gone and must not come back.
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def restoreToReadyOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*enqueueRunnableOnCore \(restoreToReady st tid\) c tid" SeLe4n/Kernel/Lifecycle/Suspend.lean'
 run_negative_check "INVARIANT" rg -n '^(private )?def restoreToReadyMidState\b' SeLe4n/Kernel/Scheduler/CoreDispatch.lean
 run_negative_check "INVARIANT" rg -n 'restoreToReadyOnCore_eq_enqueue_mid' SeLe4n
 # NEGATIVE: the R5.D back-compat shim and its bridge are deleted -- retired code
@@ -4113,7 +4109,7 @@ run_check "INVARIANT" rg -n '^theorem RecordsStage.faultDeliverAfterSpill($|[ ({
 run_check "INVARIANT" rg -n '^theorem endpointReplyRecvAnsweringOnCore($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem RecordsStage.endpointReplyRecvAnsweringOnCore($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem RecordsStage.replyRecvTransferOnCore($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Dispatch.lean
-run_check "INVARIANT" rg -n '^theorem inactiveQuiescent_of_resume($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Dispatch.lean
+run_check "INVARIANT" rg -n '^theorem resumeThreadOnCore_target_quiescent($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Dispatch.lean
 run_check "INVARIANT" rg -n '^theorem RecordsArmPremises.writeFfiRegistersToTcb($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/SyscallEntry.lean
 run_check "INVARIANT" rg -n '^theorem syscallEntryChecked_recordsStage($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/SyscallEntry.lean
 run_check "INVARIANT" rg -n '^theorem syscallDispatchFromAbi_recordsStage($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/SyscallEntry.lean
@@ -18363,7 +18359,7 @@ run_check "INVARIANT" bash -lc 'rg -n -U "^def frozenResumeThread[^\n]*(\n([ \t]
 # the single-core reference, the cross-core wake, and the frozen mirror.
 run_check "INVARIANT" bash -lc 'rg -n -U "^noncomputable def resumeThread [^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -F "let st := resumeContext st tid bootCoreId"'
 run_check "INVARIANT" bash -lc 'rg -n -U "^noncomputable def resumeThread [^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -F "if !resumeSchedulable st tid then .ok st"'
-run_check "INVARIANT" bash -lc 'rg -n -U "^def restoreToReadyWithWake[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -F "if resumeSchedulable st2 tid then"'
+run_check "INVARIANT" bash -lc 'rg -n -U "^def resumeThreadOnCore [^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/Lifecycle/Suspend.lean | rg -F "if resumeSchedulable st2 tid then"'
 run_check "INVARIANT" bash -lc 'rg -n -U "^def frozenResumeThread[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Kernel/FrozenOps/Operations.lean | rg -F "match frozenResumeContext stored tcb"'
 # (5) THE RETIRED READINGS LIVE IN THE WITNESS THAT REFUTES THEM, AND NOWHERE
 # ELSE -- the evidence kept, the code deleted.

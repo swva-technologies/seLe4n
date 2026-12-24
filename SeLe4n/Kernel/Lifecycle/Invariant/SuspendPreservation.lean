@@ -271,31 +271,6 @@ theorem restoreToReadyCancelled_invExt
     (restoreToReadyCancelled st tid).objects.invExt :=
   restoreToReadyStaging_invExt st tid _ hObjInv
 
-/-- **WS-RR RR8.5**: the restore keeps `objectIndexSet` complete — it rewrites
-one key that already holds a TCB and touches no index, so every key that was
-indexed still is and no key appears.  Consumed by the reply arm's projection
-composite (`cancelIpcBlocking_blockedOnReply_preserves_projection`), whose
-teardown now reads the reply path's own `consumeCallerReply_preserves_projection`
-and so needs the completeness that theorem asks of the state the teardown runs
-on. -/
-theorem restoreToReadyStaging_preserves_objectIndexSetComplete
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (restart : Bool)
-    (hObjInv : st.objects.invExt)
-    (hComplete : SeLe4n.Model.objectIndexSetComplete st) :
-    SeLe4n.Model.objectIndexSetComplete (restoreToReadyStaging st tid restart) := by
-  unfold restoreToReadyStaging
-  exact SystemState.updateTcb_preserves_objectIndexSetComplete _ _ _ hObjInv hComplete
-
-/-- **WS-RR RR8.5**: the cancellation spelling of the restore keeps the index
-complete — one more field of the same single TCB rewrite. -/
-theorem restoreToReadyCancelled_preserves_objectIndexSetComplete
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hComplete : SeLe4n.Model.objectIndexSetComplete st) :
-    SeLe4n.Model.objectIndexSetComplete (restoreToReadyCancelled st tid) :=
-  restoreToReadyStaging_preserves_objectIndexSetComplete st tid _ hObjInv hComplete
-
 -- ============================================================================
 -- WS-SM SM6.E: cancellation preserves `objects.invExt`
 -- ============================================================================

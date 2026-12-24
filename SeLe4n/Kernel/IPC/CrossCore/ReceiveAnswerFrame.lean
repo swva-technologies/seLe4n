@@ -55,10 +55,6 @@ theorem answerReadsKept_of_objects {c : SeLe4n.ThreadId} {X Y : SystemState}
     answerReadsKept c X Y := by
   unfold answerReadsKept; rw [getTcb?_map_answerReads, getTcb?_map_answerReads, h]
 
-theorem answerReadsKept_iff_objects {c : SeLe4n.ThreadId} {X Y : SystemState} :
-    answerReadsKept c X Y ↔ answerReadsOf (Y.objects[c.toObjId]?) = answerReadsOf (X.objects[c.toObjId]?) := by
-  unfold answerReadsKept; rw [getTcb?_map_answerReads, getTcb?_map_answerReads]
-
 theorem mapTcbInPlace_answerReadsKept (c x : SeLe4n.ThreadId) (X : SystemState) (g : TCB → TCB)
     (hg : x = c → ∀ t, tcbAnswerReads (g t) = tcbAnswerReads t) :
     answerReadsKept c X (X.mapTcbInPlace x g) := by

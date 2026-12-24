@@ -825,7 +825,7 @@ def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKi
 
 /-- **WS-SM SM5.F.4** (the runtime firing side): fire every cross-core
     `.reschedule` SGI a transition returned, coalesced by target core.  The pure
-    transitions (`restoreToReadyWithWake`, `resumeThreadOnCore`) compute *which*
+    transitions (`resumeThreadOnCore`) compute *which*
     cores to poke; `fireCrossCoreSgis` performs the FFI emissions over
     `sendSgiToCore`.
 

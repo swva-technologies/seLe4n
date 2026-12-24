@@ -1315,17 +1315,6 @@ theorem parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralRegNodup_sm
   ⟨parkUnfundedHeadOnCore_preserves_schedulerInvariantStructuralReg_smp st c (fun d => (h d).1) c',
    RunQueue.toList_nodup _⟩
 
-/-- KSC-1: `markKeyChangeFor` (the key-change writer) only ever raises
-reschedule-pending flags, so it preserves the Nodup-extended invariant. -/
-theorem markKeyChangeFor_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.Priority × SeLe4n.DomainId)
-    (h : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp (markKeyChangeFor st tid k) := fun c' =>
-  schedulerInvariantStructuralRegNodup_perCore_of_flagOnlyWrite
-    (.of_objects_eq (markKeyChangeFor_objects st tid k)) (markKeyChangeFor_machine st tid k)
-    (fun _ => markKeyChangeFor_runQueueOnCore st tid k _)
-    (fun _ => markKeyChangeFor_currentOnCore st tid k _) (h c')
-
 /-- The candidacy hook only ever raises reschedule-pending flags. -/
 theorem markCandidacyGainFor_preserves_schedulerInvariantStructuralRegNodup_smp
     (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool)
@@ -2244,93 +2233,6 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
     · exact contextMatchesCurrentOnCore_frame_at hCur rfl
         (fun t tcb' _ ht => ⟨tcb', ht, RegisterFile.beq_self _⟩) ((hPre c').1.1.2.1) ((hPre c').1.2)
     · exact (runQueueUniqueOnCore_frame hRq).mpr (hPre c').2
-
-/-- WS-SM SM5.I.8 (reusable object atom): inserting a TCB whose `registerContext`
-equals the displaced TCB's at the same key preserves the base safety invariant.
-The scheduler and register banks are untouched (objects-only write); `getTcb?`
-stays resolvable everywhere and the current thread's saved context is unchanged,
-so `contextMatchesCurrent` survives.  Used by `timeoutThread` (`storeObject` of the unblocked TCB). -/
-theorem objects_insert_tcb_sameReg_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb tcb' : TCB) (hInv : st.objects.invExt)
-    (hOld : st.getTcb? tid = some tcb)
-    (hReg : tcb'.registerContext = tcb.registerContext)
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp
-      { st with objects := st.objects.insert tid.toObjId (.tcb tcb') } := by
-  -- getTcb? at the inserted key, and the frame for every other key.
-  have hself : ({ st with objects := st.objects.insert tid.toObjId (.tcb tcb') } : SystemState).getTcb? tid = some tcb' := by
-    simp only [SystemState.getTcb?]
-    rw [ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv]
-  have hne : ∀ x : SeLe4n.ThreadId, x ≠ tid → ({ st with objects := st.objects.insert tid.toObjId (.tcb tcb') } : SystemState).getTcb? x = st.getTcb? x := by
-    intro x hx
-    have hNe : ¬ (tid.toObjId == x.toObjId) = true := fun h => hx (SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq h)).symm
-    simp only [SystemState.getTcb?]
-    rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
-  have hSome : ∀ x : SeLe4n.ThreadId, (st.getTcb? x).isSome → (({ st with objects := st.objects.insert tid.toObjId (.tcb tcb') } : SystemState).getTcb? x).isSome := by
-    intro x hx
-    by_cases hEq : x = tid
-    · subst hEq; rw [hself]; rfl
-    · rw [hne x hEq]; exact hx
-  intro c
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · refine schedulerInvariantStructural_perCore_frame ?_ ?_ hSome (hPre c).1.1
-    · rfl
-    · rfl
-  · refine contextMatchesCurrentOnCore_frame_at ?_ ?_ ?_ ((hPre c).1.1.2.1) ((hPre c).1.2)
-    · rfl
-    · rfl
-    · intro x txcb _hcur htcb
-      by_cases hEq : x = tid
-      · subst hEq
-        rw [hOld] at htcb
-        have hxt : txcb = tcb := (Option.some.injEq _ _).mp htcb.symm
-        exact ⟨tcb', hself, by rw [hReg, hxt]; exact RegisterFile.beq_self _⟩
-      · exact ⟨txcb, by rw [hne x hEq]; exact htcb, RegisterFile.beq_self _⟩
-  · exact (runQueueUniqueOnCore_frame (rfl : ({ st with objects := st.objects.insert tid.toObjId (.tcb tcb') } : SystemState).scheduler.runQueueOnCore c = st.scheduler.runQueueOnCore c)).mpr (hPre c).2
-
-/-- WS-SM SM5.I.8 (reusable run-queue atom): replacing core `c₀`'s run queue with
-a duplicate-free, all-TCB queue that excludes `c₀`'s current thread
-preserves the base safety invariant.  Objects/registers untouched; siblings frame. -/
-theorem setRunQueueOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
-    (st : SystemState) (c₀ : CoreId) (newRq : SeLe4n.Kernel.RunQueue)
-    (hNod : newRq.toList.Nodup)
-    (hTcbs : ∀ t : SeLe4n.ThreadId, t ∈ newRq.toList → ∃ tcb, st.getTcb? t = some tcb)
-    (hQCC : ∀ t : SeLe4n.ThreadId, st.scheduler.currentOnCore c₀ = some t → t ∉ newRq.toList)
-    (hPre : schedulerInvariantStructuralRegNodup_smp st) :
-    schedulerInvariantStructuralRegNodup_smp
-      { st with scheduler := st.scheduler.setRunQueueOnCore c₀ newRq } := by
-  intro c
-  by_cases hc : c₀ = c
-  · subst hc
-    refine ⟨⟨⟨?_, ?_, ?_⟩, ?_⟩, ?_⟩
-    · simp only [queueCurrentConsistentOnCore, SchedulerState.setRunQueueOnCore_currentOnCore,
-        SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-      cases hcur : st.scheduler.currentOnCore c₀ with
-      | none => exact trivial
-      | some t => exact hQCC t hcur
-    · simp only [currentThreadValidOnCore, SchedulerState.setRunQueueOnCore_currentOnCore]
-      exact (hPre c₀).1.1.2.1
-    · intro tid htid
-      simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at htid
-      exact hTcbs tid htid
-    · refine contextMatchesCurrentOnCore_frame_at ?_ ?_ ?_ ((hPre c₀).1.1.2.1) ((hPre c₀).1.2)
-      · simp only [SchedulerState.setRunQueueOnCore_currentOnCore]
-      · rfl
-      · exact fun x t _ ht => ⟨t, ht, RegisterFile.beq_self _⟩
-    · simp only [runQueueUniqueOnCore, SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-      exact hNod
-  · refine ⟨⟨?_, ?_⟩, ?_⟩
-    · refine schedulerInvariantStructural_perCore_frame ?_ ?_ ?_ (hPre c).1.1
-      · simp only [SchedulerState.setRunQueueOnCore_currentOnCore]
-      · simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hc]
-      · exact fun _ hh => hh
-    · refine contextMatchesCurrentOnCore_frame_at ?_ ?_ ?_ ((hPre c).1.1.2.1) ((hPre c).1.2)
-      · simp only [SchedulerState.setRunQueueOnCore_currentOnCore]
-      · rfl
-      · exact fun x t _ ht => ⟨t, ht, RegisterFile.beq_self _⟩
-    · exact (runQueueUniqueOnCore_frame
-        (by simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hc])).mpr
-        (hPre c).2
 
 /-- WS-SM SM5.I.8 (general object atom): any objects-only change that leaves the
 scheduler and register banks fixed, keeps every `getTcb?` resolvable, and

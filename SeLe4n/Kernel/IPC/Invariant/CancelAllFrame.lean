@@ -1762,31 +1762,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
       loanWrite.of_insert hInv rfl hPre (objectLoanKept_tcb (hL x)),
       ObjectStore.capacity_le_insert _ _ _⟩
 
-/-- A thread rewritten in its slot in place, its capability slots, reply link and
-loan kept. -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hInv : st.objects.invExt)
-    (hf : ∀ x, (f x).spaceCells = x.spaceCells ∧ (f x).spaceLinks = x.spaceLinks := by
-      intro _; exact ⟨rfl, rfl⟩)
-    (hL : ∀ x, TCB.loanKept (f x) x := by intro _; exact ⟨rfl, fun _ _ h => h⟩) :
-    FinaliseFrame st (st.mapTcbInPlace t f) := by
-  refine ⟨rfl, SystemState.mapTcbInPlace_objects_invExt _ _ _ hInv, fun oid => ?_, fun oid => ?_,
-    Nat.le_of_eq (SystemState.mapTcbInPlace_objects_capacity _ _ _).symm⟩
-  all_goals
-    rw [SystemState.objects_mapTcbInPlace]
-    split
-    · cases hO : st.objects[oid]? with
-      | none => exact Or.inl rfl
-      | some o =>
-        cases o
-        case tcb x =>
-          first
-            | exact Or.inr ⟨.tcb x, .tcb (f x), rfl, rfl, rfl,
-                by simp only [KernelObject.tcbSlots, (hf x).1, (hf x).2], rfl, finaliseWritable_tcb x⟩
-            | exact Or.inr ⟨.tcb x, .tcb (f x), rfl, rfl, objectLoanKept_tcb (hL x)⟩
-        all_goals exact Or.inl rfl
-    · exact Or.inl rfl
-
 /-- An object rewritten in its slot by an update that keeps every object, or
 keeps a writable one's kind and slots. -/
 theorem modifyObject (st : SystemState) (k : SeLe4n.ObjId) (f : KernelObject → KernelObject)
@@ -2254,23 +2229,6 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
   | some x =>
     rw [SystemState.updateTcb_eq_of_some hG]
     exact of_insert hInv rfl ((SystemState.getTcb?_eq_some_iff st t x).mp hG) (tcbWords (hB x))
-
-/-- A thread rewritten in its slot in place. -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hB : ∀ x : TCB, ((f x).scBindingScCode = x.scBindingScCode ∧
-        (f x).scBindingOwnerCode = x.scBindingOwnerCode) ∨
-      ((f x).scBindingScCode = 0 ∧ (f x).scBindingOwnerCode = 0) := by
-      intro _; exact .inl ⟨rfl, rfl⟩) :
-    bindingWordsKeptOrCleared st (st.mapTcbInPlace t f) := fun x => by
-  rw [SystemState.objects_mapTcbInPlace]
-  split
-  · cases st.objects[x]? with
-    | none => exact .inl rfl
-    | some o =>
-      cases o with
-      | tcb y => exact tcbWords (hB y)
-      | _ => exact .inl rfl
-  · exact .inl rfl
 
 /-- An object rewritten in its slot, keeping or clearing its binding words. -/
 theorem modifyObject (st : SystemState) (k : SeLe4n.ObjId) (f : KernelObject → KernelObject)

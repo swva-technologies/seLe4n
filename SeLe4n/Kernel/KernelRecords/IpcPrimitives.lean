@@ -289,29 +289,6 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 namespace RecordsStep
 
-/-- **A thread rewritten in its slot**, keeping its fault record parked. -/
-theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hInv : st.objects.invExt) (hS : ∀ x, st.getTcb? t = some x → TcbStaysParked x (g x)) :
-    RecordsStep st (st.mapTcbInPlace t g) := by
-  refine ⟨fun k => ?_, rfl, SystemState.mapTcbInPlace_asidPoolAt? st t g,
-    SystemState.mapTcbInPlace_objects_invExt _ _ _ hInv, ?_, rfl⟩
-  · rw [SystemState.objects_mapTcbInPlace]
-    split
-    · cases st.objects[k]? with
-      | none => rfl
-      | some o => cases o <;> rfl
-    · rfl
-  · intro u tcb' hU hF H
-    by_cases hk : t.toObjId = u.toObjId
-    · have hu : u = t := (SeLe4n.ThreadId.toObjId_injective _ _ hk).symm
-      subst hu
-      rw [SystemState.mapTcbInPlace_getTcb?_self] at hU
-      cases hT : st.getTcb? u with
-      | none => rw [hT] at hU; cases hU
-      | some x => rw [hT] at hU; cases hU; exact hS x hT hF (H x hT)
-    · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hk] at hU
-      exact H tcb' hU hF
-
 end RecordsStep
 
 namespace RecordsFrame
@@ -448,29 +425,6 @@ theorem TcbStaysParked.of_fields {x y : TCB} (hpf : y.pendingFault = x.pendingFa
   rw [hts, hi]; exact this
 
 namespace RecordsStep
-
-theorem updateTcbAtCode (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
-    (hS : ∀ x, TcbStaysParked x (g x)) : RecordsStep st (st.updateTcbAtCode k g) := by
-  unfold SystemState.updateTcbAtCode
-  split
-  · exact refl hInv
-  · exact mapTcbInPlace st _ hInv fun x _ => hS x
-
-/-- An in-place thread write keeping its fault record, thread state and IPC
-state. -/
-theorem mapTcbInPlace_fields (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hInv : st.objects.invExt)
-    (hf : ∀ x, (g x).pendingFault = x.pendingFault ∧ (g x).threadState = x.threadState ∧
-      (g x).ipcState = x.ipcState := by intro _; exact ⟨rfl, rfl, rfl⟩) :
-    RecordsStep st (st.mapTcbInPlace t g) :=
-  mapTcbInPlace st t hInv fun x _ => TcbStaysParked.of_fields (hf x).1 (hf x).2.1 (hf x).2.2
-
-theorem updateTcbAtCode_fields (st : SystemState) (k : UInt64) {g : TCB → TCB}
-    (hInv : st.objects.invExt)
-    (hf : ∀ x, (g x).pendingFault = x.pendingFault ∧ (g x).threadState = x.threadState ∧
-      (g x).ipcState = x.ipcState := by intro _; exact ⟨rfl, rfl, rfl⟩) :
-    RecordsStep st (st.updateTcbAtCode k g) :=
-  updateTcbAtCode st k hInv fun x => TcbStaysParked.of_fields (hf x).1 (hf x).2.1 (hf x).2.2
 
 end RecordsStep
 

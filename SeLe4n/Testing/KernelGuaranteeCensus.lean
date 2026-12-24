@@ -52,6 +52,8 @@ open Lean Elab Command
 
 /-- IPC: send, receive, call, reply, notification and fault delivery. -/
 def ipcGuarantees : List Name := [
+  ``SeLe4n.Kernel.applyReceiveRendezvousDonation_eq_self_of_no_donation,
+  ``SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none,
   ``SeLe4n.Kernel.CancelReadsKept.donatedReturnCommits_eq,
   ``SeLe4n.Kernel.CancelReadsKept.donationHeadOf?_eq,
   ``SeLe4n.Kernel.CancelReadsKept.donationRecipientAcceptable_eq,
@@ -1127,6 +1129,10 @@ def ipcGuarantees : List Name := [
 
 /-- Scheduling: selection, timer, budget, domains and scheduling contexts. -/
 def schedulerGuarantees : List Name := [
+  ``SeLe4n.Kernel.candidateOutranksCurrentOnCore_eq_lt,
+  ``SeLe4n.Kernel.chooseThreadEffectiveOnCore_independent_of_setRunQueueEndsOnCore,
+  ``SeLe4n.Kernel.chooseThreadEffectiveOnCore_selects_first,
+  ``SeLe4n.Kernel.parkUnfundedHeadOnCore_of_funded,
   ``SeLe4n.Kernel.LinkedQueue.code_ne_lastCode,
   ``SeLe4n.Kernel.Liveness.bandExhaustionBound_zero,
   ``SeLe4n.Kernel.Liveness.bucketPosition_eq_onCore_bootCore,
@@ -1148,7 +1154,6 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Kernel.NotificationLinksKept.of_lookups_eq,
   ``SeLe4n.Kernel.CoreDispatch.dispatchVacatedCore_of_current,
   ``SeLe4n.Kernel.CoreDispatch.mem_objectRuleSgis,
-  ``SeLe4n.Kernel.CoreDispatch.restoreToReadyWithWake_sets_threadState,
   ``SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore_machine_regs,
   ``SeLe4n.Kernel.CoreDispatch.settleResidencyOnCore_pokes,
   ``SeLe4n.Kernel.RefillViewsKept.holderActive,
@@ -2525,6 +2530,13 @@ def capabilityGuarantees : List Name := [
 
 /-- Lifecycle: retype, cleanup and suspension. -/
 def lifecycleGuarantees : List Name := [
+  ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_local_no_sgi,
+  ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_preserves_objects_invExt,
+  ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_rejects_non_inactive,
+  ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_rejects_non_tcb,
+  ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_remote_sgi,
+  ``SeLe4n.Kernel.CoreDispatch.resumeThreadOnCore_sets_threadState,
+  ``SeLe4n.Kernel.resumeThreadOnCore_target_quiescent,
   ``SeLe4n.Kernel.CarveRequest.heapAdmittedW_words,
   ``SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?_eq_unguarded_of_linkage,
   ``SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState_lifecycle_eq,

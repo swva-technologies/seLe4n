@@ -982,10 +982,6 @@ theorem releaseLinkOn_mapSchedContextInPlace_ne (st : SystemState) (s : SeLe4n.S
 
 /-! ### What the previous-link write leaves -/
 
-@[simp] theorem releaseSetPrev_scheduler (st : SystemState) (n p : UInt64) :
-    (st.releaseSetPrev n p).scheduler = st.scheduler := by
-  unfold releaseSetPrev; split <;> rfl
-
 /-- The write names one context's predecessor and leaves every other link. -/
 theorem releaseLinkOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
     (y : SeLe4n.SchedContextId) :

@@ -27,13 +27,10 @@ namespace ReadyWords
 /-- The bucket's index as a word, for a row and a column the table has. -/
 @[inline] def bucketW (d p : Nat) : UInt64 := d.toUInt64 <<< 8 + p.toUInt64
 
-theorem toNat_toUInt64 {i : Nat} (h : i < 2 ^ 64) : i.toUInt64.toNat = i := by
-  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt h
-
 theorem toNat_bucketW {d p : Nat} (hd : d < 16) (hp : p < 256) :
     (bucketW d p).toNat = d * 256 + p := by
   unfold bucketW
-  rw [UInt64.toNat_add, UInt64.toNat_shiftLeft, toNat_toUInt64 (by omega), toNat_toUInt64 (by omega)]
+  rw [UInt64.toNat_add, UInt64.toNat_shiftLeft, WordVec.toUInt64_toNat_of_lt (by omega), WordVec.toUInt64_toNat_of_lt (by omega)]
   have h8 : (8 : UInt64).toNat % 64 = 8 := by decide
   have hBase : 2 ^ 8 = 256 := by decide
   rw [h8, Nat.shiftLeft_eq, hBase]
@@ -58,7 +55,7 @@ noncomputable def bitAt (a : WordArray) (d p : Nat) : Bool := (mapAt a d (p / 64
 theorem testBit_putBit (w : UInt64) {k : Nat} (hk : k < 64) (on : Bool) {j : Nat} (hj : j < 64) :
     (putBit w k.toUInt64 on).toNat.testBit j = if j = k then on else w.toNat.testBit j := by
   have hs : ((1 : UInt64) <<< k.toUInt64).toNat = 2 ^ k := by
-    rw [UInt64.toNat_shiftLeft, toNat_toUInt64 (by omega), Nat.mod_eq_of_lt hk, Nat.shiftLeft_eq]
+    rw [UInt64.toNat_shiftLeft, WordVec.toUInt64_toNat_of_lt (by omega), Nat.mod_eq_of_lt hk, Nat.shiftLeft_eq]
     simp only [UInt64.toNat_one, Nat.one_mul]
     exact Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) hk)
   unfold putBit
@@ -474,7 +471,7 @@ theorem toNat_mapW {d p : Nat} (hd : d < 16) (hp : p < 256) :
     (mapW d p).toNat = 8192 + d * 4 + p / 64 := by
   unfold mapW
   rw [UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft, UInt64.toNat_shiftRight,
-    toNat_toUInt64 (by omega), toNat_toUInt64 (by omega)]
+    WordVec.toUInt64_toNat_of_lt (by omega), WordVec.toUInt64_toNat_of_lt (by omega)]
   have h2 : (2 : UInt64).toNat % 64 = 2 := by decide
   have h6 : (6 : UInt64).toNat % 64 = 6 := by decide
   have h8 : (8192 : UInt64).toNat = 8192 := by decide
@@ -548,7 +545,7 @@ theorem setQueueWords_eq (e : RunQueueEnds) (d : DomainId) (p : Priority) (h t :
   congr 2
   apply UInt64.toNat_inj.mp
   have hp' : p.val < 256 := hp
-  rw [UInt64.toNat_and, toNat_toUInt64 (by omega), toNat_toUInt64 (by omega)]
+  rw [UInt64.toNat_and, WordVec.toUInt64_toNat_of_lt (by omega), WordVec.toUInt64_toNat_of_lt (by omega)]
   exact Nat.and_two_pow_sub_one_eq_mod p.val 6
 
 /-- `setQueue`, three words written in place. -/
@@ -582,7 +579,7 @@ theorem readW_map (e : RunQueueEnds) (d : DomainId) {k : UInt64} {n : Nat} (hk :
   rw [readW_eq]
   unfold mapAt
   congr 1
-  rw [UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft, toNat_toUInt64 (by omega), hk]
+  rw [UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft, WordVec.toUInt64_toNat_of_lt (by omega), hk]
   have h2 : (2 : UInt64).toNat % 64 = 2 := by decide
   have h8 : (8192 : UInt64).toNat = 8192 := by decide
   rw [h2, h8, Nat.shiftLeft_eq]; omega
@@ -600,7 +597,7 @@ theorem readW_top (e : RunQueueEnds) (d : DomainId) {m b : UInt64} {n : Nat} (hm
   congr 1
   show ((d.val.toUInt64 <<< 8 + (b + m.log2)) <<< 1).toNat = _
   rw [UInt64.toNat_shiftLeft, UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft,
-    toNat_toUInt64 (by omega), hb, h8, h1, Nat.shiftLeft_eq, Nat.shiftLeft_eq]
+    WordVec.toUInt64_toNat_of_lt (by omega), hb, h8, h1, Nat.shiftLeft_eq, Nat.shiftLeft_eq]
   omega
 
 @[csimp] theorem pick_eq_pickW : @pick = @pickW := by

@@ -2449,17 +2449,6 @@ theorem timerTickOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
 --   prepared-phase (cross-core replenishment-wake) Nodup discharger is the SM5
 --   cross-core follow-on.
 
-/-- The idle fallback preserves per-core run-queue `Nodup` (idle dispatch only
-`remove`s the idle thread; the `current = none` arm leaves the queue unchanged). -/
-theorem idleFallbackOnCore_preserves_runQueueOnCore_nodup (st : SystemState) (c : CoreId)
-    (hnd : (st.scheduler.runQueueOnCore c).toList.Nodup) :
-    ((idleFallbackOnCore st c).scheduler.runQueueOnCore c).toList.Nodup := by
-  unfold idleFallbackOnCore
-  split
-  · rw [dispatchIdleOnCore_runQueueOnCore]
-    exact RunQueue.remove_preserves_toList_nodup _ _ hnd
-  · simpa [SchedulerState.setCurrentOnCore_runQueueOnCore] using hnd
-
 /-- `scheduleEffectiveOnCore` preserves per-core run-queue `Nodup` — dispatch
 dequeues (`remove`), the idle case is the identity. -/
 theorem scheduleEffectiveOnCore_preserves_runQueueOnCore_nodup (st : SystemState)

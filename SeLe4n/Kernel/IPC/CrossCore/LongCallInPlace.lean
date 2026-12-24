@@ -65,19 +65,6 @@ theorem ipcBufferReadsAgree_removeRunnableOnCore (st : SystemState) (t : SeLe4n.
     (removeRunnableOnCore_objectsAgreeOffRunLinks st t c)
     (removeRunnableOnCore_onlyObjectsSchedulerDiffer st t c)
 
-/-- A requeue keeps every read: it writes run-queue links and the scheduler. -/
-theorem ipcBufferReadsAgree_runRequeueOnCore (st : SystemState) (c : Concurrency.CoreId)
-    (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
-    ipcBufferReadsAgree (st.runRequeueOnCore c t p) st := by
-  have hR := SystemState.runRemoveOnCore_onlyObjectsSchedulerDiffer st c t
-  have a1 := ipcBufferReadsAgree_of_offRunLinks
-    (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks st c t) (by rw [hR.eq])
-  have a2 := ipcBufferReadsAgree_of_offRunLinks
-    (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks (st.runRemoveOnCore c t) c t p)
-    (SystemState.runEnqueueAdmitted_machine _ c t p)
-  exact (ipcBufferReadsAgree.of_eq (SystemState.runRequeueOnCore_objects st c t p) rfl).trans
-    (a2.trans a1)
-
 theorem markKeyFlagsOver_machine (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List Concurrency.CoreId) : (markKeyFlagsOver st tid rc w cs).machine = st.machine := by
   induction cs generalizing st with
@@ -100,12 +87,11 @@ theorem ipcBufferReadsAgree_markKeyChangeParts (st : SystemState) (tid : SeLe4n.
     · exact markKeyFlagsOver_machine _ _ _ _ _
   · rfl
 
-/-- **The call rendezvous keeps every read**: it pops the endpoint's queue,
-wakes the receiver, blocks the caller on its reply and writes the reply object, never a VSpace root, a
-buffer address or the machine. -/
-theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (nextCode : UInt64)
-    (rid : SeLe4n.ReplyId) (core : Concurrency.CoreId) :
+/-- …so the receiver a call wakes reads
+every buffer where the call found it. -/
+theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (core : Concurrency.CoreId) :
     ipcBufferReadsAgree (storeCallRendezvousReady st endpointId caller r nextCode rid core) st := by
   unfold storeCallRendezvousReady
   dsimp only
@@ -133,14 +119,6 @@ theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
   generalize s6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 }) = s7 at a7
   exact ((ipcBufferReadsAgree_removeRunnableOnCore s7 caller core).trans
       (a7.trans (a6.trans (a5.trans (a4.trans (a3.trans (a2.trans a1)))))))
-
-/-- …so the receiver a call wakes reads
-every buffer where the call found it. -/
-theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (core : Concurrency.CoreId) :
-    ipcBufferReadsAgree (storeCallRendezvousReady st endpointId caller r nextCode rid core) st :=
-  (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r nextCode rid core)
 
 /-! ## The delivery -/
 

@@ -51,7 +51,7 @@
         {
           "name": "lockSetTheorems",
           "module": "SeLe4n/Kernel/Concurrency/Locks/LockSetInventory.lean",
-          "count": 113
+          "count": 107
         },
         {
           "name": "deadlockTheorems",
@@ -64,7 +64,7 @@
           "count": 96
         }
       ],
-      "entryCount": 275,
+      "entryCount": 269,
       "theoremCount": 162
     },
     {
@@ -96,7 +96,7 @@
         {
           "name": "perCoreTimerTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerInventory.lean",
-          "count": 92
+          "count": 91
         },
         {
           "name": "perCoreIdleTheorems",
@@ -104,24 +104,19 @@
           "count": 58
         },
         {
-          "name": "perCorePipTheorems",
-          "module": "SeLe4n/Kernel/Scheduler/PriorityInheritance/PerCoreInventory.lean",
-          "count": 93
-        },
-        {
           "name": "perCoreDomainTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Operations/PerCoreDomainInventory.lean",
-          "count": 75
+          "count": 70
         },
         {
           "name": "perCoreCbsTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Operations/PerCoreCbsInventory.lean",
-          "count": 111
+          "count": 109
         },
         {
           "name": "perCoreInvariantSuiteTheorems",
           "module": "SeLe4n/Kernel/Scheduler/Invariant/PerCoreInvariantSuiteInventory.lean",
-          "count": 92
+          "count": 89
         },
         {
           "name": "perCoreWcrtTheorems",
@@ -129,8 +124,8 @@
           "count": 41
         }
       ],
-      "entryCount": 642,
-      "theoremCount": 572
+      "entryCount": 538,
+      "theoremCount": 481
     },
     {
       "phase": "SM6",
@@ -178,10 +173,10 @@
       "theoremCount": 0
     }
   ],
-  "entryTotal": 942,
-  "theoremTotal": 759,
+  "entryTotal": 832,
+  "theoremTotal": 668,
   "ledgerEntryTotal": 14,
-  "registeredEntryTotal": 956,
-  "theoremInventoryCount": 12,
+  "registeredEntryTotal": 846,
+  "theoremInventoryCount": 11,
   "ledgerInventoryCount": 2
 }

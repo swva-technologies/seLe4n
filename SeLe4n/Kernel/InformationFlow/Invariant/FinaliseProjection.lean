@@ -103,14 +103,6 @@ theorem updateSchedContext (s : SystemState) (scId : SeLe4n.SchedContextId)
     SystemState.updateSchedContext_objects_ne _ _ _ k
       (fun e => by rw [← e, hX] at hk; cases hk) hInv⟩
 
-/-- A thread rewritten in place, in its hidden slot. -/
-theorem mapTcbInPlace (s : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB)
-    (hT : objectObservable ctx observer t.toObjId = false) :
-    hiddenObjectsWrite ctx observer s (s.mapTcbInPlace t g) :=
-  ⟨rfl, fun k hk => by
-    rw [SystemState.objects_mapTcbInPlace, if_neg (fun e => by
-      rw [← beq_iff_eq.mp e, hT] at hk; cases hk)]⟩
-
 /-- Two hidden writes in sequence are one. -/
 theorem trans {a b c : SystemState} (h₁ : hiddenObjectsWrite ctx observer a b)
     (h₂ : hiddenObjectsWrite ctx observer b c) : hiddenObjectsWrite ctx observer a c :=

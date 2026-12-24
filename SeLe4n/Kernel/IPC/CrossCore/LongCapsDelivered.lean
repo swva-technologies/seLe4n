@@ -427,7 +427,7 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
         badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count rt.bufferFrame rt.bufferRights
         rt.ipcBuffer rt.rootNode rt.rootGuard rt.rootGuardSize false scId donorHome doneeHome := by
-  have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
+  have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
   have hK := capTransferK_eq

@@ -1233,16 +1233,9 @@ theorem runQueueRefined.link_other_core {st : SystemState} (hR : st.runQueueRefi
     · rfl
     · exact absurd (runLinkOn_queued_unique hq1 (((hR c').contains x).trans hq2)).symm h
 
-theorem _root_.SeLe4n.Model.RunQueueLink.withNextIfQueued_of_not_queued {l : RunQueueLink}
-    (h : l.queued = false) (v : UInt64) : RunQueueLink.withNextIfQueued v l = l := by
-  unfold RunQueueLink.withNextIfQueued; rw [if_neg (by rw [h]; decide)]
 @[simp] theorem runLinkOn_withScheduler (st : SystemState) (s : SchedulerState) (c : CoreId)
     (x : SeLe4n.ThreadId) : ({ st with scheduler := s } : SystemState).runLinkOn c x = st.runLinkOn c x :=
   rfl
-
-theorem runAppendOnCore_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (c' : CoreId) (x : SeLe4n.ThreadId) :
-    (st.runAppendOnCore c t p).runLinkOn c' x = (st.runAppendLinks c t p).runLinkOn c' x := rfl
 
 /-- Writing a core's queue back into its slot changes nothing. -/
 theorem _root_.SeLe4n.Model.SchedulerState.setRunQueueOnCore_runQueueOnCore
@@ -1382,18 +1375,6 @@ theorem rewriteObject_tcb_runQueueRefined {st : SystemState} {tid : SeLe4n.Threa
     (hR : st.runQueueRefined) : (st.rewriteObject tid.toObjId (.tcb t') h).runQueueRefined :=
   runQueueRefined_of_frame (runLinkOn_rewriteObject_tcb h hInv hT hRun) rfl rfl hR
 
-/-- A TCB rewritten over a TCB with the same run-queue core moves no thread's
-membership. -/
-theorem rewriteObject_tcb_queuedOn {st : SystemState} {tid : SeLe4n.ThreadId}
-    {t t' : TCB} (h : st.rewriteAdmissible tid.toObjId (.tcb t')) (hInv : st.objects.invExt)
-    (hT : st.getTcb? tid = some t) (hc : t'.runCoreCode = t.runCoreCode)
-    (c : CoreId) (y : SeLe4n.ThreadId) :
-    (st.rewriteObject tid.toObjId (.tcb t') h).queuedOn c y = st.queuedOn c y := by
-  by_cases hy : y = tid
-  · subst hy; unfold queuedOn; rw [rewriteObject_tcb_getTcb?_self _ _ _ _ hInv, hT]; simp [hc]
-  · exact queuedOn_of_getTcb? (rewriteObject_getTcb?_ne _ _ _ h hInv y
-      (fun e => hy (SeLe4n.ThreadId.toObjId_injective _ _ e).symm)) c
-
 /-- A TCB update that keeps every core's entry keeps the agreement. -/
 theorem updateTcb_runQueueRefined {st : SystemState} {tid : SeLe4n.ThreadId}
     {f : TCB → TCB} (hInv : st.objects.invExt) (hf : ∀ x c, (f x).runLinkOn c = x.runLinkOn c)
@@ -1446,9 +1427,6 @@ theorem runQueueRefined_of_default_queues {st : SystemState}
       rw [if_neg (by rw [hT t tcb h]; omega)]
       rfl
 
-theorem _root_.SeLe4n.Model.RunQueueLink.withPrevIfQueued_of_not_queued {l : RunQueueLink}
-    (h : l.queued = false) (v : UInt64) : RunQueueLink.withPrevIfQueued v l = l := by
-  unfold RunQueueLink.withPrevIfQueued; rw [if_neg (by rw [h]; decide)]
 -- ============================================================================
 -- Dequeue
 -- ============================================================================

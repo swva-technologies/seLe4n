@@ -153,7 +153,7 @@ theorem retirePendingFaultForResume_threadState {st : SystemState} {t : SeLe4n.T
       · rw [applyFaultRestart_pc st t _ x hT hInv] at hy; cases hy; exact ⟨rfl, rfl⟩
 
 /-- A resume that commits found its target `.Inactive`, so quiescent in IPC. -/
-theorem inactiveQuiescent_of_resume {st : SystemState} {vtid : SeLe4n.ValidThreadId} {c : Concurrency.CoreId}
+theorem resumeThreadOnCore_target_quiescent {st : SystemState} {vtid : SeLe4n.ValidThreadId} {c : Concurrency.CoreId}
     {r : SystemState × Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (P : RecordsArmPremises st) (hInv : st.objects.invExt)
     (h : Lifecycle.Suspend.resumeThreadOnCore (retirePendingFaultForResume st vtid.val) vtid c

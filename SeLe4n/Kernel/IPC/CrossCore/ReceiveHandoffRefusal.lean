@@ -65,27 +65,6 @@ theorem handoffReadsKept.kinds {s' s : SystemState} (h : handoffReadsKept s' s) 
       simp only [Option.map_some, Option.some.injEq] at hx ⊢
       cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx)
 
-/-- A thread write by `mapTcbInPlace` that keeps what the hand-off reads of a
-thread keeps what it reads. -/
-theorem mapTcbInPlace_handoffReadsKept (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hg : ∀ x, handoffView (.tcb (g x)) = handoffView (.tcb x)) :
-    handoffReadsKept (st.mapTcbInPlace t g) st := by
-  intro x
-  rw [SystemState.objects_mapTcbInPlace]
-  split
-  · cases st.objects[x]? with
-    | none => rfl
-    | some o => cases o <;> simp only [Option.map_some, KernelObject.mapTcb, hg]
-  · rfl
-
-theorem updateTcbAtCode_handoffReadsKept (st : SystemState) (k : UInt64) {g : TCB → TCB}
-    (hg : ∀ x, handoffView (.tcb (g x)) = handoffView (.tcb x)) :
-    handoffReadsKept (st.updateTcbAtCode k g) st := by
-  unfold SystemState.updateTcbAtCode
-  split
-  · exact .refl _
-  · exact mapTcbInPlace_handoffReadsKept _ _ hg
-
 namespace handoffReadsKept
 variable {Z s : SystemState}
 

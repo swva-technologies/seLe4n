@@ -907,22 +907,6 @@ private theorem setCurrentThread_none_preserves_currentTimeSlicePositive
   simp [setCurrentThread] at hStep; cases hStep
   simp [currentTimeSlicePositive]
 
-/-- WS-H12b: `setCurrentThread (some tid)` preserves `currentTimeSlicePositive`
-when the thread has a positive time slice. -/
-theorem setCurrentThread_some_preserves_currentTimeSlicePositive
-    (st st' : SystemState)
-    (tid : SeLe4n.ThreadId)
-    (hTS : match st.objects[tid.toObjId]? with
-      | some (.tcb tcb) => tcb.timeSlice > 0
-      | _ => True)
-    (hStep : setCurrentThread (some tid) st = .ok ((), st')) :
-    currentTimeSlicePositive st' := by
-  simp [setCurrentThread] at hStep; cases hStep
-  simp only [currentTimeSlicePositive, SchedulerState.setCurrentOnCore_currentOnCore_self]
-  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
-  · trivial
-  · exact hTS
-
 /-- WS-H12b: `schedule` preserves `currentTimeSlicePositive`.
 When schedule selects a thread from the runnable queue, its `timeSlice > 0`
 follows from `timeSlicePositive`. -/

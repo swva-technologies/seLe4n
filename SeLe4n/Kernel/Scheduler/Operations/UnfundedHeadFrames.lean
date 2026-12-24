@@ -308,17 +308,4 @@ theorem parkUnfundedHeadOnCore_runnableThreadsAreTCBsOnCore {st : SystemState} {
   Option.isSome_iff_exists.mp ((parkUnfundedHeadOnCore_getTcb?_isSome st c t).trans
     (Option.isSome_iff_exists.mpr (h t (parkUnfundedHeadOnCore_mem_toList st c c' ht))))
 
-/-- A property of every queued thread, read off its TCB apart from the run-queue
-links, is kept: a queue only loses a member. -/
-theorem parkUnfundedHeadOnCore_forall_queued {α : Type} (f : TCB → α)
-    (hf : ∀ t, f t.withoutRunLinks = f t) {Q : SeLe4n.ThreadId → Option α → Prop}
-    {st : SystemState} {c c' : CoreId}
-    (h : ∀ t ∈ st.scheduler.runQueueOnCore c', Q t ((st.getTcb? t).map f)) :
-    ∀ t ∈ (parkUnfundedHeadOnCore st c).scheduler.runQueueOnCore c',
-      Q t (((parkUnfundedHeadOnCore st c).getTcb? t).map f) := fun t ht => by
-  have hG := congrArg (Option.map f) (parkUnfundedHeadOnCore_getTcb?_withoutRunLinks st c t)
-  simp only [Option.map_map, Function.comp_def, hf] at hG
-  rw [hG]
-  exact h t (parkUnfundedHeadOnCore_mem_runQueueOnCore st c c' ht)
-
 end SeLe4n.Kernel

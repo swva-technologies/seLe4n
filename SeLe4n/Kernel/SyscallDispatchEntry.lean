@@ -67,11 +67,11 @@ thread newly runnable (an endpoint-call receiver or notification waiter / bound 
 woken on another core — WS-SM SM6.A/SM6.B) or migrates its run-queue bucket would leave
 that core unscheduled until its next local timer tick.  This entry fires the IPI
 immediately after the commit.  (The `computeCrossCoreSgis` diff recovers *both*
-cases — see `crossCoreSgiBody_remote_wake` for the wake direction.)
+cases.)
 
 **Single-core inertness (trace safety).** On the boot core,
 `CoreDispatch.computeCrossCoreSgis pre post bootCoreId = []` whenever every
-thread's home core is the boot core (`computeCrossCoreSgis_nil_single_core`), and
+thread's home core is the boot core, and
 a word with no flag raised fires nothing (`Concurrency.fireRaisedReschedules`).  So on the single-core
 configuration the entry is observably identical to the boot-pinned
 `syscallDispatchInner` — it commits the same state and performs no IPI.  The

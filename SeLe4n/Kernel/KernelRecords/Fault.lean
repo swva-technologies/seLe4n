@@ -42,21 +42,6 @@ theorem coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') {t : SeLe
 theorem frame {st st' : SystemState} (F : RecordsFrame st st') {t : SeLe4n.ThreadId}
     (h : FaultParkedAt st t) : FaultParkedAt st' t := coreFrame F.core h
 
-/-- A write of run links alone keeps a thread parked. -/
-theorem runLinks {st st' : SystemState} (h : SystemState.objectsAgreeOffRunLinks st' st)
-    {t : SeLe4n.ThreadId} (hP : FaultParkedAt st t) : FaultParkedAt st' t := fun x hx => by
-  have hi := TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState (h.getTcb? t)
-  have hs := TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.threadState (h.getTcb? t)
-  rw [hx] at hi hs
-  cases hy : st.getTcb? t with
-  | none => rw [hy] at hi; cases hi
-  | some y =>
-    rw [hy] at hi hs
-    simp only [Option.map_some, Option.some.injEq] at hi hs
-    have := hP y hy
-    unfold TCB.faultParked at this ⊢
-    rw [hi, hs]; exact this
-
 /-- A checked IPC-state store into a parked state parks the thread. -/
 theorem of_store {st st' : SystemState} {t : SeLe4n.ThreadId} {s : ThreadIpcState}
     {m : Option IpcMessage} (hInv : st.objects.invExt)

@@ -349,11 +349,6 @@ theorem enqueueRunnableOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n
     · simp only [h, if_true]
     · simp only [h, if_false, Bool.false_eq_true, modifyObject_ledger, runEnqueueAdmitted_ledger]; rfl
 
-theorem runRequeueOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
-    (recordPhysicalWrites st ws).runRequeueOnCore c t p = recordPhysicalWrites (st.runRequeueOnCore c t p) ws := by
-  unfold SystemState.runRequeueOnCore
-  rw [runRemoveOnCore_ledger, runEnqueueAdmitted_ledger]; rfl
-
 theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :
     markKeyFlagsOver (recordPhysicalWrites st ws) tid rc w cs =
@@ -366,20 +361,6 @@ theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc :
     split
     · exact ih (st.markReschedulePendingOnCore c)
     · exact ih st
-
-theorem markKeyChangeParts_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
-    (dom0 : SeLe4n.DomainId) :
-    markKeyChangeParts (recordPhysicalWrites st ws) tid p0 dom0 =
-      recordPhysicalWrites (markKeyChangeParts st tid p0 dom0) ws := by
-  unfold markKeyChangeParts
-  show (match st.getTcb? tid with | some t => _ | none => _) = _
-  cases st.getTcb? tid with
-  | none => rfl
-  | some t =>
-    dsimp only
-    split
-    · rfl
-    · exact markKeyFlagsOver_ledger ws st _ _ _ _
 
 end Ledger
 

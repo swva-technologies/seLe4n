@@ -1167,7 +1167,7 @@ theorem stageWokenDelivery_performCallDonating_long (st : SystemState)
         (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r
           (ThreadId.linkCode next) rid core) caller r scId) scId donorHome doneeHome) st :=
     ((ipcBufferReadsAgree_migrateDonateInPlace _ caller r scId donorHome doneeHome).trans
-        (ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r _ rid core))
+        (ipcBufferReadsAgree_callWoken st endpointId caller r _ rid core))
   unfold performCallDonating performCallDonatingDeliveredLong deliverLongCallFrame
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),

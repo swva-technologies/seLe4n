@@ -247,9 +247,6 @@ namespace ThreadId
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (id : ThreadId) : Nat := id.val
 
-@[simp] theorem ofNat_val (id : ThreadId) : ofNat id.val = id := by
-  cases id; simp [ofNat, val]
-
 theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
   simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
 

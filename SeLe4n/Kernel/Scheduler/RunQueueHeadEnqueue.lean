@@ -322,10 +322,6 @@ theorem runPrependLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Th
     cases st.getTcb? x <;> rfl
   · rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ hx]; simp only [hx, if_false]
 
-theorem runPrependOnCore_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (c' : CoreId) (x : SeLe4n.ThreadId) :
-    (st.runPrependOnCore c t p).runLinkOn c' x = (st.runPrependLinks c t p).runLinkOn c' x := rfl
-
 /-- Head-enqueueing a TCB that is on no other core's queue keeps every core's
 queue in agreement with the threads. -/
 theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}

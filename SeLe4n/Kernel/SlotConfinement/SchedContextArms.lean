@@ -521,42 +521,6 @@ theorem setThreadCpuAffinityWithMigration_confinedToCores
   · exact .inl h1
   · right; simp only [h1, false_or, or_self] at hc; exact hc
 
-/-- A priority write keeps every thread's affinity and IPC state — the two
-fields a home core and a blocking edge are read from. -/
-theorem updatePrioritySource_tcbChainFields (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
-    ((SchedContext.PriorityManagement.updatePrioritySource st tid tcb p).getTcb? t).map
-        (fun x => (x.cpuAffinity, x.ipcState)) =
-      (st.getTcb? t).map (fun x => (x.cpuAffinity, x.ipcState)) := by
-  unfold SchedContext.PriorityManagement.updatePrioritySource
-  by_cases h : tid.toObjId = t.toObjId
-  · have ht : tid = t := ThreadId.toObjId_injective _ _ h
-    subst ht
-    rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv]
-    cases st.getTcb? tid <;> rfl
-  · rw [SystemState.updateTcb_getTcb?_ne _ _ _ hInv _ h]
-
-/-- Re-storing a thread's TCB with the same affinity and IPC state keeps every
-thread's pair of chain fields — the MCP ceiling write is one. -/
-theorem insertTcb_tcbChainFields (st result : SystemState) (tid0 : SeLe4n.ThreadId)
-    (t0 t' : TCB) (hInv : st.objects.invExt)
-    (hOld : st.objects[tid0.toObjId]? = some (.tcb t0))
-    (hAff : t'.cpuAffinity = t0.cpuAffinity) (hIpc : t'.ipcState = t0.ipcState)
-    (hObj : result.objects = st.objects.insert tid0.toObjId (.tcb t')) (t : SeLe4n.ThreadId) :
-    (result.getTcb? t).map (fun x => (x.cpuAffinity, x.ipcState)) =
-      (st.getTcb? t).map (fun x => (x.cpuAffinity, x.ipcState)) := by
-  unfold SystemState.getTcb?
-  rw [hObj]
-  rw [ObjectStore.getElem?_insert st.objects tid0.toObjId (.tcb t') hInv t.toObjId]
-  by_cases hk : tid0.toObjId == t.toObjId
-  · simp only [hk, if_pos]
-    have hkey : st.objects[t.toObjId]? = some (.tcb t0) := by
-      have : t.toObjId = tid0.toObjId := (eq_of_beq hk).symm
-      rw [this]; exact hOld
-    rw [hkey]
-    simp [hAff, hIpc]
-  · simp only [hk, if_neg, Bool.not_eq_true]
-
 /-- WS-ZA ZA6.4: the configure's resume tail writes the bound thread's home core
 alone: a removal or a placement there, and a reschedule flag, which is no
 observable slot. -/

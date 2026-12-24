@@ -119,14 +119,6 @@ theorem not_mem_empty (tid : ThreadId) : ¬(tid ∈ (empty : RunQueue)) := by
 theorem not_mem_toList_of_not_mem (rq : RunQueue) (tid : ThreadId)
     (h : ¬(tid ∈ rq)) : tid ∉ rq.toList := fun h' => h ((rq.mem_toList_iff_mem tid).mp h')
 
-theorem membership_implies_flat (rq : RunQueue) (tid : ThreadId)
-    (h : tid ∈ rq) : tid ∈ rq.toList := (rq.mem_toList_iff_mem tid).mpr h
-
-/-- Two queues answer membership alike when their orders hold the same threads. -/
-theorem contains_eq_of_mem_iff {a b : RunQueue} {t u : ThreadId}
-    (h : t ∈ a.toList ↔ u ∈ b.toList) : a.contains t = b.contains u := by
-  unfold contains; exact decide_eq_decide.mpr h
-
 theorem code_eq_iff (x : ThreadId) (c : UInt64) : code x = c ↔ x = decode c := by
   constructor
   · intro h; rw [← h, decode_code]
@@ -453,10 +445,6 @@ theorem priorityOf_rotateToBack (rq : RunQueue) (tid x : ThreadId) :
     · rw [if_neg hx, if_neg hx]
   · rw [rotateToBack_of_not_mem rq tid hc]
 
-theorem mem_atPriority (rq : RunQueue) (prio : Priority) (t : ThreadId) :
-    t ∈ rq.atPriority prio ↔ t ∈ rq ∧ rq.priorityOf t = some prio := by
-  unfold atPriority; rw [List.mem_filter, mem_toList_iff_mem]; simp
-
 theorem maxPriority_eq_none_iff (rq : RunQueue) : rq.maxPriority = none ↔ rq.toList = [] := by
   unfold maxPriority toList
   rw [Option.map_eq_none_iff, List.max?_eq_none_iff, List.map_eq_nil_iff, List.map_eq_nil_iff]
@@ -564,28 +552,6 @@ theorem insert_preserves_toList_nodup (rq : RunQueue) (tid : ThreadId) (prio : P
 theorem remove_toList_of_not_mem (rq : RunQueue) (tid : ThreadId) (h : tid ∉ rq) :
     (rq.remove tid).toList = rq.toList := by rw [remove_of_not_mem rq tid h]
 
-/-- WS-H6: a thread in the max-priority bucket is a member of the run queue. -/
-theorem maxPriorityBucket_subset (rq : RunQueue) (t : ThreadId)
-    (ht : t ∈ rq.maxPriorityBucket) : t ∈ rq := by
-  unfold maxPriorityBucket at ht
-  split at ht
-  · simp at ht
-  · exact ((mem_atPriority _ _ _).mp ht).1
-
-theorem maxPriorityBucket_priorityOf (rq : RunQueue) (t : ThreadId)
-    (ht : t ∈ rq.maxPriorityBucket) :
-    ∃ prio, rq.maxPriority = some prio ∧ rq.priorityOf t = some prio := by
-  unfold maxPriorityBucket at ht
-  split at ht
-  · simp at ht
-  · next prio hp => exact ⟨prio, hp, ((mem_atPriority _ _ _).mp ht).2⟩
-
-theorem mem_maxPriorityBucket_of_priorityOf (rq : RunQueue) (t : ThreadId) (prio : Priority)
-    (hMem : t ∈ rq) (hTP : rq.priorityOf t = some prio) (hMP : rq.maxPriority = some prio) :
-    t ∈ rq.maxPriorityBucket := by
-  unfold maxPriorityBucket; rw [hMP]
-  exact (mem_atPriority _ _ _).mpr ⟨hMem, hTP⟩
-
 -- ============================================================================
 -- Tables for the frozen snapshot (built once, at freeze)
 -- ============================================================================
@@ -607,14 +573,6 @@ def byPriorityTableOf (l : List ThreadId) (prio : ThreadId → Priority) :
   l.foldl (fun t tid =>
     let p := prio tid
     t.insert p ((t.get? p).getD [] ++ [tid])) (RHTable.empty 16 (by omega))
-
-/-- A fold reads its step only at the list's members. -/
-theorem foldl_congr_mem {α β : Type} (f g : β → α → β) :
-    ∀ (l : List α) (b : β), (∀ a ∈ l, ∀ b, f b a = g b a) → l.foldl f b = l.foldl g b
-  | [], _, _ => rfl
-  | a :: r, b, h => by
-    rw [List.foldl_cons, List.foldl_cons, h a (List.mem_cons_self ..) b]
-    exact foldl_congr_mem f g r _ (fun x hx => h x (List.mem_cons_of_mem _ hx))
 
 theorem foldl_insert_invExtK {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
     (f : RHTable α β → ThreadId → α × β) :

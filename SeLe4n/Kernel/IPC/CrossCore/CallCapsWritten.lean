@@ -54,7 +54,7 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
-  have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
+  have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
   have hK := capTransferK_eq
@@ -104,7 +104,7 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
-  have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
+  have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
   have hK := capTransferK_eq

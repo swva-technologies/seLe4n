@@ -237,7 +237,6 @@ SeLe4n.Platform.RPi5.VSpaceBoot.permsMmioRW_wxCompliant	a closed statement over 
 SeLe4n.Platform.RPi5.VSpaceBoot.permsTextRX_wxCompliant	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_admits_bootSafe	a closed statement over concrete definitions: elaborating it is a build-time check
 _private.SeLe4n.Kernel.IPC.Invariant.DispatchPayoff.0.SeLe4n.Kernel.witnessKeysNe	a closed statement over concrete definitions: elaborating it is a build-time check
-_private.SeLe4n.Kernel.Scheduler.Operations.Preservation.0.SeLe4n.Kernel.saveOutgoingContext_effectiveBucketPriority_eq	named by docs/planning/CONTEXT_BY_VALUE_PLAN.md as evidence; no code consumes it yet
 _private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicCpuRegion_mem	a closed statement over concrete definitions: elaborating it is a build-time check
 _private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicDistRegion_mem	a closed statement over concrete definitions: elaborating it is a build-time check
 _private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.uartRegion_mem	a closed statement over concrete definitions: elaborating it is a build-time check

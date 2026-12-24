@@ -3170,19 +3170,8 @@ end PerCoreIdle
 /-! ## `ResumePerCore` -/
 section ResumePerCore
 open SeLe4n.Kernel.CoreDispatch
-open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWake)
--- SM5.F.5/.6 restoreToReadyOnCore / restoreToReadyWithWake.
-#check @restoreToReadyOnCore
-#check @restoreToReadyWithWake
+-- The per-core resume.
 #check @SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_invExt
-#check @restoreToReadyOnCore_preserves_objects_invExt
-#check @restoreToReadyOnCore_currentOnCore
-#check @restoreToReadyOnCore_runQueueOnCore_ne
-#check @restoreToReadyWithWake_state
-#check @restoreToReadyWithWake_no_sgi_if_local
-#check @restoreToReadyWithWake_emits_sgi_if_remote
-#check @restoreToReadyWithWake_sgi_is_reschedule
-#check @restoreToReadyWithWake_preserves_objects_invExt
 -- D11 memory-model HB, F13 complete resume, and the cross-core wake dispatch.
 #check @SeLe4n.Kernel.Concurrency.wakeOrdering_synchronizesWith
 #check @SeLe4n.Kernel.Concurrency.wakeOrdering_happensBefore
@@ -3199,8 +3188,6 @@ open SeLe4n.Kernel.Lifecycle.Suspend (restoreToReadyOnCore restoreToReadyWithWak
 #check @resumeThreadOnCore_local_no_sgi
 #check @resumeThreadOnCore_remote_sgi
 #check @computeCrossCoreSgis
-#check @computeCrossCoreSgis_all_reschedule
-#check @computeCrossCoreSgis_nil_single_core
 end ResumePerCore
 
 /-! ## `PerCoreDomain` -/

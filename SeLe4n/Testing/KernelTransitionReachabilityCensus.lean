@@ -1069,8 +1069,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Concurrency.updateObjectAt
   , `SeLe4n.Kernel.Concurrency.withLockSet
   , `SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingValid
-  , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyOnCore
-  , `SeLe4n.Kernel.Lifecycle.Suspend.restoreToReadyWithWake
   , `SeLe4n.Kernel.Lifecycle.Suspend.resumeThread
   , `SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadReady
   , `SeLe4n.Kernel.Lifecycle.Suspend.suspendThread
@@ -1080,7 +1078,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.Liveness.traceStateAt
   -- WS-ZA ZA6.33: the state the cross-core resume wake hands its
   -- schedulability gate, named for the wake's proofs.
-  , `SeLe4n.Kernel.CoreDispatch.resumeWakeMidState
   -- KSC-1 PR C (`v0.36.55`): the two-state form, kept as the statement the
   -- seam theorems are written against.  The seams run its body,
   -- `scheduleLocalSuccessorFrom`, over the caller they captured before the

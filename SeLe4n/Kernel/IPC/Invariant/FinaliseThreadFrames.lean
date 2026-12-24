@@ -294,15 +294,6 @@ theorem of_runCoresAgree {s s' : SystemState} {y : SeLe4n.ThreadId}
     simp only [Option.map_some, Option.some.injEq] at e
     rw [e]; exact hb t hs
 
-/-- A thread queued on a core has a bounded code. -/
-theorem of_queuedOn {s : SystemState} {y : SeLe4n.ThreadId} {c : CoreId}
-    (h : s.queuedOn c y = true) : runCodeBounded s y := by
-  intro t ht
-  unfold SystemState.queuedOn at h
-  rw [ht] at h
-  simp only [beq_iff_eq] at h
-  rw [h]; exact Nat.le_of_lt c.isLt
-
 /-- A bounded word of a thread queued on no core is `numCores`. -/
 theorem eq_zero {s : SystemState} {y : SeLe4n.ThreadId} {t : TCB} (hb : runCodeBounded s y)
     (ht : s.getTcb? y = some t) (hq : ∀ c : CoreId, s.queuedOn c y = false) :
@@ -356,34 +347,6 @@ theorem descheduleAtPlacement (s : SystemState) (w y : SeLe4n.ThreadId)
     intro t' ht'
     exact runRemoveOnCore s c w y hb t' ht'
   · exact hb
-
-/-- **A requeue keeps every run-core code bounded**: the requeued thread is left
-queued on the core, and no other thread's code moves. -/
-theorem runRequeueOnCore (S : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (y : SeLe4n.ThreadId) (hb : runCodeBounded S y) :
-    runCodeBounded (S.runRequeueOnCore c t p) y := by
-  intro t' ht'
-  by_cases hyt : y = t
-  · subst hyt
-    have hS : (S.getTcb? y).isSome = true := by
-      have h1 := SystemState.runEnqueueAdmitted_getTcb?_isSome (S.runRemoveOnCore c y) c y y p
-      have h2 := SystemState.runRemoveOnCore_getTcb?_isSome S c y y
-      have h3 : (S.runRequeueOnCore c y p).getTcb? y =
-          ((S.runRemoveOnCore c y).runEnqueueAdmitted c y p).getTcb? y := by
-        unfold SystemState.getTcb?; rw [SystemState.runRequeueOnCore_objects]
-      rw [← h2, ← h1, ← h3, ht']; rfl
-    have hq := SystemState.runRequeueOnCore_queuedOn S c y p c y
-    rw [if_pos rfl, hS] at hq
-    simp only [decide_true, Bool.and_self] at hq
-    exact of_queuedOn hq t' ht'
-  · have hM := SystemState.runRequeueOnCore_runCoreCode_ne S c t y p hyt
-    rw [ht'] at hM
-    cases h1 : S.getTcb? y with
-    | none => rw [h1] at hM; cases hM
-    | some t1 =>
-      rw [h1] at hM
-      simp only [Option.map_some, Option.some.injEq] at hM
-      rw [hM]; exact hb t1 h1
 
 end runCodeBounded
 

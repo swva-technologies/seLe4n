@@ -876,32 +876,6 @@ theorem scheduleLocalSuccessor_idle_of_no_candidate (pre post : SystemState) (ex
   rw [if_pos hNeeded, hChosen]
   simp [hIn]
 
-/-- WS-SM SM5.F.4: the dispatch body emits only `.reschedule` SGIs. -/
-theorem crossCoreSgiBody_reschedule (pre post : SystemState) (ec : CoreId) (oid : ObjId)
-    (p : CoreId × SgiKind) (h : crossCoreSgiBody pre post ec oid = some p) :
-    p.2 = SgiKind.reschedule := by
-  unfold crossCoreSgiBody SystemState.getObject? at h
-  split at h
-  · split at h
-    · simp only [] at h
-      split at h
-      · split at h
-        · simp at h
-        · split at h
-          · simp at h
-          · simp only [Option.some.injEq] at h; rw [← h]
-      · split at h
-        · split at h
-          · simp at h
-          · split at h
-            · simp only [Option.some.injEq] at h; rw [← h]
-            · split at h
-              · simp only [Option.some.injEq] at h; rw [← h]
-              · simp at h
-        · simp at h
-    · simp at h
-  · simp at h
-
 /-- PR #831 review 4: on a single-core deployment the pre-state current scan
 can only resolve to the boot core — every secondary current slot is empty. -/
 theorem currentScan_boot_of_single_core (pre : SystemState) (tid : SeLe4n.ThreadId)
@@ -917,60 +891,13 @@ theorem currentScan_boot_of_single_core (pre : SystemState) (tid : SeLe4n.Thread
   · rw [hNoRemoteCur c hB] at hp
     simp at hp
 
-/-- WS-SM SM5.F.4: under all-boot homes AND empty secondary current slots
-(single-core deployment — PR #831 review 4 added the current-slot premise when
-the descheduled/lowered rules were re-keyed from the home to the pre-state
-running core) the dispatch body is `none`. -/
-theorem crossCoreSgiBody_none_single_core (pre post : SystemState) (oid : ObjId)
-    (hAllBoot : ∀ t, SeLe4n.Kernel.determineTargetCore post t = bootCoreId)
-    (hNoRemoteCur : ∀ c : CoreId, c ≠ bootCoreId →
-      pre.scheduler.currentOnCore c = none) :
-    crossCoreSgiBody pre post bootCoreId oid = none := by
-  unfold crossCoreSgiBody SystemState.getObject?
-  split
-  · split
-    · simp only []
-      split
-      · rw [if_pos (by simp [hAllBoot])]
-      · split
-        · rename_i preCur heq
-          rw [if_pos (by
-            simp [currentScan_boot_of_single_core pre _ hNoRemoteCur heq])]
-        · rfl
-    · rfl
-  · rfl
-
-/-- WS-SM SM6.B (the wake-SGI fix, positive direction): a thread that becomes newly
-runnable on a *remote* home core — present in `pre`, in `post`'s home-core run queue
-but *not* in `pre`'s home-core run queue — makes the dispatch body emit a
-`.reschedule` SGI to that home core.  This is the cross-core poke a notification /
-endpoint-call wake warrants; the earlier priority-only gate dropped it (a wake leaves
-the effective priority unchanged).  The positive companion of
-`crossCoreSgiBody_reschedule` (kind) and `crossCoreSgiBody_none_single_core`
-(single-core inertness). -/
-theorem crossCoreSgiBody_remote_wake (pre post : SystemState) (execCore : CoreId)
-    (oid : ObjId) (tpost tpre : TCB)
-    (hPost : post.objects[oid]? = some (.tcb tpost))
-    (hPre : pre.getTcb? tpost.tid = some tpre)
-    (hRemote : SeLe4n.Kernel.determineTargetCore post tpost.tid ≠ execCore)
-    (hPostRq : post.queuedOn (SeLe4n.Kernel.determineTargetCore post tpost.tid) tpost.tid = true)
-    (hPreNotRq : pre.queuedOn (SeLe4n.Kernel.determineTargetCore post tpost.tid) tpost.tid = false) :
-    crossCoreSgiBody pre post execCore oid
-      = some (SeLe4n.Kernel.determineTargetCore post tpost.tid, SgiKind.reschedule) := by
-  unfold crossCoreSgiBody SystemState.getObject?
-  rw [hPost]
-  simp only [hPre]
-  rw [if_pos hPostRq, if_neg (by simpa using hRemote),
-      if_neg (by simp [hPreNotRq])]
-
 /-- WS-SM SM6.E (the deschedule-SGI rule, positive direction): a thread that was
 **actively current** on some *remote* core in `pre` (the pre-state running-core
 scan — PR #831 review 4: keyed on the core actually running it, which for an
 unbound thread may differ from its home) and in `post` is neither current there
 nor queued on its home makes the dispatch body emit a `.reschedule` SGI to that
 running core — the cross-core poke a suspend/cancellation of a running victim
-warrants, so that core stops executing it.  The suspend-side companion of
-`crossCoreSgiBody_remote_wake`. -/
+warrants, so that core stops executing it. -/
 theorem crossCoreSgiBody_remote_deschedule (pre post : SystemState) (execCore : CoreId)
     (oid : ObjId) (tpost tpre : TCB) (preCur : CoreId)
     (hPost : post.objects[oid]? = some (.tcb tpost))
@@ -1015,46 +942,6 @@ theorem crossCoreSgiBody_remote_deboost_current (pre post : SystemState)
   simp only [hPre, hFind]
   rw [if_neg (by simp [hPostNotRq]), if_neg (by simpa using hRemote),
       if_neg (by simp [hPostCur]), if_pos (by simp [SeLe4n.Model.TCB.schedKey, hDrop])]
-
-/-- WS-SM SM5.F.4: every SGI the diff-based dispatch emits is a `.reschedule` — it
-pokes cores only to reschedule, never with a foreign SGI kind. -/
-theorem computeCrossCoreSgis_all_reschedule (pre post : SystemState) (ec : CoreId) :
-    ∀ p ∈ computeCrossCoreSgis pre post ec, p.2 = SgiKind.reschedule := by
-  intro p hp
-  have hsub := SeLe4n.Kernel.Concurrency.dedupCrossCoreSgis_subset _ p hp
-  -- Round 16: two sources now — the object-indexed rules and the slot rule.
-  rcases List.mem_append.mp hsub with hObj | hSlot
-  · obtain ⟨oid, _, hbody⟩ := ObjectStore.exists_of_mem_fold_elim_cons post.objects
-      (fun oid _ => crossCoreSgiBody pre post ec oid) p hObj
-    exact crossCoreSgiBody_reschedule pre post ec oid p hbody
-  · exact currentSlotChangeSgis_reschedule pre post ec p hSlot
-
-/-- WS-SM SM5.F.4 (single-core inertness): on a single-core deployment (every thread
-on the boot core ⇒ home = `bootCoreId` = `execCore`) the diff-based dispatch emits NO
-SGI.  No production thread on the current single-core path has a remote home, so
-`computeCrossCoreSgis` is `[]` there — the dispatch is safe to wire (trace-preserving)
-and activates only once per-core affinities exist. -/
-theorem computeCrossCoreSgis_nil_single_core (pre post : SystemState)
-    (hAllBoot : ∀ t, SeLe4n.Kernel.determineTargetCore post t = bootCoreId)
-    (hNoRemoteCur : ∀ c : CoreId, c ≠ bootCoreId →
-      pre.scheduler.currentOnCore c = none)
-    (hNoRemoteCurPost : ∀ c : CoreId, c ≠ bootCoreId →
-      post.scheduler.currentOnCore c = none) :
-    computeCrossCoreSgis pre post bootCoreId = [] := by
-  unfold computeCrossCoreSgis currentSlotChangeSgis objectRuleSgis
-  rw [ObjectStore.fold_elim_cons_eq_nil post.objects _ (fun oid _ =>
-    crossCoreSgiBody_none_single_core pre post oid hAllBoot hNoRemoteCur)]
-  -- Round 16: the slot rule is nil for the same reason the object rules are —
-  -- on a single-core deployment no remote core is running anything in EITHER
-  -- state, so no remote slot can have changed.  The post-state hypothesis is
-  -- new and is not a weakening: it is the same single-core fact as the
-  -- pre-state one, which the object rules already required.
-  rw [List.filter_eq_nil_iff.mpr]
-  · rfl
-  · intro c _
-    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not]
-    intro hne
-    rw [hNoRemoteCur c (by simpa using hne), hNoRemoteCurPost c (by simpa using hne)]
 
 -- ============================================================================
 -- WS-SM SM8.B — the context-restore obligation, as a tripwire

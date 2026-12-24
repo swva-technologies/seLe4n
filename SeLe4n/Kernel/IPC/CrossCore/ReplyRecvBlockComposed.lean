@@ -2041,11 +2041,6 @@ theorem replyRecvOnCore_arm_deliveredLong (arm : ReplyRecvArm)
 
 /-! ### The fault answer -/
 
-/-- The reply leg of a fault answer is the reply leg of the empty message. -/
-theorem storeFaultReplyLeg_eq_empty (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) :
-    storeFaultReplyLeg st c rid = storeReplyLeg st c rid IpcMessage.empty := rfl
-
 theorem ipcBufferReadsAgree_storeReplyLeg (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) :
     ipcBufferReadsAgree (storeReplyLeg st c rid msg) st := by
@@ -2145,7 +2140,7 @@ theorem replyRecvTransferOnCore_arm_fault_inPlace (arm : ReplyRecvArm)
       performFaultAnswer (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c ct.faultKind label
         ct.faultIp ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
         ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) 0 := by
-    rw [← hAp, hAns, storeFaultReplyLeg_eq_empty]; rfl
+    rw [← hAp, hAns, storeFaultReplyLeg_eq]; rfl
   have hSL : ∀ Z, replyRecvStageLast (replyRecvCallerFaultAnswer? st c label
       { registers := Architecture.regMessageBody layout rf len, badge := badge }) Z c 0 = Z :=
     fun Z => by rw [hAns]; rfl
@@ -2223,7 +2218,7 @@ theorem replyRecvTransferOnCore_arm_fault_inPlaceLong (arm : ReplyRecvArm)
       performFaultAnswerLong (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c ct.faultKind
         label ct.faultIp ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3
         ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7 tid rf len := by
-    rw [hAns, storeFaultReplyLeg_eq_empty]
+    rw [hAns, storeFaultReplyLeg_eq]
     exact faultReplyApplyOnCore_decode_eq_performFaultAnswerLong _ c ct tf hPF _ _ tid rf len
       (replyWordOr_longReplyRecvRegs st _ tid rf len label hLen hW)
   have hSL : ∀ Z, replyRecvStageLast (replyRecvCallerFaultAnswer? st c label msg) Z c 0 = Z :=

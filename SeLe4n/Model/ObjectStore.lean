@@ -1515,15 +1515,6 @@ theorem exists_of_mem_fold_elim_cons {β : Type} (s : ObjectStore)
   · cases h
   · exact ⟨p.1, p.2, hp⟩
 
-/-- A collecting fold whose step yields nothing lists nothing. -/
-theorem fold_elim_cons_eq_nil {β : Type} (s : ObjectStore)
-    (g : SeLe4n.ObjId → KernelObject → Option β) (h : ∀ k v, g k v = none) :
-    s.fold [] (fun acc k v => (g k v).elim acc (· :: acc)) = [] := by
-  rw [List.eq_nil_iff_forall_not_mem]
-  intro x hx
-  obtain ⟨k, v, hk⟩ := s.exists_of_mem_fold_elim_cons g x hx
-  rw [h] at hk; cases hk
-
 end ObjectStore
 
 namespace ObjectStore
@@ -1543,12 +1534,6 @@ theorem toList_eq_entries_reverse (s : ObjectStore) : s.toList = s.entries.rever
 theorem toList_emptyCollection : ({} : ObjectStore).toList = [] := by
   rw [toList_eq_entries_reverse, show ({} : ObjectStore) = empty 16 (by decide) from rfl,
     entries_empty]; rfl
-
-/-- A fold is the left fold of the listed objects, last listed first. -/
-theorem fold_eq_toList_reverse_foldl {γ : Type} (s : ObjectStore) (init : γ)
-    (f : γ → SeLe4n.ObjId → KernelObject → γ) :
-    s.fold init f = s.toList.reverse.foldl (fun acc p => f acc p.1 p.2) init := by
-  rw [toList_eq_entries_reverse, List.reverse_reverse, fold_eq_foldl_entries]
 
 /-- The listed ids are distinct. -/
 theorem toList_keys_nodup (s : ObjectStore) (_hExt : s.invExt) :
@@ -1620,30 +1605,6 @@ theorem size_eq_of_present_iff (s s' : ObjectStore) (hExt : s.invExt)
   show s.count = s'.count
   rw [hExt, hExt']; exact entries_length_of_present h
 
-/-- A fold whose step reads only the id, and whose steps commute, is the left
-fold of any duplicate-free list of the stored ids. -/
-theorem fold_eq_foldl_of_keys {γ : Type} (s : ObjectStore) (_hExt : s.invExt)
-    (l : List SeLe4n.ObjId) (hl : l.Nodup) (hMem : ∀ k, k ∈ l ↔ s[k]? ≠ none)
-    (f : γ → SeLe4n.ObjId → KernelObject → γ) (g : γ → SeLe4n.ObjId → γ)
-    (hfg : ∀ acc k v, s[k]? = some v → f acc k v = g acc k)
-    (comm : ∀ z x y, g (g z x) y = g (g z y) x) (init : γ) :
-    s.fold init f = l.foldl g init := by
-  rw [fold_eq_foldl_entries]
-  have h1 : s.entries.foldl (fun acc p => f acc p.1 p.2) init = s.keys.foldl g init := by
-    unfold keys
-    rw [List.foldl_map]
-    have hm : ∀ p ∈ s.entries, s[p.1]? = some p.2 := fun p hp => mem_entries.1 hp
-    generalize s.entries = L at hm
-    induction L generalizing init with
-    | nil => rfl
-    | cons p L ih =>
-      simp only [List.foldl_cons]
-      rw [hfg _ _ _ (hm p (List.mem_cons_self ..))]
-      exact ih _ fun q hq => hm q (List.mem_cons_of_mem _ hq)
-  rw [h1]
-  exact (perm_of_nodup_of_mem_iff s.keys_nodup' hl fun k => by
-    rw [mem_keys_iff, hMem]).foldl_eq' (fun x _ y _ z => comm z x y) init
-
 /-! ### What a walk sees, slot by slot -/
 
 /-- What a walk over the store sees through `view`, in id order: for each slot,
@@ -1652,30 +1613,6 @@ under any step that reads only the view (`fold_eq_foldl_slotView`). -/
 noncomputable def slotView {δ : Type} (s : ObjectStore) (view : KernelObject → δ) :
     List (Option (SeLe4n.ObjId × δ)) :=
   (List.range s.capacity).map fun i => (s.entryAt i).map fun p => (p.1, view p.2)
-
-/-- An in-place update that keeps the view of the object it rewrites keeps the
-slot view. -/
-theorem slotView_mapValueAt {δ : Type} (s : ObjectStore) (k : SeLe4n.ObjId)
-    (f : KernelObject → KernelObject) (view : KernelObject → δ)
-    (h : ∀ v, s[k]? = some v → view (f v) = view v) :
-    (s.mapValueAt k f).slotView view = s.slotView view := by
-  unfold slotView
-  rw [mapValueAt_capacity]
-  apply List.map_congr_left
-  intro i _
-  unfold entryAt
-  split
-  · show (((s.mapValueAt k f)[SeLe4n.ObjId.ofNat i]?).map _).map _ =
-      ((s[SeLe4n.ObjId.ofNat i]?).map _).map _
-    rw [getElem?_mapValueAt]
-    split
-    · next e =>
-      have e' : k = SeLe4n.ObjId.ofNat i := eq_of_beq e
-      cases hv : s[SeLe4n.ObjId.ofNat i]? with
-      | none => rfl
-      | some v => simp [h v (e' ▸ hv)]
-    · rfl
-  · rfl
 
 /-- A fold whose step reads only the view is the left fold of the slot view. -/
 theorem fold_eq_foldl_slotView {γ δ : Type} (s : ObjectStore)

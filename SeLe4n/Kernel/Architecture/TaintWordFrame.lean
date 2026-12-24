@@ -129,20 +129,6 @@ theorem getTcb?_back (h : objectsAgreeOffTaint st st') {tid : SeLe4n.ThreadId} {
   obtain ⟨t, w, h1, rfl⟩ := tcb_back_eq h ((getTcb?_eq_some_iff _ _ _).mp h2)
   exact ⟨t, w, (getTcb?_eq_some_iff _ _ _).mpr h1, rfl⟩
 
-/-- A thread read of the first state is one of the second with words written. -/
-theorem getTcb?_fwd (h : objectsAgreeOffTaint st st') {tid : SeLe4n.ThreadId} {t : TCB}
-    (h1 : st.getTcb? tid = some t) : ∃ w, st'.getTcb? tid = some (t.withTaintWords w) := by
-  obtain ⟨w, h2⟩ := tcb_fwd_eq h ((getTcb?_eq_some_iff _ _ _).mp h1)
-  exact ⟨w, (getTcb?_eq_some_iff _ _ _).mpr h2⟩
-
-/-- A thread read misses on one side exactly when on the other. -/
-theorem getTcb?_none_iff (h : objectsAgreeOffTaint st st') (tid : SeLe4n.ThreadId) :
-    st'.getTcb? tid = none ↔ st.getTcb? tid = none := by
-  unfold getTcb?; rw [getElem?_eq h]
-  cases st.objects[tid.toObjId]? with
-  | none => rfl
-  | some o => cases o <;> simp [KernelObject.withTaintWords]
-
 @[simp] theorem getSchedContext?_eq (h : objectsAgreeOffTaint st st')
     (x : SeLe4n.SchedContextId) : st'.getSchedContext? x = st.getSchedContext? x := by
   unfold getSchedContext?; rw [getElem?_eq h]

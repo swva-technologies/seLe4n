@@ -6122,8 +6122,8 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         -- hands the home core a `.reschedule` SGI.  The SGI is dropped here for
         -- the same reason `.tcbSuspend` drops its own: the diff seam re-derives
         -- cross-core pokes from the committed `(pre, post)` states, and a thread
-        -- newly runnable on a remote home core is exactly
-        -- `crossCoreSgiBody_remote_wake`.
+        -- newly runnable on a remote home core is one of
+        -- the cases the diff emits for.
         --
         -- Review round (PR #887): a thread suspended fail-closed by the fault
         -- path keeps its fault as a diagnostic.  Resuming it must retire that

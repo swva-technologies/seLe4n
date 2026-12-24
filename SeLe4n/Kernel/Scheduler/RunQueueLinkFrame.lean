@@ -243,16 +243,6 @@ theorem congr {a a' b b' : SystemState} (ha : a'.objects = a.objects)
 variable {st st' : SystemState} (h : objectsAgreeOffRunLinks st' st)
 include h
 
-/-- WS-UC UC2: the two stores hold the same identifiers, so they count the same
-objects. -/
-theorem objects_size_eq (hInv' : st'.objects.invExt) (hInv : st.objects.invExt) :
-    st'.objects.size = st.objects.size :=
-  ObjectStore.size_eq_of_present_iff _ _ hInv' hInv fun x => by
-    have hx := congrArg Option.isSome (h x)
-    simp only [Option.isSome_map] at hx
-    change st'.objects[x]? ≠ none ↔ st.objects[x]? ≠ none
-    rw [← Option.isSome_iff_ne_none, ← Option.isSome_iff_ne_none, hx]
-
 /-- WS-UC UC2: the two stores hold objects of the same kind at every key — what
 the store's kind check (`storeKeepsKind`) reads. -/
 theorem getObjectType? (x : SeLe4n.ObjId) : st'.getObjectType? x = st.getObjectType? x := by
@@ -633,14 +623,6 @@ theorem StateMono.of_agreeOffRunLinks {st st' : SystemState} (h : objectsAgreeOf
   StateMono.of_stateFields fun t =>
     TCB.map_proj_eq_of_map_withoutRunLinks_eq (fun x => (x.ipcState, x.threadState, x.cpuAffinity))
       (h.getTcb? t)
-
-/-- A step that writes only run-queue links keeps every table back-link: a
-thread holds none. -/
-theorem TableReferenceFrame.of_agreeOffRunLinks {st st' : SystemState}
-    (h : objectsAgreeOffRunLinks st' st) :
-    TableReferenceFrame st st' :=
-  .of_map (g := KernelObject.withoutRunLinks) (fun o => by cases o <;> rfl) h
-
 
 -- ============================================================================
 -- Only the object store and the scheduler change
@@ -1152,16 +1134,6 @@ theorem runRequeueOnCore_runQueueOnCore_ne (st : SystemState) (c c' : CoreId) (t
     (p : SeLe4n.Priority) (h : c ≠ c') :
     (st.runRequeueOnCore c t p).scheduler.runQueueOnCore c' = st.scheduler.runQueueOnCore c' := by
   simp [runRequeueOnCore_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ h]
-
-theorem runEnqueueAdmitted_getTcb?_isSome (st : SystemState) (c : CoreId) (t y : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) :
-    ((st.runEnqueueAdmitted c t p).getTcb? y).isSome = (st.getTcb? y).isSome := by
-  unfold runEnqueueAdmitted; dsimp only
-  split
-  · rfl
-  · show ((st.runAppendLinks c t p).getTcb? y).isSome = _
-    unfold runAppendLinks; dsimp only
-    rw [updateTcbAtCode_getTcb?_isSome, mapTcbInPlace_getTcb?_isSome]
 
 theorem runUnlinkLinks_objects_invExtK (st : SystemState) (t : SeLe4n.ThreadId)
     (pv nx : UInt64) (hK : st.objects.invExtK) :

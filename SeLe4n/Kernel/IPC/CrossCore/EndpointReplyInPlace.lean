@@ -148,13 +148,6 @@ theorem replyFrameUncut_of_head {st : SystemState} {rid : SeLe4n.ReplyId} {rp : 
   rw [(SystemState.getReply?_eq_some_iff _ _ _).mp hr] at hR
   cases hR; exact Or.inr ⟨s, hN⟩
 
-/-- A reply object linked to nothing is left where it is. -/
-theorem replyFrameUncut_of_unlinked {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply}
-    (hR : st.objects[rid.toObjId]? = some (.reply rp))
-    (hN : rp.next = none) (hP : rp.prev = none) : replyFrameUncut st rid := fun r hr => by
-  rw [(SystemState.getReply?_eq_some_iff _ _ _).mp hr] at hR
-  cases hR; exact Or.inl ⟨hN, hP⟩
-
 /-- The in-place reply's gate admits only a reply object the cut leaves where
 it is. -/
 theorem replyFrameUncut_of_wakes {st : SystemState} {c : SeLe4n.ThreadId} {ct : TCB}
