@@ -8,7 +8,8 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
-import SeLe4n.Kernel.Scheduler.Invariant.PerCorePreservation
+import SeLe4n.Kernel.Scheduler.Invariant.PerCore
+import SeLe4n.Kernel.Scheduler.Operations.Preservation
 import SeLe4n.Kernel.CrossSubsystemPerCore
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreSwitchToThread
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake

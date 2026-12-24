@@ -36,8 +36,8 @@ import SeLe4n.Kernel.SchedContext.ReleaseLinks
      context carries no priority or domain (seL4-MCS's), so the
      bind and the configure write none of the thread's.
   3. **Consumption sites unchanged:** the four production re-enqueue
-     sites (`handleYield`, `timerTick`, `timerTickBudget` unbound,
-     `switchDomain`) continue to use `tcb.priority`, eliminating
+     sites (the yield, the tick, the unbound slice expiry and the
+     domain switch) continue to use `tcb.priority`, eliminating
      the priority-inversion vector.  `tcb.priority` is the priority the
      selection reads: a thread has no other.
 - AK2-D (S-M02): `timeoutBlockedThreads` errors surfaced via
@@ -47,15 +47,15 @@ import SeLe4n.Kernel.SchedContext.ReleaseLinks
   enforces FIFO within equal-eligibility ties.
 - AK2-G (S-M05): `schedContextConfigure` purges stale replenishQueue
   entries before storing the reconfigured SchedContext.
-- AK2-I (S-M07): `switchDomain` impossible fallback emits
+- AK2-I (S-M07): `switchDomainOnCore`'s impossible fallback emits
   `.schedulerInvariantViolation` instead of silently returning unchanged
   state; proven unreachable under `domainScheduleEntriesPositive`.
-- AK2-J (S-M08): `migrateRunQueueBucket` fallback preserves RunQueue
+- AK2-J (S-M08): `migrateRunQueueBucketOnCore` fallback preserves RunQueue
   priority via `max(newPriority, threadPriority[tid]?)`.
 - AK2-L (S-L13..S-L18): LOW-tier scheduler batch documentation inline.
 
 **Deferred to AK2.5 (escape valve §20.3 of WS-AK plan):**
-- AK2-H (S-M06): route `schedule`/`switchDomain` through
+- AK2-H (S-M06): route the dispatch and the domain switch through
   `saveOutgoingContextChecked`/`restoreIncomingContextChecked`. Under
   `currentThreadValid` the unchecked variants are provably safe via
   `saveOutgoingContext_always_succeeds_under_currentThreadValid` (AI3-C),
@@ -107,13 +107,6 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueStage.of_releaseOnlyWrite
 
 -- WS-H12c: Frame lemmas — context save/restore do not affect scheduler state.
 
-@[simp] theorem saveOutgoingContext_scheduler (st : SystemState) :
-    (saveOutgoingContext st).scheduler = st.scheduler := by
-  simp only [saveOutgoingContext]
-  cases (st.scheduler.currentOnCore bootCoreId) with
-  | none => rfl
-  | some outTid => exact SystemState.updateTcb_scheduler _ _ _
-
 @[simp] theorem restoreIncomingContext_scheduler (st : SystemState) (tid : SeLe4n.ThreadId) :
     (restoreIncomingContext st tid).scheduler = st.scheduler := by
   simp only [restoreIncomingContext]
@@ -127,125 +120,6 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueStage.of_releaseOnlyWrite
   cases h : st.getTcb? tid with
   | none => simp_all
   | some _ => simp_all
-
-/-- `saveOutgoingContext` preserves the existence of a TCB at any object ID.
-If `st.objects[oid]? = some (.tcb tcb)`, then there exists a TCB at `oid`
-in `(saveOutgoingContext st).objects` as well. -/
-theorem saveOutgoingContext_preserves_tcb
-    (st : SystemState) (oid : SeLe4n.ObjId) (tcb : TCB)
-    (h : st.objects[oid]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt) :
-    ∃ tcb', (saveOutgoingContext st).objects[oid]? = some (.tcb tcb') := by
-  unfold saveOutgoingContext
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none => exact ⟨tcb, h⟩
-  | some outTid =>
-      dsimp only
-      cases hOut : st.getTcb? outTid with
-      | none => rw [SystemState.updateTcb_eq_self_of_none hOut]; exact ⟨tcb, h⟩
-      | some outTcb =>
-          rw [SystemState.updateTcb_eq_of_some hOut]
-          dsimp only
-          rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-          by_cases hEq : outTid.toObjId == oid
-          · simp [hEq]
-          · simp [hEq]; exact ⟨tcb, h⟩
-/-- `saveOutgoingContext` preserves all TCB fields except `registerContext`. -/
-theorem saveOutgoingContext_tcb_fields
-    (st : SystemState) (oid : SeLe4n.ObjId) (tcb : TCB)
-    (h : st.objects[oid]? = some (.tcb tcb))
-    (hObjInv : st.objects.invExt) :
-    ∃ tcb', (saveOutgoingContext st).objects[oid]? = some (.tcb tcb') ∧
-      tcb'.domain = tcb.domain ∧
-      tcb'.priority = tcb.priority ∧
-      tcb'.timeSlice = tcb.timeSlice ∧
-      tcb'.schedContextBinding = tcb.schedContextBinding := by
-  unfold saveOutgoingContext
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none => exact ⟨tcb, h, rfl, rfl, rfl, rfl⟩
-  | some outTid =>
-      dsimp only
-      cases hOut : st.getTcb? outTid with
-      | none => rw [SystemState.updateTcb_eq_self_of_none hOut]; exact ⟨tcb, h, rfl, rfl, rfl, rfl⟩
-      | some outTcb =>
-          rw [SystemState.updateTcb_eq_of_some hOut]
-          dsimp only
-          rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-          by_cases hEq : outTid.toObjId == oid
-          · simp only [hEq, ite_true]
-            have hEq' := beq_iff_eq.mp hEq
-            subst hEq'
-            rw [(SystemState.getTcb?_eq_some_iff st outTid outTcb).mp hOut] at h; cases h
-            exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
-          · simp [hEq]; exact ⟨tcb, h, rfl, rfl, rfl, rfl⟩
-/-- When `st.objects[oid]?` is not a TCB (i.e., `none` or a non-TCB object),
-`saveOutgoingContext` preserves the lookup unchanged. This is because the only
-insert targets `outTid.toObjId` where a TCB exists — if `oid` had no TCB, it
-cannot be that key. -/
-theorem saveOutgoingContext_preserves_non_tcb_lookup
-    (st : SystemState) (oid : SeLe4n.ObjId)
-    (hNonTcb : ∀ tcb, st.objects[oid]? ≠ some (.tcb tcb))
-    (hObjInv : st.objects.invExt) :
-    (saveOutgoingContext st).objects[oid]? = st.objects[oid]? := by
-  simp only [saveOutgoingContext]
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none => rfl
-  | some outTid =>
-      dsimp only
-      cases hOut : st.getTcb? outTid with
-      | none => rw [SystemState.updateTcb_eq_self_of_none hOut]
-      | some outTcb =>
-          rw [SystemState.updateTcb_eq_of_some hOut]
-          dsimp only
-          rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-          have hNe : ¬(outTid.toObjId == oid) := by
-            intro hEq
-            have hEq' := beq_iff_eq.mp hEq
-            subst hEq'
-            exact hNonTcb outTcb ((SystemState.getTcb?_eq_some_iff st outTid outTcb).mp hOut)
-          simp [hNe]
-/-- `saveOutgoingContext` preserves `timeSlicePositive`. The context save only
-changes `registerContext` on the outgoing TCB — no scheduler or time-slice
-field is modified. -/
-theorem saveOutgoingContext_preserves_timeSlicePositive
-    (st : SystemState) (hInv : timeSlicePositive st)
-    (hObjInv : st.objects.invExt) :
-    timeSlicePositive (saveOutgoingContext st) := by
-  intro tid hMem
-  have hSched : (saveOutgoingContext st).scheduler = st.scheduler := saveOutgoingContext_scheduler st
-  have hMemOrig : tid ∈ st.scheduler.runnable := by rwa [← hSched]
-  have hOrig := hInv tid hMemOrig
-  unfold saveOutgoingContext
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none => exact hOrig
-  | some outTid =>
-      dsimp only
-      cases hOut : st.getTcb? outTid with
-      | none => rw [SystemState.updateTcb_eq_self_of_none hOut]; exact hOrig
-      | some outTcb =>
-          rw [SystemState.updateTcb_eq_of_some hOut]
-          dsimp only
-          rw [ObjectStore.getElem?_insert st.objects _ _ hObjInv]
-          by_cases hEq : outTid.toObjId == tid.toObjId
-          · -- Same key: inserted TCB has same timeSlice as original
-            simp [hEq]
-            have hEq' := beq_iff_eq.mp hEq
-            -- `hOut` is the accessor equation; the key rewrite is about the
-            -- store subscript, so it crosses first.
-            have hOutRaw := (SystemState.getTcb?_eq_some_iff st outTid outTcb).mp hOut
-            rw [hEq'] at hOutRaw; simp [hOutRaw] at hOrig; exact hOrig
-          · simp [hEq]; exact hOrig
-/-- `saveOutgoingContext` preserves `objects.invExt`. The context save
-inserts a TCB at an existing key, which preserves the store's invariant. -/
-theorem saveOutgoingContext_preserves_objects_invExt
-    (st : SystemState) (hObjInv : st.objects.invExt) :
-    (saveOutgoingContext st).objects.invExt := by
-  unfold saveOutgoingContext
-  cases hCur : (st.scheduler.currentOnCore bootCoreId) with
-  | none => exact hObjInv
-  | some outTid =>
-      dsimp only
-      exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hObjInv
 
 /-- `restoreIncomingContext` preserves `timeSlicePositive`. The context restore
 only changes `machine.regs` — objects and scheduler state are unchanged. -/
@@ -278,110 +152,9 @@ the given thread ID does not correspond to a TCB in the object store. -/
   | none => rfl
   | some t => exact absurd ((SystemState.getTcb?_eq_some_iff st tid t).mp hObj) (h t)
 
-/-- WS-H12b/H-04 + WS-H12c/H-03: Scheduler step with dequeue-on-dispatch and
-inline context switch semantics.
-
-Failure modes are explicit:
-- malformed runnable entries (non-TCB object IDs) surface as `schedulerInvariantViolation`,
-- selecting a thread not present in runnable also surfaces as `schedulerInvariantViolation`.
-
-**Dequeue-on-dispatch (H-04):** After validation, the selected thread is
-removed from the run queue before being set as current. This matches seL4's
-`switchToThread` → `tcbSchedDequeue` semantics. The dispatched thread is
-re-enqueued only on preemption (`timerTick`), yield (`handleYield`), or
-domain switch (`switchDomain`).
-
-**Inline context switch (H-03):** The context switch is performed directly
-inside `schedule` rather than as separate save/restore helpers. This matches
-seL4's `switchToThread` design where the context switch is an integral part
-of thread dispatch. The transition:
-1. Save outgoing: if `current = some outTid`, store `machine.regs` into
-   the outgoing TCB's `registerContext`.
-2. Dequeue incoming thread from the run queue.
-3. Restore incoming: load `inTcb.registerContext` into `machine.regs`.
-4. Set `current` to the incoming thread.
-
-This ensures `contextMatchesCurrent` (machine.regs = currentThread.registerContext)
-is established atomically by `schedule` itself.
-
-**Performance note:** Membership validation uses O(1) HashSet-backed
-`tid ∈ (st'.scheduler.runQueueOnCore bootCoreId)`.
-
-**U8-D/U-L26: Starvation and fairness:** This is a strict fixed-priority
-preemptive scheduler matching seL4's classic scheduling model. Starvation
-freedom is NOT a property of this scheduler — a continuously runnable
-high-priority thread will indefinitely preempt lower-priority threads.
-seL4 delegates starvation prevention to user-level policy (e.g., MCS
-scheduling extensions, which are not yet modeled in seLe4n).
-
-**V5-D/V5-E design note:** `schedule` uses the unchecked `saveOutgoingContext` /
-`restoreIncomingContext` internally because all 20+ preservation proofs
-(`schedule_preserves_schedulerInvariantBundle`, etc.) unfold these functions by
-name. The checked variants (`saveOutgoingContextChecked` / `restoreIncomingContextChecked`)
-return `SystemState × Bool` for defense-in-depth at API boundaries; equivalence
-theorems (`saveOutgoingContextChecked_fst_eq`, `restoreIncomingContextChecked_fst_eq`)
-guarantee the state component is identical. Under `currentThreadValid`, the
-`false` branches are unreachable.
-
-**AN5-B (SCH-M04) — operation/wrapper boundary annotation.** The four
-primary scheduler operations (`schedule`, `handleYield`, `timerTick`,
-`switchDomain`, `scheduleDomain`) are pure transitions. The context
-save/restore wrappers (`saveOutgoingContext`, `restoreIncomingContext`,
-and their checked variants) are the proof harness — they carry the
-dequeue-on-dispatch and `contextMatchesCurrent` frame lemmas. The
-formal split into `Operations.lean` (pure) and `Wrappers.lean` (proof
-harness) is tracked alongside the Theme 4.7 Preservation.lean
-decomposition (AN5-A): the child-module layout there naturally
-accommodates a parallel split here without causing duplicate-import
-churn. At 1002 LOC `Core.lean` remains well under the 2000-LOC Theme
-4.7 ceiling. -/
-noncomputable def schedule : Kernel Unit :=
-  fun st =>
-    match chooseThread st with
-    | .error e => .error e
-    | .ok (none, st') =>
-        -- WS-H12c: save outgoing context before going idle
-        let stSaved := saveOutgoingContext st'
-        setCurrentThread none stSaved
-    | .ok (some tid, st') =>
-        match st'.getTcb? tid with
-        | some tcb =>
-            -- AF1-G: Domain check uses `tcb.domain`, the domain's one home (a
-            -- scheduling context carries none, as in seL4-MCS).
-            if tid ∈ (st'.scheduler.runQueueOnCore bootCoreId) ∧ tcb.domain = (st'.scheduler.activeDomainOnCore bootCoreId) then
-              -- WS-H12c: save outgoing thread's register context
-              let stSaved := saveOutgoingContext st'
-              -- WS-H12b: dequeue before dispatch (seL4 tcbSchedDequeue)
-              let stDequeued := { stSaved with scheduler := stSaved.scheduler.setRunQueueOnCore bootCoreId ((stSaved.scheduler.runQueueOnCore bootCoreId).remove tid) }
-              -- WS-H12c: restore incoming thread's register context
-              let stRestored := restoreIncomingContext stDequeued tid
-              setCurrentThread (some tid) stRestored
-            else
-              .error .schedulerInvariantViolation
-        | none => .error .schedulerInvariantViolation
-
-/-- WS-H12b/H-04 + WS-H12c/H-03: Yield semantics with dequeue-on-dispatch.
-
-Under dequeue-on-dispatch, the current thread is NOT in the run queue.
-Yield re-enqueues the current thread at the back of its priority bucket
-(insert + rotateToBack), then calls schedule to select a new thread.
-
-Context save/restore is handled inline by `schedule`: the outgoing thread's
-registers are saved to its TCB and the incoming thread's registers are
-restored from its TCB, establishing `contextMatchesCurrent` atomically.
-
-This mirrors seL4's `handleYield` → `tcbSchedDequeue` + `tcbSchedAppend`
-(append = enqueue at tail) → `rescheduleRequired` → `schedule()`. -/
 /-
 AK2-L (S-L13..S-L18) — Scheduler LOW-tier documentation batch.
 
-- S-L13 `handleYield` error semantics: the `none => .invalidArgument` arm
-  below reports a caller-side precondition violation (no current thread).
-  Syscall dispatch never reaches yield without a current thread under
-  `currentThreadValid`, so the arm is unreachable in production; the code
-  returns `.invalidArgument` (not `.schedulerInvariantViolation`) so that a
-  misbehaving userspace caller receives an ABI-stable "bad call" signal
-  rather than a kernel-internal invariant error.
 - S-L14 priority read with a silent fallback: closed, since a priority is read
   from the thread's own `TCB.priority` alone (a scheduling context carries none
   since WS-SX SX6.4).
@@ -390,7 +163,7 @@ AK2-L (S-L13..S-L18) — Scheduler LOW-tier documentation batch.
   only dispatch at verified object boundaries; any future decode path
   crossing module boundaries must use the checked constructor.
 - S-L17 `⟨Nat.max …⟩` bypasses `Priority` validity: the
-  constructor in `migrateRunQueueBucket` (fixed by AK2-J) directly builds a `Priority` from
+  constructor in `migrateRunQueueBucketOnCore` (fixed by AK2-J) directly builds a `Priority` from
   `Nat.max`. The `Priority` wrapper carries no validity predicate beyond
   `Nat`, so the construction is sound; future tightening (e.g., a
   `Priority.ofNat?` with clamp to `numPriorities - 1`) is tracked for AK7.
@@ -400,28 +173,6 @@ AK2-L (S-L13..S-L18) — Scheduler LOW-tier documentation batch.
   its one priority). A dedicated per-bucket lemma is tracked for AK2.5
   alongside the fused priority-match predicate (AK2-B).
 -/
-noncomputable def handleYield : Kernel Unit :=
-  fun st =>
-    match (st.scheduler.currentOnCore bootCoreId) with
-    | none =>
-        -- V5-F (M-DEF-6) / S-L13: Return `.invalidArgument` when no thread is
-        -- current instead of falling through to `schedule`. Yielding requires
-        -- a current thread to re-enqueue. Without one, the yield is a no-op
-        -- error — callers should check `current` before invoking yield.
-        -- `.invalidArgument` (rather than `.schedulerInvariantViolation`)
-        -- gives userspace a stable "bad syscall" signal.
-        .error (.invalidArgument 0)
-    | some tid =>
-        match st.getTcb? tid with
-        | some tcb =>
-            -- AI3-A (M-04) / AK2-A (S-H03): Re-enqueue at
-            -- `tcb.priority`, the priority the selection reads, so
-            -- `schedulerPriorityMatch` holds post-insert.
-            let rq' := ((st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.priority)).rotateToBack tid
-            let st' := { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId rq' }
-            schedule st'
-        | none => .error .schedulerInvariantViolation
-
 -- ============================================================================
 -- M-04/WS-E6: Time-slice preemption
 -- ============================================================================
@@ -439,67 +190,9 @@ noncomputable def handleYield : Kernel Unit :=
 -- from `st.scheduler.configDefaultTimeSlice`; a Tier 3 negative refuses either
 -- name coming back.
 
-/-- WS-H12b/H-04 + WS-H12c/H-03: Handle a timer tick with dequeue-on-dispatch
-and inline context switch semantics.
-
-Behavior:
-1. If no thread is current, advance the machine timer only.
-2. If the current thread's time-slice has not expired (> 1 after decrement),
-   decrement and advance the machine timer.
-3. If the time-slice expires (≤ 1), reset it to `st.scheduler.configDefaultTimeSlice`,
-   re-enqueue the current thread into the run queue, and reschedule.
-
-Under dequeue-on-dispatch, the current thread is NOT in the run queue.
-On preemption, we insert it back (seL4's `tcbSchedEnqueue(current)`)
-before calling `schedule()`. Context save/restore is handled inline by
-`schedule`: the outgoing thread's registers are saved to its TCB and
-the incoming thread's registers are restored, establishing
-`contextMatchesCurrent` atomically. -/
-noncomputable def timerTick : Kernel Unit :=
-  fun st =>
-    match (st.scheduler.currentOnCore bootCoreId) with
-    | none =>
-        -- No current thread: just advance the timer
-        .ok ((), { st with machine := tick st.machine })
-    | some tid =>
-        match st.getTcbWitnessed? tid with
-        | some ⟨tcb, h⟩ =>
-            if tcb.timeSlice ≤ 1 then
-              -- Time-slice expired: reset, re-enqueue, reschedule
-              -- AC2-C: uses the configurable `configDefaultTimeSlice` from scheduler
-              -- state (its own default is 5). Preservation proofs carry an
-              -- `hConfigTS` hypothesis requiring `configDefaultTimeSlice > 0`.
-              let tcb' := { tcb with timeSlice := st.scheduler.configDefaultTimeSlice }
-              let st' := { st.rewriteObject tid.toObjId (.tcb tcb')
-                             (SystemState.rewriteAdmissible_tcb h tcb') with
-                           machine := tick st.machine }
-              -- WS-H12b: re-enqueue current thread before schedule.
-              -- AI3-A (M-04) / AK2-A (S-H03): Re-enqueue at
-              -- `tcb.priority`.
-              -- The `tcb` value is bound PRE-mutation (before `st'`'s timeSlice
-              -- update), which leaves the priority alone. Under the AK2-B Option B
-              -- propagation invariant this value equals the SC-aware priority
-              -- used by selection (see Core.lean module docstring).
-              let st'' := { st' with scheduler := st'.scheduler.setRunQueueOnCore bootCoreId (((st'.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.priority))) }
-              schedule st''
-            else
-              -- Time-slice not expired: decrement and continue
-              let tcb' := { tcb with timeSlice := tcb.timeSlice - 1 }
-              .ok ((), { st.rewriteObject tid.toObjId (.tcb tcb')
-                           (SystemState.rewriteAdmissible_tcb h tcb') with
-                         machine := tick st.machine })
-        | none => .error .schedulerInvariantViolation
-
 -- ============================================================================
 -- Z4-G: System-level replenishment processing
 -- ============================================================================
-
-/-- Z4-G1: Pop all due replenishment entries from the system replenish queue.
-Returns the list of SchedContextIds that are due for replenishment and the
-remaining queue. Wraps `ReplenishQueue.popDue` at the system level. -/
-noncomputable def popDueReplenishments (st : SystemState) (now : UInt64)
-    : ReplenishQueue × List SeLe4n.SchedContextId :=
-  (st.scheduler.replenishQueueOnCore bootCoreId).popDue now
 
 /-- Z4-G2: Refill a single SchedContext's budget via CBS replenishment processing.
 WS-ZA ZA6.4: the release of a used-up head (`SchedContext.releaseReadyHead`,
@@ -614,251 +307,10 @@ theorem timeoutBlockedThreads_eq_fold (st : SystemState) (scId : SeLe4n.SchedCon
   | some sc => dsimp only; cases sc.boundThread <;> rfl
 
 -- ============================================================================
--- Z4-F: SchedContext-aware budget decrement (timerTickBudget)
--- ============================================================================
-
-/-- Z4-F: SchedContext-aware timer tick budget handling.
-
-Dispatches on the current thread's `schedContextBinding`:
-- **Unbound** (Z4-F1): Delegates to the existing time-slice decrement logic.
-- **Bound, head not used up** (Z4-F2): charges the unit (`SchedContext.chargeBudget`).
-- **Bound, head used up** (Z4-F3, `SchedContext.tickExhausts`): Budget exhausted —
-  charges it, inserts the context into the system replenish queue at its place,
-  preempts the current thread
-  (re-enqueue + reschedule).
-
-Returns `(updatedState, wasPreempted)`. Callers use `wasPreempted` to decide
-whether to call `schedule`.
-
-`hTcb` is the witness that `tcb` is the TCB stored at `tid` (`v0.35.67`): the
-TCB writes are `SystemState.rewriteObject` under it, so the update is one
-in-place table insert whose admissibility proof is erased — and the precondition
-the raw insert used to trust silently (a caller passing the stored TCB) is the
-signature's.  A caller supplies it from `getTcbWitnessed?`.  The SchedContext
-writes are the rewrite under the witnessed lookup of the binding's context. -/
-noncomputable def timerTickBudget (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hTcb : st.getTcb? tid = some tcb)
-    : Except KernelError (SystemState × Bool) :=
-  match tcb.schedContextBinding with
-  | .unbound =>
-    -- Z4-F1: Legacy path — mirrors `timerTick` exactly.
-    -- AC2-C: Now uses configurable `configDefaultTimeSlice` from scheduler state,
-    -- matching the updated `timerTick`. See timerTick for proof chain details.
-    if tcb.timeSlice ≤ 1 then
-      let tcb' := { tcb with timeSlice := st.scheduler.configDefaultTimeSlice }
-      let st' := { st.rewriteObject tid.toObjId (.tcb tcb')
-                     (SystemState.rewriteAdmissible_tcb hTcb tcb') with
-                   machine := tick st.machine }
-      -- AI3-A (M-04) / AK2-A (S-H03): Re-enqueue at
-      -- `tcb.priority`. This is the `.unbound` branch so
-      -- `TCB.priority` is unambiguously correct (no SchedContext
-      -- resolution needed). SC-bound branches at lines :696 and :716 use
-      -- `resolveInsertPriority` directly.
-      let st'' := { st' with scheduler := st'.scheduler.setRunQueueOnCore bootCoreId (((st'.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.priority))) }
-      .ok (st'', true)
-    else
-      let tcb' := { tcb with timeSlice := tcb.timeSlice - 1 }
-      .ok ({ st.rewriteObject tid.toObjId (.tcb tcb')
-               (SystemState.rewriteAdmissible_tcb hTcb tcb') with
-             machine := tick st.machine }, false)
-  | .bound scId | .donated scId _ =>
-    match st.getSchedContextWitnessed? scId with
-    | some ⟨sc, hSc⟩ =>
-      if sc.tickExhausts st.machine.timer then
-        -- Z4-F3: Budget exhausted — charge the unit and preempt.
-
-        -- WS-ZA ZA6.4: the charge is seL4-MCS's (`SchedContext.chargeBudget`):
-        -- the unit run from `now` (the timer advances after this tick) is
-        -- charged against the head refill, the used head is scheduled again one
-        -- period after its release (`schedule_used`), and the context waits on
-        -- the release queue for its first pending refill (`releaseKey?`).
-        let now := st.machine.timer
-        let sc''' := (sc.chargeBudget now 1 (timeAdd now 1))
-        -- Write updated SchedContext back (the in-place rewrite under the witnessed lookup)
-        let st' := { st.rewriteObject scId.toObjId (.schedContext sc''')
-                       (SystemState.rewriteAdmissible_schedContext hSc sc''') with
-          machine := tick st.machine }
-        -- Insert into system replenish queue at the context's place
-        let rq := match sc'''.releaseKey? with
-          | some t => (st'.scheduler.replenishQueueOnCore bootCoreId).insert scId t
-          | none => st'.scheduler.replenishQueueOnCore bootCoreId
-        -- AG1-A: Re-enqueue current thread at its priority
-        let st'' := { st' with scheduler := ((st'.scheduler.setReplenishQueueOnCore bootCoreId rq).setRunQueueOnCore bootCoreId ((st'.scheduler.runQueueOnCore bootCoreId).insert tid (resolveInsertPriority st' tid))) }
-        -- Z6-E: Timeout any threads blocked on IPC whose timeout was bounded
-        -- by this SchedContext. Budget is now 0, so all such threads must unblock.
-        -- AK2-D (S-M02): Errors are surfaced via the diagnostic
-        -- `SchedulerState.lastTimeoutErrors` field instead of being silently
-        -- discarded. A non-empty list indicates an invariant violation. Under
-        -- `crossSubsystemInvariant`, the list is always empty.
-        -- PR #880 round 8: the timeout wake is target-aware, so on this
-        -- boot-core (single-core model) path a woken thread lands on its home
-        -- queue.  The SGI component is dropped here: the single-core surface
-        -- has no SGI seam (the live kernel runs the per-core
-        -- `timerTickBudgetOnCore`, which propagates it), and an SGI can only
-        -- arise for an affinity-bound thread the single-core model never runs.
-        let (st''', timeoutErrors, _timeoutSgis) := timeoutBlockedThreads st'' scId bootCoreId
-        let st'''' := { st''' with scheduler :=
-          st'''.scheduler.setLastTimeoutErrorsOnCore bootCoreId timeoutErrors }
-        .ok (st'''', true)
-      else
-        -- Z4-F2: Budget remains — charge the unit and continue
-        let now := st.machine.timer
-        let sc' := sc.chargeBudget now 1 (timeAdd now 1)
-        let st' := { st.rewriteObject scId.toObjId (.schedContext sc')
-                       (SystemState.rewriteAdmissible_schedContext hSc sc') with
-          machine := tick st.machine }
-        .ok (st', false)
-    | none =>
-      -- R5.E (DEEP-SCH-04): SchedContext lookup failed for a bound-budget
-      -- thread.  Pre-R5 this silently fell back to a no-preempt
-      -- `(state, false)` so the kernel kept running on stale state.  The
-      -- runtime-checked `crossSubsystemInvariant`
-      -- (`schedContextStoreConsistent`) makes the branch unreachable, but
-      -- making the rejection explicit means the diagnostic surfaces if the
-      -- invariant ever drifts (e.g., a future cross-subsystem operation
-      -- forgets to update the SchedContext table on retype) rather than
-      -- being absorbed.  The timer is NOT advanced on the error path: the
-      -- `.error` short-circuit returns before any state update, so the
-      -- caller propagates the error to its caller
-      -- without committing the partial budget accounting.  This is the
-      -- correct fail-closed semantics — a kernel that cannot account for
-      -- the current thread's tick must halt the operation cleanly rather
-      -- than advance time on an inconsistent budget state.
-      .error .missingSchedContext
-
--- ============================================================================
--- Z4-H: Integrated timerTick with replenishment and budget
--- ============================================================================
-
--- ============================================================================
--- Z4-J: Budget-aware handleYield
--- ============================================================================
-
-/-- Z4-J: Extended yield with SchedContext budget handling.
-
-When a SchedContext-bound thread yields:
-1. Charges the head refill in full (seL4-MCS's yield charge, WS-ZA ZA6.4)
-2. Inserts the context into the system queue at its place (`releaseKey?`)
-
-3. Re-enqueues at the thread's priority
-4. Calls `schedule` to select next thread
-
-Unbound threads use the existing yield path (insert + rotateToBack). -/
-noncomputable def handleYieldWithBudget : Kernel Unit :=
-  fun st =>
-    match (st.scheduler.currentOnCore bootCoreId) with
-    | none => .error (.invalidArgument 0)
-    | some tid =>
-      match st.getTcb? tid with
-      | some tcb =>
-        match tcb.schedContextBinding with
-        | .unbound =>
-          -- AI3-A (M-04): Legacy yield at the thread's priority
-          let rq' := ((st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.priority)).rotateToBack tid
-          let st' := { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId rq' }
-          schedule st'
-        | .bound scId | .donated scId _ =>
-          match st.getSchedContextWitnessed? scId with
-          | some ⟨sc, h⟩ =>
-            -- WS-ZA ZA6.4: the head refill is charged in full and scheduled one
-            -- period after its release (seL4-MCS's yield charge)
-            let now := st.machine.timer
-            let sc'' := sc.chargeBudget now sc.budget.word now
-            -- Insert into replenish queue at the context's place
-            let rq := match sc''.releaseKey? with
-              | some t => (st.scheduler.replenishQueueOnCore bootCoreId).insert scId t
-              | none => st.scheduler.replenishQueueOnCore bootCoreId
-            -- Write updated SchedContext (the in-place rewrite under the witnessed lookup)
-            let st' := { st.rewriteObject scId.toObjId (.schedContext sc'')
-                           (SystemState.rewriteAdmissible_schedContext h sc'') with
-              scheduler := st.scheduler.setReplenishQueueOnCore bootCoreId rq }
-            -- AG1-A: Re-enqueue thread at its priority
-            let rq' := (st'.scheduler.runQueueOnCore bootCoreId).insert tid (resolveInsertPriority st' tid)
-            let st'' := { st' with scheduler := st'.scheduler.setRunQueueOnCore bootCoreId rq' }
-            schedule st''
-          | none =>
-            -- SchedContext not found — fall back to legacy yield
-            -- AI3-A (M-04): Use the thread's priority
-            let rq' := ((st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.priority)).rotateToBack tid
-            let st' := { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId rq' }
-            schedule st'
-      | none => .error .schedulerInvariantViolation
-
--- ============================================================================
 -- M-05/WS-E6: Domain scheduling
 -- ============================================================================
 
-/-- M-05/WS-E6: Compatibility alias for domain-aware scheduling selection.
-
-`chooseThread` is now domain-aware; this entry point remains for call sites that
-expect explicit domain-oriented naming. -/
-noncomputable def chooseThreadInDomain : Kernel (Option SeLe4n.ThreadId) :=
-  chooseThread
-
-/-- WS-H12b/H-04: Advance the domain schedule to the next entry.
-
-If the domain schedule is empty (single-domain mode), this is a no-op.
-Otherwise, saves the outgoing thread's register context (U-M39), re-enqueues
-the current thread (if any) into the run queue, wraps the index modularly
-through the schedule table, and updates the active domain and time remaining.
-
-This function is self-contained: it embeds `saveOutgoingContext` internally
-so callers do not need to save context before calling. The save occurs before
-`current` is set to `none`, ensuring registers are captured while the outgoing
-thread identity is still known.
-
-Under dequeue-on-dispatch, the outgoing thread must return to the
-runnable pool for its next domain slot.
-
-**Dual-state pattern (S-05)**: This function reads scheduler state from `st`
-(the original state) but returns a state based on `stSaved` (after context
-save via `saveOutgoingContext`). This split is correct because:
-- `saveOutgoingContext` only modifies `objects` (saves the outgoing thread's
-  register file into its TCB). It does NOT modify `scheduler`.
-- Therefore `st.scheduler = stSaved.scheduler` — all scheduler field reads
-  from `st` yield the same values as reads from `stSaved`.
-- The result must use `stSaved` (not `st`) as the base because the returned
-  state must include the saved register context in the object store.
-- Formal guarantee: `saveOutgoingContext_scheduler` (Core.lean:19)
-  mechanizes the proof that `(saveOutgoingContext st).scheduler = st.scheduler`. -/
-noncomputable def switchDomain : Kernel Unit :=
-  fun st =>
-    let schedule := st.scheduler.domainSchedule
-    match schedule with
-    | [] => .ok ((), st)  -- single-domain mode: no-op
-    | _ =>
-        let nextIdx := ((st.scheduler.domainScheduleIndexOnCore bootCoreId) + 1) % schedule.length
-        match schedule[nextIdx]? with
-        -- AK2-I (S-M07): Surface `.schedulerInvariantViolation` on the unreachable
-        -- fallback. `nextIdx = (idx + 1) % schedule.length` is in bounds for any
-        -- non-empty `schedule` (see `switchDomain_index_in_bounds` below), so this
-        -- branch is dead under `domainScheduleEntriesPositive`. Previously returned
-        -- `.ok ((), st)` — a boot-config bug that violated the invariant would
-        -- silently halt domain rotation. Emitting an error makes the invariant
-        -- violation observable and testable.
-        | none => .error .schedulerInvariantViolation
-        | some entry =>
-            -- U-M39: Save outgoing context before clearing current
-            let stSaved := saveOutgoingContext st
-            -- WS-H12b / AI3-A / AK2-A (S-H03): re-enqueue current thread
-            -- before the domain switch at `tcb.priority`
-            -- All reads use `st` (pre-save) so that
-            -- TCB fields see the same snapshot; `saveOutgoingContext` only
-            -- updates the register-context of the outgoing TCB (not priority
-            -- or schedContextBinding).
-            let rq' := match (st.scheduler.currentOnCore bootCoreId) with
-              | none => (st.scheduler.runQueueOnCore bootCoreId)
-              | some tid =>
-                  match st.getTcb? tid with
-                  | some tcb =>
-                      (st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.priority)
-                  | none => (st.scheduler.runQueueOnCore bootCoreId)
-            let sched' := ((((st.scheduler.setRunQueueOnCore bootCoreId rq').setCurrentOnCore
-                  bootCoreId none).setActiveDomainOnCore bootCoreId (DomainScheduleEntry.domain entry)).setDomainTimeRemainingOnCore
-                  bootCoreId (DomainScheduleEntry.length entry)).setDomainScheduleIndexOnCore bootCoreId nextIdx
-            .ok ((), { stSaved with scheduler := sched' })
-
-/-- LOW-04: The modular index computation in `switchDomain` always produces a valid
+/-- LOW-04: The modular index computation in `switchDomainOnCore` always produces a valid
 index into a non-empty domain schedule. This formalizes the argument that the
 `| none =>` fallback branch is unreachable when the schedule is non-empty. -/
 theorem switchDomain_index_in_bounds
@@ -871,37 +323,6 @@ theorem switchDomain_index_in_bounds
     | cons _ _ => simp
   exact Nat.mod_lt _ hPos
 
-/-- `switchDomain` preserves `objects.invExt`. In no-op branches the state is
-unchanged; in the active branch the objects come from `saveOutgoingContext`,
-which preserves the store's invariant. -/
-theorem switchDomain_preserves_objects_invExt
-    (st st' : SystemState) (hObjInv : st.objects.invExt)
-    (hStep : switchDomain st = .ok ((), st')) :
-    st'.objects.invExt := by
-  unfold switchDomain at hStep
-  cases hSched : st.scheduler.domainSchedule with
-  | nil => simp [hSched] at hStep; obtain ⟨_, rfl⟩ := hStep; exact hObjInv
-  | cons entry rest =>
-      simp [hSched] at hStep
-      split at hStep
-      · -- AK2-I: fallback now emits `.error`, so this arm is discharged by contradiction.
-        simp at hStep
-      · simp at hStep; obtain ⟨_, rfl⟩ := hStep; dsimp
-        exact saveOutgoingContext_preserves_objects_invExt st hObjInv
-
-/-- M-05/WS-E6: Handle a domain tick. Decrements the domain time remaining;
-if expired, switches to the next domain and reschedules. -/
-noncomputable def scheduleDomain : Kernel Unit :=
-  fun st =>
-    if (st.scheduler.domainTimeRemainingOnCore bootCoreId) ≤ 1 then
-      match switchDomain st with
-      | .error e => .error e
-      | .ok ((), st') => schedule st'
-    else
-      let sched' := st.scheduler.setDomainTimeRemainingOnCore bootCoreId
-        ((st.scheduler.domainTimeRemainingOnCore bootCoreId) - 1)
-      .ok ((), { st with scheduler := sched' })
-
 -- ============================================================================
 -- WS-SM SM5.D — Per-core timer tick (production transitions)
 -- ============================================================================
@@ -911,14 +332,12 @@ noncomputable def scheduleDomain : Kernel Unit :=
 -- CBS replenishment for its replenish queue (cross-core-waking refilled threads
 -- onto their target core via SM5.C's `wakeThread`), and emits a local preemption
 -- if the running thread's budget / time-slice is exhausted.  Each transition is
--- the per-core analogue of the single-core production timer machinery
--- (`timerTickBudget`,
--- `switchDomain`/`scheduleDomain`), indexed by an explicit `(c : CoreId)` and
+-- indexed by an explicit `(c : CoreId)` and
 -- reading / writing only core `c`'s scheduler slots (plus the shared object
 -- store and — for the cross-core replenish wake — the target core's run queue).
 --
--- **Global-timer ownership (SMP per-core decision).**  Unlike the single-core
--- `timerTick`, the per-core tick does **not** advance the shared
+-- **Global-timer ownership (SMP per-core decision).**  The per-core tick does
+-- **not** advance the shared
 -- `machine.timer` (the abstract global tick counter).  On real hardware each
 -- core's CNTP is independent, but the *global* monotonic tick count is
 -- maintained by a single authority — exactly mirroring the Rust HAL, where
@@ -946,11 +365,9 @@ the active domain.  It is the `else`-branch helper of `scheduleDomainOnCore`
 `- 1` stays `≥ 1` (preserving `domainTimeRemainingPositive`).  Domain *rotation*
 (`activeDomainOnCore` advance) is **not** done here — it is coupled atomically
 with re-dispatch in `scheduleDomainOnCore`'s boundary branch
-(`switchDomainOnCore` + `scheduleEffectiveOnCore`), exactly as the single-core
-`scheduleDomain` couples `switchDomain` with `schedule`.  Crucially the per-core
+(`switchDomainOnCore` + `scheduleEffectiveOnCore`).  Crucially the per-core
 *timer tick* (`timerTickOnCore`) does **not** call this (nor any domain step):
-domain accounting is the separate `scheduleDomainOnCore` transition, mirroring the
-single-core split where `timerTick` never touches `domainTimeRemaining`.
+domain accounting is the separate `scheduleDomainOnCore` transition.
 This decoupling is what keeps a running thread from ever outliving its domain (the
 audit-pass-2 `currentThreadInActiveDomain` faithfulness fix). -/
 def decrementDomainTimeOnCore (st : SystemState) (c : CoreId) : SystemState :=
@@ -1141,8 +558,7 @@ dispatches it with the inline save→dequeue→restore→set-current sequence, r
 
 This is the *drop-current* dispatch (it does **not** re-enqueue the previous
 current — the caller `timerTickOnCore` has already re-enqueued it via
-`timerTickBudgetOnCore`, exactly as the single-core `timerTickBudget` →
-`schedule` pairing).  The selected thread is dequeued-on-dispatch
+`timerTickBudgetOnCore`).  The selected thread is dequeued-on-dispatch
 (SM5.B.5); if it is core `c`'s previously-current thread re-selected, it simply
 continues running with a fresh time-slice / budget.
 
@@ -2089,11 +1505,10 @@ result.  A bound thread blocked on IPC runs the specification. -/
     rfl
   · rfl
 
-/-- WS-SM SM5.D.5 (per-core budget/time-slice tick): the per-core analogue of
-`timerTickBudget`.  Charges the current thread `tid` (with TCB `tcb`) one tick of
+/-- WS-SM SM5.D.5 (per-core budget/time-slice tick): charges the current thread `tid` (with TCB `tcb`) one tick of
 budget on core `c`, returning `(updatedState, wasPreempted)`.
 
-Dispatches on `tcb.schedContextBinding` exactly as `timerTickBudget`:
+Dispatches on `tcb.schedContextBinding`:
 - **Unbound, time-slice > 1**: decrement `timeSlice`; no preemption.
 - **Unbound, time-slice ≤ 1**: reset `timeSlice` to `configDefaultTimeSlice`,
   re-enqueue `tid` into core `c`'s run queue at `TCB.priority`,
@@ -2114,7 +1529,7 @@ Reads / writes core `c`'s scheduler slots (`runQueueOnCore c`,
 via the round-8 target-aware timeout wakes — the woken threads' home-core run
 queues and reschedule flags.
 
-**No `machine.timer` advance** (unlike `timerTickBudget`): the per-core tick is
+**No `machine.timer` advance**: the per-core tick is
 read-only w.r.t. the shared global tick counter (see the SM5.D section header —
 global-timer ownership). -/
 noncomputable def timerTickBudgetOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
@@ -2442,8 +1857,7 @@ def yieldOnCore (st : SystemState) (c : CoreId) : Except KernelError SystemState
     | .error e => .error e
     | .ok st' => scheduleEffectiveOnCore st' c
 
--- ─ SM5.D.6 (separate per-core domain-boundary re-dispatch, faithful to the
---   single-core `switchDomain` / `scheduleDomain` split) ─
+-- ─ SM5.D.6 (per-core domain-boundary re-dispatch, separate from the tick) ─
 
 /-- WS-ZA ZA4.5: the queue a domain switch leaves on core `c`: the outgoing
 current (if it resolves) inserted at its priority. -/
@@ -2517,16 +1931,14 @@ theorem requeueOutgoingOnCore_scheduler (st : SystemState) (c : CoreId) :
     · refine ⟨st.scheduler.runQueueEndsOnCore c, ?_⟩
       simp [SchedulerState.setRunQueueOnCore_runQueueOnCore]
 
-/-- WS-SM SM5.D.6 (per-core domain switch): the per-core analogue of
-`switchDomain`.  Advances core `c` to the next domain-schedule entry, saving the
+/-- WS-SM SM5.D.6 (per-core domain switch): advances core `c` to the next domain-schedule entry, saving the
 outgoing thread's register context, re-enqueueing core `c`'s current thread at
 `TCB.priority`, clearing `currentOnCore c`, and writing core `c`'s
 active-domain / time-remaining / schedule-index slots.
 
 Reads / writes only core `c`'s slots (plus the object store via the context
 save).  Single-domain mode (`domainSchedule = []`) is a no-op; the unreachable
-out-of-bounds index surfaces `.schedulerInvariantViolation` (AK2-I, mirroring
-`switchDomain`).  This is the full domain-boundary re-dispatch counterpart of
+out-of-bounds index surfaces `.schedulerInvariantViolation` (AK2-I).  This is the full domain-boundary re-dispatch counterpart of
 `decrementDomainTimeOnCore` (which is the lightweight in-tick accounting). -/
 def switchDomainOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
@@ -2543,15 +1955,12 @@ def switchDomainOnCore (st : SystemState) (c : CoreId) :
               c (DomainScheduleEntry.length entry)).setDomainScheduleIndexOnCore c nextIdx
           .ok { stQueued with scheduler := sched' }
 
-/-- WS-SM SM5.D.6 (per-core domain tick): the per-core analogue of
-`scheduleDomain`.  With a **non-empty** domain schedule: decrements core `c`'s
+/-- WS-SM SM5.D.6 (per-core domain tick): with a **non-empty** domain schedule: decrements core `c`'s
 domain time remaining; on expiry, performs the per-core domain switch
 (`switchDomainOnCore` — save the outgoing current, re-enqueue it at
 `TCB.priority`, rotate to the next entry, reload the domain
 quantum) and re-dispatches via the budget-aware `scheduleEffectiveOnCore` (so a
-domain boundary never dispatches a budget-exhausted thread — a deliberate
-budget-aware refinement over the single-core `scheduleDomain`, which uses the
-non-budget `schedule`).
+domain boundary never dispatches a budget-exhausted thread).
 
 **Single-domain mode (`domainSchedule = []`, the RPi5 v1.0.0 default) is
 inert (PR #880 review rounds 2 + 4).**  An empty schedule has no domains to

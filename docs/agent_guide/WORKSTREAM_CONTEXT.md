@@ -693,7 +693,7 @@ that reservation.  The root scheduler becomes **EDF-first** (maintainer's
 decision at planning time): deadlines are kernel-owned CBS deadlines, priority
 is the tie-break for deadline-bearing threads and the order of the legacy
 unbound class (no inheritance: seL4 has none, and the kernel's went at
-`v0.37.184`) — a change to the flat model that CB1 lands as three switch cuts,
+`v0.37.186`) — a change to the flat model that CB1 lands as three switch cuts,
 each with its proofs and its fixture refresh, before any server exists.  Servers are core-homed, members
 share the server's security label, and every generalising cut after CB1
 carries the theorem that the model is unchanged on states without servers.
@@ -2683,7 +2683,7 @@ code may assume:
   rpi5_machine with `scripts/setup_rpi5_machine.sh`, and rpi5_machine moves
   only by editing that script's pin, in its own PR.
 - **Priorities are fixed numbers and the scheduler walks nothing** (WS-SX
-  SX53.3, `v0.37.184`).  The kernel has no priority inheritance, no thread
+  SX53.3, `v0.37.186`).  The kernel has no priority inheritance, no thread
   deadline and no list of a server's waiting clients, as seL4 has none; a
   constraint below that speaks of a boost, a chain walk or a chain marker is
   about code that is gone.  A thread's key is `TCB.schedKey`; the run queue is
@@ -6063,7 +6063,7 @@ code may assume:
 - **A thread's priority and domain have ONE home: its TCB.**  The scheduler, the
   run-queue key (`TCB.schedKey`), the priority syscalls and the frozen mirrors
   read `TCB.priority` and `TCB.domain` and nothing else.  A scheduling context
-  carries neither (WS-SX SX6.4) and there is no inherited boost (`v0.37.184`), as
+  carries neither (WS-SX SX6.4) and there is no inherited boost (`v0.37.186`), as
   in seL4-MCS, so a donation, a loan's return, a configure or a waiting client
   never changes the key a thread is queued under.  A server that must run at its
   clients' priority is given that priority when it is set up.  New code must not

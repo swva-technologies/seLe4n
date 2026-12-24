@@ -478,7 +478,8 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
     obtain ⟨cn, h, hLk⟩ := SystemState.lookupSlotCap_cnode hES
     refine ⟨_, h, ?_⟩
     have := CNode.slotAddressable_of_lookup _ _ _ hLk
-    simpa [CNode.slotAddressable, CNode.slotCount, KernelObject.hasSlot] using this
+    unfold CNode.slotAddressable CNode.slotCount at this
+    simpa [KernelObject.hasSlot] using this
   · rw [SystemState.getUntyped?_eq_some_iff]
     apply agreeAt_eq_of_noSlots (hAg U) _ (fun _ h => by cases h) (fun _ h => by cases h)
     rw [oE, if_neg hUD, oD, oC, if_neg hUS, oB, if_neg (Ne.symm hCU)]

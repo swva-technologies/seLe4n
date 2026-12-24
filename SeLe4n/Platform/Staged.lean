@@ -193,13 +193,6 @@ import SeLe4n.Kernel.Capability.CSpaceWalkFootprint
 -- operations are the first runtime exerciser (which will move it
 -- production-reached).
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
--- WS-SM SM4.C audit-pass-4: per-operation per-core preservation theorems
--- for the 5 boot-core scheduler operations that have a single-core
--- `schedulerInvariantBundleFull` preservation theorem (`schedule`,
--- `handleYield`, `timerTick`, `switchDomain`, `scheduleDomain`), plus a
--- base-aggregate bridge for `chooseThread`.  Composes existing single-
--- core preservation theorems with the SM4.C SMP-preservation skeleton.
-import SeLe4n.Kernel.Scheduler.Invariant.PerCorePreservation
 -- WS-SM SM5.I: per-core invariant suite (WS-SM SM5
 -- §5 SM5.I, §6.1).  Assembles the SM4.C/SM4.D per-core predicates into the
 -- coherent suite and proves SM5.I.8 — preservation by every SM5 per-core
@@ -336,10 +329,9 @@ import SeLe4n.Kernel.CrossSubsystemPerCorePreservation
 -- subsystems; this completes the "every SchedulerState-reading def has a
 -- per-core form" coverage.  SM5's per-core platform bring-up consumes it.
 import SeLe4n.Platform.RPi5.RuntimeContractPerCore
--- WS-SM SM5.A: per-core `chooseThread` (plan
+-- WS-SM SM5.A: per-core selection (plan
 -- WS-SM SM5 §3.1, §5).  The selection function
--- `chooseThreadEffectiveOnCore` itself is production-reached (the legacy
--- `chooseThread` delegates to it, SM5.A.5); this module collects the
+-- `chooseThreadEffectiveOnCore` itself is production-reached; this module collects the
 -- forward-looking SM5.A theorems: the `LockKey.runQueue` arm + the cross-domain
 -- `LockKey` (object-lock ⊕ run-queue, plan §4.4 order) + the complete
 -- two-domain `chooseThreadEffectiveOnCoreLockSet` (SM5.A.2), the per-core-independence frame +

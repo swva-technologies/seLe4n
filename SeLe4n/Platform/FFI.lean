@@ -25,7 +25,7 @@ import SeLe4n.Kernel.IPC.CrossCore.FaultWritten
 
 WS-RC R2 (closes DEEP-FFI-01/02/03 + DEEP-TEST-03).  After this phase
 the Lean kernel's verified syscall entry (`syscallEntryChecked`) and
-thread-suspend handler (`suspendThread`) are reachable from the
+thread-suspend handler (`suspendThreadOnCore`) are reachable from the
 hardware SVC path.  The module also retains its prior role as the
 holder of the `@[extern]` C-bridge declarations consumed by the Rust
 HAL.
@@ -88,7 +88,7 @@ simulation build because no Rust HAL is linked to make the upcall.
 - **MMIO**: 32/64-bit volatile read/write
 - **UART**: Debug character output
 - **Interrupts**: Enable/disable interrupt delivery
-- **suspendThread reference path** (AN9-D / WS-RC R2.B): the boot-pinned
+- **Suspend reference path** (AN9-D / WS-RC R2.B): the boot-pinned
   `suspendThreadInner`, exported to no C symbol; the live suspend is the
   syscall `.tcbSuspend` arm.
 - **Syscall dispatch bridge** (AN9-F / WS-RC R2.B): Rust → Lean SVC
@@ -956,7 +956,7 @@ opaque ffiRwLockReleaseWriteCount : (handle : UInt64) → BaseIO UInt64
 -- ============================================================================
 --
 -- This section provides the substantive routing the AN9-D / AN9-F stubs
--- below use to reach the verified `suspendThread` and `syscallEntryChecked`
+-- below use to reach the verified `suspendThreadOnCore` and `syscallEntryChecked`
 -- entry points.  See the file header for the design rationale.
 --
 -- Subsections:
@@ -4803,9 +4803,7 @@ Equal to the specification through `syscallDispatchFromAbiWords_eq`. -/
     The body reads the live `SystemState` from `kernelStateRef`, runs the
     per-core suspend (`suspendThreadOnCore`) on the boot core with a
     type-checked `ValidThreadId`, writes the post-state back and returns the
-    encoded result, dropping the cross-core SGI the transition reports; the
-    single-core `suspendThread` writes the run queue only through the
-    proof-only ghost (WS-ZA ZA4.5), so it has no compiled code.
+    encoded result, dropping the cross-core SGI the transition reports.
 
     Failure modes:
     - `tid` corresponds to `ThreadId.sentinel` (the reserved value):

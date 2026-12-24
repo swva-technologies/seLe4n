@@ -352,7 +352,6 @@ theorem RHTable.fold_preserves (t : RHTable α β) (init : γ) (f : γ → α �
     (motive := fun _ acc => P acc)
     hInit
     (fun i acc hAcc => by
-      simp only []
       split
       · exact hAcc
       · rename_i e _; exact hStep acc e.key e.value hAcc)
@@ -375,7 +374,6 @@ theorem RHTable.fold_preserves_of_lookup [BEq α] [Hashable α] [LawfulBEq α]
     (motive := fun _ acc => P acc)
     hInit
     (fun i acc hAcc => by
-      simp only []
       split
       · exact hAcc
       · rename_i e hSlot

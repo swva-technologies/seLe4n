@@ -3600,8 +3600,10 @@ theorem setCapFreeIndex_preserves_dstAdmitted {st : SystemState} {addr dst : CSp
       rw [← hEq] at hO'
       rw [(SystemState.getCNode?_eq_some_iff _ dst.cnode _).2 hO']
       simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hD ⊢
-      refine ⟨by simpa [CNode.slotAddressable, CNode.slotCount] using hD.1, ?_⟩
-      exact CNode.lookup_setFreeIndex_none _ _ _ _ hD.2
+      refine ⟨?_, CNode.lookup_setFreeIndex_none _ _ _ _ hD.2⟩
+      have h1 := hD.1
+      unfold CNode.slotAddressable CNode.slotCount at h1 ⊢
+      simpa using h1
     · rw [(SystemState.getCNode?_eq_some_iff _ dst.cnode cnD).2
         ((setCapFreeIndex_objects_ne hInv hEq).trans hObjD)]
       exact hD

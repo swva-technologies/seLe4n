@@ -1143,12 +1143,8 @@ theorem schedulingChannel_full_observation_determined_of_preconditions (quantumB
       = schedulingObservationCode quantumBound ctx c L s₂) :
     schedulingObservationFullOnCore ctx c L s₁ = schedulingObservationFullOnCore ctx c L s₂ := by
   obtain ⟨⟨hNE₁, hB₁, hC₁, hQ₁⟩, ⟨_, hB₂, hC₂, hQ₂⟩, hSched⟩ := hPre
-  have hTrans₁ := onCore_schedulingTransparency ctx c L s₁
-  have hTrans₂ := onCore_schedulingTransparency ctx c L s₂
-  refine schedulingChannel_full_observation_determined quantumBound ctx c L s₁ s₂ hSched
-    hNE₁ hC₁ hC₂ hB₁ hB₂ ?_ ?_ hCode
-  · simpa [schedulingObservationOnCore, hTrans₁.2.1] using hQ₁
-  · simpa [schedulingObservationOnCore, hTrans₂.2.1] using hQ₂
+  exact schedulingChannel_full_observation_determined quantumBound ctx c L s₁ s₂ hSched
+    hNE₁ hC₁ hC₂ hB₁ hB₂ hQ₁ hQ₂ hCode
 
 -- ============================================================================
 -- SM8.B.9 — the CC-1 **observation-rate** bound (PR #861 review round 12)

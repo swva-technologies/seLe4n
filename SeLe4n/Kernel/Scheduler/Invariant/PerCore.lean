@@ -523,10 +523,6 @@ theorem schedulerInvariant_perCore_to_schedulerPriorityMatch {st : SystemState} 
     (h : schedulerInvariant_perCore st c) : schedulerPriorityMatchOnCore st c :=
   h.2.2.2.2.2.2.2.1
 
-theorem schedulerInvariant_perCore_to_domainTimeRemainingPositive {st : SystemState} {c : CoreId}
-    (h : schedulerInvariant_perCore st c) : domainTimeRemainingPositiveOnCore st c :=
-  h.2.2.2.2.2.2.2.2
-
 -- ============================================================================
 -- §3.4  Base per-core invariant (mirroring `schedulerInvariantBundle`)
 -- ============================================================================
@@ -535,19 +531,14 @@ theorem schedulerInvariant_perCore_to_domainTimeRemainingPositive {st : SystemSt
 -- aggregate corresponding to the 3-conjunct cross-subsystem
 -- `schedulerInvariantBundle` (`queueCurrentConsistent ∧ runQueueUnique ∧
 -- currentThreadValid`).  The §3 aggregate `schedulerInvariant_perCore`
--- mirrors the *Full* bundle (9 conjuncts); some operations — notably
--- `chooseThread` — only preserve the base triad, not the full bundle,
--- so without this aggregate their per-core preservation has no typed
--- form to carry the evidence through.  Per the implement-the-improvement
--- rule, the missing base aggregate is now first-class.
+-- mirrors the *Full* bundle (9 conjuncts); an operation that preserves only
+-- the base triad carries its evidence through this one.
 
 /-- WS-SM SM4.C audit-pass-9: the **base** per-core scheduler invariant
 at core `c` — mirrors the 3-conjunct cross-subsystem
 `schedulerInvariantBundle` (`queueCurrentConsistent ∧ runQueueUnique ∧
 currentThreadValid`).  This is the per-core slice consumed by
-operations whose single-core preservation establishes only the base
-triad (notably `chooseThread`); SM5's per-core scheduler reaches the
-full aggregate transitively via `schedule`. -/
+operations whose preservation establishes only the base triad. -/
 def schedulerInvariantBase_perCore (st : SystemState) (c : CoreId) : Prop :=
   queueCurrentConsistentOnCore st.scheduler c ∧
   runQueueUniqueOnCore st.scheduler c ∧
@@ -1729,39 +1720,6 @@ theorem schedulerInvariant_perCore_holds_if_idle_default
   schedulerInvariant_perCore_holds_if_idle st c hCurNone
     (hRQEqEmpty ▸ RunQueue.toList_empty)
     hDTRPos
-
-/-- WS-SM SM4.C: **the per-operation SMP-preservation composition** — the
-SM5 migration bridge for any boot-core scheduler operation.
-
-Given:
-  * `hBoot'` : the boot core's per-core invariant has been re-established
-    post-operation (typically from
-    `schedulerInvariantBundleFull_to_perCore_bootCore` applied to the
-    existing single-core preservation theorem), AND
-  * `hNonBootIdle` : every non-boot core is idle in the
-    `schedulerInvariant_perCore_holds_if_idle` sense on the post-state
-    (holds by construction for any boot-core-only operation under the
-    SM4.B setter discipline, since non-boot cores' slots are unchanged
-    from their default idle initial values).
-
-This composition cleanly avoids the frame-equality hypotheses
-(`hFrameRQ`, `hFrameDTR`, `hFrameObj`) of `_smp_of_bootCore_and_idle_frame`,
-making it applicable to operations that *do* change `objects` or
-`machine.regs` (e.g., `schedule`'s context restore) — for non-boot idle
-cores, those changes are simply invisible. -/
-theorem schedulerInvariant_smp_of_bootCore_preservation
-    {st' : SystemState}
-    (hBoot' : schedulerInvariant_perCore st' bootCoreId)
-    (hNonBootIdle : ∀ c, c ≠ bootCoreId →
-      st'.scheduler.currentOnCore c = none ∧
-      (st'.scheduler.runQueueOnCore c).toList = [] ∧
-      st'.scheduler.domainTimeRemainingOnCore c > 0) :
-    schedulerInvariant_smp st' := by
-  intro c
-  by_cases hc : c = bootCoreId
-  · subst hc; exact hBoot'
-  · obtain ⟨hCN, hRQE, hDTR⟩ := hNonBootIdle c hc
-    exact schedulerInvariant_perCore_holds_if_idle st' c hCN hRQE hDTR
 
 /-- The extended analog of `schedulerInvariant_smp_of_bootCore_preservation`.
 For non-boot cores, the extended invariant holds when the core is fully

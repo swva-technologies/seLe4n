@@ -50,8 +50,7 @@ full bundle.
    * `schedulerInvariantBundleFull` — adds time-slice, domain, context,
      context-matches, and priority-match conjuncts. Consumed by top-level
      liveness/WCRT theorems. Full preservation proofs for the primary
-     transitions (`schedule`, `handleYield`, `timerTick`, `switchDomain`,
-     `scheduleDomain`) live in `Operations/Preservation.lean`.
+     per-core transitions live in `Invariant/PerCoreInvariantSuite.lean`.
 
 5. **Cross-subsystem composition**:
    * `crossSubsystemInvariant` (in `SeLe4n/Kernel/CrossSubsystem.lean`)
@@ -88,12 +87,6 @@ def queueCurrentConsistent (s : SchedulerState) : Prop :=
   match s.currentOnCore bootCoreId with
   | none => True
   | some tid => tid ∉ s.runnable
-
-/-- Minimal scheduling well-formedness condition.
-
-Alias for `queueCurrentConsistent` (dequeue-on-dispatch semantics since WS-H12b). -/
-abbrev schedulerWellFormed (s : SchedulerState) : Prop :=
-  queueCurrentConsistent s
 
 /-- Scheduler invariant component #1 (M1 bundle v1): runnable queue has no duplicate TIDs. -/
 def runQueueUnique (s : SchedulerState) : Prop :=
@@ -154,12 +147,12 @@ theorem default_configTimeSlicePositive :
 The timer tick (`timerTickOnCore`, per core) performs its replenishment
 pipeline in a fixed three-step order:
 
-1. **Pop due entries** (`popDueReplenishments`): extract every entry
+1. **Pop due entries** (`processReplenishmentsDueOnCore`): extract every entry
    whose `eligibleAt ≤ now` from the sorted `replenishQueue`.
 2. **Refill SchedContexts** (`refillSchedContext` × k): for each popped
    entry, release the owning SchedContext's ready refills
    (`SchedContext.releaseReadyHead`).
-3. **Process current thread's budget** (`timerTickBudget`): decrement
+3. **Process current thread's budget** (`timerTickBudgetOnCore`): decrement
    the current thread's CBS budget, possibly re-enqueueing on
    exhaustion.
 
@@ -178,13 +171,11 @@ now satisfies only `= post-tick timer`, which falsifies the strict
 `>` condition.
 
 The invariant is instead **re-established on every pipeline entry** by
-the pop-due sweep (step 1). The sorted-queue post-state witness
-`popDueReplenishments_remaining_gt_now` in
-`Scheduler/Operations/Preservation.lean` discharges the invariant
-immediately after step 1 completes. Callers that need the invariant
-held at an arbitrary moment should pop the due replenishments
-(`popDueReplenishments`) at that moment and then assert the invariant via the sorted-queue
-witness — see `timerTickOnCore` in
+the pop-due sweep (step 1): the running kernel's tick establishes it on
+the core it runs on
+(`timerTickOnCore_establishes_replenishmentPipelineOrderOnCore_self` in
+`Scheduler/Operations/PerCoreTickCbsPreservation.lean`). See
+`timerTickOnCore` in
 `Scheduler/Operations/Core.lean` for the canonical call pattern
 (`now := st.machine.timer`, then the core's due replenishments, then
 the current thread's budget charge).
@@ -259,7 +250,7 @@ When the current thread's object is not a TCB (impossible under
 
 **X5-D (M-5): Idle-state design rationale.** `contextMatchesCurrent` is
 vacuously true when `current = none` by design. During domain switching
-(`switchDomain`), the kernel enters an idle state where no thread is dispatched
+(`switchDomainOnCore`), the core enters an idle state where no thread is dispatched
 and `current` is set to `none`. The invariant is re-established by the
 `schedule` transition, which atomically loads the selected thread's saved
 context into the register file (Core.lean inline context restore). This design
@@ -306,7 +297,7 @@ corresponds to a valid TCB in the object store.
 
 This is a type-safety backstop for the scheduler: without it, a lifecycle
 `retypeObject` that overwrites a TCB with a non-TCB object while leaving the
-thread ID in the run queue could cause `chooseThread` to read TCB fields from
+thread ID in the run queue could cause the selection to read TCB fields from
 a non-TCB object. `currentThreadValid` only covers the *current* thread;
 this predicate covers *all* runnable threads. -/
 def runnableThreadsAreTCBs (st : SystemState) : Prop :=
@@ -330,22 +321,22 @@ def schedulerPriorityMatch (st : SystemState) : Prop :=
 
 /-- V5-H (M-HW-7): The scheduler's `domainTimeRemaining` is always positive (> 0).
 
-This invariant ensures that `scheduleDomain`'s decrement operation
+This invariant ensures that `scheduleDomainOnCore`'s decrement operation
 (`domainTimeRemaining - 1`) never underflows to `Nat.zero` in the
 non-expiry branch. It is established at initialization (default value 5)
 and maintained by:
-- `scheduleDomain`: on expiry, `switchDomain` sets `domainTimeRemaining` to
+- `scheduleDomainOnCore`: on expiry, `switchDomainOnCore` sets `domainTimeRemaining` to
   the next domain entry's `length` field (which must be positive per
   `DomainScheduleEntry` well-formedness); on non-expiry, decrements by 1
   (result ≥ 1 since pre-condition was > 1).
-- `timerTick`: does not modify `domainTimeRemaining`.
-- `schedule`: does not modify `domainTimeRemaining`.
-- `handleYield`: does not modify `domainTimeRemaining`. -/
+- `timerTickOnCore`: does not modify `domainTimeRemaining`.
+- `scheduleEffectiveOnCore`: does not modify `domainTimeRemaining`.
+- `yieldOnCore`: does not modify `domainTimeRemaining`. -/
 def domainTimeRemainingPositive (st : SystemState) : Prop :=
   (st.scheduler.domainTimeRemainingOnCore bootCoreId) > 0
 
 /-- X2-A/H-2: All entries in the domain schedule table have positive length.
-This validates that `switchDomain` will never set `domainTimeRemaining` to 0
+This validates that `switchDomainOnCore` will never set `domainTimeRemaining` to 0
 when advancing to the next schedule entry. The domain schedule is set once
 at boot and is immutable at runtime, so this predicate is trivially preserved
 by all scheduler operations (frame lemma — `domainSchedule` unchanged). -/
@@ -359,8 +350,8 @@ def domainScheduleEntriesPositive (st : SystemState) : Prop :=
     with the authoritative TCB priority in the object store.
     `domainTimeRemainingPositive` (V5-H) ensures domain time remaining > 0.
     `domainScheduleEntriesPositive` (X2-A/H-2) ensures all domain schedule entries
-    have positive length, closing the `hEntriesPos` precondition gap in
-    `switchDomain_preserves_domainTimeRemainingPositive`. -/
+    have positive length, which a domain switch needs to keep the remaining time
+    positive. -/
 def schedulerInvariantBundleFull (st : SystemState) : Prop :=
   schedulerInvariantBundle st ∧ timeSlicePositive st ∧
   currentTimeSlicePositive st ∧
@@ -372,52 +363,6 @@ def schedulerInvariantBundleFull (st : SystemState) : Prop :=
 theorem schedulerInvariantBundleFull_to_contextMatchesCurrent {st : SystemState}
     (h : schedulerInvariantBundleFull st) : contextMatchesCurrent st :=
   h.2.2.2.1
-
-/-- R6-D: schedulerPriorityMatch is preserved when both runQueue and objects
-are unchanged. -/
-theorem schedulerPriorityMatch_of_runQueue_objects_eq
-    (st st' : SystemState)
-    (hInv : schedulerPriorityMatch st)
-    (hRQEq : (st'.scheduler.runQueueOnCore bootCoreId) = (st.scheduler.runQueueOnCore bootCoreId))
-    (hObjEq : st'.objects = st.objects) :
-    schedulerPriorityMatch st' := by
-  intro tid hMem; rw [hRQEq] at hMem; rw [hRQEq, hObjEq]; exact hInv tid hMem
-
-/-- R6-D/AI3-A: schedulerPriorityMatch after inserting the current thread at
-its effective priority. The inserted priority must equal
-`curTcb.priority` for the invariant to hold. -/
-theorem schedulerPriorityMatch_insert
-    (st : SystemState) (curTid : ThreadId) (curTcb : TCB)
-    (hPM : schedulerPriorityMatch st)
-    (hQCC : queueCurrentConsistent st.scheduler)
-    (hCur : (st.scheduler.currentOnCore bootCoreId) = some curTid)
-    (hObj : st.objects[curTid.toObjId]? = some (.tcb curTcb)) :
-    ∀ tid, tid ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority) →
-      match st.objects[tid.toObjId]? with
-      | some (.tcb tcb) =>
-        ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.priority)).priorityOf tid
-          = some (tcb.priority)
-      | _ => True := by
-  intro tid hMem
-  by_cases h0 : curTid.val = 0
-  · rw [RunQueue.insert_of_reserved _ _ _ h0] at hMem ⊢
-    exact hPM tid hMem
-  have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
-    simp [queueCurrentConsistent, hCur] at hQCC
-    intro h; exact hQCC ((RunQueue.mem_toList_iff_mem _ _).2 h)
-  have hContF : (st.scheduler.runQueueOnCore bootCoreId).contains curTid = false := by
-    cases h : (st.scheduler.runQueueOnCore bootCoreId).contains curTid; rfl; exact absurd h hNotMem
-  rw [RunQueue.mem_insert _ _ _ _ h0] at hMem
-  rw [RunQueue.priorityOf_insert _ _ _ _ h0]; simp only [hContF, Bool.false_eq_true, ↓reduceIte]
-  cases hMem with
-  | inl hOld =>
-    have hNeq : tid ≠ curTid := fun h => hNotMem (h ▸ hOld)
-    simp only [hNeq, ↓reduceIte]
-    exact hPM tid hOld
-  | inr hEq =>
-    subst hEq
-    simp only [↓reduceIte]
-    rw [hObj]
 
 -- ============================================================================
 -- Z4-K: budgetPositive invariant

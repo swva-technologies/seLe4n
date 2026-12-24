@@ -6,7 +6,7 @@ WS-SM SM8.B — per-core non-interference at the *genuinely* cross-core
 transitions.
 
 `NonInterferencePerCore` proves `crossCoreNonInterference` and lifts the
-thirty-five single-core operations, every one of which is confined to the boot
+twenty-eight single-core operations, every one of which is confined to the boot
 core. That leaves the theorem's interesting direction — a transition running on
 core `c'` observed from a different core `c` — without an instantiation at a
 transition that actually writes a remote core. This module supplies them.
@@ -1503,7 +1503,7 @@ inductive CrossCoreTransition where
   | suspendThreadDispatch
   /-- SM5.F.6 — the **live** `.tcbResume` arm: ready-restore, home-core enqueue,
   and the reschedule. Added in PR #861 review round 10, which found the arm
-  still routed to the boot-pinned `resumeThread`. -/
+  still routed to a boot-pinned resume. -/
   | resumeThreadDispatch
   | setPriorityDispatch
   | setMCPriorityDispatch

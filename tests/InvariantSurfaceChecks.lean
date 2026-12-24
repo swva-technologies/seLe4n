@@ -84,7 +84,6 @@ import SeLe4n.Prelude
 import SeLe4n.Platform.Sim.Contract
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Scheduler.Invariant.PerCore
-import SeLe4n.Kernel.Scheduler.Invariant.PerCorePreservation
 import SeLe4n.Kernel.CrossSubsystemPerCorePreservation
 import SeLe4n.Platform.RPi5.RuntimeContractPerCore
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreChooseThread
@@ -511,8 +510,6 @@ end CapsTransferFootprintClosure
 
 /-! ## `CoreInvariantSurface` -/
 section CoreInvariantSurface
-#check @SeLe4n.Kernel.schedule_preserves_schedulerInvariantBundle
-#check @SeLe4n.Kernel.timerTick_preserves_schedulerInvariantBundle
 #check @SeLe4n.Kernel.cspaceMint_preserves_capabilityBundleOffCoverage
 #check @SeLe4n.Kernel.untypedRetypeObject_preserves_capabilityInvariantBundle
 #check @SeLe4n.Kernel.untypedRetypeFromCap_preserves_capabilityInvariantBundle
@@ -586,7 +583,6 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.replenishQueueSizeConsistent
 #check @SeLe4n.Kernel.replenishQueueConsistent
 #check @SeLe4n.Kernel.insert_preserves_sorted
-#check @SeLe4n.Kernel.popDue_preserves_sorted
 #check @SeLe4n.Kernel.remove_preserves_sorted
 #check @SeLe4n.Kernel.filter_preserves_pairwiseSortedBy
 #check @SeLe4n.Kernel.insertSorted_length
@@ -604,8 +600,6 @@ section CoreInvariantSurface
 -- WS-RC R5.C.1: effectivePriority retired (full deprecation); only
 -- effectiveSchedParams remains as the canonical scheduling-param API.
 #check @SeLe4n.Kernel.hasSufficientBudget
-#check @SeLe4n.Kernel.timerTickBudget
-#check @SeLe4n.Kernel.handleYieldWithBudget
 -- D5: Bounded Latency Theorem surface anchors
 #check @SeLe4n.Kernel.Liveness.WCRTHypotheses
 #check @SeLe4n.Kernel.Liveness.wcrtBound
@@ -2256,7 +2250,6 @@ open SeLe4n.Kernel
 #check @schedulerInvariant_perCore_to_contextMatchesCurrent
 #check @schedulerInvariant_perCore_to_runnableThreadsAreTCBs
 #check @schedulerInvariant_perCore_to_schedulerPriorityMatch
-#check @schedulerInvariant_perCore_to_domainTimeRemainingPositive
 -- SM4.C §4 — bundle bridges to the live cross-subsystem surface.
 #check @schedulerInvariantBundleFull_to_perCore_bootCore
 #check @schedulerInvariant_perCore_bootCore_to_bundleFull
@@ -2336,7 +2329,6 @@ open SeLe4n.Kernel
 -- SM4.C §11 "sufficient idle" + SMP-preservation composition.
 #check @schedulerInvariant_perCore_holds_if_idle
 #check @schedulerInvariant_perCore_holds_if_idle
-#check @schedulerInvariant_smp_of_bootCore_preservation
 #check @schedulerInvariant_smp_extended_of_bootCore_preservation
 end PerCoreSchedulerInvariant
 
@@ -2344,17 +2336,6 @@ end PerCoreSchedulerInvariant
 section PerCoreSchedulerPreservation
 open SeLe4n.Kernel
 
-#check @schedule_preserves_schedulerInvariant_smp
-#check @handleYield_preserves_schedulerInvariant_smp
-#check @timerTick_preserves_schedulerInvariant_smp
-#check @switchDomain_preserves_schedulerInvariant_smp
-#check @scheduleDomain_preserves_schedulerInvariant_smp
--- audit-pass-9: chooseThread genuine per-core forms (single-core bundle
--- form lives in Scheduler/Operations/Preservation.lean and is already
--- surface-anchored).
-#check @chooseThread_preserves_schedulerInvariantBase_perCore_bootCore
-#check @chooseThread_preserves_schedulerInvariantBase_smp
-#check @chooseThread_preserves_schedulerInvariant_smp
 -- audit-pass-9: schedulerInvariantBase_perCore aggregate + projections + bridges
 #check @schedulerInvariantBase_perCore
 #check @schedulerInvariantBase_smp
@@ -2522,7 +2503,7 @@ end RuntimeContractPerCore
 section PerCoreChooseThread
 open SeLe4n.Kernel
 
--- SM5.A.1 + SM5.A.5 — per-core selection + legacy-chooseThread migration bridge.
+-- SM5.A.1 + SM5.A.5 — per-core selection.
 #check @chooseThreadEffectiveOnCore
 
 -- SM5.A.2 — the run-queue key and the one cross-domain order (LockKey, since

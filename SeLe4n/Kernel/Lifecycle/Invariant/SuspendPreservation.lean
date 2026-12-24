@@ -17,7 +17,7 @@ import SeLe4n.Kernel.Lifecycle.Operations.CleanupPreservation
 
 /-! # D1-I: Suspension & Resumption Preservation Theorems
 
-Proves that `suspendThread` and `resumeThread` helper functions preserve
+Proves that the suspend's and the resume's helper functions preserve
 the kernel's scheduler and lifecycle fields.
 
 ## Proof structure

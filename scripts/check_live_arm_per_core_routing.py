@@ -9,8 +9,8 @@ there, and `.tcbSetPriority` / `.tcbSetMCPriority` re-bucketed and preempted
 there.  Each was fixed on discovery; none was found by a gate.
 
 A grep over the dispatch arms would have caught none of them.  Every one was
-**one level down**: the arm named `setPriorityOp`, and `setPriorityOp` called
-`migrateRunQueueBucket`.  So the property to check is transitive — the
+**one level down**: the arm named a priority operation, and that called a
+boot-pinned re-bucket.  So the property to check is transitive — the
 operation an arm reaches, and everything *it* reaches, must not hardcode the
 boot core in a scheduler effect.
 
@@ -27,8 +27,8 @@ followed name is any identifier token appearing in a definition's body.  That is
 sound at short range and useless at long range: by three hops the closure is
 near-total and reports definitions the arm cannot reach.  The gate therefore
 walks **two hops** from the named operation — arm -> operation -> helper — which
-is where every defect found so far lived (`setPriorityOp` -> `migrateRunQueueBucket`
-was the deepest).  `--self-test` is the check that this reach is not vacuous: it
+is where every defect found so far lived (the priority
+operation's re-bucket was the deepest).  `--self-test` is the check that this reach is not vacuous: it
 re-runs the walk over the *canonical* pre-SMP map, which still names the
 boot-pinned operations, and fails if the gate does not flag them.
 
@@ -107,9 +107,6 @@ def read_code(path: str) -> str:
 BOOT_PINNED = {
     "ensureRunnable":            "enqueues on bootCoreId; per-core form is enqueueRunnableOnCore",
     "removeRunnable":            "clears bootCoreId's slots; per-core form is removeRunnableOnCore",
-    "resumeThread":              "boot-core resume; per-core form is resumeThreadOnCore",
-    "suspendThread":             "boot-core suspend; per-core form is suspendThreadOnCore",
-    "migrateRunQueueBucket":     "re-buckets runQueueOnCore bootCoreId; per-core form is migrateRunQueueBucketOnCore",
     # NOTE (round 29): `handleRescheduleSgi` used to sit here.  The
     # elaborated-environment engine fails closed on a watched name it cannot
     # resolve, and that is how we learned there is no such constant — only
@@ -1071,10 +1068,8 @@ def main() -> int:
         # that map's strings are enforcement-boundary labels and several
         # (`setPriority`, `setMCPriority`) are not Lean definitions at all —
         # which is the fail-open `unresolved` below now rejects.
-        pre_smp = {"tcbResume": "resumeThread",
-                   "tcbSetPriority": "setPriorityOp",
-                   "tcbSetMCPriority": "setMCPriorityOp",
-                   "send": "endpointSendDualWithCaps"}
+        pre_smp = {"send": "endpointSendDualWithCaps",
+                   "call": "endpointCallWithCaps"}
         detected = {f[0] for f in scan(pre_smp, bodies, depth, {})}
         expected = set(pre_smp)
         missing = expected - detected

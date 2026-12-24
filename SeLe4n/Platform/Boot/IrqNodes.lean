@@ -249,9 +249,9 @@ theorem installIrqNodes_threadStateConsistent {n : Nat} {ist : IntermediateState
   have hE : SeLe4n.Kernel.inferThreadState (installIrqNodes n ist).state ⟨oid.word⟩ tcb =
       SeLe4n.Kernel.inferThreadState ist.state ⟨oid.word⟩ tcb := by
     unfold SeLe4n.Kernel.inferThreadState SeLe4n.Kernel.threadQueuedOnSomeCore
-      SeLe4n.Kernel.threadRunningOnSomeCore
+      SeLe4n.Kernel.threadRunningOnSomeCore SeLe4n.Kernel.runningOnSomeCore
     rw [installIrqNodes_runnableOnSomeCore hFresh]
-    simp only [SeLe4n.Kernel.runningOnSomeCore, installIrqNodes_scheduler]
+    simp only [installIrqNodes_scheduler]
   rw [hE]; exact h oid tcb hT
 
 /-- The install keeps the labeling's declared witnesses installed. -/

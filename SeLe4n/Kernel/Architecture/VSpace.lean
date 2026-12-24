@@ -285,11 +285,10 @@ noncomputable def pageMappingAligned (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAdd
 @[csimp] theorem pageMappingAligned_eq_impl : @pageMappingAligned = @pageMappingAlignedImpl := by
   funext vaddr paddr
   unfold pageMappingAligned pageMappingAlignedImpl
-  congr 1
-  rw [Bool.beq_eq_decide_eq, Bool.beq_eq_decide_eq]
+  congr 1 <;>
+  rw [Bool.beq_eq_decide_eq, Bool.beq_eq_decide_eq] <;>
   simp only [decide_eq_decide, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val, pageBytes,
-    ← UInt64.toNat_inj, UInt64.toNat_mod]
-  rfl
+    ← UInt64.toNat_inj, UInt64.toNat_mod] <;> rfl
 
 /-- A mapping `VSpaceRoot.mapPage` accepted names page-aligned addresses — the
 fact that discharges `vspaceMapPage`'s alignment guard after a successful
@@ -476,15 +475,16 @@ def leafTranslationsAgree (st : SystemState) : Prop :=
 theorem leafTranslationAt?_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     leafTranslationAt? st' rootId v = leafTranslationAt? st rootId v := by
-  simp only [leafTranslationAt?, leafDescriptorAt, parentSlotPresent, parentSlotTable,
-    walkTable_of_objects_eq hO, SystemState.getPageTable?, hO]
+  unfold leafTranslationAt? leafDescriptorAt parentSlotPresent parentSlotTable
+    SystemState.getPageTable?
+  rw [walkTable_of_objects_eq hO, hO]
 
 /-- A leaf descriptor reads the object table alone. -/
 theorem leafDescriptorAt_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
     (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     leafDescriptorAt st' rootId v = leafDescriptorAt st rootId v := by
-  simp only [leafDescriptorAt, parentSlotPresent, parentSlotTable,
-    walkTable_of_objects_eq hO, SystemState.getPageTable?, hO]
+  unfold leafDescriptorAt parentSlotPresent parentSlotTable SystemState.getPageTable?
+  rw [walkTable_of_objects_eq hO, hO]
 
 /-- **A leaf entry holding a page descriptor reads back as that page's
 translation**, for a page-aligned address inside the 48-bit output range. -/

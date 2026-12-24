@@ -128,7 +128,7 @@ trace index `k > startIdx` at which `tid` is neither `current` nor in the
 run queue. A thread can leave the run queue via:
 
 1. **Budget exhaustion followed by IPC block or suspend** — in the canonical
-   RPi5 deployment, a CBS-bound thread's `timerTickBudget` preempts the
+   RPi5 deployment, a CBS-bound thread's `timerTickBudgetOnCore` preempts the
    thread when `budgetRemaining ≤ 1`, re-enqueueing at effective priority
    until the next replenishment. While this alone does not remove the
    thread from the queue, the admission ceiling (≤ 75 %) guarantees there
@@ -137,7 +137,7 @@ run queue. A thread can leave the run queue via:
 2. **Explicit IPC-block transition** — any `endpointSend`/`endpointReceive`
    that blocks transitions the thread's `ipcState` and removes it from the
    run queue via the rendezvous path.
-3. **Explicit suspend** — `suspendThread` removes the thread unconditionally.
+3. **Explicit suspend** — `suspendThreadOnCore` removes the thread unconditionally.
 
 The closure theorem below provides a **trace-pattern witness**: given any
 valid trace that, at some index `k > startIdx`, places the thread in a

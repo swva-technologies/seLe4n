@@ -253,15 +253,11 @@ def test_niStepConstructorCoverage_witness_is_state_identity : IO Bool := do
              SeLe4n.Kernel.defaultLabelingContext
              reviewer st .syscallDecodeError
   -- Substantive runtime verification: the theorem's universally-quantified
-  -- shape covers EVERY KernelOperation constructor.  Verify the
-  -- constructor count is what the proof asserts (currently 32 per the
-  -- match in `niStepConstructorCoverage` body).  Adding a constructor
-  -- without extending the match is a compile error.  Removing the test
-  -- assertion would let a constructor disappear unnoticed.
-  let knownConstructors : Nat := 32
-  -- Sanity arithmetic — knownConstructors must be positive (an empty
-  -- KernelOperation type would make the universal proof vacuous).
-  return knownConstructors > 0
+  -- shape covers EVERY KernelOperation constructor, and `KernelOperation.all`
+  -- lists them (`KernelOperation.mem_all`).  A constructor that leaves the
+  -- type changes the count, so it cannot disappear unnoticed.
+  let _ := @SeLe4n.Kernel.KernelOperation.mem_all
+  return SeLe4n.Kernel.KernelOperation.all.length == 31
 
 /-- AK6-F (NI-H02): `dispatchCapabilityOnly_preserves_projection` composes
 the per-arm preservation witnesses for every capability-only dispatch
@@ -1382,12 +1378,11 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "declassification audit trail verified"
 
   -- V6-I: NI constructor mapping
-  expect "kernelOperationNiConstructor is total (32 ops)"
-    ([ SeLe4n.Kernel.kernelOperationNiConstructor .chooseThread
-     , SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
+  expect "kernelOperationNiConstructor is total (28 ops)"
+    ([ SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
      , SeLe4n.Kernel.kernelOperationNiConstructor .cspaceMint
-     ].length = 3 &&
-     SeLe4n.Kernel.KernelOperation.all.length = 32)
+     ].length = 2 &&
+     SeLe4n.Kernel.KernelOperation.all.length = 28)
 
   IO.println "NI constructor mapping verified"
 

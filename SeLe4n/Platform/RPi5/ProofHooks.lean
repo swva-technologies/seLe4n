@@ -40,7 +40,7 @@ disjunct (`sp preserved ∨ context switch in progress`).
 The restrictive contract still denies all register writes
 (`registerContextStable := False`), so proof hooks remain vacuously correct
 for the write path. A future context-switch-aware adapter (closed by
-AN9-D — DEF-C-M04 suspendThread atomicity — per
+AN9-D — DEF-C-M04 suspend atomicity — per
 WS-AN's closure, `docs/REGISTERED_DEBT.md`) will combine register-
 file load with `scheduler.current` update atomically, enabling proof
 hooks for the production contract.

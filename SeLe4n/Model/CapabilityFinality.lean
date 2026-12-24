@@ -160,7 +160,10 @@ theorem capIsFinal_eq_true_iff_links (st : SystemState) (r : SlotRef) :
     unfold Capability.namedObject
     cases c.target with
     | object x => simpa using linksMissObject_iff st r x
-    | replyCap rp => simpa using linksMissObject_iff st r rp.toObjId
+    | replyCap rp =>
+      have h := linksMissObject_iff st r rp.toObjId
+      rw [show rp.toObjId.word = rp.word from rfl] at h
+      simpa using h
     | auditTrail _ => simp
     | schedControl _ => simp
     | irqControl _ => simp

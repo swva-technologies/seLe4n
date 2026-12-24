@@ -127,7 +127,7 @@ structure ARMv8VSpace where
 -- theorem (`readUInt64_writeUInt64`) this copy never had.
 
 /-- Write a page table descriptor to memory at `tableBase + index * 8`. -/
-def writeDescriptor (mem : Memory) (tableBase : PAddr) (index : Nat)
+noncomputable def writeDescriptor (mem : Memory) (tableBase : PAddr) (index : Nat)
     (desc : PageTableDescriptor) : Memory :=
   let addr := PAddr.ofNat (tableBase.toNat + index * 8)
   writeUInt64 mem addr (descriptorToUInt64 desc)

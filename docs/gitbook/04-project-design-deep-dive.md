@@ -111,7 +111,7 @@ Every kernel subsystem is split into two files:
 
 | File | Contains |
 |------|----------|
-| `Operations.lean` | Executable transition functions (`chooseThread`, `cspaceMint`, `endpointSendDual`) |
+| `Operations.lean` | Executable transition functions (`chooseThreadEffectiveOnCore`, `cspaceMint`, `endpointSendDual`) |
 | `Invariant.lean` | Preservation theorems and invariant definitions |
 
 Transitions are pure state transformers that never depend on invariant proofs. Invariant proofs are external obligations, not runtime preconditions. This makes the executable model usable for testing and trace generation without proof baggage.
@@ -357,7 +357,7 @@ seLe4n defines coverage as **obligation coverage**: every transition, error path
 | 2 | Trace + Negative | Semantic regressions, missing error handling |
 | 3 | Surface anchors | Missing theorems, dropped definitions, stale docs |
 
-Tier 3 is the key innovation: it checks that named theorems and definitions still exist after refactors. If you rename `chooseThread_preserves_schedulerInvariantBundle`, Tier 3 fails.
+Tier 3 is the key innovation: it checks that named theorems and definitions still exist after refactors. If you rename `scheduleEffectiveOnCore_preserves_replenishmentPipelineOrderOnCore`, Tier 3 fails.
 
 ## 10. Robin Hood hashing design (WS-N)
 

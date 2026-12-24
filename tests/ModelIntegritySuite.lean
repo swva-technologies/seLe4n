@@ -1902,23 +1902,22 @@ def bootFromPlatform_smp_witness_reachable : IO Unit := do
     preservation lemmas match the AG5-G originals by projecting each
     of the 8 fields as a typed reference.
 
-    **AN6 post-audit**: all 8 fields are now concretely projected and
+    **AN6 post-audit**: all 7 fields are now concretely projected and
     type-ascribed to the AG5-G signature, not just `saveOutgoing`. Any
-    future refactor that removes one of the 8 component theorems will
+    future refactor that removes one of the 7 component theorems will
     fail to type-ascribe the corresponding field reference. -/
 def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
   let st : SystemState := default
   let bundle :=
-    SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_all_eight_bundle st
-  -- Project all 8 fields and type-ascribe each to catch signature drift.
+    SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_bundle st
+  -- Project all 7 fields and type-ascribe each to catch signature drift.
   let h1 := bundle.saveOutgoing
   let h2 := bundle.restoreIncoming
   let h3 := bundle.setCurrent
   let h4 := bundle.dispatchSpurious
-  let h5 := bundle.chooseThread'
-  let h6 := bundle.schedule'
-  let h7 := bundle.timerTick'
-  let h8 := bundle.handleInterruptTimer
+  let h5 := bundle.schedule
+  let h6 := bundle.timerTick
+  let h7 := bundle.handleInterruptTimer
   let _ := h1
   let _ := h2
   let _ := h3
@@ -1926,14 +1925,13 @@ def an6f_cxm04_interruptsEnabled_bundle_inhabited : IO Unit := do
   let _ := h5
   let _ := h6
   let _ := h7
-  let _ := h8
   -- Exercise saveOutgoing's concrete conclusion: on the default state,
   -- saveOutgoingContext preserves machine.interruptsEnabled. We can
   -- invoke the bundled preservation theorem directly.
   let hEq : (SeLe4n.Kernel.saveOutgoingContext st).machine.interruptsEnabled
           = st.machine.interruptsEnabled := h1
   let _ := hEq
-  expect "CX-M04 interruptsEnabled bundle projects all 8 fields cleanly"
+  expect "CX-M04 interruptsEnabled bundle projects all 7 fields cleanly"
     ((SeLe4n.Kernel.saveOutgoingContext st).machine.interruptsEnabled
       == st.machine.interruptsEnabled)
 

@@ -1037,7 +1037,7 @@ theorem switchDomainOnCore_preserves_objects_invExt (st : SystemState) (c : Core
 
 /-- WS-SM SM5.D.6: a successful per-core domain switch on a non-empty schedule
 clears `currentOnCore c` (the outgoing thread is preempted and re-enqueued before
-the next domain's `chooseThread` selects a fresh current). -/
+the next domain's selection picks a fresh current). -/
 theorem switchDomainOnCore_sets_currentOnCore_none (st : SystemState) (c : CoreId)
     (st' : SystemState) (hStep : switchDomainOnCore st c = .ok st')
     (hSched : st.scheduler.domainSchedule ≠ []) :
@@ -1399,8 +1399,7 @@ theorem timerTickOnCore_clears_lastTimeoutErrors (st : SystemState) (c : CoreId)
 -- in-tick domain rotation.  Domain rotation is the separate, atomic
 -- `scheduleDomainOnCore` transition (its boundary branch is `switchDomainOnCore` +
 -- `scheduleEffectiveOnCore`); `switchDomainOnCore_rotates` (§4b) is the rotation
--- witness.  This is exactly the single-core split (`timerTick` never
--- rotates; `scheduleDomain` does), and it is what keeps a running thread from
+-- witness.  The tick never rotates, and that is what keeps a running thread from
 -- outliving its domain (`currentThreadInActiveDomain` faithfulness).
 
 /-- WS-SM SM5.D.5 (the headline `timerTickOnCore_preempts_local`, plan §6.1): when

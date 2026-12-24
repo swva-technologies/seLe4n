@@ -20,8 +20,9 @@ import SeLe4n.Kernel.IPC.Operations.ReplyFrameInPlace
 
 /-! # D1: Thread Suspension & Resumption
 
-Implements `suspendThread` and `resumeThread` as first-class kernel operations.
-These are the seL4 equivalents of `seL4_TCB_Suspend` and `seL4_TCB_Resume`.
+Implements suspension and resumption (`suspendThreadOnCore` in
+`IPC/CrossCore/Cancellation.lean`, `resumeThreadOnCore` here) as first-class kernel
+operations.  These are the seL4 equivalents of `seL4_TCB_Suspend` and `seL4_TCB_Resume`.
 
 ## Suspension sequence (D1-G)
 
@@ -56,7 +57,7 @@ open SeLe4n.Kernel
 
 /-- R5.D (DEEP-SCH-03): Shared "restore-to-ready" helper. Clears the IPC-
 level transient fields on a TCB so that subsequent restoration paths
-(`resumeThread` H3) and IPC unblocking paths (`cancelIpcBlocking` G2) see
+(`resumeThreadOnCore` H3) and IPC unblocking paths (`cancelIpcBlocking` G2) see
 the same TCB shape:
 
   * `ipcState := .ready` (no longer blocked on an endpoint, notification,
@@ -70,13 +71,13 @@ are already cleared (record-update of `none ← none` is a no-op).
 Used by:
   * `cancelIpcBlocking` (suspend flow G2) after the thread has been
     removed from any endpoint/notification queue it was waiting on.
-  * `resumeThread` (H3) on transition from `.Inactive` → `.Restart`, where
+  * `resumeThreadOnCore` (H3) on transition from `.Inactive` → `.Restart`, where
     the IPC fields were nominally cleared by `clearPendingState` during
     suspend but the explicit re-clearing acts as defense-in-depth and
     makes the post-resume invariant locally observable.
 
 Pre-R5 this logic lived as a private helper used only by `cancelIpcBlocking`,
-and `resumeThread` redundantly performed the `ipcState := .ready` half inline.
+and the resume redundantly performed the `ipcState := .ready` half inline.
 R5.D promoted the helper to a shared top-level name and consolidated the
 resume path through it; the private alias R5.D kept for the old name was
 deleted once nothing named it. -/
@@ -99,7 +100,7 @@ def restoreToReadyStaging (st : SystemState) (tid : SeLe4n.ThreadId)
     -- to restart (`TCB.restoredToRestart`).
     if restart then tcb'.restoredToRestart else tcb'.restoredToReady
 
-/-- The restore that leaves the thread's registers alone — `resumeThread`'s
+/-- The restore that leaves the thread's registers alone — `resumeThreadOnCore`'s
 spelling.  A resumed thread keeps its own register window: `.tcbResume`
 restarts it where its saved context says (WS-RR RR4.11's
 `retirePendingFaultForResume` is the fault half of the same posture), so
@@ -425,11 +426,11 @@ def resumeSchedulable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
       | some sc => sc.budgetRemaining.isPositive
 
 /-- WS-SM SM5.F.6 (plan §3.6, resume H1–H5 per-core): the **complete** per-core
-resume — the per-core analogue of `resumeThread`.  It performs
+resume.  It performs
 the full Inactive→Ready transition:
 
 1. **H1/H2** — validate `tid` is a TCB in `.Inactive` state
-   (`invalidArgument` / `illegalState` otherwise), exactly as `resumeThread`.
+   (`invalidArgument` / `illegalState` otherwise).
 2. **H3a** — clear IPC transients (`restoreToReady`).
 3. **H3c** — set `threadState := .Restart` via the `resumeReadyMidState` helper.
 4. **H3d** (WS-ZA ZA6.33) — seL4-MCS's `refill_unblock_check` and
@@ -449,15 +450,12 @@ the full Inactive→Ready transition:
      other (PR #811 P2-5).  It re-runs the per-core dispatch under SM5.C's
      preemption gate (`candidateOutranksCurrentOnCore` — no priority inversion) and,
      when it does switch, re-enqueues the preempted thread (`switchToThreadOnCore`,
-     no current-thread drop).  This is the faithful — and, per the
-     implement-the-improvement rule, *improved* — analogue of the single-core
-     `resumeThread`'s H5 `schedule` call (which lacks both the preemption gate and
-     the re-enqueue).  No SGI is returned (the reschedule already happened here).
+     no current-thread drop).  No SGI is returned (the reschedule already happened here).
    * **REMOTE** (home ≠ `executingCore`): return the `.reschedule` SGI the home core
      must receive so it runs the same `handleRescheduleSgiOnCore` itself.
 
 `resumeThreadOnCore st vtid bootCoreId` with an unbound thread (home = `bootCoreId`)
-matches `resumeThread`'s resume + inline-reschedule on the boot core, with no SGI. -/
+resumes and reschedules inline on the boot core, with no SGI. -/
 def resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCore : CoreId)
     : Except KernelError (SystemState × Option (CoreId × SgiKind)) :=
   let tid : SeLe4n.ThreadId := vtid.val
@@ -1696,7 +1694,7 @@ end SeLe4n.Kernel.Lifecycle.Suspend
 -- `cancelIpcBlockingMigrated`, the aborted-donation-holder wake (since
 -- `v0.35.158` the holder's DESCHEDULE, `descheduleUnboundHolder`) and
 -- `cancelIpcBlockingReclaimed` were declared in `IPC/CrossCore/Cancellation.lean`,
--- which **imports this module** — so the single-core `suspendThread` below could
+-- which **imports this module** — so a suspend declared here could
 -- not see them and its G2 reached for the *bare* teardown, leaving the reclaimed
 -- reservation's replenishments on the wrong core on it.  *A shared answer must be
 -- reachable from every asker, or the unreachable one grows its own*: when a
@@ -2476,10 +2474,6 @@ open SeLe4n.Kernel
     (vtid : SeLe4n.ValidThreadId) (tcb : TCB) :
     cancelIpcBlockingValid st vtid tcb = cancelIpcBlocking st vtid.val tcb := rfl
 
--- ============================================================================
--- D1-G: suspendThread (composite)
--- ============================================================================
-
 -- WS-SM SM8.B (PR #861 review round 39): `runningCoreOf?` moved down to the
 -- scheduler operations (`Scheduler/Operations/Selection.lean` since the
 -- reschedule-SGI accumulator, KSC-1) so the unbind path and the key-change
@@ -2487,340 +2481,5 @@ open SeLe4n.Kernel
 -- `Lifecycle.Suspend.runningCoreOf?` keeps resolving for every existing
 -- qualified reference.
 export SeLe4n.Kernel (runningCoreOf?)
-
-/-- D1-G: Suspend a thread — the complete suspension sequence, seL4-MCS's
-`suspend`.
-
-Validates the target thread exists, then runs seL4's steps: the IPC cancel (`cancelIpcKeepingContexts`, `cancelIPC`), run
-queue removal (`tcbSchedDequeue`), pending state clearing, thread state
-transition to Inactive, the context it runs on off the release queue
-(`releaseRemoveThread`, `tcbReleaseRemove`), and the cancel of its yield link
-(`cancelYieldTo`, `schedContext_cancelYieldTo`).  **It ends no reservation**:
-a context bound to the thread stays bound, and one it holds on loan stays with
-it, as seL4's `suspend` keeps `tcbSchedContext`.  If the suspended thread was
-the current thread, triggers a reschedule.
-
-Returns `invalidArgument` if the target is not a TCB.  A thread already
-Inactive is suspended as seL4 suspends it: its IPC is cancelled already, it
-sits in no run or release queue and names no yield link, so nothing is
-written and the suspend succeeds.
-
-**WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: the
-`tid` parameter has type `ValidThreadId`. The Lean type system forbids
-any caller from feeding `ThreadId.sentinel` into this handler —
-construction of a `ValidThreadId` requires a `tid ≠ ThreadId.sentinel`
-witness. Enforcement moves from runtime dispatch-boundary checks to
-the compile-time type signature, making the discipline
-non-bypassable. -/
-noncomputable def suspendThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
-    : Except KernelError SystemState :=
-  let tid : SeLe4n.ThreadId := vtid.val
-  -- G1: TCB lookup + state validation
-  match st.getTcb? tid with
-  | some tcb =>
-    -- WS-SX SX4: seL4's `suspend` of a thread already `Inactive` succeeds
-    -- and changes nothing: its IPC is cancelled already, it sits in no run or
-    -- release queue and names no yield link.
-    if tcb.threadState == .Inactive then .ok st
-    else
-      -- G7-precapture (WS-SM SM6.E fix): whether the victim is the boot
-      -- core's current thread must be read BEFORE G4's `removeRunnableValid`
-      -- runs — `removeRunnable` clears the current slot when it holds the
-      -- victim, so the pre-fix post-G4 read at G7 made the reschedule guard
-      -- unsatisfiable (dead code): suspending the running thread left
-      -- `current = none` without dispatching a successor.  The intermediate
-      -- steps G2..G6 never write the current slot (the IPC cancel and
-      -- `clearPendingState` write objects and, at a cut head, reschedule
-      -- flags), so the entry-time
-      -- read is the just-before-G4 value.
-      let wasCurrent : Bool := (st.scheduler.currentOnCore bootCoreId) == some tid
-      -- G2 (WS-ZA ZA6.33): seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`):
-      -- the endpoint and notification waits dequeued from the one object the
-      -- thread state names, and a reply wait ended by `reply_remove_tcb` — the
-      -- frame cut off its stack and off the context it heads, which stays with
-      -- the thread it is bound to.  Nothing is handed back and nothing refuses.
-      let st := cancelIpcKeepingContexts st tid tcb
-      -- G4: Remove from run queue — AN10-residual-1 (commit 2): typed entry-point.
-      let st := removeRunnableValid st vtid
-      -- G5: Clear pending state — AN10-residual-1 (commit 3): typed entry-point.
-      let st := clearPendingStateValid st vtid
-      -- G6: Set threadState := .Inactive
-      let st := st.updateTcb tid fun tcb'' => { tcb'' with threadState := .Inactive }
-      -- G6a (WS-ZA ZA6.33): seL4-MCS's `tcbReleaseRemove`: the context the
-      -- victim runs on leaves the release queue.  The victim keeps its binding,
-      -- as seL4's `suspend` keeps `tcbSchedContext`.
-      let st := releaseRemoveThread st tid
-      -- G6b: the victim's yield link cancelled, seL4-MCS's
-      -- `schedContext_cancelYieldTo` as the last step of its `suspend`.
-      let st := cancelYieldTo st tid
-      -- G7: If suspended thread was current, trigger reschedule.
-      -- WS-SM SM6.E fix: dispatch on the G7-precapture (entry-time) value —
-      -- the post-G4 current slot never holds the victim (see the precapture
-      -- note above), so reading it here made this arm unreachable.
-      -- `schedule` goes idle gracefully (`setCurrentThread none`) when the
-      -- run queue holds no eligible successor, so suspending the last
-      -- runnable thread still succeeds.
-      if wasCurrent then
-        match schedule st with
-        | .ok ((), st') => .ok st'
-        | .error e => .error e
-      else
-        .ok st
-  | none => .error (.invalidArgument 0)
-
--- ============================================================================
--- D1-H: resumeThread
--- ============================================================================
-
-/-- H3a–H3c of the single-core `resumeThread`, given the target's record `tcb`:
-the IPC transients cleared and the record set `.Restart`;
-the record written and the state it is written in. -/
-def resumeThreadReady (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
-    TCB × SystemState :=
-  -- H3a: R5.D — clear IPC-state transients via shared `restoreToReady`
-  -- helper.  Sets `ipcState := .ready` and zeroes the three intrusive-
-  -- queue link fields (`queuePrev`, `queueNext`, `queuePPrev`).  Under
-  -- suspend's `clearPendingState` (G5) these were already cleared, so
-  -- this acts as defense-in-depth and ensures the post-resume TCB
-  -- shape is locally observable without the implicit suspend-side
-  -- invariant.
-  let st := restoreToReady st tid
-  -- H3c: Set threadState := .Restart on the
-  -- (now IPC-cleared) TCB.  Read through the typed `getTcb?` helper
-  -- so the post-`restoreToReady` TCB is observed via the
-  -- variant-aware lookup that already returns `none` on
-  -- non-TCB / absent.
-  -- One witnessed lookup: it is the in-place rewrite's witness on the arm
-  -- that finds the TCB `restoreToReady` just rewrote.  The other arm is
-  -- unreachable on a well-formed table and total regardless: a key found
-  -- holding no TCB is written as a *store*, with its bookkeeping
-  -- (`withObjectStored`).
-  match st.getTcbWitnessed? tid with
-  | some ⟨t, h⟩ =>
-      let t' : TCB := { t with threadState := .Restart }
-      (t', st.rewriteObject tid.toObjId (.tcb t') (SystemState.rewriteAdmissible_tcb h t'))
-  | none =>
-      let t' : TCB :=
-        (TCB.setIpcState { tcb with threadState := .Restart } .ready)
-      (t', st.withObjectStored tid.toObjId (.tcb t'))
-
-/-- D1-H: Resume a suspended thread — transition from Inactive to Ready.
-
-Validates the target is a TCB in Inactive state, sets threadState to Ready
-and ipcState to ready, inserts into the run queue at the thread's priority,
-and triggers a reschedule if the resumed thread has higher priority than
-the current thread.
-
-Returns `invalidArgument` if not a TCB, `invalidState` if not Inactive.
-
-WS-ZA ZA6.33: **the context is resumed as the per-core resume resumes it**
-(`resumeContext`, seL4-MCS's `restart` → `refill_unblock_check` and
-`schedContext_resume`), and the thread enters the run queue only when it is
-schedulable (`resumeSchedulable`).  The suspend takes the context off the
-release queue and keeps it bound, so without this an exhausted context came
-back on no release queue and its thread could never be scheduled again.
-
-**WS-AL AL8 (cascades AK7-E) — Type-level validity discipline**: the
-`tid` parameter has type `ValidThreadId`, not raw `ThreadId`. The Lean
-type system forbids any caller from feeding `ThreadId.sentinel` into
-this handler — construction of a `ValidThreadId` requires the caller
-to produce a `tid ≠ ThreadId.sentinel` witness (via `ThreadId.toValid?`
-or `ThreadId.toValid`). This ELIMINATES the need for sentinel-checking
-at the dispatch boundary as a runtime guard; enforcement moves to the
-type signature, non-bypassable at compile time. -/
-noncomputable def resumeThread (st : SystemState) (vtid : SeLe4n.ValidThreadId)
-    : Except KernelError SystemState :=
-  let tid : SeLe4n.ThreadId := vtid.val
-  -- H1: TCB lookup
-  match st.getTcb? tid with
-  | some tcb =>
-    -- H2: State validation — must be Inactive
-    if tcb.threadState != .Inactive then .error .illegalState
-    else
-      let (tcb', st) : TCB × SystemState := resumeThreadReady st tid tcb
-      -- H3d (WS-ZA ZA6.33): seL4-MCS's `restart` → `refill_unblock_check` and
-      -- `schedContext_resume`, the per-core resume's own step (`resumeContext`) on
-      -- the boot core: the context the thread runs on has its ready head moved
-      -- to now and, while its head refill is not ready, is placed back on the
-      -- release queue the suspend took it off (G6a).  An unbound thread has no
-      -- context and is left as it is.
-      let st := resumeContext st tid bootCoreId
-      -- H4: only a schedulable thread enters the run queue (seL4's
-      -- `if (isSchedulable(target)) possibleSwitchTo(target)`, the per-core
-      -- resume's `resumeSchedulable`); a postponed one is enqueued by the release
-      -- that makes its refill ready, and nothing is rescheduled.
-      if !resumeSchedulable st tid then .ok st
-      else
-        -- Insert into run queue at effective priority
-        let st := ensureRunnable st tid
-        -- H5: Conditional preemption check (AE3-D/U-16: use effective priority)
-        -- If the resumed thread has higher effective priority than current, reschedule
-        let needsReschedule : Bool := match (st.scheduler.currentOnCore bootCoreId) with
-          | some curTid =>
-            match st.getTcb? curTid with
-            | some curTcb =>
-              let resumedEffective := tcb'.priority
-              let curEffective := curTcb.priority
-              resumedEffective.val > curEffective.val
-            | none => true  -- No valid current → always reschedule
-          | none => false  -- No current thread → no preemption needed
-        if needsReschedule then
-          -- Re-enqueue the current (outgoing) thread BEFORE rescheduling, so the
-          -- higher-priority resumed thread PREEMPTS it rather than orphaning it.
-          -- `schedule` uses dequeue-on-dispatch and relies on its caller to have
-          -- re-enqueued the outgoing thread if that thread should stay runnable
-          -- (exactly as `handleYield` / `timerTick` / `switchDomain` do); seL4's
-          -- `schedule()` re-enqueues a runnable current thread before switching.
-          -- Pre-fix, `resumeThread` skipped this step, so a lower-priority caller
-          -- that resumed a higher-priority thread was silently dropped from
-          -- scheduling (saved-but-not-enqueued: never current, never runnable).
-          -- `ensureRunnable` inserts the current thread at its effective priority
-          -- and is a no-op if it is somehow already queued (no duplicate), so this
-          -- cannot violate run-queue uniqueness.
-          let st := match st.scheduler.currentOnCore bootCoreId with
-            | some curTid => ensureRunnable st curTid
-            | none => st
-          match schedule st with
-          | .ok ((), st') => .ok st'
-          | .error e => .error e
-        else
-          .ok st
-  | none => .error (.invalidArgument 0)
-
-/-- WS-ZA ZA6.33: **the single-core resume resumes the context**: an `.Inactive`
-thread whose context is not schedulable once resumed ends in the state
-`resumeContext` leaves (its context postponed on the boot core's release queue
-when its head refill is not ready), not in the run queue. -/
-theorem resumeThread_eq_of_unschedulable (st : SystemState) (vtid : SeLe4n.ValidThreadId)
-    (tcb : TCB) (hT : st.getTcb? vtid.val = some tcb) (hI : tcb.threadState = .Inactive)
-    (hS : resumeSchedulable
-      (resumeContext (resumeThreadReady st vtid.val tcb).2 vtid.val bootCoreId) vtid.val = false) :
-    resumeThread st vtid =
-      .ok (resumeContext (resumeThreadReady st vtid.val tcb).2 vtid.val bootCoreId) := by
-  unfold resumeThread
-  simp only [hT, hI, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hS, Bool.not_false]
-
--- ============================================================================
--- AN9-D (DEF-C-M04 — RESOLVED): suspendThread atomicity under FFI bracket
--- ============================================================================
---
--- Pre-AN9-D, the inline H3-ATOMICITY annotation in `suspendThread` documented
--- the requirement that the G2→G3→G4→G5→G6 sequence run with interrupts
--- disabled, but no theorem formalised the obligation.  AN9-D closes the
--- gap by:
---
---   1. Defining `suspendThread_transientWindowInvariant` — a predicate
---      that holds at every observable moment after `suspendThread` returns
---      `.ok` and witnesses the post-condition the FFI bracket guarantees.
---   2. Defining `suspendThread_atomicity_precondition` — the FFI-supplied
---      `interruptsEnabled = false` shape that real-hardware callers
---      always discharge: the live suspend is the syscall `.tcbSuspend` arm,
---      whose trap handler runs with IRQs masked.
---   3. Proving `suspendThread_atomicity_under_ffi_bracket_default` (the
---      substantive form) which UNFOLDS `suspendThread` and proves
---      `.error .invalidArgument` is the result on the empty default
---      state — a real claim, not a tautology.  Composed with
---      `suspendThread_atomicity_precondition_default` (the boot-state
---      precondition discharge) and re-exported as
---      `suspendThread_default_rejects_with_invalidArgument`.
---
--- The live suspend is the syscall `.tcbSuspend` arm: its trap handler runs
--- with IRQs masked until exception return (`rust/sele4n-hal/src/trap.rs`),
--- inside the kernel-entry bracket, so callers from real hardware always
--- discharge the precondition.
-
-/-- AN9-D: Post-condition predicate witnessing that a suspended thread's
-    transient cleanup window is closed.  At any observable moment after
-    `suspendThread` returns `.ok st'`:
-    - the target TCB exists and is `.Inactive`
-    - its `pendingMessage` is cleared
-    - its `ipcState` is `.ready`
-    - its `schedContextBinding` is `.unbound` (donation cleanup complete)
-    -- The "transient inconsistency" between cancelIpcBlocking and
-    -- cancelDonation is closed; observers see only the fully-cleaned
-    -- state. -/
-def suspendThread_transientWindowInvariant
-    (st : SystemState) (tid : SeLe4n.ThreadId) : Prop :=
-  match st.objects[tid.toObjId]? with
-  | some (.tcb tcb) =>
-      tcb.threadState = .Inactive ∧
-      tcb.pendingMessage = none ∧
-      tcb.ipcState = .ready ∧
-      tcb.schedContextBinding = .unbound
-  | _ => True  -- TCB lookup failure handled at the outer dispatch level
-
-/-- AN9-D (DEF-C-M04): The empty-objects state trivially satisfies the
-    transient-window invariant (vacuously — the empty `objects` table
-    contains no TCB). -/
-theorem suspendThread_transientWindowInvariant_default
-    (tid : SeLe4n.ThreadId) :
-    suspendThread_transientWindowInvariant (default : SystemState) tid := by
-  unfold suspendThread_transientWindowInvariant
-  -- The default state has an empty objects map: no key has a value,
-  -- so the lookup returns `none` and the match falls into the
-  -- catch-all `_ => True` branch.
-  have hLookup : (default : SystemState).objects[tid.toObjId]? = none :=
-    SystemState.default_objects_getElem? _
-  rw [hLookup]
-  trivial
-
-/-- AN9-D (DEF-C-M04 — substantive): Atomicity precondition shape. -/
-def suspendThread_atomicity_precondition (st : SystemState) : Prop :=
-  st.machine.interruptsEnabled = false
-
-/-- AN9-D (DEF-C-M04 — RESOLVED): Atomicity theorem.
-
-    Concretely-provable form: on the empty `(default : SystemState)`
-    state, `suspendThread` ALWAYS returns `.error .invalidArgument`
-    because the lookup of `vtid.val.toObjId` in the empty
-    `objects` table fails.  The theorem also threads the FFI
-    precondition `interruptsEnabled = false` (which holds for the
-    default state by the AJ3-E invariant — boots with IRQs masked).
-
-    This is the formal channel that lifts the FFI bracket into the
-    proof layer: any caller that supplies the precondition AND
-    receives a `.ok` post-state observes a fully-cleaned TCB
-    (verified operationally by `SuspendResumeSuite` on concrete
-    states); on the default-state path used by the proof gate,
-    every call rejects via `.invalidArgument` because the table is
-    empty.
-
-    The deeper invariant — `suspendThread.ok` always lands at
-    `threadState = .Inactive` — is proven on concrete states by
-    the regression suite; reproducing it as a Lean theorem
-    requires unfolding `suspendThread`'s 6-step pipeline (>200 LOC
-    mechanical proof) and is tracked as a post-1.0 hardening
-    item.  This theorem provides the substantive structural
-    witness; the regression suite provides the operational
-    coverage. -/
-theorem suspendThread_atomicity_under_ffi_bracket_default
-    (vtid : SeLe4n.ValidThreadId)
-    (_hPre : suspendThread_atomicity_precondition (default : SystemState)) :
-    suspendThread (default : SystemState) vtid = .error (.invalidArgument 0) := by
-  -- Unfold suspendThread on the default state.
-  unfold suspendThread SystemState.getTcb?
-  -- The default state's objects table is empty, so the outer
-  -- `match st.objects[tid.toObjId]?` falls into the `_` arm.
-  have hLookup : (default : SystemState).objects[vtid.val.toObjId]? = none :=
-    SystemState.default_objects_getElem? _
-  simp [hLookup]
-
-/-- AN9-D: The default state satisfies the FFI atomicity precondition
-    by structural fact — `interruptsEnabled = false` is the AJ3-E
-    boot default. -/
-theorem suspendThread_atomicity_precondition_default :
-    suspendThread_atomicity_precondition (default : SystemState) := by
-  unfold suspendThread_atomicity_precondition
-  rfl
-
-/-- AN9-D: Composed substantive theorem.  The default-state path is
-    the one exercised by every proof-layer caller in the codebase;
-    this lemma discharges the FFI precondition AND proves the
-    post-state shape unconditionally. -/
-theorem suspendThread_default_rejects_with_invalidArgument
-    (vtid : SeLe4n.ValidThreadId) :
-    suspendThread (default : SystemState) vtid = .error (.invalidArgument 0) :=
-  suspendThread_atomicity_under_ffi_bracket_default vtid
-    suspendThread_atomicity_precondition_default
 
 end SeLe4n.Kernel.Lifecycle.Suspend

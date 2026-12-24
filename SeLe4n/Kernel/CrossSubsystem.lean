@@ -2151,10 +2151,10 @@ WS-AN AN6-F addresses five CX MEDIUM items from the v0.30.6 audit:
   CX-M03 retirement note in §"Single-core boot witness — RETIRED" below;
   the replacement lives on the boot side to avoid an import cycle.
 
-- **CX-M04** (`archInvariantBundle_interruptsEnabled_all_eight`): composes
-  the eight individual `_preserves_interruptsEnabled` theorems from
+- **CX-M04** (`archInvariant_interruptsEnabled_bundle`): composes
+  the seven individual `_preserves_interruptsEnabled` theorems from
   `ExceptionModel.lean` into a single discoverable conjunction. Makes the
-  eight-way IE-preservation property queriable at a single name.
+  seven-way IE-preservation property queriable at a single name.
 
 - **CX-M05** (positive-state smoke test): a `#eval`-based witness and a
   runtime test in `tests/Ak7RegressionSuite.lean` asserting that a
@@ -2298,8 +2298,8 @@ the boot-side replacement (SM4.E.3/E.4/E.5). -/
 /-! ## AN6-F (CX-M04): pointer to the substantive bundle
 
 The substantive composition theorem lives at
-`SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_all_eight_bundle`
-(in `Architecture/ExceptionModel.lean`), packaging the eight individual
+`SeLe4n.Kernel.Architecture.archInvariant_interruptsEnabled_bundle`
+(in `Architecture/ExceptionModel.lean`), packaging the seven individual
 `_preserves_interruptsEnabled` theorems (AG5-G) into a single
 `InterruptsEnabledPreservationBundle` structure inhabited for every
 `SystemState`.
@@ -2321,10 +2321,9 @@ Component map:
 2. `restoreIncomingContext_preserves_interruptsEnabled`
 3. `setCurrentThread_preserves_interruptsEnabled`
 4. `interruptDispatchSequence_preserves_interruptsEnabled_spurious`
-5. `chooseThread_preserves_interruptsEnabled`
-6. `schedule_preserves_interruptsEnabled`
-7. `timerTick_preserves_interruptsEnabled`
-8. `handleInterrupt_timer_preserves_interruptsEnabled`
+5. `scheduleEffectiveOnCore_preserves_interruptsEnabled`
+6. `timerTickOnCore_preserves_interruptsEnabled`
+7. `handleInterrupt_timer_preserves_interruptsEnabled`
 -/
 
 /-! ## WS-RC R4 structural-fix discharge markers (LANDED)

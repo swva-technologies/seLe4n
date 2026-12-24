@@ -54,7 +54,7 @@ that decomposition applied to a different premise:
   the shared fragment of the global projection
   (`onCore_sharedFragment_eq_globalProjection`).  The boot core is the global
   projection itself; every other core is §2 at `c' = bootCoreId`.
-* §4 lifts all thirty-two `KernelOperation` variants.
+* §4 lifts all twenty-eight `KernelOperation` variants.
 * §6 carries the result through the SM3 two-phase-locking bracket.
 
 ## On the plan's proof sketch
@@ -393,7 +393,7 @@ So the two cores split:
 `endpointReplyWithReversionHigh`, `handleInterrupt`) carry only a whole-state
 projection hypothesis and no operational one, so they range over transitions
 that genuinely do write another core — the live cross-core dispatch is one.
-For those the premise must be supplied; §4 proves it for the other thirty-two
+For those the premise must be supplied; §4 proves it for the other twenty-seven
 from the operations' own semantics. -/
 theorem nonInterference_perCore (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState)
@@ -465,7 +465,7 @@ theorem trace_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfO
       (trace_preserves_projection ctx observer st st' hTrace))
 
 -- ============================================================================
--- §4  SM8.B.3 — the thirty-two per-operation lifts
+-- §4  SM8.B.3 — the twenty-eight per-operation lifts
 -- ============================================================================
 --
 -- §4a proves the confinement premise of §3 for each kernel operation the
@@ -666,129 +666,6 @@ theorem setCurrentThread_confinedToBootCore (st st' : SystemState)
   obtain ⟨_, hEq⟩ := hStep
   subst hEq
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro c hc <;> simp [Ne.symm hc]
-
-/-- `saveOutgoingContext` writes the outgoing thread's TCB and nothing else. -/
-theorem saveOutgoingContext_confinedToCore (st : SystemState) (c₀ : CoreId) :
-    observableSlotsConfinedToCore st (saveOutgoingContext st) c₀ := by
-  refine observableSlotsConfinedToCore_of_scheduler_machine_eq c₀ ?_ ?_ <;>
-    unfold saveOutgoingContext <;>
-    (split
-     · rfl
-     · first
-       | exact SystemState.updateTcb_scheduler _ _ _
-       | exact SystemState.updateTcb_machine _ _ _)
-
-/-- `restoreIncomingContext` writes **the boot core's** register bank. -/
-theorem restoreIncomingContext_confinedToBootCore (st : SystemState) (tid : SeLe4n.ThreadId) :
-    observableSlotsConfinedToCore st (restoreIncomingContext st tid) bootCoreId := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro c hc <;>
-    unfold restoreIncomingContext SystemState.getTcb? <;> split <;>
-    simp [MachineState.regsOnCore_setRegsOnCore_ne _ _ _ _ (Ne.symm hc)]
-
-/-- Advancing the machine timer touches neither the scheduler nor any core's
-register bank. -/
-theorem machineTick_confinedToCore (st : SystemState) (c₀ : CoreId) :
-    observableSlotsConfinedToCore st { st with machine := tick st.machine } c₀ :=
-  observableSlotsConfinedToCore_of_scheduler_regs_eq c₀ rfl (fun _ => rfl)
-
-/-- A direct write to **the boot core's** run-queue slot. -/
-theorem setRunQueueBootCore_confinedToBootCore (st : SystemState)
-    (q : SeLe4n.Kernel.RunQueue) :
-    observableSlotsConfinedToCore st
-      { st with scheduler := st.scheduler.setRunQueueOnCore bootCoreId q } bootCoreId := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro c hc <;> simp [Ne.symm hc]
-
-/-- `chooseThread` is a pure read — the state comes through untouched. -/
-theorem chooseThread_confinedToCore (st st' : SystemState) (next : Option SeLe4n.ThreadId)
-    (c₀ : CoreId) (hStep : chooseThread st = .ok (next, st')) :
-    observableSlotsConfinedToCore st st' c₀ :=
-  observableSlotsConfinedToCore_of_eq c₀ (chooseThread_preserves_state st st' next hStep)
-
-/-- SM8.B.3: `schedule` writes only the boot core.
-
-Every leg is a boot-pinned write: the context save is an object write, the
-dequeue is `setRunQueueOnCore bootCoreId`, the context restore is
-`setRegsOnCore bootCoreId`, and the dispatch is `setCurrentOnCore bootCoreId`.
-This *discharges* the `hOtherIdle` premise the SM4.C per-core preservation
-theorems carry for the same operation. -/
-theorem schedule_confinedToBootCore (st st' : SystemState)
-    (hStep : SeLe4n.Kernel.schedule st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' bootCoreId := by
-  unfold SeLe4n.Kernel.schedule SystemState.getTcb? at hStep
-  cases hChoose : chooseThread st with
-  | error e => simp [hChoose] at hStep
-  | ok pair =>
-    obtain ⟨next, stC⟩ := pair
-    have hStEq : stC = st := chooseThread_preserves_state st stC next hChoose
-    subst stC
-    cases next with
-    | none =>
-      simp only [hChoose] at hStep
-      refine observableSlotsConfinedToCore_trans
-        (saveOutgoingContext_confinedToCore st bootCoreId) ?_
-      exact setCurrentThread_confinedToBootCore _ st' none hStep
-    | some tid =>
-      -- `simp only [hChoose]` here rather than before the `cases`: with `next`
-      -- now a constructor the outer match iota-reduces, so `split` below sees
-      -- the operation's own object-store match and reduces it *in place* —
-      -- without naming the raw scrutinee, which is what the AK7 cascade metric
-      -- counts.
-      simp only [hChoose] at hStep
-      split at hStep
-      · split at hStep
-        · refine observableSlotsConfinedToCore_trans ?_
-            (setCurrentThread_confinedToBootCore _ st' (some tid) hStep)
-          refine observableSlotsConfinedToCore_trans ?_
-            (restoreIncomingContext_confinedToBootCore _ tid)
-          refine observableSlotsConfinedToCore_trans
-            (saveOutgoingContext_confinedToCore st bootCoreId) ?_
-          refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro c hc <;> simp [Ne.symm hc]
-        · simp at hStep
-      · simp at hStep
-
-/-- SM8.B.3: `handleYield` writes only the boot core (re-enqueue at the boot
-core's run queue, then `schedule`). -/
-theorem handleYield_confinedToBootCore (st st' : SystemState)
-    (hStep : SeLe4n.Kernel.handleYield st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' bootCoreId := by
-  unfold SeLe4n.Kernel.handleYield SystemState.getTcb? at hStep
-  cases hCur : st.scheduler.currentOnCore bootCoreId with
-  | none => simp [hCur] at hStep
-  | some tid =>
-    simp only [hCur] at hStep
-    split at hStep
-    · refine observableSlotsConfinedToCore_trans ?_ (schedule_confinedToBootCore _ st' hStep)
-      exact setRunQueueBootCore_confinedToBootCore st _
-    · simp at hStep
-
-/-- SM8.B.3: `timerTick` writes only the boot core.  The timer advance is
-machine-level but touches no register bank; the preemption leg re-enqueues at
-the boot core's run queue and delegates to `schedule`. -/
-theorem timerTick_confinedToBootCore (st st' : SystemState)
-    (hStep : SeLe4n.Kernel.timerTick st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' bootCoreId := by
-  unfold SeLe4n.Kernel.timerTick at hStep
-  cases hCur : st.scheduler.currentOnCore bootCoreId with
-  | none =>
-    simp only [hCur, Except.ok.injEq, Prod.mk.injEq] at hStep
-    obtain ⟨_, hEq⟩ := hStep
-    subst hEq
-    exact machineTick_confinedToCore st bootCoreId
-  | some tid =>
-    simp only [hCur] at hStep
-    split at hStep
-    · -- The witnessed arm: unfold the rewrite so the intermediate states are the
-      -- literals the frame lemmas below read.
-      dsimp only [SystemState.rewriteObject] at hStep
-      split at hStep
-      · -- time slice expired: object write + timer + boot-core re-enqueue + schedule
-        refine observableSlotsConfinedToCore_trans ?_ (schedule_confinedToBootCore _ st' hStep)
-        refine ⟨?_, ?_, ?_, ?_, ?_, fun c _ => rfl⟩ <;> intro c hc <;> simp [Ne.symm hc]
-      · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-        obtain ⟨_, hEq⟩ := hStep
-        subst hEq
-        exact observableSlotsConfinedToCore_of_scheduler_regs_eq bootCoreId rfl (fun _ => rfl)
-    · simp at hStep
 
 /-- The `_fromTcb` store variants wrap `storeObject` directly (no lookup), so
 they frame the scheduler and the machine unconditionally. -/
@@ -1589,13 +1466,13 @@ theorem vspaceLookup_confinedToCore (st st' : SystemState) (asid : SeLe4n.ASID)
     observableSlotsConfinedToCore st st' c₀ :=
   observableSlotsConfinedToCore_of_eq c₀ (vspaceLookup_preserves_state st asid vaddr paddr st' hStep)
 
-/-! ### §4b  The thirty-two per-operation non-interference theorems
+/-! ### §4b  The twenty-eight per-operation non-interference theorems
 
 One theorem per `KernelOperation` variant.  Each takes exactly the hypotheses
 its `NonInterferenceStep` constructor takes — no more — and concludes
 `lowEquivalent_smp`, i.e. the observer's view is preserved on **every** core,
 not merely on the boot core.  The confinement premise of
-`nonInterference_perCore` is discharged from §4a for all thirty-two
+`nonInterference_perCore` is discharged from §4a for all twenty-seven
 operationally-specified constructors.
 
 The four catch-all constructors (`syscallDispatchHigh`,
@@ -1607,15 +1484,6 @@ Supplying the premise there is the honest treatment, not a gap: the SM6 phases
 prove the corresponding cross-core statements directly
 (`endpointCallOnCore_call_path_NI_smp`, `notificationSignalOnCore_signal_path_NI_smp`,
 `endpointReplyOnCore_reply_path_NI_smp`), and §5 records the split as a checked fact. -/
-
-theorem nonInterference_perCore_chooseThread (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState) (next : Option SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hStep : SeLe4n.Kernel.chooseThread st = .ok (next, st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.chooseThread next hStep) (chooseThread_confinedToCore st st' next bootCoreId hStep)
 
 theorem nonInterference_perCore_endpointSendDual (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (eid : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
@@ -1709,19 +1577,6 @@ theorem nonInterference_perCore_cspaceInsertSlot (ctx : LabelingContext) (observ
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.cspaceInsertSlot dst cap hDstHigh hStep)
     (cspaceInsertSlot_confinedToCore st st' dst cap bootCoreId hStep)
-
-theorem nonInterference_perCore_schedule (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hCurrentHigh : ∀ t, st.scheduler.currentOnCore bootCoreId = some t →
-      threadObservable ctx observer t = false)
-    (hAllRunnable : ∀ tid, tid ∈ st.scheduler.runnable →
-      threadObservable ctx observer tid = false)
-    (hStep : SeLe4n.Kernel.schedule st = .ok ((), st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.schedule hCurrentHigh hAllRunnable hStep) (schedule_confinedToBootCore st st' hStep)
 
 theorem nonInterference_perCore_vspaceMapPage (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
@@ -1969,35 +1824,6 @@ theorem nonInterference_perCore_cspaceMutate (ctx : LabelingContext) (observer :
     (.cspaceMutateHigh addr rights badge hAddrHigh hStep)
     (cspaceMutate_confinedToCore st st' addr rights badge bootCoreId hStep)
 
-theorem nonInterference_perCore_handleYield (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hCurrentHigh : ∀ t, st.scheduler.currentOnCore bootCoreId = some t →
-      threadObservable ctx observer t = false)
-    (hAllRunnable : ∀ tid, tid ∈ st.scheduler.runnable →
-      threadObservable ctx observer tid = false)
-    (hStep : SeLe4n.Kernel.handleYield st = .ok ((), st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.handleYield hCurrentHigh hAllRunnable hStep) (handleYield_confinedToBootCore st st' hStep)
-
-theorem nonInterference_perCore_timerTick (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hCurrentHigh : ∀ t, st.scheduler.currentOnCore bootCoreId = some t →
-      threadObservable ctx observer t = false)
-    (hCurrentObjHigh : ∀ t, st.scheduler.currentOnCore bootCoreId = some t →
-      objectObservable ctx observer t.toObjId = false)
-    (hAllRunnable : ∀ tid, tid ∈ st.scheduler.runnable →
-      threadObservable ctx observer tid = false)
-    (hStep : SeLe4n.Kernel.timerTick st = .ok ((), st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.timerTick hCurrentHigh hCurrentObjHigh hAllRunnable hStep)
-    (timerTick_confinedToBootCore st st' hStep)
-
 theorem nonInterference_perCore_syscallDecodeError (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState)
     (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
@@ -2015,7 +1841,7 @@ projection hypothesis instead of an operational one, so nothing about their
 per-core write set can be derived — and under SMP the dispatch they stand for
 genuinely writes a remote core (the cross-core wake).  Each therefore takes the
 confinement premise; `perCoreConfinementDerived_count` records that this
-is exactly four of the thirty-two. -/
+is exactly four of the twenty-eight. -/
 
 theorem nonInterference_perCore_syscallDispatch (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState)
@@ -2099,18 +1925,16 @@ The match is exhaustive, so a new `KernelOperation` variant fails to compile
 until it is given a per-core theorem — the same tripwire the single-core
 mapping carries, one layer up.  `niStepCoverage_perCore_injective` makes the
 correspondence 1:1; the coverage count over the whole per-core taxonomy, these
-thirty-two and the per-core scheduler steps beside them, is
+twenty-eight and the per-core scheduler steps beside them, is
 `niStepCoverage_perCore_count` in `PerCoreSchedulerNonInterference.lean`
 (WS-ZA ZA6.30). -/
 def kernelOperationPerCoreNiTheorem : KernelOperation → String
-  | .chooseThread                   => niName! nonInterference_perCore_chooseThread
   | .endpointSendDual               => niName! nonInterference_perCore_endpointSendDual
   | .cspaceMint                     => niName! nonInterference_perCore_cspaceMint
   | .cspaceRevoke                   => niName! nonInterference_perCore_cspaceRevoke
   | .notificationSignal             => niName! nonInterference_perCore_notificationSignal
   | .notificationWait               => niName! nonInterference_perCore_notificationWait
   | .cspaceInsertSlot               => niName! nonInterference_perCore_cspaceInsertSlot
-  | .schedule                       => niName! nonInterference_perCore_schedule
   | .vspaceMapPage                  => niName! nonInterference_perCore_vspaceMapPage
   | .vspaceUnmapPage                => niName! nonInterference_perCore_vspaceUnmapPage
   | .vspaceLookup                   => niName! nonInterference_perCore_vspaceLookup
@@ -2128,8 +1952,6 @@ def kernelOperationPerCoreNiTheorem : KernelOperation → String
   | .storeTcbIpcStateAndMessageHigh => niName! nonInterference_perCore_storeTcbIpcStateAndMessage
   | .storeTcbQueueLinksHigh         => niName! nonInterference_perCore_storeTcbQueueLinks
   | .cspaceMutateHigh               => niName! nonInterference_perCore_cspaceMutate
-  | .handleYield                    => niName! nonInterference_perCore_handleYield
-  | .timerTick                      => niName! nonInterference_perCore_timerTick
   | .syscallDecodeError             => niName! nonInterference_perCore_syscallDecodeError
   | .syscallDispatchHigh            => niName! nonInterference_perCore_syscallDispatch
   | .endpointCallWithDonationHigh   => niName! nonInterference_perCore_endpointCallWithDonation
@@ -2154,22 +1976,22 @@ hypothesis and no operational one.
 silently classified any future `KernelOperation` variant as "derived" — a
 wildcard cannot be an exhaustiveness tripwire, and only
 `perCoreConfinementDerived_count` breaking would have caught it, one step
-removed from the cause.  Spelling all thirty-two arms out makes a new variant a
+removed from the cause.  Spelling all twenty-eight arms out makes a new variant a
 *compile* error here, at the table that would have mis-described it. -/
 def perCoreConfinementDerived : KernelOperation → Bool
   | .syscallDispatchHigh | .endpointCallWithDonationHigh
   | .endpointReplyWithReversionHigh | .handleInterrupt => false
-  | .chooseThread | .endpointSendDual | .cspaceMint | .cspaceRevoke
+  | .endpointSendDual | .cspaceMint | .cspaceRevoke
   | .notificationSignal
-  | .notificationWait | .cspaceInsertSlot | .schedule | .vspaceMapPage
+  | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
   | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
   | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
   | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
   | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
   | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
-  | .cspaceMutateHigh | .handleYield | .timerTick | .syscallDecodeError => true
+  | .cspaceMutateHigh | .syscallDecodeError => true
 
-/-- SM8.B.5: twenty-eight of the thirty-two operations discharge the confinement
+/-- SM8.B.5: twenty-four of the twenty-eight operations discharge the confinement
 premise from their own semantics; exactly four — the catch-alls — do not.
 
 **Stated over `KernelOperation.all`** (WS-SM SM8.E.2), as the coverage count
@@ -2178,7 +2000,7 @@ not notice an operation added to the type.  The complement is stated
 too, so the two numbers are checked against the same enumeration rather than
 against each other's arithmetic. -/
 theorem perCoreConfinementDerived_count :
-    (KernelOperation.all.filter perCoreConfinementDerived).length = 28 := by decide
+    (KernelOperation.all.filter perCoreConfinementDerived).length = 24 := by decide
 
 /-- SM8.B.5: …and exactly four do not, so the split is total over the
 enumeration.  A future operation added to `KernelOperation.all` without a
@@ -2195,7 +2017,7 @@ post-state is `lowEquivalent_smp` to the pre-state.
 Like its single-core counterpart `niStepConstructorCoverage`, this witnesses
 *discoverability* over the operation taxonomy, not per-op semantics: the
 universal witness is the state-identity step.  The per-op semantic content is
-§4b's thirty-two theorems, indexed by `kernelOperationPerCoreNiTheorem`.  The
+§4b's twenty-eight theorems, indexed by `kernelOperationPerCoreNiTheorem`.  The
 exhaustive match is the tripwire — a new `KernelOperation` variant makes this
 proof non-exhaustive and the build fails. -/
 theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
@@ -2206,15 +2028,15 @@ theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
       (st.objects.invExt → objectIndexSetComplete st →
         bindingLabelsEqual ctx st → lowEquivalent_smp ctx observer st' st) := by
   intro
-    | .chooseThread | .endpointSendDual | .cspaceMint | .cspaceRevoke
+    | .endpointSendDual | .cspaceMint | .cspaceRevoke
     | .notificationSignal
-    | .notificationWait | .cspaceInsertSlot | .schedule | .vspaceMapPage
+    | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
     | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
     | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
     | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
-    | .cspaceMutateHigh | .handleYield | .timerTick
+    | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh
     | .handleInterrupt

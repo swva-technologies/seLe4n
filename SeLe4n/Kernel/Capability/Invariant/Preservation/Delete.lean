@@ -257,7 +257,7 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
     fun M f hf o ⟨r, h⟩ => by
       obtain ⟨r', h'⟩ := hNamed r o h
       refine ⟨r', (SystemState.namesAt_of_eq ?_).mpr h'⟩
-      dsimp only
+      dsimp -failIfUnchanged only
       split
       · exact (hSub r' (SystemState.namesAt_occupied h')).symm
       · exact hf r'
@@ -287,7 +287,7 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
           · exact absurd hr hm) (fun _ h => h) fun r o h => .inl (hNm _ _ (fun _ => rfl) o ⟨r, h⟩),
       fun _ => rfl⟩
     (fun acc slot cap hLk h => by
-      simp only [] at h ⊢
+      dsimp -failIfUnchanged only at h ⊢
       split
       · exact h
       · rename_i hK
@@ -339,13 +339,13 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
           fun r => (hA.slotCapAt r).trans (g9 r)⟩)
     (fun acc slot cap hL h c hL' hK => by
       rw [hL] at hL'; cases hL'
-      simp only [] at h ⊢
+      dsimp -failIfUnchanged only at h ⊢
       split
       · rename_i hT; rw [hK] at hT; cases hT
       · rw [spliceDeletedCdtNode_cdt]
         exact CapDerivationTree.spliceNode_not_mentions_self _ _ h.2.1)
     (fun acc slot cap s' _ _ hRs c hL' hK hM => by
-      simp only [] at hRs hM
+      dsimp -failIfUnchanged only at hRs hM
       split at hM
       · exact hRs c hL' hK hM
       · rw [spliceDeletedCdtNode_cdt] at hM
@@ -374,7 +374,7 @@ theorem detachRevokedSlots_mentions_sub (st : SystemState) (cnodeId : SeLe4n.Obj
   refine SeLe4n.Model.CNode.foldCells_preserves cn st _
     (fun acc => ∀ ref, acc.cdt.mentions ref → st.cdt.mentions ref) (fun _ h => h)
     (fun acc slot cap _ h => ?_) ref hM
-  simp only []
+  dsimp -failIfUnchanged only
   split
   · exact h
   · exact fun r hR => h r (CapDerivationTree.spliceNode_mentions _ _ _

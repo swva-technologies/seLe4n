@@ -17,16 +17,13 @@ import SeLe4n.Kernel.Lifecycle.Suspend
 /-!
 # WS-SM SM8.B — per-core priority control
 
-`setPriorityOp` and `setMCPriorityOp` (`SchedContext/PriorityManagement.lean`)
-are the single-core priority-control transitions, and **both were boot-pinned in
-two places**:
+The priority-control transitions were once **boot-pinned in two places**:
 
 * the run-queue **bucket migration** read and wrote `runQueueOnCore bootCoreId`,
   so for a thread queued on a secondary core the membership test failed and the
   migration was a silent no-op — the priority field changed while the run
   queue's cached band did not, leaving the scheduler dispatching the thread at
-  its **old** priority indefinitely (a demotion that never takes effect; the
-  inversion `migrateRunQueueBucket` exists to prevent, one core over);
+  its **old** priority indefinitely (a demotion that never takes effect);
 * the **preemption check** read `currentOnCore bootCoreId`, so demoting a thread
   running on a secondary core never rescheduled that core.
 
@@ -241,9 +238,9 @@ theorem applyPriorityChangeOnCore_no_preempt (st : SystemState) (tid : SeLe4n.Th
 
 /-- WS-SM SM8.B (operation): **set a thread's priority, across cores.**
 
-`setPriorityOp`'s per-core form.  Identical authority (`validatePriorityAuthority`
-against the caller's MCP) and identical priority-source update; the two
-boot-pinned effects are replaced:
+The authority is `validatePriorityAuthority` against the caller's MCP and the
+priority is written into the target's own TCB; the two scheduling effects are
+keyed on the target's cores:
 
 * the bucket migrates on `determineTargetCore st vTargetTid.val` — the target's
   own home core, which is the queue it is actually in;
@@ -270,8 +267,7 @@ def setPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidTh
   | none => .error (.invalidArgument 0)
 
 /-- WS-SM SM8.B (operation): **set a thread's maximum controlled priority, across
-cores.**  `setMCPriorityOp`'s per-core form; the capping rule is unchanged, and
-when the cap bites it re-buckets on the target's home core and preempts the core
+cores.**  When the cap bites it re-buckets on the target's home core and preempts the core
 actually running it. -/
 def setMCPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
     (newMCP : SeLe4n.Priority) (executingCore : CoreId) :
@@ -285,7 +281,7 @@ def setMCPriorityOnCore (st : SystemState) (vCallerTid vTargetTid : SeLe4n.Valid
       | some ⟨targetTcb, hTarget⟩ =>
         let targetTcb' := { targetTcb with maxControlledPriority := newMCP }
         -- `v0.35.71`: the ceiling write is the typed rewrite under the witness
-        -- the lookup carries, as in `setMCPriorityOp`.
+        -- the lookup carries.
         let stMcp := st.rewriteObject vTargetTid.val.toObjId (.tcb targetTcb')
           (SystemState.rewriteAdmissible_tcb hTarget targetTcb')
         let currentPrio := targetTcb'.priority
@@ -451,6 +447,42 @@ theorem setMCPriorityOnCore_authority_rejected (st : SystemState)
     (hAuth : validatePriorityAuthority callerTcb newMCP = .error e) :
     setMCPriorityOnCore st vCallerTid vTargetTid newMCP executingCore = .error e := by
   simp [setMCPriorityOnCore, hCaller, hAuth]
+
+/-- D2-J: an accepted priority is within the caller's maximum controlled priority. -/
+theorem validatePriorityAuthority_ok_bounded
+    (callerTcb : TCB) (targetPriority : SeLe4n.Priority)
+    (hOk : validatePriorityAuthority callerTcb targetPriority = .ok ()) :
+    targetPriority.val ≤ callerTcb.maxControlledPriority.val := by
+  unfold validatePriorityAuthority at hOk
+  by_cases hMcp : targetPriority.val ≤ callerTcb.maxControlledPriority.val
+  · exact hMcp
+  · simp [hMcp] at hOk
+
+/-- D2-J (non-escalation): a priority `setPriorityOnCore` sets is within the
+caller's maximum controlled priority, whichever core runs it. -/
+theorem setPriorityOnCore_authority_bounded (st : SystemState)
+    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newPriority : SeLe4n.Priority)
+    (executingCore : CoreId) (callerTcb : TCB)
+    (r : SystemState × Option (CoreId × SgiKind))
+    (hCaller : st.getTcb? vCallerTid.val = some callerTcb)
+    (hOk : setPriorityOnCore st vCallerTid vTargetTid newPriority executingCore = .ok r) :
+    newPriority.val ≤ callerTcb.maxControlledPriority.val := by
+  cases hv : validatePriorityAuthority callerTcb newPriority with
+  | error e => simp [setPriorityOnCore, hCaller, hv] at hOk
+  | ok _ => exact validatePriorityAuthority_ok_bounded _ _ hv
+
+/-- D2-J (non-escalation): a ceiling `setMCPriorityOnCore` sets is within the
+caller's own, whichever core runs it. -/
+theorem setMCPriorityOnCore_authority_bounded (st : SystemState)
+    (vCallerTid vTargetTid : SeLe4n.ValidThreadId) (newMCP : SeLe4n.Priority)
+    (executingCore : CoreId) (callerTcb : TCB)
+    (r : SystemState × Option (CoreId × SgiKind))
+    (hCaller : st.getTcb? vCallerTid.val = some callerTcb)
+    (hOk : setMCPriorityOnCore st vCallerTid vTargetTid newMCP executingCore = .ok r) :
+    newMCP.val ≤ callerTcb.maxControlledPriority.val := by
+  cases hv : validatePriorityAuthority callerTcb newMCP with
+  | error e => simp [setMCPriorityOnCore, hCaller, hv] at hOk
+  | ok _ => exact validatePriorityAuthority_ok_bounded _ _ hv
 
 /-- WS-SM SM8.B: an absent caller is rejected before anything is read. -/
 theorem setPriorityOnCore_no_caller (st : SystemState)

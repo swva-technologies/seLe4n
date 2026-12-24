@@ -516,7 +516,7 @@ theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) :
     (ofRangeWith base size fits present free member hF hM).free = free :=
-  stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
+  stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
@@ -1092,9 +1092,11 @@ theorem returnObjId_freeCount_le (pools : Array ObjIdPool) (x : SeLe4n.ObjId) :
       rw [List.modify_eq_self (by simpa using List.getElem?_eq_none_iff.mp hp)]
       omega
     | some p =>
-      have := sum_map_modify (fun q : ObjIdPool => q.free.size) (·.push x) pools.toList k p hp
+      have h1 : ((pools.toList.modify k (·.push x)).map (fun q : ObjIdPool => q.free.size)).sum +
+          p.free.size =
+          (pools.toList.map (fun q : ObjIdPool => q.free.size)).sum + (p.push x).free.size :=
+        sum_map_modify (fun q : ObjIdPool => q.free.size) (·.push x) pools.toList k p hp
       have := ObjIdPool.push_free_size_le p x
-      simp only at *
       omega
 
 /-- **A mark frees no id.** -/

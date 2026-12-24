@@ -101,11 +101,11 @@ Previously it was just an import barrel (finding L-01); it now defines:
 
 | Entry point | Subsystem | Stability |
 |---|---|---|
-| `schedule`, `handleYield` | Scheduler | Single-core reference, proof-only (WS-ZA ZA4.5: writes the run queue through its ghost; the live forms are `scheduleEffectiveOnCore`, `yieldOnCore`) |
+| `scheduleEffectiveOnCore`, `yieldOnCore` | Scheduler | Stable (per core) |
 | `withOutgoingContextChecked` | Scheduler (X2-I) | Guard that refuses before any scheduler write when the outgoing context cannot be saved (tests wrap the boot core's live ops in it) |
-| `timerTick` | Scheduler (M-04) | Single-core reference, proof-only (live form `timerTickOnCore`) |
-| `scheduleDomain`, `switchDomain` | Scheduler (M-05) | Single-core reference, proof-only (live forms `scheduleDomainOnCore`, `switchDomainOnCore`) |
-| `chooseThread`, `chooseThreadInDomain` | Scheduler | Single-core reference, proof-only (live form `chooseThreadEffectiveOnCore`) |
+| `timerTickOnCore` | Scheduler (M-04) | Stable (per core) |
+| `scheduleDomainOnCore`, `switchDomainOnCore` | Scheduler (M-05) | Stable (per core) |
+| `chooseThreadEffectiveOnCore` | Scheduler | Stable (per core) |
 | `cspaceLookupSlot`, `cspaceLookupPath` | Capability | Stable |
 | `cspaceMint`, `cspaceCopy`, `cspaceMove` | Capability | Stable (C-01: dispatch path now uses `cspaceMintWithCdt` for CDT-tracked derivation; `cspaceMint` is the untracked base used only for internal composition and proofs) |
 | `cspaceMutate`, `cspaceInsertSlot`, `cspaceDeleteSlot` | Capability | Stable |
@@ -135,10 +135,10 @@ completed before implementation.
 
 | Operation | seL4 Reference | Rationale | Prerequisite |
 |-----------|---------------|-----------|--------------|
-| `setPriority` | `seL4_TCB_SetPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetPriority` to `setPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean` (`setPriorityOp` remains its boot-core instance). | Complete |
+| `setPriority` | `seL4_TCB_SetPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetPriority` to `setPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
 | `setMCPriority` | `seL4_TCB_SetMCPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetMCPriority` to `setMCPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
-| `suspend` | `seL4_TCB_Suspend` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM6.E). Wired as `SyscallId.tcbSuspend` to `suspendThreadOnCore` in `Lifecycle/Suspend.lean` (`suspendThread` remains its boot-core form). | Complete |
-| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is, one blocked in an IPC has the IPC cancelled through the suspend, and an `Inactive` one is resumed by `resumeThreadOnCore` (`resumeThread` remains its boot-core form). | Complete |
+| `suspend` | `seL4_TCB_Suspend` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM6.E). Wired as `SyscallId.tcbSuspend` to `suspendThreadOnCore` in `IPC/CrossCore/Cancellation.lean`. | Complete |
+| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is, one blocked in an IPC has the IPC cancelled through the suspend, and an `Inactive` one is resumed by `resumeThreadOnCore`. | Complete |
 | `setIPCBuffer` | `seL4_TCB_SetIPCBuffer` | **IMPLEMENTED** (D3, v0.24.2). `setIPCBufferOp` in `Architecture/IpcBufferValidation.lean`, wired as `SyscallId.tcbSetIPCBuffer`. | Complete |
 -/
 
@@ -159,8 +159,8 @@ abbrev apiInvariantBundle := Architecture.proofLayerInvariantBundle
 
 /-! ## X2-I: Scheduler operations with `saveOutgoingContextChecked`
 
-The core scheduler operations (`schedule`, `handleYield`, `timerTick`,
-`switchDomain`) in `Scheduler/Operations/Core.lean` use `saveOutgoingContext`
+The core scheduler operations (`scheduleEffectiveOnCore`, `yieldOnCore`,
+`timerTickOnCore`, `switchDomainOnCore`) in `Scheduler/Operations/Core.lean` use `saveOutgoingContext`
 (unchecked) internally. Under `currentThreadValid` (part of
 `schedulerInvariantBundle`), the unchecked variant's failure branch — where
 the current thread's TCB lookup fails — is unreachable: the invariant
@@ -216,7 +216,7 @@ its dispatcher were retired by owner decision (2026-11-13).
 |---|---|---|
 | **Internal** (`schedule`, `endpointSendDual`, etc.) | No | Kernel paths |
 | **Syscall** (`syscallEntryChecked` → `dispatchSyscallChecked`) | Yes | User-space |
-| **Scheduler** (`schedule`, `handleYield`, `timerTick`) | No | Timer IRQ, kernel |
+| **Scheduler** (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`) | No | Timer IRQ, kernel |
 -/
 
 /-- WS-H15c/A-42: Syscall gate descriptor. Encodes the caller's identity,
@@ -5962,7 +5962,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         -- it. No runtime double-check needed.
         --
         -- WS-SM (PR #861 review round 10): route through the **per-core** resume.
-        -- The boot-pinned `resumeThread` enqueues on `bootCoreId` unconditionally,
+        -- A boot-pinned resume enqueues on `bootCoreId` unconditionally,
         -- so resuming a thread whose `cpuAffinity` homes it on a secondary core
         -- put it on the wrong run queue — it would never be dispatched by its own
         -- core, and the boot core would treat it as runnable.  `resumeThreadOnCore`
@@ -6000,7 +6000,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       | .error e => .error e
       | .ok args =>
         -- AL7-D / WS-AL AL8 (cascades AK7-E): type-level sentinel rejection
-        -- via ValidThreadId signature on setPriorityOp.
+        -- via ValidThreadId signature on setPriorityOnCore.
         -- WS-SX SX6.4 (D11): the authority is the thread capability the
         -- caller names as extra capability 0 (seL4's `authCap`).
         match resolvePriorityAuthority st tid
@@ -6011,7 +6011,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
             | .error e => .error e
             | .ok vTargetTid =>
                 -- WS-SM SM8.B (PR #861 review round 12): route through the
-                -- **per-core** priority op.  `setPriorityOp` re-buckets on
+                -- **per-core** priority op.  A boot-pinned one re-buckets on
                 -- `runQueueOnCore bootCoreId`, so for a target queued on a
                 -- secondary core the membership test failed and the migration was
                 -- a silent no-op — the priority field moved while the run queue's
@@ -6032,7 +6032,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       | .error e => .error e
       | .ok args =>
         -- AL7-E / WS-AL AL8 (cascades AK7-E): type-level sentinel rejection
-        -- via ValidThreadId signature on setMCPriorityOp.
+        -- via ValidThreadId signature on setMCPriorityOnCore.
         -- WS-SX SX6.4 (D11): the authority is the thread capability the
         -- caller names as extra capability 0 (seL4's `authCap`).
         match resolvePriorityAuthority st tid
@@ -11433,9 +11433,7 @@ theorem dispatchWithCapChecked_layer2_decode_pure
     queues refined; the priority write, the re-bucket and the inheritance
     re-walk keep that point's queue membership and `current` slot:
     - `.tcbSetPriority` → `setPriorityOnCore_preserves_projection` (WS-SM SM8.B;
-      the arm was rerouted off the boot-pinned `setPriorityOp` in PR #861 review
-      round 12, and `setPriorityOp_preserves_projection` (v0.29.10) remains the
-      statement for the pre-SMP operation).
+      the arm was rerouted off a boot-pinned op in PR #861 review round 12).
     - `.tcbSetMCPriority` → `setMCPriorityOnCore_preserves_projection` (WS-SM
       SM8.B; same reroute), through the shared
       `applyPriorityChangeOnCore_preserves_projection`.
@@ -12413,8 +12411,8 @@ theorem dispatchWithCapChecked_tcbSetIPCBuffer_delegates
 
 /-- **The live `.tcbResume` arm routes to `resumeThreadOnCore`.**
 
-Round 10 of the PR #861 review found this arm still calling the boot-pinned
-`resumeThread`, which enqueues on `bootCoreId` regardless of the target's
+Round 10 of the PR #861 review found this arm still calling a boot-pinned
+resume, which enqueues on `bootCoreId` regardless of the target's
 `cpuAffinity` — so resuming a thread homed on a secondary core put it on the
 wrong run queue.  The reroute is the fix; this theorem is what stops the
 inventory claiming the arm is covered while it points somewhere else. -/
@@ -12520,11 +12518,11 @@ theorem dispatchWithCapChecked_send_delegates
 
 /-- **The live `.tcbSetPriority` arm routes to `setPriorityOnCore`.**
 
-Round 12 of the PR #861 review found this arm still calling `setPriorityOp`,
-which is boot-pinned twice: `migrateRunQueueBucket` tests membership in
+Round 12 of the PR #861 review found this arm still calling a priority
+op that was boot-pinned twice: its re-bucket tested membership in
 `runQueueOnCore bootCoreId` — so for a target queued on any other core the
 re-bucket is a silent no-op and the run queue keeps the *old* priority band —
-and the preemption check reads `currentOnCore bootCoreId`. -/
+and the preemption check read `currentOnCore bootCoreId`. -/
 theorem dispatchWithCapChecked_tcbSetPriority_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)

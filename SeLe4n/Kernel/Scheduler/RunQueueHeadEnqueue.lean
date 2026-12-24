@@ -103,16 +103,16 @@ left where it is. -/
 noncomputable def runEnqueueHeadAdmitted (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
   let st' := if (st.runLinkOn c t).queued then st else st.runPrependOnCore c t p
-  let rq := (st'.scheduler.runQueueOnCore c).insertHead t p
-  { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
+  { st' with
+    scheduler := st'.scheduler.setRunQueueOnCore c ((st'.scheduler.runQueueOnCore c).insertHead t p) }
 
 /-- The compiled `runEnqueueHeadAdmitted`: membership read as the run-core
 field (`queuedOn`), with no link record built. -/
 def runEnqueueHeadAdmittedImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
   let st' := if st.queuedOn c t then st else st.runPrependOnCore c t p
-  let rq := (st'.scheduler.runQueueOnCore c).insertHead t p
-  { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
+  { st' with
+    scheduler := st'.scheduler.setRunQueueOnCore c ((st'.scheduler.runQueueOnCore c).insertHead t p) }
 
 @[csimp] theorem runEnqueueHeadAdmitted_eq_impl :
     @runEnqueueHeadAdmitted = @runEnqueueHeadAdmittedImpl := by

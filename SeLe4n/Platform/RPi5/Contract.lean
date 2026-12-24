@@ -24,7 +24,7 @@ import SeLe4n.Platform.RPi5.VSpaceBoot
 > `SeLe4n.lean`).  The Lean-side `PlatformBinding` instance composed
 > here is in the production import chain; the substantive hardware
 > path activation (FFI dispatch into `syscallEntryChecked` and
-> `suspendThread`) is staged behind WS-RC R2 (the FFI wiring).
+> `suspendThreadOnCore`) is staged behind WS-RC R2 (the FFI wiring).
 > See `docs/spec/SELE4N_SPEC.md` §8.15 for the activation roadmap.
 
 Composed `PlatformBinding` instance for the Raspberry Pi 5 (BCM2712, ARM64).

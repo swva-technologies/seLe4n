@@ -10,7 +10,7 @@
 > CB1.11–CB1.12 renumbered CB1.10–CB1.11 (§14 and CHANGELOG entries before
 > `v0.36.205` cite the old numbers).  Every row that changes a kernel
 > entry, an object or a type is held to the zero-allocation rule by §7.1.
-> **Changed under this plan at `v0.37.184`** (WS-SX SX53.3, the maintainer's
+> **Changed under this plan at `v0.37.186`** (WS-SX SX53.3, the maintainer's
 > decision of 2026-12-23), and to be folded into every section below by the
 > refresh that opens the workstream.  Where a section disagrees with this
 > note, the note holds:

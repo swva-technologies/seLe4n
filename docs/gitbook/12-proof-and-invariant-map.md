@@ -478,7 +478,7 @@ on the client's reservation at **its own** priority and in its own partition.  O
 classifier decides which SchedContext supplies a thread's thread-owned
 parameters — `SchedContextBinding.ownScId?`, the reservation a thread *owns*
 (`some` on `.bound`, `none` on `.unbound` and `.donated`), as against `scId?`,
-the one it *runs on*; since `v0.37.184` a thread's priority and domain are its
+the one it *runs on*; since `v0.37.186` a thread's priority and domain are its
 own TCB's alone (`TCB.schedKey`).  `schedulerPriorityMatch` says a queued
 thread is recorded at its own priority.  Budget and period stay the
 reservation's at every depth.
@@ -596,8 +596,8 @@ registryEndpointValid ∧ registryInterfaceValid
 ```
 
 The service dependency graph and its two conjuncts were removed at `v0.36.145`,
-the service registry's two conjuncts with the registry,
-and the blocking graph's acyclicity with priority inheritance at `v0.37.184`.
+the service registry's two conjuncts with the registry at `v0.37.187`,
+and the blocking graph's acyclicity with priority inheritance at `v0.37.186`.
 
 ### 3.6 Data structures — `RobinHood/`, `RadixTree/`
 

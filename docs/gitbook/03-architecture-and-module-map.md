@@ -183,7 +183,7 @@ inventory was written:
   - `Budget.lean` — seL4-MCS's refill operations: `refillBudgetCheck`, `releaseReadyHead`, `refillUnblockCheck`, `refillNew`, `refillUpdate`.
   - `ReplenishQueue.lean` — sorted replenishment queue: `insert`, `popDue`, `remove`, `hasDue` with `pairwiseSortedBy` invariant.
   - `Operations.lean` — `schedContextConfigure` (invoked on a per-core SchedControl capability), `schedContextBind`, `schedContextUnbind`.
-  - `PriorityManagement.lean` — D2: `setPriorityOp`, `setMCPriorityOp`, MCP authority validation, run queue migration on priority change.
+  - `PriorityManagement.lean` — D2: MCP authority validation, the priority write and the run-queue re-bucket behind `setPriorityOnCore` / `setMCPriorityOnCore` (`PriorityManagementPerCore.lean`).
   - `Invariant/Defs.lean` — `budgetWithinBounds`, `replenishmentListWellFormed`, `schedContextWellFormed`, `replenishmentAmountsBounded`, preservation proofs, bandwidth theorems.
   - `Invariant/Preservation.lean` — operation-level preservation theorems for Z5 operations.
   - `Invariant/PriorityPreservation.lean` — D2: transport lemmas, `authority_nonEscalation` proofs for priority ops.
@@ -276,7 +276,7 @@ inventory was written:
   - M1 component invariants and scheduler bundle alias.
 - `SeLe4n/Kernel/Scheduler/Operations.lean` (re-export hub)
   - `Operations/Selection.lean` — thread selection and candidate ordering.
-  - `Operations/Core.lean` — core transitions (`schedule`, `handleYield`, `timerTick`).
+  - `Operations/Core.lean` — core transitions (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`).
   - `Operations/Preservation.lean` — scheduler invariant preservation theorems.
 - `SeLe4n/Kernel/Scheduler/ReadyTable.lean`, `RunQueueThreadLinks.lean`, `ReadyQueueWalk.lean` — each core's ready queues: the table with its bitmap, the links through the TCBs, and the reading along them.
 - `SeLe4n/Kernel/Scheduler/CoreDispatch.lean` — the reschedule SGIs a step owes other cores.
@@ -415,7 +415,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
   - `Operations/CleanupPreservation.lean` — cleanup preservation theorems, `detachCNodeSlots`, `lifecyclePreRetypeCleanup` (the destroy cleanup, kept with no live caller since `v0.36.125`), AN4-G.2 `lifecycleCleanupPipeline` wrapper.
   - `Operations/ScrubAndUntyped.lean` — `CarveRequest` (every object kind, at seL4's size and alignment), `UntypedStage`, `untypedRetypeObject` + capacity / freshness / alignment / per-kind / authority-first theorems.
   - `Operations/RetypeWrappers.lean` — the ASID shootdown round fold and the carve-scrub cache-maintenance discharge (the in-place retype's production wrappers were deleted at `v0.36.125`).
-- `SeLe4n/Kernel/Lifecycle/Suspend.lean` — D1: `suspendThread`/`resumeThread` with run-queue cleanup and state transitions.
+- `SeLe4n/Kernel/Lifecycle/Suspend.lean` — D1: `resumeThreadOnCore` and the teardown steps of `suspendThreadOnCore`, with run-queue cleanup and state transitions.
 - `SeLe4n/Kernel/Lifecycle/Invariant.lean`
   - step-3 lifecycle invariant components and bundle layering,
   - AN4-B (H-03): the redundant `lifecycleIdentityNoTypeAliasConflict` conjunct (derivable in one step from `lifecycleIdentityTypeExact` via lookup determinism) was removed; `lifecycleIdentityAliasingInvariant` is now an `abbrev` for the exactness witness. The capability-reference side of the bundle was retired at v0.35.78 — every predicate in it was stated over a reader that read the object store, so each was a tautology — and `lifecycleInvariantBundle` is the exactness witness alone.

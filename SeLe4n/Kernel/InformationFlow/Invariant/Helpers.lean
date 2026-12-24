@@ -1271,25 +1271,6 @@ theorem linkServerStashedReply_preserves_projection
               hServerObjHigh hObjInv1 hStep, hProj1]
 
 -- ============================================================================
--- Non-interference theorem #1: chooseThread (WS-D2, F-05, TPI-D01)
--- ============================================================================
-
-/-- Choosing the next thread does not leak high-domain scheduling decisions. -/
-theorem chooseThread_preserves_lowEquivalent
-    (ctx : LabelingContext)
-    (observer : IfObserver)
-    (s₁ s₂ s₁' s₂' : SystemState)
-    (next₁ next₂ : Option SeLe4n.ThreadId)
-    (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hStep₁ : chooseThread s₁ = .ok (next₁, s₁'))
-    (hStep₂ : chooseThread s₂ = .ok (next₂, s₂')) :
-    lowEquivalent ctx observer s₁' s₂' := by
-  have hEq₁ : s₁' = s₁ := chooseThread_preserves_state s₁ s₁' next₁ hStep₁
-  have hEq₂ : s₂' = s₂ := chooseThread_preserves_state s₂ s₂' next₂ hStep₂
-  subst hEq₁; subst hEq₂
-  exact hLow
-
--- ============================================================================
 -- Non-interference theorem #3: cspaceMint (WS-D2, F-05, TPI-D02)
 -- ============================================================================
 

@@ -560,10 +560,10 @@ theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : S
     rw [hP]
     have hA := untypedRetypeAdmittedCode_eq_ofWords st src (retypeChildSlot dst i)
       (windowObjId pools untypedId i) k n dom core
-    simp only [retypeChildSlot] at hA ⊢
+    unfold retypeChildSlot at hA ⊢
     have hW := untypedRetypePerformAt_eq_words src (retypeChildSlot dst i)
       (windowObjId pools untypedId i) (CarveRequest.ofWords k n dom core) st
-    simp only [retypeChildSlot] at hW
+    unfold retypeChildSlot at hW
     rw [hA]
     split
     · rename_i hAdm

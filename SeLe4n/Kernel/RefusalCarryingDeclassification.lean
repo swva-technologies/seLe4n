@@ -2822,8 +2822,8 @@ theorem auditChainWordCode_toNat (ctx : LabelingContext) (reader : SecurityDomai
   · simp only [h, hF, ↓reduceIte]; rfl
   · rcases auditTrailFindWord_cases ctx reader r earlier with ⟨h', hF'⟩ | ⟨h', hF'⟩
     · simp only [h, h', hF, hF', ↓reduceIte]; rfl
-    · simp only [h, h', hF, hF', ↓reduceIte, AuditRing.entryAt_eq, taintWordsContainsWord_eq,
-        auditEventNamesCode, DeclassificationEvent.timestamp]
+    · unfold auditEventNamesCode DeclassificationEvent.timestamp
+      simp only [h, h', hF, hF', ↓reduceIte, AuditRing.entryAt_eq, taintWordsContainsWord_eq]
       split <;> rfl
 
 /-- The trail's status word in words, as a code: the visible count beside the
@@ -2930,7 +2930,7 @@ theorem auditReadWordCode_eq (ctx : LabelingContext) (reader : SecurityDomain)
     exact refusalSlotWordCode_toNat _ _ _ (fun x => refusalReceiverWordCode x chunk.toNat)
       fun s => refusalReceiverChunkWordCode_toNat s chunk
   | 27, _, _ =>
-    dsimp only
+    simp only
     by_cases h : index = 0
     · subst h; rfl
     · have hN : ¬ index.toNat = 0 := fun h' => h (UInt64.toNat_inj.mp h')
@@ -3744,8 +3744,8 @@ theorem declassifySignalGeneralR_of_signal (ctx : LabelingContext) (tid : SeLe4n
   simp only [declassifySignalAuditFull, capObjectId, hT]
   by_cases hF : (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
       !st.declassificationAudit.hasRoom) = true
-  · rw [if_pos hF, if_pos hF]
-  · rw [if_neg hF, if_neg hF]
+  · simp only [hF, ↓reduceIte]
+  · simp only [hF, Bool.false_eq_true, ↓reduceIte]
 
 /-- The general form after a signal that refuses: the signal's refusal, in the
 state it was handed. -/

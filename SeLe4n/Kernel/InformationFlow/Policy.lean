@@ -1016,8 +1016,9 @@ theorem separationWitnessAdmissible_iff (tid : SeLe4n.ThreadId) :
       tid.toNat ≠ 0 ∧
         (tid.toNat < idleThreadIdBase ∨
           idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores ≤ tid.toNat) := by
-  simp only [separationWitnessAdmissible, isIdleThreadId, SeLe4n.ThreadId.isReserved,
-    SeLe4n.ThreadId.toNat, Bool.and_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
+  unfold separationWitnessAdmissible isIdleThreadId SeLe4n.ThreadId.isReserved
+    SeLe4n.ThreadId.toNat
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
     decide_eq_false_iff_not, Nat.not_le, Nat.not_lt, ne_eq, beq_eq_false_iff_ne,
     SeLe4n.ThreadId.val_eq_zero_iff]
 
@@ -1168,7 +1169,7 @@ theorem testLabelingContext_separates_no_real_threads
     testLabelingContext.threadLabelOf tid₁ = testLabelingContext.threadLabelOf tid₂ := by
   simp only [SeLe4n.ThreadId.isReserved] at h₁ h₂
   rw [testLabelingContext_threadLabelOf, testLabelingContext_threadLabelOf]
-  simp only [SeLe4n.ThreadId.toNat]
+  unfold SeLe4n.ThreadId.toNat
   rw [if_neg (by simpa using h₁), if_neg (by simpa using h₂)]
 
 /-- WS-RR RR5.4: the guard **decides** `LabelingContextValid.labelNonTriviality`.
