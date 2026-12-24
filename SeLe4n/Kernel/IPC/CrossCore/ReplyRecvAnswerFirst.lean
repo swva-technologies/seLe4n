@@ -473,7 +473,7 @@ theorem replyRecvReceiveTail_stageFirst_quiet (c : SeLe4n.ThreadId) (n : Nat)
             simp only [Option.map_some, tcbAnswerReads, Option.some.injEq, Prod.mk.injEq] at hK
             have hW := messageOverflowWrites_of_wordReadsAgree (hBuf st2 nt summary x st3 hRx hP)
               c t t' hT hX m
-            dsimp only
+            dsimp -failIfUnchanged only
             rw [stageDeliveredMessage_of_ready _ c n t' m hX (hK.1.trans hm.1)
               (hK.2.trans hm.2), hW])
   · have hM' : ∀ m, (Z.getTcb? c).map tcbAnswerReads ≠ some (.ready, some m) :=

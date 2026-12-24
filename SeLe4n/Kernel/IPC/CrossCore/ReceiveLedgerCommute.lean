@@ -331,13 +331,18 @@ theorem returnDonatedSchedContext_ledger (st : SystemState) (sv k o n) :
   unfold returnDonatedSchedContext
   simp only [getSchedContext?_ledger, outerCallerAcceptable_ledger, donationRecipientAcceptable_ledger,
     donationHeadOf?_ledger]
-  split
-  · split
-    · rfl
-    split
-    · rfl
-    split
-    · rfl
+  obtain ⟨q, hS⟩ : ∃ q, st.getSchedContext? k = q := ⟨_, rfl⟩
+  simp only [hS]
+  cases q with
+  | none => rfl
+  | some sc =>
+    by_cases h0 : (sc.boundThread != some sv) = true
+    · simp only [h0, ↓reduceIte]; rfl
+    by_cases h1 : (!outerCallerAcceptable st sv o n) = true
+    · simp only [h0, h1, ↓reduceIte]; rfl
+    by_cases h2 : (!donationRecipientAcceptable st o) = true
+    · simp only [h0, h1, h2, ↓reduceIte]; rfl
+    simp only [h0, h1, h2, Bool.false_eq_true, ↓reduceIte]
     split
     · rfl
     rw [storeObject_ledger]
@@ -370,7 +375,6 @@ theorem returnDonatedSchedContext_ledger (st : SystemState) (sv k o n) :
                 obtain ⟨⟨⟩, s4⟩ := p
                 dsimp only [Except.map]
                 rw [markKeyChangeFrom_ledger, markKeyChangeFrom_ledger]
-  · rfl
 theorem returnDonatedSchedContextResolved_ledger (st : SystemState) (sv k o) :
     returnDonatedSchedContextResolved (recordPhysicalWrites st ws) sv k o =
       (returnDonatedSchedContextResolved st sv k o).map (recordPhysicalWrites · ws) := by
@@ -636,7 +640,7 @@ theorem schedContextReturnLinks_ledger (st : SystemState) (v t) :
     | none => rfl
     | some tcb =>
       dsimp only
-      rw [show SystemState.rewriteObject (recordPhysicalWrites st ws) v.val _ _ =
+      erw [show SystemState.rewriteObject (recordPhysicalWrites st ws) v.val _ _ =
         recordPhysicalWrites (SystemState.rewriteObject st v.val (.schedContext { sc with boundThreadCode := 0 })
           (SystemState.rewriteAdmissible_schedContext h _)) ws from rfl, updateTcb_ledger]
       rw [show runningCoreOf? (recordPhysicalWrites st ws) t = runningCoreOf? st t from rfl]

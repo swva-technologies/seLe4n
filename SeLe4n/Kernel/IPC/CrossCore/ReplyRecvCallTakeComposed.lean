@@ -942,7 +942,8 @@ theorem receiveCallTakesInPlace_of_takesReply {P : SystemState} {epId : SeLe4n.O
   unfold receiveCallTakesReplyInPlace at h
   unfold receiveCallTakesInPlace
   rw [hRt] at h ⊢
-  simpa only [Option.isSome_some, Bool.and_true, callDonatesNothing_of_bound sTcb rt hB] using h
+  simp only [Option.isSome_some, Bool.and_true, callDonatesNothing_of_bound sTcb rt hB] at h ⊢
+  exact h
 
 /-- **The own-context take's guard across the arm's reply leg, pop, transfer
 and the receive's return**: on the rendezvous arm the reply leg

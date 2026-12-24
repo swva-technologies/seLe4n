@@ -716,8 +716,7 @@ run-core field (`queuedOn`), with no link record built. -/
 def runEnqueueAdmittedImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
   let st' := if st.queuedOn c t then st else st.runAppendOnCore c t p
-  let rq := (st'.scheduler.runQueueOnCore c).insert t p
-  { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
+  { st' with scheduler := st'.scheduler.setRunQueueOnCore c ((st'.scheduler.runQueueOnCore c).insert t p) }
 
 @[csimp] theorem runEnqueueAdmitted_eq_impl : @runEnqueueAdmitted = @runEnqueueAdmittedImpl := by
   funext st c t p
@@ -1535,8 +1534,7 @@ whole when `runRemoveOnCoreImpl` rewrites it. -/
 then the proof-only queue. -/
 def runRemoveOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : SystemState :=
   let st' := st.runDetachOnCore c t
-  let rq := (st'.scheduler.runQueueOnCore c).remove t
-  { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
+  { st' with scheduler := st'.scheduler.setRunQueueOnCore c ((st'.scheduler.runQueueOnCore c).remove t) }
 
 @[csimp] theorem runRemoveOnCore_eq_impl : @runRemoveOnCore = @runRemoveOnCoreImpl := by
   funext st c t
@@ -2106,14 +2104,14 @@ theorem StateMono.updateTcb {st : SystemState} (hInv : st.objects.invExt) (tid :
   classical
   refine StateMono.of_map (f := fun t => if tid.toObjId = t.toObjId then f else id)
     (fun t => ?_) (fun t => ?_)
-  · dsimp only
+  · dsimp -failIfUnchanged only
     by_cases h : tid.toObjId = t.toObjId
     · have e1 : ∀ s : SystemState, s.getTcb? t = s.getTcb? tid := fun s => by
         unfold getTcb?; rw [h]
       rw [if_pos h, e1, e1, updateTcb_getTcb?_self _ _ _ hInv]
     · rw [if_neg h, updateTcb_getTcb?_ne _ _ _ hInv t h]
       cases st.getTcb? t <;> rfl
-  · dsimp only
+  · dsimp -failIfUnchanged only
     split
     · exact hm
     · exact fun _ => ⟨id, id, rfl⟩

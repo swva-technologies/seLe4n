@@ -440,8 +440,9 @@ theorem stageDeliveredMessage_holdMessage_overflow (X : SystemState) (r : SeLe4n
   | none => exact mapTcbInPlace_eq_self_of_getTcb?_none X r _ hT
   | some t =>
     simp only [Option.map_some, TCB.withMessageSlots_ipcState, TCB.withMessageSlots_pendingMessage]
-    split
-    · have hW : Architecture.messageOverflowWrites (X.mapTcbInPlace r (holdMessage msg))
+    by_cases hReady : t.ipcState = .ready
+    · simp only [hReady, ↓reduceIte]
+      have hW : Architecture.messageOverflowWrites (X.mapTcbInPlace r (holdMessage msg))
           (holdMessage msg t) msg = Architecture.overflowDeliveryWrites X t ws 0 := by
         unfold Architecture.messageOverflowWrites
         rw [hTail]
@@ -451,7 +452,7 @@ theorem stageDeliveredMessage_holdMessage_overflow (X : SystemState) (r : SeLe4n
       rw [SystemState.updateTcb_eq_mapTcbInPlace (X.mapTcbInPlace r (holdMessage msg)) _ _,
         SystemState.mapTcbInPlace_mapTcbInPlace]
       rfl
-    · rfl
+    · simp only [hReady, ↓reduceIte]
 
 /-- The address of overflow slot `i` of thread `r`'s IPC buffer, writable, read
 off the thread where it stands (`ipcBufferSlotPAddr?`); `none` for a key that

@@ -325,8 +325,9 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
                   · rw [if_neg ho, if_neg ho]
                     have hk := hRk old
                     have hne : (some old == some rid) = false := by simpa using ho
-                    cases h1 : st.getReply? old <;> cases h2 : sF.getReply? old <;>
-                      simp_all
+                    obtain ⟨q1, h1⟩ : ∃ q, st.getReply? old = q := ⟨_, rfl⟩
+                    obtain ⟨q2, h2⟩ : ∃ q, sF.getReply? old = q := ⟨_, rfl⟩
+                    cases q1 <;> cases q2 <;> simp_all
         | _ => rfl
 
 /-- Agreement off the run-queue links keeps what the hand-off reads. -/

@@ -725,7 +725,7 @@ theorem installRootServer_threadStateConsistent {config : PlatformConfig}
     unfold SeLe4n.Kernel.inferThreadState SeLe4n.Kernel.threadQueuedOnSomeCore
       SeLe4n.Kernel.threadRunningOnSomeCore
     rw [installRootServer_runnableOnSomeCore]
-    simp only [SeLe4n.Kernel.runningOnSomeCore, installRootServer_scheduler]
+    simp only [SeLe4n.Kernel.runningOnSomeCore, installRootServer_scheduler] <;> rfl
   rw [hE]
   rcases installRootServer_objects_cases config ist oid with e | ⟨r, -, hc⟩
   · rw [e] at hO; exact h oid tcb hO

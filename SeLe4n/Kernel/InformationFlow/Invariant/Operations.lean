@@ -1673,7 +1673,7 @@ theorem keepDonatedSchedContext_preserves_projection
     hIdxComplete hS1
   have hP1 := storeObject_projectionStable_preserves_projection ctx observer st s1
     scId.toObjId _ (.schedContext sc) hSc
-    (by simp [projectKernelObject, donationSeverSchedContext])
+    (by simp [projectKernelObject, donationSeverSchedContext] <;> rfl)
     hObjInv hS1
   have hP2 := storeDonationHeadPop_preserves_projection ctx observer hC1 hInv1 hS2
   have hP3 := storeObject_tcbBindingWords_preserves_projection ctx observer

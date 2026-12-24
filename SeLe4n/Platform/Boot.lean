@@ -742,7 +742,8 @@ theorem bootFromPlatformWithInterrupts_objects_eq (config : PlatformConfig) :
 /-- Q3-C: Boot from empty config yields the empty IntermediateState. -/
 theorem bootFromPlatform_empty :
     bootFromPlatform { initialObjects := [] } =
-    bootInitial { initialObjects := [] } := rfl
+    bootInitial { initialObjects := [] } := by
+  unfold bootFromPlatform; rfl
 
 /-- Q3-C: The booted state satisfies allTablesInvExtK. -/
 theorem bootFromPlatform_allTablesInvExtK (config : PlatformConfig) :
@@ -4627,7 +4628,7 @@ theorem bootCapabilitiesNameInstalledObjects_withoutExtents (c : PlatformConfig)
       bootCapabilitiesNameInstalledObjects c := by
   unfold bootCapabilitiesNameInstalledObjects PlatformConfig.withoutExtents
   simp only [List.flatMap_map, bootEntryCapabilities_withoutUntypedExtent, List.any_map,
-    Function.comp_def, ObjectEntry.withoutUntypedExtent_id]
+    Function.comp_def, ObjectEntry.withoutUntypedExtent_id] <;> rfl
 
 theorem bootCapabilitiesNameObjectsOfTheirKind_withoutExtents (c : PlatformConfig) :
     bootCapabilitiesNameObjectsOfTheirKind c.withoutExtents =
@@ -4638,7 +4639,7 @@ theorem bootCapabilitiesNameObjectsOfTheirKind_withoutExtents (c : PlatformConfi
   unfold bootCapabilitiesNameObjectsOfTheirKind bootCapTargetKindInstalled
     PlatformConfig.withoutExtents
   simp only [List.flatMap_map, bootEntryCapabilities_withoutUntypedExtent, List.any_map,
-    Function.comp_def, ObjectEntry.withoutUntypedExtent_id, hT]
+    Function.comp_def, ObjectEntry.withoutUntypedExtent_id, hT] <;> rfl
 
 theorem bootCapabilitiesHaveCNodeGeometry_withoutExtents (c : PlatformConfig) :
     bootCapabilitiesHaveCNodeGeometry c.withoutExtents =

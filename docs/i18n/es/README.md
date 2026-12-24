@@ -169,7 +169,7 @@ los puntos siguientes remiten a ella.
 |----------|-------|
 | **Versión** | `0.37.189` |
 | **Toolchain de Lean** | `v4.28.0` |
-| **LoC de producción en Lean** | 727.046 en 793 archivos |
+| **LoC de producción en Lean** | 727.076 en 793 archivos |
 | **LoC de pruebas en Lean** | 91.782 en 71 suites de pruebas |
 | **Declaraciones demostradas** | 27.682 declaraciones theorem/lemma (cero sorry/axiom) |
 | **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware del núcleo) y la prueba de host `sele4n-lean-boundary` |

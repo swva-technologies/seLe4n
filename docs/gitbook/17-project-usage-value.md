@@ -10,7 +10,7 @@ every invariant is machine-checked.
 
 ### Concrete artifacts
 
-- **727,046 lines** of production Lean code across 793 files (as of
+- **727,076 lines** of production Lean code across 793 files (as of
   v0.37.189; live metrics in `docs/codebase_map.json` → `readme_sync`).
 - **27,682 theorem/lemma declarations** with zero sorry/axiom.
 - **Tiered validation (Tier 0–5)** with hygiene, build, trace,

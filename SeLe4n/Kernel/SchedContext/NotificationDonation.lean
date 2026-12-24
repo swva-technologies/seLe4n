@@ -739,8 +739,8 @@ theorem schedContextReturnLinks_objects (st : SystemState) (vS : SeLe4n.ValidObj
   have hFlag : ∀ (S : SystemState), (match runningCoreOf? st tid with
       | some c => S.markReschedulePendingOnCore c
       | none => S).objects = S.objects := fun S => by split <;> rfl
-  rw [markKeyChangeFor_objects, markCandidacyGainFor_objects, hFlag,
-    SystemState.updateTcb_after_rewriteObject_schedContext_objects st _ _ _ tid tcb _ hInv hT]
+  rw [markKeyChangeFor_objects, markCandidacyGainFor_objects, hFlag]
+  erw [SystemState.updateTcb_after_rewriteObject_schedContext_objects st _ _ _ tid tcb _ hInv hT]
   have hScRaw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc
   have hTRaw := (SystemState.getTcb?_eq_some_iff st _ tcb).mp hT
   have hInv1 := ObjectStore.invExt_insert st.objects vS.val
@@ -1142,8 +1142,8 @@ theorem schedContextReturnLinks_currentOnCore (st : SystemState) (vS : SeLe4n.Va
       (fun _ _ => by simp [SystemState.markReschedulePendingOnCore]),
     markCandidacyGainFor_extract_frame (fun s => s.scheduler.currentOnCore c) _ _ _
       (fun _ _ => by simp [SystemState.markReschedulePendingOnCore])]
-  split <;> simp [SystemState.markReschedulePendingOnCore, SystemState.updateTcb_scheduler,
-    SystemState.rewriteObject_scheduler]
+  split <;> simp [SystemState.markReschedulePendingOnCore, SystemState.updateTcb_scheduler] <;>
+    erw [SystemState.rewriteObject_scheduler]
 
 /-- **The return keeps every core's current slot**: the purge writes release
 links and replenish queues only. -/
@@ -1249,8 +1249,8 @@ theorem schedContextReturnLinks_scheduler_frame {F : Type} (f : SchedulerState �
   rw [markKeyChangeFor_extract_frame (fun s => f s.scheduler) _ _ _ h,
     markCandidacyGainFor_extract_frame (fun s => f s.scheduler) _ _ _ h]
   split
-  · rw [h]; simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]
-  · simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]
+  · rw [h]; simp only [SystemState.updateTcb_scheduler]; erw [SystemState.rewriteObject_scheduler]
+  · simp only [SystemState.updateTcb_scheduler]; erw [SystemState.rewriteObject_scheduler]
 
 /-- **The return writes no scheduler field but a reschedule flag and the purged
 replenish queue**: any projection of the scheduler that the flag write and the

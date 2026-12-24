@@ -48,6 +48,30 @@ where its type was the cause.
   set is one out-of-line constant. The image survivor pin loses three entries
   (the derived `Repr` of the flag set and the unify decode's old helper).
 
+## v0.37.188 — Proofs both Lean 4.28 and Lean 4.37.1 accept
+
+### Proof repairs ahead of the Lean 4.37.1 move
+
+The second half of the proof repairs the toolchain move needs, after #1251:
+45 files whose proofs Lean 4.37.1 rejects, rewritten in forms both toolchains
+accept, so the move itself carries only what cannot work on 4.28.  No
+statement, definition or compiled function changes; the kernel's C is the
+same.  The files the open allocation-pin PR edits are left for the move.
+
+- Stale `Decidable` instances (simp, dsimp and rw rewrite an `if` condition
+  but not its instance): `unfold` before simp, `obtain ⟨q, h⟩ : ∃ q, e = q`
+  in place of `cases h : e`, and `by_cases` with `↓reduceIte` in place of
+  `split`.
+- Lean 4.37's `dsimp`/`simp` beta-reduce on their own, so a call that only
+  beta-reduced reports no progress: `dsimp -failIfUnchanged only` where 4.28
+  still needs the step.
+- `rw` cannot match a `rewriteObject` proof argument on 4.37: `erw`.
+- Stricter `simpa`: `simp only … at h; exact h`, or `exact` by defeq.
+- Ghost `let`s inlined into the fields they fill, so 4.37's computability
+  check, which runs before erasure, sees no ghost value in compiled code.
+- `ffiSyscallReturnFrame` is given a body for the elaborator; it is
+  `@[extern]`, so the compiled call is unchanged.
+
 ## v0.37.187 — The kernel keeps no service registry (WS-SX)
 
 ### The service registry is removed

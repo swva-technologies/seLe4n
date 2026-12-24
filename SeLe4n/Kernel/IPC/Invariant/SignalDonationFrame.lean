@@ -407,7 +407,8 @@ theorem cancelIpcKeepingContexts_scIdLinksAgree (st : SystemState) (tid : SeLe4n
       ⟨fun y => by
         have e := removeFromBlockingEndpoint_binding_frame st tid ep hInv y
         have := congrArg (Option.map SchedContextBinding.scId?) e
-        simpa only [Option.map_map] using this,
+        simp only [Option.map_map] at this
+        exact this,
        fun s => by rw [removeFromBlockingEndpoint_getSchedContext?_eq st tid ep hInv]⟩
     have hRI := removeFromBlockingEndpoint_preserves_objects_invExt st tid ep hInv
     unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging

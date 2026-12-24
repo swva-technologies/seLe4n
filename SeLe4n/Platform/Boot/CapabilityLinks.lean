@@ -908,7 +908,7 @@ theorem threadStateConsistent_of_agree {st st' : SystemState}
   have hE : inferThreadState st' ⟨oid.word⟩ tcb' = inferThreadState st ⟨oid.word⟩ tcb := by
     unfold inferThreadState threadQueuedOnSomeCore threadRunningOnSomeCore
     rw [runnableOnSomeCore_of_agree hA, TCB.proj_eq_of_withoutLinks_eq TCB.ipcState hw]
-    simp only [runningOnSomeCore, hSch]
+    simp only [runningOnSomeCore, hSch] <;> rfl
   rw [hE, TCB.proj_eq_of_withoutLinks_eq TCB.threadState hw]
   exact h oid tcb hT
 

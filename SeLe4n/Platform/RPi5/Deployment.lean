@@ -672,7 +672,7 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
       decide_eq_true_eq, rpi5InitialUntyped_base, rpi5InitialUntyped_size, hb64]
     right
     have hkre' : rpi5KernelReservedEnd ≤ b := by omega
-    simpa [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat] using hkre'
+    exact Nat.le_trans (Nat.le_of_eq (Nat.zero_add _)) hkre'
   · unfold untypedClearOfKernelDevices
     refine List.all_eq_true.mpr fun d hd => ?_
     simp only [Bool.or_eq_true, decide_eq_true_eq, rpi5InitialUntyped_base,

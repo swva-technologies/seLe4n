@@ -313,9 +313,9 @@ theorem markKeyFlagsOver_answer (st : SystemState) (tid : SeLe4n.ThreadId) (rc :
   | cons c cs ih =>
     unfold markKeyFlagsOver
     simp only [SystemState.mapTcbInPlace_scheduler]
-    split
-    · exact ih (st.markReschedulePendingOnCore c)
-    · exact ih st
+    by_cases h : (rc == c.val || (w && (st.scheduler.currentOnCore c).isEqSome tid)) = true
+    · simp only [h, ↓reduceIte]; exact ih (st.markReschedulePendingOnCore c)
+    · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact ih st
 
 theorem markKeyChangeParts_answer (st : SystemState) (tid : SeLe4n.ThreadId) (p0 : SeLe4n.Priority)
     (dom0 : SeLe4n.DomainId) :
