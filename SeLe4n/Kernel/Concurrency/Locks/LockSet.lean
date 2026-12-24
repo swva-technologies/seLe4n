@@ -1078,7 +1078,7 @@ the later raises below put it, since it is an upper bound and the arity under it
 only fell.
 
 **WS-ZA ZA4.6 took it to twenty-seven**, for three TCBs of a per-server list of
-reply-blocked callers; `v0.37.184` drops that list and those members (below).
+reply-blocked callers; `v0.37.186` drops that list and those members (below).
 
 **WS-ZA ZA4.7 takes it to twenty-eight**, for the CSpace root of the sender a
 receive dequeues: a blocked sender's extra capabilities are looked up at the
@@ -1138,7 +1138,7 @@ declassify footprints) stay far below the reply-receive's, so the widest
 footprint is still `.replyRecv` at thirty-two and the 60 µs envelope stays at
 5760 µs.
 
-**Dropping the reply-waiter lists leaves it at thirty-two** (`v0.37.184`): a
+**Dropping the reply-waiter lists leaves it at thirty-two** (`v0.37.186`): a
 blocked caller names its reply object alone, as in seL4, so no footprint
 declares the answered caller's recorded server, a server's list head or a
 waiter's two list neighbours.  The widest IPC footprint falls to twenty-eight,

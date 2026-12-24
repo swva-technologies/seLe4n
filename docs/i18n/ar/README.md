@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.184-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -136,9 +136,9 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 
 | السمة | القيمة |
 |-------|--------|
-| **الإصدار** | `0.37.184` |
+| **الإصدار** | `0.37.186` |
 | **سلسلة أدوات Lean** | `v4.28.0` |
-| **أسطر Lean الإنتاجية** | 733,120 عبر 800 ملف |
+| **أسطر Lean الإنتاجية** | 733,168 عبر 800 ملف |
 | **أسطر Lean للاختبارات** | 92,673 عبر 71 مجموعة اختبار |
 | **الإعلانات المُبرهَنة** | 27,957 إعلانًا theorem/lemma (صفر sorry/axiom) |
 | **حزم Rust** | `sele4n-types` و`sele4n-abi` و`sele4n-sys` (أغلفة فضاء المستخدم) و`sele4n-hal` (طبقة عتاد النواة)، واختبار المضيف `sele4n-lean-boundary` |

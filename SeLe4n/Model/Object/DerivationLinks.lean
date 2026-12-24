@@ -93,7 +93,7 @@ theorem decodeLink_codes (v : Option SlotRef) (hv : ∀ r, v = some r → r.cnod
   | none => rfl
   | some r =>
     have h := hv r rfl
-    simp only [decodeLink, linkNodeCode, linkSlotCode, if_neg h]
+    rw [decodeLink, if_neg (show linkNodeCode (some r) ≠ 0 from h)] <;> rfl
 
 /-- A slot's words read back as the slot, at a nonzero id. -/
 theorem decodeLink_ref (r : SlotRef) (h : r.cnode.word ≠ 0) :
@@ -1456,7 +1456,7 @@ children wherever `n` was. -/
 namespace CapDerivationTree
 
 /-- The children of `q` an edge list names, in order. -/
-def kidsIn (es : List CapDerivationEdge) (q : SlotRef) : List SlotRef :=
+noncomputable def kidsIn (es : List CapDerivationEdge) (q : SlotRef) : List SlotRef :=
   (es.filter (·.isParentOf q)).map (·.child)
 
 theorem childrenOf_eq_kidsIn (cdt : CapDerivationTree) (q : SlotRef) :

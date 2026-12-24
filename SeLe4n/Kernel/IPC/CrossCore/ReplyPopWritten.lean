@@ -256,9 +256,10 @@ theorem returnUnheld_written (c : SeLe4n.ThreadId)
     cases h : lookupTcb st c with
     | some ot => intro _; exact ⟨ot, rfl⟩
     | none =>
-      cases hP : rp.prev with
-      | none => simp
-      | some b => simp [hPP b hP]
+      obtain ⟨q, hP⟩ : ∃ q, rp.prev = q := ⟨_, rfl⟩
+      cases q with
+      | none => simp [hP]
+      | some b => simp [hP, hPP b hP]
   obtain ⟨hORes, hOT, hLo, _⟩ := lookupTcb_facts hOt
   obtain ⟨hLsc, hFsc, hLr, hFr⟩ := popHead_slots hRp hSc
   exact returnUnheldSchedContextResolved_eq_inPlace st c s sc rid rp ot
@@ -294,15 +295,17 @@ theorem returnDonated_written (holder c : SeLe4n.ThreadId)
     revert hRef
     cases h : lookupTcb st c with
     | none =>
-      cases hP : rp.prev with
-      | none => simp
-      | some b => simp [hPP b hP]
+      obtain ⟨q, hP⟩ : ∃ q, rp.prev = q := ⟨_, rfl⟩
+      cases q with
+      | none => simp [hP]
+      | some b => simp [hP, hPP b hP]
     | some ot =>
       cases h2 : lookupTcb st holder with
       | none =>
-        cases hP : rp.prev with
-        | none => simp
-        | some b => simp [hPP b hP]
+        obtain ⟨q, hP⟩ : ∃ q, rp.prev = q := ⟨_, rfl⟩
+        cases q with
+        | none => simp [hP]
+        | some b => simp [hP, hPP b hP]
       | some ht => intro _; exact ⟨⟨ot, rfl⟩, ⟨ht, rfl⟩⟩
   obtain ⟨hORes, hOT, hLo, hFo⟩ := lookupTcb_facts hOt
   obtain ⟨hHRes, hHT, hLh, _⟩ := lookupTcb_facts hHt
@@ -338,13 +341,15 @@ theorem keepDonated_written (holder : SeLe4n.ThreadId)
     revert hRef
     cases h : lookupTcb st holder with
     | none =>
-      cases hP : rp.prev with
-      | none => simp
-      | some b => simp [hPP b hP]
+      obtain ⟨q, hP⟩ : ∃ q, rp.prev = q := ⟨_, rfl⟩
+      cases q with
+      | none => simp [hP]
+      | some b => simp [hP, hPP b hP]
     | some ht =>
-      cases hP : rp.prev with
-      | none => simp only [Bool.true_eq_false, ↓reduceIte]; intro hR; exact ⟨ht, rfl, by simpa using hR⟩
-      | some b => simp only [hPP b hP, Bool.true_eq_false, ↓reduceIte]; intro hR; exact ⟨ht, rfl, by simpa using hR⟩
+      obtain ⟨q, hP⟩ : ∃ q, rp.prev = q := ⟨_, rfl⟩
+      cases q with
+      | none => simp only [hP, Bool.true_eq_false, ↓reduceIte]; intro hR; exact ⟨ht, rfl, by simpa using hR⟩
+      | some b => simp only [hP, hPP b hP, Bool.true_eq_false, ↓reduceIte]; intro hR; exact ⟨ht, rfl, by simpa using hR⟩
   obtain ⟨hHRes, hHT, hLh, _⟩ := lookupTcb_facts hHt
   obtain ⟨hLsc, hFsc, hLr, hFr⟩ := popHead_slots hRp hSc
   have hBT : sc.boundThread = some holder := by

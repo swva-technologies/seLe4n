@@ -661,7 +661,7 @@ theorem rpi5MemoryMapForConfig_ram_below_devices (v : BCM2712Config) (hv : v.Adm
   have hAll : rpi5Variants.all (fun m => decide (m.ramSize ≤ 16 * 1024 * 1024 * 1024)) = true := by
     decide
   have hSize : v.ramSize ≤ 16 * 1024 * 1024 * 1024 := by
-    have := List.all_eq_true.mp hAll _ hv.1
+    have := of_decide_eq_true (List.all_eq_true.mp hAll _ hv.1)
     simpa [BCM2712Config.uncut] using this
   have hLow : v.lowRamTop ≤ rpi5FirstGigabyteTop := by
     have h := hv.2

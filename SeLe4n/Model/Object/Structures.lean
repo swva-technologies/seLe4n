@@ -2143,10 +2143,10 @@ structure CapDerivationEdge where
 
 namespace CapDerivationEdge
 
-def isChildOf (edge : CapDerivationEdge) (node : SlotRef) : Bool :=
+noncomputable def isChildOf (edge : CapDerivationEdge) (node : SlotRef) : Bool :=
   edge.child = node
 
-def isParentOf (edge : CapDerivationEdge) (node : SlotRef) : Bool :=
+noncomputable def isParentOf (edge : CapDerivationEdge) (node : SlotRef) : Bool :=
   edge.parent = node
 
 end CapDerivationEdge
@@ -2896,11 +2896,11 @@ theorem edgeWellFounded_of_edges_transGen (cdt cdt' : CapDerivationTree)
 
 
 /-- The edge list with `node`'s edges taken away. -/
-def withoutNodeEdges (es : List CapDerivationEdge) (node : SlotRef) : List CapDerivationEdge :=
+noncomputable def withoutNodeEdges (es : List CapDerivationEdge) (node : SlotRef) : List CapDerivationEdge :=
   es.filter (fun e => !e.isParentOf node && !e.isChildOf node)
 
 /-- `l`'s edges re-made with parent `p`, in order, each by its operation. -/
-def reparentEdges (p : SlotRef) (l : List CapDerivationEdge) : List CapDerivationEdge :=
+noncomputable def reparentEdges (p : SlotRef) (l : List CapDerivationEdge) : List CapDerivationEdge :=
   l.map fun e => { parent := p, child := e.child, op := e.op }
 
 theorem reparentEdges_length (p : SlotRef) (l : List CapDerivationEdge) :
@@ -2920,7 +2920,7 @@ theorem withoutNodeEdges_length_add (es : List CapDerivationEdge) (node : SlotRe
   filter_not_and_length_add _ _ es
 
 /-- `l` with each `n` replaced, in place, by the list `m`. -/
-def replaceSlot (n : SlotRef) (m : List SlotRef) (l : List SlotRef) : List SlotRef :=
+noncomputable def replaceSlot (n : SlotRef) (m : List SlotRef) (l : List SlotRef) : List SlotRef :=
   l.flatMap fun x => if x = n then m else [x]
 
 theorem replaceSlot_of_not_mem {n : SlotRef} {m : List SlotRef} :
@@ -2955,7 +2955,7 @@ theorem mem_replaceSlot {n x : SlotRef} {m l : List SlotRef} :
 `node` are `kids`: up to `node`'s first parent edge, the edges clear of `node`;
 in that edge's place, `kids` re-made from its parent, in order; after it, the
 edges clear of `node`. -/
-def spliceEdgesFrom (node : SlotRef) (kids : List CapDerivationEdge) :
+noncomputable def spliceEdgesFrom (node : SlotRef) (kids : List CapDerivationEdge) :
     List CapDerivationEdge → List CapDerivationEdge
   | [] => []
   | e :: es =>
@@ -2967,7 +2967,7 @@ def spliceEdgesFrom (node : SlotRef) (kids : List CapDerivationEdge) :
 children are re-derived from `node`'s parent in `node`'s place among its
 siblings, in their order, as seL4's `cteDelete` leaves the capabilities derived
 from a deleted one where they were in the mapping database. -/
-def spliceEdges (es : List CapDerivationEdge) (node : SlotRef) : List CapDerivationEdge :=
+noncomputable def spliceEdges (es : List CapDerivationEdge) (node : SlotRef) : List CapDerivationEdge :=
   spliceEdgesFrom node (es.filter (·.isParentOf node)) es
 
 theorem spliceEdgesFrom_length_add (node : SlotRef) (kids : List CapDerivationEdge) :
@@ -3068,7 +3068,7 @@ theorem mem_spliceEdgesFrom (node : SlotRef) (kids : List CapDerivationEdge) :
 /-- The root chains after splicing a slot `node` with no parent edge, whose
 children are `kids`: `kids` take `node`'s place in its chain, in their order; a
 `node` no chain lists was a chain of its own, which `kids` now are. -/
-def spliceRootChains (cs : List (List SlotRef)) (node : SlotRef) (kids : List SlotRef) :
+noncomputable def spliceRootChains (cs : List (List SlotRef)) (node : SlotRef) (kids : List SlotRef) :
     List (List SlotRef) :=
   if node ∈ cs.flatten then cs.map (replaceSlot node kids)
   else if kids = [] then cs else cs ++ [kids]
@@ -3104,7 +3104,7 @@ theorem mem_flatten_map_replaceSlot_nil {cs : List (List SlotRef)} {node x : Slo
   · cases hx
 
 /-- Whether `node` has a parent edge, as the splice decides it. -/
-def hasParentEdge (es : List CapDerivationEdge) (node : SlotRef) : Bool :=
+noncomputable def hasParentEdge (es : List CapDerivationEdge) (node : SlotRef) : Bool :=
   es.any (·.isChildOf node)
 
 theorem hasParentEdge_eq_false_iff (es : List CapDerivationEdge) (node : SlotRef) :
@@ -3151,12 +3151,12 @@ theorem spliceNode_rootChains (cdt : CapDerivationTree) (node : SlotRef) :
 @[inline] def renameSlot (old new r : SlotRef) : SlotRef := if r = old then new else r
 
 /-- An edge with `old` renamed `new` at both ends. -/
-def renameEdge (old new : SlotRef) (e : CapDerivationEdge) : CapDerivationEdge :=
+noncomputable def renameEdge (old new : SlotRef) (e : CapDerivationEdge) : CapDerivationEdge :=
   { parent := renameSlot old new e.parent, child := renameSlot old new e.child, op := e.op }
 
 /-- **The move's edges** (`moveNode`): every edge with `old` renamed `new`, in
 place. -/
-def moveEdges (es : List CapDerivationEdge) (old new : SlotRef) : List CapDerivationEdge :=
+noncomputable def moveEdges (es : List CapDerivationEdge) (old new : SlotRef) : List CapDerivationEdge :=
   es.map (renameEdge old new)
 
 /-- **Move node `old` to slot `new`**, as seL4's `cteMove` rewrites the moved
@@ -3364,7 +3364,7 @@ theorem swapSlot_eq_iff {a b x y : SlotRef} : swapSlot a b x = y ↔ x = swapSlo
   ⟨fun h => by rw [← h, swapSlot_swapSlot], fun h => by rw [h, swapSlot_swapSlot]⟩
 
 /-- An edge with `a` and `b` exchanged at both ends. -/
-def swapEdge (a b : SlotRef) (e : CapDerivationEdge) : CapDerivationEdge :=
+noncomputable def swapEdge (a b : SlotRef) (e : CapDerivationEdge) : CapDerivationEdge :=
   { parent := swapSlot a b e.parent, child := swapSlot a b e.child, op := e.op }
 
 /-- **Exchange the places of slots `a` and `b`** in the tree: the two names are

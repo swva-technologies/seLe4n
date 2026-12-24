@@ -336,7 +336,7 @@ theorem schedContextReturnLinks_objects_eq {st : SystemState} {vS : SeLe4n.Valid
   unfold schedContextReturnLinks
   rw [SystemState.getSchedContextWitnessed?_eq_some hS, hT]
   simp only [markKeyChangeFor_objects, markCandidacyGainFor_objects]
-  split <;> (rw [SystemState.updateTcb_eq_of_some (hT1 _)]; rfl)
+  split <;> (erw [SystemState.updateTcb_eq_of_some (hT1 _)]; rfl)
 
 /-- **Where it fires the receive's return is seL4's writes**, the context
 naming the receiver and the receiver a thread. -/

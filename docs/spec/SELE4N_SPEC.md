@@ -49,9 +49,9 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.184` (`lakefile.toml`) |
+| **Package version** | `0.37.186` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 733,120 across 800 Lean files |
+| **Production LoC** | 733,168 across 800 Lean files |
 | **Test LoC** | 92,673 across 71 Lean test suites |
 | **Proved declarations** | 27,957 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
@@ -2925,7 +2925,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      `LockSet.insertOrMerge_mem` + `lockSetOfList_mem_inv` +
      `LockSet.fst_inj_at_pairs` + `LockSet.union_mem_inv`
      (audit-pass-1) + `LockSet.containsKey_iff` (audit-pass-2).
-   - `.chainStart`: retired at `v0.37.184`.  Its entries named where a
+   - `.chainStart`: retired at `v0.37.186`.  Its entries named where a
      transition's inheritance walk began; no transition walks a chain (§8.13).
 
    Plus per-category count witnesses, partition-sum theorem,
@@ -3046,7 +3046,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
 
    **Audit-pass-5 refinements** gave each transition that walked an inheritance
    chain a marker naming where the walk began; markers and walks left the kernel
-   at `v0.37.184` (§8.13).
+   at `v0.37.186` (§8.13).
 
    **Audit-pass-6 refinements** (external Codex code-review
    closure on PR #793; 4 P1 high-severity + 1 P2 medium-severity
@@ -3332,7 +3332,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
 
    **SM3.C.11 — dynamic chain-walk locking**: a combinator that extended a
    footprint along a blocking chain at run time, deleted at WS-LS LS2.4; the
-   chain walks themselves left the kernel at `v0.37.184` (§8.13).  WS-LS also
+   chain walks themselves left the kernel at `v0.37.186` (§8.13).  WS-LS also
    deleted `WithLockSetInventory.lean` and `tests/WithLockSetSuite.lean`:
    `withLockSet` is the bracket over `LockedSystemState` in `BracketSpec.lean`
    and `held` / `heldAll` live on `LockState`.
@@ -3420,7 +3420,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    ObjId-distinctness from `Nodup` keys + state resolution) — the
    growing phase genuinely establishes the `lockSetHeld` precondition.
    (SM3.C.11's dynamic chain extension, its establishment lemmas and its
-   two-core deadlock-freedom theorems are retired at `v0.37.184`: no
+   two-core deadlock-freedom theorems are retired at `v0.37.186`: no
    transition walks a chain of threads.)
    Tests gain RAII-release, populated-state establishment and
    observer-atomicity.  Inventory grows 71 → 86; all new theorems
@@ -9682,7 +9682,7 @@ for the per-sub-task narrative.
   `cancelDonatedDonationOnCore` and `cancelDonationArmOnCore`.
 * **R5.B and R5.C (DEEP-SUSP-01, DEEP-SCH-02)** — the boost recomputed on
   resume and the resolver of effective parameters: both left the kernel at
-  `v0.37.184` with priority inheritance; a thread's parameters are its own TCB's
+  `v0.37.186` with priority inheritance; a thread's parameters are its own TCB's
   (§8.13).
 * **R5.D (DEEP-SCH-03) — shared `restoreToReady` helper**: the
   IPC-state-clearing transition shared between `cancelIpcBlocking`
@@ -10441,7 +10441,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `[SCO-020e]` rows measure the first two on the harness.
 
   **And the single-core reference path completed the reclaim too**, until that
-  reference was deleted in `v0.37.184` (WS-RR RR8.12
+  reference was deleted in `v0.37.186` (WS-RR RR8.12
   fifth cut, `v0.35.93`).  `cancelIpcBlockingReclaimed` and the aborted-holder wake
   were declared in `IPC/CrossCore/Cancellation.lean`, a module that *imports*
   `Lifecycle/Suspend.lean`, so the boot-pinned `suspendThread` — then
@@ -12244,7 +12244,7 @@ domains), so each names a row or a column of a core's ready-queue table without
 a check, and a priority above 255 is refused by the decode
 (`decodeSetPriorityArgs`).  `TCB.schedKey` is the pair the scheduler orders by.
 
-**There is no priority inheritance**, as seL4 has none (since `v0.37.184`,
+**There is no priority inheritance**, as seL4 has none (since `v0.37.186`,
 WS-SX SX53.3).  A server is given its clients' highest priority when it is set
 up; a passive server runs a client's work on the client's donated scheduling
 context, at the server's own priority and in the server's own domain.  A

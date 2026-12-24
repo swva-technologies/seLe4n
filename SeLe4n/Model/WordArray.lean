@@ -64,7 +64,7 @@ theorem ofBytes_toNat (b0 b1 b2 b3 b4 b5 b6 b7 : UInt8) :
     b4.toUInt64) <<< 8 ||| b3.toUInt64) <<< 8 ||| b2.toUInt64) (by omega) b1
   have e0 := or_byte (x := (((((b7.toUInt64 <<< 8 ||| b6.toUInt64) <<< 8 ||| b5.toUInt64) <<< 8 |||
     b4.toUInt64) <<< 8 ||| b3.toUInt64) <<< 8 ||| b2.toUInt64) <<< 8 ||| b1.toUInt64) (by omega) b0
-  omega
+  rw [e0, e1, e2, e3, e4, e5, e6, e7]
 
 /-- A word read back from its own eight bytes is the word. -/
 theorem ofBytes_bytes (v : UInt64) :
@@ -664,7 +664,8 @@ def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.
 
 @[simp] theorem get_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Fin n) :
     (v.map f).get i = f (v.get i) := by
-  simp [map, Vector.get]
+  unfold map
+  exact Vector.getElem_ofFn i.isLt
 
 theorem byteCount_toNat {n : Nat} (h : n ≤ 2 ^ 60) : ((8 : UInt64) * n.toUInt64).toNat = 8 * n := by
   rw [UInt64.toNat_mul, toUInt64_toNat_of_lt (by omega)]

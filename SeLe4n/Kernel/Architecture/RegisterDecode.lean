@@ -100,7 +100,7 @@ theorem decodeMsgInfoWord_ok (w : UInt64) : ∃ mi, decodeMsgInfoWord w = .ok mi
 theorem decodeMsgInfoWord_eq (w : UInt64) :
     decodeMsgInfoWord w = decodeMsgInfo ⟨w⟩ := by
   unfold decodeMsgInfoWord decodeMsgInfo MessageInfo.decode
-  simp only [RegValue.val_mk]
+  rw [RegValue.val_mk]
   have h1 : (w &&& 0x7F).toNat = w.toNat &&& 0x7F := by simp [UInt64.toNat_and]
   have h2 : ((w >>> 7) &&& 3).toNat = (w.toNat >>> 7) &&& 0x3 := by
     simp [UInt64.toNat_and, UInt64.toNat_shiftRight]
