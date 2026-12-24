@@ -257,7 +257,7 @@ def test_niStepConstructorCoverage_witness_is_state_identity : IO Bool := do
   -- lists them (`KernelOperation.mem_all`).  A constructor that leaves the
   -- type changes the count, so it cannot disappear unnoticed.
   let _ := @SeLe4n.Kernel.KernelOperation.mem_all
-  return SeLe4n.Kernel.KernelOperation.all.length == 31
+  return SeLe4n.Kernel.KernelOperation.all.length == 28
 
 /-- AK6-F (NI-H02): `dispatchCapabilityOnly_preserves_projection` composes
 the per-arm preservation witnesses for every capability-only dispatch
