@@ -290,8 +290,8 @@ noncomputable def interruptEntryStep (st : SystemState) (coreId intId : UInt64) 
 /-- `interruptEntryStep` as it runs: a line at or past the model's last is no
 device line (`deviceInterruptLineUnder`), so the step leaves the state as it
 is, and a line below it is read off its word without a `Nat` made of the full
-word. -/
-@[inline] def interruptEntryStepImpl (st : SystemState) (coreId intId : UInt64) :
+word. Out of line, as the step it computes. -/
+def interruptEntryStepImpl (st : SystemState) (coreId intId : UInt64) :
     SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => st

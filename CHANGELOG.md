@@ -1,3 +1,53 @@
+## v0.37.189 — Kernel words stay words outside IPC (WS-SX SX53.3)
+
+Clears 99 of the compiled kernel's pinned allocation sites outside IPC and
+scheduling (the no-allocation pin goes from 893 to 794 sites, with no new
+rows). Each site was a `Nat` the kernel made of a machine word, or a number it
+built in arithmetic that cannot outgrow a word; a `Nat` at or above `2^63` is a
+heap cell. The specifications keep their `Nat` statements: the compiled forms
+are joined to them by `@[csimp]` equalities, or the specification is restated
+where its type was the cause.
+
+### Flags, masks and identifiers
+
+- **Per-core flags are a byte** (`PerCoreFlags`), whose bits past the last core
+  stay clear, so a flag set is a scalar wherever it is carried and every
+  operation on it is a word operation. Its proofs enumerate the sixteen values.
+- **Interrupt-line masks** pick their word by comparison (`irqWordOf`) and
+  their bit by a shift; `InterruptLineSet.set` is out of line, so the record
+  holding the set is reused on every path.
+- **Interrupt nodes and idle threads** get their ids by word addition
+  (`irqNodeId`, `idleThreadId`), the node range check compares words
+  (`isIrqNodeObjId`), and a retired node's line is read off its word
+  (`retireFinalisedObject`). The interrupt entry refuses a line past the
+  model's last before reading it (`interruptEntryStep`).
+- **Core ids and statistics** decode from their words (`coreIdOfUInt64?`,
+  `currentCoreId`, `perCoreStatsSelect`, `coreIdTargetMask`), and the affinity
+  decode picks its core by value (`nthCoreSome` no longer walks).
+- **Shootdown rounds** hand their generation and slot indices to the platform
+  as words.
+
+### Decoding and checks
+
+- **The frame map's checks** test the frame's base against the physical address
+  width by a shift and for page alignment on its word, in the admission check
+  and in the refusal reader alike (`vspaceMapAdmittedAt`,
+  `vspaceMapFreshChecksRefusalAt`, `pageMappingAligned`).
+- **CNode guard widths** compare words (`capDataGuardOverflowsW`) in the mint,
+  the copy and the space set.
+- **Decoded bit counts, CNode depths, the unify-instruction ASID and the
+  priority and MCP arguments** read the register's low bits; an object-type tag
+  past the last decodes to none without a subtraction
+  (`KernelObjectType.ofNat?`); a memory region's containment compares words.
+
+### The linked image
+
+- **No new survivors.** Each new word form compiles with closed-term
+  extraction off, as the readers beside it do, so no constant it builds is
+  held by a module initializer in an image that never runs it; the empty flag
+  set is one out-of-line constant. The image survivor pin loses three entries
+  (the derived `Repr` of the flag set and the unify decode's old helper).
+
 ## v0.37.187 — The kernel keeps no service registry (WS-SX)
 
 ### The service registry is removed

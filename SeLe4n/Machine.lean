@@ -2221,6 +2221,8 @@ set_option compiler.extract_closed false in
   addr.toNat < 2 ^ ms.physicalAddressWidth &&
   ms.memoryMap.any (fun r => r.kind == .ram && r.contains addr)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: whether a RAM region of `rs` holds `addr`, walked by
 recursion — `List.any` over the capturing predicate builds a closure on every
 call. -/

@@ -20523,7 +20523,7 @@ run_check "INVARIANT" rg -n '^  SeLe4n\.Testing\.runOffBoardInterruptLineChecks$
 run_check "INVARIANT" rg -n '^  runBootInterruptHandlerChecks$' tests/SmpIdleSuite.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerAck_ok($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/InterruptMask.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?def handleInterruptOnCore \(' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
-run_check "INVARIANT" rg -n '^(@\[inline\] )?def interruptEntryStep \(' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
+run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def interruptEntryStep \(' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
 run_check "INVARIANT" rg -n '^theorem interruptEntryStep_preserves_objects_invExt($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
 # The signal stages the badge into the woken thread's frame, as the syscall's
 # signal arm does, and runs in place through its `@[csimp]` fast form.
