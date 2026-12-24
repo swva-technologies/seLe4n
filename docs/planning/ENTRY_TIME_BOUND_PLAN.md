@@ -56,7 +56,12 @@ missing today:
   without a preemption point (`cancelEndpointQueueImpl`,
   `cancelNotificationQueueImpl`, `drainDueOnCore`, `releasePredBefore`); and
   six `.owed` groups, which the loop work is closing (`docs/REGISTERED_DEBT.md`,
-  the row "Loops whose length a user program sets").
+  the row "Loops whose length a user program sets"). The priority-inheritance
+  walks in the scheduler's group (`propagatePipChain*`,
+  `revertPriorityInheritance`, `maxWaiterCode`) close by removal, not by a
+  bound: the owner chose on 2026-12-23 to remove priority inheritance in the
+  last loop PR, so ET1's refreshed census has no row for them and ET2 owes
+  them no theorem.
 - **E2.** Which invocations may stop and restart is `invocationPreemptible`
   (`SeLe4n/Kernel/RefusalCarryingInvocation.lean:1284`); the delete loop stops
   after a fixed number of units per call, as seL4's `reduceZombie` does.
