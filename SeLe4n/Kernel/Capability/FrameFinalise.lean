@@ -1442,7 +1442,7 @@ theorem cspaceDeleteTeardownAt_eq_frame_of (ec : Concurrency.CoreId) (cnode : Se
           dsimp only
           simp only [finaliseDestroyedCapabilitiesState, pageTablesOrphaned, List.foldl_nil,
             detachPageTablesState,
-            unmapLivePagesState, cspaceDeletePerformAt, mappedPageLive_eq_words]
+            unmapLivePagesState, cspaceDeletePerformAt, mappedPageLive_eq_words] <;> congr
 
 -- ============================================================================
 -- §4a  The detach of one installed table, written in place
@@ -1724,7 +1724,7 @@ built.  Any other capability takes `cspaceDeleteTeardownAtFrame`
         unfold cspaceDeleteTeardownAt
         dsimp only
         rw [hPages]
-        simp only [cspaceDeletePerformAt]
+        unfold cspaceDeletePerformAt
         congr 1
         cases hFin : st.capIsFinal cnode slot with
         | false =>

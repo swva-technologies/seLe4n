@@ -136,7 +136,8 @@ theorem isIdleThreadId_iff (tid : SeLe4n.ThreadId) :
     isIdleThreadId tid = true ↔ ∃ c : CoreId, tid = idleThreadId c := by
   constructor
   · intro h
-    simp only [isIdleThreadId, SeLe4n.ThreadId.toNat, Bool.and_eq_true, decide_eq_true_eq] at h
+    unfold isIdleThreadId SeLe4n.ThreadId.toNat at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     refine ⟨⟨tid.val - idleThreadIdBase, by omega⟩, ?_⟩
     apply SeLe4n.ThreadId.ext
     rw [idleThreadId_val]
@@ -196,11 +197,11 @@ def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
     @isReservedKernelObjId = @isReservedKernelObjIdImpl := by
   funext oid
   have h := oid.word.toNat_lt
-  simp only [isReservedKernelObjId, isReservedKernelObjIdImpl, isIdleObjId, isIdleThreadId,
-    SeLe4n.Model.isIrqNodeObjId, SeLe4n.Model.irqNodeIdBase, idleThreadIdBase,
-    SeLe4n.InterruptLineSet.capacity, SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat,
-    SeLe4n.ObjId.toNat, SeLe4n.ThreadId.val, SeLe4n.ObjId.val,
-    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+  unfold isReservedKernelObjId isReservedKernelObjIdImpl isIdleObjId isIdleThreadId
+    SeLe4n.Model.isIrqNodeObjId SeLe4n.Model.irqNodeIdBase idleThreadIdBase
+    SeLe4n.InterruptLineSet.capacity SeLe4n.Kernel.Concurrency.numCores SeLe4n.ThreadId.toNat
+    SeLe4n.ObjId.toNat SeLe4n.ThreadId.val SeLe4n.ObjId.val
+  simp only [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   by_cases h1 : 0x7002 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7006 <;>
     by_cases h3 : oid.word.toNat < 0x7146 <;> simp_all <;> omega
 

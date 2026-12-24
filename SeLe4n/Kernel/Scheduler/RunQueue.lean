@@ -1687,7 +1687,7 @@ theorem walk_of_agree (rq : RunQueue) {lk : ThreadId → RunQueueLink}
   have hmem : ∀ x ∈ rq.toList, lk x = linkOf rq.links x := fun x hx => by
     rw [h x]; exact queuedLink_of_contains ((rq.mem_toList_iff_mem x).mp hx)
   have hq := (isQueue_congr (nx' := fun t => (lk t).next) (pv' := fun t => (lk t).prev)
-    (fun x hx => by dsimp only; rw [hmem x hx]) (fun x hx => by dsimp only; rw [hmem x hx])).mpr
+    (fun x hx => by simp only [hmem x hx]) (fun x hx => by simp only [hmem x hx])).mpr
     hL.queue
   exact hq.walk_eq (Nat.le_of_eq hL.length)
 

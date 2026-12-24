@@ -115,7 +115,8 @@ index word and back unchanged. -/
 theorem usize_toNat_of_toUInt64 {id : SeLe4n.ObjId} (h : id.word.toUSize.toUInt64 = id.word) :
     id.word.toUSize.toNat = id.val := by
   have := congrArg UInt64.toNat h
-  simpa using this
+  have h2 : id.word.toUSize.toNat = id.word.toNat := by simpa using this
+  exact h2
 
 /-- **`get?` as compiled**: the slot is read by the id's machine word
 (`Array.uget`), so a lookup converts no word to a natural number; only an id the
@@ -580,11 +581,15 @@ theorem getElem?_mapValueAt (s : ObjectStore) (id id' : SeLe4n.ObjId)
     (f : KernelObject → KernelObject) :
     (s.mapValueAt id f)[id']? = if id == id' then s[id']?.map f else s[id']? := by
   rw [getElem?_slots, getElem?_slots]
-  simp only [mapValueAt, Array.size_modify]
-  by_cases e : id = id'
-  · subst e; split <;> simp [Array.getElem_modify]
-  · have hv : id.val ≠ id'.val := fun h => e (SeLe4n.ObjId.val_inj.1 h)
-    split <;> simp [Array.getElem_modify, hv, e]
+  unfold mapValueAt
+  by_cases hlt : id'.val < s.slots.size
+  · rw [dif_pos (by simpa using hlt), dif_pos hlt]
+    by_cases e : id = id'
+    · subst e; simp [Array.getElem_modify]
+    · have hv : id.val ≠ id'.val := fun h => e (SeLe4n.ObjId.val_inj.1 h)
+      simp [Array.getElem_modify, hv, e]
+  · rw [dif_neg (by simpa using hlt), dif_neg hlt]
+    split <;> rfl
 
 /-- A write to a present id is the in-place update to the written object. -/
 theorem insertNoResize_of_some {s : ObjectStore} {id : SeLe4n.ObjId} {v : KernelObject}
@@ -843,9 +848,9 @@ namespace ObjectStore
 private theorem getElem?_grow (s : ObjectStore) (n : Nat) (k : SeLe4n.ObjId) :
     (s.grow n)[k]? = s[k]? := by
   rw [getElem?_slots, getElem?_slots]
-  simp only [grow, Array.size_append, Array.size_replicate]
+  unfold grow
   by_cases hk : k.val < s.slots.size
-  · rw [dif_pos (by omega), dif_pos hk, Array.getElem_append_left hk]
+  · rw [dif_pos (by simp; omega), dif_pos hk, Array.getElem_append_left hk]
   · rw [dif_neg hk]
     split
     · rw [Array.getElem_append_right (by omega)]; simp

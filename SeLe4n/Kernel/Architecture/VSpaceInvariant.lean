@@ -737,7 +737,8 @@ theorem vspaceMapPage_ok_leaf {st st' : SystemState} {asid : SeLe4n.ASID}
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
   have hAl : paddr.toNat % SeLe4n.pageBytes = 0 ∧ vaddr.toNat % SeLe4n.pageBytes = 0 := by
     have := pageMappingAligned_of_mapPage hMap
-    simpa [pageMappingAligned, Bool.and_eq_true, beq_iff_eq] using this
+    simp only [pageMappingAligned, Bool.and_eq_true, beq_iff_eq] at this
+    exact this
   obtain ⟨hB, hE⟩ := VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms hMap
   have h0 := recordPhysicalWrites_objects st (descriptorStore? st rootId vaddr
     (userPageDescriptorValue paddr perms)).toList
@@ -963,8 +964,8 @@ theorem vspaceMapPageChecked_success_preserves_vspaceInvariantBundle
           simp only [Bool.not_eq_true', Bool.not_eq_false] at *
           assumption
         have hBound : paddr.toNat < 2^48 := by
-          simp only [Bool.not_eq_true', Bool.not_eq_false, physicalAddressBound,
-                      decide_eq_true_eq] at *
+          unfold physicalAddressBound at *
+          simp only [Bool.not_eq_true', Bool.not_eq_false, decide_eq_true_eq] at *
           assumption
         exact vspaceMapPage_success_preserves_vspaceInvariantBundle
           st st' asid vaddr paddr perms hInv hBound hCanonical hObjInv hStep

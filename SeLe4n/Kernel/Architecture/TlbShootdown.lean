@@ -418,7 +418,7 @@ unaffected.  All `@[simp]` so post-write reads reduce automatically. -/
 @[simp] theorem setPendingOnCore_ackOnCore (st : TlbShootdownState)
     (c c' : CoreId) (q : List TlbShootdownDescriptor) :
     (st.setPendingOnCore c q).ackOnCore c' = st.ackOnCore c' := by
-  simp [setPendingOnCore, ackOnCore, ackedGenOnCore]
+  rfl
 
 @[simp] theorem setAckedGenOnCore_ackedGenOnCore_self (st : TlbShootdownState)
     (c : CoreId) (g : Nat) :
@@ -1254,8 +1254,7 @@ theorem drainShootdowns_frame_pending (st : TlbShootdownState)
 the separate, post-TLBI `acknowledgeShootdown` step). -/
 theorem drainShootdowns_frame_ack (st : TlbShootdownState) (c c' : CoreId) :
     (drainShootdowns st c).2.ackOnCore c' = st.ackOnCore c' := by
-  simp [drainShootdowns, TlbShootdownState.ackOnCore,
-    TlbShootdownState.ackedGenOnCore, TlbShootdownState.setPendingOnCore]
+  rfl
 
 /-- **WS-SM SM7.F.3**: the raw-generation form of the frame above. -/
 theorem drainShootdowns_frame_ackedGen (st : TlbShootdownState)
@@ -1492,8 +1491,7 @@ acknowledgment is the separate, post-TLBI step). -/
 theorem drainShootdownsInWindow_frame_ack (st : TlbShootdownState)
     (c c' : CoreId) (lo hi : Nat) :
     (drainShootdownsInWindow st c lo hi).2.ackOnCore c' = st.ackOnCore c' := by
-  simp [drainShootdownsInWindow, TlbShootdownState.ackOnCore,
-    TlbShootdownState.ackedGenOnCore, TlbShootdownState.setPendingOnCore]
+  rfl
 
 /-- **WS-SM SM7.F.3**: the raw-generation form of the frame above. -/
 theorem drainShootdownsInWindow_frame_ackedGen (st : TlbShootdownState)
@@ -1768,8 +1766,8 @@ cannot already name the round about to be opened. -/
 theorem beginShootdownRound_ackOnCore_target (st : TlbShootdownState)
     (hW : ackBounded st) {initiator c : CoreId} (h : c ≠ initiator) :
     (beginShootdownRound st initiator).ackOnCore c = false := by
-  simp only [beginShootdownRound, TlbShootdownState.ackOnCore,
-    decide_eq_false_iff_not, Nat.not_le]
+  unfold TlbShootdownState.ackOnCore beginShootdownRound
+  simp only [decide_eq_false_iff_not, Nat.not_le]
   rw [show ({ st with roundGeneration := st.roundGeneration + 1
               : TlbShootdownState }.setAckedGenOnCore initiator
             (st.roundGeneration + 1)).ackedGenOnCore c
