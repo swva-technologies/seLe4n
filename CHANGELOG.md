@@ -1,3 +1,20 @@
+## v0.37.179 — 2 MiB frames before the first guest (WS-VZ, docs only)
+
+Moves 2 MiB frames in the hypervisor plan from the performance phase to the
+end of the guest-address-space phase, the owner's decision of 2026-12-23. No
+kernel code, Lean or Rust behaviour changes.
+
+- **Why.** A frame is a kernel object and at most `maxObjects` = 65,536 exist,
+  so 4 KiB frames keep all guests together under 256 MiB (the plan's F15). A
+  guest with 1 GiB of RAM needs 512 frames of 2 MiB.
+- **The rows.** VZ7.1 and VZ7.2 become VZ3.17 to VZ3.21: the frame size, the
+  block descriptors, the flow proofs, clearing in bounded units, and going
+  live. VZ7 keeps 1 GiB blocks and the exit path, renumbered VZ7.1 to VZ7.4.
+  94 rows. WS-VZ stays last in the queue.
+- **Registers restored.** The merge `669be9342` dropped every WS-VZ entry
+  v0.37.77 had registered: two debt rows, the workstream row, the context
+  section and the roadmap row. They are back, updated to this plan.
+
 ## v0.37.178 — A bound for every loop of a delete (WS-SX SX53.3)
 
 A delete call's work no longer grows with what the caller built, and a new check
