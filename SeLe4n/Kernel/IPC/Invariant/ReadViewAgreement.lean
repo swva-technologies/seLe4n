@@ -140,16 +140,12 @@ structure ipcReadViewAgreement (s1 s2 : SystemState) : Prop where
     ∃ t₀ : TCB, s1.objects[oid]? = some (.tcb t₀) ∧ t.ipcReadView = t₀.ipcReadView
   tcbFwd : ∀ (oid : SeLe4n.ObjId) (t₀ : TCB), s1.objects[oid]? = some (.tcb t₀) →
     ∃ t : TCB, s2.objects[oid]? = some (.tcb t) ∧ t.ipcReadView = t₀.ipcReadView
-  /-- The endpoint clauses are agreement **off the service record**: no conjunct
-  reads `Endpoint.service` (the registration flag and words), the service registry's back-link
-  (`SystemState.tableBackLinksClear`), so a registration or a revocation,
-  which writes it on its endpoint, stays inside the frame. -/
+  /-- The endpoint clauses are lookup agreement: an endpoint is its four queue
+  words, every one of which the queue conjuncts read. -/
   endpoint : ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
-    s2.objects[oid]? = some (.endpoint ep) →
-    ∃ sv : EndpointService, s1.objects[oid]? = some (.endpoint (ep.withService sv))
+    s2.objects[oid]? = some (.endpoint ep) → s1.objects[oid]? = some (.endpoint ep)
   endpointFwd : ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
-    s1.objects[oid]? = some (.endpoint ep) →
-    ∃ sv : EndpointService, s2.objects[oid]? = some (.endpoint (ep.withService sv))
+    s1.objects[oid]? = some (.endpoint ep) → s2.objects[oid]? = some (.endpoint ep)
   /-- The notification clause is *content* agreement, not value agreement:
   every notification-reading conjunct but the reciprocity reads `state`,
   `waitHead` and `pendingBadge` only, so a rewrite that moves `boundTCB` or the
@@ -267,16 +263,16 @@ theorem endpointBack_of_iff {s1 s2 : SystemState}
     (h : ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
       s2.objects[oid]? = some (.endpoint ep) ↔ s1.objects[oid]? = some (.endpoint ep)) :
     ∀ (oid : SeLe4n.ObjId) (ep : Endpoint), s2.objects[oid]? = some (.endpoint ep) →
-      ∃ sv : EndpointService, s1.objects[oid]? = some (.endpoint (ep.withService sv)) :=
-  fun oid ep hx => ⟨ep.service, (h oid ep).mp hx⟩
+      s1.objects[oid]? = some (.endpoint ep) :=
+  fun oid ep hx => (h oid ep).mp hx
 
 /-- ...and its forward clause. -/
 theorem endpointFwd_of_iff {s1 s2 : SystemState}
     (h : ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
       s2.objects[oid]? = some (.endpoint ep) ↔ s1.objects[oid]? = some (.endpoint ep)) :
     ∀ (oid : SeLe4n.ObjId) (ep : Endpoint), s1.objects[oid]? = some (.endpoint ep) →
-      ∃ sv : EndpointService, s2.objects[oid]? = some (.endpoint (ep.withService sv)) :=
-  fun oid ep hx => ⟨ep.service, (h oid ep).mpr hx⟩
+      s2.objects[oid]? = some (.endpoint ep) :=
+  fun oid ep hx => (h oid ep).mpr hx
 
 namespace ipcReadViewAgreement
 
@@ -607,14 +603,8 @@ theorem trans {s1 s2 s3 : SystemState}
      obtain ⟨t2, h2, e2⟩ := hFore.tcbFwd oid t h1
      obtain ⟨t3, h3, e3⟩ := hAft.tcbFwd oid t2 h2
      exact ⟨t3, h3, e3.trans e2⟩,
-   fun oid ep h3 => by
-     obtain ⟨_, h2⟩ := hAft.endpoint oid ep h3
-     obtain ⟨c1, h1⟩ := hFore.endpoint oid _ h2
-     exact ⟨c1, h1⟩,
-   fun oid ep h1 => by
-     obtain ⟨_, h2⟩ := hFore.endpointFwd oid ep h1
-     obtain ⟨c3, h3⟩ := hAft.endpointFwd oid _ h2
-     exact ⟨c3, h3⟩,
+   fun oid ep h3 => hFore.endpoint oid ep (hAft.endpoint oid ep h3),
+   fun oid ep h1 => hAft.endpointFwd oid ep (hFore.endpointFwd oid ep h1),
    fun oid n h3 => by
      obtain ⟨n2, h2, hS2, hW2, hB2⟩ := hAft.notification oid n h3
      obtain ⟨n1, h1, hS1, hW1, hB1⟩ := hFore.notification oid n2 h2
@@ -732,7 +722,7 @@ theorem dualQueueEndpointWellFormed_of_readViewAgreement {s1 s2 : SystemState}
   | some obj =>
     cases obj with
     | endpoint ep =>
-      obtain ⟨_, hObj'⟩ := hView.endpoint _ _ hObj
+      have hObj' := hView.endpoint _ _ hObj
       rw [hObj'] at h
       exact ⟨intrusiveQueueWellFormed_of_readViewAgreement hView h.1,
              intrusiveQueueWellFormed_of_readViewAgreement hView h.2⟩
@@ -751,11 +741,11 @@ theorem dualQueueSystemInvariant_of_readViewAgreement {s1 s2 : SystemState}
           -- **PR #897 review**: the read view agrees on endpoints, which is all the
           -- fifth conjunct reads.
           fun epA epB eA eB hd recvA recvB hA hB =>
-            let ⟨cA, hA'⟩ := hView.endpoint _ _ hA
-            let ⟨cB, hB'⟩ := hView.endpoint _ _ hB
-            hHD epA epB (eA.withService cA) (eB.withService cB) hd recvA recvB
+            let hA' := hView.endpoint _ _ hA
+            let hB' := hView.endpoint _ _ hB
+            hHD epA epB eA eB hd recvA recvB
               hA' hB'⟩
-  obtain ⟨_, hObj⟩ := hView.endpoint _ _ hObj
+  have hObj := hView.endpoint _ _ hObj
   exact dualQueueEndpointWellFormed_of_readViewAgreement hView (hEp epId _ hObj)
 
 /-- Read-view transport of pending-message boundedness. -/
@@ -807,7 +797,7 @@ theorem endpointQueueNoDup_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
     (h : endpointQueueNoDup s1) : endpointQueueNoDup s2 := by
   intro oid ep hEp
-  obtain ⟨_, hEp⟩ := hView.endpoint _ _ hEp
+  have hEp := hView.endpoint _ _ hEp
   obtain ⟨hSelf, hDisj⟩ := h oid _ hEp
   refine ⟨fun tid tcb hTcb => ?_, hDisj⟩
   run_links_back hView at tcb hTcb
@@ -824,7 +814,7 @@ theorem ipcStateQueueMembershipConsistent_of_readViewAgreement {s1 s2 : SystemSt
   | blockedOnSend epId =>
       simp only [hIpc] at hG
       obtain ⟨ep, hEp, hReach⟩ := hG
-      obtain ⟨_, hEp⟩ := hView.endpointFwd _ _ hEp
+      have hEp := hView.endpointFwd _ _ hEp
       refine ⟨_, hEp, ?_⟩
       rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
       · exact Or.inl hHead
@@ -833,7 +823,7 @@ theorem ipcStateQueueMembershipConsistent_of_readViewAgreement {s1 s2 : SystemSt
   | blockedOnReceive epId =>
       simp only [hIpc] at hG
       obtain ⟨ep, hEp, hReach⟩ := hG
-      obtain ⟨_, hEp⟩ := hView.endpointFwd _ _ hEp
+      have hEp := hView.endpointFwd _ _ hEp
       refine ⟨_, hEp, ?_⟩
       rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
       · exact Or.inl hHead
@@ -842,7 +832,7 @@ theorem ipcStateQueueMembershipConsistent_of_readViewAgreement {s1 s2 : SystemSt
   | blockedOnCall epId =>
       simp only [hIpc] at hG
       obtain ⟨ep, hEp, hReach⟩ := hG
-      obtain ⟨_, hEp⟩ := hView.endpointFwd _ _ hEp
+      have hEp := hView.endpointFwd _ _ hEp
       refine ⟨_, hEp, ?_⟩
       rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
       · exact Or.inl hHead
@@ -865,9 +855,9 @@ theorem queueHeadBlockedConsistent_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
     (h : queueHeadBlockedConsistent s1) : queueHeadBlockedConsistent s2 := by
   intro epId ep hd tcb hEp hTcb
-  obtain ⟨c, hEp⟩ := hView.endpoint _ _ hEp
+  have hEp := hView.endpoint _ _ hEp
   run_links_back hView at tcb hTcb
-  exact h epId (ep.withService c) hd tcb hEp hTcb
+  exact h epId ep hd tcb hEp hTcb
 
 /-- Read-view transport of `ipcStateQueueConsistent`: a thread's `ipcState` is
 in the view, and an endpoint a blocked thread names is still there. -/
@@ -881,8 +871,7 @@ theorem ipcStateQueueConsistent_of_readViewAgreement {s1 s2 : SystemState}
   have h1 := h tid t0 h0
   have fwd : ∀ epId, (∃ ep, s1.objects[epId]? = some (KernelObject.endpoint ep)) →
       ∃ ep, s2.objects[epId]? = some (KernelObject.endpoint ep) := fun epId ⟨ep, hEp⟩ =>
-    let ⟨sv, h2⟩ := hView.endpointFwd epId ep hEp
-    ⟨_, h2⟩
+    ⟨ep, hView.endpointFwd epId ep hEp⟩
   rw [hI]
   revert h1
   cases t0.ipcState <;> simp only [] <;> first | exact fwd _ | exact fun _ => trivial
@@ -988,9 +977,9 @@ theorem endpointQueueTailBlockedConsistent_of_readViewAgreement {s1 s2 : SystemS
     (hView : ipcReadViewAgreement s1 s2)
     (h : endpointQueueTailBlockedConsistent s1) : endpointQueueTailBlockedConsistent s2 := by
   intro epId ep tl tcb hEp hTcb
-  obtain ⟨c, hEp⟩ := hView.endpoint _ _ hEp
+  have hEp := hView.endpoint _ _ hEp
   run_links_back hView at tcb hTcb
-  exact h epId (ep.withService c) tl tcb hEp hTcb
+  exact h epId ep tl tcb hEp hTcb
 
 /-- Read-view transport of `queueNextTargetBlocked`. -/
 theorem queueNextTargetBlocked_of_readViewAgreement {s1 s2 : SystemState}

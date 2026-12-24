@@ -105,26 +105,6 @@ end RecordsCoreFrame
 
 namespace RecordsFrame
 
-/-- The service registration writes an endpoint's record. -/
-theorem registerService {reg : ServiceRegistration} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.registerService reg st = .ok ((), st')) :
-    RecordsFrame st st' := by
-  obtain ⟨e, ep, -, hE, -, -, rfl⟩ := registerService_ok h
-  exact insert hInv (by rw [hE]; rfl)
-
-theorem revokeService {sid : ServiceId} {st st' : SystemState}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.revokeService sid st = .ok ((), st')) :
-    RecordsFrame st st' := by
-  obtain ⟨ep, hE, -, rfl⟩ := revokeService_ok h
-  exact insert hInv (by rw [hE]; rfl)
-
-theorem revokeServiceByRecordedRegistration {epId : SeLe4n.ObjId} {st st' : SystemState}
-    (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.revokeServiceByRecordedRegistration epId st = .ok ((), st')) :
-    RecordsFrame st st' := by
-  obtain ⟨_, h⟩ := revokeServiceByRecordedRegistration_revokeService h
-  exact revokeService hInv h
-
 end RecordsFrame
 
 namespace RecordsStep

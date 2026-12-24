@@ -454,47 +454,6 @@ theorem vspaceUnifyInstructionPage_runQueueStage {asid : SeLe4n.ASID} {vaddr : S
   have hF := Architecture.vspaceUnifyInstructionPage_frame h
   RunQueueStage.of_frame hF.1 (by rw [hF.2.2.1]) (by rw [hF.2.2.1]) (by rw [hF.2.2.1])
 
-/-- The registry's one object write — an endpoint's `serviceRegistered` — moves no
-run-queue link: the endpoint holds none, before or after. -/
-theorem serviceRecordRewrite_runQueueStage {st st' : SystemState}
-    (hW : ServiceRecordRewrite st.objects st'.objects)
-    (hS : st'.scheduler = st.scheduler)
-    (hM : st'.machine = st.machine) :
-    RunQueueStage st st' := by
-  rcases hW with h | ⟨e, ep, c, hE0, h⟩
-  · exact RunQueueStage.of_frame h (by rw [hS]) (by rw [hS]) (by rw [hS]) (by rw [hS])
-      (hRes := by rw [hM])
-  · exact RunQueueStage.insert h (by rw [hS]) (by rw [hS]) (fun _ => by rw [hE0]; rfl)
-      (SystemState.objStateMono_nonTcb (by rw [hE0]; rfl) rfl) (by rw [hS]) (hS := by rw [hS])
-      (hRes := by rw [hM])
-
-/-- The revocation writes the registry and its endpoint's back-link. -/
-theorem revokeService_runQueueStage {sid : ServiceId} {st st' : SystemState}
-    (h : revokeService sid st = .ok ((), st')) : RunQueueStage st st' :=
-  serviceRecordRewrite_runQueueStage (revokeService_serviceRecordRewrite h)
-    (revokeService_preserves_scheduler st st' sid h)
-    (revokeService_preserves_machine st st' sid h)
-
-/-- The registration writes the registry and its endpoint's back-link. -/
-theorem registerService_runQueueStage {reg : ServiceRegistration} {st st' : SystemState}
-    (h : registerService reg st = .ok ((), st')) : RunQueueStage st st' :=
-  serviceRecordRewrite_runQueueStage (registerService_serviceRecordRewrite h)
-    (registerService_preserves_scheduler st st' reg h)
-    (registerService_preserves_machine st st' reg h)
-
-/-- WS-ZA ZA5.5: the release of a final endpoint's registration is a revocation
-or nothing (`releaseFinalRegistration_cases`). -/
-theorem releaseFinalRegistration_runQueueStage (target : UInt64) (st : SystemState) :
-    RunQueueStage st (releaseFinalRegistration target st) :=
-  releaseFinalRegistration_closed (RunQueueStage st)
-    (fun _ _ _ hQ hR => hQ.trans (revokeService_runQueueStage hR)) target st
-    (RunQueueStage.refl st)
-
-theorem lookupServiceByRecordedRegistration_runQueueStage {epId : SeLe4n.ObjId} {st st' : SystemState}
-    {reg : ServiceRegistration} (h : lookupServiceByRecordedRegistration epId st = .ok (reg, st')) :
-    RunQueueStage st st' :=
-  RunQueueStage.of_eq (lookupServiceByRecordedRegistration_preserves_state epId st reg st' h)
-
 /-! ### One-field TCB rewrites -/
 
 /-- The raw-insert form of a TCB rewrite that keeps the run-queue fields. -/
@@ -1181,7 +1140,7 @@ theorem retireIrqNode_runQueueStage (st : SystemState) (x : SeLe4n.ObjId) :
   setIrqLineSignal_runQueueStage st _ false
 
 /-- The retire keeps the run queues in agreement: a node's retire writes the
-tree's issued lines and the mask alone, any other target's is the release, the
+tree's issued lines and the mask alone, any other target's is the
 finalisation and `retireFinalObject`. -/
 theorem retireFinalisedObject_runQueueEntryStage (ec : Concurrency.CoreId)
     (target finalWord : UInt64) (st : SystemState) :
@@ -1189,8 +1148,7 @@ theorem retireFinalisedObject_runQueueEntryStage (ec : Concurrency.CoreId)
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩
   · exact hE ▸ (retireIrqNode_runQueueStage st _).entry
   · rw [hE]
-    exact ((releaseFinalRegistration_runQueueStage _ st).entry.trans
-      (finaliseFinalObject_runQueueEntryStage _ _)).trans
+    exact (finaliseFinalObject_runQueueEntryStage _ _).trans
       (retireFinalObject_runQueueStage ec _ _ _).entry
 
 theorem cspaceDeleteSlotFinalising_runQueueEntryStage {ec : Concurrency.CoreId}

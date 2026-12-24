@@ -844,7 +844,7 @@ theorem finalRetireAdmitted_reply_unlinked {st : SystemState} {x : SeLe4n.ObjId}
     (h : finalRetireAdmitted st x = true) {r : Reply} (hR : st.objects[x]? = some (.reply r)) :
     r.next = none := by
   have hP : passiveKernelObject st.objects[x]? := by rw [hR]; trivial
-  obtain ⟨hQ, -⟩ := passiveObjectRetirable_parts (finalRetireAdmitted.retirable h hP)
+  have hQ := (finalRetireAdmitted.retirable h hP)
   unfold passiveObjectQuiescent at hQ
   rw [SystemState.getObject?_eq_getElem, hR] at hQ
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hQ

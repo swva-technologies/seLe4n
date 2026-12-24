@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.186` (`lakefile.toml`) |
+| **Package version** | `0.37.187` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 733,165 across 800 Lean files |
-| **Test LoC** | 92,673 across 71 Lean test suites |
-| **Proved declarations** | 27,957 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 726,596 across 793 Lean files |
+| **Test LoC** | 91,782 across 71 Lean test suites |
+| **Proved declarations** | 27,656 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -83,7 +83,6 @@ security model while introducing improvements that the Lean 4 proof framework en
 
 | Area | seL4 | seLe4n Improvement |
 |------|------|-------------------|
-| **Service registry** *(seLe4n extension)* | No kernel-level service concept | Service registry: a registration names the endpoint that serves it, recorded on the endpoint (`Endpoint.serviceRegistered`, a presence flag: the registration's id is the endpoint's), and a lookup reads that record (novel seLe4n extension — not present in seL4). WS-Q1 simplified to stateless registry model: no `ServiceStatus`/`ServiceConfig`/lifecycle ops. The kernel keeps no service dependency graph (removed at `v0.36.145`): isolation between services comes from capabilities, and dependency policy belongs to a user-level service manager, as in seL4. R4: cross-subsystem invariants — endpoint cleanup on TCB retype, service registration authority check (Write right + endpoint type verification), `crossSubsystemInvariant` bundle (10 predicates: Z9 5→8, AE5-C +registryInterfaceValid, AF1-B3 +blockingAcyclic, AM4 +lifecycleObjectTypeLockstep, AK8-A +untypedRegionsDisjoint, WS-ZA ZA5.4 part 32 −registryDependencyConsistent −serviceGraphInvariant) in `proofLayerInvariantBundle` |
 | **CDT representation** | Mutable doubly-linked list | Node-stable CDT with O(1) slot transfer via pointer/backpointer fixup |
 | **IPC queuing** | Intrusive linked list | Dual-queue model (`sendQ`/`receiveQ`) with O(1) arbitrary removal; `blockedOnCall` state for call/reply semantics; reply-target scoping for confused-deputy prevention; formal `dualQueueSystemInvariant` with doubly-linked integrity (WS-H5) and back-pointer agreement — `queuePPrev` against `queuePrev`, which is what makes the O(1) removal's own precondition discharged rather than assumed (`dualQueueRemovalGuardHolds`, WS-RR RR8.3).  That pairing is *pointwise*, so it cannot reach a queue's **head**, whose `queuePrev = none` is legitimate; the head's back-pointer is therefore a clause of the **queue's** own boundary (`intrusiveQueueWellFormed`'s P2, `v0.35.106`), preserved through a fifth bundle conjunct that a thread heads at most one endpoint queue (`endpointQueueHeadDisjoint`) — itself a consequence of `queueHeadBlockedConsistent` rather than a new assumption (`queueHeadExclusive`), so a removal's `queuePPrev` hypothesis is now discharged for **any** member of a well-formed queue, head included (`dualQueueRemovalGuardHolds_of_member`).  Both the pairing and the head-disjointness conjunct are **checked at runtime** as well as proved (`queuePPrevAgreesWithPrevChecks`, `endpointQueueHeadDisjointChecks`); the second arrived a cut later than its conjunct, and until `v0.35.108` no check in `stateInvariantChecksFor` was cross-endpoint at all, so a state the bundle refuses — two endpoints sharing one singleton head — passed the whole harness surface; all three removals write one definition of what unlinking does — `queueUnlinkPredecessor` / `queueUnlinkSuccessor` to the neighbours (WS-OD OD3.9) and `queueRemoveBoundary` to the queue's own head and tail (WS-RR RR8.4), the latter reading `q.tail = some tid` rather than inferring tail-ness from the removed thread's `queueNext`, with the two readings' agreement checked by the removal's guard.  The removal's whole store-free precondition is one **model**-level predicate over an `IntrusiveQueue` and a `TCB` (`dualQueueRemovalEnabled`, `Model/Object/Types.lean`), so the frozen execution mirror — which imports no kernel module — refuses exactly what the live removal refuses rather than a subset of it (`v0.35.59`); its *discharges* stay in the kernel layer, where the invariants that entail them are |
 | **Information flow** | Binary high/low partition | Parameterized N-domain labels with per-endpoint flow policies |
@@ -2882,7 +2881,6 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `lockSet_cspaceMint`/`Copy`/`Move`/`Delete`,
    `lockSet_untypedRetype` (since `v0.36.125`, the in-place
    retype's `lockSet_lifecycleRetype` is retired), `lockSet_vspaceMap`/`Unmap`,
-   `lockSet_serviceRegister`/`Revoke`/`Query`,
    `lockSet_schedContextConfigure`/`Bind`/`Unbind`,
    `lockSet_tcbSuspend`/`Resume`/`SetPriority`/`SetMCPriority`/
    `SetIPCBuffer`).  Each takes post-cap-resolution `ObjId`s plus
@@ -5749,8 +5747,7 @@ seL4's `replyTCB`), and the retire re-checks that thread
 leaves the store (`eraseRetiredObject`) and the carve records, through the same
 `retireFinalObject` as a carved object.  **A kernel object
 that is not quiescent, or is named outside a slot, still outlives its last
-capability** (an endpoint's service registration excepted since `v0.36.155`:
-the final delete drops it first, `releaseFinalRegistration`), as every kernel object did before `v0.36.133`, and its id
+capability**, as every kernel object did before `v0.36.133`, and its id
 range is marked: an endpoint or notification with waiters or a bound thread
 until `v0.36.134` (row 23 of `docs/dev_history/planning/UNTYPED_RESET_PLAN.md`, below), a TCB or scheduling context
 until row 24, a busy reply or a scheduling context with a reply stack until
@@ -6310,16 +6307,14 @@ context's own-link read** (`v0.36.142`, plan row 29): a context is retired on
 its own links, the scheduling links that answer every other reference to it
 carried along the delete chain, as described above.  **The table back-references** (`v0.36.143`, plan row 30): the three
 tables that name objects by id outside every slot are answered by the objects
-they name — an endpoint records that a service is registered on it
-(`Endpoint.serviceRegistered`, written by `registerService`, cleared by
-`revokeService`; a flag since `v0.36.157`, the registration's id being the
-endpoint's), a notification
+they name — an endpoint recorded that a service was registered on it (until the
+service registry's removal), a notification
 records the interrupt handler that names it (`Notification.irqBound`, set by the
 boot), and the service graph holds no entry — stated as one invariant
 (`SystemState.tableReferencesRecorded`; the graph and its emptiness clause are
 gone since `v0.36.145`, plan row 32, and the registry table since `v0.36.159`,
 WS-ZA ZA5.9, so the invariant states the interrupt table's references and the
-registry's hold by construction) and refused at boot when a configuration
+registry's held by construction until the registry was removed) and refused at boot when a configuration
 would come up violating it (`bootSafeEndpointCheck`,
 `irqHandlersAndNotificationsReciprocal`; the interrupt half went with the table at
 `v0.36.195`, WS-ZA ZA6.32, whose interrupt nodes are capability slots the
@@ -6332,20 +6327,14 @@ holds at every entry) — and the delete chain carries it in
 `reachableDeleteBundle`.  The retire reads the object's own back-links
 (`SystemState.tableBackLinksClear`, inside `passiveObjectRetirable`) in place of
 the registry, interrupt-handler and service-graph walks, which are deleted; a
-thread's retire asks no table.  The service lookup reads the code its endpoint
-records (`lookupServiceByRecordedRegistration`, O(1)), equal to the specification
-fold `lookupServiceByCap` (over the object store since ZA5.9) wherever the object
-store is well formed
-(`lookupServiceByRecordedRegistration_eq_lookupServiceByCap`); the frozen lookup mirrors
-it, and the service syscalls' lock footprints name the endpoint (written by
-the register and the revoke, read by the query).  The pre-retype cleanup has no
+thread's retire asks no table.  The pre-retype cleanup has no
 endpoint arm: the registry sweep it ran (`cleanupEndpointServiceRegistrations`)
 could find no registration on an endpoint whose back-links are clear, and is
 deleted.  **The service graph removed** (`v0.36.145`, plan row 32): the
 kernel's service dependency graph (`SystemState.services`), which no kernel
 entry wrote, is deleted with its operations, its acyclicity and policy proofs,
 the two `crossSubsystemInvariant` conjuncts over it, its frozen copy and its
-information-flow projections; the registry stays.  **The finalise's admission
+information-flow projections; the registry followed later (below).  **The finalise's admission
 carried** (`v0.36.147`, plan row 34): on a state carrying the finalisation's
 invariant that `threadFinaliseAdmitted` admits, what each later step's guard
 reads holds on the state that step runs on (`finaliseThread_admissionCarried`):
@@ -6634,9 +6623,9 @@ Every kernel object has a decidable well-formedness predicate:
 
 ### 8.10 Checked Dispatch and MMIO Adapter
 - **Checked dispatch**: `dispatchWithCapChecked`, `dispatchSyscallChecked`, and
-  `syscallEntryChecked` gate all 11 policy-relevant operations through
-  `securityFlowsTo` wrappers at runtime (endpointSend/Receive/Call/Reply/ReplyRecv,
-  cspaceMint/Copy/Move, notificationSignal/Wait, registerService).
+  `syscallEntryChecked` gate the policy-relevant operations through
+  `securityFlowsTo` wrappers at runtime (among them endpointSend/Receive/Call/Reply/ReplyRecv,
+  cspaceMint/Copy/Move and notificationSignal/Wait).
   `checkedDispatch_flowDenied_preserves_state` proves state preservation on flow
   denial. AH1: Checked `.send` now delegates to `endpointSendDualWithCaps`
   (capability transfer) matching the unchecked path.
@@ -6784,72 +6773,18 @@ Every kernel object has a decidable well-formedness predicate:
   `decodeXArgs_eq_by`).  `dispatchInvocationCheckedR_eq` makes the routed arm
   `dispatchSyscallChecked`.  The declassifications and the audit calls are
   routed as their own arm at `v0.36.163` (below); the in-place retype is deleted; the
-  scheduling-context configure is routed at `v0.36.98` and the service
-  register at `v0.36.155`, both as the one-overflow-word arm below.
-- **The service syscalls** (`v0.36.155`, WS-ZA ZA5.5).  The register route's
-  one-overflow-word arm (`RegisterRoutedSyscall.overflowOne`, the syscalls
-  `routedOverflowOne` names: the configure and the service register) reads the
-  fifth argument from overflow slot 0 of the IPC buffer and dispatches by
-  syscall (`dispatchOverflowOneCheckedR`, equal to `dispatchSyscallChecked` by
-  `dispatchOverflowOneCheckedR_eq`).  The service register runs every check
-  before its write: the flow check and `registerServiceAdmitted` (the service
-  id free, the interface installed, an endpoint target, the write right, no
-  registration recorded on the endpoint) read the pre-state, and
-  `registerServicePerform` sets the endpoint's `serviceRegistered` flag and
-  writes the registry entry (`registerServiceChecked_of_admitted`).  **A service's identity is its
-  endpoint's** (since `v0.36.156`, WS-ZA ZA5.6): a registration carries no
-  identity of its own, and `ServiceRegistration.sid` is derived from the
-  capability it keeps, so no registration can name an identity its endpoint does
-  not have, and the query answers the endpoint's id.  **The endpoint records
-  only that a service is registered on it** (since `v0.36.157`, WS-ZA ZA5.7):
-  `Endpoint.serviceRegistered` is a flag, and every reader names the service
-  by the endpoint's id (`ServiceId.ofNat e.toNat`), so the endpoint cannot
-  record an identity other than its own.  **The endpoint holds the registration's words** (since
-  `v0.36.158`, WS-ZA ZA5.8): the interface and the kept capability, less its
-  target, as scalar fields beside the flag (`Endpoint.service`, written by
-  `Endpoint.withService`), written by the register in the endpoint's slot and
-  cleared by the revoke; the lookup and the frozen lookup read the endpoint's
-  record, and the query stages the endpoint's own id.  **The registry table
-  retires** (since `v0.36.159`, WS-ZA ZA5.9): `SystemState` holds no service
-  table, and `SystemState.serviceRegistry` is a computable reader, keeping the
-  `[sid]?` notation, that reads the one object `sid` names
-  (`st.objects[ObjId.ofNat sid.toNat]?`) and returns the registration its
-  record holds while its flag is set (`EndpointService.registrationAt`) — one
-  read at one key, never a scan, and no second copy to agree with.  The
-  compiled register, query and revoke never call it: they read the endpoint's
-  flag in place (`recordedRegistrationPresent`), and the register's compiled
-  arm builds the endpoint's record from the decoded words without building a
-  registration (`dispatchServiceRegisterByRImpl`,
-  `dispatchServiceRegisterByR_eq_impl`).  `registryEndpointValid` and
-  `registryEndpointUnique` hold of every state (`registryEndpointValid_holds`,
-  `registryEndpointUnique_holds`); `registryInterfaceValid`, which relates the
-  endpoints to the separate interface registry, stays an invariant.  The query and the revoke
-  through the endpoint read its recorded registration first
-  (`recordedRegistrationPresent`, with the flow check) and then write in place:
-  the query stages the registration's id as the return word
-  (`serviceQueryPerform`), the revoke clears the endpoint's service record
-  (`revokeServiceByRecordedRegistrationPerform`, `clearServiceRecord`; `serviceQueryStaged_of_admitted`,
-  `revokeServiceChecked_of_admitted`).  The writes are compiled in place, each
-  by a proven equation: the query's word as the frame's six words
-  (`writeReturnFrameToTcb_ofWord_eq_words`), and the endpoint's service record
-  in its slot (`clearServiceRecord_eq_impl`, `registerServicePerform_eq_impl`) —
-  since ZA5.9 the register's and the revoke's only write.  **The boot installs the
-  configured interfaces** (`PlatformConfig.initialInterfaces`,
-  `foldInterfaces`, supplied by a binding's `PlatformBinding.serviceInterfaces`):
-  no syscall adds an interface, so a registration names one the configuration
-  installs; `bootInterfacesWellFormed`, the twelfth `wellFormed` conjunct,
-  refuses a duplicate or sentinel id, or more than `maxInterfaces` (64)
-  interfaces, so a configuration that passes has every interface installed
-  under its own id (`bootFromPlatform_interfaceRegistry_get?`).  The registry
-  is a sorted array of at most `maxInterfaces` entries (`InterfaceRegistry`,
-  since `v0.37.132`), read by binary search; the register's presence check
-  (`InterfaceRegistry.contains`) builds no `Option`.  **A registered endpoint's final delete
-  drops its registration** (`releaseFinalRegistration`, run by
-  `retireFinalisedObject` before the finalisation, as seL4's `finaliseCap`
-  tears down what an object holds): the registry entry is revoked and
-  `serviceRegistered` cleared, so the endpoint is retired with its last capability
-  and its untyped can be reset; before `v0.36.155` the recorded registration kept it
-  out of the retirable kinds with no capability left to revoke through.
+  scheduling-context configure is routed at `v0.36.98` as the one-overflow-word
+  arm (`RegisterRoutedSyscall.overflowOne`, the syscalls `routedOverflowOne`
+  names), which reads the fifth argument from overflow slot 0 of the IPC buffer
+  and dispatches by syscall (`dispatchOverflowOneCheckedR`, equal to
+  `dispatchSyscallChecked` by `dispatchOverflowOneCheckedR_eq`).
+- **The kernel keeps no service registry** (as seL4).  The service
+  registry (`v0.36.155`–`v0.36.159`, WS-ZA ZA5.5–ZA5.9: the `serviceRegister`,
+  `serviceRevoke` and `serviceQuery` syscalls, the endpoint's service record,
+  the boot-installed interface table and the `serviceRegistry` capability type)
+  is removed; syscall numbers 11–13 are retired and decode to
+  `invalidSyscallNumber`.  A client reaches a service through an endpoint
+  capability it was given; naming services is a user-space protocol.
 - **The declassification audit trail is a fixed ring** (`v0.36.160`, WS-ZA
   ZA5.10).  `SystemState.declassificationAudit` is an `AuditRing`: a `Vector`
   of 256 slots made at boot, the window length and the epoch (the count
@@ -8044,12 +7979,9 @@ Every kernel object has a decidable well-formedness predicate:
   (`SchedulerState.runQueue`, `runQueueRefined`) holds its links as a function
   from threads to entries (`RunQueue.Links`), not a hash table, so no proof
   carries a table's well-formedness for them.
-- **The interface registry is a sorted array** (`v0.37.132`, SX53.3 part
-  3.7.4.2).  `InterfaceRegistry` holds at most `maxInterfaces` (64) entries in
-  ascending id order, both carried in its type, and is read by binary search
-  (`@[csimp] get?_eq_search`); the boot fills it and checks the bound
-  (`bootInterfacesWellFormed`), and no Robin Hood table is left behind it, so
-  `allTablesInvExtK` has three conjuncts.
+- **The interface registry was a sorted array** (`v0.37.132`, SX53.3 part
+  3.7.4.2), read by binary search, so no Robin Hood table was left behind it;
+  it is deleted with the service registry.
 - **The proof-only index set and type map are functions** (`v0.37.133`,
   SX53.3 part 3.7.4.3).  The object-index set is a `GhostSet ObjId`
   (`ObjId → Bool`) and the lifecycle type map a `GhostMap ObjId
@@ -8794,7 +8726,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   capability to the context.  `PerCoreNonInterferenceStep` takes every
   `KernelOperation` lift and one constructor per scheduler step
   (`perCoreNonInterferenceStep_sound`), and `niStepCoverage_perCore_count`
-  counts 47 distinct theorems over `PerCoreOperation` (31 kernel operations,
+  counts 44 distinct theorems over `PerCoreOperation` (28 kernel operations,
   16 scheduler steps).  The domain switch is also two-sided
   (`switchDomainOnCore_lowEquivalent_pair`), and `composedNI_trace` composes any
   sequence of these steps.  Because release cores are projected, the affinity
@@ -9248,11 +9180,11 @@ the caller's IPC buffer (a per-thread virtual memory region whose base VA
 is stored in `TCB.ipcBuffer`). The kernel decode step merges the overflow
 into the `msgRegs` array before per-syscall argument decode runs.
 
-**Two affected syscalls in the v0.29 ABI:**
+**The affected syscall** (two in the v0.29 ABI; the service register is
+removed):
 
 | Syscall ID | Name | Arg count | Inline regs | Overflow regs |
 |------------|------|-----------|-------------|---------------|
-| 11 | `serviceRegister` | 5 | `x2..x5` | `MR[4]` |
 | 17 | `schedContextConfigure` | 5 | `x2..x5` | `MR[4]` |
 
 **Decode pipeline:**
@@ -9314,7 +9246,8 @@ message at all (the badge is the capability's, §8.10.3b), a receive, a wait
 and a yield read none, and an invocation's decoder reads only its own
 arguments.  `syscallReadsOverflow` (`RegisterDecode`, every kind named, no
 wildcard) is the one owner: it is true for `send`, `call`, `reply`,
-`replyRecv`, `schedContextConfigure` and `serviceRegister` and false for every
+`replyRecv`, `schedContextConfigure`, `cspaceMint`, `cspaceCopy` and
+`untypedRetype` and false for every
 other syscall.  For a syscall it answers false for, the decode keeps the
 inline words whatever the length (`decodeSyscallArgsFromState_of_no_overflow`),
 so a long receive, wait, yield or signal reads nothing from the caller's IPC
@@ -9365,7 +9298,7 @@ a null `excaprefs[0]`.
 | `schedContextConfigure` | 5 | `decodeSchedControl_ConfigureFlags`, `length < 5` |
 | `irqControlGet` | 3 | `Arch_decodeIRQControlInvocation`, IssueIRQHandler `length < 3` |
 | `schedContextBind`, `tcbBindNotification`, `irqHandlerSetNotification` | 0 | none: seL4 checks only for the extra capability |
-| `serviceRegister` 5, `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1 | | model calls with no seL4 counterpart |
+| `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1 | | model calls with no seL4 counterpart |
 
 The IPC calls, the signal (`notificationSignal`) and the declassifications
 have minimum 0, because seL4 checks no length for an IPC or a signal.
@@ -9506,7 +9439,6 @@ seLe4n extension: it sits after the type and before the length.
 | `schedContextConfigure` | `decodeSchedControlInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `irqControlGet` | `decodeIRQControlInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `irqHandlerAck`, `irqHandlerSetNotification`, `irqHandlerClear` | `decodeIRQHandlerInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
-| `serviceRegister`, `serviceRevoke`, `serviceQuery` | no counterpart: invocations of the service-registry capability (`CapTarget.serviceRegistry`, WS-SX SX6.7); each takes its endpoint as extra capability 0, with the syscall's own right on it (`.write` to register or revoke, `.read` to query), an absent one refused `.truncatedMessage`, an unusable one or one naming no endpoint `.invalidCapability 1` (`resolveServiceEndpoint`) | lookup, type, right, length, then extra capability 0 | `.illegalAuthority` |
 | `declassify`, `declassifySignal`, `auditRead`, `auditDrain` | no counterpart: invocations of the audit-trail capability; `declassify` and `declassifySignal` take their target (any object; a notification with the write right for the signal) as extra capability 0, an absent one refused `.truncatedMessage`, an unusable one `.invalidCapability 1` | lookup, type, right, length, then extra capability 0 | `.illegalAuthority` |
 
 seL4's CNode, TCB, untyped, scheduling, page-table and IRQ capabilities carry
@@ -12729,54 +12661,19 @@ capability operations, lifecycle, and decode/dispatch paths. The
 `dispatchSyscallChecked_preserves_projection` theorem (`API.lean`) bridges
 per-operation NI proofs to the full 25-arm syscall dispatch path.
 
-**The service registry is inside the kernel NI projection** (since
-`v0.36.146`).  The kernel holds no service orchestration state (no lifecycle,
-restart, heartbeat or dependency graph; the graph was removed at `v0.36.145`).
-A registration is labelled by the endpoint that serves it: since `v0.36.159`
-(WS-ZA ZA5.9) it is that endpoint's record, projected with the endpoint, so the
-registry an observer sees is exactly the registrations of the endpoints it may
-see (`serviceRegistry_of_projectObjects`, `serviceObservable`), and
-`ObservableState` carries no second copy (its `serviceRegistry` component,
-`projectServiceRegistry`, `v0.36.146`–`v0.36.158`, is deleted; two low-equivalent
-states read one registry, `serviceRegistry_eq_of_projectObjects_eq`).  The three service arms are gated on
-the endpoint's label, never on a separate service label.  Since WS-SX SX6.7
-each is an invocation of the service-registry capability
-(`CapTarget.serviceRegistry`, `Capability.serviceRegistry`, which the boot hands
-the root task), and the endpoint is the call's extra capability 0, resolved
-with the syscall's own right (`resolveServiceEndpoint`), so no message label
-ever selects a registry operation on an endpoint, whose Send and Call are IPC:
-
-
-* **register** (`registerServiceChecked`): the caller's label must flow to the
-  endpoint's (`registrationWriteAdmitted`), otherwise `flowDenied`;
-* **revoke** (`revokeServiceChecked`): the same write gate, and the arm removes
-  the registration the named endpoint records
-  (`revokeServiceByRecordedRegistration`); it reads no message register, so a
-  capability to one endpoint cannot revoke another's registration
-  (`dispatchWithCapChecked_serviceRevoke_removes_recorded_registration`,
-  `dispatchWithCapChecked_serviceRevoke_objectNotFound_of_unrecorded`);
-* **query** (`lookupServiceChecked`, staged by `serviceQueryStaged`): the
-  endpoint's label must flow to the caller's before the lookup, otherwise
-  `flowDenied` (`dispatchWithCapChecked_serviceQuery_refuses_unreadable_endpoint`).
-
-Each arm is proven to preserve the projection and to be non-interfering
-(`registerServiceChecked_NI`, `revokeServiceChecked_NI`,
-`serviceQueryStaged_NI`), and the query's answer — the `ServiceId` it writes
-into the caller's `x0` — is the same refusal or the same word in two
-low-equivalent states (`serviceQueryStaged_answer_lowEquivalent`).  The
-three are `NonInterferenceStep` constructors, with per-core forms
-(`nonInterference_perCore_registerServiceChecked`,
-`nonInterference_perCore_revokeServiceChecked`,
-`nonInterference_perCore_serviceQueryChecked`).
+**The kernel holds no service state.**  It keeps no service orchestration
+state, no dependency graph (removed at `v0.36.145`) and, since the service
+registry's removal, no registry: the registry was inside the NI projection from
+`v0.36.146` (its arms gated on the endpoint's label, each proven
+non-interfering) until it was removed with its three syscalls, as seL4 has
+none.
 
 #### 11.2.1 Service-layer covert channels
-Cross-service channels through the registry are closed by the kernel NI
-property: an observer sees a registration only when it may see the endpoint
-that serves it, a query on an endpoint it may not read is refused before the
-lookup, and registering or revoking on an endpoint is refused unless the
-caller may write it.  Channels a service opens through its own IPC traffic,
-or through the contents of messages it sends, are outside the kernel's model
-and are the deployment's to analyse.
+With no kernel service layer there is no kernel channel between services beyond
+the objects and capabilities they share, which the NI property covers.
+Channels a service opens through its own IPC traffic, or through the contents
+of messages it sends, are outside the kernel's model and are the deployment's
+to analyse.
 
 The scheduler's observable channels are a separate, accepted gap.  Four
 regression tests in `tests/InformationFlowSuite.lean` (`NI-L3/1..4`)
@@ -12996,7 +12893,7 @@ as a bridge, so once SM3.C.9 lands it becomes a corollary.
 **`nonInterference_perCore`** follows: at `bootCoreId` the per-core view *is*
 `projectState`, so the existing single-core `step_preserves_projection`
 applies verbatim; elsewhere it is Theorem 3.3.1 at `c' = bootCoreId`.  All
-thirty-five `KernelOperation` variants get a lift, and **thirty-one derive
+twenty-eight `KernelOperation` variants get a lift, and **twenty-four derive
 the confinement premise from the operation's own semantics** rather than
 assuming it — which discharges, for those operations, the obligation the
 SM4.C / SM4.D per-core preservation theorems carry as an `hOtherIdle`

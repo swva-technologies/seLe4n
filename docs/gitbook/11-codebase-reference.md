@@ -97,9 +97,6 @@ Machine-readable mirror: [`docs/codebase_map.json`](../../docs/codebase_map.json
   - Re-export hubs: `Invariant.lean`, `SeLe4n/Kernel/SchedContext.lean`.
 - `SeLe4n/Kernel/Lifecycle/Operations.lean`
 - `SeLe4n/Kernel/Lifecycle/Invariant.lean`
-- `SeLe4n/Kernel/Service/Operations.lean`
-- `SeLe4n/Kernel/Service/Invariant.lean` (re-export hub)
-  - `Registry/Invariant.lean` — the registry invariant and its preservation.
 
 ### Architecture boundary
 
@@ -134,7 +131,7 @@ Machine-readable mirror: [`docs/codebase_map.json`](../../docs/codebase_map.json
 - `SeLe4n/Kernel/InformationFlow/Enforcement.lean` (re-export hub)
   - `Enforcement/Wrappers.lean` — the enforcement boundary (policy-gated,
     capability-only and read-only entries) wiring `securityFlowsTo` policy
-    into enforcement boundaries. Includes SchedContext ops (WS-Z8), thread lifecycle (D1), priority management (D2), IPC buffer (D3), VSpace and service ops (AC4-D), the live declassification entry point (WS-SM SM8.C, policy-gated), the SM3 two-phase-locking bracket `withLockSet` (WS-SM SM8.E.3, capability-only — an internal building block used under an already-capability-guarded context), and the two audit-trail readers `auditReadFromCore` / `auditDrainVisiblePrefix` (WS-SM SM9.A.11, capability-only — authority is the dedicated `CapTarget.auditTrail`, never a right), and the data-carrying declassification signal (WS-SM SM9.C.8, the 13th policy-gated entry).
+    into enforcement boundaries. Includes SchedContext ops (WS-Z8), thread lifecycle (D1), priority management (D2), IPC buffer (D3), VSpace ops (AC4-D), the live declassification entry point (WS-SM SM8.C, policy-gated), the SM3 two-phase-locking bracket `withLockSet` (WS-SM SM8.E.3, capability-only — an internal building block used under an already-capability-guarded context), and the two audit-trail readers `auditReadFromCore` / `auditDrainVisiblePrefix` (WS-SM SM9.A.11, capability-only — authority is the dedicated `CapTarget.auditTrail`, never a right), and the data-carrying declassification signal (WS-SM SM9.C.8, the 13th policy-gated entry).
     The count is pinned by `enforcementBoundaryExtended_count`; this line is a
     mirror of that theorem, not an independent claim.
     AC4-D: `enforcementBoundary_is_complete` compile-time completeness witness

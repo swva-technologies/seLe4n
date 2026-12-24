@@ -13,8 +13,8 @@ import SeLe4n.Platform.Exerciser.Deployment
 # Raspberry Pi 5 — the allocation exerciser's boot (WS-RB RB3)
 
 The exerciser's deployment (`SeLe4n/Platform/Exerciser/Deployment.lean`) on
-the Raspberry Pi 5's memory, at the RPi5 binding with the exerciser's labeling
-and the service interface the scenarios register on.  The exerciser image is
+the Raspberry Pi 5's memory, at the RPi5 binding with the exerciser's
+labeling.  The exerciser image is
 the Raspberry Pi 5 image with `smp_exercisers`; it runs on rpi5_machine's
 `raspi5b` (`scripts/qemu_exerciser_lib.sh`), and `virt` is the second lane
 (`SeLe4n/Platform/QemuVirt/Exerciser.lean`).
@@ -46,15 +46,13 @@ open SeLe4n.Platform.FFI
 /-- The allocation exerciser's Raspberry Pi 5 deployment. -/
 structure RPi5ExerciserPlatform where
 
-/-- The exerciser's binding: the RPi5 binding with the exerciser's labeling,
-    the service interface its registration scenarios name (the one the `virt`
-    binding installs, `qemuVirtExerciserInterface`), and its root server
+/-- The exerciser's binding: the RPi5 binding with the exerciser's labeling
+    and its root server
     (`Exerciser.rootServer`, WS-SX SX5.1) over the RAM the boot maps for the
     variant the account selects. -/
 instance rpi5ExerciserPlatformBinding : PlatformBinding RPi5ExerciserPlatform :=
   { (rpi5PlatformBinding : PlatformBinding RPi5Platform) with
     name := "Raspberry Pi 5 allocation exerciser (BCM2712 / ARM64)"
-    serviceInterfaces := [SeLe4n.Platform.QemuVirt.qemuVirtExerciserInterface]
     deploymentLabeling := Exerciser.deploymentLabeling
     rootServerFor := fun board => Exerciser.rootServer (rpi5BootRamExtensions (rpi5VariantFor board))
     labelingConstant := confinedObjIdRanges_labelingConstant
@@ -78,7 +76,6 @@ def rpi5ExerciserBoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
     machineConfig := rpi5MachineConfigForVariant v
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5ExerciserPlatform)
     initialThreads := PlatformBinding.initialThreads (platform := RPi5ExerciserPlatform)
-    initialInterfaces := PlatformBinding.serviceInterfaces (platform := RPi5ExerciserPlatform)
     objIdRanges := PlatformBinding.objIdRanges (platform := RPi5ExerciserPlatform)
     memoryPartitions := confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v))
     rootServer := Exerciser.rootServer (rpi5BootRamExtensions v) }

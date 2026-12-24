@@ -59,9 +59,6 @@ SeLe4n/Kernel/InformationFlow/Enforcement.lean
 SeLe4n/Kernel/Lifecycle/Operations.lean
 SeLe4n/Kernel/Lifecycle/Invariant.lean
 
-# Service
-SeLe4n/Kernel/Service/Operations.lean
-
 # Robin Hood
 SeLe4n/Kernel/RobinHood/Core.lean
 SeLe4n/Kernel/RobinHood/Bridge.lean
@@ -137,7 +134,6 @@ SeLe4n/Kernel/Capability/
 SeLe4n/Kernel/IPC/
 SeLe4n/Kernel/InformationFlow/
 SeLe4n/Kernel/Lifecycle/
-SeLe4n/Kernel/Service/
 SeLe4n/Kernel/SchedContext/
 SeLe4n/Kernel/Architecture/
 SeLe4n/Kernel/Concurrency/

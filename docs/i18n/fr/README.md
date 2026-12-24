@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sécurité" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.187-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licence" /></a>
 </p>
@@ -144,7 +144,7 @@ points ci-dessous y renvoient.
 - **Couche de preuve composée** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) conjoint le faisceau
   d'invariants de chaque sous-système (ordonnanceur, capacités, IPC et son
-  couplage à l'ordonnanceur, cycle de vie, registre de services, VSpace,
+  couplage à l'ordonnanceur, cycle de vie, VSpace,
   inter-sous-systèmes, cohérence TLB et cache d'instructions, shootdown TLB,
   journal d'audit de déclassification, et accord de chaque structure chaînée
   avec son fantôme) en une seule obligation portée du démarrage à travers
@@ -156,10 +156,6 @@ points ci-dessous y renvoient.
   d'invariants se fige en une représentation immuable avec équivalence de
   recherche prouvée ; les opérations figées couvrent les appels système que
   liste `frozenOpCoverage`, épinglés par `frozenOpCoverage_count`
-- **Registre de services** — une extension de seLe4n, absente de seL4 : les
-  services sont enregistrés et recherchés via une capacité `serviceRegistry` et
-  consignés sur l'endpoint qui les sert ; la politique de dépendances reste,
-  comme dans seL4, à un gestionnaire de services en espace utilisateur
 
 ## État actuel
 
@@ -169,11 +165,11 @@ points ci-dessous y renvoient.
 
 | Attribut | Valeur |
 |----------|--------|
-| **Version** | `0.37.186` |
+| **Version** | `0.37.187` |
 | **Chaîne d'outils Lean** | `v4.28.0` |
-| **LoC Lean de production** | 733 165 réparties sur 800 fichiers |
-| **LoC Lean de test** | 92 673 réparties sur 71 suites de tests |
-| **Déclarations prouvées** | 27 957 déclarations theorem/lemma (zéro sorry/axiom) |
+| **LoC Lean de production** | 726 596 réparties sur 793 fichiers |
+| **LoC Lean de test** | 91 782 réparties sur 71 suites de tests |
+| **Déclarations prouvées** | 27 656 déclarations theorem/lemma (zéro sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), et le test hôte `sele4n-lean-boundary` |
 | **Matériel cible** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Voies de démarrage** | Chaque voie QEMU démarre d'abord l'image Raspberry Pi 5 sur la machine `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine), puis l'image `virt` sur la machine `virt` de QEMU |
@@ -253,11 +249,11 @@ exécutables et des preuves de préservation d'invariants vérifiées par machin
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -289,7 +285,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -329,7 +324,6 @@ par fichier, voir [`docs/codebase_map.json`](../../../docs/codebase_map.json).
 | **Latence bornée** | Aucune borne WCRT formelle | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, prouvée sur les modules de vivacité |
 | **Magasin d'objets** | Objets à des adresses physiques | Un tableau indexé par identifiant d'objet : une lecture ou une écriture est une cellule ; les CNodes sont des tableaux plats d'emplacements comme dans seL4 |
 | **Mappage mémoire** | W^X non imposé par le noyau | W^X imposé par cadre comme invariant ; les contrôles du type de mémoire refusent un alias non mis en cache de la RAM |
-| **Gestion des services** | Hors noyau | Registre de services contrôlé par capacité sur l'endpoint ; politique de dépendances en espace utilisateur |
 | **Preuves** | Isabelle/HOL, sur le C par raffinement | Lean 4, co-localisées avec les transitions exécutables ; zéro sorry/axiom (nombre dans le tableau ci-dessus) |
 | **Plateforme** | HAL au niveau C | Classe de types `PlatformBinding` avec contrats de frontière typés et un HAL en Rust |
 

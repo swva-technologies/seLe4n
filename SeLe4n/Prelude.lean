@@ -59,20 +59,20 @@ code through a proven `@[csimp]` equality; proofs keep reading core's. -/
 /-! ## H-06/WS-E3: Identifier sentinel convention
 
 All identifier types (`ObjId`, `ThreadId`, `CPtr`, `Slot`, `DomainId`, `Badge`,
-`ServiceId`, `ASID`, `VAddr`, `PAddr`) derive `Inhabited`, which generates a
+`ASID`, `VAddr`, `PAddr`) derive `Inhabited`, which generates a
 default instance of `⟨0⟩`. To prevent silent use of this magic value from
 causing aliasing with real kernel objects:
 
 **Convention:** ID value 0 is **reserved as a sentinel** meaning "unallocated"
-or "invalid". Kernel operations must never store a real object, thread, or
-service at ID 0. This mirrors seL4's convention where capability pointer 0
+or "invalid". Kernel operations must never store a real object or thread at
+ID 0. This mirrors seL4's convention where capability pointer 0
 (`seL4_CapNull`) is the null capability. The `isReserved` predicate on
-`ObjId`, `ThreadId`, and `ServiceId` identifies the sentinel value. -/
+`ObjId` and `ThreadId` identifies the sentinel value. -/
 
 /-! ## AC4-C/F-01: Typed Identifier Safety Model
 
 All identifier types (`ObjId`, `ThreadId`, `CPtr`, `Slot`, `DomainId`, `Priority`,
-`Irq`, `ServiceId`, `InterfaceId`, `SchedContextId`, `Badge`, `ASID`,
+`Irq`, `SchedContextId`, `Badge`, `ASID`,
 `VAddr`, `PAddr`) wrap unbounded Lean `Nat` by design. This is intentional for
 proof ergonomics: unbounded naturals allow `simp`, `omega`, and `decide` to work
 without bit-width overflow reasoning, making theorem statements cleaner and proofs
@@ -581,77 +581,6 @@ instance : ToString Irq where
 
 end Irq
 
-/-- Identifier for a service in the kernel's service registry. -/
-structure ServiceId where
-  /-- The id as a machine word: the endpoint's object id. -/
-  word : UInt64
-deriving DecidableEq, Repr, Inhabited
-
-/-- WS-G1: Hash instance for HashMap/HashSet keying. -/
-@[inline] instance : Hashable ServiceId where
-  hash a := hash a.word
-
-namespace ServiceId
-
-/-- The id as a number: the view the theorems read. -/
-@[inline] def val (id : ServiceId) : Nat := id.word.toNat
-
-@[simp] theorem val_mk (w : UInt64) : (ServiceId.mk w).val = w.toNat := rfl
-
-/-- Constructor helper kept explicit for migration ergonomics: truncates to a word. -/
-@[inline] def ofNat (n : Nat) : ServiceId := ⟨UInt64.ofNat n⟩
-
-/-- Projection helper kept explicit for migration ergonomics. -/
-@[inline] def toNat (id : ServiceId) : Nat := id.val
-
-theorem ext {a b : ServiceId} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all [val]
-
-@[simp] theorem ofNat_val (id : ServiceId) : ofNat id.val = id := by
-  cases id; simp [ofNat, val]
-
-theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
-  simp [ofNat, val, UInt64.toNat_ofNat_of_lt' h]
-
-instance : ToString ServiceId where
-  toString id := toString id.toNat
-
-/-- H-06/WS-E3: ID 0 is the reserved sentinel value. -/
-@[inline] def isReserved (id : ServiceId) : Bool := id.word == 0
-
-/-- H-06/WS-E3: The sentinel ServiceId (value 0). -/
-@[inline] def sentinel : ServiceId := ⟨0⟩
-
-end ServiceId
-
-/-- Identifier for interface specifications in the service registry. -/
-structure InterfaceId where
-  val : Nat
-deriving DecidableEq, Repr, Inhabited
-
-@[inline] instance : Hashable InterfaceId where
-  hash a := hash a.val
-
-namespace InterfaceId
-
-@[inline] def ofNat (n : Nat) : InterfaceId := ⟨n⟩
-@[inline] def toNat (id : InterfaceId) : Nat := id.val
-
-instance : ToString InterfaceId where
-  toString id := toString id.toNat
-
-@[inline] def isReserved (id : InterfaceId) : Bool := id.val = 0
-@[inline] def sentinel : InterfaceId := ⟨0⟩
-
-/-- Round-trip: ofNat then toNat is identity. -/
-theorem toNat_ofNat (n : Nat) : (InterfaceId.ofNat n).toNat = n := rfl
-
-/-- Round-trip: toNat then ofNat is identity. -/
-theorem ofNat_toNat (id : InterfaceId) : InterfaceId.ofNat id.toNat = id := by
-  cases id; rfl
-
-end InterfaceId
-
 /-- Scheduling context identifier. SchedContexts are first-class kernel objects
 containing CPU budget, period, and replenishment parameters for CBS (Constant
 Bandwidth Server) scheduling. Threads are bound to SchedContexts via capabilities. -/
@@ -1062,7 +991,7 @@ instance : ToString CPtr where
   toString ptr := toString ptr.toNat
 
 /-- WS-E4 preparation: CPtr 0 corresponds to seL4_CapNull (null capability pointer).
-    Sentinel infrastructure parallels ObjId/ThreadId/ServiceId. -/
+    Sentinel infrastructure parallels ObjId/ThreadId. -/
 @[inline] def isReserved (ptr : CPtr) : Bool := ptr.word = 0
 
 /-- The null capability pointer (CPtr 0), analogous to seL4_CapNull. -/
@@ -1806,9 +1735,6 @@ instance : LawfulHashable Priority where
 instance : LawfulHashable Irq where
   hash_eq _ _ h := by cases eq_of_beq h; rfl
 
-instance : LawfulHashable ServiceId where
-  hash_eq _ _ h := by cases eq_of_beq h; rfl
-
 instance : LawfulHashable CPtr where
   hash_eq _ _ h := by cases eq_of_beq h; rfl
 
@@ -1842,7 +1768,6 @@ instance : EquivBEq ThreadId := ⟨⟩
 instance : EquivBEq DomainId := ⟨⟩
 instance : EquivBEq Priority := ⟨⟩
 instance : EquivBEq Irq := ⟨⟩
-instance : EquivBEq ServiceId := ⟨⟩
 instance : EquivBEq CPtr := ⟨⟩
 instance : EquivBEq Slot := ⟨⟩
 instance : EquivBEq Badge := ⟨⟩
@@ -1865,9 +1790,6 @@ instance : LawfulBEq Priority where
   eq_of_beq h := eq_of_beq h
   rfl := beq_self_eq_true _
 instance : LawfulBEq Irq where
-  eq_of_beq h := eq_of_beq h
-  rfl := beq_self_eq_true _
-instance : LawfulBEq ServiceId where
   eq_of_beq h := eq_of_beq h
   rfl := beq_self_eq_true _
 instance : LawfulBEq CPtr where
@@ -2001,11 +1923,6 @@ theorem ObjId.valid_iff_not_reserved (id : ObjId) :
     id.valid ↔ id.isReserved = false := by
   cases id; simp [ObjId.valid, ObjId.isReserved, ObjId.val]
 
-/-- The default `ServiceId` is the reserved sentinel (value 0). -/
-theorem ServiceId.default_eq_sentinel : (default : ServiceId) = ServiceId.sentinel := rfl
-
-/-- The sentinel ServiceId is reserved. -/
-theorem ServiceId.sentinel_isReserved : ServiceId.sentinel.isReserved = true := rfl
 
 -- ============================================================================
 -- WS-H14d: Identifier roundtrip and injectivity proofs
@@ -2075,19 +1992,6 @@ theorem Irq.ofNat_injective {n₁ n₂ : Nat} (h : Irq.ofNat n₁ = Irq.ofNat n�
 /-- WS-H14d: Irq extensionality. -/
 theorem Irq.ext {a b : Irq} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp_all
-
-/-- WS-H14d: ServiceId roundtrip — construct then project, exact below `2^64`. -/
-theorem ServiceId.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (ServiceId.ofNat n).toNat = n :=
-  ServiceId.val_ofNat h
-
-/-- WS-H14d: ServiceId injectivity, below `2^64`. -/
-theorem ServiceId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
-    (h : ServiceId.ofNat n₁ = ServiceId.ofNat n₂) : n₁ = n₂ := by
-  rw [← ServiceId.toNat_ofNat h₁, ← ServiceId.toNat_ofNat h₂, h]
-
-/-- WS-H14d: ServiceId roundtrip — project then reconstruct. -/
-theorem ServiceId.ofNat_toNat (id : ServiceId) : ServiceId.ofNat id.toNat = id :=
-  ServiceId.ofNat_val id
 
 /-- WS-H14d: CPtr roundtrip — construct then project, exact for a number
     that fits a word (WS-ZA ZA4.8). -/
@@ -2320,18 +2224,6 @@ theorem ThreadId.valid_iff_not_reserved (id : ThreadId) :
 theorem ThreadId.sentinel_not_valid : ¬ ThreadId.sentinel.valid := by
   simp [ThreadId.valid, ThreadId.sentinel]
 
-/-- WS-H14f: ServiceId validity — nonzero value. -/
-def ServiceId.valid (id : ServiceId) : Prop := id.val ≠ 0
-
-/-- WS-H14f: ServiceId valid iff not reserved. -/
-theorem ServiceId.valid_iff_not_reserved (id : ServiceId) :
-    id.valid ↔ id.isReserved = false := by
-  simp [ServiceId.valid, ServiceId.isReserved, ServiceId.val]
-
-/-- WS-H14f: The sentinel ServiceId is not valid. -/
-theorem ServiceId.sentinel_not_valid : ¬ ServiceId.sentinel.valid := by
-  simp [ServiceId.valid, ServiceId.sentinel]
-
 /-- WS-H14f: CPtr validity — nonzero value. -/
 def CPtr.valid (ptr : CPtr) : Prop := ptr.val ≠ 0
 
@@ -2502,7 +2394,6 @@ inductive ObjectKind where
   | cnode
   | vspaceRoot
   | untyped
-  | service
   deriving Repr, DecidableEq, Inhabited
 
 /-- AK7-F.1 (F-M04): An object identifier tagged with its declared kind.

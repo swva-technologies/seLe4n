@@ -103,7 +103,7 @@ syscall without deciding how it moves content does not elaborate.
 The `.inert` arms are not "assumed harmless".  Each falls into one of three
 justified groups:
 
-* **No object write at all** — `.serviceQuery`, `.auditRead`, the two VSpace
+* **No object write at all** — `.auditRead`, the two VSpace
   maintenance calls (`.vspaceMap`/`.vspaceUnmap`/`.vspaceUnifyInstruction` move
   page-table entries and cache/TLB state, not object content), `.declassify`
   (which authorizes and records; it moves no bytes — that is SM8.C.9's own
@@ -221,9 +221,6 @@ def contentFlowClass : SyscallId → ContentFlowClass
   | .irqHandlerClear => .inert
   | .schedContextConfigure => .inert
   -- Services: a registration is a name, not content.
-  | .serviceRegister => .inert
-  | .serviceRevoke => .inert
-  | .serviceQuery => .inert
   -- WS-SM SM8.C.9 / SM9.A: the declassification authority and the audit reader.
   | .declassify => .inert
   | .auditRead => .inert
@@ -280,7 +277,6 @@ def syscallRecordsDeclassification : SyscallId → Bool
   | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConfigure | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .asidPoolAssign | .asidControlMakePool => false
-  | .serviceRegister | .serviceRevoke | .serviceQuery => false
 
 /-- WS-SM SM9.D.13a: **the two arms that record, named.**
 
@@ -855,7 +851,7 @@ def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
         | _ => []
     | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .untypedRetype
-    | .vspaceMap | .vspaceUnmap | .serviceRegister | .serviceRevoke | .serviceQuery
+    | .vspaceMap | .vspaceUnmap
     | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
@@ -1038,7 +1034,7 @@ def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.ThreadId)
   | .notificationSignal | .notificationWait | .declassifySignal
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .untypedRetype
-  | .vspaceMap | .vspaceUnmap | .serviceRegister | .serviceRevoke | .serviceQuery
+  | .vspaceMap | .vspaceUnmap
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
@@ -1079,7 +1075,7 @@ def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
     | .send | .receive | .call | .reply | .replyRecv | .notificationWait
     | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .untypedRetype
-    | .vspaceMap | .vspaceUnmap | .serviceRegister | .serviceRevoke | .serviceQuery
+    | .vspaceMap | .vspaceUnmap
     | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
@@ -1157,7 +1153,7 @@ def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
     | .send | .receive | .call | .reply | .replyRecv
     | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .untypedRetype
-    | .vspaceMap | .vspaceUnmap | .serviceRegister | .serviceRevoke | .serviceQuery
+    | .vspaceMap | .vspaceUnmap
     | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool

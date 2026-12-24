@@ -657,7 +657,6 @@ theorem scheduleEffectiveOnCore_eq_state (st : SystemState) (c : CoreId) :
   · obtain ⟨-, tcb, hT, hD, -⟩ := chooseThreadEffectiveOnCoreCode_ne_zero hk hK
     simp only [hk, hT, hD, ↓reduceIte]
 
-
 /-- WS-SM SM5.E (deprecated alias).  The idle dispatch is now folded directly into
 `scheduleEffectiveOnCore` (its `none` branch runs core `c`'s idle thread when
 dispatchable — see above), so the per-core *timer* / *domain* paths
@@ -849,11 +848,6 @@ theorem markRefillKeyChange_extract_frame {F : Type} (extract : SystemState → 
 @[simp] theorem markRefillKeyChange_lifecycle (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
     (markRefillKeyChange pre st scId).lifecycle = st.lifecycle :=
   markRefillKeyChange_extract_frame (fun s => s.lifecycle) pre st scId
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markRefillKeyChange_interfaceRegistry (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
-    (markRefillKeyChange pre st scId).interfaceRegistry = st.interfaceRegistry :=
-  markRefillKeyChange_extract_frame (fun s => s.interfaceRegistry) pre st scId
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markRefillKeyChange_tlb (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
@@ -2064,7 +2058,6 @@ theorem scheduleDomainOnCore_eq_state (st : SystemState) (c : CoreId) :
     · rw [switchDomainOnCore_eq_state]; exact scheduleEffectiveOnCore_eq_state _ _
     · rfl
 
-
 -- ============================================================================
 -- V8-G3: ThreadState synchronization
 -- ============================================================================
@@ -2315,7 +2308,6 @@ theorem inferThreadState_eq_bootCore_of_secondaries_quiescent
     threadRunningOnSomeCore_eq_bootCore_of_secondaries_quiescent st tid hCurrent,
     threadQueuedOnSomeCore_eq_bootCore_of_secondaries_quiescent st tid hQueue]
 
-
 -- ============================================================================
 -- WS-RR RR7.36 — preservation of the inactive-flag relation
 --
@@ -2345,7 +2337,6 @@ theorem inferThreadState_eq_inactive_iff (st : SystemState) (tid : SeLe4n.Thread
     cases hQ : threadQueuedOnSomeCore st tid <;>
       cases hI : isIdleThreadId tid <;>
         cases hIpc : tcb.ipcState <;> simp
-
 
 theorem threadInactiveFlagConsistent_of_frame (st st' : SystemState)
     (hTcb : ∀ (oid : SeLe4n.ObjId) (tcb' : TCB), st'.objects[oid]? = some (.tcb tcb') →
@@ -2393,7 +2384,6 @@ theorem threadInactiveFlagConsistent_of_frame_placing (st st' : SystemState)
     · rw [hOthers _ hEq hI]; rw [hI] at hOld; exact hOld
     · simpa [hI] using hOld
 
-
 /-- **WS-RR RR8.12 (Cut 4)**: placement is a question about `u`'s **own** slots,
 so a step frames it by agreeing *at `u`* — not by leaving the slots equal.
 
@@ -2425,7 +2415,6 @@ theorem threadPlacedOnSomeCore_congr (st st' : SystemState) (u : SeLe4n.ThreadId
     (hQ : ∀ c : CoreId, st'.queuedOn c u = st.queuedOn c u) :
     threadPlacedOnSomeCore st' u = threadPlacedOnSomeCore st u :=
   threadPlacedOnSomeCore_congr_at st st' u (fun c => by rw [hCur c]) hQ
-
 
 theorem threadRunningOnSomeCore_of_currentOnCore (st : SystemState) (c : CoreId)
     (u : SeLe4n.ThreadId) (h : st.scheduler.currentOnCore c = some u) :
@@ -2529,7 +2518,6 @@ theorem preemptCurrentOnCore_preserves_threadInactiveFlagConsistent
           hObjInv hPrev hCur rfl rfl h
       · exact h
 
-
 theorem threadPlacedOnSomeCore_eq_true_iff (st : SystemState) (u : SeLe4n.ThreadId) :
     threadPlacedOnSomeCore st u = true ↔
       ((∃ c : CoreId, st.scheduler.currentOnCore c = some u) ∨
@@ -2551,7 +2539,6 @@ theorem threadQueuedOnSomeCore_eq_true_iff (st : SystemState) (u : SeLe4n.Thread
   simp only [List.any_eq_true]
   exact ⟨fun ⟨c, _, hc⟩ => ⟨c, hc⟩,
     fun ⟨c, hc⟩ => ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, hc⟩⟩
-
 
 /-- Placement reads the `current` slots and each thread's run-queue core, so a
 step that keeps the scheduler and moves no thread on or off a run queue frames
@@ -2663,7 +2650,6 @@ theorem threadInactiveFlagConsistent_dispatch (st : SystemState) (c : CoreId)
     (fun u hu hI => threadPlacedOnSomeCore_dispatch_ne st c tid u hu (hOutgoing u hu hI))
     (threadPlacedOnSomeCore_dispatch_self st c tid h0) hActive h
 
-
 /-- The relation reads only the object store and the scheduler slots, so a
 transition touching neither carries it across. -/
 theorem threadInactiveFlagConsistent_congr (st₁ st₂ : SystemState)
@@ -2720,7 +2706,6 @@ theorem preemptCurrentOnCore_objects_frame (st : SystemState) (c : CoreId)
         exact ⟨tcb, hT, (TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hE).trans hS,
           (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE).trans hI⟩
       · intro hObj; exact ⟨tcb', hObj, rfl, rfl⟩
-
 
 /-- The preempt leaves core `c`'s displaced current thread queued on some core:
 on `c` when the enqueue admits it, and otherwise on the core its run-queue links
@@ -2802,7 +2787,6 @@ theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
       · rw [restoreIncomingContextOnCoreUnlessCurrent_scheduler]
     · exact absurd hStep (by simp)
   · exact absurd hStep (by simp)
-
 
 -- ============================================================================
 -- WS-RR RR8.12 (Cut 4) / `v0.35.158` — the scheduling point and placement

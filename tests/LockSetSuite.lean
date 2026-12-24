@@ -98,9 +98,6 @@ open SeLe4n.Kernel.Concurrency
 #check @lockSet_untypedRetype
 #check @lockSet_vspaceMap
 #check @lockSet_vspaceUnmap
-#check @lockSet_serviceRegister
-#check @lockSet_serviceRevoke
-#check @lockSet_serviceQuery
 #check @lockSet_schedContextConfigure
 #check @lockSet_schedContextBind
 #check @lockSet_schedContextUnbind
@@ -128,9 +125,6 @@ open SeLe4n.Kernel.Concurrency
 #check @lockSet_consistent_untypedRetype
 #check @lockSet_consistent_vspaceMap
 #check @lockSet_consistent_vspaceUnmap
-#check @lockSet_consistent_serviceRegister
-#check @lockSet_consistent_serviceRevoke
-#check @lockSet_consistent_serviceQuery
 #check @lockSet_consistent_schedContextConfigure
 #check @lockSet_consistent_schedContextBind
 #check @lockSet_consistent_schedContextUnbind
@@ -446,15 +440,6 @@ example : permittedKinds .untypedRetype =
 -- review: and declares the derivation tree's subject, since it rewrites a CNode.
 example : permittedKinds .vspaceMap = [.tcb, .cnode, .vspaceRoot, .page, .objStore] := by decide
 example : permittedKinds .vspaceUnmap = [.tcb, .cnode, .vspaceRoot, .page, .objStore] := by decide
--- WS-RR RR7.23: `.objStore` on all three — the register reads the
--- `SystemState`-level interface registry and `stateLevelLock` is the only member
--- that can name it (since WS-ZA ZA5.9 the service registry is the endpoints'
--- records, under the `.endpoint` member).
-example : permittedKinds .serviceRegister = [.tcb, .cnode, .endpoint, .objStore] := by decide
--- WS-ZA ZA5.4 part 31: `.endpoint` on the revoke and the query too — the revoke
--- clears the code the endpoint records and the query reads it.
-example : permittedKinds .serviceRevoke = [.tcb, .cnode, .endpoint, .objStore] := by decide
-example : permittedKinds .serviceQuery = [.tcb, .cnode, .endpoint, .objStore] := by decide
 -- WS-RR RR7.38: `.endpoint` and `.notification` join every arm that can write a
 -- *queued* TCB — the queue owner's lock, whose kind `QueueOwner.lock_kind` fixes
 -- to exactly these two.  The lists are pinned whole, so a third kind is still a
@@ -632,12 +617,12 @@ example :
 -- §7 — Inventory examples (decidable)
 -- ============================================================================
 
-example : lockSetTheorems.length = 107 := by decide
+example : lockSetTheorems.length = 101 := by decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 46 := by
+example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 43 := by
   decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 46 := by
+example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 43 := by
   decide
 
 example : (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length = 6 := by
@@ -740,21 +725,6 @@ private def runPermittedKindsChecks : IO Unit := do
       (lockSet_untypedRetype ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 10) (ObjId.ofNat 20)
           (fun i => ObjId.ofNat (30 + i)) (ObjId.ofNat 10) ty 1).pairs.any (fun p =>
         decide (p.fst.kind = k ∧ p.snd = AccessMode.write)))
-  -- WS-RR RR7.23 (register finding 5): every registry writer declares the
-  -- state-level lock — the trio in write/write/read.
-  assertBool "serviceRegister declares the registry's state-level write"
-    ((lockSet_serviceRegister ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.any (fun p =>
-      decide (p.fst = stateLevelLock ∧ p.snd = AccessMode.write)))
-  assertBool "serviceRevoke declares the registry's state-level write"
-    ((lockSet_serviceRevoke ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.any (fun p =>
-      decide (p.fst = stateLevelLock ∧ p.snd = AccessMode.write)))
-  assertBool "serviceQuery declares the registry's state-level read"
-    ((lockSet_serviceQuery ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.any (fun p =>
-      decide (p.fst = stateLevelLock ∧ p.snd = AccessMode.read)))
-  -- The pin is that no two registry writers can hold disjoint sets.
-  assertBool "no two registry writers have disjoint footprints"
-    (decide (((lockSet_serviceRegister ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.map (·.fst)).any
-        (fun l => ((lockSet_serviceRevoke ⟨6⟩ (ObjId.ofNat 11) (ObjId.ofNat 21)).pairs.map (·.fst)).contains l)))
   -- Audit-pass-3: .tcbSuspend now includes .schedContext (donation-cancel).
   -- WS-SM SM6.E: + .reply (the `.blockedOnReply` reply-link teardown).
   -- WS-OD OD3.5: `.objStore` — a suspend that cancels a donation maintains
@@ -795,14 +765,6 @@ private def runPermittedKindsChecks : IO Unit := do
   assertBool "permittedKinds .tcbSetIPCBuffer (the frame read + the slot copy's state-level lock)"
     (decide (permittedKinds .tcbSetIPCBuffer =
       [.tcb, .cnode, .page, .endpoint, .notification, .objStore]))
-  -- Audit-pass-6: .serviceRegister includes .endpoint.
-  -- registerService reads st.objects[epId]? to verify endpoint kind.
-  assertBool "permittedKinds .serviceRegister (audit-pass-6 .endpoint + the registry's state-level lock)"
-    (decide (permittedKinds .serviceRegister = [.tcb, .cnode, .endpoint, .objStore]))
-  assertBool "permittedKinds .serviceRevoke (the endpoint's registration flag + the registry's state-level lock)"
-    (decide (permittedKinds .serviceRevoke = [.tcb, .cnode, .endpoint, .objStore]))
-  assertBool "permittedKinds .serviceQuery (the endpoint's registration flag + the registry's state-level lock)"
-    (decide (permittedKinds .serviceQuery = [.tcb, .cnode, .endpoint, .objStore]))
 
 private def runLockKindHelpersChecks : IO Unit := do
   IO.println "--- §5 LockKind helpers ---"
@@ -999,25 +961,6 @@ private def runPerTransitionShapeChecks : IO Unit := do
   assertBool "tcbSetIPCBuffer size (frame included) = 5"
     (decide ((lockSet_tcbSetIPCBuffer ⟨1⟩ (ObjId.ofNat 10) ⟨3⟩
               (some (ObjId.ofNat 99)) none).size = 5))
-  -- Audit-pass-6 P2: serviceRegister takes a mandatory endpoint lock;
-  -- WS-RR RR7.23 added the registry's own state-level write.
-  assertBool "serviceRegister size (endpoint + the registry's state-level write) = 4"
-    (decide ((lockSet_serviceRegister ⟨1⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).size = 4))
-  assertBool "serviceRevoke size (caller, root, endpoint, registry) = 4"
-    (decide ((lockSet_serviceRevoke ⟨1⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).size = 4))
-  assertBool "serviceQuery size (caller, root, endpoint, registry) = 4"
-    (decide ((lockSet_serviceQuery ⟨1⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).size = 4))
-  -- The endpoint records its registration's code: register and revoke write
-  -- it, the query reads it.
-  assertBool "serviceRegister writes the endpoint recording the registration"
-    ((lockSet_serviceRegister ⟨1⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.any (fun p =>
-      decide (p.fst = endpointLock (ObjId.ofNat 20) ∧ p.snd = AccessMode.write)))
-  assertBool "serviceRevoke writes the endpoint recording the registration"
-    ((lockSet_serviceRevoke ⟨1⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.any (fun p =>
-      decide (p.fst = endpointLock (ObjId.ofNat 20) ∧ p.snd = AccessMode.write)))
-  assertBool "serviceQuery reads the endpoint recording the registration"
-    ((lockSet_serviceQuery ⟨1⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)).pairs.any (fun p =>
-      decide (p.fst = endpointLock (ObjId.ofNat 20) ∧ p.snd = AccessMode.read)))
 
 private def runLubMergeChecks : IO Unit := do
   IO.println "--- §9 Lub-merging on duplicate keys ---"
@@ -1349,12 +1292,6 @@ private def runConsistencyRuntimeChecks : IO Unit := do
     decide (p.fst.kind ∈ permittedKinds .tcbSetIPCBuffer))
   assertBool "lockSet_tcbSetIPCBuffer (frame included): all kinds permitted"
     allOk_setIpcVsr
-  -- Audit-pass-6 P2: .serviceRegister with endpoint.
-  let svcReg := lockSet_serviceRegister ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-  let allOk_svcReg := svcReg.pairs.all (fun p =>
-    decide (p.fst.kind ∈ permittedKinds .serviceRegister))
-  assertBool "lockSet_serviceRegister (with endpoint): all kinds permitted"
-    allOk_svcReg
 
 /-- **WS-RR RR7.38**: the queue-owner member — the declaration that closed
 `UncoveredLockDomain.queueOwnershipProtocol`.
@@ -1467,13 +1404,6 @@ private def runAuditPass6FootprintChecks : IO Unit := do
   assertBool "tcbSetIPCBuffer(none) contains no page lock and no vspaceRoot lock"
     (let noFrame := lockSet_tcbSetIPCBuffer ⟨5⟩ (ObjId.ofNat 10) ⟨3⟩ none none
      decide (noFrame.pairs.all (fun p => p.fst.kind ≠ .page ∧ p.fst.kind ≠ .vspaceRoot)))
-  -- P2 (serviceRegister): contains the endpoint read lock.
-  let svcReg := lockSet_serviceRegister ⟨5⟩ (ObjId.ofNat 10) (ObjId.ofNat 20)
-  assertBool "P2: serviceRegister contains endpointLock 20 as write (it records its code)"
-    (svcReg.pairs.any (fun p =>
-      decide (p = (.object ⟨.endpoint, ObjId.ofNat 20⟩, .write))))
-  assertBool "serviceRegister has exactly 4 locks (tcb + cnode + endpoint + registry)"
-    (decide (svcReg.size = 4))
   -- Canonical-sort cross-check: the new SC entries in tcbSetPriority
   -- sort AFTER the target TCB at the same hierarchy band but distinct
   -- ObjIds.  At hierarchy level: cnode=2, tcb=3, schedContext=7.  So the
@@ -1489,11 +1419,6 @@ private def runAuditPass6FootprintChecks : IO Unit := do
     (decide (ipcSeq.getLast? = some (.object ⟨.page, ObjId.ofNat 99⟩, .read)))
   assertBool "tcbSetIPCBuffer(some 99) canonical sort places the state-level lock first"
     (decide (ipcSeq.head? = some (.objStore, .write)))
-  -- P2 canonical: endpoint at level 4, sorts after cnode(2) but before tcb(3).
-  -- Actually wait — hierarchy is cnode=2 < tcb=3 < endpoint=4.  So endpoint is last.
-  let svcRegSeq := svcReg.lockAcquireSequence
-  assertBool "P2: serviceRegister canonical sort places endpoint at end (level 4)"
-    (decide (svcRegSeq.getLast? = some (.object ⟨.endpoint, ObjId.ofNat 20⟩, .write)))
 
 private def runCanonicalSortRuntimeChecks : IO Unit := do
   IO.println "--- §12 lockAcquireSequence canonical sort runtime ---"
@@ -1555,8 +1480,8 @@ private def runFstInjChecks : IO Unit := do
 
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §8 Inventory aggregator ---"
-  assertBool "lockSetTheorems.length = 107"
-    (decide (lockSetTheorems.length = 107))
+  assertBool "lockSetTheorems.length = 101"
+    (decide (lockSetTheorems.length = 101))
   -- WS-RR RR8.16: the figure is DERIVED from the classifier rather than
   -- written down.  `.cspaceRevoke` declares no static footprint (its CDT
   -- subtree is unbounded and a `LockSet` is capped at `maxLockSetSize`), so

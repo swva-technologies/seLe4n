@@ -548,8 +548,8 @@ theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : UInt64)
     · rw [SystemState.getUntyped?_eq_bind, hO, ← SystemState.getUntyped?_eq_bind]; exact hU n hn
     · unfold cspaceDstAdmitted SystemState.getCNode? at hD ⊢; rw [hO]; exact hD
   · rw [hR]
-    have hF := finaliseReleased_frame T st hInv
-    generalize finaliseFinalObject T (releaseFinalRegistration T st) = s1 at hF
+    have hF := finaliseFinalObject_frame T st hInv
+    generalize finaliseFinalObject T st = s1 at hF
     -- the finalisation writes no CNode
     have hCN : ∀ (k : SeLe4n.ObjId) cn, st.objects[k]? = some (KernelObject.cnode cn) →
         s1.objects[k]? = some (KernelObject.cnode cn) := by

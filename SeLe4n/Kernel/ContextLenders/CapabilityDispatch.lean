@@ -135,32 +135,6 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
           · cases hStep
           · exact LendersStep.of_frame <| LendersFrame.vspaceUnifyInstructionPage hInv hStep
     all_goals try cases hStep
-  case serviceRevoke =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, oid, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      obtain ⟨_, hRev⟩ := revokeServiceByRecordedRegistration_revokeService hStep
-      exact LendersStep.of_frame <| LendersFrame.of_kept (chainObjectsKept.revokeService hInv hRev) (RecordsFrame.revokeService hInv hRev)
-    all_goals try cases hStep
-  case serviceQuery =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, epId, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      cases hLkS : lookupServiceByRecordedRegistration epId st with
-      | error e => simp only [hLkS] at hStep; cases hStep
-      | ok pair =>
-          obtain ⟨reg, st1⟩ := pair
-          simp only [hLkS] at hStep
-          have hStEq : st1 = st := lookupServiceByRecordedRegistration_preserves_state epId st reg st1 hLkS
-          subst hStEq
-          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-          subst hStep
-          exact LendersStep.of_frame <| LendersFrame.writeCallReturnWord _ _ _ hInv
-    all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case schedControl core =>

@@ -132,16 +132,6 @@ theorem frozenStoreObject_preserves_objectTypes
   obtain ⟨_, _, hSt⟩ := frozenStoreObject_ok hOk
   rw [hSt]
 
-/-- Q7-D: `frozenStoreObject` preserves interface registry. -/
-theorem frozenStoreObject_preserves_interfaceRegistry
-    (id : SeLe4n.ObjId) (obj : FrozenKernelObject)
-    (st st' : FrozenSystemState)
-    (hOk : frozenStoreObject id obj st = .ok ((), st')) :
-    st'.interfaceRegistry = st.interfaceRegistry := by
-  -- The frame is the write's, stated once at `frozenWithObjectStored`.
-  obtain ⟨_, _, hSt⟩ := frozenStoreObject_ok hOk
-  rw [hSt]
-
 /-- Q7-D: `frozenStoreObject` preserves the object index set. -/
 theorem frozenStoreObject_preserves_objectIndexSet
     (id : SeLe4n.ObjId) (obj : FrozenKernelObject)

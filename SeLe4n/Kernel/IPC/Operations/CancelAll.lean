@@ -1708,125 +1708,19 @@ cancelled (`unbindMaybeNotification`, `cancelAllSignals`); a thread is suspended
 and unbound (`finaliseThread`); a scheduling context is unbound from its thread
 and its notification and its reply stack let go (`finaliseSchedContext`); a reply's waiting
 caller is cancelled and made inactive (`finaliseReply`).  Nothing when no object is
-targeted, for any other kind, or when the object is still named by a table
-outside every slot — an interrupt's notification, or an endpoint whose
-registration the final delete has not dropped first
-(`releaseFinalRegistration`, which `retireFinalisedObject` runs before this);
-the object records that itself (`SystemState.tableBackLinksClear`, one field
-read in place of a walk of the registry and the interrupt table). -/
+targeted, or for any other kind. -/
 def finaliseFinalObject (target : UInt64) (st : SystemState) : SystemState :=
   if target = 0 then st
   else
     let x := (⟨target⟩ : SeLe4n.ObjId)
-    if st.tableBackLinksClear x then
-      match st.getObjectType? x with
-      | some .endpoint => cancelAllIpc x st
-      | some .notification =>
-        cancelAllSignals x (unbindMaybeNotification x (unbindNotificationSchedContext st x))
-      | some .tcb => finaliseThread x st
-      | some .schedContext => finaliseSchedContext x st
-      | some .reply => finaliseReply x st
-      | _ => st
-    else st
-
-/-- **WS-ZA ZA5.5: a final delete of an endpoint drops the service registration
-it records**, as seL4's `finaliseCap` tears down what an endpoint holds.  The
-registration's endpoint capability is held outside every slot, so the slot's
-delete is final; without this step the registration outlived the endpoint's
-last capability, no capability could revoke it, and the endpoint and the
-untyped space it was carved from could never be reclaimed.  The registration
-the endpoint records (`Endpoint.serviceRegistered`, under the endpoint's own id)
-is revoked
-(`revokeService`), which clears the record, so the endpoint's back-links are
-clear and the finalisation and retire after it run as for any endpoint.  Any
-other object, and an endpoint recording none, is returned as it is: a read of
-one field. -/
-@[inline] def releaseFinalRegistration (target : UInt64) (st : SystemState) : SystemState :=
-  if target = 0 then st
-  else
-    match st.getObject? (⟨target⟩ : SeLe4n.ObjId) with
-    | some (.endpoint ep) =>
-      match ep.serviceRegistered with
-      | false => st
-      | true =>
-        match revokeService (⟨target⟩ : ServiceId) st with
-        | .ok ((), st') => st'
-        | .error _ => st
+    match st.getObjectType? x with
+    | some .endpoint => cancelAllIpc x st
+    | some .notification =>
+      cancelAllSignals x (unbindMaybeNotification x (unbindNotificationSchedContext st x))
+    | some .tcb => finaliseThread x st
+    | some .schedContext => finaliseSchedContext x st
+    | some .reply => finaliseReply x st
     | _ => st
-
-/-- The release either leaves the state or is a successful revoke of the
-registration the target endpoint records. -/
-theorem releaseFinalRegistration_cases (target : UInt64) (st : SystemState) :
-    releaseFinalRegistration target st = st ∨
-      ∃ ep, target ≠ 0 ∧ st.getObject? (⟨target⟩ : SeLe4n.ObjId) = some (.endpoint ep) ∧
-        ep.serviceRegistered = true ∧
-        revokeService (⟨target⟩ : ServiceId) st =
-          .ok ((), releaseFinalRegistration target st) := by
-  unfold releaseFinalRegistration
-  split
-  · exact .inl rfl
-  next h0 =>
-  split
-  · next ep hEp =>
-    split
-    · exact .inl rfl
-    · next hC =>
-      split
-      · next st' hR => exact .inr ⟨ep, h0, hEp, hC, hR⟩
-      · exact .inl rfl
-  · exact .inl rfl
-
-/-- The compiled `releaseFinalRegistration`: the endpoint's record cleared
-(`clearServiceRecord`, which returns any other state as it is), with no
-fallback holding the state.  The specification's refusal arm kept the state
-alive across the revoke, so the clear met a shared state and copied the object
-store's tables on each final delete of a registered endpoint.  Proven equal
-(`releaseFinalRegistration_eq_impl`). -/
-def releaseFinalRegistrationImpl (target : UInt64) (st : SystemState) : SystemState :=
-  if target = 0 then st else clearServiceRecord st (⟨target⟩ : SeLe4n.ObjId)
-
-@[csimp] theorem releaseFinalRegistration_eq_impl :
-    @releaseFinalRegistration = @releaseFinalRegistrationImpl := by
-  funext target st
-  unfold releaseFinalRegistration releaseFinalRegistrationImpl
-  split
-  · rfl
-  · have hClear : ∀ o, st.getObject? (⟨target⟩ : SeLe4n.ObjId) = o →
-        (∀ ep, o ≠ some (.endpoint ep) ∨ ep.serviceRegistered = false) →
-        clearServiceRecord st (⟨target⟩ : SeLe4n.ObjId) = st := by
-      intro o ho hN
-      unfold clearServiceRecord
-      split
-      · next ep h =>
-        rcases hN ep with hN | hN
-        · exact absurd (ho ▸ h) hN
-        · simp [hN]
-      · rfl
-    split
-    · next ep hEp =>
-      split
-      · next hC => exact (hClear _ hEp (fun e => by
-          by_cases he : e = ep
-          · exact .inr (he ▸ hC)
-          · exact .inl (fun h => he (by cases h; rfl)))).symm
-      · next hC =>
-        unfold revokeService
-        have hP : recordedRegistrationPresent st
-            (⟨target⟩ : SeLe4n.ObjId) = true := by
-          unfold recordedRegistrationPresent
-          rw [hEp]; exact hC
-        rw [if_pos hP]
-    · next hN =>
-      exact (hClear _ rfl (fun e => .inl (hN e))).symm
-
-/-- **A property every successful revoke keeps holds after the release.** -/
-theorem releaseFinalRegistration_closed (P : SystemState → Prop)
-    (hRev : ∀ (s s' : SystemState) (sid : ServiceId), P s → revokeService sid s = .ok ((), s') →
-      P s')
-    (target : UInt64) (st : SystemState) (h : P st) : P (releaseFinalRegistration target st) := by
-  rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
-  · rw [hE]; exact h
-  · exact hRev _ _ _ h hR
 
 /-- **WS-ZA ZA6.32: whether the word `target` names an interrupt node**
 (`target` in the nodes' range), the object a line's last handler
@@ -1835,7 +1729,6 @@ capability takes with it. -/
   target != 0 && isIrqNodeObjId InterruptLineSet.capacity (⟨target⟩ : SeLe4n.ObjId)
 
 /-- **The retire of what a final delete destroyed, after its finalisation**:
-the registration an endpoint records dropped (`releaseFinalRegistration`), then
 `finaliseFinalObject`, then `retireFinalObject`.
 
 WS-ZA ZA6.32: the target of a line's last handler capability is the line's
@@ -1848,14 +1741,14 @@ so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
   if retireTargetsIrqNode target then retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)
   else
     retireFinalObject executingCore target finalWord
-      (finaliseFinalObject target (releaseFinalRegistration target st))
+      (finaliseFinalObject target st)
 
 theorem finaliseFinalObject_zero (st : SystemState) : finaliseFinalObject 0 st = st := by
   simp [finaliseFinalObject]
 
 theorem retireFinalisedObject_zero (ec : Concurrency.CoreId) (st : SystemState) :
     retireFinalisedObject ec 0 0 st = st := by
-  simp [retireFinalisedObject, retireTargetsIrqNode, releaseFinalRegistration,
+  simp [retireFinalisedObject, retireTargetsIrqNode,
     finaliseFinalObject_zero, retireFinalObject_zero]
 
 /-- **WS-ZA ZA6.32: the retire's two shapes**: a node's line retired, or the
@@ -1868,7 +1761,7 @@ theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target finalWord 
     (retireTargetsIrqNode target = false ∧
       retireFinalisedObject ec target finalWord st =
         retireFinalObject ec target finalWord
-          (finaliseFinalObject target (releaseFinalRegistration target st))) := by
+          (finaliseFinalObject target st)) := by
   unfold retireFinalisedObject
   cases h : retireTargetsIrqNode target
   · exact .inr ⟨rfl, by simp⟩

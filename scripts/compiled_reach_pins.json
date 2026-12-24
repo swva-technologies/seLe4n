@@ -7,7 +7,6 @@
   "SeLe4n.CPtr.instToString",
   "SeLe4n.DomainId.instToString",
   "SeLe4n.Erased.instInhabited",
-  "SeLe4n.InterfaceId.instToString",
   "SeLe4n.Irq.instToString",
   "SeLe4n.Kernel.Architecture.AccessPermission.ctorElim",
   "SeLe4n.Kernel.Architecture.AccessPermission.ctorIdx",
@@ -196,10 +195,6 @@
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.ResumeArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.SchedContextUnbindArgs.ofNat",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.SchedContextUnbindArgs.toCtorIdx",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.ServiceQueryArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.ServiceQueryArgs.toCtorIdx",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.ServiceRevokeArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.ServiceRevokeArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.SuspendArgs.ofNat",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.SuspendArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.TcbUnbindNotificationArgs.ofNat",
@@ -229,10 +224,6 @@
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqSchedContextConfigureArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqSchedContextConfigureArgs.decEq",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqSchedContextUnbindArgs",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqServiceQueryArgs",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqServiceRegisterArgs",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqServiceRegisterArgs.decEq",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqServiceRevokeArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqSetAffinityArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqSetAffinityArgs.decEq",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqSetMCPriorityArgs",
@@ -283,12 +274,6 @@
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprSchedContextConfigureArgs.repr",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprSchedContextUnbindArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprSchedContextUnbindArgs.repr",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprServiceQueryArgs",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprServiceQueryArgs.repr",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprServiceRegisterArgs",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprServiceRegisterArgs.repr",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprServiceRevokeArgs",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprServiceRevokeArgs.repr",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprSetAffinityArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprSetAffinityArgs.repr",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprSetIPCBufferArgs",
@@ -828,10 +813,7 @@
   "SeLe4n.Kernel.KernelOperation.notificationSignal.elim",
   "SeLe4n.Kernel.KernelOperation.notificationWait.elim",
   "SeLe4n.Kernel.KernelOperation.ofNat",
-  "SeLe4n.Kernel.KernelOperation.registerServiceChecked.elim",
   "SeLe4n.Kernel.KernelOperation.removeRunnableHigh.elim",
-  "SeLe4n.Kernel.KernelOperation.revokeServiceChecked.elim",
-  "SeLe4n.Kernel.KernelOperation.serviceQueryChecked.elim",
   "SeLe4n.Kernel.KernelOperation.setCurrentThread.elim",
   "SeLe4n.Kernel.KernelOperation.storeObjectHigh.elim",
   "SeLe4n.Kernel.KernelOperation.storeTcbIpcStateAndMessageHigh.elim",
@@ -996,7 +978,6 @@
   "SeLe4n.Kernel.StateField.declassificationRefusals.elim",
   "SeLe4n.Kernel.StateField.globalVSpaceRoot.elim",
   "SeLe4n.Kernel.StateField.idPools.elim",
-  "SeLe4n.Kernel.StateField.interfaceRegistry.elim",
   "SeLe4n.Kernel.StateField.lifecycle.elim",
   "SeLe4n.Kernel.StateField.machine.elim",
   "SeLe4n.Kernel.StateField.objectIndex.elim",
@@ -1338,7 +1319,6 @@
   "SeLe4n.Kernel.refillsTokens",
   "SeLe4n.Kernel.refusalEvictionWitness",
   "SeLe4n.Kernel.refusalWitnessRecord",
-  "SeLe4n.Kernel.registerServicePerformImpl",
   "SeLe4n.Kernel.releaseSchedContextBindingReplenishCores",
   "SeLe4n.Kernel.replyFrameOnLiveStack",
   "SeLe4n.Kernel.replyRecvDecodeNorm",
@@ -1359,7 +1339,6 @@
   "SeLe4n.Kernel.schedLockSet_notificationSignalOnCore",
   "SeLe4n.Kernel.schedReleaseOf",
   "SeLe4n.Kernel.scheduleUsedList",
-  "SeLe4n.Kernel.serviceObservable",
   "SeLe4n.Kernel.signalPlanOperand?",
   "SeLe4n.Kernel.signalTaintPlanOf",
   "SeLe4n.Kernel.spliceEndpoint",
@@ -1458,7 +1437,6 @@
   "SeLe4n.Model.CapTarget.object.elim",
   "SeLe4n.Model.CapTarget.replyCap.elim",
   "SeLe4n.Model.CapTarget.schedControl.elim",
-  "SeLe4n.Model.CapTarget.serviceRegistry.elim",
   "SeLe4n.Model.CapTransferResult.ctorElim",
   "SeLe4n.Model.CapTransferResult.ctorIdx",
   "SeLe4n.Model.CapTransferResult.installed.elim",
@@ -1473,7 +1451,6 @@
   "SeLe4n.Model.CapType.object.elim",
   "SeLe4n.Model.CapType.replyCap.elim",
   "SeLe4n.Model.CapType.schedControl.elim",
-  "SeLe4n.Model.CapType.serviceRegistry.elim",
   "SeLe4n.Model.DerivationOp.copy.elim",
   "SeLe4n.Model.DerivationOp.ctorElim",
   "SeLe4n.Model.DerivationOp.ctorIdx",
@@ -1504,7 +1481,6 @@
   "SeLe4n.Model.FrozenKernelObject.untyped.elim",
   "SeLe4n.Model.FrozenKernelObject.vspaceRoot.elim",
   "SeLe4n.Model.FrozenSystemState.getCNode?",
-  "SeLe4n.Model.InterfaceSpec.instInhabited",
   "SeLe4n.Model.IpcMessage.checkBounds",
   "SeLe4n.Model.IpcTimeoutResult.completed.elim",
   "SeLe4n.Model.IpcTimeoutResult.ctorElim",
@@ -1655,7 +1631,6 @@
   "SeLe4n.Model.SchedPoint.preempt.elim",
   "SeLe4n.Model.SchedulerState.releaseSlots",
   "SeLe4n.Model.SchedulerState.setRunQueueEndsOnCore",
-  "SeLe4n.Model.ServiceRegistration.instInhabited",
   "SeLe4n.Model.SlotList.chainOf",
   "SeLe4n.Model.SlotList.predAux",
   "SeLe4n.Model.SlotList.predIn",
@@ -1709,9 +1684,6 @@
   "SeLe4n.Model.SyscallId.schedContextUnbindObject.elim",
   "SeLe4n.Model.SyscallId.schedContextYieldTo.elim",
   "SeLe4n.Model.SyscallId.send.elim",
-  "SeLe4n.Model.SyscallId.serviceQuery.elim",
-  "SeLe4n.Model.SyscallId.serviceRegister.elim",
-  "SeLe4n.Model.SyscallId.serviceRevoke.elim",
   "SeLe4n.Model.SyscallId.tcbBindNotification.elim",
   "SeLe4n.Model.SyscallId.tcbResume.elim",
   "SeLe4n.Model.SyscallId.tcbSetAffinity.elim",
@@ -1978,8 +1950,6 @@
   "SeLe4n.Model.instDecidableEqCapType",
   "SeLe4n.Model.instDecidableEqCapType.decEq",
   "SeLe4n.Model.instDecidableEqDerivationOp",
-  "SeLe4n.Model.instDecidableEqEndpointService",
-  "SeLe4n.Model.instDecidableEqEndpointService.decEq",
   "SeLe4n.Model.instDecidableEqFaultRegisterWindow",
   "SeLe4n.Model.instDecidableEqFaultRegisterWindow.decEq",
   "SeLe4n.Model.instDecidableEqFrameMapping",
@@ -2008,7 +1978,6 @@
   "SeLe4n.Model.instDecidableEqTransferCap.decEq",
   "SeLe4n.Model.instDecidableEqTreeField",
   "SeLe4n.Model.instHashablePagePermissions",
-  "SeLe4n.Model.instInhabitedEndpointService",
   "SeLe4n.Model.instInhabitedFault",
   "SeLe4n.Model.instInhabitedFaultContext",
   "SeLe4n.Model.instInhabitedFaultContext.default",
@@ -2036,7 +2005,6 @@
   "SeLe4n.Model.instReprDerivationOp",
   "SeLe4n.Model.instReprDomainScheduleEntry",
   "SeLe4n.Model.instReprDomainScheduleEntry.repr",
-  "SeLe4n.Model.instReprEndpointService",
   "SeLe4n.Model.instReprFaultRegisterWindow",
   "SeLe4n.Model.instReprFaultRegisterWindow.repr",
   "SeLe4n.Model.instReprFrameMapping",
@@ -2044,8 +2012,6 @@
   "SeLe4n.Model.instReprFrozenVSpaceRoot",
   "SeLe4n.Model.instReprICacheLine",
   "SeLe4n.Model.instReprICacheLine.repr",
-  "SeLe4n.Model.instReprInterfaceSpec",
-  "SeLe4n.Model.instReprInterfaceSpec.repr",
   "SeLe4n.Model.instReprIntrusiveQueue",
   "SeLe4n.Model.instReprIpcTimeoutResult",
   "SeLe4n.Model.instReprIpcTimeoutResult.repr",
@@ -2056,8 +2022,6 @@
   "SeLe4n.Model.instReprPagePermissions",
   "SeLe4n.Model.instReprPerCoreFlags",
   "SeLe4n.Model.instReprPerCoreFlags.repr",
-  "SeLe4n.Model.instReprServiceRegistration",
-  "SeLe4n.Model.instReprServiceRegistration.repr",
   "SeLe4n.Model.instReprSlotRef",
   "SeLe4n.Model.instReprSyscall",
   "SeLe4n.Model.instReprSyscall.repr",
@@ -2100,7 +2064,6 @@
   "SeLe4n.ObjectKind.notification.elim",
   "SeLe4n.ObjectKind.ofNat",
   "SeLe4n.ObjectKind.schedContext.elim",
-  "SeLe4n.ObjectKind.service.elim",
   "SeLe4n.ObjectKind.thread.elim",
   "SeLe4n.ObjectKind.toCtorIdx",
   "SeLe4n.ObjectKind.unknown.elim",
@@ -2115,7 +2078,6 @@
   "SeLe4n.Platform.Boot.instReprRequiredMmioWindow.repr",
   "SeLe4n.Platform.Boot.irqNodesFresh",
   "SeLe4n.Platform.Boot.notificationInertObject",
-  "SeLe4n.Platform.Boot.objectIdsUniqueTransparent",
   "SeLe4n.Platform.Boot.objectWithoutUntypedExtent",
   "SeLe4n.Platform.Boot.rootServerObjects",
   "SeLe4n.Platform.Boot.untypedWithoutExtent",
@@ -2298,7 +2260,6 @@
   "SeLe4n.RegValue.instToString",
   "SeLe4n.ReplyId.instToString",
   "SeLe4n.SchedContextId.instToString",
-  "SeLe4n.ServiceId.instToString",
   "SeLe4n.SystemRegisterIndex.ctorElim",
   "SeLe4n.SystemRegisterIndex.ctorIdx",
   "SeLe4n.SystemRegisterIndex.elr_el1.elim",
@@ -2325,8 +2286,6 @@
   "SeLe4n.instDecidableEqKindedObjId.decEq",
   "SeLe4n.instDecidableEqRegName",
   "SeLe4n.instDecidableEqRegName.decEq",
-  "SeLe4n.instDecidableEqServiceId",
-  "SeLe4n.instDecidableEqServiceId.decEq",
   "SeLe4n.instDecidableEqSyscallRegisterLayout",
   "SeLe4n.instDecidableEqSyscallRegisterLayout.decEq",
   "SeLe4n.instDecidableEqSystemRegisterFile",
@@ -2353,8 +2312,6 @@
   "SeLe4n.instInhabitedReplyId.default",
   "SeLe4n.instInhabitedSchedContextId",
   "SeLe4n.instInhabitedSchedContextId.default",
-  "SeLe4n.instInhabitedServiceId",
-  "SeLe4n.instInhabitedServiceId.default",
   "SeLe4n.instMonadExceptOfKernelM",
   "SeLe4n.instMonadStateOfKernelM",
   "SeLe4n.instReprCPtr",
@@ -2369,8 +2326,6 @@
   "SeLe4n.instReprObjectKind",
   "SeLe4n.instReprObjectKind.repr",
   "SeLe4n.instReprRegName",
-  "SeLe4n.instReprServiceId",
-  "SeLe4n.instReprServiceId.repr",
   "SeLe4n.instReprSyscallRegisterLayout",
   "SeLe4n.instReprSyscallRegisterLayout.repr",
   "SeLe4n.instReprSystemRegisterFile",
@@ -2664,10 +2619,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSchedContextConfigureArgsChecked",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeServiceRegisterArgs",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3631,18 +3582,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Concurrency.lockSet_serviceQuery",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.lockSet_serviceRegister",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.lockSet_serviceRevoke",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Concurrency.lockSet_tcbBindNotification",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3992,10 +3931,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.FrozenOps.frozenLookupObject",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenLookupServiceByCap",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
@@ -5399,14 +5334,6 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
-   "constant": "SeLe4n.Kernel.lookupServiceByRecordedRegistration",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.lookupServiceChecked",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
    "constant": "SeLe4n.Kernel.lookupSlotCapOut",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
@@ -5647,34 +5574,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.registerInterface",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.registerInterface_modifiedFields",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.registerService",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.registerServiceChecked",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.registrationWriteAdmitted",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.registryEndpointValid_fields",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.registryInterfaceValid_fields",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.releaseSchedContextBinding",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -5859,22 +5758,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.revokeService",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.revokeServiceByRecordedRegistration",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.revokeServiceChecked",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.revokeService_modifiedFields",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.rootCapGuardSize",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6009,10 +5892,6 @@
   {
    "constant": "SeLe4n.Kernel.senderTaintEdges",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.serviceQueryStaged",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.setThreadCpuAffinityOp",
@@ -6731,10 +6610,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.instDecidableEqInterfaceSpec.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.instDecidableEqIntrusiveQueue.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6768,10 +6643,6 @@
   },
   {
    "constant": "SeLe4n.Model.instDecidableEqQueuePPrev.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instDecidableEqServiceRegistration.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6824,10 +6695,6 @@
   },
   {
    "constant": "SeLe4n.Model.instReprEndpoint.repr",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instReprEndpointService.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7208,14 +7075,6 @@
   },
   {
    "constant": "SeLe4n.instReprFpContext.repr",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.instReprInterfaceId.repr",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.instReprIrq.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {

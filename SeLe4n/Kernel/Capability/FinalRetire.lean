@@ -27,8 +27,7 @@ store's one erase of a carved object).
 **The passive kernel kinds** (part 22, `v0.36.133`).  An endpoint, a
 notification, a reply or a CNode goes the same way when seL4's `finaliseCap`
 would have nothing to cancel (`passiveObjectQuiescent`, read off the object's
-own links) and nothing names it outside a slot (`passiveObjectRetirable`: no
-service registration, no interrupt handler); it leaves the store
+own links); it leaves the store
 (`eraseRetiredObject`).  No object names a quiescent one by id under the reachable invariants
 (`passiveObjectQuiescent.namedByNone`), so the guard walks no object table.  One
 that fails either check outlives its last capability, recorded; its
@@ -82,8 +81,8 @@ open SeLe4n.Model
 
 /-- **Whether the object at `x` is one a final delete retires**: a frame, a
 page table, an address-space root, an untyped, or one of the four passive kernel kinds (an endpoint, a notification,
-a reply or a CNode), which the retire takes out only while it is quiescent and
-unreferenced (`passiveObjectRetirable`), or a thread or a scheduling context,
+a reply or a CNode), which the retire takes out only while it is quiescent
+(`passiveObjectQuiescent`), or a thread or a scheduling context,
 which the retire takes out only once the finalisation has left it detached
 (`schedulingObjectRetirable`). -/
 @[inline] def retirableKind (st : SystemState) (x : SeLe4n.ObjId) : Bool :=
@@ -164,7 +163,6 @@ own capability, after the finalisation has detached or unmapped what it held
     | .irqControl _ => 0
     | .asidControl _ => 0
     | .asidPool p => if retirableAs st p .asidPool && st.capIsFinal cnode slot then p.word else 0
-    | .serviceRegistry _ => 0
     | .irqHandler l =>
       if retirableIrqNode st l && st.capIsFinal cnode slot then (irqNodeIdW l).word
       else 0
@@ -231,7 +229,6 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
-    | serviceRegistry _ => rw [hTg] at hT; exact absurd rfl hT
     | irqHandler l =>
       rw [hTg] at hT
       dsimp only at hT ⊢
@@ -313,7 +310,6 @@ theorem slotRetireTarget_kind {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
     | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
     | irqControl _ => rw [hTg] at hT; exact absurd rfl hT
     | asidControl _ => rw [hTg] at hT; exact absurd rfl hT
-    | serviceRegistry _ => rw [hTg] at hT; exact absurd rfl hT
 
 /-- **A page table is retired only through its own capability**: a nonzero
 retire word naming a page table outside the interrupt nodes' range was read off
@@ -481,20 +477,6 @@ passive object (`passiveObjectQuiescent.namedByNone`). -/
   | some (.cnode cn) => cn.occHead == 0
   | _ => false
 
-/-- **Whether a final delete retires the passive object at `x`**: it is
-quiescent, read off its own links, and it holds no table back-link
-(`SystemState.tableBackLinksClear`) — no service registration records itself
-on it, one field of the object read in place of a walk of the registry
-(`SystemState.tableBackLinksClear.namedByNone`).  A passive object that fails
-this outlives its last capability, as every kernel object did before
-`v0.36.133`; the cancelling finalisation that brings one here is
-`finaliseFinalObject`, after `releaseFinalRegistration` has dropped an
-endpoint's service registration.  A notification an interrupt line is bound to
-is named by the capability in the line's interrupt node slot, so its last
-capability is never the one a delete removes while the binding stands
-(seL4's `cteDeleteOne` of the node slot ends the binding). -/
-@[inline] def passiveObjectRetirable (st : SystemState) (x : SeLe4n.ObjId) : Bool :=
-  passiveObjectQuiescent st x && st.tableBackLinksClear x
 
 -- ============================================================================
 -- §3b  The thread and the scheduling context
@@ -622,11 +604,11 @@ replenishment queue holds is bound — so no object names an admitted context
 
 /-- **Whether a final delete retires its target `x` at all**: a memory object is
 retired as part 21 retires it, a passive object only while
-`passiveObjectRetirable` holds, and a thread or a scheduling context only while
+`passiveObjectQuiescent` holds, and a thread or a scheduling context only while
 `schedulingObjectRetirable` holds — never one its finalisation left in use,
 whose untyped must keep recording it. -/
 @[inline] def finalRetireAdmitted (st : SystemState) (x : SeLe4n.ObjId) : Bool :=
-  (!passiveKindAt st x || passiveObjectRetirable st x) &&
+  (!passiveKindAt st x || passiveObjectQuiescent st x) &&
     (!schedulingKindAt st x || schedulingObjectRetirable st x)
 
 /-- **Whether the object at `x` is one the retire erases from the store**: a
@@ -1332,17 +1314,10 @@ theorem retireFinalObject_admitted (ec : Concurrency.CoreId) (target named : UIn
   · rw [e]; exact .inl rfl
   · exact .inr h
 
-theorem passiveObjectRetirable_parts {st : SystemState} {x : SeLe4n.ObjId}
-    (h : passiveObjectRetirable st x = true) :
-    passiveObjectQuiescent st x = true ∧ st.tableBackLinksClear x = true := by
-  unfold passiveObjectRetirable at h
-  exact Bool.and_eq_true_iff.mp h
-
-/-- An admitted retire of a passive object retires one `passiveObjectRetirable`
-admits. -/
+/-- An admitted retire of a passive object retires a quiescent one. -/
 theorem finalRetireAdmitted.retirable {st : SystemState} {x : SeLe4n.ObjId}
     (h : finalRetireAdmitted st x = true) (hP : passiveKernelObject st.objects[x]?) :
-    passiveObjectRetirable st x = true := by
+    passiveObjectQuiescent st x = true := by
   unfold finalRetireAdmitted at h
   rw [(passiveKindAt_iff st x).mpr hP] at h
   simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true] at h
@@ -1530,7 +1505,7 @@ theorem finalRetireAdmitted.slotCap {st : SystemState} {x : SeLe4n.ObjId}
     have hP : passiveKernelObject st.objects[x]? := by
       rw [hO] at hp ⊢; exact hp
     exact passiveObjectQuiescent.slotCap
-      (passiveObjectRetirable_parts (finalRetireAdmitted.retirable hAdm hP)).1 _ hO s
+      (finalRetireAdmitted.retirable hAdm hP) _ hO s
 
 /-- **What the retire touches, key by key**: what it held, or a kind
 `retireTouched` admits on both sides, or a thread or scheduling context the
@@ -2143,8 +2118,8 @@ theorem retireFinalObject_passive_kept (ec : Concurrency.CoreId) (target named :
     e | ⟨hxo, -, -⟩ | ⟨_, _, _, -, -, -, h4, -, -⟩
   · exact e
   · subst hxo
-    have hR := passiveObjectRetirable_parts (finalRetireAdmitted.retirable hAdm hP)
-    rw [hR.1] at hKeep; cases hKeep
+    have hR := (finalRetireAdmitted.retirable hAdm hP)
+    rw [hR] at hKeep; cases hKeep
   · rw [h4] at hP; simp only [passiveKernelObject] at hP
 
 /-- **The retire keeps every key holding no carved, passive or pool

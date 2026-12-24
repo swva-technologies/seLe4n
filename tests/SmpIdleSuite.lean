@@ -1207,7 +1207,6 @@ private def runObjectBudgetChecks : IO Unit := do
   assertBool "an ordinary small config respects the budget"
     (SeLe4n.Platform.Boot.objectBudgetRespected small == true)
 
-
 /-- §3.12 (WS-RR RR7.36): the *live* thread-state relation and its preservation
 across a per-core context switch.
 
@@ -1259,60 +1258,6 @@ private def runInactiveFlagChecks : IO Unit := do
   | .ok st => SeLe4n.Testing.assertLiveThreadStateInvariants "RR7.36 post-dispatch" st
   | .error _ => throw <| IO.userError "RR7.36: the context switch did not succeed"
 
-/-- **WS-ZA ZA5.5**: the boot installs the configured service interfaces, the
-only writer of the interface registry, so a registration can name one; a
-configuration naming two interfaces under one id, or one under the reserved
-sentinel id, is refused with its own diagnostic. -/
-private def runBootInterfaceChecks : IO Unit := do
-  IO.println "--- WS-ZA ZA5.5: the boot installs the configured interfaces ---"
-  let spec (n : Nat) : InterfaceSpec :=
-    { ifaceId := SeLe4n.InterfaceId.ofNat n, methodCount := 1, maxMessageSize := 4,
-      maxResponseSize := 4, requiresGrant := false }
-  let withIfaces (ifs : List InterfaceSpec) : SeLe4n.Platform.Boot.PlatformConfig :=
-    { initialObjects := [], initialInterfaces := ifs }
-  let one := withIfaces [spec 1]
-  assertBool "CONTROL: one configured interface is well-formed"
-    (one.wellFormed == true)
-  assertBool "the boot installs it under its id"
-    ((SeLe4n.Platform.Boot.bootFromPlatform one).state.interfaceRegistry.get? (SeLe4n.InterfaceId.ofNat 1)
-      == some (spec 1))
-  assertBool "a configuration without interfaces installs none"
-    ((SeLe4n.Platform.Boot.bootFromPlatform (withIfaces [])).state.interfaceRegistry.get? (SeLe4n.InterfaceId.ofNat 1)
-      == none)
-  -- the registry holds at most `maxInterfaces`: that many boot, each found by
-  -- its id however they are ordered, and one more is refused
-  -- the bound, as the compiled checks read it (`maxInterfaces_eq`)
-  let cap := 64
-  let full := (List.range cap).reverse.map (fun i => spec (i + 1))
-  assertBool "CONTROL: maxInterfaces configured interfaces are well-formed"
-    ((withIfaces full).wellFormed == true)
-  let bootFull := (SeLe4n.Platform.Boot.bootFromPlatform (withIfaces full)).state.interfaceRegistry
-  assertBool "the boot installs every one of them, each under its id"
-    (bootFull.entries.size == cap &&
-      full.all (fun s => bootFull.get? s.ifaceId == some s) &&
-      bootFull.get? (SeLe4n.InterfaceId.ofNat (cap + 1)) == none)
-  assertBool "the search's presence check agrees with the lookup"
-    (full.all (fun s => bootFull.contains s.ifaceId) &&
-      !bootFull.contains (SeLe4n.InterfaceId.ofNat (cap + 1)))
-  let stFull : SystemState := { (default : SystemState) with interfaceRegistry := bootFull }
-  assertBool "NEGATIVE: a full registry refuses a new interface with resourceExhausted"
-    (match SeLe4n.Kernel.registerInterface (spec (cap + 1)) stFull with
-     | .error .resourceExhausted => true
-     | _ => false)
-  assertBool "NEGATIVE: ...and still refuses a duplicate with illegalState"
-    (match SeLe4n.Kernel.registerInterface (spec 1) stFull with
-     | .error .illegalState => true
-     | _ => false)
-  for (name, ifs) in [("two interfaces under one id", [spec 1, spec 1]),
-      ("an interface under the sentinel id", [spec 0]),
-      ("one interface past the registry's bound", spec (cap + 1) :: full)] do
-    let cfg := withIfaces ifs
-    assertBool s!"NEGATIVE: {name} is refused, naming the interface conjunct"
-      (cfg.wellFormed == false &&
-        SeLe4n.Platform.Boot.wellFormedDiagnostic cfg == SeLe4n.Platform.Boot.bootInterfaceBootError)
-    assertBool s!"...and by the checked boot ({name})"
-      ((SeLe4n.Platform.Boot.bootFromPlatformChecked cfg).isOk == false)
-
 /-- WS-SX SX53.3 part 3.4: a configured address space names an object at
     each top-level entry's second word, so the idle-slot check reads them; the object check refuses a configured root with a valid
     top-level entry, and the kernel root's check refuses a table page. -/
@@ -1361,7 +1306,6 @@ def runSmpIdleChecks : IO Unit := do
   runBootUntypedCapabilityChecks
   runBootCapabilityLiveChecks
   runBootInterruptHandlerChecks
-  runBootInterfaceChecks
   runInactiveFlagChecks
   runBootVSpaceRootTableChecks
   IO.println "===================================="

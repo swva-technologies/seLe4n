@@ -35,9 +35,7 @@ import SeLe4n.Kernel.Scheduler.Operations
 
 import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.Lifecycle.Invariant
-import SeLe4n.Kernel.Service.Operations
-import SeLe4n.Kernel.Service.Invariant
-import SeLe4n.Kernel.Service.Registry
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.InformationFlow.Projection
 import SeLe4n.Kernel.InformationFlow.Invariant
@@ -114,7 +112,6 @@ Previously it was just an import barrel (finding L-01); it now defines:
 | `endpointSendDual`, `endpointReceiveDual` | IPC (dual-queue) | Stable |
 | `endpointReply`, `endpointCall`, `endpointReplyRecv` | IPC | Stable |
 | `untypedRetypeObject`, `untypedRetypeWindow` | Lifecycle (WS-F2, WS-SX SX6.3) | Stable |
-| `registerService`, `revokeService`, `lookupServiceByRecordedRegistration` | Service (WS-Q1) | Stable |
 | `adapterAdvanceTimer`, `adapterWriteRegister`, `adapterReadMemory` | Architecture | Stable |
 | `vspaceMapPageCheckedWithFlushFromState`, `vspaceUnmapPageWithFlush`, `vspaceLookup` | VSpace | Stable (S6-A/X2-E: production uses state-aware WithFlush variant) |
 | `endpointSendDualChecked` | Info-flow (dual-queue) | Stable |
@@ -1521,9 +1518,6 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   -- read-only audit capability that provably cannot drain.
   | .auditRead          => some .read
   | .auditDrain         => some .write
-  | .serviceRegister    => some .write
-  | .serviceRevoke      => some .write
-  | .serviceQuery       => some .read
   | .notificationSignal => some .write
   | .notificationWait   => some .read
   | .replyRecv          => some .read
@@ -1612,7 +1606,7 @@ def syscallObjectKind? : SyscallId → Option KernelObjectType
   | .tcbUnbindNotification => some .tcb
   | .pageTableMap | .pageTableUnmap => some .pageTable
   | .declassify | .declassifySignal | .reply | .auditRead | .auditDrain | .schedContextConfigure
-  | .serviceRegister | .serviceRevoke | .serviceQuery | .irqControlGet | .irqHandlerAck | .irqHandlerSetNotification | .irqHandlerClear
+  | .irqControlGet | .irqHandlerAck | .irqHandlerSetNotification | .irqHandlerClear
   | .asidPoolAssign | .asidControlMakePool | .yield => none
 
 /-- **The target type each syscall invokes**, seL4's `decodeInvocation`
@@ -1640,8 +1634,6 @@ noncomputable def syscallTargetAccepted (sid : SyscallId) (st : SystemState)
   -- a pool capability selects the assign (part 3).
   | .asidControl _ => sid == .asidControlMakePool
   | .asidPool _ => sid == .asidPoolAssign
-  | .serviceRegistry _ =>
-      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
 
@@ -1662,8 +1654,6 @@ its state unshared. -/
   | .irqControl _ => sid == .irqControlGet
   | .asidControl _ => sid == .asidControlMakePool
   | .asidPool _ => sid == .asidPoolAssign
-  | .serviceRegistry _ =>
-      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
 
@@ -1690,8 +1680,8 @@ def syscallMissingRightError : SyscallId → KernelError
   | .receive | .notificationWait | .replyRecv => (.invalidCapability 0)
   | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .untypedRetype | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
-  | .declassify | .declassifySignal | .auditRead | .auditDrain | .serviceRegister | .serviceRevoke
-  | .serviceQuery | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
+  | .declassify | .declassifySignal | .auditRead | .auditDrain
+  | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
   | .tcbSetAffinity | .tcbSetSpace | .pageTableMap
   | .pageTableUnmap | .yield | .schedContextConsumed | .schedContextYieldTo
@@ -1750,7 +1740,7 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
   | .vspaceUnifyInstruction | .declassify | .auditRead | .auditDrain | .declassifySignal
-  | .serviceRegister | .serviceRevoke | .serviceQuery | .notificationSignal
+  | .notificationSignal
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .tcbSuspend
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
   | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
@@ -2036,7 +2026,7 @@ def syscallNamesReply : SyscallId → Bool
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
   | .vspaceUnifyInstruction | .declassify | .auditRead | .auditDrain | .declassifySignal
-  | .serviceRegister | .serviceRevoke | .serviceQuery | .notificationSignal
+  | .notificationSignal
   | .notificationWait | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
   | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap
@@ -3460,124 +3450,6 @@ theorem resolveDeclassifySignalTargetK_eq {α : Type} (tid : SeLe4n.ThreadId) (x
     obtain ⟨cap, oid⟩ := r
     simp only
     split <;> rfl
-
-/-- WS-SX SX6.7: the argument capability number a service-registry
-invocation's endpoint answers to — extra capability 0, numbered `1` as seL4
-numbers an extra capability's `invalidCapNumber`. -/
-def serviceEndpointCapNumber : UInt64 := 1
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- **WS-SX SX6.7: the endpoint a service-registry invocation names, extra
-capability 0.**  `serviceRegister`, `serviceRevoke` and `serviceQuery` are
-invocations of the service-registry capability, so no label selects an
-operation on an endpoint (whose Send and Call are IPC in seL4 whatever the
-label); the endpoint is the caller's extra capability 0, resolved through the
-caller's own CSpace with the syscall's own right (`syscallRequiredRight`:
-`.write` to register or revoke, `.read` to query), so the endpoint's authority
-is checked as it was when the endpoint was the invoked capability.  A message
-naming no extra capability is `.truncatedMessage`; an empty slot, a capability
-to a kernel-reserved object, one naming no object or naming an object that is
-not an endpoint is `invalidCapability 1`, a capability without the right
-`.illegalAuthority`. -/
-noncomputable def resolveServiceEndpoint (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
-    (st : SystemState) : Except KernelError (Capability × SeLe4n.ObjId) :=
-  match callerExtraCapAddr? st tid xc 0 with
-  | none => .error .truncatedMessage
-  | some addr =>
-    match resolveCallerCapObject tid addr (syscallRequiredRight sid) st with
-    | .error e => .error (e.forArgumentCap serviceEndpointCapNumber)
-    | .ok (cap, epId) =>
-      if objectKindIs st epId .endpoint then .ok (cap, epId)
-      else .error (.invalidCapability serviceEndpointCapNumber)
-
-/-- What `resolveServiceEndpoint` answers is extra capability 0's capability,
-as the taint planner reads it (`syscallOperandCap?`), naming the endpoint
-returned and carrying the syscall's right. -/
-theorem resolveServiceEndpoint_ok (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
-    (st : SystemState) (cap : Capability) (epId : SeLe4n.ObjId)
-    (h : resolveServiceEndpoint sid tid xc st = .ok (cap, epId)) :
-    ∃ addr, callerExtraCapAddr? st tid xc 0 = some addr ∧
-      syscallOperandCap? st tid addr = some cap ∧ cap.target = .object epId ∧
-      cap.admitsRight (syscallRequiredRight sid) = true ∧
-      objectKindIs st epId .endpoint = true := by
-  unfold resolveServiceEndpoint at h
-  cases hA : callerExtraCapAddr? st tid xc 0 with
-  | none => rw [hA] at h; cases h
-  | some addr =>
-    rw [hA] at h
-    simp only at h
-    cases hR : resolveCallerCapObject tid addr (syscallRequiredRight sid) st with
-    | error e => rw [hR] at h; cases h
-    | ok r =>
-      obtain ⟨c, oid⟩ := r
-      rw [hR] at h
-      simp only at h
-      by_cases hK : objectKindIs st oid .endpoint = true
-      · rw [if_pos hK] at h
-        cases h
-        obtain ⟨callerTcb, ref, hT, hL, hC, hRt, hTg⟩ :=
-          resolveCallerCapObject_ok tid addr (syscallRequiredRight sid) st cap epId hR
-        exact ⟨addr, rfl, by simp only [syscallOperandCap?, hT, hL, hC], hTg, hRt, hK⟩
-      · rw [if_neg hK] at h; cases h
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- `resolveServiceEndpoint` in continuation form, through
-`resolveCallerCapObjectK`: no capability pair or result cell is built
-(`resolveServiceEndpointK_eq`). -/
-@[inline] def resolveServiceEndpointK {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId)
-    (xc : Nat) (st : SystemState) (onErr : KernelError → α)
-    (onOk : Capability → SeLe4n.ObjId → α) : α :=
-  match callerExtraCapAddr? st tid xc 0 with
-  | none => onErr .truncatedMessage
-  | some addr =>
-    resolveCallerCapObjectK tid addr (syscallRequiredRight sid) st
-      (KernelError.argumentCapRefusal serviceEndpointCapNumber onErr) fun cap epId =>
-        if objectKindIs st epId .endpoint then onOk cap epId
-        else onErr (.invalidCapability serviceEndpointCapNumber)
-
-theorem resolveServiceEndpointK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId)
-    (xc : Nat) (st : SystemState) (onErr : KernelError → α)
-    (onOk : Capability → SeLe4n.ObjId → α) :
-    resolveServiceEndpointK sid tid xc st onErr onOk =
-      match resolveServiceEndpoint sid tid xc st with
-      | .error e => onErr e
-      | .ok (cap, epId) => onOk cap epId := by
-  unfold resolveServiceEndpointK resolveServiceEndpoint
-  cases callerExtraCapAddr? st tid xc 0 with
-  | none => rfl
-  | some addr =>
-    simp only
-    rw [resolveCallerCapObjectK_eq]
-    cases resolveCallerCapObject tid addr (syscallRequiredRight sid) st with
-    | error e => rfl
-    | ok r =>
-      obtain ⟨cap, epId⟩ := r
-      simp only
-      split <;> rfl
-
-/-- **WS-SX SX6.7: a service-registry arm on its endpoint**: the endpoint
-resolved (`resolveServiceEndpoint`), then `k` on its capability and id; a
-refused resolution is the arm's refusal. -/
-@[inline] noncomputable def serviceEndpointArm (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
-    (k : Capability → SeLe4n.ObjId → Kernel Unit) : Kernel Unit :=
-  fun st =>
-    match resolveServiceEndpoint sid tid xc st with
-    | .error e => .error e
-    | .ok (cap, epId) => k cap epId st
-
-/-- A success of a service arm is a success of its continuation on the endpoint
-extra capability 0 resolved to. -/
-theorem serviceEndpointArm_ok {sid : SyscallId} {tid : SeLe4n.ThreadId} {xc : Nat}
-    {k : Capability → SeLe4n.ObjId → Kernel Unit} {st : SystemState} {r : Unit × SystemState}
-    (h : serviceEndpointArm sid tid xc k st = .ok r) :
-    ∃ epCap epId, resolveServiceEndpoint sid tid xc st = .ok (epCap, epId) ∧
-      k epCap epId st = .ok r := by
-  unfold serviceEndpointArm at h
-  cases hR : resolveServiceEndpoint sid tid xc st with
-  | error e => rw [hR] at h; cases h
-  | ok p => obtain ⟨c, e⟩ := p; rw [hR] at h; exact ⟨c, e, rfl, h⟩
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -5684,7 +5556,7 @@ set_option compiler.extract_closed false in
 derive authority entirely from capability possession and require no
 information-flow checks. `dispatchWithCapChecked` delegates to this helper
 for: `.cspaceDelete`, `.vspaceMap`,
-`.vspaceUnmap`, `.serviceRevoke`, `.serviceQuery`, `.schedContextConfigure`,
+`.vspaceUnmap`, `.schedContextConfigure`,
 `.schedContextBind`, `.schedContextUnbind`, `.tcbSuspend`, `.tcbResume`,
 `.tcbSetPriority` (AE1-A), `.tcbSetMCPriority` (AE1-A), `.tcbSetIPCBuffer` (AE1-B).
 
@@ -5831,30 +5703,6 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
             .error .illegalAuthority
           else
             Architecture.vspaceUnifyInstructionPage args.asid args.vaddr st
-    | _ => fun _ => .error (.invalidCapability 0)
-  | .serviceRevoke =>
-    -- The revoke removes the registration the endpoint records: the
-    -- service-registry capability and the capability to the endpoint, extra
-    -- capability 0 (WS-SX SX6.7, `resolveServiceEndpoint`), are the
-    -- authority, and no service id is read from the caller's registers
-    -- (`revokeServiceByRecordedRegistration`).
-    some <| match cap.target with
-    | .serviceRegistry _ =>
-      serviceEndpointArm .serviceRevoke tid decoded.msgInfo.extraCaps fun _ epId st =>
-        revokeServiceByRecordedRegistration epId st
-    | _ => fun _ => .error (.invalidCapability 0)
-  | .serviceQuery =>
-    some <| match cap.target with
-    | .serviceRegistry _ =>
-      serviceEndpointArm .serviceQuery tid decoded.msgInfo.extraCaps fun _ epId st =>
-        match lookupServiceByRecordedRegistration epId st with
-        | .ok (reg, st') =>
-            -- WS-RA RA.B.7: the query answers — the resolved registration's
-            -- `ServiceId` is staged as the caller's return word instead of
-            -- being discarded (`x0` = sid, success `x1`, no message
-            -- registers).  The lookup itself is read-only (`st' = st`).
-            .ok ((), Architecture.writeCallReturnWord st' tid reg.sid.word)
-        | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
   -- Z5-J: SchedContext configure — decode args, validate, configure
   -- AK3-J (A-M07 / MEDIUM): `decodeSchedContextConfigureArgsChecked` enforces
@@ -6475,30 +6323,6 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           split at hStep
           · cases hStep
           · exact vspaceUnifyInstructionPage_preserves_ipcInvariantFull hInv hStep
-    all_goals try cases hStep
-  case serviceRevoke =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      obtain ⟨_, oid, -, hK⟩ := serviceEndpointArm_ok hStep
-      obtain ⟨_, hRev⟩ := revokeServiceByRecordedRegistration_revokeService hK
-      exact revokeService_preserves_ipcInvariantFull st st' _ hObjInv hInv hRev
-    all_goals try cases hStep
-  case serviceQuery =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      obtain ⟨_, epId, -, hK⟩ := serviceEndpointArm_ok hStep
-      clear hStep
-      cases hLkS : lookupServiceByRecordedRegistration epId st with
-      | error e => simp only [hLkS] at hK; cases hK
-      | ok pair =>
-          obtain ⟨reg, st1⟩ := pair
-          simp only [hLkS] at hK
-          have hStEq : st1 = st := lookupServiceByRecordedRegistration_preserves_state epId st reg st1 hLkS
-          subst hStEq
-          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hK
-          subst hK
-          exact Architecture.writeCallReturnWord_of_frame _ hInv
-            (fun _ => writeReturnFrameToTcb_preserves_ipcInvariantFull st1 tid _ hObjInv hInv)
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -7146,19 +6970,8 @@ theorem asidPoolAssignLabelGate_preserves_asidBindingsLabelled {ctx : LabelingCo
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
-/-- **The flow gates of the two capability-only service arms.**  The service
-query reads the registration its endpoint records, and the revoke removes it,
-so each is a read or a write of the endpoint its extra capability 0 names
-(WS-SX SX6.7, `resolveServiceEndpoint`); a
-capability alone does not admit a flow its holder's label does not.  The query
-runs only when the endpoint's label flows to the caller's
-(`serviceEndpointReadAdmitted`), the revoke only when the caller's flows to the
-endpoint's (`serviceEndpointWriteAdmitted`), and either is `flowDenied`
-otherwise.  The checked tier runs the policy-checked wrappers themselves —
-`serviceQueryStaged` (`lookupServiceChecked` under the query arm's return-word
-staging) and `revokeServiceChecked` — so the dispatcher and the enforcement inventory name
-one function for each.  The gate reads labels only and runs before the arm, so
-a refusal reveals nothing about the registry.  The notification bind runs
+/-- **The flow gates of the capability-only arms.**  A capability alone does
+not admit a flow its holder's label does not.  The notification bind runs
 `bindNotificationChecked` in place of `bindNotification`, behind the same
 resolution (`tcbBindNotificationArm`): a bind is refused `flowDenied` unless
 the notification's and the thread's labels flow both ways.  Every other arm, and a
@@ -7171,16 +6984,6 @@ after seL4's own checks (`asidPoolAssignLabelGate`, D89). -/
 noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
     (tid : SeLe4n.ThreadId) (cap : Capability) (k : Kernel Unit) : Kernel Unit :=
   match sid with
-  | .serviceQuery =>
-    match cap.target with
-    | .serviceRegistry _ =>
-      serviceEndpointArm .serviceQuery tid xc fun _ epId => serviceQueryStaged ctx tid epId
-    | _ => k
-  | .serviceRevoke =>
-    match cap.target with
-    | .serviceRegistry _ =>
-      serviceEndpointArm .serviceRevoke tid xc fun _ epId => revokeServiceChecked ctx tid epId
-    | _ => k
   | .tcbBindNotification =>
     match cap.target with
     | .object tcbObjId => tcbBindNotificationArm (bindNotificationChecked ctx) tid xc tcbObjId
@@ -7227,8 +7030,8 @@ theorem bindNotificationChecked_ok {ctx : LabelingContext} {n : SeLe4n.ObjId}
   · cases h
 
 /-- A success through the gate is a success of the capability-only arm it
-stands for: each checked service arm is the unchecked arm once its gate
-admits, and a refusal is no success. -/
+stands for: each gated arm is the unchecked arm once its gate admits, and a
+refusal is no success. -/
 theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {e : Concurrency.CoreId} {cap : Capability} {k : Kernel Unit}
     {st : SystemState} {r : Unit × SystemState}
@@ -7243,37 +7046,16 @@ theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : Sysc
     cases hT : cap.target <;> rw [hT] at h hC <;> simp only [Option.some.injEq] at hC <;>
       subst hC <;> first | exact h | exact schedContextBindLabelGate_ok h |
         exact asidPoolAssignLabelGate_ok h | skip
-  · simp only [serviceEndpointArm] at h ⊢
-    cases hR : resolveServiceEndpoint .serviceRevoke tid decoded.msgInfo.extraCaps st with
-    | error e => simp only [hR] at h; cases h
-    | ok p =>
-      obtain ⟨_, epId⟩ := p
-      simp only [hR] at h ⊢
-      by_cases hA : serviceEndpointWriteAdmitted ctx tid epId = true
-      · simpa [revokeServiceChecked, hA] using h
-      · simp [revokeServiceChecked, hA] at h
-  · simp only [serviceEndpointArm] at h ⊢
-    cases hR : resolveServiceEndpoint .serviceQuery tid decoded.msgInfo.extraCaps st with
-    | error e => simp only [hR] at h; cases h
-    | ok p =>
-      obtain ⟨_, epId⟩ := p
-      simp only [hR] at h ⊢
-      by_cases hA : serviceEndpointReadAdmitted ctx tid epId = true
-      · simpa [serviceQueryStaged, lookupServiceChecked, hA] using h
-      · simp [serviceQueryStaged, lookupServiceChecked, hA] at h
   · exact tcbBindNotificationArm_ok_of_bind_ok (fun _ _ _ _ hB => bindNotificationChecked_ok hB) h
 
-/-- Every arm but the two service arms, the two binds and the assign is
-ungated. -/
-@[simp] theorem dispatchCapabilityOnlyChecked_of_not_service (ctx : LabelingContext) {sid : SyscallId}
+/-- Every arm but the two binds and the assign is ungated. -/
+@[simp] theorem dispatchCapabilityOnlyChecked_of_ungated (ctx : LabelingContext) {sid : SyscallId}
     (xc : Nat) (tid : SeLe4n.ThreadId) (cap : Capability) (k : Kernel Unit)
-    (hQ : sid ≠ .serviceQuery) (hR : sid ≠ .serviceRevoke) (hB : sid ≠ .schedContextBind)
+    (hB : sid ≠ .schedContextBind)
     (hN : sid ≠ .tcbBindNotification) (hA : sid ≠ .asidPoolAssign) :
     dispatchCapabilityOnlyChecked ctx sid xc tid cap k = k := by
   unfold dispatchCapabilityOnlyChecked
   split
-  · exact absurd rfl hQ
-  · exact absurd rfl hR
   · exact absurd rfl hN
   · exact absurd rfl hB
   · exact absurd rfl hA
@@ -7695,7 +7477,6 @@ theorem receiveCompletesSignal_lowEquivalent (ctx : LabelingContext)
       simp only [hN]
     · simp only [Bool.not_eq_true] at hF
       simp [hF]
-
 
 /-- **The checked receive arm once its gate has passed and its busy reply is
 cancelled** (`dispatchWithCapChecked`'s `.receive` arm, WS-SX SX4): the reply
@@ -8151,32 +7932,9 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
             | .error e => .error e
             | .ok (src, dst) => cspaceMoveChecked ctx src dst st
     | _ => fun _ => .error (.invalidCapability 0)
-  -- V8-H/D1: cspaceDelete, vspaceMap, vspaceUnmap, serviceRevoke,
-  -- serviceQuery, schedContextConfigure, schedContextBind, schedContextUnbind,
-  -- tcbSuspend, tcbResume are all handled by dispatchCapabilityOnly above.
-  -- T6-I: Service register — checked for thread→service flow
-  -- WS-SX SX6.7: invoked on the service-registry capability; the endpoint the
-  -- service is registered on is extra capability 0 (`resolveServiceEndpoint`).
-  | .serviceRegister =>
-    match cap.target with
-    | .serviceRegistry _ =>
-      fun st => match decodeServiceRegisterArgs decoded with
-      | .error e => .error e
-      | .ok args =>
-          serviceEndpointArm .serviceRegister tid decoded.msgInfo.extraCaps (fun epCap _ st =>
-            let iface : InterfaceSpec := {
-              ifaceId         := args.interfaceId
-              methodCount     := args.methodCount
-              maxMessageSize  := args.maxMessageSize
-              maxResponseSize := args.maxResponseSize
-              requiresGrant   := args.requiresGrant
-            }
-            let reg : ServiceRegistration := {
-              iface := iface
-              endpointCap := epCap
-            }
-            registerServiceChecked ctx tid reg st) st
-    | _ => fun _ => .error (.invalidCapability 0)
+  -- V8-H/D1: cspaceDelete, vspaceMap, vspaceUnmap, schedContextConfigure,
+  -- schedContextBind, schedContextUnbind, tcbSuspend, tcbResume are all handled
+  -- by dispatchCapabilityOnly above.
   -- V2-A/T6-I: Notification signal — checked for signaler→notification flow
   | .notificationSignal =>
     match cap.target with
@@ -8438,7 +8196,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         else .error .illegalAuthority
   -- AE1-A/AE1-B/AE1-C: All remaining capability-only arms (tcbSetPriority,
   -- tcbSetMCPriority, tcbSetIPCBuffer, cspaceDelete, vspaceMap,
-  -- vspaceUnmap, serviceRevoke, serviceQuery, schedContextConfigure,
+  -- vspaceUnmap, schedContextConfigure,
   -- schedContextBind, schedContextUnbind, tcbSuspend, tcbResume) are handled by
   -- dispatchCapabilityOnly returning `some` above. This wildcard is provably
   -- unreachable (see dispatchWithCapChecked_wildcard_unreachable below).
@@ -9008,7 +8766,6 @@ theorem endpointReplyRecvAnsweringBodyThenR_split (answer : Option Architecture.
         obtain ⟨ret, st1q⟩ := p
         dsimp only
 
-
 /-- **The state an answering reply-receive reads its receive capability on**:
 the state its reply step leaves, where that step completes -- the `.reply`
 arm's transition where the receive completes a signal
@@ -9263,8 +9020,6 @@ receiver's where the sender the code names waited before the receive
   else if awaited && !replyRecvSenderAwaitsReceive s ⟨sourceCode⟩ then joinTaintAt s tid.toObjId wS
   else s
 
-
-
 /-- **An answering reply-receive whose receive capability is read after the
 reply, compiled** (WS-SX SX36): `replyRecvAnsweringThenR` with its taint step
 taken through words captured as scalars -- the server's before the reply
@@ -9412,8 +9167,6 @@ theorem applySyscallTaint_receiveLegPlan (sA : SystemState) (tid : SeLe4n.Thread
         applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h,
         joinTaintAt_toWords_of_decode _ _ hn]
 
-
-
 /-- **The answered reply's plan is the compiled step**: the server's words
 captured on the entry state join the caller's. -/
 theorem applySyscallTaint_answeredPlan (st : SystemState) (tid prevCaller : SeLe4n.ThreadId)
@@ -9523,7 +9276,6 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
           · next e s hL => simp only [hL, replyRecvReceiveLegRefusalTaint_eq_step]
           · next summary s hL => simp only [hL]
     · simp only [hAd, Bool.false_eq_true, ↓reduceIte]
-
 
 /-- **The taint step a checked arm's commit takes** (WS-SX SX36): the plan of
 the syscall on the entry state (`syscallTaintPlan`), except for a reply-receive
@@ -9651,7 +9403,6 @@ theorem checkedArmTaint_of_entryOrder {ctx : LabelingContext} {decoded : Syscall
       | none => rfl
       | some q => obtain ⟨_, _, _, _⟩ := q; dsimp only; rw [h]
   · rw [if_neg hSid]
-
 
 /-- **A checked syscall's arm, after the caller and its gate are known**: the
 `.replyRecv` syscall in seL4's order (`dispatchReplyRecvAfterReply`, its receive
@@ -10022,7 +9773,6 @@ theorem dispatchSyscallArmChecked_ok {ctx : LabelingContext}
     obtain ⟨cap, hL, hA, hD⟩ := syscallInvokeTyped_ok _ _ _ st () st' h
     exact ⟨st, cap, fun _ => rfl, hL, hA, hD⟩
 
-
 /-- **A completed checked arm held its capability with its right on the state
 its lookup ran on** (seL4's `handleInvocation`, and for an answering
 `.replyRecv`, `handleRecv` after it): a real slot, the capability in it and its
@@ -10057,7 +9807,6 @@ theorem dispatchSyscallArmChecked_preserves_projection {ctx : LabelingContext}
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨s, cap, hS, hL, -, hD⟩ := dispatchSyscallArmChecked_ok h
   exact hInnerProj s cap hS (syscallResolveCap_of_lookup gate s cap s hL) st' hD
-
 
 /-- T6-I: Policy-checked dispatch variant. Routes syscalls through
     information-flow-checked wrappers when a `LabelingContext` is provided.
@@ -10477,7 +10226,7 @@ noncomputable def syscallEntryChecked (ctx : LabelingContext)
       | .error e => .error e
       | .ok (regs, _) =>
         -- AK4-A.6 (R-ABI-C01): Use state-aware decode so 5-arg syscalls
-        -- (`serviceRegister`, `schedContextConfigure`) merge IPC-buffer
+        -- (`schedContextConfigure`, `cspaceMint`) merge IPC-buffer
         -- overflow registers into `msgRegs` per seL4 convention.
         -- WS-SX SX7: the operation is selected as seL4's `handleSyscall` and
         -- `decodeInvocation` select it -- from the syscall `x7` names, the type
@@ -10508,130 +10257,6 @@ noncomputable def syscallEntryChecked (ctx : LabelingContext)
 -- ============================================================================
 -- U5-A/U5-D: Dispatch structural equivalence theorems
 -- ============================================================================
-
-/-- The checked `.serviceRevoke` arm is the unchecked one behind the write gate:
-the policy-checked revoke `revokeServiceChecked` at the endpoint extra
-capability 0 names (WS-SX SX6.7, `serviceEndpointArm`). -/
-theorem dispatchWithCapChecked_serviceRevoke_eq
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64)
-    (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap =
-    serviceEndpointArm .serviceRevoke tid decoded.msgInfo.extraCaps
-      (fun _ epId => revokeServiceChecked ctx tid epId) := by
-  simp only [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget,
-    dispatchCapabilityOnlyChecked]
-
-/-- The checked `.serviceQuery` arm is the unchecked one behind the read gate:
-`serviceQueryStaged`, the arm's staging over the policy-checked lookup
-`lookupServiceChecked`, at the endpoint extra capability 0 names. -/
-theorem dispatchWithCapChecked_serviceQuery_eq
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64)
-    (hSyscall : decoded.syscallId = .serviceQuery) (hTarget : cap.target = .serviceRegistry code) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap =
-      serviceEndpointArm .serviceQuery tid decoded.msgInfo.extraCaps
-        (fun _ epId => serviceQueryStaged ctx tid epId) := by
-  simp only [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget,
-    dispatchCapabilityOnlyChecked]
-
-/-- A service arm on an endpoint that resolves is its continuation on it. -/
-theorem serviceEndpointArm_of_resolved {sid : SyscallId} {tid : SeLe4n.ThreadId} {xc : Nat}
-    {st : SystemState} {epCap : Capability} {epId : SeLe4n.ObjId}
-    (k : Capability → SeLe4n.ObjId → Kernel Unit)
-    (hRes : resolveServiceEndpoint sid tid xc st = .ok (epCap, epId)) :
-    serviceEndpointArm sid tid xc k st = k epCap epId st := by
-  simp [serviceEndpointArm, hRes]
-
-/-- **The query refuses an endpoint the caller may not read**, before any lookup:
-whatever the endpoint records, and whether it records anything, the checked
-`.serviceQuery` arm answers `flowDenied` when the endpoint's label does not flow
-to the caller's.  The refusal reads labels only, so it says nothing about the
-registry or the endpoint. -/
-theorem dispatchWithCapChecked_serviceQuery_refuses_unreadable_endpoint
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .serviceQuery) (hTarget : cap.target = .serviceRegistry code)
-    (hRes : resolveServiceEndpoint .serviceQuery tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
-    (hAdm : serviceEndpointReadAdmitted ctx tid epId = false) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .flowDenied := by
-  rw [dispatchWithCapChecked_serviceQuery_eq ctx decoded tid executingCore gate cap code
-    hSyscall hTarget, serviceEndpointArm_of_resolved _ hRes]
-  simp [serviceQueryStaged, lookupServiceChecked, hAdm]
-
-/-- **The revoke refuses an endpoint the caller may not write**, before reading
-what it records. -/
-theorem dispatchWithCapChecked_serviceRevoke_refuses_unwritable_endpoint
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code)
-    (hRes : resolveServiceEndpoint .serviceRevoke tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
-    (hAdm : serviceEndpointWriteAdmitted ctx tid epId = false) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .flowDenied := by
-  rw [dispatchWithCapChecked_serviceRevoke_eq ctx decoded tid executingCore gate cap code
-    hSyscall hTarget, serviceEndpointArm_of_resolved _ hRes]
-  simp [revokeServiceChecked, hAdm]
-
-/-- **The revoke removes the registration the named endpoint records, and no
-other.**  The service is the one the endpoint records (`serviceRegistered`,
-under the endpoint's own id), never named by a caller-supplied word: the arm
-reads no message register. -/
-theorem dispatchWithCapChecked_serviceRevoke_removes_recorded_registration
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (ep : Endpoint)
-    (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code)
-    (hRes : resolveServiceEndpoint .serviceRevoke tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
-    (hAdm : serviceEndpointWriteAdmitted ctx tid epId = true)
-    (hEp : st.objects[epId]? = some (.endpoint ep)) (hCode : ep.serviceRegistered = true) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      revokeService (⟨epId.word⟩ : ServiceId) st := by
-  rw [dispatchWithCapChecked_serviceRevoke_eq ctx decoded tid executingCore gate cap code
-    hSyscall hTarget, serviceEndpointArm_of_resolved _ hRes]
-  simp [revokeServiceChecked, hAdm, revokeServiceByRecordedRegistration, SystemState.getObject?, hEp,
-    hCode]
-
-/-- **A revoke on an endpoint that records no service fails with
-`objectNotFound` and removes nothing**: a missing object, or an endpoint whose
-registration was already revoked.  An endpoint capability therefore cannot
-reach another endpoint's registration. -/
-theorem dispatchWithCapChecked_serviceRevoke_objectNotFound_of_unrecorded
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code)
-    (hRes : resolveServiceEndpoint .serviceRevoke tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
-    (hAdm : serviceEndpointWriteAdmitted ctx tid epId = true)
-    (hNone : ∀ ep, st.objects[epId]? = some (.endpoint ep) → ep.serviceRegistered = false) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .objectNotFound := by
-  rw [dispatchWithCapChecked_serviceRevoke_eq ctx decoded tid executingCore gate cap code
-    hSyscall hTarget, serviceEndpointArm_of_resolved _ hRes]
-  simp only [revokeServiceChecked, hAdm, if_true]
-  unfold revokeServiceByRecordedRegistration SystemState.getObject?
-  split
-  · rename_i ep hEp
-    rw [hNone ep hEp]
-  · rfl
-
-/-- **Registration refuses an endpoint the caller may not write**: the gate reads
-the endpoint's own label (`objectLabelOf`), so a caller cannot record a
-service on an endpoint above it whatever service id it would be given. -/
-theorem dispatchWithCapChecked_serviceRegister_refuses_unwritable_endpoint
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
-    (epId : SeLe4n.ObjId) (st : SystemState)
-    (args : Architecture.SyscallArgDecode.ServiceRegisterArgs)
-    (hSyscall : decoded.syscallId = .serviceRegister) (hTarget : cap.target = .serviceRegistry code)
-    (hArgs : Architecture.SyscallArgDecode.decodeServiceRegisterArgs decoded = .ok args)
-    (hRes : resolveServiceEndpoint .serviceRegister tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
-    (hAdm : serviceEndpointWriteAdmitted ctx tid epId = false) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .flowDenied := by
-  obtain ⟨_, _, _, hTg, _, _⟩ := resolveServiceEndpoint_ok _ _ _ _ _ _ hRes
-  simp [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget, hArgs,
-    serviceEndpointArm, hRes, registerServiceChecked, registrationWriteAdmitted, hTg, hAdm]
 
 -- ============================================================================
 -- AJ1-D (M-01): Reply/ReplyRecv conditional equivalence theorems
@@ -10777,7 +10402,6 @@ theorem syscallInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
             simp [dispatchWithCapChecked, dispatchCapabilityOnly, hSid, hT]
           exact ⟨_, hD⟩
 
-
 -- ============================================================================
 -- WS-J1-C: Soundness theorems
 -- ============================================================================
@@ -10790,7 +10414,7 @@ theorem syscallInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
 theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
     sid ∈ ([.send, .receive, .call, .reply, .cspaceMint, .cspaceCopy,
             .cspaceMove, .cspaceDelete, .vspaceMap,
-            .vspaceUnmap, .serviceRegister, .serviceRevoke, .serviceQuery,
+            .vspaceUnmap,
             .notificationSignal, .notificationWait, .replyRecv,
             .schedContextConfigure, .schedContextBind,
             .schedContextUnbind, .tcbSuspend, .tcbResume,
@@ -11303,8 +10927,8 @@ theorem dispatchWithCapChecked_reply_populates_msg
 -- path stages exactly the value its shape declares, so the boundary's
 -- pass-through read is of fresh data, never the caller's staged arguments.
 -- `syscallReturnShape_value_returning` pins the value surface at exactly
--- {.receive, .call, .serviceQuery, .notificationWait, .replyRecv, .auditRead,
--- .auditDrain}; the seven theorems below cover it (`.call` through the reply
+-- {.receive, .call, .notificationWait, .replyRecv, .auditRead,
+-- .auditDrain}; the six theorems below cover it (`.call` through the reply
 -- arm, per §3.5: a call never returns at its own boundary).  WS-SM SM9.A.10
 -- added the last two, and for them the staging step is not a refinement but
 -- the point: a reader that computes the right word and does not stage it hands
@@ -11357,37 +10981,6 @@ theorem dispatchArm_notificationWait_matches_returnShape
   · rw [readReturnFrame_maybeDonateSchedContext _ _ _ _
       (writeReturnFrameToTcb_preserves_objects_invExt _ _ _ hObjInv)]
     exact Architecture.readReturnFrame_writeReturnFrame st1 tid _ tcb hTcb hObjInv
-
-/-- RA.B.8, `.serviceQuery` (`.word`): the arm stages the resolved
-registration's `ServiceId` — the answer it used to discard — and, the caller
-having trapped with `Call` (`hCall`; seL4 replies only on `Call`), the boundary
-read recovers it beside the success label and the message registers the caller
-held.  Stated like its four siblings, over the live
-dispatch at the given state, so the lookup hypothesis is load-bearing (a
-first draft concluded only the arm's generic function equality and never
-consumed `hLookup` — the decorative-hypothesis defect class SM8.D's
-review history records). -/
-theorem dispatchArm_serviceQuery_matches_returnShape
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (cap : Capability) (code : UInt64) (epCap : Capability) (epId : SeLe4n.ObjId)
-    (st st' : SystemState) (reg : ServiceRegistration) (tcb : TCB)
-    (hSyscall : decoded.syscallId = .serviceQuery)
-    (hTarget : cap.target = .serviceRegistry code)
-    (hRes : resolveServiceEndpoint .serviceQuery tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
-    (hLookup : lookupServiceChecked ctx tid epId st = .ok (reg, st'))
-    (hTcb : st'.getTcb? tid = some tcb)
-    (hCall : tcb.trappedCall = true)
-    (hObjInv : st'.objects.invExt) :
-    Architecture.syscallReturnShape .serviceQuery = .word ∧
-    ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
-      Architecture.readReturnFrame stPost tid
-        = { Architecture.readReturnFrame st' tid with x0 := reg.sid.word, x1 := 0 } := by
-  refine ⟨rfl,
-    Architecture.writeCallReturnWord st' tid reg.sid.word,
-    ?_, ?_⟩
-  · simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked,
-      serviceEndpointArm, hRes, serviceQueryStaged, hSyscall, hTarget, hLookup]
-  · exact Architecture.readReturnFrame_writeCallReturnWord st' tid _ tcb hTcb hObjInv hCall
 
 /-- RA.B.8 / WS-SM SM9.A.10, `.auditRead` (`.word`): the arm stages **the
 selected word** — the entry the caller's index names, at the caller's own
@@ -11818,9 +11411,9 @@ theorem dispatchWithCapChecked_layer2_decode_pure
     **Closure status (v0.29.12, post-audit classification):** `hArmProj`
     remains externally-supplied, BUT every cap-only arm now has a NAMED
     per-op preservation theorem that the caller can directly reference. The
-    14 arms fall into THREE substantiveness tiers:
+    12 arms fall into THREE substantiveness tiers:
 
-    **Fully substantive (6/14)** — proof uses only observability
+    **Fully substantive (4/12)** — proof uses only observability
     hypotheses, store invariants and pre-proven frame lemmas; NO abstract
     closures:
     - `.schedContextBind` → `schedContextBind_preserves_projection` (AK6F.14,
@@ -11830,22 +11423,10 @@ theorem dispatchWithCapChecked_layer2_decode_pure
     - `.cspaceDelete`, the slot delete alone →
        `cspaceDeleteSlot_preserves_projection`.  The arm runs the zombie
        delete (`cspaceDeleteSlotZombie`); see the step-stated forms below.
-    - `.serviceRevoke` → `revokeServiceChecked_preserves_projection`; the
-       admitted revoke removes the registration the invoked endpoint records
-       (`revokeServiceByRecordedRegistration_preserves_projection`), which the
-       projected registry hides because its endpoint is one the caller may
-       write and so one the observer cannot see.  Paired NI:
-       `revokeServiceChecked_NI`.
-    - `.serviceQuery` → `serviceQueryStaged_preserves_projection` for the
-       state, and `serviceQueryStaged_answer_lowEquivalent` for the answer:
-       the arm's outcome in two low-equivalent states is the same refusal or
-       the same `x0` word, because the read gate admits only an endpoint the
-       caller may read and the projected registry carries that endpoint's
-       registration.  Paired NI: `serviceQueryStaged_NI`.
     - `.tcbSetIPCBuffer` → `setIPCBufferOp_preserves_projection`
     - `.vspaceMap` → `vspaceMapPageCheckedWithFlushFromState_preserves_projection`
 
-    **Substantive over the step, scheduling point hidden (2/14)** — the
+    **Substantive over the step, scheduling point hidden (2/12)** — the
     priority arms' theorems (`InformationFlow/PriorityNonInterference.lean`,
     WS-SX SX52) discharge the optional local preemption from the executing
     core's scheduling point, hidden (`schedulingPointHidden`), with the run
@@ -11857,7 +11438,7 @@ theorem dispatchWithCapChecked_layer2_decode_pure
       SM8.B; same reroute), through the shared
       `applyPriorityChangeOnCore_preserves_projection`.
 
-    **Substantive over the live arm's step (5/14)** — WS-SX SX52
+    **Substantive over the live arm's step (5/12)** — WS-SX SX52
     (`InformationFlow/OperationLiftNonInterference.lean`):
     - `.vspaceUnmap` → `vspaceUnmapFrameCap_preserves_projection`, at a hidden
       CNode holding the frame capability and a hidden root for the page it
@@ -11900,8 +11481,6 @@ theorem dispatchWithCapChecked_layer2_decode_pure
     | `.cspaceDelete` | **`cspaceDeleteSlotZombie_leaf_preserves_projection`** (FinalisingDeleteNonInterference.lean) on a leaf, through **`cspaceDeleteSlotFinalising_preserves_projection`**; the zombie loop's passes are not yet covered |
     | `.vspaceMap` | `vspaceMapPage_preserves_projection` (Operations.lean:753); requires `hRootHigh` via ASID resolution |
     | `.vspaceUnmap` | **`vspaceUnmapFrameCap_preserves_projection`** (OperationLiftNonInterference.lean), at a hidden CNode and a hidden root for the recorded page |
-    | `.serviceRevoke` | reduces to `cspaceRevoke_preserves_projection` (Operations.lean:1000) through the orchestrator |
-    | `.serviceQuery` | read-only (`lookupServiceByRecordedRegistration` does not mutate state) |
     | `.schedContextBind` | **`schedContextBind_preserves_projection`** (PerCoreSchedulerNonInterference.lean), at a hidden context and thread |
     | `.schedContextConfigure/Unbind` | **`schedControlConfigure_preserves_projection`** / **`schedContextUnbindAllOnCore_preserves_projection`** (OperationLiftNonInterference.lean), at a hidden context and bound thread |
     | `.tcbSetIPCBuffer` | **`setIPCBufferOp_preserves_projection`** (Operations.lean — AK6-F.2b, v0.29.10) |

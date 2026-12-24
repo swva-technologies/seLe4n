@@ -593,12 +593,6 @@ theorem rescheduleSgisFromFlags_nil_of_eq (v : PerCoreFlags) :
   markKeyChangeFor_extract_frame (fun s => s.lifecycle) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markKeyChangeFor_interfaceRegistry (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    (markKeyChangeFor st tid k).interfaceRegistry = st.interfaceRegistry :=
-  markKeyChangeFor_extract_frame (fun s => s.interfaceRegistry) st tid k
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markKeyChangeFor_tlb (st : SystemState) (tid : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).tlb = st.tlb :=
@@ -806,11 +800,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
   markKeyChangeFrom_extract_frame (fun s => s.asidPools) pre st tid
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markKeyChangeFrom_interfaceRegistry (pre st : SystemState) (tid : SeLe4n.ThreadId) :
-    (markKeyChangeFrom pre st tid).interfaceRegistry = st.interfaceRegistry :=
-  markKeyChangeFrom_extract_frame (fun s => s.interfaceRegistry) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markKeyChangeFrom_tlb (pre st : SystemState) (tid : SeLe4n.ThreadId) :
     (markKeyChangeFrom pre st tid).tlb = st.tlb :=
   markKeyChangeFrom_extract_frame (fun s => s.tlb) pre st tid
@@ -980,11 +969,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
 @[simp] theorem markCandidacyGainFor_lifecycle (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
     (markCandidacyGainFor st tid b).lifecycle = st.lifecycle :=
   markCandidacyGainFor_extract_frame (fun s => s.lifecycle) st tid b
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markCandidacyGainFor_interfaceRegistry (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
-    (markCandidacyGainFor st tid b).interfaceRegistry = st.interfaceRegistry :=
-  markCandidacyGainFor_extract_frame (fun s => s.interfaceRegistry) st tid b
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markCandidacyGainFor_tlb (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :

@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.IPC.Operations
-import SeLe4n.Kernel.Service.Registry
+import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
 -- `v0.35.164`: the per-core donation-cancellation arms live here now (they were
 -- in `IPC/CrossCore/Cancellation.lean`, which the destroy path cannot import),
@@ -464,16 +464,25 @@ noncomputable def removeFromBlockingEndpoint (st : SystemState) (tid : SeLe4n.Th
     else stSpliced
   | none => stSpliced
 
+/-- **`removedEndCode` out of line**: the end code a removal leaves at one queue
+boundary, computed by a call that takes and returns words.  The endpoint update
+below reads its four ends through it, so the update has no branch between taking
+the endpoint's cell apart and rebuilding it, and the compiled code rewrites the
+cell in place. -/
+@[noinline] def removedEndWord (endCode : UInt64) (tid : SeLe4n.ThreadId) (replacement : UInt64) :
+    UInt64 :=
+  removedEndCode endCode tid replacement
+
 /-- **The endpoint with each queue end that names the removed thread moved to
-its neighbour**: a head to `nextCode`, a tail to `prevCode` (`removedEndCode`,
+its neighbour**: a head to `nextCode`, a tail to `prevCode` (`removedEndWord`,
 which is `queueRemoveBoundary` on link words), the other ends kept. -/
 @[inline] def endpointEndsRemoved (tid : SeLe4n.ThreadId) (nextCode prevCode : UInt64) :
     KernelObject → KernelObject
   | .endpoint e => .endpoint { e with
-      sendHeadCode := removedEndCode e.sendHeadCode tid nextCode,
-      sendTailCode := removedEndCode e.sendTailCode tid prevCode,
-      recvHeadCode := removedEndCode e.recvHeadCode tid nextCode,
-      recvTailCode := removedEndCode e.recvTailCode tid prevCode }
+      sendHeadCode := removedEndWord e.sendHeadCode tid nextCode,
+      sendTailCode := removedEndWord e.sendTailCode tid prevCode,
+      recvHeadCode := removedEndWord e.recvHeadCode tid nextCode,
+      recvTailCode := removedEndWord e.recvTailCode tid prevCode }
   | o => o
 
 /-- **`removeFromBlockingEndpoint`, each write in its slot**: the neighbours'

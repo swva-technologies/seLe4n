@@ -522,33 +522,25 @@ tells the reserved id from none; every other kind holds neither.  The part of th
   | .notification n => (0, SeLe4n.ThreadId.optCode n.boundTCB)
   | _ => (0, 0)
 
-/-- **The table back-links an object holds**: an endpoint's service record
-while a service is registered on it (the flag and the registration's words,
-`Endpoint.service`; the clear record otherwise, so a clear flag is a clear
-back-link whatever words an endpoint carries); every other kind holds none.
-The registry is read off these records (`SystemState.serviceRegistry`), so a
-registration names the endpoint recording it.  (An interrupt's notification is
-named by the capability in the interrupt's node slot, which the derivation tree
-sees, so it needs no back-link.)
-
-WS-ZA ZA5.11: and **the taint words** a thread or a notification holds (the
-carved words, the empty taint, on every other kind): the declassification
-taint table names objects by id outside every slot too, and each object records
-the entry naming it, so a write keeping an object's back-links keeps its taint
-(`kindPreservingWrite`, `SystemState.TableReferenceFrame`).  Only threads and
-notifications hold content (`contentTrackedFields`), so only they hold taint. -/
-@[inline] def tableBackLinks (o : KernelObject) :
-    EndpointService × SeLe4n.Kernel.TaintWords :=
+/-- **The table back-links an object holds**: the taint words a thread or a
+notification holds (WS-ZA ZA5.11; the carved words, the empty taint, on every
+other kind).  The declassification taint names objects by id outside every
+slot, and each object records the entry naming it, so a write keeping an
+object's back-links keeps its taint (`kindPreservingWrite`,
+`SystemState.TableReferenceFrame`).  Only threads and notifications hold
+content (`contentTrackedFields`), so only they hold taint.  (An interrupt's
+notification is named by the capability in the interrupt's node slot, which the
+derivation tree sees, so it needs no back-link.) -/
+@[inline] def tableBackLinks (o : KernelObject) : SeLe4n.Kernel.TaintWords :=
   match o with
-  | .endpoint ep => (if ep.serviceRegistered then ep.service else {}, {})
-  | .notification n => ({}, n.taintWords)
-  | .tcb t => ({}, t.taintWords)
-  | _ => ({}, {})
+  | .notification n => n.taintWords
+  | .tcb t => t.taintWords
+  | _ => {}
 
 /-- WS-ZA ZA5.11: **the taint words an object holds** — a thread's or a
 notification's; the carved words on every other kind. -/
 @[inline] def taintWords (o : KernelObject) : SeLe4n.Kernel.TaintWords :=
-  o.tableBackLinks.2
+  o.tableBackLinks
 
 /-- WS-ZA ZA5.11: **the object with its taint words written** — a thread or a
 notification; every other kind holds none and is returned as it is. -/
@@ -586,10 +578,10 @@ theorem taintWords_withTaintWords {o : KernelObject} (h : o.holdsTaint = true)
     (w : SeLe4n.Kernel.TaintWords) : (o.withTaintWords w).taintWords = w := by
   cases o <;> first | rfl | (simp [holdsTaint] at h)
 
-/-- A word write changes no back-link but the words. -/
+/-- A word write's back-links are the words written. -/
 theorem tableBackLinks_withTaintWords {o : KernelObject} (h : o.holdsTaint = true)
     (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).tableBackLinks = (o.tableBackLinks.1, w) := by
+    (o.withTaintWords w).tableBackLinks = w := by
   cases o <;> first | rfl | (simp [holdsTaint] at h)
 
 /-- Erasure forgets every word write. -/

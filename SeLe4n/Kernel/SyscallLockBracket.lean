@@ -804,7 +804,6 @@ theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (de
       | irqControl _ => rw [hTgt] at h; exact absurd h (by simp)
       | asidControl _ => rw [hTgt] at h; exact absurd h (by simp)
       | asidPool _ => rw [hTgt] at h; exact absurd h (by simp)
-      | serviceRegistry _ => rw [hTgt] at h; exact absurd h (by simp)
       | object objId =>
       rw [hTgt] at h
       simp only at h

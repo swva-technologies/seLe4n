@@ -29,10 +29,7 @@ pub enum SyscallId {
     // VSpace
     VSpaceMap = 9,
     VSpaceUnmap = 10,
-    // Service (WS-Q1-D)
-    ServiceRegister = 11,
-    ServiceRevoke = 12,
-    ServiceQuery = 13,
+    // 11-13: retired (the service registry's register, revoke, query); reserved.
     // Notification (V2-A)
     NotificationSignal = 14,
     NotificationWait = 15,
@@ -198,7 +195,7 @@ pub enum SyscallId {
 
 impl SyscallId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 48;
+    pub const COUNT: usize = 45;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
@@ -210,8 +207,10 @@ impl SyscallId {
     /// `tcbSetFaultHandler`; since WS-SX SX6.5 the fault endpoint is
     /// `TcbSetSpace`'s (38) extra capability 0, as in seL4-MCS.  `37` was
     /// the untyped reset; seL4 resets inside `Untyped_Retype`, as the carve
-    /// does (WS-SX SX7.1).
-    pub const RETIRED: [u64; 3] = [8, 34, 37];
+    /// does (WS-SX SX7.1).  `11`, `12` and `13` were the service registry's
+    /// register, revoke and query; the kernel keeps no service registry,
+    /// and naming is user space's, as in seL4.
+    pub const RETIRED: [u64; 6] = [8, 11, 12, 13, 34, 37];
 
     /// Convert from a raw `u64` value. Returns `None` for out-of-range.
     /// Lean: `SyscallId.ofNat?`
@@ -227,9 +226,6 @@ impl SyscallId {
             7 => Some(Self::CSpaceDelete),
             9 => Some(Self::VSpaceMap),
             10 => Some(Self::VSpaceUnmap),
-            11 => Some(Self::ServiceRegister),
-            12 => Some(Self::ServiceRevoke),
-            13 => Some(Self::ServiceQuery),
             14 => Some(Self::NotificationSignal),
             15 => Some(Self::NotificationWait),
             16 => Some(Self::ReplyRecv),
@@ -313,9 +309,6 @@ impl SyscallId {
             Self::VSpaceUnmap => Some(47),
             Self::AsidControlMakePool => Some(53),
             Self::AsidPoolAssign => Some(54),
-            Self::ServiceRegister => Some(57),
-            Self::ServiceRevoke => Some(58),
-            Self::ServiceQuery => Some(59),
             Self::MintReplyCap => Some(60),
             Self::Declassify => Some(61),
             Self::AuditRead => Some(62),
@@ -371,8 +364,6 @@ impl SyscallId {
             // WS-SX SX6.3 (D6): `Page_Map` and `Page_Unmap` are invocations of
             // the frame capability, held with `Read` (Lean `syscallRequiredRight`).
             Self::VSpaceMap | Self::VSpaceUnmap => AccessRight::Read,
-            Self::ServiceRegister | Self::ServiceRevoke => AccessRight::Write,
-            Self::ServiceQuery => AccessRight::Read,
             Self::NotificationSignal => AccessRight::Write,
             Self::NotificationWait => AccessRight::Read,
             Self::ReplyRecv => AccessRight::Read,
@@ -575,7 +566,7 @@ mod tests {
 
     #[test]
     fn retired_lifecycle_retype_number_is_reserved() {
-        assert_eq!(SyscallId::RETIRED, [8, 34, 37]);
+        assert_eq!(SyscallId::RETIRED, [8, 11, 12, 13, 34, 37]);
         assert!(SyscallId::from_u64(8).is_none());
     }
 
@@ -613,20 +604,6 @@ mod tests {
     fn required_right_vspace() {
         assert_eq!(SyscallId::VSpaceMap.required_right(), AccessRight::Read);
         assert_eq!(SyscallId::VSpaceUnmap.required_right(), AccessRight::Read);
-    }
-
-    #[test]
-    fn required_right_service() {
-        assert_eq!(
-            SyscallId::ServiceRegister.required_right(),
-            AccessRight::Write
-        );
-        assert_eq!(
-            SyscallId::ServiceRevoke.required_right(),
-            AccessRight::Write
-        );
-        // ServiceQuery requires Read (not Write) — Lean API.lean:318
-        assert_eq!(SyscallId::ServiceQuery.required_right(), AccessRight::Read);
     }
 
     #[test]
@@ -789,7 +766,7 @@ mod tests {
         );
         assert_eq!(SyscallId::AsidControlMakePool.label(), Some(53));
         assert_eq!(SyscallId::from_u64(51), None);
-        assert_eq!(SyscallId::COUNT, 48);
+        assert_eq!(SyscallId::COUNT, 45);
         assert_eq!(SyscallId::ENCODING_BOUND, 51);
     }
 

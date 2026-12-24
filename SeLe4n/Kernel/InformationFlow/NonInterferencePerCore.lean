@@ -54,7 +54,7 @@ that decomposition applied to a different premise:
   the shared fragment of the global projection
   (`onCore_sharedFragment_eq_globalProjection`).  The boot core is the global
   projection itself; every other core is §2 at `c' = bootCoreId`.
-* §4 lifts all thirty-one `KernelOperation` variants.
+* §4 lifts all twenty-eight `KernelOperation` variants.
 * §6 carries the result through the SM3 two-phase-locking bracket.
 
 ## On the plan's proof sketch
@@ -84,7 +84,6 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 -- ============================================================================
 -- §1  The shared frame premise (the per-core one is `SlotConfinement.Predicate`)
 -- ============================================================================
-
 
 /-- SM8.B.2: **the shared half of the observer's view is unchanged.**
 
@@ -465,9 +464,8 @@ theorem trace_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfO
     (sharedViewUnchanged_of_globalProjection ctx observer
       (trace_preserves_projection ctx observer st st' hTrace))
 
-
 -- ============================================================================
--- §4  SM8.B.3 — the thirty-one per-operation lifts
+-- §4  SM8.B.3 — the twenty-eight per-operation lifts
 -- ============================================================================
 --
 -- §4a proves the confinement premise of §3 for each kernel operation the
@@ -531,7 +529,6 @@ theorem storeTcbIpcStateAndMessage_confinedToCore (st st' : SystemState)
   observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
     (storeTcbIpcStateAndMessage_scheduler_eq st st' tid ipc msg hStep)
     (storeTcbIpcStateAndMessage_machine_eq st st' tid ipc msg hStep)
-
 
 /-- `storeTcbIpcStateAndMessage_confinedToCore` for the store of a thread a signal wakes (`storeTcbSignalWoken`). -/
 theorem storeTcbSignalWoken_confinedToCore (st st' : SystemState)
@@ -875,7 +872,6 @@ theorem endpointSendDual_confinedToBootCore (st st' : SystemState)
               (observableSlotsConfinedToCore_of_scheduler_machine_eq _ (recordSendCap_scheduler _ _ _ _ _) rfl)
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
       simp [hObj] at hStep
-
 
 /-- `returnDonatedSchedContext` rewrites the donor/donee TCBs and the
 SchedContext; it touches neither the scheduler nor the machine. -/
@@ -1259,7 +1255,6 @@ theorem endpointReplyRecv_confinedToBootCore (st st' : SystemState)
             exact endpointReceiveDual_confinedToBootCore _ _ endpointId receiver _ replyId hRecv
     · simp at hStep
 
-
 /-! #### CDT and capability-store steps
 
 The capability operations thread through the CDT bookkeeping fields, which the
@@ -1350,7 +1345,6 @@ theorem cspaceMove_confinedToCore (st st' : SystemState) (src dst : CSpaceAddr) 
             subst hEq
             exact observableSlotsConfinedToCore_trans hInsC
               (observableSlotsConfinedToCore_trans hDelC (cdtMove_confinedToCore _ _ _ c₀))
-
 
 /-- SM8.B.3: `cspaceMint` writes only the object store (the derived cap lands
 through `cspaceInsertSlot`). -/
@@ -1472,69 +1466,7 @@ theorem vspaceLookup_confinedToCore (st st' : SystemState) (asid : SeLe4n.ASID)
     observableSlotsConfinedToCore st st' c₀ :=
   observableSlotsConfinedToCore_of_eq c₀ (vspaceLookup_preserves_state st asid vaddr paddr st' hStep)
 
-/-- SM8.B.3: `registerService` writes its endpoint's service record — neither
-the scheduler nor the machine. -/
-theorem registerService_confinedToCore (st st' : SystemState) (reg : ServiceRegistration)
-    (c₀ : CoreId) (hStep : registerService reg st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' c₀ := by
-  refine observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
-    (registerService_preserves_scheduler st st' reg hStep) ?_
-  obtain ⟨_, _, _, _, _, _, rfl⟩ := registerService_ok hStep
-  rfl
-
-/-- SM8.B.3: the checked service registration is either the unchecked one or a
-denial, so it is confined too. -/
-theorem registerServiceChecked_confinedToCore (ctx : LabelingContext) (st st' : SystemState)
-    (caller : SeLe4n.ThreadId) (reg : ServiceRegistration) (c₀ : CoreId)
-    (hStep : registerServiceChecked ctx caller reg st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' c₀ := by
-  have hFlow := enforcementSoundness_registerServiceChecked ctx caller reg st st' hStep
-  rw [registerServiceChecked_eq_registerService_when_allowed ctx caller reg st hFlow] at hStep
-  exact registerService_confinedToCore st st' reg c₀ hStep
-
-/-- SM8.B.3: `revokeService` clears its endpoint's service record — neither the
-scheduler nor the machine. -/
-theorem revokeService_confinedToCore (st st' : SystemState) (sid : ServiceId)
-    (c₀ : CoreId) (hStep : revokeService sid st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' c₀ := by
-  refine observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
-    (revokeService_preserves_scheduler st st' sid hStep) ?_
-  obtain ⟨_, _, _, rfl⟩ := revokeService_ok hStep
-  rfl
-
-/-- SM8.B.3: the checked revoke is the revoke of the registration its endpoint
-records, or a denial, so it is confined too. -/
-theorem revokeServiceChecked_confinedToCore (ctx : LabelingContext) (st st' : SystemState)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (c₀ : CoreId)
-    (hStep : revokeServiceChecked ctx caller epId st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' c₀ := by
-  have hFlow := enforcementSoundness_revokeServiceChecked ctx caller epId st st' hStep
-  rw [revokeServiceChecked_eq_revoke_when_allowed ctx caller epId st hFlow] at hStep
-  obtain ⟨sid, hRev⟩ := revokeServiceByRecordedRegistration_revokeService hStep
-  exact revokeService_confinedToCore st st' sid c₀ hRev
-
-/-- SM8.B.3: the checked query writes its caller's return frame only — a TCB's
-saved registers, neither the scheduler nor the machine. -/
-theorem serviceQueryStaged_confinedToCore (ctx : LabelingContext) (st st' : SystemState)
-    (caller : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (c₀ : CoreId)
-    (hStep : serviceQueryStaged ctx caller epId st = .ok ((), st')) :
-    observableSlotsConfinedToCore st st' c₀ := by
-  unfold serviceQueryStaged at hStep
-  split at hStep
-  · rename_i reg st₁ hLk
-    cases hStep
-    have hU := hLk
-    unfold lookupServiceChecked at hU
-    split at hU
-    · rw [lookupServiceByRecordedRegistration_preserves_state epId st reg st₁ hU]
-      exact observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
-        (Architecture.writeCallReturnWord_scheduler st caller _)
-        (Architecture.writeCallReturnWord_machine st caller _)
-    · cases hU
-  · cases hStep
-
-
-/-! ### §4b  The thirty-one per-operation non-interference theorems
+/-! ### §4b  The twenty-eight per-operation non-interference theorems
 
 One theorem per `KernelOperation` variant.  Each takes exactly the hypotheses
 its `NonInterferenceStep` constructor takes — no more — and concludes
@@ -1901,41 +1833,6 @@ theorem nonInterference_perCore_syscallDecodeError (ctx : LabelingContext) (obse
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.syscallDecodeError hEq) (observableSlotsConfinedToCore_of_eq bootCoreId hEq)
 
-theorem nonInterference_perCore_registerServiceChecked (ctx : LabelingContext)
-    (observer : IfObserver) (st st' : SystemState) (caller : SeLe4n.ThreadId)
-    (reg : ServiceRegistration)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hStep : registerServiceChecked ctx caller reg st = .ok ((), st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.registerServiceChecked caller reg hCallerHigh hStep)
-    (registerServiceChecked_confinedToCore ctx st st' caller reg bootCoreId hStep)
-
-theorem nonInterference_perCore_revokeServiceChecked (ctx : LabelingContext)
-    (observer : IfObserver) (st st' : SystemState) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hCallerHigh : threadObservable ctx observer caller = false)
-    (hStep : revokeServiceChecked ctx caller epId st = .ok ((), st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.revokeServiceChecked caller epId hCallerHigh hStep)
-    (revokeServiceChecked_confinedToCore ctx st st' caller epId bootCoreId hStep)
-
-theorem nonInterference_perCore_serviceQueryChecked (ctx : LabelingContext)
-    (observer : IfObserver) (st st' : SystemState) (caller : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId)
-    (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
-    (hBind : bindingLabelsEqual ctx st)
-    (hStep : serviceQueryStaged ctx caller epId st = .ok ((), st')) :
-    lowEquivalent_smp ctx observer st' st :=
-  nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.serviceQueryChecked caller epId hStep)
-    (serviceQueryStaged_confinedToCore ctx st st' caller epId bootCoreId hStep)
-
 /-! #### The four catch-all constructors
 
 `syscallDispatchHigh`, `endpointCallWithDonationHigh`,
@@ -1944,7 +1841,7 @@ projection hypothesis instead of an operational one, so nothing about their
 per-core write set can be derived — and under SMP the dispatch they stand for
 genuinely writes a remote core (the cross-core wake).  Each therefore takes the
 confinement premise; `perCoreConfinementDerived_count` records that this
-is exactly four of the thirty-one. -/
+is exactly four of the twenty-eight. -/
 
 theorem nonInterference_perCore_syscallDispatch (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState)
@@ -2028,7 +1925,7 @@ The match is exhaustive, so a new `KernelOperation` variant fails to compile
 until it is given a per-core theorem — the same tripwire the single-core
 mapping carries, one layer up.  `niStepCoverage_perCore_injective` makes the
 correspondence 1:1; the coverage count over the whole per-core taxonomy, these
-thirty-one and the per-core scheduler steps beside them, is
+twenty-eight and the per-core scheduler steps beside them, is
 `niStepCoverage_perCore_count` in `PerCoreSchedulerNonInterference.lean`
 (WS-ZA ZA6.30). -/
 def kernelOperationPerCoreNiTheorem : KernelOperation → String
@@ -2057,9 +1954,6 @@ def kernelOperationPerCoreNiTheorem : KernelOperation → String
   | .cspaceMutateHigh               => niName! nonInterference_perCore_cspaceMutate
   | .syscallDecodeError             => niName! nonInterference_perCore_syscallDecodeError
   | .syscallDispatchHigh            => niName! nonInterference_perCore_syscallDispatch
-  | .registerServiceChecked         => niName! nonInterference_perCore_registerServiceChecked
-  | .revokeServiceChecked           => niName! nonInterference_perCore_revokeServiceChecked
-  | .serviceQueryChecked            => niName! nonInterference_perCore_serviceQueryChecked
   | .endpointCallWithDonationHigh   => niName! nonInterference_perCore_endpointCallWithDonation
   | .endpointReplyWithReversionHigh => niName! nonInterference_perCore_endpointReplyWithReversion
   | .handleInterrupt                => niName! nonInterference_perCore_handleInterrupt
@@ -2082,7 +1976,7 @@ hypothesis and no operational one.
 silently classified any future `KernelOperation` variant as "derived" — a
 wildcard cannot be an exhaustiveness tripwire, and only
 `perCoreConfinementDerived_count` breaking would have caught it, one step
-removed from the cause.  Spelling all thirty-one arms out makes a new variant a
+removed from the cause.  Spelling all twenty-eight arms out makes a new variant a
 *compile* error here, at the table that would have mis-described it. -/
 def perCoreConfinementDerived : KernelOperation → Bool
   | .syscallDispatchHigh | .endpointCallWithDonationHigh
@@ -2095,10 +1989,9 @@ def perCoreConfinementDerived : KernelOperation → Bool
   | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
   | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
   | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
-  | .cspaceMutateHigh | .syscallDecodeError
-  | .registerServiceChecked | .revokeServiceChecked | .serviceQueryChecked => true
+  | .cspaceMutateHigh | .syscallDecodeError => true
 
-/-- SM8.B.5: twenty-seven of the thirty-one operations discharge the confinement
+/-- SM8.B.5: twenty-four of the twenty-eight operations discharge the confinement
 premise from their own semantics; exactly four — the catch-alls — do not.
 
 **Stated over `KernelOperation.all`** (WS-SM SM8.E.2), as the coverage count
@@ -2107,7 +2000,7 @@ not notice an operation added to the type.  The complement is stated
 too, so the two numbers are checked against the same enumeration rather than
 against each other's arithmetic. -/
 theorem perCoreConfinementDerived_count :
-    (KernelOperation.all.filter perCoreConfinementDerived).length = 27 := by decide
+    (KernelOperation.all.filter perCoreConfinementDerived).length = 24 := by decide
 
 /-- SM8.B.5: …and exactly four do not, so the split is total over the
 enumeration.  A future operation added to `KernelOperation.all` without a
@@ -2124,7 +2017,7 @@ post-state is `lowEquivalent_smp` to the pre-state.
 Like its single-core counterpart `niStepConstructorCoverage`, this witnesses
 *discoverability* over the operation taxonomy, not per-op semantics: the
 universal witness is the state-identity step.  The per-op semantic content is
-§4b's thirty-one theorems, indexed by `kernelOperationPerCoreNiTheorem`.  The
+§4b's twenty-eight theorems, indexed by `kernelOperationPerCoreNiTheorem`.  The
 exhaustive match is the tripwire — a new `KernelOperation` variant makes this
 proof non-exhaustive and the build fails. -/
 theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
@@ -2145,7 +2038,6 @@ theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
     | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
     | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
-    | .registerServiceChecked | .revokeServiceChecked | .serviceQueryChecked
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh
     | .handleInterrupt
       => exact ⟨st, .syscallDecodeError rfl, observableSlotsConfinedToCore_refl st bootCoreId,
@@ -2364,6 +2256,5 @@ theorem crossCoreTransition_invisible_to_every_observer (ctx : LabelingContext)
     (h : lowEquivalent_smp ctx (IfObserver.ofLabel L) st' st) :
     ∀ c : CoreId, lowEquivalentForObserver ctx ⟨c, L⟩ st' st :=
   (lowEquivalent_smp_iff_forall_observer ctx L st' st).mp h
-
 
 end SeLe4n.Kernel

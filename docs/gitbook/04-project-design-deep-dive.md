@@ -41,7 +41,7 @@ Each component has a clear semantic meaning. Bundle composition is explicit and 
 
 ### 1.4 Executable evidence as a contract
 
-`Main.lean` is not a demo — it is a regression surface. The trace harness constructs a realistic kernel state, exercises scheduler/capability/IPC/lifecycle/VSpace/service operations, and produces deterministic output. Tier 2 checks compare this output against `tests/fixtures/main_trace_smoke.expected` as a sequence — line for line, in order, so a duplicated or reordered line fails the gate.
+`Main.lean` is not a demo — it is a regression surface. The trace harness constructs a realistic kernel state, exercises scheduler/capability/IPC/lifecycle/VSpace operations, and produces deterministic output. Tier 2 checks compare this output against `tests/fixtures/main_trace_smoke.expected` as a sequence — line for line, in order, so a duplicated or reordered line fails the gate.
 
 Every claimed semantic property has both a theorem (machine-checked) and a runtime witness (fixture-checked). If a refactor changes behavior, the fixture breaks before the PR lands.
 
@@ -74,15 +74,12 @@ The syscall boundary uses a two-layer decode architecture that converts raw ARM6
 | Untyped retype (carve) | `UntypedRetypeArgs` | 6 | newType, sizeBits, nodeIndex, nodeDepth, nodeOffset, numObjects (seL4's six; the kernel draws each object's id) |
 | VSpace map | `VSpaceMapArgs` | 4 | asid, vaddr, frame (a frame-capability address — never a physical address, since v0.36.4), perms |
 | VSpace unmap | `VSpaceUnmapArgs` | 2 | asid, vaddr |
-| Service register | `ServiceRegisterArgs` | 5 | interfaceId, methodCount, maxMessageSize, maxResponseSize, requiresGrant |
-| Service revoke | `ServiceRevokeArgs` | 0 | none: the registration the invoked endpoint records is removed |
-| Service query | `ServiceQueryArgs` | 0 | none: the registration the invoked endpoint records is read |
 
-A shared `requireMsgReg` helper provides safe indexing with `invalidMessageInfo` on insufficient registers. All decode functions are pure `Except KernelError T` — no state access, no side effects. Ten encode functions provide the inverse mapping for round-trip proofs (`decode_layer2_roundtrip_all`).
+A shared `requireMsgReg` helper provides safe indexing with `invalidMessageInfo` on insufficient registers. All decode functions are pure `Except KernelError T` — no state access, no side effects. Encode functions provide the inverse mapping for round-trip proofs (`decode_layer2_roundtrip_all`).
 
-**Dispatch integration:** `dispatchWithCapChecked` accepts a full `SyscallDecodeResult` and routes through the appropriate layer-2 decode function before delegating to the kernel operation. All 34 syscalls are fully wired — zero `.illegalState` stubs remain (25 at the WS-K closure; the surface has since grown through WS-SM SM9's `declassifySignal` = 33).
+**Dispatch integration:** `dispatchWithCapChecked` accepts a full `SyscallDecodeResult` and routes through the appropriate layer-2 decode function before delegating to the kernel operation. Every `SyscallId` arm is fully wired — zero `.illegalState` stubs remain.
 
-**Service registry (WS-Q1):** The service subsystem uses a stateless registry model — a registration names the endpoint that serves it and is recorded on that endpoint. No `ServiceStatus` lifecycle state or `ServiceConfig` policy predicates, and since `v0.36.145` no dependency graph: isolation between services comes from capabilities, as in seL4.
+**No service registry:** as in seL4, the kernel keeps no service registry. Its dependency graph went at `v0.36.145` and the registry itself (the three service syscalls, the endpoint's service record, the interface table and the `serviceRegistry` capability type) in the service-registry removal; naming services is a user-space concern, reached through capabilities.
 
 **IPC message population:** `extractMessageRegisters` converts `Array RegValue` → `Array Nat` with a triple bound (info.length, maxMessageRegisters, msgRegs.size). IPC send/call/reply dispatch arms populate message bodies from decoded registers instead of empty arrays.
 
@@ -332,7 +329,6 @@ via `KernelObjectType.ofNat?` at the decode boundary; `objectOfKernelType` provi
 the total (error-free) typed constructor; dispatch uses `objectOfKernelType` instead
 of `objectOfTypeTag`.
 **Layer 5 (completed, K-E v0.16.4; updated WS-Q1):** IPC message population.
-*(WS-Q1: `ServiceConfig` and service start/stop dispatch removed — registry-only model.)*
 `extractMessageRegisters` converts
 decoded `Array RegValue` to `Array Nat` (matching `IpcMessage.registers` type)
 with triple bound (`info.length`, `maxMessageRegisters`, `msgRegs.size`); `.send`,
@@ -346,7 +342,7 @@ gap. `dispatchWithCapChecked_layer2_decode_pure` proves decode depends only on `
 `untypedStage_preserves_lowEquivalent` completes the last deferred NI proof.
 **Layer 7 (completed, K-G v0.16.7):** Lifecycle NI proof completion.
 `lifecycleRevokeDeleteRetype_preserves_lowEquivalent` completes the deferred
-composed lifecycle NI proof. `NonInterferenceStep` extended to 34 constructors (36 since v0.36.146, with the checked service revoke and query; 35 since v0.37.100, the standalone retype step retired into the carve).
+composed lifecycle NI proof. `NonInterferenceStep` extended to 34 constructors (36 since v0.36.146, with the checked service revoke and query; 35 since v0.37.100, the standalone retype step retired into the carve; 32 since the service registry's three steps left with it).
 `syscallNI_coverage_witness` confirms all 35 NI constructors are exhaustive. See
 [`AUDIT_v0.15.10_SYSCALL_COMPLETION_WORKSTREAM_PLAN.md`](../dev_history/audits/AUDIT_v0.15.10_SYSCALL_COMPLETION_WORKSTREAM_PLAN.md).
 

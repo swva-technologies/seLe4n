@@ -186,12 +186,8 @@ def qemuVirtSchedControlSlotBase : Nat := 16
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def qemuVirtIrqControlSlot : Nat := 20
 
-/-- **WS-SX SX6.7**: the root task's service-registry slot, above the
-    interrupt control (`Capability.serviceRegistry`). -/
-def qemuVirtServiceRegistrySlot : Nat := 21
-
 /-- **WS-SX SX53.1 (D87)**: the root task's slot of its untrusted-domain
-    untyped, above the service registry.  The root task holds both domains'
+    untyped, above the interrupt control (slot 21 is free).  The root task holds both domains'
     untypeds, as seL4's initial thread holds every untyped, and hands them out
     at user level. -/
 def qemuVirtUpperUntypedSlot : Nat := 22
@@ -217,8 +213,7 @@ def qemuVirtBootAsidPoolId : SeLe4n.ObjId := confinedBootAsidPoolId qemuVirtLowe
     exerciser mints from slot 8, and slots 10 to 15 for the objects it copies
     and carves), (WS-ZA ZA6.4) each core's scheduling control from
     `qemuVirtSchedControlSlotBase`, (WS-ZA ZA6.32) the interrupt control
-    at `qemuVirtIrqControlSlot`, and (WS-SX SX6.7) the service registry at
-    `qemuVirtServiceRegistrySlot`, and (WS-SX SX53.1) the untrusted domain's
+    at `qemuVirtIrqControlSlot`, and (WS-SX SX53.1) the untrusted domain's
     untyped at `qemuVirtUpperUntypedSlot`, and (WS-SX SX53.2) the ASID control
     and pool `0` at `qemuVirtAsidControlSlot` and `qemuVirtAsidPoolSlot`. -/
 def qemuVirtRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
@@ -233,7 +228,6 @@ def qemuVirtRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat 8, rpi5InitialCap qemuVirtExerciserReplyId [.read, .write, .grant])
   , (SeLe4n.Slot.ofNat 0, rpi5InitialCap qemuVirtExerciserSchedContextId [.read, .write])
   , (SeLe4n.Slot.ofNat qemuVirtIrqControlSlot, Capability.irqControl)
-  , (SeLe4n.Slot.ofNat qemuVirtServiceRegistrySlot, Capability.serviceRegistry)
   , (SeLe4n.Slot.ofNat qemuVirtUpperUntypedSlot,
       rpi5InitialCap qemuVirtUpperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat qemuVirtAsidControlSlot, Capability.asidControl)
@@ -345,7 +339,6 @@ def qemuVirtBoundPlatformConfig : PlatformConfig :=
     machineConfig := qemuVirtMachineConfig
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := QemuVirtPlatform)
     initialThreads := PlatformBinding.initialThreads (platform := QemuVirtPlatform)
-    initialInterfaces := PlatformBinding.serviceInterfaces (platform := QemuVirtPlatform)
     objIdRanges := PlatformBinding.objIdRanges (platform := QemuVirtPlatform)
     memoryPartitions := PlatformBinding.memoryPartitionsFor (platform := QemuVirtPlatform)
       qemuVirtMachineConfig

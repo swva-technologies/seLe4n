@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.186-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.187-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -136,7 +136,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 - **合成された証明層** — `proofLayerInvariantBundle`
   （`SeLe4n/Kernel/Architecture/Invariant.lean`）は、各サブシステムの不変条件の束
   （スケジューラ、ケイパビリティ、IPC とそのスケジューラとの結合、ライフサイク
-  ル、サービスレジストリ、VSpace、サブシステム横断、TLB と命令キャッシュの一貫
+  ル、VSpace、サブシステム横断、TLB と命令キャッシュの一貫
   性、TLB シュートダウン、機密解除の監査ログ、そして連結構造それぞれとそのゴース
   トの一致）を一つの義務にまとめ、起動からすべての操作を通じて保ちます
 - **マルチコア** — コアごとのスケジューリング、コア間 IPC と起床、TLB シュート
@@ -144,10 +144,6 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 - **3 段階の状態** — 不変条件の証拠を持つビルダー段階が、検索の同値性が証明され
   た不変の表現へ凍結されます。凍結された操作は `frozenOpCoverage` が列挙するシス
   テムコールをカバーし、`frozenOpCoverage_count` で固定されます
-- **サービスレジストリ** — seL4 にはない seLe4n の拡張です。サービスは
-  `serviceRegistry` ケイパビリティを通じて登録・検索され、提供するエンドポイント
-  に記録されます。依存関係のポリシーは、seL4 と同じくユーザー空間のサービスマネ
-  ージャーに任されます
 
 ## 現在の状態
 
@@ -157,11 +153,11 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.186` |
+| **バージョン** | `0.37.187` |
 | **Lean ツールチェーン** | `v4.28.0` |
-| **本番 Lean コード行数** | 800 ファイルにわたる 733,165 行 |
-| **テスト Lean コード行数** | 71 テストスイートにわたる 92,673 行 |
-| **証明済み宣言数** | 27,957 件の定理/補題宣言（sorry/axiom ゼロ） |
+| **本番 Lean コード行数** | 793 ファイルにわたる 726,596 行 |
+| **テスト Lean コード行数** | 71 テストスイートにわたる 91,782 行 |
+| **証明済み宣言数** | 27,656 件の定理/補題宣言（sorry/axiom ゼロ） |
 | **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
@@ -239,11 +235,11 @@ seLe4n は層状の契約として構成され、それぞれが実行可能な�
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Kernel entries  (syscall, fault, interrupt, per-core timer tick)   │
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
-├──────────────┬─────────────┬────────────┬───────────┬────────────────┤
-│  Scheduler   │  Capability │    IPC     │ Lifecycle │  Service (ext) │
-│   RunQueue   │  CSpace/CDT │  DualQueue │  Untyped  │    Registry    │
-│ SchedContext │             │  Donation  │  Retype   │                │
-├──────────────┴─────────────┴────────────┴───────────┴────────────────┤
+├──────────────┬─────────────┬────────────┬────────────────────────────┤
+│  Scheduler   │  Capability │    IPC     │         Lifecycle          │
+│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│ SchedContext │             │  Donation  │           Retype           │
+├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
@@ -275,7 +271,6 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
 │   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Service/                 Service registry and its invariants
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
@@ -315,7 +310,6 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **有界な遅延** | 形式的な WCRT 上界はない | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`。活性モジュール上で証明 |
 | **オブジェクトストア** | 物理アドレス上のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列 |
 | **メモリマッピング** | カーネルは W^X を強制しない | フレームごとの W^X を不変条件として強制。メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |
-| **サービス管理** | カーネル外 | エンドポイント上のケイパビリティ制御のサービスレジストリ。依存関係ポリシーはユーザー空間 |
 | **証明** | Isabelle/HOL、C に対する詳細化 | Lean 4、実行可能な遷移と同じ場所。sorry/axiom ゼロ（件数は上の表） |
 | **プラットフォーム** | C レベルの HAL | 型付き境界契約を持つ `PlatformBinding` 型クラスと Rust の HAL |
 

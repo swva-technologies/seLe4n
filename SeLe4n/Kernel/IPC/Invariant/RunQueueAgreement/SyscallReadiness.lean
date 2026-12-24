@@ -995,8 +995,7 @@ theorem cspaceDeleteSlotFinalising_readyEntry {S : SeLe4n.ThreadId → Prop} {ec
       (finaliseDestroyedCapabilities_runQueueStage hF))) (retireIrqNode_runQueueStage st2 _)
   · rw [hE]
     exact readyEntry_stage (finaliseFinalObject_readyEntry _ (readyEntry_stage hQ
-      (((cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF)).trans
-        (releaseFinalRegistration_runQueueStage _ st2))))
+      ((cspaceDeleteSlot_runQueueStage hD).trans (finaliseDestroyedCapabilities_runQueueStage hF))))
       (retireFinalObject_runQueueStage ec _ _ _)
 
 /-- The start of a kernel entry: nothing yet. -/
@@ -1181,34 +1180,6 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           · cases hStep
           · refine readyKeptStage.of_stage ?_
             exact vspaceUnifyInstructionPage_runQueueStage hStep
-    all_goals try cases hStep
-  case serviceRevoke =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, oid, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      obtain ⟨_, hRev⟩ := revokeServiceByRecordedRegistration_revokeService hStep
-      refine readyKeptStage.of_stage ?_
-      exact revokeService_runQueueStage hRev
-    all_goals try cases hStep
-  case serviceQuery =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case serviceRegistry _ =>
-      replace hStep := serviceEndpointArm_ok hStep
-      obtain ⟨_, epId, -, hStep⟩ := hStep
-      try dsimp only [] at hStep
-      cases hLkS : lookupServiceByRecordedRegistration epId st with
-      | error e => simp only [hLkS] at hStep; cases hStep
-      | ok pair =>
-          obtain ⟨reg, st1⟩ := pair
-          simp only [hLkS] at hStep
-          have hStEq : st1 = st := lookupServiceByRecordedRegistration_preserves_state epId st reg st1 hLkS
-          subst hStEq
-          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-          subst hStep
-          refine readyKeptStage.of_stage ?_
-          exact writeCallReturnWord_runQueueStage _ _ _
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1954,17 +1925,6 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
     split at h
     · refine readyKeptStage.of_stage ?_
       exact cspaceMove_runQueueStage h
-    · cases h
-  case none.serviceRegister.serviceRegistry _ =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    replace h := serviceEndpointArm_ok h
-    obtain ⟨_, epId, -, h⟩ := h
-    try dsimp only at h
-    unfold registerServiceChecked at h
-    split at h
-    · refine readyKeptStage.of_stage ?_
-      exact registerService_runQueueStage h
     · cases h
   case none.notificationSignal.object notifId =>
     try dsimp only at h

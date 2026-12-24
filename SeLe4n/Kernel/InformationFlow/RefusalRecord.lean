@@ -882,7 +882,6 @@ def refusalSeamClass : SeLe4n.Model.SyscallId → RefusalSeamClass
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke => .exempt
   | .untypedRetype => .exempt
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction => .exempt
-  | .serviceRegister | .serviceRevoke | .serviceQuery => .exempt
   | .notificationSignal | .notificationWait | .replyRecv => .exempt
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo => .exempt

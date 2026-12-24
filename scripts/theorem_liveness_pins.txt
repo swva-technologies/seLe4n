@@ -67,16 +67,11 @@ SeLe4n.Kernel.perCoreWcrtTheorems_liveness_count	a closed statement over concret
 SeLe4n.Kernel.perCoreWcrtTheorems_lockSetWcrt_count	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.perCoreWcrtTheorems_perOp_count	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.perCoreWcrtTheorems_rpi5Bound_count	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.regEndpointValid_shares_staleEndpoint	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.regEndpointValid_shares_staleNotification	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.schedCtxNotDualBound_shares_regEndpointValid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxNotDualBound_shares_schedCtxRunQueue	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxNotDualBound_shares_staleEndpoint	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxNotDualBound_shares_staleNotification	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.schedCtxRunQueue_shares_regEndpointValid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxRunQueue_shares_staleEndpoint	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxRunQueue_shares_staleNotification	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.schedCtxStore_shares_regEndpointValid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxStore_shares_schedCtxNotDualBound	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxStore_shares_schedCtxRunQueue	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.schedCtxStore_shares_staleEndpoint	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -84,7 +79,6 @@ SeLe4n.Kernel.schedCtxStore_shares_staleNotification	a closed statement over con
 SeLe4n.Kernel.schedulerInvariant_perCore_to_structuralExtended	named by the kept SeLe4n.Kernel.default_schedulerInvariantStructuralExtended_smp
 SeLe4n.Kernel.securityFlowsTo_prevents_label_escalation	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.staleEndpoint_shares_staleNotification	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.storeObject_not_framed_from_registryInterfaceValid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.storeObject_preserves_capabilityInvariantBundle_of_kind	its autoParam auxiliary is compiled into the kernel image (scripts/kernel_image_survivors.json); deleting it changes the image, so it waits for a row that rebuilds and re-pins the image
 SeLe4n.Kernel.sumReplenishments_nil	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.syscallDelegates_irqControlGet	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -102,9 +96,6 @@ SeLe4n.Platform.parseFdtHeader_empty	a closed statement over concrete definition
 SeLe4n.Platform.rootServerReserveBytes_pages	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ReplyId.ofObjIdChecked_sentinel	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.SchedContextId.ofObjIdChecked_sentinel	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.ServiceId.default_eq_sentinel	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.ServiceId.sentinel_isReserved	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.ServiceId.sentinel_not_valid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ThreadId.default_eq_sentinel	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ThreadId.sentinel_not_valid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.adapterFlushTlbHw_barrier_complete_default	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -151,7 +142,6 @@ SeLe4n.Model.CapDerivationTree.empty_acyclic	a closed statement over concrete de
 SeLe4n.Model.Capability.irqControl_not_null	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.Capability.null_isNull	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.Capability.requireNotNull_null	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Model.Capability.serviceRegistry_not_null	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.Capability.toNonNull?_null	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.KernelError.ofDiscriminant?_retired_mappingConflict	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.KernelObjectType.variants_count_exactly_eleven	a closed statement over concrete definitions: elaborating it is a build-time check

@@ -423,21 +423,12 @@ theorem vspaceObjectOnlyWrite.getObjectType? {st st' : SystemState}
   · rw [ha, hb]; rfl
 
 /-- **The retire of a final capability's object whose destroy writes no core
-writes no scheduler and no machine state**: the registration release and the
-finalisation are nothing for it, and the retire keeps both. -/
+writes no scheduler and no machine state**: the finalisation is nothing for
+it, and the retire keeps both. -/
 theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target finalWord : UInt64)
     (st : SystemState) (hIrq : retireTargetsIrqNode target = false)
     (hK : finalObjectWritesCores (st.getObjectType? (⟨target⟩ : SeLe4n.ObjId)) = false) :
     SchedulerMachineFramed st (retireFinalisedObject ec target finalWord st) := by
-  have hRel : releaseFinalRegistration target st = st := by
-    unfold releaseFinalRegistration
-    split
-    · rfl
-    · unfold SystemState.getObjectType? at hK
-      unfold SystemState.getObject?
-      split
-      · next ep hEp => rw [hEp] at hK; cases hK
-      · rfl
   have hFin : finaliseFinalObject target st = st := by
     unfold finaliseFinalObject
     by_cases h0 : target = 0
@@ -447,7 +438,7 @@ theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target finalWord : 
       | none => simp
       | some k => rw [hT] at hK; cases k <;> simp_all [finalObjectWritesCores]
   unfold retireFinalisedObject
-  rw [if_neg (by simp [hIrq]), hRel, hFin]
+  rw [if_neg (by simp [hIrq]), hFin]
   obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec target finalWord st
   exact ⟨hs, hm⟩
 
@@ -465,8 +456,7 @@ theorem cspaceDeleteSlotFinalising_framed
     retireFinalObject_fields executingCore 0 (st.slotFinalObject addr.cnode addr.slot) st2
   have hE : retireFinalisedObject executingCore 0 (st.slotFinalObject addr.cnode addr.slot) st2 =
       retireFinalObject executingCore 0 (st.slotFinalObject addr.cnode addr.slot) st2 := by
-    simp [retireFinalisedObject, retireTargetsIrqNode, releaseFinalRegistration,
-      finaliseFinalObject_zero]
+    simp [retireFinalisedObject, retireTargetsIrqNode, finaliseFinalObject_zero]
   rw [h0, hE]
   exact ⟨hs3.trans (hs2.trans hs1), hm3.trans (hm2.trans hm1)⟩
 

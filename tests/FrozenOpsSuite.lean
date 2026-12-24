@@ -404,37 +404,6 @@ private def fo010_vspaceLookupMissing : IO Unit := do
   | .error e => expect "unbound ASID → asidNotBound" (e == .asidNotBound)
 
 -- ============================================================================
--- TPH-009: Frozen Service Query
--- ============================================================================
-
-/-- FO-011: frozenLookupServiceByCap — find service by endpoint -/
-private def fo011_serviceLookup : IO Unit := do
-  let reg : ServiceRegistration := {
-    iface := { ifaceId := ⟨1⟩, methodCount := 1, maxMessageSize := 64,
-               maxResponseSize := 64, requiresGrant := false }
-    endpointCap := (Capability.of (.object ⟨42⟩) (.ofNat 7))
-  }
-  -- A service's identity is its endpoint's: `⟨42⟩`.  The endpoint records the
-  -- registration — its flag and words, since WS-ZA ZA5.9 its only home — which
-  -- the lookup reads back.
-  let objsMap := (RHTable.empty 16 : RHTable ObjId FrozenKernelObject).insert ⟨42⟩
-    (FrozenKernelObject.endpoint (({} : Endpoint).withService (EndpointService.ofRegistration reg)))
-  let fst := { emptyFrozenState with
-    objects := freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) objsMap }
-  match frozenLookupServiceByCap ⟨42⟩ fst with
-  | .ok (found, _) =>
-    expect "found service" (found.sid == ⟨42⟩)
-    expect "found the registration the endpoint holds" (found == reg)
-  | .error _ => throw <| IO.userError "service lookup should succeed"
-
-/-- FO-012: frozenLookupServiceByCap — missing service returns error -/
-private def fo012_serviceLookupMissing : IO Unit := do
-  let fst := emptyFrozenState
-  match frozenLookupServiceByCap ⟨99⟩ fst with
-  | .ok _ => throw <| IO.userError "should fail"
-  | .error e => expect "missing → objectNotFound" (e == .objectNotFound)
-
--- ============================================================================
 -- TPH-013: Delete in Frozen (CSpace)
 -- ============================================================================
 
@@ -3385,7 +3354,6 @@ private def frozenCancelOfReplyBlockedCallerConsumesLink : IO Unit := do
       expect s!"FO-063 {label}: the caller holds no reply object"
         ((fs.getTcb? diffA).any (·.replyObject == none))
 
-
 private def cancelDonatedScId : SeLe4n.SchedContextId := ⟨71⟩
 
 /-- The reply-blocked caller of `cancelReplyBlockedCaller`, at priority 50,
@@ -3706,7 +3674,6 @@ private def frozenAgreementComparesDerivationLinks : IO Unit := do
         (ist.state.setSlotLinkWords diffCnId (SeLe4n.Slot.ofNat 1) .next
           diffCnId.word 1)))
 
-
 end SeLe4n.Testing.FrozenOpsSuite
 
 open SeLe4n.Testing.FrozenOpsSuite in
@@ -3733,9 +3700,6 @@ def main : IO Unit := do
   IO.println "--- TPH-008: Frozen VSpace Resolve ---"
   fo009_vspaceLookup
   fo010_vspaceLookupMissing
-  IO.println "--- TPH-009: Frozen Service Query ---"
-  fo011_serviceLookup
-  fo012_serviceLookupMissing
   IO.println "--- TPH-013: Delete in Frozen ---"
   fo013_cspaceDelete
   fo013b_cspaceDeleteRefusesMappedFrameCap

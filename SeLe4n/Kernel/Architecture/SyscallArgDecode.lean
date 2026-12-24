@@ -114,7 +114,7 @@ counterparts, and their checks:
   read no word: seL4's `decodeSchedContext_Bind`, `decodeBindNotification` and
   `decodeIRQHandlerInvocation` check only for an extra capability, and its
   absence is `.truncatedMessage` where the arm reads it (WS-SX SX6.4);
-* `serviceRegister` 5, `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1:
+* `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1:
   model calls with no seL4 counterpart, held to their decodes' word counts as
   every invocation is.
 
@@ -134,7 +134,7 @@ def truncationMinimum : SyscallId → Nat
   | .cspaceDelete | .cspaceRevoke
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
   | .auditDrain => 1
-  | .schedContextConfigure | .serviceRegister | .cspaceCopy => 5
+  | .schedContextConfigure | .cspaceCopy => 5
   | .cspaceMint | .untypedRetype => 6
   | _ => 0
 
@@ -1051,210 +1051,6 @@ theorem decodeVSpaceUnifyInstructionArgs_roundtrip (args : VSpaceUnifyInstructio
     pure, Except.pure, hValid, hVAddr]
 
 -- ============================================================================
--- WS-Q1-D: Service argument structures
--- ============================================================================
-
-/-- Per-syscall argument structure for `serviceRegister`.
-    Register mapping: x2=interfaceId, x3=methodCount, x4=maxMessageSize,
-    x5=maxResponseSize, x6=requiresGrant (0 or 1). -/
-structure ServiceRegisterArgs where
-  interfaceId    : InterfaceId
-  methodCount    : Nat
-  maxMessageSize : Nat
-  maxResponseSize : Nat
-  requiresGrant  : Bool
-  deriving Repr, DecidableEq
-
-/-- Per-syscall argument structure for `serviceRevoke`.
-    No message registers: the revoke removes the registration the invoked
-    endpoint records (`revokeServiceByRecordedRegistration`), so the endpoint comes
-    from the capability target and the caller names no service. -/
-structure ServiceRevokeArgs where
-  deriving Repr, DecidableEq
-
-/-- Per-syscall argument structure for `serviceQuery`.
-    No additional message registers required — the endpoint object ID comes
-    from the capability target, not from message registers. -/
-structure ServiceQueryArgs where
-  deriving Repr, DecidableEq
-
--- ============================================================================
--- WS-Q1-D: Service decode functions
--- ============================================================================
-
-/-- AK4-B (R-ABI-H02 / HIGH): Maximum method count for a service registration,
-    matching `MAX_METHOD_COUNT = 1024` in `rust/sele4n-abi/src/args/service.rs`. -/
-def serviceMaxMethodCount : Nat := 1024
-
-/-- AK4-B (R-ABI-H02 / HIGH): Maximum IPC message size in bytes for service
-    registration, matching `MAX_SERVICE_MESSAGE_SIZE = 960` (= 120 registers ×
-    8 bytes). Applies to both `maxMessageSize` and `maxResponseSize`. -/
-def serviceMaxMessageSize : Nat := 120 * 8
-
-/-- **The service register's interface-id bound**: an interface id is a word
-below `2 ^ 62`, tested on the word (`wordLtNat`) before any `Nat` is made of it,
-so a full-width word builds no heap number.  Its own bound, not
-`windowWordBound`: an interface id is only compared and stored, never a slot
-index in link arithmetic, so the slot window's tighter bound does not apply.
-Noncomputable: the decodes compare the word with the bound's own word
-(`interfaceIdWord_le_iff`), so no compiled constant is made of it. -/
-noncomputable def interfaceIdWordBound : Nat := 2 ^ 62
-
-/-- The decodes' test of an interface-id word: at or past the bound, read as a
-word comparison, so no `Nat` is made. -/
-theorem interfaceIdWord_le_iff (w : UInt64) :
-    (4611686018427387904 : UInt64) ≤ w ↔ interfaceIdWordBound ≤ w.toNat := by
-  rw [UInt64.le_iff_toNat_le]; rfl
-
-/-- Decode service register arguments from message registers.
-    Requires 5 message registers (interfaceId, methodCount, maxMessageSize,
-    maxResponseSize, requiresGrant).
-
-    AK4-B (R-ABI-H02 / HIGH): Tightened validation to match Rust-side
-    `sele4n-abi/src/args/service.rs:decode`:
-    - `r4` (`requiresGrant`) must be `0` or `1`; any other value fails closed.
-    - `r1` (`methodCount`) must be ≤ `serviceMaxMethodCount` (1024).
-    - `r2` (`maxMessageSize`) must be ≤ `serviceMaxMessageSize` (960).
-    - `r3` (`maxResponseSize`) must be ≤ `serviceMaxMessageSize` (960).
-    Kernel is the authoritative validator — the tightening prevents any
-    Rust-validated-but-Lean-accepted divergence.
-
-    WS-SX SX8.1: the interface id is tested on its word first: a word at or
-    past `interfaceIdWordBound` is refused `invalidArgument 0` before any `Nat` is
-    made of it, so a full-width word builds no heap number. -/
-def decodeServiceRegisterArgs (decoded : SyscallDecodeResult)
-    : Except KernelError ServiceRegisterArgs := do
-  requireMessageLength decoded (truncationMinimum .serviceRegister)
-  let r0 ← requireMsgReg decoded.msgRegs 0
-  let r1 ← requireMsgReg decoded.msgRegs 1
-  let r2 ← requireMsgReg decoded.msgRegs 2
-  let r3 ← requireMsgReg decoded.msgRegs 3
-  let r4 ← requireMsgReg decoded.msgRegs 4
-  -- AK4-B: bounds validation (matches Rust ABI constants).
-  if r1.val > serviceMaxMethodCount then .error (.invalidArgument 1)
-  else if r2.val > serviceMaxMessageSize then .error (.invalidArgument 2)
-  else if r3.val > serviceMaxMessageSize then .error (.invalidArgument 3)
-  else if r4.val ≥ 2 then .error .invalidMessageInfo
-  else if (4611686018427387904 : UInt64) ≤ r0.word then .error (.invalidArgument 0)
-  else
-    pure { interfaceId    := InterfaceId.ofNat r0.word.toNat
-           methodCount    := r1.val
-           maxMessageSize := r2.val
-           maxResponseSize := r3.val
-           requiresGrant  := r4.val == 1 }
-
--- ============================================================================
--- WS-Q1-D: Service encode functions
--- ============================================================================
-
-/-- Encode service register arguments into message registers.
-    Inverse of `decodeServiceRegisterArgs`. -/
-@[inline] def encodeServiceRegisterArgs (args : ServiceRegisterArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.interfaceId.toNat), RegValue.ofNat (args.methodCount), RegValue.ofNat (args.maxMessageSize),
-    RegValue.ofNat (args.maxResponseSize), RegValue.ofNat (if args.requiresGrant then 1 else 0)]
-
-
--- ============================================================================
--- WS-Q1-D: Service round-trip theorems
--- ============================================================================
-
-/-- AK4-B: Service register decode fails when msgRegs are insufficient OR
-    when any argument exceeds its validated bound. This supersedes the legacy
-    `size < 5`-only iff. -/
-theorem decodeServiceRegisterArgs_error_of_insufficient_regs
-    (d : SyscallDecodeResult) (hLen : truncationMinimum .serviceRegister ≤ d.msgInfo.length) (h : d.msgRegs.size < 5) :
-    ∃ e, decodeServiceRegisterArgs d = .error e := by
-  have hL := requireMessageLength_of_le hLen
-  refine ⟨.invalidMessageInfo, ?_⟩
-  simp only [decodeServiceRegisterArgs, hL, bind, Except.bind]
-  by_cases h0 : 0 < d.msgRegs.size
-  · rw [requireMsgReg_unfold_ok _ _ h0]; simp
-    by_cases h1 : 1 < d.msgRegs.size
-    · rw [requireMsgReg_unfold_ok _ _ h1]; simp
-      by_cases h2 : 2 < d.msgRegs.size
-      · rw [requireMsgReg_unfold_ok _ _ h2]; simp
-        by_cases h3 : 3 < d.msgRegs.size
-        · rw [requireMsgReg_unfold_ok _ _ h3]; simp
-          rw [requireMsgReg_unfold_err _ _ (by omega)]
-        · rw [requireMsgReg_unfold_err _ _ h3]
-      · rw [requireMsgReg_unfold_err _ _ h2]
-    · rw [requireMsgReg_unfold_err _ _ h1]
-  · rw [requireMsgReg_unfold_err _ _ h0]
-
-/-- AK4-B: Out-of-range `methodCount` fails closed. -/
-theorem decodeServiceRegisterArgs_error_of_methodCount_too_large
-    (d : SyscallDecodeResult) (hLen : truncationMinimum .serviceRegister ≤ d.msgInfo.length) (hSize : 5 ≤ d.msgRegs.size)
-    (hMc : d.msgRegs[1].val > serviceMaxMethodCount) :
-    decodeServiceRegisterArgs d = .error (.invalidArgument 1) := by
-  have hL := requireMessageLength_of_le hLen
-  simp only [decodeServiceRegisterArgs, hL, bind, Except.bind,
-    requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
-    dif_pos (show 1 < d.msgRegs.size by omega),
-    dif_pos (show 2 < d.msgRegs.size by omega),
-    dif_pos (show 3 < d.msgRegs.size by omega),
-    dif_pos (show 4 < d.msgRegs.size by omega)]
-  simp [hMc]
-
-/-- AK4-B: Out-of-range `requiresGrant` fails closed. -/
-theorem decodeServiceRegisterArgs_error_of_invalid_grant
-    (d : SyscallDecodeResult) (hLen : truncationMinimum .serviceRegister ≤ d.msgInfo.length) (hSize : 5 ≤ d.msgRegs.size)
-    (hMc : d.msgRegs[1].val ≤ serviceMaxMethodCount)
-    (hMms : d.msgRegs[2].val ≤ serviceMaxMessageSize)
-    (hMrs : d.msgRegs[3].val ≤ serviceMaxMessageSize)
-    (hGrant : d.msgRegs[4].val ≥ 2) :
-    decodeServiceRegisterArgs d = .error .invalidMessageInfo := by
-  have hL := requireMessageLength_of_le hLen
-  simp only [decodeServiceRegisterArgs, hL, bind, Except.bind,
-    requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
-    dif_pos (show 1 < d.msgRegs.size by omega),
-    dif_pos (show 2 < d.msgRegs.size by omega),
-    dif_pos (show 3 < d.msgRegs.size by omega),
-    dif_pos (show 4 < d.msgRegs.size by omega)]
-  have hMcFalse : ¬ d.msgRegs[1].val > serviceMaxMethodCount := Nat.not_lt.mpr hMc
-  have hMmsFalse : ¬ d.msgRegs[2].val > serviceMaxMessageSize := Nat.not_lt.mpr hMms
-  have hMrsFalse : ¬ d.msgRegs[3].val > serviceMaxMessageSize := Nat.not_lt.mpr hMrs
-  simp [hMcFalse, hMmsFalse, hMrsFalse, hGrant]
-
--- ============================================================================
--- WS-Q1-D: Service round-trip theorems
--- ============================================================================
-
-/-- Round-trip: encoding then decoding ServiceRegisterArgs recovers the original.
-    AK4-B (R-ABI-H02): Requires bounds preconditions matching the validated
-    range — the tightened decoder rejects values outside these bounds. -/
-theorem decodeServiceRegisterArgs_roundtrip (args : ServiceRegisterArgs)
-    (hMc : args.methodCount ≤ serviceMaxMethodCount)
-    (hMms : args.maxMessageSize ≤ serviceMaxMessageSize)
-    (hMrs : args.maxResponseSize ≤ serviceMaxMessageSize)
-    (hIid : args.interfaceId.toNat < interfaceIdWordBound) :
-    decodeServiceRegisterArgs (stubDecoded (encodeServiceRegisterArgs args)) = .ok args := by
-  rcases args with ⟨iid, mc, mms, mrs, rg⟩
-  simp only at hMc hMms hMrs hIid
-  have hIidB : iid.val < interfaceIdWordBound := hIid
-  have hIid : iid.val < 2 ^ 64 := Nat.lt_trans hIidB (by decide)
-  have hIid' : iid.val < 2 ^ 64 := hIid
-  have hW : (RegValue.ofNat iid.val).word.toNat = iid.val := by
-    have := RegValue.val_ofNat_of_lt hIid
-    simpa [RegValue.val] using this
-  have hNotLe : ¬ interfaceIdWordBound ≤ iid.val := Nat.not_le.mpr hIidB
-  have hG : ¬ (4611686018427387904 : UInt64) ≤ (RegValue.ofNat iid.val).word := by
-    rw [interfaceIdWord_le_iff, hW]; exact hNotLe
-  have hMcW : mc < 2 ^ 64 := Nat.lt_of_le_of_lt hMc (by decide)
-  have hMmsW : mms < 2 ^ 64 := Nat.lt_of_le_of_lt hMms (by decide)
-  have hMrsW : mrs < 2 ^ 64 := Nat.lt_of_le_of_lt hMrs (by decide)
-  simp only [encodeServiceRegisterArgs]
-  have hMcFalse : ¬ serviceMaxMethodCount < mc := Nat.not_lt.mpr hMc
-  have hMmsFalse : ¬ serviceMaxMessageSize < mms := Nat.not_lt.mpr hMms
-  have hMrsFalse : ¬ serviceMaxMessageSize < mrs := Nat.not_lt.mpr hMrs
-  simp only [requireMessageLength, truncationMinimum, decodeServiceRegisterArgs, stubDecoded,
-        requireMsgReg, bind, Except.bind, pure, Except.pure,
-        InterfaceId.ofNat, InterfaceId.toNat]
-  cases rg <;>
-    simp [hMcFalse, hMmsFalse, hMrsFalse, RegValue.val_ofNat, Nat.mod_eq_of_lt hMcW,
-      Nat.mod_eq_of_lt hMmsW, Nat.mod_eq_of_lt hMrsW, 
-      hG, hW]
-
--- ============================================================================
 -- V2-I: Notification argument structures
 -- ============================================================================
 
@@ -1529,12 +1325,6 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
     (∀ args, decodePageMapArgs (stubDecoded (encodePageMapArgs args)) = .ok args) ∧
     (∀ args, args.asid.toNat < maxASID → args.vaddr.isCanonical = true →
       decodeVSpaceUnifyInstructionArgs (stubDecoded (encodeVSpaceUnifyInstructionArgs args)) maxASID = .ok args) ∧
-    (∀ args,
-      args.methodCount ≤ serviceMaxMethodCount →
-      args.maxMessageSize ≤ serviceMaxMessageSize →
-      args.maxResponseSize ≤ serviceMaxMessageSize →
-      args.interfaceId.toNat < interfaceIdWordBound →
-      decodeServiceRegisterArgs (stubDecoded (encodeServiceRegisterArgs args)) = .ok args) ∧
     (∀ args, decodeNotificationWaitArgs (stubDecoded (encodeNotificationWaitArgs args)) = .ok args) ∧
     (∀ args : SchedContextConfigureArgs,
       decodeSchedContextConfigureArgs (stubDecoded (encodeSchedContextConfigureArgs args)) = .ok args) ∧
@@ -1546,7 +1336,6 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
    decodeUntypedRetypeArgs_roundtrip,
    decodePageMapArgs_roundtrip,
    fun args hA hV => decodeVSpaceUnifyInstructionArgs_roundtrip args maxASID hA hV,
-   fun args hMc hMms hMrs hI => decodeServiceRegisterArgs_roundtrip args hMc hMms hMrs hI,
    decodeNotificationWaitArgs_roundtrip,
    decodeSchedContextConfigureArgs_roundtrip,
    decodeSchedContextUnbindArgs_roundtrip⟩
@@ -2338,45 +2127,6 @@ theorem decodeUntypedRetypeArgs_eq_by (layout : SyscallRegisterLayout)
   generalize msgRegOfFileThenTwo layout regs w0 w1 = g
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;> cases g 4 <;> cases g 5 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure]
-
-/-- WS-ZA ZA5.5: `decodeServiceRegisterArgs` over a reader, each check in the
-decode's order. -/
-@[inline] def decodeServiceRegisterArgsBy (get : MsgRegReader)
-    : Except KernelError ServiceRegisterArgs := do
-  let r0 ← get 0
-  let r1 ← get 1
-  let r2 ← get 2
-  let r3 ← get 3
-  let r4 ← get 4
-  if serviceMaxMethodCount.toUInt64 < r1 then .error (.invalidArgument 1)
-  else if serviceMaxMessageSize.toUInt64 < r2 then .error (.invalidArgument 2)
-  else if serviceMaxMessageSize.toUInt64 < r3 then .error (.invalidArgument 3)
-  else if 2 ≤ r4 then .error .invalidMessageInfo
-  else if (4611686018427387904 : UInt64) ≤ r0 then .error (.invalidArgument 0)
-  else
-    pure { interfaceId    := InterfaceId.ofNat r0.toNat
-           methodCount    := r1.toNat
-           maxMessageSize := r2.toNat
-           maxResponseSize := r3.toNat
-           requiresGrant  := r4.toNat == 1 }
-
-theorem decodeServiceRegisterArgs_eq_by (layout : SyscallRegisterLayout)
-    (regs : RegisterFile) (w : UInt64) (decoded : SyscallDecodeResult)
-    (h : MsgRegsAgreeBelow decoded.msgRegs
-      (layout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)]) 5)
-    (hLen : truncationMinimum .serviceRegister ≤ decoded.msgInfo.length) :
-    decodeServiceRegisterArgs decoded =
-      decodeServiceRegisterArgsBy (msgRegOfFileThen layout regs w) := by
-  unfold decodeServiceRegisterArgs decodeServiceRegisterArgsBy
-  rw [requireMessageLength_of_le hLen]
-  unfold MsgRegsAgreeBelow at h
-  simp (disch := decide) only [h]
-  simp only [requireMsgReg_map_readReg_push]
-  generalize msgRegOfFileThen layout regs w = g
-  cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;> cases g 4 <;>
-    simp [Except.map, bind, Except.bind, pure, Except.pure, 
-      UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, serviceMaxMethodCount,
-      serviceMaxMessageSize, Nat.toUInt64_eq]
 
 @[inline] def decodeIrqControlGetArgsBy (get : MsgRegReader)
     : Except KernelError IrqControlGetArgs := do

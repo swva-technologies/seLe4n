@@ -205,12 +205,6 @@ theorem some_fwd_eq (h : objectsAgreeOffTaint st st') {k : SeLe4n.ObjId} {o : Ke
   | none => rfl
   | some o => cases o <;> rfl
 
-/-- The service registry, read off the endpoints. -/
-theorem serviceRegistry_eq (h : objectsAgreeOffTaint st st') :
-    st'.serviceRegistry = st.serviceRegistry := by
-  unfold SystemState.serviceRegistry
-  simp only [getEndpoint?_eq h]
-
 /-- The capability a slot holds. -/
 @[simp] theorem slotCapAt_eq (h : objectsAgreeOffTaint st st') (r : SlotRef) :
     st'.slotCapAt r = st.slotCapAt r := by
@@ -547,7 +541,7 @@ theorem ipcSchedulerCouplingInvariantBundle_of_objectsAgreeOffTaint
     contextMatchesCurrent_of_objectsAgreeOffTaint hA h.2.2.1,
     currentThreadDequeueCoherent_of_objectsAgreeOffTaint hA h.2.2.2⟩
 
-/-! ### The lifecycle, registry and VSpace conjuncts -/
+/-! ### The lifecycle and VSpace conjuncts -/
 
 theorem lifecycleInvariantBundle_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : lifecycleInvariantBundle st) :
@@ -555,14 +549,6 @@ theorem lifecycleInvariantBundle_of_objectsAgreeOffTaint
   have e := objectsAgreeOffTaint.map_blind hA KernelObject.objectType
     KernelObject.objectType_withTaintWords oid
   exact (h oid).trans e.symm
-
-theorem registryInvariant_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : registryInvariant st) :
-    registryInvariant { st with objects := O } := by
-  have e := objectsAgreeOffTaint.serviceRegistry_eq hA
-  refine ⟨fun sid reg hR => ?_, fun sid reg hR => h.2 sid reg (by rw [← e]; exact hR)⟩
-  obtain ⟨ep, hT, hP⟩ := h.1 sid reg (by rw [← e]; exact hR)
-  exact ⟨ep, hT, (objectsAgreeOffTaint.present_iff hA ep).mpr hP⟩
 
 /-- WS-SX SX53.2 part 8: a word write keeps every ASID binding: a pool holds no
 taint word, so every pool object reads as before. -/
@@ -675,12 +661,11 @@ theorem icacheCoherent_perCore_of_objectsAgreeOffTaint
 theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (hS : O.size = st.objects.size)
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant { st with objects := O } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7, d9, d10⟩ := h
-  have hR := registryInvariant_of_objectsAgreeOffTaint hA ⟨d1, d2⟩
+  obtain ⟨d3, d4, d5, d6, d7, d9, d10⟩ := h
   have hP := objectsAgreeOffTaint.present_iff hA
   have hQ := collectQueueMembers_congr_queueNext st.objects O
     (fun k => objectsAgreeOffTaint.map_blind hA _ (fun o _ => by cases o <;> rfl) k)
-  refine ⟨hR.1, hR.2, fun oid ep hE => ?_, fun oid n hN tid ht => ?_,
+  refine ⟨fun oid ep hE => ?_, fun oid n hN tid ht => ?_,
     fun tid t hT scId hb => ?_, fun t1 t2 a b scId h1 h2 hb1 hb2 => ?_,
     fun tid hr t hT scId hb => ?_,
     fun oid o hO => ?_, fun o1 o2 u1 u2 a b => d10 o1 o2 u1 u2
@@ -797,7 +782,7 @@ theorem proofLayerInvariantBundle_of_objectsAgreeOffTaint
     (hI : st.objects.invExt → O.invExt) (hS : O.size = st.objects.size)
     (hC : st.objects.capacity ≤ O.capacity)
     (h : proofLayerInvariantBundle st) : proofLayerInvariantBundle { st with objects := O } := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bService, bVSpace,
+  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
           bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   have hI' := hI bCap.2.2.2.2.1
@@ -806,7 +791,6 @@ theorem proofLayerInvariantBundle_of_objectsAgreeOffTaint
     coreIpcInvariantBundle_of_objectsAgreeOffTaint hA hI' bCoreIpc,
     ipcSchedulerCouplingInvariantBundle_of_objectsAgreeOffTaint hA hI' bCoupling,
     lifecycleInvariantBundle_of_objectsAgreeOffTaint hA bLifecycle,
-    registryInvariant_of_objectsAgreeOffTaint hA bService,
     vspaceInvariantBundle_of_objectsAgreeOffTaint hA bVSpace,
     crossSubsystemInvariant_of_objectsAgreeOffTaint hA hS bCross,
     tlbConsistent_of_objectsAgreeOffTaint hA bTlb,

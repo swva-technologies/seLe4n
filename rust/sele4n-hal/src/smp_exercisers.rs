@@ -1573,8 +1573,7 @@ struct RoundTrip {
     /// The routed evidence names the selected code ([`print_routed`]).
     selects: Option<u64>,
     /// `x1`'s `MessageInfo`: its length at most 4, except for the
-    /// scheduling-context configure, the service register, the copy and the
-    /// mint, whose fifth word (and a mint's sixth) the kernel reads from the
+    /// scheduling-context configure, the copy and the mint, whose fifth word (and a mint's sixth) the kernel reads from the
     /// root task's IPC buffer (the boot's,
     /// [`ROOT_IPC_BUFFER`], or the window's page while a scenario points the
     /// buffer there), and the long send, whose words past the fourth it reads
@@ -1644,9 +1643,6 @@ const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
         7 => 19,
         9 => 46,
         10 => 47,
-        11 => 57,
-        12 => 58,
-        13 => 59,
         17 => 33,
         18 => 34,
         19 => 35,
@@ -1776,15 +1772,6 @@ const CSPACE_DELETE: u64 = 7;
 const VSPACE_MAP: u64 = 9;
 #[cfg(feature = "hw_target")]
 const VSPACE_UNMAP: u64 = 10;
-/// `ServiceRegister` (`SyscallId` 11).
-#[cfg(feature = "hw_target")]
-const SERVICE_REGISTER: u64 = 11;
-/// `ServiceRevoke` (`SyscallId` 12).
-#[cfg(feature = "hw_target")]
-const SERVICE_REVOKE: u64 = 12;
-/// `ServiceQuery` (`SyscallId` 13).
-#[cfg(feature = "hw_target")]
-const SERVICE_QUERY: u64 = 13;
 #[cfg(feature = "hw_target")]
 const SCHED_CONTEXT_CONFIGURE: u64 = 17;
 #[cfg(feature = "hw_target")]
@@ -2407,11 +2394,6 @@ const AUDIT_SLOT: u64 = COPY_SLOT;
 /// exerciser holds is issued from (`seL4_IRQControl_Get`).
 #[cfg(feature = "hw_target")]
 const IRQ_CONTROL_SLOT: u64 = 20;
-/// The slot of the root task's service-registry capability
-/// (`Exerciser.serviceRegistrySlot`, WS-SX SX6.7): the capability the service
-/// register, revoke and query invoke, the endpoint their extra capability 0.
-#[cfg(feature = "hw_target")]
-const SERVICE_REGISTRY_SLOT: u64 = 36;
 /// The root task's capability to ASID pool 0 (`Exerciser.asidPoolSlot`, WS-SX
 /// SX53.2 part 3): a retype window's slot past the empty slots the refusal and
 /// walk scenarios name, deleted ([`DELETE_ASID_POOL`]) after the lifecycle
@@ -2504,8 +2486,6 @@ const SCHED_CONTEXT_CAP: u64 = cap_address(SCHED_CONTEXT_SLOT);
 const SCHED_CONTROL_CAP: u64 = cap_address(SCHED_CONTROL_SLOT);
 #[cfg(feature = "hw_target")]
 const IRQ_CONTROL_CAP: u64 = cap_address(IRQ_CONTROL_SLOT);
-#[cfg(feature = "hw_target")]
-const SERVICE_REGISTRY_CAP: u64 = cap_address(SERVICE_REGISTRY_SLOT);
 #[cfg(feature = "hw_target")]
 const NOTIFICATION_CAP: u64 = cap_address(NOTIFICATION_SLOT);
 #[cfg(feature = "hw_target")]
@@ -3475,43 +3455,6 @@ const fn configure(
     }
 }
 
-/// The service register (WS-SX SX6.7): invoked on the service-registry
-/// capability, the endpoint `endpoint` extra capability 0, named in the root
-/// task's IPC buffer at `buffer` (the buffer its thread has set when the
-/// round trip runs); five message words, the fifth (whether invoking the
-/// interface needs the grant right) read from that buffer, which the kernel's
-/// model of memory holds as zero, so no grant.
-#[cfg(feature = "hw_target")]
-const fn service_register(
-    name: &'static str,
-    endpoint: u64,
-    msg: [u64; 4],
-    buffer: u64,
-) -> RoundTrip {
-    RoundTrip {
-        name,
-        syscall: SERVICE_REGISTER,
-        cptr: SERVICE_REGISTRY_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 5 | ONE_EXTRA_CAP,
-        msg,
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: Some((buffer, [endpoint, 0, 0], None)),
-        overflow: None,
-        returns: None,
-    }
-}
-
-/// The interface the exerciser's binding installs at boot on either board
-/// (`qemuVirtExerciserInterface`, `Platform/QemuVirt/Contract.lean`): id 1,
-/// one method, four-word requests and responses.
-#[cfg(feature = "hw_target")]
-const SERVICE_INTERFACE: [u64; 4] = [1, 1, 4, 4];
-
 /// `KernelObjectType` tags of a thread and a scheduling context, the context's
 /// size bits (7: the least the carve takes) in the tag word's upper bits.
 #[cfg(feature = "hw_target")]
@@ -3642,9 +3585,8 @@ const SCHED_CONTEXT_PERIOD: u64 = 10_000;
 #[cfg(feature = "hw_target")]
 const PARTNER_PRIORITY: u64 = 255;
 
-/// The retype windows' root slots: the windows start at the first root slot
-/// no boot object holds past the service registry's
-/// (`SERVICE_REGISTRY_SLOT`); the kernel draws their objects' ids.  A
+/// The retype windows' root slots: the windows start at root slot 37, past
+/// every slot a boot object holds; the kernel draws their objects' ids.  A
 /// full window ([`RETYPE_FAN_OUT_LIMIT`] objects) fills root slots 37 to 62,
 /// past the empty slots the refusal and walk scenarios name (48 to 52) and the
 /// read-only audit slot (60, deleted before these scenarios run); each window
@@ -3789,13 +3731,11 @@ const fn window_full_scenario() -> [RoundTrip; RETYPE_FAN_OUT_LIMIT as usize + 1
 ///   1 KiB boundary: seL4's `checkValidIPCBuffer`, `AlignmentError`.
 /// - A reply capability minted from a wide source slot: a slot no CNode
 ///   addresses, `InvalidCapability 0` (WS-SX SX8.1).
-/// - A service registered under a wide interface id: `InvalidArgument 0`
-///   (WS-SX SX8.1).
 /// - A CNode slot named by a wide word, deleted and revoked: a slot no CNode
 ///   addresses, so the delete of its empty slot succeeds and the revoke is
 ///   refused `InvalidCapability 0`, as for any empty slot.
 #[cfg(feature = "hw_target")]
-const WIDE_WORD_SCENARIO: [RoundTrip; 10] = [
+const WIDE_WORD_SCENARIO: [RoundTrip; 9] = [
     RoundTrip {
         returns: refused_with(
             RANGE_ERROR,
@@ -3846,18 +3786,6 @@ const WIDE_WORD_SCENARIO: [RoundTrip; 10] = [
             MINT_REPLY_CAP,
             CNODE_CAP,
             [WIDE_WORD, REPLY_CAP_SLOT, 0, 0],
-        )
-    },
-    // WS-SX SX8.1: the service register's interface id tested on its word,
-    // refused `InvalidArgument 0` before any number is made of it.
-    RoundTrip {
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(0), None, None, None]),
-        overflow: Some((ROOT_IPC_BUFFER, [0, 0, 0])),
-        ..service_register(
-            "service-register-wide-interface",
-            ENDPOINT_CAP,
-            [WIDE_WORD, 1, 4, 4],
-            ROOT_IPC_BUFFER,
         )
     },
     // The delete's and the revoke's slot read on its word: a slot no CNode
@@ -3916,9 +3844,7 @@ const WIDE_WORD_SCENARIO: [RoundTrip; 10] = [
 ///   then configured (its fifth word read from that buffer), bound to the
 ///   suspended partner and unbound, then bound again and held while the partner is resumed and
 ///   suspended, which leaves it bound (seL4's suspend unbinds nothing), and
-///   unbound.  A service is registered on the image's
-///   endpoint against the interface the boot installs (its fifth word read
-///   from that buffer), queried and revoked;
+///   unbound;
 /// - a retype window one past the fan-out limit refused, three endpoints
 ///   carved in one retype and each deleted ([`WINDOW_THREE_SCENARIO`]), and
 ///   a full window of the limit's endpoints carved and each deleted
@@ -4948,66 +4874,17 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
         ),
-        // The root task's buffer is the window's page since
-        // `root-set-ipc-buffer`, so the endpoint, extra capability 0, is named
-        // there.
-        service_register(
-            "service-register",
-            ENDPOINT_CAP,
-            SERVICE_INTERFACE,
-            FRAME_VADDR,
-        ),
-        RoundTrip {
-            returns: refused(ILLEGAL_STATE),
-            ..service_register(
-                "service-register-duplicate",
-                ENDPOINT_CAP,
-                SERVICE_INTERFACE,
-                FRAME_VADDR,
-            )
-        },
-        cap_argument(
-            "service-query",
-            SERVICE_QUERY,
-            SERVICE_REGISTRY_CAP,
-            ENDPOINT_CAP,
-            FRAME_VADDR,
-        ),
-        cap_argument(
-            "service-revoke",
-            SERVICE_REVOKE,
-            SERVICE_REGISTRY_CAP,
-            ENDPOINT_CAP,
-            FRAME_VADDR,
-        ),
-        RoundTrip {
-            returns: refused(OBJECT_NOT_FOUND),
-            ..cap_argument(
-                "service-revoke-unregistered",
-                SERVICE_REVOKE,
-                SERVICE_REGISTRY_CAP,
-                ENDPOINT_CAP,
-                FRAME_VADDR,
-            )
-        },
-        // A carved endpoint registered as the service, then its only
-        // capability deleted: the final delete drops the registration
-        // (`releaseFinalRegistration`, seL4's endpoint finalisation with the
-        // registry's back-link) and retires the endpoint.
+        // A carved endpoint, then its only capability deleted: the final
+        // delete finalises the endpoint and retires it (seL4's endpoint
+        // finalisation).
         retype(
-            "untyped-retype-registered-endpoint",
+            "untyped-retype-deleted-endpoint",
             UNTYPED_CAP,
             [ENDPOINT_TYPE, CNODE_CAP, MINT_SLOT],
             FRAME_VADDR,
         ),
-        service_register(
-            "registered-endpoint-register",
-            MINT_CAP,
-            SERVICE_INTERFACE,
-            FRAME_VADDR,
-        ),
         invocation(
-            "registered-endpoint-delete",
+            "carved-endpoint-delete",
             CSPACE_DELETE,
             CNODE_CAP,
             [MINT_SLOT, 0, 0, 0],
@@ -5023,12 +4900,6 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         // left; an invocation one word long; a signal whose message-info
         // length no message has, clamped to 120 (seL4's `messageInfoFromWord`);
         // one whose top bit is set; and a yield one word long.
-        truncated(
-            "service-register-short",
-            SERVICE_REGISTER,
-            SERVICE_REGISTRY_CAP,
-            4,
-        ),
         truncated(
             "sched-context-configure-short",
             SCHED_CONTEXT_CONFIGURE,
@@ -5119,8 +4990,8 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             )
         },
         // The refusal's fifth word lands in the root task's buffer `msg[4]`,
-        // the word a later five-word call (a configure's deadline, a service
-        // register's grant flag) reads as its argument; the copy's own rights
+        // the word a later five-word call (a configure's deadline) reads as
+        // its argument; the copy's own rights
         // word is written there first, so the round trip names the buffer
         // ([`RoundTrip::overflow`]) and the word goes back to the boot's zero
         // after the measured window.  The root task's buffer here is the
@@ -5369,11 +5240,10 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             returns: None,
         },
         // Every other syscall with a message past its inline words, five
-        // words (the rest read their inline words alone; the service
-        // register's, six words on its own capability, is the one that
-        // reaches its arm, below), each a `Call` whose label the invoked
-        // capability's type does not take — the interrupt control's, or for its own Get the
-        // service registry's — so the selection refuses it
+        // words (the rest read their inline words alone), each a `Call` whose
+        // label the invoked capability's type does not take — the interrupt
+        // control's, or for its own Get the scheduling control's — so the
+        // selection refuses it
         // `IllegalOperation` (the model's `invalidSyscallNumber`) and changes
         // nothing (the receive's, a fault, is queued with the other
         // capability faults, `overflow_cap_faults`).  None is on an endpoint
@@ -5431,20 +5301,6 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         overflowed(
             "overflowed-vspace-unify-instruction",
             VSPACE_UNIFY_INSTRUCTION,
-            IRQ_CONTROL_CAP,
-            5,
-            INVALID_SYSCALL_NUMBER,
-        ),
-        overflowed(
-            "overflowed-service-revoke",
-            SERVICE_REVOKE,
-            IRQ_CONTROL_CAP,
-            5,
-            INVALID_SYSCALL_NUMBER,
-        ),
-        overflowed(
-            "overflowed-service-query",
-            SERVICE_QUERY,
             IRQ_CONTROL_CAP,
             5,
             INVALID_SYSCALL_NUMBER,
@@ -5550,7 +5406,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         overflowed(
             "overflowed-irq-control-get",
             IRQ_CONTROL_GET,
-            SERVICE_REGISTRY_CAP,
+            SCHED_CONTROL_CAP,
             5,
             INVALID_SYSCALL_NUMBER,
         ),
@@ -5596,21 +5452,6 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             5,
             INVALID_SYSCALL_NUMBER,
         ),
-        // The service register on its own capability, six words and no
-        // extra capability: the `overflowed` route reads its fifth word from
-        // the root task's IPC buffer (zero, so no grant), the decode admits
-        // it, and the missing endpoint refuses it `TruncatedMessage` before
-        // any write (`resolveServiceEndpointK`).
-        RoundTrip {
-            selects: None,
-            ..overflowed(
-                "overflowed-service-register",
-                SERVICE_REGISTER,
-                SERVICE_REGISTRY_CAP,
-                6,
-                TRUNCATED_MESSAGE,
-            )
-        },
         // A declassify invokes the audit-trail capability (its target is
         // extra capability 0), so the interrupt control does not take it.
         overflowed(
@@ -19396,10 +19237,7 @@ const WIDE_WORD: u64 = 1 << 63;
 const ADDRESS_OUT_OF_BOUNDS: u64 = 26;
 #[cfg(feature = "hw_target")]
 const INVALID_SYSCALL_ARGUMENT: u64 = 41;
-/// `KernelError.objectNotFound` and `.translationFault`'s discriminants
-/// (`sele4n-types`).
-#[cfg(feature = "hw_target")]
-const OBJECT_NOT_FOUND: u64 = 1;
+/// `KernelError.translationFault`'s discriminant (`sele4n-types`).
 #[cfg(feature = "hw_target")]
 const TRANSLATION_FAULT: u64 = 12;
 /// `KernelError.invalidSyscallNumber`'s discriminant (`sele4n-types`): seL4's
@@ -22728,10 +22566,10 @@ fn queued_overflow_cap_fault(
 /// **The refusals the entry turns into capability faults, and the IPC
 /// buffer's TLB fill either side of them** (seL4's `handleInvocation`: a
 /// failed lookup of the invoked capability raises a capability fault).  The
-/// configure, the service register (each one word past the registers, read
-/// from the root task's IPC buffer: the `.overflowOne` route) and a long send
-/// each name [`UNRESOLVED_ADDRESS`], so the operand's lookup fails inside the
-/// routed arm and the entry's refusal seam reads it as the fault
+/// configure (one word past the registers, read from the root task's IPC
+/// buffer: the `.overflowOne` route) and a long send each name
+/// [`UNRESOLVED_ADDRESS`], so the operand's lookup fails inside the routed arm
+/// and the entry's refusal seam reads it as the fault
 /// (`syscallCapFaultOf`, delivered by `deliverSyscallCapFault`); with the
 /// partner runnable and not waiting, each is queued on the handler's endpoint.
 /// The partner's buffer slot and then the root task's are emptied first and
@@ -22937,13 +22775,6 @@ fn overflow_cap_faults(which: &str) -> bool {
         && heap_allocations_round_trip(&wide_budget_and_period, which) == Some(true)
         && heap_allocations_round_trip(&wide_flags, which) == Some(true)
         && heap_allocations_round_trip(&held, which) == Some(true)
-        && queued_overflow_cap_fault(
-            &overflow_cap_fault("service-register-cap-fault", SERVICE_REGISTER, 5),
-            "receive-service-register-cap-fault",
-            "reply-service-register-cap-fault",
-            CAP_FAULT_GUARD_MISMATCH_INFO,
-            which,
-        )
         && queued_overflow_cap_fault(
             &overflow_cap_fault("long-send-cap-fault", SEND, LONG_SEND_LENGTH),
             "receive-long-send-cap-fault",

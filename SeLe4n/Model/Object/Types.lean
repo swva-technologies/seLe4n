@@ -2014,34 +2014,6 @@ theorem dualQueueRemovalGuard_pair_half {tcb : TCB} {pprev : QueuePPrev}
   rw [hPPrev] at h
   exact h
 
-/-- **The service record an endpoint holds**, read as one value: whether a
-service is registered on the endpoint, and the registration's words — the
-interface it implements and the capability the registration keeps, less that
-capability's target, which is the endpoint itself.  The endpoint stores these as
-scalar fields of its own (`Endpoint.serviceRegistered` and the `service*`
-fields), so a registration is a write in the endpoint's slot and builds no
-record; this structure is the view proofs and specifications read
-(`Endpoint.service`), never a stored field.  The default is the clear record a
-carved endpoint starts with and a revocation leaves. -/
-structure EndpointService where
-  registered      : Bool := false
-  interfaceId     : SeLe4n.InterfaceId := default
-  methodCount     : Nat := 0
-  maxMessageSize  : Nat := 0
-  maxResponseSize : Nat := 0
-  requiresGrant   : Bool := false
-  capRights       : AccessRightSet := AccessRightSet.empty
-  capBadgeWord    : SeLe4n.Badge := SeLe4n.Badge.zero
-  capBadged       : Bool := false
-  capMapAsid      : SeLe4n.ASID := default
-  capMapVaddr     : SeLe4n.VAddr := default
-  capMapEpoch     : UInt64 := 0
-  capMapped       : Bool := false
-  capFreeIndex    : UInt64 := 0
-  deriving Repr, DecidableEq
-
-instance : Inhabited EndpointService := ⟨{}⟩
-
 /-- Endpoint object model.
 
 WS-H12a: Endpoint structure uses only intrusive dual-queue fields.
@@ -2064,46 +2036,6 @@ structure Endpoint where
   recvHeadCode : UInt64 := 0
   /-- The receive queue's tail, as a scalar code. -/
   recvTailCode : UInt64 := 0
-  /-- **Whether a service registration holds a capability to this endpoint**:
-      set by `registerService`, cleared by the revocation of that registration.
-      A service's identity is its endpoint's (`ServiceRegistration.sid`), so the
-      flag names the registration without encoding an identity of its own.  A
-      registration keeps its endpoint capability outside every slot, so the
-      finality the tree answers does not see it; this back-reference is what a
-      final delete reads instead of walking the registry
-      (`SystemState.tableBackLinksClear`).  A carved endpoint starts clear. -/
-  serviceRegistered : Bool := false
-  /-- **The registration's words** (WS-ZA ZA5.8), meaningful only while
-      `serviceRegistered` is set: the interface the service implements, and the
-      capability the registration keeps, as plain words with flags, as a
-      capability holds its badge and mapping.  The capability's target is not
-      stored: it is this endpoint.  Read through `Endpoint.service`; written by
-      `registerService` and cleared by the revocation. -/
-  serviceInterfaceId : SeLe4n.InterfaceId := default
-  /-- The interface's method count. -/
-  serviceMethodCount : Nat := 0
-  /-- The interface's request bound, in message registers. -/
-  serviceMaxMessageSize : Nat := 0
-  /-- The interface's response bound, in message registers. -/
-  serviceMaxResponseSize : Nat := 0
-  /-- Whether invoking the interface requires the grant right. -/
-  serviceRequiresGrant : Bool := false
-  /-- The kept capability's rights. -/
-  serviceCapRights : AccessRightSet := AccessRightSet.empty
-  /-- The kept capability's badge word, meaningful only when `serviceCapBadged`. -/
-  serviceCapBadgeWord : SeLe4n.Badge := SeLe4n.Badge.zero
-  /-- Whether the kept capability carries a badge. -/
-  serviceCapBadged : Bool := false
-  /-- The kept capability's mapping ASID, meaningful only when `serviceCapMapped`. -/
-  serviceCapMapAsid : SeLe4n.ASID := default
-  /-- The kept capability's mapping address. -/
-  serviceCapMapVaddr : SeLe4n.VAddr := default
-  /-- The kept capability's mapping epoch. -/
-  serviceCapMapEpoch : UInt64 := 0
-  /-- Whether the kept capability records a mapping. -/
-  serviceCapMapped : Bool := false
-  /-- The kept capability's free index. -/
-  serviceCapFreeIndex : UInt64 := 0
   deriving Repr, DecidableEq
 
 /-- The send queue's boundaries, read from their codes.  The endpoint keeps
@@ -2136,47 +2068,7 @@ queue record. -/
     recvHeadCode := SeLe4n.ThreadId.linkCode r.head,
     recvTailCode := SeLe4n.ThreadId.linkCode r.tail }
 
-/-- **The endpoint's service record** (WS-ZA ZA5.8), read from its fields. -/
-@[inline] def Endpoint.service (e : Endpoint) : EndpointService :=
-  { registered := e.serviceRegistered, interfaceId := e.serviceInterfaceId,
-    methodCount := e.serviceMethodCount, maxMessageSize := e.serviceMaxMessageSize,
-    maxResponseSize := e.serviceMaxResponseSize, requiresGrant := e.serviceRequiresGrant,
-    capRights := e.serviceCapRights, capBadgeWord := e.serviceCapBadgeWord,
-    capBadged := e.serviceCapBadged, capMapAsid := e.serviceCapMapAsid,
-    capMapVaddr := e.serviceCapMapVaddr, capMapEpoch := e.serviceCapMapEpoch,
-    capMapped := e.serviceCapMapped, capFreeIndex := e.serviceCapFreeIndex }
-
-/-- The endpoint with its service record written as `sv`'s words, its queues
-untouched: a registration sets it, a revocation clears it. -/
-@[inline] def Endpoint.withService (e : Endpoint) (sv : EndpointService) : Endpoint :=
-  { e with serviceRegistered := sv.registered, serviceInterfaceId := sv.interfaceId,
-           serviceMethodCount := sv.methodCount, serviceMaxMessageSize := sv.maxMessageSize,
-           serviceMaxResponseSize := sv.maxResponseSize,
-           serviceRequiresGrant := sv.requiresGrant, serviceCapRights := sv.capRights,
-           serviceCapBadgeWord := sv.capBadgeWord, serviceCapBadged := sv.capBadged,
-           serviceCapMapAsid := sv.capMapAsid, serviceCapMapVaddr := sv.capMapVaddr,
-           serviceCapMapEpoch := sv.capMapEpoch, serviceCapMapped := sv.capMapped,
-           serviceCapFreeIndex := sv.capFreeIndex }
-
 namespace Endpoint
-
-@[simp] theorem service_registered (e : Endpoint) : e.service.registered = e.serviceRegistered :=
-  rfl
-
-@[simp] theorem service_withService (e : Endpoint) (sv : EndpointService) :
-    (e.withService sv).service = sv := rfl
-
-@[simp] theorem serviceRegistered_withService (e : Endpoint) (sv : EndpointService) :
-    (e.withService sv).serviceRegistered = sv.registered := rfl
-
-@[simp] theorem sendQ_withService (e : Endpoint) (sv : EndpointService) :
-    (e.withService sv).sendQ = e.sendQ := rfl
-
-@[simp] theorem receiveQ_withService (e : Endpoint) (sv : EndpointService) :
-    (e.withService sv).receiveQ = e.receiveQ := rfl
-
-@[simp] theorem withService_withService (e : Endpoint) (a b : EndpointService) :
-    (e.withService a).withService b = e.withService b := rfl
 
 @[simp] theorem sendQ_withSendQ (e : Endpoint) (q : IntrusiveQueue)
     (hh : q.head ≠ some ⟨0⟩) (ht : q.tail ≠ some ⟨0⟩) :
@@ -2290,44 +2182,26 @@ theorem withSendQ_tail (e : Endpoint) (t : Option SeLe4n.ThreadId) :
 
 @[simp] theorem receiveQ_default : (({} : Endpoint)).receiveQ = {} := rfl
 
-/-- An endpoint is its two queues and the service record it holds: equal
-    queues and equal records, equal endpoints. -/
-theorem ext_queues {a b : Endpoint} (hs : a.sendQ = b.sendQ) (hr : a.receiveQ = b.receiveQ)
-    (hc : a.service = b.service) : a = b := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18⟩ := a
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18⟩ := b
-  simp only [sendQ, receiveQ, service, IntrusiveQueue.mk.injEq, EndpointService.mk.injEq]
-    at hs hr hc
-  obtain ⟨c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18⟩ := hc
-  subst c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17 c18
+/-- An endpoint is its two queues: equal queues, equal endpoints. -/
+theorem ext_queues {a b : Endpoint} (hs : a.sendQ = b.sendQ) (hr : a.receiveQ = b.receiveQ) :
+    a = b := by
+  obtain ⟨a1, a2, a3, a4⟩ := a
+  obtain ⟨b1, b2, b3, b4⟩ := b
+  simp only [sendQ, receiveQ, IntrusiveQueue.mk.injEq] at hs hr
   have inj : ∀ {x y : UInt64}, SeLe4n.ThreadId.ofLinkCode x = SeLe4n.ThreadId.ofLinkCode y → x = y :=
     fun {x y} h => by
       rw [← SeLe4n.ThreadId.linkCode_ofLinkCode x, h, SeLe4n.ThreadId.linkCode_ofLinkCode]
   rw [inj hs.1, inj hs.2, inj hr.1, inj hr.2]
 
 theorem ext_queues_iff {a b : Endpoint} :
-    a = b ↔ a.sendQ = b.sendQ ∧ a.receiveQ = b.receiveQ ∧ a.service = b.service :=
-  ⟨fun h => h ▸ ⟨rfl, rfl, rfl⟩, fun ⟨hs, hr, hc⟩ => ext_queues hs hr hc⟩
+    a = b ↔ a.sendQ = b.sendQ ∧ a.receiveQ = b.receiveQ :=
+  ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun ⟨hs, hr⟩ => ext_queues hs hr⟩
 
 @[simp] theorem withSendQ_sendQ (e : Endpoint) : e.withSendQ e.sendQ = e :=
-  ext_queues (by simp) rfl rfl
+  ext_queues (by simp) rfl
 
 @[simp] theorem withReceiveQ_receiveQ (e : Endpoint) : e.withReceiveQ e.receiveQ = e :=
-  ext_queues rfl (by simp) rfl
-
-@[simp] theorem withService_service (e : Endpoint) : e.withService e.service = e := rfl
-
-@[simp] theorem service_withSendQ (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withSendQ q).service = e.service := rfl
-
-@[simp] theorem service_withReceiveQ (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withReceiveQ q).service = e.service := rfl
-
-@[simp] theorem serviceRegistered_withSendQ (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withSendQ q).serviceRegistered = e.serviceRegistered := rfl
-
-@[simp] theorem serviceRegistered_withReceiveQ (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withReceiveQ q).serviceRegistered = e.serviceRegistered := rfl
+  ext_queues rfl (by simp)
 
 end Endpoint
 
@@ -3015,9 +2889,9 @@ inductive SyscallId where
   -- number stays reserved (`retiredNumbers`) and is never reassigned.
   | vspaceMap
   | vspaceUnmap
-  | serviceRegister      -- WS-Q1-D: capability-mediated service registration
-  | serviceRevoke        -- WS-Q1-D: service revocation
-  | serviceQuery         -- WS-Q1-D: service lookup by capability
+  -- 11-13: retired — the service registry's register, revoke and query.  The
+  -- kernel keeps no service registry: naming is user space's, as in seL4; the
+  -- numbers stay reserved (`retiredNumbers`) and are never reassigned.
   | notificationSignal   -- V2-A: notification signal (badge merge / wake waiter)
   | notificationWait     -- V2-A: notification wait (consume badge / block)
   | replyRecv            -- V2-C: compound reply + receive in one transition
@@ -3103,9 +2977,6 @@ namespace SyscallId
   | .cspaceDelete    => 7
   | .vspaceMap       => 9
   | .vspaceUnmap     => 10
-  | .serviceRegister    => 11
-  | .serviceRevoke      => 12
-  | .serviceQuery       => 13
   | .notificationSignal => 14
   | .notificationWait   => 15
   | .replyRecv          => 16
@@ -3143,7 +3014,7 @@ namespace SyscallId
   | .asidControlMakePool   => 50
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 48
+def count : Nat := 45
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
@@ -3153,8 +3024,11 @@ def encodingBound : Nat := 51
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
     `tcbSetSpace` now carries as its extra capability 0 (WS-SX SX6.5); and
     `37`, the untyped reset, which seL4 performs inside `Untyped_Retype`
-    (`resetUntypedCap`), as the carve does (`retypeFreeIndex`) (WS-SX SX7.1). -/
-def retiredNumbers : List Nat := [8, 34, 37]
+    (`resetUntypedCap`), as the carve does (`retypeFreeIndex`) (WS-SX SX7.1);
+    and `11` to `13`, the service registry's register, revoke and query: the
+    kernel keeps no service registry, and naming is user space's, as in
+    seL4. -/
+def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
 
 /-- Decode a natural number to a syscall identifier.
     Returns `none` for values outside the modeled set. -/
@@ -3169,9 +3043,6 @@ def retiredNumbers : List Nat := [8, 34, 37]
   | 7  => some .cspaceDelete
   | 9  => some .vspaceMap
   | 10 => some .vspaceUnmap
-  | 11 => some .serviceRegister
-  | 12 => some .serviceRevoke
-  | 13 => some .serviceQuery
   | 14 => some .notificationSignal
   | 15 => some .notificationWait
   | 16 => some .replyRecv
@@ -3221,9 +3092,6 @@ instance : ToString SyscallId where
     | .cspaceDelete    => "cspaceDelete"
     | .vspaceMap       => "vspaceMap"
     | .vspaceUnmap     => "vspaceUnmap"
-    | .serviceRegister    => "serviceRegister"
-    | .serviceRevoke      => "serviceRevoke"
-    | .serviceQuery       => "serviceQuery"
     | .notificationSignal => "notificationSignal"
     | .notificationWait   => "notificationWait"
     | .replyRecv          => "replyRecv"
@@ -3268,7 +3136,6 @@ def all : List SyscallId :=
   [ .send, .receive, .call, .reply
   , .cspaceMint, .cspaceCopy, .cspaceMove, .cspaceDelete
   , .vspaceMap, .vspaceUnmap
-  , .serviceRegister, .serviceRevoke, .serviceQuery
   , .notificationSignal, .notificationWait, .replyRecv
   , .schedContextConfigure, .schedContextBind, .schedContextUnbind
   , .tcbSuspend, .tcbResume, .tcbSetPriority, .tcbSetMCPriority
@@ -3623,9 +3490,6 @@ def label? : SyscallId → Option Nat
   | .vspaceUnmap => some 47
   | .asidControlMakePool => some 53
   | .asidPoolAssign => some 54
-  | .serviceRegister => some 57
-  | .serviceRevoke => some 58
-  | .serviceQuery => some 59
   | .mintReplyCap => some 60
   | .declassify => some 61
   | .auditRead => some 62
@@ -3689,9 +3553,6 @@ def ofLabel? : Nat → Option SyscallId
   | 47 => some .vspaceUnmap
   | 53 => some .asidControlMakePool
   | 54 => some .asidPoolAssign
-  | 57 => some .serviceRegister
-  | 58 => some .serviceRevoke
-  | 59 => some .serviceQuery
   | 60 => some .mintReplyCap
   | 61 => some .declassify
   | 62 => some .auditRead
@@ -3756,7 +3617,7 @@ Enforces:
 Returns `none` on any bound violation, matching the behavior of the
 validating `decode` path. Prefer this over `MessageInfo.mk` anywhere the
 caller constructs a message info from unvalidated input (IPC send,
-service-register ABI, test fixtures crossing bound boundaries). -/
+test fixtures crossing bound boundaries). -/
 @[inline] def mkChecked (length : Nat) (extraCaps : Nat) (label : Nat) :
     Option MessageInfo :=
   if length ≤ maxMessageRegisters ∧ extraCaps ≤ maxExtraCaps ∧ label ≤ maxLabel then
@@ -3940,7 +3801,7 @@ structure SyscallDecodeResult where
       `msgInfo.length ≤ layout.msgRegs.size` and for the legacy
       `decodeSyscallArgs` path; equal to `msgInfo.length - layout.msgRegs.size`
       on the `decodeSyscallArgsFromState` overflow branch (e.g., 1 for the
-      5-arg syscalls `serviceRegister` and `schedContextConfigure`). -/
+      5-arg syscall `schedContextConfigure`). -/
   overflowCount : Nat := 0
   /-- WS-SX SX7.3: **`handleRecv`'s `canReply`**, `Syscall.wordCanReply` of
       the trapped syscall word: a receive on an endpoint looks its reply
