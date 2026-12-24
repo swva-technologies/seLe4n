@@ -164,8 +164,8 @@ impl SyscallResponse {
         Badge::from(self.x0)
     }
 
-    /// The primary return value word from `x0` (`.serviceQuery`'s resolved
-    /// `ServiceId`; `0` for `Unit`-returning syscalls).
+    /// The primary return value word from `x0` (`0` for `Unit`-returning
+    /// syscalls).
     pub const fn value(&self) -> u64 {
         self.x0
     }

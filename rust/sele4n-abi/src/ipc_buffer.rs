@@ -34,12 +34,9 @@
 //! production syscall wrappers
 //! - `sele4n_sys::sched_context_configure` (writes the 5th argument
 //!   `flags` into IPC buffer overflow slot 0 — see
-//!   `rust/sele4n-sys/src/sched_context.rs`),
-//! - `sele4n_sys::service_register` (writes the 5th argument
-//!   `requires_grant` into IPC buffer overflow slot 0 — see
-//!   `rust/sele4n-sys/src/service.rs`).
+//!   `rust/sele4n-sys/src/sched_context.rs`).
 //!
-//! Both follow the AK4-A IPC-buffer overflow merge contract documented
+//! It follows the AK4-A IPC-buffer overflow merge contract documented
 //! in `SeLe4n/Kernel/Architecture/IpcBufferRead.lean`. The type is NOT
 //! gated behind a feature flag.
 

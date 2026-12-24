@@ -543,8 +543,8 @@ for driver in drivers:
             "sched-context-unbind-suspended", "sched-context-unbind-waiting",
             "sched-context-yield-to", "sched-context-yield-to-linked",
             "sched-context-yield-to-requeue", "send-blocks", "send-tainted-blocks",
-            "send-to-receiver", "send-to-unstashed-receiver", "service-query",
-            "service-register", "service-revoke", "set-carved-tcb-space", "signal",
+            "send-to-receiver", "send-to-unstashed-receiver",
+            "set-carved-tcb-space", "signal",
             "signal-bound",
             "signal-to-waiter", "signal-wide-badge", "space-cnode-cap-delete",
             "spaced-tcb-delete", "stack-bind-partner", "stack-configure",
@@ -691,7 +691,6 @@ for driver in drivers:
             "tcb-set-space-running", "sched-context-bind-already-bound",
             "sched-context-unbind-object-notification-unbound",
             "sched-context-bind-notification-already-bound",
-            "service-revoke-unregistered", "service-register-duplicate",
             "vspace-map-unaligned", "vspace-map-below-window",
             "vspace-unify-instruction-unmapped", "asid-control-make-pool-empty-untyped",
             "irq-control-get-occupied", "irq-handler-set-notification-endpoint",
@@ -708,7 +707,7 @@ for driver in drivers:
             # The long, short-argument and refused forms the register file
             # routes past the named syscalls.
             "bad-message-info", "high-message-info", "invocation-long-message",
-            "sched-context-configure-long", "service-register-short", "signal-long-message",
+            "sched-context-configure-long", "signal-long-message",
             "wait-long-message", "yield-long-message",
             # The IPC buffer the validator refuses for crossing its page, and the
             # full-length forms with the buffer in its frame's last 1024 bytes.
@@ -1008,8 +1007,8 @@ for driver in drivers:
             "orphaned-frame-delete",
             "untyped-retype-send-endpoint", "send-on-carved", "sender-endpoint-delete",
             "untyped-retype-call-endpoint", "call-on-carved", "caller-endpoint-delete",
-            "untyped-retype-registered-endpoint", "registered-endpoint-register",
-            "registered-endpoint-delete", "untyped-retype-irq-notification",
+            "untyped-retype-deleted-endpoint", "carved-endpoint-delete",
+            "untyped-retype-irq-notification",
             "irq-handler-set-carved-notification", "irq-notification-cap-delete",
             "irq-handler-set-notification-over-last",
             "untyped-retype-irq-cleared-notification",
@@ -1081,8 +1080,7 @@ for driver in drivers:
             "configure-refused-held", "configure-zero-budget-max-period",
             "configure-budget-over-wide-period", "configure-wide-budget-and-period",
             "configure-wide-flags", "configure-held-ipc-buffer",
-            "service-register-cap-fault", "receive-service-register-cap-fault",
-            "reply-service-register-cap-fault", "long-send-cap-fault",
+            "long-send-cap-fault",
             "receive-long-send-cap-fault", "reply-long-send-cap-fault",
             # The buffer's page unmapped: the messages past the inline words
             # clamped to them, as seL4's handleInvocation clamps a message with
@@ -1127,8 +1125,7 @@ for driver in drivers:
             "overflowed-cspace-mint", "overflowed-cspace-copy",
             "overflowed-cspace-move", "overflowed-cspace-delete", "overflowed-cspace-revoke",
             "overflowed-vspace-map", "overflowed-vspace-unmap",
-            "overflowed-vspace-unify-instruction", "overflowed-service-revoke",
-            "overflowed-service-query", "overflowed-sched-context-bind",
+            "overflowed-vspace-unify-instruction", "overflowed-sched-context-bind",
             "overflowed-sched-context-unbind", "overflowed-sched-context-consumed",
             "overflowed-sched-context-yield-to", "overflowed-tcb-suspend", "overflowed-tcb-resume",
             "overflowed-tcb-set-priority", "overflowed-tcb-set-ipc-buffer",
@@ -1138,7 +1135,7 @@ for driver in drivers:
             "overflowed-irq-control-get", "overflowed-irq-handler-set-notification",
             "overflowed-irq-handler-clear", "overflowed-page-table-map",
             "overflowed-page-table-unmap", "overflowed-audit-read", "overflowed-audit-drain",
-            "overflowed-service-register", "overflowed-declassify",
+            "overflowed-declassify",
             "long-declassify-signal", "overflowed-untyped-retype",
             # Every invocation with a truncation minimum, one word short of
             # its arguments: refused TruncatedMessage before any argument read.
@@ -1177,9 +1174,9 @@ for driver in drivers:
             "untyped-retype-wide-table", "page-table-map-wide-vaddr",
             "wide-table-delete",
             "tcb-set-ipc-buffer-wide-unaligned",
-            # WS-SX SX8.1: the reply-capability mint's slot and the service
-            # register's interface id read on the word, each refused.
-            "mint-reply-cap-wide-slot", "service-register-wide-interface",
+            # WS-SX SX8.1: the reply-capability mint's slot read on the word,
+            # refused.
+            "mint-reply-cap-wide-slot",
             # The delete's and the revoke's slot read on its word.
             "cspace-delete-empty-slot", "cspace-delete-wide-slot",
             "cspace-revoke-wide-slot",
