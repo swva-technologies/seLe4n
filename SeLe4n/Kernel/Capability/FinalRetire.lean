@@ -713,10 +713,6 @@ the pool keeps its slot of the ASID table. -/
 @[inline] def strandFinalObject (named : UInt64) (st : SystemState) : SystemState :=
   leaveFinalObject (leavesAsidPool st named) named st
 
-/-- The carve records after the object is left (`leftObjectCarves`). -/
-theorem strandFinalObject_cdt (named : UInt64) (st : SystemState) :
-    (strandFinalObject named st).cdt = st.cdt.withCarves (leftObjectCarves st named) := rfl
-
 /-- Leaving no object writes nothing. -/
 theorem strandFinalObject_zero (st : SystemState) : strandFinalObject 0 st = st := by
   show { st with cdt := st.cdt.withCarves id, idPools := strandFinalPools 0 st.idPools } = st
