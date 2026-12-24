@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-fuc64x",
-      "commit_sha": "4f8fec2f805f91a74bff1019370596336b2f2adb",
-      "tree_sha": "3d9db4e02d7b6e132205cce3a7e554f62fa5c8e9",
-      "committed_at_utc": "2026-12-24T18:08:37+00:00"
+      "branch": "main",
+      "commit_sha": "e1ff31a0cf841436b84538a8263394a200680bdd",
+      "tree_sha": "d2d9a411ca5162cce3ee81c18c291b1d2ce40fef",
+      "committed_at_utc": "2026-12-24T15:20:27-05:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "e7a6c98446168fbc919b68536ca9aa8c6526d73e5721a2e8bb6e4a2136e1d7a1"
+    "source_digest": "aba624905456fc401a106a1ea2c9c1ad9add3453c161bdee4bdb7ae4203e5a2a"
   },
   "summary": {
     "module_count": 864,
