@@ -319,7 +319,7 @@ theorem tlbConsistent_of_objects_eq
 /-- AG6-F: Hardware-backed full TLB flush.
     Models the effect of `TLBI VMALLE1` (flush all TLB entries at EL1).
     Produces the same state as the abstract `adapterFlushTlb`. -/
-def adapterFlushTlbHw (st : SystemState) : SystemState :=
+noncomputable def adapterFlushTlbHw (st : SystemState) : SystemState :=
   { st with tlb := adapterFlushTlb st.tlb }
 
 /-- AG6-F: Hardware-backed per-ASID TLB flush.

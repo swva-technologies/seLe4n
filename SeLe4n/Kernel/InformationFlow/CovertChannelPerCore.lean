@@ -1590,11 +1590,11 @@ def covertChannelEvidence : (id : CovertChannelId) → id.evidenceProp
       acceptedCovertChannel_lockContention_is_timing_only ctx observer S core action s hAction
   | .tlbResidency => fun ctx L s c vTlb =>
       let ⟨hTlb, _, hViewTlb, _⟩ :=
-        acceptedCovertChannel_residency_excluded_from_view ctx L s c vTlb default
+        acceptedCovertChannel_residency_excluded_from_view ctx L s c vTlb s.perCoreICache
       ⟨hTlb, hViewTlb⟩
   | .icacheResidency => fun ctx L s c vIcache =>
       let ⟨_, hIcache, _, hViewIcache⟩ :=
-        acceptedCovertChannel_residency_excluded_from_view ctx L s c default vIcache
+        acceptedCovertChannel_residency_excluded_from_view ctx L s c s.perCoreTlb vIcache
       ⟨hIcache, hViewIcache⟩
   | .auditOccupancy => acceptedCovertChannel_auditOccupancy_capacity_gates
   | .heapAdmission => acceptedCovertChannel_heapAdmission_one_bit

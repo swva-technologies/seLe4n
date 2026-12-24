@@ -1333,12 +1333,6 @@ noncomputable def lines (c : ICacheState) : List ICacheLine := c.ghost.out
 @[simp] theorem lines_ofLines (ls : List ICacheLine) : (ofLines ls).lines = ls :=
   SeLe4n.Erased.out_mk ls
 
-@[simp] theorem ofLines_lines (c : ICacheState) : ofLines c.lines = c := by
-  cases c; simp [ofLines, lines]
-
-theorem ext {a b : ICacheState} (h : a.lines = b.lines) : a = b := by
-  rw [← ofLines_lines a, ← ofLines_lines b, h]
-
 end ICacheState
 
 /-- **WS-SM SM7.D.4**: the translation an instruction-cache line was filled
@@ -1356,8 +1350,6 @@ def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
 /-- **WS-SM SM7.D.1**: a cold instruction cache — no lines held. -/
 @[inline] def ICacheState.empty : ICacheState := .ofLines []
 
-@[simp] theorem ICacheState.lines_empty : ICacheState.empty.lines = [] := ICacheState.lines_ofLines []
-
 instance : Inhabited ICacheState where
   default := ICacheState.empty
 
@@ -1365,7 +1357,7 @@ instance : Inhabited ICacheState where
     On ARM64 this corresponds to `TLBI ALLE1` or `TLBI VMALLE1IS`.
 
     S5-J: Complexity is O(1) — returns a fresh empty TLB state. -/
-def adapterFlushTlb (_tlb : TlbState) : TlbState :=
+noncomputable def adapterFlushTlb (_tlb : TlbState) : TlbState :=
   TlbState.empty
 
 /-- R7-A.3: Per-ASID TLB flush — invalidates all entries for a specific ASID.

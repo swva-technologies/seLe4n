@@ -58,14 +58,8 @@ noncomputable def get (g : GhostVector α n) (i : Fin n) : α := g.out.get i
 @[inline] def set (g : GhostVector α n) (i : Nat) (x : α) (h : i < n) : GhostVector α n :=
   ofVector (g.out.set i x h)
 
-/-- Every slot mapped by `f`; computes nothing. -/
-@[inline] def map (f : α → β) (g : GhostVector α n) : GhostVector β n := ofVector (g.out.map f)
-
 /-- `x` in every slot. -/
 @[inline] def replicate (n : Nat) (x : α) : GhostVector α n := ofVector (Vector.replicate n x)
-
-/-- Slot `i` holding `f i`. -/
-@[inline] def ofFn (f : Fin n → α) : GhostVector α n := ofVector (Vector.ofFn f)
 
 /-- Two ghost vectors with equal slots are equal. -/
 theorem ext {a b : GhostVector α n} (h : ∀ i, a.get i = b.get i) : a = b := by
@@ -80,15 +74,6 @@ theorem get_set_ne (g : GhostVector α n) (i j : Fin n) (x : α) (h : i ≠ j) :
 
 @[simp] theorem replicate_get (m : Nat) (x : α) (i : Fin m) : (replicate m x).get i = x := by
   simp [get, replicate]
-
-@[simp] theorem map_get (f : α → β) (g : GhostVector α n) (i : Fin n) :
-    (g.map f).get i = f (g.get i) := by
-  simp [get, map, PerCoreVector.get_eq_getElem]
-
-@[simp] theorem ofFn_get (f : Fin n → α) (i : Fin n) : (ofFn f).get i = f i := by
-  simp [get, ofFn, PerCoreVector.get_eq_getElem]
-
-instance [Inhabited α] : Inhabited (GhostVector α n) := ⟨replicate n default⟩
 
 end GhostVector
 

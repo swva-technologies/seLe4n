@@ -3,8 +3,8 @@
 The compiled kernel kept a list of the translations and instruction lines each
 core may have cached. Nothing decided on those lists, but a map added an entry,
 an unmap and an address-space release walked them, and an entry past a core's 48
-spare cells was a fresh heap object. A user program could so lengthen both the
-walk and the heap by mapping pages.
+spare cells was a fresh heap object, so the length of the walk followed what a
+program mapped.
 
 - **No list at run time.** `perCoreTlb` and `perCoreICache` are ghost vectors
   (`SeLe4n.GhostVector`): the theorems about what may stay cached
