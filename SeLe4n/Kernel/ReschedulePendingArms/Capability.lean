@@ -133,6 +133,27 @@ theorem cspaceDeleteSlot_keyInputsEq (st st' : SystemState) (addr : CSpaceAddr)
   exact hC.trans (capabilityKeyFrame_of_withCdt_linkReach
     (spliceDeletedCdtNode_reach stC addr) hC.2.2)
 
+/-- An exchange of two slots refills two slot-holding objects and rewrites the
+tree and its links, none of which feeds a key. -/
+theorem exchangeSlots_keyFrame {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    capabilityKeyFrame st (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed (capabilityKeyFrame st) ?_
+    (fun s t h => h.trans (capabilityKeyFrame_of_objects_scheduler_eq
+      (st' := { s with cdt := t }) h.2.2 rfl rfl))
+    (fun _ _ hI h hR => h.trans (capabilityKeyFrame_of_linkReach hR hI))
+    hInv a b (capabilityKeyFrame_of_objects_scheduler_eq hInv rfl rfl)
+  intro s s' r o cap hI h hO _ _ hS
+  exact h.trans ⟨keyInputsEq_storeObject hI hS (by rw [hO]; cases o <;> rfl),
+    storeObject_scheduler_eq s s' _ _ hS, storeObject_preserves_objects_invExt s s' _ _ hI hS⟩
+
+/-- An exchange of two slots writes no register bank. -/
+theorem exchangeSlots_machine {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    (st.exchangeSlots a b).machine = st.machine :=
+  SystemState.exchangeSlots_closed (fun s => s.machine = st.machine)
+    (fun s s' _ _ _ _ h _ _ _ hS => (storeObject_machine_eq s s' _ _ hS).trans h)
+    (fun _ _ h => h)
+    (fun _ _ _ h hR => (congrArg SystemState.machine hR.fields :).trans h) hInv a b rfl
+
 theorem cspaceInsertSlot_keyFrame (st st' : SystemState) (addr : CSpaceAddr)
     (cap : Capability) (hObjInv : st.objects.invExt)
     (hStep : cspaceInsertSlot addr cap st = .ok ((), st')) : capabilityKeyFrame st st' :=

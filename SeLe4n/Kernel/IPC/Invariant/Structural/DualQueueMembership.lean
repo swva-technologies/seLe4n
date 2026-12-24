@@ -4590,7 +4590,6 @@ theorem ipcInvariantCore_of_nonBindingAgreements
         tx.ipcState.serverForgotten = ty.ipcState.serverForgotten ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
         tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
         tx.queuePPrev = ty.queuePPrev ∧ tx.timeoutBudget = ty.timeoutBudget)
-    (hSlots : badgedSlotsBack st st')
     (hAcyclic : donationChainAcyclic st') (hOwnerValid : donationOwnerValid st')
     (hBudgetTransfer : donationBudgetTransfer st') :
     ipcInvariantCore st' := by
@@ -4651,7 +4650,7 @@ theorem ipcInvariantCore_of_nonBindingAgreements
         (fun tt => by exact KernelObject.noConfusion)
         (fun sc => by exact KernelObject.noConfusion)
         (fun r => by exact KernelObject.noConfusion)).mp hObj) hBadge
-    · exact capabilityBadgesWellFormed_of_badgedSlotsBack hCB hSlots
+    · exact capabilityBadgesWellFormed_holds st'
   -- 5. blockedThreadsPendingMessageConsistent: reads `tcb.ipcState`+`pendingMessage` → (b).
   · intro tid tcb hObj
     obtain ⟨ty, hStObj, hIS, hPM, _⟩ := hFwd tid.toObjId tcb hObj
@@ -4813,9 +4812,7 @@ theorem storeObject_tcb_ipcInvariantCore_of_agreements
         tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
         tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
         tx.queuePPrev = ty.queuePPrev ∧ tx.schedContextBinding = ty.schedContextBinding ∧
-        tx.timeoutBudget = ty.timeoutBudget)
-    (hSlots : ∀ (s : SeLe4n.ObjId) (o' : KernelObject), st'.objects[s]? = some o' →
-      ∃ o, st.objects[s]? = some o ∧ o'.slotCap = o.slotCap) :
+        tx.timeoutBudget = ty.timeoutBudget) :
     ipcInvariantCore st' := by
   have hFwd' : ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
@@ -4838,7 +4835,7 @@ theorem storeObject_tcb_ipcInvariantCore_of_agreements
     (fun s k hk _ _ => hNT s k hk)
     (fun s sc h => ⟨sc, (hNT s (.schedContext sc)
       (fun tt => by exact KernelObject.noConfusion)).mpr h⟩)
-    hFwd' hBwd' (badgedSlotsBack.of_slotCap_back hSlots) ?_ ?_ ?_
+    hFwd' hBwd' ?_ ?_ ?_
   -- 11. donationChainAcyclic: two `.tcb` hyps + `schedContextBinding` → (b).
   · intro tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
     obtain ⟨ty1, hSt1, _, _, _, _, _, hSCB1, _⟩ := hFwd tid1.toObjId tcb1 h1
@@ -4881,7 +4878,6 @@ theorem storeObject_tcb_replyObject_preserves_ipcInvariantCore
     (tcb_replyObject_store_nonTcb_agree st st' id tcb v hObjInv hPrev hStore)
     (tcb_replyObject_store_tcb_forward st st' id tcb v hObjInv hPrev hStore)
     (tcb_replyObject_store_tcb_backward st st' id tcb v hObjInv hPrev hStore)
-    (slotCap_back_of_storeObject hObjInv hPrev hStore rfl)
 
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D (#7.0): non-`.tcb` kind agreement across a `pendingReceiveReply`
@@ -4969,7 +4965,6 @@ theorem storeObject_tcb_pendingReceiveReply_preserves_ipcInvariantCore
     (tcb_pendingReceiveReply_store_nonTcb_agree st st' id tcb v hObjInv hPrev hStore)
     (tcb_pendingReceiveReply_store_tcb_forward st st' id tcb v hObjInv hPrev hStore)
     (tcb_pendingReceiveReply_store_tcb_backward st st' id tcb v hObjInv hPrev hStore)
-    (slotCap_back_of_storeObject hObjInv hPrev hStore rfl)
 
 -- ============================================================================
 -- WS-SM SM6.D: the two reply-linkage operations preserve `ipcInvariantFull`.

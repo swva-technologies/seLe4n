@@ -897,6 +897,22 @@ theorem cspaceDeleteSlot_keepsLentContextHeads (st st' : SystemState) (addr : CS
   exact (hW.of_loanWrite hC).of_loanWrite (loanWrite.of_agreeOffDerivationLinks
     (spliceDeletedCdtNode_agree (cspaceDeleteSlotCore_invExt _ _ _ hInv hCore) addr).1)
 
+/-- **An exchange of two slots keeps the fact**: it writes CNodes and threads'
+space slots, then derivation links. -/
+theorem exchangeSlots_keepsLentContextHeads {st : SystemState} (hInv : st.objects.invExt)
+    (hW : lentContextHeadsLenderFrame st) (a b : SlotRef) :
+    lentContextHeadsLenderFrame (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed lentContextHeadsLenderFrame ?_
+    (fun _ _ h => h.of_loanWrite fun _ => .inl rfl)
+    (fun _ _ hI h hR => h.of_loanWrite (loanWrite.of_agreeOffDerivationLinks (hR.agree hI)))
+    hInv a b hW
+  intro s s' r o cap hI h hO hH _ hS
+  refine h.of_loanWrite (loanWrite.of_storeObject hI hO hS ?_)
+  cases o with
+  | cnode cn => exact objectLoanKept_of_inert (fun _ e => by cases e) (fun _ e => by cases e)
+  | tcb t => exact objectLoanKept_tcb ⟨rfl, fun _ _ h => h⟩
+  | _ => simp [KernelObject.holdsSlots] at hH
+
 /-- **The page teardown keeps the fact**: it rewrites address-space roots and
 page tables' entries alone. -/
 theorem finaliseDestroyedCapabilities_keepsLentContextHeads (ec : Concurrency.CoreId)

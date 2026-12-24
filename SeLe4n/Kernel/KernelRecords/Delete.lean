@@ -70,6 +70,16 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
   have F2 := F.trans (withCdt stC (stC.cdt.spliceNode addr) F.invExt)
   exact F2.trans (of_linkReach (spliceDeletedCdtNode_reach stC addr) F2.invExt)
 
+/-- An exchange of two slots: two slot-holding objects refilled, the tree, then
+links. -/
+theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    RecordsFrame st (st.exchangeSlots a b) :=
+  SystemState.exchangeSlots_closed (RecordsFrame st)
+    (fun s s' r o cap hI F hO _ _ hS =>
+      F.trans (storeObject hI hS (by rw [hO]; cases o <;> rfl)))
+    (fun s t F => F.trans (withCdt s t F.invExt))
+    (fun _ _ hI F hR => F.trans (of_linkReach hR hI)) hInv a b (refl hInv)
+
 end RecordsFrame
 
 /-- The interrupt node's retire writes the line's mask and the tree alone. -/
@@ -131,13 +141,20 @@ theorem finaliseFinalObject_deleteRecordsCarried (target : UInt64) {s : SystemSt
   exact ⟨(RecordsStep.finaliseFinalObject target s (KernelRecords.objects_invExt hC.1)).preserves
     (fun _ => hB.1.2.2.2.2.2.2) hC.1, hB⟩
 
+/-- An exchange of two slots keeps the records. -/
+theorem exchangeSlots_deleteRecordsCarried {s : SystemState} (hC : deleteRecordsCarried s)
+    (a b : SlotRef) : deleteRecordsCarried (s.exchangeSlots a b) :=
+  ⟨(RecordsFrame.exchangeSlots (KernelRecords.objects_invExt hC.1) a b).preserves hC.1,
+    exchangeSlots_preserves_reachableDeleteBundle hC.2 a b⟩
+
 /-- **The zombie delete keeps the records.** -/
 theorem cspaceDeleteSlotZombie_deleteRecordsCarried {ec : CoreId} {addr : CSpaceAddr}
     {st st' : SystemState} (hC : deleteRecordsCarried st)
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) : deleteRecordsCarried st' :=
   cspaceDeleteSlotZombie_closed deleteRecordsCarried
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_deleteRecordsCarried hQ hD)
-    (fun d _ hQ => finaliseFinalObject_deleteRecordsCarried d hQ) hC h
+    (fun d _ hQ => finaliseFinalObject_deleteRecordsCarried d hQ)
+    (fun a b _ hQ _ _ => exchangeSlots_deleteRecordsCarried hQ a b) hC h
 
 /-- **The finalising revocation keeps the records.** -/
 theorem cspaceRevokeCdtFinalising_deleteRecordsCarried {ec : CoreId} {addr : CSpaceAddr}
@@ -145,6 +162,7 @@ theorem cspaceRevokeCdtFinalising_deleteRecordsCarried {ec : CoreId} {addr : CSp
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) : deleteRecordsCarried st' :=
   cspaceRevokeCdtFinalising_closed deleteRecordsCarried
     (fun _ _ _ hQ hD => cspaceDeleteSlotFinalising_deleteRecordsCarried hQ hD)
-    (fun d _ hQ => finaliseFinalObject_deleteRecordsCarried d hQ) hC h
+    (fun d _ hQ => finaliseFinalObject_deleteRecordsCarried d hQ)
+    (fun a b _ hQ _ _ => exchangeSlots_deleteRecordsCarried hQ a b) hC h
 
 end SeLe4n.Kernel

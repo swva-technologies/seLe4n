@@ -374,18 +374,14 @@ theorem tableRefsRecorded_of_slotWriteObjects {st st' : SystemState}
 
 /-- **A write of slot holders alone, keeping every record**: every key holds
 what it held, or an object holding no mapping facts before and after (no root,
-no frame, no page table: `KernelObject.mappingView` empty), and every capability
-recording a mapping is still held by some slot with its target and record, and
-every thread slot's capability was that slot's before, or records nothing.
-What a capability write is: the CNode or thread it writes holds slots, not
-mappings. -/
-theorem liveMappingsRecorded.of_slotWrite {st st' : SystemState}
+no frame, no page table: `KernelObject.mappingView` empty), every record is
+still held, and every thread slot's capability was that slot's before, or
+records nothing. -/
+theorem liveMappingsRecorded.of_slotWriteKept {st st' : SystemState}
     (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
       ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
         pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
-    (hSlot : ∀ (r : SlotRef) (cap : Capability), st.slotCapAt r = some cap → cap.mapped = true →
-      ∃ (r' : SlotRef) (cap' : Capability), st'.slotCapAt r' = some cap' ∧
-        cap'.target = cap.target ∧ cap'.mapping = cap.mapping)
+    (hKept : mappingRecordsKept st st')
     (hThreads : threadSlotsDrawnFrom st st') (hL : asidBindingsSub st st')
     (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
   have hFall := SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall
@@ -395,15 +391,31 @@ theorem liveMappingsRecorded.of_slotWrite {st st' : SystemState}
       rcases hObj rid with e | ⟨pre, post, -, hq, -, hv⟩
       · exact ⟨r', e ▸ hR, rfl, hFall rid⟩
       · rw [hR] at hq; cases hq; simp [KernelObject.mappingView] at hv)
-    (mappingRecordsKept.of_fwd hSlot fun fid f hf => by
-      rcases hObj fid with e | ⟨pre, post, hp, -, hv, -⟩
-      · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
-      · rw [hf] at hp; cases hp; simp [KernelObject.mappingView] at hv)
-    hThreads hL (tableRefsRecorded_of_slotWriteObjects hObj)
+    hKept hThreads hL (tableRefsRecorded_of_slotWriteObjects hObj)
     (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC fun id t' ht' => by
       rcases hObj id with e | ⟨pre, post, -, hq, -, hv⟩
       · rw [← e]; exact ht'
       · rw [ht'] at hq; cases hq; simp [KernelObject.mappingView] at hv) h
+
+/-- **A write of slot holders alone keeping every recording capability**: every
+capability recording a mapping is still held by some slot with its target and
+record.  What a capability write is: the CNode or thread it writes holds slots,
+not mappings. -/
+theorem liveMappingsRecorded.of_slotWrite {st st' : SystemState}
+    (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
+      ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
+        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
+    (hSlot : ∀ (r : SlotRef) (cap : Capability), st.slotCapAt r = some cap → cap.mapped = true →
+      ∃ (r' : SlotRef) (cap' : Capability), st'.slotCapAt r' = some cap' ∧
+        cap'.target = cap.target ∧ cap'.mapping = cap.mapping)
+    (hThreads : threadSlotsDrawnFrom st st') (hL : asidBindingsSub st st')
+    (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
+  liveMappingsRecorded.of_slotWriteKept hObj
+    (mappingRecordsKept.of_fwd hSlot fun fid f hf => by
+      rcases hObj fid with e | ⟨pre, post, hp, -, hv, -⟩
+      · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
+      · rw [hf] at hp; cases hp; simp [KernelObject.mappingView] at hv)
+    hThreads hL h
 
 /-- **A write of derivation links alone keeps the mappings recorded**: it
 rewrites CNodes and threads in their link words only, so every slot reads as

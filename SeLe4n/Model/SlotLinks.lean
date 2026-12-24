@@ -565,93 +565,6 @@ theorem slotLinkAt_setSlotLinkWords_ref {st : SystemState} (hInv : st.objects.in
     (st.setSlotLinkWords r.cnode r.slot f c w).slotLinkAt = st.slotLinkAt.set r f (decodeLink c w) :=
   slotLinkAt_setSlotLinkWords hInv h f c w
 
-/-- **Link `c` as the new first child of `p`**, in words: the state form of
-`LinkView.addChild` (`slotLinkAt_linkAddChild`). -/
-@[inline] def linkAddChild (st : SystemState) (p c : SlotRef) : SystemState :=
-  let fc := st.slotLinkNodeWord p.cnode p.slot .firstChild
-  let fs := st.slotLinkSlotWord p.cnode p.slot .firstChild
-  let st1 := st.setSlotLinkWords c.cnode c.slot .parent (p.cnode.word) (p.slot.word)
-  let st2 := st1.setSlotLinkWords c.cnode c.slot .next fc fs
-  let st3 := st2.setSlotLinkWords c.cnode c.slot .prev 0 0
-  let st4 := if fc = 0 then st3
-    else st3.setSlotLinkWords (SeLe4n.ObjId.mk fc) (SeLe4n.Slot.mk fs) .prev
-      (c.cnode.word) (c.slot.word)
-  st4.setSlotLinkWords p.cnode p.slot .firstChild (c.cnode.word) (c.slot.word)
-
-/-- Link writes keep the object table's extension invariant and every slot's
-place in its CNode. -/
-theorem linkAddChild_frame {st : SystemState} (hInv : st.objects.invExt) (p c : SlotRef) :
-    (st.linkAddChild p c).objects.invExt ∧
-      ∀ r, (st.linkAddChild p c).slotInObject r ↔ st.slotInObject r := by
-  unfold linkAddChild
-  simp only
-  have h1 := setSlotLinkWords_invExt hInv c.cnode c.slot .parent (p.cnode.word) (p.slot.word)
-  have h2 := setSlotLinkWords_invExt h1 c.cnode c.slot .next
-    (st.slotLinkNodeWord p.cnode p.slot .firstChild) (st.slotLinkSlotWord p.cnode p.slot .firstChild)
-  have h3 := setSlotLinkWords_invExt h2 c.cnode c.slot .prev 0 0
-  split
-  · refine ⟨setSlotLinkWords_invExt h3 _ _ _ _ _, fun r => ?_⟩
-    rw [slotInObject_setSlotLinkWords h3, slotInObject_setSlotLinkWords h2,
-      slotInObject_setSlotLinkWords h1, slotInObject_setSlotLinkWords hInv]
-  · have h4 := setSlotLinkWords_invExt h3 (SeLe4n.ObjId.mk (st.slotLinkNodeWord p.cnode p.slot .firstChild))
-      (SeLe4n.Slot.mk (st.slotLinkSlotWord p.cnode p.slot .firstChild)) .prev
-      (c.cnode.word) (c.slot.word)
-    refine ⟨setSlotLinkWords_invExt h4 _ _ _ _ _, fun r => ?_⟩
-    rw [slotInObject_setSlotLinkWords h4, slotInObject_setSlotLinkWords h3,
-      slotInObject_setSlotLinkWords h2, slotInObject_setSlotLinkWords h1,
-      slotInObject_setSlotLinkWords hInv]
-
-/-- **`linkAddChild` acts on the link view as `LinkView.addChild`**, when `p`,
-`c` and `p`'s first child are slots of live CNodes. -/
-theorem slotLinkAt_linkAddChild {st : SystemState} (hInv : st.objects.invExt) (hZ : st.nullFree)
-    {p c : SlotRef} (hp : st.slotInObject p) (hc : st.slotInObject c)
-    (hx : ∀ x, st.slotLinkAt p .firstChild = some x → st.slotInObject x) :
-    (st.linkAddChild p c).slotLinkAt = st.slotLinkAt.addChild p c := by
-  have hf0 := slotLinkAt_eq_decode st p .firstChild
-  unfold linkAddChild LinkView.addChild
-  simp only
-  have h1 := setSlotLinkWords_invExt hInv c.cnode c.slot .parent (p.cnode.word) (p.slot.word)
-  have h2 := setSlotLinkWords_invExt h1 c.cnode c.slot .next
-    (st.slotLinkNodeWord p.cnode p.slot .firstChild) (st.slotLinkSlotWord p.cnode p.slot .firstChild)
-  have h3 := setSlotLinkWords_invExt h2 c.cnode c.slot .prev 0 0
-  have v : ∀ r, ((((st.setSlotLinkWords c.cnode c.slot .parent (p.cnode.word)
-      (p.slot.word)).setSlotLinkWords c.cnode c.slot .next
-      (st.slotLinkNodeWord p.cnode p.slot .firstChild)
-      (st.slotLinkSlotWord p.cnode p.slot .firstChild)).setSlotLinkWords c.cnode c.slot .prev 0 0)
-      ).slotInObject r ↔ st.slotInObject r := fun r => by
-    rw [slotInObject_setSlotLinkWords h2, slotInObject_setSlotLinkWords h1,
-      slotInObject_setSlotLinkWords hInv]
-  have e3 : (((st.setSlotLinkWords c.cnode c.slot .parent (p.cnode.word)
-      (p.slot.word)).setSlotLinkWords c.cnode c.slot .next
-      (st.slotLinkNodeWord p.cnode p.slot .firstChild)
-      (st.slotLinkSlotWord p.cnode p.slot .firstChild)).setSlotLinkWords c.cnode c.slot .prev 0 0
-      ).slotLinkAt = ((st.slotLinkAt.set c .parent (some p)).set c .next
-        (st.slotLinkAt p .firstChild)).set c .prev none := by
-    rw [slotLinkAt_setSlotLinkWords_ref h2 ((slotInObject_setSlotLinkWords h1 _ _ _ _ _ c).mpr
-        ((slotInObject_setSlotLinkWords hInv _ _ _ _ _ c).mpr hc)),
-      slotLinkAt_setSlotLinkWords_ref h1 ((slotInObject_setSlotLinkWords hInv _ _ _ _ _ c).mpr hc),
-      slotLinkAt_setSlotLinkWords_ref hInv hc, decodeLink_ref p (slotInObject.word_ne_zero hZ hp), hf0]
-    rfl
-  split
-  · next h0 =>
-    have hn : st.slotLinkAt p .firstChild = none := by rw [hf0, h0]; rfl
-    rw [slotLinkAt_setSlotLinkWords_ref h3 ((v p).mpr hp), e3,
-      decodeLink_ref c (slotInObject.word_ne_zero hZ hc), hn]
-  · next h0 =>
-    have hs : st.slotLinkAt p .firstChild =
-        some ⟨SeLe4n.ObjId.mk (st.slotLinkNodeWord p.cnode p.slot .firstChild),
-          SeLe4n.Slot.mk (st.slotLinkSlotWord p.cnode p.slot .firstChild)⟩ := by
-      rw [hf0]; unfold decodeLink; rw [if_neg h0]
-    have hxv := hx _ hs
-    have h4 := setSlotLinkWords_invExt h3
-      (SeLe4n.ObjId.mk (st.slotLinkNodeWord p.cnode p.slot .firstChild))
-      (SeLe4n.Slot.mk (st.slotLinkSlotWord p.cnode p.slot .firstChild)) .prev
-      (c.cnode.word) (c.slot.word)
-    rw [slotLinkAt_setSlotLinkWords_ref h4
-        ((slotInObject_setSlotLinkWords h3 _ _ _ _ _ p).mpr ((v p).mpr hp)),
-      slotLinkAt_setSlotLinkWords h3 ((v _).mpr hxv), e3,
-      decodeLink_ref c (slotInObject.word_ne_zero hZ hc), hs]
-
 /-- The slot a nonzero link names, as its words address it. -/
 theorem slotLinkAt_of_ne_zero {st : SystemState} {r : SlotRef} {f : LinkField}
     (h : st.slotLinkNodeWord r.cnode r.slot f ≠ 0) :
@@ -672,101 +585,6 @@ theorem setSlotLinkWords_step {st : SystemState} (hInv : st.objects.invExt) {o :
   ⟨setSlotLinkWords_invExt hInv o s f c w, slotInObject_setSlotLinkWords hInv o s f c w,
     slotLinkAt_setSlotLinkWords hInv h f c w⟩
 
-/-- **Unlink `n` from its siblings**, in words: the state form of
-`LinkView.unlinkChild` (`slotLinkAt_linkUnlinkChild`). -/
-def linkUnlinkChild (st : SystemState) (nCNode : SeLe4n.ObjId) (nSlot : SeLe4n.Slot) :
-    SystemState :=
-  let pc := st.slotLinkNodeWord nCNode nSlot .prev
-  let ps := st.slotLinkSlotWord nCNode nSlot .prev
-  let nc := st.slotLinkNodeWord nCNode nSlot .next
-  let ns := st.slotLinkSlotWord nCNode nSlot .next
-  let uc := st.slotLinkNodeWord nCNode nSlot .parent
-  let us := st.slotLinkSlotWord nCNode nSlot .parent
-  let st1 := if pc = 0 then
-      (if uc = 0 then st
-       else st.setSlotLinkWords (SeLe4n.ObjId.mk uc) (SeLe4n.Slot.mk us)
-        .firstChild nc ns)
-    else st.setSlotLinkWords (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .next nc ns
-  let st2 := if nc = 0 then st1
-    else st1.setSlotLinkWords (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .prev pc ps
-  ((st2.setSlotLinkWords nCNode nSlot .parent 0 0).setSlotLinkWords nCNode nSlot .next 0 0
-    ).setSlotLinkWords nCNode nSlot .prev 0 0
-
-/-- **`linkUnlinkChild` acts on the link view as `LinkView.unlinkChild`**, when
-`n` and the slots its links name are slots of live CNodes. -/
-theorem linkUnlinkChild_spec {st : SystemState} (hInv : st.objects.invExt) {n : SlotRef}
-    (hn : st.slotInObject n) (hT : ∀ f x, st.slotLinkAt n f = some x → st.slotInObject x) :
-    (st.linkUnlinkChild n.cnode n.slot).objects.invExt ∧
-      (∀ r, (st.linkUnlinkChild n.cnode n.slot).slotInObject r ↔ st.slotInObject r) ∧
-      (st.linkUnlinkChild n.cnode n.slot).slotLinkAt = st.slotLinkAt.unlinkChild n := by
-  have ePr := slotLinkAt_eq_decode st n .prev
-  have eNx := slotLinkAt_eq_decode st n .next
-  have eUp := slotLinkAt_eq_decode st n .parent
-  unfold linkUnlinkChild
-  simp only
-  generalize st.slotLinkNodeWord n.cnode n.slot .prev = pc at *
-  generalize st.slotLinkSlotWord n.cnode n.slot .prev = ps at *
-  generalize st.slotLinkNodeWord n.cnode n.slot .next = nc at *
-  generalize st.slotLinkSlotWord n.cnode n.slot .next = ns at *
-  generalize st.slotLinkNodeWord n.cnode n.slot .parent = uc at *
-  generalize st.slotLinkSlotWord n.cnode n.slot .parent = us at *
-  have addr : ∀ {f c w}, st.slotLinkAt n f = decodeLink c w → c ≠ 0 →
-      st.slotInObject ⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ ∧
-      decodeLink c w = some ⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ := by
-    intro f c w he hc
-    have hd : decodeLink c w = some ⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ := by
-      unfold decodeLink; rw [if_neg hc]
-    exact ⟨hT f _ (he.trans hd), hd⟩
-  have zero : ∀ {c w : UInt64}, c = 0 → decodeLink c w = none := fun h => by
-    subst h; rfl
-  -- the first write (to the previous sibling, or else the parent)
-  obtain ⟨st1, hst1, i1, v1, e1⟩ : ∃ st1, st1 = (if pc = 0 then
-      (if uc = 0 then st
-       else st.setSlotLinkWords (SeLe4n.ObjId.mk uc) (SeLe4n.Slot.mk us)
-        .firstChild nc ns)
-      else st.setSlotLinkWords (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .next nc ns) ∧
-      st1.objects.invExt ∧ (∀ r, st1.slotInObject r ↔ st.slotInObject r) ∧
-      st1.slotLinkAt = (match st.slotLinkAt n .prev with
-        | some x => st.slotLinkAt.set x .next (st.slotLinkAt n .next)
-        | none => match st.slotLinkAt n .parent with
-          | some p => st.slotLinkAt.set p .firstChild (st.slotLinkAt n .next)
-          | none => st.slotLinkAt) := by
-    refine ⟨_, rfl, ?_⟩
-    by_cases hp : pc = 0
-    · rw [if_pos hp, ePr, zero hp]
-      by_cases hu : uc = 0
-      · rw [if_pos hu, eUp, zero hu]; exact ⟨hInv, fun _ => .rfl, rfl⟩
-      · rw [if_neg hu]
-        obtain ⟨hv, hd⟩ := addr eUp hu
-        obtain ⟨i, v, e⟩ := setSlotLinkWords_step hInv hv .firstChild nc ns
-        exact ⟨i, v, by rw [e, eUp, hd, eNx]⟩
-    · rw [if_neg hp]
-      obtain ⟨hv, hd⟩ := addr ePr hp
-      obtain ⟨i, v, e⟩ := setSlotLinkWords_step hInv hv .next nc ns
-      exact ⟨i, v, by rw [e, ePr, hd, eNx]⟩
-  rw [← hst1]
-  -- the second write (to the next sibling)
-  obtain ⟨st2, hst2, i2, v2, e2⟩ : ∃ st2, st2 = (if nc = 0 then st1
-      else st1.setSlotLinkWords (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .prev pc ps) ∧
-      st2.objects.invExt ∧ (∀ r, st2.slotInObject r ↔ st.slotInObject r) ∧
-      st2.slotLinkAt = (match st.slotLinkAt n .next with
-        | some y => st1.slotLinkAt.set y .prev (st.slotLinkAt n .prev)
-        | none => st1.slotLinkAt) := by
-    refine ⟨_, rfl, ?_⟩
-    by_cases hx : nc = 0
-    · rw [if_pos hx, eNx, zero hx]; exact ⟨i1, v1, rfl⟩
-    · rw [if_neg hx]
-      obtain ⟨hv, hd⟩ := addr eNx hx
-      obtain ⟨i, v, e⟩ := setSlotLinkWords_step i1 ((v1 _).mpr hv) .prev pc ps
-      exact ⟨i, fun r => (v r).trans (v1 r), by rw [e, eNx, hd, ePr]⟩
-  rw [← hst2]
-  obtain ⟨i3, v3, e3⟩ := setSlotLinkWords_step i2 ((v2 n).mpr hn) .parent 0 0
-  obtain ⟨i4, v4, e4⟩ := setSlotLinkWords_step i3 ((v3 n).mpr ((v2 n).mpr hn)) .next 0 0
-  obtain ⟨i5, v5, e5⟩ := setSlotLinkWords_step i4 ((v4 n).mpr ((v3 n).mpr ((v2 n).mpr hn))) .prev 0 0
-  refine ⟨i5, fun r => ((v5 r).trans (v4 r)).trans ((v3 r).trans (v2 r)), ?_⟩
-  rw [e5, e4, e3, e2, e1]
-  rfl
-
 /-- A nonzero node word decodes to the slot its words address. -/
 theorem decodeLink_of_ne_zero {c : UInt64} (w : UInt64) (h : c ≠ 0) :
     decodeLink c w = some ⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ := by
@@ -775,438 +593,300 @@ theorem decodeLink_of_ne_zero {c : UInt64} (w : UInt64) (h : c ≠ 0) :
 theorem decodeLink_of_eq_zero {c : UInt64} (w : UInt64) (h : c = 0) : decodeLink c w = none := by
   subst h; rfl
 
-theorem walk_none (L : LinkView) : ∀ k, L.walk k none = []
-  | 0 => rfl
-  | _ + 1 => rfl
-
-/-- **Re-parent and close a child run**, in words: from the slot words `(c, w)`
-along next links, at most `k` slots, each takes the parent words `(uc, us)`;
-the last (next word zero) takes the next words `(xc, xs)`, and the slot they
-name takes it as previous.  The state form of `LinkView.spliceRun`
-(`linkSpliceRun_spec`). -/
-def linkSpliceRun : Nat → SystemState → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState
-  | 0, st, _, _, _, _, _, _ => st
-  | k + 1, st, uc, us, xc, xs, c, w =>
-    if c = 0 then st
-    else
-      let o := SeLe4n.ObjId.mk c
-      let s := SeLe4n.Slot.mk w
-      let nc := st.slotLinkNodeWord o s .next
-      let ns := st.slotLinkSlotWord o s .next
-      let st1 := st.setSlotLinkWords o s .parent uc us
-      if nc = 0 then
-        let st2 := st1.setSlotLinkWords o s .next xc xs
-        if xc = 0 then st2
-        else st2.setSlotLinkWords (SeLe4n.ObjId.mk xc) (SeLe4n.Slot.mk xs) .prev c w
-      else linkSpliceRun k st1 uc us xc xs nc ns
-
-theorem linkSpliceRun_spec : ∀ (k : Nat) {st : SystemState} (uc us xc xs c w : UInt64),
-    st.objects.invExt →
-    (∀ x ∈ st.slotLinkAt.walk k (decodeLink c w), st.slotInObject x) →
-    (∀ y, decodeLink xc xs = some y → st.slotInObject y) →
-    (st.slotLinkAt.walk k (decodeLink c w)).length < k →
-    (linkSpliceRun k st uc us xc xs c w).objects.invExt ∧
-      (∀ r, (linkSpliceRun k st uc us xc xs c w).slotInObject r ↔ st.slotInObject r) ∧
-      (linkSpliceRun k st uc us xc xs c w).slotLinkAt =
-        st.slotLinkAt.spliceRun (decodeLink uc us) (decodeLink xc xs)
-          (st.slotLinkAt.walk k (decodeLink c w))
-  | 0, _, _, _, _, _, _, _, _, _, _, hEnd => absurd hEnd (Nat.not_lt_zero _)
-  | k + 1, st, uc, us, xc, xs, c, w, hInv, hV, hY, hEnd => by
-    unfold linkSpliceRun
+/-- Two words hold the link to a slot of a nonzero id exactly when they are its
+words. -/
+theorem decodeLink_eq_some_iff {c w : UInt64} {n : SlotRef} (hn : n.cnode.word ≠ 0) :
+    decodeLink c w = some n ↔ c = n.cnode.word ∧ w = n.slot.word := by
+  constructor
+  · intro h
     by_cases hc : c = 0
-    · rw [if_pos hc]
-      rw [decodeLink_of_eq_zero w hc, walk_none]
-      exact ⟨hInv, fun _ => .rfl, rfl⟩
-    rw [if_neg hc]
-    simp only
-    rw [decodeLink_of_ne_zero w hc] at hV hEnd ⊢
-    generalize hx : (⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ : SlotRef) = x at *
-    have hxo : SeLe4n.ObjId.mk c = x.cnode := by rw [← hx]
-    have hxs : SeLe4n.Slot.mk w = x.slot := by rw [← hx]
-    have hdx : decodeLink c w = some x := by rw [decodeLink_of_ne_zero w hc, hx]
-    rw [hxo, hxs]
-    simp only [LinkView.walk] at hV hEnd ⊢
-    have hxv := hV x (List.mem_cons_self ..)
-    have eN := slotLinkAt_eq_decode st x .next
-    obtain ⟨i1, v1, e1⟩ := setSlotLinkWords_step hInv hxv .parent uc us
-    by_cases hn : st.slotLinkNodeWord x.cnode x.slot .next = 0
-    · rw [if_pos hn]
-      have hN : st.slotLinkAt x .next = none := by rw [eN, decodeLink_of_eq_zero _ hn]
-      rw [hN, walk_none]
-      obtain ⟨i2, v2, e2⟩ := setSlotLinkWords_step i1 ((v1 x).mpr hxv) .next xc xs
-      by_cases hxc : xc = 0
-      · rw [if_pos hxc]
-        refine ⟨i2, fun r => (v2 r).trans (v1 r), ?_⟩
-        rw [e2, e1]; unfold LinkView.spliceRun; rw [decodeLink_of_eq_zero xs hxc]
-      · rw [if_neg hxc]
-        have hyv := hY _ (decodeLink_of_ne_zero xs hxc)
-        obtain ⟨i3, v3, e3⟩ := setSlotLinkWords_step i2 ((v2 _).mpr ((v1 _).mpr hyv)) .prev c w
-        refine ⟨i3, fun r => ((v3 r).trans (v2 r)).trans (v1 r), ?_⟩
-        rw [e3, e2, e1]; unfold LinkView.spliceRun; rw [decodeLink_of_ne_zero xs hxc, hdx]
-    · rw [if_neg hn]
-      have hW1 : (st.setSlotLinkWords x.cnode x.slot .parent uc us).slotLinkAt.walk k
-          (decodeLink (st.slotLinkNodeWord x.cnode x.slot .next)
-            (st.slotLinkSlotWord x.cnode x.slot .next)) = st.slotLinkAt.walk k (st.slotLinkAt x .next) := by
-        rw [e1, ← eN]
-        exact LinkView.walk_congr k _ (fun v _ => by simp [LinkView.set])
-      obtain ⟨j, vj, ej⟩ := linkSpliceRun_spec k uc us xc xs _ _ i1
-        (fun y hy => (v1 y).mpr (hV y (List.mem_cons_of_mem _ (hW1 ▸ hy))))
-        (fun y hy => (v1 y).mpr (hY y hy))
-        (by rw [hW1]; exact Nat.lt_of_succ_lt_succ hEnd)
-      refine ⟨j, fun r => (vj r).trans (v1 r), ?_⟩
-      rw [ej, hW1, e1]
-      have hNx : st.slotLinkAt x .next ≠ none := by
-        rw [eN]; unfold decodeLink; rw [if_neg hn]; simp
-      cases hk : k with
-      | zero => subst hk; exact absurd hEnd (by simp)
-      | succ k' =>
-        cases hy : st.slotLinkAt x .next with
-        | none => exact absurd hy hNx
-        | some y => simp only [LinkView.walk]; rfl
+    · rw [decodeLink_of_eq_zero w hc] at h; cases h
+    · rw [decodeLink_of_ne_zero w hc] at h; cases h; exact ⟨rfl, rfl⟩
+  · rintro ⟨rfl, rfl⟩; exact decodeLink_ref n hn
+
+/-- **`st'` is `st` with its links rewritten to `L`**: the object table is well
+formed and every slot stands where it stood. -/
+structure LinksWritten (st st' : SystemState) (L : LinkView) : Prop where
+  invExt : st'.objects.invExt
+  slots : ∀ r, st'.slotInObject r ↔ st.slotInObject r
+  links : st'.slotLinkAt = L
+
+theorem LinksWritten.refl {st : SystemState} (hInv : st.objects.invExt) :
+    LinksWritten st st st.slotLinkAt := ⟨hInv, fun _ => .rfl, rfl⟩
+
+/-- One more link write. -/
+theorem LinksWritten.set {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
+    {r : SlotRef} (hr : st.slotInObject r) (f : LinkField) (c w : UInt64) :
+    LinksWritten st (st'.setSlotLinkWords r.cnode r.slot f c w) (L.set r f (decodeLink c w)) := by
+  obtain ⟨i, v, e⟩ := setSlotLinkWords_step h.invExt ((h.slots r).mpr hr) f c w
+  exact ⟨i, fun q => (v q).trans (h.slots q), by rw [e, h.links]⟩
+
+/-- Write link `f` of the slot the words `(c, s)` name, if they name one. -/
+@[inline] def linkSetAt (st : SystemState) (c s : UInt64) (f : LinkField) (vc vs : UInt64) :
+    SystemState :=
+  if c = 0 then st else st.setSlotLinkWords (SeLe4n.ObjId.mk c) (SeLe4n.Slot.mk s) f vc vs
+
+theorem LinksWritten.setAt {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
+    {c s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
+    (hAll : ∀ x, P = some x → st.slotInObject x) (f : LinkField) {vc vs : UInt64}
+    {v : Option SlotRef} (hv : decodeLink vc vs = v) :
+    LinksWritten st (st'.linkSetAt c s f vc vs)
+      (match (generalizing := false) P with
+        | some x => L.set x f v
+        | none => L) := by
+  subst hv
+  unfold linkSetAt
+  by_cases hc : c = 0
+  · rw [if_pos hc]; rw [decodeLink_of_eq_zero s hc] at hP; subst hP; exact h
+  · rw [if_neg hc]; rw [decodeLink_of_ne_zero s hc] at hP; subst hP
+    exact h.set (hAll _ rfl) f vc vs
+
+/-- **Whether the slot of words `(c, s)` is a first child**, `(pc, ps)` its
+previous link's words: the state form of `LinkView.isFirst`. -/
+def linkIsFirst (st : SystemState) (c s pc ps : UInt64) : Bool :=
+  pc != 0 && st.slotLinkNodeWord (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .firstChild == c &&
+    st.slotLinkSlotWord (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .firstChild == s
+
+/-- **Whether the slot of words `(c, s)` is a last child**, `(nc, ns)` its next
+link's words: the state form of `LinkView.isLast`. -/
+def linkIsLast (st : SystemState) (c s nc ns : UInt64) : Bool :=
+  nc != 0 && st.slotLinkNodeWord (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .lastChild == c &&
+    st.slotLinkSlotWord (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .lastChild == s
+
+theorem linkIsFirst_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0) {pc ps : UInt64}
+    (hp : decodeLink pc ps = st.slotLinkAt n .prev) :
+    st.linkIsFirst n.cnode.word n.slot.word pc ps = st.slotLinkAt.isFirst n := by
+  unfold linkIsFirst LinkView.isFirst
+  rw [← hp]
+  by_cases hc : pc = 0
+  · rw [decodeLink_of_eq_zero ps hc]; simp [hc]
+  · rw [decodeLink_of_ne_zero ps hc]
+    simp only [slotLinkAt_eq_decode, decodeLink_eq_some_iff hn]
+    have hb : (pc != 0) = true := bne_iff_ne.mpr hc
+    simp only [hb, Bool.true_and, Bool.decide_and]; rfl
+
+theorem linkIsLast_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0) {nc ns : UInt64}
+    (hx : decodeLink nc ns = st.slotLinkAt n .next) :
+    st.linkIsLast n.cnode.word n.slot.word nc ns = st.slotLinkAt.isLast n := by
+  unfold linkIsLast LinkView.isLast
+  rw [← hx]
+  by_cases hc : nc = 0
+  · rw [decodeLink_of_eq_zero ns hc]; simp [hc]
+  · rw [decodeLink_of_ne_zero ns hc]
+    simp only [slotLinkAt_eq_decode, decodeLink_eq_some_iff hn]
+    have hb : (nc != 0) = true := bne_iff_ne.mpr hc
+    simp only [hb, Bool.true_and, Bool.decide_and]; rfl
+
+/-- The link that leads to a slot from the one before it, `(pc, ps)` the words of
+its previous link and `first` whether that names its parent, takes `(vc, vs)`: the
+state form of `LinkView.setBefore`. -/
+def linkSetBefore (st : SystemState) (pc ps : UInt64) (first : Bool) (vc vs : UInt64) :
+    SystemState :=
+  if first then st.linkSetAt pc ps .firstChild vc vs else st.linkSetAt pc ps .next vc vs
+
+/-- The link that leads to a slot from the one after it, `(nc, ns)` the words of
+its next link and `last` whether that names its parent, takes `(vc, vs)`: the
+state form of `LinkView.setAfter`. -/
+def linkSetAfter (st : SystemState) (nc ns : UInt64) (last : Bool) (vc vs : UInt64) :
+    SystemState :=
+  if last then st.linkSetAt nc ns .lastChild vc vs else st.linkSetAt nc ns .prev vc vs
+
+theorem LinksWritten.setBefore {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
+    {c s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
+    (hAll : ∀ x, P = some x → st.slotInObject x) (first : Bool) {vc vs : UInt64}
+    {v : Option SlotRef} (hv : decodeLink vc vs = v) :
+    LinksWritten st (st'.linkSetBefore c s first vc vs) (L.setBefore P first v) := by
+  subst hv
+  unfold linkSetBefore LinkView.setBefore
+  cases first
+  · have := h.setAt hP hAll .next (vc := vc) (vs := vs) rfl; cases P <;> exact this
+  · have := h.setAt hP hAll .firstChild (vc := vc) (vs := vs) rfl; cases P <;> exact this
+
+theorem LinksWritten.setAfter {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
+    {c s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
+    (hAll : ∀ x, P = some x → st.slotInObject x) (last : Bool) {vc vs : UInt64}
+    {v : Option SlotRef} (hv : decodeLink vc vs = v) :
+    LinksWritten st (st'.linkSetAfter c s last vc vs) (L.setAfter P last v) := by
+  subst hv
+  unfold linkSetAfter LinkView.setAfter
+  cases last
+  · have := h.setAt hP hAll .prev (vc := vc) (vs := vs) rfl; cases P <;> exact this
+  · have := h.setAt hP hAll .lastChild (vc := vc) (vs := vs) rfl; cases P <;> exact this
+
+/-- The four links of a slot written: the state form of `LinkView.setAll`. -/
+def linkSetAll (st : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
+    (lc ls fc fs nc ns pc ps : UInt64) : SystemState :=
+  (((st.setSlotLinkWords o s .lastChild lc ls).setSlotLinkWords o s .firstChild fc fs
+    ).setSlotLinkWords o s .next nc ns).setSlotLinkWords o s .prev pc ps
+
+theorem LinksWritten.setAll {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
+    {r : SlotRef} (hr : st.slotInObject r) {lc ls fc fs nc ns pc ps : UInt64}
+    {P : LinkField → Option SlotRef} (hl : decodeLink lc ls = P .lastChild)
+    (hf : decodeLink fc fs = P .firstChild) (hn : decodeLink nc ns = P .next)
+    (hp : decodeLink pc ps = P .prev) :
+    LinksWritten st (st'.linkSetAll r.cnode r.slot lc ls fc fs nc ns pc ps) (L.setAll r P) := by
+  unfold linkSetAll LinkView.setAll
+  rw [← hl, ← hf, ← hn, ← hp]
+  exact (((h.set hr _ _ _).set hr _ _ _).set hr _ _ _).set hr _ _ _
+
+/-- **The four links that lead to a slot** whose own links' words are given name
+the slot `(vc, vs)` instead: the state form of `LinkView.renameLinksTo`. -/
+def linkRenameLinksTo (st : SystemState) (lc ls fc fs nc ns pc ps : UInt64) (first last : Bool)
+    (vc vs : UInt64) : SystemState :=
+  (((st.linkSetAt fc fs .prev vc vs).linkSetAt lc ls .next vc vs).linkSetBefore pc ps first vc vs
+    ).linkSetAfter nc ns last vc vs
+
+theorem LinksWritten.renameLinksTo {st st' : SystemState} {L : LinkView}
+    (h : LinksWritten st st' L) {lc ls fc fs nc ns pc ps : UInt64} (first last : Bool)
+    {vc vs : UInt64} {P : LinkField → Option SlotRef} {v : SlotRef}
+    (hl : decodeLink lc ls = P .lastChild) (hf : decodeLink fc fs = P .firstChild)
+    (hn : decodeLink nc ns = P .next) (hp : decodeLink pc ps = P .prev)
+    (hv : decodeLink vc vs = some v) (hAll : ∀ f x, P f = some x → st.slotInObject x) :
+    LinksWritten st (st'.linkRenameLinksTo lc ls fc fs nc ns pc ps first last vc vs)
+      (L.renameLinksTo P first last v) := by
+  have h1 := h.setAt hf (hAll _) .prev hv
+  have h2 := h1.setAt hl (hAll _) .next hv
+  exact (h2.setBefore hp (hAll _) first hv).setAfter hn (hAll _) last hv
+
+/-- **Link `c` as the new first child of `p`**, in words: the state form of
+`LinkView.addChild` (`linkAddChild_spec`).  `c` takes `p`'s old first child as its
+next, or `p` itself when it had none; whichever slot that was then names `c`. -/
+@[inline] def linkAddChild (st : SystemState) (p c : SlotRef) : SystemState :=
+  let fc := st.slotLinkNodeWord p.cnode p.slot .firstChild
+  let fs := st.slotLinkSlotWord p.cnode p.slot .firstChild
+  let xc := if fc = 0 then p.cnode.word else fc
+  let xs := if fc = 0 then p.slot.word else fs
+  let st1 := st.setSlotLinkWords c.cnode c.slot .next xc xs
+  let st2 := st1.setSlotLinkWords c.cnode c.slot .prev (p.cnode.word) (p.slot.word)
+  let st3 := if fc = 0 then
+      st2.setSlotLinkWords p.cnode p.slot .lastChild (c.cnode.word) (c.slot.word)
+    else st2.setSlotLinkWords (SeLe4n.ObjId.mk fc) (SeLe4n.Slot.mk fs) .prev
+      (c.cnode.word) (c.slot.word)
+  st3.setSlotLinkWords p.cnode p.slot .firstChild (c.cnode.word) (c.slot.word)
+
+/-- **`linkAddChild` acts on the link view as `LinkView.addChild`**, when `p`,
+`c` and `p`'s first child are slots of live objects. -/
+theorem linkAddChild_spec {st : SystemState} (hInv : st.objects.invExt) (hZ : st.nullFree)
+    {p c : SlotRef} (hp : st.slotInObject p) (hc : st.slotInObject c)
+    (hx : ∀ x, st.slotLinkAt p .firstChild = some x → st.slotInObject x) :
+    LinksWritten st (st.linkAddChild p c) (st.slotLinkAt.addChild p c) := by
+  have hf0 := slotLinkAt_eq_decode st p .firstChild
+  have dp := decodeLink_ref p (slotInObject.word_ne_zero hZ hp)
+  have dc := decodeLink_ref c (slotInObject.word_ne_zero hZ hc)
+  unfold linkAddChild LinkView.addChild
+  simp only
+  by_cases h0 : st.slotLinkNodeWord p.cnode p.slot .firstChild = 0
+  · rw [if_pos h0, if_pos h0, if_pos h0]
+    rw [decodeLink_of_eq_zero _ h0] at hf0
+    have h4 := ((((LinksWritten.refl hInv).set hc .next p.cnode.word p.slot.word).set hc .prev
+      p.cnode.word p.slot.word).set hp .lastChild c.cnode.word c.slot.word).set hp .firstChild
+      c.cnode.word c.slot.word
+    rw [dp, dc] at h4
+    rw [hf0]; exact h4
+  · rw [if_neg h0, if_neg h0, if_neg h0]
+    rw [decodeLink_of_ne_zero _ h0] at hf0
+    have h4 := ((((LinksWritten.refl hInv).set hc .next
+      (st.slotLinkNodeWord p.cnode p.slot .firstChild)
+      (st.slotLinkSlotWord p.cnode p.slot .firstChild)).set hc .prev
+      p.cnode.word p.slot.word).set (hx _ hf0) .prev c.cnode.word c.slot.word).set hp .firstChild
+      c.cnode.word c.slot.word
+    rw [dp, dc, decodeLink_of_ne_zero _ h0] at h4
+    rw [hf0]; exact h4
 
 /-- **The link writes of splicing `n` out**, in words: the state form of
-`LinkView.spliceLinks` (`linkSpliceNode_spec`).  With no children, unlink `n`;
-else its first child takes `n`'s previous sibling, that sibling (or, when `n`
-was first, its parent) takes the first child, the child run is re-parented and
-closed onto `n`'s next sibling, and `n`'s four links are cleared. -/
-def linkSpliceNode (st : SystemState) (nCNode : SeLe4n.ObjId) (nSlot : SeLe4n.Slot)
-    (k : Nat) : SystemState :=
+`LinkView.spliceLinks` (`linkSpliceNode_spec`).  At most eight links change,
+however many children `n` has: its first and last children take the slots before
+and after it, those two take the children (or each other, when `n` has none; or
+nothing, when `n` was its parent's only child), and `n`'s own four are cleared. -/
+def linkSpliceNode (st : SystemState) (nCNode : SeLe4n.ObjId) (nSlot : SeLe4n.Slot) :
+    SystemState :=
+  let lc := st.slotLinkNodeWord nCNode nSlot .lastChild
+  let ls := st.slotLinkSlotWord nCNode nSlot .lastChild
   let fc := st.slotLinkNodeWord nCNode nSlot .firstChild
   let fs := st.slotLinkSlotWord nCNode nSlot .firstChild
-  if fc = 0 then st.linkUnlinkChild nCNode nSlot
-  else
-    let pc := st.slotLinkNodeWord nCNode nSlot .prev
-    let ps := st.slotLinkSlotWord nCNode nSlot .prev
-    let nc := st.slotLinkNodeWord nCNode nSlot .next
-    let ns := st.slotLinkSlotWord nCNode nSlot .next
-    let uc := st.slotLinkNodeWord nCNode nSlot .parent
-    let us := st.slotLinkSlotWord nCNode nSlot .parent
-    let st1 := st.setSlotLinkWords (SeLe4n.ObjId.mk fc) (SeLe4n.Slot.mk fs) .prev pc ps
-    let st2 := if pc = 0 then
-        (if uc = 0 then st1
-         else st1.setSlotLinkWords (SeLe4n.ObjId.mk uc) (SeLe4n.Slot.mk us)
-          .firstChild fc fs)
-      else st1.setSlotLinkWords (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .next fc fs
-    let st3 := linkSpliceRun k st2 uc us nc ns fc fs
-    (((st3.setSlotLinkWords nCNode nSlot .parent 0 0).setSlotLinkWords nCNode nSlot .firstChild 0 0
-      ).setSlotLinkWords nCNode nSlot .next 0 0).setSlotLinkWords nCNode nSlot .prev 0 0
+  let nc := st.slotLinkNodeWord nCNode nSlot .next
+  let ns := st.slotLinkSlotWord nCNode nSlot .next
+  let pc := st.slotLinkNodeWord nCNode nSlot .prev
+  let ps := st.slotLinkSlotWord nCNode nSlot .prev
+  let a := st.linkIsFirst nCNode.word nSlot.word pc ps
+  let b := st.linkIsLast nCNode.word nSlot.word nc ns
+  let only := a && b
+  let bc := if fc = 0 then (if only then 0 else nc) else fc
+  let bs := if fc = 0 then ns else fs
+  let ac := if lc = 0 then (if only then 0 else pc) else lc
+  let as := if lc = 0 then ps else ls
+  let st1 := st.linkSetAt fc fs .prev pc ps
+  let st2 := st1.linkSetAt lc ls .next nc ns
+  let st3 := st2.linkSetBefore pc ps a bc bs
+  let st4 := st3.linkSetAfter nc ns b ac as
+  st4.linkSetAll nCNode nSlot 0 0 0 0 0 0 0 0
 
-theorem linkSpliceNode_spec {st : SystemState} (hInv : st.objects.invExt) {n : SlotRef} (k : Nat)
-    (hn : st.slotInObject n) (hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x)
-    (hEnd : (st.slotLinkAt.walk k (st.slotLinkAt n .firstChild)).length < k)
-    (hSelf : ∀ w ∈ st.slotLinkAt.walk k (st.slotLinkAt n .firstChild), st.slotLinkAt n .prev ≠ some w) :
-    (st.linkSpliceNode n.cnode n.slot k).objects.invExt ∧
-      (∀ r, (st.linkSpliceNode n.cnode n.slot k).slotInObject r ↔ st.slotInObject r) ∧
-      (st.linkSpliceNode n.cnode n.slot k).slotLinkAt =
-        st.slotLinkAt.spliceLinks n (st.slotLinkAt.walk k (st.slotLinkAt n .firstChild)) := by
-  have eF := slotLinkAt_eq_decode st n .firstChild
-  have ePr := slotLinkAt_eq_decode st n .prev
-  have eNx := slotLinkAt_eq_decode st n .next
-  have eUp := slotLinkAt_eq_decode st n .parent
-  unfold linkSpliceNode
+/-- The words of a slot's child, or else of the slot beside it. -/
+private theorem decodeLink_orElse {fc fs nc ns : UInt64} {only : Bool} {F X : Option SlotRef}
+    (hF : decodeLink fc fs = F) (hX : decodeLink nc ns = X) :
+    decodeLink (if fc = 0 then (if only then 0 else nc) else fc) (if fc = 0 then ns else fs) =
+      F.or (if only then none else X) := by
+  subst hF hX
+  by_cases h : fc = 0
+  · rw [if_pos h, if_pos h, decodeLink_of_eq_zero fs h]
+    cases only <;> simp
+  · rw [if_neg h, if_neg h, decodeLink_of_ne_zero fs h]; rfl
+
+theorem linkSpliceNode_spec {st : SystemState} (hInv : st.objects.invExt) (hZ : st.nullFree)
+    {n : SlotRef} (hn : st.slotInObject n)
+    (hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x) :
+    LinksWritten st (st.linkSpliceNode n.cnode n.slot) (st.slotLinkAt.spliceLinks n) := by
+  have eN := fun f => (slotLinkAt_eq_decode st n f).symm
+  have hw := slotInObject.word_ne_zero hZ hn
+  unfold linkSpliceNode LinkView.spliceLinks
   simp only
-  by_cases hf : st.slotLinkNodeWord n.cnode n.slot .firstChild = 0
-  · rw [if_pos hf]
-    rw [eF, decodeLink_of_eq_zero _ hf, walk_none]
-    exact linkUnlinkChild_spec hInv hn (fun f x h => hAll n f x h)
-  rw [if_neg hf]
-  rw [eF, decodeLink_of_ne_zero _ hf] at hEnd hSelf ⊢
-  generalize st.slotLinkNodeWord n.cnode n.slot .prev = pc at *
-  generalize st.slotLinkSlotWord n.cnode n.slot .prev = ps at *
-  generalize st.slotLinkNodeWord n.cnode n.slot .next = nc at *
-  generalize st.slotLinkSlotWord n.cnode n.slot .next = ns at *
-  generalize st.slotLinkNodeWord n.cnode n.slot .parent = uc at *
-  generalize st.slotLinkSlotWord n.cnode n.slot .parent = us at *
-  generalize hfc : st.slotLinkNodeWord n.cnode n.slot .firstChild = fc at *
-  generalize hfs : st.slotLinkSlotWord n.cnode n.slot .firstChild = fs at *
-  generalize hcx : (⟨SeLe4n.ObjId.mk fc, SeLe4n.Slot.mk fs⟩ : SlotRef) = c at *
-  have hco : SeLe4n.ObjId.mk fc = c.cnode := by rw [← hcx]
-  have hcs : SeLe4n.Slot.mk fs = c.slot := by rw [← hcx]
-  have hdc : decodeLink fc fs = some c := by rw [decodeLink_of_ne_zero _ hf, hcx]
-  rw [hco, hcs]
-  have hFc : st.slotLinkAt n .firstChild = some c := by rw [eF, hdc]
-  have hcv := hAll n .firstChild c hFc
-  -- the first write: the first child takes `n`'s previous sibling
-  obtain ⟨i1, v1, e1⟩ := setSlotLinkWords_step hInv hcv .prev pc ps
-  rw [← ePr] at e1
-  -- the second write: that sibling, or else the parent, takes the first child
-  obtain ⟨st2, hst2, i2, v2, e2⟩ : ∃ st2, st2 = (if pc = 0 then
-      (if uc = 0 then st.setSlotLinkWords c.cnode c.slot .prev pc ps
-       else (st.setSlotLinkWords c.cnode c.slot .prev pc ps).setSlotLinkWords
-        (SeLe4n.ObjId.mk uc) (SeLe4n.Slot.mk us) .firstChild fc fs)
-      else (st.setSlotLinkWords c.cnode c.slot .prev pc ps).setSlotLinkWords
-        (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .next fc fs) ∧
-      st2.objects.invExt ∧ (∀ r, st2.slotInObject r ↔ st.slotInObject r) ∧
-      st2.slotLinkAt = (match st.slotLinkAt n .prev with
-        | some p => (st.slotLinkAt.set c .prev (st.slotLinkAt n .prev)).set p .next (some c)
-        | none => match st.slotLinkAt n .parent with
-          | some u => (st.slotLinkAt.set c .prev (st.slotLinkAt n .prev)).set u .firstChild (some c)
-          | none => st.slotLinkAt.set c .prev (st.slotLinkAt n .prev)) := by
-    refine ⟨_, rfl, ?_⟩
-    by_cases hp : pc = 0
-    · rw [if_pos hp, ePr, decodeLink_of_eq_zero _ hp]
-      rw [ePr, decodeLink_of_eq_zero _ hp] at e1
-      by_cases hu : uc = 0
-      · rw [if_pos hu, eUp, decodeLink_of_eq_zero _ hu]; exact ⟨i1, v1, e1⟩
-      · rw [if_neg hu, eUp, decodeLink_of_ne_zero _ hu]
-        have hv := hAll n .parent _ (eUp.trans (decodeLink_of_ne_zero _ hu))
-        obtain ⟨i, v, e⟩ := setSlotLinkWords_step i1 ((v1 _).mpr hv) .firstChild fc fs
-        exact ⟨i, fun r => (v r).trans (v1 r), by rw [e, e1, hdc]⟩
-    · rw [if_neg hp, ePr, decodeLink_of_ne_zero _ hp]
-      rw [ePr, decodeLink_of_ne_zero _ hp] at e1
-      have hv := hAll n .prev _ (ePr.trans (decodeLink_of_ne_zero _ hp))
-      obtain ⟨i, v, e⟩ := setSlotLinkWords_step i1 ((v1 _).mpr hv) .next fc fs
-      exact ⟨i, fun r => (v r).trans (v1 r), by rw [e, e1, hdc]⟩
-  rw [← hst2]
-  -- the run: each child takes `n`'s parent, the last closes onto `n`'s next sibling
-  have hW : st2.slotLinkAt.walk k (decodeLink fc fs) = st.slotLinkAt.walk k (some c) := by
-    rw [hdc, e2]
-    refine LinkView.walk_congr k _ (fun w hw => ?_)
-    have hpw := hSelf w hw
-    cases hP : st.slotLinkAt n .prev with
-    | some p =>
-      have hpw' : p ≠ w := fun e => hpw (by rw [hP, e])
-      simp [LinkView.set, Ne.symm hpw']
-    | none => cases st.slotLinkAt n .parent <;> simp [LinkView.set]
-  obtain ⟨i3, v3, e3⟩ := linkSpliceRun_spec k uc us nc ns fc fs i2
-    (fun x hx => (v2 x).mpr (by
-      rw [hW] at hx
-      rcases LinkView.mem_walk hx with h | ⟨v, h⟩
-      · cases h; exact hcv
-      · exact hAll _ _ _ h))
-    (fun y hy => (v2 y).mpr (hAll n .next y (eNx.trans hy)))
-    (by rw [hW]; exact hEnd)
-  have hn3 := (v3 n).mpr ((v2 n).mpr hn)
-  obtain ⟨i4, v4, e4⟩ := setSlotLinkWords_step i3 hn3 .parent 0 0
-  obtain ⟨i5, v5, e5⟩ := setSlotLinkWords_step i4 ((v4 n).mpr hn3) .firstChild 0 0
-  obtain ⟨i6, v6, e6⟩ := setSlotLinkWords_step i5 ((v5 n).mpr ((v4 n).mpr hn3)) .next 0 0
-  obtain ⟨i7, v7, e7⟩ := setSlotLinkWords_step i6 ((v6 n).mpr ((v5 n).mpr ((v4 n).mpr hn3)))
-    .prev 0 0
-  refine ⟨i7, fun r => ((v7 r).trans (v6 r)).trans (((v5 r).trans (v4 r)).trans
-    ((v3 r).trans (v2 r))), ?_⟩
-  rw [e7, e6, e5, e4, e3, hW, e2, ← eUp, ← eNx]
-  cases k with
-  | zero => exact absurd hEnd (Nat.not_lt_zero _)
-  | succ k' => simp only [LinkView.walk]; rfl
-
-/-- **Re-parent a child run**, in words: from the slot words `(c, w)` along next
-links, at most `k` slots, each takes the parent words `(pc, ps)`.  The state
-form of folding a parent write over the walk (`linkSetParentRun_spec`). -/
-noncomputable def linkSetParentRun : Nat → SystemState → UInt64 → UInt64 → UInt64 → UInt64 → SystemState
-  | 0, st, _, _, _, _ => st
-  | k + 1, st, pc, ps, c, w =>
-    if c = 0 then st
-    else
-      let o := SeLe4n.ObjId.mk c
-      let s := SeLe4n.Slot.mk w
-      linkSetParentRun k (st.setSlotLinkWords o s .parent pc ps) pc ps
-        (st.slotLinkNodeWord o s .next) (st.slotLinkSlotWord o s .next)
-
-/-- **The compiled `linkSetParentRun`**: each slot's next words are read
-before its parent words are written, so the write meets a state held by
-nothing else.  The specification passes the write and the reads as arguments
-of one call, evaluated in that order, so the state stayed alive across the
-write and was copied, object table and all, at each child of a moved
-capability.  Proven equal (`linkSetParentRun_eq_impl`). -/
-def linkSetParentRunImpl : Nat → SystemState → UInt64 → UInt64 → UInt64 → UInt64 → SystemState
-  | 0, st, _, _, _, _ => st
-  | k + 1, st, pc, ps, c, w =>
-    if c = 0 then st
-    else
-      let o := SeLe4n.ObjId.mk c
-      let s := SeLe4n.Slot.mk w
-      let nc := st.slotLinkNodeWord o s .next
-      let ns := st.slotLinkSlotWord o s .next
-      let st1 := st.setSlotLinkWords o s .parent pc ps
-      linkSetParentRunImpl k st1 pc ps nc ns
-
-@[csimp] theorem linkSetParentRun_eq_impl : @linkSetParentRun = @linkSetParentRunImpl := by
-  funext k
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    funext st pc ps c w
-    simp only [linkSetParentRun, linkSetParentRunImpl, ih]
-
-theorem linkSetParentRun_spec : ∀ (k : Nat) {st : SystemState} (pc ps c w : UInt64),
-    st.objects.invExt →
-    (∀ x ∈ st.slotLinkAt.walk k (decodeLink c w), st.slotInObject x) →
-    (linkSetParentRun k st pc ps c w).objects.invExt ∧
-      (∀ r, (linkSetParentRun k st pc ps c w).slotInObject r ↔ st.slotInObject r) ∧
-      (linkSetParentRun k st pc ps c w).slotLinkAt =
-        (st.slotLinkAt.walk k (decodeLink c w)).foldl
-          (fun (L : LinkView) x => L.set x .parent (decodeLink pc ps)) st.slotLinkAt
-  | 0, _, _, _, _, _, hInv, _ => ⟨hInv, fun _ => .rfl, rfl⟩
-  | k + 1, st, pc, ps, c, w, hInv, hV => by
-    unfold linkSetParentRun
-    by_cases hc : c = 0
-    · rw [if_pos hc, decodeLink_of_eq_zero w hc, walk_none]
-      exact ⟨hInv, fun _ => .rfl, rfl⟩
-    rw [if_neg hc]
-    simp only
-    rw [decodeLink_of_ne_zero w hc] at hV ⊢
-    generalize hx : (⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ : SlotRef) = x at *
-    have hxo : SeLe4n.ObjId.mk c = x.cnode := by rw [← hx]
-    have hxs : SeLe4n.Slot.mk w = x.slot := by rw [← hx]
-    rw [hxo, hxs]
-    simp only [LinkView.walk, List.foldl_cons] at hV ⊢
-    have hxv := hV x (List.mem_cons_self ..)
-    have eN := slotLinkAt_eq_decode st x .next
-    obtain ⟨i1, v1, e1⟩ := setSlotLinkWords_step hInv hxv .parent pc ps
-    have hW1 : (st.setSlotLinkWords x.cnode x.slot .parent pc ps).slotLinkAt.walk k
-        (decodeLink (st.slotLinkNodeWord x.cnode x.slot .next)
-          (st.slotLinkSlotWord x.cnode x.slot .next)) = st.slotLinkAt.walk k (st.slotLinkAt x .next) := by
-      rw [e1, ← eN]
-      exact LinkView.walk_congr k _ (fun v _ => by simp [LinkView.set])
-    obtain ⟨j, vj, ej⟩ := linkSetParentRun_spec k pc ps _ _ i1
-      (fun y hy => (v1 y).mpr (hV y (List.mem_cons_of_mem _ (hW1 ▸ hy))))
-    refine ⟨j, fun r => (vj r).trans (v1 r), ?_⟩
-    rw [ej, hW1, e1]
+  rw [linkIsFirst_eq hw (eN .prev), linkIsLast_eq hw (eN .next)]
+  have h1 := (LinksWritten.refl hInv).setAt (eN .firstChild) (hAll n _) .prev (eN .prev)
+  have h2 := h1.setAt (eN .lastChild) (hAll n _) .next (eN .next)
+  have h3 := h2.setBefore (eN .prev) (hAll n _) (st.slotLinkAt.isFirst n)
+    (decodeLink_orElse (only := st.slotLinkAt.isFirst n && st.slotLinkAt.isLast n)
+      (eN .firstChild) (eN .next))
+  have h4 := h3.setAfter (eN .next) (hAll n _) (st.slotLinkAt.isLast n)
+    (decodeLink_orElse (only := st.slotLinkAt.isFirst n && st.slotLinkAt.isLast n)
+      (eN .lastChild) (eN .prev))
+  exact h4.setAll hn (P := fun _ => none) rfl rfl rfl rfl
 
 /-- **The link writes of moving `old` to `new`**, in words: the state form of
-`LinkView.moveLinks` (`linkMoveNode_spec`).  `new` takes `old`'s four links,
-`old`'s previous sibling (or, when `old` was first, its parent) and next
-sibling name `new`, each child takes `new` as parent, and `old`'s links are
-cleared, so `new` holds `old`'s place. -/
+`LinkView.moveLinks` (`linkMoveNode_spec`).  The links that lead to `old` lead to
+`new`, `new` takes `old`'s four links, and `old`'s are cleared. -/
 def linkMoveNode (st : SystemState) (oldCNode : SeLe4n.ObjId) (oldSlot : SeLe4n.Slot)
-    (newCNode : SeLe4n.ObjId) (newSlot : SeLe4n.Slot) (k : Nat) : SystemState :=
-  let uc := st.slotLinkNodeWord oldCNode oldSlot .parent
-  let us := st.slotLinkSlotWord oldCNode oldSlot .parent
+    (newCNode : SeLe4n.ObjId) (newSlot : SeLe4n.Slot) : SystemState :=
+  let lc := st.slotLinkNodeWord oldCNode oldSlot .lastChild
+  let ls := st.slotLinkSlotWord oldCNode oldSlot .lastChild
   let fc := st.slotLinkNodeWord oldCNode oldSlot .firstChild
   let fs := st.slotLinkSlotWord oldCNode oldSlot .firstChild
   let nc := st.slotLinkNodeWord oldCNode oldSlot .next
   let ns := st.slotLinkSlotWord oldCNode oldSlot .next
   let pc := st.slotLinkNodeWord oldCNode oldSlot .prev
   let ps := st.slotLinkSlotWord oldCNode oldSlot .prev
-  let wc := newCNode.word
-  let ws := newSlot.word
-  let st1 := (((st.setSlotLinkWords newCNode newSlot .parent uc us).setSlotLinkWords newCNode newSlot
-    .firstChild fc fs).setSlotLinkWords newCNode newSlot .next nc ns).setSlotLinkWords newCNode newSlot
-    .prev pc ps
-  let st2 := if pc = 0 then
-      (if uc = 0 then st1
-       else st1.setSlotLinkWords (SeLe4n.ObjId.mk uc) (SeLe4n.Slot.mk us)
-        .firstChild wc ws)
-    else st1.setSlotLinkWords (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .next wc ws
-  let st3 := if nc = 0 then st2
-    else st2.setSlotLinkWords (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .prev wc ws
-  let st4 := linkSetParentRun k st3 wc ws fc fs
-  (((st4.setSlotLinkWords oldCNode oldSlot .parent 0 0).setSlotLinkWords oldCNode oldSlot .firstChild 0 0
-    ).setSlotLinkWords oldCNode oldSlot .next 0 0).setSlotLinkWords oldCNode oldSlot .prev 0 0
+  let a := st.linkIsFirst oldCNode.word oldSlot.word pc ps
+  let b := st.linkIsLast oldCNode.word oldSlot.word nc ns
+  let st1 := st.linkRenameLinksTo lc ls fc fs nc ns pc ps a b newCNode.word newSlot.word
+  let st2 := st1.linkSetAll newCNode newSlot lc ls fc fs nc ns pc ps
+  st2.linkSetAll oldCNode oldSlot 0 0 0 0 0 0 0 0
 
 theorem linkMoveNode_spec {st : SystemState} (hInv : st.objects.invExt) (hZ : st.nullFree)
-    {old new : SlotRef}
-    (k : Nat) (ho : st.slotInObject old) (hnw : st.slotInObject new)
-    (hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x)
-    (hSelf : ∀ w ∈ st.slotLinkAt.walk k (st.slotLinkAt old .firstChild),
-      w ≠ new ∧ st.slotLinkAt old .prev ≠ some w) :
-    (st.linkMoveNode old.cnode old.slot new.cnode new.slot k).objects.invExt ∧
-      (∀ r, (st.linkMoveNode old.cnode old.slot new.cnode new.slot k).slotInObject r ↔ st.slotInObject r) ∧
-      (st.linkMoveNode old.cnode old.slot new.cnode new.slot k).slotLinkAt =
-        st.slotLinkAt.moveLinks old new (st.slotLinkAt.walk k (st.slotLinkAt old .firstChild)) := by
-  have eF := slotLinkAt_eq_decode st old .firstChild
-  have ePr := slotLinkAt_eq_decode st old .prev
-  have eNx := slotLinkAt_eq_decode st old .next
-  have eUp := slotLinkAt_eq_decode st old .parent
-  have hdn := decodeLink_ref new (slotInObject.word_ne_zero hZ hnw)
-  unfold linkMoveNode
+    {old new : SlotRef} (ho : st.slotInObject old) (hnw : st.slotInObject new)
+    (hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x) :
+    LinksWritten st (st.linkMoveNode old.cnode old.slot new.cnode new.slot)
+      (st.slotLinkAt.moveLinks old new) := by
+  have eO := fun f => (slotLinkAt_eq_decode st old f).symm
+  have hw := slotInObject.word_ne_zero hZ ho
+  unfold linkMoveNode LinkView.moveLinks
   simp only
-  generalize st.slotLinkNodeWord old.cnode old.slot .prev = pc at *
-  generalize st.slotLinkSlotWord old.cnode old.slot .prev = ps at *
-  generalize st.slotLinkNodeWord old.cnode old.slot .next = nc at *
-  generalize st.slotLinkSlotWord old.cnode old.slot .next = ns at *
-  generalize st.slotLinkNodeWord old.cnode old.slot .parent = uc at *
-  generalize st.slotLinkSlotWord old.cnode old.slot .parent = us at *
-  generalize st.slotLinkNodeWord old.cnode old.slot .firstChild = fc at *
-  generalize st.slotLinkSlotWord old.cnode old.slot .firstChild = fs at *
-  generalize new.cnode.word = wc at *
-  generalize new.slot.word = ws at *
-  -- `new` takes `old`'s four links
-  obtain ⟨i1, v1, e1⟩ := setSlotLinkWords_step hInv hnw .parent uc us
-  obtain ⟨i2, v2, e2⟩ := setSlotLinkWords_step i1 ((v1 _).mpr hnw) .firstChild fc fs
-  obtain ⟨i3, v3, e3⟩ := setSlotLinkWords_step i2 ((v2 _).mpr ((v1 _).mpr hnw)) .next nc ns
-  obtain ⟨i4, v4, e4⟩ := setSlotLinkWords_step i3 ((v3 _).mpr ((v2 _).mpr ((v1 _).mpr hnw)))
-    .prev pc ps
-  generalize hS1 : (((st.setSlotLinkWords new.cnode new.slot .parent uc us).setSlotLinkWords
-    new.cnode new.slot .firstChild fc fs).setSlotLinkWords new.cnode new.slot .next nc ns
-    ).setSlotLinkWords new.cnode new.slot .prev pc ps = st1 at *
-  have v14 : ∀ r, st1.slotInObject r ↔ st.slotInObject r := fun r =>
-    ((v4 r).trans (v3 r)).trans ((v2 r).trans (v1 r))
-  have e14 : st1.slotLinkAt = (((st.slotLinkAt.set new .parent (st.slotLinkAt old .parent)).set new
-      .firstChild (st.slotLinkAt old .firstChild)).set new .next (st.slotLinkAt old .next)).set new .prev
-      (st.slotLinkAt old .prev) := by
-    rw [e4, e3, e2, e1, ePr, eNx, eUp, eF]
-  -- `old`'s previous sibling, or else its parent, names `new`
-  obtain ⟨st2, hst2, i5, v5, e5⟩ : ∃ st2, st2 = (if pc = 0 then
-      (if uc = 0 then st1
-       else st1.setSlotLinkWords (SeLe4n.ObjId.mk uc) (SeLe4n.Slot.mk us)
-        .firstChild wc ws)
-      else st1.setSlotLinkWords (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .next wc ws) ∧
-      st2.objects.invExt ∧ (∀ r, st2.slotInObject r ↔ st.slotInObject r) ∧
-      st2.slotLinkAt = (match st.slotLinkAt old .prev with
-        | some p => st1.slotLinkAt.set p .next (some new)
-        | none => match st.slotLinkAt old .parent with
-          | some u => st1.slotLinkAt.set u .firstChild (some new)
-          | none => st1.slotLinkAt) := by
-    refine ⟨_, rfl, ?_⟩
-    by_cases hp : pc = 0
-    · rw [if_pos hp, ePr, decodeLink_of_eq_zero _ hp]
-      by_cases hu : uc = 0
-      · rw [if_pos hu, eUp, decodeLink_of_eq_zero _ hu]; exact ⟨i4, v14, rfl⟩
-      · rw [if_neg hu, eUp, decodeLink_of_ne_zero _ hu]
-        have hv := hAll old .parent _ (eUp.trans (decodeLink_of_ne_zero _ hu))
-        obtain ⟨i, v, e⟩ := setSlotLinkWords_step i4 ((v14 _).mpr hv) .firstChild wc ws
-        exact ⟨i, fun r => (v r).trans (v14 r), by rw [e, hdn]⟩
-    · rw [if_neg hp, ePr, decodeLink_of_ne_zero _ hp]
-      have hv := hAll old .prev _ (ePr.trans (decodeLink_of_ne_zero _ hp))
-      obtain ⟨i, v, e⟩ := setSlotLinkWords_step i4 ((v14 _).mpr hv) .next wc ws
-      exact ⟨i, fun r => (v r).trans (v14 r), by rw [e, hdn]⟩
-  rw [← hst2]
-  -- `old`'s next sibling names `new`
-  obtain ⟨st3, hst3, i6, v6, e6⟩ : ∃ st3, st3 = (if nc = 0 then st2
-      else st2.setSlotLinkWords (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .prev wc ws) ∧
-      st3.objects.invExt ∧ (∀ r, st3.slotInObject r ↔ st.slotInObject r) ∧
-      st3.slotLinkAt = (match st.slotLinkAt old .next with
-        | some x => st2.slotLinkAt.set x .prev (some new)
-        | none => st2.slotLinkAt) := by
-    refine ⟨_, rfl, ?_⟩
-    by_cases hx : nc = 0
-    · rw [if_pos hx, eNx, decodeLink_of_eq_zero _ hx]; exact ⟨i5, v5, rfl⟩
-    · rw [if_neg hx, eNx, decodeLink_of_ne_zero _ hx]
-      have hv := hAll old .next _ (eNx.trans (decodeLink_of_ne_zero _ hx))
-      obtain ⟨i, v, e⟩ := setSlotLinkWords_step i5 ((v5 _).mpr hv) .prev wc ws
-      exact ⟨i, fun r => (v r).trans (v5 r), by rw [e, hdn]⟩
-  rw [← hst3]
-  -- the children take `new` as parent
-  have hW : st3.slotLinkAt.walk k (decodeLink fc fs) = st.slotLinkAt.walk k (st.slotLinkAt old .firstChild) := by
-    rw [← eF, e6, e5, e14]
-    refine LinkView.walk_congr k _ (fun w hw => ?_)
-    obtain ⟨hwn, hpw⟩ := hSelf w hw
-    have hpw' : ∀ p, st.slotLinkAt old .prev = some p → w ≠ p := fun p hp e => hpw (e ▸ hp)
-    cases hX : st.slotLinkAt old .next <;> cases hP : st.slotLinkAt old .prev <;>
-      cases st.slotLinkAt old .parent <;>
-      first
-        | (have := hpw' _ hP; simp [LinkView.set, hwn, this])
-        | simp [LinkView.set, hwn]
-  obtain ⟨i7, v7, e7⟩ := linkSetParentRun_spec k wc ws fc fs i6
-    (fun x hx => (v6 x).mpr (by
-      rw [hW] at hx
-      rcases LinkView.mem_walk hx with h | ⟨v, h⟩
-      · exact hAll _ _ _ h
-      · exact hAll _ _ _ h))
-  have ho7 := (v7 old).mpr ((v6 old).mpr ho)
-  obtain ⟨i8, v8, e8⟩ := setSlotLinkWords_step i7 ho7 .parent 0 0
-  obtain ⟨i9, v9, e9⟩ := setSlotLinkWords_step i8 ((v8 old).mpr ho7) .firstChild 0 0
-  obtain ⟨i10, v10, e10⟩ := setSlotLinkWords_step i9 ((v9 old).mpr ((v8 old).mpr ho7)) .next 0 0
-  obtain ⟨i11, v11, e11⟩ := setSlotLinkWords_step i10
-    ((v10 old).mpr ((v9 old).mpr ((v8 old).mpr ho7))) .prev 0 0
-  refine ⟨i11, fun r => ((v11 r).trans (v10 r)).trans (((v9 r).trans (v8 r)).trans
-    ((v7 r).trans (v6 r))), ?_⟩
-  rw [e11, e10, e9, e8, e7, hW, hdn, e6, e5, e14]
-  rfl
+  rw [linkIsFirst_eq hw (eO .prev), linkIsLast_eq hw (eO .next)]
+  exact (((LinksWritten.refl hInv).renameLinksTo (P := st.slotLinkAt old) _ _ (eO .lastChild)
+    (eO .firstChild) (eO .next) (eO .prev) (decodeLink_ref new (slotInObject.word_ne_zero hZ hnw))
+    (hAll old)).setAll hnw (P := st.slotLinkAt old) (eO _) (eO _) (eO _) (eO _)).setAll ho
+    (P := fun _ => none) rfl rfl rfl rfl
 
 /-- **Append `r` to the root chain after `t`**, its last slot, in words: the
-state form of `LinkView.appendRoot` (`slotLinkAt_linkAppendRoot`). -/
+state form of `LinkView.appendRoot` (`linkAppendRoot_spec`). -/
 def linkAppendRoot (st : SystemState) (t : Option SlotRef) (r : SlotRef) : SystemState :=
   match t with
   | none => st
@@ -1217,31 +897,15 @@ def linkAppendRoot (st : SystemState) (t : Option SlotRef) (r : SlotRef) : Syste
 theorem linkAppendRoot_spec {st : SystemState} (hInv : st.objects.invExt) (hZ : st.nullFree)
     {t : Option SlotRef}
     {r : SlotRef} (hr : st.slotInObject r) (ht : ∀ x, t = some x → st.slotInObject x) :
-    (st.linkAppendRoot t r).objects.invExt ∧
-      (∀ q, (st.linkAppendRoot t r).slotInObject q ↔ st.slotInObject q) ∧
-      (st.linkAppendRoot t r).slotLinkAt = st.slotLinkAt.appendRoot t r := by
+    LinksWritten st (st.linkAppendRoot t r) (st.slotLinkAt.appendRoot t r) := by
   cases t with
-  | none => exact ⟨hInv, fun _ => .rfl, rfl⟩
+  | none => exact .refl hInv
   | some x =>
-    obtain ⟨i1, v1, e1⟩ := setSlotLinkWords_step hInv hr .prev (x.cnode.word) (x.slot.word)
-    obtain ⟨i2, v2, e2⟩ := setSlotLinkWords_step i1 ((v1 x).mpr (ht x rfl)) .next
-      (r.cnode.word) (r.slot.word)
-    refine ⟨i2, fun q => (v2 q).trans (v1 q), ?_⟩
-    show (((st.setSlotLinkWords r.cnode r.slot .prev (x.cnode.word) (x.slot.word)).setSlotLinkWords
-      x.cnode x.slot .next (r.cnode.word) (r.slot.word))).slotLinkAt = _
-    rw [e2, e1, decodeLink_ref r (slotInObject.word_ne_zero hZ hr),
-      decodeLink_ref x (slotInObject.word_ne_zero hZ (ht x rfl))]
-    rfl
-
-/-- The slots a walk visits are link targets, so slots of live CNodes when every
-link names one. -/
-theorem walk_valid {st : SystemState}
-    (hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x) (k : Nat) (r : SlotRef)
-    (f : LinkField) : ∀ x ∈ st.slotLinkAt.walk k (st.slotLinkAt r f), st.slotInObject x := by
-  intro x hx
-  rcases LinkView.mem_walk hx with h | ⟨v, h⟩
-  · exact hAll _ _ _ h
-  · exact hAll _ _ _ h
+    have h := ((LinksWritten.refl hInv).set hr .prev (x.cnode.word) (x.slot.word)).set (ht x rfl)
+      .next (r.cnode.word) (r.slot.word)
+    rw [decodeLink_ref r (slotInObject.word_ne_zero hZ hr),
+      decodeLink_ref x (slotInObject.word_ne_zero hZ (ht x rfl))] at h
+    exact h
 
 /-- Two CNodes that agree off their derivation links agree on anything that
 reads past those links (slots, geometry). -/
@@ -1602,77 +1266,47 @@ theorem linkReach.bookkeepingAgrees {st₀ st : SystemState} (h : linkReach st�
     (h.objectTypeMetadataConsistent hInv hA.types) h.capacity_le
     (by rw [h.fields])
 
+/-- A link write at the slot two words name, if they name one. -/
+theorem linkReach.setAt {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
+    (f : LinkField) (vc vs : UInt64) : linkReach st₀ (st.linkSetAt c s f vc vs) := by
+  unfold linkSetAt; split
+  · exact h
+  · exact h.step _ _ _ _ _
+
+theorem linkReach.setBefore {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
+    (first : Bool) (vc vs : UInt64) : linkReach st₀ (st.linkSetBefore c s first vc vs) := by
+  unfold linkSetBefore; split <;> exact h.setAt _ _ _ _ _
+
+theorem linkReach.setAfter {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
+    (last : Bool) (vc vs : UInt64) : linkReach st₀ (st.linkSetAfter c s last vc vs) := by
+  unfold linkSetAfter; split <;> exact h.setAt _ _ _ _ _
+
+theorem linkReach.setAll {st₀ st : SystemState} (h : linkReach st₀ st) (o : SeLe4n.ObjId)
+    (s : SeLe4n.Slot) (lc ls fc fs nc ns pc ps : UInt64) :
+    linkReach st₀ (st.linkSetAll o s lc ls fc fs nc ns pc ps) :=
+  (((h.step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _
+
+theorem linkReach.renameLinksTo {st₀ st : SystemState} (h : linkReach st₀ st)
+    (lc ls fc fs nc ns pc ps : UInt64) (first last : Bool) (vc vs : UInt64) :
+    linkReach st₀ (st.linkRenameLinksTo lc ls fc fs nc ns pc ps first last vc vs) :=
+  (((h.setAt _ _ _ _ _).setAt _ _ _ _ _).setBefore _ _ _ _ _).setAfter _ _ _ _ _
+
 theorem linkAddChild_reach {st₀ st : SystemState} (h : linkReach st₀ st) (p c : SlotRef) :
     linkReach st₀ (st.linkAddChild p c) := by
-  have h3 := ((h.step c.cnode c.slot .parent (p.cnode.word) (p.slot.word)).step
-    c.cnode c.slot .next (st.slotLinkNodeWord p.cnode p.slot .firstChild)
-      (st.slotLinkSlotWord p.cnode p.slot .firstChild)).step c.cnode c.slot .prev 0 0
   unfold linkAddChild
   simp only
-  split
-  · exact h3.step _ _ _ _ _
-  · exact (h3.step _ _ _ _ _).step _ _ _ _ _
+  refine linkReach.step ?_ _ _ _ _ _
+  split <;> exact ((h.step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _
 
-theorem linkUnlinkChild_reach {st₀ st : SystemState} (h : linkReach st₀ st) (n : SlotRef) :
-    linkReach st₀ (st.linkUnlinkChild n.cnode n.slot) := by
-  unfold linkUnlinkChild; simp only
-  have h1 : linkReach st₀ (if st.slotLinkNodeWord n.cnode n.slot .prev = 0 then
-      (if st.slotLinkNodeWord n.cnode n.slot .parent = 0 then st
-       else st.setSlotLinkWords (SeLe4n.ObjId.mk (st.slotLinkNodeWord n.cnode n.slot .parent))
-        (SeLe4n.Slot.mk (st.slotLinkSlotWord n.cnode n.slot .parent)) .firstChild
-        (st.slotLinkNodeWord n.cnode n.slot .next) (st.slotLinkSlotWord n.cnode n.slot .next))
-      else st.setSlotLinkWords (SeLe4n.ObjId.mk (st.slotLinkNodeWord n.cnode n.slot .prev))
-        (SeLe4n.Slot.mk (st.slotLinkSlotWord n.cnode n.slot .prev)) .next
-        (st.slotLinkNodeWord n.cnode n.slot .next) (st.slotLinkSlotWord n.cnode n.slot .next)) := by
-    split
-    · split
-      · exact h
-      · exact h.step _ _ _ _ _
-    · exact h.step _ _ _ _ _
-  generalize (if st.slotLinkNodeWord n.cnode n.slot .prev = 0 then _ else _) = st1 at h1 ⊢
-  have h2 : linkReach st₀ (if st.slotLinkNodeWord n.cnode n.slot .next = 0 then st1
-      else st1.setSlotLinkWords (SeLe4n.ObjId.mk (st.slotLinkNodeWord n.cnode n.slot .next))
-        (SeLe4n.Slot.mk (st.slotLinkSlotWord n.cnode n.slot .next)) .prev
-        (st.slotLinkNodeWord n.cnode n.slot .prev) (st.slotLinkSlotWord n.cnode n.slot .prev)) := by
-    split
-    · exact h1
-    · exact h1.step _ _ _ _ _
-  exact ((h2.step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _
+theorem linkSpliceNode_reach {st₀ st : SystemState} (h : linkReach st₀ st) (n : SlotRef) :
+    linkReach st₀ (st.linkSpliceNode n.cnode n.slot) :=
+  ((((h.setAt _ _ _ _ _).setAt _ _ _ _ _).setBefore _ _ _ _ _).setAfter _ _ _ _ _).setAll
+    _ _ _ _ _ _ _ _ _ _
 
-theorem linkSpliceRun_reach : ∀ (k : Nat) {st₀ st : SystemState} (uc us xc xs c w : UInt64),
-    linkReach st₀ st → linkReach st₀ (linkSpliceRun k st uc us xc xs c w)
-  | 0, _, _, _, _, _, _, _, _, h => h
-  | k + 1, _, _, uc, us, xc, xs, c, w, h => by
-    unfold linkSpliceRun
-    split
-    · exact h
-    · simp only
-      split
-      · split
-        · exact (h.step _ _ _ _ _).step _ _ _ _ _
-        · exact ((h.step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _
-      · exact linkSpliceRun_reach k uc us xc xs _ _ (h.step _ _ _ _ _)
-
-theorem linkSetParentRun_reach : ∀ (k : Nat) {st₀ st : SystemState} (pc ps c w : UInt64),
-    linkReach st₀ st → linkReach st₀ (linkSetParentRun k st pc ps c w)
-  | 0, _, _, _, _, _, _, h => h
-  | k + 1, _, _, pc, ps, c, w, h => by
-    unfold linkSetParentRun
-    split
-    · exact h
-    · exact linkSetParentRun_reach k pc ps _ _ (h.step _ _ _ _ _)
-
-theorem linkSpliceNode_reach {st₀ st : SystemState} (h : linkReach st₀ st) (n : SlotRef) (k : Nat) :
-    linkReach st₀ (st.linkSpliceNode n.cnode n.slot k) := by
-  unfold linkSpliceNode; simp only
-  split
-  · exact linkUnlinkChild_reach h n
-  · repeat (first | exact h | apply linkReach.step | apply linkSpliceRun_reach | split)
-
-theorem linkMoveNode_reach {st₀ st : SystemState} (h : linkReach st₀ st) (old new : SlotRef)
-    (k : Nat) : linkReach st₀ (st.linkMoveNode old.cnode old.slot new.cnode new.slot k) := by
-  unfold linkMoveNode; simp only
-  repeat (first | exact h | apply linkReach.step | apply linkSetParentRun_reach | split)
+theorem linkMoveNode_reach {st₀ st : SystemState} (h : linkReach st₀ st) (old new : SlotRef) :
+    linkReach st₀ (st.linkMoveNode old.cnode old.slot new.cnode new.slot) :=
+  ((h.renameLinksTo _ _ _ _ _ _ _ _ _ _ _ _).setAll _ _ _ _ _ _ _ _ _ _).setAll
+    _ _ _ _ _ _ _ _ _ _
 
 theorem linkAppendRoot_reach {st₀ st : SystemState} (h : linkReach st₀ st) (t : Option SlotRef)
     (r : SlotRef) : linkReach st₀ (st.linkAppendRoot t r) := by
@@ -1683,12 +1317,10 @@ theorem linkAppendRoot_reach {st₀ st : SystemState} (h : linkReach st₀ st) (
 /-! ## Tree updates with the links that spell them
 
 Each tree update the kernel makes, then its link writes (which read only links,
-so they may follow the tree's own update).  A splice walks its child run with
-fuel one past the tree's edge bound, so the walk reaches the run's last slot
-and closes the run onto the next sibling; a move walks with the edge bound
-(`LinksAgree.walk_firstChild`).  Given links that agree with an acyclic tree
-whose every slot lies in a live CNode, the post-state's links agree with the
-post-state's tree. -/
+so they may follow the tree's own update).  Every one writes a fixed number of
+links, however many children the slot has.  Given links that agree with an
+acyclic tree whose every slot lies in a live object, the post-state's links agree
+with the post-state's tree. -/
 
 /-- **Record `c` as derived from `p`**: the edge, and the links that spell it. -/
 @[inline] def cdtAddChild (st : SystemState) (p c : SlotRef) (op : DerivationOp) : SystemState :=
@@ -1697,13 +1329,11 @@ post-state's tree. -/
 /-- **Splice `n` out of the tree**, its children taking its place among its
 siblings. -/
 @[inline] def cdtSplice (st : SystemState) (n : SlotRef) : SystemState :=
-  let k := st.cdt.edgeBound + 1
-  (st.modifyCdt (·.spliceNode n)).linkSpliceNode n.cnode n.slot k
+  (st.modifyCdt (·.spliceNode n)).linkSpliceNode n.cnode n.slot
 
 /-- **Move node `old` to slot `new`**, `new` taking `old`'s place. -/
 @[inline] def cdtMove (st : SystemState) (old new : SlotRef) : SystemState :=
-  let k := st.cdt.edgeBound
-  (st.modifyCdt (·.moveNode old new)).linkMoveNode old.cnode old.slot new.cnode new.slot k
+  (st.modifyCdt (·.moveNode old new)).linkMoveNode old.cnode old.slot new.cnode new.slot
 
 /-- **Append `r` to the root chain** after `t`, the chain's last slot. -/
 @[inline] def cdtAppendRoot (st : SystemState) (t : Option SlotRef) (r : SlotRef) : SystemState :=
@@ -1715,11 +1345,11 @@ theorem cdtAddChild_reach (st : SystemState) (p c : SlotRef) (op : DerivationOp)
 
 theorem cdtSplice_reach (st : SystemState) (n : SlotRef) :
     linkReach { st with cdt := st.cdt.spliceNode n } (st.cdtSplice n) :=
-  linkSpliceNode_reach (linkReach.refl _) n _
+  linkSpliceNode_reach (linkReach.refl _) n
 
 theorem cdtMove_reach (st : SystemState) (old new : SlotRef) :
     linkReach { st with cdt := st.cdt.moveNode old new } (st.cdtMove old new) :=
-  linkMoveNode_reach (linkReach.refl _) old new _
+  linkMoveNode_reach (linkReach.refl _) old new
 
 theorem cdtAppendRoot_reach (st : SystemState) (t : Option SlotRef) (r : SlotRef) :
     linkReach { st with cdt := st.cdt.appendRoot r } (st.cdtAppendRoot t r) :=
@@ -1737,8 +1367,8 @@ theorem cdtAddChild_agree {st : SystemState} (hInv : st.objects.invExt)
   refine ⟨?_, nullFree_of_slotInObject_iff hZ ((cdtAddChild_reach st p c op).agree hInv).slotInObject_iff⟩
   rw [(cdtAddChild_reach st p c op).cdt]
   unfold cdtAddChild; simp only [modifyCdt_eq]
-  rw [slotLinkAt_linkAddChild (st := { st with cdt := st.cdt.addEdge p c op }) hInv hZ hp hc
-    (fun x hx => hM x (hL.target_mentions hx))]
+  rw [(linkAddChild_spec (st := { st with cdt := st.cdt.addEdge p c op }) hInv hZ hp hc
+    (fun x hx => hM x (hL.target_mentions hx))).links]
   exact hL.addChild op hcN hpc
 
 /-- Appending a slot of a live CNode that the tree does not name to the root
@@ -1753,41 +1383,13 @@ theorem cdtAppendRoot_agree {st : SystemState} (hInv : st.objects.invExt)
   refine ⟨?_, nullFree_of_slotInObject_iff hZ ((cdtAppendRoot_reach st t r).agree hInv).slotInObject_iff⟩
   rw [(cdtAppendRoot_reach st t r).cdt]
   unfold cdtAppendRoot; simp only [modifyCdt_eq]
-  obtain ⟨-, -, hV⟩ := linkAppendRoot_spec (st := { st with cdt := st.cdt.appendRoot r }) hInv hZ hr
+  have hV := linkAppendRoot_spec (st := { st with cdt := st.cdt.appendRoot r }) hInv hZ hr
     (fun x (hx : t = some x) => hM x (.inr (by
       rw [ht] at hx
       rw [CapDerivationTree.rootChains_flatten_eq]
       exact List.mem_append_left _ (List.mem_of_getLast? hx))))
-  rw [hV]
+  rw [hV.links]
   exact hL.appendRoot hrN ht
-
-/-- `n`'s previous sibling is none of its children. -/
-theorem prev_not_child {st : SystemState} (hL : LinksAgree st.slotLinkAt st.cdt) {n : SlotRef}
-    (hs : st.cdt.parentOf n ≠ some n) :
-    ∀ w ∈ st.cdt.childrenOf n, st.slotLinkAt n .prev ≠ some w := fun w hw e =>
-  hL.children_not_siblings hs hw (by rw [hL.prev] at e; exact SlotList.predIn_mem e)
-
-/-- Splicing a slot of a live CNode out of an acyclic tree keeps the links
-agreeing with it (`cdtSplice_agree` drops the side condition). -/
-theorem cdtSplice_agree_of_slotInObject {st : SystemState} (hInv : st.objects.invExt)
-    (hL : LinksAgree st.slotLinkAt st.cdt) (hM : ∀ r, st.cdt.mentions r → st.slotInObject r)
-    (hWF : st.cdt.edgeWellFounded) {n : SlotRef} (hn : st.slotInObject n) :
-    LinksAgree (st.cdtSplice n).slotLinkAt (st.cdtSplice n).cdt := by
-  rw [(cdtSplice_reach st n).cdt]
-  have hs := hL.parentOf_ne_self_of_wf hWF n
-  have hW := hL.walk_firstChild n (Nat.le_succ_of_le st.cdt.edges_length_le)
-  have hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x :=
-    fun _ _ x hx => hM x (hL.target_mentions hx)
-  have hX : ({ st with cdt := st.cdt.spliceNode n } : SystemState).slotLinkAt = st.slotLinkAt := rfl
-  obtain ⟨-, -, hV⟩ := linkSpliceNode_spec (st := { st with cdt := st.cdt.spliceNode n }) hInv
-    (st.cdt.edgeBound + 1) hn (by rw [hX]; exact hAll)
-    (by
-      rw [hX, hW]
-      exact Nat.lt_succ_of_le (Nat.le_trans (st.cdt.childrenOf_length_le n) st.cdt.edges_length_le))
-    (by rw [hX, hW]; exact prev_not_child hL hs)
-  unfold cdtSplice; simp only [modifyCdt_eq]
-  rw [hV, hX, hW]
-  exact hL.spliceNode_links n hs
 
 /-- Moving node `old` of an acyclic tree to a slot `new` outside it keeps the
 links agreeing with the tree. -/
@@ -1801,22 +1403,11 @@ theorem cdtMove_agree {st : SystemState} (hInv : st.objects.invExt)
   refine ⟨?_, nullFree_of_slotInObject_iff hZ ((cdtMove_reach st old new).agree hInv).slotInObject_iff⟩
   rw [(cdtMove_reach st old new).cdt]
   have hs := hL.parentOf_ne_self_of_wf hWF old
-  have hW := hL.walk_firstChild old (st.cdt.edges_length_le)
-  have hAll : ∀ r f x, st.slotLinkAt r f = some x → st.slotInObject x :=
-    fun _ _ x hx => hM x (hL.target_mentions hx)
-  have hX : ({ st with cdt := st.cdt.moveNode old new } : SystemState).slotLinkAt =
-      st.slotLinkAt := rfl
-  obtain ⟨-, -, hV⟩ := linkMoveNode_spec (st := { st with cdt := st.cdt.moveNode old new }) hInv hZ
-    st.cdt.edgeBound ho hnw (by rw [hX]; exact hAll)
-    (by
-      rw [hX, hW]
-      intro w hw
-      refine ⟨fun e => hnew (e ▸ ?_), prev_not_child hL hs w hw⟩
-      obtain ⟨e', he', -, hc⟩ := (CapDerivationTree.mem_childrenOf st.cdt old w).mp hw
-      exact .inl ⟨e', he', .inr hc⟩)
+  have hV := linkMoveNode_spec (st := { st with cdt := st.cdt.moveNode old new }) hInv hZ ho hnw
+    (fun _ _ x hx => hM x (hL.target_mentions hx))
   unfold cdtMove; simp only [modifyCdt_eq]
-  rw [hV, hX, hW]
-  exact hL.moveNode_links old new hnew hon hs
+  rw [hV.links]
+  exact hL.moveNode old new hnew hon hs
 
 /-! ### What a paired tree update leaves alone
 
@@ -2213,49 +1804,55 @@ theorem cdtSplice_agree {st : SystemState} (hInv : st.objects.invExt)
   obtain ⟨hL, hZ⟩ := hL
   refine ⟨?_, nullFree_of_slotInObject_iff hZ ((cdtSplice_reach st n).agree hInv).slotInObject_iff⟩
   by_cases hn : st.slotInObject n
-  · exact cdtSplice_agree_of_slotInObject hInv hL hM hWF hn
-  have hNM : ¬ st.cdt.mentions n := fun h => hn (hM n h)
+  · have hV := linkSpliceNode_spec (st := { st with cdt := st.cdt.spliceNode n }) hInv hZ hn
+      (fun _ _ x hx => hM x (hL.target_mentions hx))
+    rw [cdtSplice_cdt]
+    unfold cdtSplice; simp only [modifyCdt_eq]
+    rw [hV.links]
+    exact hL.spliceNode n (hL.parentOf_ne_self_of_wf hWF n)
   have hs := hL.parentOf_ne_self_of_wf hWF n
   have hNone : ∀ f, st.slotLinkAt n f = none := fun f => by
     obtain ⟨z, -⟩ := slotLinkWords_zero_of_not_slotInObject hn f
     rw [slotLinkAt_eq_decode, z]; rfl
-  have hView : (st.cdtSplice n).slotLinkAt = st.slotLinkAt.spliceLinks n (st.cdt.childrenOf n) := by
-    rw [CapDerivationTree.childrenOf_of_not_mentions hNM]
+  have hView : (st.cdtSplice n).slotLinkAt = st.slotLinkAt.spliceLinks n := by
     let s0 : SystemState := { st with cdt := st.cdt.spliceNode n }
     have hn0 : ¬ s0.slotInObject n := hn
     have hI0 : s0.objects.invExt := hInv
-    obtain ⟨zU, -⟩ := slotLinkWords_zero_of_not_slotInObject hn0 .parent
+    obtain ⟨zL, -⟩ := slotLinkWords_zero_of_not_slotInObject hn0 .lastChild
     obtain ⟨zF, -⟩ := slotLinkWords_zero_of_not_slotInObject hn0 .firstChild
     obtain ⟨zP, -⟩ := slotLinkWords_zero_of_not_slotInObject hn0 .prev
     obtain ⟨zN, -⟩ := slotLinkWords_zero_of_not_slotInObject hn0 .next
     unfold cdtSplice; simp only [modifyCdt_eq]
-    show (s0.linkSpliceNode n.cnode n.slot _).slotLinkAt = _
-    unfold linkSpliceNode linkUnlinkChild
-    simp only [zU, zF, zP, zN, if_true]
-    obtain ⟨e1, h1, i1⟩ := slotLinkAt_writes_of_not hI0 hn0 .parent 0 0
-    obtain ⟨e2, h2, i2⟩ := slotLinkAt_writes_of_not i1 h1 .next 0 0
-    obtain ⟨e3, -, -⟩ := slotLinkAt_writes_of_not i2 h2 .prev 0 0
-    rw [e3, e2, e1]
-    show st.slotLinkAt = st.slotLinkAt.unlinkChild n
+    show (s0.linkSpliceNode n.cnode n.slot).slotLinkAt = _
+    unfold linkSpliceNode
+    simp only [zL, zF, zP, zN, linkSetBefore, linkSetAfter, linkSetAt, if_true, ite_self]
+    unfold linkSetAll
+    obtain ⟨e1, h1, i1⟩ := slotLinkAt_writes_of_not hI0 hn0 .lastChild 0 0
+    obtain ⟨e2, h2, i2⟩ := slotLinkAt_writes_of_not i1 h1 .firstChild 0 0
+    obtain ⟨e3, h3, i3⟩ := slotLinkAt_writes_of_not i2 h2 .next 0 0
+    obtain ⟨e4, -, -⟩ := slotLinkAt_writes_of_not i3 h3 .prev 0 0
+    rw [e4, e3, e2, e1]
+    show st.slotLinkAt = st.slotLinkAt.spliceLinks n
+    unfold LinkView.spliceLinks
+    simp only [hNone, LinkView.setBefore, LinkView.setAfter]
     funext r f
-    unfold LinkView.unlinkChild
-    simp only [hNone]
+    rw [LinkView.setAll_apply]
     by_cases hr : r = n
-    · subst hr; cases f <;> simp [LinkView.set, hNone]
-    · simp [LinkView.set, hr]
-  rw [hView, (cdtSplice_reach st n).cdt]
-  exact hL.spliceNode_links n hs
+    · rw [if_pos hr, hr, hNone]
+    · rw [if_neg hr]
+  rw [hView, cdtSplice_cdt]
+  exact hL.spliceNode n hs
 
 /-- **The children the links name** (seL4's mapping-database children read):
-`p`'s first-child link and the next links after it, at most the tree's edge
-count of them.  Equal to the tree's `childrenOf` under the links' agreement
+`p`'s first-child link and the next links after it up to the one that names `p`
+again, at most the tree's edge count of them.  Equal to the tree's `childrenOf` under the links' agreement
 (`linkChildrenOf_eq`). -/
 def linkChildrenOf (st : SystemState) (p : SlotRef) : List SlotRef :=
-  st.slotLinkAt.walk st.cdt.edgeBound (st.slotLinkAt p .firstChild)
+  st.slotLinkAt.walk p st.cdt.edgeBound (st.slotLinkAt p .firstChild)
 
 theorem linkChildrenOf_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)
-    (p : SlotRef) : st.linkChildrenOf p = st.cdt.childrenOf p :=
-  h.walk_firstChild p st.cdt.edges_length_le
+    (hWF : st.cdt.edgeWellFounded) (p : SlotRef) : st.linkChildrenOf p = st.cdt.childrenOf p :=
+  h.walk_firstChild hWF p st.cdt.edges_length_le
 
 /-- **Whether the links name a child of `(o, s)`**: its first-child link's CNode
 word is nonzero.  One word read, no decode. -/
@@ -2295,18 +1892,19 @@ where
         let visited' := newChildren.foldl (fun s c => s.insert c) visited
         go fuel (rest ++ newChildren) visited' (acc ++ newChildren)
 
-theorem linkDescendantsOf_go_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt) :
+theorem linkDescendantsOf_go_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)
+    (hWF : st.cdt.edgeWellFounded) :
     ∀ (fuel : Nat) (q : List SlotRef) (v : Std.HashSet SlotRef) (acc : List SlotRef),
       linkDescendantsOf.go st fuel q v acc = CapDerivationTree.descendantsOf.go st.cdt fuel q v acc
   | 0, _, _, _ => by simp [linkDescendantsOf.go, CapDerivationTree.descendantsOf.go]
   | _ + 1, [], _, _ => by simp [linkDescendantsOf.go, CapDerivationTree.descendantsOf.go]
   | fuel + 1, n :: rest, v, acc => by
-    simp only [linkDescendantsOf.go, CapDerivationTree.descendantsOf.go, linkChildrenOf_eq h]
-    exact linkDescendantsOf_go_eq h ..
+    simp only [linkDescendantsOf.go, CapDerivationTree.descendantsOf.go, linkChildrenOf_eq h hWF]
+    exact linkDescendantsOf_go_eq h hWF ..
 
 theorem linkDescendantsOf_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)
-    (root : SlotRef) : st.linkDescendantsOf root = st.cdt.descendantsOf root :=
-  linkDescendantsOf_go_eq h ..
+    (hWF : st.cdt.edgeWellFounded) (root : SlotRef) : st.linkDescendantsOf root = st.cdt.descendantsOf root :=
+  linkDescendantsOf_go_eq h hWF ..
 
 
 end SystemState

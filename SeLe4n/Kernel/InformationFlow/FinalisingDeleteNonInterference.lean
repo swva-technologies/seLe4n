@@ -556,14 +556,14 @@ theorem cspaceDeleteSlotFinalising_preserves_projection {ec : CoreId} {addr : CS
   exact cspaceDeleteSlot_preserves_projection ctx observer addr st st1 hCNodeHigh hW.1 hD
 
 /-- **The `.cspaceDelete` arm's zombie delete of a leaf is invisible**: when the
-slot names no object left holding a capability (`zombieSlotClass` is `0`: the
+slot names no object left holding a capability (`zombieSlotClass` is `leaf`: the
 capability is not final, or what it retires holds no capability), the zombie
-loop makes no pass and the arm is one finalising delete
-(`cspaceDeleteSlotZombie_of_class_zero`).  It takes `tableLabelsFollowRoots`
+loop does not run and the arm is one finalising delete
+(`cspaceDeleteSlotZombie_of_leaf`).  It takes `tableLabelsFollowRoots`
 as the finalising delete does, discharged by the `pasRefined` row (WS-SX SX53.7). -/
 theorem cspaceDeleteSlotZombie_leaf_preserves_projection {ec : CoreId} {addr : CSpaceAddr}
     {st st' : SystemState}
-    (hLeaf : zombieSlotClass st addr.cnode addr.slot addr.cnode addr.slot = 0)
+    (hLeaf : zombieSlotClass st addr.cnode addr.slot = .leaf)
     (hCNodeHigh : objectObservable ctx observer addr.cnode = false)
     (hTables : ∀ id ∈ slotPageTables st addr, ∀ pt inst, st.getPageTable? id = some pt →
       pt.installedIn = some inst → objectObservable ctx observer inst.root = false)
@@ -582,7 +582,7 @@ theorem cspaceDeleteSlotZombie_leaf_preserves_projection {ec : CoreId} {addr : C
     (hLabelled : idPoolsLabelled ctx st) (hBL : asidBindingsLabelled ctx st)
     (hTableLabels : tableLabelsFollowRoots ctx st) :
     projectState ctx observer st' = projectState ctx observer st := by
-  rw [cspaceDeleteSlotZombie_of_class_zero hLeaf] at hStep
+  rw [cspaceDeleteSlotZombie_of_leaf hLeaf] at hStep
   exact cspaceDeleteSlotFinalising_preserves_projection hCNodeHigh hTables hPages hRet hW hB hFlow
     hValid hIdx hBlockingChainHigh hStep hLabelled hBL hTableLabels
 

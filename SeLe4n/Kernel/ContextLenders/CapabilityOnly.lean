@@ -1352,6 +1352,18 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
   exact ((cspaceDeleteSlotCore hInv hC).trans (withCdt stC (stC.cdt.spliceNode addr))).trans
     (of_linkReach (spliceDeletedCdtNode_reach stC addr) F2.invExt)
 
+/-- An exchange of two slots refills two slot-holding objects, then writes the
+tree and its links. -/
+theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    chainObjectsKept st (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed (chainObjectsKept st) ?_
+    (fun s t F => F.trans (withCdt s t)) (fun _ _ hI F hR => F.trans (of_linkReach hR hI))
+    hInv a b (of_objects_eq rfl)
+  intro s s' r o cap hI F hO hH _ hS
+  refine F.trans (storeObject_other hI hS (fun r e => ?_) (fun sc e => ?_)
+    (.of_eq (by rw [hO]; cases o <;> rfl))) <;>
+    cases o <;> simp_all [KernelObject.insertSlotCap, KernelObject.holdsSlots]
+
 theorem retireFinalObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.retireFinalObject ec target recorder st) := by
@@ -1375,6 +1387,10 @@ namespace LendersFrame
 theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.objects.invExt)
     (h : _root_.SeLe4n.Kernel.cspaceDeleteSlot addr st = .ok ((), st')) : LendersFrame st st' :=
   of_kept (chainObjectsKept.cspaceDeleteSlot hInv h) (RecordsFrame.cspaceDeleteSlot hInv h)
+
+theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    LendersFrame st (st.exchangeSlots a b) :=
+  of_kept (chainObjectsKept.exchangeSlots hInv a b) (RecordsFrame.exchangeSlots hInv a b)
 
 end LendersFrame
 
@@ -1418,7 +1434,9 @@ theorem cspaceDeleteSlotZombie {ec : CoreId} {addr : CSpaceAddr} {st st' : Syste
     LendersStep ctx st st' :=
   cspaceDeleteSlotZombie_closed (LendersStep ctx st)
     (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI) (refl hInv) h
+    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
+    (fun a b _ F _ _ => F.andThen fun hI => of_frame (LendersFrame.exchangeSlots hI a b))
+    (refl hInv) h
 
 theorem cspaceRevokeCdtFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : SystemState}
     (hInv : st.objects.invExt)
@@ -1426,7 +1444,9 @@ theorem cspaceRevokeCdtFinalising {ec : CoreId} {addr : CSpaceAddr} {st st' : Sy
     LendersStep ctx st st' :=
   cspaceRevokeCdtFinalising_closed (LendersStep ctx st)
     (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI) (refl hInv) h
+    (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
+    (fun a b _ F _ _ => F.andThen fun hI => of_frame (LendersFrame.exchangeSlots hI a b))
+    (refl hInv) h
 
 end LendersStep
 
@@ -1508,7 +1528,9 @@ theorem copyThreadSpacesZombie (ec : CoreId) {st st' : SystemState} {vtid : SeLe
   have hChain : ∀ s, FinalisingDeleteChain ec st s → LendersStep ctx st s := fun _ hR =>
     hR.closed (LendersStep ctx st)
       (fun _ _ _ F hD => F.andThen fun hI => cspaceDeleteSlotFinalising hI hD)
-      (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI) (refl hInv)
+      (fun d _ F => F.andThen fun hI => finaliseFinalObject d _ hI)
+      (fun a b _ F _ _ => F.andThen fun hI => of_frame (LendersFrame.exchangeSlots hI a b))
+      (refl hInv)
   rcases copyThreadSpacesZombie_cases hStep with h1 | ⟨s, hR, rfl | h2⟩
   · exact of_frame (LendersFrame.copyThreadSpaces ec hInv h1)
   · exact hChain _ hR

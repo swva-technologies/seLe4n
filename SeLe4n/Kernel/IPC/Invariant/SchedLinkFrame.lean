@@ -1958,6 +1958,17 @@ theorem cspaceDeleteSlot {st st' : SystemState} {addr : CSpaceAddr} (hInv : st.o
   · exact storeObject hInv hS (by rw [hO]; rfl) (by rw [hO]; rfl) (by rw [hO]; rfl)
   · exact storeObject hInv hS (by rw [hO]; rfl) (by rw [hO]; rfl) (by rw [hO]; rfl)
 
+/-- An exchange of two slots: two stores of a CNode or a thread with one slot
+refilled, which keep every projection, then the tree and its links. -/
+theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotRef) :
+    SchedLinkFrame st (st.exchangeSlots a b) := by
+  refine SystemState.exchangeSlots_closed (SchedLinkFrame st) ?_
+    (fun s t h => h.trans (of_objects_eq (st := s) (st' := { s with cdt := t }) rfl rfl))
+    (fun _ _ hI h hR => h.trans (linkReach hR hI)) hInv a b (of_objects_eq rfl rfl)
+  intro s s' r o cap hI h hO hH _ hS
+  refine h.trans (storeObject hI hS ?_ ?_ ?_) <;> rw [hO] <;> cases o <;>
+    first | rfl | simp [KernelObject.holdsSlots] at hH
+
 /-- A write of address translation objects alone, the scheduler untouched. -/
 theorem of_vspaceObjectOnlyWrite {st st' : SystemState} (hW : vspaceObjectOnlyWrite st st')
     (hS : st'.scheduler = st.scheduler) : SchedLinkFrame st st' := by

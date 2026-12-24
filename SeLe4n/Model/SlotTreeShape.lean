@@ -1439,9 +1439,9 @@ theorem treeOrder_withIrqLineIssued {c : CapDerivationTree} {l : Nat} {b : Bool}
 /-- WS-ZA ZA6.32: …nor of the slots' links' agreement with the tree. -/
 theorem linksAgree_withIrqLineIssued {L : LinkView} {c : CapDerivationTree} {l : Nat}
     {b : Bool} : LinksAgree L (c.withIrqLineIssued l b) ↔ LinksAgree L c :=
-  ⟨fun h => ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.parent, h.firstChild, h.next,
+  ⟨fun h => ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.firstChild, h.lastChild, h.next,
       h.prev⟩,
-    fun h => ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.parent, h.firstChild, h.next,
+    fun h => ⟨h.childrenUnique, h.rootsNodup, h.rootsParentless, h.firstChild, h.lastChild, h.next,
       h.prev⟩⟩
 
 /-- WS-ZA ZA6.32: **line `l` put at `IRQInactive` keeps the shape when no

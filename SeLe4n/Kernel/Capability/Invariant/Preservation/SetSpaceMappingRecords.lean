@@ -289,10 +289,12 @@ theorem copyThreadSpacesZombie_preserves_liveMappingsRecorded (ec : Concurrency.
   · exact copyThreadSpaces_preserves_liveMappingsRecorded ec hInv hL h1
   · exact (hR.closed mappingRecordsCarried
       (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
-      finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩).2.2
+      finaliseFinalObject_preserves_mappingRecordsCarried
+      exchangeSlots_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩).2.2
   · have hC := hR.closed mappingRecordsCarried
       (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
-      finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩
+      finaliseFinalObject_preserves_mappingRecordsCarried
+      exchangeSlots_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩
     exact copyThreadSpaces_preserves_liveMappingsRecorded ec hC.1 hC.2.2 h2
 
 end SeLe4n.Kernel

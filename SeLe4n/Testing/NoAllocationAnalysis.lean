@@ -6,6 +6,7 @@ This is free software, and you are welcome to redistribute it
 under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import Lean.Compiler.IR.CompilerM
+import SeLe4n.Testing.BootEntryContract
 import SeLe4n.Testing.CompiledReachAnalysis
 open Lean IR
 
@@ -321,5 +322,19 @@ def reconcile (found pins : Array (String × String × Nat)) : Array String := I
   for r in pins do
     unless foundAt.contains (key r) do out := out.push s!"pinned, no longer found: {r.1} {r.2.1}"
   return out
+
+/-- The kernel entries: each `@[export]` of the kernel image's modules, less the
+boot entries. -/
+def kernelEntries (env : Environment) : Array Name := Id.run do
+  let image := (CompiledReachAnalysis.moduleClosure env #[`SeLe4n, `SeLe4n.Platform.Staged]).filter
+    fun m => m.getRoot == `SeLe4n && !(`SeLe4n.Testing).isPrefixOf m
+  let boot := SeLe4n.Testing.BootEntryContract.bootEntries.map (·.symbol)
+  let names := env.header.moduleNames
+  let mut roots := #[]
+  for i in [0:names.size] do
+    if image.contains names[i]! then
+      for (n, sym) in exportAttr.ext.getModuleEntries env i do
+        unless boot.contains sym do roots := roots.push n
+  return roots
 
 end SeLe4n.Testing.NoAllocationAnalysis

@@ -1044,7 +1044,7 @@ theorem schedLockSet_cspaceDeleteSlotZombie_coversWrites (ec : CoreId) (addr : C
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) :
     footprintCoversWrites S st st' := by
   rcases cspaceDeleteSlotFinalisingCores_cases st addr with hC | hC
-  · rw [cspaceDeleteSlotZombie_of_class_zero (zombieSlotClass_eq_zero_of_cores_nil hC)] at h
+  · rw [cspaceDeleteSlotZombie_of_leaf (zombieSlotClass_leaf_of_cores_nil hC)] at h
     exact schedLockSet_capabilityDestroyOnCore_coversWrites_of_scheduler_eq _ st st' S hS
       (cspaceDeleteSlotFinalising_framed_of_cores_nil ec addr st st' hInv h hC).1
   · rw [hC] at hS
