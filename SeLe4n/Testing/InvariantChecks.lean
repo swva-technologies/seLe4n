@@ -460,11 +460,37 @@ private def threadPrioB (st : SystemState) (t : SeLe4n.ThreadId) : Nat :=
   | some tcb => tcb.priority.val
   | none => 0
 
+/-- WS-WQ: the first waiter of each run of equal priority along `q`, in ring
+order (`WaitRing.leaders`). -/
+private def ringLeadersB (st : SystemState) : List SeLe4n.ThreadId → List SeLe4n.ThreadId
+  | [] => []
+  | a :: r =>
+      let rec go (pp : Nat) : List SeLe4n.ThreadId → List SeLe4n.ThreadId
+        | [] => []
+        | b :: r' => if threadPrioB st b = pp then go pp r' else b :: go (threadPrioB st b) r'
+      a :: go (threadPrioB st a) r
+
+/-- WS-WQ: the run leaders form a ring of their own: each leader's run-leader
+successor is the next leader and its predecessor the previous one, wrapping
+round (`WaitRing.Inv.lring`). -/
+private def leaderRingB (st : SystemState) (ls : List SeLe4n.ThreadId) : Bool :=
+  match ls with
+  | [] => true
+  | l0 :: _ =>
+      let nexts := ls.tail ++ [l0]
+      let prevs := (ls.getLast?.toList) ++ ls.dropLast
+      (ls.zip (nexts.zip prevs)).all fun (x, (n, p)) =>
+        match st.getTcb? x with
+        | some t => t.runLeadNextCode == n.word && t.runLeadPrevCode == p.word
+        | none => false
+
 /-- WS-G7, WS-ZA ZA4.4, WS-WQ: runtime check for `notificationWaiterConsistent`,
 clause by clause.  Each notification's ring, walked from its first waiter,
 closes back on it; every member is a TCB blocked on the notification whose
 successor links back to it; priorities never rise along the ring (seL4 MCS
-order); each TCB blocked on a notification is reached by the walk; and a TCB
+order); the first waiter of each priority run is linked into the run-leader
+ring, which the insert walks; each TCB blocked on a notification is reached by
+the walk; and a TCB
 blocked on no notification holds none of its four ring links. -/
 private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   let fuel := objectIds.length + 1
@@ -480,7 +506,8 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
               q.all (fun x => blockedOnNotificationB st oid x &&
                 ((st.getTcb? x).bind (·.waitNext)).any fun n =>
                   ((st.getTcb? n).bind (·.waitPrev)) == some x) &&
-              (q.zip q.tail).all fun (a, b) => threadPrioB st b ≤ threadPrioB st a
+              (q.zip q.tail).all (fun (a, b) => threadPrioB st b ≤ threadPrioB st a) &&
+              leaderRingB st (ringLeadersB st q)
         (s!"notification ring consistent: oid={oid}", ringOk) :: acc
     | none =>
       match st.getTcb? (⟨oid.word⟩ : SeLe4n.ThreadId) with
