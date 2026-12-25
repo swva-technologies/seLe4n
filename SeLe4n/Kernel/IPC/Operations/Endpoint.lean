@@ -1176,10 +1176,6 @@ theorem linkCode_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
     · exact TCB.waitNext_ne_reserved _
   · simp
 
-@[simp] theorem linkNorm_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.linkNorm (ntfnSuccessor? st tid) = ntfnSuccessor? st tid :=
-  SeLe4n.ThreadId.linkNorm_of_ne _ (ntfnSuccessor?_ne_reserved st tid)
-
 /-- The successor is the queue's word once its first waiter `tid` leaves it
 (`WaitRing.removeHead`). -/
 theorem ntfnSuccessorCode_eq_removeHead (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -1232,29 +1228,6 @@ def ntfnLinksRewritten (st s : SystemState) : Prop :=
 
 theorem ntfnLinksRewritten.refl {st : SystemState} (hInv : st.objects.invExt) :
     ntfnLinksRewritten st st := ⟨rfl, hInv, fun _ => Or.inl rfl⟩
-
-theorem ntfnLinksRewritten.updateTcb {st s : SystemState} (h : ntfnLinksRewritten st s)
-    (p : SeLe4n.ThreadId) (f : TCB → TCB) (hf : ∀ t, tcbNtfnLinkRewrite (f t) t) :
-    ntfnLinksRewritten st (s.updateTcb p f) := by
-  obtain ⟨hEq, hInv, hRel⟩ := h
-  cases hG : s.getTcb? p with
-  | none => rw [SystemState.updateTcb_eq_self_of_none hG]; exact ⟨hEq, hInv, hRel⟩
-  | some t =>
-    rw [SystemState.updateTcb_eq_of_some hG]
-    have hT := (SystemState.getTcb?_eq_some_iff s p t).mp hG
-    refine ⟨?_, ObjectStore.invExt_insert _ _ _ hInv, fun k => ?_⟩
-    · generalize s.objects.insert p.toObjId (.tcb (f t)) = O
-      rw [hEq]
-    by_cases hk : p.toObjId = k
-    · subst hk
-      rw [ObjectStore.getElem?_insert_self _ _ _ hInv]
-      have := hRel p.toObjId
-      simp only [hT] at this
-      rcases this with h | ⟨t0, t1, h0, h1, hR⟩
-      · exact Or.inr ⟨t, f t, h.symm, rfl, hf t⟩
-      · cases h1; exact Or.inr ⟨t0, f t, h0, rfl, (hf t).trans hR⟩
-    · rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm hk) hInv]
-      exact hRel k
 
 /-- A TCB before is a link rewrite of itself after. -/
 theorem ntfnLinksRewritten.tcb_fwd {st s : SystemState} (h : ntfnLinksRewritten st s)
@@ -11712,50 +11685,6 @@ theorem linkNtfnWaiter_scheduler_eq {st st' : SystemState}
     {waiter : SeLe4n.ThreadId} {headCode : UInt64}
     (h : linkNtfnWaiter st waiter headCode = st') : st'.scheduler = st.scheduler := by
   subst h; rfl
-
-/-- WS-ZA ZA4.4: a TCB after a notification-link write was a TCB before it,
-with at most its notification-queue links rewritten. -/
-theorem modifyTcb_ntfnLinks_tcb_backward {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {f : TCB → TCB} (hf : ∀ t, tcbNtfnLinkRewrite (f t) t) (hObjInv : st.objects.invExt)
-    (h : modifyTcb st tid f = .ok st') (k : SeLe4n.ObjId) (tx : TCB)
-    (hx : st'.objects[k]? = some (.tcb tx)) :
-    ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tcbNtfnLinkRewrite tx ty := by
-  obtain ⟨tcb, hLk, hS⟩ := modifyTcb_ok_decompose h
-  by_cases hk : k = tid.toObjId
-  · subst hk
-    rw [storeObject_objects_eq st st' _ _ hObjInv hS] at hx
-    cases hx
-    exact ⟨tcb, lookupTcb_some_objects st tid tcb hLk, hf tcb⟩
-  · rw [storeObject_objects_ne st st' tid.toObjId k _ hk hObjInv hS] at hx
-    exact ⟨tx, hx, tcbNtfnLinkRewrite.refl tx⟩
-
-/-- WS-ZA ZA4.4: and a TCB before it is a TCB after it. -/
-theorem modifyTcb_ntfnLinks_tcb_forward {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {f : TCB → TCB} (hf : ∀ t, tcbNtfnLinkRewrite (f t) t) (hObjInv : st.objects.invExt)
-    (h : modifyTcb st tid f = .ok st') (k : SeLe4n.ObjId) (ty : TCB)
-    (hy : st.objects[k]? = some (.tcb ty)) :
-    ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tcbNtfnLinkRewrite tx ty := by
-  obtain ⟨tcb, hLk, hS⟩ := modifyTcb_ok_decompose h
-  by_cases hk : k = tid.toObjId
-  · subst hk
-    rw [lookupTcb_some_objects st tid tcb hLk] at hy
-    cases hy
-    exact ⟨f _, storeObject_objects_eq st st' _ _ hObjInv hS, hf _⟩
-  · exact ⟨ty, by rw [storeObject_objects_ne st st' tid.toObjId k _ hk hObjInv hS]; exact hy,
-      tcbNtfnLinkRewrite.refl ty⟩
-
-/-- WS-ZA ZA4.4: a slot holding no TCB is untouched by a TCB field write. -/
-theorem modifyTcb_nonTcb_iff {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {f : TCB → TCB} (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st')
-    (k : SeLe4n.ObjId) (o : KernelObject) (hNotT : ∀ t, o ≠ .tcb t) :
-    st'.objects[k]? = some o ↔ st.objects[k]? = some o := by
-  obtain ⟨tcb, hLk, hS⟩ := modifyTcb_ok_decompose h
-  by_cases hk : k = tid.toObjId
-  · subst hk
-    rw [storeObject_objects_eq st st' _ _ hObjInv hS, lookupTcb_some_objects st tid tcb hLk]
-    exact ⟨fun hx => absurd (Option.some.inj hx).symm (hNotT _),
-      fun hx => absurd (Option.some.inj hx).symm (hNotT _)⟩
-  · rw [storeObject_objects_ne st st' tid.toObjId k _ hk hObjInv hS]
 
 /-- WS-ZA ZA4.4: the link-in, slotwise — every TCB after it was a TCB before
 it up to its queue links, and every other slot is untouched. -/

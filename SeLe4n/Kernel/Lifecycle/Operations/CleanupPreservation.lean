@@ -451,25 +451,6 @@ related to its pre-state reading. -/
 def ntfnUnlinkReach (st s : SystemState) : Prop :=
   s.objects.invExt ∧ ∀ k : SeLe4n.ObjId, ntfnUnlinkSlotRel (st.objects[k]?) (s.objects[k]?)
 
-theorem ntfnUnlinkReach_updateTcb {st s : SystemState} (h : ntfnUnlinkReach st s)
-    (p : SeLe4n.ThreadId) (f : TCB → TCB) (hf : ∀ t, tcbNtfnLinkRewrite (f t) t) :
-    ntfnUnlinkReach st (s.updateTcb p f) := by
-  obtain ⟨hInv, hRel⟩ := h
-  cases hG : s.getTcb? p with
-  | none => rw [SystemState.updateTcb_eq_self_of_none hG]; exact ⟨hInv, hRel⟩
-  | some t =>
-    rw [SystemState.updateTcb_eq_of_some hG]
-    have hT := (SystemState.getTcb?_eq_some_iff s p t).mp hG
-    refine ⟨ObjectStore.invExt_insert _ _ _ hInv, fun k => ?_⟩
-    by_cases hk : p.toObjId = k
-    · subst hk
-      rw [ObjectStore.getElem?_insert_self _ _ _ hInv]
-      have := hRel p.toObjId
-      simp only [hT] at this
-      exact this.trans (Or.inr (Or.inr ⟨t, f t, rfl, rfl, hf t⟩))
-    · rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm hk) hInv]
-      exact hRel k
-
 theorem ntfnUnlinkReach_rewriteNotification {st : SystemState} (hInv : st.objects.invExt)
     (oid : SeLe4n.ObjId) (n n' : Notification)
     (hN : st.objects[oid]? = some (.notification n))

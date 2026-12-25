@@ -629,21 +629,6 @@ theorem storeNotification {st st' : SystemState} {nid : SeLe4n.ObjId} {n n' : No
     RecordsCoreFrame st st' :=
   storeObject hInv h (by rw [hObj]; rfl)
 
-/-- **The checked TCB write**, when it keeps every core view. -/
-theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).recordView.core = x.recordView.core)
-    (h : _root_.SeLe4n.Kernel.modifyTcb st t f = .ok st') : RecordsCoreFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.modifyTcb at h
-  split at h
-  · cases h
-  · rename_i tcb hL
-    split at h
-    · cases h
-    · rename_i st1 hS
-      cases h
-      have hT : st.objects[t.toObjId]? = some (.tcb tcb) := lookupTcb_some_objects st t tcb hL
-      exact storeObject hInv hS (by rw [hT]; simp [hf])
-
 end RecordsCoreFrame
 
 -- ============================================================================

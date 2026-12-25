@@ -1296,18 +1296,6 @@ theorem ipcInvariantFull_of_tcbFieldUpdate
   ipcInvariantFull_of_tcbFieldUpdateAgree st st' key oldTcb newTcb hInv hPre hAt hFrame hIpc
     (pendingMessageReadAgrees_of_eq hMsg) hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
 
-/-- WS-ZA ZA4.4: a write of one thread's notification-queue links preserves the
-whole bundle: no conjunct reads those links. -/
-theorem modifyTcb_ntfnLinks_preserves_ipcInvariantFull {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {f : TCB → TCB} (hf : ∀ t, tcbNtfnLinkRewrite (f t) t)
-    (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (h : modifyTcb st tid f = .ok st') : ipcInvariantFull st' := by
-  obtain ⟨tcb, _, hPre, hAt, hFrame⟩ := modifyTcb_objects hObjInv h
-  obtain ⟨np, nn, lp, ln, hEq⟩ := hf tcb
-  rw [hEq] at hAt
-  exact ipcInvariantFull_of_tcbFieldUpdate st st' tid.toObjId tcb _ hInv hPre hAt hFrame
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl
-
 /-- WS-WQ: one link-only write of a ring member's record (`WaitRing.writeTcb`)
 preserves the whole bundle: no conjunct reads the ring links. -/
 theorem writeTcbLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectStore)

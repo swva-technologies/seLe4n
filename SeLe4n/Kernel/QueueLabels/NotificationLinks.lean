@@ -59,28 +59,6 @@ theorem storeObject {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
     rw [storeObject_objects_eq st st' k o hInv h] at hO
     cases hO; exact hSelf
 
-/-- **The unchecked TCB write.** -/
-theorem updateTcb {st : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (H : notificationLabelsAgree ctx st)
-    (hSelf : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
-      notificationEntryLabelsAgree ctx t.toObjId (.tcb (f x))) :
-    notificationLabelsAgree ctx (st.updateTcb t f) := by
-  cases hT : st.getTcb? t with
-  | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact H
-  | some x =>
-    rw [SystemState.updateTcb_eq_of_some hT]
-    exact insert hInv H (hSelf x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT))
-
-/-- **The checked TCB write.** -/
-theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.modifyTcb st t f = .ok st')
-    (H : notificationLabelsAgree ctx st)
-    (hSelf : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
-      notificationEntryLabelsAgree ctx t.toObjId (.tcb (f x))) :
-    notificationLabelsAgree ctx st' := by
-  obtain ⟨tcb, hL, hSt⟩ := modifyTcb_ok_decompose h
-  exact storeObject hInv hSt H (hSelf tcb (lookupTcb_some_objects st t tcb hL))
-
 /-- A thread's share, with its link labels stated. -/
 theorem tcb_entry {oid : SeLe4n.ObjId} {y : TCB}
     (hI : ∀ nid, y.ipcState = .blockedOnNotification nid →

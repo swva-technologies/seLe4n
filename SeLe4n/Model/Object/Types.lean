@@ -1002,15 +1002,8 @@ names no run leader. -/
     SeLe4n.ThreadId.linkCode t.waitNext = t.waitNextCode :=
   SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem TCB.waitPrev_ne_reserved (t : TCB) : t.waitPrev ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
 @[simp] theorem TCB.waitNext_ne_reserved (t : TCB) : t.waitNext ≠ some ⟨0⟩ :=
   SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
-@[simp] theorem TCB.linkNorm_waitNext (t : TCB) :
-    SeLe4n.ThreadId.linkNorm t.waitNext = t.waitNext :=
-  SeLe4n.ThreadId.linkNorm_ofLinkCode _
 
 @[simp] theorem TCB.ofLinkCode_queuePrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.queuePrevCode = t.queuePrev := rfl
@@ -2470,15 +2463,6 @@ write to the notification (`Notification.withWaitHead`). -/
     (n.withHeadPopped next).waitHead = next := by
   simp only [Notification.withHeadPopped, Notification.withWaitHead_waitHead]
   exact SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext
-
-@[simp] theorem Notification.withHeadPopped_state (n : Notification)
-    (next : Option SeLe4n.ThreadId) (hNext : next ≠ some ⟨0⟩) :
-    (n.withHeadPopped next).state = if next.isSome then .waiting else .idle := by
-  rcases next with _ | ⟨⟨k⟩⟩
-  · rfl
-  · have hk : k ≠ 0 := fun e => hNext (by rw [e])
-    simp [Notification.withHeadPopped, Notification.withWaitHead_state,
-      SeLe4n.ThreadId.linkCode, hk]
 
 @[simp] theorem Notification.withHeadPopped_pendingBadge (n : Notification)
     (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).pendingBadge = none := rfl

@@ -65,15 +65,6 @@ theorem storeObject_preserves_projectionOnCore (ctx : LabelingContext)
     (storeObject_preserves_projection ctx observer st st' oid obj hOidHigh hObjInv hStore)
     (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hMach])
 
-/-- WS-ZA ZA4.4: the per-core form of `modifyTcb_preserves_projection`. -/
-theorem modifyTcb_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfObserver)
-    (c : CoreId) {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st') :
-    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c := by
-  obtain ⟨_, _, hS⟩ := modifyTcb_ok_decompose h
-  exact storeObject_preserves_projectionOnCore ctx observer st st' tid.toObjId _ c hHigh hObjInv hS
-
 /-- PR #932 review: the per-core form of `detachNtfnHead_preserves_projection` —
 the pop rewrites only TCB links, never a scheduler slot or the machine. -/
 theorem detachNtfnHead_preserves_projectionOnCore (ctx : LabelingContext)

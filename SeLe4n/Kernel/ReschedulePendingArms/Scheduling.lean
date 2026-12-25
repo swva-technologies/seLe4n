@@ -111,13 +111,6 @@ migration set no core's resident thread. -/
   repeat' split
   all_goals simp
 
-@[simp] theorem updatePrioritySource_residentCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (p : SeLe4n.Priority) :
-    (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p).machine.residentCode =
-      st.machine.residentCode := by
-  unfold SchedContext.PriorityManagement.updatePrioritySource
-  simp [SystemState.updateTcb_machine]
-
 @[simp] theorem migrateRunQueueBucketOnCore_residentCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (c : CoreId) :
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st tid p c).machine.residentCode =
@@ -135,13 +128,6 @@ migration write no core's bank. -/
   dsimp only
   repeat' split
   all_goals simp
-
-@[simp] theorem updatePrioritySource_coreRegs (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (p : SeLe4n.Priority) :
-    (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p).machine.coreRegs =
-      st.machine.coreRegs := by
-  unfold SchedContext.PriorityManagement.updatePrioritySource
-  simp [SystemState.updateTcb_machine]
 
 @[simp] theorem migrateRunQueueBucketOnCore_coreRegs (st : SystemState) (tid : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (c : CoreId) :

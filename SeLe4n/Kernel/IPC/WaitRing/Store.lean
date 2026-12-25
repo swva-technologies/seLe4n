@@ -1039,10 +1039,6 @@ theorem tcbWordAt_writeTcb_zero (o : ObjectStore) (k : Word) (g : TCB → TCB) (
     tcbWordAt (writeTcb o k g) f 0 = tcbWordAt o f 0 := by
   unfold tcbWordAt; rw [writeTcb_get_zero]
 
-theorem prioAt_writeTcb_zero (o : ObjectStore) (k : Word) (g : TCB → TCB) :
-    prioAt (writeTcb o k g) 0 = prioAt o 0 := by
-  unfold prioAt; rw [writeTcb_get_zero]
-
 /-- The write set of a removal keyed at `0`: no write lands on the key of `0`
 itself, so every read of the leaving record is the pre-state's, and the writes
 reach only the four neighbours it names (and never the key of `0`). -/
@@ -1327,37 +1323,6 @@ theorem ProjAgree.spliceLeaderO (hB : RingBlind F g) {o1 o2 : ObjectStore}
   unfold WaitRing.spliceLeaderO
   rw [hA.tcbWordAt hB hB.gp]
   exact (((hA.setGn hB _ _).setGn hB _ _).setGp hB _ _).setGp hB _ _
-
-theorem ProjAgree.removeLeaderO (hB : RingBlind F g) {o1 o2 : ObjectStore}
-    (hA : ProjAgree F o1 o2) (t : Word) :
-    ProjAgree F (WaitRing.removeLeaderO o1 t) (WaitRing.removeLeaderO o2 t) := by
-  unfold WaitRing.removeLeaderO
-  rw [hA.tcbWordAt hB hB.gp, hA.tcbWordAt hB hB.gn]
-  exact (hA.setGn hB _ _).setGp hB _ _
-
-theorem ProjAgree.removeLinks (hB : RingBlind F g) {o1 o2 : ObjectStore}
-    (hA : ProjAgree F o1 o2) (h t : Word) :
-    ProjAgree F (WaitRing.removeLinks o1 h t) (WaitRing.removeLinks o2 h t) := by
-  have hfix : ProjAgree F (leaderFixO o1 h t) (leaderFixO o2 h t) := by
-    unfold leaderFixO
-    simp only [hA.tcbWordAt hB hB.pv, hA.tcbWordAt hB hB.nx, hA.prioAt hB]
-    split
-    · split
-      · exact (hA.spliceLeaderO hB _ _).removeLeaderO hB _
-      · exact hA.removeLeaderO hB _
-    · exact hA
-  have hout : ProjAgree F (spliceOutO o1 h t) (spliceOutO o2 h t) := by
-    unfold spliceOutO removeLinkO
-    simp only [hA.tcbWordAt hB hB.nx, hfix.tcbWordAt hB hB.pv, hfix.tcbWordAt hB hB.nx]
-    split
-    · exact hA
-    · exact (hfix.setNx hB _ _).setPv hB _ _
-  exact hout.writeTcb hB t fun a b e => by rw [hB.clear a, hB.clear b, e]
-
-theorem ProjAgree.removeHead (hB : RingBlind F g) {o1 o2 : ObjectStore}
-    (hA : ProjAgree F o1 o2) (h t : Word) :
-    WaitRing.removeHead o1 h t = WaitRing.removeHead o2 h t := by
-  unfold WaitRing.removeHead; rw [hA.tcbWordAt hB hB.nx]
 
 theorem ProjAgree.walkO (hB : RingBlind F g) {o1 o2 : ObjectStore}
     (hA : ProjAgree F o1 o2) (p : Nat) (start : Word) :

@@ -142,9 +142,9 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 |------|-----|
 | **버전** | `0.37.192` |
 | **Lean 툴체인** | `v4.37.1` |
-| **프로덕션 Lean LoC** | 801개 파일, 730,223줄 |
-| **테스트 Lean LoC** | 71개 테스트 스위트, 91,867줄 |
-| **증명된 선언** | 27,930개 theorem/lemma 선언 (sorry/axiom 제로) |
+| **프로덕션 Lean LoC** | 801개 파일, 729,999줄 |
+| **테스트 Lean LoC** | 71개 테스트 스위트, 91,874줄 |
+| **증명된 선언** | 27,908개 theorem/lemma 선언 (sorry/axiom 제로) |
 | **Rust 크레이트** | `sele4n-types`, `sele4n-abi`, `sele4n-sys`(사용자 공간 래퍼), `sele4n-hal`(커널의 하드웨어 계층), 호스트 테스트 `sele4n-lean-boundary` |
 | **대상 하드웨어** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **부팅 레인** | 모든 QEMU 레인은 먼저 [rpi5_machine](https://github.com/hatter6822/rpi5_machine)의 `raspi5b` 머신에서 Raspberry Pi 5 이미지를 부팅하고, 그다음 QEMU의 `virt`에서 `virt` 이미지를 부팅합니다 |

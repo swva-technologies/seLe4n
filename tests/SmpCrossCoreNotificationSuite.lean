@@ -380,16 +380,23 @@ private def signalSgi (st : SystemState) (ec : CoreId) : Option (CoreId × SgiKi
 
 /-- Walk the notification's waiter queue from its head along the TCBs'
 successor links, at most `fuel` steps (empty on absence). -/
-private def walkWaiters : Nat → SystemState → Option SeLe4n.ThreadId → List SeLe4n.ThreadId
-  | 0, _, _ => []
-  | _ + 1, _, none => []
-  | fuel + 1, st, some t =>
-      t :: walkWaiters fuel st ((st.getTcb? t).bind (·.waitNext))
+private def walkWaiters : Nat → SystemState → SeLe4n.ThreadId → Option SeLe4n.ThreadId →
+    List SeLe4n.ThreadId
+  | 0, _, _, _ => []
+  | _ + 1, _, _, none => []
+  | fuel + 1, st, head, some t =>
+      t :: (match (st.getTcb? t).bind (·.waitNext) with
+        | some n => if n = head then [] else walkWaiters fuel st head (some n)
+        | none => [])
 
-/-- Read the notification's current waiter queue from a state, head first. -/
+/-- Read the notification's waiter ring from a state, head first; the walk
+stops when it comes back round to the head. -/
 private def waiterList (st : SystemState) : List SeLe4n.ThreadId :=
   match st.objects[nId]? with
-  | some (.notification ntfn) => walkWaiters 8 st ntfn.waitHead
+  | some (.notification ntfn) =>
+      match ntfn.waitHead with
+      | some h => walkWaiters 8 st h (some h)
+      | none => []
   | _ => []
 
 -- Bound-notification fixture: an endpoint + a TCB to bind to the notification.

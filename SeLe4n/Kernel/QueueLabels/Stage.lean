@@ -865,15 +865,6 @@ theorem storeObject_tcb {st st' : SystemState} {t : SeLe4n.ThreadId} {x y : TCB}
     EndpointQueueLabelsKept st st' :=
   storeObject hInv h fun ctx H => hQ ctx _ (H _ _ hOld)
 
-/-- **The checked TCB write.** -/
-theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.modifyTcb st t f = .ok st')
-    (hQ : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → TcbEndpointLinksKept x (f x)) :
-    EndpointQueueLabelsKept st st' := by
-  obtain ⟨tcb, hL, hSt⟩ := modifyTcb_ok_decompose h
-  have hO := lookupTcb_some_objects st t tcb hL
-  exact storeObject_tcb hInv hO hSt (hQ tcb hO)
-
 /-- **The unchecked TCB write.** -/
 theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
     (hInv : st.objects.invExt)

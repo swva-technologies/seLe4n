@@ -1711,16 +1711,6 @@ theorem notificationWaitPark_projection_preserved
                     storeTcbIpcStateAndMessage_preserves_projection ctx observer pair.2 st2 waiter _ _ hWaiterObjHigh hObjInvMid hTcb,
                     storeObject_preserves_projection ctx observer st pair.2 notificationId _ hNtfnHigh hObjInv hStore]
 
-/-- WS-ZA ZA4.4: a TCB field write at a **high** thread preserves the observer
-projection — the write is one `storeObject` at the thread's key. -/
-theorem modifyTcb_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st') :
-    projectState ctx observer st' = projectState ctx observer st := by
-  obtain ⟨_, _, hS⟩ := modifyTcb_ok_decompose h
-  exact storeObject_preserves_projection ctx observer st st' tid.toObjId _ hHigh hObjInv hS
-
 /-- WS-WQ: **a wait's link-in is invisible when everything it writes is
 hidden**: over any state agreeing with the pre-state on ring reads, it writes the
 waiter and the ring neighbours `notificationWaitRing` names, and nothing else. -/

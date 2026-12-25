@@ -69,6 +69,12 @@ seL4 MCS's `tcbAppend`.
 - The compiled-reach pin drops the retired tail and unlink helpers and the
   optional-thread write (eleven rows) and lists the ring's footprint
   resolvers and frozen ring mirror that only suites call (sixteen rows).
+- The bounded-wait theorem (`WaitRing.waits_served_within`), the ring's
+  insert and pop specifications, the re-sort's write set and the priority
+  footprints' ring coverage are registered as kernel guarantees. Twenty-two
+  lemmas the retired head-and-tail unlink used (its link-rewrite frames, its
+  projection and label frames, and simp facts no proof uses) are deleted.
+- The cross-core notification suite's ring walk stops at the head.
 
 ## v0.37.190 — The kernel moves to Lean 4.37.1 (WS-SX SX53.3 part 3.9.6)
 

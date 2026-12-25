@@ -10,6 +10,7 @@ import SeLe4n
 import SeLe4n.Platform.Staged
 import SeLe4n.Platform.Exerciser
 import SeLe4n.Testing.TheoremLiveness
+import SeLe4n.Kernel.IPC.WaitRing
 
 /-!
 # The kernel's operation guarantees, by name
@@ -52,6 +53,11 @@ open Lean Elab Command
 
 /-- IPC: send, receive, call, reply, notification and fault delivery. -/
 def ipcGuarantees : List Name := [
+  ``SeLe4n.Kernel.WaitRing.waits_served_within,
+  ``SeLe4n.Kernel.WaitRing.waits_insert_of_spec,
+  ``SeLe4n.Kernel.WaitRing.popHead_spec,
+  ``SeLe4n.Kernel.reprioritiseThread_objects_off,
+  ``SeLe4n.Kernel.SchedContext.PriorityManagement.reprioritiseThread_of_not_waiting,
   ``SeLe4n.Kernel.applyReceiveRendezvousDonation_eq_self_of_no_donation,
   ``SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none,
   ``SeLe4n.Kernel.CancelReadsKept.donatedReturnCommits_eq,
@@ -1658,6 +1664,8 @@ def schedulerGuarantees : List Name := [
 
 /-- Concurrency: lock sets, lock footprints and per-core state. -/
 def concurrencyGuarantees : List Name := [
+  ``SeLe4n.Kernel.Concurrency.lockSet_tcbSetPriority_covers_rings,
+  ``SeLe4n.Kernel.Concurrency.lockSet_tcbSetMCPriority_covers_rings,
   ``SeLe4n.Kernel.Concurrency.AccessMode.conflicts_write_left,
   ``SeLe4n.Kernel.Concurrency.AccessMode.conflicts_write_right,
   ``SeLe4n.Kernel.Concurrency.AccessMode.lub_read_left,
