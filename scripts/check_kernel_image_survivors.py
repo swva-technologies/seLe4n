@@ -4,8 +4,8 @@
 # This program comes with ABSOLUTELY NO WARRANTY.
 # This is free software, and you are welcome to redistribute it
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
-"""What of the Lean kernel's compiled code outside its roots' call graph the
-linked kernel image still carries (D69, D70).
+"""That the linked kernel image carries none of the Lean kernel's compiled
+code outside its roots' call graph (D69, D70; WS-KI KI1).
 
 `scripts/check_compiled_reach.py --symbols FILE` writes, for every compiled IR
 declaration of the kernel image's modules, the C symbols it defines (its
@@ -15,11 +15,12 @@ kernel image's roots, or outside them (`inline`, `derived`, `class2`,
 `unreached`); and each module's initializer (`initializer`).  This script
 reads the linked ELF's own symbol table with `llvm-nm` (the real tool, never a
 parse of the image by hand), maps every defined symbol back through that file,
-and compares the constants whose outside-graph declarations survive the
-`--gc-sections` link with the platform's pin in
-`scripts/kernel_image_survivors.json`, both ways: a survivor not pinned, and a
-pin that no longer survives, each fail, so the list only shrinks (WS-KI's rows
-shrink it).
+and fails on any constant whose outside-graph declaration survives the
+`--gc-sections` link.  Until WS-KI KI1 the module initializers kept every
+constant of every module, and the survivors were a shrink-only pin
+(`scripts/kernel_image_survivors.json`, 980 constants per board at its
+retirement); since the image initializes only the constants its code reads,
+there are none, and the pin is gone.
 
 It also asks the image whether every symbol the Rust side needs resolves: the
 linked image may leave no symbol undefined, weak references included
@@ -32,14 +33,12 @@ Exits 77 (NOT RUN) when `llvm-nm` is missing, so an absent tool is not a pass.
 """
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-PINS = REPO / "scripts" / "kernel_image_survivors.json"
 OUTSIDE = ("inline", "derived", "class2", "unreached")
 SKIP_EXIT = 77
 sys.path.insert(0, str(REPO / "scripts"))
@@ -88,13 +87,10 @@ def survivors(defined: set[str], smap: dict[str, tuple[str, str, str]]) -> dict[
     return out
 
 
-def reconcile(found: dict[str, str], pinned: list[str], platform: str) -> list[str]:
-    f, p = set(found), set(pinned)
-    errs = [f"{platform}: survives in the linked image, not pinned: {c} ({found[c]})" for c in sorted(f - p)]
-    errs += [f"{platform}: pinned, but no longer in the linked image: {c}" for c in sorted(p - f)]
-    if len(p) != len(pinned):
-        errs.append(f"{platform}: the pin names a constant twice")
-    return errs
+def refusals(found: dict[str, str], platform: str) -> list[str]:
+    """One failure per surviving constant: the image may carry none."""
+    return [f"{platform}: survives in the linked image outside the roots' call graph: {c} ({found[c]})"
+            for c in sorted(found)]
 
 
 def rust_needs(defined: set[str], undefined: set[str]) -> tuple[list[str], int, int]:
@@ -118,10 +114,9 @@ def self_test() -> int:
     cases = [
         (survivors({"a", "c"}, smap) == {"A": "unreached"}, "a reached symbol is no survivor"),
         (survivors({"b"}, smap) == {"Bc": "derived"}, "a survivor is keyed by its constant"),
-        (reconcile({"A": "unreached"}, [], "p") != [], "an unpinned survivor fails"),
-        (reconcile({}, ["A"], "p") != [], "a stale pin fails"),
-        (reconcile({"A": "unreached"}, ["A"], "p") == [], "an exact pin passes"),
-        (reconcile({"A": "unreached"}, ["A", "A"], "p") != [], "a doubled pin fails"),
+        (refusals({"A": "unreached"}, "p") != [], "a survivor fails"),
+        (refusals(survivors({"_init_a"}, smap), "p") != [], "a survivor kept by its initializer alone fails"),
+        (refusals(survivors({"c"}, smap), "p") == [], "an image of reached symbols passes"),
         (rust_needs({"lean_kernel_main"}, {"lean_handle_fault"})[0] != [], "an undefined reference fails"),
         (rust_needs(set(), set())[0] != [], "an image defining no HAL-declared symbol fails"),
         (rust_needs({"lean_kernel_main"}, set())[0] == [], "a resolved image passes"),
@@ -154,8 +149,7 @@ def main(argv: list[str]) -> int:
         smap = read_map(sym)
     defined = defined_symbols(nm, elf)
     found = survivors(defined, smap)
-    pins = json.loads(PINS.read_text()) if PINS.exists() else {}
-    errs = reconcile(found, pins.get(platform, []), platform) if platform in pins else [f"{platform}: no pin"]
+    errs = refusals(found, platform)
     from check_kernel_image import undefined_symbols
     missing, needed, have = rust_needs(defined, set(undefined_symbols(elf)))
     errs += missing
