@@ -2086,6 +2086,22 @@ def frozenResumeThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
 -- D2-L: Frozen priority management operations
 -- ============================================================================
 
+/-- WS-WQ: **the frozen mirror of `requeueNtfnWaiter`**: a thread put back on
+the ring of notification `n` by its current priority, the notification's word
+naming the ring's first waiter once it has joined.  Nothing is written when `n`
+is no notification or holds a pending badge. -/
+def frozenRequeueNtfnWaiter (st : FrozenSystemState) (tid : SeLe4n.ThreadId)
+    (n : SeLe4n.ObjId) : FrozenSystemState :=
+  match st.getNotification? n with
+  | some notif =>
+      if notif.hasPendingBadge then st
+      else
+        let h := notif.waitHeadCode
+        let st1 := frozenRewriteObject st n
+          (.notification (notif.withWaitHead (frozenRingHeadAfterInsert st h tid.word)))
+        frozenRingInsertLinks st1 h tid.word (frozenRingInsertPoint st1 h tid.word)
+  | none => st
+
 /-- **The frozen mirror of `updatePrioritySource`**: the thread's base priority
 has one home, its TCB (WS-SX SX6.4: a scheduling context carries no priority, as
 in seL4-MCS), and this writes it.
@@ -2106,7 +2122,20 @@ from the bucket for its *new* priority, so the thread would have ended in **two*
 def frozenWriteBasePriority (st : FrozenSystemState) (targetTid : SeLe4n.ThreadId)
     (targetTcb : TCB) (newPriority : SeLe4n.Priority) :
     Except KernelError FrozenSystemState :=
-  frozenWriteTcbRebucketed st targetTid { targetTcb with priority := newPriority }
+  match targetTcb.ipcState with
+  | .blockedOnNotification n =>
+      -- WS-WQ: a notification waiter leaves its ring, takes the priority and
+      -- rejoins by it, as the live `reprioritiseThread` (seL4-MCS
+      -- `reorderNTFN`); the record is read again after the removal moved its
+      -- links.
+      let st1 := frozenRemoveFromNotificationWaitQueue st targetTid
+      match st1.getTcb? targetTid with
+      | none => .error .objectNotFound
+      | some t1 =>
+          match frozenWriteTcbRebucketed st1 targetTid { t1 with priority := newPriority } with
+          | .error e => .error e
+          | .ok st2 => .ok (frozenRequeueNtfnWaiter st2 targetTid n)
+  | _ => frozenWriteTcbRebucketed st targetTid { targetTcb with priority := newPriority }
 
 /-- D2-L: Frozen-phase setPriority. Validates MCP authority, then writes the
 target thread's own TCB priority (`frozenWriteBasePriority`), at every binding.

@@ -1622,16 +1622,24 @@ theorem lockSet_tcbResume_size_le (a : ThreadId) (b : ObjId) (c : ThreadId) (q :
   exact Nat.le_trans (size_le_1 _ _) (by size_bound)
 
 theorem lockSet_tcbSetPriority_size_le (a a' : ThreadId) (b : ObjId) (c : ThreadId)
-    (d : Option SchedContextId) (q : Option QueueOwner) :
-    (lockSet_tcbSetPriority a a' b c d q).size ≤ maxLockSetSize := by
+    (d : Option SchedContextId) (q : Option QueueOwner) (r r' : RingNeighbours) :
+    (lockSet_tcbSetPriority a a' b c d q r r').size ≤ maxLockSetSize := by
+  -- WS-WQ: and the ring neighbours a waiter's re-sort relinks, `6 + 4 + 4 = 14`.
   unfold lockSet_tcbSetPriority maxLockSetSize
-  exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (lockSetExtendRing_size_le _ _) 4)
+      (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right (size_le_2 _ _ _) 4) 4)
+        (by simp)))
 
 theorem lockSet_tcbSetMCPriority_size_le (a a' : ThreadId) (b : ObjId) (c : ThreadId)
-    (d : Option SchedContextId) (q : Option QueueOwner) :
-    (lockSet_tcbSetMCPriority a a' b c d q).size ≤ maxLockSetSize := by
+    (d : Option SchedContextId) (q : Option QueueOwner) (r r' : RingNeighbours) :
+    (lockSet_tcbSetMCPriority a a' b c d q r r').size ≤ maxLockSetSize := by
+  -- WS-WQ: and the ring neighbours a waiter's re-sort relinks, `6 + 4 + 4 = 14`.
   unfold lockSet_tcbSetMCPriority maxLockSetSize
-  exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (lockSetExtendRing_size_le _ _) 4)
+      (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right (size_le_2 _ _ _) 4) 4)
+        (by simp)))
 
 theorem lockSet_tcbSetIPCBuffer_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : Option ObjId) (q : Option QueueOwner) :
@@ -1759,8 +1767,8 @@ theorem lockSetTransitions_within_bound :
     (∀ a b c, (lockSet_asidPoolAssign a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c d e, (lockSet_asidControlMakePool a b c d e).size ≤ maxLockSetSize) ∧
     (∀ a b c q, (lockSet_tcbResume a b c q).size ≤ maxLockSetSize) ∧
-    (∀ a a' b c d q, (lockSet_tcbSetPriority a a' b c d q).size ≤ maxLockSetSize) ∧
-    (∀ a a' b c d q, (lockSet_tcbSetMCPriority a a' b c d q).size ≤ maxLockSetSize) ∧
+    (∀ a a' b c d q r r', (lockSet_tcbSetPriority a a' b c d q r r').size ≤ maxLockSetSize) ∧
+    (∀ a a' b c d q r r', (lockSet_tcbSetMCPriority a a' b c d q r r').size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_tcbSetIPCBuffer a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f q, (lockSet_tcbSetSpace a b c d e f q).size ≤ maxLockSetSize) ∧
     (∀ a b c d, (lockSet_pageTableMap a b c d).size ≤ maxLockSetSize) ∧

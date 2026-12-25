@@ -3958,20 +3958,28 @@ WS-SX SX6.4 (D11): the authority whose maximum controlled priority bounds the
 new value is the thread capability the caller names as extra capability 0
 (seL4's `authCap`), so its TCB is read beside the caller's (whose CSpace
 resolves the capability); `authorityTid` may equal `callerTid`.  The same
-holds for `lockSet_tcbSetMCPriority`. -/
+holds for `lockSet_tcbSetMCPriority`.
+
+WS-WQ: a target blocked on a notification leaves its ring, takes the priority
+and rejoins by it (`reprioritiseThread`, seL4-MCS `reorderNTFN`).  The queue
+owner is then that notification (write); `leaving` names the four ring
+neighbours the removal relinks and `joining` the ones the re-insertion relinks
+(`reprioritiseRings`, `PriorityControlFootprint.lean`); both are empty for any
+other target.  The same holds for `lockSet_tcbSetMCPriority`. -/
 def lockSet_tcbSetPriority (callerTid authorityTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (boundSchedContextId : Option SchedContextId)
-    (queueOwner : Option QueueOwner) : LockSet :=
-  lockSetExtendOpt
+    (queueOwner : Option QueueOwner) (leaving joining : RingNeighbours) : LockSet :=
+  lockSetExtendRing (lockSetExtendRing
     (lockSetExtendOpt
-      (lockSetOfList
-        [(tcbLock callerTid, .read),
-         (tcbLock authorityTid, .read),
-         (cnodeLock cnodeRootObjId, .read),
-         (tcbLock targetTcbTid, .write)])
-      (boundSchedContextId.map (fun sc => (schedContextLock sc, .write))))
-    (queueOwnerMember queueOwner)
+      (lockSetExtendOpt
+        (lockSetOfList
+          [(tcbLock callerTid, .read),
+           (tcbLock authorityTid, .read),
+           (cnodeLock cnodeRootObjId, .read),
+           (tcbLock targetTcbTid, .write)])
+        (boundSchedContextId.map (fun sc => (schedContextLock sc, .write))))
+      (queueOwnerMember queueOwner)) leaving) joining
 
 /-- WS-SM SM3.B.3: `lockSet` for `tcbSetMCPriority`.
 
@@ -3988,16 +3996,41 @@ identically to `lockSet_tcbSetPriority`. -/
 def lockSet_tcbSetMCPriority (callerTid authorityTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (boundSchedContextId : Option SchedContextId)
-    (queueOwner : Option QueueOwner) : LockSet :=
-  lockSetExtendOpt
+    (queueOwner : Option QueueOwner) (leaving joining : RingNeighbours) : LockSet :=
+  lockSetExtendRing (lockSetExtendRing
     (lockSetExtendOpt
-      (lockSetOfList
-        [(tcbLock callerTid, .read),
-         (tcbLock authorityTid, .read),
-         (cnodeLock cnodeRootObjId, .read),
-         (tcbLock targetTcbTid, .write)])
-      (boundSchedContextId.map (fun sc => (schedContextLock sc, .write))))
-    (queueOwnerMember queueOwner)
+      (lockSetExtendOpt
+        (lockSetOfList
+          [(tcbLock callerTid, .read),
+           (tcbLock authorityTid, .read),
+           (cnodeLock cnodeRootObjId, .read),
+           (tcbLock targetTcbTid, .write)])
+        (boundSchedContextId.map (fun sc => (schedContextLock sc, .write))))
+      (queueOwnerMember queueOwner)) leaving) joining
+
+/-- WS-WQ: **the priority footprints declare every ring neighbour they are
+handed** (`reprioritiseRings`, whose write set is
+`reprioritiseThread_objects_off`). -/
+theorem lockSet_tcbSetPriority_covers_rings (a a' : ThreadId) (b : ObjId) (c : ThreadId)
+    (d : Option SchedContextId) (q : Option QueueOwner) (leaving joining : RingNeighbours)
+    (u : ThreadId) (hu : leaving.Names u ∨ joining.Names u) :
+    (tcbLock u, AccessMode.write) ∈
+      (lockSet_tcbSetPriority a a' b c d q leaving joining).pairs := by
+  unfold lockSet_tcbSetPriority
+  rcases hu with h | h
+  · exact mem_write_lockSetExtendRing _ _ _ (lockSetExtendRing_covers _ _ _ h)
+  · exact lockSetExtendRing_covers _ _ _ h
+
+/-- WS-WQ: …and the same of the ceiling write's footprint. -/
+theorem lockSet_tcbSetMCPriority_covers_rings (a a' : ThreadId) (b : ObjId) (c : ThreadId)
+    (d : Option SchedContextId) (q : Option QueueOwner) (leaving joining : RingNeighbours)
+    (u : ThreadId) (hu : leaving.Names u ∨ joining.Names u) :
+    (tcbLock u, AccessMode.write) ∈
+      (lockSet_tcbSetMCPriority a a' b c d q leaving joining).pairs := by
+  unfold lockSet_tcbSetMCPriority
+  rcases hu with h | h
+  · exact mem_write_lockSetExtendRing _ _ _ (lockSetExtendRing_covers _ _ _ h)
+  · exact lockSetExtendRing_covers _ _ _ h
 
 /-- WS-SM SM3.B.3: `lockSet` for `tcbSetIPCBuffer`.
 
@@ -6247,9 +6280,11 @@ Audit-pass-6: the bound-SC write lock is now an `lockSetExtendOpt`
 extension on top of the base list.  Uses `base_plus_opt`. -/
 theorem lockSet_consistent_tcbSetPriority (callerTid authorityTid : ThreadId)
     (cnRoot : ObjId) (targetTcb : ThreadId) (boundSc : Option SchedContextId)
-    (queueOwner : Option QueueOwner) :
-    ∀ p ∈ (lockSet_tcbSetPriority callerTid authorityTid cnRoot targetTcb boundSc queueOwner).pairs,
+    (queueOwner : Option QueueOwner) (leaving joining : RingNeighbours) :
+    ∀ p ∈ (lockSet_tcbSetPriority callerTid authorityTid cnRoot targetTcb boundSc queueOwner leaving
+        joining).pairs,
       p.fst.kind ∈ permittedKinds .tcbSetPriority :=
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_extendRing _ _ _ (
   lockSet_consistent_extendOpt _ _ _
     (lockSet_consistent_base_plus_opt _ _ _
       (by intro p hMem
@@ -6266,16 +6301,18 @@ theorem lockSet_consistent_tcbSetPriority (callerTid authorityTid : ThreadId)
           cases boundSc with
           | none => simp at hpp
           | some sc => simp at hpp; rw [← hpp]; simp; decide))
-    (queueOwnerMember_kind queueOwner _ (by decide) (by decide))
+    (queueOwnerMember_kind queueOwner _ (by decide) (by decide))) (by decide)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.tcbSetMCPriority`.
 
 Audit-pass-6: same shape as `.tcbSetPriority`. -/
 theorem lockSet_consistent_tcbSetMCPriority (callerTid authorityTid : ThreadId)
     (cnRoot : ObjId) (targetTcb : ThreadId) (boundSc : Option SchedContextId)
-    (queueOwner : Option QueueOwner) :
-    ∀ p ∈ (lockSet_tcbSetMCPriority callerTid authorityTid cnRoot targetTcb boundSc queueOwner).pairs,
+    (queueOwner : Option QueueOwner) (leaving joining : RingNeighbours) :
+    ∀ p ∈ (lockSet_tcbSetMCPriority callerTid authorityTid cnRoot targetTcb boundSc queueOwner leaving
+        joining).pairs,
       p.fst.kind ∈ permittedKinds .tcbSetMCPriority :=
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_extendRing _ _ _ (
   lockSet_consistent_extendOpt _ _ _
     (lockSet_consistent_base_plus_opt _ _ _
       (by intro p hMem
@@ -6292,7 +6329,7 @@ theorem lockSet_consistent_tcbSetMCPriority (callerTid authorityTid : ThreadId)
           cases boundSc with
           | none => simp at hpp
           | some sc => simp at hpp; rw [← hpp]; simp; decide))
-    (queueOwnerMember_kind queueOwner _ (by decide) (by decide))
+    (queueOwnerMember_kind queueOwner _ (by decide) (by decide))) (by decide)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.tcbSetIPCBuffer`.
 

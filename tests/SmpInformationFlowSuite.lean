@@ -672,7 +672,7 @@ set_option maxRecDepth 8192
 #check @SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore
 #check @SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore_no_preempt
 #check @priorityRescheduleOnCore_confinedToCores
-#check @updatePrioritySource_confinedToCores
+#check @reprioritiseThread_confinedToCores
 #check @migrateRunQueueBucketOnCore_confinedToCores
 #check @priorityUpdateAndMigrate_confinedToCores
 #check @applyPriorityChangeOnCore_confinedToCores

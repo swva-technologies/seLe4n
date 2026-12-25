@@ -521,7 +521,7 @@ theorem dispatchCapabilityOnly_recordsStage
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact .of_frameK fun hI => RecordsFrame.setPriorityOnCore hI hSet
+                      exact .of_coreFrameK fun hI => RecordsFrame.setPriorityOnCore hI hSet
     all_goals try cases hStep
   case tcbSetMCPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -548,7 +548,7 @@ theorem dispatchCapabilityOnly_recordsStage
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact .of_frameK fun hI => RecordsFrame.setMCPriorityOnCore hI hSet
+                      exact .of_coreFrameK fun hI => RecordsFrame.setMCPriorityOnCore hI hSet
     all_goals try cases hStep
   case tcbSetIPCBuffer =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

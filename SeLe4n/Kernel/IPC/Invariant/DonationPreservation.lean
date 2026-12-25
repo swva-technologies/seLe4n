@@ -1340,6 +1340,21 @@ theorem writeTcbLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectS
         | _ => rfl
     · rfl
 
+/-- WS-WQ: so does a waiter's removal from its ring (`WaitRing.removeLinks`):
+every write it makes is a link-only write of one record. -/
+theorem removeLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectStore)
+    (h t : WaitRing.Word) (hInv : ipcInvariantFull { st with objects := o }) :
+    ipcInvariantFull { st with objects := WaitRing.removeLinks o h t } := by
+  unfold WaitRing.removeLinks WaitRing.clearOwnO WaitRing.spliceOutO WaitRing.removeLinkO
+    WaitRing.leaderFixO WaitRing.removeLeaderO
+  simp only [WaitRing.spliceLeaderO, WaitRing.setNx, WaitRing.setPv, WaitRing.setGn,
+    WaitRing.setGp]
+  refine writeTcbLinks_preserves_ipcInvariantFull st _ _ (fun _ => ⟨_, _, _, _, rfl⟩) ?_
+  (repeat' split) <;>
+  repeat (first
+    | exact hInv
+    | refine writeTcbLinks_preserves_ipcInvariantFull st _ _ (fun _ => ⟨_, _, _, _, rfl⟩) ?_)
+
 /-- WS-ZA ZA4.4, WS-WQ: so does the link-in of a parked waiter: every write it
 makes is a link-only write of one record. -/
 theorem linkNtfnWaiter_preserves_ipcInvariantFull {st st' : SystemState}

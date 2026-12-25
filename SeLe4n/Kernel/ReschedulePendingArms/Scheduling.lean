@@ -72,6 +72,34 @@ theorem updatePrioritySource_bindingsAgree (st : SystemState) (tid : SeLe4n.Thre
   unfold SchedContext.PriorityManagement.updatePrioritySource
   exact bindingsAgree.updateTcb (f := fun t => { t with priority := p }) hInv (fun _ => rfl)
 
+/-- WS-WQ: a step inside the notification unlink's reach moves no key input: a
+key reads no ring link and no notification. -/
+theorem keyInputsEq_of_ntfnUnlinkReach {pre post : SystemState} (h : ntfnUnlinkReach pre post) :
+    keyInputsEq pre post := fun k => by
+  rcases h.2 k with e | ⟨n, n', h0, h1, -⟩ | ⟨t, t', h0, h1, r⟩
+  · rw [e]
+  · rw [h0, h1]; rfl
+  · rw [h0, h1]; obtain ⟨_, _, _, _, rfl⟩ := r; rfl
+
+/-- WS-WQ: the priority write, a waiter's re-sort included, moves no key input
+but the thread's own. -/
+theorem reprioritiseThread_keyInputsEqExcept (st : SystemState) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt)
+    (hT : st.getTcb? tid = some tcb) :
+    keyInputsEqExcept tid st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) :=
+  (updatePrioritySource_keyInputsEqExcept st tid tcb p hInv hT).trans_keyInputsEq
+    (keyInputsEq_of_ntfnUnlinkReach
+      (SchedContext.PriorityManagement.reprioritiseThread_reach st tid tcb p hInv))
+
+/-- WS-WQ: ...and no binding. -/
+theorem reprioritiseThread_bindingsAgree (st : SystemState) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
+    bindingsAgree (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) st :=
+  bindingsAgree.trans (b := SchedContext.PriorityManagement.updatePrioritySource st tid tcb p)
+    (fun y => SchedContext.PriorityManagement.reprioritiseThread_getTcb_map st tid tcb p hInv
+      TCB.schedContextBinding (fun _ _ r => by obtain ⟨_, _, _, _, rfl⟩ := r; rfl) y)
+    (updatePrioritySource_bindingsAgree st tid tcb p hInv)
+
 /-- The configure's resume tail, the priority-source write and the bucket
 migration set no core's resident thread. -/
 @[simp] theorem configureResumeBound_residentCode (st : SystemState) (t : SeLe4n.ThreadId)
@@ -1418,20 +1446,22 @@ theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   obtain ⟨objs, hU⟩ :=
-    SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects st tid tcb p
-  have hInvU := SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt
+    SchedContext.PriorityManagement.reprioritiseThread_eq_objects st tid tcb p
+  have hInvU := SchedContext.PriorityManagement.reprioritiseThread_preserves_objects_invExt
     st tid tcb p hInv
-  have hKeys := updatePrioritySource_keyInputsEqExcept st tid tcb p hInv hT
+  have hKeys := reprioritiseThread_keyInputsEqExcept st tid tcb p hInv hT
   generalize hMid : SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-    (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+    (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p
     (determineTargetCore st tid) = mid at hStep
-  have hMidA : mid.objectsAgreeOffRunLinks (SchedContext.PriorityManagement.updatePrioritySource
+  have hMidA : mid.objectsAgreeOffRunLinks (SchedContext.PriorityManagement.reprioritiseThread
       st tid tcb p) := by
     rw [← hMid]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objectsAgreeOffRunLinks _ _ _ _
-  have hAU : SystemState.RunCoresAgree (SchedContext.PriorityManagement.updatePrioritySource
+  have hAU : SystemState.RunCoresAgree (SchedContext.PriorityManagement.reprioritiseThread
       st tid tcb p) st := fun y =>
-    SchedContext.PriorityManagement.updatePrioritySource_runCoreCode st tid tcb p hInv y
+    (SchedContext.PriorityManagement.reprioritiseThread_getTcb_map st tid tcb p hInv
+      TCB.runCoreCode (fun _ _ r => by obtain ⟨_, _, _, _, rfl⟩ := r; rfl) y).trans
+    (SchedContext.PriorityManagement.updatePrioritySource_runCoreCode st tid tcb p hInv y)
   have hMidSched : ∀ c, (∀ x, mid.queuedOn c x = true → st.queuedOn c x = true) ∧
       mid.scheduler.currentOnCore c = st.scheduler.currentOnCore c ∧
       mid.scheduler.reschedulePendingOnCore c = st.scheduler.reschedulePendingOnCore c := by
@@ -1460,13 +1490,13 @@ theorem applyPriorityChangeOnCore_stepCovers (st st' : SystemState) (tid : SeLe4
   have h1 := stepCovers_markKeyChangeFor (e := e) hT hKeysMid
     (candidacyNotGained_of_eq (budgetEligibleView_self_of_bindingsAgree hKeysMid
       ((bindingsAgree.of_objectsAgreeOffRunLinks hMidA).trans
-        (updatePrioritySource_bindingsAgree st tid tcb p hInv))).symm)
+        (reprioritiseThread_bindingsAgree st tid tcb p hInv))).symm)
     (fun c _ => Or.inr ⟨(hMidSched c).1, (hMidSched c).2.1⟩)
     (fun c _ hp => by rw [(hMidSched c).2.2]; exact hp)
     (currentKeptOffCore_of_eq fun c _ => (hMidSched c).2.1)
     (getTcb?_isSome_of_budgetEligibleView (budgetEligibleView_self_of_bindingsAgree hKeysMid
       ((bindingsAgree.of_objectsAgreeOffRunLinks hMidA).trans
-        (updatePrioritySource_bindingsAgree st tid tcb p hInv))) hT)
+        (reprioritiseThread_bindingsAgree st tid tcb p hInv))) hT)
     (residentKeptOffCore_of_eq (by rw [← hMid]; simp))
     (banksKeptOffCore_of_eq (by rw [← hMid]; simp))
   have hInvMk : (markKeyChangeFor mid tid tcb.schedKey).objects.invExt := by

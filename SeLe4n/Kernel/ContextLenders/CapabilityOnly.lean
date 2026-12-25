@@ -137,17 +137,19 @@ theorem priorityRescheduleOnCore {st st' : SystemState} {running? : Option CoreI
   · subst hEq; exact refl hInv
   · exact handleRescheduleSgiOnCore hInv hH
 
-/-- The priority ops' shared effect: the source write, the re-bucket, the key
-hook and the preemption seam. -/
+/-- The priority ops' shared effect: the source write with a waiter's re-sort,
+the re-bucket, the key hook and the preemption seam. -/
 theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st t tcb p ec b =
       .ok (st', sgi?)) : LendersFrame st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have F1 : LendersFrame st (SchedContext.PriorityManagement.updatePrioritySource st t tcb p) := by
+  have F0 : LendersFrame st (SchedContext.PriorityManagement.updatePrioritySource st t tcb p) := by
     unfold SchedContext.PriorityManagement.updatePrioritySource
     exact updateTcb _ t _ hInv
+  have F1 := F0.andThen fun _ =>
+    of_ntfnUnlinkReach (SchedContext.PriorityManagement.reprioritiseThread_reach st t tcb p hInv)
   have F2 := F1.andThen fun h => (show LendersFrame _
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore _ t p (determineTargetCore st t)) by
     unfold SchedContext.PriorityManagement.migrateRunQueueBucketOnCore

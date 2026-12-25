@@ -987,6 +987,69 @@ theorem resumeThreadOnCore_runQueueEntryStage {st st' : SystemState}
       · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hSB.entry
   · cases h
 
+/-- WS-WQ: a notification rewritten over a notification, keeping its scheduling
+context, keeps the run-queue agreement. -/
+theorem rewriteNotificationOver_runQueueStage {st : SystemState} {k : SeLe4n.ObjId}
+    {n n' : Notification} (hOld : st.objects[k]? = some (.notification n))
+    (hA : st.rewriteAdmissible k (.notification n'))
+    (hC : n'.schedContextCode = n.schedContextCode) :
+    RunQueueStage st (st.rewriteObject k (.notification n') hA) :=
+  RunQueueStage.insert rfl rfl rfl (fun c => by rw [hOld]; rfl)
+    (by rw [hOld]; exact SystemState.objStateMono_nonTcb rfl rfl)
+    (hR := fun c => by rw [hOld]; rfl) (hV := by rw [hOld]; rfl) (hY := by rw [hOld]; rfl)
+    (hN := by rw [hOld]; simp only [objNotificationLinkCodes, hC])
+
+/-- WS-WQ: the notification unlink keeps the run-queue agreement: ring links,
+then the notification's first waiter. -/
+theorem removeFromNotificationWaitQueue_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) :
+    RunQueueStage st (removeFromNotificationWaitQueue st tid) := by
+  unfold removeFromNotificationWaitQueue
+  split
+  · split
+    · split
+      · next notif hN _ =>
+        have hN' := (SystemState.getNotification?_eq_some_iff st _ notif).mp hN
+        have hL := WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word
+        exact (runQueueStage_of_ntfnLinksRewritten fun hInv =>
+            (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL).trans
+          (rewriteNotificationOver_runQueueStage (n := notif)
+            (by rw [hL.non_tcb fun x e => by rw [hN'] at e; cases e]; exact hN') _ rfl)
+      · exact RunQueueStage.of_eq rfl
+    · exact RunQueueStage.of_eq rfl
+  · exact RunQueueStage.of_eq rfl
+
+/-- WS-WQ: the re-queue keeps the run-queue agreement. -/
+theorem requeueNtfnWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (n : SeLe4n.ObjId) :
+    RunQueueStage st (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
+  unfold SchedContext.PriorityManagement.requeueNtfnWaiter
+  split
+  · next notif hN _ =>
+    split
+    · exact RunQueueStage.of_eq rfl
+    · dsimp only
+      exact (rewriteNotificationOver_runQueueStage (n := notif)
+        (n' := SchedContext.PriorityManagement.notificationRejoined notif
+          (WaitRing.headAfterInsert st.objects notif.waitHeadCode tid.word))
+        ((SystemState.getNotification?_eq_some_iff st n notif).mp hN)
+        (SystemState.rewriteAdmissible_notification hN _) rfl).trans
+        (linkNtfnWaiter_runQueueStage rfl)
+  · exact RunQueueStage.of_eq rfl
+
+/-- WS-WQ: the priority write, a waiter's re-sort included, keeps the run-queue
+agreement. -/
+theorem reprioritiseThread_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (p : SeLe4n.Priority) :
+    RunQueueStage st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  unfold SchedContext.PriorityManagement.reprioritiseThread
+  split
+  · split
+    · exact ((removeFromNotificationWaitQueue_runQueueStage st tid).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueNtfnWaiter_runQueueStage _ tid _)
+    · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
+  · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
+
 /-- The priority ops' preemption seam: the reschedule on the executing core or nothing. -/
 theorem priorityRescheduleOnCore_runQueueEntryStage {st st' : SystemState}
     {running? : Option Concurrency.CoreId} {ec : Concurrency.CoreId} {sp : Bool}
@@ -1006,7 +1069,7 @@ theorem applyPriorityChangeOnCore_runQueueEntryStage {st st' : SystemState}
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb p ec b =
       .ok (st', sgi?)) : SystemState.RunQueueEntryStage st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  exact ((((SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p).trans
+  exact ((((reprioritiseThread_runQueueStage st tid tcb p).trans
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid p
       (determineTargetCore st tid))).trans
     ((markKeyChangeFor_runQueueStage _ tid tcb.schedKey))).entry).trans

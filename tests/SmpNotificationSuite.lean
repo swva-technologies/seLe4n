@@ -13,6 +13,8 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationBindDispatch
 import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWcrt
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Kernel.SchedContext.PriorityControlFootprint
 
 /-!
 # WS-SM SM6.F.2 — Aggregate SMP cross-core notification suite
@@ -212,19 +214,25 @@ private def okExcept {α : Type} (r : Except KernelError α) : Option α :=
   | .ok a => some a
   | .error _ => none
 
-/-- Walk a waiter queue from `t` along the TCBs' successor links, at most
-`fuel` steps. -/
-private def walkWaiters : Nat → SystemState → Option SeLe4n.ThreadId → List SeLe4n.ThreadId
-  | 0, _, _ => []
-  | _ + 1, _, none => []
-  | fuel + 1, st, some t =>
-      t :: walkWaiters fuel st ((st.getTcb? t).bind (·.waitNext))
+/-- Walk a waiter ring from `t` along the TCBs' successor links until it comes
+back to `head` (the ring is circular), at most `fuel` steps. -/
+private def walkWaiters : Nat → SystemState → SeLe4n.ThreadId → Option SeLe4n.ThreadId →
+    List SeLe4n.ThreadId
+  | 0, _, _, _ => []
+  | _ + 1, _, _, none => []
+  | fuel + 1, st, head, some t =>
+      t :: (match (st.getTcb? t).bind (·.waitNext) with
+        | some n => if n = head then [] else walkWaiters fuel st head (some n)
+        | none => [])
 
-/-- Read the notification's waiter queue from a state, head first (empty on
+/-- Read the notification's waiter ring from a state, head first (empty on
 absence). -/
 private def waiterList (st : SystemState) : List SeLe4n.ThreadId :=
   match st.objects[nId]? with
-  | some (.notification ntfn) => walkWaiters 8 st ntfn.waitHead
+  | some (.notification ntfn) =>
+      match ntfn.waitHead with
+      | some h => walkWaiters 8 st h (some h)
+      | none => []
   | _ => []
 
 /-- Decidable predicate: `tid`'s ipcState in `st` equals `expected`. -/
@@ -701,6 +709,57 @@ private def runCheckedDispatchChecks : IO Unit := do
           && stD2.objects[epId]? == stBound.objects[epId]?
           && stD2.objects[boundT.toObjId]? == stBound.objects[boundT.toObjId]?)
 
+-- ============================================================================
+-- §3.11  A priority change re-sorts a waiter (seL4-MCS `reorderNTFN`)
+-- ============================================================================
+
+private structure ReprioritisedWaiters where
+  afterWaits : SystemState
+  raised : SystemState
+  lowered : SystemState
+  sgi : Option (CoreId × SgiKind)
+
+/-- Wait C1 → 2 → 3 at one priority (queue [C1, 2, 3]), raise waiter 3 above
+the rest, lower waiter C1 below them, then signal once. -/
+private def reprioritisedWaiters? : Option ReprioritisedWaiters := do
+  let (s1, _) ← okPair (notificationWaitOnCore nId waiterC1 c1 stThreeWaiterBase)
+  let (s2, _) ← okPair (notificationWaitOnCore nId waiter2 c2 s1)
+  let (afterWaits, _) ← okPair (notificationWaitOnCore nId waiter3 c3 s2)
+  let raised ← okExcept (bootSetPriority afterWaits ⟨signallerT, by decide⟩ ⟨waiter3, by decide⟩ ⟨35⟩)
+  let lowered ← okExcept (bootSetPriority raised ⟨signallerT, by decide⟩ ⟨waiterC1, by decide⟩ ⟨10⟩)
+  let (_, sgi) ← okPair (notificationSignalOnCore nId badge1 c0 lowered)
+  pure { afterWaits := afterWaits, raised := raised, lowered := lowered, sgi := sgi }
+
+private def runReprioritiseWaiterChecks : IO Unit := do
+  IO.println "--- §3.11 a priority change re-sorts a notification waiter ---"
+  match reprioritisedWaiters? with
+  | none => assertBool "re-sort pipeline succeeded" false
+  | some r =>
+    assertBool "raised to 35, waiter 3 heads the queue ([waiter3, waiterC1, waiter2])"
+      (waiterList r.raised == [waiter3, waiterC1, waiter2])
+    assertBool "lowered to 10, waiter C1 goes behind the rest ([waiter3, waiter2, waiterC1])"
+      (waiterList r.lowered == [waiter3, waiter2, waiterC1])
+    assertBool "every re-sorted thread is still blocked on the notification"
+      (ipcStateIs r.lowered waiter3 (.blockedOnNotification nId)
+        && ipcStateIs r.lowered waiter2 (.blockedOnNotification nId)
+        && ipcStateIs r.lowered waiterC1 (.blockedOnNotification nId))
+    assertBool "the next signal wakes the raised thread (waiter 3, core 3)"
+      (match r.sgi with | some (t, k) => decide (t = c3 ∧ k = SgiKind.reschedule) | none => false)
+    match r.afterWaits.getTcb? waiter3 with
+    | none => assertBool "waiter 3 present" false
+    | some t3 =>
+      let (lv, jn) := reprioritiseRings r.afterWaits waiter3 t3 ⟨35⟩
+      assertBool "leaving: waiter 3 sits between waiter 2 and waiter C1"
+        (lv.waitPrev == some waiter2 && lv.waitNext == some waiterC1)
+      assertBool "joining: waiter 3 rejoins before waiter C1, after waiter 2"
+        (jn.waitNext == some waiterC1 && jn.waitPrev == some waiter2)
+      let ls := lockSet_tcbSetPriority signallerT signallerT cnRoot waiter3 none
+        (some (.notification nId)) lv jn
+      assertBool "the footprint write-locks the notification and both neighbours"
+        (decide ((notificationLock nId, AccessMode.write) ∈ ls.pairs)
+          && decide ((tcbLock waiter2, AccessMode.write) ∈ ls.pairs)
+          && decide ((tcbLock waiterC1, AccessMode.write) ∈ ls.pairs))
+
 def runSmpNotificationChecks : IO Unit := do
   IO.println "WS-SM SM6.F.2 — Aggregate SMP cross-core notification suite (4 cores)"
   IO.println "===================================="
@@ -714,6 +773,7 @@ def runSmpNotificationChecks : IO Unit := do
   runIndependenceAndLockChecks
   runThreeWaiterDrainChecks
   runCheckedDispatchChecks
+  runReprioritiseWaiterChecks
   IO.println "===================================="
   IO.println "All SM6.F cross-core notification checks PASS."
 

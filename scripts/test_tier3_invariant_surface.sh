@@ -11876,8 +11876,11 @@ run_check "INVARIANT" rg -n 'frozenRemoveRunnable' SeLe4n/Kernel/FrozenOps/Opera
 run_check "INVARIANT" rg -n '^def frozenQueuedAnywhere($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Core.lean
 run_check "INVARIANT" rg -n '^def frozenRebucketRunnable($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Core.lean
 run_check "INVARIANT" rg -n '^def frozenWriteTcbRebucketed($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Core.lean
-# The priority writer takes the shared write-and-re-bucket.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenWriteBasePriority[^\n]*(\n([ \t][^\n]*)?)*  frozenWriteTcbRebucketed st targetTid \{ targetTcb with priority := newPriority \}$" SeLe4n/Kernel/FrozenOps/Operations.lean'
+# The priority writer takes the shared write-and-re-bucket, on both arms: a
+# notification waiter (WS-WQ) is written after its removal from the ring, from
+# the record the removal left, then rejoins the ring by its new priority.
+run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenWriteBasePriority[^\n]*(\n([ \t][^\n]*)?)*  \| _ => frozenWriteTcbRebucketed st targetTid \{ targetTcb with priority := newPriority \}$" SeLe4n/Kernel/FrozenOps/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenWriteBasePriority[^\n]*(\n([ \t][^\n]*)?)*let st1 := frozenRemoveFromNotificationWaitQueue st targetTid(\n([ \t][^\n]*)?)*match frozenWriteTcbRebucketed st1 targetTid \{ t1 with priority := newPriority \} with(\n([ \t][^\n]*)?)*\.ok \(frozenRequeueNtfnWaiter st2 targetTid n\)" SeLe4n/Kernel/FrozenOps/Operations.lean'
 # The bind reaches the same mechanics one hop further out since Cut B2
 # (`v0.35.182`): a bind may ALSO place a parked runnable thread, which a priority
 # write must not, so `frozenSchedContextBind` takes the bind-specific

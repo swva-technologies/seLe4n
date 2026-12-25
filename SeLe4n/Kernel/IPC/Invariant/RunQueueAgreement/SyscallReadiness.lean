@@ -645,7 +645,7 @@ theorem applyPriorityChangeOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb p ec b =
       .ok (st', sgi?)) : readyKeptStage S st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have A := (((SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p).trans
+  have A := (((reprioritiseThread_runQueueStage st tid tcb p).trans
     (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_runQueueStage _ tid p
       (determineTargetCore st tid))).trans
     ((markKeyChangeFor_runQueueStage _ tid tcb.schedKey)))

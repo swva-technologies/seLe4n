@@ -463,12 +463,69 @@ theorem resumeThreadOnCore_mappingStage {st st' : SystemState}
 
 /-! ### Priorities -/
 
+/-- WS-WQ: a run of ring-link writes keeps every mapping fact. -/
+theorem linkRewrite_mappingStage (st : SystemState) {o : ObjectStore}
+    (hL : WaitRing.LinkRewrite st.objects o) : MappingStage st { st with objects := o } :=
+  MappingStage.of_kindPreservingWrite (fun h => hL.1 h) fun h =>
+    ((ntfnLinksRewritten.refl h).ofLinkRewrite hL).kindPreserving (Nat.le_of_eq hL.2.1.symm)
+
+/-- WS-WQ: a notification rewritten in place keeps every mapping fact. -/
+theorem rewriteNotification_mappingStage (st : SystemState) (n : SeLe4n.ObjId)
+    (ntfn : Notification) (hA : st.rewriteAdmissible n (.notification ntfn)) :
+    MappingStage st (st.rewriteObject n (.notification ntfn) hA) :=
+  have hNt : ∀ old, st.objects[n]? = some old → ∃ o, old = .notification o := by
+    intro old hOld
+    obtain ⟨pre, hPre, hKind, -⟩ := hA
+    obtain rfl := Option.some.inj (hPre.symm.trans hOld)
+    cases pre <;> first | exact ⟨_, rfl⟩ | cases hKind
+  MappingStage.rewriteObject _ _ hA
+    (fun old hOld => by obtain ⟨o, rfl⟩ := hNt old hOld; rfl)
+    (fun old hOld => by obtain ⟨o, rfl⟩ := hNt old hOld; rfl)
+
+/-- WS-WQ: the notification unlink keeps every mapping fact. -/
+theorem removeFromNotificationWaitQueue_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) :
+    MappingStage st (removeFromNotificationWaitQueue st tid) := by
+  unfold removeFromNotificationWaitQueue
+  split
+  · split
+    · split
+      · exact (linkRewrite_mappingStage st (WaitRing.LinkRewrite.removeLinks _ _ _)).trans
+          (rewriteNotification_mappingStage _ _ _ _)
+      · exact MappingStage.refl _
+    · exact MappingStage.refl _
+  · exact MappingStage.refl _
+
+/-- WS-WQ: the re-queue keeps every mapping fact. -/
+theorem requeueNtfnWaiter_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (n : SeLe4n.ObjId) :
+    MappingStage st (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
+  unfold SchedContext.PriorityManagement.requeueNtfnWaiter
+  split
+  · split
+    · exact MappingStage.refl _
+    · exact (rewriteNotification_mappingStage _ _ _ _).trans
+        (linkRewrite_mappingStage _ (WaitRing.LinkRewrite.insertLinks _ _ _ _))
+  · exact MappingStage.refl _
+
 /-- The priority's source write: the thread's priority, in place. -/
 theorem updatePrioritySource_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) :
     MappingStage st (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) := by
   unfold SchedContext.PriorityManagement.updatePrioritySource
   exact updateTcb_mappingStage _ _ _
+
+/-- WS-WQ: the priority write, a waiter's re-sort included. -/
+theorem reprioritiseThread_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (p : SeLe4n.Priority) :
+    MappingStage st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  unfold SchedContext.PriorityManagement.reprioritiseThread
+  split
+  · split
+    · exact ((removeFromNotificationWaitQueue_mappingStage st tid).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans
+        (requeueNtfnWaiter_mappingStage _ tid _)
+    · exact updatePrioritySource_mappingStage st tid tcb p
+  · exact updatePrioritySource_mappingStage st tid tcb p
 
 theorem migrateRunQueueBucketOnCore_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (homeCore : CoreId) :
@@ -497,7 +554,7 @@ theorem applyPriorityChangeOnCore_mappingStage {st st' : SystemState}
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb p ec b =
       .ok (st', sgi?)) : MappingStage st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  exact ((((updatePrioritySource_mappingStage st tid tcb p).trans
+  exact ((((reprioritiseThread_mappingStage st tid tcb p).trans
     (migrateRunQueueBucketOnCore_mappingStage _ tid p (determineTargetCore st tid))).trans
     (markKeyChangeFor_mappingStage _ tid _))).trans
     (priorityRescheduleOnCore_mappingStage h)

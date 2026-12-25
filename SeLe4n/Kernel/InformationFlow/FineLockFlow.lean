@@ -2609,11 +2609,13 @@ ceiling (`admissibleCriticalSection`) for every syscall. -/
 theorem queueOwnership_respected_by_tcbSetPriority (callerTid authorityTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (neighbourTid : SeLe4n.ThreadId)
     (boundSchedContextId : Option SeLe4n.SchedContextId)
-    (o : SeLe4n.Kernel.Concurrency.QueueOwner) :
+    (o : SeLe4n.Kernel.Concurrency.QueueOwner) (leaving joining : SeLe4n.Model.RingNeighbours) :
     queueOwnershipRespectedBy
       (SeLe4n.Kernel.Concurrency.lockSet_tcbSetPriority callerTid authorityTid cnodeRootObjId
-        neighbourTid boundSchedContextId (some o)) neighbourTid o :=
-  fun _ => queueOwner_mem_write_of_extendOpt _ o
+        neighbourTid boundSchedContextId (some o) leaving joining) neighbourTid o :=
+  fun _ => SeLe4n.Kernel.Concurrency.mem_write_lockSetExtendRing _ _ _
+    (SeLe4n.Kernel.Concurrency.mem_write_lockSetExtendRing _ _ _
+      (queueOwner_mem_write_of_extendOpt _ o))
 
 
 /-- **WS-RR RR7.38**: the other ten arms that can write a queued TCB, each by the
@@ -2669,10 +2671,13 @@ theorem queueOwnership_respected_by_tcbResume (callerTid : SeLe4n.ThreadId)
 theorem queueOwnership_respected_by_tcbSetMCPriority (callerTid authorityTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (neighbourTid : SeLe4n.ThreadId)
     (boundSchedContextId : Option SeLe4n.SchedContextId)
-    (o : SeLe4n.Kernel.Concurrency.QueueOwner) :
+    (o : SeLe4n.Kernel.Concurrency.QueueOwner) (leaving joining : SeLe4n.Model.RingNeighbours) :
     queueOwnershipRespectedBy
-      (SeLe4n.Kernel.Concurrency.lockSet_tcbSetMCPriority callerTid authorityTid cnodeRootObjId neighbourTid boundSchedContextId (some o)) neighbourTid o :=
-  fun _ => queueOwner_mem_write_of_extendOpt _ o
+      (SeLe4n.Kernel.Concurrency.lockSet_tcbSetMCPriority callerTid authorityTid cnodeRootObjId
+        neighbourTid boundSchedContextId (some o) leaving joining) neighbourTid o :=
+  fun _ => SeLe4n.Kernel.Concurrency.mem_write_lockSetExtendRing _ _ _
+    (SeLe4n.Kernel.Concurrency.mem_write_lockSetExtendRing _ _ _
+      (queueOwner_mem_write_of_extendOpt _ o))
 
 theorem queueOwnership_respected_by_tcbSetIPCBuffer (callerTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (neighbourTid : SeLe4n.ThreadId)

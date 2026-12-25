@@ -13,6 +13,7 @@
 
 import SeLe4n.Kernel.SchedContext.PriorityManagement
 import SeLe4n.Kernel.Lifecycle.Suspend
+import SeLe4n.Kernel.SchedContext.WaiterReprioritise
 
 /-!
 # WS-SM SM8.B — per-core priority control
@@ -193,15 +194,15 @@ theorem priorityRescheduleOnCore_state_cases (st st' : SystemState)
 /-- The state the priority write leaves keeps the object store's invariant: the
 source write is the only object write, and the re-bucket and the flag touch the
 scheduler only. -/
-theorem markKeyChangeFor_migrate_updatePrioritySource_objects_invExt (st : SystemState)
+theorem markKeyChangeFor_migrate_reprioritiseThread_objects_invExt (st : SystemState)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (newPriority : SeLe4n.Priority) (home : CoreId)
     (k : SeLe4n.Priority × SeLe4n.DomainId) (hObjInv : st.objects.invExt) :
     (markKeyChangeFor
-      (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid newPriority
+      (migrateRunQueueBucketOnCore (reprioritiseThread st tid tcb newPriority) tid newPriority
         home) tid k).objects.invExt := by
   rw [markKeyChangeFor_objects]
   exact migrateRunQueueBucketOnCore_objects_invExt _ _ _ _
-    (updatePrioritySource_preserves_objects_invExt st tid tcb newPriority hObjInv)
+    (reprioritiseThread_preserves_objects_invExt st tid tcb newPriority hObjInv)
 
 /-- WS-SM SM8.B: the priority ops' **shared state effect** — write the new value
 to whichever field owns the thread's priority, re-bucket it on its home core, and
@@ -220,7 +221,7 @@ def applyPriorityChangeOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : 
     -- re-bucket, flag the target's core exactly when its effective key
     -- changed (a queued target) or dropped (a current one).
     (markKeyChangeFor
-        (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid newPriority
+        (migrateRunQueueBucketOnCore (reprioritiseThread st tid tcb newPriority) tid newPriority
           (determineTargetCore st tid))
         tid tcb.schedKey)
     (Lifecycle.Suspend.runningCoreOf? st tid) executingCore shouldPreempt
@@ -231,7 +232,7 @@ theorem applyPriorityChangeOnCore_no_preempt (st : SystemState) (tid : SeLe4n.Th
     (tcb : TCB) (newPriority : SeLe4n.Priority) (executingCore : CoreId) :
     applyPriorityChangeOnCore st tid tcb newPriority executingCore false
       = .ok ((markKeyChangeFor
-                (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid
+                (migrateRunQueueBucketOnCore (reprioritiseThread st tid tcb newPriority) tid
                   newPriority (determineTargetCore st tid))
                 tid tcb.schedKey), none) := by
   simp [applyPriorityChangeOnCore, priorityRescheduleOnCore]
@@ -343,7 +344,7 @@ and each is written in its slot (`applyPriorityChangeState_eq`). -/
   let home := determineTargetCore st tid
   let p0 := tcb.priority
   let dom0 := tcb.domain
-  let st1 := updatePrioritySource st tid tcb newPriority
+  let st1 := reprioritiseThread st tid tcb newPriority
   let st2 := migrateRunQueueBucketOnCore st1 tid newPriority home
   markKeyChangeParts st2 tid p0 dom0
 
@@ -351,7 +352,7 @@ theorem applyPriorityChangeState_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
     (newPriority : SeLe4n.Priority) :
     applyPriorityChangeState st tid tcb newPriority =
       (markKeyChangeFor
-          (migrateRunQueueBucketOnCore (updatePrioritySource st tid tcb newPriority) tid
+          (migrateRunQueueBucketOnCore (reprioritiseThread st tid tcb newPriority) tid
             newPriority (determineTargetCore st tid))
           tid tcb.schedKey) := by
   rw [markKeyChangeFor_eq_parts]

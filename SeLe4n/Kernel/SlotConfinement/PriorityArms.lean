@@ -35,19 +35,14 @@ open SeLe4n.Kernel.Lifecycle.Suspend
 -- was never rerouted — it has been per-core since SM5.H.4 — and had the same
 -- gap for the same reason.
 
-/-- SM8.B.2: rewriting a thread's priority source is per-core silent — it moves
-objects and touches neither the scheduler nor a register bank.
-
-**`v0.35.98`: one application of the frame stated at the write.**  Both halves
-ran their own case analysis over the body, so the cut that made the `.bound` arm
-a *pair* of writes broke both identically; the shared
-`updatePrioritySource_only_modifies_objects` is what a further write on either
-arm now costs nothing. -/
-theorem updatePrioritySource_confinedToCores (st : SystemState)
+/-- SM8.B.2: rewriting a thread's priority is per-core silent — it moves
+objects and touches neither the scheduler nor a register bank, a waiter's ring
+re-sort included (WS-WQ, `reprioritiseThread_eq_objects`). -/
+theorem reprioritiseThread_confinedToCores (st : SystemState)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (newPriority : SeLe4n.Priority) :
     observableSlotsConfinedToCores st
-      (SchedContext.PriorityManagement.updatePrioritySource st tid tcb newPriority) [] := by
-  obtain ⟨_, h⟩ := SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects
+      (SchedContext.PriorityManagement.reprioritiseThread st tid tcb newPriority) [] := by
+  obtain ⟨_, h⟩ := SchedContext.PriorityManagement.reprioritiseThread_eq_objects
     st tid tcb newPriority
   exact observableSlotsConfinedToCores_nil_of_scheduler_machine_eq (by rw [h]) (by rw [h])
 
@@ -83,10 +78,10 @@ theorem priorityUpdateAndMigrate_confinedToCores (st : SystemState)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (p : SeLe4n.Priority) (home : CoreId) :
     observableSlotsConfinedToCores st
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-        (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p home)
+        (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p home)
       [home] :=
   observableSlotsConfinedToCores_widen_cons
-    (updatePrioritySource_confinedToCores st tid tcb p)
+    (reprioritiseThread_confinedToCores st tid tcb p)
     (migrateRunQueueBucketOnCore_confinedToCores _ tid p home)
 
 /-- SM8.B.2: the priority ops' **whole** state effect writes the target's home
@@ -95,7 +90,7 @@ core and the executing core, and nothing else.
 Stated against the named effect `applyPriorityChangeOnCore` rather than its
 composed steps, and over a base-state *variable*. Both matter: written
 out inline, the composition's metavariables (base state, TCB, home core) have to
-be recovered by unifying a `migrateRunQueueBucketOnCore (updatePrioritySource …)
+be recovered by unifying a `migrateRunQueueBucketOnCore (reprioritiseThread …)
 …` pattern against a fully-expanded mid-state, which does not terminate at any
 heartbeat budget — raising it to a million changed nothing, the same
 "term shape, not budget" lesson v0.32.151 recorded. Named and generalised, the
@@ -114,7 +109,7 @@ theorem applyPriorityChangeOnCore_confinedToCores (base st' : SystemState)
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   generalize hMid : markKeyChangeFor
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-        (SchedContext.PriorityManagement.updatePrioritySource base tid tcb p) tid p
+        (SchedContext.PriorityManagement.reprioritiseThread base tid tcb p) tid p
         (determineTargetCore base tid)) tid tcb.schedKey = mid at hStep hA
   have hC := priorityRescheduleOnCore_confinedToCores _ st' _ executingCore shouldPreempt sgi hStep
   refine observableSlotsConfinedToCores_mono ?_
