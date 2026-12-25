@@ -103,7 +103,7 @@ inductive LockPrimitiveCategory where
   | ticketLock   -- §3.2 — TicketLock spec (6 theorems)
   | rwLock       -- §3.3 — RwLock spec (11 theorems)
   | refinement   -- §3.4 — Lean ↔ Rust refinement (4 theorems)
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- The constant a category's claims are about: the memory model's
     happens-before relation, or the lock's own state.  A theorem listed under
@@ -133,7 +133,7 @@ structure LockPrimitiveTheorem where
   identifier  : Lean.Name
   /-- Category tag. -/
   category    : LockPrimitiveCategory
-  deriving Repr, Inhabited
+  deriving Inhabited
 
 /-- **WS-SM SM2.D.7 / WS-RR RR6 / WS-LC**: the inventory of 25
     substantive lock-primitive theorems.

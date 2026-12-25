@@ -55,19 +55,13 @@ namespace and every constructor are unchanged and this module imports it, so
 every existing reference resolves exactly as before — the extraction SM7.A,
 SM7.D and SM8.C.8 each performed for a mounted field's payload type. -/
 
-/-- S2-A: Low-priority blanket `ToString` from `Repr`. Enables standard
-string interpolation (`s!"{x}"`) for all types with `Repr` instances.
-Explicit `ToString` instances take precedence due to priority 10. -/
-instance (priority := 10) instToStringOfReprFallback [Repr α] : ToString α where
-  toString := reprStr
-
 /-- M-05/WS-E6: One entry in the round-robin domain schedule table.
 Mirrors seL4's `dschedule[]` — each entry specifies a domain and how
 many ticks that domain runs before the scheduler advances to the next entry. -/
 structure DomainScheduleEntry where
   domain : SeLe4n.DomainId
   length : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- One flag per core packed into a word: bit `c` is core `c`'s flag.  A flag
 set is a scalar, so copying it (an entry's snapshot of the flags before its
@@ -80,7 +74,6 @@ clear (`low`), so two flag sets that agree on every core are equal (`ext`). -/
 structure PerCoreFlags where
   byte : UInt8
   low : byte < 16
-  deriving DecidableEq
 
 namespace PerCoreFlags
 
@@ -130,8 +123,6 @@ theorem bits_lt (m : PerCoreFlags) : m.bits < 16 := by
 /-- Every flag clear. Out of line, so the compiled kernel reads this one
 constant rather than leaving it initialised and read by nothing. -/
 @[noinline] def none : PerCoreFlags := ⟨0, by decide⟩
-
-instance : Inhabited PerCoreFlags := ⟨none⟩
 
 /-- Core `c`'s bit. -/
 @[inline] def coreBit (c : CoreId) : UInt64 := (1 : UInt64) <<< c.val.toUInt64
@@ -227,7 +218,6 @@ structure TimeoutError where
   thread : SeLe4n.ThreadId
   /-- What `timeoutThread` answered. -/
   error : KernelError
-  deriving DecidableEq
 
 structure SchedulerState where
   /-- WS-G4/F-P02: Priority-bucketed run queue replacing the flat list.
@@ -1338,7 +1328,7 @@ structure TlbEntry where
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
   perms : PagePermissions
-  deriving Repr, DecidableEq, BEq
+  deriving BEq
 
 /-- R7-A.1/M-17: Abstract TLB state: a collection of cached translation entries.
 
@@ -1377,9 +1367,6 @@ theorem ext {a b : TlbState} (h : a.entries = b.entries) : a = b := by
 
 end TlbState
 
-instance : Inhabited TlbState where
-  default := TlbState.empty
-
 /-- **WS-SM SM7.D.1**: a cached instruction-cache line, identified by the
     **executable translation the instruction fetch resolved through**.
 
@@ -1410,7 +1397,6 @@ structure ICacheLine where
       through an *executable* mapping, so `perms.execute = true` for every
       admissible line (`icacheLineConsistent`). -/
   perms : PagePermissions
-  deriving Repr, DecidableEq, BEq
 
 /-- **WS-SM SM7.D.1**: abstract per-core instruction-cache state — the lines a
     single PE currently holds.  List-represented for exactly the reason
@@ -1446,9 +1432,6 @@ def ICacheLine.toTranslation (l : ICacheLine) : TlbEntry :=
 
 /-- **WS-SM SM7.D.1**: a cold instruction cache — no lines held. -/
 @[inline] def ICacheState.empty : ICacheState := .ofLines []
-
-instance : Inhabited ICacheState where
-  default := ICacheState.empty
 
 /-- R7-A.3: Full TLB flush — invalidates all cached entries.
     On ARM64 this corresponds to `TLBI ALLE1` or `TLBI VMALLE1IS`.

@@ -70,7 +70,6 @@ inductive IpcBufferReadError where
   | noIpcBuffer
   /-- The overflow index lies outside `[0, maxOverflowSlots)`. -/
   | overflowIndexOutOfRange
-  deriving Repr, DecidableEq
 
 /-- Maximum supported overflow slot count.
     `maxMessageRegisters` (120) total − 4 inline = 116 overflow slots

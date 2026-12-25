@@ -49,7 +49,7 @@ inductive AccessMode where
   | read
   /-- Writer (exclusive) access. -/
   | write
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq
 
 /-- **WS-SM SM2.C.1**: the abstract state of an RwLock primitive.
 
@@ -92,7 +92,7 @@ structure RwLockState where
   readers    : List CoreId
   /-- The FIFO queue of (waiter core, requested mode) pairs. -/
   waiters    : List (CoreId × AccessMode)
-  deriving Repr, Inhabited, DecidableEq
+  deriving Inhabited, DecidableEq
 
 -- ============================================================================
 -- SM2.C.1 — unheld constructor

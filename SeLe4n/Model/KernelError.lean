@@ -63,7 +63,7 @@ inductive LookupFault where
   | missingCapability (bitsLeft : UInt8)
   | depthMismatch (bitsLeft bitsFound : UInt8)
   | guardMismatch (bitsLeft : UInt8) (guardFound : UInt64) (bitsFound : UInt8)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace LookupFault
 
@@ -344,7 +344,6 @@ inductive KernelError where
                            -- restart would not progress; the seam answers
                            -- `illegalState` from the committed state.
                            -- Discriminant 62.
-  deriving Repr
 
 /-- `invalidArgument 0` as one value built out of line.  A compiled refusal that
 also tests a word against `0` can share that literal with the error's payload

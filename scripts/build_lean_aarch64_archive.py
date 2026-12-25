@@ -183,6 +183,37 @@ MODULE_INITIALIZER = re.compile(r"^LEAN_EXPORT lean_object\* (initialize_\w+)\(u
 FORCE_ALL = {"SeLe4n": "lean_force_once_cells",
              "SeLe4n.Platform.Exerciser": "lean_force_once_cells_exerciser"}
 FORCE_CELL_PREFIX = "lean_force_once__"
+
+# WS-KI KI1: the boot initializes only the constants kernel code reads.
+# Lean's module initializers assign every top-level constant of every module
+# -- autoParam syntax, instances, values the compiler already inlined -- and
+# reference each one, so a link rooted at an initializer keeps all of them.
+# The image calls no module initializer.  The builder reads each generated
+# initializer into its imports and its per-constant groups (`module_init_plan`;
+# three shapes, anything else refused), appends one function per constant that
+# runs its group verbatim (`lean_init_const__<global>`), finds the constants
+# some reachable code reads (`settle_initialization`: a global whose section the
+# `--gc-sections` link from the kernel's roots keeps), and the root module's
+# object adds one function per image running exactly those, in the order Lean's
+# initializers would (`init_order`).  The HAL calls it in place of the root's
+# initializer (`lean_entry.rs`).
+INIT_ALL = {"SeLe4n": "lean_initialize_live_constants",
+            "SeLe4n.Platform.Exerciser": "lean_initialize_live_constants_exerciser"}
+INIT_CONST_PREFIX = "lean_init_const__"
+PHASE_INITIALIZER = re.compile(r"^LEAN_EXPORT lean_object\* ((?:runtime_|meta_)?initialize_\w+)"
+                               r"\(uint8_t builtin\) \{\n(.*?)\n\}$", re.MULTILINE | re.DOTALL)
+INIT_SKELETON = frozenset({
+    "lean_object * res;",
+    "return lean_io_result_mk_ok(lean_box(0));",
+    "lean_initialize_runtime_module();",
+})
+INIT_GUARD = re.compile(r"^if \(_G_(?:runtime_|meta_)?initialized\) return lean_io_result_mk_ok\(lean_box\(0\)\);$")
+INIT_GUARD_SET = re.compile(r"^_G_(?:runtime_|meta_)?initialized = true;$")
+INIT_CALL = re.compile(r"^res = ((?:runtime_|meta_)?initialize_\w+)\(builtin\);$")
+INIT_TAIL_CALL = re.compile(r"^return (initialize_\w+)\(builtin\);$")
+INIT_CONST = re.compile(r"^(\w+) = _init_\1\(\);$")
+INIT_IO_CALL = re.compile(r"^res = (\w+)\(\);$")
+INIT_IO_ERROR = "if (lean_io_result_is_error(res)) return res;"
 GC_REMOVED = re.compile(r"^removing unused section .*\((?P<member>[^()]+)\.o\):\((?P<section>[^()]+)\)$",
                         re.MULTILINE)
 
@@ -307,6 +338,12 @@ def compile_flags(tc: dict[str, str]) -> list[str]:
         "-isystem", str(prefix / "include"),
         "-O3", "-DNDEBUG", "-fwrapv", "-fvisibility=hidden",
         "-ffunction-sections", "-fdata-sections",
+        # Each global in a section of its own (WS-KI KI1).  AArch64's global
+        # merge otherwise packs a file's globals into one `.L_MergedGlobals`
+        # section, which one read keeps whole: the gc link could then neither
+        # drop an unread constant's global nor tell `settle_initialization`
+        # which constants code reads.
+        "-mno-global-merge",
         "-Wall", "-Wextra", "-Werror",
         # One line per diagnostic, so the census reads every line of stderr
         # rather than guessing which lines are source excerpts.
@@ -545,6 +582,145 @@ def module_initializer(text: str) -> str:
     return found[0]
 
 
+class ConstInit(tuple):
+    """One constant's initialization, as the generator wrote it: the global it
+    assigns, its statement lines verbatim, and whether it is an `[init]`
+    action, which returns an `IO` result."""
+    __slots__ = ()
+
+    def __new__(cls, global_: str, lines: tuple[str, ...], io: bool):
+        return super().__new__(cls, (global_, tuple(lines), io))
+
+    @property
+    def global_(self) -> str:
+        return self[0]
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        return self[1]
+
+    @property
+    def io(self) -> bool:
+        return self[2]
+
+
+def init_body(name: str, lines: list[str], own: set[str]) -> tuple[list[str], list[ConstInit]]:
+    """(initializers called, constant groups) of one generated initializer
+    body, or `Refused` naming the first line of no known shape.  `own` is the
+    module's own phase initializers, which are not imports."""
+    calls: list[str] = []
+    groups: list[ConstInit] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line in INIT_SKELETON or INIT_GUARD.match(line) or INIT_GUARD_SET.match(line):
+            i += 1
+            continue
+        tail = INIT_TAIL_CALL.match(line)
+        if tail and tail.group(1) == name:
+            i += 1
+            continue
+        call = INIT_CALL.match(line)
+        if call:
+            if lines[i + 1:i + 3] != [INIT_IO_ERROR, "lean_dec_ref(res);"]:
+                raise Refused(f"{name}: the call {line!r} is not followed by its result check")
+            if call.group(1) not in own:
+                calls.append(call.group(1))
+            i += 3
+            continue
+        const = INIT_CONST.match(line)
+        if const:
+            g = const.group(1)
+            n = 2 if lines[i + 1:i + 2] == [f"lean_mark_persistent({g});"] else 1
+            groups.append(ConstInit(g, tuple(lines[i:i + n]), False))
+            i += n
+            continue
+        action = INIT_IO_CALL.match(line)
+        if action:
+            got = re.fullmatch(r"(\w+) = lean_io_result_get_value\(res\);", lines[i + 2]) if i + 2 < len(lines) else None
+            if lines[i + 1:i + 2] != [INIT_IO_ERROR] or got is None:
+                raise Refused(f"{name}: the action {line!r} is not the generator's `[init]` shape")
+            g = got.group(1)
+            n = 3 + (lines[i + 3:i + 4] == [f"lean_mark_persistent({g});"])
+            if lines[i + n:i + n + 1] != ["lean_dec_ref(res);"]:
+                raise Refused(f"{name}: the action assigning {g} does not release its result")
+            groups.append(ConstInit(g, tuple(lines[i:i + n + 1]), True))
+            i += n + 1
+            continue
+        raise Refused(f"{name}: an initializer line of no known shape: {line!r}")
+    return calls, groups
+
+
+def module_init_plan(text: str) -> tuple[list[str], list[ConstInit]]:
+    """The initializers a module's initializer calls before its own work, in
+    order, and its constant groups in the order it runs them: its own body,
+    then (module system) its runtime phase and its compile-time phase, which
+    the legacy initializer calls in that order.  An initializer function the
+    builder cannot place, a phase calling across phases, or a global assigned
+    twice is refused."""
+    legacy = module_initializer(text)
+    fns = dict(PHASE_INITIALIZER.findall(text))
+    phases = [f"runtime_{legacy}", f"meta_{legacy}"]
+    stray = sorted(set(fns) - {legacy, *phases})
+    if legacy not in fns or stray:
+        raise Refused(f"{legacy}: initializer functions the builder cannot place: {stray or [legacy]}")
+    own = {p for p in phases if p in fns}
+    imports, groups = init_body(legacy, fns[legacy].split("\n"), own)
+    if any(c.startswith(("runtime_", "meta_")) for c in imports):
+        raise Refused(f"{legacy}: calls another module's phase initializer")
+    for phase in phases:
+        if phase not in fns:
+            continue
+        calls, more = init_body(phase, fns[phase].split("\n"), set())
+        # A phase calls its imports' phase initializers (a `meta import`'s
+        # runtime phase from the compile-time one); each import's whole
+        # initializer has run by then, from the legacy initializer's calls.
+        bare = [c.split("_", 1)[1] if c.startswith(("runtime_", "meta_")) else None for c in calls]
+        if any(b is None or b not in imports for b in bare):
+            raise Refused(f"{phase}: calls an initializer the module's own initializer has not run")
+        groups += more
+    seen = [g.global_ for g in groups]
+    if len(set(seen)) != len(seen):
+        raise Refused(f"{legacy}: a global is initialized twice")
+    return imports, groups
+
+
+def init_const_name(global_: str) -> str:
+    """The function that runs one constant's initialization."""
+    return INIT_CONST_PREFIX + global_
+
+
+def init_order(root: str, plans: dict[str, tuple[list[str], list[ConstInit]]],
+               owner: dict[str, str]) -> list[tuple[str, ConstInit]]:
+    """(module, group) for every constant `root`'s initializer would run, in
+    the order it would run them: each import's first (depth first, in the
+    order the generated initializer calls them, each module once), then the
+    module's own.  `owner` maps an initializer to its module; an import no
+    module of `plans` owns is refused."""
+    out: list[tuple[str, ConstInit]] = []
+    done: set[str] = set()
+
+    def visit(module: str) -> None:
+        stack = [(module, iter(plans[module][0]))]
+        done.add(module)
+        while stack:
+            current, calls = stack[-1]
+            nxt = next(calls, None)
+            if nxt is None:
+                stack.pop()
+                out.extend((current, g) for g in plans[current][1])
+                continue
+            imported = owner.get(nxt)
+            if imported is None or imported not in plans:
+                raise Refused(f"{current} imports {nxt}, which no compiled module defines")
+            if imported not in done:
+                done.add(imported)
+                stack.append((imported, iter(plans[imported][0])))
+
+    visit(root)
+    return out
+
+
 def force_cell_name(cell: str) -> str:
     """The function that forces one once cell.  Cell names are the
     generator's mangled declaration names, so they are unique across the
@@ -552,43 +728,92 @@ def force_cell_name(cell: str) -> str:
     return FORCE_CELL_PREFIX + cell
 
 
+def init_wrapper_lines(group: ConstInit) -> list[str]:
+    """One constant's initialization function: its generator lines verbatim.
+    An `[init]` action's returns its `IO` result, as the initializer did."""
+    name = init_const_name(group.global_)
+    if group.io:
+        return ([f"LEAN_EXPORT lean_object* {name}(void) {{", "lean_object * res;", *group.lines,
+                 "return lean_io_result_mk_ok(lean_box(0));", "}"])
+    return [f"LEAN_EXPORT void {name}(void) {{", *group.lines, "}"]
+
+
+def init_aggregate_lines(symbol: str, inits: list[tuple[str, bool]]) -> list[str]:
+    """The image's initializer: each live constant's function in order, an
+    `[init]` action's result checked and released as the generated
+    initializer checks and releases it, the first error returned."""
+    out = [f"{'lean_object*' if io else 'void'} {fn}(void);" for fn, io in inits]
+    out.append(f"LEAN_EXPORT lean_object* {symbol}(void) {{")
+    if any(io for _, io in inits):
+        out.append("lean_object * res;")
+    for fn, io in inits:
+        out += [f"res = {fn}();", INIT_IO_ERROR, "lean_dec_ref(res);"] if io else [f"{fn}();"]
+    return out + ["return lean_io_result_mk_ok(lean_box(0));", "}"]
+
+
 def force_wrapper(source: Path, text: str, wrapper: Path,
-                  aggregate: tuple[str, list[str]] | None = None) -> str:
+                  aggregate: tuple[str, list[str]] | None = None,
+                  init_aggregate: tuple[str, list[tuple[str, bool]]] | None = None) -> str:
     """The C compiled for a module: its generated file verbatim, under a `#line`
     that keeps every diagnostic at its place in that file, then one function
-    per once cell that reads it, then -- in a root module -- the function that
-    calls the force functions of the live cells."""
+    per once cell that reads it, one function per constant its initializer
+    assigns, then -- in a root module -- the function that calls the force
+    functions of the live cells and the one that initializes the live
+    constants."""
     body = text if text.endswith("\n") else text + "\n"
     tail = [f"LEAN_EXPORT void {force_cell_name(name)}(void) {{ "
             f"(void)lean_{kind}_once(&{name}, &{name}_once, _init_{name}); }}"
             for kind, name in once_cells(text)]
+    for group in module_init_plan(text)[1]:
+        tail += init_wrapper_lines(group)
     if aggregate is not None:
         symbol, forces = aggregate
         tail += [f"void {f}(void);" for f in forces]
         tail += [f"LEAN_EXPORT void {symbol}(void) {{"] + [f"    {f}();" for f in forces] + ["}"]
+    if init_aggregate is not None:
+        tail += init_aggregate_lines(*init_aggregate)
     head = f'#line 1 "{source}"\n'
     resume = f'#line {head.count(chr(10)) + body.count(chr(10)) + 2} "{wrapper}"\n'
     return head + body + resume + "\n".join(tail) + "\n"
 
 
-def force_live_cells(cells: list[tuple[str, str]], links: list[tuple[list[str], Path]], root_module: str,
-                     root_source: Path, tc: dict[str, str], flags: list[str], modules: list[str],
-                     archive: Path, already: set[tuple[str, str]] = frozenset()) -> list[tuple[str, str]]:
-    """Find the live cells (`live_cells`) over `links` -- (reader roots,
-    archive) pairs, the first root of the first naming the entry -- then
-    recompile `root_module` with the function forcing those not in `already`
-    (`FORCE_ALL`) and rebuild `archive` with it.  Returns the live cells."""
+def settle_initialization(cells: list[tuple[str, str]], order: list[tuple[str, ConstInit]],
+                          links: list[tuple[list[str], Path]], root_module: str, root_source: Path,
+                          tc: dict[str, str], flags: list[str], modules: list[str], archive: Path,
+                          already: set[tuple[str, str]] = frozenset()) -> list[tuple[str, str]]:
+    """Find the live constants and the live cells over `links` -- (reader
+    roots, archive) pairs, the first root of the first naming the entry --
+    then recompile `root_module` with the function initializing the live
+    constants in `order` (`INIT_ALL`) and the function forcing the live cells
+    not in `already` (`FORCE_ALL`), and rebuild `archive` with it.  Returns the
+    live cells.
+
+    A constant is live when some code the roots reach reads its global, and
+    the code its own initialization runs is then reached too, so the roots
+    grow by each live constant's function until the set stops growing: a
+    constant read only by another constant's initialization is live exactly
+    when that one is."""
+    live: list[tuple[str, ConstInit]] = []
     with tempfile.TemporaryDirectory() as tmp:
-        scripts = []
-        for i, (roots, _) in enumerate(links):
-            script = Path(tmp) / f"roots{i}.ld"
-            script.write_text(render_roots_script(roots))
-            scripts.append(script)
-        live = live_cells(cells, scripts, [a for _, a in links], links[0][0][0])
-    forced = [force_cell_name(cell) for module, cell in live if (module, cell) not in already]
-    compile_one((root_module, root_source), tc, flags, {root_module: (FORCE_ALL[root_module], forced)})
+        while True:
+            scripts = []
+            for i, (roots, _) in enumerate(links):
+                extra = [init_const_name(g.global_) for _, g in live] if i == 0 else []
+                script = Path(tmp) / f"roots{i}.ld"
+                script.write_text(render_roots_script(roots + extra))
+                scripts.append(script)
+            report = gc_report(scripts, [a for _, a in links], links[0][0][0])
+            now = live_constants_from_gc_report(order, {g.global_ for _, g in live}, report)
+            if now == live:
+                break
+            live = now
+    cells_live = live_from_gc_report(cells, report)
+    forced = [force_cell_name(cell) for module, cell in cells_live if (module, cell) not in already]
+    inits = [(init_const_name(g.global_), g.io) for _, g in live]
+    compile_one((root_module, root_source), tc, flags,
+                {root_module: ((FORCE_ALL[root_module], forced), (INIT_ALL[root_module], inits))})
     build_archive(modules, tc, archive)
-    return live
+    return cells_live
 
 
 def cells_of(sources: list[tuple[str, Path]]) -> list[tuple[str, str]]:
@@ -597,8 +822,36 @@ def cells_of(sources: list[tuple[str, Path]]) -> list[tuple[str, str]]:
     return [(module, name) for module, path in sources for _, name in once_cells(path.read_text())]
 
 
-def live_cells(cells: list[tuple[str, str]], roots_scripts: list[Path], archives: list[Path],
-               entry: str) -> list[tuple[str, str]]:
+def gc_report(roots_scripts: list[Path], archives: list[Path], entry: str) -> str:
+    """The `--print-gc-sections` report of the reachable link: every member
+    of every archive loaded (`--whole-archive`), so the report names every
+    section no root reaches, whether or not a root names its member."""
+    lld = fp_gate.rust_llvm_tool("rust-lld")
+    argv = [lld, "-flavor", "gnu", "--gc-sections", "--print-gc-sections", "-e", entry,
+            "--unresolved-symbols=ignore-all", "-o", os.devnull, "--whole-archive",
+            *[str(p) for pair in zip(roots_scripts, archives) for p in pair]]
+    return run(argv).stdout
+
+
+def live_constants_from_gc_report(order: list[tuple[str, ConstInit]], rooted: set[str],
+                                  report: str) -> list[tuple[str, ConstInit]]:
+    """The constants of `order` whose global the link kept, in `order`.
+
+    Every constant whose function is not among the roots (`rooted`) must have
+    that function reported removed -- which proves this reading of the report
+    sees that member -- and a global not reported removed is live: a misread
+    report can only initialize a constant more, never leave a read one unset."""
+    removed = {(m.group("member"), m.group("section")) for m in GC_REMOVED.finditer(report)}
+    unseen = [f"{module}: {g.global_}" for module, g in order
+              if g.global_ not in rooted and (module, f".text.{init_const_name(g.global_)}") not in removed]
+    if unseen:
+        raise Refused(f"the gc link kept or never reported {len(unseen)} constant function(s), "
+                      f"so its report cannot be read: {unseen[:4]}")
+    return [(module, g) for module, g in order
+            if (module, f".bss.{g.global_}") not in removed and (module, f".data.{g.global_}") not in removed]
+
+
+def live_from_gc_report(cells: list[tuple[str, str]], report: str) -> list[tuple[str, str]]:
     """The cells some code the roots reach reads: those whose `_init_`
     function's section the `--gc-sections` link keeps.
 
@@ -608,15 +861,6 @@ def live_cells(cells: list[tuple[str, str]], roots_scripts: list[Path], archives
     linker's report sees that module's sections -- and a cell whose
     initializer is not reported removed is live: a misread report can only
     force a cell more, never leave a read cell unbuilt."""
-    lld = fp_gate.rust_llvm_tool("rust-lld")
-    argv = [lld, "-flavor", "gnu", "--gc-sections", "--print-gc-sections", "-e", entry,
-            "--unresolved-symbols=ignore-all", "-o", os.devnull,
-            *[str(p) for pair in zip(roots_scripts, archives) for p in pair]]
-    return live_from_gc_report(cells, run(argv).stdout)
-
-
-def live_from_gc_report(cells: list[tuple[str, str]], report: str) -> list[tuple[str, str]]:
-    """`live_cells`' reading of one `--print-gc-sections` report."""
     removed = {(m.group("member"), m.group("section")) for m in GC_REMOVED.finditer(report)}
     unseen = [f"{module}: {cell}" for module, cell in cells
               if (module, f".text.{force_cell_name(cell)}") not in removed]
@@ -694,7 +938,8 @@ def prepare_objects(stamp: str) -> None:
 
 
 def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
-                aggregates: dict[str, tuple[str, list[str]]] | None = None) -> None:
+                aggregates: dict[str, tuple[tuple[str, list[str]], tuple[str, list[tuple[str, bool]]]]]
+                | None = None) -> None:
     module, source = item
     text = source.read_text()
     named = header_module(text)
@@ -702,7 +947,8 @@ def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
         raise Refused(f"{source} is the C of {named!r}, not of {module}")
     target, diag = object_path(module), diagnostics_path(module)
     wrapper_path = target.with_suffix(".force.c")
-    wrapper = force_wrapper(source.resolve(), text, wrapper_path.resolve(), (aggregates or {}).get(module))
+    force, init = (aggregates or {}).get(module, (None, None))
+    wrapper = force_wrapper(source.resolve(), text, wrapper_path.resolve(), force, init)
     digest = hashlib.sha256(wrapper.encode())
     digest.update(b"\0")
     digest.update(text.encode())
@@ -1729,12 +1975,17 @@ def build(jobs: int) -> int:
     sources = [(m, package_c(m)) for m in package] + [(m, stdlib_c(m, tc)) for m in stdlib]
     exports = sorted(set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
                                    for m in package)))
-    reader_roots = [module_initializer(package_c(ROOT_MODULE).read_text())] + exports
+    reader_roots = exports
     parallel(lambda item: compile_one(item, tc, flags), sources, jobs)
     build_archive(package + stdlib, tc)
     cells = cells_of(sources)
-    live = force_live_cells(cells, [(reader_roots, ARCHIVE)], ROOT_MODULE, package_c(ROOT_MODULE), tc, flags,
-                            package + stdlib, ARCHIVE)
+    plans = {m: module_init_plan(path.read_text()) for m, path in sources}
+    owner = {module_initializer(path.read_text()): m for m, path in sources}
+    order = init_order(ROOT_MODULE, plans, owner)
+    if {m for m, _ in order} - set(package + stdlib) or not order:
+        raise Refused("the initialization order names no constant, or one outside the closure")
+    live = settle_initialization(cells, order, [(reader_roots, ARCHIVE)], ROOT_MODULE, package_c(ROOT_MODULE),
+                                 tc, flags, package + stdlib, ARCHIVE)
     census = diagnostic_census(package + stdlib)
     dropped = check_dropped_values(package + stdlib, dict(sources), tc, flags, [ROOT_MODULE])
     print(f"[5/8] compiled {len(sources)} modules and archived {ARCHIVE.relative_to(REPO)}; "
@@ -1750,10 +2001,12 @@ def build(jobs: int) -> int:
                     if module_family(member_module(unit), STDLIB_PREFIXES)}
     if len(stdlib_inits) != len(stdlib):
         raise Refused(f"{len(stdlib_inits)} stdlib initializers for {len(stdlib)} stdlib modules")
-    cell_forces: dict[str, set[str]] = {}
+    appended: dict[str, set[str]] = {}
     for module, path in sources:
-        cell_forces[module_initializer(path.read_text())] = {force_cell_name(c) for _, c in once_cells(path.read_text())}
-    check_stdlib_fidelity(units, host, stdlib_inits, cell_forces)
+        text = path.read_text()
+        appended[module_initializer(text)] = ({force_cell_name(c) for _, c in once_cells(text)}
+                                              | {init_const_name(g.global_) for g in plans[module][1]})
+    check_stdlib_fidelity(units, host, stdlib_inits, appended)
     prefix = Path(tc["prefix"])
     rlib = hal_rlib()
     hal_text = global_text(run([fp_gate.rust_llvm_tool("llvm-nm"), "-g", "-P", str(rlib)]).stdout)
@@ -1780,9 +2033,9 @@ def build(jobs: int) -> int:
     check_image_link_paths(HAL_BUILD_SCRIPT.read_text())
     initializer = unit_initializers({u: d for u, d in units.items()
                                      if member_module(u) == ROOT_MODULE})
-    if sorted(initializer) != reader_roots[:1]:
-        raise Refused(f"the root object's initializer {sorted(initializer)} is not its C's {reader_roots[:1]}")
-    roots = sorted(initializer) + [FORCE_ALL[ROOT_MODULE]] + exports
+    if sorted(initializer) != [module_initializer(package_c(ROOT_MODULE).read_text())]:
+        raise Refused(f"the root object's initializer {sorted(initializer)} is not its C's")
+    roots = [INIT_ALL[ROOT_MODULE], FORCE_ALL[ROOT_MODULE]] + exports
     reachable = reachable_unresolved(roots)
     check_reachable_provided(reachable, classes)
     # WS-ZA ZA5.13: the exerciser's archive and roots, linked by its image alone.
@@ -1793,11 +2046,14 @@ def build(jobs: int) -> int:
     build_archive(ex_package, tc, EXERCISER_ARCHIVE)
     ex_exports = sorted(set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
                                       for m in ex_package)))
-    ex_reader_roots = [module_initializer(package_c(EXERCISER_ROOT_MODULE).read_text())] + ex_exports
-    ex_live = force_live_cells(cells + cells_of(ex_sources),
-                               [(reader_roots, ARCHIVE), (ex_reader_roots, EXERCISER_ARCHIVE)],
-                               EXERCISER_ROOT_MODULE, package_c(EXERCISER_ROOT_MODULE), tc, flags,
-                               ex_package, EXERCISER_ARCHIVE, already=set(live))
+    ex_reader_roots = ex_exports
+    plans.update({m: module_init_plan(path.read_text()) for m, path in ex_sources})
+    owner.update({module_initializer(path.read_text()): m for m, path in ex_sources})
+    ex_order = init_order(EXERCISER_ROOT_MODULE, plans, owner)
+    ex_live = settle_initialization(cells + cells_of(ex_sources), ex_order,
+                                    [(reader_roots, ARCHIVE), (ex_reader_roots, EXERCISER_ARCHIVE)],
+                                    EXERCISER_ROOT_MODULE, package_c(EXERCISER_ROOT_MODULE), tc, flags,
+                                    ex_package, EXERCISER_ARCHIVE, already=set(live))
     diagnostic_census(ex_package)
     check_dropped_values(ex_package, {m: package_c(m) for m in ex_package}, tc, flags,
                          [ROOT_MODULE, EXERCISER_ROOT_MODULE])
@@ -1805,17 +2061,19 @@ def build(jobs: int) -> int:
     check_exerciser_symbols(units, ex_units, len(ex_package))
     ex_initializer = unit_initializers({u: d for u, d in ex_units.items()
                                         if member_module(u) == EXERCISER_ROOT_MODULE})
-    ex_roots = sorted(ex_initializer) + [FORCE_ALL[EXERCISER_ROOT_MODULE]] + ex_exports
+    if sorted(ex_initializer) != [module_initializer(package_c(EXERCISER_ROOT_MODULE).read_text())]:
+        raise Refused(f"the exerciser root object's initializer {sorted(ex_initializer)} is not its C's")
+    ex_roots = [INIT_ALL[EXERCISER_ROOT_MODULE], FORCE_ALL[EXERCISER_ROOT_MODULE]] + ex_exports
     ex_reachable = reachable_unresolved(roots, [(EXERCISER_ROOTS_SCRIPT, ex_roots, EXERCISER_ARCHIVE)])
     check_reachable_provided(ex_reachable, classes)
     print(f"      exerciser: {len(ex_package)} module(s) beyond the kernel's closure "
           f"-> {EXERCISER_ARCHIVE.relative_to(REPO)}, no symbol shared with the kernel's archive; "
-          f"its image's link adds its force function and {len(ex_roots) - 2} export(s) and needs {len(ex_reachable)} "
+          f"its image's link adds its constant initializer, its force function and {len(ex_roots) - 2} export(s) and needs {len(ex_reachable)} "
           f"symbol(s), every one provided; roots -> {EXERCISER_ROOTS_SCRIPT.relative_to(REPO)}")
     check_runtime_githash(RUNTIME_ENVIRONMENT.read_text(), tc["githash"])
     print(f"[7/8] providers: the HAL's {RUST_TARGET} object code defines every allocator, hal and "
           f"runtime symbol ({len(classes['allocator'])} + {len(classes['hal'])} + "
-          f"{len(classes['runtime'])}); the link rooted at the initializer, the force function and {len(roots) - 2} "
+          f"{len(classes['runtime'])}); the link rooted at the live-constant initializer, the force function and {len(roots) - 2} "
           f"kernel export(s) needs {len(reachable)} symbol(s), every one provided; "
           f"the runtime's githash is the toolchain's; roots -> {ROOTS_SCRIPT.relative_to(REPO)}, "
           f"the file the kernel image links")
@@ -2039,12 +2297,94 @@ def self_test() -> int:
            _refused(live_from_gc_report, [("M", "a"), ("N", "a")], gc))
     expect("a cell of another member is not read off this member's removal",
            _refused(live_from_gc_report, [("M", "a"), ("M2", "b")], gc))
+    init_m = ("LEAN_EXPORT lean_object* initialize_M(uint8_t builtin) {\n"
+              "lean_object * res;\n"
+              "if (_G_initialized) return lean_io_result_mk_ok(lean_box(0));\n"
+              "_G_initialized = true;\n"
+              "lean_initialize_runtime_module();\n"
+              "res = initialize_A(builtin);\n"
+              "if (lean_io_result_is_error(res)) return res;\n"
+              "lean_dec_ref(res);\n"
+              "l_x = _init_l_x();\n"
+              "lean_mark_persistent(l_x);\n"
+              "l_n = _init_l_n();\n"
+              "res = l_initFn();\n"
+              "if (lean_io_result_is_error(res)) return res;\n"
+              "l_ref = lean_io_result_get_value(res);\n"
+              "lean_mark_persistent(l_ref);\n"
+              "lean_dec_ref(res);\n"
+              "return lean_io_result_mk_ok(lean_box(0));\n"
+              "}\n")
+    imports, groups = module_init_plan(init_m)
+    expect("an initializer reads as its imports and its constant groups, in order",
+           imports == ["initialize_A"] and [(g.global_, g.io, len(g.lines)) for g in groups]
+           == [("l_x", False, 2), ("l_n", False, 1), ("l_ref", True, 5)])
+    for label, bad in [
+        ("an unknown statement", init_m.replace("l_n = _init_l_n();", "l_n = 0;")),
+        ("an action whose result is not released", init_m.replace("lean_dec_ref(res);\nreturn", "return")),
+        ("a call without its result check", init_m.replace("res = initialize_A(builtin);\nif (lean_io_result_is_error(res)) return res;\n",
+                                                           "res = initialize_A(builtin);\n")),
+        ("a global initialized twice", init_m.replace("l_n = _init_l_n();", "l_x = _init_l_x();")),
+        ("an initializer that brings up Lean's own runtime", init_m.replace("lean_initialize_runtime_module();", "lean_initialize();")),
+    ]:
+        expect(f"initializer refused: {label}", _refused(module_init_plan, bad))
+    phased = ("LEAN_EXPORT lean_object* runtime_initialize_S(uint8_t builtin) {\n"
+              "lean_object * res;\nres = runtime_initialize_A(builtin);\n"
+              "if (lean_io_result_is_error(res)) return res;\nlean_dec_ref(res);\n"
+              "l_r = _init_l_r();\nreturn lean_io_result_mk_ok(lean_box(0));\n}\n"
+              "LEAN_EXPORT lean_object* meta_initialize_S(uint8_t builtin) {\n"
+              "lean_object * res;\nl_m = _init_l_m();\nreturn lean_io_result_mk_ok(lean_box(0));\n}\n"
+              "LEAN_EXPORT lean_object* initialize_S(uint8_t builtin) {\n"
+              "lean_object * res;\nres = initialize_A(builtin);\n"
+              "if (lean_io_result_is_error(res)) return res;\nlean_dec_ref(res);\n"
+              "res = runtime_initialize_S(builtin);\n"
+              "if (lean_io_result_is_error(res)) return res;\nlean_dec_ref(res);\n"
+              "res = meta_initialize_S(builtin);\n"
+              "if (lean_io_result_is_error(res)) return res;\nlean_dec_ref(res);\n"
+              "return initialize_S(builtin);\n}\n")
+    expect("a module-system initializer runs its runtime phase, then its compile-time phase",
+           module_init_plan(phased) == (["initialize_A"], [ConstInit("l_r", ("l_r = _init_l_r();",), False),
+                                                           ConstInit("l_m", ("l_m = _init_l_m();",), False)]))
+    expect("a phase calling an initializer its module never ran refused",
+           _refused(module_init_plan, phased.replace("runtime_initialize_A", "runtime_initialize_B")))
+    g = lambda n: ConstInit(n, (f"{n} = _init_{n}();",), False)  # noqa: E731
+    plans = {"R": (["initialize_B", "initialize_A"], [g("l_r")]), "A": ([], [g("l_a")]),
+             "B": (["initialize_A"], [g("l_b")])}
+    owner = {"initialize_R": "R", "initialize_A": "A", "initialize_B": "B"}
+    expect("constants run imports first, depth first, each module once",
+           [x.global_ for _, x in init_order("R", plans, owner)] == ["l_a", "l_b", "l_r"])
+    expect("an import no compiled module defines refused",
+           _refused(init_order, "R", {**plans, "B": (["initialize_C"], [])}, owner))
+    order = [("M", g("l_a")), ("M", g("l_b")), ("N", g("l_c"))]
+    report = ("removing unused section x/libk.a(M.o):(.text.lean_init_const__l_b)\n"
+              "removing unused section x/libk.a(M.o):(.bss.l_b)\n"
+              "removing unused section x/libk.a(N.o):(.text.lean_init_const__l_c)\n"
+              "removing unused section x/libk.a(N.o):(.data.l_c)\n")
+    expect("a constant whose global the link kept is live, its function already a root",
+           [x.global_ for _, x in live_constants_from_gc_report(order, {"l_a"}, report)] == ["l_a"])
+    expect("a constant whose function is neither a root nor reported removed refused",
+           _refused(live_constants_from_gc_report, order, set(), report))
+    expect("a global the report never names is live: a misread report initializes more",
+           [x.global_ for _, x in live_constants_from_gc_report(
+               order, {"l_a"}, report.replace("(M.o):(.bss.l_b)", "(M.o):(.sbss.l_b)"))] == ["l_a", "l_b"])
     wrapped = force_wrapper(Path("/s.c"), "static lean_once_cell_t l_c_once = LEAN_ONCE_CELL_INITIALIZER;\n"
-                            "static lean_object* l_c;\nstatic lean_object* _init_l_c(void){\n",
-                            Path("/w.c"), ("lean_force_once_cells", ["lean_force_once__l_c"]))
+                            "static lean_object* l_c;\nstatic lean_object* _init_l_c(void){\n" + init_m,
+                            Path("/w.c"), ("lean_force_once_cells", ["lean_force_once__l_c"]),
+                            ("lean_initialize_live_constants", [("lean_init_const__l_x", False),
+                                                                ("lean_init_const__l_ref", True)]))
     expect("each cell gets its own force function, and the aggregate calls the live ones",
            "LEAN_EXPORT void lean_force_once__l_c(void) { (void)lean_obj_once(&l_c, &l_c_once, _init_l_c); }"
            in wrapped and "    lean_force_once__l_c();" in wrapped)
+    expect("each constant gets its own function running the generator's lines",
+           "LEAN_EXPORT void lean_init_const__l_x(void) {\nl_x = _init_l_x();\nlean_mark_persistent(l_x);\n}"
+           in wrapped and "LEAN_EXPORT lean_object* lean_init_const__l_ref(void) {\nlean_object * res;\nres = l_initFn();"
+           in wrapped)
+    expect("the image's initializer runs the live constants and checks an action's result",
+           "LEAN_EXPORT lean_object* lean_initialize_live_constants(void) {\nlean_object * res;\n"
+           "lean_init_const__l_x();\nres = lean_init_const__l_ref();\n"
+           "if (lean_io_result_is_error(res)) return res;\nlean_dec_ref(res);\n"
+           "return lean_io_result_mk_ok(lean_box(0));\n}" in wrapped
+           and "lean_init_const__l_n();" not in wrapped)
     expect("matching stdlib passes",
            not _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"}, forces))
     expect("a stdlib module without a cell's force function refused",
@@ -2241,7 +2581,7 @@ def self_test() -> int:
     ]:
         expect(f"providers refused: {label}", _refused(check_hal_providers, classes, text))
 
-    roots = ["initialize_seLe4n_SeLe4n", "lean_kernel_main", "lean_per_core_timer_tick"]
+    roots = ["lean_initialize_live_constants", "lean_kernel_main", "lean_per_core_timer_tick"]
     expect("the roots script round-trips", parse_roots_script(render_roots_script(roots)) == roots)
     for label, bad in [("no roots", []), ("a repeated root", roots + roots[:1]),
                        ("a root that is not a C identifier", roots + ["x) INPUT(y"])]:

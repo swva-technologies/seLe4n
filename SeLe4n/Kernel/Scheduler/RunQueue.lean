@@ -56,8 +56,6 @@ noncomputable def empty : RunQueue := ⟨[], List.nodup_nil, by simp⟩
 /-- The queued threads, in the order they joined the queue. -/
 def toList (rq : RunQueue) : List ThreadId := rq.entries.map Prod.fst
 
-instance : Repr RunQueue where reprPrec rq _ := repr rq.toList
-
 set_option compiler.extract_closed false in
 /-- Whether the thread is queued. -/
 def contains (rq : RunQueue) (tid : ThreadId) : Bool := decide (tid ∈ rq.toList)

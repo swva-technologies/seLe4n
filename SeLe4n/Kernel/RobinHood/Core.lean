@@ -31,7 +31,6 @@ structure RHEntry (α : Type) (β : Type) where
   key   : α
   value : β
   dist  : Nat
-  deriving Repr
 
 /-- A Robin Hood hash table with open addressing, linear probing, and
     Robin Hood displacement.  Single-representation architecture:
@@ -50,10 +49,6 @@ structure RHTable (α : Type) (β : Type) where
 /-- AE2-A: Backward-compatible accessor — `4 ≤ capacity` implies `0 < capacity`. -/
 theorem RHTable.hCapPos (t : RHTable α β) : 0 < t.capacity := by
   have := t.hCapGe4; omega
-
-instance [Repr α] [Repr β] : Repr (RHTable α β) where
-  reprPrec t _ :=
-    f!"RHTable(size={t.size}, capacity={t.capacity}, slots={repr t.slots})"
 
 -- ============================================================================
 -- N1-A3: Index functions

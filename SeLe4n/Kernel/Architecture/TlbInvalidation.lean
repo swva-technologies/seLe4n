@@ -71,7 +71,7 @@ inductive TlbInvalidation where
   | aside1 (asid : UInt16)
   /-- TLBI VALE1{IS,OS} — invalidate last-level only by VA + ASID. -/
   | vale1 (asid : UInt16) (vaddr : UInt64)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-SM SM1.E.4**: Encode a `TlbInvalidation` to its FFI op tag.
 

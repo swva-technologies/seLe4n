@@ -90,7 +90,7 @@ inductive BarrierKind where
   | isb       : BarrierKind
   /-- Sequential composition: `pre` fires first, then `post`. -/
   | sequenced (pre : BarrierKind) (post : BarrierKind) : BarrierKind
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq
 
 namespace BarrierKind
 

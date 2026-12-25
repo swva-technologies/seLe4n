@@ -56,7 +56,7 @@ inductive PerCoreWcrtCategory where
   | executionBridge
   /-- SM5.J.4 no-thread-starves-under-SMP liveness. -/
   | liveness
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.J: a theorem entry in the SM5.J inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -78,7 +78,6 @@ structure PerCoreWcrtTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : PerCoreWcrtCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited PerCoreWcrtTheorem :=

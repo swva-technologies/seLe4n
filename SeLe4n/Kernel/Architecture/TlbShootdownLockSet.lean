@@ -78,7 +78,7 @@ inductive TlbShootdownLockId where
   | round (r : ShootdownRoundLockId)
   /-- Core `q.core`'s pending-shootdown-queue lock. -/
   | queue (q : ShootdownQueueLockId)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 namespace TlbShootdownLockId
 

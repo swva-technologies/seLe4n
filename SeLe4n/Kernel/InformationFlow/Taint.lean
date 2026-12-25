@@ -301,11 +301,6 @@ def decEqImpl : DecidableEq DeclassificationTaint := fun a b =>
   funext a b
   exact Subsingleton.elim _ _
 
-/-- WS-SM SM9.D.1: the external rendering — the data fields, since the proof
-field has no content.  Hand-written for the same reason `DecidableEq` is. -/
-instance : Repr DeclassificationTaint where
-  reprPrec T _ := Std.Format.text s!"taint(saturated := {T.saturated}, tags := {T.tags})"
-
 /-- WS-SM SM9.D.1: **no identities** — the boot value and the value every object
 starts with. -/
 def empty : DeclassificationTaint := ⟨false, [], by simp, trivial, by simp⟩
@@ -317,8 +312,6 @@ Canonical deliberately: an operation that saturates drops the tags it was
 carrying, so `saturated = true` and a non-empty `tags` list is not a shape the
 API produces (`insert_saturated`, `join_saturated`). -/
 def top : DeclassificationTaint := ⟨true, [], by simp, trivial, by simp⟩
-
-instance : Inhabited DeclassificationTaint := ⟨empty⟩
 
 /-- WS-SM SM9.D.1: **does this taint carry the identity `t`?**
 
@@ -903,7 +896,7 @@ structure TaintWords where
   count : UInt64 := 0
   /-- Tainted by everything: the top of the order. -/
   saturated : Bool := false
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace TaintWords
 

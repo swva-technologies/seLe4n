@@ -717,7 +717,7 @@ inductive StateField where
   | physicalWritesDrained
   | declassificationAudit
   | declassificationRefusals
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- V6-A2 + Z9-E: Field read-sets for each cross-subsystem predicate.
     Each entry maps a predicate to the fields it inspects.

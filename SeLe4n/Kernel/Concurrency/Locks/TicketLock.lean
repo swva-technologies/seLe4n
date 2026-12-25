@@ -122,7 +122,7 @@ structure TicketLockState where
   pending    : List (CoreId × Nat)
   /-- The current holder, if any.  At most one is admitted. -/
   held       : Option (CoreId × Nat)
-  deriving Repr, Inhabited, DecidableEq
+  deriving Inhabited, DecidableEq
 
 -- ============================================================================
 -- SM2.B.2 — unheld constructor
@@ -433,7 +433,6 @@ inductive TicketLockOp where
   | release        (core : CoreId)
   /-- `core` observes the `serving` counter (spin-loop iteration). -/
   | observeServing (core : CoreId) (observed : Nat)
-  deriving Repr
 
 -- ============================================================================
 -- SM2.B.6 — observeServing, applyOp

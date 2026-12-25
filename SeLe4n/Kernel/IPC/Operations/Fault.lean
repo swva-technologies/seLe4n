@@ -101,7 +101,6 @@ structure FaultHandlerTarget where
   cap : Capability
   /-- The faulting thread's CSpace root. -/
   cspaceRoot : SeLe4n.ObjId
-  deriving Repr, DecidableEq
 
 /-- WS-RR RR4.7 (**handler resolution**), WS-SX SX6.5: the fault handler is
 the capability in the thread's fault-handler slot (`TCB.faultHandlerSlot`,
@@ -245,7 +244,6 @@ inductive FaultDisposition where
   /-- No usable fault handler, or a Call that could not complete: the thread
       was descheduled and marked `.Inactive`, fail-closed. -/
   | suspended
-  deriving Repr, DecidableEq, Inhabited
 
 /-- WS-RR RR4: record the fault a thread is blocked on — seL4's
 `tptr->tcbFault = current_fault`, set before the fault IPC is sent so the

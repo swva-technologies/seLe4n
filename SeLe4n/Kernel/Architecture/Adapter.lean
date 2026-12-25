@@ -18,7 +18,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 inductive AdapterErrorKind where
   | invalidContext
   | unsupportedBinding
-  deriving Repr, DecidableEq
 
 /-- Deterministic mapping from adapter failures onto kernel-visible error tags. -/
 def mapAdapterError : AdapterErrorKind → KernelError
