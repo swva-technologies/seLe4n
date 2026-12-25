@@ -169,9 +169,9 @@ los puntos siguientes remiten a ella.
 |----------|-------|
 | **Versión** | `0.37.190` |
 | **Toolchain de Lean** | `v4.37.1` |
-| **LoC de producción en Lean** | 727.167 en 793 archivos |
+| **LoC de producción en Lean** | 727.193 en 793 archivos |
 | **LoC de pruebas en Lean** | 91.789 en 71 suites de pruebas |
-| **Declaraciones demostradas** | 27.688 declaraciones theorem/lemma (cero sorry/axiom) |
+| **Declaraciones demostradas** | 27.689 declaraciones theorem/lemma (cero sorry/axiom) |
 | **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware del núcleo) y la prueba de host `sele4n-lean-boundary` |
 | **Hardware objetivo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Carriles de arranque** | Cada carril de QEMU arranca primero la imagen de Raspberry Pi 5 en la máquina `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine) y después la imagen `virt` en la máquina `virt` de QEMU |
