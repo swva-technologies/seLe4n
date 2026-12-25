@@ -121,7 +121,7 @@ def inMmioRegion (regions : List MmioRegionDesc) (addr : PAddr) : Bool :=
 
 /-- U6-A: Declared MMIO region descriptors for RPi5 peripherals.
     Each region specifies its read/write semantics to prevent unsound proofs. -/
-def rpi5MmioRegionDescs : List MmioRegionDesc :=
+noncomputable def rpi5MmioRegionDescs : List MmioRegionDesc :=
   [ { base := uart0Base, size := 0x1000,
       readSemantics := .volatile, writeSemantics := .normal }
   , { base := gicDistributorBase, size := 0x1000,
@@ -184,11 +184,11 @@ structure MmioSafe (regions : List MmioRegionDesc) (addr : PAddr) (outcome : Nat
 /-- X1-E: Construct an `MmioSafe` witness for UART PL011 (volatile reads).
     The UART data/status registers are volatile — each read may return a
     different value. The witness uses `MmioReadOutcome.volatileAny`. -/
-private def uartRegion : MmioRegionDesc :=
+private noncomputable def uartRegion : MmioRegionDesc :=
   { base := uart0Base, size := 0x1000, readSemantics := .volatile, writeSemantics := .normal }
-private def gicDistRegion : MmioRegionDesc :=
+private noncomputable def gicDistRegion : MmioRegionDesc :=
   { base := gicDistributorBase, size := 0x1000, readSemantics := .volatile, writeSemantics := .writeOneClear }
-private def gicCpuRegion : MmioRegionDesc :=
+private noncomputable def gicCpuRegion : MmioRegionDesc :=
   { base := gicCpuInterfaceBase, size := 0x2000, readSemantics := .volatile, writeSemantics := .normal }
 
 private theorem uartRegion_mem : uartRegion ∈ rpi5MmioRegionDescs := by
@@ -340,7 +340,7 @@ noncomputable def mmioReadByte (addr : PAddr) : Kernel UInt8 :=
     and will be refined by AN9 (hardware binding).
 
     Returns `policyDenied` if the address is not in a device region. -/
-def mmioWrite (addr : PAddr) (val : UInt8) : Kernel Unit :=
+noncomputable def mmioWrite (addr : PAddr) (val : UInt8) : Kernel Unit :=
   fun st =>
     if isDeviceAddress addr then
       let machine' := { st.machine with memory := fun a => if a = addr then val else st.machine.memory a }
@@ -654,7 +654,7 @@ theorem mmioRead64_alignedAndBounded_within_region
 /-- V4-C/M-HW-2: Read 4 bytes from abstract memory as a little-endian UInt32.
     Used by W1C write to read the current register value before applying
     the clear mask. -/
-def mmioReadBytes32 (mem : PAddr → UInt8) (addr : PAddr) : UInt32 :=
+noncomputable def mmioReadBytes32 (mem : PAddr → UInt8) (addr : PAddr) : UInt32 :=
   let b0 := mem addr
   let b1 := mem (PAddr.ofNat (addr.toNat + 1))
   let b2 := mem (PAddr.ofNat (addr.toNat + 2))

@@ -86,7 +86,7 @@ def DeploymentSchedulingConfig.wellFormed (c : DeploymentSchedulingConfig) : Pro
   c.configDefaultTimeSlice > 0 ∧
   c.admissibleUtilisation ≤ 1000
 
-instance (c : DeploymentSchedulingConfig) : Decidable c.wellFormed := by
+noncomputable instance (c : DeploymentSchedulingConfig) : Decidable c.wellFormed := by
   unfold DeploymentSchedulingConfig.wellFormed
   exact inferInstance
 
@@ -368,7 +368,7 @@ theorem wcrt_bound_rpi5_symbolic
 matches the canonical RPi5 deployment. Consumed by the checked boot path
 to emit a diagnostic flag indicating whether the WCRT proof obligation
 runs in canonical-specialisation mode or in general-parameterised mode. -/
-def isRPi5CanonicalConfig (c : DeploymentSchedulingConfig) : Bool :=
+noncomputable def isRPi5CanonicalConfig (c : DeploymentSchedulingConfig) : Bool :=
   c == rpi5CanonicalConfig
 
 /-- AN5-E.5: Soundness of the decidable check: `isRPi5CanonicalConfig c`

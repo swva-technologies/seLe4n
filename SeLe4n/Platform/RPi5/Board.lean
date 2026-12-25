@@ -72,7 +72,7 @@ def gicDistributorBase : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat 0x107FFF9000)
 def gicCpuInterfaceBase : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat 0x107FFFA000)
 
 /-- ARM Generic Timer frequency (54 MHz crystal on RPi5). -/
-def timerFrequencyHz : Nat := 54000000
+noncomputable def timerFrequencyHz : Nat := 54000000
 
 /-- The debug console's PL011 base address: BCM2712 UART10 — the one on the
 Raspberry Pi 5's three-pin debug header, labelled `uart0` in `bcm2712.dtsi`
@@ -205,7 +205,7 @@ def bcm2712DefaultConfig : BCM2712Config := {}
 
 /-- **WS-BP BP7.10**: the family member a configuration is cut from — the same
     RAM size with the whole first gigabyte. -/
-def BCM2712Config.uncut (v : BCM2712Config) : BCM2712Config :=
+noncomputable def BCM2712Config.uncut (v : BCM2712Config) : BCM2712Config :=
   { v with lowRamTop := rpi5FirstGigabyteTop }
 
 /-- V4-D/M-HW-3, WS-BP BP7.10: Physical memory map of a board configuration.
@@ -371,7 +371,7 @@ def rpi5MachineConfig : SeLe4n.MachineConfig :=
 
 /-- ARM Generic Timer PPI (Private Peripheral Interrupt) ID.
     Non-secure physical timer: INTID 30. -/
-def timerPpiId : SeLe4n.Irq := ⟨30⟩
+noncomputable def timerPpiId : SeLe4n.Irq := ⟨30⟩
 
 -- ============================================================================
 -- WS-H15b/A-41: MMIO region definitions and disjointness
@@ -434,7 +434,7 @@ theorem mmioRegionDisjoint_holds : mmioRegionDisjointCheck = true := by decide
     The 3 MMIO regions (UART PL011, GIC distributor, GIC CPU interface) must
     have disjoint address ranges to prevent register aliasing.
     Uses `mmioRegions` directly to avoid duplication and stay in sync. -/
-def mmioRegionsPairwiseDisjointCheck : Bool :=
+noncomputable def mmioRegionsPairwiseDisjointCheck : Bool :=
   mmioRegions.all fun r1 =>
     mmioRegions.all fun r2 =>
       r1.base == r2.base || !r1.overlaps r2
@@ -509,7 +509,7 @@ ensures internal consistency of the declared values.
 /-- S6-F: RPi5 device tree constructed from hardcoded board constants.
     This is the static path — all values come from the definitions above.
     Future WS-T work will add DTB parsing to populate this at runtime. -/
-def rpi5DeviceTree : SeLe4n.Platform.DeviceTree :=
+noncomputable def rpi5DeviceTree : SeLe4n.Platform.DeviceTree :=
   SeLe4n.Platform.DeviceTree.fromBoardConstants
     "Raspberry Pi 5 (BCM2712 / ARM64)"
     rpi5MachineConfig
@@ -1294,7 +1294,7 @@ image's own permissions), below the 512 GiB the boot tables reach
 level-2 table, so it takes 2 MiB blocks) or whole gigabytes (a 1 GiB block
 each).  Stated as the HAL's own refusal list, so a theorem over it is a theorem
 that no refusal fires. -/
-def rpi5BootRamExtensionAccepted (e : Nat × Nat) : Bool :=
+noncomputable def rpi5BootRamExtensionAccepted (e : Nat × Nat) : Bool :=
   0 < e.2 && e.1 % 0x20_0000 == 0 && (e.1 + e.2) % 0x20_0000 == 0 &&
     decide (rpi5KernelReservedEnd ≤ e.1) && decide (e.1 + e.2 ≤ 2 ^ 39) &&
     (decide (e.1 + e.2 ≤ rpi5FirstGigabyteTop) ||

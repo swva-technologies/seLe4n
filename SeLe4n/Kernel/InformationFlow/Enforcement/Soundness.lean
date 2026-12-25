@@ -844,7 +844,7 @@ theorem checkedDispatch_flowDenied_preserves_state :
     10 policy-gated operations, ensuring the enforcement boundary is complete.
     This is a classification witness documenting which operations are checked.
     V6-L: Updated from 7 to 11 entries to match all policy-gated wrappers. -/
-def checkedDispatchEnforcementCoverage : List String :=
+noncomputable def checkedDispatchEnforcementCoverage : List String :=
   [ "endpointSendDualChecked" -- .send → endpointSendDualChecked
   , "endpointReceiveDualChecked" -- .receive → endpointReceiveDualChecked
   , "endpointCallChecked" -- .call → endpointCallChecked (U5-B)

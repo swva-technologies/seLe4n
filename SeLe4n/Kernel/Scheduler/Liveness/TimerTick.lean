@@ -32,7 +32,7 @@ theorem chargeBudget_tick_refillTotal (sc : SchedContext) (start now : UInt64)
 /-- D5-F: Combined preemption bound — for any thread, preemption occurs within
 `min(timeSlice, budgetRemaining)` ticks for bound threads, or `timeSlice` ticks
 for unbound threads. This is the per-thread preemption interval bound. -/
-def maxPreemptionInterval (tcb : TCB) (sc? : Option SchedContext) : Nat :=
+noncomputable def maxPreemptionInterval (tcb : TCB) (sc? : Option SchedContext) : Nat :=
   match tcb.schedContextBinding, sc? with
   | .unbound, _ => tcb.timeSlice
   | .bound _, some sc | .donated _ _, some sc =>

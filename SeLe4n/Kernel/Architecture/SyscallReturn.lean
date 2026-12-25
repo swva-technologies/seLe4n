@@ -216,7 +216,7 @@ def toRegs (f : SyscallReturnFrame) : Array UInt64 :=
 
 /-- Decode a raw register array (missing entries read as zero, matching a
 zero-initialised trap frame). -/
-def ofRegs (a : Array UInt64) : SyscallReturnFrame :=
+noncomputable def ofRegs (a : Array UInt64) : SyscallReturnFrame :=
   { x0 := a[0]?.getD 0, x1 := a[1]?.getD 0, x2 := a[2]?.getD 0,
     x3 := a[3]?.getD 0, x4 := a[4]?.getD 0, x5 := a[5]?.getD 0 }
 
@@ -1011,7 +1011,7 @@ theorem stageDeliveredMessage_id_when_blocked
   simp [hBlocked]
 
 /-- A queried-word frame — SM9.A's audit reads' shape: the word in `x0`, success `x1`, no message registers. -/
-def returnFrameOfWord (w : UInt64) : SyscallReturnFrame :=
+noncomputable def returnFrameOfWord (w : UInt64) : SyscallReturnFrame :=
   { x0 := w }
 
 /-- WS-ZA ZA4: a return frame's six words written into `x0`-`x5`
@@ -1581,7 +1581,7 @@ context.  The state-level spelling, for a call site that holds a `SystemState`;
 a site already building the TCB record uses `TCB.withReturnFrame timeoutFrame`,
 and `stageTimeoutFrame_eq_withReturnFrame` below holds the two together so the
 two spellings cannot answer "what frame does a timeout owe" differently. -/
-def stageTimeoutFrame (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def stageTimeoutFrame (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   writeReturnFrameToTcb st tid timeoutFrame
 
 /-- **WS-RR RR7.14**: the state-level stager IS the TCB-level record update at
@@ -1787,7 +1787,7 @@ sentinel, so the hardware failure mode is an unmistakable
 `UnknownKernelError`, not the false success the caller's own spilled
 `x0`/`x1` would decode as — but a fail-closed wrong answer is still a
 wrong answer.)  A new constructor must decide its arm at elaboration. -/
-def ipcStateBlocksReturn : ThreadIpcState → Bool
+noncomputable def ipcStateBlocksReturn : ThreadIpcState → Bool
   | .ready                   => false
   | .blockedOnSend _         => true
   | .blockedOnReceive _      => true
@@ -2054,7 +2054,7 @@ context — the state-level writeback, mirroring `writeReturnFrameToTcb` down
 to its totality posture (a non-TCB target returns the state unchanged) and,
 since `v0.35.69`, to its primitive: the typed in-place rewrite
 `SystemState.updateTcb`. -/
-def writeRestartFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def writeRestartFrameToTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : FaultRestartFrame) : SystemState :=
   st.updateTcb tid (·.withRestartFrame frame)
 

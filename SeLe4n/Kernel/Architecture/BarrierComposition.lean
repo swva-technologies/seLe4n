@@ -237,7 +237,7 @@ theorem storeBarrierClosure_subsumes_both :
     by ARM ARM D8.11 — every `tlbi` must be followed by a DSB ISH (so the
     invalidation completes) and an ISB (so the pipeline re-fetches with
     the post-invalidation translation set). -/
-def tlbInvalidationBracket : BarrierKind :=
+noncomputable def tlbInvalidationBracket : BarrierKind :=
   sequenced dsbIsh isb
 
 /-- AN9-B: the TLB-invalidation bracket subsumes both required leaves. -/

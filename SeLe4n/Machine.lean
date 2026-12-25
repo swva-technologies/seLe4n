@@ -381,7 +381,7 @@ end MemoryRegion
 def Kernel.Architecture.trapFrameWordCount : Nat := 35
 
 /-- The index of `SP_EL0` in the context's word layout. -/
-def Kernel.Architecture.trapFrameSpWord : Nat := 31
+noncomputable def Kernel.Architecture.trapFrameSpWord : Nat := 31
 
 /-- The index of `SPSR_EL1` (the processor state the thread resumes with). -/
 def Kernel.Architecture.trapFramePstateWord : Nat := 33
@@ -487,7 +487,7 @@ structure RegisterFile where
     zero register).
     ARM64: 32 (x0–x30 plus xzr/zero register). Tied to `RegName.arm64GPRCount`
     for consistency with the hardware register model. -/
-def registerFileGPRCount : Nat := RegName.arm64GPRCount
+noncomputable def registerFileGPRCount : Nat := RegName.arm64GPRCount
 
 
 namespace RegisterFile
@@ -2310,7 +2310,7 @@ theorem writeMemChecked_preserves_timer
   · cases h; rfl
   · cases h
 
-def setPC (ms : MachineState) (pc : UInt64) : MachineState :=
+noncomputable def setPC (ms : MachineState) (pc : UInt64) : MachineState :=
   ms.setRegsOnCore bootCoreId { ms.regs with pc }
 
 def tick (ms : MachineState) : MachineState :=
@@ -2322,7 +2322,7 @@ def tick (ms : MachineState) : MachineState :=
 
 /-- AG5-G: Disable interrupts (set PSTATE.I = 1).
     Models the Rust `disable_interrupts()` from `interrupts.rs`. -/
-def disableInterrupts (ms : MachineState) : MachineState :=
+noncomputable def disableInterrupts (ms : MachineState) : MachineState :=
   { ms with interruptsEnabled := false }
 
 /-- AG5-G: Enable interrupts (clear PSTATE.I = 0).
@@ -2335,7 +2335,7 @@ def enableInterrupts (ms : MachineState) : MachineState :=
     Saves the original interrupt state, disables interrupts, runs `f`,
     then restores the saved state — matching the DAIF save/restore
     semantics in `interrupts.rs`. -/
-def withInterruptsDisabled (f : MachineState → MachineState) (ms : MachineState) :
+noncomputable def withInterruptsDisabled (f : MachineState → MachineState) (ms : MachineState) :
     MachineState :=
   let saved := ms.interruptsEnabled
   let result := f (disableInterrupts ms)
@@ -2541,7 +2541,7 @@ inductive SystemRegisterIndex where
   | sctlr_el1 | tcr_el1 | ttbr0_el1 | ttbr1_el1 | mair_el1 | vbar_el1
 
 /-- AG3-G: Read a system register by index. -/
-def readSystemRegister (ms : MachineState) (idx : SystemRegisterIndex) : UInt64 :=
+noncomputable def readSystemRegister (ms : MachineState) (idx : SystemRegisterIndex) : UInt64 :=
   match idx with
   | .elr_el1   => ms.systemRegisters.elr_el1
   | .esr_el1   => ms.systemRegisters.esr_el1
@@ -2555,7 +2555,7 @@ def readSystemRegister (ms : MachineState) (idx : SystemRegisterIndex) : UInt64 
   | .vbar_el1  => ms.systemRegisters.vbar_el1
 
 /-- AG3-G: Write a system register by index. -/
-def writeSystemRegister (ms : MachineState) (idx : SystemRegisterIndex)
+noncomputable def writeSystemRegister (ms : MachineState) (idx : SystemRegisterIndex)
     (val : UInt64) : MachineState :=
   let sr := ms.systemRegisters
   let sr' := match idx with

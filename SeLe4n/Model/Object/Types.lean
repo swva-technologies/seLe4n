@@ -667,7 +667,7 @@ structure TcbPlacement where
   runNextCode : UInt64
 
 /-- A thread's placement fields (`TcbPlacement`). -/
-def TCB.placement (t : TCB) : TcbPlacement :=
+noncomputable def TCB.placement (t : TCB) : TcbPlacement :=
   ⟨t.cpuAffinity, t.domain, t.runCoreCode, t.runPrio, t.runPrevCode, t.runNextCode⟩
 
 /-- A placement frame is an affinity frame. -/
@@ -1276,7 +1276,7 @@ theorem TCB.spaceCells_put (t : TCB) (i : Nat) (o : Option Capability) :
   { t with spaceCaps := t.spaceCaps.put 0 (TCB.spaceCellOf c TCB.cspaceRootRights) }
 
 /-- The record with only its VSpace root slot written (`spaceCellOf v`). -/
-@[reducible] def TCB.withVSpaceRoot (t : TCB) (v : SeLe4n.ObjId) : TCB :=
+@[reducible] noncomputable def TCB.withVSpaceRoot (t : TCB) (v : SeLe4n.ObjId) : TCB :=
   { t with spaceCaps := t.spaceCaps.put 1 (TCB.spaceCellOf v TCB.vspaceRootRights) }
 
 /-! Reading a record after one of its space slots is written: that root is the

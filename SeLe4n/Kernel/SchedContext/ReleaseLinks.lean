@@ -59,7 +59,7 @@ released at `t`. -/
 
 /-- The release link a context holds on core `c`: its successor's code, its
 release time and its predecessor's code while it is on `c`'s queue. -/
-def SchedContext.releaseLinkOn (sc : SchedContext) (c : Concurrency.CoreId) :
+noncomputable def SchedContext.releaseLinkOn (sc : SchedContext) (c : Concurrency.CoreId) :
     Option (UInt64 × UInt64 × UInt64) :=
   if sc.releaseCoreCode = coreWord c then
     some (sc.releaseNextCode, sc.releaseAt, sc.releasePrevCode) else none
@@ -162,7 +162,7 @@ def _root_.SeLe4n.Kernel.SchedContext.withoutRelease (sc : SchedContext) : Sched
             releasePrevCode := 0 }
 
 /-- An object with a context's release-queue fields cleared. -/
-def _root_.SeLe4n.Model.KernelObject.withoutRelease : KernelObject → KernelObject
+noncomputable def _root_.SeLe4n.Model.KernelObject.withoutRelease : KernelObject → KernelObject
   | .schedContext sc => .schedContext sc.withoutRelease
   | o => o
 
@@ -426,7 +426,7 @@ end objectsAgreeOffReleaseLinks
 /-- WS-ZA ZA6.3: context `s`'s release link on core `c`, read from the context:
 its successor's code, release time and predecessor's code while it is on `c`'s
 queue, none when it is on another core's, on none, or is no context. -/
-def releaseLinkOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
+noncomputable def releaseLinkOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     Option (UInt64 × UInt64 × UInt64) :=
   match st.getSchedContext? s with
   | some sc => sc.releaseLinkOn c
@@ -550,7 +550,7 @@ theorem ReleaseLinksAgree.mapSchedContextInPlace (st : SystemState) (s : SeLe4n.
 
 /-- An object's release link on core `c`: a context's, none for any other
 object or an empty slot. -/
-def objReleaseLinkOn : Option KernelObject → CoreId → Option (UInt64 × UInt64 × UInt64)
+noncomputable def objReleaseLinkOn : Option KernelObject → CoreId → Option (UInt64 × UInt64 × UInt64)
   | some (.schedContext sc), c => sc.releaseLinkOn c
   | _, _ => none
 
@@ -1063,7 +1063,7 @@ theorem firstCode_ne_zero_and_iff {B : List SeLe4n.SchedContextId} (h0 : ∀ x �
     exact eq_comm
 
 /-- The link function a core's links read as. -/
-def nextOfLinks (L : SeLe4n.SchedContextId → Option (UInt64 × UInt64 × UInt64)) (x : SeLe4n.SchedContextId) : UInt64 :=
+noncomputable def nextOfLinks (L : SeLe4n.SchedContextId → Option (UInt64 × UInt64 × UInt64)) (x : SeLe4n.SchedContextId) : UInt64 :=
   match L x with | some (n, _) => n | none => 0
 
 theorem releaseNextOn_eq_nextOfLinks (st : SystemState) (c : CoreId) :

@@ -102,7 +102,7 @@ theorem removeFromNotificationWaitQueue_notification_badge (st : SystemState)
 -- §2  The purge-then-restore composite
 -- ============================================================================
 
-def purgedAndRestored (st : SystemState) (v : SeLe4n.ThreadId)
+noncomputable def purgedAndRestored (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) : SystemState :=
   Lifecycle.Suspend.restoreToReadyStaging (removeFromNotificationWaitQueue st v) v restart
 

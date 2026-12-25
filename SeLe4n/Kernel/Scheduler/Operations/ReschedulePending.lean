@@ -1106,7 +1106,7 @@ Every flag writer here writes the per-core flag word and nothing the agreement
 reads (the object store, the queues, their ends). -/
 
 /-- The state a run-queue agreement reads. -/
-private def runQueueReading (s : SystemState) :=
+private noncomputable def runQueueReading (s : SystemState) :=
   (s.objects, s.scheduler.runQueue, s.scheduler.runQueueEnds, s.scheduler.currentCode,
     s.scheduler.releaseSlots, s.machine.residentCode)
 

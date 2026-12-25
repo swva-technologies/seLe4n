@@ -35,7 +35,7 @@ open SeLe4n.Model
 context first, a context's link to its notification second, each read back
 from its link word and restated as an `optCode` (`id + 1`, `0` for none and for
 every other object), so the statement tells the reserved id from none. -/
-def objNotificationLinkCodes : Option KernelObject → Nat × Nat
+noncomputable def objNotificationLinkCodes : Option KernelObject → Nat × Nat
   | some (.notification n) =>
     (SeLe4n.SchedContextId.optCode (SeLe4n.SchedContextId.ofLinkCode n.schedContextCode), 0)
   | some (.schedContext sc) =>

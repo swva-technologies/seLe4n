@@ -206,11 +206,11 @@ theorem projectObjects_of_objectsAgreeOffRunLinks
 
 /-- A context with its release successor cleared: what every reader but the
 release queue's walk sees of it. -/
-def _root_.SeLe4n.Kernel.SchedContext.withoutReleaseNext (sc : SchedContext) : SchedContext :=
+noncomputable def _root_.SeLe4n.Kernel.SchedContext.withoutReleaseNext (sc : SchedContext) : SchedContext :=
   { sc with releaseNextCode := 0, releasePrevCode := 0 }
 
 /-- An object with a context's release successor cleared. -/
-def _root_.SeLe4n.Model.KernelObject.withoutReleaseNext : KernelObject → KernelObject
+noncomputable def _root_.SeLe4n.Model.KernelObject.withoutReleaseNext : KernelObject → KernelObject
   | .schedContext sc => .schedContext sc.withoutReleaseNext
   | o => o
 

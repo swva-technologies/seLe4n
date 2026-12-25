@@ -471,7 +471,7 @@ theorem declassifyPlanOperand?_some {st : SystemState} {tid : SeLe4n.ThreadId}
 /-- WS-SX SX6.7: **the capability a signal's plan reads** — the invoked
 notification capability of a `.notificationSignal`, extra capability 0 of a
 `.declassifySignal` (`declassifyPlanOperand?`). -/
-def signalPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def signalPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : Option Capability :=
   if decoded.syscallId = .declassifySignal then
     declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
@@ -1184,7 +1184,7 @@ def syscallTaintPlan (st : SystemState) (tid : SeLe4n.ThreadId)
 server to the caller its reply answers (`replyRecvReplyLegEdges`), nothing
 cleared, bypassed or originated.  The flow a reply-receive whose reply was
 delivered carries, whatever its receive leg then did. -/
-def replyRecvReplyLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvReplyLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : TaintPlan :=
   { edges := replyRecvReplyLegEdges st tid decoded }
 
@@ -1192,7 +1192,7 @@ def replyRecvReplyLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
 receiver from its bound notification and from the head sender of the endpoint
 it receives on (`receiverTaintEdges`), read on the state the receive runs on,
 nothing cleared, bypassed or originated. -/
-def replyRecvReceiveLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvReceiveLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
     (epId : SeLe4n.ObjId) : TaintPlan :=
   { edges := receiverTaintEdges st tid epId }
 

@@ -1299,7 +1299,7 @@ theorem declassificationAuditLog_timestamp_identifies_event
 /-- WS-SM SM9.A.1a: a minimal event stamped at `t`, used to exhibit concrete
 trails in the timestamp negatives below.  Every field but the timestamp is the
 neutral choice, because the timestamp is the only one the statements read. -/
-def auditTimestampWitness (t : Nat) : DeclassificationEvent :=
+noncomputable def auditTimestampWitness (t : Nat) : DeclassificationEvent :=
   { DeclassificationEvent.vacant with stamp := .ofNat t }
 
 /-- WS-SM SM9.A.1a (**the load-bearing negative**): the pre-epoch producer

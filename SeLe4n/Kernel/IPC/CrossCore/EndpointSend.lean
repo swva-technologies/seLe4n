@@ -123,7 +123,7 @@ woken receiver. -/
 popped off the receive queue, its successor made the new head, the popped
 receiver unlinked and handed the message.  Compiled as its own function so
 each update is specialised in. -/
-@[noinline] def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (msg : IpcMessage) :
     SystemState :=
   let s1 := st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode next))

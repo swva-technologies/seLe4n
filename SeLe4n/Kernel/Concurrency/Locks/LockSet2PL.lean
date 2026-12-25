@@ -91,7 +91,7 @@ def acquireOrder (S : LockSet) : List LockKey :=
 
 /-- WS-SM SM3.C.6 helper: extract the LockId-ordered release
 sequence — the reverse of the acquisition sequence. -/
-def releaseOrder (S : LockSet) : List LockKey :=
+noncomputable def releaseOrder (S : LockSet) : List LockKey :=
   acquireOrder S |>.reverse
 
 /-- WS-SM SM3.C.5 / C.6: round-trip — the release order is the
@@ -227,14 +227,14 @@ theorem lockSet_observer_atomic {α β : Type} (S : LockSet) (core : CoreId)
 
 /-- **WS-RR RR7.4**: a thread's IPC state — the field every IPC rendezvous
 writes and the one a partially-locked intermediate would expose. -/
-def threadIpcStateObserver (tid : SeLe4n.ThreadId) : SystemState → Option ThreadIpcState :=
+noncomputable def threadIpcStateObserver (tid : SeLe4n.ThreadId) : SystemState → Option ThreadIpcState :=
   fun s => (s.getTcb? tid).map TCB.ipcState
 
 /-- **WS-RR RR7.4**: a notification's delivery state — its `state` (which
 carries the pending badge) and its wait ring's one word, the first waiter
 (WS-WQ: the ring's last waiter is the first's predecessor), as one projection
 so a caller cannot watch half of the rendezvous. -/
-def notificationDeliveryObserver (nid : SeLe4n.ObjId) :
+noncomputable def notificationDeliveryObserver (nid : SeLe4n.ObjId) :
     SystemState → Option (NotificationState × Option SeLe4n.ThreadId) :=
   fun s => (s.getNotification? nid).map (fun n => (n.state, n.waitHead))
 

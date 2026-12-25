@@ -58,7 +58,7 @@ def firstCode (e : UInt64) : List SchedContextId → UInt64
     firstCode e (x :: r) = code x := rfl
 
 /-- The code of `l`'s last element, `e` when `l` is empty. -/
-def lastCode (e : UInt64) (l : List SchedContextId) : UInt64 := l.foldl (fun _ x => code x) e
+noncomputable def lastCode (e : UInt64) (l : List SchedContextId) : UInt64 := l.foldl (fun _ x => code x) e
 
 @[simp] theorem lastCode_nil (e : UInt64) : lastCode e [] = e := rfl
 @[simp] theorem lastCode_cons (e : UInt64) (x : SchedContextId) (l : List SchedContextId) :

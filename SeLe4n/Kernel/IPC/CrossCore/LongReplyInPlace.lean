@@ -31,7 +31,7 @@ open Architecture.SyscallArgDecode
 /-- The decode a long message's frame reads to: the inline words and then its
 overflow slots' words, as `sid` (a reply, a reply-receive, or a send or a call
 transferring capabilities). -/
-def longMessageDecode (sid : SyscallId) (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def longMessageDecode (sid : SyscallId) (st : SystemState) (tid : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
   { capAddr, msgInfo := mi, syscallId := sid,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++

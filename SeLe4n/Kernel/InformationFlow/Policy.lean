@@ -1412,7 +1412,7 @@ theorem deploymentLabelingContext_thread_object_label_eq
 l4v's `pasASIDAbs` read at the pool, which is `pasObjectAbs` of the pool
 object the slot names: the label of that object, and none for a free slot.  A
 pool's label has one owner, its object's. -/
-def LabelingContext.asidPoolLabelOf (ctx : LabelingContext) (st : SystemState) (k : Nat) :
+noncomputable def LabelingContext.asidPoolLabelOf (ctx : LabelingContext) (st : SystemState) (k : Nat) :
     Option SecurityLabel :=
   (st.asidPools.poolAt? k).map ctx.objectLabelOf
 

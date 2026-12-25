@@ -218,7 +218,7 @@ theorem insertLoop_preserves_len [BEq α] [Hashable α]
     - Empty slot → key absent
     - Resident dist < search dist → key absent (Robin Hood property)
     - Key match → return value -/
-def getLoop [BEq α] [Hashable α]
+noncomputable def getLoop [BEq α] [Hashable α]
     (fuel : Nat) (idx : Nat) (k : α) (d : Nat)
     (slots : Array (Option (RHEntry α β)))
     (capacity : Nat) (hLen : slots.size = capacity)
@@ -1076,12 +1076,12 @@ theorem RHTable.insertNoResize_size_le [BEq α] [Hashable α] [LawfulBEq α]
 -- N1-G (continued): Instances
 -- ============================================================================
 
-instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
+noncomputable instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
     Membership κ (RHTable κ ν) where
   mem t k := t.contains k = true
 
 /-- GetElem instance for proof-bounded access (required by GetElem?). -/
-instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
+noncomputable instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
     GetElem (RHTable κ ν) κ ν (fun t k => (t.get? k).isSome) where
   getElem t k h := (t.get? k).get h
 
@@ -1089,7 +1089,7 @@ instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
 V7-C: `LawfulBEq` is an explicit API-level requirement — all kernel
 identifier types (`ObjId`, `ThreadId`, `Priority`, `Slot`, etc.) satisfy
 `LawfulBEq` via their `Nat`-based `BEq` instances. -/
-instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
+noncomputable instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
     GetElem? (RHTable κ ν) κ ν (fun t k => (t.get? k).isSome) where
   getElem? t k := t.get? k
   getElem! t k := (t.get? k).getD default

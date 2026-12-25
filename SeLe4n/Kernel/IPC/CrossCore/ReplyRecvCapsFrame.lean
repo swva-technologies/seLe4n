@@ -46,7 +46,7 @@ structure CapTransferWords where
   b2 : SeLe4n.Slot
 
 /-- The words `capTransferK` reads on `st`. -/
-def capTransferWords (st : SystemState) (ep : SeLe4n.ObjId)
+noncomputable def capTransferWords (st : SystemState) (ep : SeLe4n.ObjId)
     (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
     (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
     (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
@@ -112,7 +112,7 @@ theorem capTransferWords_congr {X st : SystemState} (h : ipcBufferReadsAgree X s
 /-- An object as a reply transfer leaves it: a CNode is any CNode (its slots
 and links are the transfer's to write), a thread is its fields off its
 derivation links, anything else is itself. -/
-def transferView : KernelObject → Option KernelObject
+noncomputable def transferView : KernelObject → Option KernelObject
   | .cnode _ => none
   | o => some o.withoutLinks
 

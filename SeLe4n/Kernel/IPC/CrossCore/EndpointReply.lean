@@ -356,7 +356,7 @@ once for every rebinding-then-migrating transition in this tree).
 The source core is bound once and read twice, for the reason
 `cancelIpcBlockingMigrated` records: two spellings of one `CoreId` are a divergence
 hazard, not a cost. -/
-def preReceiveReturnMigration (st stClean : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def preReceiveReturnMigration (st stClean : SystemState) (receiver : SeLe4n.ThreadId) :
     SystemState :=
   match preReceiveDonation? st receiver with
   | some (scId, _) =>
@@ -3736,7 +3736,7 @@ and can be running on a different core — the same reason
 
 **WS-RR RR8.12**: spelled through `schedFootprintOfCores`, the shared answer to
 "what is a scheduler-domain footprint over these core sets". -/
-def applyReplyDonationOnCoreLockSet
+noncomputable def applyReplyDonationOnCoreLockSet
     (descheduleCore : CoreId) (replenishCores : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores [descheduleCore] replenishCores
@@ -3802,7 +3802,7 @@ theorem applyReplyDonationOnCoreLockSet_size_le_maxLockSetSize
   the segment's canonical form;
 * the **replenish-queue** write locks of the cores the returned context's settle
   writes (WS-ZA ZA6.33). -/
-def endpointReplyCrossCoreDispatchLockSet
+noncomputable def endpointReplyCrossCoreDispatchLockSet
     (callerHome serverCore executingCore : CoreId) (replenishCores : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores [callerHome, serverCore, executingCore] replenishCores

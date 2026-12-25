@@ -1540,7 +1540,7 @@ caller's reply link cleared),
 and the caller made `.Inactive` (seL4's `reply_unlink`).  The cancel reads the
 reply and the caller again on the popped state and keeps its own guard
 (`replyCallerFinalisable`), which the pop keeps on every admitted state. -/
-def finaliseReplyUnheld (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.ThreadId) :
+noncomputable def finaliseReplyUnheld (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.ThreadId) :
     SystemState :=
   let st1 := finaliseReplyUnheldPop st r c
   match st1.getObject? x with

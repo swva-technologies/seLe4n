@@ -101,7 +101,7 @@ def requiresSizeAlignment : KernelObjectType → Bool
 (`regionBase + idx`) is page-aligned. Returns `true` when alignment is satisfied.
 The index is the invoked capability's (`Capability.freeIndex`, seL4's
 `capFreeIndex`), not the object's. -/
-def allocationBasePageAligned (ut : UntypedObject) (idx : Nat) : Bool :=
+noncomputable def allocationBasePageAligned (ut : UntypedObject) (idx : Nat) : Bool :=
   (ut.regionBase.toNat + idx) % 4096 == 0
 
 /-- WS-ZA ZA5.4 part 14: **is the base at free index `idx` aligned as a carve of
@@ -109,7 +109,7 @@ def allocationBasePageAligned (ut : UntypedObject) (idx : Nat) : Bool :=
 (`requiresPageAlignment`), on a multiple of its own size for the kernel kinds
 (`requiresSizeAlignment`), and anywhere otherwise.  The one alignment question
 the carve asks before it writes. -/
-def carveBaseAligned (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) (idx : Nat) :
+noncomputable def carveBaseAligned (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) (idx : Nat) :
     Bool :=
   if requiresPageAlignment ty then allocationBasePageAligned ut idx
   else if requiresSizeAlignment ty then (ut.regionBase.toNat + idx) % size == 0
@@ -1241,7 +1241,7 @@ def CarveRequest.rights : CarveRequest → AccessRightSet
 /-- WS-SX SX53.2 part 8, part 9: **the target of the capability a request hands
 back**: the carved object, as an object capability, or for a pool as seL4's
 `ASIDPoolCap` naming the pool object (`Capability.asidPoolOf`). -/
-def CarveRequest.target (childId : SeLe4n.ObjId) : CarveRequest → CapTarget
+noncomputable def CarveRequest.target (childId : SeLe4n.ObjId) : CarveRequest → CapTarget
   | .asidPool _ => .asidPool childId
   | _ => .object childId
 

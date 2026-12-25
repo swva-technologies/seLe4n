@@ -35,7 +35,7 @@ open Architecture.SyscallArgDecode
 
 /-- WS-ZA ZA6.35: the decode a long send's frame reads to: the inline words
 and then its overflow slots' words, as `.send`. -/
-def longSendDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
+noncomputable def longSendDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
   { capAddr, msgInfo := mi, syscallId := .send,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
@@ -139,7 +139,7 @@ theorem routedLongSenderFrame (st : SystemState) (tid : SeLe4n.ThreadId)
 
 /-- The decode a long call's frame reads to: the inline words and
 then its overflow slots' words, as `.call`. -/
-def longCallDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
+noncomputable def longCallDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
   { capAddr, msgInfo := mi, syscallId := .call,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++

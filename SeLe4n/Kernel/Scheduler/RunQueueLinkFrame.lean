@@ -30,7 +30,7 @@ def TCB.withoutRunLinks (t : TCB) : TCB :=
            ipcBadge := 0, ipcBadged := false, ipcCanGrant := false, ipcCanGrantReply := false, ipcFaultSend := false }
 
 /-- An object with a TCB's run-queue fields cleared; every other kind as is. -/
-def KernelObject.withoutRunLinks : KernelObject → KernelObject
+noncomputable def KernelObject.withoutRunLinks : KernelObject → KernelObject
   | .tcb t => .tcb t.withoutRunLinks
   | o => o
 
@@ -751,13 +751,13 @@ macro_rules | `(tactic| resident_frame) => `(tactic|
 
 set_option compiler.extract_closed false in
 /-- Core `c`'s ends once `t` is enqueued there at `p`. -/
-def runEnqueueEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
+noncomputable def runEnqueueEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : RunQueueEnds :=
   if (st.runLinkOn c t).queued then st.scheduler.runQueueEndsOnCore c
   else (st.scheduler.runQueueEndsOnCore c).append (st.runDomainOf t) p t
 
 /-- Core `c`'s ends once `t` is dequeued there. -/
-def runRemoveEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueEnds :=
+noncomputable def runRemoveEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQueueEnds :=
   let L := st.runLinkOn c t
   if L.queued then
     (st.scheduler.runQueueEndsOnCore c).unlink L.dom L.prio L.prev L.next

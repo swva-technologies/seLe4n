@@ -554,7 +554,7 @@ theorem decodeSyscallArgsFromState_of_routedOverflowOne
 not read (`clampToInline`, seL4's `handleInvocation` with no IPC buffer): the
 default layout's inline words, as `sid`, at `capAddr`, its message info's
 length the four registers'. -/
-def clampedFrameDecode (sid : SyscallId) (rf : RegisterFile) (capAddr : CPtr)
+noncomputable def clampedFrameDecode (sid : SyscallId) (rf : RegisterFile) (capAddr : CPtr)
     (mi : MessageInfo) : SyscallDecodeResult :=
   { capAddr, msgInfo := { mi with length := 4 }, syscallId := sid,
     msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg rf),
@@ -886,7 +886,7 @@ theorem registerRoutedSyscall_call_length
   · cases h
 
 /-- The message info a route carries, if any. -/
-private def routeMsgInfo? : RegisterRoutedSyscall → Option MessageInfo
+private noncomputable def routeMsgInfo? : RegisterRoutedSyscall → Option MessageInfo
   | .send _ mi | .call _ mi | .reply _ mi | .replyRecv _ mi | .sendLong _ mi
   | .callLong _ mi | .replyLong _ mi | .replyRecvLong _ mi | .transferring _ _ mi => some mi
   | _ => none

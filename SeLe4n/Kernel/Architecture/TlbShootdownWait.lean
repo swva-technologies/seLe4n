@@ -63,7 +63,7 @@ ack slot — the SM2.A model of `SHOOTDOWN_ACK[c].acked_gen`
 at generation zero).  `base` is the array's location base under the
 SM2.B-style refinement assignment; per-core slots occupy consecutive
 location IDs. -/
-def AtomicLocation.shootdownAckOf (base : Nat) (c : CoreId) :
+noncomputable def AtomicLocation.shootdownAckOf (base : Nat) (c : CoreId) :
     AtomicLocation :=
   ⟨base + c.val⟩
 
@@ -117,7 +117,7 @@ theorem shootdownAck_release_acquire (t : MemoryTrace)
 `SHOOTDOWN_ACK[target].acked_gen.fetch_max(gen, Release)`.  `value`
 is the acknowledged generation (1 in the witness below), not a
 Boolean flag. -/
-def shootdownAckReleaseStore (base : Nat) (target : CoreId) (seq : Nat) :
+noncomputable def shootdownAckReleaseStore (base : Nat) (target : CoreId) (seq : Nat) :
     MemoryEvent :=
   { core := target
     loc := AtomicLocation.shootdownAckOf base target
@@ -130,7 +130,7 @@ def shootdownAckReleaseStore (base : Nat) (target : CoreId) (seq : Nat) :
 the `all_acked_for_round` poll's per-slot
 `acked_gen.load(Acquire)`, observing a generation it then tests
 `>= gen`. -/
-def shootdownAckAcquireLoad (base : Nat) (initiator target : CoreId)
+noncomputable def shootdownAckAcquireLoad (base : Nat) (initiator target : CoreId)
     (seq : Nat) : MemoryEvent :=
   { core := initiator
     loc := AtomicLocation.shootdownAckOf base target
@@ -145,21 +145,21 @@ ack; initiator core 0 acquire-loads that generation, then proceeds
 (`e_obs`).  Kept concrete (base 0, cores 0/1) so every side condition
 evaluates by `decide` — the SM7.B.4 pairing is witnessed on an actual
 trace, not only schematically. -/
-private def ackWitnessTlbi : MemoryEvent :=
+private noncomputable def ackWitnessTlbi : MemoryEvent :=
   { core := ⟨1, by decide⟩, loc := ⟨100⟩, isWrite := true,
     order := .relaxed, value := 0, seqNum := 0 }
 
-private def ackWitnessRelease : MemoryEvent :=
+private noncomputable def ackWitnessRelease : MemoryEvent :=
   shootdownAckReleaseStore 0 ⟨1, by decide⟩ 1
 
-private def ackWitnessAcquire : MemoryEvent :=
+private noncomputable def ackWitnessAcquire : MemoryEvent :=
   shootdownAckAcquireLoad 0 ⟨0, by decide⟩ ⟨1, by decide⟩ 5
 
-private def ackWitnessObserve : MemoryEvent :=
+private noncomputable def ackWitnessObserve : MemoryEvent :=
   { core := ⟨0, by decide⟩, loc := ⟨101⟩, isWrite := false,
     order := .relaxed, value := 0, seqNum := 6 }
 
-private def ackWitnessTrace : MemoryTrace :=
+private noncomputable def ackWitnessTrace : MemoryTrace :=
   { events := [ackWitnessTlbi, ackWitnessRelease, ackWitnessAcquire,
                ackWitnessObserve] }
 
@@ -194,24 +194,24 @@ theorem shootdownAck_release_acquire_witness :
 -- well-formed trace — no pair's ordering interferes with another's
 -- (distinct ack locations, `AtomicLocation.shootdownAckOf_injective`).
 
-private def multiPairTlbi (core : Nat) (h : core < numCores) (seq : Nat) :
+private noncomputable def multiPairTlbi (core : Nat) (h : core < numCores) (seq : Nat) :
     MemoryEvent :=
   { core := ⟨core, h⟩, loc := ⟨110 + core⟩, isWrite := true,
     order := .relaxed, value := 0, seqNum := seq }
 
-private def multiPairRelease (core : Nat) (h : core < numCores) (seq : Nat) :
+private noncomputable def multiPairRelease (core : Nat) (h : core < numCores) (seq : Nat) :
     MemoryEvent :=
   shootdownAckReleaseStore 0 ⟨core, h⟩ seq
 
-private def multiPairAcquire (core : Nat) (h : core < numCores) (seq : Nat) :
+private noncomputable def multiPairAcquire (core : Nat) (h : core < numCores) (seq : Nat) :
     MemoryEvent :=
   shootdownAckAcquireLoad 0 ⟨0, by decide⟩ ⟨core, h⟩ seq
 
-private def multiPairObserve : MemoryEvent :=
+private noncomputable def multiPairObserve : MemoryEvent :=
   { core := ⟨0, by decide⟩, loc := ⟨120⟩, isWrite := false,
     order := .relaxed, value := 0, seqNum := 20 }
 
-private def multiPairTrace : MemoryTrace :=
+private noncomputable def multiPairTrace : MemoryTrace :=
   { events :=
       [ multiPairTlbi 1 (by decide) 1, multiPairRelease 1 (by decide) 2,
         multiPairTlbi 2 (by decide) 3, multiPairRelease 2 (by decide) 4,
@@ -517,7 +517,7 @@ theorem shootdown_wait_loop_terminates_least
 /-- **WS-SM SM7.B.7**: location ID of the global round lock — the
 SM2.A model of `SHOOTDOWN_ROUND_LOCK` (`shootdown.rs`; a single
 `AtomicBool`, not per-core). -/
-def AtomicLocation.shootdownRoundLockAt (base : Nat) : AtomicLocation :=
+noncomputable def AtomicLocation.shootdownRoundLockAt (base : Nat) : AtomicLocation :=
   ⟨base⟩
 
 /-- **WS-SM SM7.B.7**: the round lock never aliases any core's ack
@@ -577,7 +577,7 @@ theorem roundLockTryAcquire_after_release (held : Bool) :
 
 /-- **WS-SM SM7.B.7**: the previous holder's release-store event shape
 — `SHOOTDOWN_ROUND_LOCK.store(false, Release)`. -/
-def shootdownRoundLockReleaseStore (base : Nat) (holder : CoreId)
+noncomputable def shootdownRoundLockReleaseStore (base : Nat) (holder : CoreId)
     (seq : Nat) : MemoryEvent :=
   { core := holder
     loc := AtomicLocation.shootdownRoundLockAt base
@@ -589,7 +589,7 @@ def shootdownRoundLockReleaseStore (base : Nat) (holder : CoreId)
 /-- **WS-SM SM7.B.7**: the next holder's successful-CAS load event
 shape — the acquire half of `compare_exchange(false, true, Acquire,
 Relaxed)` observing the released `false` (value `0`). -/
-def shootdownRoundLockAcquireCas (base : Nat) (next : CoreId)
+noncomputable def shootdownRoundLockAcquireCas (base : Nat) (next : CoreId)
     (seq : Nat) : MemoryEvent :=
   { core := next
     loc := AtomicLocation.shootdownRoundLockAt base
@@ -603,21 +603,21 @@ holder core 0 writes its round state (`e_crit`), release-stores the
 lock free; core 1's CAS acquire-load observes the `false`, then core 1
 resets for its own round (`e_next`).  Concrete (base 50, cores 0/1) so
 every side condition evaluates by `decide`. -/
-private def roundLockWitnessCrit : MemoryEvent :=
+private noncomputable def roundLockWitnessCrit : MemoryEvent :=
   { core := ⟨0, by decide⟩, loc := ⟨102⟩, isWrite := true,
     order := .relaxed, value := 0, seqNum := 10 }
 
-private def roundLockWitnessRelease : MemoryEvent :=
+private noncomputable def roundLockWitnessRelease : MemoryEvent :=
   shootdownRoundLockReleaseStore 50 ⟨0, by decide⟩ 11
 
-private def roundLockWitnessAcquire : MemoryEvent :=
+private noncomputable def roundLockWitnessAcquire : MemoryEvent :=
   shootdownRoundLockAcquireCas 50 ⟨1, by decide⟩ 15
 
-private def roundLockWitnessNext : MemoryEvent :=
+private noncomputable def roundLockWitnessNext : MemoryEvent :=
   { core := ⟨1, by decide⟩, loc := ⟨103⟩, isWrite := true,
     order := .relaxed, value := 0, seqNum := 16 }
 
-private def roundLockWitnessTrace : MemoryTrace :=
+private noncomputable def roundLockWitnessTrace : MemoryTrace :=
   { events := [roundLockWitnessCrit, roundLockWitnessRelease,
                roundLockWitnessAcquire, roundLockWitnessNext] }
 

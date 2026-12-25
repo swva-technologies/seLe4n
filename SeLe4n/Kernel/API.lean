@@ -2027,7 +2027,7 @@ theorem receiveReplyFault?_of_resolveReplyRecvReply_ok (gate : SyscallGate)
 
 /-- **The syscalls that name a reply capability to receive with**: the
 receive and the reply-receive.  No wildcard: a new syscall states its answer. -/
-def syscallNamesReply : SyscallId → Bool
+noncomputable def syscallNamesReply : SyscallId → Bool
   | .receive | .replyRecv => true
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
@@ -7109,7 +7109,7 @@ theorem sendDropsMessage_false_of_flowDenied (ctx : LabelingContext) (blocks : B
   simp [sendDropsMessage, hDeny]
 
 /-- The endpoint view the drop test reads: whether no receiver waits on it. -/
-def endpointReceiveIdleOf? : Option KernelObject → Option Bool
+noncomputable def endpointReceiveIdleOf? : Option KernelObject → Option Bool
   | some (.endpoint e) => some e.receiveQ.head.isNone
   | _ => none
 
@@ -7402,12 +7402,12 @@ theorem receiveCompletesSignal_false_of_flowDenied (ctx : LabelingContext)
   | some t => rw [h] at hDeny; simp [hDeny]
 
 /-- The TCB view the completion test reads: a thread's bound-notification code. -/
-def tcbBoundNotificationCodeOf? : Option KernelObject → Option UInt64
+noncomputable def tcbBoundNotificationCodeOf? : Option KernelObject → Option UInt64
   | some (.tcb t) => some t.boundNotificationCode
   | _ => none
 
 /-- The notification view the completion test reads: whether it holds a word. -/
-def notificationPendingOf? : Option KernelObject → Option Bool
+noncomputable def notificationPendingOf? : Option KernelObject → Option Bool
   | some (.notification n) => some n.pendingBadge.isSome
   | _ => none
 

@@ -919,7 +919,7 @@ argument about which cores the signal touches.
 No replenish segment: a signal moves no scheduling context, so the set is the
 run-queue side alone.  On the badge-accumulation path and on every fail-closed
 arm the write set is empty and the footprint is the table lock by itself. -/
-def schedLockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def schedLockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n.ObjId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (notificationSignalWriteSet st notificationId) []
 

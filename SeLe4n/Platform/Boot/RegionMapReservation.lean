@@ -213,7 +213,7 @@ theorem objId_injective (r : RootServerReservation) {i j : Nat} (hi : i < 2 ^ 64
     they are cut from, which are read off a board's account like an untyped's
     extent (`Boot.PlatformConfig.withoutExtents`).  Its thread, buffer address,
     object ids and slots are kept. -/
-def withoutMemory (r : RootServerReservation) : RootServerReservation :=
+noncomputable def withoutMemory (r : RootServerReservation) : RootServerReservation :=
   { r with base := SeLe4n.PAddr.ofNat 0, ramExtensions := [] }
 
 end RootServerReservation

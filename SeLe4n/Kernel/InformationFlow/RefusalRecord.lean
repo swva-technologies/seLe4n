@@ -333,7 +333,7 @@ def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
     receiver := r.refusedReceiver.getD ⟨0⟩ }
 
 /-- The slot holding `o`: the refusal, or vacant. -/
-def ofView : Option DeclassificationRefusal → RefusalSlot
+noncomputable def ofView : Option DeclassificationRefusal → RefusalSlot
   | some r => ofRefusal r
   | none => vacant
 

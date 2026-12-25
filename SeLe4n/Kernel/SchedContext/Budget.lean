@@ -542,7 +542,7 @@ refill `u` is merged into the last pending one when it overlaps or touches it;
 it is added behind the last when the refills are not at capacity; and at
 capacity it is merged into the last, which moves later so the two are adjacent
 (`tail.rTime = new.rTime - tail.rAmount`).  No amount is dropped. -/
-def scheduleUsedList (full : Bool) (u : ReplenishmentEntry) (P : List ReplenishmentEntry) :
+noncomputable def scheduleUsedList (full : Bool) (u : ReplenishmentEntry) (P : List ReplenishmentEntry) :
     List ReplenishmentEntry :=
   match P.getLast? with
   | none => [u]

@@ -828,7 +828,7 @@ problem inherent in a direct return-type change of
 `lifecyclePreRetypeCleanup` — the bare function remains the canonical
 proof-side entry point, and the tokenized form is layered on top via
 `ScrubToken.fromCleanup`. -/
-def lifecyclePreRetypeCleanupWithToken
+noncomputable def lifecyclePreRetypeCleanupWithToken
     (st : SystemState) (target : SeLe4n.ObjId)
     (currentObj newObj : KernelObject) :
     Except KernelError

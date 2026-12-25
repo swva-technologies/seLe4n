@@ -312,7 +312,7 @@ theorem mappingEpochs_vacant_of_ghost {r : VSpaceRoot}
 
 /-- **WS-BP BP7.1 (`v0.36.12`)**: the levels an address space's walk passes
 through below its root — 1, 2 and 3 in a 48-bit, 4 KiB-granule translation. -/
-def translationLevels : List Nat := [1, 2, 3]
+noncomputable def translationLevels : List Nat := [1, 2, 3]
 
 /-- The translation an address holds, read on the proof-only view (WS-SX words
 row: the kernel reads the leaf entry, `Architecture.leafDescriptorAt`). -/
@@ -1356,7 +1356,7 @@ theorem occupied_modify (cells : Array (Option Capability)) (i : Nat)
 /-- WS-BP BP7.1: **the CNode with slot `slot`'s capability recording mapping
 `m`** (`cspaceRecordFrameMapping`'s write); a slot holding nothing is left as
 it is. -/
-def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode :=
+noncomputable def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode :=
   match node.lookup slot with
   | some cap => node.insert slot (cap.withMapping (some m))
   | none => node
@@ -1445,7 +1445,7 @@ theorem recordMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n
 (`cspaceClearFrameMapping`'s write, seL4's `performPageInvocationUnmap`
 setting the slot capability's `capFMappedAddress` to `0` and its
 `capFMappedASID` to `asidInvalid`); a slot holding nothing is left as it is. -/
-def clearMapping (node : CNode) (slot : SeLe4n.Slot) : CNode :=
+noncomputable def clearMapping (node : CNode) (slot : SeLe4n.Slot) : CNode :=
   match node.lookup slot with
   | some cap => node.insert slot (cap.withMapping none)
   | none => node
@@ -4061,7 +4061,7 @@ is acyclic (no node is visited twice), `edges.length` fuel is always
 sufficient for complete BFS traversal.
 
 Value: matches `maxObjects` (65536) from `Model/State.lean`. -/
-def maxCdtDepth : Nat := 65536
+noncomputable def maxCdtDepth : Nat := 65536
 
 /-- AG8-E: `addEdge` increases `edges.length` by exactly 1. This is the
 key building block for maintaining the CDT depth bound `edges.length ≤ maxCdtDepth`

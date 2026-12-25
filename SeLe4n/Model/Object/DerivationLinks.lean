@@ -770,7 +770,7 @@ parent has the root chain that lists it, or itself alone when no chain does. -/
 namespace SlotList
 
 /-- The chain of `cs` that holds `r`, or `[r]` when none does. -/
-def chainOf (cs : List (List SlotRef)) (r : SlotRef) : List SlotRef :=
+noncomputable def chainOf (cs : List (List SlotRef)) (r : SlotRef) : List SlotRef :=
   (cs.find? fun c => decide (r ∈ c)).getD [r]
 
 /-- Two chains of a duplicate-free family that share a member are one chain. -/

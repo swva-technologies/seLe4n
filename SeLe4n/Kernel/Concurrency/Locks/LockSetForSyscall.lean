@@ -1432,7 +1432,7 @@ unconditionally `none` could not satisfy its own `iff`.
 
 There are `SyscallId.count = 44` arms; eight are declared and thirty-six
 answer `none`. -/
-def declaredFootprintSyscall : SyscallId → Bool
+noncomputable def declaredFootprintSyscall : SyscallId → Bool
   | .tcbSuspend
   | .send | .receive | .call | .reply | .replyRecv
   | .notificationSignal | .notificationWait => true

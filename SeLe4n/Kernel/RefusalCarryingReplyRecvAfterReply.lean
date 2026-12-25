@@ -288,7 +288,7 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
 /-- A decode in the fields a reply-receive's after-reply route reads: the
 operand and reply addresses, the message registers, and the message info's
 length, extra-capability count and label. -/
-def replyRecvDecodeNorm (d : SyscallDecodeResult) : SyscallDecodeResult :=
+noncomputable def replyRecvDecodeNorm (d : SyscallDecodeResult) : SyscallDecodeResult :=
   { capAddr := d.capAddr,
     msgInfo := { length := d.msgInfo.length, extraCaps := d.msgInfo.extraCaps,
                  label := d.msgInfo.label },

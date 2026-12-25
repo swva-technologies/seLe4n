@@ -24,7 +24,7 @@ section ReplyRecvDonationFrame
 off its run-queue links and its binding, a reply off its stack links, a
 scheduling context not at all, every other kind as it is.  The pop and the
 settle write nothing else. -/
-def popFieldsView : KernelObject → KernelObject
+noncomputable def popFieldsView : KernelObject → KernelObject
   | .tcb t => .tcb { t.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 }
   | .reply r => .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }
   | .schedContext _ => .schedContext default

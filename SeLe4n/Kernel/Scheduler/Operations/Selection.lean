@@ -242,7 +242,7 @@ def restoreIncomingContext (st : SystemState) (tid : SeLe4n.ThreadId) : SystemSt
     `(state, false)` when the thread's TCB lookup fails.
 
     Under `currentThreadValid`, the `false` branch is unreachable. -/
-def restoreIncomingContextChecked (st : SystemState)
+noncomputable def restoreIncomingContextChecked (st : SystemState)
     (tid : SeLe4n.ThreadId) : SystemState × Bool :=
   match st.getTcb? tid with
   | some inTcb =>

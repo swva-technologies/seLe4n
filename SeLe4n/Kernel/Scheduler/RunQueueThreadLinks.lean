@@ -45,10 +45,10 @@ def TCB.runLinkOn (tcb : TCB) (c : CoreId) : RunQueueLink :=
   if tcb.runCoreCode = c.val then TCB.runLink tcb else RunQueueLink.none
 
 /-- A queued entry with its successor replaced; any other entry kept. -/
-def RunQueueLink.withNextIfQueued (v : UInt64) (l : RunQueueLink) : RunQueueLink :=
+noncomputable def RunQueueLink.withNextIfQueued (v : UInt64) (l : RunQueueLink) : RunQueueLink :=
   if l.queued then { l with next := v } else l
 /-- A queued entry with its predecessor replaced; any other entry kept. -/
-def RunQueueLink.withPrevIfQueued (v : UInt64) (l : RunQueueLink) : RunQueueLink :=
+noncomputable def RunQueueLink.withPrevIfQueued (v : UInt64) (l : RunQueueLink) : RunQueueLink :=
   if l.queued then { l with prev := v } else l
 
 theorem TCB.runLinkOn_setNext (tcb : TCB) (v : UInt64) (c : CoreId) :
@@ -136,7 +136,7 @@ inductive SchedPoint where
   | block (c : CoreId)
 
 /-- The core a scheduling point is open on. -/
-def SchedPoint.core : SchedPoint → CoreId
+noncomputable def SchedPoint.core : SchedPoint → CoreId
   | .preempt c => c
   | .block c => c
 
@@ -2116,7 +2116,7 @@ theorem StateMono.updateTcb {st : SystemState} (hInv : st.objects.invExt) (tid :
     · exact fun _ => ⟨id, id, rfl⟩
 
 /-- The TCB an object slot holds, if any. -/
-def objTcb? : Option KernelObject → Option TCB
+noncomputable def objTcb? : Option KernelObject → Option TCB
   | some (.tcb t) => some t
   | _ => none
 
@@ -3511,7 +3511,7 @@ theorem runRemoveOnCore_current (st : SystemState) (c : CoreId) (t : SeLe4n.Thre
 
 /-- The run-queue entry an object slot gives a thread on core `c`: a TCB's, or
 the empty entry for any other slot. -/
-def objRunLinkOn : Option KernelObject → CoreId → RunQueueLink
+noncomputable def objRunLinkOn : Option KernelObject → CoreId → RunQueueLink
   | some (.tcb t), c => t.runLinkOn c
   | _, _ => RunQueueLink.none
 

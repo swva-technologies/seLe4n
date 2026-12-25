@@ -62,7 +62,7 @@ def contains (rq : RunQueue) (tid : ThreadId) : Bool := decide (tid ∈ rq.toLis
 
 instance : Membership ThreadId RunQueue where
   mem rq tid := rq.contains tid = true
-instance (tid : ThreadId) (rq : RunQueue) : Decidable (tid ∈ rq) :=
+noncomputable instance (tid : ThreadId) (rq : RunQueue) : Decidable (tid ∈ rq) :=
   inferInstanceAs (Decidable (rq.contains tid = true))
 
 /-- The priority a queued thread is queued at; `none` for a thread not queued. -/

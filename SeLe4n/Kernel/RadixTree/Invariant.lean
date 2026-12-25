@@ -209,7 +209,7 @@ theorem CNodeRadix.fanout_eq_slots_size (tree : CNodeRadix) :
 -- ============================================================================
 
 /-- Recursive count of `some` entries in a list. -/
-private def countSome : List (Option α) → Nat
+private noncomputable def countSome : List (Option α) → Nat
   | [] => 0
   | none :: rest => countSome rest
   | some _ :: rest => 1 + countSome rest
@@ -313,7 +313,7 @@ theorem CNodeRadix.size_erase_le (tree : CNodeRadix) (slot : SeLe4n.Slot) :
 
 /-- Recursive characterization of toList: collect occupied entries with their
 array indices, starting from `startIdx`. -/
-private def collectEntries (slots : List (Option Capability)) (startIdx : Nat)
+private noncomputable def collectEntries (slots : List (Option Capability)) (startIdx : Nat)
     : List (SeLe4n.Slot × Capability) :=
   match slots with
   | [] => []

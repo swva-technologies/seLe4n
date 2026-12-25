@@ -98,7 +98,7 @@ def insert (rq : ReplenishQueue) (scId : SchedContextId) (eligibleAt : UInt64)
 /-- Split entries into (due, remaining) at the given time. Since entries are
 sorted by eligibility time, this is a prefix split: all entries with
 `eligibleAt ≤ currentTime` form a prefix. O(k) where k = number of due entries. -/
-def splitDue (entries : List (SchedContextId × UInt64)) (currentTime : UInt64)
+noncomputable def splitDue (entries : List (SchedContextId × UInt64)) (currentTime : UInt64)
     : List SchedContextId × List (SchedContextId × UInt64) :=
   match entries with
   | [] => ([], [])
@@ -111,7 +111,7 @@ def splitDue (entries : List (SchedContextId × UInt64)) (currentTime : UInt64)
       ([], (scId, eligibleAt) :: tail)
 
 /-- Collect all entries due at `currentTime` and return the remaining queue. -/
-def popDue (rq : ReplenishQueue) (currentTime : UInt64)
+noncomputable def popDue (rq : ReplenishQueue) (currentTime : UInt64)
     : ReplenishQueue × List SchedContextId :=
   let (due, remaining) := splitDue rq.entries currentTime
   ({ entries := remaining, size := rq.size - due.length }, due)
@@ -130,7 +130,7 @@ noncomputable def remove (rq : ReplenishQueue) (scId : SchedContextId) : Repleni
 /-- WS-ZA ZA5.2: the entries `remove` keeps, by structural recursion, so each
 kept cell is rewritten in place when the queue is held once (`List.filter`
 compiles to an accumulator and a reverse, a fresh cell per kept entry). -/
-def removeEntries (scId : SchedContextId) :
+noncomputable def removeEntries (scId : SchedContextId) :
     List (SchedContextId × UInt64) → List (SchedContextId × UInt64)
   | [] => []
   | e :: rest => if e.1 == scId then removeEntries scId rest else e :: removeEntries scId rest
@@ -145,7 +145,7 @@ theorem removeEntries_eq (scId : SchedContextId) (l : List (SchedContextId × UI
 
 /-- WS-ZA ZA5.2: the compiled `remove` (`remove_eq_impl`): the queue is taken
 apart before it is rebuilt, so its record is reused too. -/
-def removeImpl (rq : ReplenishQueue) (scId : SchedContextId) : ReplenishQueue :=
+noncomputable def removeImpl (rq : ReplenishQueue) (scId : SchedContextId) : ReplenishQueue :=
   match rq with
   | ⟨entries, _⟩ =>
     let filtered := removeEntries scId entries

@@ -324,7 +324,7 @@ noncomputable def adapterFlushTlbHw (st : SystemState) : SystemState :=
 
 /-- AG6-F: Hardware-backed per-ASID TLB flush.
     Models the effect of `TLBI ASIDE1, Xt` (flush by ASID at EL1). -/
-def adapterFlushTlbByAsidHw (st : SystemState) (asid : ASID) : SystemState :=
+noncomputable def adapterFlushTlbByAsidHw (st : SystemState) (asid : ASID) : SystemState :=
   { st with tlb := adapterFlushTlbByAsid st.tlb asid }
 
 /-- AG6-F: Hardware-backed per-VAddr TLB flush.

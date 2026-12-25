@@ -133,7 +133,7 @@ ghost `lockSetHeld`.  Over the pair list; LS1.2 states it over `LockSet`. -/
 def heldAll (L : LockState) (c : CoreId) (pairs : List (LockKey × AccessMode)) : Prop :=
   ∀ p ∈ pairs, L.held c p.fst p.snd
 
-instance (L : LockState) (c : CoreId) (pairs : List (LockKey × AccessMode)) :
+noncomputable instance (L : LockState) (c : CoreId) (pairs : List (LockKey × AccessMode)) :
     Decidable (L.heldAll c pairs) := by
   unfold heldAll; exact inferInstance
 
@@ -143,7 +143,7 @@ instance (L : LockState) (c : CoreId) (pairs : List (LockKey × AccessMode)) :
 
 /-- Apply a sequence of `(key, op)` pairs in order: the common form of every
 fold below, and the one `applySeq_key` reads a single key's trace out of. -/
-def applySeq (L : LockState) (ops : List (LockKey × RwLockOp)) : LockState :=
+noncomputable def applySeq (L : LockState) (ops : List (LockKey × RwLockOp)) : LockState :=
   ops.foldl (fun L p => L.applyOp p.fst p.snd) L
 
 @[simp] theorem applySeq_nil (L : LockState) : L.applySeq [] = L := rfl
@@ -157,15 +157,15 @@ theorem applySeq_append (L : LockState) (ops₁ ops₂ : List (LockKey × RwLock
   simp only [applySeq, List.foldl_append]
 
 /-- The ops a footprint's growing phase applies. -/
-def acquireOps (c : CoreId) (pairs : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
+noncomputable def acquireOps (c : CoreId) (pairs : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
   pairs.map fun p => (p.fst, p.snd.toAcquireOp c)
 
 /-- The ops its release half applies. -/
-def releaseOps (c : CoreId) (pairs : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
+noncomputable def releaseOps (c : CoreId) (pairs : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
   pairs.map fun p => (p.fst, p.snd.toReleaseOp c)
 
 /-- The ops its withdrawal half applies. -/
-def cancelOps (c : CoreId) (pairs : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
+noncomputable def cancelOps (c : CoreId) (pairs : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
   pairs.map fun p => (p.fst, p.snd.toCancelOp c)
 
 /-- The 2PL growing phase: acquire in input order (the caller passes
@@ -222,7 +222,7 @@ theorem cancelAll_eq_applySeq (c : CoreId) (pairs : List (LockKey × AccessMode)
 
 /-- The whole bracket, as one op sequence: grow, withdraw in reverse, release
 in reverse. -/
-def bracketOps (c : CoreId) (seq : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
+noncomputable def bracketOps (c : CoreId) (seq : List (LockKey × AccessMode)) : List (LockKey × RwLockOp) :=
   acquireOps c seq ++ cancelOps c seq.reverse ++ releaseOps c seq.reverse
 
 theorem unwindAll_acquireAll_eq_applySeq (c : CoreId) (seq : List (LockKey × AccessMode))
@@ -232,7 +232,7 @@ theorem unwindAll_acquireAll_eq_applySeq (c : CoreId) (seq : List (LockKey × Ac
     acquireAll_eq_applySeq, applySeq_append]
 
 /-- The ops of a sequence that address key `k`, in order: one key's trace. -/
-def keyOps (k : LockKey) (ops : List (LockKey × RwLockOp)) : List RwLockOp :=
+noncomputable def keyOps (k : LockKey) (ops : List (LockKey × RwLockOp)) : List RwLockOp :=
   (ops.filter fun p => decide (p.fst = k)).map (·.snd)
 
 @[simp] theorem keyOps_nil (k : LockKey) : keyOps k [] = [] := rfl

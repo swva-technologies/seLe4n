@@ -37,7 +37,7 @@ selected within `k × maxPreemptionInterval` ticks.
 
 This is the inductive argument: each tick preempts or yields the current
 thread, advancing the target by one position, until it reaches position 0. -/
-def fifoProgressBound (position : Nat) (preemptionInterval : Nat) : Nat :=
+noncomputable def fifoProgressBound (position : Nat) (preemptionInterval : Nat) : Nat :=
   position * preemptionInterval
 
 /-- D5-H: The FIFO progress bound is monotone in position. -/

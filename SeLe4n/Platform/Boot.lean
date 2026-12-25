@@ -3398,7 +3398,7 @@ issues. Production boot paths should still use `bootFromPlatformChecked`.
 
 **Warning categories**:
 - Duplicate object IDs: "duplicate object ID: {n} (last-wins)" -/
-def bootFromPlatformWithWarnings (config : PlatformConfig)
+noncomputable def bootFromPlatformWithWarnings (config : PlatformConfig)
     : IntermediateState × List String :=
   let objWarnings := if objectIdsUnique config.initialObjects then []
     else config.initialObjects.foldl (fun (acc : List Nat × List String) entry =>
@@ -4511,12 +4511,12 @@ def bootAffinitiesDeclared
 /-- **WS-BP BP7.10**: an untyped with its physical extent forgotten — every
     other field (the device flag)
     kept. -/
-def untypedWithoutExtent (ut : UntypedObject) : UntypedObject :=
+noncomputable def untypedWithoutExtent (ut : UntypedObject) : UntypedObject :=
   { ut with regionBase := SeLe4n.PAddr.ofNat 0, regionSizeWord := 0 }
 
 /-- **WS-BP BP7.10**: a kernel object with its untyped extent forgotten, and
     every other object unchanged. -/
-def objectWithoutUntypedExtent : KernelObject → KernelObject
+noncomputable def objectWithoutUntypedExtent : KernelObject → KernelObject
   | .untyped ut => .untyped (untypedWithoutExtent ut)
   | obj => obj
 
@@ -4529,7 +4529,7 @@ theorem objectWithoutUntypedExtent_eq_vspaceRoot {obj : KernelObject} {vs : VSpa
   cases obj <;> first | exact h | cases h
 
 /-- **WS-BP BP7.10**: a boot entry with its untyped extent forgotten. -/
-def ObjectEntry.withoutUntypedExtent (e : ObjectEntry) : ObjectEntry where
+noncomputable def ObjectEntry.withoutUntypedExtent (e : ObjectEntry) : ObjectEntry where
   id := e.id
   obj := objectWithoutUntypedExtent e.obj
   hSlots := fun cn h => e.hSlots cn (objectWithoutUntypedExtent_eq_cnode h)
@@ -4551,7 +4551,7 @@ other gate on every account exactly when it passes them on one — which is how
 the RPi5 deployment's gates, decided by evaluation on the five RAM variants,
 hold at every first-gigabyte top the firmware may report (WS-BP BP7.10,
 `rpi5BoundPlatformConfigAt_withoutExtents`). -/
-def PlatformConfig.withoutExtents (c : PlatformConfig) : PlatformConfig :=
+noncomputable def PlatformConfig.withoutExtents (c : PlatformConfig) : PlatformConfig :=
   { c with
     initialObjects := c.initialObjects.map ObjectEntry.withoutUntypedExtent
     machineConfig := { c.machineConfig with memoryMap := [] }

@@ -184,7 +184,7 @@ theorem maskBy_full (a : AccessRightSet) : a.maskBy full = a := ext_word a.word_
 @[inline] def mem (s : AccessRightSet) (r : AccessRight) : Bool :=
   s.word &&& r.bitWord != 0
 
-instance : Membership AccessRight AccessRightSet where
+noncomputable instance : Membership AccessRight AccessRightSet where
   mem s r := AccessRightSet.mem s r = true
 
 instance (r : AccessRight) (s : AccessRightSet) : Decidable (r ∈ s) :=
@@ -1307,7 +1307,7 @@ def bounded (msg : IpcMessage) : Prop :=
 
 /-- WS-H12d/A-09: Decidable bounds check for runtime enforcement at IPC
 send boundaries. Returns `true` iff the message satisfies payload bounds. -/
-def checkBounds (msg : IpcMessage) : Bool :=
+noncomputable def checkBounds (msg : IpcMessage) : Bool :=
   msg.registers.size ≤ maxMessageRegisters
 
 theorem empty_bounded : IpcMessage.empty.bounded := by

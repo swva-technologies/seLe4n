@@ -246,7 +246,7 @@ theorem declassifyStoreEvent_predecessorTags
 The per-core read `currentOnCore c` is deliberate: under SMP "the current
 thread" is not a single value, and a boot-pinned read would attribute every
 secondary core's downgrade to whatever the boot core happened to be running. -/
-def declassificationSubjectDomainOnCore (ctx : GenericLabelingContext) (st : SystemState)
+noncomputable def declassificationSubjectDomainOnCore (ctx : GenericLabelingContext) (st : SystemState)
     (c : CoreId) : Option SecurityDomain :=
   (st.scheduler.currentOnCore c).map ctx.threadDomainOf
 

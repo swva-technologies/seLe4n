@@ -463,7 +463,7 @@ def rpi5InitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
     from the firmware's device tree (`PlatformConfig.fromDeviceTree`,
     `rpi5PlatformConfigFromDtb_ok_eq_fromDeviceTree`), so the deployment is
     stated over every account rather than over one board. -/
-def rpi5PlatformConfigFor (board : SeLe4n.MachineConfig) : PlatformConfig :=
+noncomputable def rpi5PlatformConfigFor (board : SeLe4n.MachineConfig) : PlatformConfig :=
   { initialObjects := rpi5InitialObjectsFor (rpi5VariantFor board)
     machineConfig := board }
 
@@ -1166,7 +1166,7 @@ theorem rpi5BoundPlatformConfigAt_checked (v : BCM2712Config) (hv : v.Admissible
     the checked boot with each declared core's idle thread stored, every
     configured thread still `.Inactive`.  (It was `rpi5DeploymentBootStateAt`
     until BP7.11, which added the stage that starts the initial threads.) -/
-def rpi5DeploymentIdleStateAt (v : BCM2712Config) : IntermediateState :=
+noncomputable def rpi5DeploymentIdleStateAt (v : BCM2712Config) : IntermediateState :=
   (PlatformBinding.declaredCores (platform := RPi5Platform)).foldl storeIdleThread
     (bootEnableInterruptsOp
       (installBootVSpaceRoot (bootFromPlatform (rpi5BoundPlatformConfigAt v))
@@ -1174,7 +1174,7 @@ def rpi5DeploymentIdleStateAt (v : BCM2712Config) : IntermediateState :=
 
 /-- **WS-BP BP7.11**: the started stage on variant `v`: the idle stage with both
     initial threads started. -/
-def rpi5DeploymentStartedStateAt (v : BCM2712Config) : IntermediateState :=
+noncomputable def rpi5DeploymentStartedStateAt (v : BCM2712Config) : IntermediateState :=
   (PlatformBinding.initialThreads (platform := RPi5Platform)).foldl startInitialThread
     (rpi5DeploymentIdleStateAt v)
 
@@ -1187,7 +1187,7 @@ def rpi5DeploymentStartedStateAt (v : BCM2712Config) : IntermediateState :=
     `linkBootCapabilities`), after the board's interrupt nodes are installed
     (WS-ZA ZA6.32, `installIrqNodes`) and the root task's IPC buffer built
     (WS-SX SX5.3, `installRootServer`). -/
-def rpi5DeploymentBootStateAt (v : BCM2712Config) : IntermediateState :=
+noncomputable def rpi5DeploymentBootStateAt (v : BCM2712Config) : IntermediateState :=
   linkBootCapabilities (rpi5BoundPlatformConfigAt v)
     (installRootServer (rpi5BoundPlatformConfigAt v)
       (installIrqNodes (irqNodeLineCount (rpi5BoundPlatformConfigAt v)) (rpi5DeploymentStartedStateAt v)))

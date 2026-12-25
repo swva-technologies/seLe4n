@@ -396,7 +396,7 @@ no thread, and a write of it reads back as none
 @[macro_inline] def setRunQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueue) :
     SchedulerState := { s with runQueue := s.runQueue.map (·.set c.val v c.isLt) }
 /-- WS-ZA ZA4.5: write core `c`'s run-queue ends. -/
-def setRunQueueEndsOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueueEnds) :
+noncomputable def setRunQueueEndsOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueueEnds) :
     SchedulerState := { s with runQueueEnds := s.runQueueEnds.set c.val v c.isLt }
 /-- WS-ZA ZA4.5: core `c`'s run-queue ends rewritten by `f` in their slot.  The
 ends are taken out of the slot (which holds the shared `RunQueueEnds.empty`
@@ -6813,7 +6813,7 @@ matches the result builds no `some` (WS-ZA ZA2.5). -/
   | some cn => cn.lookup ref.slot
 
 /-- The modeled owner of a slot is its containing CNode. -/
-def ownerOfSlot (ref : SlotRef) : CSpaceOwner :=
+noncomputable def ownerOfSlot (ref : SlotRef) : CSpaceOwner :=
   ref.cnode
 
 /-- Logical ownership relation for occupied slots. -/
@@ -7790,7 +7790,7 @@ CNode write path with no consumer.
 Enumerated constructor by constructor rather than with a wildcard: a kind added
 to `KernelObjectType` fails to elaborate here until it is classified, where a
 wildcard would classify it neutral by default — the fail-open direction. -/
-def KernelObjectType.rewriteNeutral : KernelObjectType → Bool
+noncomputable def KernelObjectType.rewriteNeutral : KernelObjectType → Bool
   | .tcb => true
   | .endpoint => true
   | .notification => true

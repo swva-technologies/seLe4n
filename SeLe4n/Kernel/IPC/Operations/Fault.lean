@@ -321,7 +321,7 @@ queues, the donation chain or the reply links, and this writes none of them
 The `.Inactive` store is the typed in-place rewrite `SystemState.updateTcb`
 over the descheduled state (`v0.35.70`): the identity on a miss, which is the
 totality this transition must keep. -/
-def faultSuspend (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def faultSuspend (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   (removeRunnable st tid).updateTcb tid fun tcb => { tcb with threadState := .Inactive }
 
 /-- WS-RR RR4.15: the reply-declined disposition — deschedule, mark
@@ -342,7 +342,7 @@ overwrites in the same transition.  Clearing it would additionally need a
 state-dependent guard, since a `.blockedOnSend` or `.blockedOnCall` thread
 must *keep* its message
 (`blockedThreadsPendingMessageConsistent`), and would buy no behaviour. -/
-def faultAbandon (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def faultAbandon (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   (removeRunnable st tid).updateTcb tid fun tcb =>
     { tcb.setPendingFault none with threadState := .Inactive }
 

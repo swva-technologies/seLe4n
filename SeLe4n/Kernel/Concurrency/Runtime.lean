@@ -133,7 +133,7 @@ theorem currentCoreId_in_range_marker (c : CoreId) : c.val < numCores :=
     **Behaviour**: on hardware parks the calling core on `wfe` until
     an event or interrupt arrives.  On host the stub returns
     immediately. -/
-def idleWait : BaseIO Unit :=
+noncomputable def idleWait : BaseIO Unit :=
   Platform.FFI.ffiIdleWait
 
 /-- **WS-SM SM1.I.3**: typed wrapper for
@@ -143,7 +143,7 @@ def idleWait : BaseIO Unit :=
     call began (≥ 0; 0 on host).  The Lean caller compares
     `elapsed >= maxTicks` to detect "did we time out without seeing an
     event". -/
-def idleWaitBounded (maxTicks : UInt64) : BaseIO UInt64 :=
+noncomputable def idleWaitBounded (maxTicks : UInt64) : BaseIO UInt64 :=
   Platform.FFI.ffiIdleWaitBounded maxTicks
 
 -- ============================================================================
@@ -424,7 +424,7 @@ theorem word_lt_switchToThreadHwTidBound (tid : SeLe4n.ThreadId) :
     Reads the per-core current-thread id the HAL recorded for core `c` (the
     value of the most recent `switchToThreadHw` for that core).  Returns the
     HAL sentinel (`u64::MAX`) for a core with no switch recorded yet. -/
-def perCoreCurrentThreadHw (c : CoreId) : BaseIO UInt64 :=
+noncomputable def perCoreCurrentThreadHw (c : CoreId) : BaseIO UInt64 :=
   Platform.FFI.ffiPerCoreCurrentThread (UInt64.ofNat c.val)
 
 /-- **WS-SM SM5.B.7** structural marker: on an FFI-encodable `tid`
@@ -581,7 +581,7 @@ core for, and the core it yields is the one the verified step used. -/
 /-- **WS-BP BP7.3**: save the frame a per-core entry captured into the core its
 raw id names — nothing when the id names no core, exactly as the verified steps
 refuse it. -/
-def saveCapturedTrapFrameAt (st : SeLe4n.Model.SystemState) (coreId : UInt64)
+noncomputable def saveCapturedTrapFrameAt (st : SeLe4n.Model.SystemState) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) : SeLe4n.Model.SystemState :=
   match coreIdOfUInt64? coreId with
   | some c => Architecture.saveCapturedTrapFrame st c frame
@@ -590,7 +590,7 @@ def saveCapturedTrapFrameAt (st : SeLe4n.Model.SystemState) (coreId : UInt64)
 /-- **PR #904 review (`v0.36.41`)**: `saveCapturedTrapFrameAt` for an entry whose
 exception is an `SVC` — a vacated core's frame is rewound to the `SVC`
 (`Architecture.saveCapturedSyscallFrame`), so the resident thread re-issues it. -/
-def saveCapturedSyscallFrameAt (st : SeLe4n.Model.SystemState) (coreId : UInt64)
+noncomputable def saveCapturedSyscallFrameAt (st : SeLe4n.Model.SystemState) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) : SeLe4n.Model.SystemState :=
   match coreIdOfUInt64? coreId with
   | some c => Architecture.saveCapturedSyscallFrame st c frame
@@ -853,7 +853,7 @@ def dedupCrossCoreSgis (sgis : List (CoreId × SgiKind)) : List (CoreId × SgiKi
     committed and visible: each `ffi_send_sgi` emits `dsb ish` before writing
     `GICD_SGIR`, so a poked core observes the thread's new run-queue bucket
     before its `.reschedule` SGI fires. -/
-def fireCrossCoreSgis (sgis : List (CoreId × SgiKind)) : BaseIO Unit :=
+noncomputable def fireCrossCoreSgis (sgis : List (CoreId × SgiKind)) : BaseIO Unit :=
   (dedupCrossCoreSgis sgis).forM (fun s => sendSgiToCore s.1 s.2)
 
 /-- **WS-SM SM5.F.4** marker: `dedupCrossCoreSgis []` is `[]`. -/
@@ -1094,7 +1094,7 @@ theorem stallsOn_of_unchanged (decided : SeLe4n.WordVec numCores) (e c : CoreId)
     the runtime effect of the pure `Architecture.acknowledgeShootdown` at
     core `c` (plan §3.2 step 4c; the SM7.B.4 release edge).  Monotone on
     the Rust side, so an acknowledgment names the round it discharged. -/
-def shootdownAckRound (c : CoreId) (gen : Nat) : BaseIO Unit :=
+noncomputable def shootdownAckRound (c : CoreId) (gen : Nat) : BaseIO Unit :=
   Platform.FFI.ffiShootdownAckRound (UInt64.ofNat c.val) (UInt64.ofNat gen)
 
 /-- **WS-SM SM7.B.7 + SM7.F.3**: the cooperative round-lock acquire's
@@ -1195,7 +1195,7 @@ def coreOnlineInMask (mask : UInt64) (c : CoreId) : Bool :=
 /-- **WS-SM SM7.B.2**: is core `c` online?  Single-core convenience
     form — one mask read, one bit test.  Round-scoped callers should
     snapshot `shootdownOnlineMask` once instead. -/
-def shootdownCoreOnline (c : CoreId) : BaseIO Bool := do
+noncomputable def shootdownCoreOnline (c : CoreId) : BaseIO Bool := do
   let mask ← shootdownOnlineMask
   return coreOnlineInMask mask c
 

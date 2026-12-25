@@ -230,7 +230,7 @@ def originateWindow (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (exB : Bo
 
 /-- The specification's final pass: the origination tags of `events`, those
 naming an excluded key dropped, each joined at its key. -/
-def originationPass (noRelease excluded : List SeLe4n.ObjId)
+noncomputable def originationPass (noRelease excluded : List SeLe4n.ObjId)
     (events : List DeclassificationEvent) (s : SystemState) : SystemState :=
   ((originationTags noRelease events).filter (fun p => !excluded.contains p.1)).foldl
     (fun s p => joinTaintAt s p.1 (TaintWords.singletonWords p.2)) s

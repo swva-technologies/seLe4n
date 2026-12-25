@@ -1652,16 +1652,16 @@ abbrev KernelM (σ ε α : Type) := σ → Except ε (α × σ)
 
 namespace KernelM
 
-def pure {σ ε α : Type} (a : α) : KernelM σ ε α :=
+@[inline] def pure {σ ε α : Type} (a : α) : KernelM σ ε α :=
   fun s => Except.ok (a, s)
 
-def bind {σ ε α β : Type} (m : KernelM σ ε α) (f : α → KernelM σ ε β) : KernelM σ ε β :=
+@[inline] def bind {σ ε α β : Type} (m : KernelM σ ε α) (f : α → KernelM σ ε β) : KernelM σ ε β :=
   fun s =>
     match m s with
     | .error e => .error e
     | .ok (a, s') => f a s'
 
-instance {σ ε : Type} : Monad (KernelM σ ε) where
+@[inline] instance {σ ε : Type} : Monad (KernelM σ ε) where
   pure := pure
   bind := bind
 
@@ -1729,7 +1729,7 @@ end KernelM
     state operations (`MonadStateOf.get`, `MonadStateOf.set`, `MonadStateOf.modifyGet`).
     This allows `KernelM` to compose with generic monadic combinators that
     require state access through the typeclass interface. -/
-instance {ε : Type} : MonadStateOf σ (KernelM σ ε) where
+@[inline] instance {ε : Type} : MonadStateOf σ (KernelM σ ε) where
   get := fun s => .ok (s, s)
   set s := fun _ => .ok ((), s)
   modifyGet f := fun s => let (a, s') := f s; .ok (a, s')
@@ -1737,7 +1737,7 @@ instance {ε : Type} : MonadStateOf σ (KernelM σ ε) where
 /-- S1-K: `MonadExceptOf` instance for `KernelM`, enabling generic monadic
     error handling (`MonadExceptOf.throw`, `MonadExceptOf.tryCatch`).
     This allows `KernelM` to compose with generic error-handling combinators. -/
-instance {σ : Type} : MonadExceptOf ε (KernelM σ ε) where
+@[inline] instance {σ : Type} : MonadExceptOf ε (KernelM σ ε) where
   throw err := fun _ => .error err
   tryCatch m handler := fun s =>
     match m s with
@@ -2132,7 +2132,7 @@ theorem CPtr.guardBits_lt (addr : CPtr) (s radix guard : Nat) :
   Nat.mod_lt _ (Nat.two_pow_pos guard)
 
 /-- `CPtr.guardBits` on the word. -/
-def CPtr.guardBitsImpl (addr : CPtr) (s radix guard : Nat) : Nat :=
+noncomputable def CPtr.guardBitsImpl (addr : CPtr) (s radix guard : Nat) : Nat :=
   (lowWord (shiftWord addr.word (s + radix)) guard).toNat
 
 /-- **The slot a CNode level of `radix` bits resolves the address to**, above

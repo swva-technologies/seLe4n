@@ -329,7 +329,7 @@ def qemuVirtInitialObjects : List ObjectEntry :=
 /-- The deployment's configuration on a board account — the caller's half.
     `bindPlatformConfig` supplies the binding's machine configuration and boot
     root. -/
-def qemuVirtPlatformConfigFor (board : SeLe4n.MachineConfig) : PlatformConfig :=
+noncomputable def qemuVirtPlatformConfigFor (board : SeLe4n.MachineConfig) : PlatformConfig :=
   { initialObjects := qemuVirtInitialObjects
     machineConfig := board }
 
