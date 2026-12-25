@@ -731,7 +731,7 @@ pub unsafe fn utf8_set(s: Obj, i: Obj, c: u32) -> Obj {
 // The exported names
 // ==========================================================================
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
 

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.194-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.195-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -153,12 +153,12 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.194` |
+| **バージョン** | `0.37.195` |
 | **Lean ツールチェーン** | `v4.37.1` |
 | **本番 Lean コード行数** | 802 ファイルにわたる 731,410 行 |
 | **テスト Lean コード行数** | 71 テストスイートにわたる 91,899 行 |
 | **証明済み宣言数** | 27,929 件の定理/補題宣言（sorry/axiom ゼロ） |
-| **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、およびホストテスト `sele4n-lean-boundary` |
+| **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、`sele4n-lean-runtime`（カーネルとユーザープログラムがリンクする Lean ランタイム）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
 | **ワークストリーム** | 開いている各ワークストリームの状態：[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)。索引と負債台帳：[`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
@@ -288,7 +288,7 @@ SeLe4n/
 ├── Testing/                     Test harness, state builder, invariant checks, censuses
 Main.lean                        Executable entry point
 tests/                           Executable test suites + fixtures
-rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-hal, sele4n-lean-boundary
+rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-hal, sele4n-lean-runtime, sele4n-lean-boundary
 ```
 
 各サブシステムは **Operations/Invariant 分離** に従います。遷移は

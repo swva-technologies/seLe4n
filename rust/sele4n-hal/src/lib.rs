@@ -42,6 +42,10 @@
 //!   (WS-SM SM1.B; closes SMP-M4)
 //! - `lean_heap` — the Lean heap: the linker-placed arena and the
 //!   allocator behind `lean.h`'s small-object API (WS-BP BP2.1)
+//! - `lean_runtime` — the crate `sele4n-lean-runtime`, the kernel's Lean
+//!   runtime (WS-BP BP2.2, a crate of its own since WS-VZ VZ1.1), and
+//!   `lean_platform`, the allocator, diagnostic line and halt the HAL
+//!   installs for it
 
 #![no_std]
 // HAL crate requires unsafe code for hardware instructions (MRS/MSR, MMIO,
@@ -368,10 +372,14 @@ pub mod lean_heap;
 pub mod region;
 
 // WS-BP BP2.2: the kernel's own Lean runtime — objects, closures, big numbers,
-// strings, arrays, `ST.Ref` — over the heap above.  Its C entry points are
-// exported under `hw_target`; the set it must provide is derived from the Lean
-// archive's link and checked by the archive lane.
-pub mod lean_runtime;
+// strings, arrays, `ST.Ref` — over the heap above.  WS-VZ VZ1.1 made it the
+// crate `sele4n-lean-runtime`, so a user program links the same runtime; the
+// HAL names it `lean_runtime` and installs its platform (the heap above, the
+// boot UART, the system halt) in `lean_platform`.  Its C entry points are
+// exported under `hw_target` (the crate's `exports`); the set it must provide
+// is derived from the Lean archive's link and checked by the archive lane.
+pub use sele4n_lean_runtime as lean_runtime;
+pub mod lean_platform;
 
 // WS-BP BP2.3/BP2.4: the primary's entry into the Lean kernel.  The library
 // initializer runs first, its `IO` result is checked, and a refusal halts the

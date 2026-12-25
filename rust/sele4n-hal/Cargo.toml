@@ -7,6 +7,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# WS-VZ VZ1.1: the kernel's Lean runtime, a crate of its own so a user program
+# links the same one.  An in-tree path dependency with no dependencies of its
+# own; the HAL installs its platform (`src/lean_platform.rs`).
+sele4n-lean-runtime = { path = "../sele4n-lean-runtime" }
 
 [dev-dependencies]
 # WS-SM SM5.H.4 audit: the HAL `Syscall` mirror (svc_dispatch.rs) and the
@@ -42,7 +46,7 @@ loom = "0.7"
 
 [features]
 default = []
-hw_target = []
+hw_target = ["sele4n-lean-runtime/exports"]
 # WS-RR RR1.3: gate for the host-side developer tools that live in this
 # crate but are not kernel code.  `src/bin/rw_lock_oracle.rs` is the
 # Tier-5 cross-language correspondence oracle: it reads an op sequence

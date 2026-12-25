@@ -1,0 +1,22 @@
+[package]
+name = "sele4n-lean-runtime"
+description = "The freestanding Rust runtime that Lean-compiled C links against: objects, closures, big numbers, strings, arrays and ST.Ref, over an allocator the linking program supplies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# No dependencies, and none may be added: the crate is part of every image that
+# links Lean, the kernel's and a user program's alike.  What it needs from the
+# program it is linked into (an allocator, a diagnostic line and a halt) it
+# names in `Platform` and the program supplies with `lean_runtime_platform!`.
+[dependencies]
+
+[features]
+default = []
+# The C entry points `lean.h` and Lean-compiled C call (`lean_nat_big_add`,
+# `lean_mk_string`, ...), as `#[no_mangle]` symbols.  Off by default, so a host
+# build or test compiles no symbol that would collide with upstream's
+# `libleanshared`; an image that links Lean-compiled C turns it on (the HAL's
+# `hw_target` does).
+exports = []

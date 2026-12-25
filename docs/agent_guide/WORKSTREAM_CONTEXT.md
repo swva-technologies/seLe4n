@@ -705,8 +705,11 @@ completeness gate. Each phase joins its invariants to
 register access uses the EL1 name, which the host extensions redirect at EL2,
 and adds no EL2 register write outside `boot.S`'s pinned entry sequence; a new
 invocation label goes after the last one, so the hypervisor labels follow
-without moving any; and VZ1.1 (the Lean runtime as a crate) may land ahead of
-the workstream, because Odo's VM2.3 needs it.
+without moving any; and the Lean runtime is the crate `sele4n-lean-runtime`
+(VZ1.1, landed ahead of the workstream at `v0.37.195`), which user programs
+link too: it takes nothing from the kernel but what its `Platform` trait
+names, so kernel-only code stays in the HAL (the kernel's platform is
+`rust/sele4n-hal/src/lean_platform.rs`).
 
 ### WS-CB Hierarchical constant-bandwidth servers — PLANNED (registered v0.34.49; opens after WS-CV)
 
@@ -1102,7 +1105,7 @@ every region); not attacker-reachable, registered in `docs/REGISTERED_DEBT.md`
 table B, owned by BP3.2.
 
 **BP2.2 — the kernel's Lean runtime is its own, in Rust** (`v0.36.2`,
-`rust/sele4n-hal/src/lean_runtime/`; maintainer's decision: no C++ in the image).
+`rust/sele4n-lean-runtime/src/`; maintainer's decision: no C++ in the image).
 Upstream's `libleanrt` is C++ over the standard library, threads and an OS; the
 kernel provides the part its Lean objects reach.  Seven things new code must
 respect.  (1) **The surface is derived**: the archive lane links `libsele4n.a`

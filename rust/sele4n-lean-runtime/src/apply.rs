@@ -285,7 +285,7 @@ pub unsafe fn apply(f: Obj, args: &[Obj]) -> Obj {
     }
 }
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
 

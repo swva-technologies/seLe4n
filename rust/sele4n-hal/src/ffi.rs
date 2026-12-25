@@ -2294,14 +2294,14 @@ mod tests {
 
         let mut frame = distinct_frame();
         let expected = crate::trap::trap_frame_context(&frame);
-        let before = crate::lean_runtime::allocations();
+        let before = crate::lean_platform::allocations();
         let some = {
             let _g = crate::trap::InFlightFrame::publish_in(&slots, 1, &mut frame);
             // SAFETY: this test is the only user of `objects`.
             unsafe { ffi_trap_context_in(&slots, &objects, 1) }
         };
         assert_eq!(
-            crate::lean_runtime::allocations(),
+            crate::lean_platform::allocations(),
             before,
             "nothing allocated"
         );

@@ -9,9 +9,9 @@ build = "build.rs"
 
 # No dependencies: the crate links the compiled host Lean archives and the
 # toolchain's `libleanshared`, resolved by `build.rs`, and nothing else.  It
-# deliberately does not depend on `sele4n-hal`, whose own Lean runtime
-# (`lean_runtime`, `#[no_mangle] lean_*`) would be a second definition of
-# every runtime symbol `libleanshared` provides.
+# deliberately does not depend on `sele4n-hal`, whose Lean runtime
+# (`sele4n-lean-runtime` with its `exports`, `#[no_mangle] lean_*`) would be a
+# second definition of every runtime symbol `libleanshared` provides.
 [dependencies]
 
 [build-dependencies]

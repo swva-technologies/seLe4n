@@ -23,7 +23,7 @@ use std::string::String;
 use std::string::ToString;
 use std::vec::Vec;
 
-const FIXTURE: &str = include_str!("../../../../tests/fixtures/lean_runtime_conformance.expected");
+const FIXTURE: &str = include_str!("../../../tests/fixtures/lean_runtime_conformance.expected");
 
 /// Hexadecimal digits (`0x…`, `-0x…`) to sign and limbs.
 fn parse_hex_number(s: &str) -> (bool, Vec<u64>) {
@@ -161,7 +161,7 @@ unsafe fn both_paths(line: &str, s: Obj, expected: &str, op: impl Fn(Obj) -> Obj
 
 #[test]
 fn every_fixture_line_is_what_upstream_computes() {
-    let before = super::mem::live_allocations();
+    let before = super::test_platform::live_allocations();
     let mut nats: HashMap<usize, Obj> = HashMap::new();
     let mut ints: HashMap<usize, Obj> = HashMap::new();
     let mut strs: HashMap<usize, Obj> = HashMap::new();
@@ -404,7 +404,7 @@ fn every_fixture_line_is_what_upstream_computes() {
         unsafe { dec(*o) };
     }
     assert_eq!(
-        super::mem::live_allocations(),
+        super::test_platform::live_allocations(),
         before,
         "the run leaked or double-freed"
     );

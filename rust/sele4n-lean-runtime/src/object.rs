@@ -747,7 +747,7 @@ pub unsafe fn sharecommon_hash(o: Obj) -> u64 {
 // The exported names
 // ==========================================================================
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
 

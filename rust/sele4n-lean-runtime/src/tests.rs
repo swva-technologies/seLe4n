@@ -9,7 +9,7 @@ use super::*;
 use std::vec::Vec;
 
 fn live() -> usize {
-    mem::live_allocations()
+    test_platform::live_allocations()
 }
 
 /// A list of `n` boxed numbers, `[0, 1, …, n - 1]`.
@@ -864,7 +864,7 @@ fn every_scratch_buffer_is_returned() {
 #[test]
 fn small_big_number_arithmetic_allocates_only_its_big_result() {
     let word = nat::canonical(false, &[0, 1], false); // 2 ^ 64
-    let before = mem::allocations();
+    let before = test_platform::allocations();
     // SAFETY: borrowed numbers; owned results released.
     unsafe {
         let r = nat::nat_big_mod(boxed(4), word);
@@ -873,13 +873,21 @@ fn small_big_number_arithmetic_allocates_only_its_big_result() {
         assert_eq!(unbox(r), 0);
         let r = nat::nat_pow(boxed(2), boxed(60));
         assert_eq!(unbox(r), 1 << 60);
-        assert_eq!(mem::allocations(), before, "scalar results");
+        assert_eq!(test_platform::allocations(), before, "scalar results");
         let r = nat::nat_big_sub(word, boxed(1));
         assert!(!is_scalar(r));
-        assert_eq!(mem::allocations(), before + 1, "the big result alone");
+        assert_eq!(
+            test_platform::allocations(),
+            before + 1,
+            "the big result alone"
+        );
         dec(r);
         let r = nat::nat_pow(boxed(2), boxed(64));
-        assert_eq!(mem::allocations(), before + 2, "the big result alone");
+        assert_eq!(
+            test_platform::allocations(),
+            before + 2,
+            "the big result alone"
+        );
         assert_eq!(nat::nat_big_cmp(r, word), core::cmp::Ordering::Equal);
         dec(r);
         dec(word);
@@ -1029,7 +1037,7 @@ fn knuth_division_agrees_with_bitwise_long_division_on_structured_operands() {
 
 #[test]
 fn the_census_decides_exactly_the_symbols_this_runtime_does_not_provide() {
-    const CENSUS: &str = include_str!("../../../../SeLe4n/Testing/RuntimeEnvironmentCensus.lean");
+    const CENSUS: &str = include_str!("../../../SeLe4n/Testing/RuntimeEnvironmentCensus.lean");
     let start = CENSUS
         .find("def runtimeUnprovidedSymbols : List String :=")
         .expect("the census declares its symbol list");

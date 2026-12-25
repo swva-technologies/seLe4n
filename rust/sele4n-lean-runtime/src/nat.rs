@@ -1067,7 +1067,7 @@ pub unsafe fn int_low_u64(a: Obj) -> u64 {
 // The exported names
 // ==========================================================================
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
     use core::cmp::Ordering;
