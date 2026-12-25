@@ -98,7 +98,7 @@ def bounds : List (Bound × List String) := [
     "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsWith.spec_2",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlot",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtent",
-    "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW",
+    "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.Architecture.overflowDeliveryWrites",
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",

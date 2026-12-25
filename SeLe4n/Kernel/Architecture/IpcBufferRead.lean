@@ -271,9 +271,189 @@ bytes, so no `Option`, list or closure is built. -/
 @[inline] def syncedWordAt (b : ByteArray) (n : Nat) (pa : PAddr) : UInt64 :=
   syncedWordFrom b pa 0 n
 
-/-- `syncedWordAt` over a machine state: the word its entry captured at `pa`. -/
+/-- `syncedWordAt` over a machine state: the word its entry captured at `pa`.
+A buffer of `2 ^ 32` bytes or more holds no words: the HAL's buffer is a few
+kilobytes, and the bound lets the read address every byte with a 32-bit
+offset (`userWordAtImpl`). -/
 @[inline] def userWordAt (ms : MachineState) (pa : PAddr) : UInt64 :=
-  syncedWordAt ms.entryWordBytes ms.entryWordCount pa
+  if ms.entryWordBytes.size < 4294967296 then
+    syncedWordAt ms.entryWordBytes ms.entryWordCount pa
+  else 0
+
+/-! #### The read as compiled: 32-bit offsets, word counters -/
+
+/-- Byte `o + c` of `b`, the offset a word narrowed to 32 bits before it
+becomes a `Nat`, so the index is a small number on every path. -/
+@[inline] def byteAtW (b : ByteArray) (o c : UInt64) : UInt8 := b.get! (o + c).toUInt32.toNat
+
+theorem byteIdx_eq {o c : UInt64} (h : o.toNat + c.toNat < 2 ^ 32) :
+    (o + c).toUInt32.toNat = o.toNat + c.toNat := by
+  rw [UInt64.toNat_toUInt32, UInt64.toNat_add, Nat.mod_eq_of_lt (show o.toNat + c.toNat < 2 ^ 64 by omega),
+    Nat.mod_eq_of_lt h]
+
+/-- `le64At` at the word offset `o`, each byte read through `byteAtW`
+(`le64AtW_eq`). -/
+@[inline] def le64AtW (b : ByteArray) (o : UInt64) : UInt64 :=
+  (byteAtW b o 0).toUInt64 ||| ((byteAtW b o 1).toUInt64 <<< 8) |||
+    ((byteAtW b o 2).toUInt64 <<< 16) ||| ((byteAtW b o 3).toUInt64 <<< 24) |||
+    ((byteAtW b o 4).toUInt64 <<< 32) ||| ((byteAtW b o 5).toUInt64 <<< 40) |||
+    ((byteAtW b o 6).toUInt64 <<< 48) ||| ((byteAtW b o 7).toUInt64 <<< 56)
+
+theorem le64AtW_eq (b : ByteArray) {o : UInt64} (h : o.toNat + 8 ≤ 2 ^ 32) :
+    le64AtW b o = le64At b o.toNat := by
+  unfold le64AtW byteAtW le64At
+  rw [byteIdx_eq (c := 0) (by simp; omega), byteIdx_eq (c := 1) (by simp; omega),
+    byteIdx_eq (c := 2) (by simp; omega), byteIdx_eq (c := 3) (by simp; omega),
+    byteIdx_eq (c := 4) (by simp; omega), byteIdx_eq (c := 5) (by simp; omega),
+    byteIdx_eq (c := 6) (by simp; omega), byteIdx_eq (c := 7) (by simp; omega)]
+  simp
+
+/-- A word wholly past the buffer's end reads 0. -/
+theorem le64At_of_size_le {b : ByteArray} {off : Nat} (h : b.size ≤ off) : le64At b off = 0 := by
+  unfold le64At
+  simp only [SeLe4n.WordArray.get!_of_size_le b (k := off) h,
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 1) (by omega),
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 2) (by omega),
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 3) (by omega),
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 4) (by omega),
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 5) (by omega),
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 6) (by omega),
+    SeLe4n.WordArray.get!_of_size_le b (k := off + 7) (by omega)]
+  decide
+
+/-- Pairs wholly past the buffer's end name address 0 with word 0, so a read
+among them answers 0 whatever it looks for. -/
+theorem syncedWordFrom_beyond (b : ByteArray) (pa : PAddr) :
+    ∀ (k i : Nat), b.size ≤ 16 * i → syncedWordFrom b pa i k = 0
+  | 0, _, _ => rfl
+  | k + 1, i, h => by
+    unfold syncedWordFrom
+    split
+    · unfold pairWord; exact le64At_of_size_le (by omega)
+    · exact syncedWordFrom_beyond b pa k (i + 1) (by omega)
+
+/-- Pairs past the buffer's end change no read. -/
+theorem syncedWordFrom_truncate (b : ByteArray) (pa : PAddr) :
+    ∀ (a c i : Nat), b.size ≤ 16 * (i + a) → syncedWordFrom b pa i (a + c) = syncedWordFrom b pa i a
+  | 0, c, i, h => by rw [Nat.zero_add, syncedWordFrom_beyond b pa c i (by omega)]; rfl
+  | a + 1, c, i, h => by
+    rw [Nat.add_right_comm]
+    unfold syncedWordFrom
+    split
+    · rfl
+    · exact syncedWordFrom_truncate b pa a c (i + 1) (by omega)
+
+theorem toNat_sub_one_of_ne_zero {k : UInt64} (h : k ≠ 0) : (k - 1).toNat = k.toNat - 1 := by
+  have hk : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+  simp
+
+/-- The pairs from byte offset `o` (`k` of them), read with word counters: the
+first naming the address word `paw` answers its word. -/
+def syncedWordLoop (b : ByteArray) (paw o k : UInt64) : UInt64 :=
+  if h : k = 0 then 0
+  else if le64AtW b o == paw then le64AtW b (o + 8)
+  else syncedWordLoop b paw (o + 16) (k - 1)
+termination_by k.toNat
+decreasing_by
+  rw [toNat_sub_one_of_ne_zero h]
+  have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+  omega
+
+theorem syncedWordLoop_eq (b : ByteArray) (pa : PAddr) :
+    ∀ (n : Nat) (k o : UInt64) (i : Nat), k.toNat = n → o.toNat = 16 * i →
+      16 * (i + n) ≤ 2 ^ 32 → syncedWordLoop b pa.word o k = syncedWordFrom b pa i n
+  | 0, k, o, i, hk, _, _ => by
+    have : k = 0 := UInt64.toNat_inj.mp (by simpa using hk)
+    subst this; rw [syncedWordLoop]; rfl
+  | n + 1, k, o, i, hk, ho, hb => by
+    have hk0 : k ≠ 0 := fun e => by subst e; simp at hk
+    rw [syncedWordLoop, dite_eq_right hk0]
+    unfold syncedWordFrom
+    have h1 : o.toNat + 8 ≤ 2 ^ 32 := by rw [ho]; omega
+    have h8 : (o + 8).toNat = 16 * i + 8 := by
+      rw [UInt64.toNat_add, ho]; simp only [UInt64.reduceToNat]; omega
+    have hNext : (o + 16).toNat = 16 * (i + 1) := by
+      rw [UInt64.toNat_add, ho]; simp only [UInt64.reduceToNat]; omega
+    have hA : le64AtW b o = le64At b (16 * i) := by rw [le64AtW_eq b h1, ho]
+    have hW : le64AtW b (o + 8) = pairWord b i := by
+      unfold pairWord
+      rw [le64AtW_eq b (by rw [h8]; omega), h8]
+    by_cases hp : pairAddr b i = pa.toNat
+    · have hq : (le64AtW b o == pa.word) = true := by
+        rw [hA]; exact (pairAddrIs_iff b i pa).mpr hp
+      rw [ite_eq_left hq, ite_eq_left hp, hW]
+    · have hq : ¬ (le64AtW b o == pa.word) = true := by
+        rw [hA]; exact fun e => hp ((pairAddrIs_iff b i pa).mp e)
+      rw [ite_eq_right hq, ite_eq_right hp]
+      exact syncedWordLoop_eq b pa n (k - 1) (o + 16) (i + 1)
+        (by rw [toNat_sub_one_of_ne_zero hk0]; omega) hNext (by omega)
+
+/-- How many pairs a read of `n` pairs from a buffer of `size` bytes need
+visit: `n`, or the pairs the buffer touches if fewer (`syncedWordFrom_truncate`
+says the rest change nothing). -/
+@[inline] def pairBound (size n : Nat) : UInt64 :=
+  let m := (size.toUInt64 + 15) >>> 4
+  if n ≤ size then (if n.toUInt64 ≤ m then n.toUInt64 else m) else m
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `userWordAt` as compiled: every offset a word below `2 ^ 32`, every counter
+a word, so the read builds no number (`userWordAt_eq_impl`).  Out of line, so
+its caller has one word to box, not one per branch. -/
+@[noinline] def userWordAtImpl (ms : MachineState) (pa : PAddr) : UInt64 :=
+  let b := ms.entryWordBytes
+  if b.size < 4294967296 then syncedWordLoop b pa.word 0 (pairBound b.size ms.entryWordCount)
+  else 0
+
+@[csimp] theorem userWordAt_eq_impl : @userWordAt = @userWordAtImpl := by
+  funext ms pa
+  unfold userWordAt userWordAtImpl syncedWordAt
+  dsimp only
+  split
+  · next hs =>
+    have hS : ms.entryWordBytes.size.toUInt64.toNat = ms.entryWordBytes.size := by
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hM : ((ms.entryWordBytes.size.toUInt64 + 15) >>> 4).toNat =
+        (ms.entryWordBytes.size + 15) / 16 := by
+      rw [UInt64.toNat_shiftRight, UInt64.toNat_add, hS]; simp [Nat.shiftRight_eq_div_pow]
+      rw [Nat.mod_eq_of_lt (by omega)]
+    -- The visited count is `min n m`, and the pairs past it change nothing.
+    have hK : ∀ K, pairBound ms.entryWordBytes.size ms.entryWordCount = K → ∃ c, (pairBound ms.entryWordBytes.size ms.entryWordCount).toNat + c =
+          ms.entryWordCount ∧
+        (pairBound ms.entryWordBytes.size ms.entryWordCount).toNat ≤
+          (ms.entryWordBytes.size + 15) / 16 ∧
+        ((pairBound ms.entryWordBytes.size ms.entryWordCount).toNat = ms.entryWordCount ∨
+          ms.entryWordBytes.size ≤ 16 * (pairBound ms.entryWordBytes.size ms.entryWordCount).toNat) := by
+      intro K _
+      unfold pairBound
+      dsimp only
+      split
+      · next hn =>
+        have hN : ms.entryWordCount.toUInt64.toNat = ms.entryWordCount := by
+          rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+        split
+        · next hle =>
+          have := UInt64.le_iff_toNat_le.mp hle
+          rw [hN] at this ⊢; rw [hM] at this
+          exact ⟨0, rfl, this, Or.inl rfl⟩
+        · next hle =>
+          have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp hle)
+          rw [hN, hM] at this; rw [hM]
+          exact ⟨ms.entryWordCount - (ms.entryWordBytes.size + 15) / 16, by omega, Nat.le_refl _,
+            Or.inr (by omega)⟩
+      · next hn =>
+        rw [hM]
+        exact ⟨ms.entryWordCount - (ms.entryWordBytes.size + 15) / 16, by omega, Nat.le_refl _,
+          Or.inr (by omega)⟩
+    obtain ⟨c, hc, hle, hor⟩ := hK _ rfl
+    generalize pairBound ms.entryWordBytes.size ms.entryWordCount = K at hc hle hor ⊢
+    rw [syncedWordLoop_eq ms.entryWordBytes pa _ _ 0 0 rfl rfl (by omega), ← hc]
+    rcases hor with h | h
+    · have : c = 0 := by omega
+      subst this; rfl
+    · exact syncedWordFrom_truncate _ pa _ c 0 (by omega)
+  · rfl
 
 /-- Read a single overflow message register from a thread's IPC buffer.
 
@@ -738,7 +918,8 @@ theorem ipcBufferReadMr_syncUserWord (st : SystemState) (tid : ThreadId)
     (bytes : ByteArray) (n : Nat)
     (hTcb : st.getTcb? tid = some tcb)
     (hPa : ipcBufferSlotPAddr? st tcb idx false = some pa)
-    (hN : 0 < n) (hAddr : pairAddr bytes 0 = pa.toNat) (hWord : pairWord bytes 0 = w) :
+    (hN : 0 < n) (hAddr : pairAddr bytes 0 = pa.toNat) (hWord : pairWord bytes 0 = w)
+    (hSmall : bytes.size < 4294967296) :
     ipcBufferReadMr (syncUserWords st bytes n) tid idx = .ok w := by
   obtain ⟨b, c, hEq⟩ := syncUserWords_eq_words st bytes n
   have hTcb' : (syncUserWords st bytes n).getTcb? tid = some tcb := by
@@ -748,7 +929,7 @@ theorem ipcBufferReadMr_syncUserWord (st : SystemState) (tid : ThreadId)
       lookupIPCBuffer, bufferFrameBase?, SystemState.getFrame?] using hPa
   rw [ipcBufferReadMr_of_slotPAddr? _ tid tcb idx pa hTcb' hPa']
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-  simp only [syncUserWords, Nat.add_one_ne_zero, ↓reduceIte, userWordAt, syncedWordAt,
+  simp only [syncUserWords, Nat.add_one_ne_zero, ↓reduceIte, userWordAt, hSmall, syncedWordAt,
     syncedWordFrom, hAddr, hWord]
 
 /-- WS-ZA ZA5.2: the pairs `entries` laid out as an entry-word buffer — what the
@@ -1048,9 +1229,11 @@ and one names `pa`, the decode's read at `pa` is the word memory holds
 there. -/
 theorem userWordAt_captured (ms : MachineState) (pa : PAddr)
     (hHeld : PairsHoldMemory ms.memory ms.entryWordBytes ms.entryWordCount)
-    (hNamed : PairsName ms.entryWordBytes ms.entryWordCount pa) :
+    (hNamed : PairsName ms.entryWordBytes ms.entryWordCount pa)
+    (hSmall : ms.entryWordBytes.size < 4294967296) :
     userWordAt ms pa = SeLe4n.Kernel.Architecture.readUInt64 ms.memory pa := by
   obtain ⟨j, hj, hA⟩ := hNamed
+  unfold userWordAt; rw [ite_eq_left hSmall]
   exact syncedWordFrom_of_held ms.memory _ pa _ 0
     (fun j' _ h q hq => hHeld j' (by omega) q hq) ⟨j, Nat.zero_le _, by omega, hA⟩
 
@@ -1099,7 +1282,7 @@ theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
     (stop idx : Nat) (bytes : ByteArray) (n : Nat)
     (hTcb : st.getTcb? tid = some tcb) (hIdx : idx < stop)
     (hAligned : ∀ base, lookupIPCBuffer false st tcb = some base → base.toNat % 8 = 0)
-    (hHeld : PairsHoldMemory st.machine.memory bytes n)
+    (hHeld : PairsHoldMemory st.machine.memory bytes n) (hSmall : bytes.size < 4294967296)
     (hCover : ∀ pa ∈ expandRuns (overflowRuns st tcb stop), PairsName bytes n pa) :
     match ipcBufferReadMr (syncUserWords st bytes n) tid idx with
     | .ok w => ∃ pa, ipcBufferSlotPAddr? st tcb idx false = some pa ∧
@@ -1123,6 +1306,7 @@ theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
       have hW := userWordAt_captured (syncUserWords st bytes n).machine (ipcBufferWordAt base idx)
         (by simp only [syncUserWords, hn, ite_false]; exact hHeld)
         (by simp only [syncUserWords, hn, ite_false]; exact ⟨j, hj, hA⟩)
+        (by simp only [syncUserWords, hn, ite_false]; exact hSmall)
       rw [hW, syncUserWords_memory]
 
 end SeLe4n.Kernel.Architecture.IpcBufferRead
