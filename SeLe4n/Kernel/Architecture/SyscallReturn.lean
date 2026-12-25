@@ -198,7 +198,11 @@ structure SyscallReturnFrame where
   x3 : UInt64 := 0
   x4 : UInt64 := 0
   x5 : UInt64 := 0
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+/-- `SyscallReturnFrame`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited SyscallReturnFrame := ⟨by first | (constructor <;> exact default) | constructor⟩
 
 namespace SyscallReturnFrame
 

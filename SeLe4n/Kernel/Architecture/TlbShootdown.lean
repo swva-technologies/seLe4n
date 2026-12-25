@@ -239,7 +239,11 @@ structure TlbShootdownDescriptor where
   op : TlbInvalidation
   initiator : CoreId
   generation : Nat
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+/-- `TlbShootdownDescriptor`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited TlbShootdownDescriptor := ⟨by first | (constructor <;> exact default) | constructor⟩
 
 -- ============================================================================
 -- SM7.A.6 — Pending-queue capacity bound

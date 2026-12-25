@@ -71,7 +71,11 @@ inductive TlbInvalidation where
   | aside1 (asid : UInt16)
   /-- TLBI VALE1{IS,OS} — invalidate last-level only by VA + ASID. -/
   | vale1 (asid : UInt16) (vaddr : UInt64)
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+/-- `TlbInvalidation`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited TlbInvalidation := ⟨.vmalle1⟩
 
 /-- **WS-SM SM1.E.4**: Encode a `TlbInvalidation` to its FFI op tag.
 

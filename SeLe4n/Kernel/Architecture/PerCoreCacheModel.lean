@@ -740,7 +740,12 @@ inductive KernelCodeWriteSite where
       recorded as `PhysicalWrite.zeroPage` and performed by the HAL — the only
       path by which memory reaches a thread. -/
   | carveScrub
-  deriving DecidableEq
+
+/-- `KernelCodeWriteSite`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq KernelCodeWriteSite :=
+  decEqVia KernelCodeWriteSite.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- **WS-SM SM7.D.2**: the enumeration of kernel code-write sites. -/
 def kernelCodeWriteSites : List KernelCodeWriteSite :=

@@ -12,7 +12,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  # AN11-F (LOW) audit: this workflow OPENS A NOTIFICATION ISSUE only —
+  # AN11-F (LOW) audit: this workflow OPENS A NOTIFICATION ISSUE only (and
+  # closes its own superseded ones, so only the newest stays open) —
   # it has no `contents: write`, no `pull-requests: write`, no
   # `actions: write`.  Branch-protection rules on `main` therefore cannot
   # be bypassed by this workflow:  even if it were compromised, the most
@@ -53,14 +54,40 @@ jobs:
               return
             }
 
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const titleFor = (to) => `WS-B10: bump lean-toolchain from ${localVersion} to ${to}`
+            const issueTitle = titleFor(latestTag)
+            // Every proposal title starts with this, whatever the pin was when it was opened.
+            const proposalPrefix = titleFor('').split(' from ')[0] + ' from '
+            const proposalLabels = ['dependencies', 'ci', 'ws-b10']
+
+            // Close this workflow's own open proposals other than `keepTitle`:
+            // only issues the workflow's token opened, carrying its label and title.
+            const closeSuperseded = async (keepTitle, reason) => {
+              const open = await github.paginate(github.rest.issues.listForRepo, {
+                owner, repo, state: 'open', labels: proposalLabels[2], creator: 'github-actions[bot]', per_page: 100
+              })
+              for (const issue of open) {
+                if (issue.pull_request) continue
+                if (!issue.title.startsWith(proposalPrefix) || issue.title === keepTitle) continue
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: reason })
+                await github.rest.issues.update({
+                  owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'not_planned'
+                })
+                core.info(`Closed superseded proposal #${issue.number}: ${issue.title}`)
+              }
+            }
+
             if (localVersion === latestTag) {
+              await closeSuperseded(null,
+                `Closed automatically: \`lean-toolchain\` already pins the latest release, ${latestTag}.`)
               core.info('Toolchain is already up to date; no proposal issue will be created.')
               return
             }
 
-            const issueTitle = `WS-B10: bump lean-toolchain from ${localVersion} to ${latestTag}`
-            const owner = context.repo.owner
-            const repo = context.repo.repo
+            await closeSuperseded(issueTitle,
+              `Closed automatically: superseded by the proposal for the latest release, ${latestTag}.`)
             const query = `repo:${owner}/${repo} is:issue is:open in:title \"${issueTitle}\"`
             const { data: search } = await github.rest.search.issuesAndPullRequests({ q: query })
 
@@ -92,6 +119,6 @@ jobs:
               repo,
               title: issueTitle,
               body,
-              labels: ['dependencies', 'ci', 'ws-b10']
+              labels: proposalLabels
             })
 

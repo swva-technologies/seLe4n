@@ -1129,6 +1129,7 @@ def ipcGuarantees : List Name := [
 
 /-- Scheduling: selection, timer, budget, domains and scheduling contexts. -/
 def schedulerGuarantees : List Name := [
+  ``SeLe4n.Model.SystemState.RunQueueLinkStage.of_framesWith,
   ``SeLe4n.Kernel.candidateOutranksCurrentOnCore_eq_lt,
   ``SeLe4n.Kernel.chooseThreadEffectiveOnCore_independent_of_setRunQueueEndsOnCore,
   ``SeLe4n.Kernel.chooseThreadEffectiveOnCore_selects_first,
@@ -2372,6 +2373,7 @@ def architectureGuarantees : List Name := [
 
 /-- Capabilities: lookup, CSpace operations and slot confinement. -/
 def capabilityGuarantees : List Name := [
+  ``SeLe4n.Kernel.storeObject_preserves_capabilityInvariantBundle_of_kind,
   ``SeLe4n.Kernel.CNode.remove_radixWidth_eq,
   ``SeLe4n.Kernel.CNode.remove_slots_sub,
   ``SeLe4n.Kernel.CNode.revokeTargetLocal_radixWidth_eq,
@@ -3051,6 +3053,10 @@ def platformGuarantees : List Name := [
 
 /-- Model and machine: the object store, its tables and the machine state. -/
 def modelGuarantees : List Name := [
+  ``SeLe4n.Model.storeObject_kindPreservingWriteUpToBindings,
+  ``SeLe4n.Model.SystemState.TableReferenceFrame.mapTcbInPlace,
+  ``SeLe4n.Model.SystemState.TableReferenceFrame.updateTcbAtCode,
+  ``SeLe4n.Model.SystemState.linksOnlyWrite.obj_back,
   ``SeLe4n.Model.TableEntries.entryIs_writeEntry_ne,
   ``SeLe4n.Model.TableEntries.fresh_entryIs,
   ``SeLe4n.Model.TableEntries.allInvalid_iff,

@@ -24,7 +24,15 @@ declaration was compiled from, and every pin must still be so: the pins only
 shrink (D70).  The standalone copies of
 `@[inline]` and `@[macro_inline]` definitions and the compiler-derived copies
 (compiled from a constant a reached declaration's code names before
-optimisation) are exempt.
+optimisation) are exempt.  So is compile-time code: an IR declaration compiled
+from a constant Lean itself marks `meta` (`isMarkedMeta`: a tactic's syntax and
+macro rules, an autoParam binder's tactic script), which only the elaborator
+runs.  The class rests on Lean's marking alone, so anything it does not mark
+stays unreached; compile-time code a kernel-image root reaches fails the gate,
+and `--symbols` lists its symbols for the image check, which refuses them.
+The eliminators Lean generates and compiles for every inductive type
+(`T.ctorElim`, `T.ctor.elim`, which it marks `isAuxRecursor`) are exempt the
+same way: no option turns them off, and the image check refuses them too.
 
 `scripts/check_compiled_reach.py` derives `--exe` and `--lib` from
 `lakefile.toml`.  `--symbols FILE` writes the C symbols of every kernel-image
@@ -52,14 +60,24 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   let classOf (n : Name) : String :=
     if c.imageReach.contains n then "reached" else if c.inlineCopies.contains n then "inline"
     else if c.derived.contains n then "derived"
+    else if c.compileTime.contains n then "compileTime"
+    else if c.eliminators.contains n then "eliminator"
     else if c.classTwoOnly.any (·.1 == n) then "class2"
     else if c.unreached.any (·.1 == n) then "unreached" else "absent"
   for (n, want) in [(`witnessRoot, "reached"), (`reachedHelper, "reached"),
       (`applyTwice, "derived"), (`weightAdd, "derived"), (`inlined, "inline"), (`classTwoRoot, "class2"),
-      (`classTwoHelper, "class2"), (`unreachedDef, "unreached")] do
+      (`classTwoHelper, "class2"), (`unreachedDef, "unreached"),
+      (`compileTimeSyntax, "compileTime"), (`compileTimeScript._auto_1, "compileTime"),
+      (`compileTimeCaller, "reached"), (`Shape.ctorElim, "eliminator"),
+      (`Shape.line.elim, "eliminator")] do
     ran := ran + 1
     let got := classOf (W ++ n)
     if got != want then out := out.push s!"witness {n}: classified {got}, expected {want}"
+  -- compile-time code a kernel root reaches is refused, not exempt
+  ran := ran + 1
+  unless c.compileTimeReached.contains (W ++ `compileTimeHelper) && c.compileTimeReached.size == 1 do
+    out := out.push s!"witness compileTimeHelper: compile-time code reached from a root was not refused \
+      ({c.compileTimeReached})"
   -- the pins both ways: a found constant not pinned, a pin no longer found
   let r := reconcile "w" #[`a, `b] #["b", "c"]
   ran := ran + 1
@@ -119,18 +137,25 @@ unsafe def main (args : List String) : IO UInt32 := do
   let ((wf, ran), _) ← (runWitnesses env).toIO coreCtx { env }
   failures := failures ++ wf
   IO.println s!"witnesses: {ran} run, {wf.size} failed"
-  IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
+  IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
+  for n in c.compileTimeReached do
+    failures := failures.push s!"compile-time code reached from a kernel-image root: {n} (Lean marks \
+      `{baseOf env n}` meta: the elaborator runs it, the kernel must not)"
   failures := failures ++ reconcile "compiled, reached by no root" (c.unreached.map (·.2)) pins.1
   failures := failures ++ reconcile "kernel code reached only from class (2)" (c.classTwoOnly.map (·.2)) (pins.2.map (·.1))
   if args.contains "--print" then
     for n in c.inlineCopies do IO.println s!"INLINE\t{n}"
     for n in c.derived do IO.println s!"DERIVED\t{n}"
+    for n in c.compileTime do IO.println s!"COMPILETIME\t{n}"
+    for n in c.eliminators do IO.println s!"ELIMINATOR\t{n}"
     for (n, b) in c.classTwoOnly do IO.println s!"CLASS2\t{n}\t{b}"
     for (n, b) in c.unreached do IO.println s!"UNREACHED\t{n}\t{b}"
   if let some out := (argsAfter args "--symbols").head? then
     let cls : Std.HashMap Name String :=
       let m := c.inlineCopies.foldl (fun (m : Std.HashMap Name String) n => m.insert n "inline") {}
       let m := c.derived.foldl (fun m n => m.insert n "derived") m
+      let m := c.compileTime.foldl (fun m n => m.insert n "compileTime") m
+      let m := c.eliminators.foldl (fun m n => m.insert n "eliminator") m
       let m := c.classTwoOnly.foldl (fun m (n, _) => m.insert n "class2") m
       c.unreached.foldl (fun m (n, _) => m.insert n "unreached") m
     let row (u : Compiled) (k : String) : Array String :=

@@ -623,7 +623,7 @@ and FZ3 gates that no builder operation is reachable after boot. Plan:
 and no new frozen representation; a new kernel transition is written once,
 over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -637,15 +637,21 @@ moves derived instances of kernel types off the kernel's modules (its first
 part, at v0.37.191, moved every `Repr`/`ToString` and the comparison and
 default instances nothing kernel-side names to `SeLe4n.Testing.ObjectRepr` and
 `SeLe4n.Testing.ObjectComparison`; a new kernel type adds such instances
-there, never in a kernel module), KI3 removes
-autoParam binders and tactic declarations from them, and KI4 clears the rest
-of both compiled-reach lists. Plan:
+there, never in a kernel module; its second part, at v0.37.196, made the
+instances only proofs name `noncomputable`, with computable copies for the
+suites in the testing module). KI3 (v0.37.196) gave the gate a class for the
+code Lean marks compile-time (`isMarkedMeta`: autoParam scripts, tactic syntax,
+macro rules), and KI4's first step exempted the eliminators Lean generates for
+every inductive (`isAuxRecursor`); both are refused in reached code and in the
+image. KI4 clears the rest of both compiled-reach lists. Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 **Standing constraints for new code:** a new compiled declaration of the
 kernel image is reached from its roots or is on a pin with its reason; the
 pins only shrink; nothing the HAL names is excluded; the HAL calls no module
 initializer, and a constant kernel code reads is initialized by the builder's
-initializer, never by hand.
+initializer, never by hand. A new instance of a kernel type that only proofs
+use is `noncomputable` (`decEqVia` for equality), its computable copy in
+`SeLe4n.Testing.ObjectComparison` if a suite runs it.
 
 ### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194)
 

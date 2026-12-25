@@ -2945,7 +2945,11 @@ inductive SyscallId where
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
                            -- 4 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+/-- `SyscallId`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited SyscallId := ⟨.send⟩
 
 namespace SyscallId
 
@@ -3170,7 +3174,12 @@ inductive Syscall where
   | wait
   | nbWait
   | yield
-  deriving DecidableEq
+
+/-- `Syscall`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq Syscall :=
+  decEqVia Syscall.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 namespace Syscall
 

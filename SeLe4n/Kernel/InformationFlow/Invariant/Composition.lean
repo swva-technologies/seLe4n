@@ -1297,7 +1297,12 @@ inductive KernelOperation where
   | endpointCallWithDonationHigh
   | endpointReplyWithReversionHigh
   | handleInterrupt  -- AG5-F: Interrupt dispatch (timer + device)
-  deriving DecidableEq
+
+/-- `KernelOperation`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq KernelOperation :=
+  decEqVia KernelOperation.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- U4-E: the operation taxonomy, enumerated.
 

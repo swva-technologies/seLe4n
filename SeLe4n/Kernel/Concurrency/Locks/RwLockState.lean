@@ -92,7 +92,11 @@ structure RwLockState where
   readers    : List CoreId
   /-- The FIFO queue of (waiter core, requested mode) pairs. -/
   waiters    : List (CoreId × AccessMode)
-  deriving Inhabited, DecidableEq
+  deriving DecidableEq
+
+/-- `RwLockState`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited RwLockState := ⟨by first | (constructor <;> exact default) | constructor⟩
 
 -- ============================================================================
 -- SM2.C.1 — unheld constructor

@@ -977,7 +977,12 @@ inductive ContextSwitchSite where
   /-- The vacated-core successor dispatch added in review round 17
       (`scheduleLocalSuccessor`, in `syscallDispatchCrossCoreEntry`). -/
   | vacatedCoreSuccessor
-  deriving DecidableEq
+
+/-- `ContextSwitchSite`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq ContextSwitchSite :=
+  decEqVia ContextSwitchSite.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- WS-SM SM8.B: the enumeration. -/
 def contextSwitchSites : List ContextSwitchSite :=

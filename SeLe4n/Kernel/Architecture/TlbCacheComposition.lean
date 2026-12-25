@@ -85,7 +85,10 @@ def leaves : CacheBarrierSequence → List CacheBarrierKind
 def covers (s : CacheBarrierSequence) (k : CacheBarrierKind) : Prop :=
   k ∈ s.leaves
 
-instance : ∀ (s : CacheBarrierSequence) (k : CacheBarrierKind), Decidable (s.covers k) := by
+/-- Whether a sequence covers a kind, for proofs only (WS-KI KI2): no kernel
+code asks it. -/
+noncomputable instance : ∀ (s : CacheBarrierSequence) (k : CacheBarrierKind),
+    Decidable (s.covers k) := by
   intro s k
   unfold covers
   exact List.instDecidableMemOfLawfulBEq k s.leaves

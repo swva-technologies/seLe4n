@@ -104,7 +104,7 @@ the carve (`untypedRetypeObject`) when creating a new Reply object. -/
 def empty (rid : SeLe4n.ReplyId) : Reply := { replyId := rid }
 
 /-- Default instance uses the sentinel id and an empty linkage. -/
-instance : Inhabited Reply where
+noncomputable instance : Inhabited Reply where
   default := empty SeLe4n.ReplyId.sentinel
 
 /-- Manual `BEq` mirroring `BEq SchedContext`: dispatches to constituent `BEq`

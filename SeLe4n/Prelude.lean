@@ -104,6 +104,14 @@ provide this check for capability pointers and slot indices. -/
 /-- Two words with one number are one word. -/
 @[simp] theorem word_toNat_inj {a b : UInt64} : a.toNat = b.toNat ↔ a = b := UInt64.toNat_inj
 
+/-- Decidable equality for proofs only, through an injective map into a type
+that has one: `decide` reduces it like a derived instance, but it compiles to
+nothing, so a kernel type whose equality only proofs ask carries no compiled
+comparison in the kernel image (WS-KI KI2). -/
+noncomputable def decEqVia.{u, v} {α : Sort u} {β : Type v} [DecidableEq β] (f : α → β)
+    (hf : ∀ a b, f a = f b → a = b) : DecidableEq α :=
+  fun a b => decidable_of_iff (f a = f b) ⟨hf a b, congrArg f⟩
+
 /-- Identifier for objects in the global kernel object store.
     Value 0 is reserved as sentinel (H-06/WS-E3). -/
 structure ObjId where
@@ -548,7 +556,11 @@ end Priority
 /-- Interrupt request line identifier. -/
 structure Irq where
   val : Nat
-deriving DecidableEq
+
+/-- `Irq`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq Irq :=
+  decEqVia Irq.val fun a b h => by cases a; cases b; cases h; rfl
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -571,7 +583,11 @@ Bandwidth Server) scheduling. Threads are bound to SchedContexts via capabilitie
 structure SchedContextId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving DecidableEq, Inhabited
+deriving DecidableEq
+
+/-- `SchedContextId`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited SchedContextId := ⟨by first | (constructor <;> exact default) | constructor⟩
 
 @[inline] instance : Hashable SchedContextId where
   hash a := hash a.word
@@ -719,7 +735,11 @@ functional-map property preventing type confusion. -/
 structure ReplyId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving DecidableEq, Inhabited
+deriving DecidableEq
+
+/-- `ReplyId`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited ReplyId := ⟨by first | (constructor <;> exact default) | constructor⟩
 
 @[inline] instance : Hashable ReplyId where
   hash a := hash a.word
@@ -990,7 +1010,7 @@ structure CPtr where
 deriving DecidableEq
 
 /-- AN2-B.1: Manual `Inhabited` (deriving requires public constructor). -/
-instance : Inhabited CPtr := ⟨⟨0⟩⟩
+noncomputable instance : Inhabited CPtr := ⟨⟨0⟩⟩
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying: the word itself, which is
     `hash` of the address's value (`Nat`'s hash is the value as a word).
@@ -1582,7 +1602,7 @@ structure PAddr where
 deriving DecidableEq
 
 /-- AN2-B.4: Manual `Inhabited`. -/
-instance : Inhabited PAddr := ⟨⟨0⟩⟩
+noncomputable instance : Inhabited PAddr := ⟨⟨0⟩⟩
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying: the word itself.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/

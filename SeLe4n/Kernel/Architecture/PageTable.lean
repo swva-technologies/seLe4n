@@ -50,7 +50,12 @@ open SeLe4n.Model
     L3 covers VA[20:12]. Each level has 512 entries (9 bits). -/
 inductive PageTableLevel where
   | l0 | l1 | l2 | l3
-  deriving DecidableEq
+
+/-- `PageTableLevel`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq PageTableLevel :=
+  decEqVia PageTableLevel.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- Memory shareability domain per ARM ARM D8.5.10. -/
 inductive Shareability where
