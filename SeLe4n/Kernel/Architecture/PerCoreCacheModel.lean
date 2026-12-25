@@ -1339,13 +1339,15 @@ def clearIcacheMaintenanceCells (st : SystemState) : SystemState :=
 out of line, so `c` is the cell the compiler writes it into, and a spare of the
 same operand keeps its address through `c` (as `mappingValueOver`).  A spare
 `.ivauPage` (an unmap's operand) has the same shape and is named in its own arm,
-so its cell is reused too; a wildcard arm would free it and build the operand.
+so its cell is reused too.  Its body is shaped apart from the other arms': the
+compiler merges arms whose bodies agree up to a variable, and a merged arm frees
+the cell and builds the operand.
 Equal to the operand (`unifyPageOver_eq`). -/
 @[noinline] def ICacheInvalidation.unifyPageOver (c : ICacheInvalidation)
     (p : SeLe4n.PAddr) : ICacheInvalidation :=
   match c with
   | .unifyPage q => .unifyPage (if q.word = p.word then q else p)
-  | .ivauPage _ => .unifyPage p
+  | .ivauPage q => if q.word = p.word then .unifyPage q else .unifyPage p
   | _ => .unifyPage p
 
 theorem ICacheInvalidation.unifyPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.PAddr) :
@@ -1356,7 +1358,10 @@ theorem ICacheInvalidation.unifyPageOver_eq (c : ICacheInvalidation) (p : SeLe4n
     split
     · next h => cases q; cases p; cases h; rfl
     · rfl
-  · rfl
+  · next q =>
+    split
+    · next h => cases q; cases p; cases h; rfl
+    · rfl
   · rfl
 
 /-- WS-ZA ZA6.35: an empty ledger's record of `.unifyPage p`, given the spares
@@ -1412,7 +1417,7 @@ unify's (`ivauPageOver_eq`). -/
     (p : SeLe4n.PAddr) : ICacheInvalidation :=
   match c with
   | .ivauPage q => .ivauPage (if q.word = p.word then q else p)
-  | .unifyPage _ => .ivauPage p
+  | .unifyPage q => if q.word = p.word then .ivauPage q else .ivauPage p
   | _ => .ivauPage p
 
 theorem ICacheInvalidation.ivauPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.PAddr) :
@@ -1423,7 +1428,10 @@ theorem ICacheInvalidation.ivauPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.
     split
     · next h => cases q; cases p; cases h; rfl
     · rfl
-  · rfl
+  · next q =>
+    split
+    · next h => cases q; cases p; cases h; rfl
+    · rfl
   · rfl
 
 /-- An empty ledger's record of `.ivauPage p`, given the spares `spare` the

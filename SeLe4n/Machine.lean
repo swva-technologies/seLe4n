@@ -1538,12 +1538,14 @@ theorem mem_set_ne (s : InterruptLineSet) {n m : Nat} (b : Bool) (h : n ≠ m) :
 
 /-- WS-ZA ZA6.32: the set rebuilt in a cell of its own.  The boot's sets are the
 shared initial constant, so the first line a `seL4_IRQControl_Get` issued after
-boot copied the set (one cell); `w0 ||| 0`, which the compiled kernel computes,
-makes the record built here the state's own (`fresh_eq`). -/
-@[noinline] def fresh (s : InterruptLineSet) : InterruptLineSet := { s with w0 := s.w0 ||| 0 }
+boot copied the set (one cell); a word passed through `opaqueWord` makes the
+record built here the state's own (`fresh_eq`).  A word the compiler can
+compute (`w0 ||| 0`) is folded back to the word, and the record to `s`. -/
+@[noinline] def fresh (s : InterruptLineSet) : InterruptLineSet :=
+  { s with w0 := SeLe4n.Model.opaqueWord s.w0 }
 
 theorem fresh_eq (s : InterruptLineSet) : s.fresh = s := by
-  cases s; simp [fresh]
+  cases s; simp [fresh, SeLe4n.Model.opaqueWord]
 
 end InterruptLineSet
 

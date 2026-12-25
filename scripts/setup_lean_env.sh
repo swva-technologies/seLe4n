@@ -113,6 +113,15 @@ fast_path_ready() {
   # Check 2: toolchain directory must exist with bin/lean.
   local tc_dir="${ELAN_HOME_DIR}/toolchains/${TOOLCHAIN_DIR_NAME}"
   [ -x "${tc_dir}/bin/lean" ] || return 1
+  # Check 2b: a direct symlink on PATH must name this toolchain, not the one
+  # an earlier install linked (lean-toolchain moved since).
+  local bin
+  for bin in lean lake; do
+    if [ -L "${ELAN_HOME_DIR}/bin/${bin}" ] \
+        && [ "$(readlink "${ELAN_HOME_DIR}/bin/${bin}")" != "${tc_dir}/bin/${bin}" ]; then
+      return 1
+    fi
+  done
   # Check 3: CRT startup files must be present (linker sanity).
   [ -f "${tc_dir}/lib/crti.o" ] || return 1
   # Check 4: the tier-4 emulator, unless test deps were explicitly skipped.
@@ -477,6 +486,21 @@ ENVEOF
 # This bypasses elan's internal HTTP client which may fail in proxied
 # environments (e.g. Claude Code web sessions behind an egress gateway).
 # Optimized to download elan and toolchain in parallel where possible.
+# Point the direct symlinks in elan's bin/ at toolchain directory $1.  A
+# symlink left by an earlier install (a restored ~/.elan cache, or a toolchain
+# move) names that install's toolchain, so it is replaced; only an elan proxy,
+# which is no symlink, is kept.
+link_toolchain_bins() {
+  local tc="$1" bin
+  mkdir -p "${ELAN_HOME_DIR}/bin"
+  for bin in lean lake leanc leanmake; do
+    if [ -x "${tc}/bin/${bin}" ] \
+        && { [ ! -e "${ELAN_HOME_DIR}/bin/${bin}" ] || [ -L "${ELAN_HOME_DIR}/bin/${bin}" ]; }; then
+      ln -sfn "${tc}/bin/${bin}" "${ELAN_HOME_DIR}/bin/${bin}"
+    fi
+  done
+}
+
 manual_curl_install() {
   log_elapsed "manual curl-based install starting"
 
@@ -589,11 +613,7 @@ SETTINGSEOF
 
   # --- Create direct symlinks so lean/lake/leanc are on PATH immediately ---
   # This makes the toolchain usable even if elan has issues.
-  for bin in lean lake leanc leanmake; do
-    if [ -x "${toolchain_dir}/bin/${bin}" ] && [ ! -e "${elan_bin_dir}/${bin}" ]; then
-      ln -sf "${toolchain_dir}/bin/${bin}" "${elan_bin_dir}/${bin}"
-    fi
-  done
+  link_toolchain_bins "${toolchain_dir}"
 
   # --- Register toolchain with elan via symlink ---
   # shellcheck disable=SC1090
@@ -668,6 +688,7 @@ if [ ! -x "${local_tc_dir}/bin/lean" ]; then
   fi
 else
   log_elapsed "Lean toolchain ${TOOLCHAIN} is already installed"
+  link_toolchain_bins "${local_tc_dir}"
 fi
 
 ensure_elan_env_file
