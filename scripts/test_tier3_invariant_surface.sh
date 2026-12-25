@@ -5781,7 +5781,7 @@ run_check "INVARIANT" rg -n '^  pstate : UInt64 := 0$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^  rf\.pstate % 16 == 0$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 # PR #904 (v0.36.41): the syscall entry's save rewinds a vacated core's frame to
 # its SVC, so the resident thread re-issues the syscall its deschedule interrupted.
-run_check "INVARIANT" rg -n '^            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes wordCount\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_negative_check "INVARIANT" rg -n 'Architecture\.saveCapturedTrapFrame st execCore frame' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # WS-BP BP7.8: the sender's overflow words are read from RAM and synced into the
 # model before the decode, at the seam and in its structural marker.  WS-ZA
@@ -5796,7 +5796,7 @@ run_check "INVARIANT" rg -n '^@\[noinline\] def replyRecvAnsweredCallerCode ' Se
 run_check "INVARIANT" rg -n -U '      let k := replyRecvAnsweredCallerCode st tid opCode replyWord\n      if k = 0 then pure n3 else\n        match st\.getTcb\? ⟨k⟩ with\n        \| some rtcb => captureReceivePath st rtcb n3' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '9j: a granting reply-receive installs its extra cap into the caller.s receive slot' tests/SyscallReturnAbiSuite.lean
 run_check "INVARIANT" rg -n -U '^      let post := Architecture\.IpcBufferRead\.clearUserWords r\.2\n      \(\(r\.1, Architecture\.restoreCommitKindOnCore post execCore,$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n -U '^        Platform\.FFI\.ffiCaptureUserWords idx\.toUInt64 pa\.word len\.toUInt64\n        captureOverflowRuns st tcb stop fuel \(s \+ len\) \(idx \+ len\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^        Platform\.FFI\.ffiCaptureUserWords idx pa\.word len\n        captureOverflowRuns st tcb stop \(fuel - 1\) \(s \+ len\) \(idx \+ len\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^            let n2 ← captureOverflowRuns st stcb sstop sstop 0 n1$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # Each sender's extra-capability addresses are read from RAM: the caller's
 # after its overflow, a receive's blocked sender's after its own.
@@ -6283,7 +6283,7 @@ run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'faultDeliverOnCore ctx stW' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes wordCount\)\n          heapFree\.toNat\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\.toNat\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The kernel heap's free bytes are read as a word before the atomic step, from
 # the HAL's export, which the exerciser image alone may cap.
 run_check "INVARIANT" rg -n -U '^  let wordBytes ← Platform\.FFI\.ffiEntryWordBuffer\n([ \t]*(--[^\n]*)?\n)*  let heapFree ← Platform\.FFI\.ffiKernelHeapFreeBytes$' SeLe4n/Kernel/SyscallDispatchEntry.lean

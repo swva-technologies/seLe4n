@@ -69,7 +69,7 @@ def writeUserWords (st : SystemState) (ws : List (SeLe4n.PAddr × UInt64)) : Sys
         st.machine.memory,
       entryWordBytes :=
         Kernel.Architecture.IpcBufferRead.encodeWordPairs ws.reverse ++ st.machine.entryWordBytes,
-      entryWordCount := ws.length + st.machine.entryWordCount } }
+      entryWordCount := ws.length.toUInt16 + st.machine.entryWordCount } }
 
 /-- A read-write capability to frame `frameId`, the content of a thread's
 buffer slot whose IPC buffer is in that frame (`withIpcBufferFrame`,

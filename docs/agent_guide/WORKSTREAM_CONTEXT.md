@@ -647,7 +647,7 @@ pins only shrink; nothing the HAL names is excluded; the HAL calls no module
 initializer, and a constant kernel code reads is initialized by the builder's
 initializer, never by hand.
 
-### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.192; WQ1.1 and WQ1.2 v0.37.192)
+### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194)
 
 The endpoint and notification wait queues become seL4 MCS's: waiters by base
 priority, first-come within a priority, re-sorted on a priority change

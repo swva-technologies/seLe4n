@@ -1,4 +1,4 @@
-## v0.37.192 — Notifications wait on a priority ring (WS-WQ WQ1.1, WQ1.2)
+## v0.37.194 — Notifications wait on a priority ring (WS-WQ WQ1.1, WQ1.2)
 
 The first two rows of WS-WQ, which puts the kernel's wait queues in seL4
 MCS's shape (`docs/planning/WAIT_QUEUE_PLAN.md`). A notification's waiters
@@ -75,6 +75,61 @@ seL4 MCS's `tcbAppend`.
   lemmas the retired head-and-tail unlink used (its link-rewrite frames, its
   projection and label frames, and simp facts no proof uses) are deleted.
 - The cross-core notification suite's ring walk stops at the head.
+
+## v0.37.193 — Decode syscall words without heap numbers, outside IPC (WS-SX SX53.3)
+
+The syscall entry's decodes outside IPC and scheduling read their fields
+through 32-bit words, so no full-width register word becomes a `Nat`. Each
+fast form is joined to its unchanged specification by a proved `@[csimp]`
+equality. The no-allocation pin goes from 731 sites to 639, with no new rows
+and no row grown; the QEMU heap check reads 0 allocations.
+
+### Message-info words
+
+- `decodeMsgInfoWordImpl`, `msgInfoWordExtraCapsImpl` and
+  `routedExtraCapCountImpl` read the length, extra-capability count and
+  unwrapped mask through `wordToNatSmall` (`wordToNatSmall_and`).
+
+### Captured user words
+
+- `userWordAt` reads the captured (address, word) pairs with 32-bit byte
+  offsets and word counters (`userWordAtImpl`, out of line so the answer is
+  returned unboxed once). The entry's pair count is a 16-bit word
+  (`MachineState.entryWordCount`; the HAL's buffer holds a few hundred
+  pairs, and `syncUserWords` stores the count it is handed as one),
+  so every pair lies below `2 ^ 20` bytes and the read is the specification's
+  on every buffer, with no new premise on `userWordAt_captured`,
+  `ipcBufferReadMr_syncUserWord` or `ipcBufferReadMr_captured`.
+- The capture of a sender's overflow slots walks on words:
+  `nextResolvedSlotW`, `runExtentW` and `overflowStopW`, joined to the
+  specification's walk by `nextResolvedSlotW_toNat`, `runExtentW_toNat` and
+  `overflowStopW_toNat`. Clearing the entry's words hands over one empty
+  buffer (`noEntryWords`).
+- `overflowRuns` runs on that walk (`overflowRunsFromW`, joined by
+  `overflowRunsFromW_toNat` and `overflowRuns_eq_impl`), so the suites that
+  check the runs check the capture's own recursion. The specification stops
+  its walk at `maxOverflowSlots`, past which no slot resolves
+  (`expandRuns_overflowRuns` is unchanged). `overflowRunsFrom`,
+  `nextResolvedSlot` and `runExtent` are now noncomputable and leave the
+  reach gate's test-only list.
+- `syncedWordFromW` and the duplicate `toNat_sub_one_of_ne_zero` are
+  retired; the suite checks `userWordAt` itself, including a word count past
+  the buffer.
+
+### Syscall selection
+
+- `Syscall.ofWord?` reads the negated syscall word through its low 32 bits.
+- Operation selection reads the invocation label as `labelOfWordSmall` (256
+  for any label at or past 256, which names no operation:
+  `SyscallId.ofLabel?_ge`), through `operationCodeOfWordsImpl` and
+  `operationCodeOfWords_eq_impl`.
+
+### Still open outside IPC
+
+The WordArray cold path, the retype window, the carve and object store
+growth wait for the move of objects into untyped memory; the physical-write
+ledger waits for plan rows 3.9.4 and 3.9.5; the entry-report stack and the
+lookup refusals' payloads need their own designs.
 
 ## v0.37.191 — The kernel image initializes only the constants it reads; kernel types lose their test-only instances (WS-KI KI1, KI2 part 1)
 
