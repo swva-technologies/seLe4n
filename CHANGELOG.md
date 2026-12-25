@@ -1,3 +1,53 @@
+## v0.37.191 — The kernel image initializes only the constants it reads (WS-KI KI1)
+
+WS-KI opens. The HAL no longer calls Lean's library initializer, which
+evaluated every top-level constant of every module the kernel imports and so
+kept each one in the image whether or not kernel code read it. The archive
+builder now writes one initializer per image that runs only the constants the
+`--gc-sections` link keeps: 65 on the Raspberry Pi 5 image. The image's text
+goes from 6.64 MB to 4.53 MB, its read-only data from 360 KB to 49 KB and its
+`.bss` from 233 KB to 88 KB, and its symbols from 46,862 to 5,724. The
+survivor pin (980 constants per board) is retired: the gate now refuses any
+symbol outside the roots' call graph.
+
+### The archive builder
+
+- `scripts/build_lean_aarch64_archive.py` reads each generated module
+  initializer (legacy and module-system phases alike) into its imports and one
+  statement group per constant, refusing any statement of a shape it does not
+  know, a phase that calls outside its imports, or a constant initialized
+  twice.
+- It appends to each module's object one function per constant that runs that
+  group verbatim (`lean_init_const__<global>`), and to the root object
+  `lean_initialize_live_constants` (`lean_initialize_live_constants_exerciser`
+  for the exerciser image), which runs the live constants in Lean's own
+  initialization order: imports depth first, in call order, each module once.
+- Which constants are live is the gc link's answer, by fixpoint: the roots
+  grow by each live constant's function until the set is stable. The link is
+  `--whole-archive`, so the report must name every constant function it drops;
+  one it does not name is refused rather than assumed dead.
+- The archive is compiled with `-mno-global-merge`: AArch64 clang otherwise
+  merges a file's globals into one section, and a single read kept all of them.
+
+### The HAL and the gates
+
+- `rust/sele4n-hal/src/lean_entry.rs` calls the builder's initializer; the
+  `lean_initialize_runtime_module` export it no longer needs is removed, and
+  `build.rs`'s upcall tables name the new symbols.
+- The compiled-reach gate refuses a HAL declaration of a module initializer;
+  `check_kernel_image.py` requires the constant initializer to lead the roots;
+  `check_kernel_entry_exports.py` counts it among the builder's symbols.
+- `scripts/kernel_image_survivors.json` is deleted, and
+  `check_kernel_image_survivors.py` fails on any survivor.
+
+### Plan and pins
+
+- `docs/planning/KERNEL_IMAGE_PLAN.md` is refreshed from a 4.37.1 measurement:
+  KI1 (this change) first, then derived instances (KI2), autoParam and tactic
+  declarations (KI3, which also decides the six autoParam rows of
+  `scripts/theorem_liveness_pins.txt`, now reworded) and the rest of both
+  compiled-reach lists (KI4). WS-KI is active in `docs/REGISTERED_DEBT.md`.
+
 ## v0.37.190 — The kernel moves to Lean 4.37.1 (WS-SX SX53.3 part 3.9.6)
 
 The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the

@@ -2581,7 +2581,7 @@ def self_test() -> int:
     ]:
         expect(f"providers refused: {label}", _refused(check_hal_providers, classes, text))
 
-    roots = ["initialize_seLe4n_SeLe4n", "lean_kernel_main", "lean_per_core_timer_tick"]
+    roots = ["lean_initialize_live_constants", "lean_kernel_main", "lean_per_core_timer_tick"]
     expect("the roots script round-trips", parse_roots_script(render_roots_script(roots)) == roots)
     for label, bad in [("no roots", []), ("a repeated root", roots + roots[:1]),
                        ("a root that is not a C identifier", roots + ["x) INPUT(y"])]:
