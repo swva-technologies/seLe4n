@@ -1,3 +1,49 @@
+## v0.37.193 — Decode syscall words without heap numbers, outside IPC (WS-SX SX53.3)
+
+The syscall entry's decodes outside IPC and scheduling read their fields
+through 32-bit words, so no full-width register word becomes a `Nat`. Each
+fast form is joined to its unchanged specification by a proved `@[csimp]`
+equality. The no-allocation pin goes from 731 sites to 639, with no new rows
+and no row grown; the QEMU heap check reads 0 allocations.
+
+### Message-info words
+
+- `decodeMsgInfoWordImpl`, `msgInfoWordExtraCapsImpl` and
+  `routedExtraCapCountImpl` read the length, extra-capability count and
+  unwrapped mask through `wordToNatSmall` (`wordToNatSmall_and`).
+
+### Captured user words
+
+- `userWordAt` reads the captured (address, word) pairs with 32-bit byte
+  offsets and word counters (`userWordAtImpl`, out of line so the answer is
+  returned unboxed once). A capture buffer of 2^32 bytes or more now reads as
+  no words; `userWordAt_captured`, `ipcBufferReadMr_syncUserWord` and
+  `ipcBufferReadMr_captured` take the buffer below that size (`hSmall`).
+- The capture of a sender's overflow slots walks on words:
+  `nextResolvedSlotW`, `runExtentW` and `overflowStopW`, joined to the
+  specification's walk by `nextResolvedSlotW_toNat`, `runExtentW_toNat` and
+  `overflowStopW_toNat`. Clearing the entry's words hands over one empty
+  buffer (`noEntryWords`).
+- `syncedWordFromW` is retired; the suite checks `userWordAt` itself,
+  including a word count past the buffer. `nextResolvedSlot` and `runExtent`
+  are now reached only from the suite and join the reach gate's test-only
+  list.
+
+### Syscall selection
+
+- `Syscall.ofWord?` reads the negated syscall word through its low 32 bits.
+- Operation selection reads the invocation label as `labelOfWordSmall` (256
+  for any label at or past 256, which names no operation:
+  `SyscallId.ofLabel?_ge`), through `operationCodeOfWordsImpl` and
+  `operationCodeOfWords_eq_impl`.
+
+### Still open outside IPC
+
+The WordArray cold path, the retype window, the carve and object store
+growth wait for the move of objects into untyped memory; the physical-write
+ledger waits for plan rows 3.9.4 and 3.9.5; the entry-report stack and the
+lookup refusals' payloads need their own designs.
+
 ## v0.37.190 — The kernel moves to Lean 4.37.1 (WS-SX SX53.3 part 3.9.6)
 
 The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the
