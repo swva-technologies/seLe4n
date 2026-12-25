@@ -79,14 +79,12 @@ SeLe4n.Kernel.schedCtxStore_shares_staleNotification	a closed statement over con
 SeLe4n.Kernel.schedulerInvariant_perCore_to_structuralExtended	named by the kept SeLe4n.Kernel.default_schedulerInvariantStructuralExtended_smp
 SeLe4n.Kernel.securityFlowsTo_prevents_label_escalation	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.staleEndpoint_shares_staleNotification	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.storeObject_preserves_capabilityInvariantBundle_of_kind	an autoParam frame lemma nothing names; its `_auto` constant is compiled though no longer in the image, and KERNEL_IMAGE_PLAN.md decides it with the image modules' other autoParam binders
 SeLe4n.Kernel.sumReplenishments_nil	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.syscallDelegates_irqControlGet	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.bootTableCapacity_eq_pow	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.default_objectCount_le_maxObjects	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.default_pendingPhysicalWrites	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.mkEmptyIntermediateState_valid	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Model.storeObject_kindPreservingWriteUpToBindings	an autoParam frame lemma nothing names; its `_auto` constant is compiled though no longer in the image, and KERNEL_IMAGE_PLAN.md decides it with the image modules' other autoParam binders
 SeLe4n.ObjId.default_eq_sentinel	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ObjId.sentinel_isReserved	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.ObjId.sentinel_not_valid	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -214,10 +212,6 @@ SeLe4n.Kernel.Concurrency.SgiKind.tlbShootdownAck_intid	a closed statement over 
 SeLe4n.Kernel.Concurrency.SgiKind.tlbShootdownReq_intid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.SharingDomain.inner_toTag	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.SharingDomain.outer_toTag	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Model.SystemState.RunQueueLinkStage.of_framesWith	an autoParam frame lemma nothing names; its `_auto` constant is compiled though no longer in the image, and KERNEL_IMAGE_PLAN.md decides it with the image modules' other autoParam binders
-SeLe4n.Model.SystemState.TableReferenceFrame.mapTcbInPlace	an autoParam frame lemma nothing names; its `_auto` constant is compiled though no longer in the image, and KERNEL_IMAGE_PLAN.md decides it with the image modules' other autoParam binders
-SeLe4n.Model.SystemState.TableReferenceFrame.updateTcbAtCode	an autoParam frame lemma nothing names; its `_auto` constant is compiled though no longer in the image, and KERNEL_IMAGE_PLAN.md decides it with the image modules' other autoParam binders
-SeLe4n.Model.SystemState.linksOnlyWrite.obj_back	an autoParam frame lemma nothing names; its `_auto` constant is compiled though no longer in the image, and KERNEL_IMAGE_PLAN.md decides it with the image modules' other autoParam binders
 SeLe4n.Platform.Boot.PlatformConfig.untypedRegionsDisjoint_empty	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.Boot.PlatformConfig.wellFormed_empty	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.VSpaceBoot.kernelDataBase_follows_kernelText	a closed statement over concrete definitions: elaborating it is a build-time check

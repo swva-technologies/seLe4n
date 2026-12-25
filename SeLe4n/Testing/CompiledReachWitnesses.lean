@@ -52,4 +52,18 @@ def classTwoRoot (n : Nat) : Nat := classTwoHelper n + 1
 /-- Reached by nothing: the class the gate refuses unless pinned. -/
 def unreachedDef (n : Nat) : Nat := n * 5 + 3
 
+/-- Compile-time code: a tactic's syntax, which Lean marks `meta`. -/
+syntax (name := compileTimeSyntax) "compiled_reach_witness_tactic" : tactic
+
+/-- Compile-time code: the autoParam binder's tactic script
+(`compileTimeScript._auto_1`), which Lean marks `meta`. -/
+theorem compileTimeScript (n : Nat) (h : n = n := by rfl) : n = n := h
+
+/-- Compile-time code a kernel root calls: the gate refuses it. -/
+meta def compileTimeHelper (n : Nat) : Nat := n + 11
+
+/-- A second class-(1) root, calling compile-time code. -/
+@[export sele4n_compiled_reach_witness_compile_time]
+def compileTimeCaller (n : Nat) : Nat := compileTimeHelper n
+
 end SeLe4n.Testing.CompiledReachWitnesses

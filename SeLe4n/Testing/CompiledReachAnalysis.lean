@@ -183,6 +183,12 @@ structure Classified where
   live : Nat := 0
   inlineCopies : Array Name := #[]
   derived : Array Name := #[]
+  /-- compile-time code: compiled from a constant Lean itself marks `meta`
+  (`isMarkedMeta`), such as a tactic's syntax and macro rules or an autoParam
+  binder's tactic script.  The elaborator runs it; no kernel entry can. -/
+  compileTime : Array Name := #[]
+  /-- compile-time code the kernel image's roots reach, which the gate refuses -/
+  compileTimeReached : Array Name := #[]
   /-- reached only from class (2), with the constant each was compiled from -/
   classTwoOnly : Array (Name × Name) := #[]
   /-- reached by nothing -/
@@ -205,10 +211,13 @@ def classify (env : Environment) (decls : Array Compiled) (imageRoots : Array Na
   let mut c : Classified := { total := decls.size, imageReach := r1 }
   for u in decls do
     let n := u.decl.name
-    if r1.contains n then c := { c with live := c.live + 1 }; continue
-    c := { c with outside := c.outside.push u }
     let b := baseOf env n
+    if r1.contains n then
+      if isMarkedMeta env b then c := { c with compileTimeReached := c.compileTimeReached.push n }
+      c := { c with live := c.live + 1 }; continue
+    c := { c with outside := c.outside.push u }
     if isInlineCopy env b then c := { c with inlineCopies := c.inlineCopies.push n }
+    else if isMarkedMeta env b then c := { c with compileTime := c.compileTime.push n }
     else if r2.contains n then c := { c with classTwoOnly := c.classTwoOnly.push (n, b) }
     else if named.contains b then c := { c with derived := c.derived.push n }
     else c := { c with unreached := c.unreached.push (n, b) }
