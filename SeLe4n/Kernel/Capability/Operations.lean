@@ -1463,6 +1463,18 @@ bits is refused when `guardSize + radix` exceeds the word. -/
   | .cnode radix => decide (64 < (capDataGuardSize w).toNat + radix)
   | .other => false
 
+/-- `capDataRefused` as it runs: the guard's overrun read on words
+(`capDataGuardOverflowsW`). -/
+@[inline] def capDataRefusedImpl (kind : CapDataKind) (cap : Capability) (w : UInt64) : Bool :=
+  match kind with
+  | .badged => cap.badge.isSome
+  | .cnode radix => capDataGuardOverflowsW w radix
+  | .other => false
+
+@[csimp] theorem capDataRefused_eq_impl : @capDataRefused = @capDataRefusedImpl := by
+  funext kind cap w
+  cases kind <;> simp only [capDataRefused, capDataRefusedImpl, capDataGuardOverflowsW_eq]
+
 /-- The badge `updateCapData` gives: the data's on an endpoint or notification
 capability, the capability's own otherwise. -/
 @[inline] def mintedBadge (kind : CapDataKind) (cap : Capability)
@@ -2926,6 +2938,23 @@ tables (`modifyCdt`). -/
     | some (.cnode cn) => decide (64 < (capDataGuardSize w).toNat + cn.radixWidth)
     | _ => false
   | _ => false
+
+/-- `capDataRefusedAt` as it runs: the guard's overrun read on words
+(`capDataGuardOverflowsW`). -/
+@[inline] def capDataRefusedAtImpl (st : SystemState) (cap : Capability) (w : UInt64) : Bool :=
+  match cap.target with
+  | .object id =>
+    match st.getObject? id with
+    | some (.endpoint _) => cap.badge.isSome
+    | some (.notification _) => cap.badge.isSome
+    | some (.cnode cn) => capDataGuardOverflowsW w cn.radixWidth
+    | _ => false
+  | _ => false
+
+@[csimp] theorem capDataRefusedAt_eq_impl : @capDataRefusedAt = @capDataRefusedAtImpl := by
+  funext st cap w
+  unfold capDataRefusedAt capDataRefusedAtImpl
+  simp only [capDataGuardOverflowsW_eq]
 
 theorem capDataRefusedAt_eq (st : SystemState) (cap : Capability) (w : UInt64) :
     capDataRefusedAt st cap w = capDataRefused (capDataKind st cap) cap w := by

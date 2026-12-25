@@ -3445,11 +3445,14 @@ theorem setThreadCpuAffinityOp_eq_onCore_state (st : SystemState)
 
 /-- WS-ZA ZA5.2: the `v`-th entry of a list of cores already wrapped in `some`,
 returned as the list's own cell (`none` past the end), so a decoded affinity is
-never built. -/
+never built.  The cores are four, so the entry is picked by its index's value
+rather than by walking the list, and no index is decremented. -/
 def nthCoreSome : Nat → List (Option CoreId) → Option CoreId
-  | _, [] => none
   | 0, o :: _ => o
-  | n + 1, _ :: os => nthCoreSome n os
+  | 1, _ :: o :: _ => o
+  | 2, _ :: _ :: o :: _ => o
+  | 3, _ :: _ :: _ :: o :: _ => o
+  | _, _ => none
 
 theorem nthCoreSome_allCoresSome (v : Nat) (h : v < SeLe4n.Kernel.Concurrency.numCores) :
     nthCoreSome v allCoresSome = some ⟨v, h⟩ := by
@@ -3466,7 +3469,7 @@ handed to `k` (the bound core drawn from `allCoresSome`), a refusal to `err`, so
 neither an `Except` nor a `some` is built (`decodeAffinityK_eq`). -/
 @[inline] def decodeAffinityK {α : Type} (v : UInt64) (k : Option CoreId → α)
     (err : KernelError → α) : α :=
-  if wordLtNat v SeLe4n.Kernel.Concurrency.numCores then k (nthCoreSome v.toNat allCoresSome)
+  if wordLtNat v SeLe4n.Kernel.Concurrency.numCores then k (nthCoreSome (wordToNatSmall v) allCoresSome)
   else if v = UInt64.ofNat affinityUnbindMarker then k none
   else err (.invalidArgument 0)
 
@@ -3478,7 +3481,11 @@ theorem decodeAffinityK_eq {α : Type} (v : UInt64) (k : Option CoreId → α)
        | .error e => err e) := by
   unfold decodeAffinityK decodeAffinity
   by_cases h : wordLtNat v SeLe4n.Kernel.Concurrency.numCores = true
-  · simp only [h, dif_pos, if_pos, nthCoreSome_allCoresSome v.toNat ((wordLtNat_iff v _).mp h)]
+  · have hv := (wordLtNat_iff v _).mp h
+    have hs : wordToNatSmall v = v.toNat := wordToNatSmall_eq (by
+      have : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
+      omega)
+    simp only [h, dif_pos, if_pos, hs, nthCoreSome_allCoresSome v.toNat hv]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
     split <;> rfl
 

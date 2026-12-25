@@ -194,7 +194,8 @@ def acquireShootdownRoundLockServicingSelf
 
 /-- **WS-SM SM7.B (debt (1))**: publish a round's collapsed operand list
 into the Rust per-descriptor mailbox under the seqlock discipline —
-`begin`, one `slot` per operand (index-addressed), then `commit len`.
+`begin`, one `slot` per operand (index-addressed, the index a word), then
+`commit len` with the number of slots written.
 Each `TlbInvalidation` is transmitted as its raw
 `(toOpTag, toAsid, toVaddr)` encoding, matching the Rust
 `decode_tlb_invalidation` decode (SM7.B op-tag conformance).  Called by
@@ -206,13 +207,13 @@ acknowledges afterwards.  That is what makes an acknowledgment name the
 round it discharged, so a `.tlbShootdownReq` SGI left pending by an
 earlier round can never satisfy this one's wait. -/
 def publishShootdownOps (ops : List Architecture.TlbInvalidation)
-    (gen : Nat) : BaseIO Unit := do
+    (gen : UInt64) : BaseIO Unit := do
   Concurrency.shootdownPublishBegin
-  let mut i : Nat := 0
+  let mut i : UInt64 := 0
   for op in ops do
     Concurrency.shootdownPublishSlot i op.toOpTag op.toAsid op.toVaddr
     i := i + 1
-  Concurrency.shootdownPublishCommit ops.length gen
+  Concurrency.shootdownPublishCommit i gen
 
 /-- **WS-SM SM7.B (the live round runtime)**: complete the shootdown
 round(s) a syscall commit posted — the runtime realisation of plan

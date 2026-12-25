@@ -2020,8 +2020,6 @@
   "SeLe4n.Model.instReprMessageInfo",
   "SeLe4n.Model.instReprMessageInfo.repr",
   "SeLe4n.Model.instReprPagePermissions",
-  "SeLe4n.Model.instReprPerCoreFlags",
-  "SeLe4n.Model.instReprPerCoreFlags.repr",
   "SeLe4n.Model.instReprSlotRef",
   "SeLe4n.Model.instReprSyscall",
   "SeLe4n.Model.instReprSyscall.repr",

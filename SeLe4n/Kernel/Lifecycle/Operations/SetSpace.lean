@@ -295,6 +295,20 @@ is not passed through `updateCapData` and is never refused. -/
   | some cn => data != 0 && decide (64 < (capDataGuardSize data).toNat + cn.radixWidth)
   | none => false
 
+/-- `cspaceRootDataRefused` as it runs: the guard's overrun read on words
+(`capDataGuardOverflowsW`). -/
+@[inline] def cspaceRootDataRefusedImpl (st : SystemState) (id : SeLe4n.ObjId) (data : UInt64) :
+    Bool :=
+  match st.getCNode? id with
+  | some cn => data != 0 && capDataGuardOverflowsW data cn.radixWidth
+  | none => false
+
+@[csimp] theorem cspaceRootDataRefused_eq_impl :
+    @cspaceRootDataRefused = @cspaceRootDataRefusedImpl := by
+  funext st id data
+  unfold cspaceRootDataRefused cspaceRootDataRefusedImpl
+  simp only [capDataGuardOverflowsW_eq]
+
 /-- The CSpace-root source check: the slot holds a capability naming a CNode,
 and the root data word `data` is not refused for it (`cspaceRootDataRefused`). -/
 @[inline] def cspaceRootSourceAdmitted (st : SystemState) (src : CSpaceAddr) (data : UInt64) :

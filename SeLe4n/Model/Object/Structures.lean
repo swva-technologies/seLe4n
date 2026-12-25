@@ -3847,7 +3847,7 @@ def ofNat? : Nat → Option KernelObjectType
   | 7 => some .reply
   | 8 => some .frame
   | 9 => some .pageTable
-  | _ + 10 => none
+  | _ => none
 
 /-- R7-E/L-10: `ofNat?` is a left inverse of `toNat` on every kind a tag
     names, which is every kind but an ASID pool. -/

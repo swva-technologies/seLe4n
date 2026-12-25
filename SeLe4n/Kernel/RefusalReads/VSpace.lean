@@ -199,6 +199,40 @@ already mapped; `none` where these checks pass. -/
 open Architecture.SyscallArgDecode in
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
+/-- `vspaceMapFreshChecksRefusalAt` as it runs: the frame's base checked
+against the physical address width by a shift and for page alignment on its
+word, so no `Nat` is made of the address. -/
+@[inline] def vspaceMapFreshChecksRefusalAtImpl (st : SystemState) (args : VSpaceMapArgs)
+    (frame : FrameObject) : Option KernelError :=
+  if !args.vaddr.inUserWindow then some .addressOutOfBounds
+  else
+  match validateVSpaceMapPermsForMemoryKind frame.base args.perms st.machine.memoryMap with
+  | .error e => some e
+  | .ok _ =>
+    if !args.vaddr.isCanonical then some .addressOutOfBounds
+    else if !wordBelowPow2 frame.base.word st.machine.physicalAddressWidth then
+      some .addressOutOfBounds
+    else if frame.base.word % 4096 != 0 then some .alignmentError
+    else
+      match Architecture.resolveAsidRoot st args.asid with
+      | none => some .asidNotBound
+      | some (rid, _) =>
+        if !args.perms.wxCompliant then some .policyDenied
+        else if !Architecture.pageMappingAligned args.vaddr frame.base then some .alignmentError
+        else if Architecture.leafDescriptorAt st rid args.vaddr != 0 then some .targetSlotOccupied
+        else none
+
+@[csimp] theorem vspaceMapFreshChecksRefusalAt_eq_impl :
+    @vspaceMapFreshChecksRefusalAt = @vspaceMapFreshChecksRefusalAtImpl := by
+  funext st args frame
+  unfold vspaceMapFreshChecksRefusalAt vspaceMapFreshChecksRefusalAtImpl
+  have hp : Architecture.pageBytes = 4096 := rfl
+  simp only [wordBelowPow2_eq, hp, bne, word_toNat_mod_4096_beq, SeLe4n.PAddr.toNat,
+    SeLe4n.PAddr.val]
+
+open Architecture.SyscallArgDecode in
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The refusal a fresh frame map answers past the frame's own checks**: the
 checks' refusals (`vspaceMapFreshChecksRefusalAt`), then a frame whose epoch
 counter has no room left (`resourceExhausted`, the epoch tag's refusal,
