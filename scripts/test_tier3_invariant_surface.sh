@@ -3954,7 +3954,7 @@ run_check "INVARIANT" rg -n '^theorem RecordsStage\.of_step($|[ ({:\[\]])' SeLe4
 # notification-queue links and a notification's bound thread and queue ends, so
 # every records frame keeps them; the writes of those fields are core frames
 # (`RecordsCoreFrame`, the view without them), which keep the kernel records only.
-run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.TCB\.recordView \(t : TCB\) : TcbRecordView :=\n  ⟨t\.ipcState, t\.threadState, t\.pendingFault\.isSome, t\.waitPrevCode, t\.waitNextCode,\n    t\.runLeadPrevCode, t\.runLeadNextCode, t\.queuePrevCode, t\.queueNextCode⟩$' SeLe4n/Kernel/KernelRecords/Frame.lean
+run_check "INVARIANT" rg -U -n '^(noncomputable )?def _root_\.SeLe4n\.Model\.TCB\.recordView \(t : TCB\) : TcbRecordView :=\n  ⟨t\.ipcState, t\.threadState, t\.pendingFault\.isSome, t\.waitPrevCode, t\.waitNextCode,\n    t\.runLeadPrevCode, t\.runLeadNextCode, t\.queuePrevCode, t\.queueNextCode⟩$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.Notification\.recordView \(n : Notification\) : NtfnRecordView :=\n  \(n\.boundTCBCode, n\.waitHeadCode\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^  \| some \(\.notification n\) => some \(\.inr \(\.inr \(\.inl n\.recordView\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^structure RecordsCoreFrame($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Frame.lean
@@ -3966,7 +3966,7 @@ run_check "INVARIANT" rg -U -n '^theorem linkNtfnWaiter \([^\n]*\n(    [^\n]*\n)
 # records frame keeps them.  The core view erases them beside the notification
 # fields, and the writes of the endpoint queues are endpoint-queue frames
 # (`RecordsEndpointFrame`: a core frame that keeps the notification queues).
-run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.Endpoint\.recordView \(e : Endpoint\) : EndpointRecordView :=\n  \(e\.sendHeadCode, e\.sendTailCode, e\.recvHeadCode, e\.recvTailCode\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
+run_check "INVARIANT" rg -U -n '^(noncomputable )?def _root_\.SeLe4n\.Model\.Endpoint\.recordView \(e : Endpoint\) : EndpointRecordView :=\n  \(e\.sendHeadCode, e\.sendTailCode, e\.recvHeadCode, e\.recvTailCode\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^  \| some \(\.endpoint e\) => some \(\.inr \(\.inr \(\.inr \(\.inl e\.recordView\)\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 # WS-SX SX53.2 part 8: the records view also holds an ASID pool object whole,
 # which the ASID lookup reads, and the core view keeps it.
