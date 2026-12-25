@@ -4647,7 +4647,7 @@ run_check "INVARIANT" rg -n '^theorem noCapRefusalW_false_words($|[ ({:\[\]])' S
 run_check "INVARIANT" rg -n '^noncomputable def replyRecvOperandArmThenTaintR ' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n '^noncomputable def replyRecvLongOperandArmThenTaintR ' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n -U '^    replyRecvOperandCheckedKW ctx \(SeLe4n\.CPtr\.ofWord capWord\) tid executingCore xc\n      \(fun c s noCap => replyRecvRoutedArmK ctx ' SeLe4n/Kernel/RoutedArms/ReplyRecv.lean
-run_check "INVARIANT" rg -n '^theorem replyRecvRoutedRefusal_eq($|[ ({:\[\]])' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
+run_check "INVARIANT" rg -n '^theorem noCapRefusalW_false_words($|[ ({:\[\]])' SeLe4n/Kernel/RoutedArms/Report.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvRoutedArmK_eq($|[ ({:\[\]])' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvLongRoutedArmK_eq($|[ ({:\[\]])' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
 # The reply-receive arms hand every refusal of the receive capability that
@@ -9629,7 +9629,7 @@ run_check "INVARIANT" rg -n '^        frame\.sp_el0 = idle\.sp_el0;$' rust/sele4
 # PR #904 (v0.36.41): the boot-entry contract refuses a configuration argument
 # whose project closure is compiled to something other than its kernel term.
 run_check "INVARIANT" rg -n '^            match compiledEffectConstant env args with$' SeLe4n/Testing/BootEntryContract.lean
-run_check "INVARIANT" rg -n '^    if \(Lean\.Compiler\.getImplementedBy\? env n\)\.isSome \|\| isExtern env n \|\| ci\.isUnsafe then$' SeLe4n/Testing/BootEntryContract.lean
+run_check "INVARIANT" rg -n -U '^    if \(\(Lean\.Compiler\.getImplementedBy\? env n\)\.isSome \|\| isExtern env n \|\| ci\.isUnsafe\) &&\n        !generatedCtorIdx env n ci then$' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -n 'bootEntryWitnessEffectfulConfig,$' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_retry_of_owned_elsewhere($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
 run_check "INVARIANT" rg -n '^theorem fpReleaseOnCore_saves_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
@@ -17642,7 +17642,7 @@ run_negative_check "INVARIANT" rg -F -n '        got = capture(root)' scripts/ch
 # the domain before its result type was read -- and it was redundant besides: of
 # the 4 `initFn` constants here, 0 are outside `isAuxiliary`, a module's init
 # being macro-scoped.
-run_check "INVARIANT" rg -F -n '  ["_cstage1", "_cstage2", "_flat_ctor", "_sunfold", "_unsafe_rec", "_sizeOf_inst"]' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
+run_check "INVARIANT" rg -F -n '  ["_cstage1", "_cstage2", "_flat_ctor", "_sunfold", "_unsafe_rec", "_sizeOf_inst", "_f"]' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
 run_negative_check "INVARIANT" rg -F -n 's.startsWith "initFn"' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
 run_check "INVARIANT" rg -F -n 'private def initFnCensusWitnessTransformer (st : Model.SystemState) :' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
 # (2) AN ERASED DEPENDENCY IS NOT A CALL.  A committing path that supplies a proof

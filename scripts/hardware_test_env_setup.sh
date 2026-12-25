@@ -95,7 +95,7 @@ fi
 if [[ -x "${SCRIPT_DIR}/setup_lean_env.sh" ]]; then
   info "Running setup_lean_env.sh --skip-test-deps"
   "${SCRIPT_DIR}/setup_lean_env.sh" --skip-test-deps
-  pass "Lean 4.28.0 toolchain ready"
+  pass "Lean 4.37.1 toolchain ready"
 else
   warn "scripts/setup_lean_env.sh not found"
 fi

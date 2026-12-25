@@ -184,6 +184,11 @@ mod tests {
 
     static mut CALLS: u32 = 0;
 
+    /// The test cells' initializer: counts its calls and answers 7.
+    ///
+    /// # Safety
+    ///
+    /// Call it from one thread at a time: it bumps an unsynchronised counter.
     unsafe extern "C" fn init_seven() -> u64 {
         // SAFETY: the tests run this module's cases on one thread.
         unsafe { CALLS += 1 };

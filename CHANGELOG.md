@@ -1,3 +1,61 @@
+## v0.37.190 — The kernel moves to Lean 4.37.1 (WS-SX SX53.3 part 3.9.6)
+
+The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the
+testing tools that read the compiler, the HAL's runtime and the archive
+builder. The compiled kernel still makes no heap allocation per syscall, and
+every pin shrinks: the no-allocation pin goes from 794 to 731 sites, the
+state-hold pin from 286 holds to 123, the compiled-reach pin from 2,377
+unreached constants to 2,289 and from 1,209 suite-only ones to 1,160. The
+registered ExpandResetReuse double-release (Lean ≤ 4.30) is closed with it.
+
+### Proofs
+
+- The lemmas 4.37 deprecates are renamed (`if_pos`/`if_neg` to
+  `ite_eq_left`/`ite_eq_right`, `dif_pos`/`dif_neg` to
+  `dite_eq_left`/`dite_eq_right`, `List.Sublist.cons₂` to `cons_cons`, and the
+  rest), proof-valued definitions become theorems, and the one class-typed
+  definition is `@[instance_reducible]`.
+- Two proofs that met a `Decidable` instance left stale by unfolding state
+  their hypotheses on the folded term, or close with `rfl`.
+- A duplicate the new theorems exposed, `nodup_of_nodup_map_fst`, is deleted
+  and its use repointed to the one kept.
+
+### What 4.37 compiles differently
+
+- 4.37 carries a literal shared with a compared zero into a join point, so a
+  closed refusal (`invalidCapability 0`, `invalidArgument 0`) was built at run
+  time; the retype window and the reply arm's code decoder return the
+  out-of-line zero-payload errors instead.
+- The reply-receive routed arms carry a refusal to the entry report as words
+  (`noCapRefusalWords`, proved equal by `noCapRefusalW_false_words`), so no
+  refusal path builds a `KernelError`; `replyRecvRoutedRefusal` and its lemmas
+  are retired with their census entry and anchors.
+- 4.37 no longer shares a closed empty array that is then pushed: two long
+  reply legs count one fresh array where 4.28 copied a closed one, the same
+  single allocation, and one boxed word fewer.
+
+### Testing tools
+
+- The IR readers follow 4.37: reuse written out as an `isShared` test passed to
+  a join point (rebuilt as 4.28's reset/reuse tokens), join points numbered
+  apart from variables, `CSimp` entries, each inductive's `ctorIdx`
+  implementation, structural recursion's `_f` definitions, and theorem bodies
+  read through `allowOpaque`. The gates that import with extensions call
+  `enableInitializersExecution`, which 4.37 requires.
+- The export gate reads a function-pointer parameter's `->` as no bracket, and
+  takes the closed-term forcing functions from the archive builder, their one
+  provider; the compiled-reach gate the same.
+
+### HAL and archive
+
+- The kernel's own `lean/mimalloc.h` backs 4.37's small-object allocator on
+  the existing heap; closed terms 4.37 builds lazily are forced at boot, by a
+  function the archive builder writes for the cells the gc link keeps, and a
+  cold read after boot halts.
+- The runtime entries 4.37 renamed or added are ported (`st_ref_put`,
+  `copy_sarray_nonlinear`, the `*_once_cold` family, soft-float libcalls).
+- `setup_lean_env.sh` pins the v4.37.1 archives' SHA-256 digests.
+
 ## v0.37.189 — Kernel words stay words outside IPC (WS-SX SX53.3)
 
 Clears 99 of the compiled kernel's pinned allocation sites outside IPC and

@@ -26,7 +26,7 @@
 #   * "LANDED at vX.Y.Z" / "Version bumped A → B" / "Version stays at X"
 #     notes in CLAUDE.md, docs/REGISTERED_DEBT.md,
 #     docs/CLAIM_EVIDENCE_INDEX.md, and docs/planning/*.md.
-#   * The Lean toolchain version (`Lean 4.28.0`) — tracked separately.
+#   * The Lean toolchain version (`Lean 4.37.1`) — tracked separately.
 #   * Audit-document filenames (`AUDIT_v0.30.6_*`, `AUDIT_v0.30.11_*`).
 #
 # Each site is registered with `_reg FILE SED VERIFY LABEL [OCCURS]`:

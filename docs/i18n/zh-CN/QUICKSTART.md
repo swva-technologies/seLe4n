@@ -31,7 +31,7 @@ cd seLe4n
 
 此脚本将：
 - 安装 [elan](https://github.com/leanprover/elan)（Lean 版本管理器）
-- 安装项目指定的 Lean v4.28.0 工具链
+- 安装项目指定的 Lean v4.37.1 工具链
 - 安装测试依赖项（shellcheck、ripgrep）
 
 如果只需安装核心工具链而不安装测试依赖项：
@@ -143,7 +143,7 @@ source ~/.elan/env
 
 ### 测试失败？
 
-请确保使用项目指定的 Lean 工具链版本（v4.28.0）。运行 `lean --version` 确认版本。如果版本不匹配，请删除 `lake-packages/` 并重新构建。
+请确保使用项目指定的 Lean 工具链版本（v4.37.1）。运行 `lean --version` 确认版本。如果版本不匹配，请删除 `lake-packages/` 并重新构建。
 
 ---
 

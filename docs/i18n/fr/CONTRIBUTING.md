@@ -31,7 +31,7 @@ Manuel complet : [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
 
 Avant de commencer, assurez-vous d'avoir :
 
-- **Lean 4** (v4.28.0) — installé via [elan](https://github.com/leanprover/elan)
+- **Lean 4** (v4.37.1) — installé via [elan](https://github.com/leanprover/elan)
 - **Lake** — le système de build de Lean (fourni avec l'installation de Lean)
 - **Git** — pour le clonage et la gestion des versions
 - **ShellCheck** et **ripgrep** — requis pour les tests d'hygiène
@@ -41,7 +41,7 @@ Avant de commencer, assurez-vous d'avoir :
 ./scripts/setup_lean_env.sh
 
 # Vérification de l'installation
-lean --version    # doit afficher v4.28.0
+lean --version    # doit afficher v4.37.1
 lake --version    # fourni avec Lean
 ```
 

@@ -71,17 +71,17 @@ ELAN_BINARY_VERSION="v4.2.1"
 ELAN_BINARY_SHA256_X86="4e717523217af592fa2d7b9c479410a31816c065d66ccbf0c2149337cfec0f5c"
 ELAN_BINARY_SHA256_ARM="bb78726ace6a912c7122a389018bcd69d9122ce04659800101392f7db380d3b3"
 
-# M-NEW-13: SHA-256 hashes for the Lean toolchain archives (v4.28.0).
+# M-NEW-13: SHA-256 hashes for the Lean toolchain archives (v4.37.1).
 # Update these when bumping TOOLCHAIN_TAG in lean-toolchain.
 # To regenerate:
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux.tar.zst" | sha256sum
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux_aarch64.tar.zst" | sha256sum
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux.zip" | sha256sum
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux_aarch64.zip" | sha256sum
-LEAN_TOOLCHAIN_SHA256_ZST_X86="ceb3a3f844f7aebf63245e2b51c28d5b0ed38942c19f93cf3febd520302160bd"
-LEAN_TOOLCHAIN_SHA256_ZST_ARM="c865801261c747d4f15d08beca9abc20aca907904abbb284de25a37f4b4558bc"
-LEAN_TOOLCHAIN_SHA256_ZIP_X86="b02b74bb23e93e5b05f03f51ad06274814337d107718a02b6f89dc4db1387416"
-LEAN_TOOLCHAIN_SHA256_ZIP_ARM="c608141afb645c7faa3845cc5dc503890ae329a82359f9bf37358d1fab499f81"
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst" | sha256sum
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux_aarch64.tar.zst" | sha256sum
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.zip" | sha256sum
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux_aarch64.zip" | sha256sum
+LEAN_TOOLCHAIN_SHA256_ZST_X86="dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1"
+LEAN_TOOLCHAIN_SHA256_ZST_ARM="58a922df91f3ffb084639f0cacc2cf370716c520a41d26c2a4da7e22fc31078f"
+LEAN_TOOLCHAIN_SHA256_ZIP_X86="989267d989e6fa830df3106dc5fccddc97abf63e3ad9e19e697f47df62e5094c"
+LEAN_TOOLCHAIN_SHA256_ZIP_ARM="8cb24d17a0aeab2d3d81b2113e31775e5130a5b0da61afd6f1f1675371ca2f21"
 
 # -------- Parse toolchain spec early (needed by fast-path) --------
 if [ ! -f "${LEAN_TOOLCHAIN_FILE}" ]; then

@@ -15,7 +15,7 @@ orienté production écrit en Lean 4 avec des preuves vérifiées par machine.
 |-------|---------|-------------|
 | **Git** | 2.30+ | Gestion de version |
 | **curl** | toute version récente | Requis par le programme d'installation elan |
-| **Lean 4** | v4.28.0 | Installé automatiquement par le script de configuration |
+| **Lean 4** | v4.37.1 | Installé automatiquement par le script de configuration |
 | **Lake** | 0.18.6+ | Système de build (build system) — fourni avec Lean |
 
 ### Outils optionnels (pour les tests)
@@ -37,7 +37,7 @@ cd seLe4n
 ### Étape 2 : Configurer la chaîne d'outils Lean
 
 Le script de configuration installe [elan](https://github.com/leanprover/elan)
-(le gestionnaire de versions Lean) et la chaîne d'outils Lean v4.28.0 :
+(le gestionnaire de versions Lean) et la chaîne d'outils Lean v4.37.1 :
 
 ```bash
 # Installation de base (sans les dépendances de test)
@@ -49,7 +49,7 @@ Le script de configuration installe [elan](https://github.com/leanprover/elan)
 
 Ce script :
 - Installe elan si nécessaire
-- Configure la chaîne d'outils Lean v4.28.0
+- Configure la chaîne d'outils Lean v4.37.1
 - Installe les dépendances de test (sauf avec `--skip-test-deps`)
 - Ajoute Lean au `PATH` de votre shell
 
@@ -185,13 +185,13 @@ Vérifiez que la bonne version de la chaîne d'outils est installée :
 
 ```bash
 lean --version
-# Doit afficher : leanprover/lean4:v4.28.0
+# Doit afficher : leanprover/lean4:v4.37.1
 ```
 
 Si la version est incorrecte :
 
 ```bash
-elan override set leanprover/lean4:v4.28.0
+elan override set leanprover/lean4:v4.37.1
 ```
 
 ### Le hook de pre-commit bloque un commit

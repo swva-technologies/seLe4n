@@ -11,7 +11,7 @@
 seLe4n is a production-oriented microkernel written in Lean 4 with machine-checked
 proofs, improving on seL4 architecture. Every kernel transition is an executable
 pure function with zero `sorry`/`axiom`. First hardware target: Raspberry Pi 5.
-Lean 4.28.0 toolchain, Lake build system, version 0.37.189.
+Lean 4.37.1 toolchain, Lake build system, version 0.37.190.
 
 > The version line above is one of the version sites that
 > `scripts/check_version_sync.sh` (a Tier 0 gate, also run by the
@@ -80,7 +80,7 @@ live version.
   it up automatically.
 - **Not version sites (never auto-bumped):** historical prose such as
   `CHANGELOG.md` headers, "LANDED at vX.Y.Z" / "Version bumped A → B"
-  notes, the Lean toolchain version (`4.28.0`), and audit-document
+  notes, the Lean toolchain version (`4.37.1`), and audit-document
   filenames (`AUDIT_v0.30.6_*`).
 
 ## Build and run

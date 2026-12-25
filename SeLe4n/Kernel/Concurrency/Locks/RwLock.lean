@@ -3388,13 +3388,10 @@ theorem wf_queued_writer_implies_holder
   have h_ne := waiters_nonempty_of_mem h_queued
   exact s.wf_fifoAdmissionDiscipline h h_ne
 
-/-- **WS-SM SM2.C-defer helper (forward declaration of an existing later
-lemma)**: Nodup-fst implies Nodup-pairs on a `List (CoreId × AccessMode)`.
+/-- **WS-SM SM2.C-defer helper**: Nodup-fst implies Nodup-pairs on a
+`List (CoreId × AccessMode)`.
 
-This helper is defined later in the file (at line 3137) as
-`nodup_of_nodup_map_fst` (without `private`-scope `_local` suffix to
-avoid name shadowing).  For D-2.4 use we re-prove a version local to
-the D-2 namespace. -/
+Used by D-2.4 here and by D-1.8 / D-1.9 below. -/
 private theorem nodup_of_nodup_map_fst_local
     (l : List (CoreId × AccessMode)) (h : (l.map Prod.fst).Nodup) : l.Nodup := by
   induction l with
@@ -4174,12 +4171,6 @@ private theorem drop_idxOf_eq_of_nodup
       have := ih rest h_rest_nodup h_in
       omega
 
-/-- **WS-SM SM2.C-defer helper**: alias for the earlier `_local`-suffixed
-form (defined at line ~2796 for D-2 use).  Used by D-1.8 / D-1.9 below. -/
-private theorem nodup_of_nodup_map_fst
-    (l : List (CoreId × AccessMode)) (h : (l.map Prod.fst).Nodup) : l.Nodup :=
-  nodup_of_nodup_map_fst_local l h
-
 /-- **WS-SM SM2.C-defer helper**: characterization of release-read
 post-state when `c ∈ readers` (the effective-release branch). -/
 theorem releaseRead_effective_post (s : RwLockState) (c : CoreId)
@@ -4565,7 +4556,7 @@ theorem applyOp_preserves_waiter_order
     (s.applyOp op).waiters.idxOf w₁ < (s.applyOp op).waiters.idxOf w₂ := by
   -- INV-R3 gives Nodup-fst on waiters; derive Nodup of waiters.
   have h_nodup_fst := s.wf_waitersCoresNodup h_wf
-  have h_nodup : s.waiters.Nodup := nodup_of_nodup_map_fst s.waiters h_nodup_fst
+  have h_nodup : s.waiters.Nodup := nodup_of_nodup_map_fst_local s.waiters h_nodup_fst
   cases op with
   | tryAcquireRead c =>
     rcases tryAcquireRead_waiters_append_or_noop s c with h_post | h_post

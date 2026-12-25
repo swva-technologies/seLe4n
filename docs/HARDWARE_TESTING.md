@@ -100,7 +100,7 @@ sudo apt install openocd
 # from the repo root it would land in your default toolchain instead.
 (cd rust && rustup target add aarch64-unknown-none-softfloat && rustup component add llvm-tools)
 
-# Lean 4.28.0 (already installed via setup_lean_env.sh)
+# Lean 4.37.1 (already installed via setup_lean_env.sh)
 ./scripts/setup_lean_env.sh
 ```
 

@@ -703,7 +703,10 @@ def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
     target, diag = object_path(module), diagnostics_path(module)
     wrapper_path = target.with_suffix(".force.c")
     wrapper = force_wrapper(source.resolve(), text, wrapper_path.resolve(), (aggregates or {}).get(module))
-    key = hashlib.sha256((wrapper + "\0" + text).encode()).hexdigest()
+    digest = hashlib.sha256(wrapper.encode())
+    digest.update(b"\0")
+    digest.update(text.encode())
+    key = digest.hexdigest()
     key_file = target.with_suffix(".o.key")
     if (target.is_file() and diag.is_file() and key_file.is_file()
             and key_file.read_text() == key):

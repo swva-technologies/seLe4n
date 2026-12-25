@@ -40,7 +40,7 @@ lake exe sele4n
 
 ### 前提条件
 
-- **Lean 4** (v4.28.0) — `setup_lean_env.sh` により自動インストールされます
+- **Lean 4** (v4.37.1) — `setup_lean_env.sh` により自動インストールされます
 - **Lake** — Lean のビルドシステム（ツールチェーンに同梱）
 - **Git** — バージョン管理
 

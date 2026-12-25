@@ -83,7 +83,9 @@ def rust_needs_failures(symbols_file):
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import check_kernel_entry_exports as kee
     asm, _ = kee.hal_asm_providers()
-    need = sorted(kee.hal_extern_declarations() - asm)
+    # The archive builder writes the closed-term forcing functions itself:
+    # they are no Lean declaration, so no kernel-image class can hold them.
+    need = sorted(kee.hal_extern_declarations() - asm - kee.builder_written_symbols())
     if not need:
         return ["no HAL extern declaration derived (a failed derivation is not an empty one)"], 0
     cls = {}

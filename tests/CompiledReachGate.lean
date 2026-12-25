@@ -78,6 +78,9 @@ def argsAfter (args : List String) (flag : String) : List String :=
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  -- `importModules (loadExts := true)` runs the imported modules' extension
+  -- initializers, which Lean allows only once this is called.
+  enableInitializersExecution
   let exes := (argsAfter args "--exe").map String.toName
   let libs := (argsAfter args "--lib").map String.toName
   let pinPath := (argsAfter args "--pins").head?
