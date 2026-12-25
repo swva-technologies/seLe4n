@@ -119,7 +119,7 @@ theorem unbindNotification {st st' : SystemState} {tcbId : SeLe4n.ThreadId}
             cases h
             have hO := (SystemState.getNotification?_eq_some_iff _ nid ntfn).mp hN1
             exact K1.trans fun ctx H => notificationLabelsAgree.storeObject hInv1 hStore2 H
-              ⟨fun _ hb => by simp [Notification.boundTCB] at hb, (H nid _ hO).2.1, (H nid _ hO).2.2⟩
+              ⟨fun _ hb => by simp [Notification.boundTCB] at hb, (H nid _ hO).2⟩
         · cases h; exact K1
 
 end NtfnLabelsKept
@@ -157,7 +157,7 @@ theorem notificationLabelsAgree.bindNotification {ctx : LabelingContext} {st st'
                   have e := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hb
                   simp only [SeLe4n.ThreadId.linkCode] at e
                   rw [SeLe4n.ThreadId.eq_of_linkIs_word e]; exact hG,
-                (H nid _ hNraw).2.1, (H nid _ hNraw).2.2⟩
+                (H nid _ hNraw).2⟩
             have hPre1 : st1.objects[tcbId.toObjId]? = some (.tcb tcb) := by
               rw [storeObject_objects_ne st _ nid tcbId.toObjId _ hNeIds hInv hStore1]
               exact hTraw
@@ -562,12 +562,11 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     cases req <;> simp only [CarveRequest.object, KernelObject.tcb.injEq, reduceCtorEq] at ht
     subst ht; simp [carvedTcb_ipcState]) (fun _ => by
     cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;> try trivial
-    · refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩
-      · rw [carvedTcb_ipcState] at h; cases h
-      · rw [show (carvedTcb _ _ _).waitPrev = none from rfl] at h; cases h
-      · rw [show (carvedTcb _ _ _).waitNext = none from rfl] at h; cases h
-    · refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩ <;>
-        simp [Notification.boundTCB, Notification.waitHead, Notification.waitTail] at h) (fun _ => by
+    · refine ⟨fun _ h => ?_, .inl rfl, .inl rfl, .inl rfl, .inl rfl⟩
+      rw [carvedTcb_ipcState] at h; cases h
+    · refine ⟨fun _ h => ?_, fun _ h => ?_⟩
+      · simp [Notification.boundTCB] at h
+      · simp at h) (fun _ => by
     cases req <;> simp only [CarveRequest.object, endpointQueueEntryLabelsAgree] <;> try trivial
     · exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
     · exact ⟨⟨fun _ h => (by simp [Endpoint.ofQueues] at h),

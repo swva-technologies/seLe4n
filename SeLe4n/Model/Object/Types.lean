@@ -951,6 +951,43 @@ a written link as the value written and an untouched link as the old view. -/
 @[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
     (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
+/-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
+neighbours in the ring of waiters and its two in the ring of run leaders.  A
+removal relinks the leaving thread's own four (`TCB.ringNeighbours`); an
+insertion relinks the waiter it joins before, that waiter's predecessor and,
+when the newcomer starts a run, the run leader before it.  The SMP footprints
+declare a TCB write lock for each. -/
+structure RingNeighbours where
+  /-- The predecessor in the ring of waiters. -/
+  waitPrev : Option SeLe4n.ThreadId := none
+  /-- The successor in the ring of waiters. -/
+  waitNext : Option SeLe4n.ThreadId := none
+  /-- The previous run leader. -/
+  leadPrev : Option SeLe4n.ThreadId := none
+  /-- The next run leader. -/
+  leadNext : Option SeLe4n.ThreadId := none
+
+/-- WS-WQ: `t` is one of the neighbours `r` names. -/
+def RingNeighbours.Names (r : RingNeighbours) (t : SeLe4n.ThreadId) : Prop :=
+  r.waitPrev = some t ∨ r.waitNext = some t ∨ r.leadPrev = some t ∨ r.leadNext = some t
+
+/-- WS-WQ: a nonzero key that no thread a link word names lives at is not
+that word. -/
+theorem SeLe4n.ThreadId.word_ne_of_ofLinkCode {w : UInt64} {k : SeLe4n.ObjId}
+    (hk0 : k.word ≠ 0) (h : ∀ t, SeLe4n.ThreadId.ofLinkCode w = some t → t.toObjId ≠ k) :
+    k.word ≠ w := by
+  intro e
+  have hw0 : w ≠ 0 := fun h0 => hk0 (e.trans h0)
+  refine h ⟨w⟩ (by unfold SeLe4n.ThreadId.ofLinkCode; rw [ite_eq_right hw0]) ?_
+  cases k; cases e; rfl
+
+/-- WS-WQ: the four ring neighbours a thread's own links name.  A thread on no
+queue names none (a removal clears all four), and a waiter that leads no run
+names no run leader. -/
+@[inline] def TCB.ringNeighbours (t : TCB) : RingNeighbours :=
+  ⟨SeLe4n.ThreadId.ofLinkCode t.waitPrevCode, SeLe4n.ThreadId.ofLinkCode t.waitNextCode,
+   SeLe4n.ThreadId.ofLinkCode t.runLeadPrevCode, SeLe4n.ThreadId.ofLinkCode t.runLeadNextCode⟩
+
 @[simp] theorem TCB.ofLinkCode_waitPrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.waitPrevCode = t.waitPrev := rfl
 
@@ -1320,6 +1357,12 @@ just readied asks: the bind's parked-thread placement and the replenishment
 wake. -/
 @[inline] def TCB.isRunnable (tcb : TCB) : Bool :=
   decide (tcb.ipcState = .ready) && tcb.threadState != .Inactive
+
+/-- A thread's four notification-ring links: its neighbours in the ring of
+waiters (`waitPrevCode`, `waitNextCode`) and in the ring of run leaders
+(`runLeadPrevCode`, `runLeadNextCode`). -/
+def TCB.ringLinks (t : TCB) : UInt64 × UInt64 × UInt64 × UInt64 :=
+  (t.waitPrevCode, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode)
 
 /-- WS-ZA ZA4.4, WS-WQ: `a` is `b` with (only) its wait-queue links rewritten —
 the two ring links and the two run-leader links: every write a wait queue
@@ -2227,21 +2270,22 @@ inductive NotificationState where
 
 `active` stores a single pending badge, while `waiting` tracks blocked receivers.
 
-**The wait queue links through the waiting TCBs** (WS-ZA ZA4.4).  The
-notification holds the queue's head and tail, as link words
-(the threads' ids, `SeLe4n.ThreadId.linkCode`), and each waiter its predecessor and successor
-(`TCB.waitPrev`, `TCB.waitNext`).  A wait appends at the tail and a signal
-wakes the head, first in first out as seL4's `tcbEPAppend`/`tcbEPDequeue`;
-cancellation unlinks a waiter in place.  Nothing on these paths allocates:
+**The wait queue links through the waiting TCBs** (WS-ZA ZA4.4, WS-WQ).  The
+notification holds the queue's first waiter as a link word (the thread's id,
+`SeLe4n.ThreadId.linkCode`), and each waiter its predecessor and successor
+(`TCB.waitPrev`, `TCB.waitNext`) in a ring.  Waiters are held by priority,
+first come within a priority, as seL4-MCS's `tcbAppend`: a wait inserts after
+walking at most one run leader a priority (`WaitRing.insert`), a signal wakes the
+first waiter and a cancellation removes a waiter in constant time.  Nothing on
+these paths allocates:
 the list this replaced built a cell for every wait. -/
 structure Notification where
   state : NotificationState
-  /-- The wait queue's head, as a scalar code; read through
-      `Notification.waitHead`.  `0` when no thread waits. -/
+  /-- The wait queue's first waiter, as a scalar code; read through
+      `Notification.waitHead`.  `0` when no thread waits.  The queue is a ring
+      (WS-WQ): the last waiter is the first one's predecessor, so the
+      notification keeps no second word for it. -/
   waitHeadCode : UInt64 := 0
-  /-- The wait queue's tail, as a scalar code; read through
-      `Notification.waitTail`. -/
-  waitTailCode : UInt64 := 0
   /-- Whether a badge is pending.  The pending badge is stored as a flag plus a
       machine word (`pendingWord`) rather than an `Option SeLe4n.Badge`: an
       `Option` around a 64-bit scalar is a heap cell, so every signal that left
@@ -2345,154 +2389,102 @@ update that leaves the code alone reads the old value by `rfl`.  Written as
 @[inline] def Notification.pendingBadge (n : Notification) : Option SeLe4n.Badge :=
   if n.hasPendingBadge then some n.pendingWord else none
 
-@[simp] theorem Notification.pendingBadge_mk (s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = if h then some p else none := rfl
+@[simp] theorem Notification.pendingBadge_mk (s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
+    (Notification.mk s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = if h then some p else none := rfl
 
-@[simp] theorem Notification.pendingBadge_mk_true (s hd tl p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl true p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = some p := rfl
+@[simp] theorem Notification.pendingBadge_mk_true (s hd p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
+    (Notification.mk s hd true p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = some p := rfl
 
-@[simp] theorem Notification.pendingBadge_mk_false (s hd tl p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl false p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = none := rfl
+@[simp] theorem Notification.pendingBadge_mk_false (s hd p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
+    (Notification.mk s hd false p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = none := rfl
 
 /-- The first waiter, read from its scalar code. -/
 @[inline] def Notification.waitHead (n : Notification) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode n.waitHeadCode
 
-/-- The last waiter, read from its scalar code. -/
-@[inline] def Notification.waitTail (n : Notification) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofLinkCode n.waitTailCode
-
-@[simp] theorem Notification.waitHead_mk (s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitHead = SeLe4n.ThreadId.ofLinkCode hd := rfl
-
-@[simp] theorem Notification.waitTail_mk (s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitTail = SeLe4n.ThreadId.ofLinkCode tl := rfl
+@[simp] theorem Notification.waitHead_mk (s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
+    (Notification.mk s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitHead = SeLe4n.ThreadId.ofLinkCode hd := rfl
 
 @[simp] theorem Notification.ofLinkCode_waitHeadCode (n : Notification) :
     SeLe4n.ThreadId.ofLinkCode n.waitHeadCode = n.waitHead := rfl
-
-@[simp] theorem Notification.ofLinkCode_waitTailCode (n : Notification) :
-    SeLe4n.ThreadId.ofLinkCode n.waitTailCode = n.waitTail := rfl
 
 @[simp] theorem Notification.linkCode_waitHead (n : Notification) :
     SeLe4n.ThreadId.linkCode n.waitHead = n.waitHeadCode :=
   SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem Notification.linkCode_waitTail (n : Notification) :
-    SeLe4n.ThreadId.linkCode n.waitTail = n.waitTailCode :=
-  SeLe4n.ThreadId.linkCode_ofLinkCode _
-
 @[simp] theorem Notification.waitHead_ne_reserved (n : Notification) : n.waitHead ≠ some ⟨0⟩ :=
   SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
-@[simp] theorem Notification.waitTail_ne_reserved (n : Notification) : n.waitTail ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
-/-- WS-ZA ZA4.4: the threads a notification names itself — the two ends of its
-wait queue.  The waiters between them are reached through those threads' own
-links (`TCB.waitNext` / `TCB.waitPrev`), not through the notification. -/
+/-- WS-ZA ZA4.4, WS-WQ: the thread a notification names itself — its first
+waiter.  The others are reached through the waiters' own links (`TCB.waitNext` /
+`TCB.waitPrev`), not through the notification. -/
 def Notification.queueEnds (n : Notification) : List SeLe4n.ThreadId :=
-  n.waitHead.toList ++ n.waitTail.toList
+  n.waitHead.toList
 
 @[simp] theorem Notification.mem_queueEnds (n : Notification) (tid : SeLe4n.ThreadId) :
-    tid ∈ n.queueEnds ↔ n.waitHead = some tid ∨ n.waitTail = some tid := by
+    tid ∈ n.queueEnds ↔ n.waitHead = some tid := by
   unfold Notification.queueEnds
-  cases n.waitHead <;> cases n.waitTail <;> simp [eq_comm]
+  cases n.waitHead <;> simp [eq_comm]
 
-/-- WS-ZA ZA4.4: the notification once its head waiter is woken.  `next` is the
-woken head's successor (its `waitNext`): it heads the queue, and when there is
-none the queue is empty and the notification idle.  No badge is pending — a
-notification with waiters holds none — and the binding is carried. -/
+/-- WS-WQ: the notification with `headCode` as its queue's first waiter: the one
+write a wait, a wake and a cancellation make to it.  A queue with a first
+waiter is waiting and an empty one idle; no badge is pending (a notification
+with waiters holds none, and every caller writes it with the badge consumed or
+absent), and the binding, the taint and the scheduling context are carried. -/
+@[inline] def Notification.withWaitHead (n : Notification) (headCode : UInt64) : Notification :=
+  { state := if headCode != 0 then .waiting else .idle
+    waitHeadCode := headCode
+    hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
+    boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
+
+@[simp] theorem Notification.withWaitHead_waitHeadCode (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).waitHeadCode = c := rfl
+
+@[simp] theorem Notification.withWaitHead_waitHead (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).waitHead = SeLe4n.ThreadId.ofLinkCode c := rfl
+
+@[simp] theorem Notification.withWaitHead_state (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).state = if c != 0 then .waiting else .idle := rfl
+
+@[simp] theorem Notification.withWaitHead_pendingBadge (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).pendingBadge = none := rfl
+
+@[simp] theorem Notification.withWaitHead_boundTCB (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).boundTCB = n.boundTCB := rfl
+
+@[simp] theorem Notification.withWaitHead_boundTCBCode (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).boundTCBCode = n.boundTCBCode := rfl
+
+@[simp] theorem Notification.withWaitHead_schedContextCode (n : Notification) (c : UInt64) :
+    (n.withWaitHead c).schedContextCode = n.schedContextCode := rfl
+
+/-- The notification once a signal has woken its first waiter: `next`, the
+waiter behind it, heads the queue (`none` when it waited alone).  The wake's one
+write to the notification (`Notification.withWaitHead`). -/
 @[inline] def Notification.withHeadPopped (n : Notification)
     (next : Option SeLe4n.ThreadId) : Notification :=
-  { state := if SeLe4n.ThreadId.linkCode next != 0 then .waiting else .idle
-    waitHeadCode := SeLe4n.ThreadId.linkCode next
-    waitTailCode := if SeLe4n.ThreadId.linkCode next != 0 then n.waitTailCode else 0
-    hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-    boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
-
-/-- `Notification.withHeadPopped` with the successor given as its code
-(`ThreadId.linkCode`): the compiled wake reads the successor off the woken
-head's `waitNextCode`, and taking the code keeps the `some` cell an
-`Option ThreadId` argument would need from ever being built. -/
-@[inline] def Notification.withHeadPoppedCode (n : Notification)
-    (nextCode : UInt64) : Notification :=
-  { state := if nextCode != 0 then .waiting else .idle
-    waitHeadCode := nextCode
-    waitTailCode := if nextCode != 0 then n.waitTailCode else 0
-    hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-    boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
-
-/-- The code-taking pop is the pop. -/
-theorem Notification.withHeadPopped_eq_code (n : Notification)
-    (next : Option SeLe4n.ThreadId) :
-    n.withHeadPopped next = n.withHeadPoppedCode (SeLe4n.ThreadId.linkCode next) := rfl
-
-/-- WS-ZA ZA4.4: the notification once `waiter` joins the back of its queue: the
-waiter is the new tail, and the head too when the queue was empty. -/
-@[inline] def Notification.withWaiterAppended (n : Notification)
-    (waiter : SeLe4n.ThreadId) : Notification :=
-  { state := .waiting
-    waitHeadCode := if n.waitHeadCode = 0 then waiter.word else n.waitHeadCode
-    waitTailCode := waiter.word
-    hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-    boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
+  n.withWaitHead (SeLe4n.ThreadId.linkCode next)
 
 @[simp] theorem Notification.withHeadPopped_waitHead (n : Notification)
-    (next : Option SeLe4n.ThreadId) :
-    (n.withHeadPopped next).waitHead = SeLe4n.ThreadId.linkNorm next := rfl
-
-/-- A stored link is present exactly when its word is nonzero. -/
-private theorem linkCode_ne_zero_iff (o : Option SeLe4n.ThreadId) :
-    (SeLe4n.ThreadId.linkCode o != 0) = (SeLe4n.ThreadId.linkNorm o).isSome := by
-  rcases o with _ | ⟨_ | k⟩ <;> rfl
-
-@[simp] theorem Notification.withHeadPopped_waitTail (n : Notification)
-    (next : Option SeLe4n.ThreadId) :
-    (n.withHeadPopped next).waitTail =
-      if (SeLe4n.ThreadId.linkNorm next).isSome then n.waitTail else none := by
-  unfold Notification.withHeadPopped
-  rw [Notification.waitTail_mk, linkCode_ne_zero_iff]
-  split <;> rfl
+    (next : Option SeLe4n.ThreadId) (hNext : next ≠ some ⟨0⟩) :
+    (n.withHeadPopped next).waitHead = next := by
+  simp only [Notification.withHeadPopped, Notification.withWaitHead_waitHead]
+  exact SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext
 
 @[simp] theorem Notification.withHeadPopped_state (n : Notification)
-    (next : Option SeLe4n.ThreadId) :
-    (n.withHeadPopped next).state =
-      if (SeLe4n.ThreadId.linkNorm next).isSome then .waiting else .idle := by
-  unfold Notification.withHeadPopped; rw [linkCode_ne_zero_iff]
+    (next : Option SeLe4n.ThreadId) (hNext : next ≠ some ⟨0⟩) :
+    (n.withHeadPopped next).state = if next.isSome then .waiting else .idle := by
+  rcases next with _ | ⟨⟨k⟩⟩
+  · rfl
+  · have hk : k ≠ 0 := fun e => hNext (by rw [e])
+    simp [Notification.withHeadPopped, Notification.withWaitHead_state,
+      SeLe4n.ThreadId.linkCode, hk]
 
 @[simp] theorem Notification.withHeadPopped_pendingBadge (n : Notification)
     (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).pendingBadge = none := rfl
 
 @[simp] theorem Notification.withHeadPopped_boundTCB (n : Notification)
     (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).boundTCB = n.boundTCB := rfl
-
-@[simp] theorem Notification.withWaiterAppended_waitHead (n : Notification)
-    (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
-    (n.withWaiterAppended waiter).waitHead = some (n.waitHead.getD waiter) := by
-  unfold Notification.withWaiterAppended Notification.waitHead
-  rcases waiter with ⟨w⟩
-  have hw0 : w ≠ 0 := fun e => hw (by rw [e])
-  by_cases h : n.waitHeadCode = 0
-  · simp [h, SeLe4n.ThreadId.ofLinkCode, hw0]
-  · simp [h, SeLe4n.ThreadId.ofLinkCode]
-
-@[simp] theorem Notification.withWaiterAppended_waitTail (n : Notification)
-    (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
-    (n.withWaiterAppended waiter).waitTail = some waiter := by
-  rcases waiter with ⟨w⟩
-  have hw0 : w ≠ 0 := fun e => hw (by rw [e])
-  simp [Notification.withWaiterAppended, Notification.waitTail, SeLe4n.ThreadId.ofLinkCode, hw0]
-
-@[simp] theorem Notification.withWaiterAppended_state (n : Notification)
-    (waiter : SeLe4n.ThreadId) : (n.withWaiterAppended waiter).state = .waiting := rfl
-
-@[simp] theorem Notification.withWaiterAppended_pendingBadge (n : Notification)
-    (waiter : SeLe4n.ThreadId) : (n.withWaiterAppended waiter).pendingBadge = none := rfl
-
-@[simp] theorem Notification.withWaiterAppended_boundTCB (n : Notification)
-    (waiter : SeLe4n.ThreadId) :
-    (n.withWaiterAppended waiter).boundTCB = n.boundTCB := rfl
 
 /-- WS-ZA ZA5.3: the capability a CNode's slot array holds at `s`; `none` past
 its end. -/

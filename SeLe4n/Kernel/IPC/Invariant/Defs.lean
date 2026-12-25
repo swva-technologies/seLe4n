@@ -1378,107 +1378,151 @@ theorem tcb_preserved_through_endpoint_store
 -- WS-G7/F-P11: Notification waiter consistency invariant
 -- ============================================================================
 
-/-- WS-ZA ZA4.4: `t` is in notification `n`'s wait queue: it is the queue's
-head, or the successor (`waitNext`) of a thread in the queue.  A signal wakes
-exactly the threads reached this way, in this order. -/
-inductive notificationQueueReaches (st : SystemState) (n : SeLe4n.ObjId) :
-    SeLe4n.ThreadId → Prop
-  | head {ntfn : Notification} {h : SeLe4n.ThreadId} :
-      st.objects[n]? = some (.notification ntfn) → ntfn.waitHead = some h →
-      notificationQueueReaches st n h
-  | next {a b : SeLe4n.ThreadId} {ta : TCB} :
-      notificationQueueReaches st n a → st.objects[a.toObjId]? = some (.tcb ta) →
-      ta.waitNext = some b → notificationQueueReaches st n b
+/-- WS-WQ: **notification `oid`'s ring holds `q`, exactly the threads blocked
+on it.**  The object table read from the notification's word as the ring's
+state (`WaitRing.view`) carries `q` (`WaitRing.Inv`: distinct nonzero threads
+linked in a ring through `waitPrev` / `waitNext`, in base-priority order and
+first come first served among equals, the first of each priority run linked in
+the ring of run leaders), and a thread is in `q` exactly when it is a TCB
+blocked on `oid`. -/
+def notificationRing (st : SystemState) (oid : SeLe4n.ObjId) (ntfn : Notification)
+    (q : List WaitRing.Word) : Prop :=
+  WaitRing.Inv (WaitRing.view st.objects ntfn.waitHeadCode) q ∧
+  ∀ x, x ∈ q ↔ ∃ tcb, st.objects[WaitRing.keyOf x]? = some (.tcb tcb) ∧
+    tcb.ipcState = .blockedOnNotification oid
 
-/-- WS-G7, WS-ZA ZA4.4: **the notification wait queues are linked through the
-TCBs consistently.**  A notification names the two ends of its queue; the
-waiters between them are reached through their own `waitPrev` / `waitNext`
-links.  The predicate is local — each clause relates one object to its direct
-neighbours — so it is checked without walking a queue:
+/-- A notification whose word names no waiter, and on which no thread is
+blocked, is the empty ring. -/
+theorem notificationRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification}
+    (h0 : ntfn.waitHeadCode = 0)
+    (hNo : ∀ (k : SeLe4n.ObjId) (tcb : TCB), st.objects[k]? = some (.tcb tcb) →
+      tcb.ipcState ≠ .blockedOnNotification oid) :
+    notificationRing st oid ntfn [] := by
+  refine ⟨⟨List.nodup_nil, by simp, by simp [WaitRing.view, h0], ⟨trivial, fun h => absurd rfl h⟩,
+    List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_⟩
+  simp only [List.not_mem_nil, false_iff, not_exists, not_and]
+  exact fun tcb hT => hNo _ tcb hT
 
-* a notification's head and tail are both present or both absent; each is a
-  TCB blocked on that notification, and the tail has no successor;
-* a TCB blocked on a notification has that notification in the store; it is
-  the queue's head or has a predecessor blocked on the same notification whose
-  successor link names it back; it is the tail when it has no successor; and a
-  successor it has is not the head, is blocked on the same notification, and
-  names it back as predecessor.
+/-- WS-G7, WS-ZA ZA4.4, WS-WQ: **the notification wait queues are rings
+through the TCBs, holding exactly the threads blocked on them.**  Each
+notification names its first waiter, and its ring holds every thread blocked
+on it and no other (`notificationRing`); a thread blocked on a notification has
+that notification in the store.
 
-The head and tail clauses are what the O(1) duplicate-wait check in
-`notificationWait` and the head wake in `notificationSignal` rest on.
-
-The third clause is membership: a TCB blocked on a notification is reached
-from that notification's head (`notificationQueueReaches`), so no ring of
-blocked waiters hangs off no queue, and every waiter a signal can wake is woken
-in order.  With the local clauses it makes each queue acyclic
-(`notificationQueue_acyclic`).
-
-The last two clauses are the queues' boundaries outside the links: a queue's
-head has no predecessor, and a TCB blocked on no notification, on no queue,
-holds no notification links at all.  So no link anywhere names a thread that
-has left its queue: a signal that pops the head and a cancellation that unlinks
-a waiter clear the links they leave behind (`detachNtfnHead`,
-`removeFromNotificationWaitQueue`), as seL4's `tcbEPDequeue` rewrites the new
-head's predecessor link. -/
+So a signal wakes the highest-priority waiter, the longest waiting among
+equals; a wait inserts behind every waiter of its priority or higher; a
+cancellation removes a waiter from wherever it waits.  The O(1) duplicate-wait
+check in `notificationWait` rests on membership being the thread's own
+`ipcState`.  A thread on no ring holds no wait-queue link: a removal clears
+the leaving thread's own four links, as seL4's `tcbQueueRemove` clears its
+own, so a thread's waiter links are quiescent exactly when it waits nowhere. -/
 def notificationWaiterConsistent (st : SystemState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (ntfn : Notification),
-    st.objects[oid]? = some (.notification ntfn) →
-    (ntfn.waitHead = none ↔ ntfn.waitTail = none) ∧
-    (∀ h, ntfn.waitHead = some h → ∃ tcb, st.objects[h.toObjId]? = some (.tcb tcb) ∧
-      tcb.ipcState = .blockedOnNotification oid) ∧
-    (∀ t, ntfn.waitTail = some t → ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧
-      tcb.ipcState = .blockedOnNotification oid ∧ tcb.waitNext = none)) ∧
+    st.objects[oid]? = some (.notification ntfn) → ∃ q, notificationRing st oid ntfn q) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.ipcState = .blockedOnNotification oid →
-    ∃ ntfn, st.objects[oid]? = some (.notification ntfn) ∧
-      (ntfn.waitHead = some tid ∨ ∃ a ta, tcb.waitPrev = some a ∧
-        st.objects[a.toObjId]? = some (.tcb ta) ∧
-        ta.ipcState = .blockedOnNotification oid ∧ ta.waitNext = some tid) ∧
-      (tcb.waitNext = none → ntfn.waitTail = some tid) ∧
-      (∀ b, tcb.waitNext = some b → ntfn.waitHead ≠ some b ∧
-        ∃ tb, st.objects[b.toObjId]? = some (.tcb tb) ∧
-          tb.ipcState = .blockedOnNotification oid ∧ tb.waitPrev = some tid)) ∧
-  (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
-    st.objects[tid.toObjId]? = some (.tcb tcb) →
-    tcb.ipcState = .blockedOnNotification oid →
-    notificationQueueReaches st oid tid) ∧
-  (∀ (oid : SeLe4n.ObjId) (ntfn : Notification) (h : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[oid]? = some (.notification ntfn) → ntfn.waitHead = some h →
-    st.objects[h.toObjId]? = some (.tcb tcb) → tcb.waitPrev = none) ∧
+    ∃ ntfn, st.objects[oid]? = some (.notification ntfn)) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     (∀ oid, tcb.ipcState ≠ .blockedOnNotification oid) →
-    tcb.waitPrev = none ∧ tcb.waitNext = none)
+    tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0)
 
-/-- WS-ZA ZA4.4: a thread blocked on a notification is in that notification's
-wait queue (the membership clause). -/
-theorem notificationWaiterConsistent.reaches {st : SystemState}
-    (h : notificationWaiterConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
-    {oid : SeLe4n.ObjId} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hB : tcb.ipcState = .blockedOnNotification oid) :
-    notificationQueueReaches st oid tid :=
-  h.2.2.1 tid tcb oid hT hB
+/-- A member of a ring is a live key: a nonzero word naming a TCB. -/
+theorem notificationRing.live {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification}
+    {q : List WaitRing.Word} (h : notificationRing st oid ntfn q) {x : WaitRing.Word}
+    (hx : x ∈ q) : WaitRing.Live st.objects x := by
+  refine ⟨fun e => h.1.nonzero (e ▸ hx), ?_⟩
+  obtain ⟨tcb, hT, _⟩ := (h.2 x).mp hx
+  exact ⟨tcb, hT⟩
 
-/-- WS-ZA ZA4.4: a notification queue's head has no predecessor link. -/
-theorem notificationWaiterConsistent.headNoPrev {st : SystemState}
-    (h : notificationWaiterConsistent st) {oid : SeLe4n.ObjId} {ntfn : Notification}
-    {hd : SeLe4n.ThreadId} {tcb : TCB} (hN : st.objects[oid]? = some (.notification ntfn))
-    (hH : ntfn.waitHead = some hd) (hT : st.objects[hd.toObjId]? = some (.tcb tcb)) :
-    tcb.waitPrev = none :=
-  h.2.2.2.1 oid ntfn hd tcb hN hH hT
+/-- A thread blocked on a notification is in its ring. -/
+theorem notificationRing.mem_of_blocked {st : SystemState} {oid : SeLe4n.ObjId}
+    {ntfn : Notification} {q : List WaitRing.Word} (h : notificationRing st oid ntfn q)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hB : tcb.ipcState = .blockedOnNotification oid) : tid.word ∈ q :=
+  (h.2 tid.word).mpr ⟨tcb, hT, hB⟩
 
-/-- WS-ZA ZA4.4: a thread blocked on no notification holds no notification links. -/
-theorem notificationWaiterConsistent.unqueuedNoLinks {st : SystemState}
+/-- **A removal from a notification's ring writes only the ring's members**: a
+key holding no thread blocked on the notification reads as it did
+(`WaitRing.removeLinks_get_of_not_mem`; the key of `0` names no waiter,
+`WaitRing.removeLinks_get_zero`). -/
+theorem removeLinks_get_of_not_waiter {st : SystemState} {oid : SeLe4n.ObjId}
+    {ntfn : Notification} {q : List WaitRing.Word} (hq : notificationRing st oid ntfn q)
+    {t : WaitRing.Word} (ht : t ∈ q) (k : SeLe4n.ObjId)
+    (hk : ∀ tcb, st.objects[k]? = some (.tcb tcb) → tcb.ipcState ≠ .blockedOnNotification oid) :
+    (WaitRing.removeLinks st.objects ntfn.waitHeadCode t)[k]? = st.objects[k]? := by
+  by_cases h0 : k.word = 0
+  · have hk0 : k = WaitRing.keyOf 0 := by cases k; cases h0; rfl
+    subst hk0; exact WaitRing.removeLinks_get_zero _ _ _
+  · have hy : k.word ∉ q := fun hm => by
+      obtain ⟨tcb, hT, hb⟩ := (hq.2 _).mp hm
+      exact hk tcb hT hb
+    exact WaitRing.removeLinks_get_of_not_mem hq.1 (fun x hx => hq.live hx) ht hy h0
+
+/-- The notification's word is the ring's first waiter, `0` for an empty ring. -/
+theorem notificationRing.head {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification}
+    {q : List WaitRing.Word} (h : notificationRing st oid ntfn q) :
+    ntfn.waitHeadCode = q.headD 0 :=
+  h.1.head
+
+/-- A notification's first waiter is in its ring. -/
+theorem notificationRing.waitHead_mem {st : SystemState} {oid : SeLe4n.ObjId}
+    {ntfn : Notification} {q : List WaitRing.Word} (h : notificationRing st oid ntfn q)
+    {hd : SeLe4n.ThreadId} (hH : ntfn.waitHead = some hd) : hd.word ∈ q := by
+  have hc : ntfn.waitHeadCode = hd.word := by
+    have := congrArg SeLe4n.ThreadId.linkCode hH
+    rw [Notification.linkCode_waitHead] at this
+    simpa [SeLe4n.ThreadId.linkCode] using this
+  have hd0 : hd.word ≠ 0 := by
+    intro e
+    have := Notification.waitHead_ne_reserved ntfn
+    rw [hH] at this
+    exact this (by cases hd; simp_all)
+  have hq := h.head
+  cases q with
+  | nil => exact absurd (hc.symm.trans hq) hd0
+  | cons a r => simp only [List.headD_cons] at hq; rw [← hc, hq]; exact List.mem_cons_self
+
+/-- A waiter's two wait-queue neighbours are in its ring. -/
+theorem notificationRing.links_mem {st : SystemState} {oid : SeLe4n.ObjId}
+    {ntfn : Notification} {q : List WaitRing.Word} (h : notificationRing st oid ntfn q)
+    {k : SeLe4n.ObjId} {u : TCB} (hU : st.objects[k]? = some (.tcb u))
+    (hB : u.ipcState = .blockedOnNotification oid) :
+    u.waitNextCode ∈ q ∧ u.waitPrevCode ∈ q := by
+  have hU' : st.objects[WaitRing.keyOf k.word]? = some (.tcb u) := hU
+  have hm : k.word ∈ q := (h.2 k.word).mpr ⟨u, hU', hB⟩
+  have hl := WaitRing.ring_mem_links h.1.ring hm
+  simp only [WaitRing.view, WaitRing.tcbWordAt, hU'] at hl
+  exact hl
+
+/-- **A waiter's neighbours wait on the same notification**: each of its two
+wait-queue links names a TCB blocked on it. -/
+theorem notificationWaiterConsistent.link_blocked {st : SystemState}
+    (h : notificationWaiterConsistent st) {k : SeLe4n.ObjId} {u : TCB} {oid : SeLe4n.ObjId}
+    (hU : st.objects[k]? = some (.tcb u)) (hB : u.ipcState = .blockedOnNotification oid)
+    {v : WaitRing.Word} (hv : u.waitNextCode = v ∨ u.waitPrevCode = v) :
+    ∃ tv, st.objects[WaitRing.keyOf v]? = some (.tcb tv) ∧
+      tv.ipcState = .blockedOnNotification oid := by
+  obtain ⟨ntfn, hN⟩ := h.2.1 (SeLe4n.ThreadId.ofObjId k) u oid hU hB
+  obtain ⟨q, hq⟩ := h.1 oid ntfn hN
+  have hm := hq.links_mem hU hB
+  refine (hq.2 v).mp ?_
+  rcases hv with e | e
+  · exact e ▸ hm.1
+  · exact e ▸ hm.2
+
+/-- A thread waiting on no notification holds no wait-queue link. -/
+theorem notificationWaiterConsistent.offRing {st : SystemState}
     (h : notificationWaiterConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
     (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hNB : ∀ oid, tcb.ipcState ≠ .blockedOnNotification oid) :
-    tcb.waitPrev = none ∧ tcb.waitNext = none :=
-  h.2.2.2.2 tid tcb hT hNB
+    tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0 :=
+  h.2.2 tid tcb hT hNB
 
 /-- WS-G7: Bridge lemma: under `notificationWaiterConsistent`, a thread whose
-ipcState is NOT `.blockedOnNotification oid` is neither end of that
-notification's wait queue. -/
+ipcState is NOT `.blockedOnNotification oid` is not that notification's first
+waiter. -/
 theorem not_mem_queueEnds_of_ipcState_ne
     (st : SystemState) (oid : SeLe4n.ObjId) (ntfn : Notification)
     (tid : SeLe4n.ThreadId) (tcb : TCB)
@@ -1488,12 +1532,11 @@ theorem not_mem_queueEnds_of_ipcState_ne
     (hNe : tcb.ipcState ≠ .blockedOnNotification oid) :
     tid ∉ ntfn.queueEnds := by
   intro hMem
-  obtain ⟨_, hHead, hTail⟩ := hConsist.1 oid ntfn hNtfn
-  rcases (Notification.mem_queueEnds ntfn tid).mp hMem with h | h
-  · obtain ⟨tcb', hTcb', hIpc'⟩ := hHead tid h
-    rw [hTcb] at hTcb'; cases hTcb'; exact hNe hIpc'
-  · obtain ⟨tcb', hTcb', hIpc', _⟩ := hTail tid h
-    rw [hTcb] at hTcb'; cases hTcb'; exact hNe hIpc'
+  obtain ⟨q, hq⟩ := hConsist.1 oid ntfn hNtfn
+  obtain ⟨tcb', hTcb', hIpc'⟩ :=
+    (hq.2 tid.word).mp (hq.waitHead_mem ((Notification.mem_queueEnds ntfn tid).mp hMem))
+  have hT : st.objects[tid.toObjId]? = some (.tcb tcb') := hTcb'
+  rw [hTcb] at hT; cases hT; exact hNe hIpc'
 
 /-- WS-ZA ZA4.4: the head of a notification's wait queue is a TCB blocked on it. -/
 theorem waitHead_blocked_of_notificationWaiterConsistent
@@ -1502,126 +1545,28 @@ theorem waitHead_blocked_of_notificationWaiterConsistent
     (hNtfn : st.objects[oid]? = some (.notification ntfn))
     (hHead : ntfn.waitHead = some h) :
     ∃ tcb, st.objects[h.toObjId]? = some (.tcb tcb) ∧
-      tcb.ipcState = .blockedOnNotification oid :=
-  (hConsist.1 oid ntfn hNtfn).2.1 h hHead
+      tcb.ipcState = .blockedOnNotification oid := by
+  obtain ⟨q, hq⟩ := hConsist.1 oid ntfn hNtfn
+  exact (hq.2 h.word).mp (hq.waitHead_mem hHead)
 
-/-- WS-ZA ZA4.4: every thread in a notification's wait queue is a TCB blocked
-on that notification, the converse of the membership clause. -/
-theorem notificationQueueReaches_blocked {st : SystemState} {n : SeLe4n.ObjId}
-    {t : SeLe4n.ThreadId} (hInv : notificationWaiterConsistent st)
-    (hR : notificationQueueReaches st n t) :
-    ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧
-      tcb.ipcState = .blockedOnNotification n := by
-  induction hR with
-  | @head ntfn h hN hH => exact (hInv.1 _ _ hN).2.1 _ hH
-  | @next a b ta _ hTa hNx ih =>
-    obtain ⟨ta', hTa', hBa⟩ := ih
-    rw [hTa] at hTa'; cases hTa'
-    obtain ⟨_, _, _, _, hNext⟩ := hInv.2.1 _ _ _ hTa hBa
-    obtain ⟨_, tb, hTb, hBb, _⟩ := hNext _ hNx
-    exact ⟨tb, hTb, hBb⟩
-
-/-- WS-ZA ZA4.4: `b` follows `a` in a notification wait queue through one or
-more successor links. -/
-inductive notificationQueueLinkPath (st : SystemState) :
-    SeLe4n.ThreadId → SeLe4n.ThreadId → Prop
-  | single {a b : SeLe4n.ThreadId} {ta : TCB} :
-      st.objects[a.toObjId]? = some (.tcb ta) → ta.waitNext = some b →
-      notificationQueueLinkPath st a b
-  | tail {a x b : SeLe4n.ThreadId} {tx : TCB} :
-      notificationQueueLinkPath st a x → st.objects[x.toObjId]? = some (.tcb tx) →
-      tx.waitNext = some b → notificationQueueLinkPath st a b
-
-/-- A link in front of a path is a path. -/
-theorem notificationQueueLinkPath.cons {st : SystemState} {w x y : SeLe4n.ThreadId}
-    {tw : TCB} (hW : st.objects[w.toObjId]? = some (.tcb tw)) (hN : tw.waitNext = some x)
-    (hP : notificationQueueLinkPath st x y) : notificationQueueLinkPath st w y := by
-  induction hP with
-  | single hA hB => exact .tail (.single hW hN) hA hB
-  | tail _ hX hB ih => exact .tail ih hX hB
-
-/-- Successor links from a thread blocked on a notification stay on threads
-blocked on it. -/
-theorem notificationQueueLinkPath_blocked {st : SystemState} {n : SeLe4n.ObjId}
-    {a b : SeLe4n.ThreadId} {ta : TCB} (hInv : notificationWaiterConsistent st)
-    (hA : st.objects[a.toObjId]? = some (.tcb ta))
-    (hB : ta.ipcState = .blockedOnNotification n)
-    (hP : notificationQueueLinkPath st a b) :
-    ∃ tb, st.objects[b.toObjId]? = some (.tcb tb) ∧
-      tb.ipcState = .blockedOnNotification n := by
-  induction hP with
-  | single hA' hN =>
-    rw [hA] at hA'; cases hA'
-    obtain ⟨_, _, _, _, hNext⟩ := hInv.2.1 _ _ _ hA hB
-    obtain ⟨_, tb, hTb, hBb, _⟩ := hNext _ hN
-    exact ⟨tb, hTb, hBb⟩
-  | tail _ hX hN ih =>
-    obtain ⟨tx', hX', hBx⟩ := ih
-    rw [hX] at hX'; cases hX'
-    obtain ⟨_, _, _, _, hNext⟩ := hInv.2.1 _ _ _ hX hBx
-    obtain ⟨_, tb, hTb, hBb, _⟩ := hNext _ hN
-    exact ⟨tb, hTb, hBb⟩
-
-/-- The last link of a path. -/
-theorem notificationQueueLinkPath.last {st : SystemState} {a b : SeLe4n.ThreadId}
-    (hP : notificationQueueLinkPath st a b) :
-    ∃ x tx, (x = a ∨ notificationQueueLinkPath st a x) ∧
-      st.objects[x.toObjId]? = some (.tcb tx) ∧ tx.waitNext = some b := by
-  cases hP with
-  | single hA hN => exact ⟨_, _, Or.inl rfl, hA, hN⟩
-  | tail hP hX hN => exact ⟨_, _, Or.inr hP, hX, hN⟩
-
-/-- WS-ZA ZA4.4: **each notification wait queue is acyclic.**  No thread in a
-queue follows itself: the head is no thread's successor, and a successor names
-exactly one predecessor, so a ring would need a thread in it to have two. -/
-theorem notificationQueueReaches_acyclic {st : SystemState} {n : SeLe4n.ObjId}
-    {t : SeLe4n.ThreadId} (hInv : notificationWaiterConsistent st)
-    (hR : notificationQueueReaches st n t) : ¬ notificationQueueLinkPath st t t := by
-  -- The last link into a thread of the queue starts at a thread blocked on it.
-  have hLastBlocked : ∀ {u : SeLe4n.ThreadId}, notificationQueueReaches st n u →
-      notificationQueueLinkPath st u u → ∃ x tx, (x = u ∨ notificationQueueLinkPath st u x) ∧
-        st.objects[x.toObjId]? = some (.tcb tx) ∧ tx.waitNext = some u ∧
-        tx.ipcState = .blockedOnNotification n := by
-    intro u hRu hP
-    obtain ⟨x, tx, hXu, hX, hNx⟩ := hP.last
-    obtain ⟨tu, hTu, hBu⟩ := notificationQueueReaches_blocked hInv hRu
-    have hBx : tx.ipcState = .blockedOnNotification n := by
-      rcases hXu with e | hPx
-      · subst e; rw [hTu] at hX; cases hX; exact hBu
-      · obtain ⟨tx', hX', hB'⟩ := notificationQueueLinkPath_blocked hInv hTu hBu hPx
-        rw [hX] at hX'; cases hX'; exact hB'
-    exact ⟨x, tx, hXu, hX, hNx, hBx⟩
-  induction hR with
-  | @head ntfn h hN hH =>
-    intro hP
-    obtain ⟨x, tx, _, hX, hNx, hBx⟩ := hLastBlocked (.head hN hH) hP
-    obtain ⟨n0, hN0, _, _, hNext⟩ := hInv.2.1 _ _ _ hX hBx
-    rw [hN] at hN0; cases hN0
-    exact (hNext h hNx).1 hH
-  | @next a b ta hRa hTa hNx ih =>
-    intro hP
-    obtain ⟨x, tx, hXb, hX, hNxb, hBx⟩ := hLastBlocked (.next hRa hTa hNx) hP
-    obtain ⟨ta', hTa', hBa⟩ := notificationQueueReaches_blocked hInv hRa
-    rw [hTa] at hTa'; cases hTa'
-    obtain ⟨_, _, _, _, hNextX⟩ := hInv.2.1 _ _ _ hX hBx
-    obtain ⟨_, _, _, _, hNextA⟩ := hInv.2.1 _ _ _ hTa hBa
-    obtain ⟨_, tb, hTb, _, hPb⟩ := hNextX b hNxb
-    obtain ⟨_, tb', hTb', _, hPb'⟩ := hNextA b hNx
-    rw [hTb] at hTb'; cases hTb'; rw [hPb] at hPb'; cases hPb'
-    -- `x` is `a`: the path from `b` back to `a`, behind `a`'s link to `b`, is a
-    -- ring through `a`.
-    rcases hXb with e | hPba
-    · subst e; exact ih (.single hTa hNx)
-    · exact ih (notificationQueueLinkPath.cons hTa hNx hPba)
-
-/-- WS-ZA ZA4.4: no thread blocked on a notification follows itself in the
-queue. -/
-theorem notificationQueue_acyclic {st : SystemState} {n : SeLe4n.ObjId}
-    {t : SeLe4n.ThreadId} {tcb : TCB} (hInv : notificationWaiterConsistent st)
-    (hT : st.objects[t.toObjId]? = some (.tcb tcb))
-    (hB : tcb.ipcState = .blockedOnNotification n) :
-    ¬ notificationQueueLinkPath st t t :=
-  notificationQueueReaches_acyclic hInv (hInv.reaches hT hB)
+/-- A notification with no first waiter has no thread blocked on it. -/
+theorem notificationWaiterConsistent.not_blocked_of_waitHead_none {st : SystemState}
+    (hConsist : notificationWaiterConsistent st) {oid : SeLe4n.ObjId} {ntfn : Notification}
+    (hNtfn : st.objects[oid]? = some (.notification ntfn)) (hH : ntfn.waitHead = none)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) :
+    tcb.ipcState ≠ .blockedOnNotification oid := by
+  intro hB
+  obtain ⟨q, hq⟩ := hConsist.1 oid ntfn hNtfn
+  have hm := hq.mem_of_blocked hT hB
+  have hc : ntfn.waitHeadCode = 0 := by
+    have := congrArg SeLe4n.ThreadId.linkCode hH
+    rw [Notification.linkCode_waitHead] at this
+    simpa [SeLe4n.ThreadId.linkCode] using this
+  cases q with
+  | nil => exact List.not_mem_nil hm
+  | cons a r =>
+    have := hq.head; simp only [List.headD_cons] at this
+    exact hq.1.nonzero (by rw [← this, hc]; exact List.mem_cons_self)
 
 -- ============================================================================
 -- Notification uniqueness (F-12 / WS-D4 / WS-G7)
@@ -2289,8 +2234,7 @@ theorem default_notificationWaiterConsistent :
   have h : ∀ oid : SeLe4n.ObjId, (default : SystemState).objects[oid]? = none := by
     intro oid
     exact SystemState.default_objects_getElem? oid
-  refine ⟨fun oid ntfn hObj => ?_, fun tid tcb _ hObj _ => ?_, fun tid tcb _ hObj _ => ?_,
-    fun oid _ _ _ hObj _ _ => ?_, fun tid tcb hObj _ => ?_⟩
+  refine ⟨fun oid ntfn hObj => ?_, fun tid tcb _ hObj _ => ?_, fun tid tcb hObj _ => ?_⟩
   all_goals (rw [h] at hObj; exact absurd hObj (by simp))
 
 /-! ### WS-G7: Preservation path for `notificationWaiterConsistent`
@@ -2300,20 +2244,19 @@ duplicate-wait check in `notificationWait` and the head wake in
 `notificationSignal` (WS-ZA ZA4.4: the queue is linked through the TCBs).  Its
 preservation across the kernel transitions:
 
-1. **`notificationWait`** (block path): the park records the waiter as the
-   queue's tail (and head, when the queue was empty) and sets its `ipcState` to
-   `.blockedOnNotification oid`; the link-in writes its links and points the
-   old tail's successor at it.  The caller is `.ready`, so it was in no queue.
-2. **`notificationWait`** (badge path): the queue was empty (a pending badge
+1. **`notificationWait`** (block path): the park records the ring's first
+   waiter once the waiter has joined and sets its `ipcState` to
+   `.blockedOnNotification oid`; the link-in splices it into the ring behind
+   every waiter of its priority or higher.  The caller is `.ready`, so it was
+   in no ring.
+2. **`notificationWait`** (badge path): the ring was empty (a pending badge
    and a waiter never coexist) and stays empty.
-3. **`notificationSignal`** (wake path): the head's successor, read from the
-   head's own link, heads the queue; the woken head is `.ready` and in no
-   queue.  The new head's predecessor link is stale, and no clause reads it.
-4. **`notificationSignal`** (merge path): no queue changes.
+3. **`notificationSignal`** (wake path): the first waiter's successor leads
+   the ring; the woken thread is `.ready` and the rings close over it.
+4. **`notificationSignal`** (merge path): no ring changes.
 5. **Cancellation and teardown** (`removeFromNotificationWaitQueue`): the
-   victim's neighbours are linked to each other, or the notification's ends
-   move past it.
-6. **Other kernel operations** write no notification queue and change the
+   rings close over the victim, wherever it waits.
+6. **Other kernel operations** write no notification ring and change the
    `ipcState` only of threads not blocked on a notification.
 
 The formal theorems: `notificationWait_preserves_notificationWaiterConsistent`,
@@ -2337,10 +2280,20 @@ is `default_notificationWaiterConsistent`; the runtime check is
 theorem notificationSignal_result_wellFormed_wake
     (ntfn : Notification) (next : Option SeLe4n.ThreadId) :
     notificationQueueWellFormed (ntfn.withHeadPopped next) := by
+  unfold notificationQueueWellFormed Notification.withHeadPopped
+  generalize SeLe4n.ThreadId.linkCode next = c
+  by_cases hc : c = 0
+  · subst hc; simp [SeLe4n.ThreadId.ofLinkCode]
+  · simp [hc, SeLe4n.ThreadId.ofLinkCode]
+
+/-- WS-WQ: a notification rewritten with a first waiter (`withWaitHead`) is
+well formed: waiting with a nonempty ring, idle with an empty one, no badge. -/
+theorem notificationQueueWellFormed_withWaitHead (ntfn : Notification) (c : UInt64) :
+    notificationQueueWellFormed (ntfn.withWaitHead c) := by
   unfold notificationQueueWellFormed
-  simp only [Notification.withHeadPopped_state, Notification.withHeadPopped_waitHead]
-  generalize SeLe4n.ThreadId.linkNorm next = o
-  cases o <;> simp
+  by_cases hc : c = 0
+  · subst hc; simp [SeLe4n.ThreadId.ofLinkCode]
+  · simp [hc, SeLe4n.ThreadId.ofLinkCode]
 
 theorem notificationSignal_result_wellFormed_merge
     (mergedBadge : SeLe4n.Badge) (b : UInt64) (n : Notification) :
@@ -2357,13 +2310,6 @@ theorem notificationWait_result_wellFormed_badge (b : UInt64) (n : Notification)
         hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := b,
         taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode } := by
   unfold notificationQueueWellFormed; simp
-
-/-- WS-G7/F-P11, WS-ZA ZA4.4: notificationWait result notification is
-    well-formed (wait path): waiting state, nonempty queue, no badge. -/
-theorem notificationWait_result_wellFormed_wait
-    (ntfn : Notification) (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
-    notificationQueueWellFormed (ntfn.withWaiterAppended waiter) := by
-  unfold notificationQueueWellFormed; simp [hw]
 
 -- ============================================================================
 -- WS-L3/L3-C: ipcState-queue consistency invariant

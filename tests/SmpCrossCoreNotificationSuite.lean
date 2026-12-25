@@ -213,15 +213,15 @@ example (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : 
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter)
+        = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
     (hTcb'' : st''.getTcb? waiter = some waiterTcb'')
-    (hRemote : determineTargetCore st'' waiter ≠ executingCore)
-    (hObjInv : st.objects.invExt) :
+    (hRemote : determineTargetCore st'' waiter ≠ executingCore) :
     (notificationSignalOnCore notificationId badge executingCore st).2
       = .ok (some (determineTargetCore st'' waiter, SgiKind.reschedule)) :=
   notificationSignalOnCore_remote_wake notificationId badge executingCore st ntfn waiter
-    waiterTcb'' st' st'' hObj hWaiters hStore hMsg hTcb'' hRemote hObjInv
+    waiterTcb'' st' st'' hObj hWaiters hStore hMsg hTcb'' hRemote
 
 /-- SM6.B.4 (WS-LS LS2.1: over the pair): the signal is a single 2PL-atomic
 step under its lock-set — the ghost bracket's value is the bare transition's. -/
@@ -242,20 +242,22 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (st' st'' : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
+    (wtcb : TCB) (hW : st.objects[waiter.toObjId]? = some (.tcb wtcb))
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter)
+        = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
     (hObjInv : st.objects.invExt)
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hSuccHigh : ∀ n, ntfnSuccessor? st waiter = some n →
-      objectObservable ctx observer n.toObjId = false) :
+    (hRingHigh : ∀ t, wtcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer
       (notificationSignalOnCore notificationId badge executingCore st).1 st :=
   notificationSignalOnCore_signal_path_NI_smp ctx observer notificationId badge executingCore st
-    ntfn waiter st' st'' hObj hWaiters hStore hMsg hObjInv hNtfnHigh hWaiterHigh hWaiterObjHigh
-    hSuccHigh
+    ntfn waiter st' st'' hObj hWaiters wtcb hW hStore hMsg hObjInv hNtfnHigh hWaiterHigh
+    hWaiterObjHigh hRingHigh
 
 /-- WS-RR RR7.22 (register finding 3): the **bound**-delivery arm is invisible on
 every core.  The typed evidence that the `lowEquivalent_smp` conclusion is the
@@ -417,7 +419,7 @@ private def runLockSetChecks : IO Unit := do
         (·.fst)).Nodup)
   -- SM6.B.1: the wait lock-set is hierarchically correct (caller W, cnode R, ntfn W).
   assertBool "notificationWait lock-set kinds all permitted"
-    (decide (∀ p ∈ (lockSet_notificationWait waiterLocalTid cnRoot nId none).pairs,
+    (decide (∀ p ∈ (lockSet_notificationWait waiterLocalTid cnRoot nId {}).pairs,
         p.fst.kind ∈ permittedKinds .notificationWait))
   -- SM6.B.6: the notification *write* lock — both ends of the binding — is declared.
   assertBool "notification write lock is in the signal footprint (binding, notification end)"

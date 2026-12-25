@@ -441,6 +441,38 @@ theorem mem_write_lockSetExtendOpt (S : LockSet)
   | none => exact hMem
   | some p => exact LockSet.mem_insertOrMerge_write_of_mem_write S p.fst p.snd l' hMem
 
+/-- WS-WQ: a footprint extended by a TCB write lock for each ring neighbour a
+ring write relinks. -/
+def lockSetExtendRing (S : LockSet) (r : RingNeighbours) : LockSet :=
+  lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt S
+    (r.waitPrev.map fun t => (tcbLock t, .write)))
+    (r.waitNext.map fun t => (tcbLock t, .write)))
+    (r.leadPrev.map fun t => (tcbLock t, .write)))
+    (r.leadNext.map fun t => (tcbLock t, .write))
+
+/-- WS-WQ: no neighbour, no lock. -/
+@[simp] theorem lockSetExtendRing_empty (S : LockSet) : lockSetExtendRing S {} = S := rfl
+
+/-- WS-WQ: write-mode membership survives the ring extension. -/
+theorem mem_write_lockSetExtendRing (S : LockSet) (r : RingNeighbours) (l' : LockKey)
+    (hMem : (l', AccessMode.write) ∈ S.pairs) :
+    (l', AccessMode.write) ∈ (lockSetExtendRing S r).pairs :=
+  mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _
+    (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ hMem)))
+
+/-- WS-WQ: **the ring extension declares every neighbour it names.** -/
+theorem lockSetExtendRing_covers (S : LockSet) (r : RingNeighbours) (t : ThreadId)
+    (ht : r.waitPrev = some t ∨ r.waitNext = some t ∨ r.leadPrev = some t ∨ r.leadNext = some t) :
+    (tcbLock t, AccessMode.write) ∈ (lockSetExtendRing S r).pairs := by
+  unfold lockSetExtendRing
+  rcases ht with h | h | h | h <;> rw [h]
+  · exact mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _
+      (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)))
+  · exact mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _
+      (LockSet.mem_insertOrMerge_write_self _ _))
+  · exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
+  · exact LockSet.mem_insertOrMerge_write_self _ _
+
 /-- WS-OD (`v0.35.4`): a key is present after an `insertOrMerge` of it, in
 whatever mode the merge settled on — the `containsKey` reading of
 `LockSet.mem_insertOrMerge_self`. -/
@@ -1189,7 +1221,11 @@ def lockSet_notificationSignal (callerTid : ThreadId)
     -- queue-mate on another had provably disjoint footprints while both writing
     -- it.  Defaulted, so every non-bound call site is unchanged and reduces
     -- definitionally to the pre-OD3.10 footprint.
-    (spliceNeighbors : Option ThreadId × Option ThreadId := (none, none)) : LockSet :=
+    (spliceNeighbors : Option ThreadId × Option ThreadId := (none, none))
+    -- **WS-WQ**: the woken first waiter's ring neighbours, whose links the
+    -- wake closes over it (`TCB.ringNeighbours`).  Defaulted, so a signal that
+    -- wakes no waiter reduces definitionally to the footprint without them.
+    (ring : RingNeighbours := {}) : LockSet :=
   -- WS-SM SM6.B/SM6.D (PR #822 Codex review): a notification bound to a TCB
   -- blocked on receive takes the bound-delivery path (`notificationSignalBoundOnCore`):
   -- it dequeues the bound TCB from its endpoint (`endpointQueueRemoveDual` — an
@@ -1212,8 +1248,8 @@ def lockSet_notificationSignal (callerTid : ThreadId)
     (boundTcb.map (fun bt => (tcbLock bt, .write)))
   let withPrev := lockSetExtendOpt withBound
     (spliceNeighbors.1.map (fun p => (tcbLock p, AccessMode.write)))
-  lockSetExtendOpt withPrev
-    (spliceNeighbors.2.map (fun n => (tcbLock n, AccessMode.write)))
+  lockSetExtendRing (lockSetExtendOpt withPrev
+    (spliceNeighbors.2.map (fun n => (tcbLock n, AccessMode.write)))) ring
 
 /-- **WS-OD OD3.10**: a signal that splices nothing is definitionally the
 pre-OD3.10 footprint, so every statement and fixture taken over the
@@ -1239,19 +1275,20 @@ five-argument form survives unchanged. -/
 Caller TCB blocks (write); notification mutates (waiter queue
 append OR badge consumption); CSpace read.
 
-**WS-ZA ZA4.4**: and the queue's old tail, whose successor link a blocking wait
-points at the caller (the waiters link through their TCBs).  `none` when the
-queue is empty or the wait consumes a badge; the state-resolved instance is
-`lockSet_notificationWaitOnCore`. -/
+**WS-ZA ZA4.4, WS-WQ**: and the ring neighbours a blocking wait relinks as the
+caller joins the queue by priority (the waiters link through their TCBs): the
+waiter it joins before, that waiter's predecessor and, when the caller starts a
+run, the run leader before it.  Empty when the queue is empty or the wait
+consumes a badge; the state-resolved instance is `lockSet_notificationWaitOnCore`. -/
 def lockSet_notificationWait (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
-    (tailTcb : Option ThreadId) : LockSet :=
-  lockSetExtendOpt
+    (ring : RingNeighbours) : LockSet :=
+  lockSetExtendRing
     (lockSetOfList
       [(tcbLock callerTid, .write),
        (cnodeLock cnodeRootObjId, .read),
        (notificationLock notificationObjId, .write)])
-    (tailTcb.map (fun t => (tcbLock t, .write)))
+    ring
 
 /-! ## Capability syscalls (4 transitions) -/
 
@@ -2632,12 +2669,12 @@ theorem lockSet_replyRecv_endpoint_write_mem (callerTid : ThreadId)
 /-- **WS-RR RR7.11**: `.notificationWait`'s caller TCB — it blocks, or consumes
 a pending badge into its own message field. -/
 theorem lockSet_notificationWait_caller_tcb_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId notificationObjId : ObjId) (tailTcb : Option ThreadId) :
+    (cnodeRootObjId notificationObjId : ObjId) (ring : RingNeighbours) :
     (tcbLock callerTid, AccessMode.write)
-      ∈ (lockSet_notificationWait callerTid cnodeRootObjId notificationObjId tailTcb).pairs := by
+      ∈ (lockSet_notificationWait callerTid cnodeRootObjId notificationObjId ring).pairs := by
   unfold lockSet_notificationWait lockSetOfList
   simp only [List.foldl]
-  exact mem_write_lockSetExtendOpt _ _ _
+  exact mem_write_lockSetExtendRing _ _ _
     (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
       (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
         (LockSet.mem_insertOrMerge_write_self _ _)))
@@ -2645,22 +2682,22 @@ theorem lockSet_notificationWait_caller_tcb_write_mem (callerTid : ThreadId)
 /-- **WS-RR RR7.11**: and the notification it waits on, whose waiter list or
 badge the wait mutates. -/
 theorem lockSet_notificationWait_notification_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId notificationObjId : ObjId) (tailTcb : Option ThreadId) :
+    (cnodeRootObjId notificationObjId : ObjId) (ring : RingNeighbours) :
     (notificationLock notificationObjId, AccessMode.write)
-      ∈ (lockSet_notificationWait callerTid cnodeRootObjId notificationObjId tailTcb).pairs := by
+      ∈ (lockSet_notificationWait callerTid cnodeRootObjId notificationObjId ring).pairs := by
   unfold lockSet_notificationWait lockSetOfList
   simp only [List.foldl]
-  exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
+  exact mem_write_lockSetExtendRing _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
-/-- **WS-ZA ZA4.4**: and the old tail, whose successor link the blocking wait
-writes. -/
-theorem lockSet_notificationWait_tail_tcb_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId notificationObjId : ObjId) (t : ThreadId) :
+/-- **WS-ZA ZA4.4, WS-WQ**: and every ring neighbour whose links the blocking
+wait writes. -/
+theorem lockSet_notificationWait_ring_tcb_write_mem (callerTid : ThreadId)
+    (cnodeRootObjId notificationObjId : ObjId) (ring : RingNeighbours) (t : ThreadId)
+    (ht : ring.waitPrev = some t ∨ ring.waitNext = some t ∨ ring.leadPrev = some t ∨
+      ring.leadNext = some t) :
     (tcbLock t, AccessMode.write)
-      ∈ (lockSet_notificationWait callerTid cnodeRootObjId notificationObjId (some t)).pairs := by
-  unfold lockSet_notificationWait
-  simp only [lockSetExtendOpt, Option.map_some]
-  exact LockSet.mem_insertOrMerge_write_self _ _
+      ∈ (lockSet_notificationWait callerTid cnodeRootObjId notificationObjId ring).pairs :=
+  lockSetExtendRing_covers _ _ _ ht
 
 /-- **WS-RR RR7.11**: the receive leg's capability install declares the
 state-level **write** its CDT mutation needs.
@@ -4575,6 +4612,22 @@ theorem lockSet_consistent_extendOpt
     exact hOpt pp hOptEq
   · exact hS p hBase
 
+/-- WS-WQ: the ring extension adds TCB locks only. -/
+theorem lockSet_consistent_extendRing (S : LockSet) (r : RingNeighbours)
+    (permitted : List LockKind)
+    (hS : ∀ p ∈ S.pairs, p.fst.kind ∈ permitted) (hT : LockKind.tcb ∈ permitted) :
+    ∀ p ∈ (lockSetExtendRing S r).pairs, p.fst.kind ∈ permitted := by
+  have hOpt : ∀ (o : Option ThreadId) pp,
+      o.map (fun t => (tcbLock t, AccessMode.write)) = some pp → pp.fst.kind ∈ permitted := by
+    intro o pp h
+    cases o with
+    | none => cases h
+    | some t => cases h; exact hT
+  unfold lockSetExtendRing
+  exact lockSet_consistent_extendOpt _ _ _ (lockSet_consistent_extendOpt _ _ _
+    (lockSet_consistent_extendOpt _ _ _ (lockSet_consistent_extendOpt _ _ _ hS (hOpt _))
+      (hOpt _)) (hOpt _)) (hOpt _)
+
 /-- WS-SM SM3.B.4 builder: combine `lockSet_consistent_of_extended_base`
 with one `lockSet_consistent_extendOpt`. -/
 theorem lockSet_consistent_base_plus_opt
@@ -5495,11 +5548,12 @@ theorem lockSet_consistent_notificationSignal (callerTid : ThreadId)
     -- proof stated at fewer arguments is a different proposition, and the
     -- default would fill the new one in silently -- the shape RR7.18's census
     -- exists to refuse for the *size* bounds, asked here of the kind check.
-    (spliceNeighbors : Option ThreadId × Option ThreadId := (none, none)) :
+    (spliceNeighbors : Option ThreadId × Option ThreadId := (none, none))
+    (ring : RingNeighbours := {}) :
     ∀ p ∈ (lockSet_notificationSignal callerTid cnRoot nId wTid boundEndpoint boundTcb
-             spliceNeighbors).pairs,
+             spliceNeighbors ring).pairs,
       p.fst.kind ∈ permittedKinds .notificationSignal :=
-  lockSet_consistent_base_plus_five_opts _ _ _ _ _ _ _
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_base_plus_five_opts _ _ _ _ _ _ _
     (by intro p hMem
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
@@ -5529,7 +5583,7 @@ theorem lockSet_consistent_notificationSignal (callerTid : ThreadId)
         obtain ⟨pv?, nx?⟩ := spliceNeighbors
         cases nx? with
         | none => simp at hpp
-        | some nx => simp at hpp; rw [← hpp]; simp; decide)
+        | some nx => simp at hpp; rw [← hpp]; simp; decide)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.declassifySignal` (SM9.C.8).
 
@@ -5577,22 +5631,20 @@ theorem lockSet_consistent_declassifySignal (callerTid : ThreadId)
 
 /-- WS-SM SM3.B.4 for `.notificationWait`. -/
 theorem lockSet_consistent_notificationWait (callerTid : ThreadId)
-    (cnRoot nId : ObjId) (tailTcb : Option ThreadId) :
-    ∀ p ∈ (lockSet_notificationWait callerTid cnRoot nId tailTcb).pairs,
+    (cnRoot nId : ObjId) (ring : RingNeighbours) :
+    ∀ p ∈ (lockSet_notificationWait callerTid cnRoot nId ring).pairs,
       p.fst.kind ∈ permittedKinds .notificationWait :=
-  lockSet_consistent_base_plus_opt _ _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
-    (by intro pp hpp
-        cases tailTcb with
-        | none => simp at hpp
-        | some t => simp at hpp; rw [← hpp]; simp; decide)
+  lockSet_consistent_extendRing _ _ _
+    (lockSet_consistent_of_extended_base _ _
+      (by intro p hMem
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          exact absurd hMem (by intro h; cases h)))
+    (by decide)
 
 /-- WS-SM SM3.B.4 for `.cspaceMint`. -/
 theorem lockSet_consistent_cspaceMint (callerTid : ThreadId)

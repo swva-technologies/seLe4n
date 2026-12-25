@@ -901,21 +901,19 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
         proj_insert_eq ntfnContextOf hInv (by rw [hPre]; rfl)
       exact h1.trans (of_offRunLinks (enqueueRunnableOnCore_objectsAgree_marked st c t tcb hT hD))
 
-/-- A head leaving its notification queue. -/
-theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    ntfnContextsAgree st (SeLe4n.Kernel.detachNtfnHead st head next) := by
-  unfold SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
-  have h1 := updateTcb st head (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none,
-    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none,
-    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  dsimp only
-  cases next with
-  | none => exact h1
-  | some n => exact h1.trans (updateTcb _ n _ i1)
+/-- A rewrite of ring links alone: no notification changes. -/
+theorem of_linkRewrite {st : SystemState} {o' : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o') :
+    ntfnContextsAgree st { st with objects := o' } := fun k => by
+  show ntfnContextOf o'[k]? = ntfnContextOf st.objects[k]?
+  rcases h.2.2 k with e | ⟨_, _, h0, h1, _, _, _, _, rfl⟩
+  · rw [e]
+  · rw [h1, h0]; rfl
+
+/-- A head leaving its notification ring. -/
+theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
+    ntfnContextsAgree st (SeLe4n.Kernel.detachNtfnHead st head) :=
+  of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
 /-- An endpoint-queue removal: endpoint stores and queue-link writes. -/
 theorem endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjId}
@@ -1076,23 +1074,26 @@ theorem notificationSignalOnCore_ntfnContextsAgree (n : SeLe4n.ObjId) (badge : S
   · rename_i ntfn hN
     have hPre := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
     split
-    · dsimp only
-      cases hS : storeObject n _ st with
+    · rename_i waiter _
+      dsimp only
+      have F0 := ntfnContextsAgree.detachNtfnHead st waiter
+      have I0 := (detachNtfnHead_linksRewritten st waiter hInv).2.1
+      have hPre0 : (detachNtfnHead st waiter).objects[n]? = some (.notification ntfn) :=
+        (SystemState.getNotification?_eq_some_iff _ _ _).mp
+          ((detachNtfnHead_getNotification? st waiter n).trans hN)
+      cases hS : storeObject n _ (detachNtfnHead st waiter) with
       | error _ => exact .refl st
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
-        have F1 := ntfnContextsAgree.storeObject hInv hS (by rw [hPre]; rfl)
-        have I1 := storeObject_preserves_objects_invExt st st1 _ _ hInv hS
+        have F1 := F0.trans (ntfnContextsAgree.storeObject I0 hS (by rw [hPre0]; rfl))
+        have I1 := storeObject_preserves_objects_invExt _ st1 _ _ I0 hS
         dsimp only
         split
         · exact .refl st
         · rename_i st2 hT
-          rename_i waiter _ _
           have F2 := F1.trans (ntfnContextsAgree.modifyTcb I1 hT)
           have I2 := storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ I1 hT
-          have I3 := detachNtfnHead_preserves_objects_invExt st2 waiter (ntfnSuccessor? st waiter) I2
-          have F3 := ntfnContextsAgree.detachNtfnHead st2 waiter (ntfnSuccessor? st waiter) I2
-          exact (F2.trans F3).trans (ntfnContextsAgree.enqueueRunnableOnCore _ _ _ I3)
+          exact F2.trans (ntfnContextsAgree.enqueueRunnableOnCore _ _ _ I2)
     · dsimp only
       cases hS : storeObject n _ st with
       | error _ => exact .refl st
@@ -1308,13 +1309,13 @@ wait's footprint reads before it. -/
 theorem notificationWaitOnCore_blocked_cases {notifId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {st st1 : SystemState}
     (h : notificationWaitOnCore notifId tid c st = (st1, .ok none)) :
-    ∃ ntfn tcb stA stB stC, st.objects[notifId]? = some (.notification ntfn) ∧
+    ∃ ntfn tcb stA stB, st.objects[notifId]? = some (.notification ntfn) ∧
       lookupTcb st tid = some tcb ∧
-      storeObject notifId (.notification (ntfn.withWaiterAppended tid)) st = .ok ((), stA) ∧
+      storeObject notifId (.notification (ntfn.withWaitHead
+        (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode tid.word))) st = .ok ((), stA) ∧
       storeTcbIpcStateAndMessage_fromTcb stA tid tcb (.blockedOnNotification notifId) none =
         .ok stB ∧
-      linkNtfnWaiter stB tid ntfn.waitTail = .ok stC ∧
-      st1 = removeRunnableOnCore stC tid c := by
+      st1 = removeRunnableOnCore (linkNtfnWaiter stB tid ntfn.waitHeadCode) tid c := by
   unfold notificationWaitOnCore at h
   cases hN : st.getNotification? notifId with
   | none =>
@@ -1339,7 +1340,8 @@ theorem notificationWaitOnCore_blocked_cases {notifId : SeLe4n.ObjId}
         by_cases hW : tcb.ipcState = .blockedOnNotification notifId
         · simp only [hW, ↓reduceIte] at h; cases h
         · simp only [hW, ↓reduceIte] at h
-          cases hS : storeObject notifId (.notification (ntfn.withWaiterAppended tid)) st with
+          cases hS : storeObject notifId (.notification (ntfn.withWaitHead
+              (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode tid.word))) st with
           | error e => simp only [hS] at h; cases h
           | ok v =>
             obtain ⟨⟨⟩, stA⟩ := v
@@ -1348,12 +1350,8 @@ theorem notificationWaitOnCore_blocked_cases {notifId : SeLe4n.ObjId}
                 (.blockedOnNotification notifId) none with
             | error e => simp only [hT] at h; cases h
             | ok stB =>
-              simp only [hT] at h
-              cases hK : linkNtfnWaiter stB tid ntfn.waitTail with
-              | error e => simp only [hK] at h; cases h
-              | ok stC =>
-                simp only [hK, Prod.mk.injEq] at h
-                exact ⟨ntfn, tcb, stA, stB, stC, hPre, rfl, hS, hT, hK, h.1.symm⟩
+              simp only [hT, Prod.mk.injEq] at h
+              exact ⟨ntfn, tcb, stA, stB, hPre, rfl, hS, hT, h.1.symm⟩
 
 /-- **A wait answers a word exactly when its notification held one**: what the
 footprint reads on the entry state (`notificationPending`) is which of the
@@ -1384,25 +1382,14 @@ theorem notificationWaitOnCore_notificationPending {notifId : SeLe4n.ObjId}
       repeat' split at h
       all_goals simp_all
 
-/-- A notification-queue link-in keeps every scheduling link and every
+/-- A notification-ring link-in keeps every scheduling link and every
 notification's context word. -/
-theorem linkNtfnWaiter_schedFrames {st st' : SystemState} {w : SeLe4n.ThreadId}
-    {tail : Option SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : linkNtfnWaiter st w tail = .ok st') :
-    SchedLinkFrame st st' ∧ ntfnContextsAgree st st' := by
-  obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
-  unfold storeTcbNtfnLinks at h3
-  have hInv3 := modifyTcb_preserves_objects_invExt hInv h3
-  have A : SchedLinkFrame st st3 ∧ ntfnContextsAgree st st3 :=
-    ⟨SchedLinkFrame.modifyTcb hInv h3, ntfnContextsAgree.modifyTcb hInv h3⟩
-  cases tail with
-  | none =>
-    simp only [relinkNtfnNext, modifyTcbOpt, Except.ok.injEq] at h4
-    subst h4; exact A
-  | some t =>
-    simp only [relinkNtfnNext, modifyTcbOpt] at h4
-    exact ⟨A.1.trans (SchedLinkFrame.modifyTcb hInv3 h4),
-      A.2.trans (ntfnContextsAgree.modifyTcb hInv3 h4)⟩
+theorem linkNtfnWaiter_schedFrames (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt64) :
+    SchedLinkFrame st (linkNtfnWaiter st w headCode) ∧
+      ntfnContextsAgree st (linkNtfnWaiter st w headCode) :=
+  ⟨SchedLinkFrame.of_linkRewrite (st' := linkNtfnWaiter st w headCode)
+      (WaitRing.LinkRewrite.insertLinks _ _ _ _) rfl,
+    ntfnContextsAgree.of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)⟩
 
 /-- **The wait's block keeps every scheduling link and every notification's
 context word.** -/
@@ -1411,7 +1398,7 @@ theorem notificationWaitOnCore_blocked_frames {notifId : SeLe4n.ObjId}
     (hInv : st.objects.invExt)
     (h : notificationWaitOnCore notifId tid c st = (st1, .ok none)) :
     SchedLinkFrame st st1 ∧ ntfnContextsAgree st st1 := by
-  obtain ⟨ntfn, tcb, stA, stB, stC, hPre, hL, hS, hT, hK, rfl⟩ :=
+  obtain ⟨ntfn, tcb, stA, stB, hPre, hL, hS, hT, rfl⟩ :=
     notificationWaitOnCore_blocked_cases h
   have hInvA := storeObject_preserves_objects_invExt st stA notifId _ hInv hS
   have hTcb0 := lookupTcb_some_objects st tid tcb hL
@@ -1428,18 +1415,18 @@ theorem notificationWaitOnCore_blocked_frames {notifId : SeLe4n.ObjId}
     rw [hS2] at hT
     cases hT
     have hInvB := storeObject_preserves_objects_invExt _ _ _ _ hInvA hS2
-    obtain ⟨LC, NC⟩ := linkNtfnWaiter_schedFrames hInvB hK
+    obtain ⟨LC, NC⟩ := linkNtfnWaiter_schedFrames _ tid ntfn.waitHeadCode
     refine ⟨?_, ?_⟩
     · exact (SchedLinkFrame.storeObject_notification hInv hPre hS).trans
         ((SchedLinkFrame.storeObject hInvA hS2 (by rw [hTcbA]; rfl) (by rw [hTcbA]; rfl)
           (by rw [hTcbA]; rfl)).trans
           (LC.trans (SchedLinkFrame.of_agreeOffRunLinks
-            (removeRunnableOnCore_objectsAgreeOffRunLinks stC tid c)
-            (removeRunnableOnCore_releaseSlots stC tid c))))
+            (removeRunnableOnCore_objectsAgreeOffRunLinks _ tid c)
+            (removeRunnableOnCore_releaseSlots _ tid c))))
     · exact (ntfnContextsAgree.storeObject hInv hS (by rw [hPre]; rfl)).trans
         ((ntfnContextsAgree.storeObject hInvA hS2 (by rw [hTcbA]; rfl)).trans
           (NC.trans (ntfnContextsAgree.of_offRunLinks
-            (removeRunnableOnCore_objectsAgreeOffRunLinks stC tid c))))
+            (removeRunnableOnCore_objectsAgreeOffRunLinks _ tid c))))
 
 /-- A step keeping every binding link keeps every thread's binding. -/
 theorem bindingLinksAgree.getTcb?_binding {st st' : SystemState} (h : bindingLinksAgree st st')

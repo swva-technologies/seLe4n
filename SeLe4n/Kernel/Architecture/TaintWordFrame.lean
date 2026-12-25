@@ -581,48 +581,19 @@ theorem notificationWaiterConsistent_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O })
     (hInv : notificationWaiterConsistent st) :
     notificationWaiterConsistent { st with objects := O } := by
-  have reach : ∀ {n t}, notificationQueueReaches st n t →
-      notificationQueueReaches { st with objects := O } n t := by
-    intro n t hR
-    induction hR with
-    | head hN hH =>
-      obtain ⟨w, hN'⟩ := objectsAgreeOffTaint.notification_fwd_eq hA hN
-      exact .head hN' hH
-    | @next a b ta _ hTa hNx ih =>
-      obtain ⟨w, hTa'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hTa
-      exact .next ih hTa' hNx
-  refine ⟨fun oid ntfn hN => ?_, fun tid tcb oid hT hB => ?_, fun tid tcb oid hT hB => ?_,
-    fun oid ntfn hd tcb hN hH hT => ?_, fun tid tcb hT hNB => ?_⟩
-  · obtain ⟨n0, w, hN0, rfl⟩ := objectsAgreeOffTaint.notification_back_eq hA hN
-    obtain ⟨hIff, hHead, hTail⟩ := hInv.1 oid n0 hN0
-    refine ⟨hIff, fun hd hh => ?_, fun t ht => ?_⟩
-    · obtain ⟨tcb, hT, hB⟩ := hHead hd hh
-      obtain ⟨w', hT'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hT
-      exact ⟨_, hT', hB⟩
-    · obtain ⟨tcb, hT, hB, hN'⟩ := hTail t ht
-      obtain ⟨w', hT'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hT
-      exact ⟨_, hT', hB, hN'⟩
+  refine notificationWaiterConsistent_of_ringFrame hInv (fun k n' hN' => ?_)
+    (fun k n tid tcb hN _ _ => ?_) (fun tid ty oid hT _ => ?_) (fun tid tx oid hT hB => ?_)
+    (fun tid tx hT hNB => ?_)
+  · obtain ⟨n0, w, hN0, rfl⟩ := objectsAgreeOffTaint.notification_back_eq hA hN'
+    exact ⟨n0, hN0, rfl⟩
+  · obtain ⟨w, hN'⟩ := objectsAgreeOffTaint.notification_fwd_eq hA hN
+    exact ⟨_, hN'⟩
+  · obtain ⟨w, hT'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hT
+    exact ⟨_, hT', rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    obtain ⟨ntfn, hN, hPrev, hTail, hNext⟩ := hInv.2.1 tid t0 oid hT0 hB
-    obtain ⟨wn, hN'⟩ := objectsAgreeOffTaint.notification_fwd_eq hA hN
-    refine ⟨_, hN', ?_, hTail, ?_⟩
-    · rcases hPrev with hp | ⟨a, ta, ha, hTa, hBa, hNa⟩
-      · exact Or.inl hp
-      · obtain ⟨wa, hTa'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hTa
-        exact Or.inr ⟨a, _, ha, hTa', hBa, hNa⟩
-    · intro b hb
-      obtain ⟨hne, tb, hTb, hBb, hPb⟩ := hNext b hb
-      obtain ⟨wb, hTb'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hTb
-      exact ⟨hne, _, hTb', hBb, hPb⟩
+    exact ⟨t0, hT0, hB⟩
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    exact reach (hInv.reaches hT0 hB)
-  · obtain ⟨n0, w, hN0, rfl⟩ := objectsAgreeOffTaint.notification_back_eq hA hN
-    obtain ⟨t0, w', hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    have hP := hInv.headNoPrev hN0 hH hT0
-    exact hP
-  · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    have hL := hInv.unqueuedNoLinks hT0 hNB
-    exact hL
+    exact .inr ⟨t0, hT0, hNB, rfl, rfl⟩
 
 /-! ### The translation caches -/
 

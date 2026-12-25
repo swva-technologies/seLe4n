@@ -1006,28 +1006,28 @@ theorem cancelIpcBlocking_notification_arm_eq (st : SystemState) (tid : SeLe4n.T
   rw [hBlocked]
   rfl
 
-/-- **WS-OD OD3.5, WS-ZA ZA4.4: the notification arm's write set** is the victim,
-the notification it waits on, and the victim's two notification-queue
-neighbours, whose links the unlink closes over the gap (seL4's
-`tcbEPDequeue`).  Every other slot reads as the pre-state's **verbatim**, which
-is what licenses the arm-selected cancellation footprint
-(`cancelArmSpliceNeighbors?`) to declare exactly those two neighbours' TCB
-locks on this arm and no endpoint-queue neighbour. -/
+/-- **WS-OD OD3.5, WS-ZA ZA4.4, WS-WQ: the notification arm's write set** is
+the victim, the notification it waits on, the victim's two ring neighbours,
+whose links the unlink closes over the gap (seL4's `tcbEPDequeue`), and its two
+run-leader neighbours, which a leaving run leader hands its place to.  Every
+other slot reads as the pre-state's **verbatim**, which is what licenses the
+arm-selected cancellation footprint (`cancelArmRingNeighbours`) to declare
+exactly those TCB locks on this arm and no endpoint-queue neighbour. -/
 theorem cancelIpcBlocking_notificationArm_objects_off (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (nId : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : st.getTcb? v = some tcbV)
+    (hInv : st.objects.invExt) (hLookup : st.getTcb? v = some tcbV) (h0 : v.word ≠ 0)
     (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
     (k : SeLe4n.ObjId) (hNe : k ≠ v.toObjId) (hNtfn : k ≠ nId)
-    (hP : ∀ p, tcbV.waitPrev = some p → p.toObjId ≠ k)
-    (hN : ∀ n, tcbV.waitNext = some n → n.toObjId ≠ k) :
+    (hLinks : ∀ w ∈ [tcbV.waitPrevCode, tcbV.waitNextCode, tcbV.runLeadPrevCode,
+      tcbV.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = st.objects[k]? := by
   rw [cancelIpcBlocking_notification_arm_eq st v tcbV nId hBlocked]
   unfold purgedAndRestored
   rw [restoreToReadyStaging_objects_ne _ v _ k
     (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv) hNe]
-  exact removeFromNotificationWaitQueue_objects_off st v hInv tcbV hLookup k
+  exact removeFromNotificationWaitQueue_objects_off st v hInv tcbV hLookup h0 k
     (fun oid h => by rw [hBlocked] at h; cases h; exact fun h' => hNtfn h'.symm)
-    (fun _ _ h' => hNe h'.symm) hP hN
+    (fun h' => hNe h'.symm) hLinks
 
 /-- **WS-RR RR7.22 (residual)**: the cancellation's notification arm preserves
 `ipcInvariantFull`. -/

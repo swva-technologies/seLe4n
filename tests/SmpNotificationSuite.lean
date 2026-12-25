@@ -140,13 +140,12 @@ example (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : 
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter)
+        = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'') :
     notificationSignalOnCore notificationId badge executingCore st
-      = ((wakeThread (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter
-            executingCore).1,
-         .ok (wakeThread (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter
-            executingCore).2) :=
+      = ((wakeThread st'' waiter executingCore).1,
+         .ok (wakeThread st'' waiter executingCore).2) :=
   notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn waiter
     st' st'' hObj hWaiters hStore hMsg
 
@@ -338,7 +337,7 @@ private def runMultiWaiterDrainChecks : IO Unit := do
     assertBool "the drained notification is idle with no waiters"
       (match rt.afterSig2.objects[nId]? with
        | some (.notification ntfn) =>
-           decide (ntfn.state = .idle) && ntfn.waitHead.isNone && ntfn.waitTail.isNone
+           decide (ntfn.state = .idle) && ntfn.waitHead.isNone
        | _ => false)
     assertBool "per-waiter badge isolation: waiter 2 holds badge 1, waiter 3 holds badge 2"
       (deliveredBadgeIs rt.afterSig2 waiter2 badge1 && deliveredBadgeIs rt.afterSig2 waiter3 badge2)
@@ -618,7 +617,7 @@ private def runThreeWaiterDrainChecks : IO Unit := do
     -- The drained notification is idle with an empty waiter list.
     assertBool "the fully-drained notification is idle with no waiters"
       (match d.drained.objects[nId]? with
-       | some (.notification n) => decide (n.state = .idle) && n.waitHead.isNone && n.waitTail.isNone
+       | some (.notification n) => decide (n.state = .idle) && n.waitHead.isNone
        | _ => false)
 
 -- ============================================================================

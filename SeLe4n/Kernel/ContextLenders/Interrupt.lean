@@ -32,19 +32,25 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 namespace chainObjectsKept
 
-theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : chainObjectsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st head next) := by
-  unfold _root_.SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
-  have h1 := updateTcb st head (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none,
-    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none,
-    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  dsimp only
-  split
-  · exact h1.trans (updateTcb _ _ _ i1)
-  · exact h1
+/-- A rewrite of notification ring links alone writes no reply object, no
+context and no binding word. -/
+theorem of_linkRewrite {st : SystemState} {o' : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o') : chainObjectsKept st { st with objects := o' } := by
+  refine of_words (fun x r hx => ?_) (fun x sc hx => ?_) (fun x => ?_)
+  · rcases h.2.2 x with e | ⟨_, _, _, h1, _⟩
+    · exact e ▸ hx
+    · have hx' : o'[x]? = _ := hx; rw [h1] at hx'; cases hx'
+  · rcases h.2.2 x with e | ⟨_, _, _, h1, _⟩
+    · exact e ▸ hx
+    · have hx' : o'[x]? = _ := hx; rw [h1] at hx'; cases hx'
+  · show objBindingWords o'[x]? = _
+    rcases h.2.2 x with e | ⟨_, _, h0, h1, _, _, _, _, rfl⟩
+    · rw [e]
+    · rw [h0, h1]; rfl
+
+theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
+    chainObjectsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st head) :=
+  of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
 theorem endpointQueueRemoveDual {st st' : SystemState} {e : SeLe4n.ObjId} {isRecv : Bool}
     {t : SeLe4n.ThreadId} (hInv : st.objects.invExt)
@@ -80,19 +86,23 @@ theorem notificationSignalBoundOnCore (n : SeLe4n.ObjId) (badge : SeLe4n.Badge) 
       split
       · rename_i waiter _
         dsimp only
+        have K0 := detachNtfnHead st waiter
+        have I0 := (detachNtfnHead_linksRewritten st waiter hInv).2.1
+        have hPre0 : (_root_.SeLe4n.Kernel.detachNtfnHead st waiter).objects[n]? =
+            some (.notification ntfn) :=
+          (SystemState.getNotification?_eq_some_iff _ _ _).mp
+            ((detachNtfnHead_getNotification? st waiter n).trans hN)
         split
         · exact refl _
         · rename_i st' hS
-          have K1 := storeObject_other hInv hS (fun _ e => by cases e) (fun _ e => by cases e)
-            (objBindingShrink.ofNotification
-              ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN) (.inr rfl))
-          have I1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hS
+          have K1 := storeObject_other I0 hS (fun _ e => by cases e) (fun _ e => by cases e)
+            (objBindingShrink.ofNotification hPre0 (.inr rfl))
+          have I1 := storeObject_preserves_objects_invExt _ _ _ _ I0 hS
           split
           · exact refl _
           · rename_i st'' hW
             have I2 := storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ I1 hW
-            exact ((K1.trans (modifyTcb I1 hW)).trans (detachNtfnHead _ waiter _ I2)).trans
-              (wakeThread _ waiter c (detachNtfnHead_preserves_objects_invExt _ _ _ I2))
+            exact ((K0.trans K1).trans (modifyTcb I1 hW)).trans (wakeThread _ waiter c I2)
       · dsimp only
         split
         · exact refl _

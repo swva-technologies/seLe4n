@@ -32,7 +32,7 @@ namespace RecordsEndpointFrame
 /-- One queue neighbour's endpoint-queue links patched. -/
 theorem neighbourPatch (st : SystemState) (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
     (hU : ∀ t, (upd t).recordView.core = t.recordView.core)
-    (hN : ∀ t, (upd t).waitPrevCode = t.waitPrevCode ∧ (upd t).waitNextCode = t.waitNextCode)
+    (hN : ∀ t, (upd t).ringLinks = t.ringLinks)
     (hInv : st.objects.invExt) :
     RecordsEndpointFrame st { st with objects := queueNeighbourPatch st.objects nid? upd } := by
   unfold queueNeighbourPatch
@@ -53,10 +53,10 @@ theorem endpointQueueRemove {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
   obtain ⟨ep, ep', tcb, hEp, hT, rfl⟩ := endpointQueueRemove_objects_eq h
   have hTo := lookupTcb_some_objects st tid tcb hT
   have F1 := neighbourPatch st tcb.queuePrev (queueUnlinkPredecessor tcb) (fun _ => rfl)
-    (fun _ => ⟨rfl, rfl⟩) hInv
+    (fun _ => rfl) hInv
   have F2 := F1.andThen fun h =>
     neighbourPatch _ tcb.queueNext (queueUnlinkSuccessor tcb) (fun _ => rfl)
-      (fun _ => ⟨rfl, rfl⟩) h
+      (fun _ => rfl) h
   have F3 := F2.andThen fun h => insert (k := endpointId) (o := .endpoint ep') h
     (by rw [F2.core.views, hEp]; rfl) (by rw [F2.ntfnViews, hEp]; rfl)
   exact F3.andThen fun h => insert (k := tid.toObjId)

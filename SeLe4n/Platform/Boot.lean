@@ -793,12 +793,11 @@ def endpointReferencesReservedIdleSlot (ep : Endpoint) : Bool :=
     and no capability can reach the idle TCB to clear it. -/
 def notificationReferencesReservedIdleSlot (notif : Notification) : Bool :=
   match notif with
-  | ⟨_state, waitHeadCode, waitTailCode, _hasPendingBadge, _pendingWord, _cleared, boundTCBCode,
+  | ⟨_state, waitHeadCode, _hasPendingBadge, _pendingWord, _cleared, boundTCBCode,
       -- The taint words name no object.
       _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
       _schedContextCode⟩ =>
     (SeLe4n.ThreadId.ofLinkCode waitHeadCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode waitTailCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode boundTCBCode).any SeLe4n.Kernel.isIdleThreadId
 
 /-- PR #889 review round 8: a boot **CNode**'s capabilities, by their targets
@@ -2413,11 +2412,11 @@ def bootSafeEndpointCheck (ep : Endpoint) : Bool :=
     reservation's `notificationReferencesReservedIdleSlot`. -/
 def bootSafeNotificationCheck (notif : Notification) : Bool :=
   match notif with
-  | ⟨_state, _waitHeadCode, _waitTailCode, _hasPendingBadge, _pendingWord, _cleared, _boundTCBCode,
+  | ⟨_state, _waitHeadCode, _hasPendingBadge, _pendingWord, _cleared, _boundTCBCode,
       -- The taint words name no object.
       _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
       _schedContextCode⟩ =>
-    decide (notif.state = .idle) && notif.waitHead.isNone && notif.waitTail.isNone &&
+    decide (notif.state = .idle) && notif.waitHead.isNone &&
     notif.pendingBadge.isNone && decide (notif.taintWords = {}) &&
     -- Bound to no scheduling context: a boot state has run no
     -- `SchedContext_Bind`, and a boot context names no notification.
@@ -2425,7 +2424,7 @@ def bootSafeNotificationCheck (notif : Notification) : Bool :=
 
 @[simp] theorem bootSafeNotificationCheck_def (notif : Notification) :
     bootSafeNotificationCheck notif =
-      (decide (notif.state = .idle) && notif.waitHead.isNone && notif.waitTail.isNone &&
+      (decide (notif.state = .idle) && notif.waitHead.isNone &&
        notif.pendingBadge.isNone && decide (notif.taintWords = {}) &&
        notif.schedContextCode == 0) := rfl
 
@@ -2811,7 +2810,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
       ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
     -- Notifications: idle + empty
     (∀ notif, obj = .notification notif →
-      notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
+      notif.state = .idle ∧ notif.waitHead = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
     -- CNodes: structural, and (WS-BP BP3.5) every held capability's badge is
     -- valid and none is a reply capability
@@ -2861,8 +2860,8 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
   | notification notif =>
     simp only [bootSafeObjectCheck, bootSafeNotificationCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨h1, h2⟩, h2t⟩, h3⟩, -⟩, hSc0⟩ := h
-    exact ⟨fun _ he => by injection he, fun _ he => by injection he; subst_vars; exact ⟨h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h2t, Option.eq_none_of_isNone h3, by simpa using hSc0⟩,
+    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, -⟩, hSc0⟩ := h
+    exact ⟨fun _ he => by injection he, fun _ he => by injection he; subst_vars; exact ⟨h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h3, by simpa using hSc0⟩,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he⟩
@@ -2955,7 +2954,7 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
       ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
     (∀ notif, obj = .notification notif →
-      notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
+      notif.state = .idle ∧ notif.waitHead = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
     (∀ cn, obj = .cnode cn →
       cn.radixWidth ≤ 64 ∧
@@ -5833,7 +5832,7 @@ def bootSafeObject (obj : KernelObject) : Prop :=
   -- Notifications must be idle with empty wait lists and no pending badge
   -- WS-RC R4.C: `.val = []` references the underlying List projection.
   (∀ notif, obj = .notification notif →
-    notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
+    notif.state = .idle ∧ notif.waitHead = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
   -- CNodes must satisfy slot-count bound, depth consistency, and badge validity
   -- WS-SM SM6.D / PR #822 Phase H (#1.a): a boot CNode holds no reply capabilities —
@@ -5950,7 +5949,7 @@ def bootObjectShapeOffLinks (obj : KernelObject) : Prop :=
     ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
     ep.receiveQ.head = none ∧ ep.receiveQ.tail = none) ∧
   (∀ notif, obj = .notification notif →
-    notif.state = .idle ∧ notif.waitHead = none ∧ notif.waitTail = none ∧
+    notif.state = .idle ∧ notif.waitHead = none ∧
       notif.pendingBadge = none ∧ notif.schedContextCode = 0) ∧
   (∀ cn, obj = .cnode cn → bootCNodeShape cn) ∧
   (∀ tcb, obj = .tcb tcb → bootTcbShape tcb) ∧
@@ -6399,7 +6398,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       have hNtfn := (hBS oid _ hObj).2.1 ntfn rfl
       show notificationInvariant ntfn
       unfold notificationInvariant notificationQueueWellFormed
-      rw [hNtfn.1]; exact ⟨hNtfn.2.1, hNtfn.2.2.2.1⟩
+      rw [hNtfn.1]; exact ⟨hNtfn.2.1, hNtfn.2.2.1⟩
     · -- dualQueueSystemInvariant
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · -- all endpoints have well-formed queues
@@ -6463,7 +6462,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       · -- notificationBadgesWellFormed
         intro oid ntfn badge hObj hBadge
         have hNtfn := (hBS oid _ hObj).2.1 ntfn rfl
-        rw [hNtfn.2.2.2.1] at hBadge; exact absurd hBadge (by simp)
+        rw [hNtfn.2.2.1] at hBadge; exact absurd hBadge (by simp)
       · -- capabilityBadgesWellFormed
         intro oid o slot cap badge hObj hSlotLookup hBadge
         cases o with
@@ -6632,8 +6631,8 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     · -- noStaleNotificationWaitReferences
       intro oid notif hObj tid hMem
       have hNtfn := (hBS oid _ hObj).2.1 notif rfl
-      rw [Notification.mem_queueEnds, hNtfn.2.1, hNtfn.2.2.1] at hMem
-      simp at hMem
+      rw [Notification.mem_queueEnds, hNtfn.2.1] at hMem
+      cases hMem
     · -- Z9-A: schedContextStoreConsistent — all TCBs have .unbound binding at boot
       intro tid tcb hObj scId hBinding
       have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
@@ -6702,21 +6701,21 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
   -- holds a notification-queue link.
   have hNtfnWaiter : notificationWaiterConsistent ist.state := by
     refine ⟨fun oid ntfn hObj => ?_, fun tid tcb oid hObj hBl => ?_,
-      fun tid tcb oid hObj hBl => ?_, fun oid ntfn h tcb hObj hH _ => ?_,
       fun tid tcb hObj _ => ?_⟩
-    · have hNtfn := (hBS oid _ hObj).2.1 ntfn rfl
-      refine ⟨by rw [hNtfn.2.1, hNtfn.2.2.1], fun h hH => ?_, fun t hT => ?_⟩
-      · rw [hNtfn.2.1] at hH; cases hH
-      · rw [hNtfn.2.2.1] at hT; cases hT
-    rotate_left 2
-    · -- a boot notification has no queue head
-      rw [((hBS oid _ hObj).2.1 ntfn rfl).2.1] at hH; cases hH
+    · -- a boot notification names no waiter and no boot TCB is blocked
+      have hNtfn := (hBS oid _ hObj).2.1 ntfn rfl
+      refine ⟨[], notificationRing_nil
+        ((SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hNtfn.2.1) fun k tcb hT hBl => ?_⟩
+      have hTcbProps := (hBS k _ hT).2.2.2.1 tcb rfl
+      rw [hTcbProps.2.1] at hBl; cases hBl
+    · have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
+      rw [hTcbProps.2.1] at hBl; cases hBl
     · -- and no boot TCB holds a notification link
       have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
-      exact ⟨hTcbProps.2.2.2.2.2.2.2.2.2.1, hTcbProps.2.2.2.2.2.2.2.2.2.2.1⟩
-    all_goals
-      have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
-      rw [hTcbProps.2.1] at hBl; cases hBl
+      have hP := hTcbProps.2.2.2.2.2.2.2.2.2.1
+      have hN := hTcbProps.2.2.2.2.2.2.2.2.2.2.1
+      simp only [TCB.waitPrev, TCB.waitNext, SeLe4n.ThreadId.ofLinkCode_eq_none_iff] at hP hN
+      exact ⟨hP, hN⟩
   -- 12. pendingBounded (WS-SM SM7.B): boot never posts a shootdown descriptor,
   -- so the post-boot shootdown state is the quiescent default.
   have hPBBundle : SeLe4n.Kernel.Architecture.pendingBounded
@@ -6789,7 +6788,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       | notification n =>
         show (SeLe4n.SchedContextId.optCode (SeLe4n.SchedContextId.ofLinkCode n.schedContextCode), 0) =
           (0, 0)
-        rw [((hShape _ _ hO).2.1 n rfl).2.2.2.2]; rfl
+        rw [((hShape _ _ hO).2.1 n rfl).2.2.2]; rfl
       | schedContext sc =>
         show (0, SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode sc.notificationCode)) = (0, 0)
         rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.2]; rfl

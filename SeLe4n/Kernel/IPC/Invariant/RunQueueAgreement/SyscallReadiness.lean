@@ -95,22 +95,22 @@ theorem descheduleAtThenWrite_readyKeptStage {S : SeLe4n.ThreadId → Prop} (st 
 
 /-! ### The notification wait and the replies -/
 
-theorem notificationWait_block_readyKeptStage {st st1 st2 st3 : SystemState}
+theorem notificationWait_block_readyKeptStage {st st1 st2 : SystemState}
     {notificationId : SeLe4n.ObjId} {ntfn n' : Notification} {waiter : SeLe4n.ThreadId}
-    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {tail : Option SeLe4n.ThreadId}
+    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt64}
     {c : CoreId}
     (hN : st.getNotification? notificationId = some ntfn)
     (hT : lookupTcb st waiter = some tcb)
     (hS1 : storeObject notificationId (.notification n') st = .ok ((), st1))
     (hCode : n'.schedContextCode = ntfn.schedContextCode)
     (hS2 : storeTcbIpcStateAndMessage_fromTcb st1 waiter tcb s m = .ok st2)
-    (hL : linkNtfnWaiter st2 waiter tail = .ok st3)
     (hCur : st.scheduler.currentOnCore c = some waiter) (hNI : isIdleThreadId waiter = false) :
-    readyKeptStage (· = waiter) st (removeRunnableOnCore st3 waiter c) := by
+    readyKeptStage (· = waiter) st
+      (removeRunnableOnCore (linkNtfnWaiter st2 waiter headCode) waiter c) := by
   have hC1 : st1.scheduler.currentOnCore c = some waiter :=
     currentOnCore_of_scheduler_eq (storeObject_scheduler_eq _ _ _ _ hS1) hCur
-  have hC3 : st3.scheduler.currentOnCore c = some waiter :=
-    currentOnCore_of_scheduler_eq (linkNtfnWaiter_scheduler_eq hL)
+  have hC3 : (linkNtfnWaiter st2 waiter headCode).scheduler.currentOnCore c = some waiter :=
+    currentOnCore_of_scheduler_eq (linkNtfnWaiter_scheduler_eq rfl)
       (currentOnCore_of_scheduler_eq (storeTcbIpcStateAndMessage_fromTcb_scheduler_eq hS2) hC1)
   have hNs := storeObject_notificationOver_runQueueStage hN hS1 hCode
   have w : SystemState.RunQueueWindowStage (.block c) st st2 :=
@@ -134,9 +134,9 @@ theorem notificationWait_block_readyKeptStage {st st1 st2 st3 : SystemState}
     split at hS2
     · cases hS2
     · rename_i hS; cases hS2; exact storeObject_tcb_readyKeptStage hS
-  have hL3 := linkNtfnWaiter_runQueueStage hL
+  have hL3 := linkNtfnWaiter_runQueueStage (st := st2) (w := waiter) (headCode := headCode) rfl
   exact r2.trans w.1 ((readyKeptStage.of_stage hL3).trans hL3.1
-    (.of_dispatch (SystemState.RunQueueDispatchStage.descheduleCurrent st3 c waiter hC3)))
+    (.of_dispatch (SystemState.RunQueueDispatchStage.descheduleCurrent _ c waiter hC3)))
 
 theorem notificationWaitOnCore_readyKeptStage (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (c : CoreId) (st : SystemState)
@@ -149,7 +149,7 @@ theorem notificationWaitOnCore_readyKeptStage (notificationId : SeLe4n.ObjId)
     | exact .of_stage ((storeObject_notificationOver_runQueueStage (by assumption)
          (by assumption)).trans (storeTcbIpcState_runQueueStage (by assumption) rfl))
     | exact notificationWait_block_readyKeptStage (by assumption) (by assumption)
-         (by assumption) (by first | rfl | simp_all) (by assumption) (by assumption) hCur hNI
+         (by assumption) (by first | rfl | simp_all) (by assumption) hCur hNI
 
 /-- The fault reply's outcome blocks no thread: a restart frame, or the abandon's
 deschedule and `.Inactive` mark. -/

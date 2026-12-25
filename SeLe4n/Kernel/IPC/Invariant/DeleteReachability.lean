@@ -40,18 +40,18 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 -- ============================================================================
 
 /-- **What the queue invariants of the reachable state read of an object**: a
-thread's IPC state, notification links and run-queue entry; a
+thread's IPC state, four notification-ring links, priority and run-queue entry; a
 notification; a reply; a scheduling context's reply-stack head. -/
 inductive ReachLinkView where
-  | tcb (ipc : ThreadIpcState) (waitPrev waitNext : Option SeLe4n.ThreadId)
-      (runCore : Nat) (runLink : RunQueueLink)
+  | tcb (ipc : ThreadIpcState) (ringLinks : UInt64 × UInt64 × UInt64 × UInt64)
+      (priority : SeLe4n.Priority) (runCore : Nat) (runLink : RunQueueLink)
   | notification (n : Notification)
   | reply (r : Reply)
   | schedContext (head : Option SeLe4n.ReplyId)
 
 /-- The view of one slot of the store. -/
 def reachLinkViewOf : Option KernelObject → Option ReachLinkView
-  | some (.tcb t) => some (.tcb t.ipcState t.waitPrev t.waitNext t.runCoreCode
+  | some (.tcb t) => some (.tcb t.ipcState t.ringLinks t.priority t.runCoreCode
       (TCB.runLink t))
   | some (.notification n) => some (.notification n)
   | some (.reply r) => some (.reply r)
@@ -84,9 +84,9 @@ end ReachLinkFrame
 -- ============================================================================
 
 theorem reachLinkViewOf_eq_tcb {o : Option KernelObject} {a : ThreadIpcState}
-    {b c : Option SeLe4n.ThreadId} {e : Nat} {f : RunQueueLink}
+    {b : UInt64 × UInt64 × UInt64 × UInt64} {c : SeLe4n.Priority} {e : Nat} {f : RunQueueLink}
     (h : reachLinkViewOf o = some (.tcb a b c e f)) :
-    ∃ t, o = some (.tcb t) ∧ t.ipcState = a ∧ t.waitPrev = b ∧ t.waitNext = c ∧
+    ∃ t, o = some (.tcb t) ∧ t.ipcState = a ∧ t.ringLinks = b ∧ t.priority = c ∧
       t.runCoreCode = e ∧ TCB.runLink t = f := by
   rcases o with _ | ⟨t | _ | _ | _ | _ | _ | _ | _ | _ | _⟩ <;>
     simp only [reachLinkViewOf, reduceCtorEq, Option.some.injEq, ReachLinkView.tcb.injEq] at h
@@ -127,14 +127,14 @@ variable {st st' : SystemState}
 theorem tcb_fwd (F : ReachLinkFrame st st') {k : SeLe4n.ObjId} {ty : TCB}
     (h : st.objects[k]? = some (.tcb ty)) :
     ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-      tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext ∧
+      tx.ringLinks = ty.ringLinks ∧ tx.priority = ty.priority ∧
       tx.runCoreCode = ty.runCoreCode ∧ TCB.runLink tx = TCB.runLink ty :=
   reachLinkViewOf_eq_tcb ((F.view k).trans (by rw [h]; rfl))
 
 theorem tcb_bwd (F : ReachLinkFrame st st') {k : SeLe4n.ObjId} {tx : TCB}
     (h : st'.objects[k]? = some (.tcb tx)) :
     ∃ ty, st.objects[k]? = some (.tcb ty) ∧ ty.ipcState = tx.ipcState ∧
-      ty.waitPrev = tx.waitPrev ∧ ty.waitNext = tx.waitNext ∧
+      ty.ringLinks = tx.ringLinks ∧ ty.priority = tx.priority ∧
       ty.runCoreCode = tx.runCoreCode ∧ TCB.runLink ty = TCB.runLink tx :=
   reachLinkViewOf_eq_tcb ((F.view k).symm.trans (by rw [h]; rfl))
 
@@ -169,9 +169,10 @@ theorem preserves (F : ReachLinkFrame st st') (h : reachQueueInvariant st) :
   refine ⟨notificationWaiterConsistent_of_tcbLinkFrame hN
       (fun k n hn => reachLinkViewOf_eq_notification ((F.view k).symm.trans (by rw [hn]; rfl)))
       (fun k n hn => reachLinkViewOf_eq_notification ((F.view k).trans (by rw [hn]; rfl)))
-      (fun k ty hy => let ⟨tx, hx, h1, h2, h3, _⟩ := F.tcb_fwd hy; ⟨tx, hx, h1, h2, h3⟩)
-      (fun k tx hx => let ⟨ty, hy, h1, h2, h3, _⟩ := F.tcb_bwd hx;
-        ⟨ty, hy, h1.symm, h2.symm, h3.symm⟩),
+      (fun k ty hy => let ⟨tx, hx, h1, h2, h3, _⟩ := F.tcb_fwd hy
+        ⟨tx, hx, h1, WaitRing.SameRingFields.of_ringLinks h2 h3⟩)
+      (fun k tx hx => let ⟨ty, hy, h1, h2, _⟩ := F.tcb_bwd hx
+        ⟨ty, hy, h1.symm, (congrArg (·.1) h2).symm, (congrArg (·.2.1) h2).symm⟩),
     donationChainWellFormed_of_frame F.donationChainFrame hD,
     SystemState.runQueueRefined_of_frame (fun c t => F.runLinkOn c t)
       (by rw [F.scheduler]) (by rw [F.scheduler]) hR⟩

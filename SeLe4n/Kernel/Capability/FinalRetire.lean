@@ -516,7 +516,7 @@ reachable invariants and the binding pair no object names a retirable thread
     SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨v⟩
   | .notification n => SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨v⟩ ||
-      SeLe4n.ThreadId.linkIs n.waitTailCode ⟨v⟩ || SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨v⟩
+      SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨v⟩
   | .reply r => SeLe4n.ThreadId.linkIs r.callerCode ⟨v⟩
   | .schedContext sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨v⟩
   | _ => false

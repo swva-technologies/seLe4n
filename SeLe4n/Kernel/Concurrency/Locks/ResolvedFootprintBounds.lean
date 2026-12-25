@@ -422,7 +422,7 @@ theorem lockSet_notificationSignalOnCore_size_le (st : SystemState)
     (lockSet_notificationSignalOnCore st notificationId signaller cnodeRootObjId).size
       ≤ maxLockSetSize := by
   unfold lockSet_notificationSignalOnCore
-  split <;> exact lockSet_notificationSignal_size_le _ _ _ _ _ _ _
+  split <;> exact lockSet_notificationSignal_size_le _ _ _ _ _ _ _ _
 
 /-- The **wait** footprint: the base at the queue tail it resolves from `st`. -/
 theorem lockSet_notificationWaitOnCore_size_le (st : SystemState)
@@ -530,28 +530,39 @@ private theorem size_le_2_over (S : LockSet) (o₁ o₂ : Option (LockKey × Acc
   have h2 := lockSetExtendOpt_size_le (lockSetExtendOpt S o₁) o₂
   omega
 
-/-- WS-OD (`v0.35.4`), WS-HP HP3.1: **the resolved cancellation footprint on a
-victim owed no donation is at most eight** — the victim, its own blocked object,
-its consumed reply, the two frames the removal re-links (the one above the cut
-and the one below it) and the arm's two queue neighbours (endpoint or
-notification).
+/-- WS-OD (`v0.35.4`), WS-HP HP3.1, WS-WQ: **the resolved cancellation footprint
+on a victim owed no donation is at most ten** — the victim, its own blocked
+object, its consumed reply and the two frames the removal re-links (the one
+above the cut and the one below it), then either the endpoint arm's two queue
+neighbours or the notification arm's four ring neighbours, never both (the two
+arms key on one `ipcState`).
 Every donation-derived member is `none` here, each by its own `_of_no_donation`
 reading of the resolver this branch has found to be `none`. -/
 theorem lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation (st : SystemState)
     (victimTid : SeLe4n.ThreadId) (tcb : TCB)
     (hT : st.getTcb? victimTid = some tcb)
     (hRes : Lifecycle.Suspend.cancelledCallerDonation? st victimTid tcb = none) :
-    (lockSet_cancelIpcBlockingOnCore st victimTid).size ≤ 8 := by
+    (lockSet_cancelIpcBlockingOnCore st victimTid).size ≤ 10 := by
+  have hBase := lockSet_cancelIpcBlocking_noDonation_size_le victimTid
+    (cancelBlockedEndpoint? tcb) (cancelBlockedNotification? tcb) (cancelConsumedReply? tcb)
+    (cancelSplicedFrameAbove? st tcb) (cancelCutFrameBelow? st tcb)
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
-  refine Nat.le_trans (size_le_2_over _ _ _) ?_
   simp only [hRes, Option.map_none,
     cancelBelowHeadReads?_of_no_donation st victimTid tcb hRes,
     cancelReclaimHead?_of_no_donation st victimTid tcb hRes]
-  exact Nat.add_le_add_right
-    (lockSet_cancelIpcBlocking_noDonation_size_le victimTid (cancelBlockedEndpoint? tcb)
-      (cancelBlockedNotification? tcb) (cancelConsumedReply? tcb)
-      (cancelSplicedFrameAbove? st tcb) (cancelCutFrameBelow? st tcb)) 2
+  cases hN : cancelBlockedNotification? tcb with
+  | some n =>
+    rw [cancelArmSpliceNeighbors?_of_blockedNotification tcb n hN]
+    refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+    simp only [Option.map_none, lockSetExtendOpt_none]
+    rw [hN] at hBase
+    omega
+  | none =>
+    rw [cancelArmRingNeighbours_of_none tcb hN, lockSetExtendRing_empty]
+    refine Nat.le_trans (size_le_2_over _ _ _) ?_
+    rw [hN] at hBase
+    omega
 
 /-- WS-OD (`v0.35.4`), WS-HP HP3.1: **…and on a victim owed a donation, at most
 ten** (sixteen before `v0.36.136`) — the reply arm, whose own endpoint and
@@ -570,10 +581,10 @@ theorem lockSet_cancelIpcBlockingOnCore_size_le_of_donation (st : SystemState)
     unfold cancelBlockedNotification?; rw [hIp]
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
-  have hNb : cancelArmSpliceNeighbors? tcb = (none, none) := by
-    unfold cancelArmSpliceNeighbors?; rw [hE, hN]; rfl
+  have hNb : cancelArmSpliceNeighbors? tcb = (none, none) :=
+    cancelArmSpliceNeighbors?_of_unqueued tcb hE
   dsimp only
-  rw [hE, hN, hNb]
+  rw [hE, hN, hNb, cancelArmRingNeighbours_of_none tcb hN, lockSetExtendRing_empty]
   simp only [Option.map_none, lockSetExtendOpt_none]
   exact lockSet_cancelIpcBlocking_reply_size_le ..
 
@@ -585,13 +596,14 @@ by convention: every resolver keys on `tcb.ipcState`.  `cancelledCallerDonation?
 answers `some` only for a `.blockedOnReply` victim, and so do the five members
 derived from it; `cancelBlockedEndpoint?` / `cancelBlockedNotification?` answer
 `some` only for the other blocking states; `cancelArmSpliceNeighbors?` answers
-the victim's own queue links on the arm that unlinks it (endpoint or
-notification) and `(none, none)` otherwise; and `cancelSplicedFrameAbove?` and
+the victim's own queue links on the endpoint arm and `(none, none)` otherwise,
+and `cancelArmRingNeighbours` the victim's four ring neighbours on the
+notification arm and nothing otherwise; and `cancelSplicedFrameAbove?` and
 `cancelCutFrameBelow?` are both reply-arm members, read off the victim's own
 reply frame.
 
 Arm by arm: the reply arm is `1 + 9 = 10`, the endpoint arm `1 + 3 = 4`, the
-notification arm `1 + 3 = 4`, and `.ready` is the victim's TCB alone.  The
+notification arm `1 + 1 + 4 = 6`, and `.ready` is the victim's TCB alone.  The
 **reachable** reply-arm figure is seven: the reclaimed head is the consumed reply
 on every reachable state (they merge by key), and a reclaim resolves only for a
 victim whose frame heads a stack, which declares neither splice member — so where
@@ -605,9 +617,7 @@ theorem lockSet_cancelIpcBlockingOnCore_size_le_ten (st : SystemState)
   | some tcb =>
     cases hRes : Lifecycle.Suspend.cancelledCallerDonation? st victimTid tcb with
     | none =>
-      exact Nat.le_trans
-        (lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation st victimTid tcb hT hRes)
-        (by omega)
+      exact lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation st victimTid tcb hT hRes
     | some pr =>
       obtain ⟨scId, holder⟩ := pr
       exact lockSet_cancelIpcBlockingOnCore_size_le_of_donation st victimTid tcb scId holder

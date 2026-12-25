@@ -6,7 +6,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 import SeLe4n.Kernel.IPC.Invariant.Reachability
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Capability
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
-import SeLe4n.Kernel.IPC.Invariant.NotificationUnlink
 
 /-!
 # The finalisation keeps the reachable state
@@ -31,9 +30,10 @@ name only "blocked on this notification".
 * **The notification queues** (`notificationWaiterConsistent`).  An endpoint
   waiter's pop writes the endpoint and two threads' endpoint-queue links; its
   cancel makes a thread blocked on no notification `.ready`; its wake writes run
-  links.  A notification waiter's cancel takes the queue's head off it — the
-  notification's queue ends rewritten, the head's links and its successor's
-  predecessor link cleared (`detachNtfnHead`) — and makes the head `.ready`.
+  links.  A notification waiter's cancel takes it out of the ring wherever it
+  waits — the rings closed over it and its own links cleared
+  (`WaitRing.removeLinks`), the notification given the ring's new first waiter —
+  and makes it `.ready`.
   The unbind writes the thread's binding and the notification's.
 * **The timeout budgets**: no step writes a budget.
 -/
@@ -71,8 +71,7 @@ theorem modifyObject_objects_getElem {st : SystemState} {k : SeLe4n.ObjId}
 notification queues. -/
 theorem notificationWaiterConsistent_updateTcb_keeping {st : SystemState} {t : SeLe4n.ThreadId}
     {f : TCB → TCB} (hInv : st.objects.invExt) (hC : notificationWaiterConsistent st)
-    (hf : ∀ x, (f x).ipcState = x.ipcState ∧ (f x).waitPrev = x.waitPrev ∧
-      (f x).waitNext = x.waitNext) :
+    (hf : ∀ x, (f x).ipcState = x.ipcState ∧ WaitRing.SameRingFields (f x) x) :
     notificationWaiterConsistent (st.updateTcb t f) := by
   cases hG : st.getTcb? t with
   | none => rw [SystemState.updateTcb_eq_self_of_none hG]; exact hC
@@ -93,12 +92,12 @@ theorem notificationWaiterConsistent_updateTcb_keeping {st : SystemState} {t : S
     · intro k ty hk
       by_cases e : t.toObjId = k
       · subst e; rw [hT] at hk; cases hk
-        exact ⟨f x, hS, (hf x).1, (hf x).2.1, (hf x).2.2⟩
-      · exact ⟨ty, by rw [hO k e]; exact hk, rfl, rfl, rfl⟩
+        exact ⟨f x, hS, (hf x).1, (hf x).2⟩
+      · exact ⟨ty, by rw [hO k e]; exact hk, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · intro k tx hk
       by_cases e : t.toObjId = k
       · subst e; rw [hS] at hk; cases hk
-        exact ⟨x, hT, (hf x).1, (hf x).2.1, (hf x).2.2⟩
+        exact ⟨x, hT, (hf x).1, (hf x).2.2.1, (hf x).2.1⟩
       · exact ⟨tx, by rw [← hO k e]; exact hk, rfl, rfl, rfl⟩
 
 /-- A thread rewritten keeping its timeout budget frames every budget. -/
@@ -171,7 +170,7 @@ theorem notificationWaiterConsistent_modifyObject_inert {st : SystemState} {k : 
   · intro x ty hx
     by_cases e : k = x
     · subst e; exact absurd hx (hkT ty)
-    · exact ⟨ty, by rw [hNe x e]; exact hx, rfl, rfl, rfl⟩
+    · exact ⟨ty, by rw [hNe x e]; exact hx, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · intro x tx hx
     by_cases e : k = x
     · exact absurd hx ((hAt x e).1 tx)
@@ -206,17 +205,17 @@ theorem storePopHead_preserves_notificationWaiterConsistent (st : SystemState)
   unfold storePopHead
   generalize st.modifyObject endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) = s1
     at h1 hI1
-  have hKeep : ∀ (g : TCB → TCB), (∀ x, (g x).ipcState = x.ipcState ∧ (g x).waitPrev = x.waitPrev ∧
-      (g x).waitNext = x.waitNext) → ∀ (s : SystemState) (u : SeLe4n.ThreadId), s.objects.invExt →
+  have hKeep : ∀ (g : TCB → TCB), (∀ x, (g x).ipcState = x.ipcState ∧
+      WaitRing.SameRingFields (g x) x) → ∀ (s : SystemState) (u : SeLe4n.ThreadId), s.objects.invExt →
       notificationWaiterConsistent s →
       notificationWaiterConsistent (s.updateTcb u g) ∧ (s.updateTcb u g).objects.invExt :=
     fun g hg s u hs hc => ⟨notificationWaiterConsistent_updateTcb_keeping hs hc hg,
       SystemState.updateTcb_preserves_objects_invExt _ _ _ hs⟩
   cases next with
-  | none => exact (hKeep tcbOffQueue (fun _ => ⟨rfl, rfl, rfl⟩) s1 head hI1 h1).1
+  | none => exact (hKeep tcbOffQueue (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) s1 head hI1 h1).1
   | some n =>
-    have h2 := hKeep tcbAsQueueHead (fun _ => ⟨rfl, rfl, rfl⟩) s1 n hI1 h1
-    exact (hKeep tcbOffQueue (fun _ => ⟨rfl, rfl, rfl⟩) _ head h2.2 h2.1).1
+    have h2 := hKeep tcbAsQueueHead (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) s1 n hI1 h1
+    exact (hKeep tcbOffQueue (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) _ head h2.2 h2.1).1
 
 /-- **What an endpoint waiter's cancel keeps of the reachable state**: the
 notification queues and every timeout budget. -/
@@ -299,8 +298,8 @@ def queueRemoveKeeps (st : SystemState) (e : SeLe4n.ObjId) (s : SystemState) : P
 keeps what a removal keeps. -/
 theorem queueRemoveKeeps.updateTcb {st s : SystemState} {e : SeLe4n.ObjId}
     (h : queueRemoveKeeps st e s) (u : SeLe4n.ThreadId) {g : TCB → TCB}
-    (hg : ∀ x, (g x).ipcState = x.ipcState ∧ (g x).waitPrev = x.waitPrev ∧
-      (g x).waitNext = x.waitNext ∧ (g x).timeoutBudget = x.timeoutBudget) :
+    (hg : ∀ x, (g x).ipcState = x.ipcState ∧ WaitRing.SameRingFields (g x) x ∧
+      (g x).timeoutBudget = x.timeoutBudget) :
     queueRemoveKeeps st e (s.updateTcb u g) := by
   obtain ⟨hI, hN, hB, hT, hNn⟩ := h
   have hAt : (s.updateTcb u g).objects[e]? = s.objects[e]? := by
@@ -311,9 +310,8 @@ theorem queueRemoveKeeps.updateTcb {st s : SystemState} {e : SeLe4n.ObjId}
         exact absurd (hue ▸ (SystemState.getTcb?_eq_some_iff _ _ _).mp hG) (hT x)
     · exact SystemState.updateTcb_objects_ne _ _ _ _ hue hI
   refine ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ hI,
-    notificationWaiterConsistent_updateTcb_keeping hI hN (fun x => ⟨(hg x).1, (hg x).2.1,
-      (hg x).2.2.1⟩),
-    hB.trans (timeoutBudgetFrame_updateTcb s u hI (fun x => (hg x).2.2.2)),
+    notificationWaiterConsistent_updateTcb_keeping hI hN (fun x => ⟨(hg x).1, (hg x).2.1⟩),
+    hB.trans (timeoutBudgetFrame_updateTcb s u hI (fun x => (hg x).2.2)),
     fun t => by rw [hAt]; exact hT t, fun n => by rw [hAt]; exact hNn n⟩
 
 /-- An endpoint rewritten in its slot, as an endpoint, keeps what a removal
@@ -374,16 +372,16 @@ theorem storeQueueRemove_keeps (st : SystemState) (e : SeLe4n.ObjId) (q : Bool)
       | none => st) := by
     split
     · exact h0.modifyObject (hHead _)
-    · exact h0.updateTcb _ (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
+    · exact h0.updateTcb _ (fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
     · exact h0
   have hNext : ∀ s1, queueRemoveKeeps st e s1 → queueRemoveKeeps st e (match tcb.queueNext with
       | some n => s1.updateTcb n (queueUnlinkSuccessor tcb)
       | none => s1) := by
     intro s1 h1; split
-    · exact h1.updateTcb _ (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
+    · exact h1.updateTcb _ (fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
     · exact h1
   unfold storeQueueRemove
-  exact ((hNext _ h1).modifyObject (hEnds _ _)).updateTcb t (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
+  exact ((hNext _ h1).modifyObject (hEnds _ _)).updateTcb t (fun _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩)
 
 /-- **What a thread's endpoint cancel keeps of the reachable state**: the
 removal's writes keep the notification queues and every budget
@@ -430,108 +428,60 @@ theorem storeEndpointBlockedCancelled_preserves_reachableParts (st : SystemState
 -- §3  A notification waiter's cancel
 -- ============================================================================
 
-/-- **A notification's head taken off its queue keeps the queues**: the
-notification rewritten with the successor as its head (`n'`, the queue's tail
-kept unless the queue empties), then the head's links and its successor's
-predecessor link cleared (`detachNtfnHead`), then the head rewritten `.ready`
-with its links kept.  Read through the signal's head pop
-(`notificationWaiterConsistent_of_headPop`), whose notification
-(`Notification.withHeadPopped`) has the same queue ends as `n'`. -/
-theorem notificationWaiterConsistent_headDetached {st st1 : SystemState} {n : SeLe4n.ObjId}
-    {ntfn n' : Notification} {t : SeLe4n.ThreadId} {tcb : TCB}
-    (hC : notificationWaiterConsistent st)
-    (hNo : st.objects[n]? = some (.notification ntfn)) (hH : ntfn.waitHead = some t)
+/-- WS-WQ: **a notification waiter's cancel keeps the queues, wherever it
+waits** (seL4's `cancelSignal`, `tcbEPDequeue`): the rings closed over the waiter
+and its own four links cleared (`WaitRing.removeLinks`), the notification given
+the ring's new first waiter (`cancelledNotificationObject`), and the waiter
+restored `.ready` — one ring removal (`notificationWaiterConsistent_of_ringRemove`). -/
+theorem storeNotificationBlockedCancelled_preserves_notificationWaiterConsistent
+    {st : SystemState} {n : SeLe4n.ObjId} {ntfn : Notification} {t : SeLe4n.ThreadId} {tcb : TCB}
+    (hInv : st.objects.invExt) (hC : notificationWaiterConsistent st)
+    (hNo : st.objects[n]? = some (.notification ntfn))
     (hTo : st.objects[t.toObjId]? = some (.tcb tcb))
-    (hI1 : st1.objects.invExt) (hN1 : st1.objects[n]? = some (.notification n'))
-    (hO1 : ∀ x, n ≠ x → st1.objects[x]? = st.objects[x]?)
-    (hHd : n'.waitHead = tcb.waitNext)
-    (hTl : n'.waitTail = if tcb.waitNext.isSome then ntfn.waitTail else none)
-    (g : TCB → TCB)
-    (hg : ∀ x, (g x).ipcState = .ready ∧ (g x).waitPrev = x.waitPrev ∧ (g x).waitNext = x.waitNext) :
-    notificationWaiterConsistent ((detachNtfnHead st1 t tcb.waitNext).updateTcb t g) := by
-  have hBh : tcb.ipcState = .blockedOnNotification n := by
-    obtain ⟨t0, ht0, hb⟩ := (hC.1 n ntfn hNo).2.1 t hH
-    rw [hTo] at ht0; cases ht0; exact hb
-  obtain ⟨n0, hN0, -, -, hNextH⟩ := hC.2.1 t tcb n hTo hBh
-  rw [hNo] at hN0; cases hN0
-  have hInj : ∀ (x y : SeLe4n.ThreadId), x ≠ y → x.toObjId ≠ y.toObjId :=
-    fun x y hne e => hne (SeLe4n.ThreadId.toObjId_injective _ _ e)
-  have hNotSelf : tcb.waitNext ≠ some t := fun e => (hNextH t e).1 hH
-  have hnt : n ≠ t.toObjId := by intro e; rw [e, hTo] at hNo; cases hNo
-  have hSucc : ∀ b, tcb.waitNext = some b → b ≠ t ∧ n ≠ b.toObjId ∧
-      ∃ tb, st.objects[b.toObjId]? = some (.tcb tb) := by
-    intro b hb
-    obtain ⟨-, tb, hTb, -⟩ := hNextH b hb
-    refine ⟨fun e => hNotSelf (e ▸ hb), fun e => ?_, tb, hTb⟩
-    rw [e, hTb] at hNo; cases hNo
-  have hT1 : st1.objects[t.toObjId]? = some (.tcb tcb) := (hO1 _ hnt).trans hTo
-  have hL2 := detachNtfnHead_linksRewritten st1 t tcb.waitNext hI1
-  have hI2 := hL2.2.1
-  have hDetNe : ∀ x, t.toObjId ≠ x → (∀ b, tcb.waitNext = some b → b.toObjId ≠ x) →
-      (detachNtfnHead st1 t tcb.waitNext).objects[x]? = st1.objects[x]? :=
-    fun x h1 h2 => detachNtfnHead_objects_ne _ _ _ hI1 x h1 h2
-  generalize hS2 : detachNtfnHead st1 t tcb.waitNext = s2 at hL2 hI2 hDetNe
-  obtain ⟨th, hTh, hIh, hPh, hNh⟩ := hS2 ▸ detachNtfnHead_head hI1 hT1 hNotSelf
-  have hS3 := updateTcb_objects_self_of_tcb g hI2 hTh
-  have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 t g hI2
-  have hO3 : ∀ x, t.toObjId ≠ x → (s2.updateTcb t g).objects[x]? = s2.objects[x]? :=
-    fun x hx => SystemState.updateTcb_objects_ne _ _ _ x hx hI2
-  generalize s2.updateTcb t g = s3 at hS3 hI3 hO3 ⊢
-  -- The same writes with the signal's notification.
-  let s4 : SystemState :=
-    { s3 with objects := s3.objects.insert n (.notification (ntfn.withHeadPopped tcb.waitNext)) }
-  have h4N : s4.objects[n]? = some (.notification (ntfn.withHeadPopped tcb.waitNext)) :=
-    ObjectStore.getElem?_insert_self s3.objects n _ hI3
-  have h4O : ∀ x, n ≠ x → s4.objects[x]? = s3.objects[x]? := fun x hx =>
-    ObjectStore.getElem?_insert_ne s3.objects _ (Ne.symm hx) hI3
-  have h4 : notificationWaiterConsistent s4 := by
-    refine notificationWaiterConsistent_of_headPop hC hNo hH hTo h4N ?_ ?_ ?_
-    · refine ⟨g th, by rw [h4O _ hnt, hS3], fun oid h => ?_, ?_, ?_⟩
-      · rw [(hg th).1] at h; cases h
-      · rw [(hg th).2.1, hPh]
-      · rw [(hg th).2.2, hNh]
-    · intro b tb hb hTb
-      obtain ⟨hbt, hbn, -⟩ := hSucc b hb
-      have hTb1 : st1.objects[b.toObjId]? = some (.tcb tb) := (hO1 _ hbn).trans hTb
-      have hDs := detachNtfnHead_successor hI1 hbt hTb1
-      rw [← hb, hS2] at hDs
-      obtain ⟨tb', hTb', hI, hP, hNx⟩ := hDs
-      exact ⟨tb', by rw [h4O _ hbn, hO3 _ (hInj t b (Ne.symm hbt))]; exact hTb', hI, hP, hNx⟩
-    · intro x hx hxt hxs
-      rw [h4O _ (Ne.symm hx), hO3 _ (Ne.symm hxt),
-        hDetNe _ (Ne.symm hxt) (fun b hb => Ne.symm (hxs b hb)), hO1 _ (Ne.symm hx)]
-  refine notificationWaiterConsistent_of_queueEnds_write h4 h4N (n' := n') ?_ ?_ ?_ ?_
-  · rw [hO3 _ hnt.symm, hDetNe _ hnt.symm (fun b hb => Ne.symm (hSucc b hb).2.1)]; exact hN1
-  · rw [hHd]; simp [Notification.withHeadPopped, Notification.waitHead]
-  · rw [hTl]; simp
-  · intro x hx; exact (h4O x (Ne.symm hx)).symm
-
-/-- **A notification head's cancel, as the queue writes it**: the notification
-rewritten with the head's successor as its head, then the head detached
-(`detachNtfnHead`), then the head restored `.ready` with the cancellation
-frame. -/
-theorem cancelIpcBlocking_notificationHead_eq {st : SystemState} {n : SeLe4n.ObjId}
-    {ntfn : Notification} {t : SeLe4n.ThreadId} {tcb : TCB}
-    (hN : st.getNotification? n = some ntfn) (hH : ntfn.waitHead = some t)
-    (hT : st.getTcb? t = some tcb) (hB : tcb.ipcState = .blockedOnNotification n)
-    (hInv : st.objects.invExt) :
-    ∃ (st1 : SystemState) (n' : Notification), st1 = { st with objects := st1.objects } ∧
-      st1.objects[n]? = some (.notification n') ∧ st1.objects.invExt ∧ (∀ x, n ≠ x → st1.objects[x]? = st.objects[x]?) ∧
-      n'.waitHead = tcb.waitNext ∧
-      n'.waitTail = (if tcb.waitNext.isSome then ntfn.waitTail else none) ∧
-      Lifecycle.Suspend.cancelIpcBlocking st t tcb =
-        (detachNtfnHead st1 t tcb.waitNext).updateTcb t
-          (fun x => x.restoredToRestart) := by
-  unfold Lifecycle.Suspend.cancelIpcBlocking
-  rw [hB]
-  unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
-    removeFromNotificationWaitQueue
-  simp only [hT, hB, SystemState.getNotificationWitnessed?_eq_some hN, hH, ite_true]
-  refine ⟨_, _, rfl, SystemState.rewriteObject_objects_self _ _ _ _ hInv,
-    SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInv,
-    fun x hx => SystemState.rewriteObject_objects_ne _ _ _ _ _ hx hInv, ?_, ?_, rfl⟩
-  · simp [Notification.waitHead]
-  · exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (by split <;> simp)
+    (hB : tcb.ipcState = .blockedOnNotification n) :
+    notificationWaiterConsistent (storeNotificationBlockedCancelled st n t ntfn.waitHeadCode) := by
+  have hL := WaitRing.LinkRewrite.removeLinks st.objects ntfn.waitHeadCode t.word
+  obtain ⟨q, hq⟩ := hC.1 n ntfn hNo
+  have h0 : t.word ≠ 0 := fun e => hq.1.nonzero (e ▸ hq.mem_of_blocked hTo hB)
+  have hnt : n ≠ t.toObjId := fun e => by rw [e, hTo] at hNo; cases hNo
+  have hN1 : (WaitRing.removeLinks st.objects ntfn.waitHeadCode t.word)[n]? =
+      some (.notification ntfn) :=
+    (hL.non_tcb fun x e => by rw [hNo] at e; cases e).trans hNo
+  obtain ⟨t1, hT1, hR1⟩ := hL.tcb_fwd hTo
+  obtain ⟨hNx0, hPv0, -, -⟩ := WaitRing.clearOwnO_links _ h0 hT1
+  unfold storeNotificationBlockedCancelled Lifecycle.Suspend.restoreToReadyCancelled
+    Lifecycle.Suspend.restoreToReadyStaging
+  simp only [↓reduceIte]
+  generalize hS1 : ({ st with objects := WaitRing.removeLinks st.objects ntfn.waitHeadCode t.word } :
+    SystemState) = s1
+  have hO1 : s1.objects = WaitRing.removeLinks st.objects ntfn.waitHeadCode t.word := by
+    rw [← hS1]
+  have hI1 : s1.objects.invExt := hO1 ▸ hL.1 hInv
+  have hI2 := modifyObject_preserves_objects_invExt
+    (f := cancelledNotificationObject (WaitRing.removeHead st.objects ntfn.waitHeadCode t.word))
+    (k := n) hI1
+  have hG2 := modifyObject_objects_getElem
+    (f := cancelledNotificationObject (WaitRing.removeHead st.objects ntfn.waitHeadCode t.word))
+    (k := n) hI1
+  generalize hS2 : s1.modifyObject n (cancelledNotificationObject
+    (WaitRing.removeHead st.objects ntfn.waitHeadCode t.word)) = s2 at hI2 hG2
+  have hT2 : s2.objects[t.toObjId]? = some (.tcb t1) := by
+    rw [hG2, ite_eq_right hnt, hO1]; exact hT1
+  have hO3 : ∀ x, t.toObjId ≠ x → (s2.updateTcb t (fun x => x.restoredToRestart)).objects[x]? =
+      s2.objects[x]? := fun x hx => SystemState.updateTcb_objects_ne _ _ _ x hx hI2
+  refine notificationWaiterConsistent_of_ringRemove
+    (n' := { ntfn with
+      waitHeadCode := WaitRing.removeHead st.objects ntfn.waitHeadCode t.word
+      state := if ntfn.state = .waiting ∧
+          WaitRing.removeHead st.objects ntfn.waitHeadCode t.word = 0 then .idle else ntfn.state })
+    hC hNo hTo hB ?_ rfl ?_ ?_
+  · rw [hO3 _ (Ne.symm hnt), hG2, ite_eq_left rfl, hO1, hN1]; rfl
+  · refine ⟨_, updateTcb_objects_self_of_tcb _ hI2 hT2, fun oid h => ?_, ?_, ?_⟩
+    · simp [TCB.restoredToRestart] at h
+    · simpa [TCB.restoredToRestart] using hPv0
+    · simpa [TCB.restoredToRestart] using hNx0
+  · intro x hx hxt
+    rw [hO3 _ (Ne.symm hxt), hG2, ite_eq_right (Ne.symm hx), hO1]
 
 /-- A notification queue's unlink frames every budget: it rewrites a
 notification and threads' notification links. -/
@@ -545,138 +495,11 @@ theorem timeoutBudgetFrame_of_ntfnUnlinkReach {st s : SystemState} (h : ntfnUnli
     obtain ⟨np, nn, lp, ln, hEq⟩ := hR
     exact ⟨t0, h0, by rw [hEq]⟩
 
-/-- **A waiter with a predecessor `p` cancelled off its notification's queue,
-as the queue writes it** (`storeNotificationBlockedCancelled` when the waiter is
-not the head): the notification keeps its head and ends at `p` when the waiter
-ended it; the waiter is `.ready` with no links; `p` links to the waiter's
-successor `next`, and `next` back to `p`; nothing else changes. -/
-theorem storeNotificationBlockedCancelled_unlinked {st : SystemState} {n : SeLe4n.ObjId}
-    {ntfn : Notification} {t p : SeLe4n.ThreadId} {next : Option SeLe4n.ThreadId} {tcb tp : TCB}
-    (hInv : st.objects.invExt) (hNo : st.objects[n]? = some (.notification ntfn))
-    (hTo : st.objects[t.toObjId]? = some (.tcb tcb))
-    (hTp : st.objects[p.toObjId]? = some (.tcb tp)) (hpt : p ≠ t) (hPrevNz : p ≠ ⟨0⟩)
-    (hNx : ∀ b, next = some b → b ≠ t ∧ b ≠ p) :
-    (∃ n', (storeNotificationBlockedCancelled st n t false (some p) next).objects[n]? =
-        some (.notification n') ∧ n'.waitHead = ntfn.waitHead ∧
-        n'.waitTail = (if next.isSome then ntfn.waitTail else some p)) ∧
-    (∃ x, (storeNotificationBlockedCancelled st n t false (some p) next).objects[t.toObjId]? =
-        some (.tcb x) ∧ x.ipcState = .ready ∧ x.waitPrev = none ∧ x.waitNext = none) ∧
-    (storeNotificationBlockedCancelled st n t false (some p) next).objects[p.toObjId]? =
-        some (.tcb { tp with waitNextCode := SeLe4n.ThreadId.linkCode next }) ∧
-    (∀ b tb, next = some b → st.objects[b.toObjId]? = some (.tcb tb) →
-      (storeNotificationBlockedCancelled st n t false (some p) next).objects[b.toObjId]? =
-        some (.tcb { tb with waitPrevCode := SeLe4n.ThreadId.linkCode (some p) })) ∧
-    (∀ x, x ≠ n → x ≠ t.toObjId → x ≠ p.toObjId → (∀ b, next = some b → x ≠ b.toObjId) →
-      (storeNotificationBlockedCancelled st n t false (some p) next).objects[x]? =
-        st.objects[x]?) ∧
-    (storeNotificationBlockedCancelled st n t false (some p) next).objects.invExt := by
-  have hInj : ∀ (x y : SeLe4n.ThreadId), x ≠ y → x.toObjId ≠ y.toObjId :=
-    fun x y hne e => hne (SeLe4n.ThreadId.toObjId_injective _ _ e)
-  have hnt : n ≠ t.toObjId := fun e => by rw [e, hTo] at hNo; cases hNo
-  have hnp : n ≠ p.toObjId := fun e => by rw [e, hTp] at hNo; cases hNo
-  have hI1 := modifyObject_preserves_objects_invExt
-    (f := cancelledNotificationObject false (some p) next) (k := n) hInv
-  have hG1 := modifyObject_objects_getElem (f := cancelledNotificationObject false (some p) next)
-    (k := n) hInv
-  have h1O : ∀ x, n ≠ x → (st.modifyObject n (cancelledNotificationObject false (some p) next)
-      ).objects[x]? = st.objects[x]? := fun x hx => by rw [hG1, ite_eq_right hx]
-  have h1N := hG1 n
-  rw [ite_eq_left rfl, hNo] at h1N
-  unfold storeNotificationBlockedCancelled Lifecycle.Suspend.restoreToReadyCancelled
-    Lifecycle.Suspend.restoreToReadyStaging unlinkNtfnNeighbours clearNtfnLinks
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  generalize st.modifyObject n (cancelledNotificationObject false (some p) next) = s1
-    at hI1 h1O h1N
-  -- The waiter's links cleared.
-  have h2T := updateTcb_objects_self_of_tcb (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none, waitNextCode := SeLe4n.ThreadId.linkCode none })
-    hI1 ((h1O _ hnt).trans hTo)
-  have hI2 := SystemState.updateTcb_preserves_objects_invExt s1 t (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none, waitNextCode := SeLe4n.ThreadId.linkCode none }) hI1
-  have h2O := fun x hx => SystemState.updateTcb_objects_ne s1 t (fun t => { t with
-    waitPrevCode := SeLe4n.ThreadId.linkCode none, waitNextCode := SeLe4n.ThreadId.linkCode none })
-    x hx hI1
-  generalize s1.updateTcb t _ = s2 at h2T hI2 h2O
-  -- The predecessor pointed at the successor.
-  have h3P := updateTcb_objects_self_of_tcb (fun t => { t with
-    waitNextCode := SeLe4n.ThreadId.linkCode next }) hI2
-    ((h2O _ (hInj t p (Ne.symm hpt))).trans ((h1O _ hnp).trans hTp))
-  have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 p (fun t => { t with
-    waitNextCode := SeLe4n.ThreadId.linkCode next }) hI2
-  have h3O := fun x hx => SystemState.updateTcb_objects_ne s2 p (fun t => { t with
-    waitNextCode := SeLe4n.ThreadId.linkCode next }) x hx hI2
-  generalize s2.updateTcb p _ = s3 at h3P hI3 h3O
-  -- The restore of the waiter, over whatever the successor's write left.
-  have hFin : ∀ (s4 : SystemState), s4.objects.invExt →
-      s4.objects[t.toObjId]? = some (.tcb { tcb with waitPrevCode := 0, waitNextCode := 0 }) →
-      (∀ x, t.toObjId ≠ x →
-        (s4.updateTcb t (fun x => x.restoredToRestart)
-          ).objects[x]? = s4.objects[x]?) ∧
-      (∃ x, (s4.updateTcb t (fun x => x.restoredToRestart)).objects[t.toObjId]? = some (.tcb x) ∧
-        x.ipcState = .ready ∧ x.waitPrev = none ∧ x.waitNext = none) ∧
-      (s4.updateTcb t (fun x => x.restoredToRestart)).objects.invExt := by
-    intro s4 hI4 h4T
-    refine ⟨fun x hx => SystemState.updateTcb_objects_ne _ _ _ x hx hI4,
-      ⟨_, updateTcb_objects_self_of_tcb _ hI4 h4T, by simp [TCB.restoredToRestart], rfl, rfl⟩,
-      SystemState.updateTcb_preserves_objects_invExt _ _ _ hI4⟩
-  have hTp3 : s3.objects[t.toObjId]? = some (.tcb { tcb with waitPrevCode := 0, waitNextCode := 0 }) :=
-    (h3O _ (hInj p t hpt)).trans h2T
-  have hN3 : s3.objects[n]? = s1.objects[n]? :=
-    (h3O _ (Ne.symm hnp)).trans (h2O _ (Ne.symm hnt))
-  have hNtfnEnds : ∃ n', s1.objects[n]? = some (.notification n') ∧ n'.waitHead = ntfn.waitHead ∧
-      n'.waitTail = (if next.isSome then ntfn.waitTail else some p) := by
-    rw [h1N]
-    refine ⟨_, rfl, ?_, ?_⟩
-    · exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (by simp)
-    · exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (by split <;> simp [hPrevNz])
-  cases next with
-  | none =>
-    dsimp only
-    obtain ⟨hO5, hT5, hI5⟩ := hFin s3 hI3 hTp3
-    obtain ⟨n', hN', hH', hT'⟩ := hNtfnEnds
-    refine ⟨⟨n', by rw [hO5 _ (Ne.symm hnt), hN3]; exact hN', hH', hT'⟩, hT5,
-      by rw [hO5 _ (hInj t p (Ne.symm hpt))]; exact h3P, fun b _ hb _ => (by cases hb),
-      fun x h1 h2 h3 _ => ?_, hI5⟩
-    rw [hO5 _ (Ne.symm h2), h3O _ (Ne.symm h3), h2O _ (Ne.symm h2), h1O _ (Ne.symm h1)]
-  | some b =>
-    dsimp only
-    obtain ⟨hbt, hbp⟩ := hNx b rfl
-    have hRest : ∀ tb, st.objects[b.toObjId]? = some (.tcb tb) →
-        s3.objects[b.toObjId]? = some (.tcb tb) := fun tb hTb =>
-      (h3O _ (hInj p b (Ne.symm hbp))).trans ((h2O _ (hInj t b (Ne.symm hbt))).trans
-        ((h1O _ (fun e => by rw [e, hTb] at hNo; cases hNo)).trans hTb))
-    have hI4 := SystemState.updateTcb_preserves_objects_invExt s3 b (fun t => { t with
-      waitPrevCode := SeLe4n.ThreadId.linkCode (some p) }) hI3
-    have h4O := fun x hx => SystemState.updateTcb_objects_ne s3 b (fun t => { t with
-      waitPrevCode := SeLe4n.ThreadId.linkCode (some p) }) x hx hI3
-    obtain ⟨hO5, hT5, hI5⟩ := hFin _ hI4 ((h4O _ (hInj b t hbt)).trans hTp3)
-    obtain ⟨n', hN', hH', hT'⟩ := hNtfnEnds
-    have hnb : ∀ tb, st.objects[b.toObjId]? = some (.tcb tb) → n ≠ b.toObjId :=
-      fun tb hTb e => by rw [e, hTb] at hNo; cases hNo
-    refine ⟨⟨n', ?_, hH', hT'⟩, hT5, ?_, fun b' tb hb hTb => ?_, fun x h1 h2 h3 h4 => ?_, hI5⟩
-    · rw [hO5 _ (Ne.symm hnt)]
-      by_cases hbn : b.toObjId = n
-      · -- `b` holds no TCB, so its write is the identity.
-        have hNone : s3.getTcb? b = none := by
-          cases hG : s3.getTcb? b with
-          | none => rfl
-          | some x =>
-            have := (SystemState.getTcb?_eq_some_iff _ _ _).mp hG
-            rw [hbn, hN3, hN'] at this; cases this
-        rw [SystemState.updateTcb_eq_self_of_none hNone, hN3]; exact hN'
-      · rw [h4O _ hbn, hN3]; exact hN'
-    · rw [hO5 _ (hInj t p (Ne.symm hpt)), h4O _ (hInj b p hbp)]; exact h3P
-    · simp only [Option.some.injEq] at hb; subst hb
-      rw [hO5 _ (hInj t b (Ne.symm hbt))]
-      exact updateTcb_objects_self_of_tcb _ hI3 (hRest tb hTb)
-    · rw [hO5 _ (Ne.symm h2), h4O _ (Ne.symm (h4 b rfl)), h3O _ (Ne.symm h3),
-        h2O _ (Ne.symm h2), h1O _ (Ne.symm h1)]
-
 /-- **What a notification waiter's cancel keeps of the reachable state**,
-before any wake, wherever the waiter waits in the queue: the queue it leaves —
-the head's detach (`cancelIpcBlocking_notificationHead_eq`), or a waiter's unlink
-behind its predecessor (`storeNotificationBlockedCancelled_unlinked`,
-`notificationWaiterConsistent_of_unlink`) — and every timeout budget. -/
+before any wake, wherever the waiter waits in the queue: the queue it leaves,
+one ring removal
+(`storeNotificationBlockedCancelled_preserves_notificationWaiterConsistent`),
+and every timeout budget. -/
 theorem notificationCancel_preserves_reachableParts (st : SystemState)
     (notificationId : SeLe4n.ObjId) (ntfn : Notification) (t : SeLe4n.ThreadId) (tcb : TCB)
     (hInv : st.objects.invExt) (hN : st.getNotification? notificationId = some ntfn)
@@ -688,34 +511,9 @@ theorem notificationCancel_preserves_reachableParts (st : SystemState)
   have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
   have hNo := (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mp hN
   refine ⟨?_, ?_⟩
-  · by_cases hH : ntfn.waitHead = some t
-    · obtain ⟨st1, n', -, hN1, hI1, hO1, hHd, hTl, hEq⟩ :=
-        cancelIpcBlocking_notificationHead_eq hN hH hT hB hInv
-      rw [hEq]
-      exact notificationWaiterConsistent_headDetached hNC hNo hH hTo hI1 hN1 hO1 hHd hTl _
-        (fun x => ⟨by simp [TCB.restoredToRestart], rfl, rfl⟩)
-    · -- Not the head: the waiter has a predecessor, which links to it.
-      obtain ⟨n0, hN0, hPrevT, -, -⟩ := hNC.2.1 t tcb notificationId hTo hB
-      rw [hNo] at hN0; cases hN0
-      obtain ⟨p, tp, hP, hTp, -, -⟩ : ∃ p tp, tcb.waitPrev = some p ∧
-          st.objects[p.toObjId]? = some (.tcb tp) ∧ tp.ipcState = .blockedOnNotification notificationId ∧
-          tp.waitNext = some t := by
-        rcases hPrevT with e | ⟨a, ta, ha, hTa, hBa, hNa⟩
-        · exact absurd e hH
-        · exact ⟨a, ta, ha, hTa, hBa, hNa⟩
-      obtain ⟨hpt, hbD⟩ := notificationWaiter_neighbours_distinct hNC hTo hB
-      rw [cancelIpcBlocking_notification_inPlace hN hT hB,
-        show (ntfn.waitHead == some t) = false from by simp [hH], hP]
-      obtain ⟨⟨n', hN', hH', hT'⟩, ⟨x, hX, hXr, hXp, hXn⟩, hPP, hPS, hPO, -⟩ :=
-        storeNotificationBlockedCancelled_unlinked (next := tcb.waitNext) hInv hNo hTo hTp
-          (hpt p hP) (fun e => TCB.waitPrev_ne_reserved tcb (by rw [hP, e]))
-          (fun b hb => ⟨(hbD b hb).1, (hbD b hb).2 p hP⟩)
-      refine notificationWaiterConsistent_of_unlink hNC hNo hTo hB hP hN' hH' hT'
-        ⟨x, hX, fun oid h => (by rw [hXr] at h; cases h), hXp, hXn⟩
-        (fun tp' hTp' => ?_) (fun b tb hb hTb => ?_) hPO
-      · rw [hTp] at hTp'; cases hTp'
-        exact ⟨_, hPP, rfl, rfl, SeLe4n.ThreadId.ofLinkCode_linkCode _ (TCB.waitNext_ne_reserved _)⟩
-      · exact ⟨_, hPS b tb hb hTb, rfl, SeLe4n.ThreadId.ofLinkCode_linkCode (some p) (by rw [← hP]; exact TCB.waitPrev_ne_reserved _), rfl⟩
+  · rw [cancelIpcBlocking_notification_inPlace hN hT hB]
+    exact storeNotificationBlockedCancelled_preserves_notificationWaiterConsistent hInv hNC hNo
+      hTo hB
   · have hEq : Lifecycle.Suspend.cancelIpcBlocking st t tcb =
         Lifecycle.Suspend.restoreToReadyCancelled (removeFromNotificationWaitQueue st t) t := by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
@@ -776,7 +574,8 @@ theorem storeUnbindNotification_preserves_reachableParts (st : SystemState)
       timeoutBudgetFrame st (storeUnbindNotification st t notificationId)  := by
   have hNo := (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mp hN
   have hN1 := notificationWaiterConsistent_updateTcb_keeping (t := t)
-    (f := fun x => { x with boundNotificationCode := 0 }) hInv hNC (fun _ => ⟨rfl, rfl, rfl⟩)
+    (f := fun x => { x with boundNotificationCode := 0 }) hInv hNC
+    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt st t
     (fun x => { x with boundNotificationCode := 0 }) hInv
   have hB1 := timeoutBudgetFrame_updateTcb st t
@@ -796,7 +595,7 @@ theorem storeUnbindNotification_preserves_reachableParts (st : SystemState)
   have hG := modifyObject_objects_getElem
     (f := mapNotificationObject fun n => { n with boundTCBCode := 0 }) (k := notificationId) hI1
   refine ⟨notificationWaiterConsistent_of_queueEnds_write hN1 hK1
-    (n' := { ntfn with boundTCBCode := 0 }) (by rw [hG, ite_eq_left rfl, hK1]; rfl) rfl rfl
+    (n' := { ntfn with boundTCBCode := 0 }) (by rw [hG, ite_eq_left rfl, hK1]; rfl) rfl
     (fun x hx => by rw [hG, ite_eq_right (Ne.symm hx)]), ?_⟩
   · refine hB1.trans (timeoutBudgetFrame_modifyObject_nonTcb s1 notificationId hI1 ?_ ?_)
     · intro o ho u
@@ -809,10 +608,11 @@ theorem storeUnbindNotification_preserves_reachableParts (st : SystemState)
 -- §4a  A step that writes only fields the reachable parts do not read
 -- ============================================================================
 
-/-- **What the notification queues, and the budgets read of a
-thread**, kept by a step. -/
+/-- **What the notification rings, and the budgets read of a
+thread**, kept by a step: its IPC state, its four ring links, its priority (the
+ring's order) and its timeout budget. -/
 def tcbReachFieldsKept (tx ty : TCB) : Prop :=
-  tx.ipcState = ty.ipcState ∧ tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext ∧
+  tx.ipcState = ty.ipcState ∧ tx.ringLinks = ty.ringLinks ∧ tx.priority = ty.priority ∧
     tx.timeoutBudget = ty.timeoutBudget
 
 /-- **A step that keeps every notification, and every thread up to fields the
@@ -949,8 +749,10 @@ theorem parts {st st' : SystemState} (h : ReachFieldFrame st st')
   refine ⟨notificationWaiterConsistent_of_tcbLinkFrame hC (fun k n hk => (h.ntfn k n).mp hk)
     (fun k n hk => (h.ntfn k n).mpr hk)
     (fun k ty hy => ?_) (fun k tx hx => ?_), fun tid tcb' hx => ?_⟩
-  · obtain ⟨tx, hx, r⟩ := h.fwd k ty hy; exact ⟨tx, hx, r.1, r.2.1, r.2.2.1⟩
-  · obtain ⟨ty, hy, r⟩ := h.bwd k tx hx; exact ⟨ty, hy, r.1, r.2.1, r.2.2.1⟩
+  · obtain ⟨tx, hx, r⟩ := h.fwd k ty hy
+    exact ⟨tx, hx, r.1, WaitRing.SameRingFields.of_ringLinks r.2.1 r.2.2.1⟩
+  · obtain ⟨ty, hy, r⟩ := h.bwd k tx hx
+    exact ⟨ty, hy, r.1, congrArg (·.1) r.2.1, congrArg (·.2.1) r.2.1⟩
   · obtain ⟨ty, hy, r⟩ := h.bwd _ tcb' hx; exact ⟨ty, hy, r.2.2.2.symm⟩
 
 /-- **A step that changes only run-queue links**
@@ -961,8 +763,8 @@ theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLi
   have hKept : ∀ (tx ty : TCB), tx.withoutRunLinks = ty.withoutRunLinks →
       tcbReachFieldsKept tx ty := fun tx ty e =>
     ⟨TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState e,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrev e,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNext e,
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.ringLinks e,
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.priority e,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.timeoutBudget e⟩
   refine ⟨fun k n => ⟨fun hk => ?_, fun hk => ?_⟩, fun k ty hy => ?_, fun k tx hx => ?_⟩
   · exact KernelObject.map_withoutRunLinks_of_not_tcb (h k).symm hk
@@ -1037,13 +839,13 @@ theorem storeReplyOver {st st' : SystemState} {k : SeLe4n.ObjId} {o o' : Reply}
 
 end ReachFieldFrame
 
-/-- **What the notification queues and the budgets read of a thread**, kept by
-a step: blocked on the same notifications, both notification-queue links, and
-the timeout budget.  Weaker than `tcbReachFieldsKept`: a reply-blocked caller
+/-- **What the notification rings and the budgets read of a thread**, kept by
+a step: blocked on the same notifications, its four ring links, its priority
+and the timeout budget.  Weaker than `tcbReachFieldsKept`: a reply-blocked caller
 made `.ready` keeps it, since the queues name neither state. -/
 def tcbNtfnFieldsKept (tx ty : TCB) : Prop :=
   (∀ o, tx.ipcState = .blockedOnNotification o ↔ ty.ipcState = .blockedOnNotification o) ∧
-    tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext ∧ tx.timeoutBudget = ty.timeoutBudget
+    tx.ringLinks = ty.ringLinks ∧ tx.priority = ty.priority ∧ tx.timeoutBudget = ty.timeoutBudget
 
 namespace tcbNtfnFieldsKept
 
@@ -1061,8 +863,8 @@ theorem of_reach {tx ty : TCB} (h : tcbReachFieldsKept tx ty) : tcbNtfnFieldsKep
 theorem of_withoutRunLinks {tx ty : TCB} (h : tx.withoutRunLinks = ty.withoutRunLinks) :
     tcbNtfnFieldsKept tx ty := by
   have hI : tx.ipcState = ty.ipcState := by have := congrArg TCB.ipcState h; exact this
-  have hP : tx.waitPrev = ty.waitPrev := by have := congrArg TCB.waitPrev h; exact this
-  have hN : tx.waitNext = ty.waitNext := by have := congrArg TCB.waitNext h; exact this
+  have hP : tx.ringLinks = ty.ringLinks := by have := congrArg TCB.ringLinks h; exact this
+  have hN : tx.priority = ty.priority := by have := congrArg TCB.priority h; exact this
   have hB : tx.timeoutBudget = ty.timeoutBudget := by
     have := congrArg TCB.timeoutBudget h; exact this
   exact ⟨fun _ => by rw [hI], hP, hN, hB⟩
@@ -1133,8 +935,10 @@ theorem parts {st st' : SystemState} (h : NtfnFrame st st') (hC : notificationWa
     notificationWaiterConsistent st' ∧ timeoutBudgetFrame st st' :=
   ⟨notificationWaiterConsistent_of_ntfnBlockFrame hC (fun k n hk => (h.ntfn k n).mp hk)
     (fun k n hk => (h.ntfn k n).mpr hk)
-    (fun k ty hy => let ⟨tx, hx, r⟩ := h.fwd k ty hy; ⟨tx, hx, r.1, r.2.1, r.2.2.1⟩)
-    (fun k tx hx => let ⟨ty, hy, r⟩ := h.bwd k tx hx; ⟨ty, hy, r.1, r.2.1, r.2.2.1⟩),
+    (fun k ty hy => let ⟨tx, hx, r⟩ := h.fwd k ty hy
+      ⟨tx, hx, r.1, WaitRing.SameRingFields.of_ringLinks r.2.1 r.2.2.1⟩)
+    (fun k tx hx => let ⟨ty, hy, r⟩ := h.bwd k tx hx
+      ⟨ty, hy, r.1, congrArg (·.1) r.2.1, congrArg (·.2.1) r.2.1⟩),
     fun _ tcb' hx => let ⟨ty, hy, r⟩ := h.bwd _ tcb' hx; ⟨ty, hy, r.2.2.2.symm⟩⟩
 
 end NtfnFrame
@@ -1989,7 +1793,7 @@ theorem notificationLink {s : SystemState} (h : finaliseStepInvariant s)
     have hNe : ∀ x, x ≠ n →
         (s1.objects.insert n (.notification { ntfn with schedContextCode := 0 }))[x]? = s1.objects[x]? :=
       fun x hx => ObjectStore.getElem?_insert_ne _ _ hx hInv1
-    refine ⟨notificationWaiterConsistent_of_queueEnds_write q.1 h1 hSelf rfl rfl hNe,
+    refine ⟨notificationWaiterConsistent_of_queueEnds_write q.1 h1 hSelf rfl hNe,
       fun tid tcb' hx => ?_⟩
     by_cases hk : tid.toObjId = n
     · rw [hk, hSelf] at hx; cases hx

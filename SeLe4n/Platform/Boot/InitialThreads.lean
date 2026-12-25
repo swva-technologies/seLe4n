@@ -1149,7 +1149,7 @@ theorem bindingFreeObject_of_bootObjectShapeOffLinks {o : KernelObject}
     split at hB
     · assumption
     · cases hB
-  | notification n => exact (h.2.1 n rfl).2.2.2.2
+  | notification n => exact (h.2.1 n rfl).2.2.2
   | _ => trivial
 
 /-- WS-SX SX10.1: **the state the started boot installs has equal binding

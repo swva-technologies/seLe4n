@@ -75,14 +75,19 @@ theorem notificationSignal_preserves_ipcInvariant
         simp only [hWaiters] at hStep
         revert hStep
         cases hStore : storeObject notificationId
-            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st with
+            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
+            (detachNtfnHead st waiter) with
         | error e => simp
         | ok pair =>
           simp only []
-          have hInv1 := storeObject_notification_preserves_ipcInvariant st pair.2 notificationId
-            _ hInv hObjInv hStore (notificationSignal_result_wellFormed_wake ntfn _)
+          -- WS-ZA ZA4.4, WS-WQ: the ring writes touch no notification.
+          have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+          have hInvD : ipcInvariant (detachNtfnHead st waiter) := fun oid ntfn' h =>
+            hInv oid ntfn' ((hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mp h)
+          have hInv1 := storeObject_notification_preserves_ipcInvariant _ pair.2 notificationId
+            _ hInvD hD.2.1 hStore (notificationSignal_result_wellFormed_wake ntfn _)
           have hObjInv1 : pair.2.objects.invExt :=
-            storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
+            storeObject_preserves_objects_invExt _ pair.2 notificationId _ hD.2.1 hStore
           -- R3-A/M-16: Badge now delivered via storeTcbIpcStateAndMessage
           cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
           | error e => simp
@@ -90,11 +95,8 @@ theorem notificationSignal_preserves_ipcInvariant
             simp only [Except.ok.injEq, Prod.mk.injEq]
             intro ⟨_, hEq⟩; subst hEq
             have hInv2 := storeTcbSignalWoken_preserves_ipcInvariant pair.2 st'' waiter _ hInv1 hObjInv1 hTcb
-            -- WS-ZA ZA4.4: the pop's link writes touch no notification.
-            have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter)
-              (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hTcb)
-            exact fun oid ntfn' h => hInv2 oid ntfn' ((hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mp
-              ((ensureRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h))
+            exact fun oid ntfn' h => hInv2 oid ntfn'
+              ((ensureRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h)
       | none =>
         -- Merge path: storeObject only
         simp only [hWaiters] at hStep
@@ -127,25 +129,22 @@ theorem notificationSignal_preserves_schedulerInvariantBundle
         simp only [hWaiters] at hStep
         revert hStep
         cases hStore : storeObject notificationId
-            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st with
+            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
+            (detachNtfnHead st waiter) with
         | error e => simp
         | ok pair =>
           simp only []
+          -- WS-ZA ZA4.4, WS-WQ: the ring writes rewrite wait-queue links only.
+          have hD := detachNtfnHead_linksRewritten st waiter hObjInv
           -- R3-A/M-16: storeTcbIpcStateAndMessage replaces storeTcbIpcState
           cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
           | error e => simp
           | ok st'' =>
             simp only [Except.ok.injEq, Prod.mk.injEq]
             intro ⟨_, hEq⟩; subst hEq
-            have hSchedEq0 : st''.scheduler = st.scheduler := by
+            have hSchedEq : st''.scheduler = st.scheduler := by
               rw [storeTcbSignalWoken_scheduler_eq pair.2 st'' waiter _ hTcb,
-                  storeObject_scheduler_eq st pair.2 notificationId _ hStore]
-            -- WS-ZA ZA4.4: the pop's link writes rewrite notification links only.
-            have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter)
-              (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _
-                (storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore) hTcb)
-            have hSchedEq : (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)).scheduler =
-                st.scheduler := hD.scheduler_eq.trans hSchedEq0
+                  storeObject_scheduler_eq _ pair.2 notificationId _ hStore, hD.scheduler_eq]
             refine ⟨?_, ?_, ?_⟩
             · -- queueCurrentConsistent
               unfold queueCurrentConsistent
@@ -159,29 +158,26 @@ theorem notificationSignal_preserves_schedulerInvariantBundle
                   intro hEq; rw [hEq] at hCurr
                   have hNoWait := hCurrNotWait; simp [currentNotOnNotificationWaitList, hCurr] at hNoWait
                   -- WS-ZA ZA4.4: the woken waiter is the queue's head.
-                  exact (hNoWait notificationId ntfn hObj).1 hWaiters
+                  exact hNoWait notificationId ntfn hObj hWaiters
                 exact ensureRunnable_not_mem_of_not_mem _ waiter x (hSchedEq ▸ hNotMem) hNe
             · exact ensureRunnable_nodup _ waiter (hSchedEq ▸ hRQU)
-            · show currentThreadValid (ensureRunnable (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter)
+            · show currentThreadValid (ensureRunnable st'' waiter)
               unfold currentThreadValid
               simp only [ensureRunnable_scheduler_current, (ensureRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff, hSchedEq]
               cases hCurr : (st.scheduler.currentOnCore bootCoreId) with
               | none => simp
               | some x =>
                 simp only []
-                suffices hX : ∃ t, st''.objects[x.toObjId]? = some (.tcb t) by
-                  obtain ⟨t, ht⟩ := hX
-                  obtain ⟨t', ht', _⟩ := hD.tcb_fwd ht
-                  exact ⟨t', ht'⟩
                 have hCTV' : ∃ tcb', st.objects[x.toObjId]? = some (.tcb tcb') := by
                   simp [currentThreadValid, hCurr] at hCTV; exact hCTV
-                rcases hCTV' with ⟨tcbX, hTcbX⟩
+                rcases hCTV' with ⟨tcbX0, hTcbX0⟩
+                obtain ⟨tcbX, hTcbX, _⟩ := hD.tcb_fwd hTcbX0
                 have hNeNotif : x.toObjId ≠ notificationId := by
-                  intro h; rw [h] at hTcbX; rw [hObj] at hTcbX; cases hTcbX
+                  intro h; rw [h] at hTcbX0; rw [hObj] at hTcbX0; cases hTcbX0
                 have hObjInv1 : pair.2.objects.invExt :=
-                  storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
+                  storeObject_preserves_objects_invExt _ pair.2 notificationId _ hD.2.1 hStore
                 have hTcb1 : pair.2.objects[x.toObjId]? = some (.tcb tcbX) := by
-                  rw [storeObject_objects_ne st pair.2 notificationId x.toObjId _ hNeNotif hObjInv hStore]; exact hTcbX
+                  rw [storeObject_objects_ne _ pair.2 notificationId x.toObjId _ hNeNotif hD.2.1 hStore]; exact hTcbX
                 by_cases hNeTid : x.toObjId = waiter.toObjId
                 · have hTargetTcb : ∃ t, pair.2.objects[waiter.toObjId]? = some (.tcb t) := hNeTid ▸ ⟨tcbX, hTcb1⟩
                   have h := storeTcbSignalWoken_tcb_exists_at_target pair.2 st'' waiter _ hObjInv1 hTcb hTargetTcb
@@ -264,10 +260,11 @@ theorem notificationWaitPark_preserves_ipcInvariant
           simp only [hLk] at hStep
           split at hStep
           · simp at hStep
-          · -- WS-ZA ZA4.4: the park records the waiter as the queue's tail
+          · -- WS-WQ: the park stores the head the insert leaves
             revert hStep
             cases hStore : storeObject notificationId
-                (.notification (ntfn.withWaiterAppended waiter)) st with
+                (.notification (ntfn.withWaitHead
+                  (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st with
             | error e => simp
             | ok pair =>
               simp only []
@@ -277,7 +274,7 @@ theorem notificationWaitPark_preserves_ipcInvariant
                 storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
               have hInv1 := storeObject_notification_preserves_ipcInvariant st pair.2 notificationId
                 _ hInv hObjInv hStore
-                (notificationWait_result_wellFormed_wait ntfn waiter (lookupTcb_some_link_ne hLk))
+                (notificationQueueWellFormed_withWaitHead ntfn _)
               cases hTcb : storeTcbIpcStateAndMessage pair.2 waiter (.blockedOnNotification notificationId) none with
               | error e => simp
               | ok st'' =>
@@ -364,10 +361,11 @@ theorem notificationWaitPark_preserves_schedulerInvariantBundle
           simp only [hLk] at hStep
           split at hStep
           · simp at hStep
-          · -- WS-ZA ZA4.4: the park records the waiter as the queue's tail
+          · -- WS-WQ: the park stores the head the insert leaves
             revert hStep
             cases hStore : storeObject notificationId
-                (.notification (ntfn.withWaiterAppended waiter)) st with
+                (.notification (ntfn.withWaitHead
+                  (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st with
             | error e => simp
             | ok pair =>
               simp only []
@@ -443,7 +441,8 @@ theorem notificationSignal_preserves_ipcSchedulerContractPredicates
         simp only [hWaiters] at hStep
         revert hStep
         cases hStore : storeObject notificationId
-            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st with
+            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
+            (detachNtfnHead st waiter) with
         | error e => simp
         | ok pair =>
           simp only []
@@ -453,131 +452,128 @@ theorem notificationSignal_preserves_ipcSchedulerContractPredicates
           | ok st'' =>
             simp only [Except.ok.injEq, Prod.mk.injEq]
             intro ⟨_, hEq⟩; subst hEq
-            have hSchedEq : st''.scheduler = st.scheduler := by
+            -- WS-ZA ZA4.4, WS-WQ: the ring writes rewrite wait-queue links only.
+            have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+            have hSchedEq3 : st''.scheduler = st.scheduler := by
               rw [storeTcbSignalWoken_scheduler_eq pair.2 st'' waiter _ hTcb,
-                  storeObject_scheduler_eq st pair.2 notificationId _ hStore]
+                  storeObject_scheduler_eq _ pair.2 notificationId _ hStore, hD.scheduler_eq]
             have hObjInv1 : pair.2.objects.invExt :=
-              storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
-            -- WS-ZA ZA4.4: the pop's link writes rewrite notification links only.
-            have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter)
-              (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hTcb)
-            generalize detachNtfnHead st'' waiter (ntfnSuccessor? st waiter) = st3 at hD ⊢
-            have hSchedEq3 : st3.scheduler = st.scheduler := hD.scheduler_eq.trans hSchedEq
+              storeObject_preserves_objects_invExt _ pair.2 notificationId _ hD.2.1 hStore
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
             · -- runnableThreadIpcReady
               intro tid tcb' hTcb' hRun'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
-              ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · exact storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb tcb' (hNe ▸ hTcb')
               · have hTcbMid := (storeTcbSignalWoken_preserves_objects_ne pair.2 st'' waiter _ tid.toObjId hNe hObjInv1 hTcb).symm.trans hTcb'
                 have hNeNotif : tid.toObjId ≠ notificationId := by
                   intro h; rw [h] at hTcbMid
-                  rw [storeObject_objects_eq st pair.2 notificationId _ hObjInv hStore] at hTcbMid
+                  rw [storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore] at hTcbMid
                   cases hTcbMid
-                have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
-                  _ hNeNotif hObjInv hStore).symm.trans hTcbMid
+                have hTcbPre := (storeObject_objects_ne _ pair.2 notificationId tid.toObjId
+                  _ hNeNotif hD.2.1 hStore).symm.trans hTcbMid
+                ntfn_links_back hD at tcb' hTcbPre
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
-                rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
+                rcases ensureRunnable_mem_reverse st'' waiter tid hRun' with hOld | hEq
                 · exact hReady tid tcb' hTcbPre (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnSendNotRunnable
               intro tid tcb' eid hTcb' hIpcState'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
-              ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · have := storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb tcb' (hNe ▸ hTcb')
                 rw [this] at hIpcState'; cases hIpcState'
               · have hTcbMid := (storeTcbSignalWoken_preserves_objects_ne pair.2 st'' waiter _ tid.toObjId hNe hObjInv1 hTcb).symm.trans hTcb'
                 have hNeNotif : tid.toObjId ≠ notificationId := by
                   intro h; rw [h] at hTcbMid
-                  rw [storeObject_objects_eq st pair.2 notificationId _ hObjInv hStore] at hTcbMid
+                  rw [storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore] at hTcbMid
                   cases hTcbMid
-                have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
-                  _ hNeNotif hObjInv hStore).symm.trans hTcbMid
+                have hTcbPre := (storeObject_objects_ne _ pair.2 notificationId tid.toObjId
+                  _ hNeNotif hD.2.1 hStore).symm.trans hTcbMid
+                ntfn_links_back hD at tcb' hTcbPre
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
                 intro hRun'
-                rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
+                rcases ensureRunnable_mem_reverse st'' waiter tid hRun' with hOld | hEq
                 · exact hBlockSend tid tcb' eid hTcbPre hIpcState'
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnReceiveNotRunnable
               intro tid tcb' eid hTcb' hIpcState'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
-              ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · have := storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb tcb' (hNe ▸ hTcb')
                 rw [this] at hIpcState'; cases hIpcState'
               · have hTcbMid := (storeTcbSignalWoken_preserves_objects_ne pair.2 st'' waiter _ tid.toObjId hNe hObjInv1 hTcb).symm.trans hTcb'
                 have hNeNotif : tid.toObjId ≠ notificationId := by
                   intro h; rw [h] at hTcbMid
-                  rw [storeObject_objects_eq st pair.2 notificationId _ hObjInv hStore] at hTcbMid
+                  rw [storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore] at hTcbMid
                   cases hTcbMid
-                have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
-                  _ hNeNotif hObjInv hStore).symm.trans hTcbMid
+                have hTcbPre := (storeObject_objects_ne _ pair.2 notificationId tid.toObjId
+                  _ hNeNotif hD.2.1 hStore).symm.trans hTcbMid
+                ntfn_links_back hD at tcb' hTcbPre
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
                 intro hRun'
-                rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
+                rcases ensureRunnable_mem_reverse st'' waiter tid hRun' with hOld | hEq
                 · exact hBlockRecv tid tcb' eid hTcbPre hIpcState'
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnCallNotRunnable
               intro tid tcb' eid hTcb' hIpcState'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
-              ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · have := storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb tcb' (hNe ▸ hTcb')
                 rw [this] at hIpcState'; cases hIpcState'
               · have hTcbMid := (storeTcbSignalWoken_preserves_objects_ne pair.2 st'' waiter _ tid.toObjId hNe hObjInv1 hTcb).symm.trans hTcb'
                 have hNeNotif : tid.toObjId ≠ notificationId := by
                   intro h; rw [h] at hTcbMid
-                  rw [storeObject_objects_eq st pair.2 notificationId _ hObjInv hStore] at hTcbMid
+                  rw [storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore] at hTcbMid
                   cases hTcbMid
-                have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
-                  _ hNeNotif hObjInv hStore).symm.trans hTcbMid
+                have hTcbPre := (storeObject_objects_ne _ pair.2 notificationId tid.toObjId
+                  _ hNeNotif hD.2.1 hStore).symm.trans hTcbMid
+                ntfn_links_back hD at tcb' hTcbPre
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
                 intro hRun'
-                rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
+                rcases ensureRunnable_mem_reverse st'' waiter tid hRun' with hOld | hEq
                 · exact hBlockCall tid tcb' eid hTcbPre hIpcState'
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnReplyNotRunnable
               intro tid tcb' eid hTcb' hIpcState'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
-              ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · have := storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb tcb' (hNe ▸ hTcb')
                 rw [this] at hIpcState'; cases hIpcState'
               · have hTcbMid := (storeTcbSignalWoken_preserves_objects_ne pair.2 st'' waiter _ tid.toObjId hNe hObjInv1 hTcb).symm.trans hTcb'
                 have hNeNotif : tid.toObjId ≠ notificationId := by
                   intro h; rw [h] at hTcbMid
-                  rw [storeObject_objects_eq st pair.2 notificationId _ hObjInv hStore] at hTcbMid
+                  rw [storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore] at hTcbMid
                   cases hTcbMid
-                have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
-                  _ hNeNotif hObjInv hStore).symm.trans hTcbMid
+                have hTcbPre := (storeObject_objects_ne _ pair.2 notificationId tid.toObjId
+                  _ hNeNotif hD.2.1 hStore).symm.trans hTcbMid
+                ntfn_links_back hD at tcb' hTcbPre
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
                 intro hRun'
-                rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
+                rcases ensureRunnable_mem_reverse st'' waiter tid hRun' with hOld | hEq
                 · exact hBlockReply tid tcb' eid hTcbPre hIpcState'
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
             · -- blockedOnNotificationNotRunnable (WS-F6/D2)
               intro tid tcb' nid hTcb' hIpcState'
               run_links_back (ensureRunnable_objectsAgreeOffRunLinks _ _) at tcb' hTcb'
-              ntfn_links_back hD at tcb' hTcb'
               by_cases hNe : tid.toObjId = waiter.toObjId
               · have := storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb tcb' (hNe ▸ hTcb')
                 rw [this] at hIpcState'; cases hIpcState'
               · have hTcbMid := (storeTcbSignalWoken_preserves_objects_ne pair.2 st'' waiter _ tid.toObjId hNe hObjInv1 hTcb).symm.trans hTcb'
                 have hNeNotif : tid.toObjId ≠ notificationId := by
                   intro h; rw [h] at hTcbMid
-                  rw [storeObject_objects_eq st pair.2 notificationId _ hObjInv hStore] at hTcbMid
+                  rw [storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore] at hTcbMid
                   cases hTcbMid
-                have hTcbPre := (storeObject_objects_ne st pair.2 notificationId tid.toObjId
-                  _ hNeNotif hObjInv hStore).symm.trans hTcbMid
+                have hTcbPre := (storeObject_objects_ne _ pair.2 notificationId tid.toObjId
+                  _ hNeNotif hD.2.1 hStore).symm.trans hTcbMid
+                ntfn_links_back hD at tcb' hTcbPre
                 have hNeTid : tid ≠ waiter := fun h => hNe (congrArg ThreadId.toObjId h)
                 intro hRun'
-                rcases ensureRunnable_mem_reverse st3 waiter tid hRun' with hOld | hEq
+                rcases ensureRunnable_mem_reverse st'' waiter tid hRun' with hOld | hEq
                 · exact hBlockNotif tid tcb' nid hTcbPre hIpcState'
                     (show tid ∈ st.scheduler.runnable by rwa [← hSchedEq3])
                 · exact absurd hEq hNeTid
@@ -737,10 +733,11 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
           simp only [hLk] at hStep
           split at hStep
           · simp at hStep
-          · -- WS-ZA ZA4.4: the park records the waiter as the queue's tail
+          · -- WS-WQ: the park stores the head the insert leaves
             revert hStep
             cases hStore : storeObject notificationId
-                (.notification (ntfn.withWaiterAppended waiter)) st with
+                (.notification (ntfn.withWaitHead
+                  (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st with
             | error e => simp
             | ok pair =>
               simp only []
@@ -883,8 +880,8 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
 
 /-- WS-ZA ZA4.4: the link-in writes no notification, so `ipcInvariant` crosses it. -/
 theorem linkNtfnWaiter_preserves_ipcInvariant {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {tail : Option SeLe4n.ThreadId}
-    (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter tail = .ok st')
+    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter headCode = st')
     (hInv : ipcInvariant st) : ipcInvariant st' := fun oid ntfn hN =>
   hInv oid ntfn ((linkNtfnWaiter_nonTcb_iff hObjInv h oid _ (fun _ hc => by cases hc)).mp hN)
 
@@ -905,8 +902,8 @@ theorem notificationWait_preserves_ipcInvariant
 
 /-- WS-ZA ZA4.4: the link-in moves no thread and changes no TCB's kind. -/
 theorem linkNtfnWaiter_preserves_schedulerInvariantBundle {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {tail : Option SeLe4n.ThreadId}
-    (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter tail = .ok st')
+    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter headCode = st')
     (hInv : schedulerInvariantBundle st) : schedulerInvariantBundle st' := by
   obtain ⟨hQCC, hRQU, hCTV⟩ := hInv
   have hS := linkNtfnWaiter_scheduler_eq h
@@ -940,8 +937,8 @@ theorem notificationWait_preserves_schedulerInvariantBundle
 
 /-- WS-ZA ZA4.4: the link-in keeps every field the contract reads. -/
 theorem linkNtfnWaiter_preserves_ipcSchedulerContractPredicates {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {tail : Option SeLe4n.ThreadId}
-    (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter tail = .ok st')
+    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter headCode = st')
     (hContract : ipcSchedulerContractPredicates st) : ipcSchedulerContractPredicates st' :=
   ipcSchedulerContractPredicates_of_schedulerEq_of_tcbIpcState st st'
     (linkNtfnWaiter_scheduler_eq h)

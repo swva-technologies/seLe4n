@@ -38,16 +38,18 @@ theorem ring_head_prev {nx pv : Word → Word} {a : Word} {r : List Word}
   (h.2 (by simp)).2
 
 /-- Walk the leader ring from `cur`, at most `fuel` steps: the first leader
-below priority `p`, or `none` once the walk comes back round to `start`. -/
+below priority `p`, or `none` once the walk comes back round to `start` or
+reaches a leader with no successor (`0`, which no ring member is: the walk
+never follows a link out of the ring). -/
 def walk (gn : Word → Word) (prio : Word → Nat) (p : Nat) (start : Word) : Nat → Word → Option Word
   | 0, _ => none
   | fuel + 1, cur =>
       if prio cur < p then some cur
-      else if gn cur = start then none
+      else if gn cur = start ∨ gn cur = 0 then none
       else walk gn prio p start fuel (gn cur)
 
 theorem walk_spec {gn gp : Word → Word} {prio : Word → Nat} {p : Nat} {start : Word} {L : List Word}
-    (hr : Ring gn gp L) (hnd : L.Nodup) (hs : L.head? = some start) :
+    (hr : Ring gn gp L) (hnd : L.Nodup) (hs : L.head? = some start) (h0 : 0 ∉ L) :
     ∀ (l2 l1 : List Word) (cur : Word) (fuel : Nat), L = l1 ++ cur :: l2 → (cur :: l2).length ≤ fuel →
       walk gn prio p start fuel cur = (cur :: l2).find? (fun x => decide (prio x < p))
   | l2, l1, cur, 0, _, hf => by simp at hf
@@ -77,8 +79,9 @@ theorem walk_spec {gn gp : Word → Word} {prio : Word → Nat} {p : Nat} {start
                 simp only [List.cons_append, List.head?_cons, Option.some.injEq] at hs
                 subst hs
                 exact (List.nodup_cons.mp hnd).1 (by simp)
-          rw [hn, ite_eq_right hds]
-          exact walk_spec hr hnd hs l2 (l1 ++ [cur]) d fuel (by simp [hL]) (by simp at hf ⊢; omega)
+          have hd0 : d ≠ 0 := fun e => h0 (by rw [hL, ← e]; simp)
+          rw [hn, ite_eq_right (fun h => h.elim hds hd0)]
+          exact walk_spec hr hnd hs h0 l2 (l1 ++ [cur]) d fuel (by simp [hL]) (by simp at hf ⊢; omega)
 
 /-- The threads' link words and priorities, and the queue's one word. -/
 structure St where
@@ -214,7 +217,8 @@ theorem insert_spec (s : St) (q : List Word) (t : Word) (hi : Inv s q) (ht : t �
     rw [ha, ← find_leaders]
     obtain ⟨rest, hrest⟩ : ∃ rest, leaders s.prio (a :: r) = a :: rest := ⟨_, rfl⟩
     rw [hrest]
-    exact walk_spec (hrest ▸ hlring) (hrest ▸ nodup_leaders hnd) (by simp) rest [] a maxPrio
+    exact walk_spec (hrest ▸ hlring) (hrest ▸ nodup_leaders hnd) (by simp)
+      (fun hm => hnz ((leaders_sublist _).subset (hrest ▸ hm))) rest [] a maxPrio
       (by simp) (hrest ▸ hlen)
   have hne : s.head ≠ 0 := ha ▸ ha0
   cases hf : (a :: r).find? (fun x => decide (s.prio x < s.prio t)) with
@@ -633,7 +637,153 @@ theorem walk_eq_find {s : St} {q : List Word} (hi : Inv s q) (hq : q ≠ []) (p 
       rw [ha, ← find_leaders]
       obtain ⟨rest, hrest⟩ : ∃ rest, leaders s.prio (a :: r) = a :: rest := ⟨_, rfl⟩
       rw [hrest]
-      exact walk_spec (hrest ▸ hi.lring) (hrest ▸ nodup_leaders hi.nodup) (by simp) rest [] a
+      exact walk_spec (hrest ▸ hi.lring) (hrest ▸ nodup_leaders hi.nodup) (by simp)
+        (fun hm => hi.nonzero ((leaders_sublist _).subset (hrest ▸ hm))) rest [] a
         maxPrio (by simp) (hrest ▸ leaders_length_le _ _ hi.sorted hi.bound)
+
+
+/-! ## Footprint
+
+A removal rewrites links only at members of the queue: what lets two queues
+that share no member live side by side in one table. -/
+
+/-- A ring is closed under its links. -/
+theorem ring_mem_links {nx pv : Word → Word} {l : List Word} (h : Ring nx pv l) {a : Word}
+    (ha : a ∈ l) : nx a ∈ l ∧ pv a ∈ l := by
+  obtain ⟨l1, l2, rfl⟩ := List.append_of_mem ha
+  constructor
+  · cases l2 with
+    | cons c m => rw [ring_next (l1 := l1) (l2 := m) h]; simp
+    | nil => rw [ring_last h]; exact List.head_mem _
+  · by_cases hl : l1 = []
+    · subst hl
+      simp only [List.nil_append] at h ⊢
+      rw [ring_head_prev h]; exact List.getLast_mem _
+    · rw [ring_prev hl h]; exact List.mem_append_left _ (List.getLast_mem _)
+
+/-- A member that heads the queue or follows a member of another priority leads
+its run. -/
+theorem mem_leaders_of_lead {s : St} {q : List Word} {t : Word} (hi : Inv s q) (ht : t ∈ q)
+    (hc : t = s.head ∨ s.prio (s.pv t) ≠ s.prio t) : t ∈ leaders s.prio q := by
+  obtain ⟨l1, l2, rfl⟩ := List.append_of_mem ht
+  by_cases hl : l1 = []
+  · subst hl; simp [leaders]
+  · rw [leaders_append_of_ne_nil _ _ hl]
+    have hpv : s.pv t = l1.getLast hl := ring_prev hl hi.ring
+    have hne : t ≠ s.head := by
+      intro e
+      obtain ⟨c, l, rfl⟩ := List.exists_cons_of_ne_nil hl
+      have hh : s.head = c := by simpa using hi.head
+      have htc : t = c := e.trans hh
+      subst htc
+      exact (List.nodup_append.mp hi.nodup).2.2 t (by simp) t (by simp) rfl
+    have hp : s.prio t ≠ s.prio (l1.getLast hl) := by
+      rcases hc with e | e
+      · exact absurd e hne
+      · rw [hpv] at e; exact Ne.symm e
+    rw [leadersFrom_cons_ne hp]
+    simp
+
+/-- **Remove's footprint**: every key outside the queue keeps its links. -/
+theorem remove_footprint {s : St} {q : List Word} {t x : Word} (hi : Inv s q) (ht : t ∈ q)
+    (hx : x ∉ q) :
+    (remove s t).nx x = s.nx x ∧ (remove s t).pv x = s.pv x ∧
+      (remove s t).gn x = s.gn x ∧ (remove s t).gp x = s.gp x ∧ (remove s t).prio = s.prio := by
+  have hm : ∀ {y}, y ∈ q → x ≠ y := fun hy e => hx (e ▸ hy)
+  obtain ⟨hn, hp⟩ := ring_mem_links hi.ring ht
+  have hxt := hm ht
+  have hxn := hm hn
+  have hxp := hm hp
+  unfold remove
+  split
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · have hfix : (leaderFix s t).gn x = s.gn x ∧ (leaderFix s t).gp x = s.gp x := by
+      unfold leaderFix
+      split
+      · rename_i hc
+        obtain ⟨hgn, hgp⟩ := ring_mem_links hi.lring (mem_leaders_of_lead hi ht hc)
+        have hxgn := hm ((leaders_sublist _).subset hgn)
+        have hxgp := hm ((leaders_sublist _).subset hgp)
+        have hnt : s.nx t ≠ t := by assumption
+        clear hm hc hgn hgp hn hp hx ht hi
+        split
+        · have hnt' : ¬ t = s.nx t := Ne.symm hnt
+          simp only [removeLeader, spliceLeader, upd, hnt', ite_false, ite_true]
+          constructor <;> (repeat' split) <;> simp [hxt, hxn, hxgp, hxgn, hxp] at *
+        · simp only [removeLeader, upd]
+          constructor <;> (repeat' split) <;> simp_all
+      · exact ⟨rfl, rfl⟩
+    simp only [removeLink, upd, leaderFix_nx, leaderFix_pv, leaderFix_prio]
+    clear hm hx ht hi hn hp
+    refine ⟨?_, ?_, hfix.1, hfix.2, trivial⟩ <;> (repeat' split) <;> simp_all
+
+
+/-- **Remove's write set**: a removal rewrites the links of the leaving thread,
+its two ring neighbours and its two run-leader neighbours, and of no other key.
+No invariant is needed: this is what the code writes. -/
+theorem remove_writes {s : St} {t x : Word} (hxt : x ≠ t) (hxn : x ≠ s.nx t)
+    (hxp : x ≠ s.pv t) (hxgn : x ≠ s.gn t) (hxgp : x ≠ s.gp t) :
+    (remove s t).nx x = s.nx x ∧ (remove s t).pv x = s.pv x ∧
+      (remove s t).gn x = s.gn x ∧ (remove s t).gp x = s.gp x := by
+  unfold remove
+  split
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · have hfix : (leaderFix s t).gn x = s.gn x ∧ (leaderFix s t).gp x = s.gp x := by
+      unfold leaderFix
+      split
+      · split
+        · simp only [removeLeader, spliceLeader, upd]
+          constructor <;> (repeat' split) <;> grind
+        · simp only [removeLeader, upd]
+          constructor <;> (repeat' split) <;> grind
+      · exact ⟨rfl, rfl⟩
+    simp only [removeLink, upd, leaderFix_nx, leaderFix_pv]
+    refine ⟨?_, ?_, hfix.1, hfix.2⟩ <;> (repeat' split) <;> grind
+
+/-- **Insert's footprint**: every key outside the queue other than the newcomer
+keeps its links. -/
+theorem insert_footprint {s : St} {q : List Word} {t x : Word} (hi : Inv s q)
+    (hx : x ∉ q) (hxt : x ≠ t) :
+    (insert s t).nx x = s.nx x ∧ (insert s t).pv x = s.pv x ∧
+      (insert s t).gn x = s.gn x ∧ (insert s t).gp x = s.gp x ∧ (insert s t).prio = s.prio := by
+  have hm : ∀ {y}, y ∈ q → x ≠ y := fun hy e => hx (e ▸ hy)
+  unfold insert
+  split
+  · simp [upd, hxt]
+  · rename_i h0
+    have hq : q ≠ [] := by rintro rfl; exact h0 hi.head
+    -- every point `t` may go in before is a run leader, linked to leaders
+    have hlead : ∀ b ∈ leaders s.prio q, x ≠ b ∧ x ≠ s.pv b ∧ x ≠ s.gp b := by
+      intro b hb
+      have hbq := (leaders_sublist _).subset hb
+      exact ⟨hm hbq, hm (ring_mem_links hi.ring hbq).2,
+        hm ((leaders_sublist _).subset (ring_mem_links hi.lring hb).2)⟩
+    have hhead : s.head ∈ leaders s.prio q := by
+      cases q with
+      | nil => exact absurd rfl hq
+      | cons a r => have : s.head = a := by simpa using hi.head
+                    rw [this]; simp [leaders]
+    have key : ∀ b ∈ leaders s.prio q,
+        (spliceMain s t b).nx x = s.nx x ∧ (spliceMain s t b).pv x = s.pv x ∧
+        (spliceLeader (spliceMain s t b) t b).gn x = s.gn x ∧
+        (spliceLeader (spliceMain s t b) t b).gp x = s.gp x := by
+      intro b hb
+      obtain ⟨h1, h2, h3⟩ := hlead b hb
+      simp [spliceMain, spliceLeader, upd, hxt, h1, h2, h3]
+    split
+    · rename_i b hw
+      have hb : b ∈ leaders s.prio q := by
+        rw [walk_eq_find hi hq, ← find_leaders] at hw
+        exact List.mem_of_find?_eq_some hw
+      obtain ⟨k1, k2, k3, k4⟩ := key b hb
+      split
+      · exact ⟨k1, k2, k3, k4, rfl⟩
+      · split
+        · exact ⟨k1, k2, rfl, rfl, rfl⟩
+        · exact ⟨k1, k2, k3, k4, rfl⟩
+    · obtain ⟨k1, k2, k3, k4⟩ := key s.head hhead
+      split
+      · exact ⟨k1, k2, rfl, rfl, rfl⟩
+      · exact ⟨k1, k2, k3, k4, rfl⟩
 
 end SeLe4n.Kernel.WaitRing

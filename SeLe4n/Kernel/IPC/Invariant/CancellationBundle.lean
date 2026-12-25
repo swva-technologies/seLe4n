@@ -987,26 +987,17 @@ theorem removeFromAllEndpointQueues_tableReferenceFrame (st : SystemState)
     · exact ⟨hE, hA⟩
   | _ => exact ⟨hE, hA⟩
 
-/-- A thread write chained onto a frame. -/
-private theorem tableReferenceFrame_updateTcb_step {st s : SystemState}
-    (h : s.objects.invExt ∧ SystemState.TableReferenceFrame st s)
-    (p : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hW : ∀ t, (f t).taintWords = t.taintWords := by taint_words_kept) :
-    (s.updateTcb p f).objects.invExt ∧ SystemState.TableReferenceFrame st (s.updateTcb p f) :=
-  ⟨SystemState.updateTcb_preserves_objects_invExt s p f h.1,
-    h.2.trans (.updateTcb s p f h.1)⟩
-
-/-- The neighbour relink after a frame. -/
-theorem unlinkNtfnNeighbours_tableReferenceFrame_step {st s : SystemState}
-    (h : s.objects.invExt ∧ SystemState.TableReferenceFrame st s)
-    (prev next : Option SeLe4n.ThreadId) :
-    SystemState.TableReferenceFrame st (unlinkNtfnNeighbours s prev next) := by
-  unfold unlinkNtfnNeighbours
-  cases prev <;> cases next <;> dsimp only
-  · exact h.2
-  · exact (tableReferenceFrame_updateTcb_step h _ _).2
-  · exact (tableReferenceFrame_updateTcb_step h _ _).2
-  · exact (tableReferenceFrame_updateTcb_step (tableReferenceFrame_updateTcb_step h _ _) _ _).2
+/-- WS-WQ: a ring's link writes keep every object's back-links: each key holds
+what it held or a TCB with only its ring links rewritten, and a thread's only
+back-link is its taint words. -/
+theorem tableReferenceFrame_of_linkRewrite {st : SystemState} {o : ObjectStore}
+    (hL : WaitRing.LinkRewrite st.objects o) :
+    SystemState.TableReferenceFrame st { st with objects := o } := fun k => by
+  rcases hL.2.2 k with e | ⟨t, t', ht, ht', r⟩
+  · exact congrArg objTableBackLinks e
+  · obtain ⟨np, nn, lp, ln, rfl⟩ := r
+    show objTableBackLinks o[k]? = _
+    rw [ht', objTableBackLinks_some]; exact SystemState.TableReferenceFrame.tcb_over ht
 
 /-- The notification unlink keeps the notification's interrupt flag and
 rewrites threads' links. -/
@@ -1019,13 +1010,12 @@ theorem removeFromNotificationWaitQueue_tableReferenceFrame (st : SystemState)
     · split
       · next notif hN _ =>
         have hN' := (SystemState.getNotification?_eq_some_iff st _ notif).mp hN
+        have hL := WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word
         dsimp only
-        unfold unlinkNtfnNeighbours clearNtfnLinks
-        refine unlinkNtfnNeighbours_tableReferenceFrame_step
-          (tableReferenceFrame_updateTcb_step
-            ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInv,
-              SystemState.TableReferenceFrame.rewriteObject _ hInv ?_⟩ _ _) _ _
-        rw [hN']; rfl
+        refine (tableReferenceFrame_of_linkRewrite hL).trans
+          (SystemState.TableReferenceFrame.rewriteObject _ (hL.1 hInv) ?_)
+        show _ = objTableBackLinks (WaitRing.removeLinks st.objects _ _)[_]?
+        rw [hL.non_tcb (k := _) (fun x h => by rw [hN'] at h; cases h), hN']; rfl
       · exact .refl _
     · exact .refl _
   · exact .refl _

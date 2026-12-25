@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.FrozenOps.Core
 import SeLe4n.Kernel.FrozenOps.ReleaseQueue
+import SeLe4n.Kernel.FrozenOps.WaitRing
 import SeLe4n.Kernel.SchedContext.Budget
 import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.SchedContext.ReplyLink
@@ -312,20 +313,6 @@ private def frozenBoundDeliveryTarget? (st : FrozenSystemState)
       else none
   | _ => none
 
-/-- WS-ZA ZA4.4: the frozen mirror of `modifyTcbOpt` — a TCB field write at an
-optional thread; no thread, no write. -/
-def frozenModifyTcbOpt (st : FrozenSystemState) (target? : Option SeLe4n.ThreadId)
-    (f : TCB → TCB) : Except KernelError FrozenSystemState :=
-  match target? with
-  | none => .ok st
-  | some t =>
-      match frozenLookupTcb st t with
-      | none => .error .objectNotFound
-      | some tcb =>
-          match frozenStoreTcb t (f tcb) st with
-          | .error e => .error e
-          | .ok ((), st') => .ok st'
-
 /-- Q7-C2: Frozen notification signal — wake waiter or accumulate badge.
 Mirrors `notificationSignal` using frozen state lookups and mutations.
 
@@ -407,15 +394,18 @@ def frozenNotificationSignal (notificationId : SeLe4n.ObjId)
                         -- `signalBypassedNotification`'s live classification.
                         .ok ((), frozenTaintFlow st3 boundTid.toObjId signaller.toObjId)
         | none =>
-        -- WS-ZA ZA4.4: wake the head; its successor heads the queue (the live
-        -- `notificationSignal`).
+        -- WS-ZA ZA4.4, WS-WQ: wake the first waiter; its successor, read from
+        -- its own link before any write, heads the queue, and the rings close
+        -- over it before anything else is written (the live
+        -- `notificationSignal`: `ntfnSuccessor?`, then `detachNtfnHead`).
         match ntfn.waitHead with
         | some waiter =>
             let next := match frozenLookupTcb st waiter with
-              | some t => t.waitNext
+              | some t => if t.waitNextCode = waiter.word then none else t.waitNext
               | none => none
             let ntfn' : Notification := ntfn.withHeadPopped next
-            match frozenWithObjectStored st notificationId (.notification ntfn') with
+            let detached := frozenRingRemoveLinks st waiter.word waiter.word
+            match frozenWithObjectStored detached notificationId (.notification ntfn') with
             | .ok st' =>
                 -- **The badge is delivered, not just dropped.**  The live
                 -- `notificationSignal` writes the badge into the waiter's badge
@@ -428,16 +418,7 @@ def frozenNotificationSignal (notificationId : SeLe4n.ObjId)
                 match frozenLookupTcb st' waiter with
                 | none => .error .objectNotFound
                 | some waiterTcb =>
-                  -- WS-ZA ZA4.4: the woken waiter leaves the queue holding no
-                  -- links, and its successor heads it with no predecessor
-                  -- (the live `detachNtfnHead`).
-                  match (frozenStoreTcb waiter
-                      (TCB.signalWoken badge { waiterTcb with
-                        waitPrevCode := SeLe4n.ThreadId.linkCode none,
-                        waitNextCode := SeLe4n.ThreadId.linkCode none }) st').bind
-                      (fun r => (frozenModifyTcbOpt r.2 next
-                        (fun t => { t with waitPrevCode := SeLe4n.ThreadId.linkCode none })).map
-                        (fun s => ((), s))) with
+                  match frozenStoreTcb waiter (TCB.signalWoken badge waiterTcb) st' with
                   | .error e => .error e
                   | .ok ((), st'') =>
                     -- PR #873 round 15: the woken waiter re-enters the run queue,
@@ -515,8 +496,9 @@ def frozenNotificationWait (notificationId : SeLe4n.ObjId)
                 if tcb.ipcState = .blockedOnNotification notificationId then
                   .error .alreadyWaiting
                 else
-                  let tail := ntfn.waitTail
-                  let ntfn' : Notification := ntfn.withWaiterAppended waiter
+                  let headCode := ntfn.waitHeadCode
+                  let ntfn' : Notification := ntfn.withWaitHead
+                    (frozenRingHeadAfterInsert st headCode waiter.word)
                   match frozenWithObjectStored st notificationId (.notification ntfn') with
                   | .ok st' =>
                       -- PR #886 review: clear `pendingMessage` atomically
@@ -527,17 +509,13 @@ def frozenNotificationWait (notificationId : SeLe4n.ObjId)
                       -- live/frozen divergence on the mirror's own
                       -- `TCB.pendingMessage` content channel.
                       --
-                      -- WS-ZA ZA4.4: then linked in behind the old tail.
-                      match ((frozenStoreTcbIpcStateAndMessage st' waiter
-                          (.blockedOnNotification notificationId) none).bind
-                          (fun stB => frozenModifyTcbOpt stB (some waiter)
-                            (fun t => { t with
-                              waitPrevCode := SeLe4n.ThreadId.linkCode tail,
-                              waitNextCode := SeLe4n.ThreadId.linkCode none })) |>.bind
-                          (fun stL => frozenModifyTcbOpt stL tail
-                            (fun t => { t with
-                              waitNextCode := SeLe4n.ThreadId.linkCode (some waiter) }))).map
-                          (fun stB => frozenRemoveRunnable stB waiter) with
+                      -- WS-ZA ZA4.4, WS-WQ: then linked in by priority, FIFO
+                      -- within a priority (the live `linkNtfnWaiter`).
+                      match (frozenStoreTcbIpcStateAndMessage st' waiter
+                          (.blockedOnNotification notificationId) none).map
+                          (fun stB => frozenRemoveRunnable
+                            (frozenRingInsertLinks stB headCode waiter.word
+                              (frozenRingInsertPoint stB headCode waiter.word)) waiter) with
                       | .error e => .error e
                       | .ok st'' => .ok (none, st'')
                   | .error e => .error e
@@ -1774,9 +1752,9 @@ def frozenTimerTickBudget : FrozenKernel Unit :=
 
 /-- WS-SX SX4: **a thread leaves the notification wait queue it is blocked on** —
 the frozen mirror of `removeFromNotificationWaitQueue`, write for write: the
-notification's head and tail move past it (and a `.waiting` notification left
-with no waiter goes `.idle`), it keeps no queue links, and its neighbours link
-past it. -/
+rings close over it and it keeps no links (`frozenRingRemoveLinks`), the
+notification's word moves past it (`frozenRingRemoveHead`), and a `.waiting`
+notification left with no waiter goes `.idle`. -/
 def frozenRemoveFromNotificationWaitQueue (st : FrozenSystemState) (tid : SeLe4n.ThreadId) :
     FrozenSystemState :=
   match st.getTcb? tid with
@@ -1785,29 +1763,12 @@ def frozenRemoveFromNotificationWaitQueue (st : FrozenSystemState) (tid : SeLe4n
     | .blockedOnNotification oid =>
       match st.getNotification? oid with
       | some notif =>
-        let prev := tcb.waitPrev
-        let next := tcb.waitNext
-        let isHead := notif.waitHead = some tid
-        let head' := if isHead then next else notif.waitHead
-        let tail' := if next.isSome then notif.waitTail
-          else if isHead then none else prev
+        let hc := frozenRingRemoveHead st notif.waitHeadCode tid.word
         let notif' : Notification := { notif with
-          waitHeadCode := SeLe4n.ThreadId.linkCode head'
-          waitTailCode := SeLe4n.ThreadId.linkCode tail'
-          state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state }
-        let st1 := frozenRewriteObject st oid (.notification notif')
-        let st2 := frozenMapTcbAt st1 tid fun t => { t with
-          waitPrevCode := SeLe4n.ThreadId.linkCode none,
-          waitNextCode := SeLe4n.ThreadId.linkCode none }
-        let prev' := if isHead then none else prev
-        let st3 := match prev' with
-          | some p => frozenMapTcbAt st2 p fun t => { t with
-              waitNextCode := SeLe4n.ThreadId.linkCode next }
-          | none => st2
-        match next with
-        | some n => frozenMapTcbAt st3 n fun t => { t with
-            waitPrevCode := SeLe4n.ThreadId.linkCode prev' }
-        | none => st3
+          waitHeadCode := hc
+          state := if notif.state = .waiting ∧ hc = 0 then .idle else notif.state }
+        let st1 := frozenRingRemoveLinks st notif.waitHeadCode tid.word
+        frozenRewriteObject st1 oid (.notification notif')
       | none => st
     | _ => st
   | none => st

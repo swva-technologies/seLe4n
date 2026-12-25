@@ -85,28 +85,28 @@ theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
 theorem tcb_entry {oid : SeLe4n.ObjId} {y : TCB}
     (hI : ∀ nid, y.ipcState = .blockedOnNotification nid →
       notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true)
-    (hP : ∀ u, y.waitPrev = some u → ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
-    (hN : ∀ u, y.waitNext = some u → ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) :
-    notificationEntryLabelsAgree ctx oid (.tcb y) := ⟨hI, hP, hN⟩
+    (hL : WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word y) :
+    notificationEntryLabelsAgree ctx oid (.tcb y) := ⟨hI, hL⟩
 
-/-- **A thread's links rewritten**, its IPC state kept, each new neighbour of
-its label. -/
-theorem linksWrite {st : SystemState} {oid : SeLe4n.ObjId} {x : TCB} {p n : UInt64}
-    (H : notificationLabelsAgree ctx st) (hO : st.objects[oid]? = some (.tcb x))
-    (hP : ∀ u, SeLe4n.ThreadId.ofLinkCode p = some u →
-      ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
-    (hN : ∀ u, SeLe4n.ThreadId.ofLinkCode n = some u →
-      ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) :
-    notificationEntryLabelsAgree ctx oid (.tcb { x with waitPrevCode := p, waitNextCode := n }) :=
-  ⟨(H oid _ hO).1, hP, hN⟩
-
-/-- **A notification's queue fields rewritten**, each new end and the bound
+/-- **A notification's queue word rewritten**, its first waiter and its bound
 thread admitted by the gate. -/
 theorem ntfn_entry {oid : SeLe4n.ObjId} {n : Notification}
     (hB : ∀ t, n.boundTCB = some t → notificationFlowGate ctx oid t = true)
-    (hH : ∀ t, n.waitHead = some t → notificationFlowGate ctx oid t = true)
-    (hT : ∀ t, n.waitTail = some t → notificationFlowGate ctx oid t = true) :
-    notificationEntryLabelsAgree ctx oid (.notification n) := ⟨hB, hH, hT⟩
+    (hH : ∀ t, n.waitHead = some t → notificationFlowGate ctx oid t = true) :
+    notificationEntryLabelsAgree ctx oid (.notification n) := ⟨hB, hH⟩
+
+/-- **A rewrite of ring links alone keeps agreement** when every thread's
+links afterwards name threads of its label: the notifications and every
+thread's IPC state are the pre-state's. -/
+theorem of_linkRewrite {st : SystemState} {o' : ObjectStore} (H : notificationLabelsAgree ctx st)
+    (hR : WaitRing.LinkRewrite st.objects o')
+    (hL : WaitRing.LinksLabelled (threadWordLabel ctx) o') :
+    notificationLabelsAgree ctx { st with objects := o' } := fun oid obj hO => by
+  rcases hR.2.2 oid with e | ⟨t, t', h0, h1, np, nn, lp, ln, rfl⟩
+  · exact H oid obj (by rw [← e]; exact hO)
+  · change o'[oid]? = _ at hO
+    rw [h1] at hO; cases hO
+    exact ⟨(H oid _ h0).1, hL oid.word _ h1⟩
 
 /-- The gate at a thread of an admitted thread's label. -/
 theorem gate_of_label {oid : SeLe4n.ObjId} {t u : SeLe4n.ThreadId}
@@ -122,65 +122,16 @@ theorem label_of_gates {oid : SeLe4n.ObjId} {t u : SeLe4n.ThreadId}
 
 end notificationLabelsAgree
 
-/-! ### The link writes -/
-
-namespace notificationLabelsAgree
-
-variable {ctx : LabelingContext}
-
-/-- **The neighbours spliced**: the predecessor's successor and the
-successor's predecessor rewritten, where the two carry one label. -/
-theorem unlinkNtfnNeighbours {st : SystemState} {prev next : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (H : notificationLabelsAgree ctx st)
-    (hL : ∀ p n, prev = some p → next = some n → ctx.threadLabelOf p = ctx.threadLabelOf n) :
-    notificationLabelsAgree ctx (_root_.SeLe4n.Kernel.unlinkNtfnNeighbours st prev next) := by
-  unfold _root_.SeLe4n.Kernel.unlinkNtfnNeighbours
-  cases prev with
-  | none =>
-    cases next with
-    | none => exact H
-    | some n =>
-      exact updateTcb hInv H fun x hx => ⟨(H _ _ hx).1, fun u hu => by
-        simp [TCB.waitPrev] at hu, (H _ _ hx).2.2⟩
-  | some p =>
-    have H1 : notificationLabelsAgree ctx
-        (st.updateTcb p (fun t => { t with waitNextCode := SeLe4n.ThreadId.linkCode next })) :=
-      updateTcb hInv H fun x hx => ⟨(H _ _ hx).1, (H _ _ hx).2.1, fun u hu => by
-        simp only [TCB.waitNext] at hu
-        exact (hL p u rfl (SeLe4n.ThreadId.of_linkNorm_eq_some hu)).symm⟩
-    have I1 := SystemState.updateTcb_preserves_objects_invExt st p
-      (fun t => { t with waitNextCode := SeLe4n.ThreadId.linkCode next }) hInv
-    cases next with
-    | none => exact H1
-    | some n =>
-      exact updateTcb I1 H1 fun x hx => ⟨(H1 _ _ hx).1, fun u hu => by
-        simp only [TCB.waitPrev] at hu
-        cases SeLe4n.ThreadId.of_linkNorm_eq_some hu; exact hL _ n rfl rfl, (H1 _ _ hx).2.2⟩
-
-end notificationLabelsAgree
+/-! ### The ring writes -/
 
 namespace NtfnLabelsKept
 
-/-- **A thread leaving its queue keeps no links.** -/
-theorem clearNtfnLinks (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    NtfnLabelsKept st (_root_.SeLe4n.Kernel.clearNtfnLinks st t) := fun _ H =>
-  notificationLabelsAgree.updateTcb hInv H fun _ hx =>
-    notificationLabelsAgree.linksWrite H hx (by simp) (by simp)
-
-/-- **The head's detach**: the old head drops its links, its successor its
-predecessor. -/
-theorem detachNtfnHead (st : SystemState) (h : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : NtfnLabelsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st h next) :=
-  fun ctx H => notificationLabelsAgree.unlinkNtfnNeighbours
-    (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv) (clearNtfnLinks st h hInv ctx H)
-    (fun _ _ hp => by cases hp)
-
-theorem detachNtfnHeadCode (st : SystemState) (h : SeLe4n.ThreadId) (c : UInt64)
-    (hInv : st.objects.invExt) :
-    NtfnLabelsKept st (_root_.SeLe4n.Kernel.detachNtfnHeadCode st h c) := by
-  have := detachNtfnHead st h (SeLe4n.ThreadId.ofLinkCode c) hInv
-  rwa [detachNtfnHead_eq_code _ _ _ (SeLe4n.ThreadId.ofLinkCode_ne_reserved c),
-    SeLe4n.ThreadId.linkCode_ofLinkCode] at this
+/-- **The first waiter's detach**: the rings close over it, every link
+rewritten to a thread of its holder's label. -/
+theorem detachNtfnHead (st : SystemState) (h : SeLe4n.ThreadId) :
+    NtfnLabelsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st h) := fun _ H =>
+  notificationLabelsAgree.of_linkRewrite H (WaitRing.LinkRewrite.removeLinks _ _ _)
+    (H.linksLabelled.removeLinks _ _)
 
 end NtfnLabelsKept
 
@@ -188,37 +139,24 @@ namespace notificationLabelsAgree
 
 variable {ctx : LabelingContext}
 
-/-- **A parked waiter linked in behind the old tail**, the tail of its label. -/
-theorem linkNtfnWaiter {st st' : SystemState} {w : SeLe4n.ThreadId} {tail : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.linkNtfnWaiter st w tail = .ok st')
+/-- **A parked waiter linked into its ring**, whose first waiter carries its
+label: the insertion point the walk finds carries the first waiter's. -/
+theorem linkNtfnWaiter {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt64}
     (H : notificationLabelsAgree ctx st)
-    (hL : ∀ u, tail = some u → ctx.threadLabelOf u = ctx.threadLabelOf w) :
-    notificationLabelsAgree ctx st' := by
-  unfold _root_.SeLe4n.Kernel.linkNtfnWaiter at h
-  cases h3 : storeTcbNtfnLinks st w tail none with
-  | error _ => rw [h3] at h; cases h
-  | ok st3 =>
-    rw [h3] at h
-    have I3 := modifyTcb_preserves_objects_invExt hInv h3
-    have H3 : notificationLabelsAgree ctx st3 := modifyTcb hInv h3 H fun _ hx =>
-      linksWrite H hx (fun u hu => by
-        exact hL u (SeLe4n.ThreadId.of_linkNorm_eq_some hu)) (by simp)
-    unfold relinkNtfnNext modifyTcbOpt at h
-    cases tail with
-    | none => cases h; exact H3
-    | some t =>
-      exact modifyTcb I3 h H3 fun x hx => ⟨(H3 _ _ hx).1, (H3 _ _ hx).2.1, fun u hu => by
-        simp only [TCB.waitNext] at hu
-        cases SeLe4n.ThreadId.of_linkNorm_eq_some hu; exact (hL t rfl).symm⟩
+    (hh : headCode ≠ 0 → threadWordLabel ctx headCode = ctx.threadLabelOf w) :
+    notificationLabelsAgree ctx (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode) :=
+  of_linkRewrite H (WaitRing.LinkRewrite.insertLinks _ _ _ _)
+    (H.linksLabelled.insertLinks hh fun h0 hb =>
+      (WaitRing.label_insertPoint H.linksLabelled hb).trans (hh h0))
 
 end notificationLabelsAgree
 
 namespace NtfnLabelsKept
 
 open notificationLabelsAgree in
-/-- **A thread taken out of its notification queue** (`tcbEPDequeue`): the new
-queue ends are its neighbours or the old ends, and its neighbours, spliced,
-carry its label, which is the notification's. -/
+/-- **A thread taken out of its notification's ring** (`tcbEPDequeue`): the
+rings close over it, and the queue's new first waiter is its successor (of its
+label, the notification's) or the old first waiter. -/
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     NtfnLabelsKept st (_root_.SeLe4n.Kernel.removeFromNotificationWaitQueue st t) := fun ctx H => by
@@ -232,47 +170,34 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
         dsimp only
         have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
         have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
-        obtain ⟨hSelf, hP, hNx⟩ := H _ _ hTo
+        obtain ⟨hSelf, hNx, -, -, -⟩ := H _ _ hTo
         have hG : notificationFlowGate ctx oid t = true := hSelf oid hI
-        obtain ⟨hB, hH, hTl⟩ := H _ _ hNo
-        have gP : ∀ u, tcb.waitPrev = some u → notificationFlowGate ctx oid u = true :=
-          fun u hu => notificationLabelsAgree.gate_of_label hG (hP u hu)
-        have gN : ∀ u, tcb.waitNext = some u → notificationFlowGate ctx oid u = true :=
-          fun u hu => notificationLabelsAgree.gate_of_label hG (hNx u hu)
-        have H1 := notificationLabelsAgree.insert (o := .notification { notif with
-            waitHeadCode := SeLe4n.ThreadId.linkCode
-              (if notif.waitHead = some t then tcb.waitNext else notif.waitHead)
-            waitTailCode := SeLe4n.ThreadId.linkCode (if tcb.waitNext.isSome then notif.waitTail
-              else if notif.waitHead = some t then none else tcb.waitPrev)
-            state := if notif.state = .waiting ∧
-                (if notif.waitHead = some t then tcb.waitNext else notif.waitHead).isNone
-              then .idle else notif.state }) hInv H (notificationLabelsAgree.ntfn_entry hB
-            (fun u hu => by
-              change SeLe4n.ThreadId.linkNorm
-                (if notif.waitHead = some t then tcb.waitNext else notif.waitHead) = some u at hu
-              replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
-              by_cases hc : notif.waitHead = some t
-              · rw [ite_eq_left hc] at hu; exact gN u hu
-              · rw [ite_eq_right hc] at hu; exact hH u hu)
-            (fun u hu => by
-              change SeLe4n.ThreadId.linkNorm
-                (if tcb.waitNext.isSome then notif.waitTail
-                  else if notif.waitHead = some t then none else tcb.waitPrev) = some u at hu
-              replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
-              by_cases hc : tcb.waitNext.isSome = true
-              · rw [ite_eq_left hc] at hu; exact hTl u hu
-              · rw [ite_eq_right hc] at hu
-                by_cases hc2 : notif.waitHead = some t
-                · rw [ite_eq_left hc2] at hu; cases hu
-                · rw [ite_eq_right hc2] at hu; exact gP u hu))
-        exact notificationLabelsAgree.unlinkNtfnNeighbours
-          (SystemState.updateTcb_preserves_objects_invExt _ _ _
-            (ObjectStore.invExt_insert _ _ _ hInv))
-          (clearNtfnLinks _ t (ObjectStore.invExt_insert _ _ _ hInv) ctx H1) fun p n hp hn => by
-            have hn' : ctx.threadLabelOf n = ctx.threadLabelOf t := hNx n hn
-            split at hp
-            · cases hp
-            · exact (hP p hp).trans hn'.symm
+        obtain ⟨hB, hH⟩ := H _ _ hNo
+        have H1 := of_linkRewrite H (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode t.word)
+          (H.linksLabelled.removeLinks _ _)
+        have hI1 : (WaitRing.removeLinks st.objects notif.waitHeadCode t.word).invExt :=
+          (WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv
+        refine notificationLabelsAgree.insert (st := { st with
+            objects := WaitRing.removeLinks st.objects notif.waitHeadCode t.word }) hI1 H1
+          (ntfn_entry hB fun u hu => ?_)
+        change SeLe4n.ThreadId.ofLinkCode (WaitRing.removeHead st.objects notif.waitHeadCode t.word)
+          = some u at hu
+        unfold WaitRing.removeHead at hu
+        by_cases h0 : notif.waitHeadCode = 0
+        · simp [h0, SeLe4n.ThreadId.ofLinkCode] at hu
+        · rw [ite_eq_right_iff.mpr (fun e => absurd e h0)] at hu
+          by_cases hn : WaitRing.tcbWordAt st.objects TCB.waitNextCode t.word = t.word
+          · simp [hn, SeLe4n.ThreadId.ofLinkCode] at hu
+          · rw [ite_eq_right_iff.mpr (fun e => absurd e hn)] at hu
+            by_cases ht : t.word = notif.waitHeadCode
+            · rw [ite_eq_left_iff.mpr (fun e => absurd ht e)] at hu
+              have hw : WaitRing.tcbWordAt st.objects TCB.waitNextCode t.word = tcb.waitNextCode := by
+                unfold WaitRing.tcbWordAt
+                rw [show WaitRing.keyOf t.word = t.toObjId from rfl, hTo]
+              rw [hw] at hu
+              exact gate_of_label hG (LinkIn.label hNx hu)
+            · rw [ite_eq_right_iff.mpr (fun e => absurd e ht)] at hu
+              exact hH u hu
       · exact H
     · exact H
   · exact H

@@ -751,14 +751,10 @@ nine, `maxLockSetSize` exactly — and, because lock contention is an observable
 channel (SM8.D's CC-5), costs contention that carries no information about the
 cancellation.  A footprint that is too wide is sound and not free.
 
-WS-ZA ZA4.4: the notification arm splices too, now that a notification's
-waiters are linked through their TCBs: the unlink points the victim's
-predecessor at its successor and back (seL4's `tcbEPDequeue`), so on that arm
-the pair is the victim's two notification-queue links
-(`cancelIpcBlocking_notificationArm_objects_off` is the write set).  A head
-victim holds no predecessor link (`notificationWaiterConsistent`: a queue's
-head has none, since a signal's pop clears it on the new head), so the pair
-names exactly the TCBs the unlink writes beside the victim.
+WS-WQ: the notification arm unlinks the victim from its priority ring, which
+writes up to four neighbours (its two waiter links and, when it leads a run of
+one priority, its two run-leader links), so that arm declares them through
+`cancelArmRingNeighbours` and this pair is `(none, none)` there.
 
 Derived from `cancelBlockedEndpoint?` and `cancelBlockedNotification?` rather
 than re-matching `ipcState`: the arm question is asked once, so the two cannot
@@ -766,7 +762,6 @@ answer it differently. -/
 def cancelArmSpliceNeighbors? (tcb : TCB) :
     Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
   if (cancelBlockedEndpoint? tcb).isSome then queueSpliceNeighbors? tcb
-  else if (cancelBlockedNotification? tcb).isSome then (tcb.waitPrev, tcb.waitNext)
   else (none, none)
 
 /-- WS-OD OD3.5: on the arm that splices, the narrowed resolver **is** the
@@ -781,24 +776,43 @@ unchanged. -/
   rw [h]
   rfl
 
-/-- WS-ZA ZA4.4: on the notification arm it is the victim's two
-notification-queue links. -/
+/-- WS-WQ: on the notification arm the pair is empty; the ring unlink's
+neighbours are declared by `cancelArmRingNeighbours`. -/
 @[simp] theorem cancelArmSpliceNeighbors?_of_blockedNotification (tcb : TCB)
     (n : SeLe4n.ObjId) (h : cancelBlockedNotification? tcb = some n) :
-    cancelArmSpliceNeighbors? tcb = (tcb.waitPrev, tcb.waitNext) := by
+    cancelArmSpliceNeighbors? tcb = (none, none) := by
   have hE : cancelBlockedEndpoint? tcb = none := by
     unfold cancelBlockedNotification? at h; unfold cancelBlockedEndpoint?
     split at h <;> simp_all
   unfold cancelArmSpliceNeighbors?
-  rw [hE, h]
+  simp only [hE, Option.isSome_none]
   rfl
 
-/-- WS-OD OD3.5: and on every other arm it is empty. -/
+/-- WS-WQ: the ring neighbours the notification arm's unlink writes — the
+victim's two waiter links and its two run-leader links
+(`removeFromNotificationWaitQueue_objects_off` is the write set) — and nothing
+on any other arm. -/
+def cancelArmRingNeighbours (tcb : TCB) : RingNeighbours :=
+  if (cancelBlockedNotification? tcb).isSome then tcb.ringNeighbours else {}
+
+/-- WS-WQ: on the notification arm, the victim's ring neighbours. -/
+@[simp] theorem cancelArmRingNeighbours_of_blockedNotification (tcb : TCB)
+    (n : SeLe4n.ObjId) (h : cancelBlockedNotification? tcb = some n) :
+    cancelArmRingNeighbours tcb = tcb.ringNeighbours := by
+  unfold cancelArmRingNeighbours; rw [h]; rfl
+
+/-- WS-WQ: off the notification arm, nothing. -/
+@[simp] theorem cancelArmRingNeighbours_of_none (tcb : TCB)
+    (h : cancelBlockedNotification? tcb = none) :
+    cancelArmRingNeighbours tcb = {} := by
+  unfold cancelArmRingNeighbours; rw [h]; rfl
+
+/-- WS-OD OD3.5, WS-WQ: and off the endpoint arm it is empty. -/
 @[simp] theorem cancelArmSpliceNeighbors?_of_unqueued (tcb : TCB)
-    (h : cancelBlockedEndpoint? tcb = none) (hN : cancelBlockedNotification? tcb = none) :
+    (h : cancelBlockedEndpoint? tcb = none) :
     cancelArmSpliceNeighbors? tcb = (none, none) := by
   unfold cancelArmSpliceNeighbors?
-  rw [h, hN]
+  rw [h]
   rfl
 
 /-- WS-SM SM6.E.3: the SchedContext a donation cancellation would write —
@@ -1263,7 +1277,8 @@ cancellation declares is the set that arm writes:
 
 * endpoint arm (`.blockedOnSend` / `.blockedOnReceive` / `.blockedOnCall`) —
   the victim, the endpoint and the two neighbours its splice relinks: **four**;
-* notification arm — the victim and the notification: **two**;
+* notification arm — the victim, the notification and (WS-WQ) the up to four
+  ring neighbours its unlink relinks (`cancelArmRingNeighbours`): **six**;
 * reply arm — the victim, its consumed Reply, the returned SchedContext, the
   donation holder, and the holder's endpoint plus *its* two splice neighbours:
   **seven**;
@@ -1280,7 +1295,7 @@ def lockSet_cancelIpcBlockingOnCore (st : SystemState)
       -- PR #831 review 4: the splice's neighbour-TCB writes (`queuePrev`'s
       -- `queueNext` patch + `queueNext`'s `queuePrev` patch) are footprint
       -- members, resolved from the victim's interior links.
-      lockSetExtendOpt
+      lockSetExtendRing (lockSetExtendOpt
         (lockSetExtendOpt
           (lockSet_cancelIpcBlocking victimTid (cancelBlockedEndpoint? tcb)
             (cancelBlockedNotification? tcb) (cancelConsumedReply? tcb)
@@ -1305,7 +1320,9 @@ def lockSet_cancelIpcBlockingOnCore (st : SystemState)
           -- `.ready` arms these two extensions are `none` and the footprint
           -- stops declaring write locks on threads the operation never touches.
           ((cancelArmSpliceNeighbors? tcb).1.map (fun p => (tcbLock p, .write))))
-        ((cancelArmSpliceNeighbors? tcb).2.map (fun n => (tcbLock n, .write)))
+        ((cancelArmSpliceNeighbors? tcb).2.map (fun n => (tcbLock n, .write))))
+        -- WS-WQ: the notification arm's ring neighbours (empty on every other arm).
+        (cancelArmRingNeighbours tcb)
   | none =>
       lockSet_cancelIpcBlocking victimTid none none none none none none none none none none
 
@@ -1344,7 +1361,8 @@ theorem lockSet_cancelIpcBlockingOnCore_replyArm_eq (st : SystemState)
     unfold cancelBlockedNotification?; rw [hIp]
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
-  simp only [hE, hN, cancelArmSpliceNeighbors?_of_unqueued tcb hE hN, Option.map_none]
+  simp only [hE, hN, cancelArmSpliceNeighbors?_of_unqueued tcb hE,
+    cancelArmRingNeighbours_of_none tcb hN, lockSetExtendRing_empty, Option.map_none]
   rfl
 
 /-- **WS-OD OD3.5**: …and the arm that *does* splice keeps both members.  The
@@ -1360,7 +1378,8 @@ theorem lockSet_cancelIpcBlockingOnCore_endpointArm_covers_prev (st : SystemStat
   rw [hT]
   simp only [cancelArmSpliceNeighbors?_of_blockedEndpoint tcb ep hE, queueSpliceNeighbors?,
     hPrev]
-  exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
+  exact mem_write_lockSetExtendRing _ _ _
+    (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _))
 
 /-- **WS-OD OD3.5**: and the successor's. -/
 theorem lockSet_cancelIpcBlockingOnCore_endpointArm_covers_next (st : SystemState)
@@ -1373,32 +1392,21 @@ theorem lockSet_cancelIpcBlockingOnCore_endpointArm_covers_next (st : SystemStat
   rw [hT]
   simp only [cancelArmSpliceNeighbors?_of_blockedEndpoint tcb ep hE, queueSpliceNeighbors?,
     hNext]
-  exact LockSet.mem_insertOrMerge_write_self _ _
+  exact mem_write_lockSetExtendRing _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
-/-- WS-ZA ZA4.4: the notification arm declares the victim's queue predecessor,
-whose successor link the unlink rewrites. -/
-theorem lockSet_cancelIpcBlockingOnCore_notificationArm_covers_prev (st : SystemState)
-    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (n : SeLe4n.ObjId) (p : SeLe4n.ThreadId)
+/-- WS-WQ: the notification arm declares every ring neighbour its unlink
+writes: the victim's two waiter links and its two run-leader links. -/
+theorem lockSet_cancelIpcBlockingOnCore_notificationArm_ring_write_mem (st : SystemState)
+    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (n : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
     (hT : st.getTcb? victimTid = some tcb)
     (hN : cancelBlockedNotification? tcb = some n)
-    (hPrev : tcb.waitPrev = some p) :
-    (tcbLock p, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
+    (ht : tcb.ringNeighbours.waitPrev = some t ∨ tcb.ringNeighbours.waitNext = some t ∨
+      tcb.ringNeighbours.leadPrev = some t ∨ tcb.ringNeighbours.leadNext = some t) :
+    (tcbLock t, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
-  simp only [cancelArmSpliceNeighbors?_of_blockedNotification tcb n hN, hPrev]
-  exact mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
-
-/-- WS-ZA ZA4.4: and its successor, whose predecessor link the unlink rewrites. -/
-theorem lockSet_cancelIpcBlockingOnCore_notificationArm_covers_next (st : SystemState)
-    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (n : SeLe4n.ObjId) (x : SeLe4n.ThreadId)
-    (hT : st.getTcb? victimTid = some tcb)
-    (hN : cancelBlockedNotification? tcb = some n)
-    (hNext : tcb.waitNext = some x) :
-    (tcbLock x, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
-  unfold lockSet_cancelIpcBlockingOnCore
-  rw [hT]
-  simp only [cancelArmSpliceNeighbors?_of_blockedNotification tcb n hN, hNext]
-  exact LockSet.mem_insertOrMerge_write_self _ _
+  simp only [cancelArmRingNeighbours_of_blockedNotification tcb n hN]
+  exact lockSetExtendRing_covers _ _ _ ht
 
 /-- **WS-OD (`v0.35.4`)**: the three reply-stack objects the donated arm's pop
 touches — the head it clears, the frame below it re-heads, and that frame's
@@ -1565,10 +1573,10 @@ theorem lockSet_cancelIpcBlockingOnCore_correct (st : SystemState)
           rw [← h]
           show (tcbLock x).kind ∈ permittedKinds .tcbSuspend
           rw [tcbLock_kind]; decide
-      exact lockSet_consistent_extendOpt _ _ _
+      exact lockSet_consistent_extendRing _ _ _ (lockSet_consistent_extendOpt _ _ _
         (lockSet_consistent_extendOpt _ _ _
           (lockSet_consistent_cancelIpcBlocking victimTid _ _ _ _ _ _ _ _ _ _)
-          (hTcb _)) (hTcb _)
+          (hTcb _)) (hTcb _)) (by decide)
   | none =>
       exact lockSet_consistent_cancelIpcBlocking victimTid none none none none none none
         none none none none
@@ -1881,7 +1889,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_victim (st : SystemState)
       ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   split
-  · iterate 2 apply mem_write_lockSetExtendOpt
+  · apply mem_write_lockSetExtendRing
+    iterate 2 apply mem_write_lockSetExtendOpt
     exact lockSet_cancelIpcBlocking_victim_tcb_write_mem ..
   · exact lockSet_cancelIpcBlocking_victim_tcb_write_mem ..
 
@@ -1894,6 +1903,7 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_blockedEndpoint (st : SystemState
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hE]
+  apply mem_write_lockSetExtendRing
   iterate 2 apply mem_write_lockSetExtendOpt
   exact lockSet_cancelIpcBlocking_blocked_endpoint_write_mem ..
 
@@ -1906,6 +1916,7 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_blockedNotification (st : SystemS
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hN]
+  apply mem_write_lockSetExtendRing
   iterate 2 apply mem_write_lockSetExtendOpt
   exact lockSet_cancelIpcBlocking_blocked_notification_write_mem ..
 
@@ -1918,6 +1929,7 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_consumedReply (st : SystemState)
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hR]
+  apply mem_write_lockSetExtendRing
   iterate 2 apply mem_write_lockSetExtendOpt
   exact lockSet_cancelIpcBlocking_consumed_reply_write_mem ..
 
@@ -1948,18 +1960,23 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_reclaim (st : SystemState)
   simp only [hRes, Option.map_some, cancelBelowHeadReads?_of_donation st victimTid tcb scId holder hRes,
     cancelReclaimHead?_of_donation st victimTid tcb scId holder hRes]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · iterate 2 apply mem_write_lockSetExtendOpt
+  · apply mem_write_lockSetExtendRing
+    iterate 2 apply mem_write_lockSetExtendOpt
     exact lockSet_cancelIpcBlocking_returned_donation_sc_write_mem ..
-  · iterate 2 apply mem_write_lockSetExtendOpt
+  · apply mem_write_lockSetExtendRing
+    iterate 2 apply mem_write_lockSetExtendOpt
     exact lockSet_cancelIpcBlocking_donation_holder_tcb_write_mem ..
-  · iterate 2 apply mem_write_lockSetExtendOpt
+  · apply mem_write_lockSetExtendRing
+    iterate 2 apply mem_write_lockSetExtendOpt
     exact lockSet_cancelIpcBlocking_stateLevel_write_mem ..
   · intro head hHead
     rw [hHead]
+    apply mem_write_lockSetExtendRing
     iterate 2 apply mem_write_lockSetExtendOpt
     exact lockSet_cancelIpcBlocking_reclaim_head_write_mem ..
   · intro below hBelow
     rw [hBelow]
+    apply mem_write_lockSetExtendRing
     iterate 2 apply mem_write_lockSetExtendOpt
     exact lockSet_cancelIpcBlocking_below_head_write_mem ..
 
@@ -1975,7 +1992,8 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_outerCaller_key (st : SystemState
   rw [hT]
   simp only [hRes, Option.map_some, cancelBelowHeadReads?_of_donation st victimTid tcb scId holder hRes,
     cancelReclaimHead?_of_donation st victimTid tcb scId holder hRes, hOuter]
-  iterate 2 apply containsKey_lockSetExtendOpt_of_containsKey
+  unfold lockSetExtendRing
+  iterate 6 apply containsKey_lockSetExtendOpt_of_containsKey
   exact lockSet_cancelIpcBlocking_outer_caller_containsKey _ _ _ _ _ _ _ _ _ _ _
 
 /-- WS-OD (`v0.35.4`): the frame above the cut, which the splice rewrites, is a
@@ -1989,6 +2007,7 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_splicedFrameAbove (st : SystemSta
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hA]
+  apply mem_write_lockSetExtendRing
   iterate 2 apply mem_write_lockSetExtendOpt
   exact lockSet_cancelIpcBlocking_spliced_frame_above_write_mem ..
 
@@ -2007,6 +2026,7 @@ theorem lockSet_cancelIpcBlockingOnCore_covers_splicedFrameBelow (st : SystemSta
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hB]
+  apply mem_write_lockSetExtendRing
   iterate 2 apply mem_write_lockSetExtendOpt
   exact lockSet_cancelIpcBlocking_spliced_frame_below_write_mem ..
 

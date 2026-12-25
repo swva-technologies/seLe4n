@@ -109,7 +109,7 @@ theorem endpointQueueEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeL
     Sum.inl.injEq, Sum.inr.injEq] at h <;> try rfl
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
-    obtain ⟨-, -, -, -, -, hP, hN⟩ := h
+    obtain ⟨-, -, -, -, -, -, -, hP, hN⟩ := h
     simp only [endpointQueueEntryLabelsAgree, TCB.queuePrev, TCB.queueNext, hP, hN]
   · rename_i x y
     simp only [Endpoint.recordView, Prod.mk.injEq] at h
@@ -144,6 +144,17 @@ theorem trans {a b c : SystemState} (h₁ : EndpointQueueLabelsKept a b)
 
 theorem of_objects_eq {st st' : SystemState} (h : st'.objects = st.objects) :
     EndpointQueueLabelsKept st st' := fun _ H oid obj hO => H oid obj (h ▸ hO)
+
+/-- A rewrite of notification ring links alone keeps the endpoint queues' link
+labels: no endpoint queue reads a ring link. -/
+theorem of_linkRewrite {st : SystemState} {o' : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o') :
+    EndpointQueueLabelsKept st { st with objects := o' } := fun _ H oid obj hO => by
+  rcases h.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+  · exact H oid obj (e ▸ hO)
+  · have hO' : o'[oid]? = some obj := hO
+    rw [h1] at hO'; cases hO'
+    exact H oid (.tcb t0) h0
 
 /-- **Every slot's record view kept keeps the link labels.** -/
 theorem of_views {st st' : SystemState}
@@ -308,13 +319,12 @@ theorem notificationEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeLe
     Sum.inl.injEq, Sum.inr.injEq] at h <;> try rfl
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
-    obtain ⟨hI, -, -, hP, hN, -⟩ := h
-    simp only [notificationEntryLabelsAgree, TCB.waitPrev, TCB.waitNext, hI, hP, hN]
+    obtain ⟨hI, -, -, hP, hN, hLp, hLn, -, -⟩ := h
+    simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, hI, hP, hN, hLp, hLn]
   · rename_i x y
     simp only [Notification.recordView, Prod.mk.injEq] at h
-    obtain ⟨hB, hH, hT⟩ := h
-    simp only [notificationEntryLabelsAgree, Notification.boundTCB, Notification.waitHead,
-      Notification.waitTail, hB, hH, hT]
+    obtain ⟨hB, hH⟩ := h
+    simp only [notificationEntryLabelsAgree, Notification.boundTCB, Notification.waitHead, hB, hH]
 
 /-- An object with no record view carries no coherence obligation. -/
 theorem notificationEntryLabelsAgree_of_view_none {ctx : LabelingContext} {oid : SeLe4n.ObjId}
@@ -371,13 +381,13 @@ theorem _root_.SeLe4n.Kernel.notificationEntryLabelsAgree_of_coreView
     Sum.inl.injEq, Sum.inr.injEq] at hC hN <;> try rfl
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.core, TcbRecordView.mk.injEq] at hC
-    simp only [Prod.mk.injEq] at hN
-    simp only [notificationEntryLabelsAgree, TCB.waitPrev, TCB.waitNext, hC.1, hN.1, hN.2]
+    simp only [TCB.ringLinks, Prod.mk.injEq] at hN
+    obtain ⟨hP, hN, hLp, hLn⟩ := hN
+    simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, hC.1, hP, hN, hLp, hLn]
   · rename_i x y
     simp only [Notification.recordView, Prod.mk.injEq] at hN
-    obtain ⟨hB, hH, hT⟩ := hN
-    simp only [notificationEntryLabelsAgree, Notification.boundTCB, Notification.waitHead,
-      Notification.waitTail, hB, hH, hT]
+    obtain ⟨hB, hH⟩ := hN
+    simp only [notificationEntryLabelsAgree, Notification.boundTCB, Notification.waitHead, hB, hH]
 
 /-- **An endpoint-queue write keeps coherence**, with no new proof. -/
 theorem of_endpointFrame {st st' : SystemState} (F : RecordsEndpointFrame st st') :
@@ -705,31 +715,43 @@ namespace TcbNtfnKept
 
 theorem refl (x : TCB) : TcbNtfnKept x x := fun _ _ h => h
 
-/-- A write of neither the IPC state nor the queue links. -/
+/-- A write of neither the IPC state nor the ring links. -/
 theorem of_fields {x y : TCB} (hI : y.ipcState = x.ipcState)
-    (hP : y.waitPrevCode = x.waitPrevCode) (hN : y.waitNextCode = x.waitNextCode) :
+    (hP : y.waitPrevCode = x.waitPrevCode) (hN : y.waitNextCode = x.waitNextCode)
+    (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
+    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
-  refine ⟨fun n hn => h.1 n (hI ▸ hn), fun u hu => h.2.1 u ?_, fun u hu => h.2.2 u ?_⟩
-  · unfold TCB.waitPrev at hu ⊢; rw [← hP]; exact hu
-  · unfold TCB.waitNext at hu ⊢; rw [← hN]; exact hu
+  refine ⟨fun n hn => h.1 n (hI ▸ hn), ?_, ?_, ?_, ?_⟩
+  · rw [hN]; exact h.2.1
+  · rw [hP]; exact h.2.2.1
+  · rw [hLn]; exact h.2.2.2.1
+  · rw [hLp]; exact h.2.2.2.2
 
 /-- **A write that leaves the thread blocked on no notification**, its links
 kept: what the thread's share then asks of it is its links' labels, which the
 write keeps. -/
 theorem of_notBlocked {x y : TCB} (hy : ∀ n, y.ipcState ≠ .blockedOnNotification n)
-    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl) :
-    TcbNtfnKept x y := fun _ _ h =>
-  ⟨fun n hn => absurd hn (hy n), fun u hu => h.2.1 u (by unfold TCB.waitPrev at hu ⊢; rw [← hP]; exact hu),
-   fun u hu => h.2.2 u (by unfold TCB.waitNext at hu ⊢; rw [← hN]; exact hu)⟩
+    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl)
+    (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
+    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
+    TcbNtfnKept x y := fun _ _ h => by
+  simp only [notificationEntryLabelsAgree] at h ⊢
+  refine ⟨fun n hn => absurd hn (hy n), ?_, ?_, ?_, ?_⟩
+  · rw [hN]; exact h.2.1
+  · rw [hP]; exact h.2.2.1
+  · rw [hLn]; exact h.2.2.2.1
+  · rw [hLp]; exact h.2.2.2.2
 
 /-- **An IPC-state write** of a state blocked on no notification, the links
 kept. -/
 theorem setIpcState {x y : TCB} {s : ThreadIpcState}
     (hs : ∀ n, s ≠ .blockedOnNotification n := by intro n h; cases h)
-    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl) :
+    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl)
+    (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
+    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x (y.setIpcState s) :=
-  of_notBlocked (fun n => by rw [TCB.ipcState_setIpcState]; exact hs n) hP hN
+  of_notBlocked (fun n => by rw [TCB.ipcState_setIpcState]; exact hs n) hP hN hLp hLn
 
 end TcbNtfnKept
 

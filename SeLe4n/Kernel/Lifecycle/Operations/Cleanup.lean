@@ -555,115 +555,59 @@ private theorem linkCode_clearedEnd (c : UInt64) (tid : SeLe4n.ThreadId) :
     · rfl
 
 
+/-- WS-WQ: the ring writes rewrite TCB links alone, so every notification is
+where it was. -/
+theorem removeLinks_keeps_notification {st : SystemState} {oid : SeLe4n.ObjId}
+    {n : Notification} {h t : UInt64} (hN : st.getNotification? oid = some n) :
+    ({ st with objects := WaitRing.removeLinks st.objects h t } : SystemState).getNotification? oid =
+      some n := by
+  rw [SystemState.getNotification?_eq_some_iff] at hN ⊢
+  rw [(WaitRing.LinkRewrite.removeLinks st.objects h t).non_tcb fun x e => by rw [hN] at e; cases e]
+  exact hN
+
 /-- R4-A.2 (M-12), WS-ZA ZA4.4: Remove a thread from the notification wait queue
 it is linked into.
 
-A thread blocked on a notification is in that notification's queue, so the
+A thread blocked on a notification is in that notification's ring, so the
 thread's own `ipcState` names the one queue to edit and its links name the
-neighbours to splice together (seL4's `tcbEPDequeue`).  This is O(1); the list
-form swept every notification in the store.
+neighbours to splice together (seL4's `tcbEPDequeue`).  This is constant time;
+the list form swept every notification in the store.
 
-* The queue's head is removed as a signal removes it: its successor heads the
-  queue and drops its predecessor link.
-* Any other waiter's predecessor is pointed at its successor, and the successor
-  (or, at the back of the queue, the queue's tail) at its predecessor.
-* Either way the removed thread leaves holding no queue links
-  (`clearNtfnLinks`), as every thread on no notification queue does.
+* The ring and the ring of run leaders close over the thread
+  (`WaitRing.removeLinks`); a thread that leads its priority run hands the lead
+  to the waiter behind it, or the run ends.
+* The notification's word names the queue's first waiter once the thread has
+  left (`WaitRing.removeHead`): its successor when it was first, nothing when
+  it waited alone, the same first waiter otherwise.
 
 A thread not blocked on a notification is in no queue, and nothing is written.
+The thread's own four links go to `0` (`WaitRing.removeLinks`): a thread on no
+ring names no neighbour, as seL4's `tcbQueueRemove` leaves it.
 
 **WS-SM SM6.E (invariant fix)**: removing the **last** waiter of a `.waiting`
 notification transitions it to `.idle` — `notificationQueueWellFormed` requires
 a `.waiting` notification to have a nonempty queue.  A `.waiting` notification
 has `pendingBadge = none`, so the `.idle` transition is well-formed by
-construction (the single-op discipline of `Notification.withHeadPopped`). -/
-noncomputable def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+construction. -/
+def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
       match tcb.ipcState with
       | .blockedOnNotification oid =>
           match st.getNotificationWitnessed? oid with
           | some ⟨notif, hN⟩ =>
-              let prev := tcb.waitPrev
-              let next := tcb.waitNext
-              let isHead := notif.waitHead = some tid
-              let head' := if isHead then next else notif.waitHead
-              let tail' := if next.isSome then notif.waitTail
-                else if isHead then none else prev
-              let notif' : Notification := { notif with
-                waitHeadCode := SeLe4n.ThreadId.linkCode head'
-                waitTailCode := SeLe4n.ThreadId.linkCode tail'
-                state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state }
-              let st1 := st.rewriteObject oid (.notification notif')
-                (SystemState.rewriteAdmissible_notification hN notif')
-              unlinkNtfnNeighbours (clearNtfnLinks st1 tid)
-                (if isHead then none else prev) next
-          | none => st
-      | _ => st
-  | none => st
-
-/-- `removeFromNotificationWaitQueue` read over link words: the thread's own
-links and the notification's head and tail as the words they are stored as, so
-no `some` cell is built for a neighbour. -/
-def removeFromNotificationWaitQueueImpl (st : SystemState) (tid : SeLe4n.ThreadId) :
-    SystemState :=
-  match st.getTcb? tid with
-  | some tcb =>
-      match tcb.ipcState with
-      | .blockedOnNotification oid =>
-          match st.getNotificationWitnessed? oid with
-          | some ⟨notif, hN⟩ =>
-              let pc := tcb.waitPrevCode
-              let nc := tcb.waitNextCode
-              let isHead := SeLe4n.ThreadId.linkIs notif.waitHeadCode tid
-              let hc := if isHead then nc else notif.waitHeadCode
+              let hc := WaitRing.removeHead st.objects notif.waitHeadCode tid.word
               let notif' : Notification := { notif with
                 waitHeadCode := hc
-                waitTailCode := if nc ≠ 0 then notif.waitTailCode else if isHead then 0 else pc
                 state := if notif.state = .waiting ∧ hc = 0 then .idle else notif.state }
-              let st1 := st.rewriteObject oid (.notification notif')
-                (SystemState.rewriteAdmissible_notification hN notif')
-              unlinkNtfnNeighboursW (clearNtfnLinks st1 tid) (if isHead then 0 else pc) nc
+              let st1 : SystemState :=
+                { st with objects := WaitRing.removeLinks st.objects notif.waitHeadCode tid.word }
+              st1.rewriteObject oid (.notification notif')
+                (SystemState.rewriteAdmissible_notification
+                  (removeLinks_keeps_notification hN) notif')
           | none => st
       | _ => st
   | none => st
-
-@[csimp] theorem removeFromNotificationWaitQueue_eq_impl :
-    @removeFromNotificationWaitQueue = @removeFromNotificationWaitQueueImpl := by
-  funext st tid
-  unfold removeFromNotificationWaitQueue removeFromNotificationWaitQueueImpl
-  split
-  · rename_i tcb _
-    split
-    · rename_i oid _
-      split
-      · rename_i notif hN _
-        have hIs : (notif.waitHead = some tid) ↔
-            SeLe4n.ThreadId.linkIs notif.waitHeadCode tid = true :=
-          SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _
-        rw [← unlinkNtfnNeighbours_ofLinkCode]
-        cases hb : SeLe4n.ThreadId.linkIs notif.waitHeadCode tid
-        · have hF : ¬ notif.waitHead = some tid := by rw [hIs, hb]; simp
-          have hnx : tcb.waitNext.isSome = decide (tcb.waitNextCode ≠ 0) := by
-            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          have hnn : tcb.waitNext.isNone = decide (tcb.waitNextCode = 0) := by
-            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          simp only [hF, Bool.false_eq_true, ↓reduceIte, TCB.ofLinkCode_waitPrevCode,
-            TCB.ofLinkCode_waitNextCode, Notification.linkCode_waitHead]
-          rw [hnx]
-          by_cases hn : tcb.waitNextCode = 0 <;>
-            simp [hn, Option.isNone_iff_eq_none, ← Notification.ofLinkCode_waitHeadCode]
-        · have hT : notif.waitHead = some tid := hIs.mpr hb
-          have hnx : tcb.waitNext.isSome = decide (tcb.waitNextCode ≠ 0) := by
-            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          have hnn : tcb.waitNext.isNone = decide (tcb.waitNextCode = 0) := by
-            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          simp only [hT, ↓reduceIte, SeLe4n.ThreadId.ofLinkCode_zero,
-            TCB.ofLinkCode_waitNextCode, TCB.linkCode_waitNext, hnx, hnn]
-          by_cases hn : tcb.waitNextCode = 0 <;> simp [hn]
-      · rfl
-    all_goals rfl
-  · rfl
 
 /-- WS-UC UC3: the unlink never shrinks the object store. -/
 @[simp] theorem le_removeFromNotificationWaitQueue_objects_capacity {n : Nat} (st : SystemState)
@@ -673,8 +617,10 @@ def removeFromNotificationWaitQueueImpl (st : SystemState) (tid : SeLe4n.ThreadI
   repeat' split
   all_goals first
     | exact h
-    | exact le_unlinkNtfnNeighbours_objects_capacity _ _ _ (le_clearNtfnLinks_objects_capacity _ _
-        (SystemState.le_rewriteObject_objects_capacity _ _ _ _ h))
+    | (dsimp only
+       refine SystemState.le_rewriteObject_objects_capacity _ _ _ _ ?_
+       show n ≤ (WaitRing.removeLinks _ _ _).capacity
+       rw [(WaitRing.LinkRewrite.removeLinks _ _ _).2.1]; exact h)
 
 /-- WS-H2/H-05, R4-A.3 (M-12): Clean up external references to a TCB being retyped away.
     Removes the ThreadId from:

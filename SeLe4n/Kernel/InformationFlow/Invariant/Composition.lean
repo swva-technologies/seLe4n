@@ -87,7 +87,7 @@ inductive NonInterferenceStep
           objectObservable ctx observer tid.toObjId = false)
       (hWaiterDomain : ∀ ntfn tid, st.objects[notificationId]? = some (.notification ntfn) →
           ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-      (hSuccHigh : ∀ t, notificationSignalSuccessor? st notificationId = some t →
+      (hRingHigh : ∀ t, (notificationSignalRing st notificationId).Names t →
           objectObservable ctx observer t.toObjId = false)
       (hStep : SeLe4n.Kernel.notificationSignal notificationId badge st = .ok ((), st'))
     : NonInterferenceStep ctx observer st st'
@@ -97,7 +97,7 @@ inductive NonInterferenceStep
       (hNtfnHigh : objectObservable ctx observer notificationId = false)
       (hWaiterHigh : threadObservable ctx observer waiter = false)
       (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-      (hTailHigh : ∀ t, notificationWaitTail? st notificationId = some t →
+      (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
           objectObservable ctx observer t.toObjId = false)
       (hStep : SeLe4n.Kernel.notificationWait notificationId waiter st = .ok (result, st'))
     : NonInterferenceStep ctx observer st st'
@@ -785,7 +785,7 @@ theorem nonInterferenceStep_of_notificationWaitChecked
     (result : Option SeLe4n.Badge)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailHigh : ∀ t, notificationWaitTail? st notificationId = some t →
+    (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hStep : notificationWaitChecked ctx notificationId waiter st = .ok (result, st')) :
     NonInterferenceStep ctx observer st st' := by
@@ -796,7 +796,7 @@ theorem nonInterferenceStep_of_notificationWaitChecked
   exact .notificationWait notificationId waiter result
     (notificationObjectHigh_of_admittedThreadHigh ctx observer notificationId waiter hGate
       hWaiterHigh)
-    hWaiterHigh hWaiterObjHigh hTailHigh hStep
+    hWaiterHigh hWaiterObjHigh hRingHigh hStep
 
 /-- **WS-RR RR8.8**: a donated scheduling context's holder is at least as high as
 its donor — the labelling fact the cancellation reclaim's two projection

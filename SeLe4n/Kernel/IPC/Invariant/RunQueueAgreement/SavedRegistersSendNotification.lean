@@ -201,20 +201,12 @@ theorem of_ntfnLinksRewritten {st s : SystemState} (h : ntfnLinksRewritten st s)
     · exact .inr (.inr ⟨t, _, h0, h1, rfl⟩), h.2.1⟩
 
 theorem of_detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    savedRegsUnwritten st (detachNtfnHead st head next) :=
-  of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head next hInv)
+    (hInv : st.objects.invExt) : savedRegsUnwritten st (detachNtfnHead st head) :=
+  of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head hInv)
 
-theorem of_linkNtfnWaiter {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {tail : Option SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : linkNtfnWaiter st waiter tail = .ok st') : savedRegsUnwritten st st' := by
-  obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
-  unfold storeTcbNtfnLinks at h3
-  have f3 := of_modifyTcb hInv h3
-  unfold relinkNtfnNext modifyTcbOpt at h4
-  cases tail with
-  | none => cases h4; exact f3
-  | some t => exact f3.trans (of_modifyTcb f3.2 h4)
+theorem of_linkNtfnWaiter (st : SystemState) (waiter : SeLe4n.ThreadId) (headCode : UInt64)
+    (hInv : st.objects.invExt) : savedRegsUnwritten st (linkNtfnWaiter st waiter headCode) :=
+  of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st waiter headCode hInv)
 
 end savedRegsUnwritten
 
@@ -565,10 +557,11 @@ theorem notificationSignalOnCore_savedRegsKept (notificationId : SeLe4n.ObjId)
     split
     · rename_i waiter hHead
       try dsimp only
+      have h0 := savedRegsUnwritten.of_detachNtfnHead st waiter hInv
       split
       · exact ⟨.refl _, hInv⟩
       · rename_i st1 hS
-        have h1 := savedRegsUnwritten.of_storeObject_notification hN (.refl hInv) hS
+        have h1 := savedRegsUnwritten.of_storeObject_notification hN h0 hS
         try dsimp only
         split
         · exact ⟨.refl _, hInv⟩
@@ -580,9 +573,7 @@ theorem notificationSignalOnCore_savedRegsKept (notificationId : SeLe4n.ObjId)
               st1 st2 := by
             unfold storeTcbSignalWoken at hT
             exact savedRegsKeptExcept.of_modifyTcb_written h1.2 hT hW
-          have h3 := (savedRegsUnwritten.of_detachNtfnHead st2 waiter (ntfnSuccessor? st waiter)
-            hI2).trans (savedRegsUnwritten.of_wakeThread _ waiter c
-              (detachNtfnHead_linksRewritten st2 waiter (ntfnSuccessor? st waiter) hI2).2.1)
+          have h3 := savedRegsUnwritten.of_wakeThread _ waiter c hI2
           exact ⟨(h1.kept.trans k2).trans h3.kept, h3.2⟩
     · try dsimp only
       split
@@ -704,7 +695,7 @@ theorem notificationWaitOnCore_savedRegsUnwritten (notificationId : SeLe4n.ObjId
       · rename_i tcb hL
         split
         · exact .refl hInv
-        · dsimp only
+        · try dsimp only
           split
           · exact .refl hInv
           · rename_i st1 hS
@@ -723,11 +714,8 @@ theorem notificationWaitOnCore_savedRegsUnwritten (notificationId : SeLe4n.ObjId
                   refine savedRegsUnwritten.of_storeObject_tcb_after
                     (lookupTcb_some_objects _ _ _ hL) ?_ h1 hSt
                   rfl
-              split
-              · exact .refl hInv
-              · rename_i st4 hLink
-                have h3 := h2.trans (savedRegsUnwritten.of_linkNtfnWaiter h2.2 hLink)
-                exact h3.trans (savedRegsUnwritten.of_removeRunnableOnCore _ waiter c h3.2)
+              have h3 := h2.trans (savedRegsUnwritten.of_linkNtfnWaiter _ waiter ntfn.waitHeadCode h2.2)
+              exact h3.trans (savedRegsUnwritten.of_removeRunnableOnCore _ waiter c h3.2)
   · split <;> exact .refl hInv
 
 /-- The checked wait writes no saved register. -/

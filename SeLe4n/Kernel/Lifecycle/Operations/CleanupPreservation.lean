@@ -140,34 +140,16 @@ theorem removeFromAllEndpointQueues_machine_eq
     (fun acc _ _ hAcc => by
       split <;> first | exact hAcc | (split <;> first | exact hAcc | (split <;> exact hAcc)))
 
-/-- WS-ZA ZA4.4: the unlink writes `objects` and nothing else — one
-notification and at most two neighbour TCBs, each a record update of the state's
-object store.  Every component frame below is read off this. -/
+/-- WS-ZA ZA4.4, WS-WQ: the unlink writes `objects` and nothing else — the ring
+links and one notification, each a record update of the state's object store.
+Every component frame below is read off this. -/
 theorem removeFromNotificationWaitQueue_eq_objects (st : SystemState) (tid : SeLe4n.ThreadId) :
     ∃ objs, removeFromNotificationWaitQueue st tid = { st with objects := objs } := by
-  have hU : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB),
-      (∃ objs, s = { st with objects := objs }) →
-      ∃ objs, s.updateTcb t f = { st with objects := objs } := by
-    rintro s t f ⟨o, rfl⟩
-    unfold SystemState.updateTcb
-    split
-    · exact ⟨_, rfl⟩
-    · exact ⟨o, rfl⟩
-  have hN : ∀ (s : SystemState) prev next, (∃ objs, s = { st with objects := objs }) →
-      ∃ objs, unlinkNtfnNeighbours s prev next = { st with objects := objs } := by
-    intro s prev next hs
-    unfold unlinkNtfnNeighbours
-    cases prev <;> cases next <;> dsimp only
-    · exact hs
-    · exact hU _ _ _ hs
-    · exact hU _ _ _ hs
-    · exact hU _ _ _ (hU _ _ _ hs)
   unfold removeFromNotificationWaitQueue
   split
   · split
     · split
-      · dsimp only
-        exact hN _ _ _ (hU _ _ _ ⟨_, rfl⟩)
+      · exact ⟨_, rfl⟩
       · exact ⟨st.objects, rfl⟩
     · exact ⟨st.objects, rfl⟩
   · exact ⟨st.objects, rfl⟩
@@ -407,39 +389,35 @@ theorem _root_.SeLe4n.Model.tcbNtfnLinkRewrite.toQueueLinkRewrite {a b : TCB} (h
   obtain ⟨np, nn, lp, ln, rfl⟩ := h
   exact ⟨b.queuePrevCode, (b.queuePPrevTag, b.queuePPrevThread), b.queueNextCode, np, nn, (lp, ln), rfl⟩
 
-/-- WS-ZA ZA4.4: the unlink's notification rewrite is well formed — the head
-can only become `none` from a `.waiting` state it then corrects to `.idle`, and
-an `.idle` or `.active` notification has no head to replace. -/
-theorem notificationQueueWellFormed_unlink (notif : Notification)
-    (head' tail' : Option SeLe4n.ThreadId)
-    (hHead : notif.waitHead = none → head' = none) (hHead0 : head' ≠ some ⟨0⟩)
-    (hWF : notificationQueueWellFormed notif) :
+/-- WS-ZA ZA4.4, WS-WQ: the unlink's notification rewrite is well formed — the
+first waiter can only become none from a `.waiting` state it then corrects to
+`.idle`, and an `.idle` or `.active` notification has no first waiter to
+replace (`WaitRing.removeHead` keeps an empty ring's word `0`). -/
+theorem notificationQueueWellFormed_unlink (notif : Notification) (hc : UInt64)
+    (hHead : notif.waitHeadCode = 0 → hc = 0) (hWF : notificationQueueWellFormed notif) :
     notificationQueueWellFormed
       { notif with
-          waitHeadCode := SeLe4n.ThreadId.linkCode head'
-          waitTailCode := SeLe4n.ThreadId.linkCode tail'
-          state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state } := by
-  have hPB : ∀ st hc tc, (Notification.mk st hc tc notif.hasPendingBadge notif.pendingWord
-      notif.pendingWord_cleared notif.boundTCBCode
-      notif.taintTag0 notif.taintTag1 notif.taintTag2 notif.taintTag3 notif.taintTag4 notif.taintTag5 notif.taintTag6 notif.taintTag7 notif.taintCount notif.taintSaturated notif.schedContextCode).pendingBadge = notif.pendingBadge := fun _ _ _ => rfl
-  have hWH : ∀ st tc, (Notification.mk st (SeLe4n.ThreadId.linkCode head') tc
-      notif.hasPendingBadge notif.pendingWord notif.pendingWord_cleared
-      notif.boundTCBCode notif.taintTag0 notif.taintTag1 notif.taintTag2 notif.taintTag3 notif.taintTag4 notif.taintTag5 notif.taintTag6 notif.taintTag7 notif.taintCount notif.taintSaturated notif.schedContextCode).waitHead = head' :=
-    fun _ _ => SeLe4n.ThreadId.ofLinkCode_linkCode head' hHead0
+          waitHeadCode := hc
+          state := if notif.state = .waiting ∧ hc = 0 then .idle else notif.state } := by
+  have hW : notif.waitHead = none ↔ notif.waitHeadCode = 0 := by
+    rw [← Notification.ofLinkCode_waitHeadCode]
+    unfold SeLe4n.ThreadId.ofLinkCode; split <;> simp_all
   unfold notificationQueueWellFormed at hWF ⊢
+  have hPB : ({ notif with waitHeadCode := hc, state := if notif.state = .waiting ∧ hc = 0 then .idle else notif.state } : Notification).pendingBadge = notif.pendingBadge := rfl
+  have hWH : ({ notif with waitHeadCode := hc, state := if notif.state = .waiting ∧ hc = 0 then .idle else notif.state } : Notification).waitHead = SeLe4n.ThreadId.ofLinkCode hc := rfl
   rw [hPB, hWH]
   cases hState : notif.state with
   | idle =>
     simp only [hState] at hWF
-    exact ⟨hHead hWF.1, hWF.2⟩
+    simp [hHead (hW.mp hWF.1), hWF.2]
   | waiting =>
     simp only [hState] at hWF
-    cases head' with
-    | none => exact ⟨rfl, hWF.2⟩
-    | some h => exact ⟨Option.some_ne_none h, hWF.2⟩
+    by_cases h0 : hc = 0
+    · simp [h0, hWF.2]
+    · simp [h0, hWF.2, SeLe4n.ThreadId.ofLinkCode]
   | active =>
     simp only [hState] at hWF
-    exact ⟨hHead hWF.1, hWF.2⟩
+    simp [hHead (hW.mp hWF.1), hWF.2]
 
 /-- WS-ZA ZA4.4: what the notification unlink may do to one slot of the object
 table — nothing, a notification rewritten with its pending badge and bound thread
@@ -508,50 +486,45 @@ theorem ntfnUnlinkReach_rewriteNotification {st : SystemState} (hInv : st.object
   · rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hk hInv]
     exact Or.inl rfl
 
-/-- WS-ZA ZA4.4: the neighbour relink rewrites intrusive links only. -/
-theorem ntfnUnlinkReach_unlinkNtfnNeighbours {st s : SystemState} (h : ntfnUnlinkReach st s)
-    (prev next : Option SeLe4n.ThreadId) :
-    ntfnUnlinkReach st (unlinkNtfnNeighbours s prev next) := by
-  have hP : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : UInt64), ntfnUnlinkReach st u →
-      ntfnUnlinkReach st (u.updateTcb p (fun t => { t with waitNextCode := c })) :=
-    fun u p c hu => ntfnUnlinkReach_updateTcb hu p _
-      (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
-  have hN : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : UInt64), ntfnUnlinkReach st u →
-      ntfnUnlinkReach st (u.updateTcb p (fun t => { t with waitPrevCode := c })) :=
-    fun u p c hu => ntfnUnlinkReach_updateTcb hu p _
-      (fun t => ⟨_, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
-  unfold unlinkNtfnNeighbours
-  cases prev <;> cases next <;> dsimp only
-  · exact h
-  · exact hN _ _ _ h
-  · exact hP _ _ _ h
-  · exact hN _ _ _ (hP _ _ _ h)
+/-- The unlink's reach composes. -/
+theorem ntfnUnlinkReach.trans {st s s' : SystemState} (h1 : ntfnUnlinkReach st s)
+    (h2 : ntfnUnlinkReach s s') : ntfnUnlinkReach st s' :=
+  ⟨h2.1, fun k => (h1.2 k).trans (h2.2 k)⟩
 
-/-- **WS-ZA ZA4.4: the notification unlink in one statement.**  It writes the
-waiter's notification (queue ends and the state derived from them) and the
-links of at most two neighbouring TCBs; every other slot is untouched. -/
+/-- WS-WQ: the ring writes rewrite intrusive links only. -/
+theorem ntfnUnlinkReach_ofLinkRewrite {st : SystemState} {o : ObjectStore}
+    (hInv : st.objects.invExt) (hL : WaitRing.LinkRewrite st.objects o) :
+    ntfnUnlinkReach st { st with objects := o } :=
+  ⟨hL.1 hInv, fun k => by
+    rcases hL.2.2 k with e | ⟨t, t', h0, h1, r⟩
+    · exact Or.inl e
+    · exact Or.inr (Or.inr ⟨t, t', h0, h1, r⟩)⟩
+
+/-- **WS-ZA ZA4.4, WS-WQ: the notification unlink in one statement.**  It
+rewrites ring links (`WaitRing.removeLinks`) and the waiter's notification (its
+first waiter and the state derived from it); every other slot is untouched. -/
 theorem removeFromNotificationWaitQueue_reach (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     ntfnUnlinkReach st (removeFromNotificationWaitQueue st tid) := by
   have hRefl : ntfnUnlinkReach st st := ⟨hInv, fun _ => Or.inl rfl⟩
   unfold removeFromNotificationWaitQueue
   split
-  · next tcb _ =>
-    split
+  · split
     · next oid _ =>
       split
       · next notif hN _ =>
         have hN' := (SystemState.getNotification?_eq_some_iff st oid notif).mp hN
         dsimp only
+        have hL := WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word
+        have h1 := ntfnUnlinkReach_ofLinkRewrite hInv hL
+        have hN1 : (WaitRing.removeLinks st.objects notif.waitHeadCode tid.word)[oid]? =
+            some (.notification notif) := by
+          rw [hL.non_tcb fun x e => by rw [hN'] at e; cases e]; exact hN'
         have hW := notificationQueueWellFormed_unlink notif
-          (if notif.waitHead = some tid then tcb.waitNext else notif.waitHead)
-          (if tcb.waitNext.isSome then notif.waitTail
-            else if notif.waitHead = some tid then none else tcb.waitPrev)
-          (fun h => by simp [h]) (by split <;> simp)
-        have h1 := ntfnUnlinkReach_rewriteNotification hInv oid notif _ hN'
-          (by rfl) (by rfl) hW (by rfl) (SystemState.rewriteAdmissible_notification hN _)
-        exact ntfnUnlinkReach_unlinkNtfnNeighbours
-          (ntfnUnlinkReach_updateTcb h1 tid _ (fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)) _ _
+          (WaitRing.removeHead st.objects notif.waitHeadCode tid.word)
+          (fun h0 => by unfold WaitRing.removeHead; simp [h0])
+        refine h1.trans (ntfnUnlinkReach_rewriteNotification h1.1 oid notif _ hN1
+          ?_ ?_ hW ?_ _) <;> rfl
       · exact hRefl
     · exact hRefl
   · exact hRefl
@@ -588,57 +561,38 @@ theorem removeFromNotificationWaitQueue_preserves_objects_invExt
     (removeFromNotificationWaitQueue st tid).objects.invExt :=
   (removeFromNotificationWaitQueue_reach st tid hInv).1
 
-/-- WS-ZA ZA4.4: closing the gap writes the two neighbours and no other slot. -/
-theorem unlinkNtfnNeighbours_objects_off (s : SystemState)
-    (prev next : Option SeLe4n.ThreadId) (hInv : s.objects.invExt) (k : SeLe4n.ObjId)
-    (hP : ∀ p, prev = some p → p.toObjId ≠ k)
-    (hN : ∀ n, next = some n → n.toObjId ≠ k) :
-    (unlinkNtfnNeighbours s prev next).objects[k]? = s.objects[k]? := by
-  unfold unlinkNtfnNeighbours
-  cases prev with
-  | none =>
-    cases next with
-    | none => rfl
-    | some n => exact SystemState.updateTcb_objects_ne _ n _ k (hN n rfl) hInv
-  | some p =>
-    have hInv2 := SystemState.updateTcb_preserves_objects_invExt s p
-      (fun t => { t with waitNextCode := SeLe4n.ThreadId.linkCode next }) hInv
-    cases next with
-    | none => exact SystemState.updateTcb_objects_ne _ p _ k (hP p rfl) hInv
-    | some n =>
-      dsimp only
-      rw [SystemState.updateTcb_objects_ne _ n _ k (hN n rfl) hInv2]
-      exact SystemState.updateTcb_objects_ne _ p _ k (hP p rfl) hInv
-
-/-- WS-ZA ZA4.4: the unlink writes the notification the victim waits on, the
-victim itself (its queue links cleared) and the victim's two queue neighbours,
-and no other slot. -/
+/-- WS-ZA ZA4.4, WS-WQ: the unlink writes the notification the victim waits
+on, the victim itself (its wait links cleared), its two ring neighbours and its
+two run-leader neighbours, and no other slot. -/
 theorem removeFromNotificationWaitQueue_objects_off (st : SystemState)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (tcb : TCB)
-    (hT : st.getTcb? tid = some tcb) (k : SeLe4n.ObjId)
+    (hT : st.getTcb? tid = some tcb) (h0 : tid.word ≠ 0) (k : SeLe4n.ObjId)
     (hOff : ∀ oid, tcb.ipcState = .blockedOnNotification oid → oid ≠ k)
-    (hV : ∀ oid, tcb.ipcState = .blockedOnNotification oid → tid.toObjId ≠ k)
-    (hP : ∀ p, tcb.waitPrev = some p → p.toObjId ≠ k)
-    (hN : ∀ n, tcb.waitNext = some n → n.toObjId ≠ k) :
+    (hV : tid.toObjId ≠ k)
+    (hLinks : ∀ w ∈ [tcb.waitPrevCode, tcb.waitNextCode, tcb.runLeadPrevCode,
+      tcb.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
     (removeFromNotificationWaitQueue st tid).objects[k]? = st.objects[k]? := by
+  have hObj := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
+  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt st.objects f tid.word = f tcb := by
+    intro f; unfold WaitRing.tcbWordAt; rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hObj]
+  have hne : ∀ w, (⟨w⟩ : SeLe4n.ObjId) ≠ k → k.word ≠ w :=
+    fun w h e => h (by cases k; cases e; rfl)
   unfold removeFromNotificationWaitQueue
   simp only [hT]
   cases hS : tcb.ipcState with
   | blockedOnNotification oid =>
     dsimp only
     split
-    · have hR : ∀ (n' : Notification) h,
-          (st.rewriteObject oid (.notification n') h).objects[k]? = st.objects[k]? :=
-        fun n' h => SystemState.rewriteObject_objects_ne st oid k _ h (hOff oid hS) hInv
-      refine (unlinkNtfnNeighbours_objects_off _ _ _
-        (SystemState.updateTcb_preserves_objects_invExt _ _ _
-          (SystemState.rewriteObject_preserves_objects_invExt st oid _ _ hInv)) k ?_ hN).trans
-        ((SystemState.updateTcb_objects_ne _ tid _ k (hV oid hS)
-          (SystemState.rewriteObject_preserves_objects_invExt st oid _ _ hInv)).trans (hR _ _))
-      intro p hp
-      split at hp
-      · cases hp
-      · exact hP p hp
+    · rw [SystemState.rewriteObject_objects_ne _ oid k _ _ (hOff oid hS)
+        ((WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv)]
+      show (WaitRing.removeLinks st.objects _ tid.word)[WaitRing.keyOf k.word]? =
+        st.objects[WaitRing.keyOf k.word]?
+      refine WaitRing.removeLinks_get_off ⟨h0, tcb, hObj⟩
+        (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw]
+      · exact hne _ (hLinks _ (by simp))
+      · exact hne _ (hLinks _ (by simp))
+      · exact hne _ (hLinks _ (by simp))
+      · exact hne _ (hLinks _ (by simp))
     · rfl
   | _ => rfl
 

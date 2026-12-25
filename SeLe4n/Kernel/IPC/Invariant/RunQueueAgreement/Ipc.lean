@@ -20,34 +20,10 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (RunQueueStage)
 
-theorem modifyTcbOpt_runQueueStage {st st' : SystemState} {t? : Option SeLe4n.ThreadId}
-    {f : TCB → TCB} (h : modifyTcbOpt st t? f = .ok st')
-    (hf : ∀ x c, (f x).runLinkOn c = x.runLinkOn c)
-    (hm : TCB.StateMono f := by tcb_state_mono)
-    (hY : ∀ x, (f x).yieldToCode = x.yieldToCode := by yield_code_kept)
-    (hT : ∀ x, (f x).threadState = x.threadState := by intro _; rfl) :
-    RunQueueStage st st' := by
-  unfold modifyTcbOpt at h
-  split at h
-  · cases h; exact RunQueueStage.refl _
-  · exact modifyTcb_runQueueStage h hf hm hY hT
-
-theorem linkNtfnWaiter_runQueueStage {st st' : SystemState} {w : SeLe4n.ThreadId}
-    {tail : Option SeLe4n.ThreadId} (h : linkNtfnWaiter st w tail = .ok st') :
-    RunQueueStage st st' := by
-  unfold linkNtfnWaiter at h
-  split at h
-  · cases h
-  · rename_i st3 h3
-    exact (modifyTcb_runQueueStage h3 (fun _ _ => rfl)).trans
-      (modifyTcbOpt_runQueueStage h (fun _ _ => rfl))
-
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (storeTcbIpcState_runQueueStage (by with_reducible assumption) rfl))
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (storeTcbQueueLinks_runQueueStage (by with_reducible assumption)))
-macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
-  refine RunQueueStage.trans ?_ (linkNtfnWaiter_runQueueStage (by with_reducible assumption)))
 
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (endpointQueueRemoveDual_runQueueStage (by with_reducible assumption)))
@@ -109,9 +85,18 @@ theorem runQueueStage_of_ntfnLinksRewritten {st s : SystemState}
       fun _ _ _ _ d => SystemState.currentDequeuedUniqueExcept_of_eq
         (by rw [hD.scheduler_eq]) hL hM d, fun _ _ => hM⟩
 
-theorem detachNtfnHead_runQueueStage (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) : RunQueueStage st (detachNtfnHead st head next) :=
-  runQueueStage_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head next)
+theorem linkNtfnWaiter_runQueueStage {st st' : SystemState} {w : SeLe4n.ThreadId}
+    {headCode : UInt64} (h : linkNtfnWaiter st w headCode = st') :
+    RunQueueStage st st' := by
+  subst h
+  exact runQueueStage_of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st w headCode)
+
+macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
+  refine RunQueueStage.trans ?_ (linkNtfnWaiter_runQueueStage (by with_reducible assumption)))
+
+theorem detachNtfnHead_runQueueStage (st : SystemState) (head : SeLe4n.ThreadId) :
+    RunQueueStage st (detachNtfnHead st head) :=
+  runQueueStage_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head)
 
 /-- The bound thread a signal delivers to is current nowhere: it is blocked in
 a receive. -/
@@ -135,7 +120,7 @@ theorem boundTarget_blockedAt {st : SystemState} {nid : SeLe4n.ObjId} {t : SeLe4
   let ⟨tcb, hT, hS⟩ := boundDeliveryTarget?_some st nid t e hB
   ⟨tcb, hT, by rw [hS]; exact fun h => by cases h⟩
 macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
-  refine SystemState.currentNowhere.of_scheduler_eq (detachNtfnHead_scheduler _ _ _) ?_)
+  refine SystemState.currentNowhere.of_scheduler_eq (detachNtfnHead_scheduler _ _) ?_)
 macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
   refine SystemState.currentNowhere.of_scheduler_eq
     (storeTcbSignalWoken_scheduler_eq _ _ _ _ (by with_reducible assumption)) ?_)
@@ -150,15 +135,28 @@ theorem notificationSignalOnCore_runQueueStage (notificationId : SeLe4n.ObjId)
     (hHeads : notificationHeadsWakeable st) :
     RunQueueStage st (notificationSignalOnCore notificationId badge c st).1 := by
   unfold notificationSignalOnCore
-  repeat' (first | split | dsimp only)
-  all_goals first
-    | exact RunQueueStage.refl _
-    | (refine (((storeObject_notificationOver_runQueueStage (by assumption) (by assumption)).trans
-         (storeTcbSignalWoken_runQueueStage (by assumption))).trans
-         (detachNtfnHead_runQueueStage _ _ _)).then_wake _ ?_
-         (notificationHeadsWakeable.blocked hHeads (by assumption) (by assumption))
-       run_queue_current_nowhere; done)
-    | exact storeObject_notificationOver_runQueueStage (by assumption) (by assumption)
+  split
+  · rename_i ntfn hN
+    split
+    · rename_i w hH
+      dsimp only
+      split
+      · exact RunQueueStage.refl _
+      · rename_i st1 hS
+        split
+        · exact RunQueueStage.refl _
+        · rename_i st2 hT
+          refine (((detachNtfnHead_runQueueStage st w).trans
+            (storeObject_notificationOver_runQueueStage
+              (by rw [detachNtfnHead_getNotification?]; exact hN) hS)).trans
+            (storeTcbSignalWoken_runQueueStage hT)).then_wake c ?_
+            (notificationHeadsWakeable.blocked hHeads hN hH)
+          run_queue_current_nowhere
+    · repeat' (first | split | dsimp only)
+      all_goals first
+        | exact RunQueueStage.refl _
+        | exact storeObject_notificationOver_runQueueStage hN (by assumption)
+  · split <;> exact RunQueueStage.refl _
 
 /-- The signal to a bound thread blocked in a receive, or the plain signal. -/
 theorem notificationSignalBoundOnCore_runQueueStage (notificationId : SeLe4n.ObjId)
@@ -235,23 +233,23 @@ theorem storeTcbIpcStateAndMessage_fromTcb_scheduler_eq {st st' : SystemState}
 the TCB read before it (the store wrote the notification's own slot), its link
 onto the waiter list, then its deschedule — core `c`'s current thread blocked
 and descheduled. -/
-theorem notificationWait_block_runQueueEntryStage {st st1 st2 st3 : SystemState}
+theorem notificationWait_block_runQueueEntryStage {st st1 st2 : SystemState}
     {notificationId : SeLe4n.ObjId} {ntfn n' : Notification} {waiter : SeLe4n.ThreadId}
-    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {tail : Option SeLe4n.ThreadId}
+    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt64}
     {c : Concurrency.CoreId}
     (hN : st.getNotification? notificationId = some ntfn)
     (hT : lookupTcb st waiter = some tcb)
     (hS1 : storeObject notificationId (.notification n') st = .ok ((), st1))
     (hCode : n'.schedContextCode = ntfn.schedContextCode)
     (hS2 : storeTcbIpcStateAndMessage_fromTcb st1 waiter tcb s m = .ok st2)
-    (hL : linkNtfnWaiter st2 waiter tail = .ok st3)
     (hCur : st.scheduler.currentOnCore c = some waiter) (hNI : isIdleThreadId waiter = false) :
-    SystemState.RunQueueEntryStage st (removeRunnableOnCore st3 waiter c) := by
+    SystemState.RunQueueEntryStage st
+      (removeRunnableOnCore (linkNtfnWaiter st2 waiter headCode) waiter c) := by
   have hC1 : st1.scheduler.currentOnCore c = some waiter :=
     currentOnCore_of_scheduler_eq (storeObject_scheduler_eq _ _ _ _ hS1) hCur
-  have hC3 : st3.scheduler.currentOnCore c = some waiter :=
-    currentOnCore_of_scheduler_eq (linkNtfnWaiter_scheduler_eq hL)
-      (currentOnCore_of_scheduler_eq (storeTcbIpcStateAndMessage_fromTcb_scheduler_eq hS2) hC1)
+  have hC2 : st2.scheduler.currentOnCore c = some waiter :=
+    currentOnCore_of_scheduler_eq (storeTcbIpcStateAndMessage_fromTcb_scheduler_eq hS2) hC1
+  have hC3 : (linkNtfnWaiter st2 waiter headCode).scheduler.currentOnCore c = some waiter := hC2
   have w : SystemState.RunQueueWindowStage (.block c) st st2 :=
     SystemState.RunQueueWindowStage.of_invExt fun hInv => by
       have hNo := (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mp hN
@@ -267,8 +265,8 @@ theorem notificationWait_block_runQueueEntryStage {st st1 st2 st3 : SystemState}
         exact ((storeObject_notificationOver_runQueueStage hN hS1 hCode).window _).trans
           (SystemState.RunQueueWindowStage.storeObject_block hS
             ((SystemState.getTcb?_eq_some_iff st1 waiter tcb).mpr hT1) (fun _ => rfl) rfl hC1 hNI)
-  exact (w.trans ((linkNtfnWaiter_runQueueStage hL).window _)).dispatch
-    (SystemState.RunQueueDispatchStage.descheduleCurrent st3 c waiter hC3)
+  exact (w.trans ((linkNtfnWaiter_runQueueStage rfl).window _)).dispatch
+    (SystemState.RunQueueDispatchStage.descheduleCurrent _ c waiter hC3)
 
 /-- The wait of core `c`'s current thread: a pending badge is taken with a
 `.ready` mark; otherwise the waiter blocks. -/
@@ -283,7 +281,7 @@ theorem notificationWaitOnCore_runQueueEntryStage (notificationId : SeLe4n.ObjId
     | exact ((storeObject_notificationOver_runQueueStage (by assumption) (by assumption)).trans
          (storeTcbIpcState_runQueueStage (by assumption) rfl)).entry
     | exact notificationWait_block_runQueueEntryStage (by assumption) (by assumption)
-         (by assumption) (by first | rfl | simp_all) (by assumption) (by assumption) hCur hNI
+         (by assumption) (by first | rfl | simp_all) (by assumption) hCur hNI
 
 /-- A wait that takes a pending badge links nothing and unlinks nothing: the
 notification's store and the waiter's `.ready` mark, whichever core it runs on

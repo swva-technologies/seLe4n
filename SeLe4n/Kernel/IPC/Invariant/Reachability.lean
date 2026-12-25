@@ -710,22 +710,18 @@ theorem donationChainWitness_wellFormed :
 -- ============================================================================
 
 /-- **A notification a thread waits on is not quiescent**: the thread is in its
-queue (`notificationWaiterConsistent`'s membership clause), so the queue has a
-head. -/
+ring (`notificationWaiterConsistent`'s membership clause), so the ring has a
+first waiter. -/
 theorem notificationWaiterConsistent.waitedOn_not_quiescent {st : SystemState}
     (h : notificationWaiterConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
     {oid : SeLe4n.ObjId} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hB : tcb.ipcState = .blockedOnNotification oid) : passiveObjectQuiescent st oid = false := by
-  have hHead : ∀ {u : SeLe4n.ThreadId}, notificationQueueReaches st oid u →
-      ∃ ntfn hd, st.objects[oid]? = some (.notification ntfn) ∧ ntfn.waitHead = some hd := by
-    intro u hR
-    induction hR with
-    | head hN hH => exact ⟨_, _, hN, hH⟩
-    | next _ _ _ ih => exact ih
-  obtain ⟨ntfn, hd, hN, hH⟩ := hHead (h.reaches hT hB)
+  obtain ⟨ntfn, hN⟩ := h.2.1 tid tcb oid hT hB
   cases hq : passiveObjectQuiescent st oid with
   | false => rfl
-  | true => rw [(passiveObjectQuiescent_notification hq hN).1] at hH; cases hH
+  | true =>
+    exact absurd hB (h.not_blocked_of_waitHead_none hN
+      (passiveObjectQuiescent_notification hq hN).1 hT)
 
 /-- **The retire keeps the notification queues**: it keeps every thread, keeps
 every notification it leaves, and erases none a thread waits on — that one's
@@ -1003,25 +999,22 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       simp only [TCB.queuePPrev, e.1, e.2, QueuePPrev.ofTag] at hAg
       exact prevX hAg
     have hNW := h.notificationWaiterConsistent
-    have f4 : SeLe4n.ThreadId.linkIs u.waitNextCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    -- WS-WQ: a waiter's neighbours wait with it; a thread waiting nowhere holds no link
+    have fW : ∀ {n : UInt64}, (u.waitNextCode = n ∨ u.waitPrevCode = n) →
+        SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = false := fun {n} hn => Bool.eq_false_iff.mpr fun e => by
+      have hnx : n = x.word := by
+        simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at e
+        exact e.2
       by_cases hb : ∃ oid, u.ipcState = .blockedOnNotification oid
       · obtain ⟨oid, hb⟩ := hb
-        obtain ⟨_, -, -, -, hNx⟩ := hNW.2.1 _ u oid hU hb
-        obtain ⟨-, tb, hB, hBl, -⟩ := hNx _ (decL e)
-        exact notBlocked hB _ (by intro e'; cases e') hBl
-      · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).2
-        unfold TCB.waitNext at this; rw [decL e] at this; cases this
-    have f5 : SeLe4n.ThreadId.linkIs u.waitPrevCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
-      have hp : u.waitPrev = some (SeLe4n.ThreadId.ofObjId x) := decL e
-      by_cases hb : ∃ oid, u.ipcState = .blockedOnNotification oid
-      · obtain ⟨oid, hb⟩ := hb
-        obtain ⟨ntfn, hN, hHd, -⟩ := hNW.2.1 _ u oid hU hb
-        rcases hHd with hH | ⟨a, ta, hPa, hA, hAB, -⟩
-        · rw [hNW.headNoPrev hN hH hU] at hp; cases hp
-        · rw [hp] at hPa; cases hPa
-          exact notBlocked hA _ (by intro e'; cases e') hAB
-      · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).1
-        rw [hp] at this; cases this
+        obtain ⟨tv, hV, hVb⟩ := hNW.link_blocked hK hb (v := n) hn
+        rw [hnx] at hV
+        exact notBlocked hV _ (by intro e'; cases e') hVb
+      · obtain ⟨hP0, hN0⟩ := hNW.offRing hU (fun oid e' => hb ⟨oid, e'⟩)
+        have hn0 : n = 0 := by rcases hn with hn | hn <;> rw [← hn] <;> assumption
+        simp [SeLe4n.ThreadId.linkIs, hn0] at e
+    have f4 : SeLe4n.ThreadId.linkIs u.waitNextCode ⟨x.word⟩ = false := fW (.inl rfl)
+    have f5 : SeLe4n.ThreadId.linkIs u.waitPrevCode ⟨x.word⟩ = false := fW (.inr rfl)
     have fRun : (decide (u.runCoreCode < Concurrency.numCores) &&
         (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩)) = false := by
       cases g : (decide (u.runCoreCode < Concurrency.numCores)) with
@@ -1077,12 +1070,10 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       have hE := hTB.1 (decL e); rw [hReady] at hE; cases hE
     simp only [objectNamesThread, g1, g2, g3, g4, Bool.or_false]
   | notification n =>
-    obtain ⟨-, hHd, hTl⟩ := h.notificationWaiterConsistent.1 k n hK
     have g1 : SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
-      obtain ⟨tb, hB, hBl⟩ := hHd _ (decL e)
-      exact notBlocked hB _ (by intro e'; cases e') hBl
-    have g2 : SeLe4n.ThreadId.linkIs n.waitTailCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
-      obtain ⟨tb, hB, hBl, -⟩ := hTl _ (decL e)
+      have hH : n.waitHead = some (SeLe4n.ThreadId.ofObjId x) := decL e
+      obtain ⟨tb, hB, hBl⟩ := waitHead_blocked_of_notificationWaiterConsistent
+        h.notificationWaiterConsistent hK hH
       exact notBlocked hB _ (by intro e'; cases e') hBl
     have g3 : SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       have hB := (hI.notificationBindingReciprocal k).2 x (by
@@ -1091,7 +1082,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         rw [decL e]; rfl)
       have hB' : (notificationBindingCodes st.objects[x]?).1 = k.val + 1 := hB
       simp [notificationBindingCodes, KernelObject.bindingCodes, hTx, hBN] at hB'
-    simp only [objectNamesThread, g1, g2, g3, Bool.or_false]
+    simp only [objectNamesThread, g1, g3, Bool.or_false]
   | reply r =>
     have g : SeLe4n.ThreadId.linkIs r.callerCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, -, ep, hBl⟩ :=

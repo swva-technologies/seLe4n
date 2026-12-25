@@ -626,15 +626,15 @@ theorem notificationWaitOnCore_preserves_projection {n : SeLe4n.ObjId}
     {r : Option SeLe4n.Badge} (hValid : LabelingContextValid ctx)
     (hNtfnHigh : objectObservable ctx observer n = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
-    (hTailHigh : ∀ ntfn t, st.getNotification? n = some ntfn → ntfn.pendingBadge = none →
-      ntfn.waitTail = some t → objectObservable ctx observer t.toObjId = false)
+    (hRingHigh : ∀ t, (notificationWaitRing st n waiter).Names t →
+      objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (h : notificationWaitOnCore n waiter c st = (st', .ok r)) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hWaiterObjHigh := hValid.coherenceImpliesObjectHigh observer waiter hWaiterHigh
   cases r with
   | none =>
-    obtain ⟨ntfn, tcb, stA, stB, stC, hPre, hL, hS, hT, hK, rfl⟩ :=
+    obtain ⟨ntfn, tcb, stA, stB, hPre, hL, hS, hT, rfl⟩ :=
       notificationWaitOnCore_blocked_cases h
     have hPB : ntfn.pendingBadge = none := by
       have hN := (SystemState.getNotification?_eq_some_iff _ _ _).mpr hPre
@@ -653,14 +653,16 @@ theorem notificationWaitOnCore_preserves_projection {n : SeLe4n.ObjId}
       lookupTcb_preserved_by_storeObject_notification hL hPre hObjInv hS
     rw [storeTcbIpcStateAndMessage_fromTcb_eq hLkA] at hT
     have hInvA := storeObject_preserves_objects_invExt st stA n _ hObjInv hS
-    have hInvB := storeTcbIpcStateAndMessage_preserves_objects_invExt stA stB waiter _ _ hInvA hT
-    obtain ⟨st3, hL3, hR3⟩ := linkNtfnWaiter_ok_cases hK
-    have hInv3 := modifyTcb_preserves_objects_invExt hInvB hL3
-    rw [removeRunnableOnCore_preserves_projection ctx observer stC waiter c hWaiterHigh,
-      modifyTcbOpt_preserves_projection ctx observer
-        (fun t ht => hTailHigh ntfn t ((SystemState.getNotification?_eq_some_iff _ _ _).mpr hPre) hPB ht)
-        hInv3 hR3,
-      modifyTcb_preserves_projection ctx observer hWaiterObjHigh hInvB hL3,
+    have hA : WaitRing.RingFieldsAgree st.objects stB.objects :=
+      (ringFieldsAgree_of_storeObject_nonTcb (fun _ e => by rw [hPre] at e; cases e)
+        (fun _ e => by cases e) hObjInv hS).trans
+      (ringFieldsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
+        (.blockedOnNotification n)) (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) hInvA hT)
+    have hLinkHigh := linkNtfnWaiter_preserves_projection_of_agree ctx observer hA
+      hWaiterObjHigh hRingHigh
+    rw [notificationWaitHeadCode_of_objects hPre hPB] at hLinkHigh
+    rw [removeRunnableOnCore_preserves_projection ctx observer _ waiter c hWaiterHigh,
+      hLinkHigh,
       storeTcbIpcStateAndMessage_preserves_projection ctx observer stA stB waiter _ _
         hWaiterObjHigh hInvA hT,
       storeObject_preserves_projection ctx observer st stA n _ hNtfnHigh hObjInv hS]
@@ -719,8 +721,8 @@ theorem notificationWaitCrossCoreDispatchChecked_preserves_projection {n : SeLe4
     {waiter : SeLe4n.ThreadId} {c : CoreId} {st st' : SystemState}
     {r : Option SeLe4n.Badge} (hValid : LabelingContextValid ctx)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
-    (hTailHigh : ∀ ntfn t, st.getNotification? n = some ntfn → ntfn.pendingBadge = none →
-      ntfn.waitTail = some t → objectObservable ctx observer t.toObjId = false)
+    (hRingHigh : ∀ t, (notificationWaitRing st n waiter).Names t →
+      objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (h : notificationWaitCrossCoreDispatchChecked ctx n waiter c st = (st', .ok r)) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -731,7 +733,7 @@ theorem notificationWaitCrossCoreDispatchChecked_preserves_projection {n : SeLe4
   · split at h
     · cases h
     · rw [h] at hF
-      exact notificationWaitOnCore_preserves_projection hValid hN hWaiterHigh hTailHigh hObjInv h
+      exact notificationWaitOnCore_preserves_projection hValid hN hWaiterHigh hRingHigh hObjInv h
   · cases h
 
 /-- **`maybeReturnSchedContext` is invisible** at a hidden thread when the
@@ -760,8 +762,8 @@ theorem completeSignalArm_preserves_projection {tid : SeLe4n.ThreadId}
     {n : SeLe4n.ObjId} {c : CoreId} {st st' : SystemState}
     (hValid : LabelingContextValid ctx)
     (hReceiverHigh : threadObservable ctx observer tid = false)
-    (hTailHigh : ∀ ntfn t, st.getNotification? n = some ntfn → ntfn.pendingBadge = none →
-      ntfn.waitTail = some t → objectObservable ctx observer t.toObjId = false)
+    (hRingHigh : ∀ t, (notificationWaitRing st n tid).Names t →
+      objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt) (hBind : bindingLabelsEqual ctx st)
     (h : completeSignalArm ctx tid n c st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -783,7 +785,7 @@ theorem completeSignalArm_preserves_projection {tid : SeLe4n.ThreadId}
       rw [← hCtxHidden s hS]
       exact hN
     have hP1 := notificationWaitCrossCoreDispatchChecked_preserves_projection hValid
-      hReceiverHigh hTailHigh hObjInv hW
+      hReceiverHigh hRingHigh hObjInv hW
     have hF := notificationWaitCrossCoreDispatchChecked_fst_of_ok ctx n tid c st st1 r hW
     have hWait : notificationWaitOnCore n tid c st = (st1, .ok r) := by
       unfold notificationWaitCrossCoreDispatchChecked at hW
@@ -988,6 +990,87 @@ def receiveLegHidden (ctx : LabelingContext) (observer : IfObserver) (st : Syste
   (∀ s, CNodeSlotsKept st s → capTransferHidden ctx observer
       (receiveCapRequest st endpointId) (receiverCapTarget? st receiver) s)
 
+/-- WS-WQ: **a receive that completes a signal joins no ring**: the bound
+notification holds a word, so its wait reads no first waiter and names no ring
+neighbour. -/
+theorem receiveCompletesSignal_waitRing_empty {st : SystemState} {tid t : SeLe4n.ThreadId}
+    (h : receiveCompletesSignal ctx st tid = true) :
+    ¬ (notificationWaitRing st (receiverBoundNotification st tid) tid).Names t := by
+  intro ht
+  have h0 : notificationWaitHeadCode st (receiverBoundNotification st tid) = 0 := by
+    unfold notificationWaitHeadCode
+    cases hN : st.getNotification? (receiverBoundNotification st tid) with
+    | none => rfl
+    | some ntfn =>
+      have hB := receiveCompletesSignal_pendingBadge h ntfn hN
+      dsimp only
+      cases e : ntfn.pendingBadge with
+      | none => rw [e] at hB; cases hB
+      | some _ => rfl
+  unfold notificationWaitRing at ht
+  dsimp only at ht
+  rw [h0, ite_eq_left rfl] at ht
+  rcases ht with e | e | e | e <;> cases e
+
+/-- WS-WQ: **every ring neighbour a wait joins beside carries the
+notification's label**: the first waiter does (`notificationLabelsAgree`), the
+waiter the newcomer joins before is the first or one the walk reached over run
+leader links (`WaitRing.label_insertPoint`), and its predecessor and previous run
+leader are named by its own links (`WaitRing.LinksLabelled`). -/
+theorem notificationWaitRing_label {st : SystemState} {nid : SeLe4n.ObjId}
+    {waiter t : SeLe4n.ThreadId} (hN : notificationLabelsAgree ctx st)
+    (ht : (notificationWaitRing st nid waiter).Names t) :
+    ctx.threadLabelOf t = ctx.objectLabelOf nid := by
+  have hL := hN.linksLabelled
+  have key : ∀ w, WaitRing.InClass (threadWordLabel ctx) (ctx.objectLabelOf nid) w →
+      SeLe4n.ThreadId.ofLinkCode w = some t → ctx.threadLabelOf t = ctx.objectLabelOf nid := by
+    intro w hw ho
+    unfold SeLe4n.ThreadId.ofLinkCode at ho
+    split at ho
+    · cases ho
+    · next hw0 => cases ho; exact hw.resolve_left hw0
+  unfold notificationWaitRing at ht
+  dsimp only at ht
+  generalize hh : notificationWaitHeadCode st nid = h at ht
+  by_cases h0 : h = 0
+  · rw [ite_eq_left h0] at ht
+    rcases ht with e | e | e | e <;> cases e
+  rw [ite_eq_right h0] at ht
+  have hH : threadWordLabel ctx h = ctx.objectLabelOf nid := by
+    unfold notificationWaitHeadCode at hh
+    cases hNt : st.getNotification? nid with
+    | none => rw [hNt] at hh; exact absurd hh.symm h0
+    | some ntfn =>
+      rw [hNt] at hh
+      dsimp only at hh
+      cases hB : ntfn.pendingBadge with
+      | some _ => rw [hB] at hh; exact absurd hh.symm h0
+      | none =>
+        rw [hB] at hh
+        dsimp only at hh
+        have hG := (notificationLabelsAgree_notification hN hNt).2 ⟨h⟩ (by
+          unfold Notification.waitHead SeLe4n.ThreadId.ofLinkCode
+          rw [hh, ite_eq_right h0])
+        unfold notificationFlowGate at hG
+        exact ((twoWayLabelGate_iff_eq _ _).mp hG).symm
+  generalize hb : WaitRing.insertPoint st.objects h waiter.word = b at ht
+  have hc : threadWordLabel ctx (if b ≠ 0 then b else h) = ctx.objectLabelOf nid := by
+    by_cases hb0 : b ≠ 0
+    · rw [ite_eq_left hb0]
+      rw [← hb] at hb0 ⊢
+      exact (WaitRing.label_insertPoint hL hb0).trans hH
+    · rw [ite_eq_right hb0]; exact hH
+  generalize (if b ≠ 0 then b else h) = c at ht hc
+  obtain ⟨_, hpc, _, hgp⟩ := hL.read hc
+  rcases ht with e | e | e | e
+  · exact key _ hpc e
+  · exact key _ (.inr hc) e
+  · dsimp only at e
+    split at e
+    · exact key _ hgp e
+    · cases e
+  · cases e
+
 /-- **The resolved receive (`receiveResolvedArm`) is invisible** at a hidden
 receiver the endpoint admitted (`hG`, the receive gate's label equation):
 - a completed bound notification is `completeSignalArm_preserves_projection`,
@@ -1020,10 +1103,7 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
   by_cases hSig : receiveCompletesSignal ctx st tid = true
   · simp only [hSig, ↓reduceIte] at h
     exact completeSignalArm_preserves_projection hValid hReceiverHigh
-      (fun ntfn _ hN hPB _ => by
-        have := receiveCompletesSignal_pendingBadge hSig ntfn hN
-        rw [hPB] at this
-        cases this)
+      (fun _ ht => absurd ht (receiveCompletesSignal_waitRing_empty hSig))
       hObjInv hLend.2 h
   simp only [Bool.not_eq_true] at hSig
   by_cases hNb : receiveFindsNothing (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st
@@ -1158,13 +1238,11 @@ theorem completeSignalArm_unlessWaitFindsNothing_preserves_projection {tid : SeL
     exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _ hObjInv
   · have hL := completeSignalArm_label_of_ok h
     refine completeSignalArm_preserves_projection hValid hWaiterHigh ?_ hObjInv hBind h
-    intro ntfn t hNt _ hT
-    have hG := (notificationLabelsAgree_notification hN hNt).2.2 t hT
-    unfold notificationFlowGate at hG
-    have hE := (twoWayLabelGate_iff_eq _ _).mp hG
+    intro t ht
+    have hE := notificationWaitRing_label hN ht
     refine hValid.coherenceImpliesObjectHigh observer t ?_
     unfold threadObservable at hWaiterHigh ⊢
-    rw [← hE, ← hL]
+    rw [hE, ← hL]
     exact hWaiterHigh
 
 end ReceiveProjection

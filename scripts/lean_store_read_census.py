@@ -2180,6 +2180,14 @@ INDIRECT_BASELINE = {
      "appendLinkObjects", "param", "write"): 1,
     ("SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean",
      "mapTcbAtCodeObjects", "param", "write"): 1,
+    # The wait ring's reads and its one cell write (WS-WQ): every ring step is
+    # stated over the object store alone, so a link write rewrites the TCB's cell
+    # while the store is the only reference (`ObjectStore.applyCellUpdate`), and
+    # the ring's lemmas never mention a non-object field.  The notification and
+    # the thread a step writes beside the ring go through `storeObject`.
+    ("SeLe4n/Kernel/IPC/WaitRing/Store.lean", "prioAt", "param", "read"): 1,
+    ("SeLe4n/Kernel/IPC/WaitRing/Store.lean", "tcbWordAt", "param", "read"): 1,
+    ("SeLe4n/Kernel/IPC/WaitRing/Store.lean", "writeTcb", "param", "write"): 1,
 }
 
 #: The exemptions `table_primitive_declarations` is expected to match, so a

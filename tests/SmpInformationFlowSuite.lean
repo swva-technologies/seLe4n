@@ -4353,7 +4353,15 @@ private def rendezvousState : SystemState :=
           crossCoreEndpoint
             (.endpoint (Endpoint.ofQueues {} { head := some crossCoreReceiver, tail := some crossCoreReceiver }))).insert
           crossCoreWaiter.toObjId
-            (.tcb ((mkTcb 1021 40 (some c2)).setIpcState (.blockedOnNotification highNotification))) }
+            (.tcb (TCB.setIpcState
+              -- Alone on its notification's ring: its own predecessor,
+              -- successor and run leader.
+              { mkTcb 1021 40 (some c2) with
+                waitNextCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
+                waitPrevCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
+                runLeadNextCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
+                runLeadPrevCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter) }
+              (.blockedOnNotification highNotification))) }
 
 /-- The same state with a **waiter** parked on the high notification, so the
 notification write set computes its non-degenerate branch too. -/
@@ -4362,7 +4370,6 @@ private def waitingNotificationState : SystemState :=
       objects := rendezvousState.objects.insert highNotification
         (.notification { state := .waiting
                          waitHeadCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                         waitTailCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
                          hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
                          boundTCBCode := 0 })
       -- The victim must genuinely occupy core 2's run queue, or the composed
@@ -9821,7 +9828,7 @@ private def runDeclassifiedSignalReceiverGateChecks : IO Unit := do
      (match declassSignalDefault.1.getNotification? highNotification,
         declassSignalState.getNotification? highNotification with
       | some n', some n => decide (n'.pendingBadge = n.pendingBadge) &&
-                           decide (n'.waitHead = n.waitHead ∧ n'.waitTail = n.waitTail)
+                           decide (n'.waitHead = n.waitHead)
       | _, _ => false) &&
      runQueueAgreeOn declassSignalState declassSignalDefault.1 c2)
   -- And the footprint consults no policy at all.
@@ -10982,7 +10989,7 @@ private def runTaintFootprintChecks : IO Unit := do
         ∉ sendSet.pairs) &&
      decide ((SeLe4n.Kernel.Concurrency.stateLevelLock, SeLe4n.Kernel.Concurrency.AccessMode.write)
         ∉ (SeLe4n.Kernel.Concurrency.lockSet_notificationWait highCurrent probeCNode
-             highNotification none).pairs))
+             highNotification {}).pairs))
   -- WS-ZA ZA5.4 part 14: the carve that replaced the in-place retype declares
   -- it too, for the CDT edge and the object index its child joins.
   assertBool "the carve DOES declare the coarse table lock, for the CDT and the object index"

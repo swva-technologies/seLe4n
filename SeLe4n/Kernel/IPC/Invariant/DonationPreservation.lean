@@ -1308,17 +1308,56 @@ theorem modifyTcb_ntfnLinks_preserves_ipcInvariantFull {st st' : SystemState}
   exact ipcInvariantFull_of_tcbFieldUpdate st st' tid.toObjId tcb _ hInv hPre hAt hFrame
     rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
-/-- WS-ZA ZA4.4: so does the link-in of a parked waiter. -/
+/-- WS-WQ: one link-only write of a ring member's record (`WaitRing.writeTcb`)
+preserves the whole bundle: no conjunct reads the ring links. -/
+theorem writeTcbLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectStore)
+    (k : WaitRing.Word) {g : TCB → TCB} (hg : ∀ t, tcbNtfnLinkRewrite (g t) t)
+    (hInv : ipcInvariantFull { st with objects := o }) :
+    ipcInvariantFull { st with objects := WaitRing.writeTcb o k g } := by
+  by_cases hk : k ≠ 0 ∧ ∃ t, o[WaitRing.keyOf k]? = some (.tcb t)
+  · obtain ⟨hk0, t, ht⟩ := hk
+    obtain ⟨np, nn, lp, ln, hEq⟩ := hg t
+    refine ipcInvariantFull_of_tcbFieldUpdate _ _ (WaitRing.keyOf k) t (g t) hInv ht ?_ ?_
+      (by rw [hEq]) (by rw [hEq]) (by rw [hEq]; try rfl) (by rw [hEq]; try rfl)
+      (by rw [hEq]; try rfl) (by rw [hEq]) (by rw [hEq]; try rfl) (by rw [hEq]; try rfl)
+      (by rw [hEq]; try rfl) (by rw [hEq])
+    · show (WaitRing.writeTcb o k g)[WaitRing.keyOf k]? = _
+      rw [WaitRing.writeTcb_get, ite_eq_left ⟨hk0, rfl⟩, ht]; rfl
+    · intro x hx
+      show (WaitRing.writeTcb o k g)[WaitRing.keyOf x.word]? = o[WaitRing.keyOf x.word]?
+      exact WaitRing.writeTcb_get_ne _ _ _ fun e => hx (by cases x; cases e; rfl)
+  · refine ipcInvariantFull_of_getElem_eq (fun x => ?_) hInv
+    show (WaitRing.writeTcb o k g)[WaitRing.keyOf x.word]? = o[WaitRing.keyOf x.word]?
+    rw [WaitRing.writeTcb_get]
+    split
+    · rename_i hc
+      obtain ⟨hk0, hkx⟩ := hc
+      cases ho : o[WaitRing.keyOf x.word]? with
+      | none => rfl
+      | some obj =>
+        cases obj with
+        | tcb t => exact absurd ⟨hk0, t, hkx ▸ ho⟩ hk
+        | _ => rfl
+    · rfl
+
+/-- WS-ZA ZA4.4, WS-WQ: so does the link-in of a parked waiter: every write it
+makes is a link-only write of one record. -/
 theorem linkNtfnWaiter_preserves_ipcInvariantFull {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {tail : Option SeLe4n.ThreadId}
-    (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (h : linkNtfnWaiter st waiter tail = .ok st') : ipcInvariantFull st' := by
-  obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
-  have hInv3 := modifyTcb_ntfnLinks_preserves_ipcInvariantFull (fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hInv hObjInv h3
-  rcases modifyTcbOpt_ok_cases h4 with ⟨_, rfl⟩ | ⟨_, _, h4⟩
-  · exact hInv3
-  · exact modifyTcb_ntfnLinks_preserves_ipcInvariantFull (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hInv3
-      (modifyTcb_preserves_objects_invExt hObjInv h3) h4
+    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    (hInv : ipcInvariantFull st) (h : linkNtfnWaiter st waiter headCode = st') :
+    ipcInvariantFull st' := by
+  subst h
+  have hInv0 : ipcInvariantFull { st with objects := st.objects } := hInv
+  unfold linkNtfnWaiter
+  dsimp only
+  generalize WaitRing.insertPoint st.objects headCode waiter.word = b
+  unfold WaitRing.insertLinks
+  simp only [WaitRing.spliceMainO, WaitRing.spliceLeaderO, WaitRing.setNx, WaitRing.setPv,
+    WaitRing.setGn, WaitRing.setGp]
+  (repeat' split) <;>
+  repeat (first
+    | exact hInv0
+    | refine writeTcbLinks_preserves_ipcInvariantFull st _ _ (fun t => ⟨_, _, _, _, rfl⟩) ?_)
 
 /-- IPC de-threading D2: `notificationWait` preserves `ipcInvariantFull`: the
 park does (`notificationWaitPark_preserves_ipcInvariantFull`), and so does the
@@ -1343,8 +1382,7 @@ theorem notificationWait_preserves_ipcInvariantFull
       hObjInv hWaiterNotRecv hWaiterNotReply hAllBudgetsNone hWaiterReady hP
   · exact linkNtfnWaiter_preserves_ipcInvariantFull
       (notificationWaitPark_preserves_ipcInvariantFull st stP notificationId waiter _ hInv
-        hObjInv hWaiterNotRecv hWaiterNotReply hAllBudgetsNone hWaiterReady hP)
-      (notificationWaitPark_preserves_objects_invExt hObjInv hP) hL
+        hObjInv hWaiterNotRecv hWaiterNotReply hAllBudgetsNone hWaiterReady hP) hL
 /-- WS-RR RR2.6: `donateSchedContext` preserves the object store's extended
 invariant — its three stores are `storeObject`s, which do.  The mirror
 `returnDonatedSchedContext_preserves_objects_invExt` was already in the tree; the
