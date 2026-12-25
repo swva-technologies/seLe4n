@@ -1654,7 +1654,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       rw [hT] at hDisp
       simp only at hDisp
       have hDisp := schedContextBindLabelGate_ok hDisp
-      simp only at hDisp
+      dsimp -failIfUnchanged only at hDisp
       rw [resolveSchedContextBindNotificationCode_eq_zero_of_thread hRes] at hDisp
       simp only at hDisp
       rw [hRes] at hDisp

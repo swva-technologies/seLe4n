@@ -366,7 +366,8 @@ theorem replyTransferCaps_scIdLinksAgree (pre : SystemState) (replier caller : S
       rw [ipcUnwrapCaps_getSchedContext?_eq caps none rtcb slot? stR st' summary s hInvR hU]⟩
     have e := congrArg (Option.map (fun t : TCB => t.schedContextBinding.scId?))
       (ipcUnwrapCaps_getTcb?_eq caps none rtcb slot? stR st' summary x hInvR hU)
-    simpa only [Option.map_map, Function.comp_def] using e
+    simp only [Option.map_map, Function.comp_def] at e
+    exact e
 
 /-- The delivered message's frame is a write of the answered thread's TCB. -/
 theorem stageDeliveredMessage_scIdLinksAgree (st : SystemState) (tid : SeLe4n.ThreadId)

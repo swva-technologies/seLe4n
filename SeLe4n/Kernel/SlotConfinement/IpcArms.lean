@@ -1320,8 +1320,10 @@ head cut, then the teardown, both per-core silent. -/
 theorem cancelIpcKeepingContexts_confinedToCores (s : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) :
     observableSlotsConfinedToCores s (Lifecycle.Suspend.cancelIpcKeepingContexts s tid tcb) [] := by
-  simpa only [List.nil_append] using observableSlotsConfinedToCores.append
+  have h := observableSlotsConfinedToCores.append
     (cutCancelledCallerHead_confinedToCores s tcb) (cancelIpcBlocking_confinedToCores _ tid tcb)
+  simp only [List.nil_append] at h
+  exact h
 
 /-- WS-ZA ZA6.33: `tcbReleaseRemove` is per-core silent: the replenish queue is
 not one of the confined slots. -/
