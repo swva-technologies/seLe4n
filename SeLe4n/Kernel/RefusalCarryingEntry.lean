@@ -40,6 +40,16 @@ so the entry builds no message info; none on a receive-phase syscall. -/
   syscallExtraCapCount sid
     ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toNat
 
+/-- `routedExtraCapCount` read through `wordToNatSmall`: two bits never build a
+big number. -/
+@[inline] def routedExtraCapCountImpl (sid : SyscallId) (rf : SeLe4n.RegisterFile) : Nat :=
+  syscallExtraCapCount sid
+    (wordToNatSmall ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3))
+
+@[csimp] theorem routedExtraCapCount_eq_impl : @routedExtraCapCount = @routedExtraCapCountImpl := by
+  funext sid rf; unfold routedExtraCapCount routedExtraCapCountImpl
+  rw [wordToNatSmall_and _ _ (by decide)]
+
 /-- **What a route the decode refuses answers**, read on the caller `tcb`
 the entry found: a label the invoked capability's type does not take is
 refused once the operand and the message's extra capabilities are looked up,

@@ -1758,6 +1758,13 @@ capability, which seL4's `handleRecv` serves with no lookup of its own. -/
 `seL4_MessageInfo_get_extraCaps`). -/
 @[inline] def msgInfoWordExtraCaps (w : UInt64) : Nat := ((w >>> 7) &&& 3).toNat
 
+/-- `msgInfoWordExtraCaps` read through `wordToNatSmall`: two bits never build
+a big number. -/
+@[inline] def msgInfoWordExtraCapsImpl (w : UInt64) : Nat := wordToNatSmall ((w >>> 7) &&& 3)
+
+@[csimp] theorem msgInfoWordExtraCaps_eq_impl : @msgInfoWordExtraCaps = @msgInfoWordExtraCapsImpl := by
+  funext w; exact (wordToNatSmall_and _ _ (by decide)).symm
+
 /-- **The refusal of a label the invoked capability's type does not take**,
 the caller `tcb` naming the operand `capAddr` and `xc` extra capabilities.
 seL4's `handleInvocation` finds the operand (`lookupCapAndSlot`) and looks the
