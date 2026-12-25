@@ -1,4 +1,4 @@
-## v0.37.194 — The Lean runtime becomes its own crate (WS-VZ VZ1.1)
+## v0.37.195 — The Lean runtime becomes its own crate (WS-VZ VZ1.1)
 
 The kernel's Rust Lean runtime leaves the HAL and becomes the workspace crate
 `sele4n-lean-runtime`, so a user program that links Lean-compiled C (Odo's
@@ -54,6 +54,139 @@ README (and its eleven translations), `docs/DEVELOPMENT.md`,
 `docs/REGISTERED_DEBT.md` (the WS-VZ row's early obligation discharged),
 `docs/agent_guide/WORKSTREAM_CONTEXT.md` and
 `docs/planning/HYPERVISOR_SUPPORT_PLAN.md` (VZ1.1 and Odo X6 landed).
+## v0.37.194 — Notifications wait on a priority ring (WS-WQ WQ1.1, WQ1.2)
+
+The first two rows of WS-WQ, which puts the kernel's wait queues in seL4
+MCS's shape (`docs/planning/WAIT_QUEUE_PLAN.md`). A notification's waiters
+were a first-in-first-out queue with a head and a tail; they are now a
+circular ring through the waiting threads, held by one word on the
+notification, ordered by base priority and first-come within a priority, as
+seL4 MCS's `tcbAppend`.
+
+### The ring library (WQ1.1)
+
+- `SeLe4n/Kernel/IPC/WaitRing/` states a ring over link-reading functions:
+  its chain, rotation, splice and frame lemmas, the run leaders (the first
+  waiter of each priority run, linked by their own pair), the leader walk
+  with its 256-step bound, `insert_spec`, `remove_spec`, and the per-level
+  bounded-wait theorem. It imports only core.
+
+### Notifications on the ring (WQ1.2)
+
+- `Notification` keeps one word, `waitHeadCode`; the tail is the head's
+  predecessor. `TCB.ntfnPrev`/`ntfnNext` are renamed `waitPrev`/`waitNext`
+  and joined by `runLeadPrev`/`runLeadNext`.
+- A wait inserts by priority, walking only the run leaders
+  (`WaitRing.insertPoint`); a signal pops the head; cancel, finalise and
+  timeout remove (`WaitRing.removeLinks`, which clears all four of the
+  thread's links, so a thread off every ring holds none). A blocking wait no
+  longer refuses for a full queue.
+- A priority change re-sorts a waiting thread (`reprioritiseThread`,
+  seL4-MCS's `reorderNTFN`): it leaves its ring, takes the priority and
+  rejoins by it. The frozen mirror does the same (`frozenRequeueNtfnWaiter`).
+- `notificationWaiterConsistent` is restated over the ring, and every proof
+  family it fed is re-proved: the IPC bundle, scheduling keys, slot
+  confinement, mapping records, run queues, saved registers, kernel records
+  (the priority operations are now a core frame, since the ring links are in
+  the full record view), queue labels, context lenders and non-interference
+  (each ring write keeps a thread's links inside its label,
+  `WaitRing/Labels.lean`).
+- Every SMP lock footprint that relinks a ring names the neighbours it
+  writes (`RingNeighbours`, `lockSetExtendRing`); the priority footprints
+  name the neighbours the removal and the re-insertion relink
+  (`reprioritiseRings`, write set `reprioritiseThread_objects_off`). The
+  largest footprint is 14 locks of 32.
+
+### Tests
+
+- The SMP notification suite gains a re-sort scenario (a raised waiter is
+  signalled first, a lowered one last, and the footprint names both
+  neighbours), and its ring walk stops at the head.
+
+### Allocation
+
+- Cancelling a notification waiter (a suspend, a delete, a thread's
+  finalisation) read the queue's new first waiter after the link writes, so
+  the store was held across them and the first write copied the whole object
+  table (1 MiB) and the state record; the QEMU heap gate caught it on every
+  such entry. The compiled forms read it first and pass it to the out-of-line
+  writes (`removeFromNotificationWaitQueue_eq_code`,
+  `storeNotificationBlockedCancelled_eq_code`), and the priority re-join does
+  the same (`requeueNtfnWaiter_eq_code`). Every kernel entry reads 0 again.
+- A notification's carve is 152 bytes (its tail word is gone) and a thread's
+  1896 (the two run-leader links).
+
+### Pins
+
+- The ring's list model (`WaitRing.insert`, `remove`, `walk`, `leaders`,
+  `view`, the record view `TCB.ringLinks` and the rest) is proof-only and
+  marked `noncomputable`; the insertion point compiles only through its
+  word-counted form (`insertPoint_eq_code`).
+- The compiled-reach pin drops the retired tail and unlink helpers and the
+  optional-thread write (eleven rows) and lists the ring's footprint
+  resolvers and frozen ring mirror that only suites call (sixteen rows).
+- The bounded-wait theorem (`WaitRing.waits_served_within`), the ring's
+  insert and pop specifications, the re-sort's write set and the priority
+  footprints' ring coverage are registered as kernel guarantees. Twenty-two
+  lemmas the retired head-and-tail unlink used (its link-rewrite frames, its
+  projection and label frames, and simp facts no proof uses) are deleted.
+- The cross-core notification suite's ring walk stops at the head.
+
+## v0.37.193 — Decode syscall words without heap numbers, outside IPC (WS-SX SX53.3)
+
+The syscall entry's decodes outside IPC and scheduling read their fields
+through 32-bit words, so no full-width register word becomes a `Nat`. Each
+fast form is joined to its unchanged specification by a proved `@[csimp]`
+equality. The no-allocation pin goes from 731 sites to 639, with no new rows
+and no row grown; the QEMU heap check reads 0 allocations.
+
+### Message-info words
+
+- `decodeMsgInfoWordImpl`, `msgInfoWordExtraCapsImpl` and
+  `routedExtraCapCountImpl` read the length, extra-capability count and
+  unwrapped mask through `wordToNatSmall` (`wordToNatSmall_and`).
+
+### Captured user words
+
+- `userWordAt` reads the captured (address, word) pairs with 32-bit byte
+  offsets and word counters (`userWordAtImpl`, out of line so the answer is
+  returned unboxed once). The entry's pair count is a 16-bit word
+  (`MachineState.entryWordCount`; the HAL's buffer holds a few hundred
+  pairs, and `syncUserWords` stores the count it is handed as one),
+  so every pair lies below `2 ^ 20` bytes and the read is the specification's
+  on every buffer, with no new premise on `userWordAt_captured`,
+  `ipcBufferReadMr_syncUserWord` or `ipcBufferReadMr_captured`.
+- The capture of a sender's overflow slots walks on words:
+  `nextResolvedSlotW`, `runExtentW` and `overflowStopW`, joined to the
+  specification's walk by `nextResolvedSlotW_toNat`, `runExtentW_toNat` and
+  `overflowStopW_toNat`. Clearing the entry's words hands over one empty
+  buffer (`noEntryWords`).
+- `overflowRuns` runs on that walk (`overflowRunsFromW`, joined by
+  `overflowRunsFromW_toNat` and `overflowRuns_eq_impl`), so the suites that
+  check the runs check the capture's own recursion. The specification stops
+  its walk at `maxOverflowSlots`, past which no slot resolves
+  (`expandRuns_overflowRuns` is unchanged). `overflowRunsFrom`,
+  `nextResolvedSlot` and `runExtent` are now noncomputable and leave the
+  reach gate's test-only list.
+- `syncedWordFromW` and the duplicate `toNat_sub_one_of_ne_zero` are
+  retired; the suite checks `userWordAt` itself, including a word count past
+  the buffer.
+
+### Syscall selection
+
+- `Syscall.ofWord?` reads the negated syscall word through its low 32 bits.
+- Operation selection reads the invocation label as `labelOfWordSmall` (256
+  for any label at or past 256, which names no operation:
+  `SyscallId.ofLabel?_ge`), through `operationCodeOfWordsImpl` and
+  `operationCodeOfWords_eq_impl`.
+
+### Still open outside IPC
+
+The WordArray cold path, the retype window, the carve and object store
+growth wait for the move of objects into untyped memory; the physical-write
+ledger waits for plan rows 3.9.4 and 3.9.5; the entry-report stack and the
+lookup refusals' payloads need their own designs.
+
 ## v0.37.191 — The kernel image initializes only the constants it reads; kernel types lose their test-only instances (WS-KI KI1, KI2 part 1)
 
 WS-KI opens. The HAL no longer calls Lean's library initializer, which

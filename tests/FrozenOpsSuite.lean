@@ -3274,18 +3274,23 @@ private def frozenSuspendOfQueuedSenderLeavesQueue : IO Unit := do
         expect s!"FO-061 {label}: and the second dequeues {repr second}"
           (frozenReceivedSender fs1 == some second)
 
-/-- Two waiters queued `diffA → diffB` on `diffNotifId`, and a ready signaller. -/
+/-- Two waiters of one priority queued `diffA → diffB` on `diffNotifId`, and a
+ready signaller.  The ring of waiters closes (`diffB`'s successor is `diffA`), and
+the one run's leader `diffA` is its own previous and next run leader. -/
 private def cancelTwoWaiters : IntermediateState :=
   let ntfn : Notification :=
     { state := .waiting, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      waitHeadCode := SeLe4n.ThreadId.linkCode (some diffA),
-      waitTailCode := SeLe4n.ThreadId.linkCode (some diffB) }
+      waitHeadCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let a := TCB.setIpcState { diffTcb 62 with
     threadState := .BlockedNotif
-    ntfnNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnNotification diffNotifId)
+    waitNextCode := SeLe4n.ThreadId.linkCode (some diffB)
+    waitPrevCode := SeLe4n.ThreadId.linkCode (some diffB)
+    runLeadNextCode := SeLe4n.ThreadId.linkCode (some diffA)
+    runLeadPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
   let b := TCB.setIpcState { diffTcb 63 with
     threadState := .BlockedNotif
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
+    waitNextCode := SeLe4n.ThreadId.linkCode (some diffA)
+    waitPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
   diffAddTcb (diffAddTcb (diffAddTcb
     (Builder.createObject (mkEmptyIntermediateState ()) diffNotifId (.notification ntfn)) a) b)
     { diffTcb 67 with threadState := .Ready }
@@ -3306,10 +3311,26 @@ private def frozenResumeOfNotificationWaiterLeavesQueue : IO Unit := do
     | .ok ((), fs) =>
       expect s!"FO-062 {label}: the frozen resume's objects agree with the live restart's"
         (frozenObjectsAgree (.ok ((), fs)) (liveResumeRun ist vtid))
-      expect s!"FO-062 {label}: the queue's ends name only the waiter left"
+      expect s!"FO-062 {label}: the queue's first waiter is the waiter left"
         (match fs.getNotification? diffNotifId with
-         | some n => n.waitHead == some left && n.waitTail == some left
+         | some n => n.waitHead == some left
          | none => false)
+      expect s!"FO-062 {label}: which is alone on the ring"
+        ((fs.getTcb? left).any fun t =>
+          t.waitNextCode == left.word && t.waitPrevCode == left.word)
+      -- WS-WQ: the agreement reads the run-leader links the insert walks, so a
+      -- thread that differs from its live copy only there disagrees.
+      match fs.getTcb? left with
+      | some t =>
+        expect s!"FO-062 {label}: a waiter agrees with itself"
+          (frozenObjectAgrees (freezeObject (.tcb t)) (.tcb t))
+        expect s!"FO-062 {label}: and not with a copy whose run-leader link differs"
+          (!frozenObjectAgrees
+            (freezeObject (.tcb { t with runLeadNextCode := t.runLeadNextCode + 1 })) (.tcb t))
+        expect s!"FO-062 {label}: nor whose previous run-leader link differs"
+          (!frozenObjectAgrees
+            (freezeObject (.tcb { t with runLeadPrevCode := t.runLeadPrevCode + 1 })) (.tcb t))
+      | none => throw <| IO.userError s!"FO-062 {label}: the waiter left is no thread"
       match frozenNotificationSignal diffNotifId cancelReceiver (SeLe4n.Badge.ofNatMasked 5) fs with
       | .error e => throw <| IO.userError s!"FO-062 {label}: signal refused {repr e}"
       | .ok ((), fs1) =>

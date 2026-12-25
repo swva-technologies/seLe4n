@@ -622,8 +622,10 @@ theorem cancelIpcBlocking_blockedOnReply_preserves_projection
 --   * the notification's: the victim, blocked on it, is one its gate admits
 --     (`notificationLabelsAgree`), so `notificationObjectHigh_of_admittedThreadHigh`
 --     hides it;
---   * the notification-queue neighbours': each of the victim's notification
---     links names a thread of its label (`notificationLabelsAgree`);
+--   * the notification's ring members': each is blocked on the notification,
+--     which admitted it under the two-way gate, so it carries the victim's
+--     label (`notificationLabelsAgree`), and the removal writes no other thread
+--     (`removeLinks_get_of_not_waiter`);
 --   * the victim's own TCB: hidden with the victim (`LabelingContextValid`).
 
 /-- A thread of a hidden thread's label has a hidden TCB. -/
@@ -691,31 +693,11 @@ theorem removeFromBlockingEndpoint_preserves_projection_high (ctx : LabelingCont
     · exact hS
   · exact hS
 
-/-- **The notification-queue neighbours unlinked**, each a hidden thread, is
-invisible. -/
-theorem unlinkNtfnNeighbours_preserves_projection_high (ctx : LabelingContext)
-    (observer : IfObserver) (st : SystemState) (prev next : Option SeLe4n.ThreadId)
-    (hP : ∀ p, prev = some p → objectObservable ctx observer p.toObjId = false)
-    (hN : ∀ n, next = some n → objectObservable ctx observer n.toObjId = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (unlinkNtfnNeighbours st prev next)
-      = projectState ctx observer st := by
-  unfold unlinkNtfnNeighbours
-  cases prev with
-  | none =>
-    cases next with
-    | none => rfl
-    | some n => exact updateTcb_high_preserves_projection ctx observer _ n _ (hN n rfl) hObjInv
-  | some p =>
-    cases next with
-    | none => exact updateTcb_high_preserves_projection ctx observer _ p _ (hP p rfl) hObjInv
-    | some n =>
-      exact (updateTcb_high_preserves_projection ctx observer _ n _ (hN n rfl)
-        (SystemState.updateTcb_preserves_objects_invExt _ _ _ hObjInv)).trans
-        (updateTcb_high_preserves_projection ctx observer _ p _ (hP p rfl) hObjInv)
-
-/-- **A hidden thread taken out of its notification queue** is invisible: the
-notification it waited on admitted it, and its two neighbours carry its label. -/
+/-- **A hidden thread taken out of its notification's ring** is invisible: the
+notification admitted it under the two-way gate, so the notification carries
+its label, and every thread its four ring links name carries it too
+(`notificationLabelsAgree`'s link clause); the removal writes only the
+notification, the thread and those four (`WaitRing.removeLinks_get_off_of_tcb`). -/
 theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : LabelingContext)
     (observer : IfObserver) (st : SystemState) (victim : SeLe4n.ThreadId)
     (hValid : LabelingContextValid ctx)
@@ -723,7 +705,6 @@ theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : Labelin
     (hN : notificationLabelsAgree ctx st) (hObjInv : st.objects.invExt) :
     projectState ctx observer (removeFromNotificationWaitQueue st victim)
       = projectState ctx observer st := by
-  have hObjHigh := hValid.coherenceImpliesObjectHigh observer victim hVictimHigh
   unfold removeFromNotificationWaitQueue
   split
   · rename_i tcb hT
@@ -732,19 +713,50 @@ theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : Labelin
       split
       · rename_i notif hNt hW
         dsimp only
-        obtain ⟨hSelf, hP, hNx⟩ := hN _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+        have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+        have hGate := (hN _ _ hTo).1 oid hI
         have hOHigh := notificationObjectHigh_of_admittedThreadHigh ctx observer oid victim
-          (hSelf oid hI) hVictimHigh
-        refine (unlinkNtfnNeighbours_preserves_projection_high ctx observer _ _ _
-          (fun p hp => ?_) (fun n hn => objectHigh_of_threadLabel_eq hValid hVictimHigh (hNx n hn))
-          (SystemState.updateTcb_preserves_objects_invExt _ _ _
-            (ObjectStore.invExt_insert _ _ _ hObjInv))).trans
-          ((updateTcb_high_preserves_projection ctx observer _ victim _ hObjHigh
-            (ObjectStore.invExt_insert _ _ _ hObjInv)).trans
-            (objects_insert_preserves_projection_high ctx observer st oid _ hOHigh hObjInv))
-        split at hp
-        · cases hp
-        · exact objectHigh_of_threadLabel_eq hValid hVictimHigh (hP p hp)
+          hGate hVictimHigh
+        obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2
+        have hI1 := (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode victim.word).1
+          hObjInv
+        -- A word the victim's record names is `0` or of the victim's label.
+        have hid : ∀ (k : SeLe4n.ObjId) (v : UInt64),
+            WaitRing.LinkIn (threadWordLabel ctx) victim.word v →
+            objectObservable ctx observer k = true → k.word ≠ v ∨ v = 0 := by
+          intro k v hv hk
+          rcases hv with h0 | hl
+          · exact .inr h0
+          · refine .inl fun e => ?_
+            have hHigh := objectHigh_of_threadLabel_eq hValid hVictimHigh
+              (u := SeLe4n.ThreadId.ofObjId k) (by
+                show ctx.threadLabelOf ⟨k.word⟩ = ctx.threadLabelOf victim
+                rw [e]; exact hl)
+            change objectObservable ctx observer k = false at hHigh
+            rw [hHigh] at hk; cases hk
+        have hP1 : projectState ctx observer
+            ({ st with objects := WaitRing.removeLinks st.objects notif.waitHeadCode victim.word } :
+              SystemState) = projectState ctx observer st := by
+          refine projectState_of_objects_only ctx observer rfl (funext fun k => ?_)
+          unfold projectObjects SystemState.getObject?
+          split
+          · next hk =>
+            by_cases hk0 : k.word = 0
+            · have e0 : k = WaitRing.keyOf 0 := by cases k; cases hk0; rfl
+              rw [e0]; exact congrArg _ (WaitRing.removeLinks_get_zero _ _ _)
+            · have hne : ∀ v, WaitRing.LinkIn (threadWordLabel ctx) victim.word v → k.word ≠ v :=
+                fun v hv => (hid k v hv hk).elim id fun h0 => h0 ▸ hk0
+              have hkv : k.word ≠ victim.word := fun e => by
+                have hHigh := objectHigh_of_threadLabel_eq hValid hVictimHigh
+                  (u := SeLe4n.ThreadId.ofObjId k) (by
+                    show ctx.threadLabelOf ⟨k.word⟩ = ctx.threadLabelOf victim
+                    rw [e])
+                change objectObservable ctx observer k = false at hHigh
+                rw [hHigh] at hk; cases hk
+              exact congrArg _ (WaitRing.removeLinks_get_off_of_tcb (y := k.word) hTo hkv
+                (hne _ lN) (hne _ lP) (hne _ lGn) (hne _ lGp))
+          · rfl
+        exact (objects_insert_preserves_projection_high ctx observer _ oid _ hOHigh hI1).trans hP1
       · rfl
     · rfl
   · rfl

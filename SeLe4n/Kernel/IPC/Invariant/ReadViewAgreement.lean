@@ -122,6 +122,16 @@ theorem _root_.SeLe4n.Model.TCB.eq_withIpcReadView_of_eq {t t' : TCB}
   simp only [TCB.ipcReadView, TCB.withoutRunLinks, TCB.withoutLinks, TCB.mk.injEq] at e ⊢
   simp only [e, and_self]
 
+/-- A notification's well-formedness reads its state, its first waiter and its
+pending badge, and nothing else. -/
+theorem notificationQueueWellFormed_of_content {n n' : Notification}
+    (hS : n'.state = n.state) (hW : n'.waitHead = n.waitHead)
+    (hB : n'.pendingBadge = n.pendingBadge) :
+    notificationQueueWellFormed n → notificationQueueWellFormed n' := by
+  unfold notificationQueueWellFormed
+  rw [hS, hW, hB]
+  exact id
+
 /-- Pointwise agreement on every object kind the IPC bundle's conjuncts read
 through the store: TCBs, endpoints, notifications, replies and SchedContexts.
 CNodes are deliberately absent — `capabilityBadgesWellFormed` is the one clause
@@ -147,14 +157,16 @@ structure ipcReadViewAgreement (s1 s2 : SystemState) : Prop where
   endpointFwd : ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
     s1.objects[oid]? = some (.endpoint ep) → s2.objects[oid]? = some (.endpoint ep)
   /-- The notification clause is *content* agreement, not value agreement:
-  every notification-reading conjunct but the reciprocity reads `state`,
-  `waitHead` and `pendingBadge` only, so a rewrite that moves `boundTCB` or the
-  lock word — the `.tcbBindNotification` arms — stays inside the frame. -/
+  every notification-reading conjunct but the reciprocity reads the pending
+  badge and the notification's well-formedness only (WS-WQ), so a rewrite that
+  moves `boundTCB` or the lock word — the `.tcbBindNotification` arms — stays
+  inside the frame, and so does one that names another first waiter of a
+  nonempty ring — a waiter's re-sort on a priority change. -/
   notification : ∀ (oid : SeLe4n.ObjId) (ntfn : Notification),
     s2.objects[oid]? = some (.notification ntfn) →
     ∃ ntfn₀ : Notification, s1.objects[oid]? = some (.notification ntfn₀) ∧
-      ntfn₀.state = ntfn.state ∧ ntfn₀.waitHead = ntfn.waitHead ∧
-      ntfn₀.pendingBadge = ntfn.pendingBadge
+      ntfn₀.pendingBadge = ntfn.pendingBadge ∧
+      (notificationQueueWellFormed ntfn₀ → notificationQueueWellFormed ntfn)
   reply : ∀ (oid : SeLe4n.ObjId) (r : SeLe4n.Kernel.Reply),
     s2.objects[oid]? = some (.reply r) ↔ s1.objects[oid]? = some (.reply r)
   /-- The SchedContext clause is likewise *content* agreement, stated in the
@@ -289,7 +301,7 @@ theorem of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
        threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0, taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }) ht.2⟩,
    endpointBack_of_iff fun _ _ => h.get_endpoint_iff,
    endpointFwd_of_iff fun _ _ => h.get_endpoint_iff,
-   fun _ ntfn hObj => ⟨ntfn, h.get_notification_iff.mp hObj, rfl, rfl, rfl⟩,
+   fun _ ntfn hObj => ⟨ntfn, h.get_notification_iff.mp hObj, rfl, id⟩,
    fun _ _ => h.get_reply_iff,
    fun _ _ hSc => (h.get_sc hSc).elim fun sc' hs =>
      ⟨sc', hs.1, SeLe4n.Kernel.SchedContext.proj_eq_of_withoutRelease_eq (·.boundThread) hs.2⟩⟩
@@ -313,7 +325,7 @@ theorem of_objectsAgreeOffDerivationLinks {s1 s2 : SystemState}
    endpointBack_of_iff fun _ _ => h.obj_iff (fun _ e => KernelObject.noConfusion e),
    endpointFwd_of_iff fun _ _ => h.obj_iff (fun _ e => KernelObject.noConfusion e),
    fun _ ntfn hObj =>
-     ⟨ntfn, h.obj_back hObj (fun _ e => KernelObject.noConfusion e), rfl, rfl, rfl⟩,
+     ⟨ntfn, h.obj_back hObj (fun _ e => KernelObject.noConfusion e), rfl, id⟩,
    fun _ _ => h.obj_iff (fun _ e => KernelObject.noConfusion e),
    fun _ sc hSc => ⟨sc, h.obj_fwd hSc (fun _ e => KernelObject.noConfusion e), rfl⟩⟩
 
@@ -331,9 +343,14 @@ theorem of_objectsAgreeOffTaint {s1 s2 : SystemState}
        ((congrArg TCB.ipcReadView e).trans (TCB.ipcReadView_withTaintWords _ {}))⟩,
    endpointBack_of_iff fun oid _ => h.inert_iff oid rfl,
    endpointFwd_of_iff fun oid _ => h.inert_iff oid rfl,
-   fun _ _ hx => (h.notification_back hx).elim fun n ⟨hn, e⟩ =>
-     ⟨n, hn, (congrArg Notification.state e).symm, (congrArg Notification.waitHead e).symm,
-       (congrArg Notification.pendingBadge e).symm⟩,
+   fun _ x hx => (h.notification_back hx).elim fun n ⟨hn, e⟩ =>
+     have hS : x.state = n.state := by
+       have e' := congrArg Notification.state e; exact e'
+     have hW : x.waitHead = n.waitHead := by
+       have e' := congrArg Notification.waitHead e; exact e'
+     have hB : x.pendingBadge = n.pendingBadge := by
+       have e' := congrArg Notification.pendingBadge e; exact e'
+     ⟨n, hn, hB.symm, notificationQueueWellFormed_of_content hS hW hB⟩,
    fun oid _ => h.inert_iff oid rfl,
    fun oid sc hSc => ⟨sc, (h.inert_iff oid rfl).mpr hSc, rfl⟩⟩
 
@@ -365,7 +382,7 @@ theorem of_inertWrites {s1 s2 : SystemState}
          endpointFwd_of_iff (fun oid ep => step oid (.endpoint ep) (by simp [ipcReadInert])),
          fun oid ntfn hObj =>
            ⟨ntfn, (step oid (.notification ntfn) (by simp [ipcReadInert])).mp hObj,
-             rfl, rfl, rfl⟩,
+             rfl, id⟩,
          fun oid r => step oid (.reply r) (by simp [ipcReadInert]),
          fun oid sc hSc =>
            ⟨sc, (step oid (.schedContext sc) (by simp [ipcReadInert])).mpr hSc, rfl⟩⟩
@@ -406,7 +423,7 @@ theorem of_fresh_inert_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
          endpointFwd_of_iff (fun oid ep => step oid (.endpoint ep) (by simp [ipcReadInert])),
          fun oid ntfn hObj =>
            ⟨ntfn, (step oid (.notification ntfn) (by simp [ipcReadInert])).mp hObj,
-             rfl, rfl, rfl⟩,
+             rfl, id⟩,
          fun oid r => step oid (.reply r) (by simp [ipcReadInert]),
          fun oid sc hSc =>
            ⟨sc, (step oid (.schedContext sc) (by simp [ipcReadInert])).mpr hSc, rfl⟩⟩
@@ -443,23 +460,21 @@ theorem of_inertOrAbsentWrites {s1 s2 : SystemState}
          endpointFwd_of_iff (fun oid ep => step oid (.endpoint ep) (by simp [ipcReadInert])),
          fun oid ntfn hObj =>
            ⟨ntfn, (step oid (.notification ntfn) (by simp [ipcReadInert])).mp hObj,
-             rfl, rfl, rfl⟩,
+             rfl, id⟩,
          fun oid r => step oid (.reply r) (by simp [ipcReadInert]),
          fun oid sc hSc =>
            ⟨sc, (step oid (.schedContext sc) (by simp [ipcReadInert])).mpr hSc, rfl⟩⟩
 
-/-- A single notification rewrite preserving queue content — `state`,
-`waitHead`, `pendingBadge`; `boundTCB`, the tail and the lock word are free —
-is read-view agreement.  The `.tcbBindNotification` /
-`.tcbUnbindNotification` arms' notification store is exactly this shape. -/
-theorem of_notification_content_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
+/-- A single notification rewrite that keeps the pending badge and the
+notification's well-formedness — `boundTCB`, the lock word and (WS-WQ) the
+first waiter of a nonempty ring are free — is read-view agreement. -/
+theorem of_notification_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
     {ntfn ntfn' : Notification}
     (hPre : s1.objects[key]? = some (.notification ntfn))
     (hAt : s2.objects[key]? = some (.notification ntfn'))
     (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ key → s2.objects[oid]? = s1.objects[oid]?)
-    (hState : ntfn'.state = ntfn.state)
-    (hWaiters : ntfn'.waitHead = ntfn.waitHead)
-    (hBadge : ntfn'.pendingBadge = ntfn.pendingBadge) :
+    (hBadge : ntfn'.pendingBadge = ntfn.pendingBadge)
+    (hWf : notificationQueueWellFormed ntfn → notificationQueueWellFormed ntfn') :
     ipcReadViewAgreement s1 s2 := by
   have step : ∀ (oid : SeLe4n.ObjId) (o : KernelObject),
       (∀ n : Notification, o ≠ .notification n) →
@@ -488,9 +503,25 @@ theorem of_notification_content_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
     rw [hAt] at hObj
     obtain rfl : ntfn' = n := by
       simpa only [Option.some.injEq, KernelObject.notification.injEq] using hObj
-    exact ⟨ntfn, hPre, hState.symm, hWaiters.symm, hBadge.symm⟩
+    exact ⟨ntfn, hPre, hBadge.symm, hWf⟩
   · rw [hNe oid hK] at hObj
-    exact ⟨n, hObj, rfl, rfl, rfl⟩
+    exact ⟨n, hObj, rfl, id⟩
+
+/-- A single notification rewrite preserving queue content — `state`,
+`waitHead`, `pendingBadge`; `boundTCB`, the tail and the lock word are free —
+is read-view agreement.  The `.tcbBindNotification` /
+`.tcbUnbindNotification` arms' notification store is exactly this shape. -/
+theorem of_notification_content_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
+    {ntfn ntfn' : Notification}
+    (hPre : s1.objects[key]? = some (.notification ntfn))
+    (hAt : s2.objects[key]? = some (.notification ntfn'))
+    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ key → s2.objects[oid]? = s1.objects[oid]?)
+    (hState : ntfn'.state = ntfn.state)
+    (hWaiters : ntfn'.waitHead = ntfn.waitHead)
+    (hBadge : ntfn'.pendingBadge = ntfn.pendingBadge) :
+    ipcReadViewAgreement s1 s2 :=
+  of_notification_write hPre hAt hNe hBadge
+    (notificationQueueWellFormed_of_content hState hWaiters hBadge)
 
 /-- A single TCB rewrite that keeps the thread's IPC read view — run links,
 space-slot links and the bound-notification code are free — is read-view
@@ -517,7 +548,7 @@ theorem of_tcb_ipcReadView_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
           endpointFwd_of_iff (fun oid ep => step oid (.endpoint ep) (fun _ h => KernelObject.noConfusion h)),
           fun oid n hObj =>
             ⟨n, (step oid (.notification n) (fun _ h => KernelObject.noConfusion h)).mp hObj,
-              rfl, rfl, rfl⟩,
+              rfl, id⟩,
           fun oid r => step oid (.reply r) (fun _ h => KernelObject.noConfusion h),
           fun oid sc hSc =>
             ⟨sc, (step oid (.schedContext sc) (fun _ h => KernelObject.noConfusion h)).mpr hSc,
@@ -579,7 +610,7 @@ theorem of_schedContext_content_write {s1 s2 : SystemState} {key : SeLe4n.ObjId}
           endpointFwd_of_iff (fun oid ep => step oid (.endpoint ep) (fun x h => KernelObject.noConfusion h)),
           fun oid n hObj =>
             ⟨n, (step oid (.notification n)
-              (fun x h => KernelObject.noConfusion h)).mp hObj, rfl, rfl, rfl⟩,
+              (fun x h => KernelObject.noConfusion h)).mp hObj, rfl, id⟩,
           fun oid r => step oid (.reply r) (fun x h => KernelObject.noConfusion h),
           fun oid x hSc => ?_⟩
   by_cases hK : oid = key
@@ -606,9 +637,9 @@ theorem trans {s1 s2 s3 : SystemState}
    fun oid ep h3 => hFore.endpoint oid ep (hAft.endpoint oid ep h3),
    fun oid ep h1 => hAft.endpointFwd oid ep (hFore.endpointFwd oid ep h1),
    fun oid n h3 => by
-     obtain ⟨n2, h2, hS2, hW2, hB2⟩ := hAft.notification oid n h3
-     obtain ⟨n1, h1, hS1, hW1, hB1⟩ := hFore.notification oid n2 h2
-     exact ⟨n1, h1, hS1.trans hS2, hW1.trans hW2, hB1.trans hB2⟩,
+     obtain ⟨n2, h2, hB2, hW2⟩ := hAft.notification oid n h3
+     obtain ⟨n1, h1, hB1, hW1⟩ := hFore.notification oid n2 h2
+     exact ⟨n1, h1, hB1.trans hB2, hW2 ∘ hW1⟩,
    fun oid r => (hAft.reply oid r).trans (hFore.reply oid r),
    fun oid sc h1 => by
      obtain ⟨sc2, h2, hB2⟩ := hFore.schedContext oid sc h1
@@ -769,7 +800,7 @@ theorem notificationBadgesWellFormed_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
     (h : notificationBadgesWellFormed s1) : notificationBadgesWellFormed s2 := by
   intro oid ntfn badge hObj hBadge
-  obtain ⟨ntfn₀, hL, _, _, hB⟩ := hView.notification oid ntfn hObj
+  obtain ⟨ntfn₀, hL, hB, _⟩ := hView.notification oid ntfn hObj
   exact h oid ntfn₀ badge hL (hB.trans hBadge)
 
 /-- Read-view transport of notification well-formedness. -/
@@ -777,11 +808,8 @@ theorem ipcInvariant_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
     (h : ipcInvariant s1) : ipcInvariant s2 := by
   intro oid ntfn hObj
-  obtain ⟨ntfn₀, hL, hS, hW, hB⟩ := hView.notification oid ntfn hObj
-  have h₀ := h oid ntfn₀ hL
-  unfold notificationInvariant notificationQueueWellFormed at h₀ ⊢
-  rw [← hS, ← hW, ← hB]
-  exact h₀
+  obtain ⟨ntfn₀, hL, _, hW⟩ := hView.notification oid ntfn hObj
+  exact hW (h oid ntfn₀ hL)
 
 /-- Read-view transport of `blockedThreadsPendingMessageConsistent`. -/
 theorem blockedThreadsPendingMessageConsistent_of_readViewAgreement {s1 s2 : SystemState}

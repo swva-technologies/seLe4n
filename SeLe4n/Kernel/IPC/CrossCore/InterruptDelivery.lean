@@ -133,7 +133,7 @@ theorem signalBoundS_eq (k : SystemState → SystemState) (notificationId : SeLe
           cases ntfn.waitHead with
           | none => rfl
           | some w =>
-              dsimp only; simp only [performSignalWoken_successorCode]; split <;> rfl
+              dsimp only; split <;> rfl
 
 /-- `interruptSignal` written: the bound-aware signal (`signalBoundS`) with the
 woken thread's donation handed in as the success continuation, as the
@@ -230,7 +230,7 @@ specification. -/
           simp only [interruptSignal, sendSignalOnCore, notificationSignalBoundOnCore, hBound,
             notificationSignalOnCore_eq_impl, notificationSignalOnCoreImpl, hN, hHead, hW,
             ↓reduceIte, donateToSignalled, hWk]
-          rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
+          rw [signalWoken_eq_perform,
             maybeDonateSchedContextFast_eq]
         · exact hG
     · exact hG

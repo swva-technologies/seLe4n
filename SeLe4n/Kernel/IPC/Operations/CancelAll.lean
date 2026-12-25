@@ -343,97 +343,41 @@ noncomputable def cancelNotificationQueue (notificationId : SeLe4n.ObjId) :
     | none => st
 
 
-/-- **A notification waiter's cancel, as an update of the notification's cell**
-(`isHead` whether the waiter heads the queue, `prev` and `next` its neighbours):
-the queue's ends rewritten as `removeFromNotificationWaitQueue` rewrites them —
-the successor heads the queue when the head leaves, the predecessor ends it when
-the tail leaves — and a `.waiting` notification whose queue empties goes
-`.idle`.  `ObjectStore.modify` hands the update the cell exclusively, so it is
-rewritten where it stands. -/
-@[inline] def cancelledNotificationObject (isHead : Bool) (prev next : Option SeLe4n.ThreadId) :
-    KernelObject → KernelObject
-  | .notification n =>
-    let head' := if isHead then next else n.waitHead
-    .notification { n with
-      waitHeadCode := SeLe4n.ThreadId.linkCode head'
-      waitTailCode := SeLe4n.ThreadId.linkCode
-        (if next.isSome then n.waitTail else if isHead then none else prev)
-      state := if n.state = .waiting ∧ head'.isNone then .idle else n.state }
-  | o => o
-
-/-- **Cancel the waiter `t` of the notification at `notificationId`**, wherever it
-waits in the queue (`isHead`, `prev` and `next` as `cancelledNotificationObject`
-takes them), each write in its slot: the notification's cell rewritten, the
-waiter's links cleared and its neighbours linked to each other
-(`clearNtfnLinks`, `unlinkNtfnNeighbours`), and the waiter restored `.ready`
-and set to restart (`Lifecycle.Suspend.restoreToReadyCancelled`).  Out
-of line, so each update is specialised in.  It wakes nothing: a walk wakes the
-waiter after it, a thread's finalisation does not. -/
+/-- **Cancel the waiter `t` of the notification at `notificationId`** whose first
+waiter is `h`, wherever `t` waits in the ring, each write in its slot: the
+rings closed over `t` (`WaitRing.removeLinks`), the notification's cell
+rewritten (`cancelledNotificationObject`), and the waiter restored `.ready` and
+set to restart (`Lifecycle.Suspend.restoreToReadyCancelled`).  Out of line, so
+each update is specialised in.  It wakes nothing: a walk wakes the waiter after
+it, a thread's finalisation does not. -/
 noncomputable def storeNotificationBlockedCancelled (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (isHead : Bool)
-    (prev next : Option SeLe4n.ThreadId) : SystemState :=
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
+  let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h t.word }
   Lifecycle.Suspend.restoreToReadyCancelled
-    (unlinkNtfnNeighbours
-      (clearNtfnLinks (st.modifyObject notificationId (cancelledNotificationObject isHead prev next))
-        t)
-      (if isHead then none else prev) next) t
+    (st1.modifyObject notificationId
+      (cancelledNotificationObject (WaitRing.removeHead st.objects h t.word))) t
 
-/-- `cancelledNotificationObject` over the waiter's link words (`0` for none). -/
-@[inline] def cancelledNotificationObjectW (isHead : Bool) (prevCode nextCode : UInt64) :
-    KernelObject → KernelObject
-  | .notification n =>
-    let headCode := if isHead then nextCode else n.waitHeadCode
-    .notification { n with
-      waitHeadCode := headCode
-      waitTailCode := if nextCode ≠ 0 then n.waitTailCode else if isHead then 0 else prevCode
-      state := if n.state = .waiting ∧ headCode = 0 then .idle else n.state }
-  | o => o
-
-theorem cancelledNotificationObject_ofLinkCode (isHead : Bool) (prevCode nextCode : UInt64) :
-    cancelledNotificationObject isHead (SeLe4n.ThreadId.ofLinkCode prevCode)
-        (SeLe4n.ThreadId.ofLinkCode nextCode) =
-      cancelledNotificationObjectW isHead prevCode nextCode := by
-  funext o
-  cases o with
-  | notification n =>
-      unfold cancelledNotificationObject cancelledNotificationObjectW
-      by_cases hn : nextCode = 0 <;> cases isHead <;>
-        simp [hn, Option.isSome_iff_ne_none, Option.isNone_iff_eq_none,
-          ← Notification.ofLinkCode_waitHeadCode]
-  | _ => rfl
-
-/-- **`storeNotificationBlockedCancelled` over the waiter's link words**: the
-compiled cancels hand the waiter's `ntfnPrevCode`/`ntfnNextCode` straight in, so
-no `some` cell is built for either neighbour. -/
-@[noinline] def storeNotificationBlockedCancelledW (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (isHead : Bool)
-    (prevCode nextCode : UInt64) : SystemState :=
+/-- The writes of `storeNotificationBlockedCancelled`, with the queue's new first
+waiter `headCode` already read.  Out of line, so the read is an argument: it is
+made before the store is written, and the store reaches the link writes
+unshared. -/
+@[noinline] def storeNotificationBlockedCancelledHead (st : SystemState)
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h headCode : UInt64) :
+    SystemState :=
+  let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h t.word }
   Lifecycle.Suspend.restoreToReadyCancelled
-    (unlinkNtfnNeighboursW
-      (clearNtfnLinks (st.modifyObject notificationId
-        (cancelledNotificationObjectW isHead prevCode nextCode)) t)
-      (if isHead then 0 else prevCode) nextCode) t
+    (st1.modifyObject notificationId (cancelledNotificationObject headCode)) t
 
-/-- The word form is the cancel of the neighbours the words name. -/
-theorem storeNotificationBlockedCancelled_ofLinkCode (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (isHead : Bool)
-    (prevCode nextCode : UInt64) :
-    storeNotificationBlockedCancelled st notificationId t isHead
-        (SeLe4n.ThreadId.ofLinkCode prevCode) (SeLe4n.ThreadId.ofLinkCode nextCode) =
-      storeNotificationBlockedCancelledW st notificationId t isHead prevCode nextCode := by
-  unfold storeNotificationBlockedCancelled storeNotificationBlockedCancelledW
-  rw [cancelledNotificationObject_ofLinkCode,
-    show (if isHead then none else SeLe4n.ThreadId.ofLinkCode prevCode) =
-      SeLe4n.ThreadId.ofLinkCode (if isHead then 0 else prevCode) by cases isHead <;> rfl,
-    unlinkNtfnNeighbours_ofLinkCode]
+/-- The compiled cancel: the new first waiter read off the store before any
+write.  Read after the link writes, as the specification states it, it held the
+store across them, so the first write copied the whole object table. -/
+@[inline] def storeNotificationBlockedCancelledCode (st : SystemState)
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
+  storeNotificationBlockedCancelledHead st notificationId t h
+    (WaitRing.removeHead st.objects h t.word)
 
-/-- The cancel of a waiter's own links, read as words. -/
-theorem storeNotificationBlockedCancelled_tcb (st : SystemState)
-    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (isHead : Bool) (tcb : TCB) :
-    storeNotificationBlockedCancelled st notificationId t isHead tcb.ntfnPrev tcb.ntfnNext =
-      storeNotificationBlockedCancelledW st notificationId t isHead tcb.ntfnPrevCode
-        tcb.ntfnNextCode :=
-  storeNotificationBlockedCancelled_ofLinkCode _ _ _ _ _ _
+@[csimp] theorem storeNotificationBlockedCancelled_eq_code :
+    @storeNotificationBlockedCancelled = @storeNotificationBlockedCancelledCode := rfl
 
 /-- **A notification waiter's cancel is its in-place writes**: on a waiter `t`
 blocked on the notification, `cancelIpcBlocking` rewrites the notification with
@@ -445,16 +389,19 @@ theorem cancelIpcBlocking_notification_inPlace {st : SystemState}
     (hN : st.getNotification? notificationId = some ntfn) (hT : st.getTcb? t = some tcb)
     (hB : tcb.ipcState = .blockedOnNotification notificationId) :
     Lifecycle.Suspend.cancelIpcBlocking st t tcb =
-      storeNotificationBlockedCancelled st notificationId t (ntfn.waitHead == some t)
-        tcb.ntfnPrev tcb.ntfnNext := by
+      storeNotificationBlockedCancelled st notificationId t ntfn.waitHeadCode := by
   have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
   unfold storeNotificationBlockedCancelled Lifecycle.Suspend.cancelIpcBlocking
   rw [hB]
   unfold removeFromNotificationWaitQueue
   simp only [hT, hB, SystemState.getNotificationWitnessed?_eq_some hN]
   unfold SystemState.rewriteObject SystemState.modifyObject
-  rw [ObjectStore.modify_of_getElem? (show st.objects[notificationId]? = _ from hNo)]
-  by_cases hH : ntfn.waitHead = some t <;> simp [hH, cancelledNotificationObject]
+  have hNo' : (WaitRing.removeLinks st.objects ntfn.waitHeadCode t.word)[notificationId]? =
+      some (.notification ntfn) := by
+    rw [(WaitRing.LinkRewrite.removeLinks _ _ _).non_tcb fun x e => by rw [hNo] at e; cases e]
+    exact hNo
+  rw [ObjectStore.modify_of_getElem? hNo']
+  rfl
 
 /-- **`cancelNotificationQueue` as compiled**: each admitted head is cancelled
 by `storeNotificationBlockedCancelled`, in place, then woken, which is the
@@ -472,8 +419,7 @@ def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
           if notificationWaiterCancellable st notificationId t tcb then
             cancelNotificationQueueImpl notificationId fuel
               (wakeCancelledWaiter
-                (storeNotificationBlockedCancelledW st notificationId t true tcb.ntfnPrevCode
-                  tcb.ntfnNextCode) t)
+                (storeNotificationBlockedCancelled st notificationId t n.waitHeadCode) t)
           else st
         | none => st
       | none => st
@@ -498,9 +444,7 @@ def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
             have hB : tcb.ipcState = .blockedOnNotification notificationId := by
               simp only [notificationWaiterCancellable, Bool.and_eq_true, decide_eq_true_eq] at hC
               exact hC.1.1.1.2
-            rw [cancelIpcBlocking_notification_inPlace hN hT hB, ih, hH,
-              storeNotificationBlockedCancelled_tcb]
-            simp
+            rw [cancelIpcBlocking_notification_inPlace hN hT hB, ih]
           · rfl
         · rfl
       · rfl
@@ -845,7 +789,7 @@ reads it: the endpoint is present and `endpointBlockedCancellable` admits the
 thread, which waits in no notification queue. -/
 @[inline] def endpointCancelAdmitted (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tcb : TCB) : Bool :=
-  tcb.ntfnNextCode == 0 && tcb.ntfnPrevCode == 0 &&
+  tcb.waitNextCode == 0 && tcb.waitPrevCode == 0 &&
     match st.getEndpoint? endpointId with
     | some ep => endpointBlockedCancellable st endpointId isReceiveQ tid ep tcb
     | none => false
@@ -864,7 +808,7 @@ stash; or blocked on a reply, which the reply cancel admits
   let c := t.ipcStateCode
   if c = 0 then
     t.queueNextCode == 0 && t.queuePrevCode == 0 && t.queuePPrevTag == .detached &&
-      t.pendingReceiveReplyCode == 0 && t.ntfnNextCode == 0 && t.ntfnPrevCode == 0
+      t.pendingReceiveReplyCode == 0 && t.waitNextCode == 0 && t.waitPrevCode == 0
   else if c = 1 then endpointCancelAdmitted st ⟨t.ipcObjectCode⟩ true tid t
   else if c = 2 then
     t.queuePPrevTag == .detached && t.pendingReceiveReplyCode == 0 &&
@@ -953,11 +897,6 @@ noncomputable def finaliseThreadCancel (st : SystemState) (tid : SeLe4n.ThreadId
     | _ => st
   | none => st
 
-/-- Whether a notification's queue is headed by `t`, read off its head word. -/
-theorem Notification.waitHeadCode_linkIs (ntfn : Notification) (t : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.linkIs ntfn.waitHeadCode t = (ntfn.waitHead == some t) := by
-  rw [Bool.eq_iff_iff, beq_iff_eq, ← SeLe4n.ThreadId.ofLinkCode_eq_some_iff]; rfl
-
 /-- **`finaliseThreadCancel` as compiled**: the notification cancel is its
 in-place writes (`storeNotificationBlockedCancelled`,
 `cancelIpcBlocking_notification_inPlace`); the endpoint cancel is already
@@ -972,8 +911,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       match st.getNotification? n with
       | some ntfn =>
         if notificationWaiterCancellable st n tid t then
-          storeNotificationBlockedCancelledW st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
-            t.ntfnPrevCode t.ntfnNextCode
+          storeNotificationBlockedCancelled st n tid ntfn.waitHeadCode
         else st
       | none => st
     | .blockedOnReceive e => cancelEndpointBlocked st e true tid t
@@ -994,8 +932,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       split
       · rename_i ntfn hN
         split
-        · rw [Notification.waitHeadCode_linkIs]; exact (cancelIpcBlocking_notification_inPlace hN hT hB).trans
-            (storeNotificationBlockedCancelled_tcb _ _ _ _ _)
+        · exact cancelIpcBlocking_notification_inPlace hN hT hB
         · rfl
       · rfl
     all_goals rfl

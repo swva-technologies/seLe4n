@@ -188,7 +188,7 @@ theorem ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten {st s : SystemSt
     (h : ntfnLinksRewritten st s) (hInv : ipcStateQueueMembershipConsistent st) :
     ipcStateQueueMembershipConsistent s := by
   intro tid tcb hTcb
-  obtain ⟨t, ht, ⟨np, nn, rfl⟩⟩ := h.tcb_bwd hTcb
+  obtain ⟨t, ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_bwd hTcb
   have hPre := hInv tid t ht
   have hEp : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
       st.objects[epId]? = some (.endpoint ep) → s.objects[epId]? = some (.endpoint ep) :=
@@ -200,7 +200,7 @@ theorem ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten {st s : SystemSt
         s.objects[prev.toObjId]? = some (.tcb prevTcb) ∧ prevTcb.queueNext = some tid) :=
     fun hReach =>
     hReach.elim Or.inl (fun ⟨prev, prevTcb, hPrev, hNext⟩ => by
-      obtain ⟨p', hP', hQ⟩ := h.field_fwd TCB.queueNext (fun _ _ _ => rfl) hPrev
+      obtain ⟨p', hP', hQ⟩ := h.field_fwd TCB.queueNext (fun _ _ _ _ _ => rfl) hPrev
       exact Or.inr ⟨prev, p', hP', hQ.trans hNext⟩)
   show match t.ipcState with
     | .blockedOnSend epId => _ | .blockedOnReceive epId => _ | .blockedOnCall epId => _ | _ => True
@@ -602,16 +602,21 @@ theorem notificationSignal_preserves_ipcStateQueueMembershipConsistent
       cases hWaiters : ntfn.waitHead with
       | some waiter =>
         simp only [hWaiters] at hStep
-        generalize hStore1 : storeObject notificationId _ st = r1 at hStep
+        -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+        have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+        have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+          (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
+        generalize hStore1 : storeObject notificationId _ (detachNtfnHead st waiter) = r1 at hStep
         cases r1 with
         | error e => simp at hStep
         | ok pair1 =>
           simp only [] at hStep
-          have hObjInv1 := storeObject_preserves_objects_invExt' st notificationId _ pair1 hObjInv hStore1
+          have hObjInv1 := storeObject_preserves_objects_invExt' _ notificationId _ pair1 hD.2.1 hStore1
           have hInv1 := storeObject_non_ep_non_tcb_preserves_ipcStateQueueMembershipConsistent
-            st pair1.2 notificationId _ hInv hObjInv
+            _ pair1.2 notificationId _ (ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten hD hInv)
+            hD.2.1
             (fun ep => by intro h; cases h) (fun tcb => by intro h; cases h)
-            (fun ep => by rw [hObj]; intro h; cases h) (fun tcb => by rw [hObj]; intro h; cases h)
+            (fun ep => by rw [hObjD]; intro h; cases h) (fun tcb => by rw [hObjD]; intro h; cases h)
             hStore1
           generalize hMsg : storeTcbSignalWoken pair1.2 waiter badge = rMsg at hStep
           cases rMsg with
@@ -620,9 +625,6 @@ theorem notificationSignal_preserves_ipcStateQueueMembershipConsistent
             simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, rfl⟩ := hStep
             exact ensureRunnable_preserves_ipcStateQueueMembershipConsistent _ _ <|
-              ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten
-                (detachNtfnHead_linksRewritten _ _ _
-                  (modifyTcb_preserves_objects_invExt hObjInv1 hMsg)) <|
               storeTcbSignalWoken_preserves_ipcStateQueueMembershipConsistent _ _ _ _ hInv1 hObjInv1
                 hMsg
       | none =>

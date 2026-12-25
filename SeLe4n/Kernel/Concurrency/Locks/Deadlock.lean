@@ -675,6 +675,21 @@ theorem lockSetExtendOpt_size_le (S : LockSet) (opt : Option (LockKey × AccessM
   | none => exact Nat.le_succ _
   | some p => exact insertOrMerge_size_le S p.fst p.snd
 
+/-- WS-WQ: the ring extension grows the size by at most 4. -/
+theorem lockSetExtendRing_size_le (S : LockSet) (r : RingNeighbours) :
+    (lockSetExtendRing S r).size ≤ S.size + 4 := by
+  unfold lockSetExtendRing
+  have h1 := lockSetExtendOpt_size_le S (r.waitPrev.map fun t => (tcbLock t, .write))
+  have h2 := lockSetExtendOpt_size_le (lockSetExtendOpt S (r.waitPrev.map fun t => (tcbLock t, .write)))
+    (r.waitNext.map fun t => (tcbLock t, .write))
+  have h3 := lockSetExtendOpt_size_le (lockSetExtendOpt (lockSetExtendOpt S
+    (r.waitPrev.map fun t => (tcbLock t, .write))) (r.waitNext.map fun t => (tcbLock t, .write)))
+    (r.leadPrev.map fun t => (tcbLock t, .write))
+  have h4 := lockSetExtendOpt_size_le (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt S
+    (r.waitPrev.map fun t => (tcbLock t, .write))) (r.waitNext.map fun t => (tcbLock t, .write)))
+    (r.leadPrev.map fun t => (tcbLock t, .write))) (r.leadNext.map fun t => (tcbLock t, .write))
+  omega
+
 /-- WS-SM SM3.D.6b shape helper: one optional extension over a base list. -/
 theorem size_le_1 (L : List (LockKey × AccessMode)) (o₁ : Option (LockKey × AccessMode)) :
     (lockSetExtendOpt (lockSetOfList L) o₁).size ≤ L.length + 1 :=
@@ -1396,10 +1411,12 @@ theorem lockSet_replyRecv_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
 -- about the constant changes.
 theorem lockSet_notificationSignal_size_le (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option ObjId) (f : Option ThreadId)
-    (g : Option ThreadId × Option ThreadId) :
-    (lockSet_notificationSignal a b c d e f g).size ≤ maxLockSetSize := by
+    (g : Option ThreadId × Option ThreadId) (r : RingNeighbours) :
+    (lockSet_notificationSignal a b c d e f g r).size ≤ maxLockSetSize := by
+  -- WS-WQ: and the woken waiter's four ring neighbours, `3 + 5 + 4 = 12`.
   unfold lockSet_notificationSignal maxLockSetSize
-  exact Nat.le_trans (size_le_5 _ _ _ _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (size_le_5 _ _ _ _ _ _) 4) (by simp))
 
 /-- WS-SM SM9.C.8: the data-carrying declassification's footprint is within the
 static bound — the ordinary signal's three-optional shape plus the state-level
@@ -1421,10 +1438,13 @@ theorem lockSet_declassifySignal_size_le (a : ThreadId) (b c : ObjId)
   unfold lockSet_declassifySignal lockSet_notificationSignal maxLockSetSize
   exact Nat.le_trans (size_le_5 _ _ _ _ _ _) (by size_bound)
 
-theorem lockSet_notificationWait_size_le (a : ThreadId) (b c : ObjId) (d : Option ThreadId) :
-    (lockSet_notificationWait a b c d).size ≤ maxLockSetSize := by
+/-- WS-WQ: the wait's footprint is its three base locks and the ring
+neighbours its insert writes, `3 + 4 = 7`. -/
+theorem lockSet_notificationWait_size_le (a : ThreadId) (b c : ObjId) (r : RingNeighbours) :
+    (lockSet_notificationWait a b c r).size ≤ maxLockSetSize := by
   unfold lockSet_notificationWait maxLockSetSize
-  exact Nat.le_trans (size_le_1 _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (lockSetOfList_size_le _) 4) (by simp))
 
 theorem lockSet_cspaceMint_size_le (a : ThreadId) (b c : ObjId) :
     (lockSet_cspaceMint a b c).size ≤ maxLockSetSize := by
@@ -1602,16 +1622,24 @@ theorem lockSet_tcbResume_size_le (a : ThreadId) (b : ObjId) (c : ThreadId) (q :
   exact Nat.le_trans (size_le_1 _ _) (by size_bound)
 
 theorem lockSet_tcbSetPriority_size_le (a a' : ThreadId) (b : ObjId) (c : ThreadId)
-    (d : Option SchedContextId) (q : Option QueueOwner) :
-    (lockSet_tcbSetPriority a a' b c d q).size ≤ maxLockSetSize := by
+    (d : Option SchedContextId) (q : Option QueueOwner) (r r' : RingNeighbours) :
+    (lockSet_tcbSetPriority a a' b c d q r r').size ≤ maxLockSetSize := by
+  -- WS-WQ: and the ring neighbours a waiter's re-sort relinks, `6 + 4 + 4 = 14`.
   unfold lockSet_tcbSetPriority maxLockSetSize
-  exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (lockSetExtendRing_size_le _ _) 4)
+      (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right (size_le_2 _ _ _) 4) 4)
+        (by simp)))
 
 theorem lockSet_tcbSetMCPriority_size_le (a a' : ThreadId) (b : ObjId) (c : ThreadId)
-    (d : Option SchedContextId) (q : Option QueueOwner) :
-    (lockSet_tcbSetMCPriority a a' b c d q).size ≤ maxLockSetSize := by
+    (d : Option SchedContextId) (q : Option QueueOwner) (r r' : RingNeighbours) :
+    (lockSet_tcbSetMCPriority a a' b c d q r r').size ≤ maxLockSetSize := by
+  -- WS-WQ: and the ring neighbours a waiter's re-sort relinks, `6 + 4 + 4 = 14`.
   unfold lockSet_tcbSetMCPriority maxLockSetSize
-  exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (lockSetExtendRing_size_le _ _) 4)
+      (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right (size_le_2 _ _ _) 4) 4)
+        (by simp)))
 
 theorem lockSet_tcbSetIPCBuffer_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : Option ObjId) (q : Option QueueOwner) :
@@ -1715,7 +1743,7 @@ theorem lockSetTransitions_within_bound :
       (lockSet_replyRecv a b c d e f g h i k l m n o p q r s t u v w bb).size
         ≤ maxLockSetSize) ∧
     -- WS-OD OD3.10: at the splice-neighbour arity, not at its default.
-    (∀ a b c d e f g, (lockSet_notificationSignal a b c d e f g).size ≤ maxLockSetSize) ∧
+    (∀ a b c d e f g h, (lockSet_notificationSignal a b c d e f g h).size ≤ maxLockSetSize) ∧
     (∀ a b c d, (lockSet_notificationWait a b c d).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_cspaceMint a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_cspaceCopy a b c).size ≤ maxLockSetSize) ∧
@@ -1739,8 +1767,8 @@ theorem lockSetTransitions_within_bound :
     (∀ a b c, (lockSet_asidPoolAssign a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c d e, (lockSet_asidControlMakePool a b c d e).size ≤ maxLockSetSize) ∧
     (∀ a b c q, (lockSet_tcbResume a b c q).size ≤ maxLockSetSize) ∧
-    (∀ a a' b c d q, (lockSet_tcbSetPriority a a' b c d q).size ≤ maxLockSetSize) ∧
-    (∀ a a' b c d q, (lockSet_tcbSetMCPriority a a' b c d q).size ≤ maxLockSetSize) ∧
+    (∀ a a' b c d q r r', (lockSet_tcbSetPriority a a' b c d q r r').size ≤ maxLockSetSize) ∧
+    (∀ a a' b c d q r r', (lockSet_tcbSetMCPriority a a' b c d q r r').size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_tcbSetIPCBuffer a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f q, (lockSet_tcbSetSpace a b c d e f q).size ≤ maxLockSetSize) ∧
     (∀ a b c d, (lockSet_pageTableMap a b c d).size ≤ maxLockSetSize) ∧

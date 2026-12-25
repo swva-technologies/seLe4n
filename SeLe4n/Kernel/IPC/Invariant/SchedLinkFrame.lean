@@ -808,7 +808,7 @@ theorem of_ntfnUnlinkReach {st s : SystemState} (h : ntfnUnlinkReach st s)
       schedBindingLinksOf s.objects[oid]? = schedBindingLinksOf st.objects[oid]? ∧
       schedReleaseOf s.objects[oid]? = schedReleaseOf st.objects[oid]? := by
     intro oid
-    rcases h.2 oid with e | ⟨n, n', h0, h1, -⟩ | ⟨t, t', h0, h1, np, nn, e⟩
+    rcases h.2 oid with e | ⟨n, n', h0, h1, -⟩ | ⟨t, t', h0, h1, np, nn, lp, ln, e⟩
     · rw [e]; exact ⟨rfl, rfl, rfl⟩
     · rw [h0, h1]; exact ⟨rfl, rfl, rfl⟩
     · rw [h0, h1, e]; exact ⟨rfl, rfl, rfl⟩

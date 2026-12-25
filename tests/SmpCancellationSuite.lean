@@ -401,8 +401,7 @@ open SeLe4n.Testing
 #check @lockSet_cancelIpcBlockingOnCore_replyArm_eq
 #check @lockSet_cancelIpcBlockingOnCore_endpointArm_covers_prev
 #check @lockSet_cancelIpcBlockingOnCore_endpointArm_covers_next
-#check @lockSet_cancelIpcBlockingOnCore_notificationArm_covers_prev
-#check @lockSet_cancelIpcBlockingOnCore_notificationArm_covers_next
+#check @lockSet_cancelIpcBlockingOnCore_notificationArm_ring_write_mem
 #check @lockSet_cancelIpcBlockingOnCore_size_le_ten
 #check @lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation
 #check @lockSet_cancelIpcBlockingOnCore_size_le_of_donation
@@ -1134,8 +1133,7 @@ private def runNotificationStateCorrectionChecks : IO Unit := do
       assertBool "sole-waiter cancel: notification transitions to .idle"
         (match st'.objects[nId]? with
          | some (.notification n) =>
-             decide (n.state = .idle ∧ n.waitHead = none ∧ n.waitTail = none
-               ∧ n.pendingBadge = none)
+             decide (n.state = .idle ∧ n.waitHead = none ∧ n.pendingBadge = none)
          | _ => false)
   | none => assertBool "setup: sole-waiter fixture available" false
   -- Two waiters: cancelling one keeps the notification `.waiting` with the
@@ -1147,8 +1145,10 @@ private def runNotificationStateCorrectionChecks : IO Unit := do
       assertBool "two-waiter cancel: notification stays .waiting with the other waiter"
         (match st'.objects[nId]? with
          | some (.notification n) =>
-             decide (n.state = .waiting ∧ n.waitHead = some bystanderTid
-               ∧ n.waitTail = some bystanderTid)
+             decide (n.state = .waiting ∧ n.waitHead = some bystanderTid) &&
+               -- the bystander is alone on the ring
+               (st'.getTcb? bystanderTid).any (fun t =>
+                 t.waitNext == some bystanderTid && t.waitPrev == some bystanderTid)
          | _ => false)
   | none => assertBool "setup: two-waiter fixture available" false
 

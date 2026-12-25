@@ -432,22 +432,23 @@ theorem recordSendCap_preserves_projection (ctx : LabelingContext) (observer : I
     (projectObjects_of_objectsAgreeOffRunLinks ctx observer
       (recordSendCap_objectsAgreeOffRunLinks st tid badge grant grantReply))
 
-/-- WS-ZA ZA4.4: a signal's pop writes the old head and its successor, each only
-in its notification links; with both threads high the projection is unchanged. -/
+/-- WS-ZA ZA4.4, WS-WQ: a wake's unlink writes the woken thread and the four
+ring neighbours its links name, each only in its ring links; with all of them
+high the projection is unchanged. -/
 theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
+    (st : SystemState) (head : SeLe4n.ThreadId) (tcb : TCB)
+    (hT : st.objects[head.toObjId]? = some (.tcb tcb)) (h0 : head.word ≠ 0)
     (hHead : objectObservable ctx observer head.toObjId = false)
-    (hNext : ∀ n, next = some n → objectObservable ctx observer n.toObjId = false)
-    (hInv : st.objects.invExt) :
-    projectState ctx observer (detachNtfnHead st head next) = projectState ctx observer st := by
-  refine projectState_of_objects_only ctx observer (detachNtfnHead_eq_objects st head next hInv) ?_
+    (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
+    projectState ctx observer (detachNtfnHead st head) = projectState ctx observer st := by
+  refine projectState_of_objects_only ctx observer (detachNtfnHead_eq_objects st head) ?_
   funext o
   unfold projectObjects SystemState.getObject?
   split
   · rename_i hObs
-    rw [detachNtfnHead_objects_ne st head next hInv o
+    rw [detachNtfnHead_objects_off st head tcb hT h0 o
       (fun e => by rw [e, hObs] at hHead; cases hHead)
-      (fun n hn e => by have h := hNext n hn; rw [e, hObs] at h; cases h)]
+      (fun t ht e => by have h := hRing t ht; rw [e, hObs] at h; cases h)]
   · rfl
 
 /-- Removing a non-observable thread preserves low-equivalence projection. -/
@@ -1527,10 +1528,36 @@ theorem cspaceRevoke_preserves_lowEquivalent
 -- WS-F3/F-21: notificationSignal non-interference
 -- ============================================================================
 
+/-- WS-WQ: **the thread a signal's wake wrote holds a TCB in the entry state**:
+the woken thread's write succeeded after the unlink and the notification's store,
+and neither of those makes a TCB where there was none. -/
+theorem signalWoken_waiter_tcb {st st1 st2 : SystemState} {nid : SeLe4n.ObjId}
+    {obj : KernelObject} {waiter : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
+    (hObjInv : st.objects.invExt) (hObj : obj.objectType = .notification)
+    (hStore : storeObject nid obj (detachNtfnHead st waiter) = .ok ((), st1))
+    (hTcb : storeTcbSignalWoken st1 waiter badge = .ok st2) :
+    ∃ wt, st.objects[waiter.toObjId]? = some (.tcb wt) ∧ lookupTcb st waiter = some wt := by
+  have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+  obtain ⟨t2, hL2⟩ := modifyTcb_ok_lookup hTcb
+  have hO2 := lookupTcb_some_objects _ _ _ hL2
+  have hNe : nid ≠ waiter.toObjId := by
+    intro e
+    rw [← e, storeObject_objects_eq _ st1 nid _ hD.2.1 hStore] at hO2
+    cases hO2; cases hObj
+  rw [storeObject_objects_ne _ st1 nid waiter.toObjId _ (Ne.symm hNe) hD.2.1 hStore] at hO2
+  obtain ⟨wt, hW, _⟩ := hD.tcb_bwd hO2
+  refine ⟨wt, hW, ?_⟩
+  unfold lookupTcb at hL2 ⊢
+  split at hL2
+  · cases hL2
+  · rename_i hr
+    rw [ite_eq_right hr]; exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hW
+
 /-- WS-F3/F-21: notificationSignal at non-observable entities preserves projection.
-WS-ZA ZA4.4: a wake also clears the woken head's successor's predecessor link
-(seL4's `tcbEPDequeue`), so the successor it relinks must be non-observable too,
-as a blocking wait's old tail is. -/
+WS-ZA ZA4.4, WS-WQ: a wake also closes the woken thread's ring over it (seL4's
+`tcbEPDequeue`), relinking the ring neighbours its links name
+(`notificationSignalRing`, the TCBs the footprint write-locks), so those must
+be non-observable too. -/
 theorem notificationSignal_projection_preserved
     (ctx : LabelingContext) (observer : IfObserver)
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
@@ -1541,7 +1568,7 @@ theorem notificationSignal_projection_preserved
         objectObservable ctx observer tid.toObjId = false)
     (hWaiterDomain : ∀ ntfn tid, st.objects[notificationId]? = some (.notification ntfn) →
         ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-    (hSuccHigh : ∀ t, notificationSignalSuccessor? st notificationId = some t →
+    (hRingHigh : ∀ t, (notificationSignalRing st notificationId).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : notificationSignal notificationId badge st = .ok ((), st')) :
@@ -1565,7 +1592,7 @@ theorem notificationSignal_projection_preserved
         have hWaiterHigh := hWaiterDomain ntfn waiter hObj hWaiters
         have hWaiterObjHigh := hCoherent waiter hWaiterHigh
         revert hStep
-        cases hStore : storeObject notificationId _ st with
+        cases hStore : storeObject notificationId _ (detachNtfnHead st waiter) with
         | error e => simp
         | ok pair =>
           simp only []
@@ -1573,15 +1600,20 @@ theorem notificationSignal_projection_preserved
           | error e => simp
           | ok st2 =>
             simp only [Except.ok.injEq, Prod.mk.injEq]; intro ⟨_, hEq⟩; subst hEq
-            have hObjInvMid := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
+            have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+            have hObjInvMid := storeObject_preserves_objects_invExt' _ notificationId _ pair
+              hD.2.1 hStore
+            obtain ⟨wt, hW, hLk⟩ := signalWoken_waiter_tcb hObjInv rfl hStore hTcb
+            have h0 : waiter.word ≠ 0 := fun e =>
+              Notification.waitHead_ne_reserved ntfn (by rw [hWaiters]; cases waiter; cases e; rfl)
             rw [ensureRunnable_preserves_projection ctx observer _ waiter hWaiterHigh,
-                detachNtfnHead_preserves_projection ctx observer st2 waiter _ hWaiterObjHigh
-                  (fun n hn => hSuccHigh n
-                    ((notificationSignalSuccessor?_eq_wake st notificationId ntfn waiter hObj
-                      hWaiters).trans hn))
-                  (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInvMid hTcb),
                 storeTcbSignalWoken_preserves_projection ctx observer pair.2 st2 waiter _ hWaiterObjHigh hObjInvMid hTcb,
-                storeObject_preserves_projection ctx observer st pair.2 notificationId _ hNtfnHigh hObjInv hStore]
+                storeObject_preserves_projection ctx observer _ pair.2 notificationId _ hNtfnHigh hD.2.1 hStore,
+                detachNtfnHead_preserves_projection ctx observer st waiter wt hW h0 hWaiterObjHigh
+                  (fun t ht => hRingHigh t (by
+                    rw [notificationSignalRing_eq_wake st notificationId ntfn waiter wt hObj hWaiters
+                      hLk]
+                    exact ht))]
 
 /-- WS-F3/F-21: notificationSignal preserves low-equivalence. -/
 theorem notificationSignal_preserves_lowEquivalent
@@ -1595,11 +1627,11 @@ theorem notificationSignal_preserves_lowEquivalent
         objectObservable ctx observer tid.toObjId = false)
     (hWaiterDomain₁ : ∀ ntfn tid, s₁.objects[notificationId]? = some (.notification ntfn) →
         ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-    (hSuccHigh₁ : ∀ t, notificationSignalSuccessor? s₁ notificationId = some t →
+    (hRingHigh₁ : ∀ t, (notificationSignalRing s₁ notificationId).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hWaiterDomain₂ : ∀ ntfn tid, s₂.objects[notificationId]? = some (.notification ntfn) →
         ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-    (hSuccHigh₂ : ∀ t, notificationSignalSuccessor? s₂ notificationId = some t →
+    (hRingHigh₂ : ∀ t, (notificationSignalRing s₂ notificationId).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hObjInv₁ : s₁.objects.invExt)
     (hObjInv₂ : s₂.objects.invExt)
@@ -1610,9 +1642,9 @@ theorem notificationSignal_preserves_lowEquivalent
     suffices h₂ : projectState ctx observer s₂' = projectState ctx observer s₂ by
       unfold lowEquivalent; rw [h₁, h₂]; exact hLow
     exact notificationSignal_projection_preserved ctx observer notificationId badge s₂ s₂'
-      hNtfnHigh hCoherent hWaiterDomain₂ hSuccHigh₂ hObjInv₂ hStep₂
+      hNtfnHigh hCoherent hWaiterDomain₂ hRingHigh₂ hObjInv₂ hStep₂
   exact notificationSignal_projection_preserved ctx observer notificationId badge s₁ s₁'
-    hNtfnHigh hCoherent hWaiterDomain₁ hSuccHigh₁ hObjInv₁ hStep₁
+    hNtfnHigh hCoherent hWaiterDomain₁ hRingHigh₁ hObjInv₁ hStep₁
 
 -- ============================================================================
 -- WS-F3/F-21: notificationWait non-interference
@@ -1679,29 +1711,32 @@ theorem notificationWaitPark_projection_preserved
                     storeTcbIpcStateAndMessage_preserves_projection ctx observer pair.2 st2 waiter _ _ hWaiterObjHigh hObjInvMid hTcb,
                     storeObject_preserves_projection ctx observer st pair.2 notificationId _ hNtfnHigh hObjInv hStore]
 
-/-- WS-ZA ZA4.4: a TCB field write at a **high** thread preserves the observer
-projection — the write is one `storeObject` at the thread's key. -/
-theorem modifyTcb_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st') :
-    projectState ctx observer st' = projectState ctx observer st := by
-  obtain ⟨_, _, hS⟩ := modifyTcb_ok_decompose h
-  exact storeObject_preserves_projection ctx observer st st' tid.toObjId _ hHigh hObjInv hS
-
-/-- WS-ZA ZA4.4: the optional form, high whenever a thread is named. -/
-theorem modifyTcbOpt_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    {st st' : SystemState} {t? : Option SeLe4n.ThreadId} {f : TCB → TCB}
-    (hHigh : ∀ t, t? = some t → objectObservable ctx observer t.toObjId = false)
-    (hObjInv : st.objects.invExt) (h : modifyTcbOpt st t? f = .ok st') :
-    projectState ctx observer st' = projectState ctx observer st := by
-  cases t? with
-  | none => unfold modifyTcbOpt at h; cases h; rfl
-  | some t => exact modifyTcb_preserves_projection ctx observer (hHigh t rfl) hObjInv h
+/-- WS-WQ: **a wait's link-in is invisible when everything it writes is
+hidden**: over any state agreeing with the pre-state on ring reads, it writes the
+waiter and the ring neighbours `notificationWaitRing` names, and nothing else. -/
+theorem linkNtfnWaiter_preserves_projection_of_agree (ctx : LabelingContext)
+    (observer : IfObserver) {st stP : SystemState} {nid : SeLe4n.ObjId}
+    {waiter : SeLe4n.ThreadId} (hA : WaitRing.RingFieldsAgree st.objects stP.objects)
+    (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
+    (hRingHigh : ∀ t, (notificationWaitRing st nid waiter).Names t →
+      objectObservable ctx observer t.toObjId = false) :
+    projectState ctx observer (linkNtfnWaiter stP waiter (notificationWaitHeadCode st nid)) =
+      projectState ctx observer stP := by
+  refine projectState_of_objects_only ctx observer rfl ?_
+  funext o
+  unfold projectObjects SystemState.getObject?
+  split
+  · rename_i hObs
+    rw [linkNtfnWaiter_objects_off_of_agree hA o
+      (fun e => by rw [e, hObs] at hWaiterObjHigh; cases hWaiterObjHigh)
+      (fun t ht e => by have h := hRingHigh t ht; rw [e, hObs] at h; cases h)]
+  · rfl
 
 /-- WS-F3/F-21: notificationWait at non-observable entities preserves projection.
-WS-ZA ZA4.4: a wait that blocks also writes the queue's old tail (its successor
-link), so the tail it relinks must be non-observable too. -/
+WS-ZA ZA4.4, WS-WQ: a wait that blocks also links the waiter into the ring by
+priority, relinking the ring neighbours it joins beside
+(`notificationWaitRing`, the TCBs the footprint write-locks), so those must be
+non-observable too. -/
 theorem notificationWait_projection_preserved
     (ctx : LabelingContext) (observer : IfObserver)
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
@@ -1710,7 +1745,7 @@ theorem notificationWait_projection_preserved
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailHigh : ∀ t, notificationWaitTail? st notificationId = some t →
+    (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : notificationWait notificationId waiter st = .ok (result, st')) :
@@ -1718,13 +1753,11 @@ theorem notificationWait_projection_preserved
   rcases notificationWait_ok_cases hStep with ⟨b, _, hP⟩ | ⟨_, stP, hP, hL⟩
   · exact notificationWaitPark_projection_preserved ctx observer notificationId waiter _ st st'
       hNtfnHigh hWaiterHigh hWaiterObjHigh hObjInv hP
-  · obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases hL
-    have hInvP := notificationWaitPark_preserves_objects_invExt hObjInv hP
-    rw [modifyTcbOpt_preserves_projection ctx observer hTailHigh
-          (modifyTcb_preserves_objects_invExt hInvP h3) h4,
-        modifyTcb_preserves_projection ctx observer hWaiterObjHigh hInvP h3,
-        notificationWaitPark_projection_preserved ctx observer notificationId waiter _ st stP
+  · subst hL
+    rw [← notificationWaitPark_projection_preserved ctx observer notificationId waiter _ st stP
           hNtfnHigh hWaiterHigh hWaiterObjHigh hObjInv hP]
+    exact linkNtfnWaiter_preserves_projection_of_agree ctx observer
+      (notificationWaitPark_ringFieldsAgree hObjInv hP) hWaiterObjHigh hRingHigh
 
 /-- WS-F3/F-21: notificationWait preserves low-equivalence. -/
 theorem notificationWait_preserves_lowEquivalent
@@ -1736,9 +1769,9 @@ theorem notificationWait_preserves_lowEquivalent
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailHigh₁ : ∀ t, notificationWaitTail? s₁ notificationId = some t →
+    (hRingHigh₁ : ∀ t, (notificationWaitRing s₁ notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
-    (hTailHigh₂ : ∀ t, notificationWaitTail? s₂ notificationId = some t →
+    (hRingHigh₂ : ∀ t, (notificationWaitRing s₂ notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
     (hObjInv₁ : s₁.objects.invExt)
     (hObjInv₂ : s₂.objects.invExt)
@@ -1749,9 +1782,9 @@ theorem notificationWait_preserves_lowEquivalent
     suffices h₂ : projectState ctx observer s₂' = projectState ctx observer s₂ by
       unfold lowEquivalent; rw [h₁, h₂]; exact hLow
     exact notificationWait_projection_preserved ctx observer notificationId waiter result₂ s₂ s₂'
-      hNtfnHigh hWaiterHigh hWaiterObjHigh hTailHigh₂ hObjInv₂ hStep₂
+      hNtfnHigh hWaiterHigh hWaiterObjHigh hRingHigh₂ hObjInv₂ hStep₂
   exact notificationWait_projection_preserved ctx observer notificationId waiter result₁ s₁ s₁'
-    hNtfnHigh hWaiterHigh hWaiterObjHigh hTailHigh₁ hObjInv₁ hStep₁
+    hNtfnHigh hWaiterHigh hWaiterObjHigh hRingHigh₁ hObjInv₁ hStep₁
 
 -- ============================================================================
 -- WS-F3/CRIT-03: Additional NI theorems for API coverage

@@ -65,6 +65,18 @@ theorem updateTcb (s : SystemState) (w : SeLe4n.ThreadId) {f : TCB → TCB}
     cases s.getTcb? w <;> simp [hf]
   · rw [SystemState.updateTcb_getTcb?_ne s w f hInv y h]
 
+/-- A rewrite of ring links alone keeps `g` of every thread when `g` reads no
+ring link. -/
+theorem of_linkRewrite {s : SystemState} {o' : ObjectStore}
+    (h : WaitRing.LinkRewrite s.objects o')
+    (hg : ∀ a b : TCB, tcbNtfnLinkRewrite a b → g a = g b) :
+    tcbProjKept g { s with objects := o' } s := fun y => by
+  unfold SystemState.getTcb?
+  show (match o'[y.toObjId]? with | some (.tcb t) => some t | _ => none).map g = _
+  rcases h.2.2 y.toObjId with e | ⟨_, _, h0, h1, hrw⟩
+  · rw [e]; rfl
+  · rw [h0, h1]; simp only [Option.map_some]; rw [hg _ _ hrw]
+
 /-- An object update that leaves every TCB a TCB as it is, and makes no TCB of
 another object, keeps every thread. -/
 theorem modifyObject (s : SystemState) (k : SeLe4n.ObjId) {f : KernelObject → KernelObject}
@@ -531,43 +543,21 @@ def _root_.SeLe4n.Model.TCB.quietKey (b : UInt64 × SeLe4n.ThreadId) :
 waiter's links and its neighbours' links (which keep every thread's
 bound-notification code and id), then the waiter restored. -/
 theorem storeNotificationBlockedCancelled_split (s : SystemState) (n : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (isHead : Bool) (prev next : Option SeLe4n.ThreadId)
-    (hInv : s.objects.invExt) :
+    (t : SeLe4n.ThreadId) (h : UInt64) (hInv : s.objects.invExt) :
     ∃ Y : SystemState, Y.objects.invExt ∧ tcbProjKept TCB.bindKey Y s ∧
-      storeNotificationBlockedCancelled s n t isHead prev next =
+      storeNotificationBlockedCancelled s n t h =
         Lifecycle.Suspend.restoreToReadyCancelled Y t := by
-  have hM : (s.modifyObject n (cancelledNotificationObject isHead prev next)).objects.invExt :=
-    modifyObject_preserves_objects_invExt hInv
-  have kM : tcbProjKept TCB.bindKey (s.modifyObject n (cancelledNotificationObject isHead prev next)) s :=
-    tcbProjKept.modifyObject s n hInv (fun _ => rfl) (fun o ho u => by
-      cases o with
-      | tcb w => exact (ho w rfl).elim
-      | notification _ => intro hc; cases hc
-      | _ => exact ho u)
-  unfold storeNotificationBlockedCancelled
-  generalize s.modifyObject n (cancelledNotificationObject isHead prev next) = S0 at hM kM ⊢
-  have hC : (clearNtfnLinks S0 t).objects.invExt :=
-    SystemState.updateTcb_preserves_objects_invExt _ _ _ hM
-  have kC : tcbProjKept TCB.bindKey (clearNtfnLinks S0 t) s := by
-    unfold clearNtfnLinks
-    refine (tcbProjKept.updateTcb S0 t hM ?_).trans kM
-    intro _; rfl
-  have up : ∀ (S : SystemState) (w : SeLe4n.ThreadId) (f : TCB → TCB),
-      (∀ u, TCB.bindKey (f u) = TCB.bindKey u) →
-      S.objects.invExt ∧ tcbProjKept TCB.bindKey S s →
-      (S.updateTcb w f).objects.invExt ∧ tcbProjKept TCB.bindKey (S.updateTcb w f) s :=
-    fun S w f hf h => ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ h.1,
-      (tcbProjKept.updateTcb S w h.1 hf).trans h.2⟩
-  have hU : ∀ p' nx : Option SeLe4n.ThreadId,
-      (unlinkNtfnNeighbours (clearNtfnLinks S0 t) p' nx).objects.invExt ∧
-        tcbProjKept TCB.bindKey (unlinkNtfnNeighbours (clearNtfnLinks S0 t) p' nx) s := by
-    intro p' nx
-    cases p' <;> cases nx <;> unfold unlinkNtfnNeighbours <;> dsimp only
-    · exact ⟨hC, kC⟩
-    · exact up _ _ _ (fun _ => rfl) ⟨hC, kC⟩
-    · exact up _ _ _ (fun _ => rfl) ⟨hC, kC⟩
-    · exact up _ _ _ (fun _ => rfl) (up _ _ _ (fun _ => rfl) ⟨hC, kC⟩)
-  exact ⟨_, (hU _ _).1, (hU _ _).2, rfl⟩
+  have hL := WaitRing.LinkRewrite.removeLinks s.objects h t.word
+  have hR : ({ s with objects := WaitRing.removeLinks s.objects h t.word } : SystemState).objects.invExt :=
+    hL.1 hInv
+  have kR : tcbProjKept TCB.bindKey _ s :=
+    tcbProjKept.of_linkRewrite hL (fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl)
+  refine ⟨_, modifyObject_preserves_objects_invExt hR, ?_, rfl⟩
+  refine (tcbProjKept.modifyObject _ n hR (fun _ => rfl) (fun o ho u => ?_)).trans kR
+  cases o with
+  | tcb w => exact (ho w rfl).elim
+  | notification _ => intro hc; cases hc
+  | _ => exact ho u
 
 /-- **A cancelled endpoint waiter is quiet**: on a state the admission's
 endpoint clause admits, the cancel leaves the thread ready and off every
@@ -604,7 +594,7 @@ theorem cancelIpcBlocking_notification_quiets {s : SystemState} {n : SeLe4n.ObjI
     ∃ t2, (Lifecycle.Suspend.cancelIpcBlocking s x t1).getTcb? x = some t2 ∧
       t2.cancelKey = TCB.quietKey t1.bindKey := by
   rw [cancelIpcBlocking_notification_inPlace hN hX hB]
-  obtain ⟨Y, i, k, hEq⟩ := storeNotificationBlockedCancelled_split s n x _ _ _ hInv
+  obtain ⟨Y, i, k, hEq⟩ := storeNotificationBlockedCancelled_split s n x _ hInv
   rw [hEq]
   obtain ⟨u, hu, ku⟩ := k.get hX
   unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
@@ -838,13 +828,13 @@ stashed reply (`pendingReceiveReplyWellFormed`) and no timeout budget
 (`blockedThreadTimeoutConsistent`). -/
 theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0) :
-    t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
+    t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
       t.pendingReceiveReplyCode = 0 ∧ t.timeoutBudget = none := by
   have hR : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hX
   obtain ⟨hFull, -, hNtfn, -, -⟩ := h
   obtain ⟨-, -, -, -, -, -, -, -, -, hTB, -, -, -, hLink, hPend, -, -, -⟩ := hFull
-  have hN := hNtfn.2.2.2.2 x t hTo (fun oid e => by rw [hR] at e; cases e)
+  have hN := hNtfn.2.2 x t hTo (fun oid e => by rw [hR] at e; cases e)
   have hRO : t.replyObjectCode = 0 := by
     refine Classical.byContradiction fun hc => ?_
     have hr : t.replyObject = some ⟨t.replyObjectCode⟩ := by
@@ -864,8 +854,7 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     | some sc =>
       have := (hTB x t sc hTo hb).2
       rw [hR] at this; exact this.elim
-  exact ⟨(SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.2,
-    (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.1, hRO, hPR, hT⟩
+  exact ⟨hN.2, hN.1, hRO, hPR, hT⟩
 
 -- ============================================================================
 -- The context unbind clears the binding

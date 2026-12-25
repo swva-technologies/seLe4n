@@ -167,7 +167,7 @@ theorem storeTcbQueueLinks {st st' : SystemState} {t : SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.storeTcbQueueLinks st t prev pprev next = .ok st') :
     RecordsEndpointFrame st st' :=
   modifyTcb (f := fun tcb => tcbWithQueueLinks tcb prev pprev next) hInv (fun _ => rfl)
-    (fun _ => ⟨rfl, rfl⟩) h
+    (fun _ => rfl) h
 
 /-- **The endpoint-queue pop keeps every core view and the notification
 queues**: an endpoint store and two queue-link writes. -/

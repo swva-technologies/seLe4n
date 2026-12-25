@@ -204,7 +204,7 @@ theorem notificationSignalOnCore_declassificationAuditLog_eq (notificationId : S
         exact storeObject_declassificationAuditLog_eq st _ _ pair hStore
     | some pair =>
       simp only []
-      cases hStore : storeObject notificationId _ st with
+      cases hStore : storeObject notificationId _ (detachNtfnHead st pair) with
       | error e => rfl
       | ok p1 =>
         simp only []
@@ -213,9 +213,9 @@ theorem notificationSignalOnCore_declassificationAuditLog_eq (notificationId : S
         | ok st2 =>
           simp only []
           rw [wakeThread_declassificationAuditLog_eq _ pair executingCore,
-            detachNtfnHead_declassificationAuditLog,
             storeTcbSignalWoken_declassificationAuditLog_eq p1.2 st2 pair _ hMsg,
-            storeObject_declassificationAuditLog_eq st _ _ p1 hStore]
+            storeObject_declassificationAuditLog_eq _ _ _ p1 hStore,
+            detachNtfnHead_declassificationAuditLog]
 
 /-- WS-SM SM9.C.1: the bound-aware signal too — the delivery path composes a
 dequeue, a store and a wake, none of which is an audit write. -/
@@ -267,7 +267,7 @@ theorem notificationSignalOnCore_error_state (notificationId : SeLe4n.ObjId)
       | ok pair => simp only [hStore] at h; exact absurd h (by simp)
     | some pair =>
       simp only [hT] at h ⊢
-      cases hStore : storeObject notificationId _ st with
+      cases hStore : storeObject notificationId _ (detachNtfnHead st pair) with
       | error e' => rfl
       | ok p1 =>
         simp only [hStore] at h ⊢
@@ -322,7 +322,7 @@ theorem notificationSignalOnCore_currentOnCore_eq (notificationId : SeLe4n.ObjId
         rw [storeObject_scheduler_eq st stp _ _ hStore]
     | some pair =>
       simp only []
-      cases hStore : storeObject notificationId _ st with
+      cases hStore : storeObject notificationId _ (detachNtfnHead st pair) with
       | error e => rfl
       | ok p1 =>
         simp only []
@@ -332,9 +332,10 @@ theorem notificationSignalOnCore_currentOnCore_eq (notificationId : SeLe4n.ObjId
           simp only []
           show ((wakeThread _ pair executingCore).1).scheduler.currentOnCore c = _
           unfold wakeThread
-          rw [enqueueRunnableOnCore_currentOnCore _ _ pair c, detachNtfnHead_scheduler,
+          rw [enqueueRunnableOnCore_currentOnCore _ _ pair c,
             storeTcbSignalWoken_scheduler_eq p1.2 st2 pair _ hMsg,
-            storeObject_scheduler_eq st p1.2 _ _ (by cases p1 with | mk u v => cases u; exact hStore)]
+            storeObject_scheduler_eq _ p1.2 _ _ (by cases p1 with | mk u v => cases u; exact hStore),
+            detachNtfnHead_scheduler]
 
 /-- WS-SM SM9.C.1: the bound-aware signal too — bound delivery dequeues, stores
 and wakes, and none of the three touches a `current` slot. -/

@@ -3466,15 +3466,14 @@ the record the caller's hop owes written over the trail
 /-- The specification's woken signal and its records is the written form. -/
 theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (badge : SeLe4n.Badge)
-    (hop : Bool) (st : SystemState) (hNext : next ≠ some ⟨0⟩) :
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge)
+    (hop : Bool) (st : SystemState) :
     maybeDonateSchedContext
         (declassifySignalRecord c tid actorDomain notifDomain nid hop
-          (wakeThread (storeSignalWoken st nid waiter next badge) waiter c).1) nid waiter =
-      declassifySignalWokenWrites c tid actorDomain notifDomain nid waiter
-        (SeLe4n.ThreadId.linkCode next) badge hop st := by
+          (wakeThread (storeSignalWoken st nid waiter nextCode badge) waiter c).1) nid waiter =
+      declassifySignalWokenWrites c tid actorDomain notifDomain nid waiter nextCode badge hop st := by
   unfold declassifySignalWokenWrites
-  rw [signalWoken_eq_perform _ _ _ _ _ _ hNext, maybeDonateSchedContextFast_eq]
+  rw [signalWoken_eq_perform, maybeDonateSchedContextFast_eq]
 
 /-- **A woken `.declassifySignal`'s writes**: the wake delivered with the
 actor's record (`declassifySignalWokenWrites`), then the fused taint step over
@@ -3893,9 +3892,9 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
             split
             · next hW =>
               have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
-                  ((wakeThread (storeSignalWoken st nid ⟨k⟩ (ntfnSuccessor? st ⟨k⟩)
+                  ((wakeThread (storeSignalWoken st nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
                         cap.signalBadge) ⟨k⟩ executingCore).1,
-                    .ok (wakeThread (storeSignalWoken st nid ⟨k⟩ (ntfnSuccessor? st ⟨k⟩)
+                    .ok (wakeThread (storeSignalWoken st nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
                         cap.signalBadge) ⟨k⟩ executingCore).2) := by
                 simp only [notificationSignalBoundOnCore, hBound, notificationSignalOnCore_eq_impl,
                   notificationSignalOnCoreImpl, hN, hHead, hW, ↓reduceIte]
@@ -3910,8 +3909,7 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                   simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
                 rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
                 simp only [donateToSignalled, hWk]
-                rw [declassifySignalWoken_eq_writes _ _ _ _ _ _ _ _ _ st
-                  (ntfnSuccessor?_ne_reserved _ _), ← linkCode_ntfnSuccessor?]
+                rw [declassifySignalWoken_eq_writes _ _ _ _ _ _ _ _ _ st]
                 simp only [declassifySignalWokenPerform, TaintWords.mk_fields]
             · next hW =>
               have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =

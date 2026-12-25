@@ -502,10 +502,10 @@ run_check "INVARIANT" rg -n 'asidBindingConsistencyChecks' SeLe4n/Testing/Invari
 # WS-G7/F-P11: notification waiter consistency runtime checks must remain present.
 run_check "INVARIANT" rg -n 'notificationWaiterConsistentChecks' SeLe4n/Testing/InvariantChecks.lean
 run_check "INVARIANT" rg -n 'default_notificationWaiterConsistent' SeLe4n/Kernel/IPC/Invariant/Defs.lean
-# WS-ZA ZA4.4: every blocked waiter is reached from its notification's head
-# (the invariant's membership clause), and each queue is proven acyclic.
-run_check "INVARIANT" bash -lc 'rg -U -n "tcb.ipcState = .blockedOnNotification oid →\n    notificationQueueReaches st oid tid\)" SeLe4n/Kernel/IPC/Invariant/Defs.lean'
-run_check "INVARIANT" rg -n '^theorem notificationQueue_acyclic ' SeLe4n/Kernel/IPC/Invariant/Defs.lean
+# WS-WQ: every notification holds a ring of its waiters, and a thread on no
+# notification's ring holds no ring link.
+run_check "INVARIANT" bash -lc 'rg -U -n "st\.objects\[oid\]\? = some \(\.notification ntfn\) → ∃ q, notificationRing st oid ntfn q\)" SeLe4n/Kernel/IPC/Invariant/Defs.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\(∀ oid, tcb\.ipcState ≠ \.blockedOnNotification oid\) →\n    tcb\.waitPrevCode = 0 ∧ tcb\.waitNextCode = 0\)" SeLe4n/Kernel/IPC/Invariant/Defs.lean'
 
 # WS-E1 M-10 parameterized topology anchors must remain present.
 run_check "INVARIANT" rg -n 'buildParameterizedTopology' SeLe4n/Testing/MainTraceHarness.lean
@@ -3177,8 +3177,13 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def removeFromAllEndpointQueues[^\n]*
 # WS-ZA ZA4.4: the notification removal is O(1) — it reads the victim's own
 # `ipcState` for the one queue to edit and rewrites that notification through
 # the witnessed lookup; it no longer folds over the object store.
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def removeFromNotificationWaitQueue[^\n]*\n  match st\.getTcb\? tid with\n  \| some tcb =>\n      match tcb\.ipcState with\n      \| \.blockedOnNotification oid =>\n          match st\.getNotificationWitnessed\? oid with\n          \| some ⟨notif, hN⟩ =>(\n([ \t][^\n]*)?)*              let st1 := st\.rewriteObject oid \(\.notification notif'"'"'\)\n                \(SystemState\.rewriteAdmissible_notification hN notif'"'"'\)" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def removeFromNotificationWaitQueue[^\n]*\n  match st\.getTcb\? tid with\n  \| some tcb =>\n      match tcb\.ipcState with\n      \| \.blockedOnNotification oid =>\n          match st\.getNotificationWitnessed\? oid with\n          \| some ⟨notif, hN⟩ =>(\n([ \t][^\n]*)?)*                \{ st with objects := WaitRing\.removeLinks st\.objects notif\.waitHeadCode tid\.word \}\n              st1\.rewriteObject oid \(\.notification notif'"'"'\)" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def removeFromNotificationWaitQueue[^\n]*(\n([ \t][^\n]*)?)*objects\.fold" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
+# WS-WQ: compiled, the new first waiter is read before any write and handed to
+# the out-of-line writes, which rewrite the notification in its cell.
+run_check "INVARIANT" bash -lc 'rg -U -n "^def removeFromNotificationWaitQueueCode[^\n]*(\n([ \t][^\n]*)?)*              removeNtfnWaiterWrites st oid tid notif\.waitHeadCode\n                \(WaitRing\.removeHead st\.objects notif\.waitHeadCode tid\.word\)" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
+run_check "INVARIANT" rg -n -U '@\[csimp\] theorem removeFromNotificationWaitQueue_eq_code :\n    @removeFromNotificationWaitQueue = @removeFromNotificationWaitQueueCode' SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean
+run_check "INVARIANT" rg -n '^@\[noinline\] def removeNtfnWaiterWrites($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean
 # The named bodies read through the same witnessed lookups, and the two `rfl`
 # pins still hold the operation to its named body.
 run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointSweepBody[^\n]*(\n([ \t][^\n]*)?)*      match acc\.getEndpointWitnessed\? oid with\n      \| some ⟨ep, hEp⟩ =>" SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean'
@@ -4029,13 +4034,13 @@ run_check "INVARIANT" rg -n '^theorem RecordsStage\.of_step($|[ ({:\[\]])' SeLe4
 # notification-queue links and a notification's bound thread and queue ends, so
 # every records frame keeps them; the writes of those fields are core frames
 # (`RecordsCoreFrame`, the view without them), which keep the kernel records only.
-run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.TCB\.recordView \(t : TCB\) : TcbRecordView :=\n  ⟨t\.ipcState, t\.threadState, t\.pendingFault\.isSome, t\.ntfnPrevCode, t\.ntfnNextCode,\n    t\.queuePrevCode, t\.queueNextCode⟩$' SeLe4n/Kernel/KernelRecords/Frame.lean
-run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.Notification\.recordView \(n : Notification\) : NtfnRecordView :=\n  \(n\.boundTCBCode, n\.waitHeadCode, n\.waitTailCode\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
+run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.TCB\.recordView \(t : TCB\) : TcbRecordView :=\n  ⟨t\.ipcState, t\.threadState, t\.pendingFault\.isSome, t\.waitPrevCode, t\.waitNextCode,\n    t\.runLeadPrevCode, t\.runLeadNextCode, t\.queuePrevCode, t\.queueNextCode⟩$' SeLe4n/Kernel/KernelRecords/Frame.lean
+run_check "INVARIANT" rg -U -n '^def _root_\.SeLe4n\.Model\.Notification\.recordView \(n : Notification\) : NtfnRecordView :=\n  \(n\.boundTCBCode, n\.waitHeadCode\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^  \| some \(\.notification n\) => some \(\.inr \(\.inr \(\.inl n\.recordView\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^structure RecordsCoreFrame($|[ ({:\[\]])' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -U -n '^theorem bindNotification \{[^\n]*\n(    [^\n]*\n)*    RecordsCoreFrame st st'"'"' := by$' SeLe4n/Kernel/KernelRecords/Thread.lean
 run_check "INVARIANT" rg -U -n '^theorem unbindNotification \{[^\n]*\n(    [^\n]*\n)*    RecordsCoreFrame st st'"'"' := by$' SeLe4n/Kernel/KernelRecords/Thread.lean
-run_check "INVARIANT" rg -U -n '^theorem linkNtfnWaiter \{[^\n]*\n(    [^\n]*\n)*    RecordsCoreFrame st st'"'"' := by$' SeLe4n/Kernel/KernelRecords/IpcNotification.lean
+run_check "INVARIANT" rg -U -n '^theorem linkNtfnWaiter \([^\n]*\n(    [^\n]*\n)*    RecordsCoreFrame st \(_root_\.SeLe4n\.Kernel\.linkNtfnWaiter st w headCode\) :=$' SeLe4n/Kernel/KernelRecords/IpcNotification.lean
 # The records view also holds what the endpoint queue's link labels read: a
 # TCB's two endpoint-queue links and an endpoint's four queue ends, so every
 # records frame keeps them.  The core view erases them beside the notification
@@ -4047,7 +4052,7 @@ run_check "INVARIANT" rg -n '^  \| some \(\.endpoint e\) => some \(\.inr \(\.inr
 # which the ASID lookup reads, and the core view keeps it.
 run_check "INVARIANT" rg -n '^  \| some \(\.asidPool p\) => some \(\.inr \(\.inr \(\.inr \(\.inr p\)\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^  \| \.inr \(\.inr \(\.inr \(\.inr p\)\)\) => \.inr \(\.inr \(\.inr \(\.inr p\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
-run_check "INVARIANT" rg -U -n '^def TcbRecordView\.core \(v : TcbRecordView\) : TcbRecordView :=\n  \{ v with ntfnPrev := 0, ntfnNext := 0, queuePrev := 0, queueNext := 0 \}$' SeLe4n/Kernel/KernelRecords/Frame.lean
+run_check "INVARIANT" rg -U -n '^def TcbRecordView\.core \(v : TcbRecordView\) : TcbRecordView :=\n  \{ v with\n    waitPrev := 0, waitNext := 0, runLeadPrev := 0, runLeadNext := 0\n    queuePrev := 0, queueNext := 0 \}$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -n '^  \| \.inr \(\.inr \(\.inr \(\.inl _\)\)\) => \.inr \(\.inr \(\.inr \(\.inl \(0, 0, 0, 0\)\)\)\)$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -U -n '^structure RecordsEndpointFrame \(st st'"'"' : SystemState\) : Prop where\n  core : RecordsCoreFrame st st'"'"'\n  ntfnViews : ∀ k : SeLe4n\.ObjId, recordNtfnViewOf st'"'"'\.objects\[k\]\? = recordNtfnViewOf st\.objects\[k\]\?$' SeLe4n/Kernel/KernelRecords/Frame.lean
 run_check "INVARIANT" rg -U -n '^theorem storeTcbQueueLinks \{[^\n]*\n(    [^\n]*\n)*    RecordsEndpointFrame st st'"'"' :=$' SeLe4n/Kernel/KernelRecords/IpcPrimitives.lean
@@ -4777,7 +4782,6 @@ run_check "INVARIANT" rg -n '^theorem cancelHeadReplyCaller_eq($|[ ({:\[\]])' Se
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem donatedReturnCommits_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationPopInPlace.lean
 run_check "INVARIANT" rg -n '^        if replyStackLinkIsHead r\.next then cancelHeadReplyCaller st c t$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^    finaliseThreadSuspend \(cancelHeadReplyCaller st c t\) c$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n '^theorem Notification\.waitHeadCode_linkIs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # WS-ZA ZA6.34: a queue with a waiter behind its head is read by its link codes,
 # so a block behind a waiter and a rendezvous with a head that has a successor
 # build no cell: the enqueue's and the pop's code forms are the specification's,
@@ -5191,7 +5195,9 @@ run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def storeQueueRemove($|[
 run_check "INVARIANT" rg -n '^theorem queueRemove_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/RemoveInPlace.lean
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def endpointBlockedCancellable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^noncomputable def storeEndpointBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n '^@\[(inline|noinline)\] def storeNotificationBlockedCancelledW($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^noncomputable def storeNotificationBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^@\[noinline\] def storeNotificationBlockedCancelledHead($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U '@\[csimp\] theorem storeNotificationBlockedCancelled_eq_code :\n    @storeNotificationBlockedCancelled = @storeNotificationBlockedCancelledCode' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def threadIpcCancelAdmitted($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n -U '    \| \.blockedOnReceive e => cancelEndpointBlocked st e true tid t\n    \| \.blockedOnSend e => cancelEndpointBlocked st e false tid t\n    \| \.blockedOnCall e => cancelEndpointBlocked st e false tid t' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n -U '@\[csimp\] theorem finaliseThreadCancel_eq_impl :\n    @finaliseThreadCancel = @finaliseThreadCancelImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
@@ -5200,7 +5206,6 @@ run_check "INVARIANT" rg -n '^theorem finaliseNotificationCancelStep_keepsIpcInv
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllPreservation.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_runQueueStage($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_stepCovers($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
-run_check "INVARIANT" rg -n '^theorem notificationWaiterConsistent_of_unlink($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/NotificationUnlink.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_preserves_reachableParts($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllReachability.lean
 run_check "INVARIANT" rg -n '^theorem timeoutBudget_isNone_of_ipcReachable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CancelAllReachability.lean
 run_check "INVARIANT" rg -n '^theorem storeEndpointBlockedCancelled_hidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/FinaliseProjection.lean
@@ -5776,7 +5781,7 @@ run_check "INVARIANT" rg -n '^  pstate : UInt64 := 0$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^  rf\.pstate % 16 == 0$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 # PR #904 (v0.36.41): the syscall entry's save rewinds a vacated core's frame to
 # its SVC, so the resident thread re-issues the syscall its deschedule interrupted.
-run_check "INVARIANT" rg -n '^            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes wordCount\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_negative_check "INVARIANT" rg -n 'Architecture\.saveCapturedTrapFrame st execCore frame' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # WS-BP BP7.8: the sender's overflow words are read from RAM and synced into the
 # model before the decode, at the seam and in its structural marker.  WS-ZA
@@ -5791,7 +5796,7 @@ run_check "INVARIANT" rg -n '^@\[noinline\] def replyRecvAnsweredCallerCode ' Se
 run_check "INVARIANT" rg -n -U '      let k := replyRecvAnsweredCallerCode st tid opCode replyWord\n      if k = 0 then pure n3 else\n        match st\.getTcb\? ⟨k⟩ with\n        \| some rtcb => captureReceivePath st rtcb n3' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '9j: a granting reply-receive installs its extra cap into the caller.s receive slot' tests/SyscallReturnAbiSuite.lean
 run_check "INVARIANT" rg -n -U '^      let post := Architecture\.IpcBufferRead\.clearUserWords r\.2\n      \(\(r\.1, Architecture\.restoreCommitKindOnCore post execCore,$' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n -U '^        Platform\.FFI\.ffiCaptureUserWords idx\.toUInt64 pa\.word len\.toUInt64\n        captureOverflowRuns st tcb stop fuel \(s \+ len\) \(idx \+ len\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^        Platform\.FFI\.ffiCaptureUserWords idx pa\.word len\n        captureOverflowRuns st tcb stop \(fuel - 1\) \(s \+ len\) \(idx \+ len\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^            let n2 ← captureOverflowRuns st stcb sstop sstop 0 n1$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # Each sender's extra-capability addresses are read from RAM: the caller's
 # after its overflow, a receive's blocked sender's after its own.
@@ -6278,7 +6283,7 @@ run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'faultDeliverOnCore ctx stW' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes wordCount\)\n          heapFree\.toNat\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\.toNat\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The kernel heap's free bytes are read as a word before the atomic step, from
 # the HAL's export, which the exerciser image alone may cap.
 run_check "INVARIANT" rg -n -U '^  let wordBytes ← Platform\.FFI\.ffiEntryWordBuffer\n([ \t]*(--[^\n]*)?\n)*  let heapFree ← Platform\.FFI\.ffiKernelHeapFreeBytes$' SeLe4n/Kernel/SyscallDispatchEntry.lean
@@ -11878,8 +11883,11 @@ run_check "INVARIANT" rg -n 'frozenRemoveRunnable' SeLe4n/Kernel/FrozenOps/Opera
 run_check "INVARIANT" rg -n '^def frozenQueuedAnywhere($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Core.lean
 run_check "INVARIANT" rg -n '^def frozenRebucketRunnable($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Core.lean
 run_check "INVARIANT" rg -n '^def frozenWriteTcbRebucketed($|[ ({:\[\]])' SeLe4n/Kernel/FrozenOps/Core.lean
-# The priority writer takes the shared write-and-re-bucket.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenWriteBasePriority[^\n]*(\n([ \t][^\n]*)?)*  frozenWriteTcbRebucketed st targetTid \{ targetTcb with priority := newPriority \}$" SeLe4n/Kernel/FrozenOps/Operations.lean'
+# The priority writer takes the shared write-and-re-bucket, on both arms: a
+# notification waiter (WS-WQ) is written after its removal from the ring, from
+# the record the removal left, then rejoins the ring by its new priority.
+run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenWriteBasePriority[^\n]*(\n([ \t][^\n]*)?)*  \| _ => frozenWriteTcbRebucketed st targetTid \{ targetTcb with priority := newPriority \}$" SeLe4n/Kernel/FrozenOps/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenWriteBasePriority[^\n]*(\n([ \t][^\n]*)?)*let st1 := frozenRemoveFromNotificationWaitQueue st targetTid(\n([ \t][^\n]*)?)*match frozenWriteTcbRebucketed st1 targetTid \{ t1 with priority := newPriority \} with(\n([ \t][^\n]*)?)*\.ok \(frozenRequeueNtfnWaiter st2 targetTid n\)" SeLe4n/Kernel/FrozenOps/Operations.lean'
 # The bind reaches the same mechanics one hop further out since Cut B2
 # (`v0.35.182`): a bind may ALSO place a parked runnable thread, which a priority
 # write must not, so `frozenSchedContextBind` takes the bind-specific

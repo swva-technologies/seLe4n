@@ -3817,7 +3817,11 @@ theorem notificationSignal_preserves_ipcStateQueueConsistent
       | some waiter =>
         -- Wake path: storeObject (notification) → storeTcbIpcStateAndMessage (waiter, .ready) → ensureRunnable
         simp only [hWaiters] at hStep
-        generalize hStore1 : storeObject notificationId _ st = r1 at hStep
+        -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+        have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+        have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+          (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
+        generalize hStore1 : storeObject notificationId _ (detachNtfnHead st waiter) = r1 at hStep
         cases r1 with
         | error e => simp at hStep
         | ok pair1 =>
@@ -3828,13 +3832,11 @@ theorem notificationSignal_preserves_ipcStateQueueConsistent
           | ok st2 =>
             simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, rfl⟩ := hStep
-            have hObjInv1 := storeObject_preserves_objects_invExt' st notificationId _ pair1 hObjInv hStore1
+            have hObjInv1 := storeObject_preserves_objects_invExt' _ notificationId _ pair1 hD.2.1 hStore1
             exact ensureRunnable_preserves_ipcStateQueueConsistent _ _ <|
-              ipcStateQueueConsistent_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _
-                (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hMsg)) <|
               storeTcbSignalWoken_preserves_ipcStateQueueConsistent _ _ _ _ hObjInv1 hMsg
-                (storeObject_notification_preserves_ipcStateQueueConsistent st pair1.2 notificationId _
-                  ⟨ntfn, hObj⟩ hObjInv hStore1 hInv)
+                (storeObject_notification_preserves_ipcStateQueueConsistent _ pair1.2 notificationId _
+                  ⟨ntfn, hObjD⟩ hD.2.1 hStore1 (ipcStateQueueConsistent_of_ntfnLinksRewritten hD hInv))
       | none =>
         -- Accumulate path: storeObject (notification) only
         simp only [hWaiters] at hStep
@@ -7230,12 +7232,16 @@ theorem notificationSignal_preserves_blockedOnReplyHasReplyObject
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_nonTcb_preserves_blockedOnReplyHasReplyObject
-          st st1 notificationId (.notification _) (fun tcb => by simp) hObjInv hSO hInv
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+          _ st1 notificationId (.notification _) (fun tcb => by simp) hD.2.1 hSO (blockedOnReplyHasReplyObject_of_ntfnLinksRewritten hD hInv)
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction
         next st2 hSM =>
@@ -7244,7 +7250,7 @@ theorem notificationSignal_preserves_blockedOnReplyHasReplyObject
           have hInv2 := storeTcbSignalWoken_nonBlocked_preserves_blockedOnReplyHasReplyObject
             st1 st2 waiter _ hObjInv1 hInv1 hSM
           exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter)
-            (blockedOnReplyHasReplyObject_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM)) hInv2)
+            hInv2
     | none =>
       simp only [hWaiters] at hStep
       split at hStep
@@ -11442,19 +11448,23 @@ theorem notificationSignal_sameSchedContextBindings
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hS1 := storeObject_nonTcb_sameSchedContextBindings
-          st st1 notificationId (.notification _) (fun tcb => by simp) hObjInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+          _ st1 notificationId (.notification _) (fun tcb => by simp) hD.2.1 hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
-          exact (hS1.trans (storeTcbSignalWoken_sameSchedContextBindings st1 st2 waiter _ hObjInv1 hSM)).trans
-            ((sameSchedContextBindings.of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))).trans
+          exact (sameSchedContextBindings.of_ntfnLinksRewritten hD).trans
+            ((hS1.trans (storeTcbSignalWoken_sameSchedContextBindings st1 st2 waiter _ hObjInv1 hSM)).trans
               (sameSchedContextBindings.of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter)))
     | none =>
       simp only [hWaiters] at hStep
@@ -11480,20 +11490,24 @@ theorem notificationSignal_kindPreservingWrite
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
-        have hS1 := storeObject_kindPreservingWrite hObjInv hSO hObj rfl
+        have hS1 := storeObject_kindPreservingWrite hD.2.1 hSO hObjD rfl
           (by simp [KernelObject.objectType])
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
-          exact (hS1.trans (storeTcbSignalWoken_kindPreservingWrite hObjInv1 hSM)).trans
-            (((ntfnLinksRewritten.kindPreserving (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM)))).trans
-              ((ensureRunnable_kindPreservingWrite _ waiter)))
+          exact (ntfnLinksRewritten.kindPreserving hD).trans
+            ((hS1.trans (storeTcbSignalWoken_kindPreservingWrite hObjInv1 hSM)).trans
+              (ensureRunnable_kindPreservingWrite _ waiter))
     | none =>
       simp only [hWaiters] at hStep
       split at hStep
@@ -11521,27 +11535,35 @@ theorem notificationSignal_donationOwnerFrame
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hF1 := storeObject_oldNonScNonTcb_donationOwnerFrame
-          st st1 notificationId (.notification _)
-          (fun sc => by rw [hObj]; simp) (fun t => by rw [hObj]; simp) hObjInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+          _ st1 notificationId (.notification _)
+          (fun sc => by rw [hObjD]; simp) (fun t => by rw [hObjD]; simp) hD.2.1 hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         -- The waiter heads the queue, hence `.blockedOnNotification`.
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
+        have hWIpc : wTcb.ipcState = .blockedOnNotification notificationId :=
+          (tcbNtfnLinkRewrite.ipcState hWr).trans hWIpc0
         have hNe : waiter.toObjId ≠ notificationId := by
-          intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+          intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
         have hWTcb1 : st1.objects[waiter.toObjId]? = some (.tcb wTcb) := by
-          rw [storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]; exact hWTcb
+          rw [storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]; exact hWTcb
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
-          refine (hF1.trans (storeTcbSignalWoken_donationOwnerFrame st1 st2 waiter _
-            (fun tcb hTcb1 ep => ?_) hObjInv1 hSM)).trans
-            ((donationOwnerFrame.of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))).trans
+          refine (donationOwnerFrame.of_ntfnLinksRewritten hD).trans
+            ((hF1.trans (storeTcbSignalWoken_donationOwnerFrame st1 st2 waiter _
+              (fun tcb hTcb1 ep => ?_) hObjInv1 hSM)).trans
               (donationOwnerFrame.of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter)))
           rw [hWTcb1] at hTcb1
           obtain rfl := KernelObject.tcb.inj (Option.some.inj hTcb1)
@@ -12100,31 +12122,39 @@ theorem notificationSignal_preserves_replyCallerLinkageReciprocal
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
-        have hF1 := storeObject_notification_replyLinkageFrame st st1 notificationId ntfn _
-          hObj hObjInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+        have hF1 := storeObject_notification_replyLinkageFrame _ st1 notificationId ntfn _
+          hObjD hD.2.1 hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
         have hNe : waiter.toObjId ≠ notificationId := by
-          intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+          intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
         have hWTcb1 : st1.objects[waiter.toObjId]? = some (.tcb wTcb) := by
-          rw [storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]; exact hWTcb
-        have hUnlinked : wTcb.replyObject = none :=
-          hInv.unlinkedOfNotBlockedOnReply hWTcb (fun ep hb => by rw [hWIpc] at hb; cases hb)
+          rw [storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]; exact hWTcb
+        have hUnlinked : wTcb.replyObject = none := by
+          have h0 := hInv.unlinkedOfNotBlockedOnReply hWTcb0 (fun ep hb => by rw [hWIpc0] at hb; cases hb)
+          obtain ⟨_, _, _, _, rfl⟩ := hWr
+          exact h0
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
-          refine (hF1.trans (storeTcbSignalWoken_replyLinkageFrame_of_unlinked st1 st2
+          refine (replyLinkageFrame.of_ntfnLinksRewritten hD).trans
+            ((hF1.trans (storeTcbSignalWoken_replyLinkageFrame_of_unlinked st1 st2
             waiter _ (fun tcb hTcb1 => by
               rw [hWTcb1] at hTcb1
               obtain rfl := KernelObject.tcb.inj (Option.some.inj hTcb1)
-              exact hUnlinked) hObjInv1 hSM)).trans ?_
-          exact (replyLinkageFrame.of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))).trans
-            (replyLinkageFrame.of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter))
+              exact hUnlinked) hObjInv1 hSM)).trans ?_)
+          exact (replyLinkageFrame.of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter))
     | none =>
       simp only [hWaiters] at hStep
       split at hStep
@@ -12305,20 +12335,24 @@ theorem notificationSignal_timeoutBudgetFrame
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
-        have hF1 := storeObject_nonTcb_timeoutBudgetFrame st st1 notificationId (.notification _)
-          (fun _ => by simp) hObjInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+        have hF1 := storeObject_nonTcb_timeoutBudgetFrame _ st1 notificationId (.notification _)
+          (fun _ => by simp) hD.2.1 hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
-          exact (hF1.trans (storeTcbSignalWoken_timeoutBudgetFrame st1 st2 waiter _
-            hObjInv1 hSM)).trans
-            ((timeoutBudgetFrame.of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))).trans
+          exact (timeoutBudgetFrame.of_ntfnLinksRewritten hD).trans
+            ((hF1.trans (storeTcbSignalWoken_timeoutBudgetFrame st1 st2 waiter _
+              hObjInv1 hSM)).trans
               (timeoutBudgetFrame.of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter)))
     | none =>
       simp only [hWaiters] at hStep
@@ -14598,15 +14632,23 @@ theorem notificationSignal_preserves_pendingReceiveReplyWellFormed
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_nonTcbReply_preserves_pendingReceiveReplyWellFormed
-          st st1 notificationId (.notification _) (fun t => by simp)
-          (fun r => by rw [hObj]; simp) hObjInv hInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+          _ st1 notificationId (.notification _) (fun t => by simp)
+          (fun r => by rw [hObjD]; simp) hD.2.1 (pendingReceiveReplyWellFormed_of_ntfnLinksRewritten hD hInv) hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         -- The waiter heads the queue, hence `.blockedOnNotification`.
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
+        have hWIpc : wTcb.ipcState = .blockedOnNotification notificationId :=
+          (tcbNtfnLinkRewrite.ipcState hWr).trans hWIpc0
         split at hStep
         next => contradiction
         next st2 hSM =>
@@ -14616,14 +14658,14 @@ theorem notificationSignal_preserves_pendingReceiveReplyWellFormed
             st1 st2 waiter _ hObjInv1 hInv1 ?_ hSM
           · exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
               (ensureRunnable_objectsAgreeOffRunLinks _ waiter)
-              (pendingReceiveReplyWellFormed_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM)) hInv2)
+              hInv2
           · intro tcb' hTcb' ep h
             -- `waiter`'s TCB is unchanged by the notification store: derive its pre-state.
             have hNe : waiter.toObjId ≠ notificationId := by
-              intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+              intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
             have hWTcb1 : st1.getTcb? waiter = some wTcb := by
               rw [getTcb?_eq_some_iff,
-                storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]
+                storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]
               exact hWTcb
             rw [hWTcb1] at hTcb'; obtain rfl := Option.some.inj hTcb'
             rw [hWIpc] at h; cases h
@@ -18480,12 +18522,16 @@ theorem notificationSignal_preserves_queueNextBlockingConsistent
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_non_ep_non_tcb_preserves_queueNextBlockingConsistent
-          st st1 notificationId (.notification _) hInv hObjInv (fun _ => by simp) hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+          _ st1 notificationId (.notification _) (queueNextBlockingConsistent_of_ntfnLinksRewritten hD hInv) hD.2.1 (fun _ => by simp) hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction
         next st2 hSM =>
@@ -18493,8 +18539,7 @@ theorem notificationSignal_preserves_queueNextBlockingConsistent
           obtain ⟨_, rfl⟩ := hStep
           exact queueNextBlockingConsistent_of_objectsAgreeOffRunLinks
             (ensureRunnable_objectsAgreeOffRunLinks _ waiter)
-            <| queueNextBlockingConsistent_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))
-            (storeTcbSignalWoken_ready_preserves_queueNextBlockingConsistent
+            <| (storeTcbSignalWoken_ready_preserves_queueNextBlockingConsistent
               st1 st2 waiter _ hInv1 hObjInv1 hSM)
     | none =>
       simp only [hWaiters] at hStep
@@ -18520,14 +18565,22 @@ theorem notificationSignal_preserves_queueHeadBlockedConsistent
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_nonEndpointNonTcb_preserves_queueHeadBlockedConsistent
-          st st1 notificationId (.notification _) hObjInv (fun _ => by simp) (fun _ => by simp) hInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
+          _ st1 notificationId (.notification _) hD.2.1 (fun _ => by simp) (fun _ => by simp) (queueHeadBlockedConsistent_of_ntfnLinksRewritten hD hInv) hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         -- The waiter heads the queue, hence `.blockedOnNotification`.
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
+        have hWIpc : wTcb.ipcState = .blockedOnNotification notificationId :=
+          (tcbNtfnLinkRewrite.ipcState hWr).trans hWIpc0
         split at hStep
         next => contradiction
         next st2 hSM =>
@@ -18535,9 +18588,9 @@ theorem notificationSignal_preserves_queueHeadBlockedConsistent
           obtain ⟨_, rfl⟩ := hStep
           -- The waiter's TCB is unchanged by the notification store: derive its `st1` ipcState.
           have hNe : waiter.toObjId ≠ notificationId := by
-            intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+            intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
           have hWTcb1 : st1.objects[waiter.toObjId]? = some (.tcb wTcb) := by
-            rw [storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]; exact hWTcb
+            rw [storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]; exact hWTcb
           have hNotHead : ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
               st1.objects[epId']? = some (.endpoint ep') →
               ep'.receiveQ.head ≠ some waiter ∧ ep'.sendQ.head ≠ some waiter := by
@@ -18546,8 +18599,7 @@ theorem notificationSignal_preserves_queueHeadBlockedConsistent
             · have := (hInv1 epId' ep' waiter wTcb hEp' hWTcb1).1 hHd; rw [hWIpc] at this; cases this
             · rcases (hInv1 epId' ep' waiter wTcb hEp' hWTcb1).2 hHd with h | h <;> rw [hWIpc] at h <;> cases h
           exact ensureRunnable_preserves_queueHeadBlockedConsistent _ waiter
-            <| queueHeadBlockedConsistent_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))
-            (storeTcbSignalWoken_preserves_queueHeadBlockedConsistent
+            <| (storeTcbSignalWoken_preserves_queueHeadBlockedConsistent
               st1 st2 waiter _ hInv1 hObjInv1 hSM hNotHead)
     | none =>
       simp only [hWaiters] at hStep
@@ -18573,28 +18625,35 @@ theorem notificationSignal_preserves_queueNextTargetBlocked
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_non_ep_non_tcb_preserves_queueNextTargetBlocked
-          st st1 notificationId (.notification _) hInv hObjInv (fun _ => by simp) hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+          _ st1 notificationId (.notification _) (queueNextTargetBlocked_of_ntfnLinksRewritten hD hInv) hD.2.1 (fun _ => by simp) hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
+        have hWIpc : wTcb.ipcState = .blockedOnNotification notificationId :=
+          (tcbNtfnLinkRewrite.ipcState hWr).trans hWIpc0
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
           have hNe : waiter.toObjId ≠ notificationId := by
-            intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+            intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
           have hWTcb1 : st1.objects[waiter.toObjId]? = some (.tcb wTcb) := by
-            rw [storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]; exact hWTcb
+            rw [storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]; exact hWTcb
           have hWaiterNotBlocked : (∀ ep, wTcb.ipcState ≠ .blockedOnReceive ep) ∧
               (∀ ep, wTcb.ipcState ≠ .blockedOnSend ep) ∧ (∀ ep, wTcb.ipcState ≠ .blockedOnCall ep) :=
             ⟨fun ep => by rw [hWIpc]; simp, fun ep => by rw [hWIpc]; simp, fun ep => by rw [hWIpc]; simp⟩
           exact ensureRunnable_preserves_queueNextTargetBlocked _ waiter
-            <| queueNextTargetBlocked_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))
-            (storeTcbSignalWoken_no_incoming_nonQueueBlocked_preserves_queueNextTargetBlocked
+            <| (storeTcbSignalWoken_no_incoming_nonQueueBlocked_preserves_queueNextTargetBlocked
               st1 st2 waiter _ hInv1 hObjInv1 ⟨fun _ => by simp, fun _ => by simp, fun _ => by simp⟩
               (queueNextTargetBlocked_no_incoming_of_notQueueBlocked st1 hInv1 waiter wTcb hWTcb1
                 hWaiterNotBlocked) hSM)
@@ -18624,29 +18683,36 @@ theorem notificationSignal_preserves_endpointQueueLinksOnlyBlocked
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_non_ep_non_tcb_preserves_endpointQueueLinksOnlyBlocked
-          st st1 notificationId (.notification _) hInv hObjInv (fun _ => by simp)
-          (fun tcb => by rw [hObj]; simp) hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+          _ st1 notificationId (.notification _) (endpointQueueLinksOnlyBlocked_of_ntfnLinksRewritten hD hInv) hD.2.1 (fun _ => by simp)
+          (fun tcb => by rw [hObjD]; simp) hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
+        have hWIpc : wTcb.ipcState = .blockedOnNotification notificationId :=
+          (tcbNtfnLinkRewrite.ipcState hWr).trans hWIpc0
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
           have hNe : waiter.toObjId ≠ notificationId := by
-            intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+            intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
           have hWTcb1 : st1.objects[waiter.toObjId]? = some (.tcb wTcb) := by
-            rw [storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]; exact hWTcb
+            rw [storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]; exact hWTcb
           have hWaiterNotBlocked : (∀ ep, wTcb.ipcState ≠ .blockedOnReceive ep) ∧
               (∀ ep, wTcb.ipcState ≠ .blockedOnSend ep) ∧ (∀ ep, wTcb.ipcState ≠ .blockedOnCall ep) :=
             ⟨fun ep => by rw [hWIpc]; simp, fun ep => by rw [hWIpc]; simp, fun ep => by rw [hWIpc]; simp⟩
           exact ensureRunnable_preserves_endpointQueueLinksOnlyBlocked _ waiter
-            <| endpointQueueLinksOnlyBlocked_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))
-            (storeTcbSignalWoken_no_incoming_nonQueueBlocked_preserves_endpointQueueLinksOnlyBlocked
+            <| (storeTcbSignalWoken_no_incoming_nonQueueBlocked_preserves_endpointQueueLinksOnlyBlocked
               st1 st2 waiter _ hInv1 hObjInv1 ⟨fun _ => by simp, fun _ => by simp, fun _ => by simp⟩
               (endpointQueueLinksOnlyBlocked_no_incoming_of_notQueueBlocked st1 hInv1 waiter wTcb hWTcb1
                 hWaiterNotBlocked) hSM)
@@ -18673,22 +18739,30 @@ theorem notificationSignal_preserves_endpointQueueTailBlockedConsistent
     cases hWaiters : ntfn.waitHead with
     | some waiter =>
       simp only [hWaiters] at hStep
+      -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+        (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
       split at hStep
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_nonEndpointNonTcb_preserves_endpointQueueTailBlockedConsistent
-          st st1 notificationId (.notification _) hObjInv (fun _ => by simp) (fun _ => by simp) hInv hSO
-        have hObjInv1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hSO
-        obtain ⟨wTcb, hWTcb, hWIpc⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+          _ st1 notificationId (.notification _) hD.2.1 (fun _ => by simp) (fun _ => by simp) (endpointQueueTailBlockedConsistent_of_ntfnLinksRewritten hD hInv) hSO
+        have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
+        obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
+          waitHead_blocked_of_notificationWaiterConsistent hNWC hObj hWaiters
+        obtain ⟨wTcb, hWTcb, hWr⟩ := hD.tcb_fwd hWTcb0
+        have hWIpc : wTcb.ipcState = .blockedOnNotification notificationId :=
+          (tcbNtfnLinkRewrite.ipcState hWr).trans hWIpc0
         split at hStep
         next => contradiction
         next st2 hSM =>
           simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
           obtain ⟨_, rfl⟩ := hStep
           have hNe : waiter.toObjId ≠ notificationId := by
-            intro hEq; rw [hEq] at hWTcb; rw [hObj] at hWTcb; simp at hWTcb
+            intro hEq; rw [hEq] at hWTcb; rw [hObjD] at hWTcb; simp at hWTcb
           have hWTcb1 : st1.objects[waiter.toObjId]? = some (.tcb wTcb) := by
-            rw [storeObject_objects_ne st st1 notificationId waiter.toObjId _ hNe hObjInv hSO]; exact hWTcb
+            rw [storeObject_objects_ne _ st1 notificationId waiter.toObjId _ hNe hD.2.1 hSO]; exact hWTcb
           have hNotTail : ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
               st1.objects[epId']? = some (.endpoint ep') →
               ep'.receiveQ.tail ≠ some waiter ∧ ep'.sendQ.tail ≠ some waiter := by
@@ -18697,8 +18771,7 @@ theorem notificationSignal_preserves_endpointQueueTailBlockedConsistent
             · have := (hInv1 epId' ep' waiter wTcb hEp' hWTcb1).1 hTl; rw [hWIpc] at this; cases this
             · rcases (hInv1 epId' ep' waiter wTcb hEp' hWTcb1).2 hTl with h | h <;> rw [hWIpc] at h <;> cases h
           exact ensureRunnable_preserves_endpointQueueTailBlockedConsistent _ waiter
-            <| endpointQueueTailBlockedConsistent_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _ (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hSM))
-            (storeTcbSignalWoken_preserves_endpointQueueTailBlockedConsistent
+            <| (storeTcbSignalWoken_preserves_endpointQueueTailBlockedConsistent
               st1 st2 waiter _ hInv1 hObjInv1 hSM hNotTail)
     | none =>
       simp only [hWaiters] at hStep

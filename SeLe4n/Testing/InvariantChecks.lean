@@ -445,33 +445,71 @@ private def blockedOnNotificationB (st : SystemState) (oid : SeLe4n.ObjId)
   | some tcb => tcb.ipcState == .blockedOnNotification oid
   | none => false
 
-/-- WS-ZA ZA4.4: walk a notification's waiter queue from its head along the
-successor links, at most `fuel` steps. -/
-private def notificationQueueWalk (st : SystemState) :
-    Nat → Option SeLe4n.ThreadId → List SeLe4n.ThreadId
+/-- WS-ZA ZA4.4, WS-WQ: walk a notification's ring from its first waiter `head`
+along the successor links until the ring closes, at most `fuel` steps. -/
+private def notificationRingWalk (st : SystemState) (head : SeLe4n.ThreadId) :
+    Nat → SeLe4n.ThreadId → List SeLe4n.ThreadId
   | 0, _ => []
-  | _ + 1, none => []
-  | fuel + 1, some t => t :: notificationQueueWalk st fuel ((st.getTcb? t).bind (·.ntfnNext))
+  | fuel + 1, t => t ::
+      match (st.getTcb? t).bind (·.waitNext) with
+      | some n => if n == head then [] else notificationRingWalk st head fuel n
+      | none => []
 
-/-- WS-G7, WS-ZA ZA4.4: runtime check for `notificationWaiterConsistent`, clause
-by clause.  Each notification's queue ends are both present or both absent, are
-TCBs blocked on it, and the tail has no successor; each TCB blocked on a
-notification is its head or has a predecessor linking back to it, is its tail
-when it has no successor, a successor it has links back to it, and it is reached
-by walking the queue from the head.  A queue's head has no predecessor, and a
-TCB blocked on no notification holds no notification link (PR #932 review). -/
+/-- A thread's priority, `0` for a word naming no thread. -/
+private def threadPrioB (st : SystemState) (t : SeLe4n.ThreadId) : Nat :=
+  match st.getTcb? t with
+  | some tcb => tcb.priority.val
+  | none => 0
+
+/-- WS-WQ: the first waiter of each run of equal priority along `q`, in ring
+order (`WaitRing.leaders`). -/
+private def ringLeadersB (st : SystemState) : List SeLe4n.ThreadId → List SeLe4n.ThreadId
+  | [] => []
+  | a :: r =>
+      let rec go (pp : Nat) : List SeLe4n.ThreadId → List SeLe4n.ThreadId
+        | [] => []
+        | b :: r' => if threadPrioB st b = pp then go pp r' else b :: go (threadPrioB st b) r'
+      a :: go (threadPrioB st a) r
+
+/-- WS-WQ: the run leaders form a ring of their own: each leader's run-leader
+successor is the next leader and its predecessor the previous one, wrapping
+round (`WaitRing.Inv.lring`). -/
+private def leaderRingB (st : SystemState) (ls : List SeLe4n.ThreadId) : Bool :=
+  match ls with
+  | [] => true
+  | l0 :: _ =>
+      let nexts := ls.tail ++ [l0]
+      let prevs := (ls.getLast?.toList) ++ ls.dropLast
+      (ls.zip (nexts.zip prevs)).all fun (x, (n, p)) =>
+        match st.getTcb? x with
+        | some t => t.runLeadNextCode == n.word && t.runLeadPrevCode == p.word
+        | none => false
+
+/-- WS-G7, WS-ZA ZA4.4, WS-WQ: runtime check for `notificationWaiterConsistent`,
+clause by clause.  Each notification's ring, walked from its first waiter,
+closes back on it; every member is a TCB blocked on the notification whose
+successor links back to it; priorities never rise along the ring (seL4 MCS
+order); the first waiter of each priority run is linked into the run-leader
+ring, which the insert walks; each TCB blocked on a notification is reached by
+the walk; and a TCB
+blocked on no notification holds none of its four ring links. -/
 private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
+  let fuel := objectIds.length + 1
   objectIds.foldr (fun oid acc =>
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
     match st.getNotification? oid with
     | some ntfn =>
-        let endsOk :=
-          (ntfn.waitHead.isNone == ntfn.waitTail.isNone) &&
-          ntfn.waitHead.all (blockedOnNotificationB st oid) &&
-          ntfn.waitTail.all (fun t => blockedOnNotificationB st oid t &&
-            ((st.getTcb? t).bind (·.ntfnNext)).isNone) &&
-          ntfn.waitHead.all (fun h => ((st.getTcb? h).bind (·.ntfnPrev)).isNone)
-        (s!"notification queue ends consistent: oid={oid}", endsOk) :: acc
+        let ringOk := match ntfn.waitHead with
+          | none => true
+          | some h =>
+              let q := notificationRingWalk st h fuel h
+              (q.getLast?.any fun l => ((st.getTcb? l).bind (·.waitNext)) == some h) &&
+              q.all (fun x => blockedOnNotificationB st oid x &&
+                ((st.getTcb? x).bind (·.waitNext)).any fun n =>
+                  ((st.getTcb? n).bind (·.waitPrev)) == some x) &&
+              (q.zip q.tail).all (fun (a, b) => threadPrioB st b ≤ threadPrioB st a) &&
+              leaderRingB st (ringLeadersB st q)
+        (s!"notification ring consistent: oid={oid}", ringOk) :: acc
     | none =>
       match st.getTcb? (⟨oid.word⟩ : SeLe4n.ThreadId) with
       | some tcb =>
@@ -480,19 +518,14 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
           let tid := (⟨oid.word⟩ : SeLe4n.ThreadId)
           let ok := match st.getNotification? n with
             | some ntfn =>
-                (ntfn.waitHead == some tid ||
-                  tcb.ntfnPrev.any (fun a => blockedOnNotificationB st n a &&
-                    ((st.getTcb? a).bind (·.ntfnNext)) == some tid)) &&
-                (tcb.ntfnNext.isSome || ntfn.waitTail == some tid) &&
-                tcb.ntfnNext.all (fun b => ntfn.waitHead != some b &&
-                  blockedOnNotificationB st n b &&
-                  ((st.getTcb? b).bind (·.ntfnPrev)) == some tid) &&
-                (notificationQueueWalk st (objectIds.length + 1) ntfn.waitHead).contains tid
+                tcb.waitNext.isSome && tcb.waitPrev.isSome &&
+                ntfn.waitHead.any fun h => (notificationRingWalk st h fuel h).contains tid
             | none => false
           (s!"notification waiter linked consistently: tid={oid}", ok) :: acc
         | _ =>
           (s!"unblocked thread holds no notification link: tid={oid}",
-            tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone) :: acc
+            tcb.waitPrevCode == 0 && tcb.waitNextCode == 0 && tcb.runLeadPrevCode == 0 &&
+              tcb.runLeadNextCode == 0) :: acc
       | none => acc) []
 
 /-- WS-G4: RunQueue internal consistency — every thread the boot core's queue
@@ -583,14 +616,18 @@ private def currentThreadInActiveDomainB (st : SystemState) : Bool :=
       | none => true  -- missing TCB caught by currentThreadValidB
 
 /-- WS-F7/D1c, WS-ZA ZA4.4: no thread appears twice across the notification
-wait queues, walked from each head along the TCB links.  A thread on two queues,
-or a queue that loops back on itself, could be double-woken.  The walk is
-bounded by the object count, so a loop shows up as a repeat. -/
+rings, walked from each first waiter along the TCB links until the ring closes.
+A thread on two rings, or a ring that loops back short of its first waiter,
+could be double-woken.  The walk is bounded by the object count, so a loop
+shows up as a repeat. -/
 private def uniqueWaitersCheck (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
   let allWaiters : List SeLe4n.ThreadId := objectIds.foldr (fun oid acc =>
     match st.getNotification? oid with
-    | some ntfn => notificationQueueWalk st (objectIds.length + 1) ntfn.waitHead ++ acc
+    | some ntfn =>
+        (match ntfn.waitHead with
+          | some h => notificationRingWalk st h (objectIds.length + 1) h
+          | none => []) ++ acc
     | none => acc) []
   if allWaiters.isEmpty then []
   else

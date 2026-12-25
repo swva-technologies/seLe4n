@@ -123,7 +123,7 @@ theorem TCB.stashTest_eq_true_iff (t : TCB) (rid : SeLe4n.ReplyId) :
 no thread but the holder. -/
 private theorem replyReadings_cancelBlind :
     TcbReadingCancelBlind (fun t : TCB => (t.ipcState, t.replyObject, t.pendingReceiveReply)) :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A busy reply's holder, cancelled, leaves the reply free** (seL4-MCS
 `cancelIPC(replyTCB)` running `reply_remove_tcb` or `reply_unlink`): the reply

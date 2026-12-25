@@ -122,7 +122,7 @@ Odo's plan, the tree is right and the difference is named.
   runtime that was a module of the HAL crate
   (`rust/sele4n-hal/src/lean_runtime/`). Odo's monitor cores link the same way
   (Odo F8, D2), and need it as a crate (Odo X6). *VZ1.1 landed at
-  `v0.37.194`: it is the crate `sele4n-lean-runtime`
+  `v0.37.195`: it is the crate `sele4n-lean-runtime`
   (`rust/sele4n-lean-runtime/src/`).*
 - **F10. Boundary contracts.** Hardware facts the proofs use are fields of
   `RuntimeBoundaryContract` and `InterruptBoundaryContract`
@@ -262,7 +262,7 @@ the kernel image's own pins unchanged.
 | Odo X1: a queue slot and registration | this plan | — | registered here (`docs/REGISTERED_DEBT.md`, `docs/agent_guide/WORKSTREAM_CONTEXT.md`) |
 | Odo X2: a root task that starts separately built user programs | SM10 | Odo VM10.8; no HV row | absent (F13); registered as table B debt |
 | Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.10, VZ6.20 | in flight |
-| Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | landed at `v0.37.194`: the crate `sele4n-lean-runtime` (F9) |
+| Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | landed at `v0.37.195`: the crate `sele4n-lean-runtime` (F9) |
 | rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | not started |
 | Odo's benchmark profile (Odo VM19.1) | Odo | VZ9.1–VZ9.3 | not started |
 
@@ -320,7 +320,7 @@ lock.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ1.1 | The Lean runtime (`rust/sele4n-hal/src/lean_runtime/`, F9) becomes a workspace crate the HAL depends on; the allocator and the panic path stay the linking program's, supplied through the crate's interface. Crate name describes what it is (no row ID). May land before the workstream opens (§4). **Landed at `v0.37.194`**: the crate `sele4n-lean-runtime`; its `Platform` trait names the allocator, the diagnostic line and the halt, installed once by `lean_runtime_platform!` (the kernel's in `rust/sele4n-hal/src/lean_platform.rs`); its C entry points compile under its `exports` feature, which `hw_target` turns on | — | the kernel image's survivor and reach pins are unchanged; the cross-build and heap gates read as before; a host test links the crate without the HAL; `THIRD_PARTY_LICENSES.md` unchanged (no dependency) | M |
+| VZ1.1 | The Lean runtime (`rust/sele4n-hal/src/lean_runtime/`, F9) becomes a workspace crate the HAL depends on; the allocator and the panic path stay the linking program's, supplied through the crate's interface. Crate name describes what it is (no row ID). May land before the workstream opens (§4). **Landed at `v0.37.195`**: the crate `sele4n-lean-runtime`; its `Platform` trait names the allocator, the diagnostic line and the halt, installed once by `lean_runtime_platform!` (the kernel's in `rust/sele4n-hal/src/lean_platform.rs`); its C entry points compile under its `exports` feature, which `hw_target` turns on | — | the kernel image's survivor and reach pins are unchanged; the cross-build and heap gates read as before; a host test links the crate without the HAL; `THIRD_PARTY_LICENSES.md` unchanged (no dependency) | M |
 | VZ1.2 | Move seLe4n's rpi5_machine pin (`scripts/setup_rpi5_machine.sh:39`) to the commit carrying Odo VM4.1–VM4.7 | Odo VM4.1–VM4.7 | every QEMU lane passes on the new pin | S |
 | VZ1.3 | Model: `ExceptionLevel` gains `el2`, and the trap entry classifies the level an exception came from (F2); the boot contract records the entry level and whether the host extensions are present; the stale audit note naming a deleted function (`InterruptDispatch.lean:442`) is rewritten to the new model | VZ1.2 | every theorem over the exception model is restated and proved; the trace fixture is unchanged | M |
 | VZ1.4 | Boot: entered at EL2 on a core with the host extensions (`ID_AA64MMFR1_EL1.VH`), stay: `HCR_EL2 = RW, E2H, TGE`; `CPTR_EL2` and `CNTHCTL_EL2` in their host-extension layouts; `VBAR_EL2`, `SCTLR_EL2`; secondaries the same. Entered at EL1, or at EL2 without the extensions, the path is today's. `scan_el1_entry` (F1) pins both sequences and still refuses an EL2 write elsewhere, tested by breaking the relation | VZ1.3 | `raspi5b` and `virt,virtualization=on` report EL2 on all four cores; `virt` at EL1 is unchanged | M |

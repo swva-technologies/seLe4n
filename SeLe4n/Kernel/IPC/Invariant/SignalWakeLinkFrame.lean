@@ -29,16 +29,8 @@ open SeLe4n.Kernel.Concurrency
 
 /-- A head leaving its notification queue keeps the object store's integrity. -/
 theorem detachNtfnHead_preserves_objects_invExt (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    (detachNtfnHead st head next).objects.invExt := by
-  unfold detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
-  have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  dsimp only
-  cases next with
-  | none => exact i1
-  | some n => exact SystemState.updateTcb_preserves_objects_invExt _ n _ i1
+    (hInv : st.objects.invExt) : (detachNtfnHead st head).objects.invExt :=
+  (WaitRing.LinkRewrite.removeLinks st.objects head.word head.word).1 hInv
 
 namespace SchedLinkFrame
 
@@ -75,22 +67,20 @@ theorem storeObject_notification {st st' : SystemState} {k : SeLe4n.ObjId} {n n'
     (hS : SeLe4n.Model.storeObject k (.notification n') st = .ok ((), st')) : SchedLinkFrame st st' :=
   SchedLinkFrame.storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)
 
-/-- A head leaving its notification queue: its links and its successor's
-predecessor link cleared. -/
-theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    SchedLinkFrame st (SeLe4n.Kernel.detachNtfnHead st head next) := by
-  unfold SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
-  have h1 := updateTcb st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
-  dsimp only
-  cases next with
-  | none => exact h1
-  | some n => exact h1.trans (updateTcb _ n _ i1)
+/-- A rewrite of notification-ring links alone, the scheduler untouched. -/
+theorem of_linkRewrite {st st' : SystemState} (h : WaitRing.LinkRewrite st.objects st'.objects)
+    (hS : st'.scheduler = st.scheduler) : SchedLinkFrame st st' := by
+  have key := h.2.2
+  refine ⟨fun k => ?_, fun k => ?_, fun k => ?_, by rw [hS]⟩ <;>
+  · rcases key k with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+    · rw [e]
+    · rw [h1, h2]; rfl
+
+/-- A head leaving its notification queue: its four ring links cleared and its
+ring neighbours spliced around it. -/
+theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
+    SchedLinkFrame st (SeLe4n.Kernel.detachNtfnHead st head) :=
+  of_linkRewrite (WaitRing.LinkRewrite.removeLinks st.objects head.word head.word) rfl
 
 /-- The wake: the thread placed on its home core's run queue. -/
 theorem wakeThread (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId)
@@ -118,23 +108,28 @@ theorem notificationSignalOnCore_schedLinkFrame (n : SeLe4n.ObjId) (badge : SeLe
   · rename_i ntfn hN
     have hPre := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
     split
-    · dsimp only
-      cases hS : storeObject n _ st with
+    · rename_i waiter _
+      dsimp only
+      have F0 := SchedLinkFrame.detachNtfnHead st waiter
+      have I0 := detachNtfnHead_preserves_objects_invExt st waiter hInv
+      have hPre0 : (detachNtfnHead st waiter).objects[n]? = some (.notification ntfn) := by
+        rcases (WaitRing.LinkRewrite.removeLinks st.objects waiter.word waiter.word).2.2 n with
+          e | ⟨_, _, h1, _, _⟩
+        · exact e.trans hPre
+        · rw [hPre] at h1; cases h1
+      cases hS : storeObject n _ (detachNtfnHead st waiter) with
       | error _ => exact .refl st
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
-        have F1 := SchedLinkFrame.storeObject_notification hInv hPre hS
-        have I1 := storeObject_preserves_objects_invExt st st1 _ _ hInv hS
+        have F1 := F0.trans (SchedLinkFrame.storeObject_notification I0 hPre0 hS)
+        have I1 := storeObject_preserves_objects_invExt _ st1 _ _ I0 hS
         dsimp only
         split
         · exact .refl st
         · rename_i st2 hT
-          rename_i waiter _ _
           have F2 := F1.trans (SchedLinkFrame.modifyTcb I1 hT)
           have I2 := storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ I1 hT
-          have F3 := F2.trans (SchedLinkFrame.detachNtfnHead st2 waiter (ntfnSuccessor? st waiter) I2)
-          exact F3.trans (SchedLinkFrame.wakeThread _ _ c
-            (detachNtfnHead_preserves_objects_invExt _ _ _ I2))
+          exact F2.trans (SchedLinkFrame.wakeThread _ _ c I2)
     · dsimp only
       cases hS : storeObject n _ st with
       | error _ => exact .refl st
@@ -223,8 +218,8 @@ theorem signalWokenThread?_not_blockedOnReply {st : SystemState} {n : SeLe4n.Obj
     | none => rw [hN] at h; cases h
     | some ntfn =>
       rw [hN] at h
-      obtain ⟨tcb', hT', hI⟩ := (hNWC.1 n ntfn
-        ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)).2.1 t h
+      obtain ⟨tcb', hT', hI⟩ := waitHead_blocked_of_notificationWaiterConsistent hNWC
+        ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN) h
       rw [hT'] at hT
       cases hT
       rw [hI] at hR; cases hR

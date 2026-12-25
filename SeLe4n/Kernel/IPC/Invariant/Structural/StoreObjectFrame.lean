@@ -1680,13 +1680,17 @@ theorem notificationSignal_preserves_allPendingMessagesBounded
       | some waiter =>
           simp only [hWaiters] at hStep
           revert hStep
+          -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+          have hD := detachNtfnHead_linksRewritten st waiter hObjInv
           cases hStore : storeObject notificationId
-              (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st with
+              (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
+              (detachNtfnHead st waiter) with
           | error e => simp
           | ok pair =>
               simp only
               have hInv1 := storeObject_notification_preserves_allPendingMessagesBounded
-                st pair.2 notificationId _ hObjInv hStore hInv
+                _ pair.2 notificationId _ hD.2.1 hStore
+                (allPendingMessagesBounded_of_ntfnLinksRewritten hD hInv)
               -- R3-A/M-16: storeTcbIpcStateAndMessage replaces storeTcbIpcState
               cases hIpc : storeTcbSignalWoken pair.2 waiter badge with
               | error e => simp
@@ -1694,14 +1698,10 @@ theorem notificationSignal_preserves_allPendingMessagesBounded
                   simp only [Except.ok.injEq, Prod.mk.injEq]
                   intro ⟨_, hEq⟩; subst hEq
                   have hObjInvPair : pair.2.objects.invExt :=
-                    storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
-                  have hInv2 := storeTcbSignalWoken_preserves_allPendingMessagesBounded
-                    pair.2 st'' waiter _ hObjInvPair hIpc hInv1
+                    storeObject_preserves_objects_invExt _ pair.2 notificationId _ hD.2.1 hStore
                   exact ensureRunnable_preserves_allPendingMessagesBounded _ waiter
-                    (allPendingMessagesBounded_of_ntfnLinksRewritten
-                      (detachNtfnHead_linksRewritten _ _ _
-                        (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _
-                          hObjInvPair hIpc)) hInv2)
+                    (storeTcbSignalWoken_preserves_allPendingMessagesBounded
+                      pair.2 st'' waiter _ hObjInvPair hIpc hInv1)
       | none =>
           simp only [hWaiters] at hStep
           exact storeObject_notification_preserves_allPendingMessagesBounded
@@ -1793,7 +1793,7 @@ theorem notificationWait_preserves_allPendingMessagesBounded
   · have hP' := notificationWaitPark_preserves_allPendingMessagesBounded st stP notificationId
       waiter _ hInv hObjInv hP
     intro t tx msg hx hMsg
-    obtain ⟨ty, hy, np, nn, rfl⟩ :=
+    obtain ⟨ty, hy, np, nn, lp, ln, rfl⟩ :=
       linkNtfnWaiter_tcb_backward (notificationWaitPark_preserves_objects_invExt hObjInv hP) hL _ tx hx
     exact hP' t ty msg hy hMsg
 
@@ -1942,24 +1942,27 @@ theorem notificationSignal_preserves_dualQueueSystemInvariant
       cases hWaiters : ntfn.waitHead with
       | some waiter =>
         simp only [hWaiters] at hStep; revert hStep
+        -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+        have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+        have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
+          (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
         cases hStore : storeObject notificationId
-            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st with
+            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
+            (detachNtfnHead st waiter) with
         | error e => simp
         | ok pair =>
           simp only
           have hInv1 := storeObject_notification_preserves_dualQueueSystemInvariant
-            st pair.2 notificationId _ hObjInv hStore (.inl ⟨ntfn, hObj⟩) hInv
-          have hObjInv1 := storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
+            _ pair.2 notificationId _ hD.2.1 hStore (.inl ⟨ntfn, hObjD⟩)
+            (dualQueueSystemInvariant_of_ntfnLinksRewritten hD hInv)
+          have hObjInv1 := storeObject_preserves_objects_invExt _ pair.2 notificationId _ hD.2.1 hStore
           cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
           | error e => simp
           | ok st'' =>
             simp only [Except.ok.injEq, Prod.mk.injEq]; intro ⟨_, hEq⟩; subst hEq
             exact ensureRunnable_preserves_dualQueueSystemInvariant _ waiter
-              (dualQueueSystemInvariant_of_ntfnLinksRewritten
-                (detachNtfnHead_linksRewritten _ _ _
-                  (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hTcb))
-                (storeTcbSignalWoken_preserves_dualQueueSystemInvariant
-                  pair.2 st'' waiter _ hObjInv1 hTcb hInv1))
+              (storeTcbSignalWoken_preserves_dualQueueSystemInvariant
+                pair.2 st'' waiter _ hObjInv1 hTcb hInv1)
       | none =>
         simp only [hWaiters] at hStep
         exact storeObject_notification_preserves_dualQueueSystemInvariant
@@ -2097,10 +2100,10 @@ theorem consumeCallerReply_tcb_ntfnLinks
     (hStep : SystemState.consumeCallerReply caller rid st = .ok ((), st')) :
     (∀ (k : SeLe4n.ObjId) (ty : TCB), st.objects[k]? = some (.tcb ty) →
       ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) ∧
+        WaitRing.SameRingFields tx ty) ∧
     (∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) := by
+        tx.waitPrevCode = ty.waitPrevCode ∧ tx.waitNextCode = ty.waitNextCode) := by
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
   | error e => simp [hCons] at hStep
@@ -2126,7 +2129,7 @@ theorem consumeCallerReply_tcb_ntfnLinks
     | none =>
       simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       subst hStep
-      exact ⟨fun k ty hy => ⟨ty, (hLeg k ty).mpr hy, rfl, rfl, rfl⟩,
+      exact ⟨fun k ty hy => ⟨ty, (hLeg k ty).mpr hy, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         fun k tx hx => ⟨tx, (hLeg k tx).mp hx, rfl, rfl, rfl⟩⟩
     | some tcb =>
       simp only [hT] at hStep
@@ -2136,10 +2139,10 @@ theorem consumeCallerReply_tcb_ntfnLinks
         · subst hs
           have h1 := (hLeg _ ty).mpr hy
           rw [hC] at h1; cases h1
-          exact ⟨_, storeObject_objects_eq st1 st' _ _ hObjInv1 hStep, rfl, rfl, rfl⟩
+          exact ⟨_, storeObject_objects_eq st1 st' _ _ hObjInv1 hStep, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · exact ⟨ty, by
             rw [storeObject_objects_ne st1 st' _ k _ hs hObjInv1 hStep]
-            exact (hLeg k ty).mpr hy, rfl, rfl, rfl⟩
+            exact (hLeg k ty).mpr hy, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · by_cases hs : k = caller.toObjId
         · subst hs
           rw [storeObject_objects_eq st1 st' _ _ hObjInv1 hStep] at hx; cases hx
@@ -2155,10 +2158,10 @@ theorem removeCallerReplyFrame_tcb_ntfnLinks
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
     (∀ (k : SeLe4n.ObjId) (ty : TCB), st.objects[k]? = some (.tcb ty) →
       ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) ∧
+        WaitRing.SameRingFields tx ty) ∧
     (∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) := by
+        tx.waitPrevCode = ty.waitPrevCode ∧ tx.waitNextCode = ty.waitNextCode) := by
   rw [removeCallerReplyFrame_eq] at hStep
   obtain ⟨hF, hB⟩ := consumeCallerReply_tcb_ntfnLinks _ st' caller rid
     (cutReplyFrameOutOrSelf_preserves_objects_invExt st rid hObjInv) hStep

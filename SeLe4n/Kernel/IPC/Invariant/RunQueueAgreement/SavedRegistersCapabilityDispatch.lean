@@ -808,6 +808,15 @@ theorem updatePrioritySource_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} 
   unfold SchedContext.PriorityManagement.updatePrioritySource
   exact .updateTcb st tid _ hInv (fun _ => rfl)
 
+/-- WS-WQ: the priority write with a waiter's re-sort writes priorities and
+ring links alone. -/
+theorem reprioritiseThread_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : SystemState)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
+    savedRegsKeptExcept W st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) :=
+  (updatePrioritySource_savedRegsKeptExcept st tid tcb p hInv).trans
+    (.of_map (SchedContext.PriorityManagement.reprioritiseThread_getTcb_map st tid tcb p hInv
+      TCB.registerContext (fun _ _ ⟨_, _, _, _, h⟩ => by rw [h])))
+
 /-- The bucket re-key writes run-queue links and the scheduler alone. -/
 theorem migrateRunQueueBucketOnCore_machine (st : SystemState) (tid : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (h : CoreId) :
@@ -825,23 +834,23 @@ theorem applyPriorityChangeOnCore_schedPointPrefix {e : CoreId} {base st st' : S
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st tid tcb p e b = .ok (st', sgi?)) :
     ∃ s, SchedPointPrefix e base st s st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have hI1 := SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt st tid tcb p hInv
+  have hI1 := SchedContext.PriorityManagement.reprioritiseThread_preserves_objects_invExt st tid tcb p hInv
   have hI2 := SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ tid p
     (determineTargetCore st tid) hI1
   have hI3 : (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-      (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+      (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p
       (determineTargetCore st tid)) tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects]; exact hI2
   have k : savedRegsKeptExcept (fun _ => False) st (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-        (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+        (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p
         (determineTargetCore st tid)) tid tcb.schedKey) :=
-    (((updatePrioritySource_savedRegsKeptExcept st tid tcb p hInv).trans
+    (((reprioritiseThread_savedRegsKeptExcept st tid tcb p hInv).trans
       (.of_runLinks (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objectsAgreeOffRunLinks
         _ _ _ _))).trans (.of_objects_eq (markKeyChangeFor_objects _ _ _)))
   have C := fun e' => stepCovers_refl e' (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-        (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+        (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p
         (determineTargetCore st tid)) tid tcb.schedKey)
-  obtain ⟨objs, hU⟩ := SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects st tid tcb p
+  obtain ⟨objs, hU⟩ := SchedContext.PriorityManagement.reprioritiseThread_eq_objects st tid tcb p
   refine ⟨_, .of_kept k ((currentKeptOnCore.of_eq ?_).trans (.of_stepCovers C))
     (((C (otherCore e)).banksKept e (ne_otherCore e)).trans ?_)
     (hI3)

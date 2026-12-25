@@ -82,7 +82,7 @@ theorem removeFromNotificationWaitQueue_placement_frame (st : SystemState)
     ((removeFromNotificationWaitQueue st tid).getTcb? x).map TCB.placement
       = (st.getTcb? x).map TCB.placement :=
   removeFromNotificationWaitQueue_tcbField_frame TCB.placement
-    (fun _ _ _ _ _ _ => rfl) st tid hInv x
+    (fun _ _ _ _ _ _ _ => rfl) st tid hInv x
 
 /-- A notification reading after the unlink came from one at the same key, with
 its `pendingBadge` untouched — the unlink rewrites only the queue ends and the
@@ -243,7 +243,7 @@ theorem purgedAndRestored_tcb_links (st : SystemState) (v : SeLe4n.ThreadId)
     ∃ t0, st.objects[k]? = some (.tcb t0) ∧
       tA.queuePrev = t0.queuePrev ∧ tA.queueNext = t0.queueNext := by
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup k tA h with
-    ⟨_, t0, h0, np, nn, rfl⟩ | ⟨hk, t1, ⟨np, nn, rfl⟩, rfl⟩
+    ⟨_, t0, h0, np, nn, lp, ln, rfl⟩ | ⟨hk, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
   · exact ⟨t0, h0, rfl, rfl⟩
   · obtain ⟨hp, hn⟩ := hOff tcbV hLookup
     exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
@@ -265,10 +265,10 @@ theorem purgedAndRestored_tcb_links_forward (st : SystemState) (v : SeLe4n.Threa
       rw [lookupTcb_some_objects st v tcbV hLookup] at h
       exact (KernelObject.tcb.inj (Option.some.inj h)).symm
     obtain ⟨hp, hn⟩ := hOff tcbV hLookup
-    obtain ⟨t1, ⟨np, nn, rfl⟩, hV⟩ := purgedAndRestored_victim_tcb st v restart tcbV hInv hLookup
+    obtain ⟨t1, ⟨np, nn, lp, ln, rfl⟩, hV⟩ := purgedAndRestored_victim_tcb st v restart tcbV hInv hLookup
     exact ⟨_, hV, by rw [restoredTcb_queuePrev, hx, hp],
       by rw [restoredTcb_queueNext, hx, hn]⟩
-  · obtain ⟨tA, hA, np, nn, rfl⟩ := purgedAndRestored_tcb_forward st v restart hInv k t0 hk h
+  · obtain ⟨tA, hA, np, nn, lp, ln, rfl⟩ := purgedAndRestored_tcb_forward st v restart hInv k t0 hk h
     exact ⟨_, hA, rfl, rfl⟩
 
 -- ============================================================================
@@ -298,7 +298,7 @@ theorem purgedAndRestored_path_transport
 notification's queue and a thread's notification links, never a binding. -/
 theorem ntfnUnlinkSlotRel_bindingCodes {o o' : Option KernelObject}
     (h : ntfnUnlinkSlotRel o o') : notificationBindingCodes o' = notificationBindingCodes o := by
-  rcases h with rfl | ⟨n, n', rfl, rfl, -, hT, -⟩ | ⟨t, t', rfl, rfl, np, nn, rfl⟩
+  rcases h with rfl | ⟨n, n', rfl, rfl, -, hT, -⟩ | ⟨t, t', rfl, rfl, np, nn, lp, ln, rfl⟩
   · rfl
   · simp only [notificationBindingCodes, KernelObject.bindingCodes, hT]
   · rfl
@@ -314,7 +314,7 @@ theorem purgedAndRestored_sameNotificationBindings
   intro k
   by_cases hkv : k = v.toObjId
   · subst hkv
-    obtain ⟨t1, ⟨np, nn, rfl⟩, hV⟩ := purgedAndRestored_victim_tcb st v restart tcbV hInv hLookup
+    obtain ⟨t1, ⟨np, nn, lp, ln, rfl⟩, hV⟩ := purgedAndRestored_victim_tcb st v restart tcbV hInv hLookup
     rw [hV, lookupTcb_some_objects st v tcbV hLookup]
     cases restart <;> rfl
   · have hNe : (purgedAndRestored st v restart).objects[k]? =
@@ -371,7 +371,7 @@ theorem purgedAndRestored_dualQueueSystemInvariant
       -- Away from the swept thread the record is the pre-state's **verbatim**, so
       -- the head's back-pointer carries with the rest of it.
       rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup hd.toObjId tA hA with
-        ⟨-, t0', h0', np, nn, rfl⟩ | ⟨hv, -⟩
+        ⟨-, t0', h0', np, nn, lp, ln, rfl⟩ | ⟨hv, -⟩
       · rw [h0] at h0'
         obtain rfl : t0' = t0 := (KernelObject.tcb.inj (Option.some.inj h0')).symm
         exact ⟨_, hA, hp, hpp⟩
@@ -413,7 +413,7 @@ theorem purgedAndRestored_dualQueueSystemInvariant
     -- claims the thread is on no queue, so `queuePrev` is part of the claim).
     intro tid tcb hTcb
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb hTcb with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨_, t1, _, rfl⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, _, rfl⟩
     · exact hPPair tid t0 h0
     · exact TCB.queuePPrevAgreesWithPrev_of_pprev_none (restoredTcb_queuePPrev t1 restart)
         (restoredTcb_queuePrev t1 restart)
@@ -433,7 +433,7 @@ theorem purgedAndRestored_sameSchedContextBindings
     sameSchedContextBindings st (purgedAndRestored st v restart) := by
   intro tid tcb' hTcb'
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, rfl⟩, rfl⟩
+    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
   · exact ⟨t0, h0, rfl⟩
   · exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
       by rw [restoredTcb_eq]⟩
@@ -445,7 +445,7 @@ theorem purgedAndRestored_timeoutBudgetFrame
     timeoutBudgetFrame st (purgedAndRestored st v restart) := by
   intro tid tcb' hTcb'
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, rfl⟩, rfl⟩
+    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
   · exact ⟨t0, h0, rfl⟩
   · exact ⟨tcbV, by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup,
       by rw [restoredTcb_eq]⟩
@@ -469,7 +469,7 @@ theorem purgedAndRestored_donationOwnerFrame
       obtain ⟨ep, hb⟩ := hBlocked
       rw [hx] at hb
       exact hNotReply ep hb
-    obtain ⟨tA, hA, _, _, rfl⟩ :=
+    obtain ⟨tA, hA, _, _, _, _, rfl⟩ :=
       purgedAndRestored_tcb_forward st v restart hInv owner.toObjId ownerTcb hne hOwner
     exact ⟨_, hA, hUnbound, hBlocked⟩
 
@@ -485,7 +485,7 @@ theorem purgedAndRestored_replyLinkageFrame
       rid.toObjId (.reply r) (by simp) (by simp)
   · intro tid tcb' hTcb'
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, rfl⟩, rfl⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
     · exact ⟨t0, h0, rfl⟩
     · exact ⟨tcbV, by rw [hk]; exact hVObj, by rw [restoredTcb_eq]⟩
   · intro tid tcb rid hTcb hRO
@@ -495,7 +495,7 @@ theorem purgedAndRestored_replyLinkageFrame
       have hx : tcb = tcbV := (KernelObject.tcb.inj (Option.some.inj hTcb)).symm
       rw [hx, hUnlinked] at hRO
       cases hRO
-    obtain ⟨tA, hA, _, _, rfl⟩ :=
+    obtain ⟨tA, hA, _, _, _, _, rfl⟩ :=
       purgedAndRestored_tcb_forward st v restart hInv tid.toObjId tcb hne hTcb
     exact ⟨_, hA, rfl, fun ep hb => ⟨ep, hb⟩⟩
 
@@ -534,10 +534,10 @@ theorem purgedAndRestored_badgeWellFormed
     cases o with
     | tcb tA =>
       rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup oid tA hC with
-        ⟨_, t0, h0, np, nn, rfl⟩ | ⟨rfl, t1, ⟨np, nn, rfl⟩, rfl⟩
+        ⟨_, t0, h0, np, nn, lp, ln, rfl⟩ | ⟨rfl, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
       · exact h.2 oid (.tcb t0) slot cap badge h0 hL hB
       · refine h.2 v.toObjId (.tcb tcbV) slot cap badge (lookupTcb_some_objects st v tcbV hLookup) ?_ hB
-        have hCells : (restoredTcb { tcbV with ntfnPrevCode := np, ntfnNextCode := nn } restart).spaceCells
+        have hCells : (restoredTcb { tcbV with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } restart).spaceCells
             = tcbV.spaceCells := by unfold restoredTcb; cases restart <;> rfl
         simpa [KernelObject.slotCap, TCB.spaceSlotCap, hCells] using hL
     | notification _ => simp [KernelObject.slotCap] at hL
@@ -554,7 +554,7 @@ theorem purgedAndRestored_allPendingMessagesBounded
     allPendingMessagesBounded (purgedAndRestored st v restart) := by
   intro tid tcb' msg hTcb' hMsg
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, rfl⟩, rfl⟩
+    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
   · exact h tid t0 msg h0 hMsg
   · exact h tid tcbV msg (by rw [hk]; exact lookupTcb_some_objects st v tcbV hLookup)
       (by rw [restoredTcb_eq] at hMsg; exact hMsg)
@@ -567,7 +567,7 @@ theorem purgedAndRestored_blockedThreadsPendingMessageConsistent
     blockedThreadsPendingMessageConsistent (purgedAndRestored st v restart) := by
   intro tid tcb' hTcb'
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, rfl⟩, rfl⟩
+    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
   · exact h tid t0 h0
   · rw [restoredTcb_eq]
     simp only [TCB.ipcState_setIpcState]
@@ -599,13 +599,13 @@ theorem purgedAndRestored_pendingReceiveReplyWellFormed
     have hObj : (purgedAndRestored st v restart).objects[tid.toObjId]? = some (.tcb tcb') :=
       (SystemState.getTcb?_eq_some_iff _ tid tcb').mp hTcb'
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hObj with
-      ⟨_, t0, h0, hR⟩ | ⟨_, t1, ⟨_, _, rfl⟩, rfl⟩
+      ⟨_, t0, h0, hR⟩ | ⟨_, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
     · exact ⟨t0, (SystemState.getTcb?_eq_some_iff _ tid t0).mpr h0, hR⟩
     · rw [restoredTcb_pendingReceiveReply] at hStash
       cases hStash
   refine ⟨?_, ?_, ?_⟩
   · intro tid tcb' rid hTcb' hStash
-    obtain ⟨t0, hP, _, _, rfl⟩ := hPull tid tcb' rid hTcb' hStash
+    obtain ⟨t0, hP, _, _, _, _, rfl⟩ := hPull tid tcb' rid hTcb' hStash
     obtain ⟨hEp, r, hr, hrc⟩ := h.1 tid t0 rid hP hStash
     refine ⟨hEp, r, ?_, hrc⟩
     exact (SystemState.getReply?_eq_some_iff (purgedAndRestored st v restart) rid r).mpr
@@ -613,11 +613,11 @@ theorem purgedAndRestored_pendingReceiveReplyWellFormed
         rid.toObjId (.reply r) (by simp) (by simp)).mpr
         ((SystemState.getReply?_eq_some_iff st rid r).mp hr))
   · intro tid₁ tid₂ tcb₁ tcb₂ rid h1 h2 hs1 hs2
-    obtain ⟨u1, hP1, _, _, rfl⟩ := hPull tid₁ tcb₁ rid h1 hs1
-    obtain ⟨u2, hP2, _, _, rfl⟩ := hPull tid₂ tcb₂ rid h2 hs2
+    obtain ⟨u1, hP1, _, _, _, _, rfl⟩ := hPull tid₁ tcb₁ rid h1 hs1
+    obtain ⟨u2, hP2, _, _, _, _, rfl⟩ := hPull tid₂ tcb₂ rid h2 hs2
     exact h.2.1 tid₁ tid₂ u1 u2 rid hP1 hP2 hs1 hs2
   · intro tid tcb' rid hTcb' hStash
-    obtain ⟨t0, hP, _, _, rfl⟩ := hPull tid tcb' rid hTcb' hStash
+    obtain ⟨t0, hP, _, _, _, _, rfl⟩ := hPull tid tcb' rid hTcb' hStash
     obtain ⟨r, hr, hrc⟩ := h.2.2 tid t0 rid hP hStash
     refine ⟨r, ?_, hrc⟩
     exact (SystemState.getReply?_eq_some_iff (purgedAndRestored st v restart) rid r).mpr
@@ -644,13 +644,13 @@ theorem purgedAndRestored_replyCallerLinkage
   · intro tid tcb' rid hTcb' hRO
     have hPre : ∃ t0, st.objects[tid.toObjId]? = some (.tcb t0) ∧ tcbNtfnLinkRewrite tcb' t0 := by
       rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-        ⟨_, h0⟩ | ⟨hk, t1, ⟨_, _, rfl⟩, hEqT⟩
+        ⟨_, h0⟩ | ⟨hk, t1, ⟨_, _, _, _, rfl⟩, hEqT⟩
       · exact h0
       · exfalso
         rw [hEqT, restoredTcb_eq] at hRO
         rw [hUnlinked] at hRO
         cases hRO
-    obtain ⟨t0, hPre, _, _, rfl⟩ := hPre
+    obtain ⟨t0, hPre, _, _, _, _, rfl⟩ := hPre
     obtain ⟨r, hr, hrc⟩ := h.1.1 tid t0 rid hPre hRO
     exact ⟨r, (hRep rid r).mpr hr, hrc⟩
   · intro rid r tid hr hrc
@@ -661,12 +661,12 @@ theorem purgedAndRestored_replyCallerLinkage
       have hx : t0 = tcbV := (KernelObject.tcb.inj (Option.some.inj h0)).symm
       rw [hx, hUnlinked] at hRO
       cases hRO
-    obtain ⟨tA, hA, _, _, rfl⟩ :=
+    obtain ⟨tA, hA, _, _, _, _, rfl⟩ :=
       purgedAndRestored_tcb_forward st v restart hInv tid.toObjId t0 hidv h0
     exact ⟨_, hA, hRO, ep, hBlk⟩
   · intro tid tcb' ep hTcb' hBlk
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, rfl⟩, rfl⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
     · exact h.2 tid t0 ep h0 hBlk
     · rw [restoredTcb_ipcState] at hBlk
       cases hBlk
@@ -710,14 +710,14 @@ theorem purgedAndRestored_queueHeadBlockedConsistent
     have hdv : hd.toObjId ≠ v.toObjId := fun hEq =>
       hRH (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup hd.toObjId tcbHd hHd with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, _⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
     · exact (hHead epId ep hd _ hEp0 h0).1 hx
     · exact absurd hk hdv
   · intro hx
     have hdv : hd.toObjId ≠ v.toObjId := fun hEq =>
       hSH (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup hd.toObjId tcbHd hHd with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, _⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
     · exact (hHead epId ep hd _ hEp0 h0).2 hx
     · exact absurd hk hdv
 
@@ -739,14 +739,14 @@ theorem purgedAndRestored_endpointQueueTailBlockedConsistent
     have htv : tl.toObjId ≠ v.toObjId := fun hEq =>
       hRT (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tl.toObjId tcbTl hTl with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, _⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
     · exact (hTail epId ep tl _ hEp0 h0).1 hx
     · exact absurd hk htv
   · intro hx
     have htv : tl.toObjId ≠ v.toObjId := fun hEq =>
       hST (hx.trans (congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)))
     rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tl.toObjId tcbTl hTl with
-      ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, _⟩
+      ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
     · exact (hTail epId ep tl _ hEp0 h0).2 hx
     · exact absurd hk htv
 
@@ -791,9 +791,9 @@ theorem purgedAndRestored_queueNextTargetBlocked
   obtain ⟨hav, hbv⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
     hOff a b tcbA hA hNext
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup a.toObjId tcbA hA with
-    ⟨_, t0a, h0a, _, _, rfl⟩ | ⟨hk, _⟩
+    ⟨_, t0a, h0a, _, _, _, _, rfl⟩ | ⟨hk, _⟩
   · rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup b.toObjId tcbB hB with
-      ⟨_, t0b, h0b, _, _, rfl⟩ | ⟨hk, _⟩
+      ⟨_, t0b, h0b, _, _, _, _, rfl⟩ | ⟨hk, _⟩
     · exact hTgt a b t0a t0b h0a h0b hNext
     · exact absurd hk hbv
   · exact absurd hk hav
@@ -815,7 +815,7 @@ theorem purgedAndRestored_endpointQueueLinksOnlyBlocked
   obtain ⟨hav, -⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
     hOff a b tcbA hA hNb
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup a.toObjId tcbA hA with
-    ⟨_, t0a, h0a, _, _, rfl⟩ | ⟨hk, _⟩
+    ⟨_, t0a, h0a, _, _, _, _, rfl⟩ | ⟨hk, _⟩
   · exact hTgt a t0a h0a hNext
   · exact absurd hk hav
 
@@ -830,9 +830,9 @@ theorem purgedAndRestored_queueNextBlockingConsistent
   obtain ⟨hav, hbv⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
     hOff a b tcbA hA hNext
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup a.toObjId tcbA hA with
-    ⟨_, t0a, h0a, _, _, rfl⟩ | ⟨hk, _⟩
+    ⟨_, t0a, h0a, _, _, _, _, rfl⟩ | ⟨hk, _⟩
   · rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup b.toObjId tcbB hB with
-      ⟨_, t0b, h0b, _, _, rfl⟩ | ⟨hk, _⟩
+      ⟨_, t0b, h0b, _, _, _, _, rfl⟩ | ⟨hk, _⟩
     · exact hQNB a b t0a t0b h0a h0b hNext
     · exact absurd hk hbv
   · exact absurd hk hav
@@ -853,7 +853,7 @@ theorem purgedAndRestored_endpointQueueNoDup
   obtain ⟨hav, _⟩ := purgedAndRestored_edge_avoids_victim st v restart tcbV hInv hLookup hLink
     hOff tid tid tcb hTcb hSelf
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb hTcb with
-    ⟨_, t0, h0, _, _, rfl⟩ | ⟨hk, _⟩
+    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨hk, _⟩
   · exact (hNoDup oid ep hEp0).1 tid _ h0 hSelf
   · exact absurd hk hav
 
@@ -867,7 +867,7 @@ theorem purgedAndRestored_ipcStateQueueMembershipConsistent
   obtain ⟨_, hvn⟩ := hOff tcbV hLookup
   intro tid tcb' hTcb'
   rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup tid.toObjId tcb' hTcb' with
-    ⟨_, t0, h0, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, rfl⟩, rfl⟩
+    ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨_, _, _, _, rfl⟩, rfl⟩
   · have hPre := hMem tid t0 h0
     have hFwd : ∀ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
         st.objects[prev.toObjId]? = some (.tcb prevTcb) → TCB.queueNext prevTcb = some tid →
@@ -881,7 +881,7 @@ theorem purgedAndRestored_ipcStateQueueMembershipConsistent
         have hx : prevTcb = tcbV := (KernelObject.tcb.inj (Option.some.inj hPrev)).symm
         rw [hx, hvn] at hPN
         cases hPN
-      obtain ⟨tA, hA, _, _, rfl⟩ :=
+      obtain ⟨tA, hA, _, _, _, _, rfl⟩ :=
         purgedAndRestored_tcb_forward st v restart hInv prev.toObjId prevTcb hpv hPrev
       exact ⟨prev, _, hA, hPN⟩
     cases hI : t0.ipcState with
@@ -956,10 +956,10 @@ theorem purgedAndRestored_preserves_ipcInvariantFull
     refine blockedThreadTimeoutConsistent_of_rewrites hTimeout ?_ ?_
     · intro t tcb' scId hT hB
       rcases purgedAndRestored_tcb_pullback st v restart tcbV hInv hLookup t.toObjId tcb' hT with
-        ⟨_, t0, h0, _, _, rfl⟩ | ⟨_, t1, ⟨np, nn, rfl⟩, rfl⟩
+        ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
       · exact ⟨t0, h0, hB, rfl⟩
       · have e : tcbV.timeoutBudget =
-            (restoredTcb { tcbV with ntfnPrevCode := np, ntfnNextCode := nn } restart).timeoutBudget := by
+            (restoredTcb { tcbV with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } restart).timeoutBudget := by
           rw [restoredTcb_eq]
         rw [← e, hVBudget] at hB
         cases hB
@@ -1006,28 +1006,28 @@ theorem cancelIpcBlocking_notification_arm_eq (st : SystemState) (tid : SeLe4n.T
   rw [hBlocked]
   rfl
 
-/-- **WS-OD OD3.5, WS-ZA ZA4.4: the notification arm's write set** is the victim,
-the notification it waits on, and the victim's two notification-queue
-neighbours, whose links the unlink closes over the gap (seL4's
-`tcbEPDequeue`).  Every other slot reads as the pre-state's **verbatim**, which
-is what licenses the arm-selected cancellation footprint
-(`cancelArmSpliceNeighbors?`) to declare exactly those two neighbours' TCB
-locks on this arm and no endpoint-queue neighbour. -/
+/-- **WS-OD OD3.5, WS-ZA ZA4.4, WS-WQ: the notification arm's write set** is
+the victim, the notification it waits on, the victim's two ring neighbours,
+whose links the unlink closes over the gap (seL4's `tcbEPDequeue`), and its two
+run-leader neighbours, which a leaving run leader hands its place to.  Every
+other slot reads as the pre-state's **verbatim**, which is what licenses the
+arm-selected cancellation footprint (`cancelArmRingNeighbours`) to declare
+exactly those TCB locks on this arm and no endpoint-queue neighbour. -/
 theorem cancelIpcBlocking_notificationArm_objects_off (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (nId : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : st.getTcb? v = some tcbV)
+    (hInv : st.objects.invExt) (hLookup : st.getTcb? v = some tcbV) (h0 : v.word ≠ 0)
     (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
     (k : SeLe4n.ObjId) (hNe : k ≠ v.toObjId) (hNtfn : k ≠ nId)
-    (hP : ∀ p, tcbV.ntfnPrev = some p → p.toObjId ≠ k)
-    (hN : ∀ n, tcbV.ntfnNext = some n → n.toObjId ≠ k) :
+    (hLinks : ∀ w ∈ [tcbV.waitPrevCode, tcbV.waitNextCode, tcbV.runLeadPrevCode,
+      tcbV.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = st.objects[k]? := by
   rw [cancelIpcBlocking_notification_arm_eq st v tcbV nId hBlocked]
   unfold purgedAndRestored
   rw [restoreToReadyStaging_objects_ne _ v _ k
     (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv) hNe]
-  exact removeFromNotificationWaitQueue_objects_off st v hInv tcbV hLookup k
+  exact removeFromNotificationWaitQueue_objects_off st v hInv tcbV hLookup h0 k
     (fun oid h => by rw [hBlocked] at h; cases h; exact fun h' => hNtfn h'.symm)
-    (fun _ _ h' => hNe h'.symm) hP hN
+    (fun h' => hNe h'.symm) hLinks
 
 /-- **WS-RR RR7.22 (residual)**: the cancellation's notification arm preserves
 `ipcInvariantFull`. -/
