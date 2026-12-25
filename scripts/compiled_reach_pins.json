@@ -769,11 +769,6 @@
   "SeLe4n.Kernel.markRefillKeyChange",
   "SeLe4n.Kernel.mintDerivedCapNonNull",
   "SeLe4n.Kernel.mkRetypeTarget",
-  "SeLe4n.Kernel.modifyTcbOpt_kindPreservingWrite._auto_1",
-  "SeLe4n.Kernel.modifyTcbOpt_kindPreservingWrite._auto_3",
-  "SeLe4n.Kernel.modifyTcbOpt_runQueueStage._auto_1",
-  "SeLe4n.Kernel.modifyTcbOpt_runQueueStage._auto_3",
-  "SeLe4n.Kernel.modifyTcbOpt_runQueueStage._auto_5",
   "SeLe4n.Kernel.modifyTcb_blockedRunQueueStage._auto_1",
   "SeLe4n.Kernel.modifyTcb_blockedRunQueueStage._auto_3",
   "SeLe4n.Kernel.modifyTcb_kindPreservingWrite._auto_1",
@@ -814,7 +809,6 @@
   "SeLe4n.Kernel.queueNeighbourPatch",
   "SeLe4n.Kernel.queueNeighbourPatch_sameTaintWords._auto_1",
   "SeLe4n.Kernel.recordCoreView",
-  "SeLe4n.Kernel.recordNtfnViewOf",
   "SeLe4n.Kernel.recordRootView?",
   "SeLe4n.Kernel.refillWakeOnCore",
   "SeLe4n.Kernel.refillWindowRuns",
@@ -1634,7 +1628,6 @@
   "_private.SeLe4n.Kernel.Architecture.TlbShootdownWait.0.SeLe4n.Kernel.Architecture.roundLockWitnessTrace",
   "_private.SeLe4n.Kernel.CrossSubsystem.0.SeLe4n.Kernel.collectQueueMembers",
   "_private.SeLe4n.Kernel.IPC.DualQueue.Core.0.SeLe4n.Kernel.BackLinksKept.insert_tcb_step._auto_1",
-  "_private.SeLe4n.Kernel.IPC.Invariant.CancellationBundle.0.SeLe4n.Kernel.tableReferenceFrame_updateTcb_step._auto_1",
   "_private.SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership.0.SeLe4n.Kernel._aux_SeLe4n_Kernel_IPC_Invariant_Structural_DualQueueMembership___macroRules__private_SeLe4n_Kernel_IPC_Invariant_Structural_DualQueueMembership_0_SeLe4n_Kernel_tacticTransfer_off_run_links___1",
   "_private.SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership.0.SeLe4n.Kernel.tacticTransfer_off_run_links__",
   "_private.SeLe4n.Kernel.RadixTree.Invariant.0.SeLe4n.Kernel.RadixTree.collectEntries",
@@ -2639,6 +2632,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.Concurrency.lockSetExtendRing",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Kernel.Concurrency.lockSetOfList",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3047,10 +3044,6 @@
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenModifyTcbOpt",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
    "constant": "SeLe4n.Kernel.FrozenOps.frozenNotificationSignal",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
@@ -3175,6 +3168,10 @@
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRequeueNtfnWaiter",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
    "constant": "SeLe4n.Kernel.FrozenOps.frozenRestoreIncomingContext",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
@@ -3200,6 +3197,38 @@
   },
   {
    "constant": "SeLe4n.Kernel.FrozenOps.frozenRewriteObject",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingInsertLinks",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingLeaderFix",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingRemoveLeader",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingRemoveLink",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingRemoveLinks",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingSpliceLeader",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingSpliceMain",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
+   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingWalk",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
@@ -3751,6 +3780,10 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
+   "constant": "SeLe4n.Kernel.cancelArmRingNeighbours",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Kernel.cancelArmSpliceNeighbors?",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4040,10 +4073,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.detachCNodeSlots",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.detachNtfnHead",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4387,11 +4416,11 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
-   "constant": "SeLe4n.Kernel.notificationSignalSpliceNeighbors?",
+   "constant": "SeLe4n.Kernel.notificationSignalRing",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.notificationSignalSuccessor?",
+   "constant": "SeLe4n.Kernel.notificationSignalSpliceNeighbors?",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4407,11 +4436,15 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.notificationWaitHeadCode",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Kernel.notificationWaitPark",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.notificationWaitTail?",
+   "constant": "SeLe4n.Kernel.notificationWaitRing",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4668,6 +4701,10 @@
   },
   {
    "constant": "SeLe4n.Kernel.replyTaintEdges",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.reprioritiseRings",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4951,7 +4988,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.storeSignalWoken",
+   "constant": "SeLe4n.Kernel.storeTcbIpcStateAndMessage_fromTcb",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -5088,10 +5125,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.uniformFixtureLabelingContext",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.unlinkNtfnNeighbours",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {

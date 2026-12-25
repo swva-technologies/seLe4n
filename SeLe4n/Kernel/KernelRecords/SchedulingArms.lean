@@ -67,6 +67,41 @@ theorem updatePrioritySource (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB
   unfold SchedContext.PriorityManagement.updatePrioritySource
   exact updateTcb _ t hInv fun _ => rfl
 
+/-- A step that moves ring links and notification queue words alone
+(`ntfnUnlinkReach`) keeps every core view: only the queue label facts read
+those. -/
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.of_ntfnUnlinkReach {st s : SystemState}
+    (R : ntfnUnlinkReach st s) (hA : s.asidPools = st.asidPools)
+    (hW : s.machine.physicalAddressWidth = st.machine.physicalAddressWidth) :
+    RecordsCoreFrame st s := by
+  refine ⟨fun k => ?_, hA, R.1, hW⟩
+  rcases R.2 k with e | ⟨n, n', h0, h1, -⟩ | ⟨x, x', h0, h1, ⟨np, nn, lp, ln, rfl⟩⟩
+  · rw [e]
+  · rw [h0, h1]; rfl
+  · rw [h0, h1]; rfl
+
+/-- WS-WQ: the re-queue of a notification waiter keeps every core view. -/
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.requeueNtfnWaiter (st : SystemState)
+    (t : SeLe4n.ThreadId) (n : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (SchedContext.PriorityManagement.requeueNtfnWaiter st t n) := by
+  obtain ⟨objs, hE⟩ := SchedContext.PriorityManagement.requeueNtfnWaiter_eq_objects st t n
+  exact RecordsCoreFrame.of_ntfnUnlinkReach
+    (SchedContext.PriorityManagement.requeueNtfnWaiter_reach st t n hInv) (by rw [hE]) (by rw [hE])
+
+/-- WS-WQ: a priority write that re-sorts a notification waiter on its ring:
+the waiters' ring links move, which only the queue label facts read, so the
+step keeps every core view. -/
+theorem _root_.SeLe4n.Kernel.RecordsCoreFrame.reprioritiseThread (st : SystemState)
+    (t : SeLe4n.ThreadId) (tcb : TCB) (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (SchedContext.PriorityManagement.reprioritiseThread st t tcb p) := by
+  obtain ⟨objs, hE⟩ := SchedContext.PriorityManagement.reprioritiseThread_eq_objects st t tcb p
+  obtain ⟨objs', hE'⟩ :=
+    SchedContext.PriorityManagement.updatePrioritySource_only_modifies_objects st t tcb p
+  exact (updatePrioritySource st t tcb p hInv).core.trans
+    (RecordsCoreFrame.of_ntfnUnlinkReach
+      (SchedContext.PriorityManagement.reprioritiseThread_reach st t tcb p hInv)
+      (by rw [hE, hE']) (by rw [hE, hE']))
+
 theorem migrateRunQueueBucketOnCore (st : SystemState) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (home : CoreId) (hInv : st.objects.invExt) :
     RecordsFrame st (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore st t p home) := by
@@ -92,18 +127,18 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st t tcb p ec b =
-      .ok (st', sgi?)) : RecordsFrame st st' := by
+      .ok (st', sgi?)) : RecordsCoreFrame st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have F1 := updatePrioritySource st t tcb p hInv
-  have F2 := F1.trans (migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt)
-  have F3 := F2.trans (markKeyChangeFor _ t tcb.schedKey F2.invExt)
-  exact F3.trans (priorityRescheduleOnCore F3.invExt h)
+  have F1 := RecordsCoreFrame.reprioritiseThread st t tcb p hInv
+  have F2 := F1.trans (migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt).core
+  have F3 := F2.trans (markKeyChangeFor _ t tcb.schedKey F2.invExt).core
+  exact F3.trans (priorityRescheduleOnCore F3.invExt h).core
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.setPriorityOnCore st vCaller vTarget p ec =
-      .ok (st', sgi?)) : RecordsFrame st st' := by
+      .ok (st', sgi?)) : RecordsCoreFrame st st' := by
   unfold SchedContext.PriorityManagement.setPriorityOnCore at h
   split at h
   · split at h
@@ -117,7 +152,7 @@ theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.Val
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.setMCPriorityOnCore st vCaller vTarget p ec =
-      .ok (st', sgi?)) : RecordsFrame st st' := by
+      .ok (st', sgi?)) : RecordsCoreFrame st st' := by
   unfold SchedContext.PriorityManagement.setMCPriorityOnCore at h
   split at h
   · split at h
@@ -129,8 +164,8 @@ theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.Val
           (SystemState.rewriteAdmissible_tcb hTarget _) hInv
           (by rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget]; rfl)
         split at h
-        · exact hS.trans (applyPriorityChangeOnCore hS.invExt h)
-        · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hS
+        · exact hS.core.trans (applyPriorityChangeOnCore hS.invExt h)
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact hS.core
       · cases h
   · cases h
 

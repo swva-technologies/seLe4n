@@ -77,24 +77,23 @@ def notificationSignalOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Bad
   | some ntfn =>
       match ntfn.waitHead with
       | some waiter =>
-          -- WS-ZA ZA4.4: the head is woken and its successor heads the queue
-          -- (the single-core `notificationSignal`).  WS-SM SM6.B:
-          -- `withHeadPopped` carries `boundTCB`, so an ordinary signal
-          -- preserves the notification ↔ TCB binding.
+          -- WS-ZA ZA4.4, WS-WQ: the first waiter is woken, the rings close over
+          -- it first (`detachNtfnHead`), and its successor leads the queue (the
+          -- single-core `notificationSignal`).  WS-SM SM6.B: `withHeadPopped`
+          -- carries `boundTCB`, so an ordinary signal preserves the
+          -- notification ↔ TCB binding.
           let next := ntfnSuccessor? st waiter
-          match storeObject notificationId (.notification (ntfn.withHeadPopped next)) st with
+          match storeObject notificationId (.notification (ntfn.withHeadPopped next))
+              (detachNtfnHead st waiter) with
           | .error e => (st, .error e)
           | .ok ((), st') =>
               match storeTcbSignalWoken st' waiter badge with
               | .error e => (st, .error e)
               | .ok st'' =>
-                  -- WS-ZA ZA4.4: the woken waiter leaves the queue holding no
-                  -- links, and its successor heads it with no predecessor.
-                  let st3 := detachNtfnHead st'' waiter next
                   -- Cross-core waiter wake (SM5.C): route to the waiter's home
                   -- core, capturing the optional `.reschedule` SGI.
-                  ((wakeThread st3 waiter executingCore).1,
-                   .ok (wakeThread st3 waiter executingCore).2)
+                  ((wakeThread st'' waiter executingCore).1,
+                   .ok (wakeThread st'' waiter executingCore).2)
       | none =>
           -- WS-F5/D1c: word-bounded Badge.bor accumulation (mirrors single-core).
           let mergedBadge : SeLe4n.Badge :=
@@ -128,7 +127,7 @@ cell where it is and nothing is allocated. -/
   | .notification n =>
       .notification { n with
         state := .active
-        waitHeadCode := 0, waitTailCode := 0
+        waitHeadCode := 0
         hasPendingBadge := true
         pendingWord := if n.hasPendingBadge then SeLe4n.Badge.bor n.pendingWord badge else badge
         pendingWord_cleared := trivial }
@@ -142,40 +141,29 @@ as a closure (a heap cell per signal).  WS-ZA. -/
     (badge : SeLe4n.Badge) : SystemState :=
   st.modifyObject notificationId (signalPendingObject badge)
 
-/-- WS-ZA ZA4.4: a signal waking the head waiter, as an update of the
-notification's cell: `next` heads the queue. -/
-@[inline] def signalPoppedObject (next : Option SeLe4n.ThreadId) : KernelObject → KernelObject
-  | .notification n => .notification (n.withHeadPopped next)
+/-- WS-ZA ZA4.4, WS-WQ: a signal waking the first waiter, as an update of the
+notification's cell: the queue's word names `headCode`, the successor's. -/
+@[inline] def signalPoppedObject (headCode : UInt64) : KernelObject → KernelObject
+  | .notification n => .notification (n.withWaitHead headCode)
   | o => o
 
-/-- `signalPoppedObject` with the successor given as its code, so the compiled
-wake builds no `some` cell for it. -/
-@[inline] def signalPoppedObjectCode (nextCode : UInt64) : KernelObject → KernelObject
-  | .notification n => .notification (n.withHeadPoppedCode nextCode)
-  | o => o
-
-/-- The code-taking pop is the pop. -/
-theorem signalPoppedObject_eq_code (next : Option SeLe4n.ThreadId) :
-    signalPoppedObject next = signalPoppedObjectCode (SeLe4n.ThreadId.linkCode next) := by
-  funext o
-  cases o <;> simp only [signalPoppedObject, signalPoppedObjectCode,
-    Notification.withHeadPopped_eq_code]
-
-/-- WS-ZA ZA4.4: the wake path's writes, each made in its slot: the head popped
-off the notification's queue, the woken waiter made ready with the badge in its
-badge register (`TCB.signalWoken`, seL4's `sendSignal`), and the queue links
-the pop leaves behind cleared (`detachNtfnHead`).  Compiled as its own function
-so each update is specialised in. -/
+/-- WS-ZA ZA4.4, WS-WQ: the wake path's writes, each made in its slot, in the
+specification's order: the rings closed over the woken waiter
+(`detachNtfnHead`), the notification's word moved to its successor, and the
+waiter made ready with the badge in its badge register (`TCB.signalWoken`,
+seL4's `sendSignal`).  Compiled as its own function so each update is
+specialised in. -/
 @[noinline] def storeSignalWoken (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (badge : SeLe4n.Badge) :
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) :
     SystemState :=
-  detachNtfnHead ((st.modifyObject notificationId (signalPoppedObject next)).updateTcb waiter
-    (TCB.signalWoken badge)) waiter next
+  ((detachNtfnHead st waiter).modifyObject notificationId (signalPoppedObject nextCode)).updateTcb
+    waiter (TCB.signalWoken badge)
 
-/-- WS-ZA ZA4.4: **the wake path writes only its two objects' slots** — the
+/-- WS-ZA ZA4.4: **the wake path writes only its objects' slots** — the
 notification rewritten where it stands (`ObjectStore.findsKey`), the woken
 waiter an unreserved TCB, and both stores changing only `objects`
-(`storeLeavesIndexAndTypes`). -/
+(`storeLeavesIndexAndTypes`).  The ring writes before them are link writes in
+place, which change none of these answers (`signalWakesInPlace_detachNtfnHead`). -/
 @[inline] def signalWakesInPlace (st : SystemState) (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : Bool :=
   !waiter.isReserved &&
@@ -184,19 +172,76 @@ waiter an unreserved TCB, and both stores changing only `objects`
   storeLeavesIndexAndTypes st waiter.toObjId .tcb &&
   (st.getTcb? waiter).isSome
 
-/-- WS-ZA ZA4.4: the guarded wake path's writes are the specification's. -/
-theorem notificationSignalOnCore_wake_inPlace_eq (notificationId : SeLe4n.ObjId)
+/-- WS-WQ: a link rewrite of the table keeps every kind answer a store check
+reads. -/
+theorem storeLeavesIndexAndTypes_of_linkRewrite {st : SystemState} {o : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o) (id : SeLe4n.ObjId) (ty : KernelObjectType) :
+    storeLeavesIndexAndTypes { st with objects := o } id ty = storeLeavesIndexAndTypes st id ty := by
+  have e := h.objectType id
+  unfold storeLeavesIndexAndTypes storeKeepsKind
+  dsimp only
+  cases h1 : st.objects[id]? <;> cases h2 : o[id]? <;> rw [h1, h2] at e <;> simp_all
+
+/-- WS-WQ: a link rewrite of the table keeps which keys hold a TCB. -/
+theorem getTcb?_isSome_of_linkRewrite {st : SystemState} {o : ObjectStore}
+    (h : WaitRing.LinkRewrite st.objects o) (tid : SeLe4n.ThreadId) :
+    (({ st with objects := o } : SystemState).getTcb? tid).isSome = (st.getTcb? tid).isSome := by
+  unfold SystemState.getTcb?
+  dsimp only
+  rcases h.2.2 tid.toObjId with e | ⟨_, _, h1, h2, _⟩
+  · rw [e]
+  · rw [h1, h2]; rfl
+
+/-- WS-WQ: the ring writes before the wake change none of the answers the wake's
+in-place guard reads. -/
+theorem signalWakesInPlace_detachNtfnHead (st : SystemState) (notificationId : SeLe4n.ObjId)
+    (waiter head : SeLe4n.ThreadId) :
+    signalWakesInPlace (detachNtfnHead st head) notificationId waiter =
+      signalWakesInPlace st notificationId waiter := by
+  have h := WaitRing.LinkRewrite.removeLinks st.objects head.word head.word
+  unfold signalWakesInPlace detachNtfnHead
+  rw [storeLeavesIndexAndTypes_of_linkRewrite h, storeLeavesIndexAndTypes_of_linkRewrite h,
+    getTcb?_isSome_of_linkRewrite h]
+  dsimp only
+  rw [h.findsKey]
+
+/-- WS-WQ: the ring writes move no notification. -/
+theorem getNotification?_detachNtfnHead (st : SystemState) (notificationId : SeLe4n.ObjId)
+    (head : SeLe4n.ThreadId) :
+    (detachNtfnHead st head).getNotification? notificationId = st.getNotification? notificationId := by
+  have h := WaitRing.LinkRewrite.removeLinks st.objects head.word head.word
+  cases hN : st.getNotification? notificationId with
+  | some n =>
+      rw [SystemState.getNotification?_eq_some_iff] at hN ⊢
+      unfold detachNtfnHead; dsimp only
+      rw [h.non_tcb fun x e => by rw [hN] at e; cases e]; exact hN
+  | none =>
+      cases hD : (detachNtfnHead st head).getNotification? notificationId with
+      | none => rfl
+      | some n =>
+          rw [SystemState.getNotification?_eq_some_iff] at hD
+          unfold detachNtfnHead at hD; dsimp only at hD
+          rcases h.2.2 notificationId with e | ⟨_, _, _, h2, _⟩
+          · rw [e] at hD
+            rw [← SystemState.getNotification?_eq_some_iff] at hD
+            rw [hN] at hD; cases hD
+          · rw [h2] at hD; cases hD
+
+/-- WS-ZA ZA4.4: the guarded wake path's writes, over any state that holds the
+notification and passes the guard, are the specification's. -/
+theorem signalWake_inPlace_eq (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (st : SystemState) (ntfn : Notification)
-    (next : Option SeLe4n.ThreadId) (badge : SeLe4n.Badge)
+    (nextCode : UInt64) (badge : SeLe4n.Badge)
     (hN : st.getNotification? notificationId = some ntfn)
     (hG : signalWakesInPlace st notificationId waiter = true) :
-    (match storeObject notificationId (.notification (ntfn.withHeadPopped next)) st with
+    (match storeObject notificationId (.notification (ntfn.withWaitHead nextCode)) st with
       | .error _ => none
       | .ok ((), st') =>
           match storeTcbSignalWoken st' waiter badge with
           | .error _ => none
-          | .ok st'' => some (detachNtfnHead st'' waiter next))
-      = some (storeSignalWoken st notificationId waiter next badge) := by
+          | .ok st'' => some st'')
+      = some ((st.modifyObject notificationId (signalPoppedObject nextCode)).updateTcb waiter
+          (TCB.signalWoken badge)) := by
   have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
   simp only [signalWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
   obtain ⟨⟨⟨⟨hRes, hLeaveN⟩, hIn⟩, hLeaveT⟩, hTcbB⟩ := hG
@@ -208,11 +253,11 @@ theorem notificationSignalOnCore_wake_inPlace_eq (notificationId : SeLe4n.ObjId)
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLeaveN)]
   simp only []
   have hT1 : (st.objects.insert notificationId
-      (.notification (ntfn.withHeadPopped next)))[waiter.toObjId]? = some (.tcb tcb) := by
+      (.notification (ntfn.withWaitHead nextCode)))[waiter.toObjId]? = some (.tcb tcb) := by
     rw [ObjectStore.getElem?_insert_ne_of_findsKey _ _ hIn hNe]
     exact hT
   have hLook : lookupTcb
-      { st with objects := st.objects.insert notificationId (.notification (ntfn.withHeadPopped next)) }
+      { st with objects := st.objects.insert notificationId (.notification (ntfn.withWaitHead nextCode)) }
       waiter = some tcb := by
     simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1
@@ -221,10 +266,28 @@ theorem notificationSignalOnCore_wake_inPlace_eq (notificationId : SeLe4n.ObjId)
     simp only [storeLeavesIndexAndTypes, storeKeepsKind, KernelObject.objectType] at hLeaveT ⊢
     rw [hT1]; rw [hT] at hLeaveT; exact hLeaveT)]
   simp only [Option.some.injEq]
-  unfold storeSignalWoken SystemState.modifyObject
+  unfold SystemState.modifyObject
   rw [ObjectStore.modify_of_getElem? hNo]
   rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1)]
   rfl
+
+/-- WS-ZA ZA4.4, WS-WQ: the guarded wake path's writes are the specification's. -/
+theorem notificationSignalOnCore_wake_inPlace_eq (notificationId : SeLe4n.ObjId)
+    (waiter : SeLe4n.ThreadId) (st : SystemState) (ntfn : Notification)
+    (next : Option SeLe4n.ThreadId) (badge : SeLe4n.Badge)
+    (hN : st.getNotification? notificationId = some ntfn)
+    (hG : signalWakesInPlace st notificationId waiter = true) :
+    (match storeObject notificationId (.notification (ntfn.withHeadPopped next))
+        (detachNtfnHead st waiter) with
+      | .error _ => none
+      | .ok ((), st') =>
+          match storeTcbSignalWoken st' waiter badge with
+          | .error _ => none
+          | .ok st'' => some st'')
+      = some (storeSignalWoken st notificationId waiter (SeLe4n.ThreadId.linkCode next) badge) :=
+  signalWake_inPlace_eq notificationId waiter _ ntfn _ badge
+    ((getNotification?_detachNtfnHead st notificationId waiter).trans hN)
+    ((signalWakesInPlace_detachNtfnHead st notificationId waiter waiter).trans hG)
 
 /-- **A wake not made in place is refused**: the notification's own store
 always stays in its slot (the cell holds a notification), so a wake that
@@ -266,14 +329,15 @@ theorem storeTcbSignalWoken_of_not_inPlace {st : SystemState} {notificationId : 
       · rfl
   simp only [storeTcbSignalWoken, modifyTcb, hLook]
 
-/-- WS-ZA ZA1.1: the compiled `notificationSignalOnCore`.  A signal with no
-waiter ORs the badge into the notification's cell in place
+/-- WS-ZA ZA1.1, WS-WQ: the compiled `notificationSignalOnCore`.  A signal with
+no waiter ORs the badge into the notification's cell in place
 (`storeSignalPending`): the cell holds a notification, so the store always
-stays in its slot and no second, rebuilding branch is compiled.  A signal that wakes the head
-waiter makes its writes in place when they stay in their slots
-(`signalWakesInPlace`, `notificationSignalOnCore_wake_inPlace_eq`); otherwise
-its waiter is reserved or names no TCB, and the signal answers the
-specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
+stays in its slot and no second, rebuilding branch is compiled.  A signal that
+wakes the first waiter makes its writes in place when they stay in their slots
+(`signalWakesInPlace`, read before any write, `notificationSignalOnCore_wake_inPlace_eq`);
+otherwise its waiter is reserved or names no TCB, and the signal answers the
+specification's refusal (`storeTcbSignalWoken_of_not_inPlace`) before it has
+written anything. -/
 @[inline] def notificationSignalOnCoreImpl (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
@@ -281,9 +345,8 @@ specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
   | some ntfn =>
       match ntfn.waitHead with
       | some waiter =>
-          let next := ntfnSuccessor? st waiter
           if signalWakesInPlace st notificationId waiter then
-            let st'' := storeSignalWoken st notificationId waiter next badge
+            let st'' := storeSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge
             ((wakeThread st'' waiter executingCore).1,
              .ok (wakeThread st'' waiter executingCore).2)
           else (st, .error .objectNotFound)
@@ -305,6 +368,7 @@ specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
       · rw [ite_eq_left hG]
         have h := notificationSignalOnCore_wake_inPlace_eq notificationId waiter st ntfn
           (ntfnSuccessor? st waiter) badge hN hG
+        rw [linkCode_ntfnSuccessor?] at h
         revert h
         split
         · intro h; cases h
@@ -315,15 +379,16 @@ specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
             intro h
             rw [← Option.some.inj h]
       · rw [ite_eq_right hG]
-        have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
-        have hLn : storeLeavesIndexAndTypes st notificationId
+        have hN' := (getNotification?_detachNtfnHead st notificationId waiter).trans hN
+        have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN'
+        have hLn : storeLeavesIndexAndTypes (detachNtfnHead st waiter) notificationId
             (KernelObject.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))).objectType
             = true := by
           simp only [storeLeavesIndexAndTypes, storeKeepsKind, hO, KernelObject.objectType]; decide
         rw [storeObject_eq_of_leaves hLn]
         simp only [storeTcbSignalWoken_of_not_inPlace waiter
-          (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) badge hN rfl
-          (by simpa only [Bool.not_eq_true] using hG)]
+          (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) badge hN' rfl
+          (by rw [signalWakesInPlace_detachNtfnHead]; simpa only [Bool.not_eq_true] using hG)]
     · have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
       have hL : storeLeavesIndexAndTypes st notificationId .notification = true := by
         simp only [storeLeavesIndexAndTypes, storeKeepsKind, hO, KernelObject.objectType]
@@ -369,9 +434,10 @@ def notificationWaitOnCore (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.Thre
               if tcb.ipcState = .blockedOnNotification notificationId then
                 (st, .error .alreadyWaiting)
               else
-                let tail := ntfn.waitTail
-                match storeObject notificationId
-                    (.notification (ntfn.withWaiterAppended waiter)) st with
+                -- WS-WQ: the queue's word once the waiter has joined, read
+                -- before any write, as the single-core park reads it.
+                match storeObject notificationId (.notification (ntfn.withWaitHead
+                    (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st with
                 | .error e => (st, .error e)
                 | .ok ((), st1) =>
                     -- WS-RR RR3.5: in lockstep with `notificationWait`, the
@@ -383,11 +449,11 @@ def notificationWaitOnCore (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.Thre
                         (.blockedOnNotification notificationId) none with
                     | .error e => (st, .error e)
                     | .ok st2 =>
-                        -- WS-ZA ZA4.4: linked in behind the old tail, after the
-                        -- state write so the pre-read record cannot clobber it.
-                        match linkNtfnWaiter st2 waiter tail with
-                        | .error e => (st, .error e)
-                        | .ok st'' => (removeRunnableOnCore st'' waiter executingCore, .ok none)
+                        -- WS-ZA ZA4.4, WS-WQ: linked into the ring by priority,
+                        -- after the state write so the pre-read record cannot
+                        -- clobber the links.
+                        (removeRunnableOnCore (linkNtfnWaiter st2 waiter ntfn.waitHeadCode) waiter
+                          executingCore, .ok none)
   | none =>
       -- Typed-accessor dispatch (AK7 cascade discipline): `getEndpoint?` is
       -- `none` for both an absent object and a wrong-kinded one, so the
@@ -404,7 +470,7 @@ of the notification's cell: idle, no waiters, no badge.  One constructor, so
 @[inline] def waitConsumedObject : KernelObject → KernelObject
   | .notification n =>
       .notification { n with
-        state := .idle, waitHeadCode := 0, waitTailCode := 0, hasPendingBadge := false,
+        state := .idle, waitHeadCode := 0, hasPendingBadge := false,
         pendingWord := SeLe4n.Badge.zero, pendingWord_cleared := rfl }
   | o => o
 
@@ -429,55 +495,37 @@ its lookup before. -/
   storeLeavesIndexAndTypes st waiter.toObjId .tcb &&
   (st.getTcb? waiter).isSome
 
-/-- WS-ZA ZA4.4: a wait that blocks, as an update of the notification's cell:
-the waiter joins the back of its queue. -/
-@[inline] def waitAppendedObject (waiter : SeLe4n.ThreadId) : KernelObject → KernelObject
-  | .notification n => .notification (n.withWaiterAppended waiter)
+/-- WS-ZA ZA4.4, WS-WQ: a wait that blocks, as an update of the notification's
+cell: its word names `headCode`, the queue's first waiter once the waiter has
+joined. -/
+@[inline] def waitHeadObject (headCode : UInt64) : KernelObject → KernelObject
+  | .notification n => .notification (n.withWaitHead headCode)
   | o => o
 
-/-- WS-ZA ZA4.4: the blocking path's writes, each made in its slot, in the
-specification's order: the notification takes the waiter as its tail, the
-waiter is blocked with no pending message, its links name the old tail and
-nothing, and the old tail's successor link names it.  Compiled as its own
-function so each update is specialised in rather than carried as a closure. -/
+/-- WS-ZA ZA4.4, WS-WQ: the blocking path's writes, each made in its slot, in
+the specification's order: the notification's word names the queue's first
+waiter once the waiter has joined, the waiter is blocked with no pending
+message, and the ring takes it by priority (`linkNtfnWaiter`).  Compiled as its
+own function so each update is specialised in rather than carried as a
+closure. -/
 @[noinline] def storeWaitBlocked (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (tailCode : UInt64) : SystemState :=
-  let st1 := st.modifyObject notificationId (waitAppendedObject waiter)
+    (waiter : SeLe4n.ThreadId) (headCode : UInt64) : SystemState :=
+  let h' := WaitRing.headAfterInsert st.objects headCode waiter.word
+  let st1 := st.modifyObject notificationId (waitHeadObject h')
   let st2 := st1.updateTcb waiter (fun t => (TCB.setIpcState { t with
     pendingMessage := none } (.blockedOnNotification notificationId)))
-  let st3 := st2.updateTcb waiter (fun t => { t with
-    ntfnPrevCode := tailCode,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none })
-  let k := tailCode
-  if k = 0 then st3 else st3.updateTcb ⟨k⟩ (fun x => { x with
-      ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) })
-
-/-- WS-ZA ZA4.4: **the blocking path writes only its objects' slots.**  The
-notification and the waiter are rewritten where they stand
-(`ObjectStore.findsKey`, which every later in-place write leaves as it was), so
-each lookup after a write is its lookup before; the old tail is an unreserved
-TCB (the waiter itself, when it is its own old tail), and every store changes only `objects`
-(`storeLeavesIndexAndTypes`). -/
-@[inline] def waitBlocksInPlace (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (tailCode : UInt64) : Bool :=
-  !waiter.isReserved &&
-  storeLeavesIndexAndTypes st notificationId .notification &&
-  st.objects.findsKey notificationId &&
-  storeLeavesIndexAndTypes st waiter.toObjId .tcb &&
-  st.objects.findsKey waiter.toObjId &&
-  (if tailCode = 0 then true
-   else let t : SeLe4n.ThreadId := ⟨tailCode⟩
-       !t.isReserved &&
-       storeLeavesIndexAndTypes st t.toObjId .tcb && (st.getTcb? t).isSome)
+  linkNtfnWaiter st2 waiter headCode
 
 /-- WS-ZA ZA4: the compiled `notificationWaitOnCore`.  A wait that consumes a
 pending badge and writes only the two objects' slots (`waitConsumesInPlace`)
 makes both writes in place and holds no pre-state across them: every refusal
 the specification could answer on that path is ruled out by the guard
-(`notificationWaitOnCore_eq_impl`).  A wait that blocks makes its writes in
-place the same way when they stay in their slots (`waitBlocksInPlace`,
-`notificationWaitOnCore_block_inPlace_eq`).  Every other path is the specification's,
-spelled out because this definition replaces it in compiled code. -/
+(`notificationWaitOnCore_eq_impl`).  A wait that blocks always makes its writes
+in place: the notification and the waiter it found are rewritten where they
+stand, so no store on that path can refuse
+(`notificationWaitOnCore_block_inPlace_eq`).  Every other path is the
+specification's, spelled out because this definition replaces it in compiled
+code. -/
 def notificationWaitOnCoreImpl (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=
@@ -503,28 +551,8 @@ def notificationWaitOnCoreImpl (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.
               if tcb.ipcState = .blockedOnNotification notificationId then
                 (st, .error .alreadyWaiting)
               else
-                if waitBlocksInPlace st notificationId waiter ntfn.waitTailCode then
-                  (removeRunnableOnCore (storeWaitBlocked st notificationId waiter ntfn.waitTailCode) waiter
-                    executingCore, .ok none)
-                else
-                match storeObject notificationId
-                    (.notification (ntfn.withWaiterAppended waiter)) st with
-                | .error e => (st, .error e)
-                | .ok ((), st1) =>
-                    -- WS-RR RR3.5: in lockstep with `notificationWait`, the
-                    -- block clears `pendingMessage` atomically so a consumed
-                    -- message body is not carried into
-                    -- `.blockedOnNotification` (the tie is
-                    -- `notificationWaitOnCore_post_agrees`).
-                    match storeTcbIpcStateAndMessage_fromTcb st1 waiter tcb
-                        (.blockedOnNotification notificationId) none with
-                    | .error e => (st, .error e)
-                    | .ok st2 =>
-                        -- WS-ZA ZA4.4: linked in behind the old tail, after the
-                        -- state write so the pre-read record cannot clobber it.
-                        match linkNtfnWaiterCode st2 waiter ntfn.waitTailCode with
-                        | .error e => (st, .error e)
-                        | .ok st'' => (removeRunnableOnCore st'' waiter executingCore, .ok none)
+                (removeRunnableOnCore (storeWaitBlocked st notificationId waiter ntfn.waitHeadCode)
+                  waiter executingCore, .ok none)
   | none =>
       if (st.getObject? notificationId).isSome then (st, .error (.invalidCapability 0))
       else (st, .error .objectNotFound)
@@ -572,55 +600,45 @@ theorem notificationWaitOnCore_consume_eq (notificationId : SeLe4n.ObjId)
   rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1)]
   rfl
 
-/-- WS-ZA ZA4.4: the guarded blocking path's writes are the specification's. -/
+/-- WS-ZA ZA4.4, WS-WQ: **the blocking path writes only its objects' slots**,
+and they are the specification's writes.  The notification and the waiter were
+found, so each is rewritten where it stands (`ObjectStore.findsKey`, which every
+later in-place write leaves as it was), each lookup after a write is its lookup
+before, and every store changes only `objects` (`storeLeavesIndexAndTypes`).
+The ring's link writes cannot fail. -/
 theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (st : SystemState) (ntfn : Notification) (tcb : TCB)
     (hN : st.getNotification? notificationId = some ntfn)
-    (hLk : lookupTcb st waiter = some tcb)
-    (hG : waitBlocksInPlace st notificationId waiter ntfn.waitTailCode = true) :
-    (match storeObject notificationId (.notification (ntfn.withWaiterAppended waiter)) st with
+    (hLk : lookupTcb st waiter = some tcb) :
+    (match storeObject notificationId (.notification (ntfn.withWaitHead
+        (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st with
       | .error _ => none
       | .ok ((), st1) =>
           match storeTcbIpcStateAndMessage_fromTcb st1 waiter tcb
               (.blockedOnNotification notificationId) none with
           | .error _ => none
-          | .ok st2 =>
-              match linkNtfnWaiter st2 waiter ntfn.waitTail with
-              | .error _ => none
-              | .ok st'' => some st'')
-      = some (storeWaitBlocked st notificationId waiter ntfn.waitTailCode) := by
-  rw [← Notification.linkCode_waitTail] at hG ⊢
+          | .ok st2 => some (linkNtfnWaiter st2 waiter ntfn.waitHeadCode))
+      = some (storeWaitBlocked st notificationId waiter ntfn.waitHeadCode) := by
   have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
-  simp only [waitBlocksInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-  obtain ⟨⟨⟨⟨⟨hRes, hLeaveN⟩, hInN⟩, hLeaveW⟩, hInW⟩, hTail⟩ := hG
   have hT := lookupTcb_some_objects st waiter tcb hLk
+  have hLeaveN : storeLeavesIndexAndTypes st notificationId .notification = true := by
+    unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hNo]; simp [KernelObject.objectType]
+  have hInN := ObjectStore.findsKey_of_getElem? hNo
+  have hLeaveW : storeLeavesIndexAndTypes st waiter.toObjId .tcb = true := by
+    unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hT]; simp [KernelObject.objectType]
   have hNe : notificationId ≠ waiter.toObjId := by
     intro h; rw [h, hT] at hNo; cases hNo
+  let n' := ntfn.withWaitHead (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word)
   -- The notification, written where it stands.
-  let O1 := st.objects.insert notificationId (.notification (ntfn.withWaiterAppended waiter))
+  let O1 := st.objects.insert notificationId (.notification n')
   have hO1 : ∀ k, notificationId ≠ k → O1[k]? = st.objects[k]? := fun k hk =>
     ObjectStore.getElem?_insert_ne_of_findsKey k _ hInN hk
-  have hInW1 : O1.findsKey waiter.toObjId = true := by
-    rw [ObjectStore.findsKey_insert_of_findsKey _ _ hInN]; exact hInW
   have hT1 : O1[waiter.toObjId]? = some (.tcb tcb) := by rw [hO1 _ hNe]; exact hT
-  -- The waiter blocked, then linked, each written where it stands.
+  -- The waiter blocked, written where it stands.
   let W : TCB :=
     (TCB.setIpcState { tcb with pendingMessage := none } (.blockedOnNotification notificationId))
   let O2 := O1.insert waiter.toObjId (.tcb W)
-  have hW2 : O2[waiter.toObjId]? = some (.tcb W) :=
-    ObjectStore.getElem?_insert_self_of_findsKey _ hInW1
-  have hO2 : ∀ k, waiter.toObjId ≠ k → O2[k]? = O1[k]? := fun k hk =>
-    ObjectStore.getElem?_insert_ne_of_findsKey k _ hInW1 hk
-  have hInW2 : O2.findsKey waiter.toObjId = true := by
-    rw [ObjectStore.findsKey_insert_of_findsKey _ _ hInW1]
-    exact hInW1
-  let W3 : TCB :=
-    { W with ntfnPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
-             ntfnNextCode := SeLe4n.ThreadId.linkCode none }
-  let O3 := O2.insert waiter.toObjId (.tcb W3)
-  have hO3 : ∀ k, waiter.toObjId ≠ k → O3[k]? = O2[k]? := fun k hk =>
-    ObjectStore.getElem?_insert_ne_of_findsKey k _ hInW2 hk
-  have hS1 : storeObject notificationId (.notification (ntfn.withWaiterAppended waiter)) st
+  have hS1 : storeObject notificationId (.notification n') st
       = .ok ((), { st with objects := O1 }) :=
     storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLeaveN)
   have hS2 : storeTcbIpcStateAndMessage_fromTcb { st with objects := O1 } waiter tcb
@@ -629,21 +647,10 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
     rw [storeObject_eq_of_leaves (by
       simp only [storeLeavesIndexAndTypes, storeKeepsKind, KernelObject.objectType] at hLeaveW ⊢
       rw [hT1]; rw [hT] at hLeaveW; exact hLeaveW)]
-  have hLk2 : lookupTcb { st with objects := O2 } waiter = some W := by
-    simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
-    exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hW2
-  have hS3 : storeTcbNtfnLinks { st with objects := O2 } waiter ntfn.waitTail none
-      = .ok { st with objects := O3 } := by
-    unfold storeTcbNtfnLinks modifyTcb
-    rw [hLk2]
-    simp only []
-    rw [storeObject_eq_of_leaves (by
-      simp only [storeLeavesIndexAndTypes, storeKeepsKind, KernelObject.objectType] at hLeaveW ⊢
-      rw [hW2]; rw [hT] at hLeaveW; exact hLeaveW)]
-  rw [hS1]; simp only []; rw [hS2]; simp only []
-  unfold linkNtfnWaiter; rw [hS3]; simp only []
+  rw [hS1]; simp only []; rw [hS2]
   -- The specification's side, write by write.
-  have hR1 : (st.modifyObject notificationId (waitAppendedObject waiter))
+  have hR1 : (st.modifyObject notificationId (waitHeadObject
+      (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word)))
       = { st with objects := O1 } := by
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? hNo]
@@ -652,62 +659,9 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
       pendingMessage := none } (.blockedOnNotification notificationId)))
       = { st with objects := O2 } :=
     SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1) _
-  have hR3 : ({ st with objects := O2 } : SystemState).updateTcb waiter (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
-      ntfnNextCode := SeLe4n.ThreadId.linkCode none })
-      = { st with objects := O3 } :=
-    SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hW2) _
   unfold storeWaitBlocked
   simp only []
-  rw [hR1, hR2, hR3]
-  -- The old tail's successor link.
-  revert hTail
-  cases hTl : ntfn.waitTail with
-  | none => intro _; rfl
-  | some t =>
-    intro hTail
-    have hT0 : t.word ≠ 0 := fun e => Notification.waitTail_ne_reserved ntfn (by
-      rw [hTl]; cases t; simp_all)
-    dsimp only [SeLe4n.ThreadId.linkCode] at hTail ⊢
-    simp only [hT0, ↓reduceIte] at hTail ⊢
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hTail
-    obtain ⟨⟨hResT, hLeaveT⟩, hTcbT⟩ := hTail
-    by_cases hTW : t = waiter
-    · -- The waiter is its own old tail: its successor link is written over its
-      -- own record, where it stands.
-      subst hTW
-      have hInW3 : O3.findsKey t.toObjId = true := by
-        rw [ObjectStore.findsKey_insert_of_findsKey _ _ hInW2]; exact hInW2
-      have hW3 : O3[t.toObjId]? = some (.tcb W3) :=
-        ObjectStore.getElem?_insert_self_of_findsKey _ hInW2
-      have hLk3 : lookupTcb { st with objects := O3 } t = some W3 := by
-        simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
-        exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hW3
-      simp only [relinkNtfnNext, modifyTcbOpt, modifyTcb, hLk3]
-      rw [storeObject_eq_of_leaves (by
-        simp only [storeLeavesIndexAndTypes, storeKeepsKind, KernelObject.objectType] at hLeaveW ⊢
-        rw [hW3]; rw [hT] at hLeaveW; exact hLeaveW)]
-      simp only [Option.some.injEq]
-      rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hW3)]
-      rfl
-    obtain ⟨tt, hTt⟩ := Option.isSome_iff_exists.mp hTcbT
-    have hTt' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt
-    have hNeT : notificationId ≠ t.toObjId := by
-      intro h; rw [h, hTt'] at hNo; cases hNo
-    have hWT : waiter.toObjId ≠ t.toObjId := fun h =>
-      hTW (SeLe4n.ThreadId.toObjId_injective _ _ h).symm
-    have hT3 : O3[t.toObjId]? = some (.tcb tt) := by
-      rw [hO3 _ hWT, hO2 _ hWT, hO1 _ hNeT]; exact hTt'
-    have hLk3 : lookupTcb { st with objects := O3 } t = some tt := by
-      simp only [lookupTcb, hResT, Bool.false_eq_true, ↓reduceIte]
-      exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT3
-    simp only [relinkNtfnNext, modifyTcbOpt, modifyTcb, hLk3]
-    rw [storeObject_eq_of_leaves (by
-      simp only [storeLeavesIndexAndTypes, storeKeepsKind, KernelObject.objectType] at hLeaveT ⊢
-      rw [hT3]; rw [hTt'] at hLeaveT; exact hLeaveT)]
-    simp only [Option.some.injEq]
-    rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT3)]
-    rfl
+  rw [hR1, hR2]
 
 @[csimp] theorem notificationWaitOnCore_eq_impl :
     @notificationWaitOnCore = @notificationWaitOnCoreImpl := by
@@ -740,24 +694,16 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
       · next tcb hLk =>
         split
         · rfl
-        · dsimp only
-          by_cases hG : waitBlocksInPlace st notificationId waiter ntfn.waitTailCode = true
-          · rw [ite_eq_left hG]
-            have h := notificationWaitOnCore_block_inPlace_eq notificationId waiter st ntfn tcb
-              hN hLk hG
-            revert h
+        · have h := notificationWaitOnCore_block_inPlace_eq notificationId waiter st ntfn tcb
+            hN hLk
+          revert h
+          split
+          · intro h; cases h
+          · next st1 h1 =>
             split
             · intro h; cases h
-            · next st1 h1 =>
-              split
-              · intro h; cases h
-              · next st2 h2 =>
-                split
-                · intro h; cases h
-                · next st'' h3 =>
-                  intro h; cases h
-                  rfl
-          · rw [ite_eq_right hG, Notification.waitTail]; simp only [linkNtfnWaiter_ofLinkCode]
+            · next st2 h2 =>
+              intro h; rw [Option.some.inj h]
   · rfl
 
 -- ============================================================================
@@ -773,11 +719,8 @@ about *whether* this signal splices, and from `queueSpliceNeighbors?`, the
 neutral answer the cancellation arms use, so they cannot disagree about *who*
 the neighbours are.
 
-**WS-ZA ZA4.4**: on every other path, the successor of the woken head, whose
-predecessor link the wake clears (`notificationSignalSuccessor?`); none when the
-signal wakes no waiter or the head was the only one.  The bound path requires an
-empty wait queue and a bound TCB blocked on receive, so the two never both
-apply. -/
+Every other path splices no endpoint queue: the ring neighbours a wake relinks
+are the footprint's own member (`notificationSignalRing`). -/
 def notificationSignalSpliceNeighbors? (st : SystemState) (notificationId : SeLe4n.ObjId) :
     Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
   match boundDeliveryTarget? st notificationId with
@@ -785,17 +728,15 @@ def notificationSignalSpliceNeighbors? (st : SystemState) (notificationId : SeLe
       match st.getTcb? boundTcb with
       | some tcb => queueSpliceNeighbors? tcb
       | none => (none, none)
-  | none => (none, notificationSignalSuccessor? st notificationId)
+  | none => (none, none)
 
-/-- **WS-OD OD3.10**, WS-ZA ZA4.4: a signal with no bound-delivery target
-splices no endpoint queue; the one TCB it relinks is the woken head's
-successor.  The gate is the *same* resolver the footprint's other two optionals
-key on, so "this arm splices" is one fact rather than two that can drift. -/
+/-- **WS-OD OD3.10**: a signal with no bound-delivery target splices no endpoint
+queue.  The gate is the *same* resolver the footprint's other two optionals key
+on, so "this arm splices" is one fact rather than two that can drift. -/
 @[simp] theorem notificationSignalSpliceNeighbors?_of_no_target (st : SystemState)
     (notificationId : SeLe4n.ObjId)
     (hNone : boundDeliveryTarget? st notificationId = none) :
-    notificationSignalSpliceNeighbors? st notificationId =
-      (none, notificationSignalSuccessor? st notificationId) := by
+    notificationSignalSpliceNeighbors? st notificationId = (none, none) := by
   unfold notificationSignalSpliceNeighbors?; rw [hNone]
 
 /-- **WS-OD OD3.10**: on the delivery path the neighbours are the bound TCB's own
@@ -835,20 +776,22 @@ def lockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n
         -- **WS-OD OD3.10**: and the two TCBs the dequeue relinks.
         (notificationSignalSpliceNeighbors? st notificationId)
   | none =>
-      -- WS-ZA ZA4.4: and the woken head's successor, whose predecessor link
-      -- the wake clears.
+      -- WS-ZA ZA4.4, WS-WQ: and the woken first waiter's ring neighbours,
+      -- whose links the wake closes over it.
       lockSet_notificationSignal signaller cnodeRootObjId notificationId
         (notificationSignalWaiter? st notificationId) none none
         (notificationSignalSpliceNeighbors? st notificationId)
+        (notificationSignalRing st notificationId)
 
 /-- WS-SM SM6.B.1: the concrete lock-set a cross-core `notificationWaitOnCore`
 on state `st` acquires — `lockSet_notificationWait` (caller TCB write, CNode
-read, notification write), and (**WS-ZA ZA4.4**) the old tail's TCB write when
-the wait blocks behind it (`notificationWaitTail?`). -/
+read, notification write), and (**WS-ZA ZA4.4, WS-WQ**) the TCB writes of the
+ring neighbours a blocking wait relinks as the caller joins by priority
+(`notificationWaitRing`). -/
 def lockSet_notificationWaitOnCore (st : SystemState) (notificationId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId) : LockSet :=
   lockSet_notificationWait caller cnodeRootObjId notificationId
-    (notificationWaitTail? st notificationId)
+    (notificationWaitRing st notificationId caller)
 
 /-- **WS-RR RR8.12 (frame)**: a cross-core notification signal touches **no**
 core's replenish queue.
@@ -882,9 +825,8 @@ theorem notificationSignalOnCore_replenishQueueOnCore (notificationId : SeLe4n.O
         split
         · rfl
         · next st2 hMsg =>
-          rw [wakeThread_replenishQueueOnCore, detachNtfnHead_scheduler,
-            storeTcbSignalWoken_scheduler_eq st1 st2 _ _ hMsg,
-            storeObject_scheduler_eq st st1 _ _ hStore]
+          rw [wakeThread_replenishQueueOnCore, storeTcbSignalWoken_scheduler_eq st1 st2 _ _ hMsg,
+            storeObject_scheduler_eq _ st1 _ _ hStore, detachNtfnHead_scheduler]
 
 /-- **WS-RR RR8.12 (frame)**: and a cross-core notification *wait* touches none
 either — the block path writes the executing core's run queue through
@@ -924,18 +866,15 @@ theorem notificationWaitOnCore_replenishQueueOnCore (notificationId : SeLe4n.Obj
             split
             · rfl
             · next st2 hIpc =>
-              split
-              · rfl
-              · next st4 hLink =>
-                rw [removeRunnableOnCore_replenishQueueOnCore, linkNtfnWaiter_scheduler_eq hLink]
-                unfold storeTcbIpcStateAndMessage_fromTcb at hIpc
-                split at hIpc
-                · exact absurd hIpc (by simp)
-                · next st1' hStore' =>
-                  rw [Except.ok.injEq] at hIpc
-                  subst hIpc
-                  rw [storeObject_scheduler_eq st1 st1' _ _ hStore',
-                    storeObject_scheduler_eq st st1 _ _ hStore]
+              rw [removeRunnableOnCore_replenishQueueOnCore, linkNtfnWaiter_scheduler_eq rfl]
+              unfold storeTcbIpcStateAndMessage_fromTcb at hIpc
+              split at hIpc
+              · exact absurd hIpc (by simp)
+              · next st1' hStore' =>
+                rw [Except.ok.injEq] at hIpc
+                subst hIpc
+                rw [storeObject_scheduler_eq st1 st1' _ _ hStore',
+                  storeObject_scheduler_eq st st1 _ _ hStore]
 
 /-- WS-SM SM8.B.2, relocated to production at **WS-RR RR8.12**: **the cores a
 cross-core notification signal may write.**
@@ -1116,13 +1055,11 @@ theorem notificationSignalOnCore_waiter_eq
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter) = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'') :
     notificationSignalOnCore notificationId badge executingCore st
-      = ((wakeThread (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter
-            executingCore).1,
-         .ok (wakeThread (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter
-            executingCore).2) := by
+      = ((wakeThread st'' waiter executingCore).1,
+         .ok (wakeThread st'' waiter executingCore).2) := by
   unfold notificationSignalOnCore
   have hObjN : st.getNotification? notificationId = some ntfn :=
     (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mpr hObj
@@ -1168,23 +1105,17 @@ theorem notificationSignalOnCore_remote_wake
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter) = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
     (hTcb'' : st''.getTcb? waiter = some waiterTcb'')
-    (hRemote : determineTargetCore st'' waiter ≠ executingCore)
-    (hObjInv : st.objects.invExt) :
+    (hRemote : determineTargetCore st'' waiter ≠ executingCore) :
     (notificationSignalOnCore notificationId badge executingCore st).2
       = .ok (some (determineTargetCore st'' waiter, SgiKind.reschedule)) := by
-  have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter)
-    (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _
-      (storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore) hMsg)
-  obtain ⟨t3, h3, _⟩ := hD.getTcb?_fwd hTcb''
   rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
         waiter st' st'' hObj hWaiters hStore hMsg]
   show Except.ok (wakeThread _ waiter executingCore).2
       = Except.ok (some (determineTargetCore st'' waiter, SgiKind.reschedule))
-  rw [wakeThread_emits_sgi_if_remote _ waiter executingCore t3 h3
-    (by rw [hD.targetCore_eq]; exact hRemote), hD.targetCore_eq]
+  rw [wakeThread_emits_sgi_if_remote _ waiter executingCore waiterTcb'' hTcb'' hRemote]
 
 /-- WS-SM SM6.B.2: dually, a cross-core signal whose waiter is *local* (home core
 = executing core) surfaces **no** SGI — the local scheduler picks the
@@ -1197,18 +1128,14 @@ theorem notificationSignalOnCore_no_sgi_if_local_waiter
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter) = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
-    (hLocal : determineTargetCore st'' waiter = executingCore)
-    (hObjInv : st.objects.invExt) :
+    (hLocal : determineTargetCore st'' waiter = executingCore) :
     (notificationSignalOnCore notificationId badge executingCore st).2 = .ok none := by
-  have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter)
-    (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _
-      (storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore) hMsg)
   rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
         waiter st' st'' hObj hWaiters hStore hMsg]
   show Except.ok (wakeThread _ waiter executingCore).2 = Except.ok none
-  rw [wakeThread_no_sgi_if_local _ waiter executingCore (by rw [hD.targetCore_eq]; exact hLocal)]
+  rw [wakeThread_no_sgi_if_local _ waiter executingCore hLocal]
 
 /-- WS-SM SM6.B.2: the **no-waiter** path (the signal merges its badge into the
 notification's pending badge) surfaces no SGI — no thread is woken, so there is
@@ -1264,7 +1191,7 @@ theorem lockSet_notificationSignalOnCore_correct
   | none =>
       exact lockSet_consistent_notificationSignal signaller cnodeRootObjId notificationId
         (notificationSignalWaiter? st notificationId) none none
-        (notificationSignalSpliceNeighbors? st notificationId)
+        (notificationSignalSpliceNeighbors? st notificationId) (notificationSignalRing st notificationId)
   | some pair =>
       -- PR #822 review: the bound-delivery footprint is the canonical signal footprint
       -- with the `boundEndpoint` / `boundTcb` optionals set; the parametric consistency
@@ -1279,17 +1206,17 @@ theorem lockSet_notificationSignalOnCore_correct
 
 /-- WS-SM SM6.B.1: the `notificationWait` lock-set is hierarchically correct —
 every declared lock has a kind in `permittedKinds .notificationWait`, and its keys
-are duplicate-free (caller TCB write, CNode read, notification write, and the old
-tail's TCB write when the wait blocks behind one), so this is the full structural
-soundness of the wait acquisition. -/
+are duplicate-free (caller TCB write, CNode read, notification write, and the TCB
+writes of the ring neighbours a blocking wait relinks), so this is the full
+structural soundness of the wait acquisition. -/
 theorem notificationWaitOnCore_lockSet_correct
     (caller : SeLe4n.ThreadId) (cnRoot notificationId : SeLe4n.ObjId)
-    (tail? : Option SeLe4n.ThreadId) :
-    (∀ p ∈ (lockSet_notificationWait caller cnRoot notificationId tail?).pairs,
+    (ring : RingNeighbours) :
+    (∀ p ∈ (lockSet_notificationWait caller cnRoot notificationId ring).pairs,
         p.fst.kind ∈ permittedKinds .notificationWait) ∧
-    ((lockSet_notificationWait caller cnRoot notificationId tail?).pairs.map (·.fst)).Nodup :=
-  ⟨lockSet_consistent_notificationWait caller cnRoot notificationId tail?,
-   (lockSet_notificationWait caller cnRoot notificationId tail?).hUniqueKeys⟩
+    ((lockSet_notificationWait caller cnRoot notificationId ring).pairs.map (·.fst)).Nodup :=
+  ⟨lockSet_consistent_notificationWait caller cnRoot notificationId ring,
+   (lockSet_notificationWait caller cnRoot notificationId ring).hUniqueKeys⟩
 
 -- ============================================================================
 -- §6  SM6.B.6 — Notification ↔ TCB binding under the lock-set (membership)
@@ -1312,17 +1239,20 @@ theorem lockSet_notificationSignal_notification_write_mem
     -- **WS-OD OD3.10**: and over the splice-neighbour pair, one arity later and
     -- for the same reason.
     (boundEp? : Option SeLe4n.ObjId) (boundTcb? : Option SeLe4n.ThreadId)
-    (spliceNeighbors : Option SeLe4n.ThreadId × Option SeLe4n.ThreadId) :
+    (spliceNeighbors : Option SeLe4n.ThreadId × Option SeLe4n.ThreadId)
+    -- **WS-WQ**: and over the ring neighbours.
+    (ring : RingNeighbours) :
     (notificationLock notificationId, AccessMode.write)
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId waiter?
-          boundEp? boundTcb? spliceNeighbors).pairs := by
+          boundEp? boundTcb? spliceNeighbors ring).pairs := by
   -- The notification lock is the outermost `insertOrMerge` of the base list, and
   -- every extension carries a write member through unconditionally.
   unfold lockSet_notificationSignal lockSetOfList
   simp only [List.foldl]
   -- WS-OD OD3.10: two further extensions (the splice neighbours), each carrying
-  -- the write member through unconditionally like the three before them.
-  exact mem_write_lockSetExtendOpt _ _ _
+  -- the write member through unconditionally like the three before them, and
+  -- (WS-WQ) the ring neighbours' four.
+  exact mem_write_lockSetExtendRing _ _ _ <| mem_write_lockSetExtendOpt _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (mem_write_lockSetExtendOpt _ _ _
         (mem_write_lockSetExtendOpt _ _ _
@@ -1350,7 +1280,7 @@ theorem lockSet_notificationSignal_waiter_tcb_write_mem
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId (some wt)
           boundEp? boundTcb?).pairs := by
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendOpt, Option.map_some]
+  simp only [lockSetExtendRing_empty, lockSetExtendOpt, Option.map_some]
   exact mem_write_lockSetExtendOpt _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (LockSet.mem_insertOrMerge_write_self _ _))
@@ -1377,7 +1307,7 @@ theorem lockSet_notificationSignal_bound_tcb_write_mem
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId waiter? boundEp? (some bt)
            spliceNeighbors).pairs := by
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendOpt, Option.map_some]
+  simp only [lockSetExtendRing_empty, lockSetExtendOpt, Option.map_some]
   exact mem_write_lockSetExtendOpt _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (LockSet.mem_insertOrMerge_write_self _ (tcbLock bt)))
@@ -1396,7 +1326,7 @@ theorem lockSet_notificationSignal_bound_endpoint_write_mem
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId waiter? (some ep) (some bt)
            spliceNeighbors).pairs := by
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendOpt, Option.map_some]
+  simp only [lockSetExtendRing_empty, lockSetExtendOpt, Option.map_some]
   refine mem_write_lockSetExtendOpt _ _ _
     (mem_write_lockSetExtendOpt _ _ _ ?_)
   refine LockSet.mem_insertOrMerge_of_mem_of_ne _ _ _ _ ?_ ?_
@@ -1429,7 +1359,7 @@ theorem lockSet_notificationSignalOnCore_splice_prev_write_mem
   simp only []
   rw [notificationSignalSpliceNeighbors?_of_target st notificationId t epId tcb hTarget hTcb]
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendOpt, hPrev, Option.map_some]
+  simp only [lockSetExtendRing_empty, lockSetExtendOpt, hPrev, Option.map_some]
   cases tcb.queueNext with
   | none => simp only [Option.map_none]; exact LockSet.mem_insertOrMerge_write_self _ (tcbLock prevTid)
   | some nx =>
@@ -1452,26 +1382,26 @@ theorem lockSet_notificationSignalOnCore_splice_next_write_mem
   simp only []
   rw [notificationSignalSpliceNeighbors?_of_target st notificationId t epId tcb hTarget hTcb]
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendOpt, hNext, Option.map_some]
+  simp only [lockSetExtendRing_empty, lockSetExtendOpt, hNext, Option.map_some]
   exact LockSet.mem_insertOrMerge_write_self _ (tcbLock nextTid)
 
-/-- WS-ZA ZA4.4: a signal that wakes the head of the wait queue declares the
-TCB write lock of the head's successor, whose predecessor link the wake clears
+/-- WS-ZA ZA4.4, WS-WQ: a signal that wakes the first waiter declares the TCB
+write lock of every ring neighbour whose links the wake closes over it
 (`detachNtfnHead`). -/
-theorem lockSet_notificationSignalOnCore_successor_write_mem
+theorem lockSet_notificationSignalOnCore_ring_write_mem
     (st : SystemState) (notificationId : SeLe4n.ObjId) (signaller : SeLe4n.ThreadId)
-    (cnodeRootObjId : SeLe4n.ObjId) (succ : SeLe4n.ThreadId)
+    (cnodeRootObjId : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
     (hNone : boundDeliveryTarget? st notificationId = none)
-    (hSucc : notificationSignalSuccessor? st notificationId = some succ) :
-    (tcbLock succ, AccessMode.write) ∈
+    (ht : (notificationSignalRing st notificationId).waitPrev = some t ∨
+      (notificationSignalRing st notificationId).waitNext = some t ∨
+      (notificationSignalRing st notificationId).leadPrev = some t ∨
+      (notificationSignalRing st notificationId).leadNext = some t) :
+    (tcbLock t, AccessMode.write) ∈
       (lockSet_notificationSignalOnCore st notificationId signaller cnodeRootObjId).pairs := by
   unfold lockSet_notificationSignalOnCore
   rw [hNone]
-  simp only []
-  rw [notificationSignalSpliceNeighbors?_of_no_target st notificationId hNone, hSucc]
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendOpt, Option.map_some, Option.map_none]
-  exact LockSet.mem_insertOrMerge_write_self _ (tcbLock succ)
+  exact lockSetExtendRing_covers _ _ _ ht
 
 -- ============================================================================
 -- §7  SM6.B.5 — Per-core consistency of the signal wake
@@ -1493,26 +1423,19 @@ theorem notificationSignalOnCore_perCore_consistent
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter) = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
-    (hOther : determineTargetCore st'' waiter ≠ c')
-    (hObjInv : st.objects.invExt) :
+    (hOther : determineTargetCore st'' waiter ≠ c') :
     (notificationSignalOnCore notificationId badge executingCore st).1.scheduler.runQueueOnCore c'
         = st.scheduler.runQueueOnCore c'
     ∧ (notificationSignalOnCore notificationId badge executingCore st).1.scheduler.currentOnCore c'
         = st.scheduler.currentOnCore c' := by
-  have hSched : (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)).scheduler
-      = st.scheduler := by
-    rw [detachNtfnHead_scheduler, storeTcbSignalWoken_scheduler_eq st' st'' waiter _ hMsg,
-        storeObject_scheduler_eq st st' notificationId _ hStore]
-  have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter)
-    (storeTcbSignalWoken_preserves_objects_invExt _ _ _ _
-      (storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore) hMsg)
-  have hTarget := hD.targetCore_eq waiter
+  have hSched : st''.scheduler = st.scheduler := by
+    rw [storeTcbSignalWoken_scheduler_eq st' st'' waiter _ hMsg,
+        storeObject_scheduler_eq _ st' notificationId _ hStore, detachNtfnHead_scheduler]
   rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
         waiter st' st'' hObj hWaiters hStore hMsg]
-  obtain ⟨hRQ, hCur⟩ := wakeThread_independent_of_other_core _ waiter executingCore c'
-    (by rw [hTarget]; exact hOther)
+  obtain ⟨hRQ, hCur⟩ := wakeThread_independent_of_other_core _ waiter executingCore c' hOther
   exact ⟨by rw [hRQ, hSched], by rw [hCur, hSched]⟩
 
 -- ============================================================================
@@ -1530,12 +1453,12 @@ operational atomicity the per-core IPC invariant preservation (SM6.D) rests
 on. -/
 theorem notificationWaitOnCore_atomic_under_lockSet
     (notificationId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (executingCore : CoreId)
-    (cnRoot : SeLe4n.ObjId) (tail? : Option SeLe4n.ThreadId) (s : LockedSystemState) :
-    withLockSet (lockSet_notificationWait caller cnRoot notificationId tail?) executingCore
+    (cnRoot : SeLe4n.ObjId) (ring : RingNeighbours) (s : LockedSystemState) :
+    withLockSet (lockSet_notificationWait caller cnRoot notificationId ring) executingCore
         (notificationWaitOnCore notificationId caller executingCore) s
       = (⟨(notificationWaitOnCore notificationId caller executingCore s.kernel).1,
           LockState.bracket executingCore
-            (lockSet_notificationWait caller cnRoot notificationId tail?) s.locks⟩,
+            (lockSet_notificationWait caller cnRoot notificationId ring) s.locks⟩,
          (notificationWaitOnCore notificationId caller executingCore s.kernel).2) :=
   lockSet_atomic_under_2pl _ executingCore _ s
 
@@ -1598,51 +1521,54 @@ theorem notificationSignalOnCore_remaining_waiters
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter) = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
-    (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st) :
+    (hObjInv : st.objects.invExt) :
     ∃ ntfnPost,
       (notificationSignalOnCore notificationId badge executingCore st).1.objects[notificationId]?
         = some (.notification ntfnPost)
       ∧ ntfnPost.waitHead = ntfnSuccessor? st waiter
       ∧ ntfnPost.waitHead ≠ some waiter
       ∧ ntfnPost.pendingBadge = none := by
+  have hD := detachNtfnHead_linksRewritten st waiter hObjInv
   have hInv' : st'.objects.invExt :=
-    storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
+    storeObject_preserves_objects_invExt _ st' notificationId _ hD.2.1 hStore
   have hInv'' : st''.objects.invExt :=
     storeTcbSignalWoken_preserves_objects_invExt st' st'' waiter _ hInv' hMsg
   obtain ⟨wTcb, hwGet, hwReady⟩ :=
     storeTcbSignalWoken_getTcb?_ipcState st' st'' waiter _ hInv' hMsg
-  have hNtfn' := storeObject_objects_eq st st' notificationId _ hObjInv hStore
+  have hNtfn' := storeObject_objects_eq _ st' notificationId _ hD.2.1 hStore
   have hNe : notificationId ≠ waiter.toObjId :=
     notification_ne_waiter_of_store st' st'' notificationId waiter _ _ hNtfn' hMsg
   refine ⟨ntfn.withHeadPopped (ntfnSuccessor? st waiter), ?_, by simp, ?_, by simp⟩
   · rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
           waiter st' st'' hObj hWaiters hStore hMsg]
-    have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter) hInv''
-    obtain ⟨wTcb3, hwGet3, ⟨_, _, rfl⟩⟩ := hD.getTcb?_fwd hwGet
     show (wakeThread _ waiter executingCore).1.objects[notificationId]?
       = some (.notification _)
-    refine (wakeThread_objectsAgreeOffRunLinks_of_ready _ waiter executingCore _ hwGet3 hwReady
-      hD.2.1).get_notification_iff.mpr ?_
-    refine (hD.obj_iff _ _ (fun _ e => by cases e)).mpr ?_
+    refine (wakeThread_objectsAgreeOffRunLinks_of_ready _ waiter executingCore _ hwGet hwReady
+      hInv'').get_notification_iff.mpr ?_
     rw [storeTcbSignalWoken_preserves_objects_ne st' st'' waiter _ notificationId
           hNe hInv' hMsg]
     exact hNtfn'
-  · rw [Notification.withHeadPopped_waitHead, linkNorm_ntfnSuccessor?]
+  · -- WS-WQ: a waiter's successor is never the waiter: a waiter alone in its
+    -- ring is its own successor link, which the read answers as none.
     intro hSucc
-    obtain ⟨htcb, hHT, hB⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
+    rw [Notification.withHeadPopped_waitHead _ _ (ntfnSuccessor?_ne_reserved st waiter)] at hSucc
     unfold ntfnSuccessor? at hSucc
     cases hLk : lookupTcb st waiter with
     | none => rw [hLk] at hSucc; cases hSucc
     | some t =>
       rw [hLk] at hSucc
-      rw [lookupTcb_some_objects st waiter _ hLk] at hHT; cases hHT
-      obtain ⟨w, hW, _, _, hNext⟩ := hNWC.2.1 waiter _ notificationId
-        (lookupTcb_some_objects st waiter _ hLk) hB
-      rw [hObj] at hW; cases hW
-      exact (hNext waiter hSucc).1 hWaiters
+      simp only at hSucc
+      by_cases hc : t.waitNextCode = waiter.word
+      · rw [ite_eq_left hc] at hSucc; cases hSucc
+      · rw [ite_eq_right hc] at hSucc
+        unfold TCB.waitNext SeLe4n.ThreadId.ofLinkCode at hSucc
+        by_cases h0 : t.waitNextCode = 0
+        · rw [ite_eq_left h0] at hSucc; cases hSucc
+        · rw [ite_eq_right h0] at hSucc
+          cases hSucc
+          exact hc rfl
 
 -- ============================================================================
 -- §10  SM6.B.2 (strengthening) — SGI target is the *pre-state* home core
@@ -1688,25 +1614,27 @@ theorem notificationSignalOnCore_remote_wake_preState
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter) = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
     (hTcb'' : st''.getTcb? waiter = some waiterTcb'')
     (hObjInv : st.objects.invExt)
     (hRemote : determineTargetCore st waiter ≠ executingCore) :
     (notificationSignalOnCore notificationId badge executingCore st).2
       = .ok (some (determineTargetCore st waiter, SgiKind.reschedule)) := by
-  -- The wake-site target equals the pre-state target (affinity is frame-stable).
+  -- The wake-site target equals the pre-state target (affinity is frame-stable,
+  -- and the ring writes move links alone).
+  have hD := detachNtfnHead_linksRewritten st waiter hObjInv
   have hNe : notificationId ≠ waiter.toObjId := by
-    have hNtfn' := storeObject_objects_eq st st' notificationId _ hObjInv hStore
+    have hNtfn' := storeObject_objects_eq _ st' notificationId _ hD.2.1 hStore
     exact notification_ne_waiter_of_store st' st'' notificationId waiter _ _ hNtfn' hMsg
   have hInv' : st'.objects.invExt :=
-    storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
+    storeObject_preserves_objects_invExt _ st' notificationId _ hD.2.1 hStore
   have hTarget : determineTargetCore st'' waiter = determineTargetCore st waiter := by
     rw [storeTcbSignalWoken_determineTargetCore_eq st' st'' waiter _ waiter hInv' hMsg,
-        storeObject_determineTargetCore_eq st st' notificationId _ waiter hNe hObjInv hStore]
+        storeObject_determineTargetCore_eq _ st' notificationId _ waiter hNe hD.2.1 hStore,
+        hD.targetCore_eq]
   rw [notificationSignalOnCore_remote_wake notificationId badge executingCore st ntfn waiter
-        waiterTcb'' st' st'' hObj hWaiters hStore hMsg hTcb'' (by rw [hTarget]; exact hRemote)
-        hObjInv,
+        waiterTcb'' st' st'' hObj hWaiters hStore hMsg hTcb'' (by rw [hTarget]; exact hRemote),
       hTarget]
 
 -- ============================================================================
@@ -1735,29 +1663,30 @@ theorem notificationWaitOnCore_badge_eq
     (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mpr hObj
   simp only [hObjN, hBadge, hStore, hTcb]
 
-/-- WS-SM SM6.B.1: full reduction of the **block** path (no pending badge, the
-caller is not already waiting).  The caller is appended at the queue's tail,
-transitions to `blockedOnNotification`, is linked in behind the old tail, and is
-removed from *its own* core's run queue/current via `removeRunnableOnCore`. -/
+/-- WS-SM SM6.B.1, WS-WQ: full reduction of the **block** path (no pending
+badge, the caller is not already waiting).  The notification's word names the
+queue's first waiter once the caller has joined, the caller transitions to
+`blockedOnNotification`, is linked into the ring by priority, and is removed
+from *its own* core's run queue/current via `removeRunnableOnCore`. -/
 theorem notificationWaitOnCore_block_eq
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) (ntfn : Notification) (tcb : TCB)
-    (st' st2 st'' : SystemState)
+    (st' st2 : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hBadge : ntfn.pendingBadge = none)
     (hLk : lookupTcb st waiter = some tcb)
     (hNotWaiting : ¬ (tcb.ipcState = .blockedOnNotification notificationId))
-    (hStore : storeObject notificationId (.notification (ntfn.withWaiterAppended waiter)) st
-        = .ok ((), st'))
+    (hStore : storeObject notificationId (.notification (ntfn.withWaitHead
+        (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st = .ok ((), st'))
     (hTcb : storeTcbIpcStateAndMessage_fromTcb st' waiter tcb
-        (.blockedOnNotification notificationId) none = .ok st2)
-    (hLink : linkNtfnWaiter st2 waiter ntfn.waitTail = .ok st'') :
+        (.blockedOnNotification notificationId) none = .ok st2) :
     notificationWaitOnCore notificationId waiter executingCore st
-      = (removeRunnableOnCore st'' waiter executingCore, .ok none) := by
+      = (removeRunnableOnCore (linkNtfnWaiter st2 waiter ntfn.waitHeadCode) waiter executingCore,
+         .ok none) := by
   unfold notificationWaitOnCore
   have hObjN : st.getNotification? notificationId = some ntfn :=
     (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mpr hObj
-  simp only [hObjN, hBadge, hLk, ite_eq_right hNotWaiting, hStore, hTcb, hLink]
+  simp only [hObjN, hBadge, hLk, ite_eq_right hNotWaiting, hStore, hTcb]
 
 /-- WS-SM SM6.B.1 (`notificationWait_perCore_blocking`): on the block path the
 caller is **blocked on its own core** — removed from `executingCore`'s run queue
@@ -1766,22 +1695,21 @@ and cleared from `executingCore`'s current slot.  The wait pokes no other core
 theorem notificationWaitOnCore_perCore_blocking
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) (ntfn : Notification) (tcb : TCB)
-    (st' st2 st'' : SystemState)
+    (st' st2 : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hBadge : ntfn.pendingBadge = none)
     (hLk : lookupTcb st waiter = some tcb)
     (hNotWaiting : ¬ (tcb.ipcState = .blockedOnNotification notificationId))
-    (hStore : storeObject notificationId (.notification (ntfn.withWaiterAppended waiter)) st
-        = .ok ((), st'))
+    (hStore : storeObject notificationId (.notification (ntfn.withWaitHead
+        (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st = .ok ((), st'))
     (hTcb : storeTcbIpcStateAndMessage_fromTcb st' waiter tcb
-        (.blockedOnNotification notificationId) none = .ok st2)
-    (hLink : linkNtfnWaiter st2 waiter ntfn.waitTail = .ok st'') :
+        (.blockedOnNotification notificationId) none = .ok st2) :
     waiter ∉ (notificationWaitOnCore notificationId waiter executingCore st).1.scheduler.runQueueOnCore executingCore ∧
     (notificationWaitOnCore notificationId waiter executingCore st).1.scheduler.currentOnCore executingCore
       ≠ some waiter := by
   rw [notificationWaitOnCore_block_eq notificationId waiter executingCore st ntfn tcb st' st2
-        st'' hObj hBadge hLk hNotWaiting hStore hTcb hLink]
-  exact ⟨removeRunnableOnCore_not_mem_self st'' waiter executingCore,
-         removeRunnableOnCore_currentOnCore_ne_self st'' waiter executingCore⟩
+        hObj hBadge hLk hNotWaiting hStore hTcb]
+  exact ⟨removeRunnableOnCore_not_mem_self _ waiter executingCore,
+         removeRunnableOnCore_currentOnCore_ne_self _ waiter executingCore⟩
 
 end SeLe4n.Kernel

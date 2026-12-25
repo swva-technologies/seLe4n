@@ -213,11 +213,11 @@ theorem notificationSignalChecked_NI
         objectObservable ctx observer tid.toObjId = false)
     (hWaiterDomain₁ : ∀ ntfn tid, s₁.objects[notificationId]? = some (.notification ntfn) →
         ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-    (hSuccHigh₁ : ∀ t, notificationSignalSuccessor? s₁ notificationId = some t →
+    (hRingHigh₁ : ∀ t, (notificationSignalRing s₁ notificationId).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hWaiterDomain₂ : ∀ ntfn tid, s₂.objects[notificationId]? = some (.notification ntfn) →
         ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-    (hSuccHigh₂ : ∀ t, notificationSignalSuccessor? s₂ notificationId = some t →
+    (hRingHigh₂ : ∀ t, (notificationSignalRing s₂ notificationId).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hObjInv₁ : s₁.objects.invExt)
     (hObjInv₂ : s₂.objects.invExt)
@@ -233,7 +233,7 @@ theorem notificationSignalChecked_NI
   rw [notificationSignalChecked_eq_notificationSignal_when_allowed ctx notificationId signaler badge s₁ hFlow] at hStep₁
   rw [notificationSignalChecked_eq_notificationSignal_when_allowed ctx notificationId signaler badge s₂ hFlow] at hStep₂
   exact notificationSignal_preserves_lowEquivalent ctx observer notificationId badge
-    s₁ s₂ s₁' s₂' hLow hNtfnHigh hCoherent hWaiterDomain₁ hSuccHigh₁ hWaiterDomain₂ hSuccHigh₂ hObjInv₁ hObjInv₂ hStep₁ hStep₂
+    s₁ s₂ s₁' s₂' hLow hNtfnHigh hCoherent hWaiterDomain₁ hRingHigh₁ hWaiterDomain₂ hRingHigh₂ hObjInv₁ hObjInv₂ hStep₁ hStep₂
 
 /-- **A notification a hidden thread was admitted to is hidden.**
 
@@ -283,9 +283,9 @@ theorem notificationWaitChecked_NI
     (hLow : lowEquivalent ctx observer s₁ s₂)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailHigh₁ : ∀ t, notificationWaitTail? s₁ notificationId = some t →
+    (hRingHigh₁ : ∀ t, (notificationWaitRing s₁ notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
-    (hTailHigh₂ : ∀ t, notificationWaitTail? s₂ notificationId = some t →
+    (hRingHigh₂ : ∀ t, (notificationWaitRing s₂ notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
     (hObjInv₁ : s₁.objects.invExt)
     (hObjInv₂ : s₂.objects.invExt)
@@ -302,7 +302,7 @@ theorem notificationWaitChecked_NI
     result₁ result₂ s₁ s₂ s₁' s₂' hLow
     (notificationObjectHigh_of_admittedThreadHigh ctx observer notificationId waiter hGate
       hWaiterHigh)
-    hWaiterHigh hWaiterObjHigh hTailHigh₁ hTailHigh₂ hObjInv₁ hObjInv₂ hStep₁ hStep₂
+    hWaiterHigh hWaiterObjHigh hRingHigh₁ hRingHigh₂ hObjInv₁ hObjInv₂ hStep₁ hStep₂
 
 -- ============================================================================
 -- WS-H9: Scheduler NI proofs (Part A)

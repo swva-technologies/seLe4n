@@ -79,12 +79,12 @@ theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (q : Bool) (head : Se
       all_goals rfl)
   cases next with
   | none => exact F1.trans (updateTcb _ head (f := tcbOffQueue) F1.invExt (fun _ => rfl)
-      fun _ => ⟨rfl, rfl⟩)
+      fun _ => rfl)
   | some n =>
     have F2 := F1.trans (updateTcb _ n (f := tcbAsQueueHead) F1.invExt (fun _ => rfl)
-      fun _ => ⟨rfl, rfl⟩)
+      fun _ => rfl)
     exact F2.trans (updateTcb _ head (f := tcbOffQueue) F2.invExt (fun _ => rfl)
-      fun _ => ⟨rfl, rfl⟩)
+      fun _ => rfl)
 
 end RecordsEndpointFrame
 

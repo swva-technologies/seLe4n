@@ -1238,8 +1238,8 @@ theorem lockSetForSyscall_notificationSignal_covers_writes
   apply mem_write_lockSetExtendOpt
   unfold lockSet_notificationSignalOnCore
   cases boundDeliveryTarget? st notificationId with
-  | none => exact lockSet_notificationSignal_notification_write_mem _ _ _ _ _ _ _
-  | some _ => exact lockSet_notificationSignal_notification_write_mem _ _ _ _ _ _ _
+  | none => exact lockSet_notificationSignal_notification_write_mem _ _ _ _ _ _ _ _
+  | some _ => exact lockSet_notificationSignal_notification_write_mem _ _ _ _ _ _ _ _
 
 /-- WS-SX SX8.2: **and the context seL4's `sendSignal` donates**, where its
 guard holds on the entry state for the thread the signal wakes. -/
@@ -1341,8 +1341,8 @@ theorem lockSetForSyscall_notificationWait_covers_completionContext
 
 /-- **WS-RR RR7.11**: the wait's writes — the caller's own TCB (it blocks,
 or consumes a pending badge into its message field), the notification, and
-(WS-ZA ZA4.4) the queue's old tail, whose successor link a blocking wait points
-at the caller. -/
+(WS-ZA ZA4.4, WS-WQ) every ring neighbour a blocking wait relinks as the caller
+joins the queue by priority (`notificationWaitRing`). -/
 theorem lockSetForSyscall_notificationWait_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet)
@@ -1351,7 +1351,7 @@ theorem lockSetForSyscall_notificationWait_covers_writes
     (hDecl : lockSetForSyscall .notificationWait ops st = some S) :
     (tcbLock ops.caller, AccessMode.write) ∈ S.pairs ∧
     (notificationLock notificationId, AccessMode.write) ∈ S.pairs ∧
-    ∀ t, notificationWaitTail? st notificationId = some t →
+    ∀ t, (notificationWaitRing st notificationId ops.caller).Names t →
       (tcbLock t, AccessMode.write) ∈ S.pairs := by
   rw [lockSetForSyscall_notificationWait_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
@@ -1359,8 +1359,7 @@ theorem lockSetForSyscall_notificationWait_covers_writes
          mem_write_lockSetExtendOpt _ _ _ (lockSet_notificationWait_notification_write_mem _ _ _ _),
          fun t hT => mem_write_lockSetExtendOpt _ _ _ ?_⟩
   unfold lockSet_notificationWaitOnCore
-  rw [hT]
-  exact lockSet_notificationWait_tail_tcb_write_mem _ _ _ _
+  exact lockSet_notificationWait_ring_tcb_write_mem _ _ _ _ _ hT
 
 /-- **WS-RR RR7.11, the capstone: every object a caps-carrying `.send` changes
 has its lock declared write-mode in the footprint this resolver hands the

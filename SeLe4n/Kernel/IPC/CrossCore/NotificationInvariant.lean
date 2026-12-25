@@ -74,19 +74,18 @@ theorem notificationSignalOnCore_preserves_objects_invExt
       | ok pair => simp only; exact storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
     | some waiter =>
       simp only
-      cases hStore : storeObject notificationId _ st with
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      cases hStore : storeObject notificationId _ (detachNtfnHead st waiter) with
       | error e => simp only; exact hObjInv
       | ok pair =>
         simp only
-        have hObj1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
+        have hObj1 := storeObject_preserves_objects_invExt' _ notificationId _ pair hD.2.1 hStore
         cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
         | error e => simp only; exact hObjInv
         | ok st'' =>
           simp only
           have hObj2 := storeTcbSignalWoken_preserves_objects_invExt pair.2 st'' waiter _ hObj1 hTcb
-          show (wakeThread _ waiter executingCore).1.objects.invExt
-          exact wakeThread_preserves_objects_invExt _ waiter executingCore
-            (detachNtfnHead_linksRewritten _ _ _ hObj2).2.1
+          exact wakeThread_preserves_objects_invExt _ waiter executingCore hObj2
 
 /-- WS-SM SM6.B.1: the cross-core notification wait preserves object-store
 integrity (`invExt`) on every control path. -/
@@ -138,12 +137,8 @@ theorem notificationWaitOnCore_preserves_objects_invExt
                   simp only [hSO] at hTcb
                   have hE := Except.ok.inj hTcb; subst hE
                   exact storeObject_preserves_objects_invExt' pair.2 waiter.toObjId _ p hObj1 hSO
-              cases hLink : linkNtfnWaiter st2 waiter ntfn.waitTail with
-              | error e => simp only; exact hObjInv
-              | ok st'' =>
-                simp only
-                exact removeRunnableOnCore_objects_invExt _ _ _
-                  (linkNtfnWaiter_preserves_objects_invExt hObj2 hLink)
+              exact removeRunnableOnCore_objects_invExt _ _ _
+                (linkNtfnWaiter_preserves_objects_invExt hObj2 rfl)
 
 -- ============================================================================
 -- §2  `ipcInvariant` (notification well-formedness) preservation
@@ -174,13 +169,16 @@ theorem notificationSignalOnCore_preserves_ipcInvariant
           hStore (notificationSignal_result_wellFormed_merge _ _ _)
     | some waiter =>
       simp only
-      cases hStore : storeObject notificationId _ st with
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hInvD : ipcInvariant (detachNtfnHead st waiter) := fun oid ntfn' h =>
+        hInv oid ntfn' ((hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mp h)
+      cases hStore : storeObject notificationId _ (detachNtfnHead st waiter) with
       | error e => simp only; exact hInv
       | ok pair =>
         simp only
-        have hInv1 := storeObject_notification_preserves_ipcInvariant st pair.2 notificationId _ hInv
-          hObjInv hStore (notificationSignal_result_wellFormed_wake ntfn _)
-        have hObjInv1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
+        have hInv1 := storeObject_notification_preserves_ipcInvariant _ pair.2 notificationId _
+          hInvD hD.2.1 hStore (notificationSignal_result_wellFormed_wake ntfn _)
+        have hObjInv1 := storeObject_preserves_objects_invExt' _ notificationId _ pair hD.2.1 hStore
         cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
         | error e => simp only; exact hInv
         | ok st'' =>
@@ -189,13 +187,9 @@ theorem notificationSignalOnCore_preserves_ipcInvariant
           have hObj2 := storeTcbSignalWoken_preserves_objects_invExt pair.2 st'' waiter _ hObjInv1 hTcb
           obtain ⟨tr, hTrGet, hTrReady⟩ :=
             storeTcbSignalWoken_getTcb?_ipcState pair.2 st'' waiter _ hObjInv1 hTcb
-          have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter) hObj2
-          obtain ⟨tr3, hTrGet3, ⟨_, _, rfl⟩⟩ := hD.getTcb?_fwd hTrGet
-          show ipcInvariant (wakeThread _ waiter executingCore).1
           exact fun oid ntfn' h => hInv2 oid ntfn'
-            ((hD.obj_iff _ _ (fun _ e => by cases e)).mp
-              ((wakeThread_objectsAgreeOffRunLinks_of_ready _ waiter executingCore _ hTrGet3
-                hTrReady hD.2.1).get_notification_iff.mp h))
+            ((wakeThread_objectsAgreeOffRunLinks_of_ready _ waiter executingCore _ hTrGet
+              hTrReady hObj2).get_notification_iff.mp h)
 
 /-- WS-SM SM6.B.1: the cross-core notification wait preserves the IPC
 `ipcInvariant`.  Mirrors `notificationWait_preserves_ipcInvariant`, with the
@@ -242,7 +236,7 @@ theorem notificationWaitOnCore_preserves_ipcInvariant
             have hLk' := lookupTcb_preserved_by_storeObject_notification hLk hObjRaw hObjInv hStore
             have hObjInv1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
             have hInv1 := storeObject_notification_preserves_ipcInvariant st pair.2 notificationId _ hInv
-              hObjInv hStore (notificationWait_result_wellFormed_wait ntfn waiter (lookupTcb_some_link_ne hLk))
+              hObjInv hStore (notificationQueueWellFormed_withWaitHead ntfn _)
             cases hTcb : storeTcbIpcStateAndMessage_fromTcb pair.2 waiter tcb
                 (.blockedOnNotification notificationId) none with
             | error e => simp only; exact hInv
@@ -253,13 +247,10 @@ theorem notificationWaitOnCore_preserves_ipcInvariant
                 (.blockedOnNotification notificationId) none hInv1 hObjInv1 hTcb
               have hObj2 := storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2 st2 waiter _ _
                 hObjInv1 hTcb
-              cases hLink : linkNtfnWaiter st2 waiter ntfn.waitTail with
-              | error e => simp only; exact hInv
-              | ok st'' =>
-                simp only
-                have hInv3 := linkNtfnWaiter_preserves_ipcInvariant hObj2 hLink hInv2
-                exact ipcInvariant_of_objectsAgreeOffRunLinks
-                  (removeRunnableOnCore_objectsAgreeOffRunLinks st'' waiter executingCore) hInv3
+              have hInv3 := linkNtfnWaiter_preserves_ipcInvariant (waiter := waiter)
+                (headCode := ntfn.waitHeadCode) hObj2 rfl hInv2
+              exact ipcInvariant_of_objectsAgreeOffRunLinks
+                (removeRunnableOnCore_objectsAgreeOffRunLinks _ waiter executingCore) hInv3
 
 -- ============================================================================
 -- §4  SM6.D: cross-core / single-core off-scheduler agreement dichotomies
@@ -316,7 +307,8 @@ theorem notificationSignalOnCore_post_agrees
           simp only [hObjRaw, hWaiters, hPB, hStore]
     | some waiter =>
       simp only
-      cases hStore : storeObject notificationId _ st with
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      cases hStore : storeObject notificationId _ (detachNtfnHead st waiter) with
       | error e => left; rfl
       | ok pair =>
         simp only
@@ -325,20 +317,17 @@ theorem notificationSignalOnCore_post_agrees
         | ok st2 =>
           right
           simp only
-          have hObjInv1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
+          have hObjInv1 := storeObject_preserves_objects_invExt' _ notificationId _ pair hD.2.1 hStore
           have hObjInv2 := storeTcbSignalWoken_preserves_objects_invExt pair.2 st2 waiter _
             hObjInv1 hTcb
           obtain ⟨tr, hTrGet, hTrReady⟩ :=
             storeTcbSignalWoken_getTcb?_ipcState pair.2 st2 waiter _ hObjInv1 hTcb
-          have hD := detachNtfnHead_linksRewritten st2 waiter (ntfnSuccessor? st waiter) hObjInv2
-          obtain ⟨tr3, hTrGet3, ⟨_, _, rfl⟩⟩ := hD.getTcb?_fwd hTrGet
-          refine ⟨ensureRunnable (detachNtfnHead st2 waiter (ntfnSuccessor? st waiter)) waiter,
-            ?_, ?_⟩
+          refine ⟨ensureRunnable st2 waiter, ?_, ?_⟩
           · unfold notificationSignal SystemState.getObject?
             simp only [hObjRaw, hWaiters, hStore, hTcb]
           · exact (ensureRunnable_offSchedulerAgrees _ waiter).symm.trans
-              (wakeThread_offSchedulerAgrees_of_ready _ waiter executingCore _ hTrGet3
-                hTrReady hD.2.1)
+              (wakeThread_offSchedulerAgrees_of_ready _ waiter executingCore _ hTrGet
+                hTrReady hObjInv2)
 
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D: agreement dichotomy for the cross-core wait.  Either the
@@ -400,24 +389,23 @@ theorem notificationWaitOnCore_post_agrees
                 rw [storeTcbIpcStateAndMessage_fromTcb_eq hLk'] at hTcb
                 exact storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2 st2 waiter _ _
                   hObjInv1 hTcb
-              cases hLink : linkNtfnWaiter st2 waiter ntfn.waitTail with
-              | error e => left; rfl
-              | ok st'' =>
-                right
-                simp only
-                obtain ⟨r1, hL1, hAg⟩ := linkNtfnWaiter_offSchedulerAgrees waiter ntfn.waitTail
-                  (removeRunnable_offSchedulerAgrees st2 waiter).symm
-                  (removeRunnable_objects_invExt st2 waiter hObj2) hObj2 hLink
-                refine ⟨r1, none, ?_, hAg.trans
-                  (removeRunnableOnCore_offSchedulerAgrees st'' waiter executingCore)⟩
-                have hTail : notificationWaitTail? st notificationId = ntfn.waitTail := by
-                  unfold notificationWaitTail?; simp only [hObjN, hBadge]
-                unfold notificationWait
-                have hPark : notificationWaitPark notificationId waiter st
-                    = .ok (none, removeRunnable st2 waiter) := by
-                  unfold notificationWaitPark SystemState.getObject?
-                  simp only [hObjRaw, hBadge, hLk, ite_eq_right hIpcNe, hStore, hTcb]
-                simp only [hPark, hTail, hL1]
+              right
+              have hAg : OffSchedulerAgrees
+                  (linkNtfnWaiter (removeRunnable st2 waiter) waiter ntfn.waitHeadCode)
+                  (removeRunnableOnCore (linkNtfnWaiter st2 waiter ntfn.waitHeadCode) waiter
+                    executingCore) :=
+                (linkNtfnWaiter_offSchedulerAgrees waiter ntfn.waitHeadCode
+                  (removeRunnable_offSchedulerAgrees st2 waiter).symm).trans
+                  (removeRunnableOnCore_offSchedulerAgrees _ waiter executingCore)
+              refine ⟨_, none, ?_, hAg⟩
+              have hHead : notificationWaitHeadCode st notificationId = ntfn.waitHeadCode :=
+                notificationWaitHeadCode_of_objects hObjRaw hBadge
+              have hPark : notificationWaitPark notificationId waiter st
+                  = .ok (none, removeRunnable st2 waiter) := by
+                unfold notificationWaitPark SystemState.getObject?
+                simp only [hObjRaw, hBadge, hLk, ite_eq_right hIpcNe, hStore, hTcb]
+              unfold notificationWait
+              simp only [hPark, hHead]
 
 -- ============================================================================
 -- §5  SM6.D: whole-bundle `ipcInvariantFull` preservation (cross-core)

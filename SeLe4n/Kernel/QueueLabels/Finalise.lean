@@ -88,7 +88,7 @@ theorem storeUnbindNotification (s : SystemState) (t : SeLe4n.ThreadId) (n : SeL
       (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv) fun _ o h => by
       cases o with
       | notification x =>
-        exact ⟨fun _ hb => by simp [Notification.boundTCB] at hb, h.2.1, h.2.2⟩
+        exact ⟨fun _ hb => by simp [Notification.boundTCB] at hb, h.2⟩
       | _ => exact h)
 
 end NtfnLabelsKept

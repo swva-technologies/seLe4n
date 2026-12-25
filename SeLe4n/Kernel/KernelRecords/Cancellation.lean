@@ -112,12 +112,12 @@ theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e :
     (hInv : st.objects.invExt) :
     tcbProjKept faultFields (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) st := fun x => by
   rw [removeFromBlockingEndpoint_getTcb?_eq_splice st t e hInv x]
-  exact spliceOutMidQueueNode_tcbField_frame faultFields (fun _ _ _ _ _ _ => rfl) st t hInv x
+  exact spliceOutMidQueueNode_tcbField_frame faultFields (fun _ _ _ _ _ _ _ => rfl) st t hInv x
 
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     tcbProjKept faultFields (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) st :=
-  removeFromNotificationWaitQueue_tcbField_frame faultFields (fun _ _ _ _ _ _ => rfl) st t hInv
+  removeFromNotificationWaitQueue_tcbField_frame faultFields (fun _ _ _ _ _ _ _ => rfl) st t hInv
 
 theorem cutThreadReplyFrameOut (st : SystemState) (t : TCB) (hInv : st.objects.invExt) :
     tcbProjKept faultFields (SeLe4n.Kernel.cutThreadReplyFrameOut st t) st :=

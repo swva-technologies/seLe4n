@@ -1016,7 +1016,7 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
   -- `decodeBindNotification`: "Notification cannot be bound" when the queue
   -- head is set) → `IllegalOperation` (`.illegalState`).
   let waitedNtfn : Notification :=
-    { state := .waiting, waitHeadCode := 71, waitTailCode := 71,
+    { state := .waiting, waitHeadCode := 71,
       hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero }
   let waited : KernelObject := .notification waitedNtfn
   let stBase := mkSt [(SeLe4n.Slot.ofNat 0, tcbCap), (SeLe4n.Slot.ofNat 1, ntfnCap)]

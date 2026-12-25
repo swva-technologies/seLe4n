@@ -525,25 +525,39 @@ theorem storeTcbQueueLinks_offSchedulerAgrees {s1 s2 r2 : SystemState}
     ∃ r1, storeTcbQueueLinks s1 tid prev pprev next = .ok r1 ∧ OffSchedulerAgrees r1 r2 :=
   modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
 
-/-- WS-ZA ZA4.4 step congruence: the notification link-in — two `modifyTcb`
-writes — carries the off-scheduler agreement. -/
-theorem linkNtfnWaiter_offSchedulerAgrees {s1 s2 r2 : SystemState}
-    (waiter : SeLe4n.ThreadId) (tail : Option SeLe4n.ThreadId)
-    (hRel : OffSchedulerAgrees s1 s2)
-    (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt)
-    (h2 : linkNtfnWaiter s2 waiter tail = .ok r2) :
-    ∃ r1, linkNtfnWaiter s1 waiter tail = .ok r1 ∧ OffSchedulerAgrees r1 r2 := by
-  obtain ⟨m2, hM2, hR2⟩ := linkNtfnWaiter_ok_cases h2
-  obtain ⟨m1, hM1, hRel1⟩ := modifyTcb_offSchedulerAgrees waiter _
-    (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 hM2
-  have hInvM1 := modifyTcb_preserves_objects_invExt hInv1 hM1
-  have hInvM2 := modifyTcb_preserves_objects_invExt hInv2 hM2
-  unfold linkNtfnWaiter storeTcbNtfnLinks
-  rw [hM1]
-  unfold relinkNtfnNext modifyTcbOpt at hR2 ⊢
-  cases tail with
-  | none => cases hR2; exact ⟨m1, rfl, hRel1⟩
-  | some t => exact modifyTcb_offSchedulerAgrees t _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel1 hInvM1 hInvM2 hR2
+/-- WS-WQ: the scheduler's links are invisible to the wait ring, so two tables
+that agree off them give the same ring answers and stay in agreement through
+every ring write. -/
+theorem ringBlind_withoutSchedulerLinks :
+    WaitRing.RingBlind KernelObject.withoutSchedulerLinks TCB.withoutRunLinks where
+  tcb _ := rfl
+  notTcb o ho t := by
+    cases o with
+    | tcb x => exact absurd rfl (ho x)
+    | _ => simp [KernelObject.withoutSchedulerLinks, KernelObject.withoutRunLinks,
+        KernelObject.withoutRelease]
+  nx _ := rfl
+  pv _ := rfl
+  gn _ := rfl
+  gp _ := rfl
+  prio _ := rfl
+  setNx _ _ := rfl
+  setPv _ _ := rfl
+  setGn _ _ := rfl
+  setGp _ _ := rfl
+  clear _ := rfl
+
+/-- WS-ZA ZA4.4, WS-WQ step congruence: the notification link-in — a walk over
+the run leaders and a splice — carries the off-scheduler agreement, and the two
+spines join the ring at the same place. -/
+theorem linkNtfnWaiter_offSchedulerAgrees {s1 s2 : SystemState}
+    (waiter : SeLe4n.ThreadId) (headCode : UInt64) (hRel : OffSchedulerAgrees s1 s2) :
+    OffSchedulerAgrees (linkNtfnWaiter s1 waiter headCode) (linkNtfnWaiter s2 waiter headCode) := by
+  have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=
+    hRel.objects
+  unfold linkNtfnWaiter
+  rw [hA.insertPoint ringBlind_withoutSchedulerLinks]
+  exact { hRel with objects := hA.insertLinks ringBlind_withoutSchedulerLinks _ _ _ }
 
 open SeLe4n.Model.SystemState in
 /-- **`v0.35.161`** step congruence: `endpointQueueEnqueue` succeeds on the

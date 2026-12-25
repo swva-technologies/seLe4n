@@ -159,6 +159,9 @@ def bounds : List (Bound × List String) := [
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",
     "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop"]),
+  -- one run leader a turn: a wait ring holds at most one per priority
+  (.turns ``WaitRing.maxPrio, [
+    "SeLe4n.Kernel.WaitRing.walkOCode"]),
   -- halts the kernel when spent
   (.turns ``shootdownRoundLockAcquireFuel, [
     "SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf.go"]),

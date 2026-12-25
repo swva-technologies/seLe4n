@@ -53,7 +53,7 @@ theorem notificationWaitOnCore (nid : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (
         have hTO := lookupTcb_some_objects _ _ _ hTcb
         split
         · exact refl _
-        · dsimp only
+        · try dsimp only
           split
           · exact refl _
           · rename_i st1 hS
@@ -77,23 +77,9 @@ theorem notificationWaitOnCore (nid : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (
                 subst he
                 have K2 := storeObject_other I1 hSt (fun _ e => by cases e) (fun _ e => by cases e)
                   (.ofTcb hT1 (.inr ⟨rfl, rfl⟩))
-                have I2 := storeObject_preserves_objects_invExt _ _ _ _ I1 hSt
-                split
-                · exact refl _
-                · rename_i st4 hLink
-                  have I3 := (RecordsCoreFrame.linkNtfnWaiter I2 hLink).invExt
-                  have K3 : chainObjectsKept s st4 := by
-                    unfold linkNtfnWaiter at hLink
-                    split at hLink
-                    · cases hLink
-                    · rename_i s3 hL3
-                      have K := modifyTcb I2 hL3
-                      have I := modifyTcb_preserves_objects_invExt I2 hL3
-                      unfold relinkNtfnNext modifyTcbOpt at hLink
-                      split at hLink
-                      · cases hLink; exact K
-                      · exact K.trans (modifyTcb I hLink)
-                  exact ((K1.trans K2).trans K3).trans (removeRunnableOnCore _ waiter c)
+                have K3 : chainObjectsKept s (linkNtfnWaiter s waiter ntfn.waitHeadCode) :=
+                  of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)
+                exact ((K1.trans K2).trans K3).trans (removeRunnableOnCore _ waiter c)
   · split <;> exact refl _
 
 end chainObjectsKept

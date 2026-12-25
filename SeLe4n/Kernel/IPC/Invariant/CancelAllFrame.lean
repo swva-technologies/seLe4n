@@ -1363,7 +1363,7 @@ notifications and threads' notification links. -/
 theorem of_ntfnUnlinkReach {st st' : SystemState} (h : ntfnUnlinkReach st st') :
     finaliseWrite st st' := by
   intro oid
-  rcases h.2 oid with e | ⟨n, n', hn, hn', -⟩ | ⟨t, t', ht, ht', ⟨np, nn, rfl⟩⟩
+  rcases h.2 oid with e | ⟨n, n', hn, hn', -⟩ | ⟨t, t', ht, ht', ⟨np, nn, lp, ln, rfl⟩⟩
   · exact Or.inl e
   · exact Or.inr ⟨.notification n, .notification n', hn, hn', rfl, rfl, rfl,
       Or.inr (Or.inr (Or.inl rfl))⟩
@@ -1376,7 +1376,7 @@ link and loan are no notification link. -/
 theorem loanWrite.of_ntfnUnlinkReach {st st' : SystemState} (h : ntfnUnlinkReach st st') :
     loanWrite st st' := by
   intro oid
-  rcases h.2 oid with e | ⟨n, n', hn, hn', -⟩ | ⟨t, t', ht, ht', ⟨np, nn, rfl⟩⟩
+  rcases h.2 oid with e | ⟨n, n', hn, hn', -⟩ | ⟨t, t', ht, ht', ⟨np, nn, lp, ln, rfl⟩⟩
   · exact Or.inl e
   · exact Or.inr ⟨.notification n, .notification n', hn, hn',
       objectLoanKept_of_inert (fun _ e => by cases e) (fun _ e => by cases e)⟩

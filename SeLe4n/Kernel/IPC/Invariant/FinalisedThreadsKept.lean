@@ -112,6 +112,21 @@ theorem of_off {a b : SystemState} (h : quiescentKeptOff (fun _ => False) a b) :
     simp only [Option.map_some, Option.some.injEq, TCB.quiescentView, Prod.mk.injEq] at e
     exact ⟨t', rfl, e.2, e.1.trans q⟩
 
+/-- A step keeping every thread off `E` keeps every quiescent thread when no
+quiescent thread is in `E`. -/
+theorem of_keptOff {a b : SystemState} {E : SeLe4n.ThreadId → Prop}
+    (h : quiescentKeptOff E a b)
+    (hE : ∀ y t, a.getTcb? y = some t → threadLinksQuiescent t = true → ¬ E y) :
+    quiescentThreadsKept a b := fun y t ht q => by
+  have e := h y (hE y t ht q)
+  rw [ht] at e
+  cases hb : b.getTcb? y with
+  | none => rw [hb] at e; cases e
+  | some t' =>
+    rw [hb] at e
+    simp only [Option.map_some, Option.some.injEq, TCB.quiescentView, Prod.mk.injEq] at e
+    exact ⟨t', rfl, e.2, e.1.trans q⟩
+
 /-- **A step keeping the view off its own thread and the threads some object
 names keeps every quiescent thread**, on a reachable state with the binding
 pair, when its own thread is not quiescent: no object names a quiescent thread
@@ -120,21 +135,13 @@ theorem of_named {a b : SystemState} {w : SeLe4n.ThreadId} (hR : ipcReachable a)
     (hBind : schedContextBindingConsistent a)
     (h : quiescentKeptOff (fun y => y = w ∨ threadNamedAt a y) a b)
     (hw : ∀ u, a.getTcb? w = some u → threadLinksQuiescent u = false) :
-    quiescentThreadsKept a b := fun y t ht q => by
-  have hOff : ¬ (y = w ∨ threadNamedAt a y) := by
-    rintro (e | ⟨k, o, hk, hn⟩)
-    · subst e; rw [hw t ht] at q; cases q
-    · have hT : a.objects[y.toObjId]? = some (.tcb t) := (SystemState.getTcb?_eq_some_iff _ _ _).mp ht
-      have e := threadLinksQuiescent.namedByNone hR hBind hT q hk
-      exact absurd hn (by rw [show y.word = y.toObjId.word from rfl, e]; decide)
-  have e := h y hOff
-  rw [ht] at e
-  cases hb : b.getTcb? y with
-  | none => rw [hb] at e; cases e
-  | some t' =>
-    rw [hb] at e
-    simp only [Option.map_some, Option.some.injEq, TCB.quiescentView, Prod.mk.injEq] at e
-    exact ⟨t', rfl, e.2, e.1.trans q⟩
+    quiescentThreadsKept a b := of_keptOff h fun y t ht q => by
+  rintro (e | ⟨k, o, hk, hn⟩)
+  · subst e; rw [hw t ht] at q; cases q
+  · have hT : a.objects[y.toObjId]? = some (.tcb t) := (SystemState.getTcb?_eq_some_iff _ _ _).mp ht
+    have e := threadLinksQuiescent.namedByNone hR hBind hT q hk
+    exact absurd hn (by rw [show y.word = y.toObjId.word from rfl, e]; decide)
+
 
 end quiescentThreadsKept
 
@@ -574,94 +581,61 @@ theorem rewriteObject (s : SystemState) (k : SeLe4n.ObjId) (new : KernelObject)
     rw [e1, e2]
   · rw [SystemState.rewriteObject_getTcb?_ne _ _ _ _ hInv y hk]
 
-/-- **The notification neighbours' unlink keeps every thread off `E`** when the
-neighbours it writes are in `E`. -/
-theorem unlinkNtfnNeighbours (s : SystemState) (prev next : Option SeLe4n.ThreadId)
-    (hInv : s.objects.invExt) (hP : ∀ p, prev = some p → E p) (hN : ∀ n, next = some n → E n) :
-    quiescentKeptOff E s (SeLe4n.Kernel.unlinkNtfnNeighbours s prev next) := by
-  unfold SeLe4n.Kernel.unlinkNtfnNeighbours
-  cases prev with
-  | some p =>
-    have k1 := updateTcb s p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
-      (hP p rfl)
-    have i1 := SystemState.updateTcb_preserves_objects_invExt s p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
-    cases next with
-    | some n => exact k1.trans (updateTcb _ n _ i1 (hN n rfl))
-    | none => exact k1
-  | none =>
-    cases next with
-    | some n => exact updateTcb s n _ hInv (hN n rfl)
-    | none => exact refl s
-
 end quiescentKeptOff
 
-/-- The notification-queue predecessor a thread's link names is named by it. -/
-theorem threadNamedAt.of_ntfnPrev {s : SystemState} {t p : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : s.getTcb? t = some tcb) (h : tcb.ntfnPrev = some p) : threadNamedAt s p := by
-  have e : SeLe4n.ThreadId.ofLinkCode tcb.ntfnPrevCode = some p := h
-  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
-  exact .of_tcb hT (by simp [objectNamesThread, e])
-
-/-- The notification-queue successor a thread's link names is named by it. -/
-theorem threadNamedAt.of_ntfnNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : s.getTcb? t = some tcb) (h : tcb.ntfnNext = some n) : threadNamedAt s n := by
-  have e : SeLe4n.ThreadId.ofLinkCode tcb.ntfnNextCode = some n := h
-  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
-  exact .of_tcb hT (by simp [objectNamesThread, e])
-
-/-- **The notification-queue removal keeps every thread but the one it removes
-and the neighbours that thread names.** -/
+/-- **The removal from a notification's ring keeps every thread not blocked on
+it**: the ring's rewrite touches only the ring's members
+(`removeLinks_get_of_not_waiter`), and the notification is no thread. -/
 theorem quiescentKeptOff.removeFromNotificationWaitQueue (s : SystemState) (t : SeLe4n.ThreadId)
-    (tcb : TCB) (hInv : s.objects.invExt) (hT : s.getTcb? t = some tcb) :
-    quiescentKeptOff (fun y => y = t ∨ threadNamedAt s y) s
+    (tcb : TCB) (n : SeLe4n.ObjId) (hInv : s.objects.invExt)
+    (hW : notificationWaiterConsistent s) (hT : s.getTcb? t = some tcb)
+    (hIpc : tcb.ipcState = .blockedOnNotification n) :
+    quiescentKeptOff (fun y => ∃ u, s.getTcb? y = some u ∧ u.ipcState = .blockedOnNotification n) s
       (SeLe4n.Kernel.removeFromNotificationWaitQueue s t) := by
   unfold SeLe4n.Kernel.removeFromNotificationWaitQueue
   rw [hT]
   dsimp only
+  rw [hIpc]
+  dsimp only
   split
-  · split
-    · rename_i oid _ _ notif hN _
-      have key : ∀ (n' : Notification) (h : s.rewriteAdmissible oid (.notification n'))
-          (pv : Option SeLe4n.ThreadId), (∀ p, pv = some p → tcb.ntfnPrev = some p) →
-          quiescentKeptOff (fun y => y = t ∨ threadNamedAt s y) s
-            (SeLe4n.Kernel.unlinkNtfnNeighbours (SeLe4n.Kernel.clearNtfnLinks (s.rewriteObject oid (.notification n') h) t)
-              pv tcb.ntfnNext) := by
-        intro n' h pv hpv
-        have i1 := SystemState.rewriteObject_preserves_objects_invExt s _ _ h hInv
-        unfold SeLe4n.Kernel.clearNtfnLinks
-        refine (quiescentKeptOff.rewriteObject (E := fun y => y = t ∨ threadNamedAt s y) s _ _ h
-          hInv (fun u e => by cases e)).trans
-          ((quiescentKeptOff.updateTcb (E := fun y => y = t ∨ threadNamedAt s y) _ t _ i1
-            (Or.inl rfl)).trans (quiescentKeptOff.unlinkNtfnNeighbours _ _ _
-              (SystemState.updateTcb_preserves_objects_invExt _ _ _ i1)
-              (fun p hp => Or.inr (threadNamedAt.of_ntfnPrev hT (hpv p hp)))
-              (fun n hn => Or.inr (threadNamedAt.of_ntfnNext hT hn))))
-      refine key _ _ _ (fun p hp => ?_)
-      split at hp
-      · cases hp
-      · exact hp
-    · exact quiescentKeptOff.refl s
-  · exact quiescentKeptOff.refl s
+  · next notif hNo _ =>
+    obtain ⟨q, hq⟩ := hW.1 n notif ((SystemState.getNotification?_eq_some_iff _ _ _).mp hNo)
+    have htq := hq.mem_of_blocked ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc
+    have hL : quiescentKeptOff (fun y => ∃ u, s.getTcb? y = some u ∧
+        u.ipcState = .blockedOnNotification n) s
+        { s with objects := WaitRing.removeLinks s.objects notif.waitHeadCode t.word } :=
+      fun y hy => by
+        have e := removeLinks_get_of_not_waiter hq htq y.toObjId fun u hu hb =>
+          hy ⟨u, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hu, hb⟩
+        unfold SystemState.getTcb?
+        show (match (WaitRing.removeLinks s.objects notif.waitHeadCode t.word)[y.toObjId]? with
+          | some (.tcb t) => some t | _ => none).map _ = _
+        rw [e]; rfl
+    exact hL.trans (quiescentKeptOff.rewriteObject _ _ _ _
+      ((WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv) (fun u e => by cases e))
+  · next => exact quiescentKeptOff.refl s
 
 /-- **The notification cancel keeps every quiescent thread**: it writes the
-thread it cancels, which waits on the notification, and the neighbours it
-names. -/
+thread it cancels and the other members of its ring, every one of them blocked
+on the notification and so not quiescent. -/
 theorem quiescentThreadsKept.notificationCancelStep (s : SystemState) (n : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (tcb : TCB) (hR : ipcReachable s)
-    (hBind : schedContextBindingConsistent s) (hT : s.getTcb? t = some tcb)
+    (t : SeLe4n.ThreadId) (tcb : TCB) (hR : ipcReachable s) (hT : s.getTcb? t = some tcb)
     (hIpc : tcb.ipcState = .blockedOnNotification n) :
     quiescentThreadsKept s (Lifecycle.Suspend.cancelIpcBlocking s t tcb) := by
-  refine .of_named (w := t) hR hBind ?_ (fun u hu => ?_)
+  refine .of_keptOff (E := fun y => ∃ u, s.getTcb? y = some u ∧
+    u.ipcState = .blockedOnNotification n) ?_ fun y u hu q ⟨u', hu', hb⟩ => ?_
   · unfold Lifecycle.Suspend.cancelIpcBlocking
     rw [hIpc]
     dsimp only
     unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
-    exact (quiescentKeptOff.removeFromNotificationWaitQueue s t tcb hR.objects_invExt hT).trans
-      (quiescentKeptOff.updateTcb (E := fun y => y = t ∨ threadNamedAt s y) _ t _
-        (removeFromNotificationWaitQueue_preserves_objects_invExt s t hR.objects_invExt) (Or.inl rfl))
-  · rw [hT] at hu; cases hu
-    exact threadLinksQuiescent_false_of_ipcState (by rw [hIpc]; intro h; cases h)
+    exact (quiescentKeptOff.removeFromNotificationWaitQueue s t tcb n hR.objects_invExt
+      hR.notificationWaiterConsistent hT hIpc).trans
+      (quiescentKeptOff.updateTcb _ t _
+        (removeFromNotificationWaitQueue_preserves_objects_invExt s t hR.objects_invExt)
+        ⟨tcb, hT, hIpc⟩)
+  · rw [hu] at hu'; cases hu'
+    rw [threadLinksQuiescent_false_of_ipcState (by rw [hb]; intro h; cases h)] at q
+    cases q
 
 -- ============================================================================
 -- §7  The cut: no thread's view moves
@@ -1079,7 +1053,7 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
       ⟨⟨(h.1.1.cancel hT hI hN hC).1,
         finaliseNotificationCancelStep_runQueueEntryStage st s n t tcb nt h.1.2.1 hT hI hN hC,
         h.1.2.2.1.trans (quiescentThreadsKept.notificationCancelStep s n t tcb
-          (h.reachable hInv hRQ) h.2.2.binding hT hI),
+          (h.reachable hInv hRQ) hT hI),
         h.1.2.2.2.trans (threadHoldsShrink.cancelIpcBlocking s t tcb)⟩,
        (FinaliseFrame.notificationCancel s t tcb n h.2.1 hI).invExt,
        (SchedLinkFrame.notificationCancel s t tcb n h.2.1 hI).preserves h.2.2⟩)

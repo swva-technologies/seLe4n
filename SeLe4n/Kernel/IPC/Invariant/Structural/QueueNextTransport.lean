@@ -298,10 +298,10 @@ theorem dualQueueSystemInvariant_of_ntfnLinksRewritten {st st' : SystemState}
     intro q ⟨hHT, hHead, hTail⟩
     refine ⟨hHT, fun hd hh => ?_, fun tl ht => ?_⟩
     · obtain ⟨t, hT, hp, hpp⟩ := hHead hd hh
-      obtain ⟨_, hT', ⟨_, _, rfl⟩⟩ := h.tcb_fwd hT
+      obtain ⟨_, hT', ⟨_, _, _, _, rfl⟩⟩ := h.tcb_fwd hT
       exact ⟨_, hT', hp, hpp⟩
     · obtain ⟨t, hT, hn⟩ := hTail tl ht
-      obtain ⟨_, hT', ⟨_, _, rfl⟩⟩ := h.tcb_fwd hT
+      obtain ⟨_, hT', ⟨_, _, _, _, rfl⟩⟩ := h.tcb_fwd hT
       exact ⟨_, hT', hn⟩
   have hPath : ∀ {a b}, QueueNextPath st' a b → QueueNextPath st a b := by
     intro a b hp
@@ -321,11 +321,11 @@ theorem dualQueueSystemInvariant_of_ntfnLinksRewritten {st st' : SystemState}
     exact ⟨hQ hWf.1, hQ hWf.2⟩
   · ntfn_links_back h at tA hA
     obtain ⟨tB, hB, hP⟩ := hLink.1 a tA hA b hN
-    obtain ⟨_, hB', ⟨_, _, rfl⟩⟩ := h.tcb_fwd hB
+    obtain ⟨_, hB', ⟨_, _, _, _, rfl⟩⟩ := h.tcb_fwd hB
     exact ⟨_, hB', hP⟩
   · ntfn_links_back h at tB hB
     obtain ⟨tA, hA, hN⟩ := hLink.2 b tB hB a hP
-    obtain ⟨_, hA', ⟨_, _, rfl⟩⟩ := h.tcb_fwd hA
+    obtain ⟨_, hA', ⟨_, _, _, _, rfl⟩⟩ := h.tcb_fwd hA
     exact ⟨_, hA', hN⟩
   · ntfn_links_back h at tcb hT
     have hC := hPP tid tcb hT

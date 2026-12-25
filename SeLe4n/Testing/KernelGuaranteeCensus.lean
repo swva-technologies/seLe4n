@@ -10,6 +10,7 @@ import SeLe4n
 import SeLe4n.Platform.Staged
 import SeLe4n.Platform.Exerciser
 import SeLe4n.Testing.TheoremLiveness
+import SeLe4n.Kernel.IPC.WaitRing
 
 /-!
 # The kernel's operation guarantees, by name
@@ -52,6 +53,11 @@ open Lean Elab Command
 
 /-- IPC: send, receive, call, reply, notification and fault delivery. -/
 def ipcGuarantees : List Name := [
+  ``SeLe4n.Kernel.WaitRing.waits_served_within,
+  ``SeLe4n.Kernel.WaitRing.waits_insert_of_spec,
+  ``SeLe4n.Kernel.WaitRing.popHead_spec,
+  ``SeLe4n.Kernel.reprioritiseThread_objects_off,
+  ``SeLe4n.Kernel.SchedContext.PriorityManagement.reprioritiseThread_of_not_waiting,
   ``SeLe4n.Kernel.applyReceiveRendezvousDonation_eq_self_of_no_donation,
   ``SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none,
   ``SeLe4n.Kernel.CancelReadsKept.donatedReturnCommits_eq,
@@ -94,7 +100,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore_of_not_stopped,
   ``SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore_preserves,
   ``SeLe4n.Kernel.Lifecycle.Suspend.suspendThreadOnCore_total,
-  ``SeLe4n.Kernel.NtfnLabelsKept.detachNtfnHeadCode,
+  ``SeLe4n.Kernel.NtfnLabelsKept.detachStoreHeadPopped,
   ``SeLe4n.Kernel.OffSchedulerAgrees.ghostsKept,
   ``SeLe4n.Kernel.QueueLabelsFrame.cancelReceiveBusyReply,
   ``SeLe4n.Kernel.QueueLabelsFrame.of_eq,
@@ -601,7 +607,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.linkCallerReply_donationChainFrame,
   ``SeLe4n.Kernel.linkCallerReply_preserves_ipcInvariantCore,
   ``SeLe4n.Kernel.linkCallerReply_preserves_ipcInvariantFull,
-  ``SeLe4n.Kernel.linkNtfnWaiter_objects,
+  ``SeLe4n.Kernel.linkNtfnWaiter_objects_off,
   ``SeLe4n.Kernel.linkNtfnWaiter_preserves_schedulerInvariantBundle,
   ``SeLe4n.Kernel.linkReply_donationChainFrame,
   ``SeLe4n.Kernel.linkServerStashedReply_preserves_ipcSchedulerContractPredicates,
@@ -646,7 +652,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.lockSet_endpointReplyRecvOnCore_covers_splicedFrameAbove,
   ``SeLe4n.Kernel.lockSet_endpointReplyRecvOnCore_covers_splicedFrameBelow,
   ``SeLe4n.Kernel.lockSet_endpointSendOnCore_correct,
-  ``SeLe4n.Kernel.lockSet_notificationSignalOnCore_successor_write_mem,
+  ``SeLe4n.Kernel.lockSet_notificationSignalOnCore_ring_write_mem,
   ``SeLe4n.Kernel.lockSet_replyRecv_capsInstall_write_mem,
   ``SeLe4n.Kernel.lockSet_tcbSuspendOnCore_containsKey_of_cancelIpcBlockingOnCore,
   ``SeLe4n.Kernel.lockSet_tcbSuspendOnCore_covers_yieldCancel,
@@ -658,16 +664,12 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.middleRemoval_atCallDepthThree_severs,
   ``SeLe4n.Kernel.migrateRunQueueBucketOnCore_mem_runQueueOnCore,
   ``SeLe4n.Kernel.modifyObject_tcb_msg,
-  ``SeLe4n.Kernel.modifyTcbOpt_cdt_eq,
-  ``SeLe4n.Kernel.modifyTcbOpt_notification_backward,
-  ``SeLe4n.Kernel.modifyTcbOpt_preserves_objects_ne,
   ``SeLe4n.Kernel.not_runnable_membership_of_endpoint_store,
   ``SeLe4n.Kernel.notificationBindingReciprocal.codes_of_single_write,
   ``SeLe4n.Kernel.notificationBindingReciprocal.notification,
   ``SeLe4n.Kernel.notificationLabelsAgree.tcb_entry,
   ``SeLe4n.Kernel.notificationLabelsCoherent_blocked,
   ``SeLe4n.Kernel.notificationLabelsCoherent_notification,
-  ``SeLe4n.Kernel.notificationQueue_acyclic,
   ``SeLe4n.Kernel.notificationSignalBoundOnCore_signalDonationContext?_eq,
   ``SeLe4n.Kernel.notificationSignal_preserves_ipcStateQueueConsistent,
   ``SeLe4n.Kernel.notificationSignal_preserves_notificationWaiterConsistent,
@@ -1102,7 +1104,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.unknownSyscallEntryStep_queueLabelsStage,
   ``SeLe4n.Kernel.unknownSyscallEntry_def,
   ``SeLe4n.Kernel.unknownSyscallEntry_sgis_eq_raised,
-  ``SeLe4n.Kernel.unlinkNtfnNeighbours_tableReferenceFrame_step,
+  ``SeLe4n.Kernel.tableReferenceFrame_of_linkRewrite,
   ``SeLe4n.Kernel.vacatedHolding_of_keptOnCore,
   ``SeLe4n.Kernel.waitHead_blocked_of_notificationWaiterConsistent,
   ``SeLe4n.Kernel.wakeDeclines_msg,
@@ -1662,6 +1664,8 @@ def schedulerGuarantees : List Name := [
 
 /-- Concurrency: lock sets, lock footprints and per-core state. -/
 def concurrencyGuarantees : List Name := [
+  ``SeLe4n.Kernel.Concurrency.lockSet_tcbSetPriority_covers_rings,
+  ``SeLe4n.Kernel.Concurrency.lockSet_tcbSetMCPriority_covers_rings,
   ``SeLe4n.Kernel.Concurrency.AccessMode.conflicts_write_left,
   ``SeLe4n.Kernel.Concurrency.AccessMode.conflicts_write_right,
   ``SeLe4n.Kernel.Concurrency.AccessMode.lub_read_left,
@@ -1797,7 +1801,7 @@ def concurrencyGuarantees : List Name := [
   ``SeLe4n.Kernel.Concurrency.lockSet_mintReplyCap_stateLevel_write_mem,
   ``SeLe4n.Kernel.Concurrency.lockSet_notificationWait_caller_tcb_write_mem,
   ``SeLe4n.Kernel.Concurrency.lockSet_notificationWait_notification_write_mem,
-  ``SeLe4n.Kernel.Concurrency.lockSet_notificationWait_tail_tcb_write_mem,
+  ``SeLe4n.Kernel.Concurrency.lockSet_notificationWait_ring_tcb_write_mem,
   ``SeLe4n.Kernel.Concurrency.lockSet_released_in_reverse,
   ``SeLe4n.Kernel.Concurrency.lockSet_replyRecv_belowHead_write_mem,
   ``SeLe4n.Kernel.Concurrency.lockSet_replyRecv_caller_tcb_write_mem,

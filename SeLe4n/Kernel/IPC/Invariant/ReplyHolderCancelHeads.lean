@@ -230,7 +230,7 @@ theorem purgedAndRestored (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
   ⟨fun k ep h => ⟨ep, (purgedAndRestored_nonNotification st v true tcbV hInv hLookup k _
       (fun _ h => by cases h) (fun _ h => by cases h)).mp h, rfl, rfl⟩,
    fun y t' hy h => by
-    obtain ⟨t0, h0, np, nn, rfl⟩ := purgedAndRestored_tcb_backward st v true hInv _ t'
+    obtain ⟨t0, h0, np, nn, lp, ln, rfl⟩ := purgedAndRestored_tcb_backward st v true hInv _ t'
       (fun e => hy (SeLe4n.ThreadId.toObjId_injective _ _ e)) h
     exact ⟨t0, h0, rfl⟩⟩
 
@@ -336,10 +336,10 @@ queue links (the dequeue), the binding's owner code (the head cut), the
 run-queue links (the suspend's deschedule); a reading blind to all of them reads every other thread alike across
 it (`cancelReplyHolder_tcbReadingKeptExcept`). -/
 structure TcbReadingCancelBlind {β : Type} (g : TCB → β) : Prop where
-  queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
+  queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
       g { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        ntfnPrevCode := np, ntfnNextCode := nn } = g t
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = g t
   ownerCode : ∀ t : TCB, g { t with scBindingOwnerCode := 0 } = g t
   runLinks : ∀ t : TCB, g t.withoutRunLinks = g t
 
@@ -356,7 +356,7 @@ abbrev IpcStateKeptExcept (v : SeLe4n.ThreadId) (st st' : SystemState) : Prop :=
 
 /-- The IPC state is a reading the cancel cannot move on another thread. -/
 theorem ipcState_cancelBlind : TcbReadingCancelBlind TCB.ipcState :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 namespace TcbReadingKeptExcept
 
@@ -406,8 +406,8 @@ theorem purgedAndRestored (hg : TcbReadingCancelBlind g) (st : SystemState) (v :
   unfold SeLe4n.Kernel.purgedAndRestored Lifecycle.Suspend.restoreToReadyStaging
   refine TcbReadingKeptExcept.trans (of_back_fwd (fun y t' h => ?_) (fun y t h => ?_))
     (updateTcb_self _ v _ hI)
-  · obtain ⟨t0, h0, np, nn, rfl⟩ := removeFromNotificationWaitQueue_tcb_backward st v _ t' hInv h
-    exact ⟨t0, h0, (hg.queueLinks t0 t0.queuePrevCode (t0.queuePPrevTag, t0.queuePPrevThread) t0.queueNextCode np nn).symm⟩
+  · obtain ⟨t0, h0, np, nn, lp, ln, rfl⟩ := removeFromNotificationWaitQueue_tcb_backward st v _ t' hInv h
+    exact ⟨t0, h0, (hg.queueLinks t0 t0.queuePrevCode (t0.queuePPrevTag, t0.queuePPrevThread) t0.queueNextCode np nn (lp, ln)).symm⟩
   · obtain ⟨t', h', -⟩ := removeFromNotificationWaitQueue_tcb_forward st v _ t hInv h
     exact ⟨t', h'⟩
 

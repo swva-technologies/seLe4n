@@ -647,6 +647,24 @@ pins only shrink; nothing the HAL names is excluded; the HAL calls no module
 initializer, and a constant kernel code reads is initialized by the builder's
 initializer, never by hand.
 
+### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194)
+
+The endpoint and notification wait queues become seL4 MCS's: waiters by base
+priority, first-come within a priority, re-sorted on a priority change
+(`reorderEP` / `reorderNTFN`), linked through one thread link pair the run
+queue will share. The queue is a ring, so the object stores one word (its
+head), and the insert walks only the first waiter of each priority run, at
+most 256 steps. WQ1.1 built the ring library (`SeLe4n/Kernel/IPC/WaitRing/`)
+and WQ1.2 moved notifications onto it, priority change included
+(`reprioritiseThread`). Endpoints (WQ2.1), the run queue on the shared pair
+(WQ3.1) and the closure (WQ3.2) follow. Plan:
+[`WAIT_QUEUE_PLAN.md`](../planning/WAIT_QUEUE_PLAN.md).
+**Standing constraints for new code until it lands:** a thread off every
+notification ring holds no wait or run-leader links; any write that changes
+the priority of a thread that may be waiting goes through
+`reprioritiseThread`; every SMP lock footprint that relinks a ring names the
+ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).
+
 ### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-FZ and before WS-VZ, the owner's placement, 2026-12-24)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
@@ -2707,9 +2725,9 @@ code may assume:
   state, a scalar or nothing; a comparison builds no value to compare against;
   a faster implementation is an `@[csimp]` replacement proven equal to the
   specification function it replaces.  A notification's waiters are reached
-  through `Notification.waitHead` and each waiter's `TCB.ntfnNext`, never a list
+  through `Notification.waitHead` and each waiter's `TCB.waitNext`, never a list
   in the notification; a thread blocked on a notification is linked by its own
-  `ntfnPrev`/`ntfnNext` and is reached from that notification's head
+  `waitPrev`/`waitNext` and is reached from that notification's head
   (`notificationQueueReaches`), so a step that blocks or unblocks a waiter keeps
   it linked into, or out of, exactly one queue.  No idle thread is ever enqueued
   (`runEnqueueAdmits` refuses one) and none ever traps (the syscall seam and the

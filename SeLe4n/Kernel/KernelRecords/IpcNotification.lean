@@ -172,31 +172,18 @@ theorem of_ntfnLinksRewritten {st s : SystemState} (h : ntfnLinksRewritten st s)
     RecordsCoreFrame st s := by
   obtain ⟨hEq, hInv, hK⟩ := h
   refine ⟨fun k => ?_, by rw [hEq], hInv, by rw [hEq]⟩
-  rcases hK k with e | ⟨t, t', ht, ht', np, nn, rfl⟩
+  rcases hK k with e | ⟨t, t', ht, ht', np, nn, lp, ln, rfl⟩
   · rw [e]
   · rw [ht, ht']; rfl
 
-theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    RecordsCoreFrame st (_root_.SeLe4n.Kernel.detachNtfnHead st head next) :=
-  of_ntfnLinksRewritten (ntfnLinksRewritten_unlinkNtfnNeighbours
-    (ntfnLinksRewritten_clearNtfnLinks (ntfnLinksRewritten.refl hInv) head) none next)
+theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.detachNtfnHead st head) :=
+  of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head hInv)
 
-theorem linkNtfnWaiter {st st' : SystemState} {w : SeLe4n.ThreadId} {tail : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.linkNtfnWaiter st w tail = .ok st') :
-    RecordsCoreFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.linkNtfnWaiter at h
-  split at h
-  · cases h
-  · rename_i st3 h3
-    have F1 := modifyTcb (f := fun tcb => { tcb with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode tail, ntfnNextCode := SeLe4n.ThreadId.linkCode none })
-      hInv (fun _ => rfl) h3
-    unfold relinkNtfnNext modifyTcbOpt at h
-    split at h
-    · cases h; exact F1
-    · exact F1.trans (modifyTcb (f := fun tcb => { tcb with
-        ntfnNextCode := SeLe4n.ThreadId.linkCode (some w) }) F1.invExt (fun _ => rfl) h)
+theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt64)
+    (hInv : st.objects.invExt) :
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode) :=
+  of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st w headCode hInv)
 
 /-- A notification stored over a notification. -/
 theorem storeNotificationAt {st st' : SystemState} {nid : SeLe4n.ObjId} {n n' : Notification}
@@ -225,8 +212,10 @@ theorem notificationHead_notParked {st : SystemState} (hN : notificationWaiterCo
     {nid : SeLe4n.ObjId} {n : Notification} {w : SeLe4n.ThreadId}
     (hG : st.getNotification? nid = some n) (hH : n.waitHead = some w) : NotParkedAt st w :=
   fun x hx => by
-    obtain ⟨t, hT, hB⟩ := (hN.1 nid n ((SystemState.getNotification?_eq_some_iff st nid n).1 hG)).2.1 w hH
-    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hx] at hT
+    obtain ⟨q, hq⟩ := hN.1 nid n ((SystemState.getNotification?_eq_some_iff st nid n).1 hG)
+    obtain ⟨t, hT, hB⟩ := (hq.2 w.word).mp (hq.waitHead_mem hH)
+    rw [show WaitRing.keyOf w.word = w.toObjId from rfl,
+      (SystemState.getTcb?_eq_some_iff _ _ _).mp hx] at hT
     cases hT; rw [hB]; simp
 
 namespace RecordsStep
@@ -240,11 +229,14 @@ theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c 
     split
     · rename_i w hH
       dsimp only
-      cases hS : SeLe4n.Model.storeObject nid _ st with
+      have F0 := RecordsCoreFrame.detachNtfnHead st w hInv
+      have hG0 : (detachNtfnHead st w).getNotification? nid = some ntfn := by
+        rw [(detachNtfnHead_linksRewritten st w hInv).getNotification? nid]; exact hG
+      cases hS : SeLe4n.Model.storeObject nid _ (detachNtfnHead st w) with
       | error _ => exact refl hInv
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
-        have F1 := RecordsCoreFrame.storeNotificationAt hInv hG hS
+        have F1 := F0.trans (RecordsCoreFrame.storeNotificationAt F0.invExt hG0 hS)
         dsimp only
         split
         · exact refl hInv
@@ -252,10 +244,9 @@ theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c 
           have S2 := storeTcbSignalWoken F1.invExt hT
             ((notificationHead_notParked hN hG hH).coreFrame F1)
           obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hT
-          have F3 := RecordsCoreFrame.detachNtfnHead st2 w (ntfnSuccessor? st w) S2.invExt
-          have F4 := RecordsFrame.wakeThread _ w c F3.invExt (F3.ready (fun y hy => by
-            rw [hx] at hy; cases hy; simp [TCB.signalWoken]))
-          exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans (of_frame F4)))
+          have F4 := RecordsFrame.wakeThread _ w c S2.invExt (fun y hy => by
+            rw [hx] at hy; cases hy; simp [TCB.signalWoken])
+          exact (of_coreFrame F1).trans (S2.trans (of_frame F4))
     · dsimp only
       cases hS : SeLe4n.Model.storeObject nid _ st with
       | error _ => exact refl hInv
@@ -327,8 +318,7 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
       · rename_i tcb hL
         split
         · exact refl hInv
-        · dsimp only
-          split
+        · split
           · exact refl hInv
           · rename_i st1 hS
             have F1 := RecordsCoreFrame.storeNotificationAt hInv hG hS
@@ -354,12 +344,9 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                   (by
                     have := hW tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hO)
                     simpa using this))
-                split
-                · exact refl hInv
-                · rename_i st4 hLink
-                  have F3 := RecordsCoreFrame.linkNtfnWaiter S2.invExt hLink
-                  have F4 := RecordsFrame.removeRunnableOnCore _ waiter c F3.invExt
-                  exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans (of_frame F4)))
+                have F3 := RecordsCoreFrame.linkNtfnWaiter _ waiter ntfn.waitHeadCode S2.invExt
+                have F4 := RecordsFrame.removeRunnableOnCore _ waiter c F3.invExt
+                exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans (of_frame F4)))
   · split <;> exact refl hInv
 
 theorem notificationWaitCrossCoreDispatchChecked {ctx : LabelingContext} {nid : SeLe4n.ObjId}

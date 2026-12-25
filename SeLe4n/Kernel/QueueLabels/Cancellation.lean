@@ -277,26 +277,8 @@ theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e :
     EndpointQueueLabelsKept st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) := fun _ H =>
   endpointQueueLabelsAgree.removeFromBlockingEndpoint t e hInv H
 
-/-- The notification-queue neighbours' unlink writes notification links alone. -/
-theorem unlinkNtfnNeighbours (st : SystemState) (hInv : st.objects.invExt)
-    (prev next : Option SeLe4n.ThreadId) :
-    EndpointQueueLabelsKept st (SeLe4n.Kernel.unlinkNtfnNeighbours st prev next) := by
-  unfold SeLe4n.Kernel.unlinkNtfnNeighbours
-  cases prev with
-  | none =>
-    cases next with
-    | none => exact refl _
-    | some n => exact updateTcb _ _ hInv (by tcb_endpoint_links_kept)
-  | some p =>
-    cases next with
-    | none => exact updateTcb _ _ hInv (by tcb_endpoint_links_kept)
-    | some n =>
-      exact (updateTcb _ _ hInv (by tcb_endpoint_links_kept)).trans
-        (updateTcb _ _ (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv)
-          (by tcb_endpoint_links_kept))
-
-/-- **A thread taken out of its notification queue** writes a notification and
-notification links alone. -/
+/-- **A thread taken out of its notification ring** writes ring links and the
+notification alone. -/
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     EndpointQueueLabelsKept st (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) := by
@@ -305,10 +287,9 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
   · split
     · split
       · dsimp only
-        exact (insert (o := .notification _) hInv fun _ _ => trivial).trans ((updateTcb _ t
-          (ObjectStore.invExt_insert _ _ _ hInv) (by tcb_endpoint_links_kept)).trans
-          (unlinkNtfnNeighbours _ (SystemState.updateTcb_preserves_objects_invExt _ _ _
-            (ObjectStore.invExt_insert _ _ _ hInv)) _ _))
+        rename_i notif _ _
+        have hL := WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode t.word
+        exact (of_linkRewrite hL).trans (insert (o := .notification _) (hL.1 hInv) fun _ _ => trivial)
       · exact refl _
     · exact refl _
   · exact refl _
@@ -354,7 +335,7 @@ theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e :
     QueueLabelsFrame st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) :=
   of_ipcKept (removeFromBlockingEndpoint_preserves_objects_invExt st t e hInv) (fun x => by
     rw [removeFromBlockingEndpoint_getTcb?_eq_splice st t e hInv x]
-    exact spliceOutMidQueueNode_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ => rfl) st t hInv x)
+    exact spliceOutMidQueueNode_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ _ => rfl) st t hInv x)
     (NtfnLabelsKept.removeFromBlockingEndpoint st t e hInv)
     (EndpointQueueLabelsKept.removeFromBlockingEndpoint st t e hInv)
     (FinaliseFrame.removeFromBlockingEndpoint st t e hInv).bindingsSub
@@ -363,7 +344,7 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) :=
   of_ipcKept (removeFromNotificationWaitQueue_preserves_objects_invExt st t hInv)
-    (removeFromNotificationWaitQueue_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ => rfl) st t hInv)
+    (removeFromNotificationWaitQueue_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ _ => rfl) st t hInv)
     (NtfnLabelsKept.removeFromNotificationWaitQueue st t hInv)
     (EndpointQueueLabelsKept.removeFromNotificationWaitQueue st t hInv)
     (FinaliseFrame.removeFromNotificationWaitQueue st t hInv).bindingsSub
