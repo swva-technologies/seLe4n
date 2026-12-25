@@ -633,7 +633,11 @@ calling Lean's module initializers, which had kept every constant of every
 module in the image: the archive builder's `lean_initialize_live_constants`
 initializes only the constants kernel code reads, and the linked images carry
 nothing outside the roots' call graph (the survivor pin is retired). KI2
-moves derived instances of kernel types off the kernel's modules, KI3 removes
+moves derived instances of kernel types off the kernel's modules (its first
+part, at v0.37.191, moved every `Repr`/`ToString` and the comparison and
+default instances nothing kernel-side names to `SeLe4n.Testing.ObjectRepr` and
+`SeLe4n.Testing.ObjectComparison`; a new kernel type adds such instances
+there, never in a kernel module), KI3 removes
 autoParam binders and tactic declarations from them, and KI4 clears the rest
 of both compiled-reach lists. Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).

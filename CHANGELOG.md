@@ -1,4 +1,4 @@
-## v0.37.191 — The kernel image initializes only the constants it reads (WS-KI KI1)
+## v0.37.191 — The kernel image initializes only the constants it reads; kernel types lose their test-only instances (WS-KI KI1, KI2 part 1)
 
 WS-KI opens. The HAL no longer calls Lean's library initializer, which
 evaluated every top-level constant of every module the kernel imports and so
@@ -39,6 +39,21 @@ symbol outside the roots' call graph.
   `check_kernel_entry_exports.py` counts it among the builder's symbols.
 - `scripts/kernel_image_survivors.json` is deleted, and
   `check_kernel_image_survivors.py` fails on any survivor.
+
+### Test-only instances leave the kernel's modules (KI2, first part)
+
+- No kernel module derives or defines a `Repr` or `ToString` any more: the
+  206 `Repr` and 20 `ToString` instances of the image's modules, and the
+  `Repr` clauses of the proof modules outside it, move to
+  `SeLe4n.Testing.ObjectRepr`, in the order of the modules that declare
+  their types.
+- Of the 203 `DecidableEq`, `Inhabited`, `BEq` and `Hashable` instances no
+  image root reaches, the 168 that no kernel code and no proof names move,
+  derived and hand-written alike, to the new `SeLe4n.Testing.ObjectComparison`.
+  The other 35 are named by proofs or specifications; KI2's second part
+  decides them.
+- The compiled-reach pins shrink by what the instances held: `unreached`
+  from 2,289 entries to 1,676 and `classTwoOnly` from 1,161 to 1,081.
 
 ### Plan and pins
 
