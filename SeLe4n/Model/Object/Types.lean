@@ -3838,6 +3838,46 @@ the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/
 @[inline] def isIrqNodeObjId (count : Nat) (oid : SeLe4n.ObjId) : Bool :=
   decide (irqNodeIdBase ≤ oid.toNat) && decide (oid.toNat < irqNodeIdBase + count)
 
+/-- `irqNodeId` as it runs: the line's word added to the base word, with no
+`Nat` addition. -/
+@[inline] def irqNodeIdImpl (line : Nat) : SeLe4n.ObjId := ⟨0x7006 + UInt64.ofNat line⟩
+
+@[csimp] theorem irqNodeId_eq_impl : @irqNodeId = @irqNodeIdImpl := by
+  funext line
+  unfold irqNodeId irqNodeIdImpl SeLe4n.ObjId.ofNat irqNodeIdBase
+  congr 1
+  apply UInt64.toNat_inj.mp
+  have h0 : (0x7006 : UInt64).toNat = 0x7006 := rfl
+  simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
+  omega
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `isIrqNodeObjId` as it runs: the id's word against the base, then its
+offset from the base against the count, with no `Nat` made of the id. -/
+@[inline] def isIrqNodeObjIdImpl (count : Nat) (oid : SeLe4n.ObjId) : Bool :=
+  decide ((0x7006 : UInt64) ≤ oid.word) && wordLtNat (oid.word - 0x7006) count
+
+@[csimp] theorem isIrqNodeObjId_eq_impl : @isIrqNodeObjId = @isIrqNodeObjIdImpl := by
+  funext count oid
+  unfold isIrqNodeObjId isIrqNodeObjIdImpl irqNodeIdBase SeLe4n.ObjId.toNat
+  by_cases h : (0x7006 : UInt64) ≤ oid.word
+  · have hn : 0x7006 ≤ oid.word.toNat := by
+      rw [UInt64.le_iff_toNat_le] at h; simpa using h
+    have hs : (oid.word - 0x7006).toNat = oid.word.toNat - 0x7006 :=
+      UInt64.toNat_sub_of_le _ _ h
+    have hw := wordLtNat_iff (oid.word - 0x7006) count
+    rw [hs] at hw
+    simp only [SeLe4n.ObjId.val, decide_eq_true hn, decide_eq_true h, Bool.true_and]
+    cases hc : wordLtNat (oid.word - 0x7006) count
+    · simp only [hc, Bool.false_eq_true, false_iff] at hw
+      simp only [decide_eq_false_iff_not]; omega
+    · simp only [hc, true_iff] at hw
+      simp only [decide_eq_true_eq]; omega
+  · have hn : ¬ 0x7006 ≤ oid.word.toNat := by
+      rw [UInt64.le_iff_toNat_le] at h; simpa using h
+    simp only [SeLe4n.ObjId.val, decide_eq_false hn, decide_eq_false h, Bool.false_and]
+
 /-- Distinct lines have distinct nodes (lines below `2^32`, as every board's
 are: `InterruptLineSet.capacity`). -/
 theorem irqNodeId_injective {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32)

@@ -283,6 +283,8 @@ ensures that proofs cannot unsoundly reason about device register values.
 -- T6-E: Device-region validation
 -- ============================================================================
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- T6-E: Check whether a physical address falls within any `.device` region
     of the RPi5 memory map. Returns `true` iff the address is in a device
     region (peripherals, MMIO registers). -/

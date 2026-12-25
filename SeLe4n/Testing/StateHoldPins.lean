@@ -111,7 +111,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
       callee := "SeLe4n.Kernel.activateThreadOnCoreImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptEntry",
-      callee := "SeLe4n.Kernel.interruptEntryStep", count := 1 }
+      callee := "SeLe4n.Kernel.interruptEntryStepImpl", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
       callee := "SeLe4n.Kernel.markCandidacyGainFor", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",

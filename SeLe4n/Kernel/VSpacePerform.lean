@@ -143,6 +143,38 @@ for `args.asid`. -/
   st.asidHolds args.asid rootId &&
   mapEpochRoomFor frame.mapEpoch
 
+/-- `vspaceMapAdmittedAt` as it runs: the frame's base checked against the
+physical address width by a shift and for page alignment on its word, so no
+`Nat` is made of the address. -/
+@[inline] def vspaceMapAdmittedAtImpl (st : SystemState) (args : VSpaceMapArgs)
+    (frameCap : Capability) (frame : FrameObject) (rootId : SeLe4n.ObjId) : Bool :=
+  (match frameMappingAdmissible frameCap frame args.perms with
+   | .ok () => true
+   | .error _ => false) &&
+  args.vaddr.inUserWindow &&
+  !capabilityMappingLive st frameCap &&
+  (match validateVSpaceMapPermsForMemoryKind frame.base args.perms st.machine.memoryMap with
+   | .ok _ => true
+   | .error _ => false) &&
+  args.vaddr.isCanonical &&
+  wordBelowPow2 frame.base.word st.machine.physicalAddressWidth &&
+  frame.base.word % 4096 == 0 &&
+  args.perms.wxCompliant &&
+  Architecture.pageMappingAligned args.vaddr frame.base &&
+  (match st.getVSpaceRoot? rootId with
+   | some root =>
+     root.asid == args.asid && decide (args.asid ≠ SeLe4n.ASID.invalid)
+   | none => false) &&
+  Architecture.leafDescriptorAt st rootId args.vaddr == 0 &&
+  st.asidHolds args.asid rootId &&
+  mapEpochRoomFor frame.mapEpoch
+
+@[csimp] theorem vspaceMapAdmittedAt_eq_impl : @vspaceMapAdmittedAt = @vspaceMapAdmittedAtImpl := by
+  funext st args frameCap frame rootId
+  unfold vspaceMapAdmittedAt vspaceMapAdmittedAtImpl
+  rw [wordBelowPow2_eq, ← word_toNat_mod_4096_beq]
+  rfl
+
 -- ============================================================================
 -- An admitted map is its writes
 -- ============================================================================

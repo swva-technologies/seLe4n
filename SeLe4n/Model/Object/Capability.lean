@@ -627,6 +627,29 @@ theorem capDataGuardSize_lt (w : UInt64) : (capDataGuardSize w).toNat < 64 := by
     rw [UInt64.toNat_and]; exact Nat.and_le_right
   omega
 
+/-- Whether a guard of `capDataGuardSize w` bits beside a radix of `radix` bits
+overruns the word (`64 < guardSize + radix`), on words: no `Nat` sum is made
+(`capDataGuardOverflowsW_eq`). -/
+@[inline] def capDataGuardOverflowsW (w : UInt64) (radix : Nat) : Bool :=
+  if radix ≤ 64 then 64 < (w &&& 63) + UInt64.ofNat radix else true
+
+theorem capDataGuardOverflowsW_eq (w : UInt64) (radix : Nat) :
+    capDataGuardOverflowsW w radix = decide (64 < (capDataGuardSize w).toNat + radix) := by
+  unfold capDataGuardOverflowsW
+  rw [toNat_capDataGuardSize]
+  have hg : (w &&& 63).toNat ≤ 63 := by
+    rw [UInt64.toNat_and]; exact Nat.and_le_right
+  by_cases h : radix ≤ 64
+  · rw [if_pos h]
+    have hs : ((w &&& 63) + UInt64.ofNat radix).toNat = (w &&& 63).toNat + radix := by
+      rw [UInt64.toNat_add, UInt64.toNat_ofNat']
+      have : radix % 2 ^ 64 = radix := Nat.mod_eq_of_lt (by omega)
+      rw [this]; exact Nat.mod_eq_of_lt (by omega)
+    simp only [decide_eq_decide, UInt64.lt_iff_toNat_lt, hs]
+    rfl
+  · rw [if_neg h]
+    exact (decide_eq_true (by omega)).symm
+
 theorem capDataGuard_lt (w : UInt64) :
     (capDataGuard w).toNat < 2 ^ (capDataGuardSize w).toNat := by
   have hs := capDataGuardSize_lt w

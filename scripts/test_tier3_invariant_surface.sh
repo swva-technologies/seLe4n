@@ -10062,7 +10062,7 @@ run_check "INVARIANT" rg -n '^gate test_qemu_smp_shootdown_stress\.sh$' scripts/
 # every per-core entry does and reads nothing at a core the model lacks.
 run_check "INVARIANT" rg -n -U '@\[export lean_per_core_stats_component\]\ndef perCoreStatsComponentExport \(coreId selector : UInt64\) : BaseIO UInt64 :=' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n -U 'match coreIdOfUInt64\? coreId with\n\s+\| some core => perCoreStatsComponent core selector\n\s+\| none => pure perCoreStatsRefused' SeLe4n/Kernel/Concurrency/Runtime.lean
-run_check "INVARIANT" rg -n -U 'if selector < 5 then\n\s+match selector\.toNat with\n\s+\| 0 => s\.irqs\n\s+\| 1 => s\.timerTicks\n\s+\| 2 => s\.sgis\n\s+\| 3 => s\.syscalls\n\s+\| 4 => if perCoreStatsPlausible s then 1 else 0\n\s+\| _ => perCoreStatsRefused' SeLe4n/Kernel/Concurrency/Runtime.lean
+run_check "INVARIANT" rg -n -U 'if selector = 0 then s\.irqs\n\s+else if selector = 1 then s\.timerTicks\n\s+else if selector = 2 then s\.sgis\n\s+else if selector = 3 then s\.syscalls\n\s+else if selector = 4 then \(if perCoreStatsPlausible s then 1 else 0\)\n\s+else perCoreStatsRefused' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^def perCoreStatsRefused : UInt64 := 0xFFFFFFFFFFFFFFFF$' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem perCoreStatsRefused_ne_zero($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem perCoreStatsRefused_ne_one($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
@@ -20523,7 +20523,7 @@ run_check "INVARIANT" rg -n '^  SeLe4n\.Testing\.runOffBoardInterruptLineChecks$
 run_check "INVARIANT" rg -n '^  runBootInterruptHandlerChecks$' tests/SmpIdleSuite.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerAck_ok($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/InterruptMask.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?def handleInterruptOnCore \(' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
-run_check "INVARIANT" rg -n '^(@\[inline\] )?def interruptEntryStep \(' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
+run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def interruptEntryStep \(' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
 run_check "INVARIANT" rg -n '^theorem interruptEntryStep_preserves_objects_invExt($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/InterruptDelivery.lean
 # The signal stages the badge into the woken thread's frame, as the syscall's
 # signal arm does, and runs in place through its `@[csimp]` fast form.

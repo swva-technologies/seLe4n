@@ -278,7 +278,7 @@ def handleInterruptOnCore (st : SystemState) (c : CoreId) (line : Nat) :
 
 /-- **The interrupt entry's step**, over the raw core id and INTID the HAL
 passes: inert unless the id names a core and the INTID a device line. -/
-def interruptEntryStep (st : SystemState) (coreId intId : UInt64) :
+noncomputable def interruptEntryStep (st : SystemState) (coreId intId : UInt64) :
     SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => st
@@ -286,6 +286,40 @@ def interruptEntryStep (st : SystemState) (coreId intId : UInt64) :
       if Architecture.deviceInterruptLine st intId.toNat then
         handleInterruptOnCore st c intId.toNat
       else st
+
+/-- `interruptEntryStep` as it runs: a line at or past the model's last is no
+device line (`deviceInterruptLineUnder`), so the step leaves the state as it
+is, and a line below it is read off its word without a `Nat` made of the full
+word. Out of line, as the step it computes. -/
+def interruptEntryStepImpl (st : SystemState) (coreId intId : UInt64) :
+    SystemState :=
+  match Concurrency.coreIdOfUInt64? coreId with
+  | none => st
+  | some c =>
+      if intId < 320 then
+        if Architecture.deviceInterruptLine st (wordToNatSmall intId) then
+          handleInterruptOnCore st c (wordToNatSmall intId)
+        else st
+      else st
+
+@[csimp] theorem interruptEntryStep_eq_impl : @interruptEntryStep = @interruptEntryStepImpl := by
+  funext st coreId intId
+  unfold interruptEntryStep interruptEntryStepImpl
+  cases Concurrency.coreIdOfUInt64? coreId with
+  | none => rfl
+  | some c =>
+    simp only
+    by_cases h : intId < 320
+    · have hn : intId.toNat < 320 := by rw [UInt64.lt_iff_toNat_lt] at h; simpa using h
+      rw [if_pos h, wordToNatSmall_eq (by omega)]
+    · have hn : ¬ intId.toNat < 320 := by rw [UInt64.lt_iff_toNat_lt] at h; simpa using h
+      have hd : Architecture.deviceInterruptLine st intId.toNat = false := by
+        unfold Architecture.deviceInterruptLine Architecture.deviceInterruptLineUnder
+          Architecture.modelInterruptLineCount
+        simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        exact Or.inr hn
+      rw [if_neg h, hd]
+      rfl
 
 /-! ### The step's shape -/
 
