@@ -120,6 +120,25 @@ theorem decodeMsgInfoWord_eq (w : UInt64) :
     have := UInt64.toNat_lt_size w; simp [UInt64.size] at this; omega
   rw [hLen, h2, h3, h4, ite_eq_left hLab]
 
+/-- `decodeMsgInfoWord` as compiled: each small field narrowed to a word that
+holds it before it becomes a `Nat` (`wordToNatSmall`), so not even the field
+reads convert a full-width word. -/
+@[inline] def decodeMsgInfoWordImpl (w : UInt64) : Except KernelError MessageInfo :=
+  .ok { length := wordToNatSmall (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120),
+        extraCaps := wordToNatSmall ((w >>> 7) &&& 3),
+        label := (w >>> 12).toNat, capsUnwrapped := wordToNatSmall ((w >>> 9) &&& 7) }
+
+@[csimp] theorem decodeMsgInfoWord_eq_impl : @decodeMsgInfoWord = @decodeMsgInfoWordImpl := by
+  funext w
+  unfold decodeMsgInfoWord decodeMsgInfoWordImpl
+  rw [wordToNatSmall_and _ _ (by decide), wordToNatSmall_and _ _ (by decide)]
+  have hS : wordToNatSmall (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120) =
+      (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat := by
+    split
+    · exact wordToNatSmall_and _ _ (by decide)
+    · rfl
+  rw [hS]
+
 /-- `decodeMsgInfo` as compiled: read off the register's word
 (`decodeMsgInfoWord`), so no heap number is built (WS-SX SX1.3). -/
 @[inline] def decodeMsgInfoOfWord (rv : RegValue) : Except KernelError MessageInfo :=

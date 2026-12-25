@@ -951,6 +951,12 @@ theorem wordToNatSmall_eq {w : UInt64} (h : w.toNat < 2 ^ 32) : wordToNatSmall w
   unfold wordToNatSmall
   rw [UInt64.toNat_toUInt32]; exact Nat.mod_eq_of_lt h
 
+/-- A masked word read through `wordToNatSmall` is its value, the mask being
+below `2 ^ 32`. -/
+theorem wordToNatSmall_and (w m : UInt64) (h : m.toNat < 2 ^ 32) :
+    wordToNatSmall (w &&& m) = (w &&& m).toNat :=
+  wordToNatSmall_eq (Nat.lt_of_le_of_lt (by rw [UInt64.toNat_and]; exact Nat.and_le_right) h)
+
 /-- Whether word `w` is below `2 ^ n`, by a shift: no `Nat` is made of the word
 or of the power (`wordBelowPow2_eq`). -/
 @[inline] def wordBelowPow2 (w : UInt64) (n : Nat) : Bool :=
