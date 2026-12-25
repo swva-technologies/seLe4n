@@ -21,30 +21,30 @@ long as the queue. -/
 namespace SeLe4n.Kernel.WaitRing
 
 section
-variable (prio : Nat → Nat)
+variable (prio : Word → Nat)
 
 /-- Non-increasing priority: FIFO among equals is the list order. -/
-def Sorted (q : List Nat) : Prop := q.Pairwise (fun a b => prio b ≤ prio a)
+def Sorted (q : List Word) : Prop := q.Pairwise (fun a b => prio b ≤ prio a)
 
 /-- The first member of each run of equal priority, after a member of priority `pp`. -/
-def leadersFrom (pp : Nat) : List Nat → List Nat
+def leadersFrom (pp : Nat) : List Word → List Word
   | [] => []
   | b :: r => if prio b = pp then leadersFrom (prio b) r else b :: leadersFrom (prio b) r
 
 /-- The first member of each priority run. -/
-def leaders : List Nat → List Nat
+def leaders : List Word → List Word
   | [] => []
   | a :: r => a :: leadersFrom prio (prio a) r
 
 end
 
-variable {prio : Nat → Nat}
+variable {prio : Word → Nat}
 
-theorem leadersFrom_cons (pp b : Nat) (r : List Nat) :
+theorem leadersFrom_cons (pp : Nat) (b : Word) (r : List Word) :
     leadersFrom prio pp (b :: r) =
       if prio b = pp then leadersFrom prio (prio b) r else b :: leadersFrom prio (prio b) r := rfl
 
-theorem leadersFrom_sublist : ∀ (pp : Nat) (l : List Nat), (leadersFrom prio pp l).Sublist l
+theorem leadersFrom_sublist : ∀ (pp : Nat) (l : List Word), (leadersFrom prio pp l).Sublist l
   | _, [] => List.Sublist.slnil
   | pp, b :: r => by
       rw [leadersFrom_cons]
@@ -52,23 +52,23 @@ theorem leadersFrom_sublist : ∀ (pp : Nat) (l : List Nat), (leadersFrom prio p
       · exact (leadersFrom_sublist _ r).cons b
       · exact (leadersFrom_sublist _ r).cons_cons b
 
-theorem leaders_sublist : ∀ (l : List Nat), (leaders prio l).Sublist l
+theorem leaders_sublist : ∀ (l : List Word), (leaders prio l).Sublist l
   | [] => List.Sublist.slnil
   | a :: r => (leadersFrom_sublist _ r).cons_cons a
 
 /-- The priority of the last member, or `pp` for an empty list. -/
-def lastPrio (prio : Nat → Nat) (pp : Nat) : List Nat → Nat
+def lastPrio (prio : Word → Nat) (pp : Nat) : List Word → Nat
   | [] => pp
   | b :: r => lastPrio prio (prio b) r
 
-theorem lastPrio_eq (pp : Nat) : ∀ (l : List Nat) (h : l ≠ []), lastPrio prio pp l = prio (l.getLast h)
+theorem lastPrio_eq (pp : Nat) : ∀ (l : List Word) (h : l ≠ []), lastPrio prio pp l = prio (l.getLast h)
   | [], h => absurd rfl h
   | [b], _ => rfl
   | b :: c :: r, _ => by
       show lastPrio prio (prio b) (c :: r) = _
       rw [lastPrio_eq (prio b) (c :: r) (by simp), List.getLast_cons_cons]
 
-theorem leadersFrom_append : ∀ (pp : Nat) (l m : List Nat),
+theorem leadersFrom_append : ∀ (pp : Nat) (l m : List Word),
     leadersFrom prio pp (l ++ m) = leadersFrom prio pp l ++ leadersFrom prio (lastPrio prio pp l) m
   | _, [], _ => rfl
   | pp, b :: r, m => by
@@ -76,7 +76,7 @@ theorem leadersFrom_append : ∀ (pp : Nat) (l m : List Nat),
       simp only [List.cons_append, leadersFrom_cons, lastPrio]
       split <;> simp [ih]
 
-theorem leaders_append_of_ne_nil (l m : List Nat) (h : l ≠ []) :
+theorem leaders_append_of_ne_nil (l m : List Word) (h : l ≠ []) :
     leaders prio (l ++ m) = leaders prio l ++ leadersFrom prio (prio (l.getLast h)) m := by
   cases l with
   | nil => exact absurd rfl h
@@ -87,7 +87,7 @@ theorem leaders_append_of_ne_nil (l m : List Nat) (h : l ≠ []) :
 
 /-- Walking the leaders finds the first member below a priority: a member of
 the same priority as its predecessor is never the first one below. -/
-theorem find_leadersFrom (p : Nat) : ∀ (pp : Nat) (r : List Nat), ¬ pp < p →
+theorem find_leadersFrom (p : Nat) : ∀ (pp : Nat) (r : List Word), ¬ pp < p →
     (leadersFrom prio pp r).find? (fun x => decide (prio x < p)) =
       r.find? (fun x => decide (prio x < p))
   | _, [], _ => rfl
@@ -103,7 +103,7 @@ theorem find_leadersFrom (p : Nat) : ∀ (pp : Nat) (r : List Nat), ¬ pp < p �
         · simp only [List.find?_cons, hb, decide_false]
           exact find_leadersFrom p (prio b) r hb
 
-theorem find_leaders (p : Nat) (q : List Nat) :
+theorem find_leaders (p : Nat) (q : List Word) :
     (leaders prio q).find? (fun x => decide (prio x < p)) = q.find? (fun x => decide (prio x < p)) := by
   cases q with
   | nil => rfl
@@ -115,7 +115,7 @@ theorem find_leaders (p : Nat) (q : List Nat) :
 
 /-- Leaders after a member of priority `pp`, in a sorted list bounded by `pp`,
 are strictly decreasing and strictly below `pp`. -/
-theorem leadersFrom_strict : ∀ (pp : Nat) (r : List Nat), (∀ x ∈ r, prio x ≤ pp) → Sorted prio r →
+theorem leadersFrom_strict : ∀ (pp : Nat) (r : List Word), (∀ x ∈ r, prio x ≤ pp) → Sorted prio r →
     (∀ x ∈ leadersFrom prio pp r, prio x < pp) ∧
       (leadersFrom prio pp r).Pairwise (fun a b => prio b < prio a)
   | _, [], _, _ => by simp [leadersFrom]
@@ -137,7 +137,7 @@ theorem leadersFrom_strict : ∀ (pp : Nat) (r : List Nat), (∀ x ∈ r, prio x
         · exact hlt
         · exact Nat.lt_trans (ih1 x hx) hlt
 
-theorem leaders_strict (q : List Nat) (hs : Sorted prio q) :
+theorem leaders_strict (q : List Word) (hs : Sorted prio q) :
     (leaders prio q).Pairwise (fun a b => prio b < prio a) := by
   cases q with
   | nil => exact List.Pairwise.nil
@@ -146,7 +146,7 @@ theorem leaders_strict (q : List Nat) (hs : Sorted prio q) :
       exact List.pairwise_cons.mpr ⟨h1, h2⟩
 
 /-- A strictly decreasing list of priorities below `M` has at most `M` members. -/
-theorem length_le_of_strict : ∀ (M : Nat) (L : List Nat), L.Pairwise (fun a b => prio b < prio a) →
+theorem length_le_of_strict : ∀ (M : Nat) (L : List Word), L.Pairwise (fun a b => prio b < prio a) →
     (∀ x ∈ L, prio x < M) → L.length ≤ M
   | _, [], _, _ => Nat.zero_le _
   | M, a :: r, hp, hb => by
@@ -155,7 +155,7 @@ theorem length_le_of_strict : ∀ (M : Nat) (L : List Nat), L.Pairwise (fun a b 
       simp only [List.length_cons]; omega
 
 /-- The leader walk's step count is bounded by the number of priorities. -/
-theorem leaders_length_le (M : Nat) (q : List Nat) (hs : Sorted prio q) (hb : ∀ x ∈ q, prio x < M) :
+theorem leaders_length_le (M : Nat) (q : List Word) (hs : Sorted prio q) (hb : ∀ x ∈ q, prio x < M) :
     (leaders prio q).length ≤ M :=
   length_le_of_strict M _ (leaders_strict q hs) (fun x hx => hb x ((leaders_sublist q).subset hx))
 

@@ -19,36 +19,36 @@ order.  `insert` places a waiter behind every waiter of its priority or higher
 (`remove_spec`). -/
 namespace SeLe4n.Kernel.WaitRing
 
-theorem ring_next {nx pv : Nat → Nat} {l1 l2 : List Nat} {c d : Nat}
+theorem ring_next {nx pv : Word → Word} {l1 l2 : List Word} {c d : Word}
     (h : Ring nx pv (l1 ++ c :: d :: l2)) : nx c = d :=
   ((chain_append (nx := nx) (pv := pv) l1 (c :: d :: l2)).mp h.1).2.1.1
 
-theorem ring_prev {nx pv : Nat → Nat} {l1 l2 : List Nat} {b : Nat} (hl : l1 ≠ [])
+theorem ring_prev {nx pv : Word → Word} {l1 l2 : List Word} {b : Word} (hl : l1 ≠ [])
     (h : Ring nx pv (l1 ++ b :: l2)) : pv b = l1.getLast hl :=
   (((chain_append (nx := nx) (pv := pv) l1 (b :: l2)).mp h.1).2.2 _ b
     (List.getLast?_eq_some_getLast hl) rfl).2
 
-theorem ring_last {nx pv : Nat → Nat} {l : List Nat} {c : Nat}
+theorem ring_last {nx pv : Word → Word} {l : List Word} {c : Word}
     (h : Ring nx pv (l ++ [c])) : nx c = (l ++ [c]).head (by simp) := by
   have := (h.2 (by simp)).1
   simpa using this
 
-theorem ring_head_prev {nx pv : Nat → Nat} {a : Nat} {r : List Nat}
+theorem ring_head_prev {nx pv : Word → Word} {a : Word} {r : List Word}
     (h : Ring nx pv (a :: r)) : pv a = (a :: r).getLast (by simp) :=
   (h.2 (by simp)).2
 
 /-- Walk the leader ring from `cur`, at most `fuel` steps: the first leader
 below priority `p`, or `none` once the walk comes back round to `start`. -/
-def walk (gn prio : Nat → Nat) (p start : Nat) : Nat → Nat → Option Nat
+def walk (gn : Word → Word) (prio : Word → Nat) (p : Nat) (start : Word) : Nat → Word → Option Word
   | 0, _ => none
   | fuel + 1, cur =>
       if prio cur < p then some cur
       else if gn cur = start then none
       else walk gn prio p start fuel (gn cur)
 
-theorem walk_spec {gn gp prio : Nat → Nat} {p start : Nat} {L : List Nat}
+theorem walk_spec {gn gp : Word → Word} {prio : Word → Nat} {p : Nat} {start : Word} {L : List Word}
     (hr : Ring gn gp L) (hnd : L.Nodup) (hs : L.head? = some start) :
-    ∀ (l2 l1 : List Nat) (cur fuel : Nat), L = l1 ++ cur :: l2 → (cur :: l2).length ≤ fuel →
+    ∀ (l2 l1 : List Word) (cur : Word) (fuel : Nat), L = l1 ++ cur :: l2 → (cur :: l2).length ≤ fuel →
       walk gn prio p start fuel cur = (cur :: l2).find? (fun x => decide (prio x < p))
   | l2, l1, cur, 0, _, hf => by simp at hf
   | l2, l1, cur, fuel + 1, hL, hf => by
@@ -82,18 +82,18 @@ theorem walk_spec {gn gp prio : Nat → Nat} {p start : Nat} {L : List Nat}
 
 /-- The threads' link words and priorities, and the queue's one word. -/
 structure St where
-  nx : Nat → Nat
-  pv : Nat → Nat
-  gn : Nat → Nat
-  gp : Nat → Nat
-  prio : Nat → Nat
-  head : Nat
+  nx : Word → Word
+  pv : Word → Word
+  gn : Word → Word
+  gp : Word → Word
+  prio : Word → Nat
+  head : Word
 
 def maxPrio : Nat := 256
 
 /-- The queue `q`, highest priority first and FIFO within a priority, is what
 the word and the links describe. -/
-structure Inv (s : St) (q : List Nat) : Prop where
+structure Inv (s : St) (q : List Word) : Prop where
   nodup : q.Nodup
   nonzero : 0 ∉ q
   head : s.head = q.headD 0
@@ -102,14 +102,14 @@ structure Inv (s : St) (q : List Nat) : Prop where
   lring : Ring s.gn s.gp (leaders s.prio q)
   bound : ∀ x ∈ q, s.prio x < maxPrio
 
-def spliceMain (s : St) (t b : Nat) : St :=
+def spliceMain (s : St) (t b : Word) : St :=
   { s with nx := upd (upd s.nx (s.pv b) t) t b, pv := upd (upd s.pv b t) t (s.pv b) }
 
-def spliceLeader (s : St) (t b : Nat) : St :=
+def spliceLeader (s : St) (t b : Word) : St :=
   { s with gn := upd (upd s.gn (s.gp b) t) t b, gp := upd (upd s.gp b t) t (s.gp b) }
 
 /-- Enqueue `t` behind every waiter of its priority or higher. -/
-def insert (s : St) (t : Nat) : St :=
+def insert (s : St) (t : Word) : St :=
   if s.head = 0 then
     { s with nx := upd s.nx t t, pv := upd s.pv t t, gn := upd s.gn t t, gp := upd s.gp t t,
              head := t }
@@ -123,7 +123,7 @@ def insert (s : St) (t : Nat) : St :=
         if s.prio (s.pv s.head) = s.prio t then spliceMain s t s.head
         else spliceLeader (spliceMain s t s.head) t s.head
 
-theorem sorted_insert {prio : Nat → Nat} {l1 l2 : List Nat} {t : Nat}
+theorem sorted_insert {prio : Word → Nat} {l1 l2 : List Word} {t : Word}
     (hs : Sorted prio (l1 ++ l2)) (h1 : ∀ x ∈ l1, ¬ prio x < prio t) (h2 : ∀ x ∈ l2, prio x < prio t) :
     Sorted prio (l1 ++ t :: l2) := by
   unfold Sorted at *
@@ -136,46 +136,46 @@ theorem sorted_insert {prio : Nat → Nat} {l1 l2 : List Nat} {t : Nat}
   · exact Nat.le_of_not_lt (h1 a ha)
   · exact hx a ha b hb
 
-theorem nodup_leaders {prio : Nat → Nat} {q : List Nat} (h : q.Nodup) : (leaders prio q).Nodup :=
+theorem nodup_leaders {prio : Word → Nat} {q : List Word} (h : q.Nodup) : (leaders prio q).Nodup :=
   h.sublist (leaders_sublist q)
 
-theorem not_mem_leaders {prio : Nat → Nat} {q : List Nat} {t : Nat} (h : t ∉ q) :
+theorem not_mem_leaders {prio : Word → Nat} {q : List Word} {t : Word} (h : t ∉ q) :
     t ∉ leaders prio q := fun hm => h ((leaders_sublist q).subset hm)
 
 
-@[simp] theorem spliceMain_prio (s : St) (t b : Nat) : (spliceMain s t b).prio = s.prio := rfl
-@[simp] theorem spliceMain_gn (s : St) (t b : Nat) : (spliceMain s t b).gn = s.gn := rfl
-@[simp] theorem spliceMain_gp (s : St) (t b : Nat) : (spliceMain s t b).gp = s.gp := rfl
-@[simp] theorem spliceMain_head (s : St) (t b : Nat) : (spliceMain s t b).head = s.head := rfl
-@[simp] theorem spliceLeader_prio (s : St) (t b : Nat) : (spliceLeader s t b).prio = s.prio := rfl
-@[simp] theorem spliceLeader_nx (s : St) (t b : Nat) : (spliceLeader s t b).nx = s.nx := rfl
-@[simp] theorem spliceLeader_pv (s : St) (t b : Nat) : (spliceLeader s t b).pv = s.pv := rfl
-@[simp] theorem spliceLeader_head (s : St) (t b : Nat) : (spliceLeader s t b).head = s.head := rfl
+@[simp] theorem spliceMain_prio (s : St) (t b : Word) : (spliceMain s t b).prio = s.prio := rfl
+@[simp] theorem spliceMain_gn (s : St) (t b : Word) : (spliceMain s t b).gn = s.gn := rfl
+@[simp] theorem spliceMain_gp (s : St) (t b : Word) : (spliceMain s t b).gp = s.gp := rfl
+@[simp] theorem spliceMain_head (s : St) (t b : Word) : (spliceMain s t b).head = s.head := rfl
+@[simp] theorem spliceLeader_prio (s : St) (t b : Word) : (spliceLeader s t b).prio = s.prio := rfl
+@[simp] theorem spliceLeader_nx (s : St) (t b : Word) : (spliceLeader s t b).nx = s.nx := rfl
+@[simp] theorem spliceLeader_pv (s : St) (t b : Word) : (spliceLeader s t b).pv = s.pv := rfl
+@[simp] theorem spliceLeader_head (s : St) (t b : Word) : (spliceLeader s t b).head = s.head := rfl
 
-theorem leaders_cons_cons_ne {prio : Nat → Nat} {t b : Nat} {l : List Nat} (h : prio b ≠ prio t) :
+theorem leaders_cons_cons_ne {prio : Word → Nat} {t b : Word} {l : List Word} (h : prio b ≠ prio t) :
     leaders prio (t :: b :: l) = t :: leaders prio (b :: l) := by
   simp [leaders, leadersFrom_cons, h]
 
-theorem leaders_join_run {prio : Nat → Nat} {l1 m : List Nat} {t : Nat} (hl : l1 ≠ [])
+theorem leaders_join_run {prio : Word → Nat} {l1 m : List Word} {t : Word} (hl : l1 ≠ [])
     (h : prio (l1.getLast hl) = prio t) :
     leaders prio (l1 ++ t :: m) = leaders prio (l1 ++ m) := by
   rw [leaders_append_of_ne_nil _ _ hl, leaders_append_of_ne_nil _ _ hl, leadersFrom_cons, h]
   simp only [ite_true]
 
-theorem leaders_new_run {prio : Nat → Nat} {l1 l2 : List Nat} {t b : Nat} (hl : l1 ≠ [])
+theorem leaders_new_run {prio : Word → Nat} {l1 l2 : List Word} {t b : Word} (hl : l1 ≠ [])
     (h1 : prio t ≠ prio (l1.getLast hl)) (h2 : prio b ≠ prio t) (h3 : prio b ≠ prio (l1.getLast hl)) :
     leaders prio (l1 ++ t :: b :: l2) = leaders prio l1 ++ t :: b :: leadersFrom prio (prio b) l2 ∧
       leaders prio (l1 ++ b :: l2) = leaders prio l1 ++ b :: leadersFrom prio (prio b) l2 := by
   rw [leaders_append_of_ne_nil _ _ hl, leaders_append_of_ne_nil _ _ hl]
   simp [leadersFrom_cons, h1, h2, h3]
 
-theorem leaders_snoc {prio : Nat → Nat} {q : List Nat} {t : Nat} (hq : q ≠ []) :
+theorem leaders_snoc {prio : Word → Nat} {q : List Word} {t : Word} (hq : q ≠ []) :
     leaders prio (q ++ [t]) =
       if prio t = prio (q.getLast hq) then leaders prio q else leaders prio q ++ [t] := by
   rw [leaders_append_of_ne_nil _ _ hq, leadersFrom_cons]
   split <;> simp [leadersFrom]
 
-theorem insert_spec (s : St) (q : List Nat) (t : Nat) (hi : Inv s q) (ht : t ∉ q) (ht0 : t ≠ 0)
+theorem insert_spec (s : St) (q : List Word) (t : Word) (hi : Inv s q) (ht : t ∉ q) (ht0 : t ≠ 0)
     (htb : s.prio t < maxPrio) :
     ∃ l1 l2, q = l1 ++ l2 ∧ (∀ x ∈ l1, ¬ s.prio x < s.prio t) ∧ (∀ x ∈ l2, s.prio x < s.prio t) ∧
       Inv (insert s t) (l1 ++ t :: l2) := by
@@ -325,31 +325,31 @@ theorem insert_spec (s : St) (q : List Nat) (t : Nat) (hi : Inv s q) (ht : t ∉
 
 
 
-def removeLink (s : St) (t : Nat) : St :=
+def removeLink (s : St) (t : Word) : St :=
   { s with nx := upd s.nx (s.pv t) (s.nx t), pv := upd s.pv (s.nx t) (s.pv t) }
 
-def removeLeader (s : St) (t : Nat) : St :=
+def removeLeader (s : St) (t : Word) : St :=
   { s with gn := upd s.gn (s.gp t) (s.gn t), gp := upd s.gp (s.gn t) (s.gp t) }
 
 /-- Dequeue `t` from anywhere in the queue (a cancel, a timeout, or the head on a
 rendezvous). Constant time: no walk. -/
-def leaderFix (s : St) (t : Nat) : St :=
+def leaderFix (s : St) (t : Word) : St :=
   if t = s.head ∨ s.prio (s.pv t) ≠ s.prio t then
     -- `t` leads its run: its successor in the run takes over, or the run ends
     if s.nx t ≠ s.head ∧ s.prio (s.nx t) = s.prio t then removeLeader (spliceLeader s (s.nx t) t) t
     else removeLeader s t
   else s
 
-def remove (s : St) (t : Nat) : St :=
+def remove (s : St) (t : Word) : St :=
   if s.nx t = t then { s with head := 0 }
   else { removeLink (leaderFix s t) t with head := if t = s.head then s.nx t else s.head }
 
-@[simp] theorem removeLeader_nx (s : St) (t : Nat) : (removeLeader s t).nx = s.nx := rfl
-@[simp] theorem removeLeader_pv (s : St) (t : Nat) : (removeLeader s t).pv = s.pv := rfl
-@[simp] theorem removeLeader_prio (s : St) (t : Nat) : (removeLeader s t).prio = s.prio := rfl
-@[simp] theorem removeLeader_head (s : St) (t : Nat) : (removeLeader s t).head = s.head := rfl
+@[simp] theorem removeLeader_nx (s : St) (t : Word) : (removeLeader s t).nx = s.nx := rfl
+@[simp] theorem removeLeader_pv (s : St) (t : Word) : (removeLeader s t).pv = s.pv := rfl
+@[simp] theorem removeLeader_prio (s : St) (t : Word) : (removeLeader s t).prio = s.prio := rfl
+@[simp] theorem removeLeader_head (s : St) (t : Word) : (removeLeader s t).head = s.head := rfl
 
-theorem nodup_insert {l1 l2 : List Nat} {t : Nat} (hnd : (l1 ++ l2).Nodup) (ht : t ∉ l1 ++ l2) :
+theorem nodup_insert {l1 l2 : List Word} {t : Word} (hnd : (l1 ++ l2).Nodup) (ht : t ∉ l1 ++ l2) :
     (l1 ++ t :: l2).Nodup := by
   rw [List.nodup_append] at hnd ⊢
   refine ⟨hnd.1, List.nodup_cons.mpr ⟨fun h => ht (by simp [h]), hnd.2.1⟩, ?_⟩
@@ -358,16 +358,16 @@ theorem nodup_insert {l1 l2 : List Nat} {t : Nat} (hnd : (l1 ++ l2).Nodup) (ht :
   · intro e; subst e; exact ht (by simp [ha])
   · exact hnd.2.2 a ha b hb
 
-theorem leadersFrom_cons_ne {prio : Nat → Nat} {pp c : Nat} {m : List Nat} (h : prio c ≠ pp) :
+theorem leadersFrom_cons_ne {prio : Word → Nat} {pp : Nat} {c : Word} {m : List Word} (h : prio c ≠ pp) :
     leadersFrom prio pp (c :: m) = c :: leadersFrom prio (prio c) m := by
   simp [leadersFrom_cons, h]
 
 /-- The priority a list's leaders end on, with `prio t + 1` standing for "none
 yet" (no member of a sorted list behind `t` has it). -/
-def endPrio (prio : Nat → Nat) (t : Nat) (l1 : List Nat) : Nat :=
+def endPrio (prio : Word → Nat) (t : Word) (l1 : List Word) : Nat :=
   if h : l1 = [] then prio t + 1 else prio (l1.getLast h)
 
-theorem leaders_append_cons {prio : Nat → Nat} (t : Nat) (l1 m : List Nat) (c : Nat)
+theorem leaders_append_cons {prio : Word → Nat} (t : Word) (l1 m : List Word) (c : Word)
     (h : l1 = [] → prio c ≠ endPrio prio t l1) :
     leaders prio (l1 ++ c :: m) = leaders prio l1 ++ leadersFrom prio (endPrio prio t l1) (c :: m) := by
   by_cases hl : l1 = []
@@ -378,14 +378,14 @@ theorem leaders_append_cons {prio : Nat → Nat} (t : Nat) (l1 m : List Nat) (c 
   · rw [leaders_append_of_ne_nil _ _ hl]
     simp [endPrio, hl]
 
-@[simp] theorem leaderFix_nx (s : St) (t : Nat) : (leaderFix s t).nx = s.nx := by
+@[simp] theorem leaderFix_nx (s : St) (t : Word) : (leaderFix s t).nx = s.nx := by
   unfold leaderFix; split <;> (try split) <;> rfl
-@[simp] theorem leaderFix_pv (s : St) (t : Nat) : (leaderFix s t).pv = s.pv := by
+@[simp] theorem leaderFix_pv (s : St) (t : Word) : (leaderFix s t).pv = s.pv := by
   unfold leaderFix; split <;> (try split) <;> rfl
-@[simp] theorem leaderFix_prio (s : St) (t : Nat) : (leaderFix s t).prio = s.prio := by
+@[simp] theorem leaderFix_prio (s : St) (t : Word) : (leaderFix s t).prio = s.prio := by
   unfold leaderFix; split <;> (try split) <;> rfl
 
-theorem remove_spec (s : St) (q : List Nat) (t : Nat) (hi : Inv s q) (ht : t ∈ q) :
+theorem remove_spec (s : St) (q : List Word) (t : Word) (hi : Inv s q) (ht : t ∈ q) :
     ∃ l1 l2, q = l1 ++ t :: l2 ∧ Inv (remove s t) (l1 ++ l2) := by
   obtain ⟨l1, l2, rfl⟩ := List.append_of_mem ht
   refine ⟨l1, l2, rfl, ?_⟩
@@ -550,13 +550,13 @@ theorem remove_spec (s : St) (q : List Nat) (t : Nat) (hi : Inv s q) (ht : t ∈
             simpa [removeLeader] using h2
 
 /-- A priority change on a waiter: out, new priority, back in (seL4's `reorderNTFN`). -/
-def reprioritise (s : St) (t newPrio : Nat) : St :=
+def reprioritise (s : St) (t : Word) (newPrio : Nat) : St :=
   insert { remove s t with prio := upd s.prio t newPrio } t
 
 /-- Pop the first waiter (a signal wakes the head). -/
 def popHead (s : St) : St := remove s s.head
 
-theorem popHead_spec (s : St) (a : Nat) (r : List Nat) (hi : Inv s (a :: r)) :
+theorem popHead_spec (s : St) (a : Word) (r : List Word) (hi : Inv s (a :: r)) :
     Inv (popHead s) r := by
   have ha : s.head = a := by simpa using hi.head
   obtain ⟨l1, l2, hq, hi'⟩ := remove_spec s (a :: r) a hi (by simp)
@@ -571,5 +571,55 @@ theorem popHead_spec (s : St) (a : Nat) (r : List Nat) (hi : Inv s (a :: r)) :
   simp only [List.nil_append, List.cons.injEq] at hq
   obtain ⟨-, rfl⟩ := hq
   unfold popHead; rw [ha]; simpa using hi'
+
+/-! ## Frames
+
+A queue's invariant reads the links and priorities of its own members only, so
+a write anywhere else keeps it. -/
+
+/-- A ring reads its links at its members only. -/
+theorem ring_frame {nx pv nx' pv' : Word → Word} {l : List Word} (hr : Ring nx pv l)
+    (hn : ∀ x ∈ l, nx' x = nx x) (hp : ∀ x ∈ l, pv' x = pv x) : Ring nx' pv' l := by
+  refine ⟨chain_frame l hr.1 (fun x hx => hn x (List.dropLast_subset _ hx))
+    (fun x hx => hp x (List.mem_of_mem_tail hx)), fun h => ?_⟩
+  rw [hn _ (List.getLast_mem h), hp _ (List.head_mem h)]
+  exact hr.2 h
+
+theorem leadersFrom_congr {prio prio' : Word → Nat} :
+    ∀ (pp : Nat) (l : List Word), (∀ x ∈ l, prio' x = prio x) →
+      leadersFrom prio' pp l = leadersFrom prio pp l
+  | _, [], _ => rfl
+  | pp, b :: r, h => by
+      rw [leadersFrom_cons, leadersFrom_cons, h b List.mem_cons_self,
+        leadersFrom_congr (prio b) r (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+theorem leaders_congr {prio prio' : Word → Nat} {l : List Word} (h : ∀ x ∈ l, prio' x = prio x) :
+    leaders prio' l = leaders prio l := by
+  cases l with
+  | nil => rfl
+  | cons a r =>
+      simp only [leaders, h a List.mem_cons_self]
+      rw [leadersFrom_congr _ r (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+theorem sorted_congr {prio prio' : Word → Nat} {l : List Word} (hs : Sorted prio l)
+    (h : ∀ x ∈ l, prio' x = prio x) : Sorted prio' l := by
+  unfold Sorted at hs ⊢
+  exact List.Pairwise.imp_of_mem (fun {a b} ha hb hab => by rw [h a ha, h b hb]; exact hab) hs
+
+/-- **Frame.**  Two states that agree on the head word and on every member's
+links and priority, and on every run leader's leader links, carry the same
+queue. -/
+theorem Inv.frame {s s' : St} {q : List Word} (hi : Inv s q) (hhead : s'.head = s.head)
+    (hnx : ∀ x ∈ q, s'.nx x = s.nx x) (hpv : ∀ x ∈ q, s'.pv x = s.pv x)
+    (hprio : ∀ x ∈ q, s'.prio x = s.prio x)
+    (hgn : ∀ x ∈ leaders s.prio q, s'.gn x = s.gn x)
+    (hgp : ∀ x ∈ leaders s.prio q, s'.gp x = s.gp x) : Inv s' q where
+  nodup := hi.nodup
+  nonzero := hi.nonzero
+  head := hhead.trans hi.head
+  ring := ring_frame hi.ring hnx hpv
+  sorted := sorted_congr hi.sorted hprio
+  lring := by rw [leaders_congr hprio]; exact ring_frame hi.lring hgn hgp
+  bound := fun x hx => (hprio x hx) ▸ hi.bound x hx
 
 end SeLe4n.Kernel.WaitRing

@@ -26,14 +26,14 @@ its `hBandProgress`. -/
 namespace SeLe4n.Kernel.WaitRing
 
 /-- How many waiters are ahead of `t`. -/
-def pos (t : Nat) : List Nat → Nat
+def pos (t : Word) : List Word → Nat
   | [] => 0
   | a :: r => if a = t then 0 else pos t r + 1
 
-theorem pos_cons_ne {t a : Nat} {r : List Nat} (h : a ≠ t) : pos t (a :: r) = pos t r + 1 := by
+theorem pos_cons_ne {t a : Word} {r : List Word} (h : a ≠ t) : pos t (a :: r) = pos t r + 1 := by
   simp [pos, h]
 
-theorem pos_append_of_mem {t : Nat} : ∀ {l : List Nat} (m : List Nat), t ∈ l → pos t (l ++ m) = pos t l
+theorem pos_append_of_mem {t : Word} : ∀ {l : List Word} (m : List Word), t ∈ l → pos t (l ++ m) = pos t l
   | [], _, h => absurd h (List.not_mem_nil)
   | a :: l, m, h => by
       by_cases ha : a = t
@@ -44,7 +44,7 @@ theorem pos_append_of_mem {t : Nat} : ∀ {l : List Nat} (m : List Nat), t ∈ l
           · exact e
         simp [pos, ha, pos_append_of_mem m this]
 
-theorem pos_append_of_not_mem {t : Nat} : ∀ {l : List Nat} (m : List Nat), t ∉ l →
+theorem pos_append_of_not_mem {t : Word} : ∀ {l : List Word} (m : List Word), t ∉ l →
     pos t (l ++ m) = l.length + pos t m
   | [], _, _ => by simp
   | a :: l, m, h => by
@@ -54,21 +54,21 @@ theorem pos_append_of_not_mem {t : Nat} : ∀ {l : List Nat} (m : List Nat), t �
       omega
 
 /-- A history of the queue in which `t` waits throughout at priority `pt`. -/
-inductive Waits (pt t : Nat) (q₀ : List Nat) : List Nat → Nat → Nat → Prop
+inductive Waits (pt : Nat) (t : Word) (q₀ : List Word) : List Word → Nat → Nat → Prop
   | start : Waits pt t q₀ q₀ 0 0
   /-- Another waiter is served from the head. -/
   | pop {a r pops arrivals} : Waits pt t q₀ (a :: r) pops arrivals → a ≠ t →
       Waits pt t q₀ r (pops + 1) arrivals
   /-- Another waiter leaves from anywhere (a cancel, a timeout, a priority change). -/
-  | remove {l₁ l₂ x pops arrivals} : Waits pt t q₀ (l₁ ++ x :: l₂) pops arrivals → x ≠ t →
+  | remove {l₁ l₂ : List Word} {x : Word} {pops arrivals : Nat} : Waits pt t q₀ (l₁ ++ x :: l₂) pops arrivals → x ≠ t →
       Waits pt t q₀ (l₁ ++ l₂) pops arrivals
   /-- A waiter of priority `px` joins, behind every waiter of priority `px` or
   above (`insert_spec`): if it lands ahead of `t`, `t`'s priority is lower. -/
-  | insert {l₁ l₂ x px pops arrivals} : Waits pt t q₀ (l₁ ++ l₂) pops arrivals → x ≠ t →
+  | insert {l₁ l₂ : List Word} {x : Word} {px pops arrivals : Nat} : Waits pt t q₀ (l₁ ++ l₂) pops arrivals → x ≠ t →
       (t ∈ l₂ → pt < px) →
       Waits pt t q₀ (l₁ ++ x :: l₂) pops (if pt < px then arrivals + 1 else arrivals)
 
-theorem waits_measure {pt t : Nat} {q₀ q : List Nat} {pops arrivals : Nat}
+theorem waits_measure {pt : Nat} {t : Word} {q₀ q : List Word} {pops arrivals : Nat}
     (h : Waits pt t q₀ q pops arrivals) (ht : t ∈ q₀) :
     t ∈ q ∧ pos t q + pops ≤ pos t q₀ + arrivals := by
   induction h with
@@ -113,13 +113,13 @@ theorem waits_measure {pt t : Nat} {q₀ q : List Nat} {pops arrivals : Nat}
 
 /-- **Bounded wait.**  While `t` waits, at most the waiters ahead of it when the
 history began plus the higher-priority arrivals since are served before it. -/
-theorem waits_served_within {pt t : Nat} {q₀ q : List Nat} {pops arrivals : Nat}
+theorem waits_served_within {pt : Nat} {t : Word} {q₀ q : List Word} {pops arrivals : Nat}
     (h : Waits pt t q₀ q pops arrivals) (ht : t ∈ q₀) : pops ≤ pos t q₀ + arrivals := by
   have := (waits_measure h ht).2
   omega
 
 /-- The queue model's insert is a history step: its split is `insert_spec`'s. -/
-theorem waits_insert_of_spec {pt t x : Nat} {prio : Nat → Nat} {q₀ l₁ l₂ : List Nat}
+theorem waits_insert_of_spec {pt : Nat} {t x : Word} {prio : Word → Nat} {q₀ l₁ l₂ : List Word}
     {pops arrivals : Nat} (h : Waits pt t q₀ (l₁ ++ l₂) pops arrivals) (hx : x ≠ t)
     (hpt : prio t = pt) (h2 : ∀ y ∈ l₂, prio y < prio x) :
     Waits pt t q₀ (l₁ ++ x :: l₂) pops (if pt < prio x then arrivals + 1 else arrivals) :=
