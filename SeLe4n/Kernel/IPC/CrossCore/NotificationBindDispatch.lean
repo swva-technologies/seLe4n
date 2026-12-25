@@ -11,6 +11,7 @@ import SeLe4n.Kernel.IPC.CrossCore.NotificationBind
 import SeLe4n.Kernel.IPC.CrossCore.SignalDonation
 import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
+import SeLe4n.Kernel.IPC.WaitRing.Labels
 
 /-!
 # WS-SM SM6.B — Below-API cross-core bound-signal dispatch
@@ -286,28 +287,34 @@ theorem notificationWaitCrossCoreDispatch_preserves_ipcInvariantFull
 -- ============================================================================
 
 /-- **One object's share of notification label coherence.**  A notification's
-bound thread, queue head and queue tail each meet the notification under the
-two-way `notificationFlowGate`; a thread blocked on a notification meets it, and
-so do its queue neighbours; a thread blocked on no notification carries no
-queue links.
+bound thread and first waiter each meet the notification under the two-way
+`notificationFlowGate`; a thread blocked on a notification meets it, and so does
+each thread its four ring links name (its neighbours in the ring of waiters and
+in the ring of run leaders); a thread blocked on no notification carries no
+ring link.  The ring is circular, so its last waiter is the first waiter's
+predecessor and needs no clause of its own.
 
-The neighbour clause is what reaches a queue's interior: the gate admits exactly
-equal labels (`twoWayLabelGate_iff_eq`), so a chain of admitted neighbours from
-an admitted head has the notification's label throughout, and a link out of a
+The link clause is what reaches a queue's interior: the gate admits exactly
+equal labels (`twoWayLabelGate_iff_eq`), so every thread a ring link reaches
+from an admitted thread has the notification's label, and a link out of a
 thread blocked on no notification is refused rather than left unexamined. -/
 @[inline] def notificationEntryLabelsCoherent (ctx : LabelingContext) (oid : SeLe4n.ObjId) :
     KernelObject → Bool
   | .notification n =>
       (n.boundTCB.all fun t => notificationFlowGate ctx oid t) &&
-        (n.waitHead.all fun t => notificationFlowGate ctx oid t) &&
-        (n.waitTail.all fun t => notificationFlowGate ctx oid t)
+        (n.waitHead.all fun t => notificationFlowGate ctx oid t)
   | .tcb t =>
       match t.ipcState with
       | .blockedOnNotification nid =>
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) &&
-            (t.ntfnPrev.all fun u => notificationFlowGate ctx nid u) &&
-            (t.ntfnNext.all fun u => notificationFlowGate ctx nid u)
-      | _ => t.ntfnPrevCode == 0 && t.ntfnNextCode == 0
+            (t.waitPrev.all fun u => notificationFlowGate ctx nid u) &&
+            (t.waitNext.all fun u => notificationFlowGate ctx nid u) &&
+            ((SeLe4n.ThreadId.ofLinkCode t.runLeadPrevCode).all fun u =>
+              notificationFlowGate ctx nid u) &&
+            ((SeLe4n.ThreadId.ofLinkCode t.runLeadNextCode).all fun u =>
+              notificationFlowGate ctx nid u)
+      | _ => t.waitPrevCode == 0 && t.waitNextCode == 0 && t.runLeadPrevCode == 0 &&
+          t.runLeadNextCode == 0
   | _ => true
 
 /-- **Every notification's waiters and bound thread meet it under the two-way
@@ -336,8 +343,7 @@ theorem notificationLabelsCoherent_notification {st : SystemState} {ctx : Labeli
     (h : notificationLabelsCoherent st ctx = true) {nid : SeLe4n.ObjId} {ntfn : Notification}
     (hN : st.getNotification? nid = some ntfn) :
     (∀ t, ntfn.boundTCB = some t → notificationFlowGate ctx nid t = true) ∧
-      (∀ t, ntfn.waitHead = some t → notificationFlowGate ctx nid t = true) ∧
-      (∀ t, ntfn.waitTail = some t → notificationFlowGate ctx nid t = true) := by
+      (∀ t, ntfn.waitHead = some t → notificationFlowGate ctx nid t = true) := by
   have hObj : st.objects[nid]? = some (.notification ntfn) := by
     unfold SystemState.getNotification? at hN
     split at hN
@@ -345,18 +351,22 @@ theorem notificationLabelsCoherent_notification {st : SystemState} {ctx : Labeli
     · cases hN
   have hE := notificationLabelsCoherent_entry h hObj
   simp only [notificationEntryLabelsCoherent, Bool.and_eq_true, Option.all_eq_true] at hE
-  obtain ⟨⟨hB, hH⟩, hT⟩ := hE
-  exact ⟨fun t ht => hB t ht, fun t ht => hH t ht, fun t ht => hT t ht⟩
+  obtain ⟨hB, hH⟩ := hE
+  exact ⟨fun t ht => hB t ht, fun t ht => hH t ht⟩
 
 /-- What coherence says of a thread blocked on a notification: it meets the
-notification, and so does each of its queue neighbours. -/
+notification, and so does each thread its ring links name. -/
 theorem notificationLabelsCoherent_blocked {st : SystemState} {ctx : LabelingContext}
     (h : notificationLabelsCoherent st ctx = true) {tid : SeLe4n.ThreadId} {tcb : TCB}
     {nid : SeLe4n.ObjId} (hT : st.getTcb? tid = some tcb)
     (hIpc : tcb.ipcState = .blockedOnNotification nid) :
     notificationFlowGate ctx nid tid = true ∧
-      (∀ u, tcb.ntfnPrev = some u → notificationFlowGate ctx nid u = true) ∧
-      (∀ u, tcb.ntfnNext = some u → notificationFlowGate ctx nid u = true) := by
+      (∀ u, tcb.waitPrev = some u → notificationFlowGate ctx nid u = true) ∧
+      (∀ u, tcb.waitNext = some u → notificationFlowGate ctx nid u = true) ∧
+      (∀ u, SeLe4n.ThreadId.ofLinkCode tcb.runLeadPrevCode = some u →
+        notificationFlowGate ctx nid u = true) ∧
+      (∀ u, SeLe4n.ThreadId.ofLinkCode tcb.runLeadNextCode = some u →
+        notificationFlowGate ctx nid u = true) := by
   have hObj : st.objects[tid.toObjId]? = some (.tcb tcb) := by
     unfold SystemState.getTcb? at hT
     split at hT
@@ -365,36 +375,38 @@ theorem notificationLabelsCoherent_blocked {st : SystemState} {ctx : LabelingCon
   have hE := notificationLabelsCoherent_entry h hObj
   simp only [notificationEntryLabelsCoherent, hIpc, Bool.and_eq_true,
     Option.all_eq_true] at hE
-  obtain ⟨⟨hSelf, hP⟩, hN⟩ := hE
-  exact ⟨hSelf, fun u hu => hP u hu, fun u hu => hN u hu⟩
+  obtain ⟨⟨⟨⟨hSelf, hP⟩, hN⟩, hGp⟩, hGn⟩ := hE
+  exact ⟨hSelf, fun u hu => hP u hu, fun u hu => hN u hu, fun u hu => hGp u hu,
+    fun u hu => hGn u hu⟩
 
 -- ============================================================================
 -- Notification label agreement: the label part of coherence, carried per entry
 -- ============================================================================
 
+/-- A thread word's label: the label of the thread it names. -/
+abbrev threadWordLabel (ctx : LabelingContext) (w : UInt64) : SecurityLabel :=
+  ctx.threadLabelOf ⟨w⟩
+
 /-- **One object's share of notification label agreement**: the label clauses
-of `notificationEntryLabelsCoherent`.  A notification's bound thread and queue
-ends meet it under the two-way gate; a thread blocked on a notification meets
-it; a thread's queue neighbours carry its own label.  The queue's shape (a
-thread blocked on no notification holds no links) is not a label fact and is
-left to the IPC invariants. -/
+of `notificationEntryLabelsCoherent`.  A notification's bound thread and first
+waiter meet it under the two-way gate; a thread blocked on a notification meets
+it; each of a thread's four ring links names a thread of its own label
+(`WaitRing.TcbLinksIn`).  The queue's shape (a thread blocked on no
+notification holds no links) is not a label fact and is left to the IPC
+invariants. -/
 def notificationEntryLabelsAgree (ctx : LabelingContext) (oid : SeLe4n.ObjId) :
     KernelObject → Prop
   | .notification n =>
       (∀ t, n.boundTCB = some t → notificationFlowGate ctx oid t = true) ∧
-        (∀ t, n.waitHead = some t → notificationFlowGate ctx oid t = true) ∧
-        (∀ t, n.waitTail = some t → notificationFlowGate ctx oid t = true)
+        (∀ t, n.waitHead = some t → notificationFlowGate ctx oid t = true)
   | .tcb t =>
       (∀ nid, t.ipcState = .blockedOnNotification nid →
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true) ∧
-        (∀ u, t.ntfnPrev = some u →
-          ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) ∧
-        (∀ u, t.ntfnNext = some u →
-          ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
+        WaitRing.TcbLinksIn (threadWordLabel ctx) oid.word t
   | _ => True
 
-/-- **Every notification's bound thread and queue ends carry its label, every
-thread blocked on a notification carries the notification's, and every queue
+/-- **Every notification's bound thread and first waiter carry its label, every
+thread blocked on a notification carries the notification's, and every ring
 link joins threads of one label** (`notificationEntryLabelsAgree` of every
 stored object).  The label part of `notificationLabelsCoherent`, which the boot
 checks (`notificationLabelsCoherent_agree`), carried across every kernel
@@ -403,6 +415,33 @@ def notificationLabelsAgree (ctx : LabelingContext) (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (obj : KernelObject), st.objects[oid]? = some obj →
     notificationEntryLabelsAgree ctx oid obj
 
+/-- **Agreement respects the ring labels**: every thread's ring links name
+threads of its label, the form the ring's writes are proved against
+(`WaitRing.LinksLabelled`). -/
+theorem notificationLabelsAgree.linksLabelled {ctx : LabelingContext} {st : SystemState}
+    (h : notificationLabelsAgree ctx st) :
+    WaitRing.LinksLabelled (threadWordLabel ctx) st.objects :=
+  fun _ _ hx => (h _ _ hx).2
+
+/-- A ring link that names a thread names one of the linking thread's label. -/
+theorem linkIn_of_ofLinkCode {ctx : LabelingContext} {k v : UInt64}
+    (h : ∀ u, SeLe4n.ThreadId.ofLinkCode v = some u →
+      ctx.threadLabelOf u = ctx.threadLabelOf ⟨k⟩) :
+    WaitRing.LinkIn (threadWordLabel ctx) k v := by
+  by_cases hv : v = 0
+  · exact .inl hv
+  · exact .inr (h ⟨v⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, hv]))
+
+/-- A ring link held at `k`, read as the thread it names. -/
+theorem LinkIn.label {ctx : LabelingContext} {k v : UInt64}
+    (h : WaitRing.LinkIn (threadWordLabel ctx) k v) {u : SeLe4n.ThreadId}
+    (hu : SeLe4n.ThreadId.ofLinkCode v = some u) :
+    ctx.threadLabelOf u = ctx.threadLabelOf ⟨k⟩ := by
+  unfold SeLe4n.ThreadId.ofLinkCode at hu
+  split at hu
+  · cases hu
+  · next hv => cases hu; exact h.resolve_left hv
+
 /-- **Coherence implies agreement**, object by object. -/
 theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeLe4n.ObjId}
     {obj : KernelObject} (h : notificationEntryLabelsCoherent ctx oid obj = true) :
@@ -410,23 +449,27 @@ theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeL
   cases obj with
   | notification n =>
     simp only [notificationEntryLabelsCoherent, Bool.and_eq_true, Option.all_eq_true] at h
-    obtain ⟨⟨hB, hH⟩, hT⟩ := h
-    exact ⟨fun t ht => hB t ht, fun t ht => hH t ht, fun t ht => hT t ht⟩
+    obtain ⟨hB, hH⟩ := h
+    exact ⟨fun t ht => hB t ht, fun t ht => hH t ht⟩
   | tcb t =>
     simp only [notificationEntryLabelsCoherent] at h
     split at h
     · rename_i nid hI
       simp only [Bool.and_eq_true, Option.all_eq_true] at h
-      obtain ⟨⟨hS, hP⟩, hN⟩ := h
+      obtain ⟨⟨⟨⟨hS, hP⟩, hN⟩, hGp⟩, hGn⟩ := h
       have eS := (twoWayLabelGate_iff_eq _ _).mp hS
-      refine ⟨fun n hn => by rw [hI] at hn; cases hn; exact hS, fun u hu => ?_, fun u hu => ?_⟩
-      · exact ((twoWayLabelGate_iff_eq _ _).mp (hP u hu)).symm.trans eS
-      · exact ((twoWayLabelGate_iff_eq _ _).mp (hN u hu)).symm.trans eS
+      have lab : ∀ u, notificationFlowGate ctx nid u = true →
+          ctx.threadLabelOf u = ctx.threadLabelOf ⟨oid.word⟩ := fun u hu =>
+        ((twoWayLabelGate_iff_eq _ _).mp hu).symm.trans eS
+      exact ⟨fun n hn => by rw [hI] at hn; cases hn; exact hS,
+        linkIn_of_ofLinkCode fun u hu => lab u (hN u hu),
+        linkIn_of_ofLinkCode fun u hu => lab u (hP u hu),
+        linkIn_of_ofLinkCode fun u hu => lab u (hGn u hu),
+        linkIn_of_ofLinkCode fun u hu => lab u (hGp u hu)⟩
     · rename_i hNot
       simp only [Bool.and_eq_true, beq_iff_eq] at h
-      refine ⟨fun n hn => absurd hn (hNot n), fun u hu => ?_, fun u hu => ?_⟩
-      · simp [TCB.ntfnPrev, h.1, SeLe4n.ThreadId.ofLinkCode] at hu
-      · simp [TCB.ntfnNext, h.2, SeLe4n.ThreadId.ofLinkCode] at hu
+      obtain ⟨⟨⟨hP0, hN0⟩, hGp0⟩, hGn0⟩ := h
+      exact ⟨fun n hn => absurd hn (hNot n), .inl hN0, .inl hP0, .inl hGn0, .inl hGp0⟩
   | _ => trivial
 
 /-- **The boot's check gives the carried form.** -/
@@ -439,8 +482,7 @@ theorem notificationLabelsAgree_notification {st : SystemState} {ctx : LabelingC
     (h : notificationLabelsAgree ctx st) {nid : SeLe4n.ObjId} {ntfn : Notification}
     (hN : st.getNotification? nid = some ntfn) :
     (∀ t, ntfn.boundTCB = some t → notificationFlowGate ctx nid t = true) ∧
-      (∀ t, ntfn.waitHead = some t → notificationFlowGate ctx nid t = true) ∧
-      (∀ t, ntfn.waitTail = some t → notificationFlowGate ctx nid t = true) :=
+      (∀ t, ntfn.waitHead = some t → notificationFlowGate ctx nid t = true) :=
   h nid _ ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)
 
 /-- **A coherent state's signal receiver meets the notification**: the thread a
@@ -462,7 +504,7 @@ theorem notificationLabelsAgree_signalReceiver {st : SystemState} {ctx : Labelin
     rw [hN] at hR
     simp at hR
   | some ntfn =>
-    obtain ⟨hB, hH, _⟩ := notificationLabelsAgree_notification h hN
+    obtain ⟨hB, hH⟩ := notificationLabelsAgree_notification h hN
     cases hT : boundDeliveryTarget? st nid with
     | some p =>
       rw [hT] at hR

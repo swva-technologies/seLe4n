@@ -99,16 +99,9 @@ theorem recordReplyStasher_machine (st : SystemState) (code : UInt64) (recv : Se
   · rw [h]
   · exact storeObject_machine_eq _ _ _ _ hS
 
-/-- The notification link-in writes two TCBs' queue links, keeping the machine. -/
-theorem linkNtfnWaiter_machine_eq {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {tail : Option SeLe4n.ThreadId} (h : linkNtfnWaiter st waiter tail = .ok st') :
-    st'.machine = st.machine := by
-  obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
-  unfold storeTcbNtfnLinks at h3
-  unfold relinkNtfnNext modifyTcbOpt at h4
-  cases tail with
-  | none => cases h4; exact modifyTcb_machine_eq h3
-  | some t => exact (modifyTcb_machine_eq h4).trans (modifyTcb_machine_eq h3)
+/-- The notification ring link-in writes ring links only, keeping the machine. -/
+theorem linkNtfnWaiter_machine_eq (st : SystemState) (waiter : SeLe4n.ThreadId)
+    (headCode : UInt64) : (linkNtfnWaiter st waiter headCode).machine = st.machine := rfl
 
 /-- The in-place state-and-message store keeps the machine. -/
 theorem storeTcbIpcStateAndMessage_fromTcb_machine_eq {st st' : SystemState}
@@ -122,7 +115,7 @@ theorem storeTcbIpcStateAndMessage_fromTcb_machine_eq {st st' : SystemState}
   | ok p => obtain ⟨⟨⟩, s⟩ := p; intro h; cases h; exact storeObject_machine_eq _ _ _ _ hSt
 
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (linkNtfnWaiter_machine_eq (by assumption)).trans ?_; machine_chain))
+  (with_reducible refine (linkNtfnWaiter_machine_eq _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (storeTcbIpcStateAndMessage_fromTcb_machine_eq (by assumption)).trans ?_;
    machine_chain))
@@ -137,7 +130,7 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (Architecture.writeDeliveredFrameToTcb_machine_eq _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (detachNtfnHead_machine _ _ _).trans ?_; machine_chain))
+  (with_reducible refine (detachNtfnHead_machine _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (applyFaultRestart_machine_eq _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
@@ -152,17 +145,20 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (endpointQueueRemoveDual_machine_eq _ _ _ _ _ (by assumption)).trans ?_; machine_chain))
 
-/-- WS-ZA ZA4.4: the notification link-in rewrites queue links only. -/
-theorem linkNtfnWaiter_keyFrame {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {tail : Option SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : linkNtfnWaiter st waiter tail = .ok st') : capabilityKeyFrame st st' := by
-  obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
-  unfold storeTcbNtfnLinks at h3
-  have hF3 := modifyTcb_keyFrame (by intro _; rfl) hInv h3
-  unfold relinkNtfnNext modifyTcbOpt at h4
-  cases tail with
-  | none => cases h4; exact hF3
-  | some t => exact hF3.trans (modifyTcb_keyFrame (by intro _; rfl) hF3.2.2 h4)
+/-- A rewrite of notification ring links alone moves no key input: links are
+no key input. -/
+theorem capabilityKeyFrame.of_ntfnLinksRewritten {st st' : SystemState}
+    (hD : ntfnLinksRewritten st st') : capabilityKeyFrame st st' := by
+  refine ⟨fun oid => ?_, hD.scheduler_eq, hD.2.1⟩
+  rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+  · rw [e]
+  · rw [h0, h1]; rfl
+
+/-- WS-ZA ZA4.4, WS-WQ: the notification ring link-in rewrites ring links only. -/
+theorem linkNtfnWaiter_keyFrame {st : SystemState} (waiter : SeLe4n.ThreadId)
+    (headCode : UInt64) (hInv : st.objects.invExt) :
+    capabilityKeyFrame st (linkNtfnWaiter st waiter headCode) :=
+  .of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st waiter headCode hInv)
 
 /-- A store over a slot no key reads, of an object no key reads. -/
 theorem storeObject_endpoint_keyFrame {st : SystemState} {oid : SeLe4n.ObjId}
@@ -1435,13 +1431,8 @@ theorem storeTcbIpcState_keyFrame {st st' : SystemState} {tid : SeLe4n.ThreadId}
 /-- PR #932 review: the signal's pop rewrites only notification links, which
 are no key input. -/
 theorem detachNtfnHead_keyFrame {st : SystemState} (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
-    capabilityKeyFrame st (detachNtfnHead st head next) := by
-  have hD := detachNtfnHead_linksRewritten st head next hInv
-  refine ⟨fun oid => ?_, hD.scheduler_eq, hD.2.1⟩
-  rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
-  · rw [e]
-  · rw [h0, h1]; rfl
+    (hInv : st.objects.invExt) : capabilityKeyFrame st (detachNtfnHead st head) :=
+  .of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head hInv)
 
 /-- The per-core signal covers on every outcome. -/
 theorem notificationSignalOnCore_stepCovers (e : CoreId) {notificationId : SeLe4n.ObjId}
@@ -1456,22 +1447,21 @@ theorem notificationSignalOnCore_stepCovers (e : CoreId) {notificationId : SeLe4
     have hPre : keyInputsOf st.objects[notificationId]? = none := by
       rw [(SystemState.getNotification?_eq_some_iff st notificationId ntfn).mp hN]; rfl
     split
-    · dsimp only
-      cases hS : storeObject notificationId _ st with
+    · rename_i waiter _
+      dsimp only
+      have hF0 := detachNtfnHead_keyFrame waiter hInv
+      cases hS : storeObject notificationId _ (detachNtfnHead st waiter) with
       | error _ => exact hRefl
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
-        have hF1 := keyFrame_storeObject_inert_after (pair := ((), st1)) hPre rfl
-          (capabilityKeyFrame_refl hInv) hS
+        have hF1 := keyFrame_storeObject_inert_after (pair := ((), st1)) hPre rfl hF0 hS
         dsimp only
         split
         · exact hRefl
         · rename_i st2 hT
           have hF2 := hF1.trans (storeTcbSignalWoken_keyFrame hF1.2.2 hT)
-          have hI2 := storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hF1.2.2 hT
-          exact (wakeThread_stepCovers e _ _ executingCore
-            (hF2.trans (detachNtfnHead_keyFrame _ _ hI2)).2.2).imp_left
-            (stepCovers_trans (hF2.trans (detachNtfnHead_keyFrame _ _ hI2)).stepCovers)
+          exact (wakeThread_stepCovers e _ _ executingCore hF2.2.2).imp_left
+            (stepCovers_trans hF2.stepCovers)
     · dsimp only
       cases hS : storeObject notificationId _ st with
       | error _ => exact hRefl
@@ -1531,7 +1521,7 @@ theorem notificationWaitOnCore_stepCovers (e : CoreId) {notificationId : SeLe4n.
       · rename_i tcb hL
         split
         · exact hRefl
-        · dsimp only
+        · try dsimp only
           split
           · exact hRefl
           · rename_i st1 hS
@@ -1551,10 +1541,7 @@ theorem notificationWaitOnCore_stepCovers (e : CoreId) {notificationId : SeLe4n.
                   intro h; cases h
                   exact keyFrame_storeObject_tcbKeeping_after (pair := ((), _))
                     (lookupTcb_some_objects _ _ _ hL) (by rfl) hF1 hSt
-              split
-              · exact hRefl
-              · rename_i st4 hLink
-                have hF3 := hF2.trans (linkNtfnWaiter_keyFrame hF2.2.2 hLink)
+              · have hF3 := hF2.trans (linkNtfnWaiter_keyFrame waiter ntfn.waitHeadCode hF2.2.2)
                 exact ⟨stepCovers_trans hF3.stepCovers (removeRunnableOnCore_stepCovers e _ _ _),
                   removeRunnableOnCore_objects_invExt _ _ _ hF3.2.2⟩
   · split <;> exact hRefl

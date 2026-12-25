@@ -47,6 +47,8 @@ RUST_DIR="$PROJECT_ROOT/rust"
 CROSS_TARGET="aarch64-unknown-none-softfloat"
 CROSS_PKG="sele4n-hal"
 CROSS_FEATURES="hw_target"
+# WS-VZ VZ1.1: the kernel's Lean runtime, the crate the HAL links.
+RUNTIME_PKG="sele4n-lean-runtime"
 # WS-BP BP5.1: the kernel image, the one final bare-metal binary in the tree.
 IMAGE_BIN="sele4n-kernel"
 IMAGE_FEATURES="kernel_image"
@@ -180,7 +182,11 @@ fi
 # binary too -- its `#[panic_handler]` exists only on the bare-metal target, so
 # the host lane never sees it.  `rw_lock_oracle` needs `host_tools` and stays
 # out.
-cargo clippy --target "${CROSS_TARGET}" -p "${CROSS_PKG}" \
+#
+# WS-VZ VZ1.1: the Lean runtime is a crate of its own, and clippy lints only the
+# packages it is given, so it is named beside the HAL; `hw_target` turns on its
+# `exports`, the C entry points the image links.
+cargo clippy --target "${CROSS_TARGET}" -p "${CROSS_PKG}" -p "${RUNTIME_PKG}" \
     --features "${CROSS_FEATURES},${IMAGE_FEATURES}" --lib --bins -- -D warnings
 echo "      ✓ clippy is clean on ${CROSS_TARGET}"
 echo ""

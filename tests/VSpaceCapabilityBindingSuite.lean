@@ -3208,8 +3208,10 @@ private def runThreadFinaliseChecks : IO Unit := do
     match queued with
     | .error e => assertBool s!"the carved threads' waits on the carved notification block (got {repr e})" false
     | .ok st => do
+      -- The ring's ends: its first waiter, and the first waiter's predecessor,
+      -- the last.
       let endsOf (s : SystemState) := (s.getNotification? (SeLe4n.ObjId.ofNat 963)).map fun n =>
-        (n.waitHead, n.waitTail)
+        (n.waitHead, n.waitHead.bind fun h => (s.getTcb? h).bind (·.waitPrev))
       assertBool "setup: the three carved threads wait on the carved notification in carve order"
         (endsOf st == some (some ⟨960⟩, some ⟨962⟩))
       match runAll st [decodeDelete 13] with
@@ -3218,14 +3220,14 @@ private def runThreadFinaliseChecks : IO Unit := do
         assertBool "deleting a mid-queue notification waiter's last capability cancels its wait and retires it, its neighbours linked"
           (!storedAt st1 961 && !recordsChildAt st1 carveUt 961 &&
             endsOf st1 == some (some ⟨960⟩, some ⟨962⟩) &&
-            (st1.getTcb? ⟨960⟩).map (·.ntfnNext) == some (some ⟨962⟩) &&
-            (st1.getTcb? ⟨962⟩).map (·.ntfnPrev) == some (some ⟨960⟩))
+            (st1.getTcb? ⟨960⟩).map (·.waitNext) == some (some ⟨962⟩) &&
+            (st1.getTcb? ⟨962⟩).map (·.waitPrev) == some (some ⟨960⟩))
         match runAll st1 [decodeDelete 14] with
         | .error e => assertBool s!"deleting the tail waiter's last capability succeeds (got {repr e})" false
         | .ok st2 =>
-          assertBool "deleting the tail notification waiter's last capability retires it, the head now the tail"
+          assertBool "deleting the tail notification waiter's last capability retires it, the head now alone on the ring"
             (!storedAt st2 962 && endsOf st2 == some (some ⟨960⟩, some ⟨960⟩) &&
-              (st2.getTcb? ⟨960⟩).map (·.ntfnNext) == some none)
+              (st2.getTcb? ⟨960⟩).map (·.waitNext) == some (some ⟨960⟩))
 
 /-- The reply at `oid`, if one is stored there. -/
 private def replyAt (st : SystemState) (oid : Nat) : Option SeLe4n.Kernel.Reply :=

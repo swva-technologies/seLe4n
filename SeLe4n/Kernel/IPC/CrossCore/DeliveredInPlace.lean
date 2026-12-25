@@ -394,34 +394,18 @@ seL4's `sendSignal` writes the badge into the woken waiter's badge register and
 transfers no message (`TCB.signalWoken`), so the wake's in-place writes
 (`storeSignalWoken`) are the whole delivery: nothing is staged after it. -/
 
-/-- **A signal's wake, out of line**: the head waiter popped, woken with the
-badge in its badge register (`storeSignalWoken`), and made runnable.  The
-successor arrives as its code, so no `Option` is built. -/
+/-- **A signal's wake, out of line**: the head waiter taken off the rings and
+popped, woken with the badge in its badge register (`storeSignalWoken`), and
+made runnable.  The successor arrives as its code, so no `Option` is built. -/
 @[noinline] def performSignalWoken (st : SystemState) (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (core : CoreId) :
     SystemState :=
-  (wakeThread (detachNtfnHeadCode
-    ((st.modifyObject notificationId (signalPoppedObjectCode nextCode)).updateTcb waiter
-      (TCB.signalWoken badge)) waiter nextCode) waiter core).1
+  (wakeThread (storeSignalWoken st notificationId waiter nextCode badge) waiter core).1
 
 /-- WS-ZA ZA4.7: **the out-of-line signal wake is the specification's.** -/
 theorem signalWoken_eq_perform (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (badge : SeLe4n.Badge)
-    (core : CoreId) (hNext : next ≠ some ⟨0⟩) :
-    (wakeThread (storeSignalWoken st notificationId waiter next badge) waiter core).1 =
-      performSignalWoken st notificationId waiter (ThreadId.linkCode next) badge core := by
-  unfold performSignalWoken
-  rw [storeSignalWoken, detachNtfnHead_eq_code _ _ _ hNext, signalPoppedObject_eq_code]
-
-
-/-- The wake read off the waiter's own successor link, as its code: the
-specification's wake with `ntfnSuccessor?`. -/
-theorem performSignalWoken_successorCode (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (badge : SeLe4n.Badge) (core : CoreId) :
-    performSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge core =
-      (wakeThread (storeSignalWoken st notificationId waiter (ntfnSuccessor? st waiter) badge)
-        waiter core).1 := by
-  rw [← linkCode_ntfnSuccessor?,
-    signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _)]
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (core : CoreId) :
+    (wakeThread (storeSignalWoken st notificationId waiter nextCode badge) waiter core).1 =
+      performSignalWoken st notificationId waiter nextCode badge core := rfl
 
 end SeLe4n.Kernel

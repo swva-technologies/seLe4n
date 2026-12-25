@@ -344,9 +344,12 @@ for driver in drivers:
         # release queue is linked both ways: one word more, 312 bytes (was 304).
         # The kernel keeps no service registry, so an endpoint's record is its
         # four queue words: 3 cells, 72 bytes (was 144).
+        # WS-WQ: a notification's waiters are a ring held by its head word,
+        # so its tail word is gone: 152 bytes (was 160).  A thread gains the
+        # two run-leader links of the ring: 1896 bytes (was 1880).
         carve_cells = {
-            "endpoint/0": (3, 72), "notification/0": (3, 160), "reply/0": (3, 88),
-            "tcb/0": (8, 1880), "sched-context/7": (3, 312), "cnode/2": (6, 728),
+            "endpoint/0": (3, 72), "notification/0": (3, 152), "reply/0": (3, 88),
+            "tcb/0": (8, 1896), "sched-context/7": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64),
             "asid-pool/0": (4, 8248),

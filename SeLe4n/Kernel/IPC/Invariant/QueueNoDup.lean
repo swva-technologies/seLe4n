@@ -387,7 +387,7 @@ theorem endpointQueueNoDup_of_ntfnLinksRewritten {st s : SystemState}
   obtain ⟨hSelf, hDisj⟩ := hInv oid ep
     ((h.obj_iff oid _ (fun _ => KernelObject.noConfusion)).mp hObj)
   refine ⟨fun tid tcb hTcb => ?_, hDisj⟩
-  obtain ⟨ty, hSt, hQN⟩ := h.field_bwd TCB.queueNext (fun _ _ _ => rfl) hTcb
+  obtain ⟨ty, hSt, hQN⟩ := h.field_bwd TCB.queueNext (fun _ _ _ _ _ => rfl) hTcb
   rw [hQN]
   exact hSelf tid ty hSt
 
@@ -411,14 +411,16 @@ theorem notificationSignal_preserves_endpointQueueNoDup
       | some waiter =>
         -- Wake path: storeObject notification → storeTcbSignalWoken → ensureRunnable
         simp only [hWaiters] at hStep
-        generalize hStore1 : storeObject notificationId _ st = r1 at hStep
+        -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
+        have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+        generalize hStore1 : storeObject notificationId _ (detachNtfnHead st waiter) = r1 at hStep
         cases r1 with
         | error e => simp at hStep
         | ok pair1 =>
           simp only at hStep
-          have hObjInv1 := storeObject_preserves_objects_invExt' st notificationId _ pair1 hObjInv hStore1
+          have hObjInv1 := storeObject_preserves_objects_invExt' _ notificationId _ pair1 hD.2.1 hStore1
           have hInv1 := storeObject_non_ep_non_tcb_preserves_endpointQueueNoDup
-            st pair1.2 notificationId _ hInv hObjInv
+            _ pair1.2 notificationId _ (endpointQueueNoDup_of_ntfnLinksRewritten hD hInv) hD.2.1
             (fun ep => by intro h; cases h) (fun tcb => by intro h; cases h) hStore1
           generalize hMsg : storeTcbSignalWoken pair1.2 waiter badge = rMsg at hStep
           cases rMsg with
@@ -427,8 +429,6 @@ theorem notificationSignal_preserves_endpointQueueNoDup
             simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, rfl⟩ := hStep
             exact ensureRunnable_preserves_endpointQueueNoDup _ _ <|
-              endpointQueueNoDup_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten _ _ _
-                (modifyTcb_preserves_objects_invExt hObjInv1 hMsg)) <|
               storeTcbSignalWoken_preserves_endpointQueueNoDup _ _ _ _ hInv1 hObjInv1 hMsg
       | none =>
         -- Accumulate path: storeObject notification only

@@ -36,13 +36,14 @@ open SeLe4n.Kernel.RobinHood
 
 /-- **An object no notification label check can refuse**: a notification with
 no bound thread and an empty queue, a thread blocked on no notification and
-carrying no notification-queue links, or any other kind of object. -/
+carrying no notification-ring links, or any other kind of object. -/
 def notificationInertObject : KernelObject → Bool
-  | .notification n => n.boundTCBCode == 0 && n.waitHeadCode == 0 && n.waitTailCode == 0
+  | .notification n => n.boundTCBCode == 0 && n.waitHeadCode == 0
   | .tcb t =>
       (match t.ipcState with
         | .blockedOnNotification _ => false
-        | _ => true) && t.ntfnPrevCode == 0 && t.ntfnNextCode == 0
+        | _ => true) && t.waitPrevCode == 0 && t.waitNextCode == 0 &&
+        t.runLeadPrevCode == 0 && t.runLeadNextCode == 0
   | _ => true
 
 /-- An inert object is coherent under every labeling. -/
@@ -52,17 +53,16 @@ theorem notificationEntryLabelsCoherent_of_inert (ctx : LabelingContext) (oid : 
   cases o with
   | notification n =>
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨hB, hH⟩, hT⟩ := h
-    simp [notificationEntryLabelsCoherent, Notification.boundTCB, Notification.waitHead,
-      Notification.waitTail, hB, hH, hT]
+    obtain ⟨hB, hH⟩ := h
+    simp [notificationEntryLabelsCoherent, Notification.boundTCB, Notification.waitHead, hB, hH]
   | tcb t =>
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨hI, hP⟩, hN⟩ := h
+    obtain ⟨⟨⟨⟨hI, hP⟩, hN⟩, hLp⟩, hLn⟩ := h
     unfold notificationEntryLabelsCoherent
     dsimp -failIfUnchanged only
     split
     · next nid hIpc => simp only [hIpc] at hI; cases hI
-    · simp [hP, hN]
+    · simp [hP, hN, hLp, hLn]
   | _ => rfl
 
 /-- **Every stored object is notification-inert.** -/
@@ -190,7 +190,7 @@ theorem startInitialThreadOnCore_notificationInertObjects (st : SystemState)
     | true =>
       have hStarted : notificationInertObject (.tcb (startedThread tcb)) = true := by
         simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at hTcb ⊢
-        exact ⟨⟨rfl, hTcb.1.2⟩, hTcb.2⟩
+        exact ⟨⟨⟨⟨rfl, hTcb.1.1.1.2⟩, hTcb.1.1.2⟩, hTcb.1.2⟩, hTcb.2⟩
       refine NotificationInertObjects.of_agreeOffRunLinks
         (startInitialThreadOnCore_objectsAgree hT hF hExt) ?_
       exact (h.insert hExt hReady).insert (ObjectStore.invExt_insert _ _ _ hExt) hStarted

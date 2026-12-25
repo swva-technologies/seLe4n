@@ -1211,8 +1211,10 @@ structure MachineState where
       registers: kernel heap growth without bound, reachable by any thread
       with a mapped IPC buffer. -/
   entryWordBytes : ByteArray := ByteArray.empty
-  /-- **WS-ZA ZA5.2**: how many pairs of `entryWordBytes` this entry read. -/
-  entryWordCount : Nat := 0
+  /-- **WS-ZA ZA5.2**: how many pairs of `entryWordBytes` this entry read, a
+      16-bit word: the HAL's buffer holds a few hundred pairs, and the bound
+      lets the read address every pair with a 32-bit offset. -/
+  entryWordCount : UInt16 := 0
   /-- **The routed syscall entry's report word**: how an out-of-line syscall
       arm hands its caller what the arm decided, beside the state it returns.
       Each arm of the routed entry is its own function, called with machine

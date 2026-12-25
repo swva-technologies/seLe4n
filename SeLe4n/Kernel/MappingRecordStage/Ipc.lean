@@ -74,12 +74,15 @@ theorem notificationSignalOnCore_objects_capacity_le
       | ok pair => simp only; exact (storeObject_capacity_le hStore)
     | some waiter =>
       simp only
-      cases hStore : storeObject notificationId _ st with
+      have hD := detachNtfnHead_linksRewritten st waiter hObjInv
+      have hCD : st.objects.capacity ≤ (detachNtfnHead st waiter).objects.capacity :=
+        le_detachNtfnHead_objects_capacity st waiter (Nat.le_refl _)
+      cases hStore : storeObject notificationId _ (detachNtfnHead st waiter) with
       | error e => simp only; exact Nat.le_refl _
       | ok pair =>
         simp only
-        have hC1 := (storeObject_capacity_le hStore)
-        have hObj1 := storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
+        have hC1 := Nat.le_trans hCD (storeObject_capacity_le hStore)
+        have hObj1 := storeObject_preserves_objects_invExt' _ notificationId _ pair hD.2.1 hStore
         cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
         | error e => simp only; exact Nat.le_refl _
         | ok st'' =>
@@ -87,9 +90,8 @@ theorem notificationSignalOnCore_objects_capacity_le
           have hC2 := (storeTcbSignalWoken_kindPreservingWrite hObj1 hTcb).ghosts.objectsCapacity
           have hObj2 := storeTcbSignalWoken_preserves_objects_invExt pair.2 st'' waiter _ hObj1 hTcb
           show _ ≤ (wakeThread _ waiter executingCore).1.objects.capacity
-          exact Nat.le_trans (le_detachNtfnHead_objects_capacity _ _ _ (Nat.le_trans hC1 hC2))
-            (wakeThread_kindPreservingWrite _ waiter executingCore
-              (detachNtfnHead_linksRewritten _ _ _ hObj2).2.1).ghosts.objectsCapacity
+          exact Nat.le_trans (Nat.le_trans hC1 hC2)
+            (wakeThread_kindPreservingWrite _ waiter executingCore hObj2).ghosts.objectsCapacity
 
 /-- WS-UC UC3: the cross-core wait shrinks no object table. -/
 theorem notificationWaitOnCore_objects_capacity_le
@@ -146,16 +148,9 @@ theorem notificationWaitOnCore_objects_capacity_le
                   have hE := Except.ok.inj hTcb; subst hE
                   exact ⟨storeObject_preserves_objects_invExt' pair.2 waiter.toObjId _ p hObj1 hSO,
                     (storeObject_capacity_le hSO)⟩
-              cases hLink : linkNtfnWaiter st2 waiter ntfn.waitTail with
-              | error e => simp only; exact Nat.le_refl _
-              | ok st'' =>
-                simp only
-                obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases hLink
-                have hK3 := modifyTcb_kindPreservingWrite hObj2.1 h3
-                have hK4 := modifyTcbOpt_kindPreservingWrite
-                  (modifyTcb_preserves_objects_invExt hObj2.1 h3) h4
-                simpa using Nat.le_trans (Nat.le_trans (Nat.le_trans hC1 hObj2.2)
-                  hK3.ghosts.objectsCapacity) hK4.ghosts.objectsCapacity
+              have hL : (linkNtfnWaiter st2 waiter ntfn.waitHeadCode).objects.capacity =
+                  st2.objects.capacity := (WaitRing.LinkRewrite.insertLinks _ _ _ _).2.1
+              simpa [hL] using Nat.le_trans hC1 hObj2.2
 
 /-- WS-UC UC3: the cross-core reply shrinks no object table. -/
 theorem endpointReplyOnCore_objects_capacity_le
@@ -681,10 +676,10 @@ theorem notificationWait_kindPreservingWrite {notifId : SeLe4n.ObjId} {waiter : 
   rcases notificationWait_ok_cases h with ⟨_, -, hP⟩ | ⟨-, stP, hP, hL⟩
   · exact notificationWaitPark_kindPreservingWrite _ _ _ _ _ hInv hP
   · have hIP := notificationWaitPark_preserves_objects_invExt hInv hP
-    obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases hL
-    exact ((notificationWaitPark_kindPreservingWrite _ _ _ _ _ hInv hP).trans
-      (modifyTcb_kindPreservingWrite hIP h3)).trans
-      (modifyTcbOpt_kindPreservingWrite (modifyTcb_preserves_objects_invExt hIP h3) h4)
+    subst hL
+    exact (notificationWaitPark_kindPreservingWrite _ _ _ _ _ hInv hP).trans
+      ((linkNtfnWaiter_linksRewritten stP waiter _ hIP).kindPreserving
+        (Nat.le_of_eq (WaitRing.LinkRewrite.insertLinks _ _ _ _).2.1.symm))
 
 theorem notificationWaitOnCore_mappingStage {notificationId : SeLe4n.ObjId}
     {waiter : SeLe4n.ThreadId} {executingCore : CoreId} {st : SystemState} :

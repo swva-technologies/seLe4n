@@ -1828,34 +1828,24 @@ private theorem witnessReachable3 : ipcReachable witnessSt3 := by
     · split at hLk
       · cases hLk; rfl
       · cases hLk
-  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_,
-      fun tid tcb oid hLk hBl => ?_, fun oid ntfn h tcb hLk _ _ => ?_,
-      fun tid tcb hLk _ => ?_⟩
+  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk _ => ?_⟩
     · rw [witnessSt3_lookup] at hLk
       split at hLk
       · cases hLk
       · split at hLk
         · cases hLk
         · cases hLk
-    rotate_left 2
     · rw [witnessSt3_lookup] at hLk
       split at hLk
       · cases hLk
       · split at hLk
-        · cases hLk
+        · cases hLk; cases hBl
         · cases hLk
     · rw [witnessSt3_lookup] at hLk
       split at hLk
       · cases hLk
       · split at hLk
         · cases hLk; exact ⟨rfl, rfl⟩
-        · cases hLk
-    all_goals
-      rw [witnessSt3_lookup] at hLk
-      split at hLk
-      · cases hLk
-      · split at hLk
-        · cases hLk; cases hBl
         · cases hLk
   · -- WS-OD OD2.6: no Reply carries a donation and no SchedContext heads a
     -- stack, so the chain invariant holds by evaluation.
@@ -2628,14 +2618,7 @@ private theorem witnessReachable4 : ipcReachable witnessSt4 := by
     split at hLk
     · cases hLk
     · exact witnessReachable3.allTimeoutBudgetsNone _ _ hLk
-  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_,
-      fun tid tcb oid hLk hBl => ?_, fun oid ntfn h tcb hLk _ _ => ?_,
-      fun tid tcb hLk hNB => ?_⟩
-    · rw [witnessSt4_lookup] at hLk
-      split at hLk
-      · cases hLk
-      · exact absurd hLk (fun h => witnessSt3_no_notification _ _ h)
-    rotate_left 2
+  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk hNB => ?_⟩
     · rw [witnessSt4_lookup] at hLk
       split at hLk
       · cases hLk
@@ -2643,13 +2626,12 @@ private theorem witnessReachable4 : ipcReachable witnessSt4 := by
     · rw [witnessSt4_lookup] at hLk
       split at hLk
       · cases hLk
-      · exact witnessReachable3.notificationWaiterConsistent.2.2.2.2 tid tcb hLk hNB
-    all_goals
-      rw [witnessSt4_lookup] at hLk
-      split at hLk
-      · cases hLk
-      · obtain ⟨n, hN, -⟩ := witnessReachable3.notificationWaiterConsistent.2.1 tid tcb oid hLk hBl
+      · obtain ⟨n, hN⟩ := witnessReachable3.notificationWaiterConsistent.2.1 tid tcb oid hLk hBl
         exact absurd hN (fun h => witnessSt3_no_notification _ _ h)
+    · rw [witnessSt4_lookup] at hLk
+      split at hLk
+      · cases hLk
+      · exact witnessReachable3.notificationWaiterConsistent.2.2 tid tcb hLk hNB
   · -- WS-OD OD2.6: the fresh Reply this state adds carries neither a donation
     -- nor a stack link (`Reply.empty`'s defaults), and the SchedContext beneath
     -- it still heads no stack.

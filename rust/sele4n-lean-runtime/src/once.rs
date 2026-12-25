@@ -13,7 +13,7 @@
 //! it, which the no-allocation rule forbids.  So the archive builder
 //! (`scripts/build_lean_aarch64_archive.py`) appends to every module a function
 //! that reads each cell the module declares, and gives the root module one that
-//! calls them all; [`crate::lean_entry`] calls it after the library
+//! calls them all; the HAL's `lean_entry` calls it after the library
 //! initializer, while the boot core is still the only core running Lean, and
 //! then calls [`seal`].  From then on a cold call is a cell the builder did not
 //! force, and halts rather than allocate.  This restores Lean 4.28's
@@ -118,7 +118,7 @@ pub unsafe fn scalar_once_cold<T: Copy>(
     unsafe { once_cold(loc, tok, init, |_| ()) }
 }
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
 

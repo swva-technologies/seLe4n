@@ -245,34 +245,102 @@ theorem pairAddrIs_iff (b : ByteArray) (i : Nat) (pa : PAddr) :
   rw [beq_iff_eq, ← UInt64.toNat_inj]
   rfl
 
-/-- `syncedWordFrom` as compiled: each pair's address tested on its word
-(`pairAddrIs`). -/
-def syncedWordFromW (b : ByteArray) (pa : PAddr) : Nat → Nat → UInt64
-  | _, 0 => 0
-  | i, k + 1 =>
-    if pairAddrIs b i pa then pairWord b i else syncedWordFromW b pa (i + 1) k
-
-@[csimp] theorem syncedWordFrom_eq_w : @syncedWordFrom = @syncedWordFromW := by
-  funext b pa i k
-  induction k generalizing i with
-  | zero => rfl
-  | succ k ih =>
-    unfold syncedWordFrom syncedWordFromW
-    rw [ih (i + 1)]
-    by_cases h : pairAddr b i = pa.toNat
-    · rw [ite_eq_left h, ite_eq_left ((pairAddrIs_iff b i pa).mpr h)]
-    · rw [ite_eq_right h, ite_eq_right (fun h' => h ((pairAddrIs_iff b i pa).mp h'))]
-
 /-- **WS-ZA ZA5.2: a word of a thread's IPC buffer at physical address `pa`, as
 the syscall decode reads it** — the word this entry read from RAM there (the
 first of the entry's `n` pairs naming `pa`).  A recursion over the pairs'
 bytes, so no `Option`, list or closure is built. -/
-@[inline] def syncedWordAt (b : ByteArray) (n : Nat) (pa : PAddr) : UInt64 :=
+noncomputable def syncedWordAt (b : ByteArray) (n : Nat) (pa : PAddr) : UInt64 :=
   syncedWordFrom b pa 0 n
 
-/-- `syncedWordAt` over a machine state: the word its entry captured at `pa`. -/
-@[inline] def userWordAt (ms : MachineState) (pa : PAddr) : UInt64 :=
-  syncedWordAt ms.entryWordBytes ms.entryWordCount pa
+/-- `syncedWordAt` over a machine state: the word its entry captured at `pa`,
+among the `entryWordCount` pairs it holds. -/
+noncomputable def userWordAt (ms : MachineState) (pa : PAddr) : UInt64 :=
+  syncedWordAt ms.entryWordBytes ms.entryWordCount.toNat pa
+
+/-! #### The read as compiled: 32-bit offsets, word counters -/
+
+/-- Byte `o + c` of `b`, the offset a word narrowed to 32 bits before it
+becomes a `Nat`, so the index is a small number on every path. -/
+@[inline] def byteAtW (b : ByteArray) (o c : UInt64) : UInt8 := b.get! (o + c).toUInt32.toNat
+
+theorem byteIdx_eq {o c : UInt64} (h : o.toNat + c.toNat < 2 ^ 32) :
+    (o + c).toUInt32.toNat = o.toNat + c.toNat := by
+  rw [UInt64.toNat_toUInt32, UInt64.toNat_add, Nat.mod_eq_of_lt (show o.toNat + c.toNat < 2 ^ 64 by omega),
+    Nat.mod_eq_of_lt h]
+
+/-- `le64At` at the word offset `o`, each byte read through `byteAtW`
+(`le64AtW_eq`). -/
+@[inline] def le64AtW (b : ByteArray) (o : UInt64) : UInt64 :=
+  (byteAtW b o 0).toUInt64 ||| ((byteAtW b o 1).toUInt64 <<< 8) |||
+    ((byteAtW b o 2).toUInt64 <<< 16) ||| ((byteAtW b o 3).toUInt64 <<< 24) |||
+    ((byteAtW b o 4).toUInt64 <<< 32) ||| ((byteAtW b o 5).toUInt64 <<< 40) |||
+    ((byteAtW b o 6).toUInt64 <<< 48) ||| ((byteAtW b o 7).toUInt64 <<< 56)
+
+theorem le64AtW_eq (b : ByteArray) {o : UInt64} (h : o.toNat + 8 ≤ 2 ^ 32) :
+    le64AtW b o = le64At b o.toNat := by
+  unfold le64AtW byteAtW le64At
+  rw [byteIdx_eq (c := 0) (by simp; omega), byteIdx_eq (c := 1) (by simp; omega),
+    byteIdx_eq (c := 2) (by simp; omega), byteIdx_eq (c := 3) (by simp; omega),
+    byteIdx_eq (c := 4) (by simp; omega), byteIdx_eq (c := 5) (by simp; omega),
+    byteIdx_eq (c := 6) (by simp; omega), byteIdx_eq (c := 7) (by simp; omega)]
+  simp
+
+/-- The pairs from byte offset `o` (`k` of them), read with word counters: the
+first naming the address word `paw` answers its word. -/
+def syncedWordLoop (b : ByteArray) (paw o k : UInt64) : UInt64 :=
+  if h : k = 0 then 0
+  else if le64AtW b o == paw then le64AtW b (o + 8)
+  else syncedWordLoop b paw (o + 16) (k - 1)
+  termination_by k.toNat
+  decreasing_by
+    rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one h]
+    have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+    omega
+
+theorem syncedWordLoop_eq (b : ByteArray) (pa : PAddr) :
+    ∀ (n : Nat) (k o : UInt64) (i : Nat), k.toNat = n → o.toNat = 16 * i →
+      16 * (i + n) ≤ 2 ^ 32 → syncedWordLoop b pa.word o k = syncedWordFrom b pa i n
+  | 0, k, o, i, hk, _, _ => by
+    have : k = 0 := UInt64.toNat_inj.mp (by simpa using hk)
+    subst this; rw [syncedWordLoop]; rfl
+  | n + 1, k, o, i, hk, ho, hb => by
+    have hk0 : k ≠ 0 := fun e => by subst e; simp at hk
+    rw [syncedWordLoop, dite_eq_right hk0]
+    unfold syncedWordFrom
+    have h1 : o.toNat + 8 ≤ 2 ^ 32 := by rw [ho]; omega
+    have h8 : (o + 8).toNat = 16 * i + 8 := by
+      rw [UInt64.toNat_add, ho]; simp only [UInt64.reduceToNat]; omega
+    have hNext : (o + 16).toNat = 16 * (i + 1) := by
+      rw [UInt64.toNat_add, ho]; simp only [UInt64.reduceToNat]; omega
+    have hA : le64AtW b o = le64At b (16 * i) := by rw [le64AtW_eq b h1, ho]
+    have hW : le64AtW b (o + 8) = pairWord b i := by
+      unfold pairWord
+      rw [le64AtW_eq b (by rw [h8]; omega), h8]
+    by_cases hp : pairAddr b i = pa.toNat
+    · have hq : (le64AtW b o == pa.word) = true := by
+        rw [hA]; exact (pairAddrIs_iff b i pa).mpr hp
+      rw [ite_eq_left hq, ite_eq_left hp, hW]
+    · have hq : ¬ (le64AtW b o == pa.word) = true := by
+        rw [hA]; exact fun e => hp ((pairAddrIs_iff b i pa).mp e)
+      rw [ite_eq_right hq, ite_eq_right hp]
+      exact syncedWordLoop_eq b pa n (k - 1) (o + 16) (i + 1)
+        (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hk0]; omega) hNext (by omega)
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `userWordAt` as compiled: every offset a word below `2 ^ 32` (a count is a
+16-bit word, so the pairs end below `2 ^ 20` bytes), every counter a word, so
+the read builds no number (`userWordAt_eq_impl`).  Out of line, so its caller
+has one word to box, not one per branch. -/
+@[noinline] def userWordAtImpl (ms : MachineState) (pa : PAddr) : UInt64 :=
+  syncedWordLoop ms.entryWordBytes pa.word 0 ms.entryWordCount.toUInt64
+
+@[csimp] theorem userWordAt_eq_impl : @userWordAt = @userWordAtImpl := by
+  funext ms pa
+  unfold userWordAt userWordAtImpl syncedWordAt
+  have hN : ms.entryWordCount.toUInt64.toNat = ms.entryWordCount.toNat := by simp
+  have hB : ms.entryWordCount.toNat < 2 ^ 16 := ms.entryWordCount.toNat_lt
+  rw [syncedWordLoop_eq ms.entryWordBytes pa _ _ 0 0 hN rfl (by omega)]
 
 /-- Read a single overflow message register from a thread's IPC buffer.
 
@@ -570,15 +638,12 @@ noncomputable def overflowStop (msgInfo : UInt64) : Nat :=
   | some mi => min (mi.length - 4) maxOverflowSlots
   | none => 0
 
-/-- The compiled `overflowStop`: the length read off the word itself, clamped
-to 120 as `messageInfoFromWord` clamps it, so a word `≥ 2^63` builds no heap
-number. -/
-@[inline] def overflowStopImpl (w : UInt64) : Nat :=
-  min ((if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat - 4) maxOverflowSlots
-
-@[csimp] theorem overflowStop_eq_impl : @overflowStop = @overflowStopImpl := by
-  funext w
-  unfold overflowStop overflowStopImpl SeLe4n.Model.MessageInfo.decode
+/-- `overflowStop` read off the word itself: the length clamped to 120 as
+`messageInfoFromWord` clamps it. -/
+theorem overflowStop_eq_clamp (w : UInt64) :
+    overflowStop w =
+      min ((if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat - 4) maxOverflowSlots := by
+  unfold overflowStop SeLe4n.Model.MessageInfo.decode
   have h1 : (w &&& 0x7F).toNat = w.toNat &&& 0x7F := by simp [UInt64.toNat_and]
   have hLen : (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat =
       min (w.toNat &&& 0x7F) maxMessageRegisters := by
@@ -592,6 +657,39 @@ number. -/
     rw [Nat.shiftRight_eq_div_pow]; unfold SeLe4n.Model.MessageInfo.maxLabel
     have := UInt64.toNat_lt_size w; simp [UInt64.size] at this; omega
   simp only [ite_eq_left hLab, hLen]
+
+/-- `overflowStop` as a word: the clamped length less the four inline
+registers, at most `maxOverflowSlots` (`overflowStopW_toNat`). -/
+@[inline] def overflowStopW (w : UInt64) : UInt64 :=
+  let l := if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120
+  let m := if l ≤ 4 then 0 else l - 4
+  if m ≤ 116 then m else 116
+
+theorem overflowStopW_toNat (w : UInt64) : (overflowStopW w).toNat = overflowStop w := by
+  rw [overflowStop_eq_clamp]
+  unfold overflowStopW maxOverflowSlots maxMessageRegisters
+  dsimp only
+  have hl : (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat ≤ 120 := by
+    split
+    · next h => exact UInt64.le_iff_toNat_le.mp h
+    · decide
+  generalize (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120) = l at hl ⊢
+  by_cases h4 : l ≤ 4
+  · have := UInt64.le_iff_toNat_le.mp h4
+    rw [ite_eq_left h4, ite_eq_left (by decide)]; simp at this ⊢; omega
+  · have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp h4)
+    rw [ite_eq_right h4]
+    have hs : (l - 4).toNat = l.toNat - 4 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp at this ⊢; omega))]; rfl
+    have hm : l - 4 ≤ 116 := UInt64.le_iff_toNat_le.mpr (by rw [hs]; simp; omega)
+    rw [ite_eq_left hm, hs]; simp at this ⊢; omega
+
+/-- The compiled `overflowStop`: the word `overflowStopW` reads, so a word
+`≥ 2^63` builds no heap number. -/
+@[inline] def overflowStopImpl (w : UInt64) : Nat := (overflowStopW w).toNat
+
+@[csimp] theorem overflowStop_eq_impl : @overflowStop = @overflowStopImpl :=
+  funext fun w => (overflowStopW_toNat w).symm
 
 /-- **WS-BP BP7.8: the addresses of the overflow words a syscall will read** —
 the caller's slots `0 .. overflow` that the shared resolver answers, where
@@ -621,7 +719,7 @@ def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState
   if n = 0 then
     { st with machine := { st.machine with entryWordBytes := ByteArray.empty, entryWordCount := 0 } }
   else
-    { st with machine := { st.machine with entryWordBytes := bytes, entryWordCount := n } }
+    { st with machine := { st.machine with entryWordBytes := bytes, entryWordCount := n.toUInt16 } }
 
 /-- **WS-ZA ZA5.2: the committed state holds no entry words** — what the syscall
 entry applies to the step's result, so the core's buffer, which the next entry
@@ -674,15 +772,25 @@ theorem byteArray_eq_empty_of_size {b : ByteArray} (h : b.size = 0) : b = ByteAr
     subst this
     rfl
 
+/-- The empty entry-word buffer, one constant the image initialises, so
+clearing the words builds no buffer. -/
+@[noinline] def noEntryWords : ByteArray := ByteArray.empty
+
+/-- `clearUserWords` handing over `noEntryWords`. -/
+@[inline] def clearUserWordsImpl (st : SystemState) : SystemState :=
+  syncUserWords st noEntryWords 0
+
+@[csimp] theorem clearUserWords_eq_impl : @clearUserWords = @clearUserWordsImpl := rfl
+
 /-- The compiled `syncUserWords`: an entry with no words over a state holding
 none writes nothing, so the common syscall rebuilds no record. -/
 @[inline] def syncUserWordsImpl (st : SystemState) (bytes : ByteArray) (n : Nat) :
     SystemState :=
   if n = 0 ∧ st.machine.entryWordCount = 0 ∧ st.machine.entryWordBytes.size = 0 then st
   else if n = 0 then
-    { st with machine := { st.machine with entryWordBytes := ByteArray.empty, entryWordCount := 0 } }
+    { st with machine := { st.machine with entryWordBytes := noEntryWords, entryWordCount := 0 } }
   else
-    { st with machine := { st.machine with entryWordBytes := bytes, entryWordCount := n } }
+    { st with machine := { st.machine with entryWordBytes := bytes, entryWordCount := n.toUInt16 } }
 
 @[csimp] theorem syncUserWords_eq_impl : @syncUserWords = @syncUserWordsImpl := by
   funext st bytes n
@@ -697,7 +805,7 @@ none writes nothing, so the common syscall rebuilds no record. -/
       | mk machine =>
         cases machine
         simp_all
-    · simp only [hS, and_false, ite_false, ite_true]
+    · simp only [hS, and_false, ite_false, ite_true]; rfl
   · simp only [hN, false_and, ite_false]
 
 @[simp] theorem syncUserWords_objects (st : SystemState) (bytes : ByteArray) (n : Nat) :
@@ -729,26 +837,31 @@ theorem syncUserWords_eq_words (st : SystemState) (bytes : ByteArray) (n : Nat) 
   unfold syncUserWords
   by_cases h : n = 0 <;> by_cases h' : n' = 0 <;> simp [h, h']
 
+/-- A 16-bit count read as a number and stored back is itself. -/
+theorem count16_toNat_toUInt16 (n : UInt16) : n.toNat.toUInt16 = n :=
+  UInt16.toNat_inj.mp (by simp)
+
 /-- **WS-BP BP7.8: the sync is what the decode reads.**  After syncing words
 whose first pair is `w` at the address the resolver answers for slot `idx`,
 the decode's read of that slot is `w`. -/
 theorem ipcBufferReadMr_syncUserWord (st : SystemState) (tid : ThreadId)
     (tcb : SeLe4n.Model.TCB) (idx : Nat) (pa : PAddr) (w : UInt64)
-    (bytes : ByteArray) (n : Nat)
+    (bytes : ByteArray) (n : UInt16)
     (hTcb : st.getTcb? tid = some tcb)
     (hPa : ipcBufferSlotPAddr? st tcb idx false = some pa)
-    (hN : 0 < n) (hAddr : pairAddr bytes 0 = pa.toNat) (hWord : pairWord bytes 0 = w) :
-    ipcBufferReadMr (syncUserWords st bytes n) tid idx = .ok w := by
-  obtain ⟨b, c, hEq⟩ := syncUserWords_eq_words st bytes n
-  have hTcb' : (syncUserWords st bytes n).getTcb? tid = some tcb := by
+    (hN : n ≠ 0) (hAddr : pairAddr bytes 0 = pa.toNat) (hWord : pairWord bytes 0 = w) :
+    ipcBufferReadMr (syncUserWords st bytes n.toNat) tid idx = .ok w := by
+  obtain ⟨b, c, hEq⟩ := syncUserWords_eq_words st bytes n.toNat
+  have hTcb' : (syncUserWords st bytes n.toNat).getTcb? tid = some tcb := by
     rw [hEq]; simpa [SystemState.getTcb?] using hTcb
-  have hPa' : ipcBufferSlotPAddr? (syncUserWords st bytes n) tcb idx false = some pa := by
+  have hPa' : ipcBufferSlotPAddr? (syncUserWords st bytes n.toNat) tcb idx false = some pa := by
     rw [hEq]; simpa [ipcBufferSlotPAddr?, ipcBufferWordPAddrIn?, ipcBufferWordIn?,
       lookupIPCBuffer, bufferFrameBase?, SystemState.getFrame?] using hPa
   rw [ipcBufferReadMr_of_slotPAddr? _ tid tcb idx pa hTcb' hPa']
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-  simp only [syncUserWords, Nat.add_one_ne_zero, ↓reduceIte, userWordAt, syncedWordAt,
-    syncedWordFrom, hAddr, hWord]
+  have hK : n.toNat ≠ 0 := fun e => hN (UInt16.toNat_inj.mp (by simpa using e))
+  obtain ⟨k, hk⟩ : ∃ k, n.toNat = k + 1 := ⟨n.toNat - 1, by omega⟩
+  simp only [syncUserWords, hK, ↓reduceIte, userWordAt, syncedWordAt, count16_toNat_toUInt16]
+  simp only [hk, syncedWordFrom, hAddr, hWord, ite_true]
 
 /-- WS-ZA ZA5.2: the pairs `entries` laid out as an entry-word buffer — what the
 HAL's capture writes, built in Lean for the host suites. -/
@@ -765,7 +878,7 @@ def encodeWordPairs (entries : List (PAddr × UInt64)) : ByteArray :=
 /-- The page the HAL bounds a run against: its `PAGE_BYTES`
 (`rust/sele4n-hal/src/user_translation.rs`), the 4 KiB page `pageOffset` and
 `ipcBufferWordIn?` already assume. -/
-def wordRunPageBytes : Nat := 4096
+noncomputable def wordRunPageBytes : Nat := 4096
 
 /-- The addresses a run names, in order. -/
 def expandRun (run : PAddr × Nat) : List PAddr :=
@@ -777,7 +890,7 @@ def expandRuns (runs : List (PAddr × Nat)) : List PAddr := runs.flatMap expandR
 /-- **WS-ZA ZA5.2: the first slot from `i` the resolver answers**, looking at
 `k` slots, or `i + k` when none does.  A scalar answer, so the entry's run loop
 builds nothing. -/
-def nextResolvedSlot (st : SystemState) (tcb : SeLe4n.Model.TCB) : Nat → Nat → Nat
+noncomputable def nextResolvedSlot (st : SystemState) (tcb : SeLe4n.Model.TCB) : Nat → Nat → Nat
   | i, 0 => i
   | i, k + 1 =>
     match ipcBufferSlotPAddr? st tcb i false with
@@ -787,7 +900,7 @@ def nextResolvedSlot (st : SystemState) (tcb : SeLe4n.Model.TCB) : Nat → Nat �
 /-- **WS-ZA ZA5.2: how long a run starting at `base` grows**: from `len` words,
 each following slot (from `i`, `k` of them) that the resolver answers at the
 next word of `base`'s page extends it, and the first that does not ends it. -/
-def runExtent (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : Nat) :
+noncomputable def runExtent (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : Nat) :
     Nat → Nat → Nat → Nat
   | _, len, 0 => len
   | i, len, k + 1 =>
@@ -800,7 +913,7 @@ def runExtent (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : Nat) :
 
 /-- The runs of the slots from `i` below `stop` (`fuel` bounds the recursion;
 `stop` suffices, since every run consumes a slot). -/
-def overflowRunsFrom (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+noncomputable def overflowRunsFrom (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     Nat → Nat → List (PAddr × Nat)
   | 0, _ => []
   | fuel + 1, i =>
@@ -821,10 +934,11 @@ with one translation.  The entry's capture walks exactly this recursion
 (`SyscallDispatchEntry.captureOverflowRuns`); here it is a list so the two
 facts below can be stated: the runs are the slots the decode reads
 (`expandRuns_overflowRuns`), and no run leaves its page
-(`overflowRuns_within_page`). -/
-def overflowRuns (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+(`overflowRuns_within_page`).  The walk stops at `maxOverflowSlots`: no slot
+past it resolves (`ipcBufferSlotPAddr?`). -/
+noncomputable def overflowRuns (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     List (PAddr × Nat) :=
-  overflowRunsFrom st tcb stop stop 0
+  overflowRunsFrom st tcb (min stop maxOverflowSlots) (min stop maxOverflowSlots) 0
 
 /-- What `nextResolvedSlot` skips resolves to nothing. -/
 theorem nextResolvedSlot_spec (st : SystemState) (tcb : SeLe4n.Model.TCB) :
@@ -963,8 +1077,21 @@ order — the words `callerOverflowAddrs` names and the decode reads. -/
 theorem expandRuns_overflowRuns (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     expandRuns (overflowRuns st tcb stop) =
       (List.range stop).filterMap (fun j => ipcBufferSlotPAddr? st tcb j false) := by
-  rw [overflowRuns, expandRuns_overflowRunsFrom st tcb stop stop 0 (by omega),
+  rw [overflowRuns, expandRuns_overflowRunsFrom st tcb _ _ 0 (by omega),
     List.range_eq_range', Nat.sub_zero]
+  by_cases h : stop ≤ maxOverflowSlots
+  · rw [Nat.min_eq_left h]
+  · rw [Nat.min_eq_right (by omega),
+      show stop = maxOverflowSlots + (stop - maxOverflowSlots) by omega,
+      ← List.range'_append, List.filterMap_append]
+    suffices hN : (List.range' (0 + 1 * maxOverflowSlots) (stop - maxOverflowSlots)).filterMap
+        (fun j => ipcBufferSlotPAddr? st tcb j false) = [] by rw [hN, List.append_nil]
+    apply List.filterMap_eq_nil_iff.mpr
+    intro j hj
+    rw [List.mem_range'] at hj
+    obtain ⟨i, -, rfl⟩ := hj
+    unfold ipcBufferSlotPAddr?
+    rw [ite_eq_right (by omega)]
 
 /-- Each run of `overflowRunsFrom` starts at an answered slot and stays in its
 page: `base % 4096 + 8 · n ≤ 4096`, with `n ≥ 1`. -/
@@ -1003,7 +1130,200 @@ lies within its page — `base % 4096 + 8 · n ≤ 4096`, the bound
 theorem overflowRuns_within_page (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat)
     (run : PAddr × Nat) (h : run ∈ overflowRuns st tcb stop) :
     0 < run.2 ∧ run.1.toNat % wordRunPageBytes + 8 * run.2 ≤ wordRunPageBytes :=
-  overflowRunsFrom_within_page st tcb stop stop 0 run h
+  overflowRunsFrom_within_page st tcb _ _ 0 run h
+
+-- ============================================================================
+-- The capture's walk on words
+-- ============================================================================
+
+/-- `nextResolvedSlot` on word counters (`nextResolvedSlotW_toNat`): a slot
+index is read as a `Nat` through 32 bits. -/
+def nextResolvedSlotW (st : SystemState) (tcb : SeLe4n.Model.TCB) (i k : UInt64) : UInt64 :=
+  if _hk : k = 0 then i
+  else
+    match ipcBufferSlotPAddr? st tcb (wordToNatSmall i) false with
+    | some _ => i
+    | none => nextResolvedSlotW st tcb (i + 1) (k - 1)
+  termination_by k.toNat
+  decreasing_by
+    all_goals
+      rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hk]
+      have : k.toNat ≠ 0 := fun e => _hk (UInt64.toNat_inj.mp (by simpa using e))
+      omega
+
+theorem nextResolvedSlotW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) :
+    ∀ (n : Nat) (i k : UInt64), k.toNat = n → i.toNat + n < 2 ^ 32 →
+      (nextResolvedSlotW st tcb i k).toNat = nextResolvedSlot st tcb i.toNat n
+  | 0, i, k, hk, _ => by
+    have : k = 0 := UInt64.toNat_inj.mp (by simpa using hk)
+    subst this; rw [nextResolvedSlotW]; rfl
+  | n + 1, i, k, hk, hb => by
+    have hk0 : k ≠ 0 := fun e => by subst e; simp at hk
+    rw [nextResolvedSlotW, dite_eq_right hk0, nextResolvedSlot, wordToNatSmall_eq (by omega)]
+    split
+    · rfl
+    · have hi : (i + 1).toNat = i.toNat + 1 := by
+        rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
+      rw [nextResolvedSlotW_toNat st tcb n (i + 1) (k - 1)
+        (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hk0]; omega) (by omega), hi]
+
+/-- `runExtent` on word counters and the run's base address word
+(`runExtentW_toNat`): the next slot extends the run when it is in the base's
+page, tested first, at the next word's address, both on words. -/
+def runExtentW (st : SystemState) (tcb : SeLe4n.Model.TCB) (base i len k : UInt64) : UInt64 :=
+  if _hk : k = 0 then len
+  else
+    match ipcBufferSlotPAddr? st tcb (wordToNatSmall i) false with
+    | some pa =>
+      if pa.word >>> 12 = base >>> 12 ∧ pa.word = base + 8 * len then
+        runExtentW st tcb base (i + 1) (len + 1) (k - 1)
+      else len
+    | none => len
+  termination_by k.toNat
+  decreasing_by
+    all_goals
+      rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hk]
+      have : k.toNat ≠ 0 := fun e => _hk (UInt64.toNat_inj.mp (by simpa using e))
+      omega
+
+/-- The run's test on words is its test on numbers, for a run shorter than
+`2 ^ 32` words: a word sum that wraps lands below the base, outside its
+page. -/
+theorem runStep_word_iff (base pa len : UInt64) (hl : len.toNat < 2 ^ 32) :
+    (pa >>> 12 = base >>> 12 ∧ pa = base + 8 * len) ↔
+      (pa.toNat = base.toNat + 8 * len.toNat ∧ pa.toNat / wordRunPageBytes = base.toNat / wordRunPageBytes) := by
+  unfold wordRunPageBytes
+  have hp : ∀ x : UInt64, (x >>> 12).toNat = x.toNat / 4096 := fun x => by
+    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have hs : (base + 8 * len).toNat = (base.toNat + 8 * len.toNat) % 2 ^ 64 := by
+    rw [UInt64.toNat_add, UInt64.toNat_mul]; simp only [UInt64.reduceToNat]
+    rw [Nat.mod_eq_of_lt (show 8 * len.toNat < 2 ^ 64 by omega)]
+  have hb := UInt64.toNat_lt_size base
+  have hpa := UInt64.toNat_lt_size pa
+  simp only [UInt64.size] at hb hpa
+  constructor
+  · rintro ⟨h1, h2⟩
+    have e1 : pa.toNat / 4096 = base.toNat / 4096 := by rw [← hp, ← hp, h1]
+    have e2 : pa.toNat = (base.toNat + 8 * len.toNat) % 2 ^ 64 := by rw [← hs, h2]
+    refine ⟨?_, e1⟩
+    rw [e2]; apply Nat.mod_eq_of_lt
+    -- A wrapped sum is below the base by more than a page.
+    rcases Nat.lt_or_ge (base.toNat + 8 * len.toNat) (2 ^ 64) with h | h
+    · exact h
+    · exfalso
+      have : (base.toNat + 8 * len.toNat) % 2 ^ 64 = base.toNat + 8 * len.toNat - 2 ^ 64 := by
+        rw [Nat.mod_eq_sub_mod h, Nat.mod_eq_of_lt (by omega)]
+      omega
+  · rintro ⟨h1, h2⟩
+    refine ⟨UInt64.toNat_inj.mp (by rw [hp, hp, h2]), UInt64.toNat_inj.mp ?_⟩
+    rw [hs, h1, Nat.mod_eq_of_lt (by omega)]
+
+theorem runExtentW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : UInt64) :
+    ∀ (n : Nat) (i len k : UInt64), k.toNat = n → i.toNat + n < 2 ^ 32 → len.toNat + n < 2 ^ 32 →
+      (runExtentW st tcb base i len k).toNat = runExtent st tcb base.toNat i.toNat len.toNat n
+  | 0, i, len, k, hk, _, _ => by
+    have : k = 0 := UInt64.toNat_inj.mp (by simpa using hk)
+    subst this; rw [runExtentW]; rfl
+  | n + 1, i, len, k, hk, hi, hl => by
+    have hk0 : k ≠ 0 := fun e => by subst e; simp at hk
+    rw [runExtentW, dite_eq_right hk0, runExtent, wordToNatSmall_eq (by omega)]
+    split
+    · rename_i pa _
+      have hiff := runStep_word_iff base pa.word len (by omega)
+      have hpaN : pa.toNat = pa.word.toNat := rfl
+      by_cases hc : pa.word >>> 12 = base >>> 12 ∧ pa.word = base + 8 * len
+      · rw [ite_eq_left hc, ite_eq_left (by rw [hpaN]; exact hiff.mp hc)]
+        have hi1 : (i + 1).toNat = i.toNat + 1 := by
+          rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
+        have hl1 : (len + 1).toNat = len.toNat + 1 := by
+          rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
+        rw [runExtentW_toNat st tcb base n (i + 1) (len + 1) (k - 1)
+          (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hk0]; omega) (by omega) (by omega), hi1, hl1]
+      · rw [ite_eq_right hc, ite_eq_right (fun h => hc (hiff.mpr (by rw [← hpaN]; exact h)))]
+    · rfl
+
+/-- `overflowRunsFrom` on word counters: the walk the entry's capture runs
+(`SyscallDispatchEntry.captureOverflowRuns`), step for step, answering the
+runs as a list.  `overflowRuns` runs on it (`overflowRuns_eq_impl`), so the
+suites that check the runs check this walk. -/
+def overflowRunsFromW (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop fuel i : UInt64) :
+    List (PAddr × Nat) :=
+  if _hf : fuel = 0 then []
+  else
+    let s := nextResolvedSlotW st tcb i (stop - i)
+    if s < stop then
+      match ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
+      | some pa =>
+        let len := runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1))
+        (pa, len.toNat) :: overflowRunsFromW st tcb stop (fuel - 1) (s + len)
+      | none => []
+    else []
+  termination_by fuel.toNat
+  decreasing_by
+    rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hf]
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp (by simpa using e))
+    omega
+
+theorem overflowRunsFromW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : UInt64)
+    (hStop : stop.toNat < 2 ^ 32) :
+    ∀ (n : Nat) (fuel i : UInt64), fuel.toNat = n → i.toNat ≤ stop.toNat →
+      overflowRunsFromW st tcb stop fuel i = overflowRunsFrom st tcb stop.toNat n i.toNat
+  | 0, fuel, i, hf, _ => by
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hf)
+    subst this; rw [overflowRunsFromW]; rfl
+  | n + 1, fuel, i, hf, hi => by
+    have hf0 : fuel ≠ 0 := fun e => by subst e; simp at hf
+    have hSub : (stop - i).toNat = stop.toNat - i.toNat :=
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hi)
+    have hS := nextResolvedSlotW_toNat st tcb (stop.toNat - i.toNat) i (stop - i) hSub
+      (by omega)
+    rw [overflowRunsFromW, dite_eq_right hf0, overflowRunsFrom]
+    dsimp only
+    rw [← hS]
+    generalize hs : nextResolvedSlotW st tcb i (stop - i) = s
+    by_cases hlt : s < stop
+    · have hlt' : s.toNat < stop.toNat := UInt64.lt_iff_toNat_lt.mp hlt
+      rw [ite_eq_left hlt, ite_eq_left hlt', wordToNatSmall_eq (by omega)]
+      split
+      · rename_i pa _
+        have hs1 : (s + 1).toNat = s.toNat + 1 := by
+          rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
+        have hSub1 : (stop - (s + 1)).toNat = stop.toNat - (s.toNat + 1) := by
+          rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hs1]
+        have hE := runExtentW_toNat st tcb pa.word (stop.toNat - (s.toNat + 1)) (s + 1) 1
+          (stop - (s + 1)) hSub1 (by omega) (by simp only [UInt64.reduceToNat]; omega)
+        have hpaN : pa.toNat = pa.word.toNat := rfl
+        rw [hs1] at hE
+        simp only [UInt64.reduceToNat] at hE
+        obtain ⟨-, r2, -⟩ := runExtent_spec st tcb pa.toNat (stop.toNat - (s.toNat + 1))
+          (s.toNat + 1) 1
+        rw [hpaN, ← hE] at r2
+        generalize runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1)) = len at hE r2 ⊢
+        have hsl : (s + len).toNat = s.toNat + len.toNat := by
+          rw [UInt64.toNat_add]; omega
+        rw [hpaN, ← hE, overflowRunsFromW_toNat st tcb stop hStop n (fuel - 1) (s + len)
+          (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hf0]; omega) (by omega), hsl]
+      · rfl
+    · have hge : ¬ s.toNat < stop.toNat := fun h => hlt (UInt64.lt_iff_toNat_lt.mpr h)
+      rw [ite_eq_right hlt, ite_eq_right hge]
+
+/-- `overflowRuns` as compiled: the word walk to the stop clamped at
+`maxOverflowSlots`. -/
+@[inline] def overflowRunsImpl (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+    List (PAddr × Nat) :=
+  let w := UInt64.ofNat (min stop maxOverflowSlots)
+  overflowRunsFromW st tcb w w 0
+
+@[csimp] theorem overflowRuns_eq_impl : @overflowRuns = @overflowRunsImpl := by
+  funext st tcb stop
+  unfold overflowRuns overflowRunsImpl
+  have hM : min stop maxOverflowSlots ≤ 116 := by
+    unfold maxOverflowSlots maxMessageRegisters; omega
+  have hS : (UInt64.ofNat (min stop maxOverflowSlots)).toNat = min stop maxOverflowSlots := by
+    simp only [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  dsimp only
+  rw [overflowRunsFromW_toNat st tcb _ (by omega) _ _ 0 hS (by simp), hS]
+  rfl
 
 -- ============================================================================
 -- The decode reads only captured words
@@ -1046,10 +1366,11 @@ theorem syncedWordFrom_of_held (mem : GhostMemory) (b : ByteArray) (pa : PAddr) 
 and one names `pa`, the decode's read at `pa` is the word memory holds
 there. -/
 theorem userWordAt_captured (ms : MachineState) (pa : PAddr)
-    (hHeld : PairsHoldMemory ms.memory ms.entryWordBytes ms.entryWordCount)
-    (hNamed : PairsName ms.entryWordBytes ms.entryWordCount pa) :
+    (hHeld : PairsHoldMemory ms.memory ms.entryWordBytes ms.entryWordCount.toNat)
+    (hNamed : PairsName ms.entryWordBytes ms.entryWordCount.toNat pa) :
     userWordAt ms pa = SeLe4n.Kernel.Architecture.readUInt64 ms.memory pa := by
   obtain ⟨j, hj, hA⟩ := hNamed
+  unfold userWordAt
   exact syncedWordFrom_of_held ms.memory _ pa _ 0
     (fun j' _ h q hq => hHeld j' (by omega) q hq) ⟨j, Nat.zero_le _, by omega, hA⟩
 
@@ -1095,12 +1416,12 @@ every read of a slot below `stop` that succeeds answers the word memory holds
 at the slot's address — the address the capture's resolver names.  The
 thread's buffer is word-aligned (`hAligned`), as the validator admits it. -/
 theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
-    (stop idx : Nat) (bytes : ByteArray) (n : Nat)
+    (stop idx : Nat) (bytes : ByteArray) (n : UInt16)
     (hTcb : st.getTcb? tid = some tcb) (hIdx : idx < stop)
     (hAligned : ∀ base, lookupIPCBuffer false st tcb = some base → base.toNat % 8 = 0)
-    (hHeld : PairsHoldMemory st.machine.memory bytes n)
-    (hCover : ∀ pa ∈ expandRuns (overflowRuns st tcb stop), PairsName bytes n pa) :
-    match ipcBufferReadMr (syncUserWords st bytes n) tid idx with
+    (hHeld : PairsHoldMemory st.machine.memory bytes n.toNat)
+    (hCover : ∀ pa ∈ expandRuns (overflowRuns st tcb stop), PairsName bytes n.toNat pa) :
+    match ipcBufferReadMr (syncUserWords st bytes n.toNat) tid idx with
     | .ok w => ∃ pa, ipcBufferSlotPAddr? st tcb idx false = some pa ∧
         w = SeLe4n.Kernel.Architecture.readUInt64 st.machine.memory pa
     | .error _ => True := by
@@ -1118,10 +1439,10 @@ theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
         rw [expandRuns_overflowRuns]
         exact List.mem_filterMap.mpr ⟨idx, List.mem_range.mpr hIdx, hSlot⟩
       obtain ⟨j, hj, hA⟩ := hCover _ hMem
-      have hn : n ≠ 0 := by omega
-      have hW := userWordAt_captured (syncUserWords st bytes n).machine (ipcBufferWordAt base idx)
-        (by simp only [syncUserWords, hn, ite_false]; exact hHeld)
-        (by simp only [syncUserWords, hn, ite_false]; exact ⟨j, hj, hA⟩)
+      have hn : n.toNat ≠ 0 := by omega
+      have hW := userWordAt_captured (syncUserWords st bytes n.toNat).machine (ipcBufferWordAt base idx)
+        (by simp only [syncUserWords, hn, ite_false, count16_toNat_toUInt16]; exact hHeld)
+        (by simp only [syncUserWords, hn, ite_false, count16_toNat_toUInt16]; exact ⟨j, hj, hA⟩)
       rw [hW, syncUserWords_memory]
 
 end SeLe4n.Kernel.Architecture.IpcBufferRead

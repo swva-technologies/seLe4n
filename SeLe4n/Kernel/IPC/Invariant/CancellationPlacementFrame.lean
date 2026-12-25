@@ -449,7 +449,7 @@ theorem cancelIpcBlocking_stateMono (st : SystemState) (v : SeLe4n.ThreadId)
     SystemState.StateMono.of_stateFields fun t => by
       rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv t]
       exact spliceOutMidQueueNode_tcbField_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity))
-        (fun _ _ _ _ _ _ => rfl) st v hInv t
+        (fun _ _ _ _ _ _ _ => rfl) st v hInv t
   unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
   cases hIp : tcbV.ipcState with
   | ready => exact SystemState.StateMono.refl _
@@ -459,7 +459,7 @@ theorem cancelIpcBlocking_stateMono (st : SystemState) (v : SeLe4n.ThreadId)
   | blockedOnNotification _ =>
     exact (SystemState.StateMono.of_stateFields fun t =>
       removeFromNotificationWaitQueue_tcbField_frame (fun x => (x.ipcState, x.threadState, x.cpuAffinity))
-        (fun _ _ _ _ _ _ => rfl) st v hInv t).trans
+        (fun _ _ _ _ _ _ _ => rfl) st v hInv t).trans
       (restoreToReadyStaging_stateMono _ v _
         (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv))
   | blockedOnReply ep =>

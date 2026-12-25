@@ -434,10 +434,7 @@ theorem replyRecvCompletesSignalArm_preserves_projection {tid prevCaller : SeLe4
   rcases h2 with rfl | ⟨hSig, -, h3⟩
   · exact hP1
   · refine (completeSignalArm_preserves_projection hValid hReceiverHigh
-      (fun ntfn _ hN hPB _ => by
-        have := receiveCompletesSignal_pendingBadge hSig ntfn hN
-        rw [hPB] at this
-        cases this)
+      (fun _ ht => absurd ht (receiveCompletesSignal_waitRing_empty hSig))
       L.invExt (L.stage hLend).2 h3).trans hP1
 
 /-- **What the checked `.replyRecv` arm reads beyond its receiver, read at the

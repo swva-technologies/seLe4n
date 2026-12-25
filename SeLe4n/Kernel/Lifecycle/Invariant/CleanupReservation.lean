@@ -132,7 +132,7 @@ theorem cleanupTcbReferences_binding_frame (st : SystemState)
     removeFromAllEndpointQueues_preserves_objects_invExt _ tid h0
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_tcbField_frame (·.schedContextBinding)
-      (fun _ _ _ _ _ _ => rfl) _ tid h1 x,
+      (fun _ _ _ _ _ _ _ => rfl) _ tid h1 x,
     removeFromAllEndpointQueues_binding_frame _ tid h0,
     TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.schedContextBinding)
       ((removeRunnableFromAllCores_objectsAgreeOffRunLinks st tid).getTcb? x)]
@@ -168,7 +168,7 @@ theorem cleanupTcbReferences_affinity_frame (st : SystemState)
     removeFromAllEndpointQueues_preserves_objects_invExt _ tid h0
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_tcbField_frame (·.cpuAffinity)
-      (fun _ _ _ _ _ _ => rfl) _ tid h1 x,
+      (fun _ _ _ _ _ _ _ => rfl) _ tid h1 x,
     TCB.map_cpuAffinity_of_placement (removeFromAllEndpointQueues_placement_frame _ tid h0 x),
     TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.cpuAffinity)
       ((removeRunnableFromAllCores_objectsAgreeOffRunLinks st tid).getTcb? x)]

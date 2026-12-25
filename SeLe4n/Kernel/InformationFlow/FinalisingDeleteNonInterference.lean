@@ -421,10 +421,10 @@ theorem threadFinaliseHidden (h : spaceRootWrite st s) {x : SeLe4n.ObjId}
   intro t ht
   rw [SystemState.getObject?_eq_getElem] at ht
   obtain ⟨t0, h0, hE⟩ := h.tcb_back ht
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ :=
+  obtain ⟨a1, a2, a3, a4, a6, a7, a8, a9⟩ :=
     hT t0 (by rw [SystemState.getObject?_eq_getElem]; exact h0)
   rw [hE]
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, fun r sc hr hn => a9 r sc ?_ hn⟩
+  refine ⟨a1, a2, a3, a4, a6, a7, a8, fun r sc hr hn => a9 r sc ?_ hn⟩
   rw [SystemState.getObject?_eq_getElem] at hr ⊢
   exact h.back hr (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
 

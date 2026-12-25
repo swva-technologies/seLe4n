@@ -637,6 +637,112 @@ theorem updatePrioritySource_preserves_ipcInvariantFull
   exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid tcb
     { tcb with priority := p } hObjInv hInv hPre rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
+/-- WS-WQ: a notification rewritten with its pending badge and its bound thread
+kept, and its well-formedness carried, keeps the IPC bundle: of a notification
+the bundle reads the badge, the well-formedness and the binding codes only. -/
+theorem insertObjects_notificationQueue_preserves_ipcInvariantFull
+    (st : SystemState) (n : SeLe4n.ObjId) (ntfn ntfn' : Notification)
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
+    (hPre : st.objects[n]? = some (.notification ntfn))
+    (hB : ntfn'.pendingBadge = ntfn.pendingBadge) (hT : ntfn'.boundTCB = ntfn.boundTCB)
+    (hWf : notificationQueueWellFormed ntfn → notificationQueueWellFormed ntfn') :
+    ipcInvariantFull { st with objects := st.objects.insert n (.notification ntfn') } := by
+  have hAt := insertObjects_getElem_self st n (.notification ntfn') hObjInv
+  have hNe : ∀ oid : SeLe4n.ObjId, oid ≠ n →
+      ({ st with objects := st.objects.insert n (.notification ntfn') } : SystemState).objects[oid]?
+        = st.objects[oid]? :=
+    fun oid h => insertObjects_getElem_ne st n _ oid h hObjInv
+  have hView := ipcReadViewAgreement.of_notification_write hPre hAt hNe hB hWf
+  have hCodes := sameNotificationBindings.of_single_write hNe (by
+    rw [hAt, hPre]; simp only [notificationBindingCodes, KernelObject.bindingCodes, hT])
+  have hCap : capabilityBadgesWellFormed
+      { st with objects := st.objects.insert n (.notification ntfn') } := by
+    intro oid cn slot cap badge hCn hLk hB
+    by_cases hK : oid = n
+    · rw [hK, hAt] at hCn
+      cases Option.some.inj hCn; simp [KernelObject.slotCap] at hLk
+    · rw [hNe _ hK] at hCn
+      exact hInv.badgeWellFormed.2 oid cn slot cap badge hCn hLk hB
+  exact ipcInvariantFull_of_readViewAgreement hView hCodes hCap hInv
+
+/-- WS-WQ: a notification a waiter rejoins holds no pending badge, so its
+rejoined form is well formed whatever its first waiter. -/
+theorem notificationQueueWellFormed_rejoined (n : Notification) (h' : UInt64)
+    (hP : n.hasPendingBadge = false) :
+    notificationQueueWellFormed (SchedContext.PriorityManagement.notificationRejoined n h') := by
+  unfold notificationQueueWellFormed SchedContext.PriorityManagement.notificationRejoined
+  by_cases h0 : h' = 0
+  · subst h0
+    simp [Notification.pendingBadge, Notification.waitHead, hP]
+  · simp [Notification.pendingBadge, Notification.waitHead, hP, h0, SeLe4n.ThreadId.ofLinkCode]
+
+/-- WS-WQ: the re-queue keeps the IPC bundle: a notification rewrite the bundle
+reads only through its well-formedness, then the link-only splice. -/
+theorem requeueNtfnWaiter_preserves_ipcInvariantFull (st : SystemState)
+    (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId)
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
+    ipcInvariantFull (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
+  unfold SchedContext.PriorityManagement.requeueNtfnWaiter
+  split
+  · rename_i notif hN _
+    split
+    · exact hInv
+    · rename_i hP
+      refine linkNtfnWaiter_preserves_ipcInvariantFull ?_ rfl
+      exact insertObjects_notificationQueue_preserves_ipcInvariantFull st n notif _ hObjInv hInv
+        ((SystemState.getNotification?_eq_some_iff st n notif).mp hN)
+        (by simp [SchedContext.PriorityManagement.notificationRejoined, Notification.pendingBadge,
+          hP])
+        rfl (fun _ => notificationQueueWellFormed_rejoined _ _ (by simpa using hP))
+  · exact hInv
+
+/-- WS-WQ: the notification unlink keeps the IPC bundle: link-only writes, then
+the notification's first waiter and the state it derives. -/
+theorem removeFromNotificationWaitQueue_preserves_ipcInvariantFull (st : SystemState)
+    (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
+    ipcInvariantFull (removeFromNotificationWaitQueue st tid) := by
+  unfold removeFromNotificationWaitQueue
+  split
+  · split
+    · next oid _ =>
+      split
+      · next notif hN _ =>
+        have hN' := (SystemState.getNotification?_eq_some_iff st oid notif).mp hN
+        have hInv0 : ipcInvariantFull { st with objects := st.objects } := hInv
+        have h1 := removeLinks_preserves_ipcInvariantFull st st.objects notif.waitHeadCode
+          tid.word hInv0
+        have hL := WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word
+        refine insertObjects_notificationQueue_preserves_ipcInvariantFull _ oid notif _
+          (hL.1 hObjInv) h1 (by rw [hL.non_tcb fun x e => by rw [hN'] at e; cases e]; exact hN')
+          rfl rfl (notificationQueueWellFormed_unlink notif _ ?_)
+        intro h0; unfold WaitRing.removeHead; simp [h0]
+      · exact hInv
+    · exact hInv
+  · exact hInv
+
+/-- WS-WQ: **the priority write keeps the IPC bundle**, a waiter's re-sort
+included: the unlink, the priority write on the record the store holds, and
+the re-queue. -/
+theorem reprioritiseThread_preserves_ipcInvariantFull
+    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (p : SeLe4n.Priority)
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
+    (hPre : st.objects[tid.toObjId]? = some (.tcb tcb)) :
+    ipcInvariantFull (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  unfold SchedContext.PriorityManagement.reprioritiseThread
+  split
+  · split
+    · have hI1 := removeFromNotificationWaitQueue_preserves_objects_invExt st tid hObjInv
+      obtain ⟨t1, hT1, -⟩ := removeFromNotificationWaitQueue_tcb_forward st tid tid.toObjId tcb
+        hObjInv hPre
+      have h2 : ipcInvariantFull (SchedContext.PriorityManagement.updatePrioritySource
+          (removeFromNotificationWaitQueue st tid) tid tcb p) :=
+        updatePrioritySource_preserves_ipcInvariantFull _ tid t1 p hI1
+          (removeFromNotificationWaitQueue_preserves_ipcInvariantFull st tid hObjInv hInv) hT1
+      exact requeueNtfnWaiter_preserves_ipcInvariantFull _ tid _
+        (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt _ _ _ _ hI1) h2
+    · exact updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre
+  · exact updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre
+
 /-- The bucket re-key changes no thread's run-queue membership on any core. -/
 theorem migrateRunQueueBucketOnCore_mem_runQueueOnCore (st : SystemState)
     (tid : SeLe4n.ThreadId) (p : SeLe4n.Priority) (c c' : CoreId) (x : SeLe4n.ThreadId) :
@@ -2151,19 +2257,19 @@ theorem applyPriorityChangeOnCore_preserves_ipcInvariantFull
     ipcInvariantFull st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at hStep
   have hObjMid : (markKeyChangeFor (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-      (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+      (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p
       (determineTargetCore st tid)) tid tcb.schedKey).objects.invExt := by
     rw [markKeyChangeFor_objects]
     exact SchedContext.PriorityManagement.migrateRunQueueBucketOnCore_objects_invExt _ _ _ _
-      (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt
+      (SchedContext.PriorityManagement.reprioritiseThread_preserves_objects_invExt
         st tid tcb p hObjInv)
   have hInvMid : ipcInvariantFull (markKeyChangeFor
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore
-        (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) tid p
+        (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) tid p
         (determineTargetCore st tid)) tid tcb.schedKey) :=
     markKeyChangeFor_preserves_ipcInvariantFull _ _ _
     (migrateRunQueueBucketOnCore_preserves_ipcInvariantFull _ _ _ _
-      (updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre))
+      (reprioritiseThread_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre))
   exact priorityRescheduleOnCore_preserves_ipcInvariantFull _ _ _ _ _ _
     (hObjMid)
     hInvMid hStep

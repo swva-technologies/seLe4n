@@ -96,9 +96,9 @@ def bounds : List (Bound × List String) := [
   (.turns ``Model.maxMessageRegisters, [
     "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0",
     "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsWith.spec_2",
-    "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlot",
-    "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtent",
-    "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW",
+    "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlotW",
+    "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
+    "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.Architecture.overflowDeliveryWrites",
     "SeLe4n.Kernel.captureOverflowRuns",
     "SeLe4n.Kernel.faultOverflowStore",
@@ -159,6 +159,9 @@ def bounds : List (Bound × List String) := [
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",
     "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop"]),
+  -- one run leader a turn: a wait ring holds at most one per priority
+  (.turns ``WaitRing.maxPrio, [
+    "SeLe4n.Kernel.WaitRing.walkOCode"]),
   -- halts the kernel when spent
   (.turns ``shootdownRoundLockAcquireFuel, [
     "SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf.go"]),

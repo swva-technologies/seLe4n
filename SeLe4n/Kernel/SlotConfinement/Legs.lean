@@ -488,33 +488,31 @@ theorem notificationSignalOnCore_confinedToCores (notificationId : SeLe4n.ObjId)
         split
         · exact observableSlotsConfinedToCores_of_eq _ rfl
         · next st2 hMsg =>
+          -- WS-WQ: the rings close over the woken thread first; the link
+          -- rewrite writes TCB links only, no scheduler slot.
+          have hD := detachNtfnHead_linksRewritten st w hObjInv
+          have hInvD : (detachNtfnHead st w).objects.invExt := hD.2.1
           have hInv' : st1.objects.invExt :=
-            storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hStore
-          have hNtfn' := storeObject_objects_eq st st1 notificationId _ hObjInv hStore
+            storeObject_preserves_objects_invExt _ st1 notificationId _ hInvD hStore
+          have hNtfn' := storeObject_objects_eq _ st1 notificationId _ hInvD hStore
           have hNe : notificationId ≠ w.toObjId :=
             notification_ne_waiter_of_store st1 st2 notificationId w _ _
               hNtfn' hMsg
           have hTarget : determineTargetCore st2 w = determineTargetCore st w := by
             rw [storeTcbSignalWoken_determineTargetCore_eq st1 st2 w _
                   w hInv' hMsg,
-                storeObject_determineTargetCore_eq st st1 notificationId _ w hNe
-                  hObjInv hStore]
-          -- The pop's link rewrite writes TCB links only: no scheduler slot.
-          have hInv2 : st2.objects.invExt :=
-            storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hInv' hMsg
-          have hDetach : observableSlotsConfinedToCores st2
-              (detachNtfnHead st2 w (ntfnSuccessor? st w)) [] :=
+                storeObject_determineTargetCore_eq _ st1 notificationId _ w hNe
+                  hInvD hStore, hD.targetCore_eq]
+          have hDetach : observableSlotsConfinedToCores st (detachNtfnHead st w) [] :=
             observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-              (detachNtfnHead_scheduler _ _ _) (detachNtfnHead_machine _ _ _)
+              (detachNtfnHead_scheduler _ _) rfl
           have hChain := observableSlotsConfinedToCores.append
             (observableSlotsConfinedToCores.append
-              (observableSlotsConfinedToCores.append
-                (storeObject_confinedToCores st st1 _ _ hStore)
-                (storeTcbSignalWoken_confinedToCores st1 st2 w _ hMsg))
-              hDetach)
-            (wakeThread_confinedToCores (detachNtfnHead st2 w (ntfnSuccessor? st w)) w
-              executingCore)
-          rw [(detachNtfnHead_linksRewritten st2 w _ hInv2).targetCore_eq, hTarget] at hChain
+              (observableSlotsConfinedToCores.append hDetach
+                (storeObject_confinedToCores _ st1 _ _ hStore))
+              (storeTcbSignalWoken_confinedToCores st1 st2 w _ hMsg))
+            (wakeThread_confinedToCores st2 w executingCore)
+          rw [hTarget] at hChain
           exact hChain
 
 /-- SM8.B.2 (**SM6.B, cross-core**): a notification *wait* never writes another
@@ -559,22 +557,17 @@ theorem notificationWaitOnCore_confinedToCores (notificationId : SeLe4n.ObjId)
             split
             · exact observableSlotsConfinedToCores_of_eq _ rfl
             · next st2 hIpc =>
-              split
-              · exact observableSlotsConfinedToCores_of_eq _ rfl
-              · next st4 hL =>
-                -- WS-ZA ZA4.4: the link-in writes TCB links only.
-                obtain ⟨st3, hL, hR⟩ := linkNtfnWaiter_ok_cases hL
-                have hLink : observableSlotsConfinedToCores st2 st4 [] :=
-                  observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-                    (by rw [modifyTcbOpt_scheduler_eq hR, modifyTcb_scheduler_eq hL])
-                    (by rw [modifyTcbOpt_machine_eq hR, modifyTcb_machine_eq hL])
-                exact observableSlotsConfinedToCores.append
+              -- WS-ZA ZA4.4, WS-WQ: the link-in writes TCB links only.
+              have hLink : observableSlotsConfinedToCores st2
+                  (linkNtfnWaiter st2 waiter ntfn.waitHeadCode) [] :=
+                observableSlotsConfinedToCores_nil_of_scheduler_machine_eq rfl rfl
+              exact observableSlotsConfinedToCores.append
+                (observableSlotsConfinedToCores.append
                   (observableSlotsConfinedToCores.append
-                    (observableSlotsConfinedToCores.append
-                      (storeObject_confinedToCores st st1 _ _ hStore)
-                      (storeTcbIpcStateAndMessage_fromTcb_confinedToCores st1 st2 waiter tcb _ _ hIpc))
-                    hLink)
-                  (removeRunnableOnCore_confinedToCores st4 waiter executingCore)
+                    (storeObject_confinedToCores st st1 _ _ hStore)
+                    (storeTcbIpcStateAndMessage_fromTcb_confinedToCores st1 st2 waiter tcb _ _ hIpc))
+                  hLink)
+                (removeRunnableOnCore_confinedToCores _ waiter executingCore)
 
 -- SM8.B.2, relocated at **WS-RR RR8.12**: `notificationSignalBoundWriteSet` is
 -- declared in `IPC/CrossCore/NotificationBind.lean`, beside

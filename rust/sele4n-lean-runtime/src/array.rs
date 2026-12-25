@@ -509,7 +509,7 @@ pub unsafe fn byte_array_hash(a: Obj) -> u64 {
     object::hash_bytes(unsafe { sarray_bytes(a) }, 11)
 }
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
 

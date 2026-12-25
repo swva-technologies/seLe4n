@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.195-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.196-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -136,12 +136,12 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.195` |
+| **版本** | `0.37.196` |
 | **Lean 工具链** | `v4.37.1` |
-| **生产代码行数** | 728,354 行，分布于 794 个文件 |
-| **测试代码行数** | 91,825 行，分布于 71 个测试套件 |
-| **已证明的声明** | 27,690 个定理/引理声明（零 sorry/axiom） |
-| **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层），以及主机测试 `sele4n-lean-boundary` |
+| **生产代码行数** | 731,632 行，分布于 802 个文件 |
+| **测试代码行数** | 91,928 行，分布于 71 个测试套件 |
+| **已证明的声明** | 27,930 个定理/引理声明（零 sorry/axiom） |
+| **Rust crate** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（用户态封装）、`sele4n-hal`（内核硬件层）、`sele4n-lean-runtime`（内核与用户程序链接的 Lean 运行时），以及主机测试 `sele4n-lean-boundary` |
 | **目标硬件** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **启动通道** | 每条 QEMU 通道先在 [rpi5_machine](https://github.com/hatter6822/rpi5_machine) 的 `raspi5b` 机器上启动 Raspberry Pi 5 镜像，再在 QEMU 的 `virt` 上启动 `virt` 镜像 |
 | **工作流** | 每个未关闭工作流的状态：[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)；索引与债务登记：[`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
@@ -265,7 +265,7 @@ SeLe4n/
 ├── Testing/                     Test harness, state builder, invariant checks, censuses
 Main.lean                        Executable entry point
 tests/                           Executable test suites + fixtures
-rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-hal, sele4n-lean-boundary
+rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-hal, sele4n-lean-runtime, sele4n-lean-boundary
 ```
 
 每个子系统遵循 **Operations/Invariant 分离**：转换在 `Operations.lean`，证明在

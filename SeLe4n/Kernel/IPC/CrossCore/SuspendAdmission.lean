@@ -46,8 +46,8 @@ namespace Lifecycle.Suspend
 notification's queue wherever it waits there and is restored `.ready` and set to
 restart (`storeNotificationBlockedCancelled`, which the
 specification's `cancelIpcBlocking` notification arm is,
-`cancelIpcBlocking_notification_inPlace`), the notification read once and the
-waiter's head question asked of its code; every other thread is torn down by the
+`cancelIpcBlocking_notification_inPlace`), the notification read once for its
+first waiter's word; every other thread is torn down by the
 specification's own cancel (`cancelIpcKeepingContexts`), on the state the
 syscall entry hands it alone. -/
 def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
@@ -57,8 +57,7 @@ def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemStat
       let n : SeLe4n.ObjId := ⟨tcb.ipcObjectCode⟩
       match st.getNotification? n with
       | some ntfn =>
-        storeNotificationBlockedCancelledW st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
-          tcb.ntfnPrevCode tcb.ntfnNextCode
+        storeNotificationBlockedCancelled st n tid ntfn.waitHeadCode
       | none => cancelIpcKeepingContexts st tid tcb
     else cancelIpcKeepingContexts st tid tcb
   | none => st
@@ -158,11 +157,9 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
         | some ntfn =>
           have hB : tcb.ipcState = .blockedOnNotification ⟨tcb.ipcObjectCode⟩ := by
             simp [TCB.ipcState, ThreadIpcState.ofCodes, hc]
-          have hHead := Notification.waitHeadCode_linkIs ntfn vtid.val
-          simp only [hHead]
+          simp only []
           rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ h; cases h)]
-          exact ((cancelIpcBlocking_notification_inPlace hN hT hB).trans
-            (storeNotificationBlockedCancelled_tcb _ _ _ _ _)).symm
+          exact (cancelIpcBlocking_notification_inPlace hN hT hB).symm
       · simp only [hc, ↓reduceIte]
     unfold suspendThreadOnCore suspendPerform
     simp only [hT, hI, hTI, Bool.false_eq_true, ↓reduceIte, hMid]

@@ -119,7 +119,7 @@ theorem unbindNotification {st st' : SystemState} {tcbId : SeLe4n.ThreadId}
             cases h
             have hO := (SystemState.getNotification?_eq_some_iff _ nid ntfn).mp hN1
             exact K1.trans fun ctx H => notificationLabelsAgree.storeObject hInv1 hStore2 H
-              ⟨fun _ hb => by simp [Notification.boundTCB] at hb, (H nid _ hO).2.1, (H nid _ hO).2.2⟩
+              ⟨fun _ hb => by simp [Notification.boundTCB] at hb, (H nid _ hO).2⟩
         · cases h; exact K1
 
 end NtfnLabelsKept
@@ -157,7 +157,7 @@ theorem notificationLabelsAgree.bindNotification {ctx : LabelingContext} {st st'
                   have e := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hb
                   simp only [SeLe4n.ThreadId.linkCode] at e
                   rw [SeLe4n.ThreadId.eq_of_linkIs_word e]; exact hG,
-                (H nid _ hNraw).2.1, (H nid _ hNraw).2.2⟩
+                (H nid _ hNraw).2⟩
             have hPre1 : st1.objects[tcbId.toObjId]? = some (.tcb tcb) := by
               rw [storeObject_objects_ne st _ nid tcbId.toObjId _ hNeIds hInv hStore1]
               exact hTraw
@@ -358,7 +358,118 @@ theorem storeObject_asidBindingsSub {st st' : SystemState} {k : SeLe4n.ObjId} {o
         unfold SystemState.asidPoolAt?; rw [storeObject_objects_ne st st' k oid _ hk hInv hS]
       rw [hP] at hL; exact hL
 
+/-- WS-WQ: **a notification waiter put back on its ring** by its priority:
+every link the walk writes names a thread of the waiter's label, and the
+notification's first waiter is the waiter or the old first waiter. -/
+theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
+    (n : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    QueueLabelsNtfnGrowFrame tid n st
+      (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
+  have F := RecordsCoreFrame.requeueNtfnWaiter st tid n hInv
+  refine ⟨.of_coreFrame F, fun ctx hG H => ?_, ?_, F.invExt, F.bindingsSub⟩
+  · unfold SchedContext.PriorityManagement.requeueNtfnWaiter
+    split
+    · next notif hN _ =>
+      split
+      · exact H
+      · dsimp only
+        obtain ⟨hBd, hHd⟩ := notificationLabelsAgree_notification H hN
+        refine notificationLabelsAgree.linkNtfnWaiter
+          (notificationLabelsAgree.insert hInv H (notificationLabelsAgree.ntfn_entry
+            (fun u hu => hBd u (by
+              simpa [SchedContext.PriorityManagement.notificationRejoined] using hu))
+            (fun u hu => ?_))) fun h0 => ?_
+        · simp only [SchedContext.PriorityManagement.notificationRejoined, Notification.waitHead,
+            WaitRing.headAfterInsert] at hu
+          split at hu
+          · obtain rfl : u = tid := by
+              simp only [SeLe4n.ThreadId.ofLinkCode] at hu
+              split at hu
+              · cases hu
+              · cases hu; rfl
+            exact hG
+          · exact hHd u hu
+        · have hw : notif.waitHead = some ⟨notif.waitHeadCode⟩ := by
+            simp [Notification.waitHead, SeLe4n.ThreadId.ofLinkCode, h0]
+          exact notificationLabelsAgree.label_of_gates hG (hHd _ hw)
+    · exact H
+  · unfold SchedContext.PriorityManagement.requeueNtfnWaiter
+    split
+    · split
+      · exact EndpointQueueLabelsKept.refl _
+      · dsimp only
+        exact (EndpointQueueLabelsKept.insert (o := .notification _) hInv fun _ _ => trivial).trans
+          (EndpointQueueLabelsKept.linkNtfnWaiter _ _ _)
+    · exact EndpointQueueLabelsKept.refl _
+
 namespace QueueLabelsFrame
+
+/-- WS-WQ: **the priority write, a notification waiter's re-sort included**:
+the waiter leaves its ring, takes its priority and rejoins under the gate its
+own wait passed. -/
+theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
+    QueueLabelsFrame st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  unfold SchedContext.PriorityManagement.reprioritiseThread
+  split
+  · next t hT =>
+    split
+    · next n hB =>
+      have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv
+      have F2 := F1.trans (of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
+      have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
+      exact ⟨F2.shrink.trans G.shrink, fun ctx H => G.ntfn ctx
+        ((H _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB) (F2.ntfn ctx H),
+        F2.endpointQueue.trans G.endpointQueue, G.invExt, F2.asid.trans G.asid⟩
+    · exact of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)
+  · exact of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)
+
+/-- The priority ops' shared effect: the re-sorting write, then frames. -/
+theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
+    {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    (hInv : st.objects.invExt)
+    (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st t tcb p ec b =
+      .ok (st', sgi?)) : QueueLabelsFrame st st' := by
+  unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
+  have F1 := reprioritiseThread st t tcb p hInv
+  have R2 := RecordsFrame.migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt
+  have R3 := R2.trans (RecordsFrame.markKeyChangeFor _ t tcb.schedKey R2.invExt)
+  exact F1.trans (of_frame (R3.trans (RecordsFrame.priorityRescheduleOnCore R3.invExt h)))
+
+theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
+    {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    (hInv : st.objects.invExt)
+    (h : SchedContext.PriorityManagement.setPriorityOnCore st vCaller vTarget p ec =
+      .ok (st', sgi?)) : QueueLabelsFrame st st' := by
+  unfold SchedContext.PriorityManagement.setPriorityOnCore at h
+  split at h
+  · split at h
+    · cases h
+    · split at h
+      · exact applyPriorityChangeOnCore hInv h
+      · cases h
+  · cases h
+
+theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
+    {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
+    (hInv : st.objects.invExt)
+    (h : SchedContext.PriorityManagement.setMCPriorityOnCore st vCaller vTarget p ec =
+      .ok (st', sgi?)) : QueueLabelsFrame st st' := by
+  unfold SchedContext.PriorityManagement.setMCPriorityOnCore at h
+  split at h
+  · split at h
+    · cases h
+    · split at h
+      · rename_i targetTcb hTarget _
+        dsimp only at h
+        have hS := RecordsFrame.rewriteObject (o := .tcb { targetTcb with maxControlledPriority := p })
+          (SystemState.rewriteAdmissible_tcb hTarget _) hInv
+          (by rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget]; rfl)
+        split at h
+        · exact (of_frame hS).trans (applyPriorityChangeOnCore hS.invExt h)
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact of_frame hS
+      · cases h
+  · cases h
 
 theorem of_tcb_back {st st' : SystemState}
     (h : ∀ (k : SeLe4n.ObjId) (t : TCB), st'.objects[k]? = some (.tcb t) →
@@ -562,12 +673,11 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     cases req <;> simp only [CarveRequest.object, KernelObject.tcb.injEq, reduceCtorEq] at ht
     subst ht; simp [carvedTcb_ipcState]) (fun _ => by
     cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;> try trivial
-    · refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩
-      · rw [carvedTcb_ipcState] at h; cases h
-      · rw [show (carvedTcb _ _ _).ntfnPrev = none from rfl] at h; cases h
-      · rw [show (carvedTcb _ _ _).ntfnNext = none from rfl] at h; cases h
-    · refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩ <;>
-        simp [Notification.boundTCB, Notification.waitHead, Notification.waitTail] at h) (fun _ => by
+    · refine ⟨fun _ h => ?_, .inl rfl, .inl rfl, .inl rfl, .inl rfl⟩
+      rw [carvedTcb_ipcState] at h; cases h
+    · refine ⟨fun _ h => ?_, fun _ h => ?_⟩
+      · simp [Notification.boundTCB] at h
+      · simp at h) (fun _ => by
     cases req <;> simp only [CarveRequest.object, endpointQueueEntryLabelsAgree] <;> try trivial
     · exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
     · exact ⟨⟨fun _ h => (by simp [Endpoint.ofQueues] at h),
@@ -1085,7 +1195,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact QueueLabelsFrame.of_frame (RecordsFrame.setPriorityOnCore hInv hSet)
+                      exact QueueLabelsFrame.setPriorityOnCore hInv hSet
     all_goals try cases hStep
   case tcbSetMCPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1112,7 +1222,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                       obtain ⟨stU, sgiU⟩ := pair
                       simp only [hSet] at hStep
                       cases hStep
-                      exact QueueLabelsFrame.of_frame (RecordsFrame.setMCPriorityOnCore hInv hSet)
+                      exact QueueLabelsFrame.setMCPriorityOnCore hInv hSet
     all_goals try cases hStep
   case tcbSetIPCBuffer =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sécurité" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.195-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.196-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licence" /></a>
 </p>
@@ -165,12 +165,12 @@ points ci-dessous y renvoient.
 
 | Attribut | Valeur |
 |----------|--------|
-| **Version** | `0.37.195` |
+| **Version** | `0.37.196` |
 | **Chaîne d'outils Lean** | `v4.37.1` |
-| **LoC Lean de production** | 728 354 réparties sur 794 fichiers |
-| **LoC Lean de test** | 91 825 réparties sur 71 suites de tests |
-| **Déclarations prouvées** | 27 690 déclarations theorem/lemma (zéro sorry/axiom) |
-| **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), et le test hôte `sele4n-lean-boundary` |
+| **LoC Lean de production** | 731 632 réparties sur 802 fichiers |
+| **LoC Lean de test** | 91 928 réparties sur 71 suites de tests |
+| **Déclarations prouvées** | 27 930 déclarations theorem/lemma (zéro sorry/axiom) |
+| **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), `sele4n-lean-runtime` (le runtime Lean que lient le noyau et les programmes utilisateur), et le test hôte `sele4n-lean-boundary` |
 | **Matériel cible** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Voies de démarrage** | Chaque voie QEMU démarre d'abord l'image Raspberry Pi 5 sur la machine `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine), puis l'image `virt` sur la machine `virt` de QEMU |
 | **Flux de travail** | État de chaque flux de travail ouvert : [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md) ; index et registre de dette : [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
@@ -302,7 +302,7 @@ SeLe4n/
 ├── Testing/                     Test harness, state builder, invariant checks, censuses
 Main.lean                        Executable entry point
 tests/                           Executable test suites + fixtures
-rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-hal, sele4n-lean-boundary
+rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-hal, sele4n-lean-runtime, sele4n-lean-boundary
 ```
 
 Chaque sous-système suit la **séparation Operations/Invariant** : les

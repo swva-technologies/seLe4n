@@ -4,6 +4,7 @@ members = [
     "sele4n-types",
     "sele4n-abi",
     "sele4n-sys",
+    "sele4n-lean-runtime",
     "sele4n-hal",
     # The host boundary-layout test: links the compiled host Lean archives and
     # the toolchain's runtime, which `scripts/test_lean_boundary_layout.sh`
@@ -13,8 +14,8 @@ members = [
 ]
 
 [workspace.package]
-# Version tracks the Lean lakefile.toml version (currently 0.37.195)
-version = "0.37.195"
+# Version tracks the Lean lakefile.toml version (currently 0.37.196)
+version = "0.37.196"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/swva-technologies/seLe4n"

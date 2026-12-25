@@ -727,15 +727,15 @@ theorem notificationSignal_confinedToBootCore (st st' : SystemState)
             simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep
             subst hEq
-            refine observableSlotsConfinedToCore_trans
-              (storeObject_confinedToCore st st1 notificationId _ bootCoreId hStore) ?_
-            refine observableSlotsConfinedToCore_trans
-              (storeTcbSignalWoken_confinedToCore st1 st2 waiter _ bootCoreId hStore2) ?_
-            -- The pop's link rewrite writes no scheduler slot or register.
+            -- The ring's close over the woken thread writes no scheduler slot
+            -- or register.
             refine observableSlotsConfinedToCore_trans
               (observableSlotsConfinedToCore_of_scheduler_machine_eq bootCoreId
-                (detachNtfnHead_scheduler st2 waiter (ntfnSuccessor? st waiter))
-                (detachNtfnHead_machine st2 waiter (ntfnSuccessor? st waiter))) ?_
+                (detachNtfnHead_scheduler st waiter) (detachNtfnHead_machine st waiter)) ?_
+            refine observableSlotsConfinedToCore_trans
+              (storeObject_confinedToCore _ st1 notificationId _ bootCoreId hStore) ?_
+            refine observableSlotsConfinedToCore_trans
+              (storeTcbSignalWoken_confinedToCore st1 st2 waiter _ bootCoreId hStore2) ?_
             exact ensureRunnable_confinedToBootCore _ waiter
     | tcb _ | cnode _ | endpoint _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
       simp [hObj] at hStep
@@ -796,13 +796,10 @@ theorem notificationWaitPark_confinedToBootCore (st st' : SystemState)
 
 /-- WS-ZA ZA4.4: the link-in writes TCB links only, so it writes no core. -/
 theorem linkNtfnWaiter_confinedToCore {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {tail : Option SeLe4n.ThreadId} (c₀ : CoreId)
-    (hStep : linkNtfnWaiter st waiter tail = .ok st') :
+    {headCode : UInt64} (c₀ : CoreId) (hStep : linkNtfnWaiter st waiter headCode = st') :
     observableSlotsConfinedToCore st st' c₀ := by
-  obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases hStep
-  exact observableSlotsConfinedToCore_of_scheduler_machine_eq c₀
-    (by rw [modifyTcbOpt_scheduler_eq h4, modifyTcb_scheduler_eq h3])
-    (by rw [modifyTcbOpt_machine_eq h4, modifyTcb_machine_eq h3])
+  subst hStep
+  exact observableSlotsConfinedToCore_of_scheduler_machine_eq c₀ rfl rfl
 
 /-- SM8.B.3: `notificationWait` writes only the boot core: the park does, and
 the link-in writes none. -/
@@ -1542,12 +1539,12 @@ theorem nonInterference_perCore_notificationSignal (ctx : LabelingContext) (obse
       objectObservable ctx observer tid.toObjId = false)
     (hWaiterDomain : ∀ ntfn tid, st.objects[notificationId]? = some (.notification ntfn) →
       ntfn.waitHead = some tid → threadObservable ctx observer tid = false)
-    (hSuccHigh : ∀ t, notificationSignalSuccessor? st notificationId = some t →
+    (hRingHigh : ∀ t, (notificationSignalRing st notificationId).Names t →
       objectObservable ctx observer t.toObjId = false)
     (hStep : SeLe4n.Kernel.notificationSignal notificationId badge st = .ok ((), st')) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.notificationSignal notificationId badge hNtfnHigh hCoherent hWaiterDomain hSuccHigh hStep)
+    (.notificationSignal notificationId badge hNtfnHigh hCoherent hWaiterDomain hRingHigh hStep)
     (notificationSignal_confinedToBootCore st st' notificationId badge hStep)
 
 theorem nonInterference_perCore_notificationWait (ctx : LabelingContext) (observer : IfObserver)
@@ -1558,13 +1555,13 @@ theorem nonInterference_perCore_notificationWait (ctx : LabelingContext) (observ
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailHigh : ∀ t, notificationWaitTail? st notificationId = some t →
+    (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
       objectObservable ctx observer t.toObjId = false)
     (hStep : SeLe4n.Kernel.notificationWait notificationId waiter st = .ok (result, st')) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
     (.notificationWait notificationId waiter result hNtfnHigh hWaiterHigh hWaiterObjHigh
-      hTailHigh hStep)
+      hRingHigh hStep)
     (notificationWait_confinedToBootCore st st' notificationId waiter result hStep)
 
 theorem nonInterference_perCore_cspaceInsertSlot (ctx : LabelingContext) (observer : IfObserver)

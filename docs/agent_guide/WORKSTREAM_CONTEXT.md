@@ -623,7 +623,7 @@ and FZ3 gates that no builder operation is reachable after boot. Plan:
 and no new frozen representation; a new kernel transition is written once,
 over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.195)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -637,9 +637,9 @@ moves derived instances of kernel types off the kernel's modules (its first
 part, at v0.37.191, moved every `Repr`/`ToString` and the comparison and
 default instances nothing kernel-side names to `SeLe4n.Testing.ObjectRepr` and
 `SeLe4n.Testing.ObjectComparison`; a new kernel type adds such instances
-there, never in a kernel module; its second part, at v0.37.195, made the
+there, never in a kernel module; its second part, at v0.37.196, made the
 instances only proofs name `noncomputable`, with computable copies for the
-suites in the testing module). KI3 (v0.37.195) gave the gate a class for the
+suites in the testing module). KI3 (v0.37.196) gave the gate a class for the
 code Lean marks compile-time (`isMarkedMeta`: autoParam scripts, tactic syntax,
 macro rules), and KI4's first step exempted the eliminators Lean generates for
 every inductive (`isAuxRecursor`); both are refused in reached code and in the
@@ -652,6 +652,24 @@ initializer, and a constant kernel code reads is initialized by the builder's
 initializer, never by hand. A new instance of a kernel type that only proofs
 use is `noncomputable` (`decEqVia` for equality), its computable copy in
 `SeLe4n.Testing.ObjectComparison` if a suite runs it.
+
+### WS-WQ Wait queues in seL4 MCS's shape — IN FLIGHT (registered v0.37.194; WQ1.1 and WQ1.2 v0.37.194)
+
+The endpoint and notification wait queues become seL4 MCS's: waiters by base
+priority, first-come within a priority, re-sorted on a priority change
+(`reorderEP` / `reorderNTFN`), linked through one thread link pair the run
+queue will share. The queue is a ring, so the object stores one word (its
+head), and the insert walks only the first waiter of each priority run, at
+most 256 steps. WQ1.1 built the ring library (`SeLe4n/Kernel/IPC/WaitRing/`)
+and WQ1.2 moved notifications onto it, priority change included
+(`reprioritiseThread`). Endpoints (WQ2.1), the run queue on the shared pair
+(WQ3.1) and the closure (WQ3.2) follow. Plan:
+[`WAIT_QUEUE_PLAN.md`](../planning/WAIT_QUEUE_PLAN.md).
+**Standing constraints for new code until it lands:** a thread off every
+notification ring holds no wait or run-leader links; any write that changes
+the priority of a thread that may be waiting goes through
+`reprioritiseThread`; every SMP lock footprint that relinks a ring names the
+ring neighbours it writes (`RingNeighbours`, `lockSetExtendRing`).
 
 ### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-FZ and before WS-VZ, the owner's placement, 2026-12-24)
 
@@ -693,8 +711,11 @@ completeness gate. Each phase joins its invariants to
 register access uses the EL1 name, which the host extensions redirect at EL2,
 and adds no EL2 register write outside `boot.S`'s pinned entry sequence; a new
 invocation label goes after the last one, so the hypervisor labels follow
-without moving any; and VZ1.1 (the Lean runtime as a crate) may land ahead of
-the workstream, because Odo's VM2.3 needs it.
+without moving any; and the Lean runtime is the crate `sele4n-lean-runtime`
+(VZ1.1, landed ahead of the workstream at `v0.37.195`), which user programs
+link too: it takes nothing from the kernel but what its `Platform` trait
+names, so kernel-only code stays in the HAL (the kernel's platform is
+`rust/sele4n-hal/src/lean_platform.rs`).
 
 ### WS-CB Hierarchical constant-bandwidth servers — PLANNED (registered v0.34.49; opens after WS-CV)
 
@@ -1090,7 +1111,7 @@ every region); not attacker-reachable, registered in `docs/REGISTERED_DEBT.md`
 table B, owned by BP3.2.
 
 **BP2.2 — the kernel's Lean runtime is its own, in Rust** (`v0.36.2`,
-`rust/sele4n-hal/src/lean_runtime/`; maintainer's decision: no C++ in the image).
+`rust/sele4n-lean-runtime/src/`; maintainer's decision: no C++ in the image).
 Upstream's `libleanrt` is C++ over the standard library, threads and an OS; the
 kernel provides the part its Lean objects reach.  Seven things new code must
 respect.  (1) **The surface is derived**: the archive lane links `libsele4n.a`
@@ -2713,9 +2734,9 @@ code may assume:
   state, a scalar or nothing; a comparison builds no value to compare against;
   a faster implementation is an `@[csimp]` replacement proven equal to the
   specification function it replaces.  A notification's waiters are reached
-  through `Notification.waitHead` and each waiter's `TCB.ntfnNext`, never a list
+  through `Notification.waitHead` and each waiter's `TCB.waitNext`, never a list
   in the notification; a thread blocked on a notification is linked by its own
-  `ntfnPrev`/`ntfnNext` and is reached from that notification's head
+  `waitPrev`/`waitNext` and is reached from that notification's head
   (`notificationQueueReaches`), so a step that blocks or unblocks a waiter keeps
   it linked into, or out of, exactly one queue.  No idle thread is ever enqueued
   (`runEnqueueAdmits` refuses one) and none ever traps (the syscall seam and the

@@ -631,16 +631,21 @@ private def sd037_entryWordPairs : IO Unit := do
     (pairAddr bytes 0 == 0x1000 && pairWord bytes 0 == 0x0807060504030201 &&
       pairAddr bytes 1 == 0x1008 && pairWord bytes 1 == 0x80000000000000FF)
     "a pair must decode to the address and word it was laid out from"
+  -- The kernel's own read (`userWordAt`, compiled as `userWordAtImpl`), over a
+  -- machine holding the pairs.
+  let held (n : UInt16) : SeLe4n.MachineState :=
+    { (default : SeLe4n.Model.SystemState).machine with entryWordBytes := bytes, entryWordCount := n }
   expect "sd037d_the_first_pair_wins"
-    (syncedWordAt bytes 3 (pa 0x1000) == 0x0807060504030201)
+    (userWordAt (held 3) (pa 0x1000) == 0x0807060504030201)
     "the read must answer the first pair naming the address"
   expect "sd037e_an_address_no_pair_names_reads_zero"
-    (syncedWordAt bytes 3 (pa 0x2000) == 0)
+    (userWordAt (held 3) (pa 0x2000) == 0 && userWordAt (held 3) (pa 0) == 0)
     "an address outside the pairs reads nothing: the kernel reads no memory of its own"
   expect "sd037f_only_the_counted_pairs_are_read"
-    (syncedWordAt bytes 1 (pa 0x1008) == 0 &&
-      syncedWordAt bytes 0 (pa 0x1000) == 0)
-    "pairs past the entry's count must not be read"
+    (userWordAt (held 1) (pa 0x1008) == 0 &&
+      userWordAt (held 0) (pa 0x1000) == 0 &&
+      userWordAt (held 9) (pa 0x1008) == 0x80000000000000FF)
+    "pairs past the entry's count must not be read, and a count past the buffer reads only its pairs"
   expect "sd037g_a_high_bit_message_info_asks_its_overflow"
     (overflowStop 7 == 3 && overflowStop 4 == 0 &&
       overflowStop 121 == maxOverflowSlots && overflowStop 120 == maxOverflowSlots &&
@@ -1011,7 +1016,7 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
   -- `decodeBindNotification`: "Notification cannot be bound" when the queue
   -- head is set) → `IllegalOperation` (`.illegalState`).
   let waitedNtfn : Notification :=
-    { state := .waiting, waitHeadCode := 71, waitTailCode := 71,
+    { state := .waiting, waitHeadCode := 71,
       hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero }
   let waited : KernelObject := .notification waitedNtfn
   let stBase := mkSt [(SeLe4n.Slot.ofNat 0, tcbCap), (SeLe4n.Slot.ofNat 1, ntfnCap)]

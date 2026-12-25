@@ -65,37 +65,17 @@ theorem storeObject_preserves_projectionOnCore (ctx : LabelingContext)
     (storeObject_preserves_projection ctx observer st st' oid obj hOidHigh hObjInv hStore)
     (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hMach])
 
-/-- WS-ZA ZA4.4: the per-core form of `modifyTcb_preserves_projection`. -/
-theorem modifyTcb_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfObserver)
-    (c : CoreId) {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st') :
-    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c := by
-  obtain ⟨_, _, hS⟩ := modifyTcb_ok_decompose h
-  exact storeObject_preserves_projectionOnCore ctx observer st st' tid.toObjId _ c hHigh hObjInv hS
-
-/-- WS-ZA ZA4.4: the per-core form of `modifyTcbOpt_preserves_projection`. -/
-theorem modifyTcbOpt_preserves_projectionOnCore (ctx : LabelingContext) (observer : IfObserver)
-    (c : CoreId) {st st' : SystemState} {t? : Option SeLe4n.ThreadId} {f : TCB → TCB}
-    (hHigh : ∀ t, t? = some t → objectObservable ctx observer t.toObjId = false)
-    (hObjInv : st.objects.invExt) (h : modifyTcbOpt st t? f = .ok st') :
-    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c := by
-  cases t? with
-  | none => unfold modifyTcbOpt at h; cases h; rfl
-  | some t => exact modifyTcb_preserves_projectionOnCore ctx observer c (hHigh t rfl) hObjInv h
-
 /-- PR #932 review: the per-core form of `detachNtfnHead_preserves_projection` —
 the pop rewrites only TCB links, never a scheduler slot or the machine. -/
 theorem detachNtfnHead_preserves_projectionOnCore (ctx : LabelingContext)
     (observer : IfObserver) (c : CoreId) (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId)
+    (tcb : TCB) (hT : st.objects[head.toObjId]? = some (.tcb tcb)) (h0 : head.word ≠ 0)
     (hHead : objectObservable ctx observer head.toObjId = false)
-    (hNext : ∀ n, next = some n → objectObservable ctx observer n.toObjId = false)
-    (hInv : st.objects.invExt) :
-    projectStateOnCore ctx observer (detachNtfnHead st head next) c =
+    (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
+    projectStateOnCore ctx observer (detachNtfnHead st head) c =
       projectStateOnCore ctx observer st c :=
   projectStateOnCore_congr ctx observer
-    (detachNtfnHead_preserves_projection ctx observer st head next hHead hNext hInv)
+    (detachNtfnHead_preserves_projection ctx observer st head tcb hT h0 hHead hRing)
     (by rw [detachNtfnHead_scheduler]) (by rw [detachNtfnHead_scheduler])
     (by rw [detachNtfnHead_scheduler]) (by rw [detachNtfnHead_scheduler])
     (by rw [detachNtfnHead_scheduler]) (by rw [detachNtfnHead_machine])
@@ -109,8 +89,9 @@ notification signal at a **non-observable** notification, waking a non-observabl
 waiter, is invisible to a low observer — `projectState` of the post-state equals
 that of the pre-state.  No covert channel is opened: the notification-object write
 (badge / waiter-list mutation), the waiter's `ipcState := .ready` write, the
-pop's link rewrite on the waiter and its successor (the successor high too,
-`hSuccHigh`), and the cross-core waiter wake all touch only high state. -/
+unlink's rewrite of the waiter and the ring neighbours its links name (those
+high too, `hRingHigh`), and the cross-core waiter wake all touch only high
+state. -/
 theorem notificationSignalOnCore_signal_path_NI
     (ctx : LabelingContext) (observer : IfObserver)
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
@@ -119,34 +100,35 @@ theorem notificationSignalOnCore_signal_path_NI
     (st' st'' : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
+    (wtcb : TCB) (hW : st.objects[waiter.toObjId]? = some (.tcb wtcb))
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter)
+        = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
     (hObjInv : st.objects.invExt)
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hSuccHigh : ∀ n, ntfnSuccessor? st waiter = some n →
-      objectObservable ctx observer n.toObjId = false) :
+    (hRingHigh : ∀ t, wtcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false) :
     projectState ctx observer (notificationSignalOnCore notificationId badge executingCore st).1
       = projectState ctx observer st := by
+  have hD := detachNtfnHead_linksRewritten st waiter hObjInv
   have hInv' : st'.objects.invExt :=
-    storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
+    storeObject_preserves_objects_invExt _ st' notificationId _ hD.2.1 hStore
   have hInv'' : st''.objects.invExt :=
     storeTcbSignalWoken_preserves_objects_invExt st' st'' waiter _ hInv' hMsg
+  have h0 : waiter.word ≠ 0 := fun e =>
+    Notification.waitHead_ne_reserved ntfn (by rw [hWaiters]; cases waiter; cases e; rfl)
   rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
         waiter st' st'' hObj hWaiters hStore hMsg]
-  have hInvD := (detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter) hInv'').2.1
-  show projectState ctx observer
-      (wakeThread (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter executingCore).1
-    = projectState ctx observer st
   rw [wakeThread_preserves_projection ctx observer _ waiter executingCore
-        hWaiterHigh hWaiterObjHigh hInvD,
-      detachNtfnHead_preserves_projection ctx observer st'' waiter _ hWaiterObjHigh hSuccHigh
-        hInv'',
+        hWaiterHigh hWaiterObjHigh hInv'',
       storeTcbSignalWoken_preserves_projection ctx observer st' st'' waiter _
         hWaiterObjHigh hInv' hMsg,
-      storeObject_preserves_projection ctx observer st st' notificationId _ hNtfnHigh hObjInv hStore]
+      storeObject_preserves_projection ctx observer _ st' notificationId _ hNtfnHigh hD.2.1 hStore,
+      detachNtfnHead_preserves_projection ctx observer st waiter wtcb hW h0 hWaiterObjHigh
+        hRingHigh]
 
 -- ============================================================================
 -- §3  SM6.B.7 — per-core / ∀-core non-interference (`lowEquivalent_smp`)
@@ -170,39 +152,40 @@ theorem notificationSignalOnCore_signal_path_NI_smp
     (st' st'' : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hWaiters : ntfn.waitHead = some waiter)
+    (wtcb : TCB) (hW : st.objects[waiter.toObjId]? = some (.tcb wtcb))
     (hStore : storeObject notificationId (.notification
-        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) st = .ok ((), st'))
+        (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) (detachNtfnHead st waiter)
+        = .ok ((), st'))
     (hMsg : storeTcbSignalWoken st' waiter badge = .ok st'')
     (hObjInv : st.objects.invExt)
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hSuccHigh : ∀ n, ntfnSuccessor? st waiter = some n →
-      objectObservable ctx observer n.toObjId = false) :
+    (hRingHigh : ∀ t, wtcb.ringNeighbours.Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer
       (notificationSignalOnCore notificationId badge executingCore st).1 st := by
   intro c
+  have hD := detachNtfnHead_linksRewritten st waiter hObjInv
   have hInv' : st'.objects.invExt :=
-    storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
+    storeObject_preserves_objects_invExt _ st' notificationId _ hD.2.1 hStore
   have hInv'' : st''.objects.invExt :=
     storeTcbSignalWoken_preserves_objects_invExt st' st'' waiter _ hInv' hMsg
+  have h0 : waiter.word ≠ 0 := fun e =>
+    Notification.waitHead_ne_reserved ntfn (by rw [hWaiters]; cases waiter; cases e; rfl)
   show projectStateOnCore ctx observer
       (notificationSignalOnCore notificationId badge executingCore st).1 c
     = projectStateOnCore ctx observer st c
   rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
         waiter st' st'' hObj hWaiters hStore hMsg]
-  have hInvD := (detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter) hInv'').2.1
-  show projectStateOnCore ctx observer
-      (wakeThread (detachNtfnHead st'' waiter (ntfnSuccessor? st waiter)) waiter executingCore).1 c
-    = projectStateOnCore ctx observer st c
   rw [wakeThread_preserves_projectionOnCore ctx observer _ waiter executingCore c
-        hWaiterHigh hWaiterObjHigh hInvD,
-      detachNtfnHead_preserves_projectionOnCore ctx observer c st'' waiter _ hWaiterObjHigh
-        hSuccHigh hInv'',
+        hWaiterHigh hWaiterObjHigh hInv'',
       storeTcbSignalWoken_preserves_projectionOnCore ctx observer st' st'' waiter _ c
         hWaiterObjHigh hInv' hMsg,
-      storeObject_preserves_projectionOnCore ctx observer st st' notificationId _ c
-        hNtfnHigh hObjInv hStore]
+      storeObject_preserves_projectionOnCore ctx observer _ st' notificationId _ c
+        hNtfnHigh hD.2.1 hStore,
+      detachNtfnHead_preserves_projectionOnCore ctx observer c st waiter wtcb hW h0
+        hWaiterObjHigh hRingHigh]
 
 -- ============================================================================
 -- §4  SM6.B.7 (wait) — `notificationWaitOnCore` block-path non-interference
@@ -233,21 +216,21 @@ theorem notificationWaitOnCore_block_path_NI
     (ctx : LabelingContext) (observer : IfObserver)
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) (ntfn : Notification) (tcb : TCB)
-    (st' st2 st'' : SystemState)
+    (st' st2 : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hBadge : ntfn.pendingBadge = none)
     (hLk : lookupTcb st waiter = some tcb)
     (hNotWaiting : ¬ (tcb.ipcState = .blockedOnNotification notificationId))
-    (hStore : storeObject notificationId (.notification (ntfn.withWaiterAppended waiter)) st
-        = .ok ((), st'))
+    (hStore : storeObject notificationId (.notification (ntfn.withWaitHead
+        (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st = .ok ((), st'))
     (hTcb : storeTcbIpcStateAndMessage_fromTcb st' waiter tcb
         (.blockedOnNotification notificationId) none = .ok st2)
-    (hLink : linkNtfnWaiter st2 waiter ntfn.waitTail = .ok st'')
     (hObjInv : st.objects.invExt)
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailObjHigh : ∀ t, ntfn.waitTail = some t → objectObservable ctx observer t.toObjId = false) :
+    (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
+      objectObservable ctx observer t.toObjId = false) :
     projectState ctx observer (notificationWaitOnCore notificationId waiter executingCore st).1
       = projectState ctx observer st := by
   have hLk' : lookupTcb st' waiter = some tcb :=
@@ -256,16 +239,19 @@ theorem notificationWaitOnCore_block_path_NI
       = .ok st2 := by
     rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk']; exact hTcb
   have hInv' := storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
-  have hInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt st' st2 waiter _ _ hInv' hTcb'
-  obtain ⟨st3, hL, hR⟩ := linkNtfnWaiter_ok_cases hLink
-  have hInv3 := modifyTcb_preserves_objects_invExt hInv2 hL
+  have hA : WaitRing.RingFieldsAgree st.objects st2.objects :=
+    (ringFieldsAgree_of_storeObject_nonTcb (fun _ e => by rw [hObj] at e; cases e)
+      (fun _ e => by cases e) hObjInv hStore).trans
+    (ringFieldsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
+      (.blockedOnNotification notificationId)) (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) hInv' hTcb')
+  have hLinkHigh := linkNtfnWaiter_preserves_projection_of_agree ctx observer hA
+    hWaiterObjHigh hRingHigh
+  rw [notificationWaitHeadCode_of_objects hObj hBadge] at hLinkHigh
   rw [notificationWaitOnCore_block_eq notificationId waiter executingCore st ntfn tcb st' st2
-        st'' hObj hBadge hLk hNotWaiting hStore hTcb hLink]
-  show projectState ctx observer (removeRunnableOnCore st'' waiter executingCore)
-    = projectState ctx observer st
-  rw [removeRunnableOnCore_preserves_projection ctx observer st'' waiter executingCore hWaiterHigh,
-      modifyTcbOpt_preserves_projection ctx observer hTailObjHigh hInv3 hR,
-      modifyTcb_preserves_projection ctx observer hWaiterObjHigh hInv2 hL,
+        hObj hBadge hLk hNotWaiting hStore hTcb]
+  dsimp only
+  rw [removeRunnableOnCore_preserves_projection ctx observer _ waiter executingCore hWaiterHigh,
+      hLinkHigh,
       storeTcbIpcStateAndMessage_preserves_projection ctx observer st' st2 waiter _ _ hWaiterObjHigh hInv' hTcb',
       storeObject_preserves_projection ctx observer st st' notificationId _ hNtfnHigh hObjInv hStore]
 
@@ -276,21 +262,21 @@ theorem notificationWaitOnCore_block_path_NI_smp
     (ctx : LabelingContext) (observer : IfObserver)
     (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) (executingCore : CoreId)
     (st : SystemState) (ntfn : Notification) (tcb : TCB)
-    (st' st2 st'' : SystemState)
+    (st' st2 : SystemState)
     (hObj : st.objects[notificationId]? = some (.notification ntfn))
     (hBadge : ntfn.pendingBadge = none)
     (hLk : lookupTcb st waiter = some tcb)
     (hNotWaiting : ¬ (tcb.ipcState = .blockedOnNotification notificationId))
-    (hStore : storeObject notificationId (.notification (ntfn.withWaiterAppended waiter)) st
-        = .ok ((), st'))
+    (hStore : storeObject notificationId (.notification (ntfn.withWaitHead
+        (WaitRing.headAfterInsert st.objects ntfn.waitHeadCode waiter.word))) st = .ok ((), st'))
     (hTcb : storeTcbIpcStateAndMessage_fromTcb st' waiter tcb
         (.blockedOnNotification notificationId) none = .ok st2)
-    (hLink : linkNtfnWaiter st2 waiter ntfn.waitTail = .ok st'')
     (hObjInv : st.objects.invExt)
     (hNtfnHigh : objectObservable ctx observer notificationId = false)
     (hWaiterHigh : threadObservable ctx observer waiter = false)
     (hWaiterObjHigh : objectObservable ctx observer waiter.toObjId = false)
-    (hTailObjHigh : ∀ t, ntfn.waitTail = some t → objectObservable ctx observer t.toObjId = false) :
+    (hRingHigh : ∀ t, (notificationWaitRing st notificationId waiter).Names t →
+      objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer
       (notificationWaitOnCore notificationId waiter executingCore st).1 st := by
   intro c
@@ -300,19 +286,22 @@ theorem notificationWaitOnCore_block_path_NI_smp
       = .ok st2 := by
     rw [← storeTcbIpcStateAndMessage_fromTcb_eq hLk']; exact hTcb
   have hInv' := storeObject_preserves_objects_invExt st st' notificationId _ hObjInv hStore
-  have hInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt st' st2 waiter _ _ hInv' hTcb'
-  obtain ⟨st3, hL, hR⟩ := linkNtfnWaiter_ok_cases hLink
-  have hInv3 := modifyTcb_preserves_objects_invExt hInv2 hL
+  have hA : WaitRing.RingFieldsAgree st.objects st2.objects :=
+    (ringFieldsAgree_of_storeObject_nonTcb (fun _ e => by rw [hObj] at e; cases e)
+      (fun _ e => by cases e) hObjInv hStore).trans
+    (ringFieldsAgree_of_modifyTcb (f := fun t => TCB.setIpcState { t with pendingMessage := none }
+      (.blockedOnNotification notificationId)) (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) hInv' hTcb')
+  have hLinkHigh := linkNtfnWaiter_preserves_projection_of_agree ctx observer hA
+    hWaiterObjHigh hRingHigh
+  rw [notificationWaitHeadCode_of_objects hObj hBadge] at hLinkHigh
   show projectStateOnCore ctx observer
       (notificationWaitOnCore notificationId waiter executingCore st).1 c
     = projectStateOnCore ctx observer st c
   rw [notificationWaitOnCore_block_eq notificationId waiter executingCore st ntfn tcb st' st2
-        st'' hObj hBadge hLk hNotWaiting hStore hTcb hLink]
-  show projectStateOnCore ctx observer (removeRunnableOnCore st'' waiter executingCore) c
-    = projectStateOnCore ctx observer st c
-  rw [removeRunnableOnCore_preserves_projectionOnCore ctx observer st'' waiter executingCore c hWaiterHigh,
-      modifyTcbOpt_preserves_projectionOnCore ctx observer c hTailObjHigh hInv3 hR,
-      modifyTcb_preserves_projectionOnCore ctx observer c hWaiterObjHigh hInv2 hL,
+        hObj hBadge hLk hNotWaiting hStore hTcb]
+  dsimp only
+  rw [removeRunnableOnCore_preserves_projectionOnCore ctx observer _ waiter executingCore c hWaiterHigh,
+      projectStateOnCore_congr ctx observer hLinkHigh rfl rfl rfl rfl rfl rfl,
       storeTcbIpcStateAndMessage_preserves_projectionOnCore ctx observer st' st2 waiter _ _ c hWaiterObjHigh hInv' hTcb',
       storeObject_preserves_projectionOnCore ctx observer st st' notificationId _ c
         hNtfnHigh hObjInv hStore]
@@ -668,7 +657,8 @@ theorem notificationSignalBoundOnCore_bound_path_NI_smp
 
 /-- WS-ZA ZA6.32: **what the bound-aware signal writes, hidden**: the
 notification; on the bound-delivery path the bound thread and the endpoint
-splice; on the waiter path the woken waiter and its successor; and the
+splice; on the waiter path the woken waiter and the ring neighbours its links
+name (`notificationSignalRing`); and the
 scheduling context bound to the notification, which seL4's `sendSignal`
 donates to the thread the signal wakes (`sendSignalOnCore_lowEquivalent`). -/
 structure boundSignalHidden (ctx : LabelingContext) (observer : IfObserver)
@@ -679,7 +669,8 @@ structure boundSignalHidden (ctx : LabelingContext) (observer : IfObserver)
       objectObservable ctx observer t.toObjId = false
   waiter : ∀ ntfn w, st.getNotification? notificationId = some ntfn → ntfn.waitHead = some w →
     threadObservable ctx observer w = false ∧ objectObservable ctx observer w.toObjId = false ∧
-      ∀ n, ntfnSuccessor? st w = some n → objectObservable ctx observer n.toObjId = false
+      ∀ n, (notificationSignalRing st notificationId).Names n →
+        objectObservable ctx observer n.toObjId = false
   context : ∀ s, notificationContext? st notificationId = some s →
     objectObservable ctx observer s.toObjId = false
 
@@ -724,10 +715,10 @@ theorem notificationSignalBoundOnCore_lowEquivalent (ctx : LabelingContext)
       simp only []
       cases hW : ntfn.waitHead with
       | some w =>
-        obtain ⟨hWt, hWo, hSucc⟩ := h.waiter ntfn w hN hW
+        obtain ⟨hWt, hWo, hRing⟩ := h.waiter ntfn w hN hW
         simp only []
         cases hS : storeObject notificationId
-            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st w))) st with
+            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st w))) (detachNtfnHead st w) with
         | error e => simp only []; exact fun _ => rfl
         | ok u =>
           obtain ⟨⟨⟩, st'⟩ := u
@@ -735,8 +726,12 @@ theorem notificationSignalBoundOnCore_lowEquivalent (ctx : LabelingContext)
           cases hM : storeTcbSignalWoken st' w badge with
           | error e => simp only []; exact fun _ => rfl
           | ok st'' =>
+            obtain ⟨wt, hWT, hLk⟩ := signalWoken_waiter_tcb hObjInv rfl hS hM
             have := notificationSignalOnCore_signal_path_NI_smp ctx observer notificationId badge
-              executingCore st ntfn w st' st'' hObj hW hS hM hObjInv h.notification hWt hWo hSucc
+              executingCore st ntfn w st' st'' hObj hW wt hWT hS hM hObjInv h.notification hWt hWo
+              (fun n hn => hRing n (by
+                rw [notificationSignalRing_eq_wake st notificationId ntfn w wt hObj hW hLk]
+                exact hn))
             unfold notificationSignalOnCore at this
             simpa [hN, hW, hS, hM] using this
       | none =>

@@ -7,7 +7,7 @@ import SeLe4n.Testing.Helpers
 /-!
 # Lean runtime conformance — the shared fixture (WS-BP BP2.2)
 
-The kernel links its own Lean runtime (`rust/sele4n-hal/src/lean_runtime/`)
+The kernel links its own Lean runtime (`rust/sele4n-lean-runtime/src/`)
 instead of upstream's C++ `libleanrt`.  Every primitive it ports must answer as
 upstream answers, and the only authority on what upstream answers is upstream
 running.  This suite *is* that: it is an ordinary Lean executable, linked with
@@ -170,5 +170,5 @@ def main (args : List String) : IO Unit := do
       IO.println l
     return
   SeLe4n.Testing.checkSharedFixture "Lean runtime conformance" fixturePath
-    "`lean_runtime::conformance` in rust/sele4n-hal" fixtureLines
+    "`conformance` in rust/sele4n-lean-runtime" fixtureLines
   IO.println s!"  {fixtureLines.length} primitive results checked against the upstream runtime"
