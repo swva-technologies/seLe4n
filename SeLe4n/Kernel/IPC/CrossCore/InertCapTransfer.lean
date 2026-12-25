@@ -228,7 +228,7 @@ theorem receivePathAbsentW_eq (st : SystemState) (tcb : TCB) (c i d : UInt64) :
           unfold lookupSlotForCNodeOp
           split
           · exact ⟨_, rfl⟩
-          · rw [if_pos (by rcases hd with h | h <;> omega)]; exact ⟨_, rfl⟩
+          · rw [ite_eq_left (by rcases hd with h | h <;> omega)]; exact ⟨_, rfl⟩
         obtain ⟨e, hE⟩ := hE
         simp only [hd, decide_true, ↓reduceIte, Option.isNone_none]
       · simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte]

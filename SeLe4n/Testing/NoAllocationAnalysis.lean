@@ -137,7 +137,8 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `ByteArray.get! | `ByteArray.uget | `ByteArray.size | `ByteArray.usize | `String.getUTF8Byte | `String.utf8ByteSize
   | `List.isEmpty._redArg | `List.lengthTR._redArg
   | `List.drop._redArg | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
-  | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.take
+  | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.put | `ST.Prim.Ref.take
+  | `Array.ugetBorrowed | `getObjTagNat
   | `instDecidableEqFin._boxed | `instInhabitedST._redArg._lam_0._boxed
   | `panicCore => some []
   -- Nat results that can be big numbers
@@ -160,7 +161,8 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   -- a read that builds its answer: the `some` around a found element, and an
   -- empty array's `back!`, whose panic report (`lean_array_get_panic`) is a
   -- fresh string
-  | `List.get?Internal._redArg | `Array.back!._redArg => some [.fresh]
+  | `List.get?Internal._redArg | `Array.back!._redArg
+  | `Array.get!Internal | `Array.get!InternalBorrowed => some [.fresh]
   -- a write that copies the array first when it is shared
   | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! | `ByteArray.uset => some [.copyIfShared]
   | _ => none
@@ -180,6 +182,42 @@ partial def joinBodies (b : FnBody) (acc : Std.HashMap Nat FnBody) : Std.HashMap
   | .case _ _ _ cs => cs.foldl (fun a alt => joinBodies alt.body a) acc
   | .ret _ | .jmp _ _ | .unreachable => acc
   | k => joinBodies k.body acc
+
+/-- Every variable bound to an `isShared` result, every join point's
+parameters, and every jump's arguments, over the whole of `b`. -/
+partial def sharedFacts (b : FnBody) (acc : Std.HashSet Nat × Std.HashMap Nat (Array Param) ×
+    Array (Nat × Array Arg)) : Std.HashSet Nat × Std.HashMap Nat (Array Param) ×
+    Array (Nat × Array Arg) :=
+  match b with
+  | .vdecl x _ (.isShared _) k =>
+    sharedFacts k (acc.1.insert x.idx, acc.2)
+  | .jdecl j ys v k => sharedFacts k (sharedFacts v (acc.1, acc.2.1.insert j.idx ys, acc.2.2))
+  | .case _ _ _ cs => cs.foldl (fun a alt => sharedFacts alt.body a) acc
+  | .jmp j as => (acc.1, acc.2.1, acc.2.2.push (j.idx, as))
+  | .ret _ | .unreachable => acc
+  | k => sharedFacts k.body acc
+
+/-- The variables that hold an `isShared` result: those bound to one, and the
+join point parameters every jump fills with one.  From Lean 4.37 the compiler
+expands a reuse itself and hands the `isShared` answer to the join point that
+writes in place or copies, which then cases on its parameter. -/
+def sharedFlags (b : FnBody) : Std.HashSet Nat := Id.run do
+  let (direct, params, jmps) := sharedFacts b ({}, {}, #[])
+  let mut flags := direct
+  let mut changed := true
+  while changed do
+    changed := false
+    for (j, ys) in params.toArray do
+      for h : k in [0:ys.size] do
+        let p := ys[k].x.idx
+        if flags.contains p then continue
+        let toJ := jmps.filter (·.1 == j)
+        if !toJ.isEmpty && toJ.all (fun (_, as) => match as[k]? with
+            | some (.var y) => flags.contains y.idx
+            | _ => false) then
+          flags := flags.insert p
+          changed := true
+  return flags
 
 /-- Whether arm `alt` of a `case` on an `isShared` result runs when the value
 is shared: the `true` constructor, or a default beside an explicit `false`. -/
@@ -203,20 +241,20 @@ partial def jumps (b : FnBody) (ctx : Bool) (shared : Std.HashSet Nat)
 
 /-- Each reached join point's context: `true` when every jump to it sits in
 shared context.  A join point no jump reaches is absent. -/
-partial def joinContexts (main : FnBody) (joins : Std.HashMap Nat FnBody) :
-    Std.HashMap Nat Bool := Id.run do
+partial def joinContexts (main : FnBody) (joins : Std.HashMap Nat FnBody)
+    (flags : Std.HashSet Nat) : Std.HashMap Nat Bool := Id.run do
   let mut ctxOf : Std.HashMap Nat Bool := {}
-  let mut work : Array (Nat × Bool) := jumps main false {} #[]
+  let mut work : Array (Nat × Bool) := jumps main false flags #[]
   while !work.isEmpty do
     let (j, c) := work.back!
     work := work.pop
     match ctxOf.get? j with
     | some old => if old && !c then
         ctxOf := ctxOf.insert j false
-        if let some v := joins.get? j then work := jumps v false {} work
+        if let some v := joins.get? j then work := jumps v false flags work
     | none =>
       ctxOf := ctxOf.insert j c
-      if let some v := joins.get? j then work := jumps v c {} work
+      if let some v := joins.get? j then work := jumps v c flags work
   return ctxOf
 
 /-- Whether a box of a value of this type allocates (a 64-bit word or a
@@ -267,10 +305,11 @@ partial def scanBody (all : Std.HashMap Name Decl) (fn : Name) (b : FnBody) (ctx
 that join point's context. -/
 def scanDecl (all : Std.HashMap Name Decl) (fn : Name) (body : FnBody) : DeclScan := Id.run do
   let joins := joinBodies body {}
-  let ctxOf := joinContexts body joins
-  let mut s := scanBody all fn body false {} {}
+  let flags := sharedFlags body
+  let ctxOf := joinContexts body joins flags
+  let mut s := scanBody all fn body false flags {}
   for (j, c) in ctxOf.toArray.qsort (·.1 < ·.1) do
-    if let some v := joins.get? j then s := scanBody all fn v c {} s
+    if let some v := joins.get? j then s := scanBody all fn v c flags s
   return s
 
 /-- The walk from `roots`: every declaration with parameters reached through

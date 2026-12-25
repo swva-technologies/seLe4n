@@ -210,7 +210,7 @@ theorem threadSlotFilled_preserves_capabilityInvariantBundle
       · rw [h, hAt, hPre]
         have hrs : r.slot ≠ slot := fun e => hr (by cases r; simp_all)
         show (t.insertSpaceCap slot c).spaceSlotCap r.slot = t.spaceSlotCap r.slot
-        rw [TCB.spaceSlotCap_insertSpaceCap t hs, if_neg hrs]
+        rw [TCB.spaceSlotCap_insertSpaceCap t hs, ite_eq_right hrs]
       · rw [hNe _ (Ne.symm h)]
     show SystemState.TreeShapeOver _ _ _ st1.getUntyped? _
     rw [hUt1]
@@ -297,7 +297,7 @@ theorem threadSlotCopied_preserves_capabilityInvariantBundle
       simpa only [TCB.withoutLinks_spaceCells] using congrArg TCB.spaceCells hW
     have hEmpty : t'.spaceSlotCap slot = none := by
       have h := TCB.spaceSlotCap_removeSpaceCap t slot slot
-      simp only [if_true] at h
+      simp only [ite_true] at h
       rw [← h]; unfold TCB.spaceSlotCap; rw [hCells]
     have hCapSt : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } = some cap := by
       rw [← threadSlotDeleted_lookupSlotCap hObjInv hT slot]; exact hCap
@@ -310,9 +310,9 @@ theorem threadSlotCopied_preserves_capabilityInvariantBundle
           (hD.capGeometry.slotCapAt (SystemState.slotCapAt_of_lookupSlotCap hCap)) rfl rfl rfl
       · refine ⟨?_, fun id cn hTg hC => ?_⟩
         · simp only [TCB.spaceCopyOf_cnodeGuard, TCB.spaceCopyOf_cnodeGuardSize,
-            TCB.spaceCopyGuard, TCB.spaceCopyGuardSize, if_neg h0]
+            TCB.spaceCopyGuard, TCB.spaceCopyGuardSize, ite_eq_right h0]
           exact capDataGuard_lt data
-        · simp only [TCB.spaceCopyOf_cnodeGuardSize, TCB.spaceCopyGuardSize, if_neg h0]
+        · simp only [TCB.spaceCopyOf_cnodeGuardSize, TCB.spaceCopyGuardSize, ite_eq_right h0]
           obtain ⟨cn0, hC0, hR⟩ := threadSlotDeleted_cnodeRadix hObjInv hT slot id cn hC
           rw [hR]; exact hData cap id cn0 hCapSt hTg hC0 h0
     refine threadSlotFilled_preserves_capabilityInvariantBundle hD hT' hs hEmpty hCap ?_
@@ -500,10 +500,10 @@ theorem rootSets_getTcb? (ec : Concurrency.CoreId) {st : SystemState}
     show (t2.withoutLinks.spaceSlotCap TCB.cspaceRootSlot).isSome = true
     rw [hW2]
     split
-    · rw [TCB.spaceSlotCap_withoutLinks, TCB.spaceSlotCap_removeSpaceCap, if_neg (by decide)]
+    · rw [TCB.spaceSlotCap_withoutLinks, TCB.spaceSlotCap_removeSpaceCap, ite_eq_right (by decide)]
       exact hF1
     · rw [TCB.spaceSlotCap_withoutLinks, TCB.spaceSlotCap_insertSpaceCap _ (by decide),
-        if_neg (by decide), TCB.spaceSlotCap_removeSpaceCap, if_neg (by decide)]
+        ite_eq_right (by decide), TCB.spaceSlotCap_removeSpaceCap, ite_eq_right (by decide)]
       exact hF1
   exact ⟨t2, retireFinalObject_getTcb?_of_slotCap _ _ _ _ hI2 hT2 hS2c⟩
 

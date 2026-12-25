@@ -2116,7 +2116,7 @@ theorem lifecyclePreRetypeCleanup_reply_refuses_live_stack_frame
     (hNotFree : r.isFree = false) :
     lifecyclePreRetypeCleanup st target (.reply r) newObj = .error .revocationRequired := by
   unfold lifecyclePreRetypeCleanup
-  simp only [hNotFree, Bool.not_false, Bool.true_or, if_true]
+  simp only [hNotFree, Bool.not_false, Bool.true_or, ite_true]
 
 /-- The linked forms of the guard: a `prev` link alone, or a `next` link alone,
 each refuses the retype. -/
@@ -2154,7 +2154,7 @@ theorem lifecyclePreRetypeCleanup_schedContext_refuses_stack_head
     lifecyclePreRetypeCleanup st target (.schedContext sc) newObj
       = .error .revocationRequired := by
   unfold lifecyclePreRetypeCleanup
-  simp only [hHead, if_true]
+  simp only [hHead, ite_true]
 
 /-- AN4-G.2 (LIF-M02) — **named `lifecycleCleanupPipeline` wrapper** over
 `lifecyclePreRetypeCleanup`. The companion `RetypeTarget` subtype
@@ -2246,7 +2246,7 @@ theorem lifecyclePreRetypeCleanup_rejects_current_anywhere
     lifecyclePreRetypeCleanup st target (.tcb tcb) newObj = .error .revocationRequired := by
   unfold lifecyclePreRetypeCleanup
   simp only []
-  rw [if_pos (by simp [threadHeldOnSomeCore, (threadCurrentOnSomeCore_iff st tcb.tid).mpr ⟨c, hCur⟩])]
+  rw [ite_eq_left (by simp [threadHeldOnSomeCore, (threadCurrentOnSomeCore_iff st tcb.tid).mpr ⟨c, hCur⟩])]
 
 /-- WS-SM SM8.B.2: the TCB reference scrub writes no register bank.
 
@@ -2275,9 +2275,9 @@ theorem lifecyclePreRetypeCleanup_flat_subset
     -- Unfold with known currentObj = .tcb tcb
     simp only [lifecyclePreRetypeCleanup] at hOk
     -- Round 39: the running-target rejection is vacuous on the `.ok` path.
-    rw [if_neg (by
+    rw [ite_eq_right (by
       intro hRun
-      rw [if_pos hRun] at hOk
+      rw [ite_eq_left hRun] at hOk
       exact absurd hOk (by simp))] at hOk
     -- The inner match is the reservation arm; the outer match dispatches on
     -- its result.
@@ -2298,8 +2298,8 @@ theorem lifecyclePreRetypeCleanup_flat_subset
       have hRO : tcb.replyObject.isSome = false := by
         cases hr : tcb.replyObject.isSome with
         | false => rfl
-        | true => rw [if_pos hr] at hOk; exact absurd hOk (by simp)
-      rw [if_neg (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
+        | true => rw [ite_eq_left hr] at hOk; exact absurd hOk (by simp)
+      rw [ite_eq_right (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
       injection hOk with hOk; subst hOk
       rw [detachTcbSlots_scheduler_eq, SystemState.cancelYieldTo_scheduler,
         cleanupTcbReferences_scheduler_eq_removeRunnableFromAllCores] at h
@@ -2367,9 +2367,9 @@ theorem lifecyclePreRetypeCleanup_tlbShootdown_eq
   | tcb tcb =>
     simp only [lifecyclePreRetypeCleanup] at hOk
     -- Round 39: the running-target rejection is vacuous on the `.ok` path.
-    rw [if_neg (by
+    rw [ite_eq_right (by
       intro hRun
-      rw [if_pos hRun] at hOk
+      rw [ite_eq_left hRun] at hOk
       exact absurd hOk (by simp))] at hOk
     cases hArm : cancelDonationArmOnCore st tcb.tid tcb with
     | error e => rw [hArm] at hOk; contradiction
@@ -2381,8 +2381,8 @@ theorem lifecyclePreRetypeCleanup_tlbShootdown_eq
       have hRO : tcb.replyObject.isSome = false := by
         cases hr : tcb.replyObject.isSome with
         | false => rfl
-        | true => rw [if_pos hr] at hOk; exact absurd hOk (by simp)
-      rw [if_neg (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
+        | true => rw [ite_eq_left hr] at hOk; exact absurd hOk (by simp)
+      rw [ite_eq_right (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
       rw [← Except.ok.inj hOk, detachTcbSlots_tlbShootdown_eq,
         SystemState.cancelYieldTo_tlbShootdown, cleanupTcbReferences_tlbShootdown_eq,
         SystemState.completeHeldYield_tlbShootdown]
@@ -3082,8 +3082,8 @@ theorem removeThreadFromQueue_id_of_off_boundary (s : SystemState) (q : Intrusiv
   -- **WS-RR RR8.4**: the `some` arm is `queueRemoveBoundary` now, so the two
   -- boundary reads sit one definition deeper; the defensive arm keeps its own.
   cases lookupTcb s tid with
-  | none => simp only [if_neg hH, if_neg hT]
-  | some tcb => unfold queueRemoveBoundary; simp only [if_neg hH, if_neg hT]
+  | none => simp only [ite_eq_right hH, ite_eq_right hT]
+  | some tcb => unfold queueRemoveBoundary; simp only [ite_eq_right hH, ite_eq_right hT]
 
 /-- **WS-RR RR7.22 (residual)**: `removeThreadFromQueue` never leaves the removed
 thread at a boundary.
@@ -3692,7 +3692,7 @@ theorem endpointSweepBody_id_off (st : SystemState) (tid : SeLe4n.ThreadId) (e :
       have hG : (ep.sendQ.head == some tid || ep.sendQ.tail == some tid
           || ep.receiveQ.head == some tid || ep.receiveQ.tail == some tid) = false := by
         simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]; exact ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
-      rw [if_neg (by rw [hG]; exact Bool.false_ne_true)]
+      rw [ite_eq_right (by rw [hG]; exact Bool.false_ne_true)]
     · rfl
   | _ => rfl
 

@@ -1140,7 +1140,7 @@ theorem bootRamExtensionOf?_high (s : Nat) (h : rpi5FirstGigabyteTop < s) :
   have hm : max (SeLe4n.PAddr.ofNat rpi5FirstGigabyteTop).toNat rpi5KernelReservedEnd =
       rpi5FirstGigabyteTop := Nat.max_eq_left hle
   unfold bootRamExtensionOf?
-  rw [hm, if_pos ⟨rfl, by
+  rw [hm, ite_eq_left ⟨rfl, by
     show rpi5FirstGigabyteTop < rpi5FirstGigabyteTop + (s - rpi5FirstGigabyteTop); omega⟩]
   have h1 : (SeLe4n.PAddr.ofNat rpi5FirstGigabyteTop).toNat = rpi5FirstGigabyteTop := rfl
   simp only [SeLe4n.MemoryRegion.endAddr, h1, Option.some.injEq, Prod.mk.injEq, true_and]
@@ -1151,7 +1151,7 @@ theorem bootRamExtensionOf?_device :
     bootRamExtensionOf? { base := socPeripheralBase, size := socPeripheralSize, kind := .device } =
       none := by
   unfold bootRamExtensionOf?
-  exact if_neg (fun hc => nomatch hc.1)
+  exact ite_eq_right (fun hc => nomatch hc.1)
 
 /-- **WS-BP BP4.6, re-derived at BP7.10**: the RAM a memory map declares
 outside the kernel's reserved extent, one `(base, size)` per RAM region that
@@ -1185,7 +1185,7 @@ theorem mem_bootRamExtensionsOf (map : List SeLe4n.MemoryRegion) (e : Nat × Nat
   obtain ⟨r, hr, hsome⟩ := h
   unfold bootRamExtensionOf? at hsome
   by_cases hc : r.kind = .ram ∧ max r.base.toNat rpi5KernelReservedEnd < r.endAddr
-  · rw [if_pos hc] at hsome
+  · rw [ite_eq_left hc] at hsome
     cases hsome
     have hg := hc.2
     refine ⟨r, hr, hc.1, Nat.le_max_left _ _, ?_, Nat.le_max_right _ _, ?_⟩
@@ -1193,7 +1193,7 @@ theorem mem_bootRamExtensionsOf (map : List SeLe4n.MemoryRegion) (e : Nat × Nat
       omega
     · simp only
       omega
-  · rw [if_neg hc] at hsome
+  · rw [ite_eq_right hc] at hsome
     cases hsome
 
 /-- **WS-BP BP4.6 (completeness)**: every RAM address of the map outside the
@@ -1208,7 +1208,7 @@ theorem bootRamExtensionsOf_covers (map : List SeLe4n.MemoryRegion)
   refine ⟨(max r.base.toNat rpi5KernelReservedEnd,
       r.endAddr - max r.base.toNat rpi5KernelReservedEnd), ?_, ?_, ?_⟩
   · unfold bootRamExtensionsOf
-    exact List.mem_filterMap.mpr ⟨r, hr, by unfold bootRamExtensionOf?; rw [if_pos hc]⟩
+    exact List.mem_filterMap.mpr ⟨r, hr, by unfold bootRamExtensionOf?; rw [ite_eq_left hc]⟩
   · simp only
     omega
   · simp only
@@ -1237,7 +1237,7 @@ theorem rpi5MemoryMapForConfig_of_gt (v : BCM2712Config) (hG : rpi5FirstGigabyte
         { base := SeLe4n.PAddr.ofNat rpi5FirstGigabyteTop,
           size := v.ramSize - rpi5FirstGigabyteTop, kind := .ram },
         { base := socPeripheralBase, size := socPeripheralSize, kind := .device } ] := by
-  unfold rpi5MemoryMapForConfig; rw [if_pos hG]; rfl
+  unfold rpi5MemoryMapForConfig; rw [ite_eq_left hG]; rfl
 
 /-- **WS-BP BP7.10**: ...and on the 1 GiB board, which has no RAM above it. -/
 theorem rpi5MemoryMapForConfig_of_le (v : BCM2712Config) (hG : ¬ rpi5FirstGigabyteTop < v.ramSize) :
@@ -1245,7 +1245,7 @@ theorem rpi5MemoryMapForConfig_of_le (v : BCM2712Config) (hG : ¬ rpi5FirstGigab
       [ { base := SeLe4n.PAddr.ofNat rpi5RamOrigin, size := v.lowRamTop - rpi5RamOrigin,
           kind := .ram },
         { base := socPeripheralBase, size := socPeripheralSize, kind := .device } ] := by
-  unfold rpi5MemoryMapForConfig; rw [if_neg hG]; rfl
+  unfold rpi5MemoryMapForConfig; rw [ite_eq_right hG]; rfl
 
 /-- **WS-BP BP7.10**: the extensions of a configuration whose first-gigabyte
 top lies past the kernel's extent, in closed form — the first gigabyte's RAM
@@ -1261,11 +1261,11 @@ theorem rpi5BootRamExtensions_eq (v : BCM2712Config)
   -- recursion", while each closed-form rewrite is a small, checked step.
   unfold rpi5BootRamExtensions bootRamExtensionsOf
   by_cases hG : rpi5FirstGigabyteTop < v.ramSize
-  · rw [rpi5MemoryMapForConfig_of_gt v hG, if_pos hG, List.filterMap_cons,
+  · rw [rpi5MemoryMapForConfig_of_gt v hG, ite_eq_left hG, List.filterMap_cons,
       bootRamExtensionOf?_low _ h, List.filterMap_cons, bootRamExtensionOf?_high _ hG,
       List.filterMap_cons, bootRamExtensionOf?_device]
     rfl
-  · rw [rpi5MemoryMapForConfig_of_le v hG, if_neg hG, List.filterMap_cons,
+  · rw [rpi5MemoryMapForConfig_of_le v hG, ite_eq_right hG, List.filterMap_cons,
       bootRamExtensionOf?_low _ h, List.filterMap_cons, bootRamExtensionOf?_device]
     rfl
 

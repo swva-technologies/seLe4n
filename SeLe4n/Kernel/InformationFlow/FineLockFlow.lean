@@ -2079,7 +2079,7 @@ theorem entryDecode_none_entry_error (ctx : LabelingContext)
   | true => exact ⟨.policyDenied, by simp⟩
   | false =>
     rw [hIns] at h
-    simp only [Bool.false_eq_true, if_false] at h
+    simp only [Bool.false_eq_true, ite_false] at h
     cases hCur : s.scheduler.currentOnCore executingCore with
     | none => exact ⟨.illegalState, by simp⟩
     | some tid =>
@@ -2141,7 +2141,7 @@ theorem entryDecode_some_entry_dispatches (ctx : LabelingContext)
   | true => rw [hIns] at h; exact absurd h (by simp)
   | false =>
     rw [hIns] at h
-    simp only [Bool.false_eq_true, if_false] at h
+    simp only [Bool.false_eq_true, ite_false] at h
     cases hCur : s.scheduler.currentOnCore executingCore with
     | none => rw [hCur] at h; exact absurd h (by simp)
     | some tid' =>
@@ -2298,7 +2298,7 @@ theorem entryCapTarget_single_level (decoded : SyscallDecodeResult)
       rw [hCn] at h
       simp only at h
       by_cases hDepth : rootCapGuardSize tcb + rootCn.radixWidth = 64
-      · rw [if_neg (by exact fun hne => hne hDepth)] at h
+      · rw [ite_eq_right (by exact fun hne => hne hDepth)] at h
         cases hRes : lookupSlot tcb decoded.capAddr s with
         | error e => rw [hRes] at h; exact absurd h (by simp)
         | ok ref =>
@@ -2306,9 +2306,9 @@ theorem entryCapTarget_single_level (decoded : SyscallDecodeResult)
           simp only at h
           by_cases hSame : ref.cnode = tcb.cspaceRoot
           · exact ⟨tcb, rootCn, ref, by rfl, hCn, hDepth, hRes, hSame⟩
-          · rw [if_pos hSame] at h
+          · rw [ite_eq_left hSame] at h
             exact absurd h (by simp)
-      · rw [if_pos hDepth] at h
+      · rw [ite_eq_left hDepth] at h
         exact absurd h (by simp)
 
 /-- SM8.D.5: SM3.C.9's declared footprint **for the operation the entry will
@@ -2958,9 +2958,9 @@ theorem rwLock_release_by_nonholder_preserves_waiters (l : RwLockState) (c : Cor
       (l.applyOp (.releaseWrite c)).waiters = l.waiters := by
   constructor
   · show (if c ∉ l.readers then l else _).waiters = l.waiters
-    rw [if_pos hNotReader]
+    rw [ite_eq_left hNotReader]
   · show (if l.writerHeld ≠ some c then l else _).waiters = l.waiters
-    rw [if_pos hNotWriter]
+    rw [ite_eq_left hNotWriter]
 
 /-- SM8.D.5 (**fail-closed**): every syscall other than `.tcbSuspend` is
 undeclared, so no footprint is bracketed and the caller keeps its existing
@@ -3298,7 +3298,7 @@ def FineLockClaimId.evidenceProp : FineLockClaimId → Prop
 /-- SM8.D: **the evidence** — every claim discharged by citation.  This
 definition is the phase's completeness check: it elaborates only if every claim
 has a theorem, and only if that theorem proves *that* claim. -/
-def fineLockClaimEvidence : (id : FineLockClaimId) → id.evidenceProp
+theorem fineLockClaimEvidence : (id : FineLockClaimId) → id.evidenceProp
   | .lockStateInvisible =>
       fun ctx c L s k l₁ l₂ => onCore_lock_indistinguishable ctx c L s k l₁ l₂
   | .readerMultiplicityHidden =>

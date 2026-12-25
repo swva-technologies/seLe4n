@@ -314,11 +314,11 @@ theorem faultDeliverOnCoreChecked_preserves_ipcInvariantFull
   | ok tgt =>
       by_cases hGate : endpointFlowGate lctx tgt.endpoint (lctx.threadLabelOf tid)
           (lctx.endpointLabelOf tgt.endpoint) = true
-      · simp only [hGate, if_true]
+      · simp only [hGate, ite_true]
         exact faultDeliverOnCore_preserves_ipcInvariantFull st tid f ctx c hInv hObjInv
           hAllBudgetsNone hFreshCaller hSendTailFresh hCallerReady hNotSelf
       · simp only [Bool.not_eq_true] at hGate
-        simpa only [hRes, hGate, Bool.false_eq_true, if_false] using hSusp
+        simpa only [hRes, hGate, Bool.false_eq_true, ite_false] using hSusp
 
 /-- WS-RR RR4.20: and the flow-checked delivery preserves the object-store
 invariant, by the same two-arm split. -/
@@ -336,10 +336,10 @@ theorem faultDeliverOnCoreChecked_preserves_objects_invExt
   | ok tgt =>
       by_cases hGate : endpointFlowGate lctx tgt.endpoint (lctx.threadLabelOf tid)
           (lctx.endpointLabelOf tgt.endpoint) = true
-      · simp only [hGate, if_true]
+      · simp only [hGate, ite_true]
         exact faultDeliverOnCore_preserves_objects_invExt st tid f ctx c hObjInv
       · simp only [Bool.not_eq_true] at hGate
-        simpa only [hRes, hGate, Bool.false_eq_true, if_false] using hSusp
+        simpa only [hRes, hGate, Bool.false_eq_true, ite_false] using hSusp
 
 -- ============================================================================
 -- §4 RR4.18 — the fault reply preserves the bundle
@@ -586,7 +586,7 @@ theorem replyTransferOnCore_preserves_donationChainWellFormed
     donationChainWellFormed st' := by
   unfold replyTransferOnCore at hStep
   by_cases hF : threadHasPendingFault st callerTid
-  · rw [if_pos hF] at hStep
+  · rw [ite_eq_left hF] at hStep
     have hChainF := faultReplyOnCore_preserves_donationChainWellFormed replier callerTid
       mi regs c st hObjInv hChain
     rcases hFR : faultReplyOnCore replier callerTid mi regs c st with ⟨stF, resF⟩
@@ -597,7 +597,7 @@ theorem replyTransferOnCore_preserves_donationChainWellFormed
     | ok _ =>
         simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
         exact hStep.2 ▸ hChainF
-  · rw [if_neg hF] at hStep
+  · rw [ite_eq_right hF] at hStep
     have hChainR := endpointReplyCrossCoreDispatch_preserves_donationChainWellFormed
       replier callerTid msg c st hObjInv hChain
     have hObjR := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier callerTid

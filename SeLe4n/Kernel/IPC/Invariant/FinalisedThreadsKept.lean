@@ -345,10 +345,10 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) (ht : E t)
     rw [SystemState.getTcb?_frame hO]
     have hR := SystemState.runRemoveOnCore_objects s c t
     by_cases hq : (s.runLinkOn c t).queued = true
-    · rw [if_pos hq] at hR
+    · rw [ite_eq_left hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact runUnlinkLinks s t _ _ ht y hy
-    · rw [if_neg hq] at hR
+    · rw [ite_eq_right hq] at hR
       rw [SystemState.getTcb?_frame hR]
   · exact refl s
 
@@ -942,10 +942,10 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) :
     intro y u hu q
     rw [SystemState.getTcb?_frame hO]
     by_cases hq : (s.runLinkOn c t).queued = true
-    · rw [if_pos hq] at hR
+    · rw [ite_eq_left hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact runUnlinkLinks s t _ _ y u hu q
-    · rw [if_neg hq] at hR
+    · rw [ite_eq_right hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact ⟨u, hu, rfl, q⟩
   · exact refl s

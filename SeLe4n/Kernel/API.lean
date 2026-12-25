@@ -1224,7 +1224,7 @@ theorem recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied {ctx : LabelingContex
         · have hNz : c'.word ≠ 0 := fun e => by
             have h0 : c' = ⟨0⟩ := by cases c'; simp only at e; rw [e]
             exact SeLe4n.ThreadId.ofLinkCode_ne_reserved r.callerCode (h0 ▸ hC)
-          simp only [hT, if_false, hNz, hF, Bool.false_eq_true]
+          simp only [hT, ite_false, hNz, hF, Bool.false_eq_true]
 /-- A receive whose named reply is busy with no other thread cancels nothing. -/
 theorem cancelRecvBusyReply_eq_self_of_busyReplyHolder?_none {ctx : LabelingContext}
     {tid : SeLe4n.ThreadId} {gate : SyscallGate} {decoded : SyscallDecodeResult}
@@ -1304,8 +1304,8 @@ theorem syscallResolveCap_congr_objects (gate : SyscallGate) (st₁ st₂ : Syst
       rw [hLk] at h
       simp only at h ⊢
       by_cases hRes : capTargetsReservedKernelObject cap' = true
-      · rw [if_pos hRes] at h; exact absurd h (by simp)
-      · rw [if_neg hRes] at h ⊢
+      · rw [ite_eq_left hRes] at h; exact absurd h (by simp)
+      · rw [ite_eq_right hRes] at h ⊢
         simp only [Except.ok.injEq, Prod.mk.injEq] at h
         rw [h.1]
 
@@ -2952,8 +2952,8 @@ theorem resolveSchedControlConfigureTarget_ok_authorised
       core < SeLe4n.Kernel.Concurrency.numCores := by
   unfold resolveSchedControlConfigureTarget at h
   by_cases hLen : len < truncationMinimum .schedContextConfigure
-  · rw [if_pos hLen] at h; cases h
-  rw [if_neg hLen] at h
+  · rw [ite_eq_left hLen] at h; cases h
+  rw [ite_eq_right hLen] at h
   cases hCaller : st.getTcb? callerTid with
   | none => rw [hCaller] at h; cases h
   | some callerTcb =>
@@ -2970,8 +2970,8 @@ theorem resolveSchedControlConfigureTarget_ok_authorised
         rw [hCap] at h
         simp only at h
         by_cases hRes : SeLe4n.Kernel.capTargetsReservedKernelObject scCap = true
-        · rw [if_pos hRes] at h; cases h
-        rw [if_neg hRes] at h
+        · rw [ite_eq_left hRes] at h; cases h
+        rw [ite_eq_right hRes] at h
         cases hTgt : scCap.target with
         | object scObjId =>
           rw [hTgt] at h
@@ -2982,11 +2982,11 @@ theorem resolveSchedControlConfigureTarget_ok_authorised
             rw [hSc] at h
             simp only at h
             by_cases hCov : core < SeLe4n.Kernel.Concurrency.numCores
-            · rw [if_pos hCov] at h
+            · rw [ite_eq_left hCov] at h
               have hVal : v.val = scObjId := validateObjIdArg_ok_val _ _ h
               subst hVal
               exact ⟨callerTcb, ref, scCap, sc, rfl, hLk, hCap, hTgt, hSc, hCov⟩
-            · rw [if_neg hCov] at h; cases h
+            · rw [ite_eq_right hCov] at h; cases h
         | _ => rw [hTgt] at h; cases h
 
 /-- A configure's resolution reads the message length only through the
@@ -3034,7 +3034,7 @@ theorem resolveSchedContextBindThread_refuses_idle_capability
   rw [hCaller]
   simp only
   unfold syscallLookupArgumentCap syscallLookupCap syscallResolveCap
-  simp only [SyscallGate.lookupSlot_mk, hRef, hSlot, hIdle, if_true, KernelError.forArgumentCap]
+  simp only [SyscallGate.lookupSlot_mk, hRef, hSlot, hIdle, ite_true, KernelError.forArgumentCap]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -7660,10 +7660,10 @@ theorem replyRecvCompletesSignalArm_split {ctx : LabelingContext}
     refine ⟨st1, rfl, ?_⟩
     dsimp only at h
     by_cases hSig : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
-    · rw [if_pos hSig] at h
+    · rw [ite_eq_left hSig] at h
       simp only [Bool.and_eq_true] at hSig
       exact .inr ⟨hSig.1, (receiverIpcReady_iff st1 tid).mp hSig.2, h⟩
-    · rw [if_neg hSig] at h
+    · rw [ite_eq_right hSig] at h
       cases h
       exact .inl rfl
 
@@ -8587,9 +8587,9 @@ theorem replyRecvTransferThenR_eq (recvEp : SystemState → Except KernelError S
       replyRecvTransferThen recvEp tid rid prevCaller label msg grant executingCore st := by
   unfold replyRecvTransferThenR replyRecvTransferThen
   by_cases hAd : replyRecvPopAdmits st rid prevCaller = true
-  · rw [if_pos hAd, if_pos hAd]
+  · rw [ite_eq_left hAd, ite_eq_left hAd]
     exact endpointReplyRecvAnsweringBodyThenR_eq _ _ _ _ _ _ _ _ _ st
-  · rw [if_neg hAd, if_neg hAd]; rfl
+  · rw [ite_eq_right hAd, ite_eq_right hAd]; rfl
 
 /-- **The reply-receive that completes a signal, in seL4's order, each refusal
 carrying the state its step stopped in**: a refusal of the `.reply` arm's
@@ -8633,10 +8633,10 @@ theorem replyRecvCompletesSignalArmThenR_eq (ctx : LabelingContext)
     | ok epId =>
       dsimp only
       by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
-      · rw [if_pos hC, if_pos hC]
+      · rw [ite_eq_left hC, ite_eq_left hC]
         cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 <;>
           rfl
-      · rw [if_neg hC, if_neg hC]; rfl
+      · rw [ite_eq_right hC, ite_eq_right hC]; rfl
 
 /-- **An answering reply-receive in seL4's order, each refusal carrying the
 state its step stopped in**: `replyRecvAnsweringThen` over the refusal-carrying
@@ -8669,9 +8669,9 @@ theorem replyRecvAnsweringThenR_eq (ctx : LabelingContext)
   unfold replyRecvAnsweringThenR replyRecvAnsweringThen
   dsimp only
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig, if_pos hSig]
+  · rw [ite_eq_left hSig, ite_eq_left hSig]
     exact replyRecvCompletesSignalArmThenR_eq _ _ _ _ _ _ _ _ st
-  · rw [if_neg hSig, if_neg hSig, ← replyRecvTransferThenR_eq]
+  · rw [ite_eq_right hSig, ite_eq_right hSig, ← replyRecvTransferThenR_eq]
     cases replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
           badge := replyBadge } replyGrant executingCore st with
@@ -8894,8 +8894,8 @@ theorem replyRecvReplyLegEdges_of_answering {ctx : LabelingContext}
               rw [hTg] at hL
               dsimp only at hL
               by_cases h0 : r0.word = 0
-              · rw [if_pos h0] at hL; cases hL
-              rw [if_neg h0] at hL
+              · rw [ite_eq_left h0] at hL; cases hL
+              rw [ite_eq_right h0] at hL
               simp only [Except.ok.injEq, Prod.mk.injEq] at hL
               obtain ⟨-, rfl⟩ := hL
               dsimp only
@@ -9399,14 +9399,14 @@ theorem checkedArmTaint_of_entryOrder {ctx : LabelingContext} {decoded : Syscall
       applySyscallTaint (syscallTaintPlan st tid decoded) st stPost := by
   unfold checkedArmTaint
   by_cases hSid : decoded.syscallId = .replyRecv
-  · rw [if_pos hSid]
+  · rw [ite_eq_left hSid]
     rcases hOrd with h | h | ⟨epId, h⟩
     · exact absurd hSid h
     · rw [h]
     · cases replyRecvAnsweringReply? ctx gate decoded tid st with
       | none => rfl
       | some q => obtain ⟨_, _, _, _⟩ := q; dsimp only; rw [h]
-  · rw [if_neg hSid]
+  · rw [ite_eq_right hSid]
 
 /-- **A checked syscall's arm, after the caller and its gate are known**: the
 `.replyRecv` syscall in seL4's order (`dispatchReplyRecvAfterReply`, its receive
@@ -9443,19 +9443,19 @@ theorem replyRecvReceiveEndpoint_flow {ctx : LabelingContext} {gate : SyscallGat
     rw [hR] at h
     dsimp only at h
     by_cases hA : syscallTargetAccepted .replyRecv st cap = true
-    · rw [hA, if_neg (by decide)] at h
+    · rw [hA, ite_eq_right (by decide)] at h
       by_cases hRt : cap.admitsRight gate.requiredRight = true
-      · rw [hRt, if_neg (by decide)] at h
+      · rw [hRt, ite_eq_right (by decide)] at h
         cases hT : cap.target with
         | object e =>
           rw [hT] at h
           dsimp only at h
           by_cases hF : endpointFlowGate ctx e (ctx.endpointLabelOf e) (ctx.threadLabelOf tid) = true
-          · rw [if_pos hF] at h; cases h; exact hF
-          · rw [if_neg hF] at h; cases h
+          · rw [ite_eq_left hF] at h; cases h; exact hF
+          · rw [ite_eq_right hF] at h; cases h
         | _ => rw [hT] at h; cases h
-      · rw [Bool.not_eq_true] at hRt; rw [hRt, if_pos (by decide)] at h; cases h
-    · rw [Bool.not_eq_true] at hA; rw [hA, if_pos (by decide)] at h; cases h
+      · rw [Bool.not_eq_true] at hRt; rw [hRt, ite_eq_left (by decide)] at h; cases h
+    · rw [Bool.not_eq_true] at hA; rw [hA, ite_eq_left (by decide)] at h; cases h
 
 /-- A completed composite in seL4's order is the composite on the endpoint its
 receive's endpoint read answered. -/
@@ -9505,11 +9505,11 @@ theorem replyRecvTransferThen_ok {recvEp : SystemState → Except KernelError Se
   unfold replyRecvTransferThen at h
   unfold replyRecvTransferOnCore
   by_cases hAd : replyRecvPopAdmits st rid prevCaller = true
-  · rw [if_pos hAd] at h
+  · rw [ite_eq_left hAd] at h
     simp only [hAd, ↓reduceIte, endpointReplyRecvAnsweringOnCore_eq_checked]
     unfold endpointReplyRecvAnsweringOnCoreChecked
     exact endpointReplyRecvAnsweringBodyThen_ok h
-  · rw [if_neg hAd] at h; cases h
+  · rw [ite_eq_right hAd] at h; cases h
 
 theorem replyRecvCompletesSignalArmThen_ok {ctx : LabelingContext}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid prevCaller : SeLe4n.ThreadId}
@@ -9558,8 +9558,8 @@ theorem replyRecvAnsweringReply?_some {ctx : LabelingContext} {gate : SyscallGat
         obtain ⟨rid, pc, b, g⟩ := q
         dsimp only at h
         by_cases hAw : replyRecvReplyAnswers ctx st tid pc = true
-        · rw [if_pos hAw] at h; cases h; exact ⟨rfl, rfl, hAw⟩
-        · rw [if_neg hAw] at h; cases h
+        · rw [ite_eq_left hAw] at h; cases h; exact ⟨rfl, rfl, hAw⟩
+        · rw [ite_eq_right hAw] at h; cases h
 
 /-- **The receive's endpoint names the capability its lookup resolved**: the
 receive capability held, with its right, on the state the lookup ran on, of the
@@ -9579,24 +9579,24 @@ theorem replyRecvReceiveEndpoint_resolved {ctx : LabelingContext} {gate : Syscal
     rw [hR] at h
     dsimp only at h
     by_cases hA : syscallTargetAccepted .replyRecv s cap = true
-    · rw [hA, if_neg (by decide)] at h
+    · rw [hA, ite_eq_right (by decide)] at h
       by_cases hRt : cap.admitsRight gate.requiredRight = true
-      · rw [hRt, if_neg (by decide)] at h
+      · rw [hRt, ite_eq_right (by decide)] at h
         refine ⟨cap, ?_, hA, ?_⟩
         · unfold syscallLookupCap
           rw [hR]
           dsimp only
-          rw [if_pos hRt]
+          rw [ite_eq_left hRt]
         · cases hT : cap.target with
           | object e =>
             rw [hT] at h
             dsimp only at h
             by_cases hF : endpointFlowGate ctx e (ctx.endpointLabelOf e) (ctx.threadLabelOf tid) = true
-            · rw [if_pos hF] at h; cases h; rfl
-            · rw [if_neg hF] at h; cases h
+            · rw [ite_eq_left hF] at h; cases h; rfl
+            · rw [ite_eq_right hF] at h; cases h
           | _ => rw [hT] at h; cases h
-      · rw [Bool.not_eq_true] at hRt; rw [hRt, if_pos (by decide)] at h; cases h
-    · rw [Bool.not_eq_true] at hA; rw [hA, if_pos (by decide)] at h; cases h
+      · rw [Bool.not_eq_true] at hRt; rw [hRt, ite_eq_left (by decide)] at h; cases h
+    · rw [Bool.not_eq_true] at hA; rw [hA, ite_eq_left (by decide)] at h; cases h
 
 /-- **Every completed `.replyRecv` in seL4's order is the checked arm's run on
 the capability its receive lookup resolved**, held with its right on the state
@@ -9637,7 +9637,7 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
     subst hSid
     dsimp only at h hX
     by_cases hSig : receiveCompletesSignal ctx st tid = true
-    · rw [if_pos hSig] at h
+    · rw [ite_eq_left hSig] at h
       obtain ⟨s, epId, hE, hRun⟩ := replyRecvCompletesSignalArmThen_ok h
       obtain ⟨cap, hL, hA, hT⟩ := replyRecvReceiveEndpoint_resolved hE
       refine ⟨s, _, ?_, hL, hA, ?_⟩
@@ -9646,15 +9646,15 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
       dsimp only
       rw [hT]
       dsimp only
-      rw [replyRecvReceiveEndpoint_flow hE, if_neg (by decide)]
+      rw [replyRecvReceiveEndpoint_flow hE, ite_eq_right (by decide)]
       rw [hX]
       dsimp only
       rw [hRr]
       dsimp only
-      rw [if_pos hAw]
-      rw [if_pos hSig]
+      rw [ite_eq_left hAw]
+      rw [ite_eq_left hSig]
       exact hRun
-    · rw [if_neg hSig] at h
+    · rw [ite_eq_right hSig] at h
       cases hT : replyRecvTransferThen (replyRecvReceiveEndpoint ctx gate tid) tid rid prevCaller
           mi.label { registers := extractMessageRegisters regs mi, badge := replyBadge } replyGrant
           executingCore st with
@@ -9670,13 +9670,13 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
         dsimp only
         rw [hTg]
         dsimp only
-        rw [replyRecvReceiveEndpoint_flow hE, if_neg (by decide)]
+        rw [replyRecvReceiveEndpoint_flow hE, ite_eq_right (by decide)]
         rw [hX]
         dsimp only
         rw [hRr]
         dsimp only
-        rw [if_pos hAw]
-        rw [if_neg hSig, hRun]
+        rw [ite_eq_left hAw]
+        rw [ite_eq_right hSig, hRun]
         exact h
 
 /-! ### The checked dispatcher's arm -/
@@ -9688,7 +9688,7 @@ theorem dispatchSyscallArmChecked_replyRecv {ctx : LabelingContext}
     dispatchSyscallArmChecked ctx decoded tid executingCore gate xf =
       dispatchReplyRecvAfterReply ctx decoded tid executingCore gate := by
   unfold dispatchSyscallArmChecked
-  rw [if_pos hSid]
+  rw [ite_eq_left hSid]
 
 theorem dispatchSyscallArmChecked_of_ne {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
@@ -9698,7 +9698,7 @@ theorem dispatchSyscallArmChecked_of_ne {ctx : LabelingContext}
       syscallInvokeTyped decoded.syscallId gate xf
         (dispatchWithCapChecked ctx decoded tid executingCore gate) := by
   unfold dispatchSyscallArmChecked
-  rw [if_neg hSid]
+  rw [ite_eq_right hSid]
 
 /-- **A checked arm whose reply answers no caller runs behind the syscall gate
 on the entry state**: every syscall but `.replyRecv`, and a `.replyRecv` whose
@@ -10033,14 +10033,14 @@ theorem dispatchCheckedImplArm_of_entryOrder {ctx : LabelingContext}
       dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st := by
   unfold dispatchCheckedImplArm
   by_cases hRR : decoded.syscallId = .replyRecv
-  · rw [if_pos hRR]
+  · rw [ite_eq_left hRR]
     rcases hOrd with h | h | ⟨epId, h⟩
     · exact absurd hRR h
     · rw [h]
     · split
       · rw [h]
       · rfl
-  · rw [if_neg hRR]
+  · rw [ite_eq_right hRR]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -10160,7 +10160,7 @@ theorem dispatchCheckedImplArm_eq {ctx : LabelingContext} {decoded : SyscallDeco
           dispatchCheckedArmThenTaint_of_entryOrder (Or.inr (Or.inr ⟨epId, hE⟩))]
       | error e0 =>
         unfold dispatchCheckedImplArm
-        rw [if_pos hRR, hA]
+        rw [ite_eq_left hRR, hA]
         dsimp only
         rw [hE]
         dsimp only
@@ -10378,8 +10378,8 @@ theorem syscallInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
           rw [hC] at hR
           dsimp only at hR
           by_cases hRes : SeLe4n.Kernel.capTargetsReservedKernelObject c = true
-          · rw [if_pos hRes] at hR; cases hR
-          · rw [if_neg hRes] at hR; cases hR; rfl
+          · rw [ite_eq_left hRes] at hR; cases hR
+          · rw [ite_eq_right hRes] at hR; cases hR; rfl
     subst hSt
     rw [hR] at hE
     dsimp only at hE ⊢
@@ -11019,7 +11019,7 @@ theorem dispatchArm_auditRead_matches_returnShape
     ?_, ?_⟩
   · unfold dispatchWithCapChecked dispatchCapabilityOnly
     rw [hSyscall]
-    simp only [extractAuditAuthority, hTarget, hRight, hArgs, hOp, hRead, if_true]
+    simp only [extractAuditAuthority, hTarget, hRight, hArgs, hOp, hRead, ite_true]
   · exact Architecture.readReturnFrame_writeCallReturnWord st' tid _ tcb hTcb hObjInv hCall
 
 /-- RA.B.8 / WS-SM SM9.A.10, `.auditDrain` (`.word`): the arm stages the **new
@@ -11049,7 +11049,7 @@ theorem dispatchArm_auditDrain_matches_returnShape
     ?_, ?_⟩
   · unfold dispatchWithCapChecked dispatchCapabilityOnly
     rw [hSyscall]
-    simp only [extractAuditAuthority, hTarget, hRight, hArgs, hDrain, if_true]
+    simp only [extractAuditAuthority, hTarget, hRight, hArgs, hDrain, ite_true]
   · exact Architecture.readReturnFrame_writeCallReturnWord st' tid _ tcb hTcb hObjInv hCall
 
 /-- RA.B.8, `.receive` (`.message`): the arm's non-blocking consume stages
@@ -11561,7 +11561,7 @@ theorem dispatchSyscallChecked_applies_taint_plan
   -- WS-ZA ZA4.3: a yield's plan is inert, so the step leaves its state as is.
   by_cases hY : decoded.syscallId = .yield
   · exact .inl ⟨st', by rw [syscallTaintPlan_yield st tid decoded hY, applySyscallTaint_inert]⟩
-  rw [if_neg hY] at h
+  rw [ite_eq_right hY] at h
   split at h
   · split at h
     · exact absurd h (by simp)
@@ -11571,14 +11571,14 @@ theorem dispatchSyscallChecked_applies_taint_plan
       rw [hSt]
       unfold checkedArmTaint
       by_cases hRR : decoded.syscallId = .replyRecv
-      · rw [if_pos hRR]
+      · rw [ite_eq_left hRR]
         split
         · next rid prevCaller replyBadge replyGrant hA =>
           split
           · next e hE => exact .inr ⟨hRR, _, rid, prevCaller, replyBadge, replyGrant, e, stPost, hA, hE, rfl⟩
           · exact .inl ⟨stPost, rfl⟩
         · exact .inl ⟨stPost, rfl⟩
-      · rw [if_neg hRR]; exact .inl ⟨stPost, rfl⟩
+      · rw [ite_eq_right hRR]; exact .inl ⟨stPost, rfl⟩
   · exact absurd h (by simp)
   · exact absurd h (by simp)
 
@@ -11661,8 +11661,8 @@ theorem dispatchSyscallChecked_preserves_projection
   · exact absurd hStep (by simp)
   -- WS-ZA ZA4.3: the capability-free yield, carried by its own hypothesis.
   by_cases hY : decoded.syscallId = .yield
-  · rw [if_pos hY] at hStep; exact hYieldProj hY st' hStep
-  rw [if_neg hY] at hStep
+  · rw [ite_eq_left hY] at hStep; exact hYieldProj hY st' hStep
+  rw [ite_eq_right hY] at hStep
   -- Layer 1: TCB lookup (read-only)
   split at hStep
   · -- some (.tcb tcb)
@@ -11906,7 +11906,7 @@ theorem dispatchWithCapChecked_auditRead_delegates
            .ok ((), Architecture.writeCallReturnWord st' tid w.toUInt64)) := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
   rw [hSyscall]
-  simp only [extractAuditAuthority, hTarget, hRight, hArgs, hOp, if_true]
+  simp only [extractAuditAuthority, hTarget, hRight, hArgs, hOp, ite_true]
 
 /-- **WS-SM SM9.A.10: the live `.auditDrain` arm routes to
 `auditDrainVisiblePrefix`, and writes the new visible length back.** -/
@@ -11927,7 +11927,7 @@ theorem dispatchWithCapChecked_auditDrain_delegates
            .ok ((), Architecture.writeCallReturnWord st' tid n.toUInt64)) := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
   rw [hSyscall]
-  simp only [extractAuditAuthority, hTarget, hRight, hArgs, if_true]
+  simp only [extractAuditAuthority, hTarget, hRight, hArgs, ite_true]
 
 /-- **WS-SM SM9.A.9 (the confused-deputy gate, at the arm)**: a capability that
 carries the required right but does **not** target the audit trail is rejected,
@@ -11960,7 +11960,7 @@ theorem dispatchWithCapChecked_audit_insufficient_right_denied
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
   rcases hSyscall with h | h <;> rw [h] <;>
-    simp only [extractAuditAuthority, hTarget, hRight, if_false, Bool.false_eq_true]
+    simp only [extractAuditAuthority, hTarget, hRight, ite_false, Bool.false_eq_true]
 
 /-- **The type check precedes every right, at the dispatch the syscall takes**:
 a resolvable capability that is not of the syscall's type

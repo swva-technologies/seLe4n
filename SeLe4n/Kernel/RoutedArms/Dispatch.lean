@@ -295,12 +295,12 @@ private theorem finish_replyRecvRoutedK {β : Type} (finish : SyscallId → UInt
           obtain ⟨a, e'⟩ := p
           dsimp only
           by_cases hE : e' = ke
-          · rw [if_pos hE, if_pos hE]
+          · rw [ite_eq_left hE, ite_eq_left hE]
             apply finish_lookupFor_at finish kLook hL hRL
             rcases syscallOperandLookup_error_cases _ _ _ _ _ _ hS with ⟨ha, -⟩ | ⟨f, hf, -⟩
             · exact .inl (ha.trans hGa)
             · exact .inr ⟨f, hf⟩
-          · rw [if_neg hE, if_neg hE]
+          · rw [ite_eq_right hE, ite_eq_right hE]
             exact hRF _
     · exact hR _ _ _
 
@@ -322,8 +322,8 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
   symm
   unfold syscallEntryRoutedWith syscallEntryCheckedK
   by_cases hI : isInsecureDefaultContext ctx = true
-  · simp only [hI, if_true, hG]
-  simp only [hI, Bool.false_eq_true, if_false]
+  · simp only [hI, ite_true, hG]
+  simp only [hI, Bool.false_eq_true, ite_false]
   cases hC : st.scheduler.currentOnCore executingCore with
   | none => simp only [hG]
   | some tid =>

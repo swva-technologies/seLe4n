@@ -557,7 +557,7 @@ private theorem insertLoop_places_key [BEq α] [Hashable α] [LawfulBEq α]
               Nat.mod_eq_of_lt (by omega : idx % capacity + s - capacity < capacity)] at h1
             omega
         by_cases hRH : e.dist < d
-        · simp only [if_pos hRH]
+        · simp only [ite_eq_left hRH]
           -- Robin Hood swap: insert displaced e into set array
           have hLen' : (slots.set (idx % capacity) (some ⟨k, v, d⟩) hIdx).size =
               capacity := by rw [Array.size_set]; exact hLen
@@ -610,7 +610,7 @@ private theorem insertLoop_places_key [BEq α] [Hashable α] [LawfulBEq α]
           -- Simplify remaining if-then-else from key check
           simp only [Bool.false_eq_true, ite_false]
           rw [hPreserved]; exact hSetEntry
-        · simp only [if_neg hRH]
+        · simp only [ite_eq_right hRH]
           -- Continue probing: same array, advance position
           have hPosEq : (idx % capacity + 1 + (s - 1)) % capacity =
               (idx + s) % capacity := by
@@ -755,7 +755,7 @@ private theorem insert_has_key [BEq α] [Hashable α] [LawfulBEq α]
       have h1 : (t.insertNoResize k v).slots[findIdxLoop t.capacity
           (idealIndex k t.capacity t.hCapPos) k 0 t.slots t.capacity t.hSlotsLen
           t.hCapPos]? = some (some { e with value := v }) := by
-        rw [RHTable.insertNoResize_slots_of_findsKey v hF, Array.getElem?_modify, if_pos rfl,
+        rw [RHTable.insertNoResize_slots_of_findsKey v hF, Array.getElem?_modify, ite_eq_left rfl,
           he]
         rfl
       rw [Array.getElem?_eq_getElem (by rw [(t.insertNoResize k v).hSlotsLen]; exact hFound)]
@@ -1133,7 +1133,7 @@ private theorem insertLoop_preserves_ne_entry_new [BEq α] [Hashable α] [Lawful
       else
         have hKeyF : (eOld.key == kIns) = false := Bool.eq_false_iff.mpr hKey
         if hRH : eOld.dist < d then
-          simp only [insertLoop, hSlotCase, hKeyF, Bool.false_eq_true, ↓reduceIte, if_pos hRH]
+          simp only [insertLoop, hSlotCase, hKeyF, Bool.false_eq_true, ↓reduceIte, ite_eq_left hRH]
           have hLen' : (slots.set (idx % capacity) (some ⟨kIns, vIns, d⟩) hIdx).size
               = capacity := by rw [Array.size_set]; exact hLen
           by_cases hpEq : p' = idx % capacity
@@ -1333,7 +1333,7 @@ private theorem insertLoop_preserves_ne_entry_new [BEq α] [Hashable α] [Lawful
               hOldNeK' hSlotP'Set
         else
           -- Continue probing: same array, advance position
-          simp only [insertLoop, hSlotCase, hKeyF, Bool.false_eq_true, ↓reduceIte, if_neg hRH]
+          simp only [insertLoop, hSlotCase, hKeyF, Bool.false_eq_true, ↓reduceIte, ite_eq_right hRH]
           obtain ⟨s, hs, hRoomNone⟩ := hRoom
           have hs_pos : 1 ≤ s := by
             by_cases hs0 : s = 0
@@ -1580,7 +1580,7 @@ private theorem insert_preserves_ne_entry [BEq α] [Hashable α] [LawfulBEq α]
           cases he0
           exact hNeK hek0
         have h1 : (t.insertNoResize k v).slots[p]? = some (some e) := by
-          rw [RHTable.insertNoResize_slots_of_findsKey v hF, Array.getElem?_modify, if_neg hne,
+          rw [RHTable.insertNoResize_slots_of_findsKey v hF, Array.getElem?_modify, ite_eq_right hne,
             Array.getElem?_eq_getElem hpS, hSlotP]
         rw [Array.getElem?_eq_getElem (by rw [(t.insertNoResize k v).hSlotsLen]; exact hp)]
           at h1

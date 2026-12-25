@@ -139,7 +139,7 @@ theorem asidFreeSlotWordLoop_eq (st : SystemState) :
     have hw : UInt16.ofNat i < 128 := by
       rw [UInt16.lt_iff_toNat_lt, hN]; show i < 128; omega
     unfold asidFreeSlotWordLoop
-    rw [dif_pos hw, hN]
+    rw [dite_eq_left hw, hN]
     simp only [asidFreeSlotLoop]
     split
     · exact hN
@@ -469,9 +469,9 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
   rw [hOid, hEq]
   refine ⟨hT, hFresh, ?_, fun o ho => ?_⟩
   · show (untypedRetypePerformAt parent (retypeChildSlot dst 0) oid (.asidPool k) st).asidPoolAt? oid = _
-    rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, if_pos rfl]; rfl
+    rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, ite_eq_left rfl]; rfl
   · show (untypedRetypePerformAt parent (retypeChildSlot dst 0) oid (.asidPool k) st).asidPoolAt? o = _
-    rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, if_neg ho]
+    rw [hAt]; unfold SystemState.asidPoolAt?; rw [hS2, ite_eq_right ho]
 
 -- ============================================================================
 -- The compiled MakePool: the checks as one word, the writes in place

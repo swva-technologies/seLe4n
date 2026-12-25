@@ -106,17 +106,19 @@ def quotedNames (e : Expr) : IO (Array Name) := do
 /-- Whether a declaration is a theorem. -/
 def isTheoremInfo (ci : ConstantInfo) : Bool := ConstantKind.ofConstantInfo ci == .thm
 
-/-- The axioms reached from any of `roots`: `collectAxioms` run once over all of
-them with one visited set.  The axioms reached from a set of roots are the union
-of those reached from each, so this answers "does any root rest on an axiom
-outside a list" in one walk of the shared dependency graph; calling
-`collectAxioms` per root re-walks that graph (the whole kernel, for a kernel
-theorem) once per root.  A caller that finds an axiom outside its list walks
+/-- The axioms reached from any of `roots`: the union of `collectAxioms` over
+them.  The axioms reached from a set of roots are the union of those reached
+from each, so this answers "does any root rest on an axiom outside a list".
+Each imported module records the axioms of every declaration it exports when
+its `.olean` is written, so `collectAxioms` on an imported root is a lookup and
+never re-walks the kernel.  A caller that finds an axiom outside its list walks
 the roots one by one to name the theorem that rests on it. -/
 def axiomsReachedFromAny (roots : Array Name) : CoreM (Array Name) := do
-  let env ← getEnv
-  let (_, s) := ((roots.forM CollectAxioms.collect).run env).run {}
-  pure s.axioms
+  let mut reached : NameSet := {}
+  for r in roots do
+    for a in ← collectAxioms r do
+      reached := reached.insert a
+  pure reached.toArray
 
 /-- The constants one declaration names: its type's and value's constants, and
 the names a definition quotes that resolve to a constant. -/

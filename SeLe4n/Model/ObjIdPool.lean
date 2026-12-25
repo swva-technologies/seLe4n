@@ -68,8 +68,8 @@ theorem stackIds_pred {n : Nat} (v : WordVec n) (c : Nat) :
   intro i
   rw [getElem?_stackIds, Array.getElem?_pop, size_stackIds, getElem?_stackIds]
   by_cases h : i < c - 1
-  · rw [if_pos h, if_pos h, if_pos (by omega)]
-  · rw [if_neg h, if_neg h]
+  · rw [ite_eq_left h, ite_eq_left h, ite_eq_left (by omega)]
+  · rw [ite_eq_right h, ite_eq_right h]
 
 /-- Writing the entry above the top is the stack pushed. -/
 theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n.ObjId) :
@@ -78,18 +78,18 @@ theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n
   intro i
   rw [getElem?_stackIds, Array.getElem?_push, size_stackIds, getElem?_stackIds]
   by_cases hi : i < c
-  · rw [if_pos (by omega), if_neg (by omega), if_pos hi]
+  · rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_left hi]
     unfold stackId
-    rw [dif_pos (by omega), dif_pos (by omega)]
+    rw [dite_eq_left (by omega), dite_eq_left (by omega)]
     rw [WordVec.get_set_ne v ⟨c, h⟩ ⟨i, by omega⟩ x.word (fun e => by
       have := congrArg Fin.val e; simp only at this; omega)]
   · by_cases hc : i = c
     · subst hc
-      rw [if_pos (by omega), if_pos rfl]
+      rw [ite_eq_left (by omega), ite_eq_left rfl]
       unfold stackId
-      rw [dif_pos h]
+      rw [dite_eq_left h]
       exact congrArg some (SeLe4n.ObjId.ext (congrArg UInt64.toNat (WordVec.get_set_eq v ⟨i, h⟩ x.word)))
-    · rw [if_neg (by omega), if_neg hc, if_neg hi]
+    · rw [ite_eq_right (by omega), ite_eq_right hc, ite_eq_right hi]
 
 /-- The stack with room for `n` ids holding those of `a`, from the bottom. -/
 def stackOf (n : Nat) (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) : WordVec n :=
@@ -101,11 +101,11 @@ theorem stackIds_stackOf {n : Nat} (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) (
   intro i
   rw [getElem?_stackIds]
   by_cases hi : i < a.size
-  · rw [if_pos hi, Array.getElem?_eq_getElem hi]
+  · rw [ite_eq_left hi, Array.getElem?_eq_getElem hi]
     unfold stackId stackOf
-    rw [dif_pos (by omega), WordVec.get_ofFn]
+    rw [dite_eq_left (by omega), WordVec.get_ofFn]
     simp [Array.getD, hi]
-  · rw [if_neg hi, Array.getElem?_eq_none (by omega)]
+  · rw [ite_eq_right hi, Array.getElem?_eq_none (by omega)]
 
 /-! ### The byte of an id, read and written at its word offset -/
 
@@ -233,8 +233,8 @@ theorem peek_eq_free (p : ObjIdPool) (i : Nat) :
   unfold peek
   rw [free_size, free_getElem?]
   by_cases h : i < p.count
-  · rw [if_pos h, if_pos h, if_pos (by omega)]
-  · rw [if_neg h, if_neg h]
+  · rw [ite_eq_left h, ite_eq_left h, ite_eq_left (by omega)]
+  · rw [ite_eq_right h, ite_eq_right h]
 
 /-- Two ids of one range at one offset are one id. -/
 theorem eq_of_offset_eq {b : Nat} {x y : SeLe4n.ObjId} (hx : b ≤ x.toNat) (hy : b ≤ y.toNat)
@@ -268,7 +268,7 @@ theorem top_facts (p : ObjIdPool) (h : p.count ≠ 0) :
   refine ⟨hl, ?_⟩
   rw [List.getLast_eq_getElem]
   have h1 := free_getElem? p (p.count - 1)
-  rw [if_pos (by omega), Array.getElem?_eq_getElem (by rw [free_size]; omega)] at h1
+  rw [ite_eq_left (by omega), Array.getElem?_eq_getElem (by rw [free_size]; omega)] at h1
   simp only [hs, Array.getElem_toList]
   exact Option.some.inj h1
 
@@ -350,10 +350,10 @@ and bytes are written in place. -/
   unfold pushable pushableW
   by_cases h : p.holds x = true
   · have hR := (p.holds_iff x).mp h
-    rw [dif_pos h, WordArray.uget_eq_get!, (offset_facts p.fits p.memberSize hR.1 hR.2).1]
+    rw [dite_eq_left h, WordArray.uget_eq_get!, (offset_facts p.fits p.memberSize hR.1 hR.2).1]
     simp only [hR.1, hR.2, true_and]
     cases h1 : p.member.get! (x.toNat - p.base) == 1 <;> simp_all [bne]
-  · rw [dif_neg h]
+  · rw [dite_eq_right h]
     exact decide_eq_false fun e => h ((p.holds_iff x).mpr ⟨e.1, e.2.1⟩)
 
 /-- An id the pool can take back is not free. -/
@@ -365,7 +365,7 @@ theorem not_mem_of_pushable {p : ObjIdPool} {x : SeLe4n.ObjId} (h1 : p.base ≤ 
   apply h3
   have := (p.memberAgrees x h1 h2).mpr ha
   rw [Array.getElem?_eq_getElem hIn] at this
-  rw [WordArray.get!_eq, Array.getD, dif_pos hIn]
+  rw [WordArray.get!_eq, Array.getD, dite_eq_left hIn]
   exact Option.some.inj this
 
 /-- **Return `x` to the pool**: pushed onto the stack with its byte set, when
@@ -406,7 +406,7 @@ pool it is handed is its own parameter, taken out of the pools array
         · next hj =>
           have hy : y = x := eq_of_offset_eq h1 h.1 hj.symm
           have hIn : x.toNat - p.base < p.member.data.size := by rw [p.memberSize]; omega
-          rw [if_pos hIn]
+          rw [ite_eq_left hIn]
           simp [hy]
         · next hj =>
           have hy : y ≠ x := fun e => hj (by rw [e])
@@ -556,11 +556,11 @@ theorem peek_injective {p : ObjIdPool} {i j : Nat} {x : SeLe4n.ObjId}
   rw [peek_eq_free] at hi hj
   by_cases hI : i < p.free.size
   · by_cases hJ : j < p.free.size
-    · rw [if_pos hI] at hi
-      rw [if_pos hJ] at hj
+    · rw [ite_eq_left hI] at hi
+      rw [ite_eq_left hJ] at hj
       exact peek_injective_aux hI hJ hi hj
-    · rw [if_neg hJ] at hj; cases hj
-  · rw [if_neg hI] at hi; cases hi
+    · rw [ite_eq_right hJ] at hj; cases hj
+  · rw [ite_eq_right hI] at hi; cases hi
 
 @[simp] theorem popN_base (p : ObjIdPool) : ∀ n, (p.popN n).base = p.base
   | 0 => rfl
@@ -670,7 +670,7 @@ theorem poolIndexWord_eq (l : List ObjIdPool) (id : SeLe4n.ObjId) :
   | fuel + 1, i, h => by
     have hi : i < l.length := by omega
     unfold poolIndexWord
-    rw [dif_pos (by simpa using hi), List.drop_eq_getElem_cons hi, List.findIdx?_cons]
+    rw [dite_eq_left (by simpa using hi), List.drop_eq_getElem_cons hi, List.findIdx?_cons]
     simp only [List.getElem_toArray]
     split
     · simp
@@ -808,7 +808,7 @@ theorem drawnObjId?_eq_windowObjId {pools : Array ObjIdPool} {untypedId : SeLe4n
       rw [hp] at h
       simp only [ObjIdPool.available] at h
       unfold ObjIdPool.peek
-      rw [if_pos h]
+      rw [ite_eq_left h]
       rfl
 
 /-- **A window's ids are distinct** below `drawableObjIds`. -/
@@ -856,9 +856,9 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold windowObjId windowObjIdCode drawnObjId?
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [if_pos hk, dif_pos hk, Array.getElem?_eq_getElem hk, ObjIdPool.peek]
+  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk, ObjIdPool.peek]
     split <;> rfl
-  · simp only [if_neg hk, dif_neg hk]; rfl
+  · simp only [ite_eq_right hk, dite_eq_right hk]; rfl
 
 /-- **`drawableObjIds` as compiled.** -/
 @[inline] def drawableObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
@@ -870,8 +870,8 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold drawableObjIds drawableObjIdsCode
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [if_pos hk, dif_pos hk, Array.getElem?_eq_getElem hk]; rfl
-  · simp only [if_neg hk, dif_neg hk]
+  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]; rfl
+  · simp only [ite_eq_right hk, dite_eq_right hk]
 
 /-- **`windowIdBound` as compiled.** -/
 @[inline] def windowIdBoundCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
@@ -883,8 +883,8 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold windowIdBound windowIdBoundCode
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [if_pos hk, dif_pos hk, Array.getElem?_eq_getElem hk]
-  · simp only [if_neg hk, dif_neg hk]
+  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]
+  · simp only [ite_eq_right hk, dite_eq_right hk]
 
 /-- **`drawObjIds` as compiled.** -/
 @[noinline] def drawObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :
@@ -897,8 +897,8 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold drawObjIds drawObjIdsCode
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [if_pos hk]
-  · simp only [if_neg hk]
+  · simp only [ite_eq_left hk]
+  · simp only [ite_eq_right hk]
 
 /-- **`returnObjId` as compiled.** -/
 @[noinline] def returnObjIdCode (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
@@ -910,8 +910,8 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold returnObjId returnObjIdCode
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools x pools.size 0 < pools.size
-  · simp only [if_pos hk]
-  · simp only [if_neg hk]
+  · simp only [ite_eq_left hk]
+  · simp only [ite_eq_right hk]
 
 /-- **`strandObjId` as compiled.** -/
 @[noinline] def strandObjIdCode (pools : Array ObjIdPool) (x : SeLe4n.ObjId) : Array ObjIdPool :=
@@ -923,8 +923,8 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold strandObjId strandObjIdCode
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools x pools.size 0 < pools.size
-  · simp only [if_pos hk]
-  · simp only [if_neg hk]
+  · simp only [ite_eq_left hk]
+  · simp only [ite_eq_right hk]
 
 /-- **`strandedAt` as compiled.** -/
 @[inline] def strandedAtCode (pools : Array ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
@@ -936,8 +936,8 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   unfold strandedAt strandedAtCode
   rw [poolIndexOf?_eq_word]
   by_cases hk : poolIndexWord pools id pools.size 0 < pools.size
-  · simp only [if_pos hk, dif_pos hk, Array.getElem?_eq_getElem hk]
-  · simp only [if_neg hk, dif_neg hk]
+  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]
+  · simp only [ite_eq_right hk, dite_eq_right hk]
 
 -- ============================================================================
 -- What a draw, a return and a mark change of the pools

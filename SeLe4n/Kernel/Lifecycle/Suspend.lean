@@ -1863,8 +1863,8 @@ theorem cancelIpcBlockingMigrated_cases (victim : SeLe4n.ThreadId) (tcb : TCB)
   split
   · next scId holder hD =>
     by_cases hA : donationRecipientAcceptable st victim = true
-    · exact .inr ⟨scId, holder, hD, hA, by rw [if_pos hA]⟩
-    · exact .inl (by rw [if_neg hA])
+    · exact .inr ⟨scId, holder, hD, hA, by rw [ite_eq_left hA]⟩
+    · exact .inl (by rw [ite_eq_right hA])
   · exact .inl rfl
 
 /-- **Where the victim holds a context of its own the migrated teardown is the
@@ -1874,7 +1874,7 @@ theorem cancelIpcBlockingMigrated_of_not_acceptable (victim : SeLe4n.ThreadId) (
     cancelIpcBlockingMigrated victim tcb st = cancelIpcBlocking st victim tcb := by
   unfold cancelIpcBlockingMigrated
   split
-  · rw [if_neg (by simp [h])]
+  · rw [ite_eq_right (by simp [h])]
   · rfl
 
 /-- The migration writes the contexts' release fields alone, so the migrated

@@ -149,12 +149,12 @@ theorem replyRecvPostReceiveDonationR_handoffG (tid d : SeLe4n.ThreadId)
       .ok S3 := by
   unfold replyRecvPostReceiveDonationR at h
   unfold receiveRendezvousHandoffG
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
   cases ret? with
   | none =>
     simp only [Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h ⊢
     by_cases hC : rendezvousDequeuedCall st d = true
-    · rw [if_pos hC] at h ⊢
+    · rw [ite_eq_left hC] at h ⊢
       have hD := applyRendezvousCallDonationR_eq tid d st
       cases hR : applyRendezvousCallDonationR tid d st with
       | error es => rw [hR] at h; cases h
@@ -163,7 +163,7 @@ theorem replyRecvPostReceiveDonationR_handoffG (tid d : SeLe4n.ThreadId)
         cases h
         simp only [refusalCarrying_mapError_ok] at hD
         rw [← hD]
-    · rw [if_neg hC] at h ⊢
+    · rw [ite_eq_right hC] at h ⊢
       cases h
       rfl
   | some p =>
@@ -174,7 +174,7 @@ theorem replyRecvPostReceiveDonationR_handoffG (tid d : SeLe4n.ThreadId)
       unfold replyRecvHolderDeschedule
       by_cases e : hd = tid <;> simp [e]
     by_cases hC : rendezvousDequeuedCall st d = true
-    · rw [if_pos hC] at h ⊢
+    · rw [ite_eq_left hC] at h ⊢
       rw [hDS]
       have hD := applyRendezvousCallDonationR_eq tid d (replyRecvHolderDeschedule tid hd st)
       cases hR : applyRendezvousCallDonationR tid d (replyRecvHolderDeschedule tid hd st) with
@@ -184,7 +184,7 @@ theorem replyRecvPostReceiveDonationR_handoffG (tid d : SeLe4n.ThreadId)
         cases h
         simp only [refusalCarrying_mapError_ok] at hD
         rw [← hD]
-    · rw [if_neg hC] at h ⊢
+    · rw [ite_eq_right hC] at h ⊢
       cases h
       rfl
 
@@ -198,12 +198,12 @@ theorem replyRecvPostReceiveDonationR_handoffG_error (tid d : SeLe4n.ThreadId)
       .error e := by
   unfold replyRecvPostReceiveDonationR at h
   unfold receiveRendezvousHandoffG
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
   cases ret? with
   | none =>
     simp only [Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h ⊢
     by_cases hC : rendezvousDequeuedCall st d = true
-    · rw [if_pos hC] at h ⊢
+    · rw [ite_eq_left hC] at h ⊢
       have hD := applyRendezvousCallDonationR_eq tid d st
       cases hR : applyRendezvousCallDonationR tid d st with
       | ok st2 => rw [hR] at h; cases h
@@ -212,7 +212,7 @@ theorem replyRecvPostReceiveDonationR_handoffG_error (tid d : SeLe4n.ThreadId)
         cases h
         simp only [refusalCarrying_mapError_error] at hD
         rw [← hD]
-    · rw [if_neg hC] at h; cases h
+    · rw [ite_eq_right hC] at h; cases h
   | some p =>
     obtain ⟨sc, hd⟩ := p
     simp only [Option.isSome_some, Option.map_some, Option.getD_some, Bool.true_and] at h ⊢
@@ -221,7 +221,7 @@ theorem replyRecvPostReceiveDonationR_handoffG_error (tid d : SeLe4n.ThreadId)
       unfold replyRecvHolderDeschedule
       by_cases e : hd = tid <;> simp [e]
     by_cases hC : rendezvousDequeuedCall st d = true
-    · rw [if_pos hC] at h ⊢
+    · rw [ite_eq_left hC] at h ⊢
       rw [hDS]
       have hD := applyRendezvousCallDonationR_eq tid d (replyRecvHolderDeschedule tid hd st)
       cases hR : applyRendezvousCallDonationR tid d (replyRecvHolderDeschedule tid hd st) with
@@ -231,6 +231,6 @@ theorem replyRecvPostReceiveDonationR_handoffG_error (tid d : SeLe4n.ThreadId)
         cases h
         simp only [refusalCarrying_mapError_error] at hD
         rw [← hD]
-    · rw [if_neg hC] at h; cases h
+    · rw [ite_eq_right hC] at h; cases h
 
 end SeLe4n.Kernel

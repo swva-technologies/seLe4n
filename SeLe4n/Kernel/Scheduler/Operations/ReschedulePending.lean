@@ -192,14 +192,14 @@ theorem markKeyChangeFor_eq_parts (st : SystemState) (tid : SeLe4n.ThreadId)
   | some t =>
     simp only [Option.map_some, SeLe4n.Model.TCB.schedKey]
     by_cases hK : (p0 == t.priority && dom0 == t.domain) = true
-    · rw [if_pos hK]
+    · rw [ite_eq_left hK]
       apply markReschedulePendingWhere_of_false
       intro c
       simp only [Bool.and_eq_true, beq_iff_eq] at hK
       obtain ⟨h1, h2⟩ := hK
       subst h1 h2
       simp
-    · rw [if_neg hK]
+    · rw [ite_eq_right hK]
       simp only [Bool.eq_false_iff.mpr hK, Bool.not_false, Bool.true_and]
       have hQ : ∀ c, st.queuedOn c tid = (t.runCoreCode == c.val) := fun c => by
         simp [SystemState.queuedOn, hT]

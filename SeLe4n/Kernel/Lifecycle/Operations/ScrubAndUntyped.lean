@@ -194,7 +194,7 @@ theorem carveBaseAligned_of_page {ty : KernelObjectType} (h : requiresPageAlignm
 theorem alignUpNat_eq_add (n a : Nat) (ha : 0 < a) :
     alignUpNat n a = n + (if n % a = 0 then 0 else a - n % a) := by
   unfold alignUpNat
-  rw [if_neg (by omega)]
+  rw [ite_eq_right (by omega)]
   have hdm := Nat.div_add_mod n a
   have hlt := Nat.mod_lt n ha
   generalize n / a = q at hdm
@@ -228,7 +228,7 @@ theorem carvePadWord_toNat (b i a : UInt64) :
   · have ha' : 0 < a.toNat := by
       have : a.toNat ≠ 0 := fun h => ha (UInt64.toNat_inj.mp (by simpa using h))
       omega
-    rw [if_neg ha, alignUpNat_eq_add _ _ ha']
+    rw [ite_eq_right ha, alignUpNat_eq_add _ _ ha']
     have hx : (b % a).toNat = b.toNat % a.toNat := UInt64.toNat_mod b a
     have hy : (i % a).toNat = i.toNat % a.toNat := UInt64.toNat_mod i a
     have hxl : b.toNat % a.toNat < a.toNat := Nat.mod_lt _ ha'
@@ -262,7 +262,7 @@ theorem carvePadWord_toNat (b i a : UInt64) :
     by_cases h0 : R = 0
     · subst h0; simp
     · have h0' : R.toNat ≠ 0 := fun h => h0 (UInt64.toNat_inj.mp (by simpa using h))
-      rw [if_neg h0, if_neg h0', UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
+      rw [ite_eq_right h0, ite_eq_right h0', UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
       omega
 
 /-- `carveAlignment` at a size word. -/
@@ -432,9 +432,9 @@ def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bo
   generalize ms.physicalAddressWidth = w
   rw [show maxObjectAllocSize = 2 ^ 12 from rfl]
   by_cases h1 : w < 12
-  · rw [if_pos h1, Nat.div_eq_of_lt (Nat.pow_lt_pow_right (by omega) h1)]
+  · rw [ite_eq_left h1, Nat.div_eq_of_lt (Nat.pow_lt_pow_right (by omega) h1)]
     simp
-  rw [if_neg h1, Nat.pow_div (by omega) (by omega)]
+  rw [ite_eq_right h1, Nat.pow_div (by omega) (by omega)]
   by_cases h2 : w < 76
   · have hw : w.toUInt64.toNat = w := by
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
@@ -442,12 +442,12 @@ def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bo
       rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hw]; simp; omega)), hw]
       rfl
     have hp := Nat.pow_pos (n := w - 12) (show 0 < 2 by omega)
-    rw [if_pos h2, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, ← UInt64.toNat_inj,
+    rw [ite_eq_left h2, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, ← UInt64.toNat_inj,
       UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow,
       UInt64.toNat_zero, Nat.div_eq_zero_iff]
     show childId.word.toNat < 2 ^ (w - 12) ↔ _
     omega
-  · rw [if_neg h2, decide_eq_true_eq]
+  · rw [ite_eq_right h2, decide_eq_true_eq]
     exact Nat.lt_of_lt_of_le childId.word.toNat_lt
       (Nat.pow_le_pow_right (by omega) (by omega))
 
@@ -1667,7 +1667,7 @@ theorem untypedRetypeObject_of_admitted {src dst : CSpaceAddr} {childId : SeLe4n
     (hA : untypedRetypeAdmittedAt st src dst childId req = true) :
     untypedRetypeObject src childId dst req st =
       .ok ((), untypedRetypePerformAt src dst childId req st) := by
-  unfold untypedRetypeObject; rw [if_pos hA]
+  unfold untypedRetypeObject; rw [ite_eq_left hA]
 
 /-- **A refused carve answers `untypedRetypeRefusalWith`**, and writes
 nothing: the compiled dispatch answers it without decoding the invocation
@@ -1678,7 +1678,7 @@ theorem untypedRetypeObject_refused {src dst : CSpaceAddr} {childId : SeLe4n.Obj
     untypedRetypeObject src childId dst req st =
       .error (untypedRetypeRefusalWith st src dst childId (req.heapAdmitted st childId)
         req.objectType req.size) := by
-  unfold untypedRetypeObject; rw [if_neg (by rw [hA]; decide)]
+  unfold untypedRetypeObject; rw [ite_eq_right (by rw [hA]; decide)]
 
 /-- **A carve through a capability that names no untyped is refused with
 `untypedTypeMismatch`**, whatever the kernel heap holds —

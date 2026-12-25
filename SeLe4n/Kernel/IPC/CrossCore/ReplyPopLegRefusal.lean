@@ -74,7 +74,7 @@ theorem updateTcb_caller {s : SystemState} {g : TCB → TCB}
     congr 1; funext o
     cases o with
     | tcb t =>
-      simp only [Function.comp, KernelObject.mapTcb, replyPopView, if_pos hx', (hg t).1, (hg t).2]
+      simp only [Function.comp, KernelObject.mapTcb, replyPopView, ite_eq_left hx', (hg t).1, (hg t).2]
     | _ => rfl
   · rfl
 
@@ -94,7 +94,7 @@ theorem modifyObject_consumed {s : SystemState}
       cases o with
       | reply r =>
         obtain ⟨sc, hn⟩ := hH r ho
-        simp only [Option.map_some, replyConsumedObject, replyPopView, if_true,
+        simp only [Option.map_some, replyConsumedObject, replyPopView, ite_true,
           Reply.consumed, hn]
       | _ => rfl
   · rfl

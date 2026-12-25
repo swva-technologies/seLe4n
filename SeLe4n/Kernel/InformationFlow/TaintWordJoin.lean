@@ -85,7 +85,7 @@ theorem getD_insertTag : ∀ (L : List Nat) (t : Nat), tagsCanonical L → t ∉
       have hNxs : t ∉ xs := fun h => hN (List.mem_cons_of_mem _ h)
       by_cases hlt : t < x
       · have hge := head_le_getD hC
-        simp only [insertTag, if_pos hlt]
+        simp only [insertTag, ite_eq_left hlt]
         cases i with
         | zero => simp; omega
         | succ k =>
@@ -95,10 +95,10 @@ theorem getD_insertTag : ∀ (L : List Nat) (t : Nat), tagsCanonical L → t ∉
             rintro (h | ⟨hk, hv⟩)
             · omega
             · have := hge k hk; omega
-          rw [if_neg h1, if_neg (by simpa using h2)]
+          rw [ite_eq_right h1, ite_eq_right (by simpa using h2)]
           simp
       · have hgt : x < t := by omega
-        simp only [insertTag, if_neg hlt, if_neg hxt]
+        simp only [insertTag, ite_eq_right hlt, ite_eq_right hxt]
         cases i with
         | zero => simp [hgt]
         | succ k =>
@@ -120,7 +120,7 @@ theorem insertTag_of_mem : ∀ (L : List Nat) (t : Nat), tagsCanonical L → t �
       rcases List.mem_cons.mp hM with rfl | hM
       · simp
       · have hx : x < t := lt_of_tagsAbove (by cases xs <;> first | exact hC | simp at hM) t hM
-        rw [if_neg (by omega), if_neg (by omega),
+        rw [ite_eq_right (by omega), ite_eq_right (by omega),
           insertTag_of_mem xs t (tagsCanonical_tail hC) hM]
 
 /-- Inserting a tag a list does not hold adds one entry. -/
@@ -226,7 +226,7 @@ theorem decode_eq_empty_iff (w : TaintWords) :
   by_cases hc : w.count = 0
   · have hl : w.toList = [] := by simp [toList, hc]
     simp only [hl, List.map_nil]
-    rw [dif_pos (by rfl)]
+    rw [dite_eq_left (by rfl)]
     have hc' : (w.count == 0) = true := by simpa using hc
     simp only [hc', Bool.true_and, Bool.not_eq_true']
     constructor
@@ -298,11 +298,11 @@ theorem slot_insertTag (T : DeclassificationTaint) (t : UInt64) (hm : t.toNat �
   simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true,
     toUInt64_lt_iff (T.getD_fit _)]
   by_cases hA : i < T.tags.length ∧ T.tags.getD i 0 < t.toNat
-  · rw [if_pos hA, if_pos hA]
-  · rw [if_neg hA, if_neg hA]
+  · rw [ite_eq_left hA, ite_eq_left hA]
+  · rw [ite_eq_right hA, ite_eq_right hA]
     by_cases hB : i = 0 ∨ i - 1 < T.tags.length ∧ T.tags.getD (i - 1) 0 < t.toNat
-    · rw [if_pos hB, if_pos hB]; simp
-    · rw [if_neg hB, if_neg hB]
+    · rw [ite_eq_left hB, ite_eq_left hB]; simp
+    · rw [ite_eq_right hB, ite_eq_right hB]
 
 /-- A slot's word is the tag word exactly when the slot is the tag. -/
 theorem slot_beq (T : DeclassificationTaint) (j : Nat) (t : UInt64) :
@@ -325,7 +325,7 @@ theorem insertWords_toWords (T : DeclassificationTaint) (t : UInt64) :
               · exact T.tags_fit a ha⟩
         else DeclassificationTaint.top := by
       unfold DeclassificationTaint.insert
-      rw [if_neg (by simp [hs]), dif_pos (UInt64.toNat_lt_size t)]
+      rw [ite_eq_right (by simp [hs]), dite_eq_left (UInt64.toNat_lt_size t)]
     rw [hIns]
     unfold insertWords
     simp only [hsW, Bool.false_eq_true, ↓reduceIte]
@@ -335,21 +335,21 @@ theorem insertWords_toWords (T : DeclassificationTaint) (t : UInt64) :
     by_cases hm : t.toNat ∈ T.tags
     · have hD := (mem_iff_slots T.tags hb t.toNat).mp hm
       have hI := insertTag_of_mem T.tags t.toNat T.tags_canonical hm
-      rw [if_pos (by simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, or_assoc] using hD),
-        dif_pos (by rw [hI]; exact hb)]
+      rw [ite_eq_left (by simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, or_assoc] using hD),
+        dite_eq_left (by rw [hI]; exact hb)]
       simp only [hI, hs]
     · have hD := mt (mem_iff_slots T.tags hb t.toNat).mpr hm
       have hL := length_insertTag_of_not_mem T.tags t.toNat hm
-      rw [if_neg (by simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, or_assoc] using hD)]
+      rw [ite_eq_right (by simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, or_assoc] using hD)]
       by_cases h8 : 8 ≤ T.tags.length
-      · rw [if_pos h8, dif_neg (by rw [hL]; simp only [maxTaintTags]; omega)]
+      · rw [ite_eq_left h8, dite_eq_right (by rw [hL]; simp only [maxTaintTags]; omega)]
         rfl
-      · rw [if_neg h8, dif_pos (by rw [hL]; simp only [maxTaintTags]; omega)]
+      · rw [ite_eq_right h8, dite_eq_left (by rw [hL]; simp only [maxTaintTags]; omega)]
         simp only [hL, slot_insertTag T t hm]
         simp
   · have hsW : T.toWords.saturated = true := by simp [DeclassificationTaint.toWords, hs]
     unfold insertWords
-    rw [if_pos hsW, DeclassificationTaint.insert_saturated hs]
+    rw [ite_eq_left hsW, DeclassificationTaint.insert_saturated hs]
     rfl
 
 /-- WS-ZA ZA5.12: **do the words name a taint as written?**  The tag words in
@@ -388,7 +388,7 @@ theorem canonical_eq (w : TaintWords) :
 theorem decode_of_not_canonical {w : TaintWords} (h : w.canonical = false) :
     w.decode = DeclassificationTaint.top := by
   unfold decode
-  rw [dif_neg (by rw [← canonical_eq, h]; simp)]
+  rw [dite_eq_right (by rw [← canonical_eq, h]; simp)]
 
 /-- The words as written of what canonical words decode to: the tag words in
 use, zero past them, the count capped at the eight words there are. -/
@@ -403,7 +403,7 @@ use, zero past them, the count capped at the eight words there are. -/
 theorem decode_toWords_of_canonical {w : TaintWords} (h : w.canonical = true) :
     w.decode.toWords = w.written := by
   unfold decode
-  rw [dif_pos (by rw [← canonical_eq, h])]
+  rw [dite_eq_left (by rw [← canonical_eq, h])]
   simp only [DeclassificationTaint.toWords, written, toList_of_count]
   rcases count_cases w.count with h | h | h | h | h | h | h | h | h
   · rw [h]; simp
@@ -425,12 +425,12 @@ theorem decode_toWords_of_canonical {w : TaintWords} (h : w.canonical = true) :
 theorem decode_tags_of_canonical {w : TaintWords} (h : w.canonical = true) :
     w.decode.tags = w.toList.map UInt64.toNat := by
   unfold decode
-  rw [dif_pos (by rw [← canonical_eq, h])]
+  rw [dite_eq_left (by rw [← canonical_eq, h])]
 
 theorem decode_saturated_of_canonical {w : TaintWords} (h : w.canonical = true) :
     w.decode.saturated = w.saturated := by
   unfold decode
-  rw [dif_pos (by rw [← canonical_eq, h])]
+  rw [dite_eq_left (by rw [← canonical_eq, h])]
 
 /-- Inserting into the saturated taint stays saturated, along any list. -/
 theorem foldl_insert_top (l : List Nat) :
@@ -513,14 +513,14 @@ theorem singletonWords_eq (t : Nat) :
     singletonWords t = (DeclassificationTaint.singleton t).toWords := by
   unfold singletonWords DeclassificationTaint.singleton
   by_cases h : t < UInt64.size
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have := insertWords_toWords DeclassificationTaint.empty t.toUInt64
     rw [toUInt64_toNat_of_lt h] at this
     rw [← this]
     rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     unfold DeclassificationTaint.insert
-    rw [if_neg (by simp [DeclassificationTaint.empty]), dif_neg h]
+    rw [ite_eq_right (by simp [DeclassificationTaint.empty]), dite_eq_right h]
     rfl
 
 /-- One of two tag words.  Out of line, so the compiler keeps each field's
@@ -584,13 +584,13 @@ theorem insertWordsFlat_eq (w : TaintWords) (t : UInt64) :
   unfold insertWordsFlat insertWords
   simp only [selectWords_eq]
   by_cases hs : w.saturated = true
-  · rw [if_pos hs, if_pos hs]
-  · rw [if_neg hs, if_neg hs]
+  · rw [ite_eq_left hs, ite_eq_left hs]
+  · rw [ite_eq_right hs, ite_eq_right hs]
     split
     · rfl
     · by_cases h8 : 8 ≤ w.count
-      · rw [if_pos (decide_eq_true h8), if_pos h8]
-      · rw [if_neg (by simpa using h8), if_neg h8]
+      · rw [ite_eq_left (decide_eq_true h8), ite_eq_left h8]
+      · rw [ite_eq_right (by simpa using h8), ite_eq_right h8]
 
 /-- WS-ZA ZA5.12: **the join as compiled** (`join_eq_flat`, `@[csimp]`):
 `joinImpl` with every outcome chosen field by field, so the joined words are
@@ -626,7 +626,7 @@ always in range, so no width is tested (`singletonOfWord_eq`). -/
 
 theorem singletonOfWord_eq (t : UInt64) : singletonOfWord t = singletonWords t.toNat := by
   unfold singletonOfWord singletonWords
-  rw [if_pos t.toNat_lt]
+  rw [ite_eq_left t.toNat_lt]
   simp
 
 /-- The words a singleton is written as decode to the singleton. -/

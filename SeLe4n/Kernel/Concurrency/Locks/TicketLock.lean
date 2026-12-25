@@ -856,7 +856,7 @@ theorem ticketLock_tryAcquire_preserves_wf
     -- The condition selects the fast-path branch.
     have h_dec : decide (s.serving = s.nextTicket ∧ s.held.isNone = true) = true := by
       apply decide_eq_true; exact hcond
-    rw [if_pos hcond]
+    rw [ite_eq_left hcond]
     -- Compute the post-state pending list.
     -- pending was [], after consing it's [(core, ticket)], after filter (ticket ≠ ticket) it's [].
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -907,7 +907,7 @@ theorem ticketLock_tryAcquire_preserves_wf
           exact s.wf_serving_lt_nextTicket_of_held h h_some
       · -- serving ≠ nextTicket.  By INV-T1, serving ≤ nextTicket, so strict.
         exact Nat.lt_of_le_of_ne h_inv1 hs
-    rw [if_neg hcond]
+    rw [ite_eq_right hcond]
     -- Post state: { s with nextTicket = +1, pending = (core, s.nextTicket) :: pending }.
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · -- INV-T1: serving ≤ nextTicket + 1.
@@ -1047,7 +1047,7 @@ private theorem nodup_fst_filter_length
       have h_pred_false : decide (x.1 ≠ c) = false := by
         simp [h_x_fst]
       rw [List.filter_cons, h_pred_false]
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       -- Now goal: (rest.filter (fun q => decide (q.1 ≠ c))).length + 1 = (x :: rest).length.
       -- filter rest (.1 ≠ c) = rest (since no entry in rest has fst = c).
       have h_no_c_in_rest : c ∉ rest.map Prod.fst := h_x_fst ▸ h.1
@@ -1071,7 +1071,7 @@ private theorem nodup_fst_filter_length
       -- Reduce (x :: rest).filter using List.filter_cons_of_pos.
       have h_pred_true : decide (x.1 ≠ c) = true := decide_eq_true h_x_ne
       rw [List.filter_cons, h_pred_true]
-      simp only [if_true, List.length_cons]
+      simp only [ite_true, List.length_cons]
       -- Now goal: (rest.filter ...).length + 1 + 1 = rest.length + 1.
       have := ih h.2 h_in_rest
       omega
@@ -1442,11 +1442,11 @@ theorem TicketLockState.applyOp_nextTicket_monotone
     · simp [hp, hh]
     simp only [hp, hh, ite_false]
     by_cases hcond : s.serving = s.nextTicket ∧ s.held.isNone = true
-    · rw [if_pos hcond]
+    · rw [ite_eq_left hcond]
       -- Post nextTicket = s.nextTicket + 1.
       show s.nextTicket ≤ s.nextTicket + 1
       omega
-    · rw [if_neg hcond]
+    · rw [ite_eq_right hcond]
       show s.nextTicket ≤ s.nextTicket + 1
       omega
   | release core =>
@@ -1510,8 +1510,8 @@ theorem TicketLockState.applyOp_tryAcquire_captures
   unfold TicketLockState.applyOp
   simp only [h_not_pending, ite_false, h_not_held]
   by_cases hcond : s.serving = s.nextTicket ∧ s.held.isNone = true
-  · rw [if_pos hcond]
-  · rw [if_neg hcond]
+  · rw [ite_eq_left hcond]
+  · rw [ite_eq_right hcond]
 
 /-- **SM2.B.10 (multi-step FIFO)**: under a sequence of operations
 starting from any state `s`, `nextTicket` is monotone non-decreasing.

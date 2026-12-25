@@ -381,11 +381,11 @@ theorem waitAllAckedFrom_some_spec (states : Nat → TlbShootdownState) :
     intro i n h
     unfold waitAllAckedFrom at h
     by_cases hAck : allAcked (states i)
-    · rw [if_pos hAck] at h
+    · rw [ite_eq_left hAck] at h
       injection h with h
       subst h
       exact ⟨hAck, Nat.le_refl _, Nat.lt_add_of_pos_right (Nat.succ_pos k)⟩
-    · rw [if_neg hAck] at h
+    · rw [ite_eq_right hAck] at h
       obtain ⟨hAcked, hge, hlt⟩ := ih (i + 1) n h
       exact ⟨hAcked, Nat.le_trans (Nat.le_succ i) hge, by omega⟩
 
@@ -404,8 +404,8 @@ theorem waitAllAckedFrom_none_spec (states : Nat → TlbShootdownState) :
     intro i h j hge hlt
     unfold waitAllAckedFrom at h
     by_cases hAck : allAcked (states i)
-    · rw [if_pos hAck] at h; cases h
-    · rw [if_neg hAck] at h
+    · rw [ite_eq_left hAck] at h; cases h
+    · rw [ite_eq_right hAck] at h
       cases Nat.eq_or_lt_of_le hge with
       | inl heq => rw [← heq]; exact hAck
       | inr hgt => exact ih (i + 1) h j hgt (by omega)
@@ -459,11 +459,11 @@ theorem waitAllAckedFrom_first (states : Nat → TlbShootdownState) :
     intro i n h j hij hjn
     unfold waitAllAckedFrom at h
     by_cases hAck : allAcked (states i)
-    · rw [if_pos hAck] at h
+    · rw [ite_eq_left hAck] at h
       injection h with h
       subst h
       omega
-    · rw [if_neg hAck] at h
+    · rw [ite_eq_right hAck] at h
       cases Nat.eq_or_lt_of_le hij with
       | inl heq => rw [← heq]; exact hAck
       | inr hlt => exact ih (i + 1) n h j hlt hjn

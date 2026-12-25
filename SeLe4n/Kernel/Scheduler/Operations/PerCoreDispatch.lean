@@ -75,7 +75,7 @@ theorem scheduleOrIdleOnCore_runs_idle (st : SystemState) (c : CoreId) (st'' : S
   subst hStep
   rw [parkUnfundedHeadOnCore_currentOnCore]
   unfold idleFallbackOnCore
-  rw [if_pos hDisp]
+  rw [ite_eq_left hDisp]
   exact dispatchIdleOnCore_currentOnCore _ c
 
 -- ============================================================================
@@ -200,7 +200,7 @@ theorem scheduleDomainOnCore_runs_idle (st : SystemState) (c : CoreId)
   | nil => exact absurd hcase hSched
   | cons hd tl =>
       rw [hcase] at hStep
-      rw [if_pos hBoundary, hSwitch] at hStep
+      rw [ite_eq_left hBoundary, hSwitch] at hStep
       exact scheduleOrIdleOnCore_runs_idle stMid c st'' hChoose hDisp hStep
 
 end SeLe4n.Kernel

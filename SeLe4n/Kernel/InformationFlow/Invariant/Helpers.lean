@@ -239,7 +239,7 @@ theorem congr {s : SeLe4n.SchedContextId} {a b d : SystemState} (e : d.objects =
 theorem mapSelf (st : SystemState) (s : SeLe4n.SchedContextId) (g : SchedContext → SchedContext) :
     releaseWriteAt s (st.mapSchedContextInPlace s g) st := by
   intro x hx
-  rw [SystemState.objects_mapSchedContextInPlace, if_neg (by simpa using fun e => hx e.symm)]
+  rw [SystemState.objects_mapSchedContextInPlace, ite_eq_right (by simpa using fun e => hx e.symm)]
 
 /-- Any context's release successor rewritten in its slot. -/
 theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
@@ -359,7 +359,7 @@ theorem releaseQueuedOn_eq_of_projectObjects (ctx : LabelingContext) (observer :
     st₁.releaseQueuedOn c s = st₂.releaseQueuedOn c s ∧ st₁.releaseAtOn c s = st₂.releaseAtOn c s := by
   have e := congrFun h s.toObjId
   unfold projectObjects SystemState.getObject? at e
-  rw [if_pos hS, if_pos hS] at e
+  rw [ite_eq_left hS, ite_eq_left hS] at e
   unfold SystemState.releaseQueuedOn SystemState.releaseAtOn SystemState.getSchedContext?
   cases h1 : st₁.objects[s.toObjId]? with
   | none =>
@@ -421,7 +421,7 @@ theorem projectState_withAsidEntry_hidden (ctx : LabelingContext) (observer : If
     | true =>
       have hne : oid ≠ o := by intro e; subst e; rw [hO] at ho; cases ho
       simp only [↓reduceIte, SystemState.getObject?]
-      rw [SystemState.objects_storeAsidPoolWith, if_neg (fun h => hne (beq_iff_eq.mp h))]
+      rw [SystemState.objects_storeAsidPoolWith, ite_eq_right (fun h => hne (beq_iff_eq.mp h))]
 
 /-- WS-ZA ZA4.7: recording a blocking sender's badge and grant bit writes only
 fields the projection erases. -/
@@ -473,8 +473,8 @@ theorem removeRunnable_preserves_projection
     | none => simp
     | some x =>
       by_cases hEq : some x = some tid
-      · rw [if_pos hEq]; cases (Option.some.inj hEq); simp [hTidHigh]
-      · rw [if_neg hEq]
+      · rw [ite_eq_left hEq]; cases (Option.some.inj hEq); simp [hTidHigh]
+      · rw [ite_eq_right hEq]
   have hObj : projectObjects ctx observer (removeRunnable st tid) = projectObjects ctx observer st :=
     projectObjects_of_objectsAgreeOffRunLinks ctx observer (removeRunnable_objectsAgreeOffRunLinks st tid)
   have hDom : projectActiveDomain ctx observer (removeRunnable st tid) =
@@ -506,8 +506,8 @@ theorem removeRunnable_preserves_projection
     | none => simp
     | some x =>
       by_cases hEq : some x = some tid
-      · rw [if_pos hEq]; cases (Option.some.inj hEq); simp [hTidHigh]
-      · rw [if_neg hEq]
+      · rw [ite_eq_left hEq]; cases (Option.some.inj hEq); simp [hTidHigh]
+      · rw [ite_eq_right hEq]
   have hMem : projectMemory ctx observer (removeRunnable st tid) =
       projectMemory ctx observer st :=
     projectMemory_eq_of_memory_eq ctx observer (removeRunnable st tid) st (by rw [hD])
@@ -534,8 +534,8 @@ theorem ensureRunnable_preserves_projection
     | some tcb =>
           simp only [hNotMem, hTcb] at hObj
           by_cases hAdm : st.runEnqueueAdmits bootCoreId tid = true
-          case neg => simp only [hAdm, Bool.false_eq_true, if_false]
-          simp only [hAdm, if_true] at hObj ⊢
+          case neg => simp only [hAdm, Bool.false_eq_true, ite_false]
+          simp only [hAdm, ite_true] at hObj ⊢
           have hD := SystemState.runEnqueueAdmitted_onlyObjectsSchedulerDiffer st bootCoreId tid
             tcb.priority
           replace hD := hD.eq
@@ -743,7 +743,7 @@ theorem projectObjects_insert_high (ctx : LabelingContext) (observer : IfObserve
   by_cases hObs : objectObservable ctx observer oid
   · by_cases hEq : oid = tid.toObjId
     · subst hEq; rw [hHighObj] at hObs; exact absurd hObs (by simp)
-    · simp only [projectObjects, hObs, if_true, hObjEq, SystemState.getObject?]
+    · simp only [projectObjects, hObs, ite_true, hObjEq, SystemState.getObject?]
       congr 1
       exact ObjectStore.getElem?_insert_ne st.objects v hEq hObjInv
   · simp [projectObjects, hObs]

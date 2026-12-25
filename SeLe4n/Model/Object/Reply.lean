@@ -363,8 +363,8 @@ theorem unlinkedFrom_eq (a : Reply) (rid : SeLe4n.ReplyId) :
                nextFrameCode := if a.next = some (.frame rid) then 0 else a.nextFrameCode
                headOfCode := if a.next = some (.frame rid) then 0 else a.headOfCode } := by
   by_cases h : a.next = some (.frame rid)
-  · rw [unlinkedFrom_of_next_eq h, if_pos h, if_pos h]
-  · rw [unlinkedFrom_of_next_ne h, if_neg h, if_neg h]
+  · rw [unlinkedFrom_of_next_eq h, ite_eq_left h, ite_eq_left h]
+  · rw [unlinkedFrom_of_next_ne h, ite_eq_right h, ite_eq_right h]
 
 @[simp] theorem unlinkedFrom_caller (a : Reply) (rid : SeLe4n.ReplyId) :
     (a.unlinkedFrom rid).caller = a.caller := by

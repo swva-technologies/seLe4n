@@ -3080,7 +3080,7 @@ private theorem probeLabeling_objectLabelOf (oid : SeLe4n.ObjId) :
   have hlow : ∀ m, 0x11_0000 ≤ m → probeObjectLabel m = lowLabel := by
     intro m hm
     simp only [probeObjectLabel]
-    repeat rw [if_neg (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide) hm))]
+    repeat rw [ite_eq_right (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide) hm))]
   rw [hlow k hk, hlow _ (Nat.le_refl _)]
 
 /-- `probeLabeling` **with a memory-ownership model configured**.
@@ -3156,14 +3156,14 @@ assertions read.  It follows from the store's insert lemma (the fixture writes
 the CNode last), and it doubles as the fixture non-vacuity gate for §3.8. -/
 private theorem probeState_holds_probeCNode :
     probeState.objects[probeCNode]? = some (.cnode probeCNodeValue) := by
-  simp only [probeState, SeLe4n.Model.ObjectStore.getElem?_insert', beq_self_eq_true, if_true]
+  simp only [probeState, SeLe4n.Model.ObjectStore.getElem?_insert', beq_self_eq_true, ite_true]
 
 /-- The low endpoint is in the store, as the empty endpoint (written last, like
 the probe CNode). -/
 private theorem probeState_holds_lowEndpoint :
     probeState.objects[lowEndpoint]? = some (.endpoint {}) := by
-  simp only [probeState, SeLe4n.Model.ObjectStore.getElem?_insert', beq_self_eq_true, if_true]
-  rw [if_neg (by decide)]
+  simp only [probeState, SeLe4n.Model.ObjectStore.getElem?_insert', beq_self_eq_true, ite_true]
+  rw [ite_eq_right (by decide)]
 
 /-- The capability the observer at `(c, L)` sees in `probeCNode`'s `slot`,
 read **through the observable state** rather than through `projectCNode`.
@@ -3182,7 +3182,7 @@ private theorem lowEndpoint_view_low :
       = some (.endpoint {}) := by
   simp only [onCore_objects, projectObjects, SystemState.getObject?, probeState_holds_lowEndpoint,
     show objectObservable probeLabeling (IfObserver.ofLabel lowLabel) lowEndpoint = true by simp only [objectObservable, probeLabeling_objectLabelOf]; decide,
-    if_true, Option.map_some]
+    ite_true, Option.map_some]
   rfl
 
 /-- …and the **same** value as the high observer sees it — derived from
@@ -3709,9 +3709,9 @@ private def runCrossCoreInvisibilityChecks : IO Unit := do
 private theorem probeCNodeValue_lowSlot :
     probeCNodeValue.slots.get? lowSlot = some lowSlotCap := by
   unfold probeCNodeValue
-  rw [CNode.slots_ofSlots, if_pos (by decide)]
+  rw [CNode.slots_ofSlots, ite_eq_left (by decide)]
   simp only [slotListGet, List.foldl_cons, List.foldl_nil, ↓reduceIte]
-  exact if_neg (by decide)
+  exact ite_eq_right (by decide)
 
 /-- A capability the observer may see stands in the projection of any CNode
 that holds it. -/

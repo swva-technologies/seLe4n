@@ -151,13 +151,13 @@ theorem poolAt?_withPools (pools : List (Nat × SeLe4n.ObjId))
     (withPools pools).poolAt? k = if k < asidPoolCount then pools.lookup k else none := by
   unfold poolAt? poolWord withPools
   by_cases h : k < asidPoolCount
-  · rw [dif_pos h, if_pos h, SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_ofFn]
+  · rw [dite_eq_left h, ite_eq_left h, SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_ofFn]
     cases hl : pools.lookup k with
     | none => simp
     | some oid =>
       have := hp (k, oid) (mem_of_lookup hl)
       simp [this]
-  · rw [dif_neg h, if_neg h]; rfl
+  · rw [dite_eq_right h, ite_eq_right h]; rfl
 
 /-- **Put the pool object `oid` in slot `k`**, in place (seL4's
 `armKSASIDTable[i] = pool`): the slot's word written (`Array.setIfInBounds`,
@@ -173,21 +173,21 @@ theorem poolAt?_makePool (t : AsidPoolTable) (k j : Nat) {oid : SeLe4n.ObjId} (h
       if k = j ∧ j < asidPoolCount then some oid else t.poolAt? j := by
   unfold poolAt? poolWord makePool
   by_cases hj : j < asidPoolCount
-  · rw [dif_pos hj, dif_pos hj]
+  · rw [dite_eq_left hj, dite_eq_left hj]
     simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD]
     by_cases h : k = j
     · subst h; simp [hj, ho]
     · simp [h]
-  · rw [dif_neg hj, dif_neg hj]; simp [hj]
+  · rw [dite_eq_right hj, dite_eq_right hj]; simp [hj]
 
 /-- A slot other than the made one is as it was. -/
 theorem poolAt?_makePool_ne (t : AsidPoolTable) {k j : Nat} (oid : SeLe4n.ObjId) (h : k ≠ j) :
     (t.makePool k oid).poolAt? j = t.poolAt? j := by
   unfold poolAt? poolWord makePool
   by_cases hj : j < asidPoolCount
-  · rw [dif_pos hj, dif_pos hj]
-    simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD, if_neg h]
-  · rw [dif_neg hj, dif_neg hj]
+  · rw [dite_eq_left hj, dite_eq_left hj]
+    simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD, ite_eq_right h]
+  · rw [dite_eq_right hj, dite_eq_right hj]
 
 end AsidPoolTable
 

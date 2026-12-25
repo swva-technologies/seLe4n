@@ -252,7 +252,7 @@ theorem descheduleThread_emits_sgi_if_remote_current
     (descheduleThread st tid executingCore).2 = some (c, SgiKind.reschedule) := by
   unfold descheduleThread descheduleSgi?
   simp only [hPlaced]
-  rw [if_pos ⟨hCur, hRemote⟩]
+  rw [ite_eq_left ⟨hCur, hRemote⟩]
 
 /-- WS-SM SM6.E: a victim the state places on the executing core surfaces no
 SGI — the caller reschedules synchronously. -/
@@ -262,7 +262,7 @@ theorem descheduleThread_no_sgi_if_local
     (descheduleThread st tid executingCore).2 = none := by
   unfold descheduleThread descheduleSgi?
   simp only [hLocal]
-  rw [if_neg (fun h => h.2 rfl)]
+  rw [ite_eq_right (fun h => h.2 rfl)]
 
 /-- WS-SM SM6.E: a victim that is **current nowhere** — merely queued, or
 blocked and in no queue at all, which is every thread the state places nowhere
@@ -277,7 +277,7 @@ theorem descheduleThread_no_sgi_if_not_current
   | none => rfl
   | some c =>
       simp only []
-      rw [if_neg]
+      rw [ite_eq_right]
       intro h
       have hRun : runningOnSomeCore st tid = true := by
         unfold runningOnSomeCore
@@ -1864,7 +1864,7 @@ theorem lockSet_cancelIpcBlocking_stateLevel_write_mem
       ∈ (lockSet_cancelIpcBlocking victimTid blEp blN consumedReplyId (some sc) dhTid
           belowHeadReply? outerCaller? reclaimHead? frameAbove? splicedBelow?).pairs := by
   unfold lockSet_cancelIpcBlocking
-  simp only [Option.isSome_some, if_true]
+  simp only [Option.isSome_some, ite_true]
   exact LockSet.mem_insertOrMerge_write_self _ _
 
 -- ============================================================================
@@ -3387,7 +3387,7 @@ theorem suspendThreadOnCore_of_inactive (st : SystemState)
     (hGet : st.getTcb? vtid.val = some tcb)
     (hInactive : tcb.threadState = .Inactive) :
     suspendThreadOnCore st vtid ec = .ok (st, none) := by
-  simp only [suspendThreadOnCore, hGet, hInactive, beq_self_eq_true, if_true]
+  simp only [suspendThreadOnCore, hGet, hInactive, beq_self_eq_true, ite_true]
 
 /-- WS-SM SM6.E (SGI discipline): every SGI the per-core suspend surfaces is
 a `.reschedule` targeting the core **actually running** the victim
@@ -3551,8 +3551,8 @@ theorem descheduleThread_fully_descheduled
     rw [removeRunnableOnCore_queuedOn]
     by_cases hc : c = p
     · subst hc
-      exact ⟨by rw [if_pos ⟨rfl, rfl⟩], removeRunnableOnCore_currentOnCore_ne_self st tid c⟩
-    · rw [if_neg (fun h => hc h.2),
+      exact ⟨by rw [ite_eq_left ⟨rfl, rfl⟩], removeRunnableOnCore_currentOnCore_ne_self st tid c⟩
+    · rw [ite_eq_right (fun h => hc h.2),
         removeRunnableOnCore_currentOnCore_ne st tid p c (Ne.symm hc)]
       have hp := placedCoreOf?_sound st tid p hP
       have hPlacedP : st.queuedOn p tid = true
@@ -3904,7 +3904,7 @@ theorem descheduleAt_threadPlacedOnSomeCore_ne (st : SystemState)
         · exact Iff.rfl
       · rw [removeRunnableOnCore_currentOnCore_ne _ _ _ _ (fun hEq => hc hEq.symm)]
     · intro c'
-      rw [removeRunnableOnCore_queuedOn, if_neg (fun h => hNe h.1)]
+      rw [removeRunnableOnCore_queuedOn, ite_eq_right (fun h => hNe h.1)]
 
 -- `v0.35.158`: `suspendRescheduleOnCore_preserves_threadPlacedOnSomeCore` (G7
 -- keeps a placed thread placed), `cancelBoundDonationOnCore_getTcb?_isSome`,

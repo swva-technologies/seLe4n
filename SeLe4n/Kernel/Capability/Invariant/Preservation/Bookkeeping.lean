@@ -473,7 +473,7 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
         exact hB2.of_objects_ghosts rfl
           ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
   · unfold retireCarvedObject
-    rw [if_neg hG]
+    rw [ite_eq_right hG]
     exact hB
 
 theorem retireMemoryObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
@@ -516,7 +516,7 @@ theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
         rw [Bool.not_eq_true] at hP
         rw [hP]
         show { st with cdt := st.cdt.withCarves id, idPools := strandFinalPools named st.idPools } = _
-        rw [CapDerivationTree.withCarves_id, strandFinalPools, if_neg hz]
+        rw [CapDerivationTree.withCarves_id, strandFinalPools, ite_eq_right hz]
       rw [e2]
       exact hB.of_carves (cdt := st.cdt) (.inr ⟨_, rfl⟩) hB.carvesPooled.strand
   · obtain rfl := hT.resolve_left h0

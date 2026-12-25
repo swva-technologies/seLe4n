@@ -146,7 +146,7 @@ theorem endpointCallOnCore_preserves_projection {epId : SeLe4n.ObjId}
         dsimp only at h
         rw [hHead] at h
         dsimp only at h
-        rw [if_neg hL] at h
+        rw [ite_eq_right hL] at h
         cases hPop : endpointQueuePopHead epId true st with
         | error e => rw [hPop] at h; cases h
         | ok triple =>

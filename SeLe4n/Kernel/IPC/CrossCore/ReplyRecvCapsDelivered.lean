@@ -88,7 +88,7 @@ theorem routedExtraCaps_eq_of_replyRecv {rf : SeLe4n.RegisterFile} {capAddr : Se
       by_cases hLen : m.length ≤ SeLe4n.arm64DefaultLayout.msgRegs.size ∨
             Architecture.RegisterDecode.syscallNumberReadsOverflow
               opCode = false <;>
-        first | rw [if_pos hLen] at hR | rw [if_neg hLen] at hR
+        first | rw [ite_eq_left hLen] at hR | rw [ite_eq_right hLen] at hR
       repeat' split at hR
       all_goals first
         | (cases hR; rfl)

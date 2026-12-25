@@ -32,13 +32,13 @@ theorem refillBudgetCheck_schedules_used_one_period_on
     rintro (e | e)
     · subst e; exact absurd hU (UInt64.lt_irrefl _)
     · rw [(Budget.word_eq_zero_iff _).mp e] at hB; exact absurd hB (Nat.lt_irrefl _)
-  rw [if_neg h0]
+  rw [ite_eq_right h0]
   split
   · rename_i h
-    exact ⟨_, by unfold timeMin; rw [if_pos h]⟩
+    exact ⟨_, by unfold timeMin; rw [ite_eq_left h]⟩
   · rename_i h
     have hm : timeMin sc.budgetRemaining.word usage = usage := by
-      unfold timeMin; exact if_neg h
+      unfold timeMin; exact ite_eq_right h
     rw [hm]
     exact ⟨_, rfl⟩
 

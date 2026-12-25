@@ -197,12 +197,12 @@ theorem lookupSlotFrom_rootCellOf (st : SystemState) (t : TCB) (a : SeLe4n.CPtr)
   | some cap =>
     simp only
     by_cases h : cap.targetTag = 0
-    · rw [if_pos h]
+    · rw [ite_eq_left h]
       unfold lookupSlotFrom
       rw [resolveAddressBits.eq_def cap, resolveAddressBits, target_of_targetTag_zero h]
       simp only [Capability.withCNodeGuard_target, Capability.of_target,
         Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize] <;> rfl
-    · rw [if_neg h, hW]
+    · rw [ite_eq_right h, hW]
       unfold lookupSlotFrom
       rw [resolveAddressBits]
       cases hT : cap.target with
@@ -526,10 +526,10 @@ theorem SlotHolds.mapValueAt {s : SystemState} {r : SlotRef} {cap : Capability}
   simp only [ObjectStore.getElem?_mapValueAt]
   by_cases hk : k = r.cnode
   · obtain ⟨cn', c', hF', hL', hT', hB'⟩ := hF cn c (hk ▸ hO) hS hk
-    rw [if_pos (beq_iff_eq.mpr hk), hO]
+    rw [ite_eq_left (beq_iff_eq.mpr hk), hO]
     simp only [Option.map_some, hF']
     exact ⟨c', hL', hT'.trans hT, hB'.trans hB⟩
-  · rw [if_neg (fun e => hk (beq_iff_eq.mp e)), hO]
+  · rw [ite_eq_right (fun e => hk (beq_iff_eq.mp e)), hO]
     exact ⟨c, hS, hT, hB⟩
 
 theorem SlotHolds.setSlotLinkWords {s : SystemState} {r : SlotRef} {cap : Capability}

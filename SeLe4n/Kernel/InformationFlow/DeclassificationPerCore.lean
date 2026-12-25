@@ -1676,7 +1676,7 @@ theorem declassifyStoreOnCore_state_log_independent
       | false => rw [hFlow, hDecl] at hGate₁; simp at hGate₁
       | true =>
         rw [hFlow, hDecl] at hGate₁
-        simp only [Bool.false_eq_true, if_false, if_true, storeObject,
+        simp only [Bool.false_eq_true, ite_false, ite_true, storeObject,
           Except.ok.injEq, Prod.mk.injEq, true_and] at hGate₁ ⊢
         rw [← hGate₁]
         rfl
@@ -2739,7 +2739,7 @@ def DeclassificationRuleId.evidenceProp : DeclassificationRuleId → Prop
 /-- WS-SM SM8.C.6: **the evidence** — a total, dependently-typed function giving
 each rule a proof of *its own* claim.  This is the obligation; the name table
 below is the readable shadow of it. -/
-def declassificationRuleEvidence : (id : DeclassificationRuleId) → id.evidenceProp
+theorem declassificationRuleEvidence : (id : DeclassificationRuleId) → id.evidenceProp
   | .compositionSoundness => fun basePolicy declPolicy chain src dst hSrc hDst hAuth =>
       chainCompositionAuthorized_sound basePolicy declPolicy chain src dst hSrc hDst hAuth
   | .hopAuthorizationDoesNotCompose =>

@@ -279,7 +279,7 @@ theorem schedContextReturnLinks_msg (st : SystemState) (vS : SeLe4n.ValidObjId)
       (schedContextReturnLinks st vS tid).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [schedContextReturnLinks_eq_impl]
   unfold schedContextReturnLinksImpl
-  rw [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, if_neg hR]
+  rw [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, ite_eq_right hR]
   cases st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vS.val) with
   | none => rfl
   | some _ =>
@@ -314,7 +314,7 @@ theorem schedContextReturnAdmitted_msg (st : SystemState) (vS : SeLe4n.ValidObjI
     schedContextReturnAdmitted (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) vS vT =
       schedContextReturnAdmitted st vS vT := by
   unfold schedContextReturnAdmitted
-  rw [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, if_neg hR]
+  rw [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, ite_eq_right hR]
 
 /-- **The receive's return commutes with a message written into another
 thread**: it reads that thread nowhere and writes none of its slots. -/
@@ -327,7 +327,7 @@ theorem receiveReturnSchedContext_msg (blocks : Bool) (st : SystemState) (tid : 
   | false => rfl
   | true =>
     simp only [↓reduceIte]
-    rw [SystemState.getTcb?_mapTcbInPlace, if_neg hR]
+    rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_right hR]
     cases st.getTcb? tid with
     | none => rfl
     | some t =>
@@ -381,7 +381,7 @@ theorem schedContextReturnLinks_objects_off (st : SystemState) (vS : SeLe4n.Vali
     split
     · rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
       show (S.objects.mapValueAt _ _)[oid]? = _
-      rw [ObjectStore.getElem?_mapValueAt, if_neg (by simpa using hS0)]
+      rw [ObjectStore.getElem?_mapValueAt, ite_eq_right (by simpa using hS0)]
     · rfl
   rw [schedContextReturnLinks_eq_impl]
   unfold schedContextReturnLinksImpl
@@ -511,7 +511,7 @@ theorem receiveReturnSchedContext_getTcb?_self_of_fires {st : SystemState}
           | some vT =>
             intro hA
             dsimp only
-            rw [if_pos hA]
+            rw [ite_eq_left hA]
             have hSome : (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vS.val)).isSome =
                 true := by
               cases hSc : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vS.val) with

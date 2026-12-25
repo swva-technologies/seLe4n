@@ -228,7 +228,7 @@ theorem SystemState.heldReleaseKey?_of_backward {st st' : SystemState} (h : Acti
     (hk : st'.heldReleaseKey? a = some t) : st.heldReleaseKey? b = some t := by
   unfold SystemState.heldReleaseKey? at hk ⊢
   split at hk
-  · rw [if_pos (SystemState.holderActive_of_backward h hv ‹_›), ← SchedContext.releaseKey?_refillView,
+  · rw [ite_eq_left (SystemState.holderActive_of_backward h hv ‹_›), ← SchedContext.releaseKey?_refillView,
       hv, SchedContext.releaseKey?_refillView]
     exact hk
   · cases hk
@@ -306,7 +306,7 @@ theorem updateTcb (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
           unfold tcbRefillView at hv ⊢
           split at hv
           · cases hv
-          · rw [if_neg (hA x ‹_›)]; exact hv
+          · rw [ite_eq_right (hA x ‹_›)]; exact hv
       · rwa [SystemState.updateTcb_getTcb?_ne _ _ _ hInv _ ht] at hv)
 
 /-- Two states whose every context and every thread reads alike keep the views. -/
@@ -366,10 +366,10 @@ theorem of_schedContexts_backward {st st' : SystemState}
     | tcb t =>
       intro h
       have hA : t.threadState ≠ .Inactive := fun hI => by
-        simp only [objRefillView, tcbRefillView, hI, if_true] at h; cases h
+        simp only [objRefillView, tcbRefillView, hI, ite_true] at h; cases h
       obtain ⟨t0, h0, hA0⟩ := hT k t e hA
       rw [h0]
-      simp only [objRefillView, tcbRefillView, if_neg hA, if_neg hA0] at h ⊢
+      simp only [objRefillView, tcbRefillView, ite_eq_right hA, ite_eq_right hA0] at h ⊢
       exact h
     | _ => intro h; simp only [objRefillView, reduceCtorEq] at h
 
@@ -439,7 +439,7 @@ theorem activeBackward {st st' : SystemState} (h : RefillViewsKept st' st)
     ∃ y, st.getTcb? t = some y ∧ y.threadState ≠ .Inactive := by
   have e := h t.toObjId (SchedContext.empty ⟨1⟩) (by
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hx]
-    simp only [objRefillView, tcbRefillView, if_neg hA])
+    simp only [objRefillView, tcbRefillView, ite_eq_right hA])
   unfold SystemState.getTcb?
   revert e
   rcases st.objects[t.toObjId]? with _ | o
@@ -448,7 +448,7 @@ theorem activeBackward {st st' : SystemState} (h : RefillViewsKept st' st)
     | tcb y =>
       intro e
       refine ⟨y, rfl, fun hI => ?_⟩
-      simp only [objRefillView, tcbRefillView, hI, if_true] at e; cases e
+      simp only [objRefillView, tcbRefillView, hI, ite_true] at e; cases e
     | schedContext sc =>
       intro e
       simp only [objRefillView, Option.some.injEq] at e
@@ -722,7 +722,7 @@ theorem refillsSoundExcept_rebind {S : SeLe4n.SchedContextId → Prop} {s : SeLe
     · rename_i hAct
       have hk : (st.getSchedContext? s).bind st.heldReleaseKey? = some t := by
         rw [hB]
-        simp only [Option.bind_some, SystemState.heldReleaseKey?, hH hAct, if_true]
+        simp only [Option.bind_some, SystemState.heldReleaseKey?, hH hAct, ite_true]
         rw [← SchedContext.releaseKey?_of_refillsView hv]; exact ht
       obtain ⟨c, hc⟩ := h.2.1 s t hs hs0 hk
       exact ⟨c, by rw [hQ c]; exact hc⟩

@@ -860,10 +860,10 @@ theorem getReply?_after_schedContext_store (Z : SystemState) (scId : SeLe4n.Sche
   have e := objects_insert_present Z _ _ (.schedContext sc) hk rid.toObjId
   unfold SystemState.getReply?
   by_cases hq : scId.toObjId = rid.toObjId
-  · rw [if_pos (beq_iff_eq.mpr hq)] at e
+  · rw [ite_eq_left (beq_iff_eq.mpr hq)] at e
     have e2 : Z.objects[rid.toObjId]? = some (.schedContext sc0) := hq ▸ hk
     simp only [e, e2]
-  · rw [if_neg (fun h => hq (beq_iff_eq.mp h))] at e
+  · rw [ite_eq_right (fun h => hq (beq_iff_eq.mp h))] at e
     simp only [e]
 
 theorem donateSchedContext_answer (Z : SystemState) (client server : SeLe4n.ThreadId)

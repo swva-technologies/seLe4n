@@ -117,7 +117,7 @@ def isInlineCopy (env : Environment) (base : Name) : Bool :=
   | _ => false
 
 /-- The constants an LCNF body names. -/
-partial def codeConsts (c : Compiler.LCNF.Code) (acc : Array Name) : Array Name :=
+partial def codeConsts (c : Compiler.LCNF.Code .pure) (acc : Array Name) : Array Name :=
   match c with
   | .let d k =>
     let acc := match d.value with | .const n _ _ => acc.push n | _ => acc

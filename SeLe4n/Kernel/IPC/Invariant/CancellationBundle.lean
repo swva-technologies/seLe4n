@@ -1253,7 +1253,7 @@ theorem cancelIpcBlockingMigrated_runQueueStage (st : SystemState) (victim : SeL
       exact cancelIpcBlocking_runQueueStage_of_kept st victim tcb fun hInv =>
         cancelIpcBlocking_refillViewsKept_of_not_acceptable st victim tcb hInv hA
     | true =>
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     refine SchedContextOps.settleReturnedContext_runQueueStage
       (cancelIpcBlocking_runQueueFrameStage st victim tcb (· = scId)
         (fun p h => by rw [hD] at h; cases h; rfl)) ?_
@@ -1302,7 +1302,7 @@ theorem cancelIpcBlockingMigrated_establishes_replenishQueueAffinityConsistent_s
     | false =>
       -- The held pop: nothing settled, every context keeps its holder.
       have hK := cancelIpcBlocking_refillViewsKept_of_not_acceptable st victim tcb hInv hA
-      rw [if_neg (by decide)]
+      rw [ite_eq_right (by decide)]
       intro c' s0 t0 hMem sc hSc tid hB
       have hQ : (Lifecycle.Suspend.cancelIpcBlocking st victim tcb).scheduler.replenishQueueOnCore c'
           = st.scheduler.replenishQueueOnCore c' := by
@@ -1313,7 +1313,7 @@ theorem cancelIpcBlockingMigrated_establishes_replenishQueueAffinityConsistent_s
       refine hCons c' s0 t0 hMem b hb tid ?_
       rw [← SchedContext.boundThread_refillView, hv, SchedContext.boundThread_refillView]; exact hB
     | true =>
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     refine settleReturnedContext_preserves_affinityConsistent_smp _ _ scId
       ((cancelIpcBlocking_releaseStateAgree st victim tcb hInv).refined hRef)
       (replenishHomeOfSchedContext_spec _ scId _) ?_

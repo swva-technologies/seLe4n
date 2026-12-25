@@ -387,7 +387,7 @@ theorem CarveRequest.storeCapW_eq (st : SystemState) (cnode : SeLe4n.ObjId)
   unfold CarveRequest.storeCapW CarveRequest.insertCapW
   by_cases hk : k = 10
   · subst hk; rfl
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
     congr 1
     funext cn
     split

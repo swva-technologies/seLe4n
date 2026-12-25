@@ -595,7 +595,7 @@ theorem endpointCall_preserves_objects_invExt
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -612,7 +612,7 @@ theorem endpointCall_preserves_objects_invExt
               exact SystemState.updateTcb_preserves_objects_invExt _ caller _
                 (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt st2 pair.1
                   (storeTcbReceiveComplete_preserves_objects_invExt pair.2.2 st2 pair.1 _ hObjInv1 hMsg)))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>

@@ -213,13 +213,13 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
   · exact ⟨r', hRoot rid r' hR, rfl,
       SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
   · refine ⟨r, cap, ?_, rfl, rfl⟩
-    rw [threadSlotCopied_slotCapAt hObjInv hT hs, if_neg]
+    rw [threadSlotCopied_slotCapAt hObjInv hT hs, ite_eq_right]
     · exact hc
     · rintro ⟨hk, hsl⟩
       have hNone := hL.2.1 r.cnode t r.slot cap (hk ▸ hPre) (by
         rw [SystemState.slotCapAt_eq_bind, hk, hPre] at hc; exact hc)
       unfold Capability.mapping at hNone
-      rw [if_pos hm] at hNone; cases hNone
+      rw [ite_eq_left hm] at hNone; cases hNone
   · have hne : fid ≠ tid.toObjId := by intro e; rw [e, hPre] at hf; cases hf
     rcases hFar fid hne with e | ⟨cn, cn', h1, h2, hw⟩ | ⟨t0, t0', h1, h2, hw⟩
     · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩

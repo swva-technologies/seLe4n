@@ -581,8 +581,8 @@ theorem setThreadCpuAffinityWithMigrationLockSet_pairwise_le (oldCore newCore : 
   have hLoHi : (if oldCore.val ≤ newCore.val then oldCore else newCore).val
              ≤ (if oldCore.val ≤ newCore.val then newCore else oldCore).val := by
     by_cases hc : oldCore.val ≤ newCore.val
-    · simp only [hc, if_true]
-    · simp only [hc, if_false]; omega
+    · simp only [hc, ite_true]
+    · simp only [hc, ite_false]; omega
   simp only [setThreadCpuAffinityWithMigrationLockSet, List.map_cons, List.map_nil]
   refine List.Pairwise.cons (fun a ha => ?_) (List.Pairwise.cons (fun a ha => ?_)
     (List.Pairwise.cons (fun a ha => ?_) (List.Pairwise.cons (fun a ha => ?_)

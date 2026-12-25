@@ -44,7 +44,7 @@ theorem finaliseReplyRevertCancel_noHead (st : SystemState) {x : SeLe4n.ObjId}
   refine ⟨⟨ep, hB⟩, hRO, hD, ?_⟩
   unfold finaliseReplyCancel
   rw [hNH]
-  simp only [Bool.false_eq_true, if_false]
+  simp only [Bool.false_eq_true, ite_false]
   rw [cancelIpcBlocking_replyArm_of_noDonation st c t hB hD]
 
 /-- **The removal of a reply heading no stack writes no binding.** -/

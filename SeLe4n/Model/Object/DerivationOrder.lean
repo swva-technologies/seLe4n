@@ -137,9 +137,9 @@ theorem splice (n : SlotRef) (hch : ∀ q, q ≠ n → ch' q = replaceSlot n (ch
       have hxch : x ∉ ch x := fun hm => hxQ (hQ.mem_of_top hm)
       have e1 := ihQ hQnd
       rw [replaceSlot_of_not_mem hxch] at e1
-      simp only [if_true, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, if_false]
+      simp only [ite_true, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ite_false]
       exact e1.append (ihR hRnd)
-    · simp only [ne_eq, hx, not_false_eq_true, decide_true, if_true]
+    · simp only [ne_eq, hx, not_false_eq_true, decide_true, ite_true]
       refine .cons ?_ (ihR hRnd)
       rw [hch x hx]; exact ihQ hQnd
 
@@ -155,7 +155,7 @@ theorem insertAfter_of_not_mem {p c : SlotRef} : ∀ {l : List SlotRef}, p ∉ l
   | [], _ => rfl
   | x :: l, h => by
     have hx : x ≠ p := fun e => h (e ▸ List.mem_cons_self ..)
-    rw [insertAfter, if_neg hx, insertAfter_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm))]
+    rw [insertAfter, ite_eq_right hx, insertAfter_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm))]
 
 theorem insertAfter_append {p c : SlotRef} :
     ∀ (l₁ l₂ : List SlotRef), p ∉ l₁ ∨ p ∉ l₂ →
@@ -165,11 +165,11 @@ theorem insertAfter_append {p c : SlotRef} :
     rw [List.cons_append, insertAfter.eq_2, insertAfter.eq_2]
     by_cases hx : x = p
     · subst hx
-      rw [if_pos rfl, if_pos rfl]
+      rw [ite_eq_left rfl, ite_eq_left rfl]
       rcases h with h | h
       · exact absurd (List.mem_cons_self ..) h
       · rw [insertAfter_of_not_mem h]; rfl
-    · rw [if_neg hx, if_neg hx, List.cons_append,
+    · rw [ite_eq_right hx, ite_eq_right hx, List.cons_append,
         insertAfter_append l l₂ (h.imp (fun h hm => h (List.mem_cons_of_mem _ hm)) id)]
 
 /-- In a list naming `p` once, `c` lands right after `p`. -/
@@ -185,7 +185,7 @@ theorem mem_insertAfter {p c x : SlotRef} :
     rw [insertAfter.eq_2]
     by_cases hy : y = p
     · subst hy
-      simp only [if_true, List.mem_cons, true_or, and_true]
+      simp only [ite_true, List.mem_cons, true_or, and_true]
       constructor
       · rintro (h | h | h)
         · exact .inl (.inl h)
@@ -195,7 +195,7 @@ theorem mem_insertAfter {p c x : SlotRef} :
         · exact .inl h
         · exact .inr (.inr h)
         · exact .inr (.inl h)
-    · rw [if_neg hy]
+    · rw [ite_eq_right hy]
       simp only [List.mem_cons]
       rw [mem_insertAfter (l := l)]
       constructor
@@ -250,7 +250,7 @@ theorem insertChild (p c : SlotRef) (hp : ch' p = c :: ch p) (hc : ch' c = [])
     rw [insertAfter.eq_2]
     by_cases hx : x = p
     · subst hx
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       have hQ' : ForestOrder ch' (ch x) Q := hQ.congr fun y hy => (hq y
         (fun e => hxQR (e ▸ List.mem_append_left _ hy)) (fun e => hcQ (e ▸ hy))).symm
       have hR' : ForestOrder ch' S R := hR.congr fun y hy => (hq y
@@ -258,7 +258,7 @@ theorem insertChild (p c : SlotRef) (hp : ch' p = c :: ch p) (hc : ch' c = [])
       have hC : ForestOrder ch' (ch' x) (c :: ([] ++ Q)) := by
         rw [hp]; exact .cons (by rw [hc]; exact .nil) hQ'
       exact .cons hC hR'
-    · rw [if_neg hx]
+    · rw [ite_eq_right hx]
       have hsplit : p ∉ Q ∨ p ∉ R := by
         by_cases hpQ : p ∈ Q
         · exact .inr fun hpR => hdis _ hpQ _ hpR rfl
@@ -391,9 +391,9 @@ theorem addEdge (h : TreeOrder cdt P) {p c : SlotRef} (hp : cdt.mentions p)
   refine ⟨?_, insertAfter_nodup hcP h.nodup, ?_, by rw [addEdge_rootChains]; exact h.oneChain⟩
   · rw [addEdge_rootChains]
     refine h.forest.insertChild p c ?_ ?_ ?_ h.nodup hcP
-    · rw [childrenOf_addEdge, if_pos rfl]
-    · rw [childrenOf_addEdge, if_neg (Ne.symm hpc), childrenOf_of_not_mentions hc]
-    · intro q hq _; rw [childrenOf_addEdge, if_neg hq]
+    · rw [childrenOf_addEdge, ite_eq_left rfl]
+    · rw [childrenOf_addEdge, ite_eq_right (Ne.symm hpc), childrenOf_of_not_mentions hc]
+    · intro q hq _; rw [childrenOf_addEdge, ite_eq_right hq]
   · rintro x (⟨e, he, hx⟩ | hx)
     · rw [addEdge_edges] at he
       rcases List.mem_cons.mp he with rfl | he
@@ -422,8 +422,8 @@ theorem spliceNode_rootChains_eq (h : TreeOrder cdt P) (hU : cdt.childrenUnique)
   · rw [spliceNode_rootChains_of_root hp]
     unfold spliceRootChains
     by_cases hn : n ∈ cdt.rootChains.flatten
-    · rw [if_pos hn]
-    · rw [if_neg hn]
+    · rw [ite_eq_left hn]
+    · rw [ite_eq_right hn]
       have hK : cdt.childrenOf n = [] := by
         cases hC : cdt.childrenOf n with
         | nil => rfl
@@ -432,7 +432,7 @@ theorem spliceNode_rootChains_eq (h : TreeOrder cdt P) (hU : cdt.childrenUnique)
           rcases h.forest.mem_cases (h.complete n hm) with hr | ⟨z, -, hz⟩
           · exact absurd hr hn
           · rw [(mem_childrenOf_iff_parentOf hU z n).mp hz] at hp; exact absurd hp (by simp)
-      rw [if_pos hK, hK, map_replaceSlot_of_not_mem hn]
+      rw [ite_eq_left hK, hK, map_replaceSlot_of_not_mem hn]
   · rw [spliceNode_rootChains_of_parent hR hp,
       map_replaceSlot_of_not_mem fun hm => hp (hR n hm)]
 
@@ -450,8 +450,8 @@ theorem spliceNode (h : TreeOrder cdt P) (hU : cdt.childrenUnique) (hR : cdt.roo
   have hNot : ¬ (cdt.spliceNode n).mentions n := by
     rw [mentions_iff]
     rintro (hp | hc | hr)
-    · exact hp (by rw [parentOf_spliceNode hU hs, if_pos rfl])
-    · exact hc (by rw [childrenOf_spliceNode hU hs, if_pos rfl])
+    · exact hp (by rw [parentOf_spliceNode hU hs, ite_eq_left rfl])
+    · exact hc (by rw [childrenOf_spliceNode hU hs, ite_eq_left rfl])
     · rw [hFl] at hr
       rcases mem_replaceSlot.mp hr with ⟨-, hne⟩ | ⟨-, hk⟩
       · exact hne rfl
@@ -459,7 +459,7 @@ theorem spliceNode (h : TreeOrder cdt P) (hU : cdt.childrenUnique) (hR : cdt.roo
   refine ⟨?_, h.nodup.filter _, ?_, by rw [hRC, List.length_map]; exact h.oneChain⟩
   · rw [hFl]
     refine h.forest.splice n (fun q hq => ?_) h.nodup
-    rw [childrenOf_spliceNode hU hs, if_neg hq]
+    rw [childrenOf_spliceNode hU hs, ite_eq_right hq]
   · intro x hx
     have hxn : x ≠ n := fun e => hNot (e ▸ hx)
     exact List.mem_filter.mpr ⟨h.complete x (spliceNode_mentions cdt n x hx), by simp [hxn]⟩
@@ -474,7 +474,7 @@ theorem moveNode (h : TreeOrder cdt P) {old new : SlotRef} (hnew : ¬ cdt.mentio
   refine ⟨?_, ?_, ?_, by rw [moveNode_rootChains, List.length_map]; exact h.oneChain⟩
   · rw [moveNode_rootChains_flatten]
     refine h.forest.rename old new (fun q hq => ?_) hon hnP
-    rw [childrenOf_moveNode hnew hon, if_neg hq]
+    rw [childrenOf_moveNode hnew hon, ite_eq_right hq]
   · refine nodup_map_of_inj (fun x hx y hy e => ?_) h.nodup
     exact renameSlot_inj (fun (e : x = new) => hnP (e ▸ hx)) (fun (e : y = new) => hnP (e ▸ hy)) e
   · intro x hx
@@ -484,17 +484,17 @@ theorem moveNode (h : TreeOrder cdt P) {old new : SlotRef} (hnew : ¬ cdt.mentio
         have hb : renameSlot x old x = old := by simp [renameSlot]
         rw [mentions_iff] at hx ⊢
         rcases hx with hp | hc | hr
-        · rw [parentOf_moveNode hnew hon, if_neg (Ne.symm hon)] at hp
+        · rw [parentOf_moveNode hnew hon, ite_eq_right (Ne.symm hon)] at hp
           rw [hb] at hp
           exact .inl fun e => hp (by rw [e]; rfl)
-        · rw [childrenOf_moveNode hnew hon, if_neg (Ne.symm hon)] at hc
+        · rw [childrenOf_moveNode hnew hon, ite_eq_right (Ne.symm hon)] at hc
           rw [hb] at hc
           exact .inr (.inl fun e => hc (by rw [e]; rfl))
         · rw [moveNode_rootChains_flatten, List.mem_map] at hr
           obtain ⟨y, hy, e⟩ := hr
           by_cases hyo : y = old
           · exact .inr (.inr (hyo ▸ hy))
-          · simp only [renameSlot, if_neg hyo] at e
+          · simp only [renameSlot, ite_eq_right hyo] at e
             exact absurd (e ▸ hy) (not_root_of_not_mentions hnew)
       exact List.mem_map.mpr ⟨old, h.complete old hold, by simp [renameSlot]⟩
     · exact List.mem_map.mpr ⟨x, h.complete x hm, by simp [renameSlot, hxo]⟩
@@ -626,7 +626,7 @@ theorem getLast_succNone {L Q : List SlotRef} (h : ForestOrder ch L Q) (hnd : Q.
       refine ⟨fun hm => ?_, fun y hy hc => ?_⟩
       · rcases List.mem_cons.mp hm with e | hm
         · exact absurd e.symm hux
-        · rw [SlotList.succIn_cons, if_neg hux]; exact ih1 hm
+        · rw [SlotList.succIn_cons, ite_eq_right hux]; exact ih1 hm
       · rcases List.mem_cons.mp hy with rfl | hy
         · exact absurd rfl (hdis u (hQ.mem_of_top hc) u huR)
         · rcases List.mem_append.mp hy with hy | hy
@@ -695,7 +695,7 @@ theorem succ_cases {S P : List SlotRef} (h : ForestOrder ch S P) (hnd : P.Nodup)
       · exact Or.inl h1
       · refine Or.inr ⟨h0, ?_⟩
         rcases h2 with h2 | ⟨y, hy, hc, h3⟩
-        · exact .inl (by rw [SlotList.succIn_cons, if_neg hux]; exact h2)
+        · exact .inl (by rw [SlotList.succIn_cons, ite_eq_right hux]; exact h2)
         · exact .inr ⟨y, hsub (List.mem_append_right _ hy), hc, h3⟩
     cases A with
     | nil =>
@@ -711,7 +711,7 @@ theorem succ_cases {S P : List SlotRef} (h : ForestOrder ch S P) (hnd : P.Nodup)
         right
         refine ⟨hQ.eq_nil_of_nil, .inl ?_⟩
         simp only [List.nil_append] at hP
-        rw [SlotList.succIn_cons, if_pos rfl, ← hR.head_eq, hP]; rfl
+        rw [SlotList.succIn_cons, ite_eq_left rfl, ← hR.head_eq, hP]; rfl
     | cons a A' =>
       simp only [List.cons_append, List.cons.injEq] at hP
       obtain ⟨-, hP⟩ := hP
@@ -745,7 +745,7 @@ theorem succ_cases {S P : List SlotRef} (h : ForestOrder ch S P) (hnd : P.Nodup)
 
 private theorem predIn_cons_of_some {c w q : SlotRef} {l : List SlotRef} (hc : c ≠ w)
     (h : SlotList.predIn l w = some q) : SlotList.predIn (c :: l) w = some q := by
-  rw [SlotList.predIn_cons, if_neg hc]
+  rw [SlotList.predIn_cons, ite_eq_right hc]
   split
   · next hh =>
     cases l with
@@ -753,12 +753,12 @@ private theorem predIn_cons_of_some {c w q : SlotRef} {l : List SlotRef} (hc : c
     | cons a l =>
       simp only [List.head?_cons, Option.some.injEq] at hh
       subst hh
-      rw [SlotList.predIn_cons, if_pos rfl] at h; cases h
+      rw [SlotList.predIn_cons, ite_eq_left rfl] at h; cases h
   · exact h
 
 private theorem predIn_cons_head {c w : SlotRef} {l : List SlotRef} (hc : c ≠ w)
     (h : l.head? = some w) : SlotList.predIn (c :: l) w = some c := by
-  rw [SlotList.predIn_cons, if_neg hc, if_pos h]
+  rw [SlotList.predIn_cons, ite_eq_right hc, ite_eq_left h]
 
 /-- **The slot before `u` in a preorder** is its parent, when `u` is that
 parent's first child; or its previous sibling `q` (on the top level or among its

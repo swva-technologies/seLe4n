@@ -2146,10 +2146,10 @@ theorem applyReceiveRendezvousDonation_preserves_objects_invExt
     st''.objects.invExt := by
   unfold applyReceiveRendezvousDonation at h
   cases hCall : rendezvousDequeuedCall st dequeued with
-  | false => rw [hCall] at h; simp only [Bool.false_eq_true, if_false] at h; cases h; exact hObjInv
+  | false => rw [hCall] at h; simp only [Bool.false_eq_true, ite_false] at h; cases h; exact hObjInv
   | true =>
     rw [hCall] at h
-    simp only [if_true] at h
+    simp only [ite_true] at h
     exact applyRendezvousCallDonation_preserves_objects_invExt st st'' receiver dequeued hObjInv h
 
 /-- **WS-OD OD3.6: the receive rendezvous hand-off preserves `ipcInvariantFull`.**
@@ -2171,10 +2171,10 @@ theorem applyReceiveRendezvousDonation_preserves_ipcInvariantFull
     ipcInvariantFull st'' := by
   unfold applyReceiveRendezvousDonation at h
   cases hCall : rendezvousDequeuedCall st dequeued with
-  | false => rw [hCall] at h; simp only [Bool.false_eq_true, if_false] at h; cases h; exact hInv
+  | false => rw [hCall] at h; simp only [Bool.false_eq_true, ite_false] at h; cases h; exact hInv
   | true =>
     rw [hCall] at h
-    simp only [if_true] at h
+    simp only [ite_true] at h
     obtain ⟨donorV, receiverV, hDv, hRv, hDon⟩ :=
       applyRendezvousCallDonation_ok_decompose st st'' receiver dequeued h
     refine applyCallDonationOnCore_preserves_ipcInvariantFull st st'' donorV receiverV _ _
@@ -3563,7 +3563,7 @@ theorem middleRemoval_atCallDepthThree_severs
   have hHead' : donationHeadOf? st' scId sc
       = .ok (some ⟨top, { t with prevCode := 0 }⟩) := by
     unfold donationHeadOf?
-    simp only [hScReply, hTopPost, hTHead, bne_self_eq_false, Bool.false_eq_true, if_false]
+    simp only [hScReply, hTopPost, hTHead, bne_self_eq_false, Bool.false_eq_true, ite_false]
   exact ⟨rfl, hTopPost, hBottomPost,
     (replyStackOuterCaller?_follows_policy st' scId sc top { t with prevCode := 0 } hSc' hHead'
       rfl).2⟩
@@ -3652,7 +3652,7 @@ theorem returnDonatedSchedContext_preserves_schedContextBindingConsistent
       hObjInv newOwner? h
   have hOwnerUnbound : ownerTcb.schedContextBinding = .unbound :=
     returnDonatedSchedContext_ok_recipient_unbound st st' serverTid scId originalOwner
-      newOwner? h ownerTcb (by unfold lookupTcb; rw [if_neg hNotResOwn]; exact hOwnerPre)
+      newOwner? h ownerTcb (by unfold lookupTcb; rw [ite_eq_right hNotResOwn]; exact hOwnerPre)
   -- The holder's pre-state record is the one the caller handed the arm.
   have hSrvSame : srvTcb = serverTcb := by
     rw [hServer] at hSrvPre; exact (Option.some.inj hSrvPre).symm

@@ -1327,7 +1327,7 @@ theorem replyTransferOnCore_replenishQueueOnCore_ne (replier callerTid : SeLe4n.
     stOut.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   unfold replyTransferOnCore replyTransferReplenishCores at *
   by_cases hF : threadHasPendingFault st callerTid
-  · rw [if_pos hF] at hne hStep
+  · rw [ite_eq_left hF] at hne hStep
     cases hFR : faultReplyOnCore replier callerTid mi regs executingCore st keep with
     | mk stF resF =>
       rw [hFR] at hStep
@@ -1340,7 +1340,7 @@ theorem replyTransferOnCore_replenishQueueOnCore_ne (replier callerTid : SeLe4n.
         rw [hFR] at h0
         rw [← hStep.2]
         exact h0
-  · rw [if_neg hF] at hne hStep
+  · rw [ite_eq_right hF] at hne hStep
     cases hDisp : endpointReplyCrossCoreDispatch replier callerTid msg executingCore st keep with
     | mk stDisp res =>
       rw [hDisp] at hStep

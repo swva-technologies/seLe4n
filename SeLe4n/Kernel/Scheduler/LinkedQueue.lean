@@ -159,7 +159,7 @@ theorem isQueue_append {nx pv nx' pv' : ThreadId → UInt64} {head tail : UInt64
     · simp [hT]
     · have hne : tail ≠ 0 := by
         rw [hT]; simp [List.concat_eq_append]; exact code_ne_zero (h0 b (by simp))
-      rw [if_neg hne, hH]
+      rw [ite_eq_right hne, hH]
       simp only [List.concat_eq_append, List.reverse_append, List.reverse_cons, List.reverse_nil,
         List.nil_append, List.singleton_append, lastCode_cons]
   · rw [linked_append, linked_congr hpv]
@@ -172,12 +172,12 @@ theorem isQueue_append {nx pv nx' pv' : ThreadId → UInt64} {head tail : UInt64
       simp only [List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
         List.singleton_append, linked_cons] at hN ⊢
       simp only [lastCode_append_single] at hT
-      refine ⟨by rw [hnx b (by simp), if_pos hT.symm], ?_⟩
+      refine ⟨by rw [hnx b (by simp), ite_eq_left hT.symm], ?_⟩
       rw [linked_congr (g := nx)]
       · exact hN.2
       · intro x hx
         have hxL : x ∈ L := List.mem_reverse.mp hx
-        rw [hnx x (List.mem_append_left _ hxL), if_neg]
+        rw [hnx x (List.mem_append_left _ hxL), ite_eq_right]
         intro hc
         have hxb : x = b := code_inj (hc.trans hT)
         have := (List.nodup_append.mp hnd).2.2 x hxL b (by simp)
@@ -278,45 +278,45 @@ theorem isQueue_unlink {nx pv nx' pv' : ThreadId → UInt64} {head tail : UInt64
     · rw [h] at hc; exact hAB z hz b (List.mem_reverse.mp hb) (code_inj hc)
   refine ⟨?_, ?_, ?_, ?_, fun z hz => ?_⟩
   · by_cases hA0 : pv x = 0
-    · rw [if_pos hA0]
+    · rw [ite_eq_left hA0]
       rw [hpvx, lastCode_eq_zero_iff h0A] at hA0; subst hA0
       simpa using hnxx
-    · rw [if_neg hA0, hH]
+    · rw [ite_eq_right hA0, hH]
       have hAne : A ≠ [] := fun h => hA0 (by rw [hpvx, h]; rfl)
       have hArne : A.reverse ≠ [] := by simpa using hAne
       simp only [List.reverse_append, List.reverse_cons, List.append_assoc, List.singleton_append,
         lastCode_append, lastCode_cons]
       exact lastCode_of_ne_nil hArne _ _
   · by_cases hB0 : nx x = 0
-    · rw [if_pos hB0]
+    · rw [ite_eq_left hB0]
       rw [hnxx, lastCode_eq_zero_iff (fun z hz => h0B z (List.mem_reverse.mp hz)),
         List.reverse_eq_nil_iff] at hB0; subst hB0
       simpa using hpvx
-    · rw [if_neg hB0, hT]
+    · rw [ite_eq_right hB0, hT]
       have hBne : B ≠ [] := fun h => hB0 (by rw [hnxx, h]; rfl)
       simp only [lastCode_append, lastCode_cons]
       exact lastCode_of_ne_nil hBne _ _
   · refine linked_unlink hP (fun z hz => ?_) ?_
-    · rw [hpv z (List.mem_append_left _ hz), if_neg (F2 z hz)]
+    · rw [hpv z (List.mem_append_left _ hz), ite_eq_right (F2 z hz)]
     · rintro b B' rfl
       · have hcb : code b = nx x := by rw [hnxx]; simp
-        refine ⟨by rw [hpv b (by simp), if_pos hcb], fun z hz => ?_⟩
-        rw [hpv z (List.mem_append_right _ (List.mem_cons_of_mem _ hz)), if_neg]
+        refine ⟨by rw [hpv b (by simp), ite_eq_left hcb], fun z hz => ?_⟩
+        rw [hpv z (List.mem_append_right _ (List.mem_cons_of_mem _ hz)), ite_eq_right]
         intro hc
         exact (List.nodup_cons.mp hndB).1 (code_inj (hc.trans hcb.symm) ▸ hz)
   · rw [List.reverse_append]
     refine linked_unlink hNr (fun z hz => ?_) ?_
     · have hzB := List.mem_reverse.mp hz
-      rw [hnx z (List.mem_append_right _ hzB), if_neg (F1 z hzB)]
+      rw [hnx z (List.mem_append_right _ hzB), ite_eq_right (F1 z hzB)]
     · rcases List.eq_nil_or_concat A with rfl | ⟨A0, a, rfl⟩
       · intro b B' h; simp at h
       · simp only [List.concat_eq_append, List.reverse_append, List.reverse_cons,
           List.reverse_nil, List.nil_append, List.singleton_append, List.cons.injEq]
         rintro b B' ⟨rfl, rfl⟩
         have hca : code a = pv x := by rw [hpvx]; simp [List.concat_eq_append]
-        refine ⟨by rw [hnx a (by simp [List.concat_eq_append]), if_pos hca], fun z hz => ?_⟩
+        refine ⟨by rw [hnx a (by simp [List.concat_eq_append]), ite_eq_left hca], fun z hz => ?_⟩
         have hzA0 := List.mem_reverse.mp hz
-        rw [hnx z (List.mem_append_left _ (by simp [List.concat_eq_append, hzA0])), if_neg]
+        rw [hnx z (List.mem_append_left _ (by simp [List.concat_eq_append, hzA0])), ite_eq_right]
         intro hc
         have hza : z = a := code_inj (hc.trans hca.symm)
         simp only [List.concat_eq_append] at hndA
@@ -337,7 +337,7 @@ def walk (nx : ThreadId → UInt64) : Nat → UInt64 → List ThreadId
 theorem walk_succ_code (nx : ThreadId → UInt64) (n : Nat) {x : ThreadId} (hx : x.val ≠ 0) :
     walk nx (n + 1) (code x) = x :: walk nx n (nx x) := by
   have hx' : x.word ≠ 0 := by simpa using hx
-  rw [code, walk.eq_2, if_neg hx']
+  rw [code, walk.eq_2, ite_eq_right hx']
 
 /-- Reading a queue from its head with at least as much fuel as it has members
 gives the queue. -/

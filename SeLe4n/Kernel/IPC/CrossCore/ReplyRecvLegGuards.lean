@@ -272,9 +272,9 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hP
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -486,9 +486,9 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hP
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -668,9 +668,9 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hP
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -762,10 +762,10 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr
   have hNothing : callDonatesNothing sTcb1 t = true := by
     unfold callDonatesNothing TCB.schedContextBinding SchedContextBinding.ofCodes
-    rw [hB, if_neg ((not_congr (SeLe4n.SchedContextId.val_eq_zero_iff _)).mp hScNz)]
+    rw [hB, ite_eq_right ((not_congr (SeLe4n.SchedContextId.val_eq_zero_iff _)).mp hScNz)]
     by_cases ho : t.scBindingOwnerCode = 0
-    · rw [if_pos ho]
-    · rw [if_neg ho]
+    · rw [ite_eq_left ho]
+    · rw [ite_eq_right ho]
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
   have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
   have hLRtP := hSL hLRt

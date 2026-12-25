@@ -1317,7 +1317,7 @@ theorem runSlotsKeptOffCore_deschedule (S : SystemState) (h : CoreId) (x : SeLe4
     split at ht
     · cases ht
     · exact ht
-  · rw [SystemState.runDescheduleOnCore_currentOnCore, if_neg (fun h' => hc h'.1)]
+  · rw [SystemState.runDescheduleOnCore_currentOnCore, ite_eq_right (fun h' => hc h'.1)]
   · rw [SystemState.runDescheduleOnCore_scheduler,
       SchedulerState.markReschedulePendingOnCoreIf_reschedulePendingOnCore_ne _ _ _ _ (Ne.symm hc)]
     simp [SchedulerState.setCurrentOnCore, SchedulerState.setRunQueueOnCore,

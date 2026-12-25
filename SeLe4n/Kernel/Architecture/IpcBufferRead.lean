@@ -261,8 +261,8 @@ def syncedWordFromW (b : ByteArray) (pa : PAddr) : Nat → Nat → UInt64
     unfold syncedWordFrom syncedWordFromW
     rw [ih (i + 1)]
     by_cases h : pairAddr b i = pa.toNat
-    · rw [if_pos h, if_pos ((pairAddrIs_iff b i pa).mpr h)]
-    · rw [if_neg h, if_neg (fun h' => h ((pairAddrIs_iff b i pa).mp h'))]
+    · rw [ite_eq_left h, ite_eq_left ((pairAddrIs_iff b i pa).mpr h)]
+    · rw [ite_eq_right h, ite_eq_right (fun h' => h ((pairAddrIs_iff b i pa).mp h'))]
 
 /-- **WS-ZA ZA5.2: a word of a thread's IPC buffer at physical address `pa`, as
 the syscall decode reads it** — the word this entry read from RAM there (the
@@ -586,13 +586,13 @@ number. -/
     unfold maxMessageRegisters
     by_cases hc : (w &&& 0x7F) ≤ 120
     · have := UInt64.le_iff_toNat_le.mp hc
-      rw [if_pos hc]; simp only [UInt64.toNat_ofNat] at this; omega
+      rw [ite_eq_left hc]; simp only [UInt64.toNat_ofNat] at this; omega
     · have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp hc)
-      rw [if_neg hc]; simp only [UInt64.toNat_ofNat] at this; show 120 = _; omega
+      rw [ite_eq_right hc]; simp only [UInt64.toNat_ofNat] at this; show 120 = _; omega
   have hLab : w.toNat >>> 12 ≤ SeLe4n.Model.MessageInfo.maxLabel := by
     rw [Nat.shiftRight_eq_div_pow]; unfold SeLe4n.Model.MessageInfo.maxLabel
     have := UInt64.toNat_lt_size w; simp [UInt64.size] at this; omega
-  simp only [if_pos hLab, hLen]
+  simp only [ite_eq_left hLab, hLen]
 
 /-- **WS-BP BP7.8: the addresses of the overflow words a syscall will read** —
 the caller's slots `0 .. overflow` that the shared resolver answers, where
@@ -1037,8 +1037,8 @@ theorem syncedWordFrom_of_held (mem : GhostMemory) (b : ByteArray) (pa : PAddr) 
   | k + 1, i, hHeld, ⟨j, h1, h2, h3⟩ => by
     unfold syncedWordFrom
     by_cases hi : pairAddr b i = pa.toNat
-    · rw [if_pos hi]; exact hHeld i (Nat.le_refl _) (by omega) pa hi
-    · rw [if_neg hi]
+    · rw [ite_eq_left hi]; exact hHeld i (Nat.le_refl _) (by omega) pa hi
+    · rw [ite_eq_right hi]
       have hj : j ≠ i := fun e => hi (e ▸ h3)
       exact syncedWordFrom_of_held mem b pa k (i + 1)
         (fun j' a c q hq => hHeld j' (by omega) (by omega) q hq) ⟨j, by omega, by omega, h3⟩
@@ -1069,7 +1069,7 @@ theorem ipcBufferSlotPAddr?_of_lookup {isReceiver : Bool} {st : SystemState} {tc
     rw [ipcBufferWords_eq]; unfold maxOverflowSlots at hIdx
     simp [maxMessageRegisters] at hIdx; omega
   unfold ipcBufferSlotPAddr? ipcBufferWordPAddrIn? ipcBufferWordIn?
-  rw [if_pos hIdx, h]
+  rw [ite_eq_left hIdx, h]
   -- The word wraps at `2^64`, a multiple of 8, so the sum's alignment holds.
   have : (ipcBufferWordAt base idx).toNat % 8 = 0 := by
     rw [ipcBufferWordAt_eq_ofNat]
@@ -1108,8 +1108,8 @@ theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
   unfold ipcBufferReadMr
   rw [getTcb?_syncUserWords, hTcb]
   by_cases hMax : idx ≥ maxOverflowSlots
-  · simp only [hMax, if_true]
-  · simp only [hMax, if_false, lookupIPCBuffer_syncUserWords]
+  · simp only [hMax, ite_true]
+  · simp only [hMax, ite_false, lookupIPCBuffer_syncUserWords]
     cases hB : lookupIPCBuffer false st tcb with
     | none => trivial
     | some base =>
@@ -1121,8 +1121,8 @@ theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
       obtain ⟨j, hj, hA⟩ := hCover _ hMem
       have hn : n ≠ 0 := by omega
       have hW := userWordAt_captured (syncUserWords st bytes n).machine (ipcBufferWordAt base idx)
-        (by simp only [syncUserWords, hn, if_false]; exact hHeld)
-        (by simp only [syncUserWords, hn, if_false]; exact ⟨j, hj, hA⟩)
+        (by simp only [syncUserWords, hn, ite_false]; exact hHeld)
+        (by simp only [syncUserWords, hn, ite_false]; exact ⟨j, hj, hA⟩)
       rw [hW, syncUserWords_memory]
 
 end SeLe4n.Kernel.Architecture.IpcBufferRead

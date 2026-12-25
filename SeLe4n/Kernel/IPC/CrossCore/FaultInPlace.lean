@@ -92,8 +92,8 @@ theorem donateSchedContextInPlace_ipcStateCarried (st : SystemState)
   rename_i donor _
   dsimp only
   by_cases hk : donor.replyObjectCode = 0
-  · rw [if_pos hk]; exact ipcStateCarried_refl st
-  rw [if_neg hk]
+  · rw [ite_eq_left hk]; exact ipcStateCarried_refl st
+  rw [ite_eq_right hk]
   split
   · exact ipcStateCarried_refl st
   split
@@ -367,11 +367,11 @@ theorem getFrame?_mapTcbInPlace (X : SystemState) (r : SeLe4n.ThreadId) (g : TCB
   unfold SystemState.getFrame?
   rw [SystemState.objects_mapTcbInPlace]
   by_cases h : (r.toObjId == id) = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     cases X.objects[id]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
 
 /-- **A slot's address is the thread's space's, not its registers'**: a TCB
 write that keeps the thread's buffer slot and IPC buffer resolves every slot
@@ -435,7 +435,7 @@ theorem stageDeliveredMessage_holdMessage_overflow (X : SystemState) (r : SeLe4n
         else X.mapTcbInPlace r (holdMessage msg)
       | none => X := by
   unfold Architecture.stageDeliveredMessage
-  rw [SystemState.getTcb?_mapTcbInPlace, if_pos rfl]
+  rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_left rfl]
   cases hT : X.getTcb? r with
   | none => exact mapTcbInPlace_eq_self_of_getTcb?_none X r _ hT
   | some t =>

@@ -189,7 +189,7 @@ the yield the context records (`finaliseSchedContextCleanupImpl_releases`). -/
 theorem finaliseSchedContext_releases (x : SeLe4n.ObjId) (st : SystemState)
     (hInv : st.objects.invExt) (hA : schedContextFinaliseAdmitted st x = true) :
     schedContextRecordReleased (finaliseSchedContext x st) x := by
-  rw [finaliseSchedContext_eq, if_pos hA]
+  rw [finaliseSchedContext_eq, ite_eq_left hA]
   have hFU := schedContextUnbindReply_closed (FinaliseFrameAny st)
     (FinaliseFrameAny.unstackStep st) x st (.refl hInv) hA _ rfl
     (finaliseSchedContextUnbind_closed _ (FinaliseFrameAny.scReleaseStep st) _ x
@@ -252,7 +252,7 @@ theorem finaliseSchedContext_releases (x : SeLe4n.ObjId) (st : SystemState)
     (fun _ e => KernelObject.noConfusion e) hRo)
   rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hRo2]
   dsimp only
-  rw [if_pos hRep]
+  rw [ite_eq_left hRep]
   obtain ⟨s3, hS3⟩ : ∃ s3, storeObject rid.toObjId (.reply { r with nextFrameCode := 0, headOfCode := 0 }) s2 = .ok ((), s3) :=
     ⟨_, rfl⟩
   rw [hS3]
@@ -385,7 +385,7 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
     (hBd : runCodeBounded st ⟨x.word⟩) (hA : threadFinaliseAdmitted st x = true) :
     threadRecordQuiesced (finaliseThread x st) x := by
   obtain ⟨hCancel, hBind⟩ := finaliseThread_admissionCarried x st hI hBd hA
-  unfold finaliseThread; dsimp only; rw [if_pos hA]
+  unfold finaliseThread; dsimp only; rw [ite_eq_left hA]
   generalize threadHeldContextCode st ⟨x.word⟩ = held
   unfold finaliseThreadAfterRelease at hBind
   unfold finaliseThreadAfterCancel at hBind

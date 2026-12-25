@@ -150,7 +150,7 @@ theorem notificationWaiterConsistent_modifyObject_inert {st : SystemState} {k : 
   have hAt : ∀ x, k = x → (∀ t, (st.modifyObject k f).objects[x]? ≠ some (.tcb t)) ∧
       ∀ n, (st.modifyObject k f).objects[x]? ≠ some (.notification n) := by
     intro x e
-    rw [hG x, if_pos e]
+    rw [hG x, ite_eq_left e]
     cases ho : st.objects[k]? with
     | none => exact ⟨(fun _ h => by simp at h), (fun _ h => by simp at h)⟩
     | some o =>
@@ -158,7 +158,7 @@ theorem notificationWaiterConsistent_modifyObject_inert {st : SystemState} {k : 
       have := hf o (fun t ht => hkT t (by rw [ho, ht])) (fun n hn => hkN n (by rw [ho, hn]))
       exact ⟨fun t h => this.1 t (Option.some.inj h), fun n h => this.2 n (Option.some.inj h)⟩
   have hNe : ∀ x, k ≠ x → (st.modifyObject k f).objects[x]? = st.objects[x]? :=
-    fun x e => by rw [hG x, if_neg e]
+    fun x e => by rw [hG x, ite_eq_right e]
   refine notificationWaiterConsistent_of_tcbLinkFrame hC ?_ ?_ ?_ ?_
   · intro x n hx
     by_cases e : k = x
@@ -337,7 +337,7 @@ theorem queueRemoveKeeps.modifyObject {st s : SystemState} {e : SeLe4n.ObjId}
   have hG := modifyObject_objects_getElem (f := f) (k := e) hI
   have hAt : (∀ t, (s.modifyObject e f).objects[e]? ≠ some (.tcb t)) ∧
       ∀ n, (s.modifyObject e f).objects[e]? ≠ some (.notification n) := by
-    rw [hG e, if_pos rfl]
+    rw [hG e, ite_eq_left rfl]
     cases ho : s.objects[e]? with
     | none => exact ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
     | some o =>
@@ -526,7 +526,7 @@ theorem cancelIpcBlocking_notificationHead_eq {st : SystemState} {n : SeLe4n.Obj
   rw [hB]
   unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
     removeFromNotificationWaitQueue
-  simp only [hT, hB, SystemState.getNotificationWitnessed?_eq_some hN, hH, if_true]
+  simp only [hT, hB, SystemState.getNotificationWitnessed?_eq_some hN, hH, ite_true]
   refine ⟨_, _, rfl, SystemState.rewriteObject_objects_self _ _ _ _ hInv,
     SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInv,
     fun x hx => SystemState.rewriteObject_objects_ne _ _ _ _ _ hx hInv, ?_, ?_, rfl⟩
@@ -579,9 +579,9 @@ theorem storeNotificationBlockedCancelled_unlinked {st : SystemState} {n : SeLe4
   have hG1 := modifyObject_objects_getElem (f := cancelledNotificationObject false (some p) next)
     (k := n) hInv
   have h1O : ∀ x, n ≠ x → (st.modifyObject n (cancelledNotificationObject false (some p) next)
-      ).objects[x]? = st.objects[x]? := fun x hx => by rw [hG1, if_neg hx]
+      ).objects[x]? = st.objects[x]? := fun x hx => by rw [hG1, ite_eq_right hx]
   have h1N := hG1 n
-  rw [if_pos rfl, hNo] at h1N
+  rw [ite_eq_left rfl, hNo] at h1N
   unfold storeNotificationBlockedCancelled Lifecycle.Suspend.restoreToReadyCancelled
     Lifecycle.Suspend.restoreToReadyStaging unlinkNtfnNeighbours clearNtfnLinks
   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -796,8 +796,8 @@ theorem storeUnbindNotification_preserves_reachableParts (st : SystemState)
   have hG := modifyObject_objects_getElem
     (f := mapNotificationObject fun n => { n with boundTCBCode := 0 }) (k := notificationId) hI1
   refine ⟨notificationWaiterConsistent_of_queueEnds_write hN1 hK1
-    (n' := { ntfn with boundTCBCode := 0 }) (by rw [hG, if_pos rfl, hK1]; rfl) rfl rfl
-    (fun x hx => by rw [hG, if_neg (Ne.symm hx)]), ?_⟩
+    (n' := { ntfn with boundTCBCode := 0 }) (by rw [hG, ite_eq_left rfl, hK1]; rfl) rfl rfl
+    (fun x hx => by rw [hG, ite_eq_right (Ne.symm hx)]), ?_⟩
   · refine hB1.trans (timeoutBudgetFrame_modifyObject_nonTcb s1 notificationId hI1 ?_ ?_)
     · intro o ho u
       cases o with
@@ -1272,12 +1272,12 @@ theorem finaliseUnstack_objects {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : Sc
   rw [SystemState.updateSchedContext_eq_of_some hSc1]
   show (s1.objects.insert _ _)[k]? = _
   by_cases e1 : k = (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId
-  · subst e1; rw [if_pos rfl]
+  · subst e1; rw [ite_eq_left rfl]
     exact ObjectStore.getElem?_insert_self _ _ _ hI1
-  · rw [if_neg e1, ObjectStore.getElem?_insert_ne _ _ e1 hI1]
+  · rw [ite_eq_right e1, ObjectStore.getElem?_insert_ne _ _ e1 hI1]
     by_cases e2 : k = rid.toObjId
-    · subst e2; rw [if_pos rfl]; exact storeObject_objects_eq s s1 _ _ hInv hS
-    · rw [if_neg e2]; exact storeObject_objects_ne s s1 _ _ _ e2 hInv hS
+    · subst e2; rw [ite_eq_left rfl]; exact storeObject_objects_eq s s1 _ _ hInv hS
+    · rw [ite_eq_right e2]; exact storeObject_objects_ne s s1 _ _ _ e2 hInv hS
 
 /-- **The unstack keeps the donation chains** — seL4's `finaliseCap` on a
 scheduling context: `sc->scReply->replyNext = 0; sc->scReply = NULL`.  The head
@@ -1327,7 +1327,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
         obtain ⟨r2, h2, hn2⟩ := hC.headLinkReciprocal scId sc2 hsc q hq
         refine ⟨r2, ?_, hn2⟩
         have hq1 : q ≠ rid := hNotRid h2 hn2 (fun e => e1 (by cases e; rfl))
-        rw [hO, if_neg (hRX h2), if_neg (fun e => hq1 (SeLe4n.ReplyId.toObjId_injective _ _ e))]
+        rw [hO, ite_eq_right (hRX h2), ite_eq_right (fun e => hq1 (SeLe4n.ReplyId.toObjId_injective _ _ e))]
         exact h2
   · -- headLinkResolves
     rw [hO] at hq
@@ -1338,7 +1338,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
       · next e1 e2 =>
         obtain ⟨sc2, h2, hr2⟩ := hC.headLinkResolves q rq scId hq hn
         refine ⟨sc2, ?_, hr2⟩
-        rw [hO, if_neg (hSR h2)]
+        rw [hO, ite_eq_right (hSR h2)]
         split
         · next e3 =>
           have hX := SeLe4n.SchedContextId.toObjId_injective _ _ e3
@@ -1353,7 +1353,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
         b.next = some (.frame q) →
         (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReplyCode := 0 }).objects[
           below.toObjId]? = some (.reply b) := fun hb hbn => by
-      rw [hO, if_neg (hRX hb), if_neg (fun e => hNotRid hb hbn (by intro h; cases h)
+      rw [hO, ite_eq_right (hRX hb), ite_eq_right (fun e => hNotRid hb hbn (by intro h; cases h)
         (SeLe4n.ReplyId.toObjId_injective _ _ e))]
       exact hb
     rw [hO] at hq
@@ -1385,7 +1385,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
             · exact hNotRid hrq hn (fun e => e1 (by cases e; rfl))
             · exact hNotRid hrq hn (by intro h; cases h)
           unfold replyStackLinksAt? SystemState.getObject?
-          rw [hO, if_neg (hRX hrq), if_neg (fun e => hq1 (SeLe4n.ReplyId.toObjId_injective _ _ e))]
+          rw [hO, ite_eq_right (hRX hrq), ite_eq_right (fun e => hq1 (SeLe4n.ReplyId.toObjId_injective _ _ e))]
         obtain ⟨chain', h'⟩ := donationChainWalk_exists_of_agree_or_cut fuel (.head scId)
           sc2.scReply chain hW (fun q hq => Or.inl (hAg q hq))
         exact ⟨fuel, chain', h'⟩
@@ -1399,9 +1399,9 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
       · obtain ⟨a, ha, hap⟩ := hC.nextLinkReciprocal q rq above hq hn
         by_cases e3 : above.toObjId = rid.toObjId
         · refine ⟨{ r with nextFrameCode := 0, headOfCode := 0 }, ?_, ?_⟩
-          · rw [hO, if_neg (hRX ha), if_pos e3]
+          · rw [hO, ite_eq_right (hRX ha), ite_eq_left e3]
           · rw [e3, hRO] at ha; cases ha; exact hap
-        · exact ⟨a, by rw [hO, if_neg (hRX ha), if_neg e3]; exact ha, hap⟩
+        · exact ⟨a, by rw [hO, ite_eq_right (hRX ha), ite_eq_right e3]; exact ha, hap⟩
 
 /-- WS-ZA ZA6.33: two rewrites of one context that leave it the same stack head
 frame each other: the chain reads a context's `scReply` and nothing else of it. -/
@@ -1421,9 +1421,9 @@ theorem donationChainFrame_updateSchedContext_sameHead (s : SystemState)
           if k = scId.toObjId then some o else s.objects[k]? := by
       intro o k
       by_cases hk : k = scId.toObjId
-      · subst hk; rw [if_pos rfl]
+      · subst hk; rw [ite_eq_left rfl]
         exact ObjectStore.getElem?_insert_self s.objects _ o hInv
-      · rw [if_neg hk]
+      · rw [ite_eq_right hk]
         exact ObjectStore.getElem?_insert_ne s.objects o hk hInv
     refine ⟨fun k => ?_, fun k => ?_, fun k r' hR hC => ?_⟩
     · show replyStackLinks? ((s.objects.insert _ _)[k]?) =
@@ -1441,7 +1441,7 @@ theorem donationChainFrame_updateSchedContext_sameHead (s : SystemState)
       · rename_i hk
         refine ⟨r', ?_, hC⟩
         show (s.objects.insert _ _)[k]? = _
-        rw [hPt, if_neg hk]; exact hR'
+        rw [hPt, ite_eq_right hk]; exact hR'
 
 /-- WS-ZA ZA6.33: **the head cut keeps the donation chains** — seL4-MCS's
 `reply_remove_tcb` on a head frame: `sc->scReply = NULL` and the frame's upward

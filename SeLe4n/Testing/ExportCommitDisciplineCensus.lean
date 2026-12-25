@@ -526,7 +526,7 @@ run_cmd Command.liftTermElabM do
     if (← exportResultViolation n (← typeOf n)).isNone then
       throwError "export-result census: `{n}` was accepted — the check does not refuse the \
         shape it exists for"
-  let mut checked := 0
+  let mut checked : Nat := 0
   for (n, info) in env.constants.toList do
     if isProjectConstant n && (getExportNameFor? env n).isSome then
       checked := checked + 1

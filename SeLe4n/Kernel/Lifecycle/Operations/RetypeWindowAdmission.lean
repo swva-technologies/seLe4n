@@ -430,7 +430,7 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
   have oB : ∀ x, sB.objects[x]? = if x = childId then some obj else s.objects[x]? :=
     fun x => hB ▸ storedState_objects hInv _ _ x
   have hBS : sB.objects[src.cnode]? = some (.cnode cnS) := by
-    rw [oB, if_neg (Ne.symm hCS)]; exact hObjS
+    rw [oB, ite_eq_right (Ne.symm hCS)]; exact hObjS
   have gC : RetypeTablesGrow sB sC 0 := hC ▸ storeCNodeWith_tablesGrow gB.objInv _ _
   have oC : ∀ x, sC.objects[x]? = if x = src.cnode then
       some (.cnode (cnS.setFreeIndex src.slot (idx + req.size))) else sB.objects[x]? :=
@@ -444,13 +444,13 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
       (dst.cnode = src.cnode → cnD'.lookup src.slot = some (cap.withFreeIndex (idx + req.size))) := by
     rw [oD, oC]
     by_cases hc : dst.cnode = src.cnode
-    · rw [if_pos hc]
+    · rw [ite_eq_left hc]
       have hcn : cnD = cnS := by rw [hc, hObjS] at hObjD; cases hObjD; rfl
       subst hcn
       refine ⟨_, rfl, CNode.setFreeIndex_radixWidth _ _ _, fun sl hsl => ?_, fun _ => ?_⟩
       · exact CNode.lookup_setFreeIndex_ne _ _ (Ne.symm (hsl hc))
       · rw [CNode.lookup_setFreeIndex_self, hLkS]; rfl
-    · rw [if_neg hc, oB, if_neg (Ne.symm hCD)]
+    · rw [ite_eq_right hc, oB, ite_eq_right (Ne.symm hCD)]
       exact ⟨cnD, hObjD, rfl, fun _ _ => rfl, fun h => absurd h hc⟩
   have gE : RetypeTablesGrow sD sE 0 := hE ▸ storeCNodeWith_tablesGrow gD.objInv _ _
   have oE : ∀ x, sE.objects[x]? = if x = dst.cnode then
@@ -464,11 +464,11 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
   have hES : SystemState.lookupSlotCap sE src = some (cap.withFreeIndex (idx + req.size)) := by
     unfold SystemState.lookupSlotCap SystemState.lookupCNode
     by_cases hc : src.cnode = dst.cnode
-    · rw [oE, if_pos hc]
+    · rw [oE, ite_eq_left hc]
       dsimp only
       rw [CNode.lookup_insert_ne _ _ _ _ (hSlotNe hc.symm) (CNode.slotsUnique_holds _)]
       exact hLkDS hc.symm
-    · rw [oE, if_neg hc, oD, oC, if_pos rfl]
+    · rw [oE, ite_eq_right hc, oD, oC, ite_eq_left rfl]
       dsimp only
       rw [CNode.lookup_setFreeIndex_self, hLkS]; rfl
   refine ⟨(((gB.trans gC).trans gD).trans gE).trans gG |>.mono (by omega), ?_, ?_, ?_,
@@ -482,7 +482,7 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
     simpa [KernelObject.hasSlot] using this
   · rw [SystemState.getUntyped?_eq_some_iff]
     apply agreeAt_eq_of_noSlots (hAg U) _ (fun _ h => by cases h) (fun _ h => by cases h)
-    rw [oE, if_neg hUD, oD, oC, if_neg hUS, oB, if_neg (Ne.symm hCU)]
+    rw [oE, ite_eq_right hUD, oD, oC, ite_eq_right hUS, oB, ite_eq_right (Ne.symm hCU)]
     exact hObjU
   · intro r hr hrs hrA
     obtain ⟨cnR, hObjR, hAddrR, hEmptyR⟩ : ∃ cnR, s.objects[r.cnode]? = some (.cnode cnR) ∧
@@ -497,7 +497,7 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
     have hcn : cnR = cnD := by rw [hr, hObjD] at hObjR; cases hObjR; rfl
     subst hcn
     have hEr : sE.objects[r.cnode]? = some (.cnode (cnD'.insert dst.slot (req.capability childId))) := by
-      rw [oE, if_pos hr]
+      rw [oE, ite_eq_left hr]
     obtain ⟨cn'', hObj'', hRad'', hLk''⟩ := agreeAt_cnode (hAg r.cnode) hEr
     show cspaceDstAdmitted r (sE.cdtAddChild src dst .retype) = true
     unfold cspaceDstAdmitted
@@ -516,7 +516,7 @@ theorem untypedRetypePerformAt_frame {src dst : CSpaceAddr} {childId U : SeLe4n.
     have hxS : x ≠ src.cnode := by intro h; rw [h, hObjS] at hxN; cases hxN
     have hxD : x ≠ dst.cnode := by intro h; rw [h, hObjD] at hxN; cases hxN
     apply agreeAt_none (hAg x)
-    rw [oE, if_neg hxD, oD, oC, if_neg hxS, oB, if_neg hx]; exact hxN
+    rw [oE, ite_eq_right hxD, oD, oC, ite_eq_right hxS, oB, ite_eq_right hx]; exact hxN
   · show (sE.cdtAddChild src dst .retype).asidPools = _
     rw [SystemState.cdtAddChild_asidPools, ← hE, storeCNodeWith_asidPools, ← hDd,
       CarveRequest.scrub_asidPools, ← hC, storeCNodeWith_asidPools, ← hB,
@@ -596,8 +596,8 @@ theorem storeInsertGrowHeapBytes_le_window
     rw [SeLe4n.Model.ObjectStore.slotIndex_eq]
     simp only [SeLe4n.Model.ObjectStore.capacity, SeLe4n.Model.ObjectStore.size] at h hS hC
     unfold SeLe4n.ObjId.toNat at hB
-    simp only [Bool.false_eq_true, if_false]
-    rw [if_pos (by omega)]
+    simp only [Bool.false_eq_true, ite_false]
+    rw [ite_eq_left (by omega)]
     simp only [Nat.max_def]
     split <;> split <;> omega
 
@@ -755,7 +755,7 @@ theorem untypedRetypeWindowWrites_eq_carves_of_frame {st : SystemState} {src dst
   | k + 1, j, s, cap, hjk, F => by
     obtain ⟨hA, F'⟩ := F.step C (by omega)
     unfold untypedRetypeWindowWrites untypedRetypeWindowCarves
-    rw [if_pos hA]
+    rw [ite_eq_left hA]
     exact untypedRetypeWindowWrites_eq_carves_of_frame C k (j + 1) _ _ (by omega) F'
 
 /-- WS-SX SX53.1 part 5: **carve `j` of an admitted window is at a fresh id**:

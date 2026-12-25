@@ -413,7 +413,7 @@ theorem replyCallerFinalisable_cases {st : SystemState} {x : SeLe4n.ObjId} {r : 
       unfold Lifecycle.Suspend.replyRecordsCaller; rw [hGR]; simp [hCc]
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hB]
-    simp only [hRO, hRec, if_true]
+    simp only [hRO, hRec, ite_true]
   cases hN : r.next with
   | none =>
     refine Or.inl ⟨rfl, ?_⟩
@@ -660,7 +660,7 @@ theorem finaliseSchedContextDeschedule_closed (P : SystemState → Prop)
     split
     · exact h
     · rename_i h0
-      rw [if_neg h0] at hA
+      rw [ite_eq_right h0] at hA
       dsimp only at hA ⊢
       split
       · rename_i t hT
@@ -720,12 +720,12 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   rw [SystemState.getObject?_eq_getElem, hO1] at hSc
   dsimp only at hSc
   by_cases hb : sc0.boundThreadCode = 0
-  · rw [if_pos (by rw [hb]; rfl)] at hSc
+  · rw [ite_eq_left (by rw [hb]; rfl)] at hSc
     rw [SystemState.getSchedContext?_eq_some_iff] at hSc
     rw [show (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x from rfl, hO1] at hSc
     cases hSc; exact hb
-  rw [if_neg (by simpa using hb)] at hSc
-  rw [if_neg (by simpa using hb)] at hB
+  rw [ite_eq_right (by simpa using hb)] at hSc
+  rw [ite_eq_right (by simpa using hb)] at hB
   try dsimp only at hSc
   generalize hTid : (⟨sc0.boundThreadCode⟩ : SeLe4n.ThreadId) = tid at hB hSc
   cases hT : st.getTcb? tid with
@@ -747,7 +747,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
     rw [e]; exact hS
   rw [hT1'] at hSc
   dsimp only at hSc
-  rw [if_pos hS'] at hSc
+  rw [ite_eq_left hS'] at hSc
   have hBind := schedContextBinding_ownerCleared (t := t') hS'
   rw [cancelBoundDonationOnCore_of_bound _ _ _ _ hBind] at hSc
   dsimp only at hSc
@@ -862,7 +862,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
           have hH : replyFrameHeadContext? s ⟨x.word⟩ = some sId := by
             unfold replyFrameHeadContext?
             rw [hGR]; dsimp only; rw [hN]; dsimp only; rw [hSc]; dsimp only
-            rw [if_pos hNB]
+            rw [ite_eq_left hNB]
           obtain ⟨r', hR', hCut⟩ := Lifecycle.Suspend.cutHeadFrameKeepingContext_getReply? s _ hInv hH
           rw [hGR] at hR'; cases hR'
           exact ⟨{ r with nextFrameCode := 0, headOfCode := 0 },
@@ -896,7 +896,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
     rw [e3, hCode]
   rw [hx, hX1]
   dsimp only
-  rw [if_pos (by simp only [Bool.and_eq_true]; exact ⟨hC1 ▸ hC, hFin⟩)]
+  rw [ite_eq_left (by simp only [Bool.and_eq_true]; exact ⟨hC1 ▸ hC, hFin⟩)]
 
 /-- **A property the cut and the reply cancel keep holds after a reply-blocked
 caller's cancel** (`finaliseReplyCallerCancel`, WS-ZA ZA6.34): the thread-side
@@ -1103,9 +1103,9 @@ theorem finaliseReplyUnstash_eq_of_stasher {st : SystemState}
   simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hS
   obtain ⟨hNz, hEq⟩ := hS
   unfold finaliseReplyUnstash
-  rw [if_neg hNz, hEq, show (⟨tid.word⟩ : SeLe4n.ThreadId) = tid from rfl, hT]
+  rw [ite_eq_right hNz, hEq, show (⟨tid.word⟩ : SeLe4n.ThreadId) = tid from rfl, hT]
   dsimp only
-  rw [if_pos (by simp only [hState, Bool.and_eq_true, beq_self_eq_true, true_and]; exact hCode)]
+  rw [ite_eq_left (by simp only [hState, Bool.and_eq_true, beq_self_eq_true, true_and]; exact hCode)]
 
 /-- **…and leaves the state when no thread stashes the reply**, as the scan
 finding no stasher would. -/
@@ -1805,7 +1805,7 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : Concurrency.CoreId) (t : S
     cases hD : wakeDeclines st c t with
     | true =>
       simp only [SeLe4n.Kernel.enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD,
-        if_true]
+        ite_true]
       first | exact .refl _ | exact loanWrite.refl _
     | false =>
       first
@@ -2277,7 +2277,7 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : Concurrency.CoreId) (t : S
     cases hD : wakeDeclines st c t with
     | true =>
       simp only [SeLe4n.Kernel.enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD,
-        if_true]
+        ite_true]
       exact refl _
     | false =>
       exact (of_insert

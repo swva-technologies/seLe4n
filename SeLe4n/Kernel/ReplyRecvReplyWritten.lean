@@ -281,7 +281,7 @@ theorem endpointReplyOnCore_noTcb {replier c : SeLe4n.ThreadId} {msg : IpcMessag
     (h : lookupTcb st c = none) :
     endpointReplyOnCore replier c msg core st = (st, .error .objectNotFound) := by
   unfold endpointReplyOnCore
-  rw [if_neg hSz, h]
+  rw [ite_eq_right hSz, h]
 
 /-- **The reply-receive's reply step is its written form** on a reply of at
 most four words in the registers: where the pop is admitted
@@ -322,11 +322,11 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
   have hSz4 := regMessageLength_le_four hL len
   unfold replyRecvReplyStepK
   by_cases hRes : c.isReserved = true
-  · rw [if_pos hRes]
+  · rw [ite_eq_left hRes]
     have hLk : lookupTcb st c = none := by simp [lookupTcb, hRes]
     unfold replyRecvAnsweringReplyLegR
     rw [endpointReplyOnCore_noTcb (hSzL _) hLk]
-  rw [if_neg hRes]
+  rw [ite_eq_right hRes]
   have hCRes : c.isReserved = false := by simpa using hRes
   have hLk : ∀ t, st.getTcb? c = t → lookupTcb st c = t := by
     intro t h; simp [lookupTcb, hCRes, h]
@@ -360,7 +360,7 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
       simp [answeredReplyObject?, hT, hRO]
     by_cases hK : replyPopRefusalCode st r c = 0
     · have hKb : (replyPopRefusalCode st r c != 0) = false := by simp [hK]
-      rw [hKb, if_neg Bool.false_ne_true]
+      rw [hKb, ite_eq_right Bool.false_ne_true]
       cases hF : ct.faultWords.isFault with
       | true =>
         obtain ⟨tf, hPF⟩ : ∃ tf, ct.pendingFault = some tf :=
@@ -396,7 +396,7 @@ theorem replyRecvAnsweringReplyLegR_stepK {β : Type} (E : KernelError → Syste
           simp only [replyRecvCallTakeReplyInert, replyRecvReplyInertW, hT, hI, hF, hIn, Bool.false_eq_true, ↓reduceIte,
             performReplyPopCapsOfReplier, hS]
     · have hKb : (replyPopRefusalCode st r c != 0) = true := by simpa using hK
-      rw [hKb, if_pos rfl]
+      rw [hKb, ite_eq_left rfl]
       have hE : replyRecvEntryPopRefusal? st r c =
           some (popRefusalError (replyPopRefusalCode st r c)) := by
         unfold replyRecvEntryPopRefusal?
@@ -566,11 +566,11 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
   have hMR : msg.registers = longReplyRecvRegs rf st tid len := by rw [hMsg]
   unfold replyRecvReplyStepK
   by_cases hRes : c.isReserved = true
-  · rw [if_pos hRes]
+  · rw [ite_eq_left hRes]
     have hLk : lookupTcb st c = none := by simp [lookupTcb, hRes]
     unfold replyRecvAnsweringReplyLegR
     rw [endpointReplyOnCore_noTcb (hSzL' _) hLk]
-  rw [if_neg hRes]
+  rw [ite_eq_right hRes]
   have hCRes : c.isReserved = false := by simpa using hRes
   have hLk : ∀ t, st.getTcb? c = t → lookupTcb st c = t := by
     intro t h; simp [lookupTcb, hCRes, h]
@@ -604,7 +604,7 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
       simp [answeredReplyObject?, hT, hRO]
     by_cases hK : replyPopRefusalCode st r c = 0
     · have hKb : (replyPopRefusalCode st r c != 0) = false := by simp [hK]
-      rw [hKb, if_neg Bool.false_ne_true]
+      rw [hKb, ite_eq_right Bool.false_ne_true]
       cases hF : ct.faultWords.isFault with
       | true =>
         obtain ⟨tf, hPF⟩ : ∃ tf, ct.pendingFault = some tf :=
@@ -631,7 +631,7 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
         simp only [hT, hI, hF, Bool.false_eq_true, ↓reduceIte,
           performReplyPopCapsLongOfReplier, hS]
     · have hKb : (replyPopRefusalCode st r c != 0) = true := by simpa using hK
-      rw [hKb, if_pos rfl]
+      rw [hKb, ite_eq_left rfl]
       have hE : replyRecvEntryPopRefusal? st r c =
           some (popRefusalError (replyPopRefusalCode st r c)) := by
         unfold replyRecvEntryPopRefusal?

@@ -353,10 +353,10 @@ theorem endpointQueueEnqueue_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Boo
         rw [hL] at h
         simp only [] at h
         by_cases hRd : rt.ipcState = .ready
-        · rw [if_neg (by simpa using hRd)] at h
+        · rw [ite_eq_right (by simpa using hRd)] at h
           by_cases hLk : (rt.queuePPrev.isSome || rt.queuePrev.isSome || rt.queueNext.isSome) = true
-          · rw [if_pos hLk] at h; cases h
-          · rw [if_neg hLk] at h
+          · rw [ite_eq_left hLk] at h; cases h
+          · rw [ite_eq_right hLk] at h
             have hA : enqueueAdmits rt = true := by
               simp only [Bool.not_eq_true, Bool.or_eq_false_iff, Option.isSome_eq_false_iff,
                 Option.isNone_iff_eq_none] at hLk
@@ -427,7 +427,7 @@ theorem endpointQueueEnqueue_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Boo
                   rw [SystemState.updateTcb_eq_of_some hTp1, SystemState.updateTcb_eq_of_some hTp1,
                     tcbWithQueueNext_eq]
                   rfl
-        · rw [if_pos (by simpa using hRd)] at h; cases h
+        · rw [ite_eq_left (by simpa using hRd)] at h; cases h
     | _ => cases h
 
 end SeLe4n.Kernel

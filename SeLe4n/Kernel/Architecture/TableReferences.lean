@@ -89,12 +89,12 @@ theorem entryWords_one (st : SystemState) (rootId : SeLe4n.ObjId) (index : Nat) 
     entryWords st rootId 1 index =
       match st.getVSpaceRoot? rootId with
       | some root => topWords root index
-      | none => (0, 0) := by unfold entryWords; rw [if_pos rfl]
+      | none => (0, 0) := by unfold entryWords; rw [ite_eq_left rfl]
 
 theorem entryWords_succ (st : SystemState) (rootId : SeLe4n.ObjId) {level : Nat} (h : 1 ≤ level)
     (index : Nat) : entryWords st rootId (level + 1) index =
       tableWords st (walkTable st rootId level (index >>> 9)) index := by
-  unfold entryWords; rw [if_neg (by omega), Nat.add_sub_cancel]
+  unfold entryWords; rw [ite_eq_right (by omega), Nat.add_sub_cancel]
 
 @[simp] theorem tableWords_zero (st : SystemState) (index : Nat) :
     tableWords st 0 index = (0, 0) := by simp [tableWords]
@@ -355,7 +355,7 @@ theorem entryWords_of_not_reached {st : SystemState} {rootId : SeLe4n.ObjId} {le
   unfold entryReached at h
   by_cases h1 : level = 1
   · subst h1
-    rw [if_pos rfl] at h
+    rw [ite_eq_left rfl] at h
     rw [entryWords_one]
     cases hR : st.getVSpaceRoot? rootId with
     | none => rfl
@@ -364,9 +364,9 @@ theorem entryWords_of_not_reached {st : SystemState} {rootId : SeLe4n.ObjId} {le
       cases hb : root.tableBased with
       | false => rfl
       | true => exact absurd ⟨root, hR, hb⟩ h
-  · rw [if_neg h1] at h
+  · rw [ite_eq_right h1] at h
     unfold entryWords tableWords
-    rw [if_neg h1]
+    rw [ite_eq_right h1]
     split
     · rfl
     · rename_i h0
@@ -438,9 +438,9 @@ theorem writeSlotEntry_words {r₀ : SeLe4n.ObjId} {l₀ i₀ : Nat} {d w : UInt
         (st.getPageTable? ⟨walkTable st r₀ (l₀ - 1) (i₀ >>> 9)⟩).isSome = true := by
       simp only [entryReached, hl1, ↓reduceIte]
     by_cases hP : walkTable st r₀ (l₀ - 1) (i₀ >>> 9) = 0
-    · rw [if_neg (by simp [parentSlotPresent, hP])] at h; cases h
+    · rw [ite_eq_right (by simp [parentSlotPresent, hP])] at h; cases h
       exact ⟨fun _ _ _ _ _ => rfl, fun hR => absurd hP (hReachDef.1 hR).1, hOut⟩
-    rw [if_pos (by simp [parentSlotPresent, hP])] at h
+    rw [ite_eq_left (by simp [parentSlotPresent, hP])] at h
     unfold parentSlotTable at h
     cases hT : st.getPageTable? ⟨walkTable st r₀ (l₀ - 1) (i₀ >>> 9)⟩ with
     | none =>
@@ -461,7 +461,7 @@ theorem writeSlotEntry_words {r₀ : SeLe4n.ObjId} {l₀ i₀ : Nat} {d w : UInt
       have hA := entryWords_step (st := st) (st' := st') (r₀ := r₀) (l₀ := l₀) (i₀ := i₀)
         (fun r j _ => by rw [entryWords_one, entryWords_one, hR']) (fun r l i hl' h0 hN => by
           unfold tableWords
-          rw [if_neg h0, if_neg h0]
+          rw [ite_eq_right h0, ite_eq_right h0]
           by_cases hk : walkTable st r l (i >>> 9) = walkTable st r₀ (l₀ - 1) (i₀ >>> 9)
           · obtain ⟨hr, hle, hi⟩ := hUniq hP _ _ _ hk
             have hne : i₀ % 512 ≠ i % 512 := fun e => hN ⟨hr, by
@@ -481,7 +481,7 @@ theorem writeSlotEntry_words {r₀ : SeLe4n.ObjId} {l₀ i₀ : Nat} {d w : UInt
       have hWalk : walkTable st' r₀ (l₀ - 1) (i₀ >>> 9) = walkTable st r₀ (l₀ - 1) (i₀ >>> 9) :=
         walkTable_of_words fun h1' => hA _ _ _ h1' (fun hB => by have := hB.2.1; omega)
       unfold entryWords tableWords
-      rw [if_neg hl1, hWalk, if_neg hP, hG]
+      rw [ite_eq_right hl1, hWalk, ite_eq_right hP, hG]
       have := TableEntries.words_writeEntry_self t.entries i₀ d w
       exact Prod.ext this.1 this.2
 
@@ -955,7 +955,7 @@ theorem pageTableUnmap_removed {tableId : SeLe4n.ObjId} {st st' : SystemState}
   dsimp only at h
   by_cases hHeld : tableHeldAt st inst tableId = true
   · refine .inr (.inr ⟨table, inst, root, ?_⟩)
-    rw [if_pos hHeld] at h
+    rw [ite_eq_left hHeld] at h
     simp only [tableHeldAt, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hHeld
     obtain ⟨hw0, hwE⟩ := hHeld
     have hId : (⟨walkTable st inst.root inst.level inst.index⟩ : SeLe4n.ObjId) = tableId := by
@@ -1045,7 +1045,7 @@ theorem pageTableUnmap_removed {tableId : SeLe4n.ObjId} {st st' : SystemState}
       · exact absurd hkr hk2
       · rw [hParentNe hl] at hp hkp
         exact .inr ⟨hl, hp, hkp, hx⟩
-  · rw [if_neg hHeld] at h
+  · rw [ite_eq_right hHeld] at h
     refine .inr (.inl (hStale (recordPhysicalWrites_objects _ _) h fun hw hE => hHeld ?_))
     simp only [tableHeldAt, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]
     exact ⟨hw, hE⟩

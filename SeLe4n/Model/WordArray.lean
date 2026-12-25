@@ -707,9 +707,9 @@ theorem get_setD (v : WordVec n) (i : Nat) (x : UInt64) (j : Fin n) :
   split
   · rename_i h
     by_cases hij : i = j.val
-    · subst hij; rw [if_pos rfl]; exact get_set_eq v j x
-    · rw [if_neg hij]; exact get_set_ne v ⟨i, h⟩ j x (fun e => hij (congrArg Fin.val e))
-  · rename_i h; rw [if_neg (fun e => h (by rw [e]; exact j.isLt))]
+    · subst hij; rw [ite_eq_left rfl]; exact get_set_eq v j x
+    · rw [ite_eq_right hij]; exact get_set_ne v ⟨i, h⟩ j x (fun e => hij (congrArg Fin.val e))
+  · rename_i h; rw [ite_eq_right (fun e => h (by rw [e]; exact j.isLt))]
 
 /-- The words `f` names, written one by one over zeros (boot and test tables).
 Inline, so each table's fill is its own loop and applies no closure. -/
@@ -726,19 +726,19 @@ private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
     intro v
     rw [List.foldl_cons, ih]
     by_cases hx : i ∈ xs
-    · rw [if_pos hx, if_pos (List.mem_cons_of_mem _ hx)]
-    · rw [if_neg hx]
+    · rw [ite_eq_left hx, ite_eq_left (List.mem_cons_of_mem _ hx)]
+    · rw [ite_eq_right hx]
       by_cases hix : x = i
-      · subst hix; rw [if_pos List.mem_cons_self]; exact get_set_eq v x (f x)
+      · subst hix; rw [ite_eq_left List.mem_cons_self]; exact get_set_eq v x (f x)
       · have hn : i ∉ x :: xs := fun hm => by
           rcases List.mem_cons.mp hm with e | e
           · exact hix e.symm
           · exact hx e
-        rw [if_neg hn]; exact get_set_ne v x i (f x) hix
+        rw [ite_eq_right hn]; exact get_set_ne v x i (f x) hix
 
 @[simp] theorem get_ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 60) (i : Fin n) :
     (ofFn f h).get i = f i := by
-  unfold ofFn; rw [get_foldl_set, if_pos (List.mem_finRange i)]
+  unfold ofFn; rw [get_foldl_set, ite_eq_left (List.mem_finRange i)]
 
 instance : DecidableEq (WordVec n) := fun a b =>
   if h : a.arr = b.arr then isTrue (by cases a; cases b; simp only at h; subst h; rfl)

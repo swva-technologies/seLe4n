@@ -95,7 +95,7 @@ theorem keepDonatedSchedContext_ok_of_schedContextBindingConsistent
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
   unfold keepDonatedSchedContext
   simp only [hSc', hB, hOut, hHead, hS1, hS2, hL, hG, bne_self_eq_false, Bool.not_true,
-    Bool.false_eq_true, if_false]
+    Bool.false_eq_true, ite_false]
   rw [hS3]
 
 /-- The held pop keeps the read agreement: a context store, the head pop and a

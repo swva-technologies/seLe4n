@@ -62,7 +62,7 @@ theorem endpointCall_preserves_ipcInvariant
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -84,7 +84,7 @@ theorem endpointCall_preserves_ipcInvariant
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt st2 pair.1 hObjInv2)))
                 (ipcInvariant_of_objectsAgreeOffRunLinks
                   ((removeRunnable_objectsAgreeOffRunLinks _ _).trans (ensureRunnable_objectsAgreeOffRunLinks _ _)) hInv2)
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Handshake: PopHead → storeTcbIpcStateAndMessage → ensureRunnable → storeTcbIpcState → removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
@@ -159,7 +159,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -191,7 +191,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                 | some x =>
                   by_cases hEq' : x = caller
                   · subst hEq'; simp
-                  · rw [if_neg (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
+                  · rw [ite_eq_right (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
                     show x ∉ (removeRunnable (ensureRunnable st2 pair.1) caller).scheduler.runnable
                     have hNotMem : x ∉ st.scheduler.runnable := by
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
@@ -216,7 +216,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                 | some x =>
                   by_cases hEq' : x = caller
                   · subst hEq'; simp
-                  · rw [if_neg (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
+                  · rw [ite_eq_right (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
                     refine (removeRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                     refine (ensureRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                     have hCTV' : ∃ tcb', st.objects[x.toObjId]? = some (.tcb tcb') := by
@@ -229,7 +229,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                       rwa [← hNeTid] at h
                     · exact ⟨tcb1, (storeTcbReceiveComplete_preserves_objects_ne pair.2.2 st2 pair.1 _ x.toObjId
                         hNeTid hObjInvPop hMsg) ▸ hTcb1⟩
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Handshake: PopHead → storeTcbIpcStateAndMessage → ensureRunnable → storeTcbIpcState → removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
@@ -306,7 +306,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                 | some x =>
                   by_cases hEq' : x = caller
                   · subst hEq'; simp
-                  · rw [if_neg (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
+                  · rw [ite_eq_right (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
                     show x ∉ (removeRunnable S caller).scheduler.runnable
                     have hNotMem : x ∉ st.scheduler.runnable := by
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
@@ -333,7 +333,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                 | some x =>
                   by_cases hEq' : x = caller
                   · subst hEq'; simp
-                  · rw [if_neg (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
+                  · rw [ite_eq_right (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
                     refine (removeRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                     show ∃ tcb, S.objects[x.toObjId]? = some (.tcb tcb)
                     exact hTcbS x hEq' hCurr
@@ -361,7 +361,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
               | some x =>
                 by_cases hEq' : x = caller
                 · subst hEq'; simp
-                · rw [if_neg (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
+                · rw [ite_eq_right (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
                   show x ∉ (removeRunnable st2 caller).scheduler.runnable
                   have hNotMem : x ∉ st.scheduler.runnable := by
                     have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
@@ -375,7 +375,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
               | some x =>
                 by_cases hEq' : x = caller
                 · subst hEq'; simp
-                · rw [if_neg (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
+                · rw [ite_eq_right (show ¬(some x = some caller) from fun h => hEq' (Option.some.inj h))]
                   refine (removeRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                   show ∃ tcb, st2.objects[x.toObjId]? = some (.tcb tcb)
                   have hCTV' : ∃ tcb', st.objects[x.toObjId]? = some (.tcb tcb') := by
@@ -408,7 +408,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -434,7 +434,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                 (removeRunnable_preserves_ipcSchedulerContractPredicates _ caller
                   (receiveComplete_ensureRunnable_preserves_ipcSchedulerContractPredicates
                     pair.2.2 st2 pair.1 _ hObjInv1 hMsg hContractPop))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Handshake: PopHead → storeTcbIpcStateAndMessage(.ready) → ensureRunnable → storeTcbIpcState(.blockedOnReply) → removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
@@ -700,7 +700,7 @@ theorem endpointCall_blocked_stays_blocked
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -715,7 +715,7 @@ theorem endpointCall_blocked_stays_blocked
               obtain ⟨_, hEq⟩ := hStep; subst hEq
               rw [SystemState.updateTcb_scheduler]
               exact removeRunnable_not_mem_self _ caller
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>

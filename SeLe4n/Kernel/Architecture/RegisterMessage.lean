@@ -73,7 +73,7 @@ theorem regMessageWord_eq_regLayoutWord (layout : SeLe4n.SyscallRegisterLayout)
     regMessageWord layout rf len j = regLayoutWord layout rf j := by
   have hj : j < layout.msgRegs.size := by unfold regMessageLength at h; omega
   unfold regMessageWord regLayoutWord
-  rw [dif_pos h, dif_pos hj]
+  rw [dite_eq_left h, dite_eq_left hj]
 
 /-- The layout's message registers, read, hold its words. -/
 theorem regMessageRegs_word (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)

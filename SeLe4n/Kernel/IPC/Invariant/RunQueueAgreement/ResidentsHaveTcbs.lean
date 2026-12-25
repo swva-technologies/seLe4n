@@ -271,7 +271,7 @@ theorem perCoreRescheduleEntryState_preserves_residentsHaveTcbs (coreId : UInt64
       (saveCapturedTrapFrameAt_residentCode st coreId frame) hSv ?_
     show stepCovers _ _ (perCoreRescheduleStep _ coreId)
     unfold perCoreRescheduleStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · rename_i st' h'
       exact handleRescheduleSgiOnCore_stepCovers _ _ st' hInvS h'
@@ -337,7 +337,7 @@ theorem faultEntryState_preserves_residentsHaveTcbs (lctx : LabelingContext)
     refine residentTcbKeptOffCore_of_save_stepCovers
       (saveCapturedTrapFrameAt_residentCode st coreId (some frame)) hSv ?_
     unfold faultEntryStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · split
       · exact stepCovers_refl _ _
@@ -345,7 +345,7 @@ theorem faultEntryState_preserves_residentsHaveTcbs (lctx : LabelingContext)
     · exact stepCovers_refl _ _
   · intro hc
     unfold faultEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc)]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedTrapFrameAt_residentCode st coreId (some frame), hSv⟩
 
 /-- **The unknown-syscall entry gives every core's resident a TCB.** -/
@@ -379,13 +379,13 @@ theorem unknownSyscallEntryState_preserves_residentsHaveTcbs (lctx : LabelingCon
     refine residentTcbKeptOffCore_of_save_stepCovers
       (saveCapturedSyscallFrameAt_residentCode st coreId (some frame)) hSv ?_
     unfold unknownSyscallEntryStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · exact faultEntryDeliver_stepCovers lctx _ _ (unknownSyscallContext ectx) w _ hInvS
     · exact stepCovers_refl _ _
   · intro hc
     unfold unknownSyscallEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc)]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedSyscallFrameAt_residentCode st coreId (some frame), hSv⟩
 
 /-- **The FP/SIMD entry gives every core's resident a TCB.** -/

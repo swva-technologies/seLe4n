@@ -215,7 +215,7 @@ theorem ipcTransferSingleCap_of_admitted {cap : Capability} {src dst : SlotRef}
     ipcTransferSingleCap cap src dst st =
       .ok ((), transferInstallPerform src.cnode src.slot dst.cnode dst.slot cap st) := by
   have := ipcTransferSingleCap_eq_inPlace (β := Option SystemState) cap src dst st none some
-  rw [if_pos h] at this
+  rw [ite_eq_left h] at this
   revert this
   cases ipcTransferSingleCap cap src dst st with
   | error _ => intro h; cases h
@@ -226,7 +226,7 @@ theorem ipcTransferSingleCap_of_refused {cap : Capability} {src dst : SlotRef}
     (h : transferInstallAdmitted src.cnode src.slot dst.cnode dst.slot cap st = false) :
     ∃ e, ipcTransferSingleCap cap src dst st = .error e := by
   have := ipcTransferSingleCap_eq_inPlace (β := Option SystemState) cap src dst st none some
-  rw [if_neg (by simp [h])] at this
+  rw [ite_eq_right (by simp [h])] at this
   revert this
   cases ipcTransferSingleCap cap src dst st with
   | error e => intro _; exact ⟨e, rfl⟩
@@ -305,16 +305,16 @@ theorem ipcUnwrapCapsLoop_succ (caps : Array TransferCap) (endpointId : Option S
   | some tc =>
     dsimp only
     by_cases hU : capUnwrapsAt tc.cap endpointId = true
-    · rw [if_pos hU, if_pos hU]
-    · rw [if_neg hU, if_neg hU]
+    · rw [ite_eq_left hU, ite_eq_left hU]
+    · rw [ite_eq_right hU, ite_eq_right hU]
       cases slot? with
       | none => rfl
       | some dst =>
         dsimp only
         by_cases hA : transferInstallAdmitted tc.srcSlot.cnode tc.srcSlot.slot dst.cnode dst.slot
             tc.cap st = true
-        · rw [if_pos hA, ipcTransferSingleCap_of_admitted hA]
-        · rw [if_neg hA]
+        · rw [ite_eq_left hA, ipcTransferSingleCap_of_admitted hA]
+        · rw [ite_eq_right hA]
           obtain ⟨e, he⟩ := ipcTransferSingleCap_of_refused (Bool.eq_false_iff.mpr hA)
           rw [he]
 

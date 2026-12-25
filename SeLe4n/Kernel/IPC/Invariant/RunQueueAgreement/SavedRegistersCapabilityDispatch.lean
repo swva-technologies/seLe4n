@@ -122,7 +122,7 @@ theorem preemptCurrentOnCore_savedRegs_of_match (st : SystemState) (c : CoreId)
     | none =>
       by_cases hI : (t == incoming) = true
       · have hId : preemptCurrentOnCore st c incoming = st := by
-          unfold preemptCurrentOnCore; rw [hC]; simp only [hI, if_true]
+          unfold preemptCurrentOnCore; rw [hC]; simp only [hI, ite_true]
         rw [hId]
       · rw [preemptCurrentOnCore_noop_of_prev_no_tcb st c incoming t hC hI hT]
     | some tcb =>

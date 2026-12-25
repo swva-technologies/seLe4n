@@ -190,7 +190,7 @@ nothing. -/
 theorem tlbInsertOnCore_of_mem {st : SystemState} {c : CoreId} {entry : TlbEntry}
     (h : entry ∈ (tlbOnCore st c).entries) : tlbInsertOnCore st c entry = st := by
   unfold tlbInsertOnCore
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- **WS-ZA ZA5.2**: a fill never lengthens a core's view past one more entry,
 and a repeated fill leaves it as it is — the view holds no translation twice
@@ -855,7 +855,7 @@ theorem foldl_shootdownRoundViewsCoalescing_eq (d : TlbShootdownDescriptor)
         · simp at henq
       rw [henq] at hsucc
       rw [List.foldl_cons, List.foldl_cons]
-      rw [if_neg (show ¬ maxPendingPerCore ≤ (sd.pendingOnCore t).length by omega)]
+      rw [ite_eq_right (show ¬ maxPendingPerCore ≤ (sd.pendingOnCore t).length by omega)]
       have hcoal : enqueueShootdownOrCoalesce sd t d = sd1 := by
         unfold enqueueShootdownOrCoalesce; rw [henq]
       rw [hcoal]

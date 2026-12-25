@@ -131,7 +131,7 @@ theorem stageDeliveredMessage_holdMessage_caps (X : SystemState) (r : SeLe4n.Thr
       writeDeliveredFrameIfReady X r (Architecture.returnFrameOfMessage msg capInfo 0)
         (fun _ => X.mapTcbInPlace r (holdMessage msg)) := by
   unfold Architecture.stageDeliveredMessage writeDeliveredFrameIfReady
-  rw [SystemState.getTcb?_mapTcbInPlace, if_pos rfl]
+  rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_left rfl]
   cases hT : X.getTcb? r with
   | none => exact mapTcbInPlace_eq_self_of_getTcb?_none X r _ hT
   | some t =>
@@ -305,7 +305,7 @@ theorem routedExtraCaps_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr
         by_cases hLen : m.length ≤ SeLe4n.arm64DefaultLayout.msgRegs.size ∨
             Architecture.RegisterDecode.syscallNumberReadsOverflow
               (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf) = false <;>
-          first | rw [if_pos hLen] at hR | rw [if_neg hLen] at hR
+          first | rw [ite_eq_left hLen] at hR | rw [ite_eq_right hLen] at hR
         repeat' split at hR
         all_goals first
           | (cases hR; rfl)
@@ -340,7 +340,7 @@ theorem routedLength_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr : 
         by_cases hLen : m.length ≤ SeLe4n.arm64DefaultLayout.msgRegs.size ∨
             Architecture.RegisterDecode.syscallNumberReadsOverflow
               (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf) = false <;>
-          first | rw [if_pos hLen] at hR | rw [if_neg hLen] at hR
+          first | rw [ite_eq_left hLen] at hR | rw [ite_eq_right hLen] at hR
         repeat' split at hR
         all_goals first
           | (cases hR; rfl)
@@ -379,7 +379,7 @@ theorem routedLength_eq_long {rf : SeLe4n.RegisterFile} {capAddr : SeLe4n.CPtr}
           by_cases hLen : m.length ≤ SeLe4n.arm64DefaultLayout.msgRegs.size ∨
               Architecture.RegisterDecode.syscallNumberReadsOverflow
                 (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf) = false <;>
-            first | rw [if_pos hLen] at hR | rw [if_neg hLen] at hR
+            first | rw [ite_eq_left hLen] at hR | rw [ite_eq_right hLen] at hR
           repeat' split at hR
           all_goals first
             | (cases hR; rfl)

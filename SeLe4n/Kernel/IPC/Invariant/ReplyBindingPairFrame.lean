@@ -378,11 +378,11 @@ theorem stageDeliveredMessage_scIdLinksAgree (st : SystemState) (tid : SeLe4n.Th
   | none => exact .refl st
   | some tcb =>
     by_cases hReady : tcb.ipcState = .ready
-    · simp only [hReady, if_pos]
+    · simp only [hReady, ite_eq_left]
       cases tcb.pendingMessage with
       | none => exact .refl st
       | some msg => exact scIdLinksAgree.updateTcb st tid _ hObjInv (fun _ => rfl)
-    · simp only [hReady, if_false]; exact .refl st
+    · simp only [hReady, ite_false]; exact .refl st
 
 /-- The fault reply's outcome: the restart frame installed, or the thread
 abandoned (descheduled and `.Inactive`). -/
@@ -647,11 +647,11 @@ theorem stageDeliveredMessage_homeCoresKept (st : SystemState) (tid : SeLe4n.Thr
   | none => exact .refl st
   | some tcb =>
     by_cases hReady : tcb.ipcState = .ready
-    · simp only [hReady, if_pos]
+    · simp only [hReady, ite_eq_left]
       cases tcb.pendingMessage with
       | none => exact .refl st
       | some msg => exact homeCoresKept.updateTcb st tid _ hObjInv (fun _ => ⟨rfl, rfl⟩)
-    · simp only [hReady, if_false]; exact .refl st
+    · simp only [hReady, ite_false]; exact .refl st
 
 theorem faultReplyApplyOnCore_homeCoresKept (st : SystemState) (faulted : SeLe4n.ThreadId)
     (o : Architecture.FaultReplyOutcome) (hObjInv : st.objects.invExt) :
@@ -892,7 +892,7 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
     cases hD : wakeDeclines st c t with
     | true =>
       simp only [SeLe4n.Kernel.enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD,
-        if_true]
+        ite_true]
       exact refl st
     | false =>
       have hPre := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
@@ -1497,7 +1497,7 @@ theorem completeSignalArm_consumed_waitCompletionContext?_eq {notifId : SeLe4n.O
   have hPend := notificationWaitOnCore_notificationPending h
   simp only [Option.isSome_some] at hPend
   unfold waitCompletionContext?
-  rw [hPend, if_pos rfl]
+  rw [hPend, ite_eq_left rfl]
   exact signalDonationContext?_congr (completeSignalArm_donationPre_ntfnContexts hInv h)
     (scIdLinksAgree.of_schedLinkFrame (completeSignalArm_donationPre_schedLinkFrame hInv h))
     notifId tid

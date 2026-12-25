@@ -127,11 +127,11 @@ theorem getTcb?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB 
   unfold getReply?
   rw [objects_mapTcbInPlace]
   by_cases h : t.toObjId == rid.toObjId
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     cases st.objects[rid.toObjId]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
 
 @[simp] theorem getEndpoint?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId)
     (g : TCB → TCB) (id : SeLe4n.ObjId) :
@@ -139,11 +139,11 @@ theorem getTcb?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB 
   unfold getEndpoint?
   rw [objects_mapTcbInPlace]
   by_cases h : t.toObjId == id
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     cases st.objects[id]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
 
 @[simp] theorem getSchedContext?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId)
     (g : TCB → TCB) (sc : SeLe4n.SchedContextId) :
@@ -151,11 +151,11 @@ theorem getTcb?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB 
   unfold getSchedContext?
   rw [objects_mapTcbInPlace]
   by_cases h : t.toObjId == sc.toObjId
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     cases st.objects[sc.toObjId]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
 
 @[simp] theorem getNotification?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId)
     (g : TCB → TCB) (id : SeLe4n.ObjId) :
@@ -163,10 +163,10 @@ theorem getTcb?_mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB 
   unfold getNotification?
   rw [objects_mapTcbInPlace]
   by_cases h : t.toObjId == id
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     cases st.objects[id]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
 
 end SeLe4n.Model.SystemState

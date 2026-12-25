@@ -680,7 +680,7 @@ theorem cbsReplenish_can_wake_remote_core (st : SystemState) (execCore : CoreId)
   rw [processOneReplenishmentOnCore]
   apply markRefillKeyChange_reschedulePendingOnCore_mono
   simp only [refillWakeOnCore, hTarget, hNotRunning, Bool.false_eq_true,
-    if_false, hTcb, Option.isSome_some]
+    ite_false, hTcb, Option.isSome_some]
   simp
 
 /-- WS-ZA ZA6.2: the replenishment that wakes `tid` is the wake on the refilled
@@ -696,7 +696,7 @@ theorem processOneReplenishmentOnCore_wake_eq (st : SystemState) (execCore : Cor
             (determineTargetCore (refillSchedContext st scId now) tid)
             ((refillSchedContext st scId now).getTcb? tid).isSome) } scId := by
   simp only [processOneReplenishmentOnCore, refillWakeOnCore, hTarget, hNotRunning,
-    Bool.false_eq_true, if_false]
+    Bool.false_eq_true, ite_false]
 
 -- ============================================================================
 -- §4  SM5.D.5 — Per-core budget tick (+ the IPC-timeout objects preservation
@@ -809,7 +809,7 @@ theorem timerTickBudgetOnCore_unbound_not_preempted (st : SystemState) (c : Core
     (hUnbound : tcb.schedContextBinding = .unbound) (hSlice : ¬ tcb.timeSlice ≤ 1)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = false := by
-  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hUnbound, if_neg hSlice,
+  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hUnbound, ite_eq_right hSlice,
     Prod.mk.injEq] at hStep
   exact hStep.2.symm
 
@@ -821,7 +821,7 @@ theorem timerTickBudgetOnCore_unbound_preempts (st : SystemState) (c : CoreId)
     (hUnbound : tcb.schedContextBinding = .unbound) (hSlice : tcb.timeSlice ≤ 1)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = true := by
-  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hUnbound, if_pos hSlice,
+  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hUnbound, ite_eq_left hSlice,
     Prod.mk.injEq] at hStep
   exact hStep.2.symm
 
@@ -835,7 +835,7 @@ theorem timerTickBudgetOnCore_bound_preempts (st : SystemState) (c : CoreId)
     (hSc : st.getSchedContext? scId = some sc) (hBudget : sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = true := by
-  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hBound, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hBudget,
+  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hBound, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hBudget,
     Prod.mk.injEq] at hStep
   exact hStep.2.symm
 
@@ -849,7 +849,7 @@ theorem timerTickBudgetOnCore_bound_not_preempted (st : SystemState) (c : CoreId
     (hSc : st.getSchedContext? scId = some sc) (hBudget : ¬ sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = false := by
-  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hBound, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hBudget,
+  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hBound, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hBudget,
     Prod.mk.injEq] at hStep
   exact hStep.2.symm
 
@@ -863,7 +863,7 @@ theorem timerTickBudgetOnCore_donated_preempts (st : SystemState) (c : CoreId)
     (hSc : st.getSchedContext? scId = some sc) (hBudget : sc.tickExhausts (timeSub st.machine.timer 1) = true)
     {hW : st.getTcb? tid = some tcb}
     (hStep : timerTickBudgetOnCore st c tid tcb hW = (st', b)) : b = true := by
-  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hDonated, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hBudget,
+  simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hDonated, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hBudget,
     Prod.mk.injEq] at hStep
   exact hStep.2.symm
 
@@ -1093,7 +1093,7 @@ theorem scheduleDomainOnCore_decrements (st : SystemState) (c : CoreId)
   · unfold scheduleDomainOnCore
     cases hcase : st.scheduler.domainSchedule with
     | nil => exact absurd hcase hSched
-    | cons hd tl => rw [if_neg (by omega)]
+    | cons hd tl => rw [ite_eq_right (by omega)]
   · exact decrementDomainTimeOnCore_decrements st c
 
 /-- WS-SM SM5.D.6 (preservation): `scheduleDomainOnCore` preserves the RobinHood
@@ -1251,7 +1251,7 @@ theorem DrainReaches.drain_eq {c : CoreId} {now : UInt64} {f₀ : Nat} {st : Sys
   induction h with
   | start => rfl
   | step _ hH hD ih =>
-    rw [ih, drainDueOnCore.eq_2, if_neg hH, if_pos hD]
+    rw [ih, drainDueOnCore.eq_2, ite_eq_right hH, ite_eq_left hD]
 
 /-- WS-ZA ZA6.2 / ZA6.3 (the drain's completeness over the flags): every head the
 drain takes whose refill wakes a thread the store holds — whether the wake placed
@@ -1335,7 +1335,7 @@ theorem timerTickOnCore_cannot_dispatch_vacated_core (st : SystemState) (c : Cor
     (hNoWake : (timerTickOnCorePrepared st c).scheduler.reschedulePendingOnCore c = false) :
     (timerTickOnCore st c).scheduler.currentOnCore c = none := by
   rw [timerTickOnCore_eq_prepared, timerTickOnCorePrepared_currentOnCore_eq st c c, hIdle]
-  simp only [rescheduleIfPendingOnCore, hNoWake, Bool.false_eq_true, if_false]
+  simp only [rescheduleIfPendingOnCore, hNoWake, Bool.false_eq_true, ite_false]
   rw [timerTickOnCorePrepared_currentOnCore_eq, hIdle]
 
 /-- WS-SM SM5.D.2 (preservation): the prepared state preserves the object-store
@@ -1357,7 +1357,7 @@ theorem timerTickOnCore_idle (st : SystemState) (c : CoreId)
     (hNoWake : (timerTickOnCorePrepared st c).scheduler.reschedulePendingOnCore c = false) :
     timerTickOnCore st c = timerTickOnCorePrepared st c := by
   rw [timerTickOnCore_eq_prepared, hCur]
-  simp only [rescheduleIfPendingOnCore, hNoWake, Bool.false_eq_true, if_false]
+  simp only [rescheduleIfPendingOnCore, hNoWake, Bool.false_eq_true, ite_false]
 
 /-- WS-SM (PR #880 round 7): a local replenish wake **dispatches an idle-slot
 core**.  When core `c` has no current thread in the prepared state but its flag
@@ -1370,7 +1370,7 @@ theorem timerTickOnCore_idle_local_wake_reschedules (st : SystemState) (c : Core
     (hWake : (timerTickOnCorePrepared st c).scheduler.reschedulePendingOnCore c = true) :
     timerTickOnCore st c = handleRescheduleOnCoreState (timerTickOnCorePrepared st c) c := by
   rw [timerTickOnCore_eq_prepared, hCur]
-  simp only [rescheduleIfPendingOnCore, hWake, if_true]
+  simp only [rescheduleIfPendingOnCore, hWake, ite_true]
 
 /-- WS-SM SM5.D.2 (the headline `timerTickOnCore_advances_per_core`, plan §6.1): the
 per-core tick **advances core `c`'s local accounting without advancing the global
@@ -1924,9 +1924,9 @@ theorem timerTickBudgetOnCore_notPreempted_scheduler_eq (st : SystemState) (c : 
   cases hb : tcb.schedContextBinding with
   | unbound =>
     by_cases hsl : tcb.timeSlice ≤ 1
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_pos hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_left hsl, Prod.mk.injEq] at hStep
       exact absurd hStep.2 (by decide)
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_neg hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_right hsl, Prod.mk.injEq] at hStep
       rw [← hStep.1]
   | bound scId =>
     cases hSc : st.getSchedContext? scId with
@@ -1936,9 +1936,9 @@ theorem timerTickBudgetOnCore_notPreempted_scheduler_eq (st : SystemState) (c : 
       rfl
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         rw [← hStep.1]
   | donated scId orig =>
     cases hSc : st.getSchedContext? scId with
@@ -1948,9 +1948,9 @@ theorem timerTickBudgetOnCore_notPreempted_scheduler_eq (st : SystemState) (c : 
       rfl
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         rw [← hStep.1]
 
 /-- WS-SM SM5.D.5 (frame): a not-preempted budget tick keeps the charged thread
@@ -1976,9 +1976,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid (st : SystemState) (c : C
   cases hb : tcb.schedContextBinding with
   | unbound =>
     by_cases hsl : tcb.timeSlice ≤ 1
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_pos hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_left hsl, Prod.mk.injEq] at hStep
       exact absurd hStep.2 (by decide)
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_neg hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_right hsl, Prod.mk.injEq] at hStep
       rw [← hStep.1]
       simp only [SystemState.getTcb?,
         ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv]
@@ -1991,9 +1991,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid (st : SystemState) (c : C
       exact ⟨tcb, hCur⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨tcb, ?_⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2007,9 +2007,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid (st : SystemState) (c : C
       exact ⟨tcb, hCur⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨tcb, ?_⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2186,9 +2186,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_forward (st : SystemState) (c
   cases hb : tcb.schedContextBinding with
   | unbound =>
     by_cases hsl : tcb.timeSlice ≤ 1
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_pos hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_left hsl, Prod.mk.injEq] at hStep
       exact absurd hStep.2 (by decide)
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_neg hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_right hsl, Prod.mk.injEq] at hStep
       rw [← hStep.1]
       by_cases hxt : x = tid
       · subst hxt
@@ -2209,9 +2209,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_forward (st : SystemState) (c
       exact ⟨t, hx⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨t, ?_⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2225,9 +2225,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_forward (st : SystemState) (c
       exact ⟨t, hx⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨t, ?_⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2304,9 +2304,9 @@ theorem timerTickBudgetOnCore_notPreempted_regsOnCore_eq (st : SystemState) (c :
   cases hb : tcb.schedContextBinding with
   | unbound =>
     by_cases hsl : tcb.timeSlice ≤ 1
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_pos hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_left hsl, Prod.mk.injEq] at hStep
       exact absurd hStep.2 (by decide)
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_neg hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_right hsl, Prod.mk.injEq] at hStep
       rw [← hStep.1]
   | bound scId =>
     cases hSc : st.getSchedContext? scId with
@@ -2316,9 +2316,9 @@ theorem timerTickBudgetOnCore_notPreempted_regsOnCore_eq (st : SystemState) (c :
       rfl
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         rw [← hStep.1]
   | donated scId orig =>
     cases hSc : st.getSchedContext? scId with
@@ -2328,9 +2328,9 @@ theorem timerTickBudgetOnCore_notPreempted_regsOnCore_eq (st : SystemState) (c :
       rfl
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         rw [← hStep.1]
 
 /-- A not-preempted budget tick keeps the running thread resolvable with an
@@ -2354,9 +2354,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid_reg (st : SystemState) (c
   cases hb : tcb.schedContextBinding with
   | unbound =>
     by_cases hsl : tcb.timeSlice ≤ 1
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_pos hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_left hsl, Prod.mk.injEq] at hStep
       exact absurd hStep.2 (by decide)
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_neg hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_right hsl, Prod.mk.injEq] at hStep
       rw [← hStep.1]
       simp only [SystemState.getTcb?,
         ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv]
@@ -2369,9 +2369,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid_reg (st : SystemState) (c
       exact ⟨tcb, hTcb, rfl⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨tcb, ?_, rfl⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2385,9 +2385,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid_reg (st : SystemState) (c
       exact ⟨tcb, hTcb, rfl⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨tcb, ?_, rfl⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2653,9 +2653,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_domain (st : SystemState) (c 
   cases hb : tcb.schedContextBinding with
   | unbound =>
     by_cases hsl : tcb.timeSlice ≤ 1
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_pos hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_left hsl, Prod.mk.injEq] at hStep
       exact absurd hStep.2 (by decide)
-    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, if_neg hsl, Prod.mk.injEq] at hStep
+    · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, ite_eq_right hsl, Prod.mk.injEq] at hStep
       rw [← hStep.1]
       simp only [SystemState.getTcb?,
         ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv]
@@ -2668,9 +2668,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_domain (st : SystemState) (c 
       exact ⟨tcb, hCur, rfl⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨tcb, ?_, rfl⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]
@@ -2684,9 +2684,9 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_domain (st : SystemState) (c 
       exact ⟨tcb, hCur, rfl⟩
     | some sc =>
       by_cases hbg : sc.tickExhausts (timeSub st.machine.timer 1) = true
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hbg, Prod.mk.injEq] at hStep
         exact absurd hStep.2 (by decide)
-      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hbg, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, SystemState.rewriteObject, hb, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hbg, Prod.mk.injEq] at hStep
         refine ⟨tcb, ?_, rfl⟩
         rw [← hStep.1]
         simp only [SystemState.getTcb?]

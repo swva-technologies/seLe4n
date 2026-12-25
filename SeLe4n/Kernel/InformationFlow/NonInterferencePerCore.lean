@@ -157,9 +157,9 @@ theorem sharedViewUnchanged_of_state_frames (ctx : LabelingContext) (observer : 
   · funext oid
     simp only [projectObjects, SystemState.getObject?]
     by_cases hObs : objectObservable ctx observer oid = true
-    · rw [if_pos hObs, if_pos hObs, hObjects oid hObs]
+    · rw [ite_eq_left hObs, ite_eq_left hObs, hObjects oid hObs]
     · simp only [Bool.not_eq_true] at hObs
-      rw [if_neg (by simp [hObs]), if_neg (by simp [hObs])]
+      rw [ite_eq_right (by simp [hObs]), ite_eq_right (by simp [hObs])]
   · funext irq; simp only [projectIrqSignalLines]; rw [hIrq]
   · simp only [projectObjectIndex]; rw [hIndex]
   · simp only [projectDomainSchedule]; rw [hDomSched]
@@ -960,7 +960,7 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
               -- A `Call` that links no reply: the caller is readied, made
               -- `Inactive` (a TCB write, no scheduler or machine step), and the
               -- receiver completed.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hStore : storeTcbIpcStateAndMessage st1 sender .ready none with
               | error e => simp [hStore] at hStep
               | ok st2 =>
@@ -983,7 +983,7 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
                       (SystemState.updateTcb_machine st2 sender ((TCB.inactiveAfterCall true)))) ?_
                   exact storeTcbIpcStateAndMessage_confinedToCore _ st3 receiver _ _ bootCoreId
                     hStore2
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hStore : storeTcbIpcStateAndMessage st1 sender
                 (.blockedOnReply endpointId) none with
             | error e => simp [hStore] at hStep

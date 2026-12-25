@@ -398,8 +398,8 @@ theorem vspaceUnmap_eq_unmapPageState (ec : Concurrency.CoreId) (asid : SeLe4n.A
   rw [Architecture.unmapExecutablePaddrSpec_eq]
   unfold Architecture.unmapExecutablePaddr?
   by_cases h : (Architecture.unmapExecutablePaddr st asid vaddr == 1) = true
-  · simp only [h, if_true, Option.map_none]
-  · simp only [h, if_false, Bool.false_eq_true, Option.map_some]
+  · simp only [h, ite_true, Option.map_none]
+  · simp only [h, ite_false, Bool.false_eq_true, Option.map_some]
 
 /-- `unmapPageState` as the compiled fallback runs it: an executable mapping's
 broadcast over the ledger's spare cells (`recordUnmapIvauAt`), so no operand is

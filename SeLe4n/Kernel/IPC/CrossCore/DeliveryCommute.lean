@@ -138,8 +138,8 @@ theorem getTcb?_answer_cases (st : SystemState) (y : SeLe4n.ThreadId) :
         (st.getTcb? y).map (TCB.withAnswerSlots ρ μ π κ)) := by
   rw [SystemState.getTcb?_mapTcbInPlace]
   by_cases h : r = y
-  · exact .inr ⟨h, by rw [if_pos h]⟩
-  · exact .inl (by rw [if_neg h])
+  · exact .inr ⟨h, by rw [ite_eq_left h]⟩
+  · exact .inl (by rw [ite_eq_right h])
 
 theorem runLinkOn_answer (st : SystemState) (c : CoreId) (y : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runLinkOn c y = st.runLinkOn c y := by

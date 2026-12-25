@@ -791,7 +791,7 @@ theorem answeredFrameHeadContext?_donationHeadOf (st : SystemState)
   refine ⟨rid, r, sc, hRid, hSc, ?_⟩
   unfold donationHeadOf?
   rw [hScReply]
-  simp only [hR, hN, bne_self_eq_false, Bool.false_eq_true, if_false]
+  simp only [hR, hN, bne_self_eq_false, Bool.false_eq_true, ite_false]
 
 /-- **WS-HP HP2.4: the pop's `boundThread` guard is satisfied by construction.**
 

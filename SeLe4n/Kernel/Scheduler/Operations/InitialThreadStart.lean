@@ -241,7 +241,7 @@ theorem startInitialThreadOnCore_eq_of_declined {st : SystemState} {tid : SeLe4n
   have hG := startFresh_ready hT hInv
   rw [hNR, Bool.not_false] at hG
   dsimp only
-  rw [if_pos (by unfold wakeDeclines; exact hG)]
+  rw [ite_eq_left (by unfold wakeDeclines; exact hG)]
 
 /-- **WS-BP BP7.11**: the started thread's key holds `startedThread tcb`, off
 its run-queue fields. -/
@@ -601,7 +601,7 @@ theorem startInitialThreadOnCore_runnableOnSomeCore_ne (st : SystemState)
   unfold startInitialThreadOnCore
   rw [enqueueRunnableOnCore_queuedOn _ _ _
       (SystemState.updateTcb_preserves_objects_invExt st tid _ hInv),
-    if_neg (fun h => hNe h.1)]
+    ite_eq_right (fun h => hNe h.1)]
   exact SystemState.RunCoresAgree.queuedOn
     (SystemState.updateTcb_runCoreCode st tid (fun t => { t with threadState := .Ready })
       (fun _ => rfl) hInv) c tid'
@@ -631,7 +631,7 @@ theorem startInitialThreadOnCore_queuedOn_self {st : SystemState} {tid : SeLe4n.
   have hG := startFresh_ready hT hInv
   rw [hNR] at hG
   simp only [Bool.not_true, Bool.or_eq_false_iff, Bool.not_eq_false'] at hG
-  rw [if_pos ⟨rfl, by rw [hT1]; rfl, wakeDeclines_eq_false_iff.mpr ⟨hG.1, hG.2⟩⟩]
+  rw [ite_eq_left ⟨rfl, by rw [hT1]; rfl, wakeDeclines_eq_false_iff.mpr ⟨hG.1, hG.2⟩⟩]
   simp
 
 /-- **WS-BP BP7.11**: ...so it is placed on some core. -/

@@ -55,7 +55,7 @@ open SeLe4n.Model
 /-- WS-H15d/A-33: Concrete `AdapterProofHooks` for the RPi5 restrictive
 runtime contract. Timer preservation uses the generic lemma;
 register write is vacuous; memory read is state-preserving. -/
-def rpi5RestrictiveAdapterProofHooks :
+theorem rpi5RestrictiveAdapterProofHooks :
     AdapterProofHooks rpi5RuntimeContractRestrictive where
   preserveAdvanceTimer := fun ticks st hInv _ _ =>
     advanceTimerState_preserves_proofLayerInvariantBundle ticks st hInv
@@ -164,7 +164,7 @@ in `Invariant.lean`.
 - **Memory read**: state-preserving (identity)
 - **Context switch**: extracts all 6 TCB conditions from the contract check
   and delegates to `contextSwitchState_preserves_proofLayerInvariantBundle` -/
-def rpi5ProductionAdapterProofHooks :
+theorem rpi5ProductionAdapterProofHooks :
     AdapterProofHooks rpi5RuntimeContract where
   preserveAdvanceTimer := fun ticks st hInv _ _ =>
     advanceTimerState_preserves_proofLayerInvariantBundle ticks st hInv

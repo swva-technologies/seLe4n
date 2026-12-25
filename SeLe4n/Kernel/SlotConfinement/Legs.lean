@@ -931,7 +931,7 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
         split
         · -- `blockedOnCall` sender: recorded as `.blockedOnReply` when it links
           -- a reply, completed `Inactive` when it links none; never woken.
-          rw [if_pos rfl]
+          rw [ite_eq_left rfl]
           split
           · split
             · exact observableSlotsConfinedToCores_of_eq _ rfl
@@ -972,7 +972,7 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
                       (storeTcbIpcStateAndMessage_confinedToCores _ st4 receiver _ _ hMsg)))
               · exact observableSlotsConfinedToCores_of_eq _ rfl
         · -- `blockedOnSend` sender: woken on its own home core.
-          rw [if_neg (by simp)]
+          rw [ite_eq_right (by simp)]
           split
           · exact observableSlotsConfinedToCores_of_eq _ rfl
           · next st2 hReady =>
@@ -1218,12 +1218,12 @@ theorem applyReceiveRendezvousDonation_confinedToCores (st st' : SystemState)
   cases hCall : rendezvousDequeuedCall st dequeued with
   | false =>
     rw [hCall] at hStep
-    simp only [Bool.false_eq_true, if_false] at hStep
+    simp only [Bool.false_eq_true, ite_false] at hStep
     cases hStep
     exact observableSlotsConfinedToCores_refl st []
   | true =>
     rw [hCall] at hStep
-    simp only [if_true] at hStep
+    simp only [ite_true] at hStep
     exact applyRendezvousCallDonation_confinedToCores st st' receiver dequeued hStep
 
 end SeLe4n.Kernel

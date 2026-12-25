@@ -255,7 +255,7 @@ theorem perCoreRescheduleEntryState_preserves_yieldLinkedNotResident (coreId : U
       (currentKeptOffCore_of_eq fun _ _ => by rw [saveCapturedTrapFrameAt_scheduler]) ?_
     show currentKeptOffCore _ _ (perCoreRescheduleStep _ coreId)
     unfold perCoreRescheduleStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · rename_i st' h'
       exact (handleRescheduleSgiOnCore_stepCovers _ _ st' hSv.1 h').currentKept
@@ -312,7 +312,7 @@ theorem faultEntryState_preserves_yieldLinkedNotResident (lctx : LabelingContext
     refine currentKeptOffCore_trans (b := Concurrency.saveCapturedTrapFrameAt st coreId (some frame))
       (currentKeptOffCore_of_eq fun _ _ => by rw [saveCapturedTrapFrameAt_scheduler]) ?_
     unfold faultEntryStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · split
       · exact currentKeptOffCore_refl _ _
@@ -320,7 +320,7 @@ theorem faultEntryState_preserves_yieldLinkedNotResident (lctx : LabelingContext
     · exact currentKeptOffCore_refl _ _
   · intro hc
     unfold faultEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc), saveCapturedTrapFrameAt_scheduler]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc), saveCapturedTrapFrameAt_scheduler]
 
 /-- **The unknown-syscall entry keeps no linked thread current or resident.** -/
 theorem unknownSyscallEntryState_preserves_yieldLinkedNotResident (lctx : LabelingContext)
@@ -350,13 +350,13 @@ theorem unknownSyscallEntryState_preserves_yieldLinkedNotResident (lctx : Labeli
       (b := Concurrency.saveCapturedSyscallFrameAt st coreId (some frame))
       (currentKeptOffCore_of_eq fun _ _ => by rw [saveCapturedSyscallFrameAt_scheduler]) ?_
     unfold unknownSyscallEntryStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · exact (faultEntryDeliver_stepCovers lctx _ _ (unknownSyscallContext ectx) w _ hSv.1).currentKept
     · exact currentKeptOffCore_refl _ _
   · intro hc
     unfold unknownSyscallEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc), saveCapturedSyscallFrameAt_scheduler]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc), saveCapturedSyscallFrameAt_scheduler]
 
 /-- **The FP/SIMD entry keeps no linked thread current or resident.** -/
 theorem fpAccessEntryState_preserves_yieldLinkedNotResident (coreId : UInt64)

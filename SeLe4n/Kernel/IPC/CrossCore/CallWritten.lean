@@ -218,7 +218,7 @@ theorem callLink_stash_kept (st : SystemState) (endpointId : SeLe4n.ObjId)
         TCB.pendingReceiveReply = (st.getTcb? r).map TCB.pendingReceiveReply := by
   intro S2
   rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-    if_neg hNe]
+    ite_eq_right hNe]
   exact callWoken_map _ _ _ _ _ _ _ _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 /-- The call's writes up to the caller's store keep every reply object. -/
@@ -392,10 +392,10 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
   rw [hE]
   simp only [hH, hLk, ↓reduceIte]
   by_cases hW : (r.isReserved || !sendNextWritable st rt.queueNext) = true
-  · rw [if_pos hW, popReceive_refused st endpointId ep r hE' hH (by
+  · rw [ite_eq_left hW, popReceive_refused st endpointId ep r hE' hH (by
       rw [hT]; revert hW; cases r.isReserved <;> cases hN : sendNextWritable st rt.queueNext <;> simp [hN])]
     rfl
-  rw [if_neg hW]
+  rw [ite_eq_right hW]
   have hRes : r.isReserved = false := by revert hW; cases r.isReserved <;> simp
   have hNx : sendNextWritable st rt.queueNext = true := by
     revert hW; cases sendNextWritable st rt.queueNext <;> simp
@@ -432,7 +432,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
       split
       · rfl
       · rename_i hR
-        rw [if_neg hR] at hC
+        rw [ite_eq_right hR] at hC
         rw [hC] at hWc
         cases h : W.getTcb? caller with
         | none => rfl
@@ -474,7 +474,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
       simp only [hCRb, Bool.false_eq_true, ↓reduceIte]
       -- The server's stash, kept to the link.
       have hS4r : (W.updateTcb caller (callCallerTcb endpointId)).getTcb? r = W.getTcb? r := by
-        rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, if_neg hCR]
+        rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace, ite_eq_right hCR]
       have hWrit := hWm TCB.pendingReceiveReply r (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
         (fun _ => rfl)
       rw [hT, Option.map_some, hRid] at hWrit
@@ -493,7 +493,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
       | some rp =>
         dsimp only
         by_cases hF : (rp.isFree && !rid.isReserved) = true
-        · rw [if_pos hF, storeObject_eq_storedState]
+        · rw [ite_eq_left hF, storeObject_eq_storedState]
           simp only [hF, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
           have hRo4 := (SystemState.getReply?_eq_some_iff _ _ _).mp (hRp4.trans hRp)
           rw [getTcb?_storedState_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) hRo4,
@@ -513,7 +513,7 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
               · cases heq
             · rfl
           | some _ => rfl
-        · rw [if_neg hF]
+        · rw [ite_eq_right hF]
           simp only [hF, Bool.not_false, ↓reduceIte]
           rfl
 
@@ -981,7 +981,7 @@ theorem endpointCallCrossCoreDispatch_link_refusal {st : SystemState} {endpointI
     obtain ⟨hCall, hRef⟩ := storeCallRendezvous_donationRefusal st endpointId caller r rt.queueNext
       rid (sendPayloadMessage st caller payload) core hCt hRp hFree hRidR
     unfold receiveRendezvousDonationRefusal? at hRef
-    rw [if_pos hCall, hcv, hrv] at hRef
+    rw [ite_eq_left hCall, hcv, hrv] at hRef
     dsimp only at hRef
     simp only [Except.map, hE, hH, hLk, ↓reduceIte, hcv, hrv]
     have hA := applyCallDonationOnCore_refusal (storeCallRendezvous st endpointId caller r
@@ -1627,7 +1627,7 @@ theorem endpointCallCrossCoreDispatch_linkCaps_refusal {st : SystemState}
     obtain ⟨hCall, hRef⟩ := storeCallRendezvous_donationRefusal_of_kept st endpointId caller r
       rt.queueNext rid (sendPayloadMessage st caller payload) core hCt hRp hFree hRidR hK
     unfold receiveRendezvousDonationRefusal? at hRef
-    rw [if_pos hCall, hcv, hrv] at hRef
+    rw [ite_eq_left hCall, hcv, hrv] at hRef
     dsimp only at hRef
     simp only [hE, hH, hLk, ↓reduceIte, hcv, hrv]
     have hA := applyCallDonationOnCore_refusal (callLinkTransfer st endpointId caller r rt rid

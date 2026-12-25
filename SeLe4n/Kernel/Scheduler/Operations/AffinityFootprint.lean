@@ -231,20 +231,20 @@ theorem schedLockSet_setThreadCpuAffinityOnCore_covers_parametric (st : SystemSt
   rcases hp with rfl | rfl | rfl | rfl | rfl
   · exact schedFootprintOfCores_contains_objStore_write _ _
   · by_cases hc : (determineTargetCore st tid).val ≤ (affinity.getD Concurrency.bootCoreId).val
-    · simp only [hc, if_true]
+    · simp only [hc, ite_true]
       exact schedLockSet_setThreadCpuAffinityOnCore_contains_old_runQueue_write _ _ _
-    · simp only [hc, if_false]
+    · simp only [hc, ite_false]
       exact schedLockSet_setThreadCpuAffinityOnCore_contains_new_runQueue_write _ _ _
   · by_cases hc : (determineTargetCore st tid).val ≤ (affinity.getD Concurrency.bootCoreId).val
-    · simp only [hc, if_true]
+    · simp only [hc, ite_true]
       exact schedLockSet_setThreadCpuAffinityOnCore_contains_new_runQueue_write _ _ _
-    · simp only [hc, if_false]
+    · simp only [hc, ite_false]
       exact schedLockSet_setThreadCpuAffinityOnCore_contains_old_runQueue_write _ _ _
   · by_cases hc : (determineTargetCore st tid).val ≤ (affinity.getD Concurrency.bootCoreId).val
-    · simp only [hc, if_true]; exact hRepl.1
-    · simp only [hc, if_false]; exact hRepl.2
+    · simp only [hc, ite_true]; exact hRepl.1
+    · simp only [hc, ite_false]; exact hRepl.2
   · by_cases hc : (determineTargetCore st tid).val ≤ (affinity.getD Concurrency.bootCoreId).val
-    · simp only [hc, if_true]; exact hRepl.2
-    · simp only [hc, if_false]; exact hRepl.1
+    · simp only [hc, ite_true]; exact hRepl.2
+    · simp only [hc, ite_false]; exact hRepl.1
 
 end SeLe4n.Kernel

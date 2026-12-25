@@ -181,11 +181,11 @@ theorem recordedSince_eq_window (preEpoch preLength : UInt64) (post : SystemStat
   unfold recordedSinceOfRing recordedCount AuditRing.epoch
   simp only [UInt64.toNat_inj]
   by_cases hE : preEpoch = post.declassificationAudit.epochWord
-  · rw [if_pos hE]
+  · rw [ite_eq_left hE]
     by_cases hL : preLength ≤ post.declassificationAudit.lengthWord
-    · rw [if_pos ⟨hE, hL⟩, UInt64.toNat_sub_of_le _ _ hL]
+    · rw [ite_eq_left ⟨hE, hL⟩, UInt64.toNat_sub_of_le _ _ hL]
       rfl
-    · rw [if_neg (fun h => hL h.2)]
+    · rw [ite_eq_right (fun h => hL h.2)]
       have hN : post.declassificationAudit.length - preLength.toNat = 0 := by
         have := mt UInt64.le_iff_toNat_le.mpr hL
         show post.declassificationAudit.lengthWord.toNat - _ = 0
@@ -193,7 +193,7 @@ theorem recordedSince_eq_window (preEpoch preLength : UInt64) (post : SystemStat
       show (List.range (post.declassificationAudit.length - preLength.toNat)).map _ = _
       rw [hN]
       rfl
-  · rw [if_neg hE, if_neg (fun h => hE h.1)]
+  · rw [ite_eq_right hE, ite_eq_right (fun h => hE h.1)]
     rfl
 
 /-! ## The origination pass -/
@@ -269,9 +269,9 @@ theorem originateWindow_eq (r : AuditRing) (nrB : Bool) (nrId : SeLe4n.ObjId) (e
   | i, n, s, hB => by
       unfold originateWindow
       by_cases h : n = 0
-      · rw [dif_pos h, AuditRing.window_words_zero r h]
+      · rw [dite_eq_left h, AuditRing.window_words_zero r h]
         rfl
-      · rw [dif_neg h, AuditRing.window_words r h hB, originationPass_cons]
+      · rw [dite_eq_right h, AuditRing.window_words r h hB, originationPass_cons]
         simp only [hNr, hEx, singletonOfWord_stamp]
         exact originateWindow_eq r nrB nrId exB exId noRelease excluded hNr hEx (i + 1) (n - 1) _
           (wordWindow_rest h hB)
@@ -461,9 +461,9 @@ theorem seedWordsFrom_eq {α : Sort _} (r : AuditRing) (k : SeLe4n.ObjId)
   | i, n, w, hB => by
       unfold seedWordsFrom
       by_cases h : n = 0
-      · rw [dif_pos h, AuditRing.window_words_zero r h]
+      · rw [dite_eq_left h, AuditRing.window_words_zero r h]
         rfl
-      · rw [dif_neg h, AuditRing.window_words r h hB]
+      · rw [dite_eq_right h, AuditRing.window_words r h hB]
         simp only [TaintWords.selectWords_eq, singletonOfWord_stamp, TaintWords.mk_fields]
         exact seedWordsFrom_eq r k cont (i + 1) (n - 1) _ (wordWindow_rest h hB)
   termination_by _ n _ _ => n.toNat

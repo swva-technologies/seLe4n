@@ -256,7 +256,7 @@ theorem Chain.walk_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : List Sc
     | zero => simp at hf
     | succ f =>
       obtain ⟨rfl, hr⟩ := hc
-      simp only [walk, code_ne_zero (h0 x (List.mem_cons_self ..)), if_false, decode_code]
+      simp only [walk, code_ne_zero (h0 x (List.mem_cons_self ..)), ite_false, decode_code]
       rw [ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf)]
 
 /-- The code of the member after which a context released at `t` is placed:
@@ -283,11 +283,11 @@ theorem Chain.predBefore_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : L
     | zero => simp at hf
     | succ f =>
       obtain ⟨rfl, hr⟩ := hc
-      simp only [predBefore, code_ne_zero (h0 x (List.mem_cons_self ..)), if_false, decode_code,
+      simp only [predBefore, code_ne_zero (h0 x (List.mem_cons_self ..)), ite_false, decode_code,
         List.takeWhile_cons]
       by_cases ht : t < tm x
       · simp [ht]
-      · simp only [ht, if_false, decide_false, Bool.not_false]
+      · simp only [ht, ite_false, decide_false, Bool.not_false]
         exact ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf) _
 
 /-! ## The previous links -/

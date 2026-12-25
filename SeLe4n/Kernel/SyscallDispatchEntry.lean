@@ -896,11 +896,11 @@ theorem syscallEntryContextOrFaulted_ok {frame : Option Architecture.InFlightCon
   | some ic =>
     simp only [syscallEntryContextOrFaulted] at h
     by_cases hA : (ic.fromEl0 && ic.syscallNumberFits) = true
-    · rw [if_pos hA] at h
+    · rw [ite_eq_left hA] at h
       cases h
       simp only [Bool.and_eq_true] at hA
       exact ⟨rfl, hA.1, hA.2⟩
-    · rw [if_neg hA] at h
+    · rw [ite_eq_right hA] at h
       cases h
 
 /-- **WS-SM SM6.A**: the cross-core-aware syscall dispatch entry — the live

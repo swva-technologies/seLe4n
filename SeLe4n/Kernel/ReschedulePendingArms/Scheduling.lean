@@ -1117,8 +1117,8 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
   · intro c _ hF
     split
     · exact runEnqueueMark_flag_mono _ _ _ _ _
-        (by simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]; exact hF)
-    · simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]; exact hF
+        (by simp only [SystemState.updateTcb_scheduler]; exact hF)
+    · simp only [SystemState.updateTcb_scheduler]; exact hF
   · refine currentKeptOffCore_of_eq fun c _ => ?_
     rw [bindQueueStage_currentOnCore]
     simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject]

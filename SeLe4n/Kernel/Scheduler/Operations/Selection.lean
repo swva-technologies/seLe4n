@@ -381,7 +381,7 @@ the identity (no register roll-back). -/
 theorem restoreIncomingContextOnCoreUnlessCurrent_self (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (h : st.scheduler.currentOnCore c = some tid) :
     restoreIncomingContextOnCoreUnlessCurrent st c tid = st := by
-  unfold restoreIncomingContextOnCoreUnlessCurrent; rw [if_pos (by simp [h])]
+  unfold restoreIncomingContextOnCoreUnlessCurrent; rw [ite_eq_left (by simp [h])]
 
 /-- The non-self-switch case: the conditional restore coincides with the plain
 restore. -/
@@ -389,7 +389,7 @@ theorem restoreIncomingContextOnCoreUnlessCurrent_of_ne (st : SystemState) (c : 
     (tid : SeLe4n.ThreadId) (h : st.scheduler.currentOnCore c ≠ some tid) :
     restoreIncomingContextOnCoreUnlessCurrent st c tid = restoreIncomingContextOnCore st c tid := by
   unfold restoreIncomingContextOnCoreUnlessCurrent
-  rw [if_neg (by simp only [beq_iff_eq]; exact h)]
+  rw [ite_eq_right (by simp only [beq_iff_eq]; exact h)]
 
 @[simp] theorem restoreIncomingContextOnCoreUnlessCurrent_scheduler (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) :
@@ -1063,23 +1063,23 @@ theorem enqueueRunnableOnCore_queuedOn (st : SystemState) (c : CoreId) (tid : Se
   | none =>
     have hW : st.getTcbWitnessed? tid = none := SystemState.getTcbWitnessed?_eq_none hT
     simp only [enqueueRunnableOnCore, hW, Option.isSome_none, Bool.false_eq_true, false_and,
-      and_false, if_false]
+      and_false, ite_false]
   | some tcb =>
     simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT,
       Option.isSome_some, true_and]
     cases hD : wakeDeclines st c tid
-    · simp only [Bool.false_eq_true, if_false, and_true]
+    · simp only [Bool.false_eq_true, ite_false, and_true]
       show (SystemState.runEnqueueAdmitted _ c tid _).queuedOn c' y = _
       rw [SystemState.runEnqueueAdmitted_queuedOn,
         SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hInv]
       by_cases hy : y = tid
-      · rw [if_pos hy, if_pos hy]; rfl
-      · rw [if_neg hy, if_neg hy]
+      · rw [ite_eq_left hy, ite_eq_left hy]; rfl
+      · rw [ite_eq_right hy, ite_eq_right hy]
         apply SystemState.queuedOn_of_getTcb?
         simp only [SystemState.rewriteObject, SystemState.getTcb?]
         rw [ObjectStore.getElem?_insert_ne st.objects _
           (fun hh => hy (SeLe4n.ThreadId.toObjId_injective _ _ hh)) hInv]
-    · rw [if_pos rfl, if_neg (fun h => Bool.noConfusion h.2)]
+    · rw [ite_eq_left rfl, ite_eq_right (fun h => Bool.noConfusion h.2)]
 
 /-- WS-ZA ZA4.5: on a thread that resolves to a TCB and is not yet runnable, the
 enqueue inserts it into core `c`'s run queue at its priority. -/
@@ -1090,7 +1090,7 @@ theorem enqueueRunnableOnCore_scheduler_of_fresh (st : SystemState) (c : CoreId)
       ((st.scheduler.setRunQueueEndsOnCore c E).setRunQueueOnCore c
         ((st.scheduler.runQueueOnCore c).insert tid tcb.priority)).markReschedulePendingOnCore c := by
   simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hTcb, hFresh,
-    Bool.false_eq_true, if_false]
+    Bool.false_eq_true, ite_false]
   exact ⟨_, by simp only [SystemState.runEnqueueAdmitted_scheduler]; rfl⟩
 
 /-- WS-ZA ZA4.5: on a thread that resolves to a TCB and is not yet runnable, the
@@ -1103,7 +1103,7 @@ theorem enqueueRunnableOnCore_objectsAgree_marked (st : SystemState) (c : CoreId
     (enqueueRunnableOnCore st c tid).objectsAgreeOffRunLinks
       { st with objects := st.objects.insert tid.toObjId (.tcb (tcb.setIpcState .ready)) } := by
   simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hTcb, hFresh,
-    Bool.false_eq_true, if_false]
+    Bool.false_eq_true, ite_false]
   exact SystemState.objectsAgreeOffRunLinks.congr rfl rfl
     (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks _ c tid _)
 
@@ -1217,7 +1217,7 @@ theorem enqueueRunnableOnCore_releaseStateAgree (st : SystemState) (c : CoreId)
   | some tcb =>
     cases hD : wakeDeclines st c tid with
     | true =>
-      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, if_true]
+      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, ite_true]
       exact .refl st
     | false =>
       have hPre := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
@@ -1241,7 +1241,7 @@ theorem enqueueRunnableOnCore_refillViewsKept (st : SystemState) (c : CoreId)
   | some tcb =>
     cases hD : wakeDeclines st c tid with
     | true =>
-      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, if_true]
+      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, ite_true]
       exact .refl st
     | false =>
       have hPre := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
@@ -1263,7 +1263,7 @@ theorem enqueueRunnableOnCore_yieldLinksKept (st : SystemState) (c : CoreId)
   | some tcb =>
     cases hD : wakeDeclines st c tid with
     | true =>
-      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, if_true]
+      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, ite_true]
       exact .refl st
     | false =>
       have hPre := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
@@ -1285,7 +1285,7 @@ theorem enqueueRunnableOnCore_notificationLinksKept (st : SystemState) (c : Core
   | some tcb =>
     cases hD : wakeDeclines st c tid with
     | true =>
-      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, if_true]
+      simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD, ite_true]
       exact .refl st
     | false =>
       have hPre := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
@@ -2057,9 +2057,9 @@ theorem descheduleAtPlacement_unplaced (st : SystemState) (tid : SeLe4n.ThreadId
     simp only [descheduleAtPlacement, descheduleAt, hP]
     by_cases hc : c = p
     · subst hc
-      exact ⟨by rw [removeRunnableOnCore_queuedOn, if_pos ⟨rfl, rfl⟩],
+      exact ⟨by rw [removeRunnableOnCore_queuedOn, ite_eq_left ⟨rfl, rfl⟩],
         removeRunnableOnCore_currentOnCore_ne_self st tid c⟩
-    · rw [removeRunnableOnCore_queuedOn, if_neg (fun h => hc h.2),
+    · rw [removeRunnableOnCore_queuedOn, ite_eq_right (fun h => hc h.2),
         removeRunnableOnCore_currentOnCore_ne st tid p c (fun h => hc h.symm)]
       have hp := placedCoreOf?_sound st tid p hP
       have hPlacedP : st.queuedOn p tid = true
@@ -2089,7 +2089,7 @@ theorem descheduleAtPlacement_placedCoreOf?_ne (st : SystemState) (tid x : SeLe4
     by_cases hc : p = c
     · subst hc
       refine ⟨?_, ?_⟩
-      · rw [removeRunnableOnCore_queuedOn, if_neg (fun h => hne h.1)]
+      · rw [removeRunnableOnCore_queuedOn, ite_eq_right (fun h => hne h.1)]
       · rw [removeRunnableOnCore_currentOnCore_self]
         split
         · rename_i hCur
@@ -2101,7 +2101,7 @@ theorem descheduleAtPlacement_placedCoreOf?_ne (st : SystemState) (tid x : SeLe4
             simp only [beq_iff_eq, Option.some.injEq] at h
             exact absurd h.symm hne
         · rfl
-    · rw [removeRunnableOnCore_queuedOn, if_neg (fun h => hc h.2.symm),
+    · rw [removeRunnableOnCore_queuedOn, ite_eq_right (fun h => hc h.2.symm),
         removeRunnableOnCore_currentOnCore_ne st tid p c hc]
       exact ⟨rfl, rfl⟩
 
@@ -2457,7 +2457,7 @@ theorem setThreadCpuAffinity_determineTargetCore_eq (st stSet : SystemState)
     simp only [SystemState.rewriteObject_objects]
     rw [ObjectStore.getElem?_insert st.objects tid.toObjId
       (.tcb { tcb with cpuAffinity := affinity }) hInv tid.toObjId]
-    simp only [beq_self_eq_true, if_pos]
+    simp only [beq_self_eq_true, ite_eq_left]
     cases affinity <;> rfl
   · exact absurd hSet (by simp)
 

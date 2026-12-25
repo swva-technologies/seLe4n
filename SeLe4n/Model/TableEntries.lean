@@ -141,7 +141,7 @@ theorem fresh_entryIs (u : Unit) (j : Nat) : (fresh u).entryIs j 0 0 := by
     intro i hi
     rw [fresh_bytes]
     simp only [ByteArray.get!, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
-      Array.getElem?_replicate, if_pos hi]
+      Array.getElem?_replicate, ite_eq_left hi]
     rfl
   unfold entryIs le64At
   simp only [hr _ (show entryOffset j < 8192 by omega),
@@ -206,7 +206,7 @@ theorem clearAll_entryIs (t : TableEntries) (j : Nat) : t.clearAll.entryIs j 0 0
     intro i hi
     rw [clearAll_bytes]
     simp only [ByteArray.get!, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
-      Array.getElem?_replicate, if_pos hi]
+      Array.getElem?_replicate, ite_eq_left hi]
     rfl
   unfold entryIs le64At
   simp only [hr _ (show entryOffset j < 8192 by omega),
@@ -272,7 +272,7 @@ theorem wordAtU_eq (t : TableEntries) (base : USize) (hb : base.toNat ≤ 8184) 
     rcases System.Platform.numBits_eq with h | h <;>
       simp only [USize.toNat_ofNat, h, Nat.reducePow] <;> omega
   unfold wordAtU le64At
-  rw [dif_pos hb']
+  rw [dite_eq_left hb']
   simp only [WordArray.uget_eq_get!, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
     usize_add_toNat _ hb (by omega : (2:Nat) < 16), usize_add_toNat _ hb (by omega : (3:Nat) < 16),
     usize_add_toNat _ hb (by omega : (4:Nat) < 16), usize_add_toNat _ hb (by omega : (5:Nat) < 16),
@@ -343,7 +343,7 @@ theorem setWordAtU_bytes (t : TableEntries) (base : USize) (x : UInt64)
     rcases System.Platform.numBits_eq with h | h <;>
       simp only [USize.toNat_ofNat, h, Nat.reducePow] <;> omega
   unfold setWordAtU
-  rw [dif_pos hb']
+  rw [dite_eq_left hb']
   simp only [setByteU_bytes, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
     usize_add_toNat _ hb (by omega : (2:Nat) < 16), usize_add_toNat _ hb (by omega : (3:Nat) < 16),
     usize_add_toNat _ hb (by omega : (4:Nat) < 16), usize_add_toNat _ hb (by omega : (5:Nat) < 16),

@@ -415,18 +415,18 @@ theorem setPriorityOnCore_of_admitted (st : SystemState)
         congr 2
         unfold priorityRescheduleOnCoreState
         by_cases hP : decide (newPriority.val < targetTcb.priority.val) = true
-        · rw [if_pos hP, hP, Bool.true_and]
+        · rw [ite_eq_left hP, hP, Bool.true_and]
           cases runningCoreOf? st vTargetTid.val with
           | none => rfl
           | some rc =>
             by_cases hE : (rc == executingCore) = true
             · have hE' : (some rc).isEqSome executingCore = true := by
                 simpa [Option.isEqSome] using hE
-              simp only [if_pos hE, if_pos hE']
+              simp only [ite_eq_left hE, ite_eq_left hE']
             · have hE' : (some rc).isEqSome executingCore = false := by
                 simpa [Option.isEqSome] using hE
               simp only [hE, hE', Bool.false_eq_true, ↓reduceIte]
-        · rw [if_neg hP]
+        · rw [ite_eq_right hP]
           simp only [Bool.not_eq_true] at hP
           rw [hP, Bool.false_and]; rfl
 

@@ -260,7 +260,7 @@ caller passes no capability. -/
   · simp [h0]
   · by_cases h8 : cap.targetTag = 7
     · simp [h8]
-    · simp only [h0, h8, if_false, Bool.false_and,
+    · simp only [h0, h8, ite_false, Bool.false_and,
         (by simp [h0, h8] : (cap.targetTag == 0 || cap.targetTag == 7) = false)]
       repeat' split
       all_goals first

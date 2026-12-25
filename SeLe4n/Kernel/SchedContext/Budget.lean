@@ -131,7 +131,7 @@ theorem SchedContext.appendTailRecord_tailSlot (sc : SchedContext) (n a t : UInt
     · simp [h]
   · obtain ⟨k, rfl⟩ : ∃ k, j = k + 7 := ⟨j - 7, by omega⟩
     simp only [SchedContext.tailSlot]
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
 
 /-- WS-ZA ZA6.4: the number of slots in use behind the first pending refill, a
 word. -/
@@ -291,9 +291,9 @@ theorem SchedContext.refillSize_eq (sc : SchedContext) :
   rw [UInt64.toNat_add]
   have h2 := sc.tailUsedWord_succ
   by_cases h : 0 < sc.budgetRemaining.val
-  · rw [if_pos h, if_pos (hb.mpr h)]
+  · rw [ite_eq_left h, ite_eq_left (hb.mpr h)]
     split <;> simp only [h2, UInt64.reduceToNat] <;> omega
-  · rw [if_neg h, if_neg (mt hb.mp h)]
+  · rw [ite_eq_right h, ite_eq_right (mt hb.mp h)]
     split <;> simp only [h2, UInt64.reduceToNat] <;> omega
 
 @[simp] theorem SchedContext.refillClear_replenishments (sc : SchedContext) :
@@ -306,7 +306,7 @@ theorem SchedContext.replenishments_of_slots {sc : SchedContext}
     (hslot : ∀ j (h : j < L.length), sc.tailSlot j = L[j]) :
     sc.replenishments =
       { amount := ⟨sc.refillHeadAmount⟩, eligibleAt := sc.refillHeadEligibleAt } :: L := by
-  rw [SchedContext.replenishments_eq, if_pos hp, hlen]
+  rw [SchedContext.replenishments_eq, ite_eq_left hp, hlen]
   congr 1
   apply List.ext_getElem (by simp)
   intro j h1 _
@@ -329,8 +329,8 @@ theorem SchedContext.refillPush_replenishments (sc : SchedContext) (a t : UInt64
   unfold SchedContext.refillPush
   by_cases hP : sc.refillHeadPresent = true
   · have hu : sc.tailUsed < refillTailCapacity := by
-      rw [if_pos hP] at h; unfold refillTailCapacity; omega
-    rw [if_pos hP, if_pos (sc.tailUsedWord_lt_iff.mpr hu),
+      rw [ite_eq_left hP] at h; unfold refillTailCapacity; omega
+    rw [ite_eq_left hP, ite_eq_left (sc.tailUsedWord_lt_iff.mpr hu),
       SchedContext.replenishments_of_present hP, List.cons_append]
     have hk : (sc.appendTailRecord sc.tailUsedWord a t).tailUsed = sc.tailUsed + 1 :=
       SchedContext.tailUsed_of_count sc.tailUsedWord_succ hu
@@ -341,11 +341,11 @@ theorem SchedContext.refillPush_replenishments (sc : SchedContext) (a t : UInt64
     rw [SchedContext.appendTailRecord_tailSlot]
     simp only [List.length_append, List.length_singleton, sc.refillTail_length'] at hj
     by_cases hjn : j = sc.tailUsed
-    · subst hjn; rw [if_pos ⟨rfl, hu⟩]; simp [sc.refillTail_length']
-    · rw [if_neg (fun h => hjn h.1), List.getElem_append_left (by rw [sc.refillTail_length']; omega),
+    · subst hjn; rw [ite_eq_left ⟨rfl, hu⟩]; simp [sc.refillTail_length']
+    · rw [ite_eq_right (fun h => hjn h.1), List.getElem_append_left (by rw [sc.refillTail_length']; omega),
         sc.refillTail_getElem]
   · simp only [Bool.not_eq_true] at hP
-    rw [if_neg (by simp [hP])]
+    rw [ite_eq_right (by simp [hP])]
     simp [hP]
 
 theorem SchedContext.refillSetLast_replenishments (sc : SchedContext) (a t : UInt64) :
@@ -354,15 +354,15 @@ theorem SchedContext.refillSetLast_replenishments (sc : SchedContext) (a t : UIn
       else sc.replenishments.dropLast ++ [{ amount := ⟨a⟩, eligibleAt := t }] := by
   unfold SchedContext.refillSetLast
   by_cases hP : sc.refillHeadPresent = true
-  · rw [if_pos hP, SchedContext.replenishments_of_present hP,
-      if_neg (List.cons_ne_nil _ _)]
+  · rw [ite_eq_left hP, SchedContext.replenishments_of_present hP,
+      ite_eq_right (List.cons_ne_nil _ _)]
     by_cases h0 : sc.tailUsed = 0
-    · rw [if_pos (sc.tailUsedWord_eq_zero_iff.mpr h0)]
+    · rw [ite_eq_left (sc.tailUsedWord_eq_zero_iff.mpr h0)]
       have hT : sc.refillTail = [] := by
         rw [← List.length_eq_zero_iff, sc.refillTail_length', h0]
       rw [hT]
       simp [hP]
-    · rw [if_neg (mt sc.tailUsedWord_eq_zero_iff.mp h0)]
+    · rw [ite_eq_right (mt sc.tailUsedWord_eq_zero_iff.mp h0)]
       have hpred := sc.tailUsedWord_pred h0
       have hk : (sc.appendTailRecord (sc.tailUsedWord - 1) a t).tailUsed = sc.tailUsed := by
         have := sc.tailUsed_le
@@ -383,10 +383,10 @@ theorem SchedContext.refillSetLast_replenishments (sc : SchedContext) (a t : UIn
       simp only [List.length_append, List.length_singleton] at hj
       rw [SchedContext.appendTailRecord_tailSlot, hpred]
       by_cases hjn : j = sc.tailUsed - 1
-      · rw [if_pos ⟨hjn, by have := sc.tailUsed_le; omega⟩]
+      · rw [ite_eq_left ⟨hjn, by have := sc.tailUsed_le; omega⟩]
         have hjL : j = L.length := by omega
         subst hjL; simp
-      · rw [if_neg (fun h => hjn h.1), List.getElem_append_left (by omega)]
+      · rw [ite_eq_right (fun h => hjn h.1), List.getElem_append_left (by omega)]
         have hj' : j < sc.refillTail.length := by rw [sc.refillTail_length']; omega
         rw [← sc.refillTail_getElem j hj']
         simp only [hL, List.getElem_append_left (show j < L.length by omega)]
@@ -398,7 +398,7 @@ theorem SchedContext.refillPop_replenishments (sc : SchedContext) :
   unfold SchedContext.refillPop
   by_cases h : sc.refillHeadPresent = true ∧ 0 < sc.tailUsed
   · obtain ⟨hP, hk⟩ := h
-    rw [if_pos (by simp [hP, sc.tailUsedWord_pos_iff.mpr hk]), SchedContext.replenishments_of_present hP, List.tail_cons]
+    rw [ite_eq_left (by simp [hP, sc.tailUsedWord_pos_iff.mpr hk]), SchedContext.replenishments_of_present hP, List.tail_cons]
     obtain ⟨k, hk'⟩ : ∃ k, sc.tailUsed = k + 1 := ⟨sc.tailUsed - 1, by omega⟩
     have hT : sc.refillTail = sc.tailSlot 0 :: (List.range k).map (fun j => sc.tailSlot (j + 1)) := by
       rw [SchedContext.refillTail_eq_tailUsed, hk', List.range_succ_eq_map]; simp
@@ -415,7 +415,7 @@ theorem SchedContext.refillPop_replenishments (sc : SchedContext) :
     simp only [List.getElem_map, List.getElem_range]
     match j, hj6 with
     | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ => rfl
-  · rw [if_neg (by simp only [Bool.and_eq_true, decide_eq_true_eq, sc.tailUsedWord_pos_iff]; exact h)]
+  · rw [ite_eq_right (by simp only [Bool.and_eq_true, decide_eq_true_eq, sc.tailUsedWord_pos_iff]; exact h)]
     by_cases hP : sc.refillHeadPresent = true
     · have hk : sc.tailUsed = 0 := by
         exact Classical.byContradiction fun hc => h ⟨hP, Nat.pos_of_ne_zero hc⟩
@@ -439,7 +439,7 @@ theorem SchedContext.lastRefill_eq (sc : SchedContext) (r : ReplenishmentEntry)
         have hle := sc.tailUsed_le
         unfold refillTailCapacity maxReplenishments at hle
         rw [UInt64.toNat_toUInt8, sc.tailUsedWord_pred h0]; omega
-      rw [if_neg h0', if_neg h0', hidx]
+      rw [ite_eq_right h0', ite_eq_right h0', hidx]
       have hne : sc.refillTail ≠ [] := by
         rw [← List.length_pos_iff, sc.refillTail_length']; omega
       rw [List.getLast?_cons, List.getLast?_eq_some_getLast hne] at h
@@ -589,7 +589,7 @@ theorem SchedContext.scheduleUsed_replenishments (sc : SchedContext) (a t : UInt
     omega
   unfold SchedContext.scheduleUsed scheduleUsedList
   by_cases hP : sc.refillHeadPresent = true
-  · rw [if_pos hP]
+  · rw [ite_eq_left hP]
     have hne : sc.replenishments ≠ [] := by rw [sc.replenishments_of_present hP]; simp
     obtain ⟨l, hl⟩ : ∃ l, sc.replenishments.getLast? = some l :=
       ⟨_, List.getLast?_eq_some_getLast hne⟩
@@ -598,13 +598,13 @@ theorem SchedContext.scheduleUsed_replenishments (sc : SchedContext) (a t : UInt
     dsimp only
     rw [← hla, ← hlt]
     split
-    · rw [SchedContext.refillSetLast_replenishments, if_neg hne]
+    · rw [SchedContext.refillSetLast_replenishments, ite_eq_right hne]
     · split
-      · rw [SchedContext.refillSetLast_replenishments, if_neg hne]
+      · rw [SchedContext.refillSetLast_replenishments, ite_eq_right hne]
       · rename_i hF
         rw [SchedContext.refillPush_replenishments _ _ _ (hNotFull (by simpa using hF))]
   · simp only [Bool.not_eq_true] at hP
-    rw [if_neg (by simp [hP])]
+    rw [ite_eq_right (by simp [hP])]
     have h0 : sc.replenishments = [] := by simp [SchedContext.replenishments, hP]
     rw [SchedContext.refillPush_replenishments _ _ _ (by rw [h0]; decide), h0]
     rfl
@@ -785,7 +785,7 @@ theorem tailSlotWrite_eq_wordChoose (old k n v : UInt64) :
   rw [wordChoose_eq]
   by_cases h : k = n
   · subst h; simp
-  · rw [if_neg h, decide_eq_false (fun h' => h (by
+  · rw [ite_eq_right h, decide_eq_false (fun h' => h (by
       rw [← UInt64.add_sub_cancel k 1, ← h', UInt64.add_sub_cancel]))]
     rfl
 
@@ -846,7 +846,7 @@ theorem SchedContext.scheduleUsed_eq_usedWritten (sc : SchedContext) (a t : UInt
       (decide (t ≤ timeAdd sc.lastRefillAt sc.lastRefillAmount) || sc.refillFull)) := by
     intro hp
     unfold SchedContext.usedMerges SchedContext.refillFull SchedContext.refillSize
-    rw [if_pos hp]
+    rw [ite_eq_left hp]
   unfold SchedContext.scheduleUsed SchedContext.usedWritten SchedContext.usedSlot
     SchedContext.usedAmount SchedContext.usedAt SchedContext.usedCount SchedContext.usedPresent
   cases hp : sc.refillHeadPresent
@@ -884,7 +884,7 @@ theorem SchedContext.scheduleUsed_eq_usedWritten (sc : SchedContext) (a t : UInt
   unfold SchedContext.refillBudgetCheck
   dsimp only
   by_cases hs : usage = 0 ∨ sc.budgetRemaining.word = 0
-  · rw [if_pos hs]
+  · rw [ite_eq_left hs]
     unfold SchedContext.refillBudgetCheckImpl SchedContext.usedSlot SchedContext.usedCount
       SchedContext.usedPresent SchedContext.chargedActive
     have hA : timeMin sc.budgetRemaining.word usage = 0 := by
@@ -893,11 +893,11 @@ theorem SchedContext.scheduleUsed_eq_usedWritten (sc : SchedContext) (a t : UInt
       · subst h; split
         · rename_i h'; exact UInt64.le_antisymm h' (UInt64.zero_le)
         · rfl
-      · rw [h, if_pos UInt64.zero_le]
+      · rw [h, ite_eq_left UInt64.zero_le]
     have hH : timeSub sc.budgetRemaining.word usage = sc.budgetRemaining.word := by
       unfold timeSub
       rcases hs with h | h
-      · subst h; rw [if_pos UInt64.zero_le, UInt64.sub_zero]
+      · subst h; rw [ite_eq_left UInt64.zero_le, UInt64.sub_zero]
       · rw [h]; split
         · rename_i h'; rw [UInt64.le_antisymm h' UInt64.zero_le]; rfl
         · rfl
@@ -909,32 +909,32 @@ theorem SchedContext.scheduleUsed_eq_usedWritten (sc : SchedContext) (a t : UInt
         have : timeAdd sc.periodStart 0 = sc.periodStart := by
           unfold timeAdd; simp
         rw [this]; split <;> rfl
-      · rw [h, if_pos (decide_eq_true UInt64.zero_le)]
+      · rw [h, ite_eq_left (decide_eq_true UInt64.zero_le)]
     dsimp only
-    rw [hA, hH, hP, if_pos hs]
+    rw [hA, hH, hP, ite_eq_left hs]
     simp [wordChoose_eq]
-  · rw [if_neg hs]
+  · rw [ite_eq_right hs]
     have hu : usage ≠ 0 := fun h => hs (.inl h)
     have hb : sc.budgetRemaining.word ≠ 0 := fun h => hs (.inr h)
     by_cases hle : sc.budgetRemaining.word ≤ usage
-    · rw [if_pos hle, SchedContext.scheduleUsed_eq_usedWritten _ _ _ hb]
-      have hA : timeMin sc.budgetRemaining.word usage = sc.budgetRemaining.word := if_pos hle
+    · rw [ite_eq_left hle, SchedContext.scheduleUsed_eq_usedWritten _ _ _ hb]
+      have hA : timeMin sc.budgetRemaining.word usage = sc.budgetRemaining.word := ite_eq_left hle
       have hH : timeSub sc.budgetRemaining.word usage = 0 := by
         unfold timeSub; split
         · rename_i h'; rw [UInt64.le_antisymm hle h', UInt64.sub_self]
         · rfl
       have hC : sc.chargedActive usage = false := by
         unfold SchedContext.chargedActive
-        rw [if_neg hs, decide_eq_false (UInt64.not_lt.mpr hle)]
+        rw [ite_eq_right hs, decide_eq_false (UInt64.not_lt.mpr hle)]
       unfold SchedContext.refillBudgetCheckImpl
       dsimp only
       rw [hA, hH, hC, decide_eq_true hle, wordChoose_eq]
       rfl
-    · rw [if_neg hle, SchedContext.scheduleUsed_eq_usedWritten _ _ _ hu]
-      have hA : timeMin sc.budgetRemaining.word usage = usage := if_neg hle
+    · rw [ite_eq_right hle, SchedContext.scheduleUsed_eq_usedWritten _ _ _ hu]
+      have hA : timeMin sc.budgetRemaining.word usage = usage := ite_eq_right hle
       have hC : sc.chargedActive usage = true := by
         unfold SchedContext.chargedActive
-        rw [if_neg hs, decide_eq_true (UInt64.not_le.mp hle)]
+        rw [ite_eq_right hs, decide_eq_true (UInt64.not_le.mp hle)]
       unfold SchedContext.refillBudgetCheckImpl
       dsimp only
       rw [hA, hC, decide_eq_false hle, wordChoose_eq]
@@ -1695,7 +1695,7 @@ theorem SchedContext.refillBudgetCheck_refillsFit (sc : SchedContext) (usage : U
         simp only [SchedContext.replenishments_mk_self] at *
         have hb : 0 < sc.budgetRemaining.val := by (simp only [timeNat, UInt64.reduceToNat] at *; omega)
         have hs : 0 < (timeSub sc.budgetRemaining.word usage).toNat := by (simp only [timeNat, UInt64.reduceToNat] at *; omega)
-        rw [if_pos hb] at hf; rw [Budget.val_mk, if_pos hs]
+        rw [ite_eq_left hb] at hf; rw [Budget.val_mk, ite_eq_left hs]
         exact hf
 
 theorem SchedContext.releaseOne_refillsPositive (sc : SchedContext) (now : UInt64)
@@ -1746,7 +1746,7 @@ theorem SchedContext.releaseDue_iff_word (sc : SchedContext) (now : UInt64) :
 theorem SchedContext.releaseOne_replenishments_of_due (sc : SchedContext) (now : UInt64)
     (h : sc.releaseDue now = true) : (sc.releaseOne now).replenishments = sc.replenishments.tail := by
   unfold SchedContext.releaseOne
-  rw [if_pos ((sc.releaseDue_iff_word now).mp h)]
+  rw [ite_eq_left ((sc.releaseDue_iff_word now).mp h)]
   exact sc.refillPop_replenishments
 
 /-- **After the releases, a used-up head means the first pending refill is not
@@ -1759,16 +1759,16 @@ theorem SchedContext.releaseReadyHeadN_pending_after (now : UInt64) :
   | 0, s, hl, _, hP => by
     rw [SchedContext.replenishments_length] at hl
     simp only [SchedContext.releaseReadyHeadN] at hP ⊢
-    rw [if_pos hP] at hl; omega
+    rw [ite_eq_left hP] at hl; omega
   | n + 1, s, hl, hB, hP => by
     unfold SchedContext.releaseReadyHeadN at *
     split at hB
     · rename_i hd
-      rw [if_pos hd] at hP ⊢
+      rw [ite_eq_left hd] at hP ⊢
       refine SchedContext.releaseReadyHeadN_pending_after now n _ ?_ hB hP
       rw [s.releaseOne_replenishments_of_due now hd, List.length_tail]; omega
     · rename_i hd
-      rw [if_neg hd] at hP ⊢
+      rw [ite_eq_right hd] at hP ⊢
       exact UInt64.not_le.mp fun hle => hd ((s.releaseDue_iff now).mpr ⟨hB, hP, hle⟩)
 
 theorem SchedContext.releaseReadyHead_pending_after (sc : SchedContext) (now : UInt64)
@@ -2053,7 +2053,7 @@ theorem SchedContext.refillUnblockCheck_head (sc : SchedContext) (t : UInt64)
       (sc.refillUnblockCheck t).budget = sc.budget ∧
       sc.budgetRemaining.val ≤ (sc.refillUnblockCheck t).budgetRemaining.val := by
   unfold SchedContext.refillUnblockCheck
-  rw [if_pos ⟨UInt64.lt_iff_toNat_lt.mpr hB, hT⟩]
+  rw [ite_eq_left ⟨UInt64.lt_iff_toNat_lt.mpr hB, hT⟩]
   exact SchedContext.mergeOverlapping_fields _ { sc with periodStart := t }
 
 /-- WS-ZA ZA6.33: the check runs only on a head with budget, which it only
@@ -2273,7 +2273,7 @@ theorem RefillEvent.step (sc : SchedContext) (e : RefillEvent) (w : Nat) (c : UI
         · rename_i hi
           have : ¬ (w ≤ τ.toNat ∧ τ.toNat < w + sc.period.val) := fun h => hi ⟨hB, h⟩
           by_cases hτ : τ.toNat < w <;> omega
-      · rw [if_neg (fun h => hB h.1), Nat.zero_add]
+      · rw [ite_eq_right (fun h => hB h.1), Nat.zero_add]
         exact SchedContext.chargeBudget_tokensBefore _ _ _ _ _ hw
     · unfold SchedContext.chargeBudget
       apply SchedContext.releaseReadyHead_ready _ _ (timeAdd τ 1) _ (UInt64.le_refl _)
@@ -2285,7 +2285,7 @@ theorem RefillEvent.step (sc : SchedContext) (e : RefillEvent) (w : Nat) (c : UI
       · have h0 : sc.budgetRemaining.val = 0 := by omega
         have hu : sc.refillUnblockCheck τ = sc := by
           unfold SchedContext.refillUnblockCheck
-          rw [if_neg]
+          rw [ite_eq_right]
           rintro ⟨h, -⟩
           exact hB (UInt64.lt_iff_toNat_lt.mp h)
         rw [hu] at hB2 ⊢
@@ -2384,7 +2384,7 @@ theorem SchedContext.refillBudgetCheck_partial (sc : SchedContext) (u : UInt64)
     (sc.refillBudgetCheck u).budgetRemaining.val = sc.budgetRemaining.val - u.toNat := by
   unfold SchedContext.refillBudgetCheck
   dsimp only
-  rw [if_neg (by (simp only [timeNat, UInt64.reduceToNat] at *; omega)), if_neg (by (simp only [timeNat, UInt64.reduceToNat] at *; omega)), (SchedContext.scheduleUsed_head _ _ _).1]
+  rw [ite_eq_right (by (simp only [timeNat, UInt64.reduceToNat] at *; omega)), ite_eq_right (by (simp only [timeNat, UInt64.reduceToNat] at *; omega)), (SchedContext.scheduleUsed_head _ _ _).1]
   exact timeSub_toNat _ _
 
 /-- **A tick that does not exhaust charges a head holding budget.** -/
@@ -2409,10 +2409,10 @@ theorem SchedContext.chargeBudget_tick_pos (sc : SchedContext) (start now : UInt
         decide_eq_true_eq] at h
       obtain ⟨⟨⟨⟨hB0, hT⟩, hP⟩, hE⟩, hA⟩ := h
       unfold SchedContext.refillUnblockCheck
-      rw [if_pos ⟨hB0, hT⟩]
+      rw [ite_eq_left ⟨hB0, hT⟩]
       show 1 < (SchedContext.mergeOverlapping 8 { sc with periodStart := start }).budgetRemaining.val
       unfold SchedContext.mergeOverlapping
-      rw [if_pos ⟨hP, hE⟩]
+      rw [ite_eq_left ⟨hP, hE⟩]
       have := (SchedContext.mergeOverlapping_fields 7
         { ({ sc with periodStart := start } : SchedContext).refillPop with
           budgetRemaining := ⟨timeAdd sc.budgetRemaining.word sc.refillHeadAmount⟩ }).2.2.2
@@ -2421,7 +2421,7 @@ theorem SchedContext.chargeBudget_tick_pos (sc : SchedContext) (start now : UInt
     · by_cases hc : 0 < sc.budgetRemaining.word ∧ sc.periodStart ≤ start
       · exact Nat.lt_of_lt_of_le (by (simp only [timeNat, UInt64.reduceToNat] at *; omega))
           (sc.refillUnblockCheck_head start (UInt64.lt_iff_toNat_lt.mp hc.1) hc.2).2.2.2
-      · unfold SchedContext.refillUnblockCheck; rw [if_neg hc]; (simp only [timeNat, UInt64.reduceToNat] at *; omega)
+      · unfold SchedContext.refillUnblockCheck; rw [ite_eq_right hc]; (simp only [timeNat, UInt64.reduceToNat] at *; omega)
   have hu' : 1 < (sc.refillUnblockCheck start).budgetRemaining.word := UInt64.lt_iff_toNat_lt.mpr hu
   unfold SchedContext.chargeBudget
   show 0 < (SchedContext.releaseReadyHead _ _).budgetRemaining.val
@@ -2454,13 +2454,13 @@ theorem SchedContext.refillUpdateFrom_parts (sc : SchedContext) (ha ht nb np now
           (if ha < nb then [{ amount := ⟨timeSub nb ha⟩, eligibleAt := timeAdd ht np }] else [])) := by
   intro s
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · simp only [s, SchedContext.refillUpdateFrom, if_pos h]
+  · simp only [s, SchedContext.refillUpdateFrom, ite_eq_left h]
     split
     · refine ⟨by simp [SchedContext.refillPush_budgetRemaining],
         (SchedContext.fields_of_pendingErased (SchedContext.refillPush_pendingErased _ _ _)).2.2.2.2.2.2.2.1, ?_⟩
       rw [SchedContext.refillPush_replenishments_of_empty _ _ _ rfl]
     · exact ⟨rfl, rfl, by simp [SchedContext.replenishments]⟩
-  · simp only [s, SchedContext.refillUpdateFrom, if_neg h]
+  · simp only [s, SchedContext.refillUpdateFrom, ite_eq_right h]
     split
     · refine ⟨by simp [SchedContext.refillPush_budgetRemaining], ?_⟩
       rw [SchedContext.refillPush_refillPush_replenishments_of_empty _ _ _ _ _ rfl]
@@ -2500,7 +2500,7 @@ theorem SchedContext.refillUpdateFrom_refillsFit (sc : SchedContext) (ha ht nb n
     have := hl (ha < nb) { amount := ⟨timeSub nb ha⟩, eligibleAt := timeAdd ht np }
     have := (sc.refillUpdateFrom ha ht nb np now).minRefills_le_refillLimit
     unfold configureMinRefills at this
-    simp only [List.length_cons, Budget.val_mk, UInt64.reduceToNat, Nat.lt_irrefl, if_false]; omega
+    simp only [List.length_cons, Budget.val_mk, UInt64.reduceToNat, Nat.lt_irrefl, ite_false]; omega
 
 /-- After `refill_update`, a used-up head means its refill is not yet released,
 and a head holding budget is released by `now`. -/

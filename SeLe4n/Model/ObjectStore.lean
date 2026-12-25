@@ -133,15 +133,15 @@ word does not place goes through `slotIndex` (`get?_eq_impl`). -/
   unfold get? getImpl
   dsimp only
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
-  · rw [dif_pos h]
+  · rw [dite_eq_left h]
     have hv := usize_toNat_of_toUInt64 h.1
     have hl : id.val < s.cap := s.hCap ▸ hv ▸ usize_lt_array_size h.2
-    rw [dif_pos hl]
+    rw [dite_eq_left hl]
     simp only [Array.uget, hv]
-  · rw [dif_neg h, slotIndex_eq]
+  · rw [dite_eq_right h, slotIndex_eq]
     by_cases hl : id.val < s.cap
-    · rw [dif_pos hl, dif_pos (s.hCap ▸ hl)]
-    · rw [dif_neg hl, dif_neg (s.hCap ▸ hl)]
+    · rw [dite_eq_left hl, dite_eq_left (s.hCap ▸ hl)]
+    · rw [dite_eq_right hl, dite_eq_right (s.hCap ▸ hl)]
 
 /-- Proof-bounded lookup (required by `GetElem?`). -/
 instance : GetElem ObjectStore SeLe4n.ObjId KernelObject (fun s id => (s.get? id).isSome) where
@@ -252,24 +252,24 @@ private theorem mapValueAtImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
   unfold mapValueAtImpl
   dsimp only
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
-  · rw [dif_pos h]
+  · rw [dite_eq_left h]
     have hv := usize_toNat_of_toUInt64 h.1
     rw [← mapValueAtSlot_congr s hv (hv ▸ id.val_lt) id.val_lt f]
     unfold mapValueAtSlot
-    rw [dif_pos (usize_lt_array_size h.2)]
+    rw [dite_eq_left (usize_lt_array_size h.2)]
     rfl
-  · rw [dif_neg h]; rfl
+  · rw [dite_eq_right h]; rfl
 
 @[csimp] theorem mapValueAt_eq_impl : @mapValueAt = @mapValueAtImpl := by
   funext s id f
   rw [mapValueAtImpl_eq_slot]
   unfold mapValueAt mapValueAtSlot applyObjectUpdate
   by_cases h : id.val < s.slots.size
-  · simp only [dif_pos h]
+  · simp only [dite_eq_left h]
     generalize hv : s.slots[id.val] = cell
     cases cell with
     | some o =>
-      simp only [Option.isSome_some, if_true]
+      simp only [Option.isSome_some, ite_true]
       congr 1
       apply Array.ext
       · simp
@@ -277,11 +277,11 @@ private theorem mapValueAtImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
         simp only [Array.getElem_set, Array.getElem_modify]
         split <;> simp_all
     | none =>
-      simp only [Option.isSome_none, Bool.false_eq_true, if_false]
+      simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
       have := modify_eq_self (a := s.slots) (i := id.val) (g := Option.map f)
         (fun hi => by rw [hv]; rfl)
       simp only [this]
-  · simp only [dif_neg h]
+  · simp only [dite_eq_right h]
     have := modify_eq_self (a := s.slots) (i := id.val) (g := Option.map f)
       (fun hi => absurd hi h)
     simp only [this]
@@ -372,20 +372,20 @@ private theorem insertNoResizeImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
   unfold insertNoResizeImpl
   dsimp only
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
-  · rw [dif_pos h]
+  · rw [dite_eq_left h]
     have hv := usize_toNat_of_toUInt64 h.1
     rw [← insertNoResizeSlot_congr s hv (hv ▸ id.val_lt) id.val_lt obj]
     unfold insertNoResizeSlot
-    rw [dif_pos (usize_lt_array_size h.2)]
+    rw [dite_eq_left (usize_lt_array_size h.2)]
     rfl
-  · rw [dif_neg h]; rfl
+  · rw [dite_eq_right h]; rfl
 
 @[csimp] theorem insertNoResize_eq_impl : @insertNoResize = @insertNoResizeImpl := by
   funext s id obj
   rw [insertNoResizeImpl_eq_slot]
   unfold insertNoResize insertNoResizeSlot
   by_cases h : id.val < s.slots.size
-  · simp only [dif_pos h]
+  · simp only [dite_eq_left h]
     generalize hv : s.slots[id.val] = cell
     cases cell with
     | some o =>
@@ -404,7 +404,7 @@ private theorem insertNoResizeImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
       · intro j h1 h2
         simp only [Array.getElem_set]
         split <;> simp_all
-  · simp only [dif_neg h]
+  · simp only [dite_eq_right h]
 
 /-- The store with its array extended to `n` slots (no shorter than it was). -/
 def grow (s : ObjectStore) (n : Nat) : ObjectStore :=
@@ -428,11 +428,11 @@ theorem belowCapacity_eq (s : ObjectStore) (id : SeLe4n.ObjId) :
   unfold belowCapacity
   dsimp only
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have hv := usize_toNat_of_toUInt64 h.1
     have hl : id.val < s.cap := s.hCap ▸ hv ▸ usize_lt_array_size h.2
     simp [hl]
-  · rw [if_neg h, slotIndex_eq]
+  · rw [ite_eq_right h, slotIndex_eq]
 
 /-- **`fits` as compiled**: the capacity test asks the id's machine word. -/
 @[inline] def fitsImpl (s : ObjectStore) (id : SeLe4n.ObjId) : Bool :=
@@ -495,13 +495,13 @@ private theorem erase_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId) :
   unfold erase
   dsimp only
   by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
-  · rw [dif_pos h]
+  · rw [dite_eq_left h]
     have hv := usize_toNat_of_toUInt64 h.1
     rw [← eraseSlot_congr s hv (hv ▸ id.val_lt) id.val_lt]
     unfold eraseSlot
-    rw [dif_pos (usize_lt_array_size h.2)]
+    rw [dite_eq_left (usize_lt_array_size h.2)]
     rfl
-  · rw [dif_neg h]; rfl
+  · rw [dite_eq_right h]; rfl
 
 /-- The number of objects stored. -/
 @[inline] def size (s : ObjectStore) : Nat := s.count
@@ -569,8 +569,8 @@ private theorem getElem?_slots (s : ObjectStore) (id : SeLe4n.ObjId) :
     s[id]? = if h : id.val < s.slots.size then s.slots[id.val] else none := by
   rw [getElem?_eq_get?]; unfold get?
   by_cases h : id.val < s.cap
-  · rw [dif_pos h, dif_pos (s.hCap ▸ h)]
-  · rw [dif_neg h, dif_neg (s.hCap ▸ h)]
+  · rw [dite_eq_left h, dite_eq_left (s.hCap ▸ h)]
+  · rw [dite_eq_right h, dite_eq_right (s.hCap ▸ h)]
 
 /-- The capacity is the array's size. -/
 private theorem capacity_eq (s : ObjectStore) : s.capacity = s.slots.size := s.hCap.symm
@@ -583,12 +583,12 @@ theorem getElem?_mapValueAt (s : ObjectStore) (id id' : SeLe4n.ObjId)
   rw [getElem?_slots, getElem?_slots]
   unfold mapValueAt
   by_cases hlt : id'.val < s.slots.size
-  · rw [dif_pos (by simpa using hlt), dif_pos hlt]
+  · rw [dite_eq_left (by simpa using hlt), dite_eq_left hlt]
     by_cases e : id = id'
     · subst e; simp [Array.getElem_modify]
     · have hv : id.val ≠ id'.val := fun h => e (SeLe4n.ObjId.val_inj.1 h)
       simp [Array.getElem_modify, hv, e]
-  · rw [dif_neg (by simpa using hlt), dif_neg hlt]
+  · rw [dite_eq_right (by simpa using hlt), dite_eq_right hlt]
     split <;> rfl
 
 /-- A write to a present id is the in-place update to the written object. -/
@@ -598,8 +598,8 @@ theorem insertNoResize_of_some {s : ObjectStore} {id : SeLe4n.ObjId} {v : Kernel
   rw [getElem?_slots] at h
   unfold insertNoResize mapValueAt
   split
-  · next hl => rw [dif_pos hl] at h; rw [h]
-  · next hl => rw [dif_neg hl] at h; cases h
+  · next hl => rw [dite_eq_left hl] at h; rw [h]
+  · next hl => rw [dite_eq_right hl] at h; cases h
 
 /-- A write to an empty slot below the capacity fills it and counts it. -/
 theorem insertNoResize_of_none {s : ObjectStore} {id : SeLe4n.ObjId}
@@ -608,9 +608,9 @@ theorem insertNoResize_of_none {s : ObjectStore} {id : SeLe4n.ObjId}
       ⟨s.slots.set id.val (some obj) (s.hCap ▸ hl), s.count + 1, s.cap, by simp [s.hCap],
         s.hHigh.set id.val_lt _ _⟩ := by
   have hl' : id.val < s.slots.size := s.capacity_eq ▸ hl
-  rw [getElem?_slots, dif_pos hl'] at h
+  rw [getElem?_slots, dite_eq_left hl'] at h
   unfold insertNoResize
-  rw [dif_pos hl']; rw [h]
+  rw [dite_eq_left hl']; rw [h]
 
 /-- A lookup after a write below the capacity: the written object at its own
 id, and what it read before at any other. -/
@@ -649,9 +649,9 @@ private theorem entryAt_eq (s : ObjectStore) (i : Nat) :
       if h : i < s.slots.size then s.slots[i].map (fun o => (SeLe4n.ObjId.ofNat i, o)) else none := by
   unfold entryAt
   by_cases hWord : i < 2 ^ 64
-  · rw [if_pos hWord, ← getElem?_eq_get?, getElem?_slots, SeLe4n.ObjId.val_ofNat hWord]
+  · rw [ite_eq_left hWord, ← getElem?_eq_get?, getElem?_slots, SeLe4n.ObjId.val_ofNat hWord]
     split <;> rfl
-  · rw [if_neg hWord]
+  · rw [ite_eq_right hWord]
     split
     · next h => rw [s.hHigh i h (by omega)]; rfl
     · rfl
@@ -675,7 +675,7 @@ private theorem entries_eq (s : ObjectStore) :
 private theorem entryAt_of_le {s : ObjectStore} {i : Nat} (h : s.capacity ≤ i) :
     s.entryAt i = none := by
   have : ¬ i < s.slots.size := Nat.not_lt.2 (s.capacity_eq ▸ h)
-  rw [entryAt_eq, dif_neg this]
+  rw [entryAt_eq, dite_eq_right this]
 
 /-- Listing past the capacity lists the same. -/
 private theorem entries_eq_range {s : ObjectStore} {N : Nat} (hN : s.capacity ≤ N) :
@@ -722,7 +722,7 @@ theorem mem_entries {s : ObjectStore} {k : SeLe4n.ObjId} {v : KernelObject} :
       · assumption
       · cases h
     · unfold entryAt
-      rw [if_pos k.val_lt, SeLe4n.ObjId.ofNat_val, ← getElem?_eq_get?, h]; rfl
+      rw [ite_eq_left k.val_lt, SeLe4n.ObjId.ofNat_val, ← getElem?_eq_get?, h]; rfl
 
 /-- The listed ids rise strictly. -/
 theorem entries_keys_lt (s : ObjectStore) :
@@ -750,7 +750,7 @@ theorem fold_eq_foldl_entries {γ : Type} (s : ObjectStore) (init : γ)
       | none => acc := by
     funext acc i
     unfold foldStep
-    rw [entryAt_eq, dif_pos i.isLt]
+    rw [entryAt_eq, dite_eq_left i.isLt]
     cases s.slots[i] <;> rfl
   rw [hstep, entries_eq, capacity_eq]
   have hmap : (List.finRange s.slots.size).map Fin.val = List.range s.slots.size := by
@@ -789,8 +789,8 @@ private theorem perm_of_nodup_of_mem_iff {α : Type} [DecidableEq α] {l l' : Li
   intro a
   rw [count_of_nodup h, count_of_nodup h']
   by_cases ha : a ∈ l
-  · rw [if_pos ha, if_pos ((hm a).1 ha)]
-  · rw [if_neg ha, if_neg (fun e => ha ((hm a).2 e))]
+  · rw [ite_eq_left ha, ite_eq_left ((hm a).1 ha)]
+  · rw [ite_eq_right ha, ite_eq_right (fun e => ha ((hm a).2 e))]
 
 /-! ### The stored ids -/
 
@@ -850,8 +850,8 @@ private theorem getElem?_grow (s : ObjectStore) (n : Nat) (k : SeLe4n.ObjId) :
   rw [getElem?_slots, getElem?_slots]
   unfold grow
   by_cases hk : k.val < s.slots.size
-  · rw [dif_pos (by simp; omega), dif_pos hk, Array.getElem_append_left hk]
-  · rw [dif_neg hk]
+  · rw [dite_eq_left (by simp; omega), dite_eq_left hk, Array.getElem_append_left hk]
+  · rw [dite_eq_right hk]
     split
     · rw [Array.getElem_append_right (by omega)]; simp
     · rfl
@@ -868,12 +868,12 @@ private theorem insert_spec (s : ObjectStore) (id : SeLe4n.ObjId) (obj : KernelO
       (s.fits id = false → 2 * s.capacity ≤ t.capacity) := by
   unfold insert
   by_cases hf : s.fits id = true
-  · refine ⟨s, fun _ => rfl, rfl, Nat.le_refl _, ?_, by rw [if_pos hf], fun _ => rfl,
+  · refine ⟨s, fun _ => rfl, rfl, Nat.le_refl _, ?_, by rw [ite_eq_left hf], fun _ => rfl,
       fun h => by rw [hf] at h; cases h⟩
     unfold fits at hf
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hf
     exact hf.1
-  · refine ⟨s.grow (s.grownCapacity id), getElem?_grow _ _, rfl, ?_, ?_, by rw [if_neg hf],
+  · refine ⟨s.grow (s.grownCapacity id), getElem?_grow _ _, rfl, ?_, ?_, by rw [ite_eq_right hf],
       fun h => absurd h hf, fun _ => ?_⟩
     · rw [capacity_grow]; omega
     · rw [capacity_grow]; unfold grownCapacity capacity; rw [slotIndex_eq]; omega
@@ -899,12 +899,12 @@ theorem getElem?_insert (s : ObjectStore) (id : SeLe4n.ObjId) (obj : KernelObjec
 /-- A lookup after a write to the same id reads the written object. -/
 theorem getElem?_insert_self (s : ObjectStore) (id : SeLe4n.ObjId) (obj : KernelObject)
     (_hExt : s.invExt) : (s.insert id obj)[id]? = some obj := by
-  rw [getElem?_insert', if_pos (beq_self_eq_true id)]
+  rw [getElem?_insert', ite_eq_left (beq_self_eq_true id)]
 
 /-- A lookup after a write to a different id reads what it read before. -/
 theorem getElem?_insert_ne (s : ObjectStore) {id id' : SeLe4n.ObjId} (obj : KernelObject)
     (hNe : id' ≠ id) (_hExt : s.invExt) : (s.insert id obj)[id']? = s[id']? := by
-  rw [getElem?_insert', if_neg (fun e => hNe (eq_of_beq e).symm)]
+  rw [getElem?_insert', ite_eq_right (fun e => hNe (eq_of_beq e).symm)]
 
 /-- A present id is one the store finds. -/
 theorem findsKey_iff {s : ObjectStore} {id : SeLe4n.ObjId} : s.findsKey id = true ↔ s[id]? ≠ none := by
@@ -936,7 +936,7 @@ theorem insert_eq_mapValueAt_of_findsKey {s : ObjectStore} {id : SeLe4n.ObjId}
   have hp := findsKey_iff.1 h
   obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 hp
   unfold insert
-  rw [if_pos (fits_of_findsKey h), insertNoResize_of_some hv]
+  rw [ite_eq_left (fits_of_findsKey h), insertNoResize_of_some hv]
 
 end ObjectStore
 
@@ -1054,7 +1054,7 @@ theorem mapValueAt_of_getElem?_none {s : ObjectStore} {id : SeLe4n.ObjId}
   intro i hi
   simp only [mapValueAt, Array.getElem_modify]
   split
-  · next e => subst e; rw [dif_pos (by simpa [mapValueAt] using hi)] at h; rw [h]; rfl
+  · next e => subst e; rw [dite_eq_left (by simpa [mapValueAt] using hi)] at h; rw [h]; rfl
   · rfl
 
 /-- Two in-place updates agreeing on the present object are one update. -/
@@ -1066,7 +1066,7 @@ theorem mapValueAt_congr {s : ObjectStore} {id : SeLe4n.ObjId} {v : KernelObject
   intro i hi
   simp only [mapValueAt, Array.getElem_modify]
   split
-  · next e => subst e; rw [dif_pos (by simpa [mapValueAt] using hi)] at h; rw [h]; simp [hv]
+  · next e => subst e; rw [dite_eq_left (by simpa [mapValueAt] using hi)] at h; rw [h]; simp [hv]
   · rfl
 
 /-- The identity update changes nothing. -/
@@ -1122,13 +1122,13 @@ theorem findsKey_mapValueAt (s : ObjectStore) (id id' : SeLe4n.ObjId)
 /-- A write to a present id reads the written object there. -/
 theorem getElem?_insert_self_of_findsKey {s : ObjectStore} {id : SeLe4n.ObjId}
     (obj : KernelObject) (_h : s.findsKey id = true) : (s.insert id obj)[id]? = some obj := by
-  rw [getElem?_insert', if_pos (beq_self_eq_true id)]
+  rw [getElem?_insert', ite_eq_left (beq_self_eq_true id)]
 
 /-- A write to a present id reads every other id unchanged. -/
 theorem getElem?_insert_ne_of_findsKey {s : ObjectStore} {id : SeLe4n.ObjId}
     (id' : SeLe4n.ObjId) (obj : KernelObject) (_h : s.findsKey id = true) (hNe : id ≠ id') :
     (s.insert id obj)[id']? = s[id']? := by
-  rw [getElem?_insert', if_neg (fun e => hNe (eq_of_beq e))]
+  rw [getElem?_insert', ite_eq_right (fun e => hNe (eq_of_beq e))]
 
 /-- A write to a present id keeps every id found or not found as before. -/
 theorem findsKey_insert_of_findsKey {s : ObjectStore} {id : SeLe4n.ObjId}
@@ -1162,7 +1162,7 @@ theorem insert_mapValueAt_comm_ne (s : ObjectStore) (x k : SeLe4n.ObjId)
     (hk : s[k]? = some v) (hx : x ≠ k) :
     (s.mapValueAt x F).insert k obj = (s.insert k obj).mapValueAt x F := by
   have hk' : (s.mapValueAt x F)[k]? = some v := by
-    rw [getElem?_mapValueAt, hk, if_neg (fun e => hx (eq_of_beq e))]
+    rw [getElem?_mapValueAt, hk, ite_eq_right (fun e => hx (eq_of_beq e))]
   rw [insert_eq_mapValueAt_of_findsKey _ (findsKey_of_getElem? hk),
     insert_eq_mapValueAt_of_findsKey _ (findsKey_of_getElem? hk')]
   exact (mapValueAt_comm _ _ _ hx).symm
@@ -1195,7 +1195,7 @@ theorem insert_eq_insertNoResize_of_room (s : ObjectStore) (id : SeLe4n.ObjId)
     (obj : KernelObject) (hId : id.val < s.capacity) (h : s.size + 1 < s.capacity) :
     s.insert id obj = s.insertNoResize id obj := by
   unfold insert
-  rw [if_pos]
+  rw [ite_eq_left]
   unfold fits
   simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true]
   exact ⟨hId, Or.inr h⟩
@@ -1246,23 +1246,23 @@ private theorem getElem?_erase (s : ObjectStore) (id id' : SeLe4n.ObjId) :
         simp [Array.getElem_set, hv', e]
     · next hv =>
       by_cases e : id = id'
-      · subst e; rw [if_pos (beq_self_eq_true _), getElem?_slots, dif_pos hl, hv]
-      · rw [if_neg (fun h => e (eq_of_beq h))]
+      · subst e; rw [ite_eq_left (beq_self_eq_true _), getElem?_slots, dite_eq_left hl, hv]
+      · rw [ite_eq_right (fun h => e (eq_of_beq h))]
   · next hl =>
     by_cases e : id = id'
-    · subst e; rw [if_pos (beq_self_eq_true _), getElem?_slots, dif_neg hl]
-    · rw [if_neg (fun h => e (eq_of_beq h))]
+    · subst e; rw [ite_eq_left (beq_self_eq_true _), getElem?_slots, dite_eq_right hl]
+    · rw [ite_eq_right (fun h => e (eq_of_beq h))]
 
 /-- A lookup after a removal of the same id reads nothing. -/
 theorem getElem?_erase_self (s : ObjectStore) (id : SeLe4n.ObjId)
     (_hExt : s.invExt) : (s.erase id)[id]? = none := by
-  rw [getElem?_erase, if_pos (beq_self_eq_true _)]
+  rw [getElem?_erase, ite_eq_left (beq_self_eq_true _)]
 
 /-- A lookup after a removal of another id reads what it read before. -/
 theorem getElem?_erase_ne (s : ObjectStore) (id id' : SeLe4n.ObjId)
     (hNe : ¬(id == id') = true) (_hExt : s.invExt) (_hSize : s.size < s.capacity) :
     (s.erase id)[id']? = s[id']? := by
-  rw [getElem?_erase, if_neg hNe]
+  rw [getElem?_erase, ite_eq_right hNe]
 
 /-- A removal keeps the store's capacity. -/
 @[simp] theorem erase_capacity (s : ObjectStore) (id : SeLe4n.ObjId) :
@@ -1278,9 +1278,9 @@ private theorem count_erase (s : ObjectStore) (id : SeLe4n.ObjId) :
   split
   · next hl =>
     split
-    · next v hv => rw [if_neg (by rw [getElem?_slots, dif_pos hl, hv]; simp)]
-    · next hv => rw [if_pos (by rw [getElem?_slots, dif_pos hl, hv])]
-  · next hl => rw [if_pos (by rw [getElem?_slots, dif_neg hl])]
+    · next v hv => rw [ite_eq_right (by rw [getElem?_slots, dite_eq_left hl, hv]; simp)]
+    · next hv => rw [ite_eq_left (by rw [getElem?_slots, dite_eq_left hl, hv])]
+  · next hl => rw [ite_eq_left (by rw [getElem?_slots, dite_eq_right hl])]
 
 /-- A removal keeps the store well-formed. -/
 theorem invExt_erase (s : ObjectStore) (id : SeLe4n.ObjId) (hExt : s.invExt)

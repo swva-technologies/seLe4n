@@ -580,14 +580,14 @@ theorem switchToThreadOnCore_machine_interruptsEnabled (st : SystemState) (c : C
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       unfold restoreIncomingContextOnCoreUnlessCurrent
       split
       · simp [SystemState.runRemoveOnCore_machine, preemptCurrentOnCore_machine]
       · rw [restoreIncomingContextOnCore_machine_interruptsEnabled,
           SystemState.runRemoveOnCore_machine, preemptCurrentOnCore_machine]
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 theorem handleRescheduleSgiOnCore_machine_interruptsEnabled (st : SystemState) (c : CoreId)
     (st' : SystemState) (h : handleRescheduleSgiOnCore st c = .ok st') :

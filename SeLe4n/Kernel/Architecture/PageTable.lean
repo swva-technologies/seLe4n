@@ -381,8 +381,8 @@ theorem writeUInt64_apply_of_outside (mem : Memory) (a x : PAddr) (w : UInt64)
     (h : x.toNat < a.toNat ∨ a.toNat + 8 ≤ x.toNat) :
     writeUInt64 mem a w x = mem x := by
   simp only [writeUInt64]
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- **WS-BP BP7.8**: a write leaves every word it does not overlap unchanged. -/
 theorem readUInt64_writeUInt64_of_disjoint (mem : Memory) (a b : PAddr) (w : UInt64)

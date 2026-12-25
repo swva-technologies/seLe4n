@@ -427,7 +427,7 @@ theorem messageLength_le (e : KernelError) (w : Bool) : e.messageLength w ≤ 5 
 message registers. -/
 theorem messageLength_of_le_four (e : KernelError) (w : Bool) (h : e.payloadLength ≤ 4) :
     e.messageLength w = e.payloadLength := by
-  unfold messageLength; rw [if_pos (Or.inl h)]
+  unfold messageLength; rw [ite_eq_left (Or.inl h)]
 
 /-! ### The error, from its words
 

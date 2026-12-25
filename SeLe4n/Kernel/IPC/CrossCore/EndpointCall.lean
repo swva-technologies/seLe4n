@@ -572,7 +572,7 @@ theorem endpointCallOnCore_replenishQueueOnCore (endpointId : SeLe4n.ObjId)
       simp only []
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => rfl
         | ok pair =>
@@ -588,7 +588,7 @@ theorem endpointCallOnCore_replenishQueueOnCore (endpointId : SeLe4n.ObjId)
               removeRunnableOnCore_replenishQueueOnCore, wakeThread_replenishQueueOnCore,
               storeTcbReceiveComplete_scheduler_eq _ st2 pair.1 _ hMsg,
               endpointQueuePopHead_scheduler_eq endpointId true st _ pair.1 hPop]
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => rfl
       | ok triple =>
@@ -2134,7 +2134,7 @@ theorem endpointCallOnCore_preserves_objects_invExt
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hObjInv
         | ok pair =>
@@ -2151,7 +2151,7 @@ theorem endpointCallOnCore_preserves_objects_invExt
               (removeRunnableOnCore_objects_invExt _ _ _
                 (wakeThread_preserves_objects_invExt st2 pair.1 executingCore
                   (storeTcbReceiveComplete_preserves_objects_invExt _ st2 pair.1 _ h1 hMsg)))
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hObjInv
       | ok pair =>
@@ -2221,7 +2221,7 @@ theorem endpointCallOnCore_kindPreservingWrite
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact kindPreservingWrite.refl st
         | ok pair =>
@@ -2246,7 +2246,7 @@ theorem endpointCallOnCore_kindPreservingWrite
               (SystemState.updateTcb_kindPreservingWrite _ caller _
                 (removeRunnableOnCore_objects_invExt _ _ _
                   (wakeThread_preserves_objects_invExt st2 pair.1 executingCore h2)))
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact kindPreservingWrite.refl st
       | ok pair =>
@@ -2456,7 +2456,7 @@ theorem endpointCallOnCore_cdt_eq
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only
         | ok pair =>
@@ -2476,7 +2476,7 @@ theorem endpointCallOnCore_cdt_eq
             have eW : (wakeThread st2 pair.1 executingCore).1.cdt = st2.cdt := by
               rw [wakeThread_state_eq_enqueue]; exact e3
             rw [SystemState.updateTcb_cdt, removeRunnableOnCore_cdt, eW, e2, e1]
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only
       | ok pair =>
@@ -2598,7 +2598,7 @@ theorem endpointCallOnCore_sameSchedContextBindings
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact sameSchedContextBindings.refl st
         | ok pair =>
@@ -2622,7 +2622,7 @@ theorem endpointCallOnCore_sameSchedContextBindings
               (sameSchedContextBindings.of_updateTcb caller _ (fun _ => rfl)
                 (removeRunnableOnCore_objects_invExt _ _ _
                   (wakeThread_preserves_objects_invExt st2 pair.1 executingCore hObj2)))
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact sameSchedContextBindings.refl st
       | ok pair =>
@@ -2952,7 +2952,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
       simp only
       by_cases hLk : callRendezvousLinks st headTid payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact h
         | ok pair =>
@@ -3000,7 +3000,7 @@ theorem endpointCallOnCore_preserves_schedulerInvariantBase_smp
               (SystemState.updateTcb_kindPreservingWrite _ caller _
                 (removeRunnableOnCore_objects_invExt _ _ _
                   (wakeThread_preserves_objects_invExt st2 pair.1 executingCore hInv2)))
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact h
       | ok pair =>

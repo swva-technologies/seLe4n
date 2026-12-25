@@ -272,14 +272,14 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                         split at hu
                         · have hv : waiter.word ≠ 0 := fun e =>
                             lookupTcb_some_link_ne hL (by cases waiter; simp_all)
-                          simp only [SeLe4n.ThreadId.ofLinkCode, hv, if_false, Option.some.injEq] at hu
+                          simp only [SeLe4n.ThreadId.ofLinkCode, hv, ite_false, Option.some.injEq] at hu
                           subst hu; exact hGate
                         · exact hHd u hu)
                       (fun u hu => by
                         have hv : waiter.word ≠ 0 := fun e =>
                           lookupTcb_some_link_ne hL (by cases waiter; simp_all)
                         simp only [Notification.waitTail, Notification.withWaiterAppended,
-                          SeLe4n.ThreadId.ofLinkCode, hv, if_false, Option.some.injEq] at hu
+                          SeLe4n.ThreadId.ofLinkCode, hv, ite_false, Option.some.injEq] at hu
                         subst hu; exact hGate))
                     have H2 : notificationLabelsAgree ctx s := notificationLabelsAgree.storeObject F1.invExt hSt H1
                       ⟨fun n hn => by

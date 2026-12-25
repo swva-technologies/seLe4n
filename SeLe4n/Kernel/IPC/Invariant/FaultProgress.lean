@@ -273,10 +273,10 @@ theorem faultDeliverOnCoreChecked_not_dispatchable (lctx : LabelingContext)
   | ok tgt =>
       by_cases hGate : endpointFlowGate lctx tgt.endpoint (lctx.threadLabelOf tid)
           (lctx.endpointLabelOf tgt.endpoint) = true
-      · simp only [hGate, if_true]
+      · simp only [hGate, ite_true]
         exact faultDeliverOnCore_not_dispatchable st tid f ctx c
       · simp only [Bool.not_eq_true] at hGate
-        simpa only [hRes, hGate, Bool.false_eq_true, if_false] using hSusp
+        simpa only [hRes, hGate, Bool.false_eq_true, ite_false] using hSusp
 
 /-- WS-RR RR4.20: the checked delivery's conjunct form, for callers. -/
 theorem faultDeliverOnCoreChecked_leaves_thread_not_runnable (lctx : LabelingContext)

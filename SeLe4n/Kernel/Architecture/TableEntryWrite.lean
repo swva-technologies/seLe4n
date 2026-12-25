@@ -443,7 +443,7 @@ theorem walkTableW_leaf (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe
   simp only [walkTableW_leaf, nextTableWordW_eq, leafEntryIndex_word, nextTableWord]
   by_cases h0 : walkTable st rootId (4 - 1) (leafEntryIndex vaddr >>> 9) = 0
   · simp [h0]
-  · rw [if_pos (by simpa using h0), if_neg h0]
+  · rw [ite_eq_left (by simpa using h0), ite_eq_right h0]
     cases st.getPageTable? ⟨walkTable st rootId (4 - 1) (leafEntryIndex vaddr >>> 9)⟩ <;> rfl
 
 /-- **A store, then an entry write**: what a frame map or unmap leaves, the
@@ -628,7 +628,7 @@ theorem writeSlotEntryState_get?_of_not_table {rootId : SeLe4n.ObjId} {level ind
     (hX : ∀ t, st.objects[x]? ≠ some (.pageTable t)) :
     (writeSlotEntryState rootId level index d e st).objects[x]? = st.objects[x]? := by
   unfold writeSlotEntryState
-  rw [if_neg (by omega)]
+  rw [ite_eq_right (by omega)]
   split
   · cases hT : st.objects[parentSlotTable st rootId level index]? with
     | none => unfold SystemState.storePageTableWith; rw [hT]

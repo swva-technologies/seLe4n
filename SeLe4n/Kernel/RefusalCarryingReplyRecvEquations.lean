@@ -97,7 +97,7 @@ theorem replyRecvSkipReport_eq (ctx : LabelingContext) (decoded : SyscallDecodeR
   unfold receiveArmReport cancelReceiveArmBusyReply cancelRecvBusyReply
   rw [hTgt]
   dsimp only
-  rw [hFlow, Bool.not_true, if_neg Bool.false_ne_true,
+  rw [hFlow, Bool.not_true, ite_eq_right Bool.false_ne_true,
     receiveArmHolderCode_eq ctx tid gate decoded _ _ st hRoot
       (by rw [receiveReplyAddr?_of_replyRecv' hRR]; rfl)]
 
@@ -130,7 +130,7 @@ theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
         unfold replyRecvAnsweringReport; rw [hTgt]; dsimp only; rw [hFlow]; rfl
       rw [hRA, hAR, ite_self]
       cases callerExtraCapsFault? st tid decoded.msgInfo.extraCaps <;> rfl
-    rw [Bool.not_true, if_neg Bool.false_ne_true, if_neg Bool.false_ne_true,
+    rw [Bool.not_true, ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true,
       callerExtraCapsFailK_eq]
     have hSkip := replyRecvSkipReply_eq ctx decoded tid executingCore gate cap st epId hRR hCaller
       hRoot hTgt hFlow
@@ -705,16 +705,16 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
       fun _ hA => by
         simp only [Bool.and_eq_true] at hA
         exact ⟨hA.1, by
-          unfold ReplyRecvArm.CallAdmitsAt; rw [if_pos rfl]; exact ReplyRecvArm.callGuard_spec hA.2⟩
+          unfold ReplyRecvArm.CallAdmitsAt; rw [ite_eq_left rfl]; exact ReplyRecvArm.callGuard_spec hA.2⟩
     have own : ∀ arm : ReplyRecvArm, arm.callLends = true → (arm.legGuard st tid c rid ct &&
         arm.callOwnGuard st epId tid s sTcb) = true →
         arm.legGuard st tid c rid ct = true ∧ arm.CallAdmitsAt false st epId tid s sTcb rid :=
       fun _ hL hA => by
         simp only [Bool.and_eq_true] at hA
         exact ⟨hA.1, by
-          unfold ReplyRecvArm.CallAdmitsAt; rw [if_neg (by rw [hL]; decide)]
+          unfold ReplyRecvArm.CallAdmitsAt; rw [ite_eq_right (by rw [hL]; decide)]
           exact ReplyRecvArm.callOwnGuard_spec hA.2⟩
-    rw [if_pos hG, hEp] at hk
+    rw [ite_eq_left hG, hEp] at hk
     dsimp only at hk
     rw [hH] at hk
     dsimp only at hk
@@ -769,7 +769,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hk
     clear hc
     subst hk; exact absurd rfl h
-  · rw [if_neg hG] at hk
+  · rw [ite_eq_right hG] at hk
     subst hk; exact absurd rfl h
 /-- On an unfaulted caller the Call-take arm is the specification's path. -/
 theorem replyRecvArmCallTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
@@ -992,10 +992,10 @@ theorem replyWordOr_regMessageRegs_body (layout : SeLe4n.SyscallRegisterLayout)
   by_cases hLt : i < min len layout.msgRegs.size
   · have hLt' : i < Architecture.regMessageLength layout len := by
       unfold Architecture.regMessageLength; omega
-    rw [if_pos hLt, if_pos hLt', wordAt_regMessageRegs, wordAt_regMessageBody layout rf len i hLt']
+    rw [ite_eq_left hLt, ite_eq_left hLt', wordAt_regMessageRegs, wordAt_regMessageBody layout rf len i hLt']
   · have hLt' : ¬ i < Architecture.regMessageLength layout len := by
       unfold Architecture.regMessageLength; omega
-    rw [if_neg hLt, if_neg hLt']
+    rw [ite_eq_right hLt, ite_eq_right hLt']
 
 /-- The signal arm's second leg, in place, is the specification's: the gated
 wait on the state the reply left, its refusal reported in the state the arm was
@@ -1046,7 +1046,7 @@ theorem replyRecvSignalArmR_eq (ctx : LabelingContext)
   dsimp only
   rw [hAns]
   dsimp only
-  rw [if_pos hFlow]
+  rw [ite_eq_left hFlow]
   rw [replyTransferOnCoreChecked_congr_words ctx tid c
     { length := len, extraCaps := extraCaps, label := label }
     (replyRecvReplyMessageInfo label
@@ -1195,7 +1195,7 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   | some _ => rfl
   | none =>
   dsimp only [Option.isSome_none]
-  rw [if_neg Bool.false_ne_true, hReply, hOp, hCR]
+  rw [ite_eq_right Bool.false_ne_true, hReply, hOp, hCR]
   unfold lookupSlot
   cases tcb.cspaceRootCap with
   | none => rfl
@@ -1361,7 +1361,7 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
         | false => rfl
         | true =>
           simp -iota only [↓reduceIte]
-          rw [if_neg ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp
+          rw [ite_eq_right ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp
             (resolveReplyRecvReplyR_caller_ne hR)), replyRecvRefusalTaint_eq_step]
           cases c with
           | mk cv =>
@@ -1403,10 +1403,10 @@ theorem replyRecvEntryRefusalTaint_self (ctx : LabelingContext) (tid : SeLe4n.Th
           have hW : replyRecvCallerAwaitsReply st c = true := by
             unfold replyRecvReplyAnswers at hA
             exact (Bool.and_eq_true_iff.1 hA).2
-          rw [if_pos rfl]
+          rw [ite_eq_left rfl]
           cases hTg : cap.target <;> dsimp only <;>
             (try rw [replyRecvReceiveLegRefusalTaint_self]) <;>
-            unfold replyRecvRefusalTaint <;> rw [if_pos hW]
+            unfold replyRecvRefusalTaint <;> rw [ite_eq_left hW]
 
 /-- The compiled refusal step on the state handed in is that state. -/
 theorem replyRecvEntryRefusalStep_self (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
@@ -1553,8 +1553,8 @@ theorem replyRecvOperandArmThenTaintR_refuses_unchanged (ctx : LabelingContext)
   unfold replyRecvOperandArmThenTaintR
   dsimp only
   by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
-  · exact ⟨_, by rw [if_pos hIdle]⟩
-  rw [if_neg hIdle]
+  · exact ⟨_, by rw [ite_eq_left hIdle]⟩
+  rw [ite_eq_right hIdle]
   cases hA : syscallTargetAccepted .replyRecv st cap
   · exact ⟨_, rfl⟩
   simp -iota only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
@@ -1603,8 +1603,8 @@ theorem dispatchOperandCheckedR_replyRecv_refuses_of_refusedOnEntry (ctx : Label
   unfold dispatchOperandCheckedR
   dsimp only
   by_cases hC : (!(st.scheduler.currentOnCore executingCore).isEqSome tid) = true
-  · exact ⟨_, by rw [if_pos hC]⟩
-  rw [if_neg hC]
+  · exact ⟨_, by rw [ite_eq_left hC]⟩
+  rw [ite_eq_right hC]
   cases hT : st.getObject? tid.toObjId with
   | none => exact ⟨_, rfl⟩
   | some o =>
@@ -2021,12 +2021,12 @@ theorem replyWordOr_extractMessageRegisters (mi mi' : MessageInfo)
   by_cases h : i < min mi.length regs.size
   · have h' : i < min (min mi.length (min maxMessageRegisters regs.size)) regs.size - 0 := by
       omega
-    rw [if_pos h, if_pos h', Array.getElem?_extract]
+    rw [ite_eq_left h, ite_eq_left h', Array.getElem?_extract]
     simp only [Nat.zero_add]
-    rw [if_pos h']
+    rw [ite_eq_left h']
   · have h' : ¬ i < min (min mi.length (min maxMessageRegisters regs.size)) regs.size - 0 := by
       omega
-    rw [if_neg h, if_neg h']
+    rw [ite_eq_right h, ite_eq_right h']
 
 theorem replyRecvLongSignalArmR_eq (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (tid : SeLe4n.ThreadId)
@@ -2071,7 +2071,7 @@ theorem replyRecvLongSignalArmR_eq (ctx : LabelingContext) (rf : SeLe4n.Register
   dsimp only
   rw [hAns]
   dsimp only
-  rw [if_pos hFlow]
+  rw [ite_eq_left hFlow]
   rw [replyTransferOnCoreChecked_congr_words ctx tid c
     { length := mi.length, extraCaps := mi.extraCaps, label := mi.label }
     (replyRecvReplyMessageInfo mi.label
@@ -2135,7 +2135,7 @@ theorem endpointReplyArmCheckedR_eq_transfer (ctx : LabelingContext)
   dsimp only
   rw [hAns]
   dsimp only
-  rw [if_pos hFlow]
+  rw [ite_eq_left hFlow]
   rw [replyTransferOnCoreChecked_congr_words ctx tid c
     { length := len, extraCaps := 0, label := label }
     (replyRecvReplyMessageInfo label
@@ -2194,7 +2194,7 @@ theorem endpointReplyLongArmCheckedR_eq_transfer (ctx : LabelingContext)
   dsimp only
   rw [hAns]
   dsimp only
-  rw [if_pos hFlow]
+  rw [ite_eq_left hFlow]
   rw [hG]
   rw [replyTransferOnCoreChecked_congr_words ctx tid c
     { length := mi.length, extraCaps := mi.extraCaps, label := mi.label }

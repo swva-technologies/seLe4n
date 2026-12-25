@@ -53,9 +53,9 @@ theorem replyRecvReceiveEndpoint_of_cnodeSlotsKept {ctx : LabelingContext}
   unfold replyRecvReceiveEndpoint
   rw [hR']
   dsimp only
-  rw [hA', hRt, if_neg (by decide), if_neg (by decide), hT]
+  rw [hA', hRt, ite_eq_right (by decide), ite_eq_right (by decide), hT]
   dsimp only
-  rw [if_pos hF]
+  rw [ite_eq_left hF]
 
 /-- **Where the endpoint the reply step leaves is the entry's, the composite
 is the composite on that endpoint**: `recvEp` answers `epId` on every state
@@ -99,10 +99,10 @@ theorem replyRecvTransferThen_eq {recvEp : SystemState → Except KernelError Se
       replyRecvTransferOnCore epId tid rid prevCaller label msg grant executingCore st := by
   unfold replyRecvTransferThen replyRecvTransferOnCore
   by_cases hAd : replyRecvPopAdmits st rid prevCaller = true
-  · rw [if_pos hAd, if_pos hAd, endpointReplyRecvAnsweringOnCore_eq_checked]
+  · rw [ite_eq_left hAd, ite_eq_left hAd, endpointReplyRecvAnsweringOnCore_eq_checked]
     unfold endpointReplyRecvAnsweringOnCoreChecked
     exact endpointReplyRecvAnsweringBodyThen_eq hInv hEp
-  · rw [if_neg hAd, if_neg hAd]
+  · rw [ite_eq_right hAd, ite_eq_right hAd]
 
 theorem replyRecvCompletesSignalArmThen_eq {ctx : LabelingContext}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {epId : SeLe4n.ObjId}
@@ -133,9 +133,9 @@ theorem replyRecvReceiveEndpoint_of_resolved {ctx : LabelingContext}
   unfold replyRecvReceiveEndpoint
   rw [hR]
   dsimp only
-  rw [hA, hRt, if_neg (by decide), if_neg (by decide), hT]
+  rw [hA, hRt, ite_eq_right (by decide), ite_eq_right (by decide), hT]
   dsimp only
-  rw [if_pos hF]
+  rw [ite_eq_left hF]
 
 /-- **An answering reply-receive whose receive capability resolves on entry is
 the entry's order**: the reply step keeps the receive capability's resolution,
@@ -162,7 +162,7 @@ theorem replyRecvAnsweringThen_eq_of_entryResolved {ctx : LabelingContext}
   unfold syscallInvokeTyped
   rw [hR]
   dsimp only
-  rw [hA, hRt, if_neg (by decide), if_pos rfl]
+  rw [hA, hRt, ite_eq_right (by decide), ite_eq_left rfl]
   unfold replyRecvAnsweringReply? at hAns
   obtain ⟨capAddr, mi, sid, regs, ic, oc, cr, rp⟩ := decoded
   dsimp only at hSid
@@ -171,7 +171,7 @@ theorem replyRecvAnsweringThen_eq_of_entryResolved {ctx : LabelingContext}
   dsimp only
   rw [hT]
   dsimp only
-  rw [hF, if_neg (by decide)]
+  rw [hF, ite_eq_right (by decide)]
   dsimp only at hAns
   cases hX : callerExtraCapsFault? st tid mi.extraCaps with
   | some _ => rw [hX] at hAns; cases hAns
@@ -188,16 +188,16 @@ theorem replyRecvAnsweringThen_eq_of_entryResolved {ctx : LabelingContext}
         obtain ⟨rid', pc', b', g'⟩ := q
         dsimp only at hAns ⊢
         by_cases hAw : replyRecvReplyAnswers ctx st tid pc' = true
-        · rw [if_pos hAw] at hAns
+        · rw [ite_eq_left hAw] at hAns
           cases hAns
-          rw [if_pos hAw]
+          rw [ite_eq_left hAw]
           unfold replyRecvAnsweringThen
           dsimp only
           by_cases hSig : receiveCompletesSignal ctx st tid = true
-          · rw [if_pos hSig, if_pos hSig]
+          · rw [ite_eq_left hSig, ite_eq_left hSig]
             exact replyRecvCompletesSignalArmThen_eq hInv hEp
-          · rw [if_neg hSig, if_neg hSig, replyRecvTransferThen_eq hInv hEp]
-        · rw [if_neg hAw] at hAns; cases hAns
+          · rw [ite_eq_right hSig, ite_eq_right hSig, replyRecvTransferThen_eq hInv hEp]
+        · rw [ite_eq_right hAw] at hAns; cases hAns
 
 /-- **Where the receive capability resolves on entry, the dispatch is the
 entry's order**: the reply-receive in seL4's order reads the entry's resolution
@@ -300,9 +300,9 @@ theorem replyRecvTransferThen_congr
       replyRecvTransferThen recvEp' tid rid prevCaller label msg grant executingCore st := by
   unfold replyRecvTransferThen
   by_cases hAd : replyRecvPopAdmits st rid prevCaller = true
-  · rw [if_pos hAd, if_pos hAd]
+  · rw [ite_eq_left hAd, ite_eq_left hAd]
     exact endpointReplyRecvAnsweringBodyThen_congr hInv hEq
-  · rw [if_neg hAd, if_neg hAd]
+  · rw [ite_eq_right hAd, ite_eq_right hAd]
 
 /-- **An answering reply-receive depends on its receive's reader only after the
 reply**: two readers of the receive's endpoint that agree on every state
@@ -320,7 +320,7 @@ theorem replyRecvAnsweringThen_congr {ctx : LabelingContext}
   unfold replyRecvAnsweringThen
   dsimp only
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig, if_pos hSig]
+  · rw [ite_eq_left hSig, ite_eq_left hSig]
     unfold replyRecvCompletesSignalArmThen
     cases hR : replyTransferOnCoreChecked ctx tid prevCaller
         (replyRecvReplyMessageInfo decoded.msgInfo.label
@@ -334,7 +334,7 @@ theorem replyRecvAnsweringThen_congr {ctx : LabelingContext}
       obtain ⟨⟨⟩, st1⟩ := p
       dsimp only
       rw [hEq _ (replyTransferOnCoreChecked_cnodeSlotsKept hInv hR)]
-  · rw [if_neg hSig, if_neg hSig, replyRecvTransferThen_congr hInv hEq]
+  · rw [ite_eq_right hSig, ite_eq_right hSig, replyRecvTransferThen_congr hInv hEq]
 
 /-- **An answering reply-receive refuses a receive capability of the wrong type
 after the reply, whatever rights it carries** (seL4's `handleRecv`, run after
@@ -442,14 +442,14 @@ theorem replyRecvAnsweringThen_const_error {ctx : LabelingContext} {e : KernelEr
   unfold replyRecvAnsweringThen
   dsimp only
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig]
+  · rw [ite_eq_left hSig]
     unfold replyRecvCompletesSignalArmThen
     generalize replyTransferOnCoreChecked ctx tid prevCaller _ _ _ replyGrant executingCore st true = r
     rcases r with e' | ⟨⟨⟩, st1⟩ <;> (intro h; cases h)
-  · rw [if_neg hSig]
+  · rw [ite_eq_right hSig]
     unfold replyRecvTransferThen
     by_cases hAd : replyRecvPopAdmits st rid prevCaller = true
-    · rw [if_pos hAd]
+    · rw [ite_eq_left hAd]
       unfold endpointReplyRecvAnsweringBodyThen
       generalize endpointReplyOnCore tid prevCaller _ executingCore st = p1
       obtain ⟨st1, r1⟩ := p1
@@ -462,7 +462,7 @@ theorem replyRecvAnsweringThen_const_error {ctx : LabelingContext} {e : KernelEr
       dsimp only
       generalize receiveTransferCaps _ none _ st1q = r3
       rcases r3 with e3 | ⟨sum, st1p⟩ <;> (intro h; cases h)
-    · rw [if_neg hAd]
+    · rw [ite_eq_right hAd]
       intro h; cases h
 
 /-- **A completed checked arm whose receive capability resolved on entry is the

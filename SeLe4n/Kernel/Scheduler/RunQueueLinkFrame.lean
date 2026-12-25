@@ -770,8 +770,8 @@ theorem runEnqueueAdmitted_scheduler (st : SystemState) (c : CoreId) (t : SeLe4n
         ((st.scheduler.runQueueOnCore c).insert t p) := by
   unfold runEnqueueAdmitted runEnqueueEnds runAppendOnCore
   by_cases hq : (st.runLinkOn c t).queued = true
-  · simp only [hq, if_true, SchedulerState.setRunQueueEndsOnCore_runQueueEndsOnCore_get]
-  · simp only [hq, if_false, Bool.false_eq_true, runAppendLinks_scheduler,
+  · simp only [hq, ite_true, SchedulerState.setRunQueueEndsOnCore_runQueueEndsOnCore_get]
+  · simp only [hq, ite_false, Bool.false_eq_true, runAppendLinks_scheduler,
       SchedulerState.setRunQueueEndsOnCore_runQueueOnCore]
 
 /-- The scheduler after an enqueue: the admitted enqueue's, or unchanged. -/
@@ -799,9 +799,9 @@ theorem runEnqueueOnCore_scheduler_of_admits {st : SystemState} {c : CoreId}
         ((st.scheduler.runQueueOnCore c).remove t) := by
   unfold runRemoveOnCore runRemoveEnds
   by_cases hq : (st.runLinkOn c t).queued = true
-  · simp only [hq, if_true, runUnlinkLinks_scheduler,
+  · simp only [hq, ite_true, runUnlinkLinks_scheduler,
       SchedulerState.setRunQueueEndsOnCore_runQueueOnCore]
-  · simp only [hq, if_false, Bool.false_eq_true,
+  · simp only [hq, ite_false, Bool.false_eq_true,
       SchedulerState.setRunQueueEndsOnCore_runQueueEndsOnCore_get]
 
 theorem RunQueueStage.runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
@@ -882,7 +882,7 @@ def runDescheduleOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId
       · rfl
       · exact absurd ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mpr h') hs
     have hb : (st.scheduler.currentOnCore c == some t) = false := by simp [hs]
-    simp only [hs, hb, hd, if_false, Bool.false_eq_true]
+    simp only [hs, hb, hd, ite_false, Bool.false_eq_true]
     have hc : (st.runRemoveOnCore c t).scheduler.currentCode = st.scheduler.currentCode := by
       rw [runRemoveOnCore_scheduler]; rfl
     generalize st.runRemoveOnCore c t = st' at hc ⊢
@@ -978,8 +978,8 @@ theorem runRequeueOnCore_queuedOn (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   rw [(RunCoresAgree.of_objects (runRequeueOnCore_objects st c t p)).queuedOn c' y,
     runEnqueueAdmitted_queuedOn, runRemoveOnCore_getTcb?_isSome]
   by_cases hy : y = t
-  · rw [if_pos hy, if_pos hy]
-  · rw [if_neg hy, if_neg hy, runRemoveOnCore_queuedOn, if_neg (fun h => hy h.1)]
+  · rw [ite_eq_left hy, ite_eq_left hy]
+  · rw [ite_eq_right hy, ite_eq_right hy, runRemoveOnCore_queuedOn, ite_eq_right (fun h => hy h.1)]
 
 /-- Requeueing a thread already queued on `c` moves no thread's membership. -/
 theorem runRequeueOnCore_queuedOn_of_queued {st : SystemState} {c : CoreId}
@@ -989,7 +989,7 @@ theorem runRequeueOnCore_queuedOn_of_queued {st : SystemState} {c : CoreId}
   rw [runRequeueOnCore_queuedOn]
   by_cases hy : y = t
   · subst hy
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     unfold queuedOn at h ⊢
     cases hT : st.getTcb? y with
     | none => rw [hT] at h; cases h
@@ -1001,7 +1001,7 @@ theorem runRequeueOnCore_queuedOn_of_queued {st : SystemState} {c : CoreId}
       constructor
       · rintro rfl; rfl
       · intro he; exact Fin.ext (by omega)
-  · rw [if_neg hy]
+  · rw [ite_eq_right hy]
 
 theorem runRequeueOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) :
@@ -1268,7 +1268,7 @@ theorem RunQueueStage.runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe
     rw [← (hR c).contains]; exact hq
   have hEq : st.runRequeueOnCore c t p = (st.runRemoveOnCore c t).runEnqueueAdmitted c t p := by
     unfold SystemState.runRequeueOnCore; dsimp only
-    rw [RunQueue.rekey, if_pos hc, ← runRemoveOnCore_runQueueOnCore_self,
+    rw [RunQueue.rekey, ite_eq_left hc, ← runRemoveOnCore_runQueueOnCore_self,
       ← runEnqueueAdmitted_runQueueOnCore_self, SchedulerState.setRunQueueOnCore_runQueueOnCore]
   rw [hEq]
   refine runEnqueueAdmitted_refined (runRemoveOnCore_refined hR) ?_
@@ -1324,7 +1324,7 @@ theorem RunQueueStage.runEnqueueOnCore (st : SystemState) (c : CoreId) (t : SeLe
   RunQueueStage.of_link' (RunQueueLinkStage.runEnqueueOnCore st c t p)
     (fun c' y h' => by rwa [SchedulerState.currentOnCore, runEnqueueOnCore_current] at h')
     (fun c' y hy c'' h' => by
-      rw [runEnqueueOnCore_queuedOn, if_neg (fun h => hNC _ (h.1 ▸ hy))] at h'
+      rw [runEnqueueOnCore_queuedOn, ite_eq_right (fun h => hNC _ (h.1 ▸ hy))] at h'
       exact h')
     (fun y hy c'' h' => by
       rw [runEnqueueOnCore_queuedOn] at h'
@@ -1392,11 +1392,11 @@ theorem runDescheduleOnCore_currentOnCore (st : SystemState) (c : CoreId) (t : S
   · subst hc
     rw [SchedulerState.setCurrentOnCore_currentOnCore_self]
     by_cases h : st.scheduler.currentOnCore c' = some t
-    · rw [if_pos h, if_pos ⟨rfl, h⟩]; rfl
-    · rw [if_neg h, if_neg (fun h' => h h'.2)]
+    · rw [ite_eq_left h, ite_eq_left ⟨rfl, h⟩]; rfl
+    · rw [ite_eq_right h, ite_eq_right (fun h' => h h'.2)]
       exact SchedulerState.linkNorm_currentOnCore _ _
   · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc),
-      if_neg (fun h => hc h.1)]
+      ite_eq_right (fun h => hc h.1)]
     simp only [SchedulerState.currentOnCore, runRemoveOnCore_current]
 
 /-- The deschedule's TCBs differ from the old ones in run-queue links alone. -/
@@ -1415,8 +1415,8 @@ theorem runDescheduleOnCore_currentOnCore_of_current (st : SystemState) (c : Cor
   simp only [SchedulerState.markReschedulePendingOnCoreIf_currentOnCore]
   by_cases hc : c' = c
   · subst hc
-    rw [SchedulerState.setCurrentOnCore_currentOnCore_self, if_pos hCur, if_pos rfl]; rfl
-  · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc), if_neg hc]
+    rw [SchedulerState.setCurrentOnCore_currentOnCore_self, ite_eq_left hCur, ite_eq_left rfl]; rfl
+  · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc), ite_eq_right hc]
     simp only [SchedulerState.currentOnCore, runRemoveOnCore_current]
 
 /-- ...so afterwards no core runs `t`, which ran on `c` alone. -/

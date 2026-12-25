@@ -418,7 +418,7 @@ theorem size_pushWords_of_room (l : PhysicalWriteLedger) (drained : Bool)
     rw [hSize]; unfold ledgerCapacityBytes ledgerEntryBytes
     rw [ledgerCapacity_eq] at hRoom ⊢; omega
   simp only [pushWords, writeEntry, size_setLe64, roomFor]
-  rw [if_pos hFits, hSize]
+  rw [ite_eq_left hFits, hSize]
 
 /-- **Record one write after `baseCount`'s entries**: its three words, through
 `pushWords`, so the write is never built. -/

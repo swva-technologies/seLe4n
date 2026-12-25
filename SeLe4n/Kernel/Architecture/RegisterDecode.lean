@@ -112,13 +112,13 @@ theorem decodeMsgInfoWord_eq (w : UInt64) :
     unfold maxMessageRegisters
     by_cases hc : (w &&& 0x7F) ≤ 120
     · have := UInt64.le_iff_toNat_le.mp hc
-      rw [if_pos hc]; simp only [UInt64.toNat_ofNat] at this; omega
+      rw [ite_eq_left hc]; simp only [UInt64.toNat_ofNat] at this; omega
     · have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp hc)
-      rw [if_neg hc]; simp only [UInt64.toNat_ofNat] at this; show 120 = _; omega
+      rw [ite_eq_right hc]; simp only [UInt64.toNat_ofNat] at this; show 120 = _; omega
   have hLab : w.toNat >>> 12 ≤ MessageInfo.maxLabel := by
     rw [Nat.shiftRight_eq_div_pow]; unfold MessageInfo.maxLabel
     have := UInt64.toNat_lt_size w; simp [UInt64.size] at this; omega
-  rw [hLen, h2, h3, h4, if_pos hLab]
+  rw [hLen, h2, h3, h4, ite_eq_left hLab]
 
 /-- `decodeMsgInfo` as compiled: read off the register's word
 (`decodeMsgInfoWord`), so no heap number is built (WS-SX SX1.3). -/
@@ -1299,7 +1299,7 @@ theorem registerRoutedSyscall_default (rf : RegisterFile) :
     registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 =
       registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout rf := by
   unfold registerRoutedSyscall
-  rw [if_pos ⟨by decide, by decide, by decide, by simp [SeLe4n.arm64DefaultLayout]⟩]
+  rw [ite_eq_left ⟨by decide, by decide, by decide, by simp [SeLe4n.arm64DefaultLayout]⟩]
 
 /-- **A blocked sender's frame routes as a send or a call**: its code is a send
 or a call (`blockedSenderCode`), and every message-info word decodes
@@ -1318,7 +1318,7 @@ theorem blockedSenderRouted_shape (rf : RegisterFile) :
   dsimp only
   split
   all_goals
-    repeat' (first | (rw [if_pos (show _ = _ from rfl)]) | (rw [if_neg (by decide)]) | split)
+    repeat' (first | (rw [ite_eq_left (show _ = _ from rfl)]) | (rw [ite_eq_right (by decide)]) | split)
   all_goals
     exact ⟨CPtr.ofWord (readRegWord rf SeLe4n.arm64DefaultLayout.capPtrReg), mi, by simp⟩
 
@@ -1347,7 +1347,7 @@ theorem registerRoutedSyscall_viaDecode (rf : RegisterFile) :
   | none =>
     have hNe : ∀ s : SyscallId, n ≠ s.toNat := by
       intro s hs; subst hs; rw [SyscallId.ofNat_toNat] at hS; cases hS
-    simp only [hNe, if_false, routedShortTail, routedLongTail, hS] at h
+    simp only [hNe, ite_false, routedShortTail, routedLongTail, hS] at h
     split at h <;> cases h
   | some sid =>
   have hn := SyscallId.toNat_ofNat hS

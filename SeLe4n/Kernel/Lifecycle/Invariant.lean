@@ -457,15 +457,15 @@ theorem untypedStage_preserves_untypedMemoryInvariant
     · exact absurd (hC ▸ hT) (hNotChild r c hR)
     · rcases slots r c hR with ⟨_, rfl⟩ | ⟨hNeA, hPre'⟩
       · obtain rfl := hTgtA _ hT
-        rw [if_pos rfl, hFreeA]
+        rw [ite_eq_left rfl, hFreeA]
         exact (hCBA.mono (Nat.le_add_right _ _)).cons (Nat.le_refl _)
       · by_cases hU : oid = untypedId
         · subst hU
           rw [hObj] at hPre; cases hPre
-          rw [if_pos rfl]
+          rw [ite_eq_left rfl]
           refine (hCB r c oid ut hPre' hT hObj).cons ?_
           rw [hFull r c hNeA hPre' hT]; exact hCan.2
-        · rw [if_neg hU]; exact hCB r c oid u hPre' hT hPre
+        · rw [ite_eq_right hU]; exact hCB r c oid u hPre' hT hPre
   · -- untypedSoleCarverInvariant
     intro r₁ r₂ c₁ c₂ oid u hNe12 h1 h2 t1 t2 hO
     rcases resolve oid u hO with ⟨hC, _⟩ | ⟨_, hPre⟩

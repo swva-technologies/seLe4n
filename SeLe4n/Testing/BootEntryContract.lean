@@ -272,6 +272,28 @@ def projectConstant (env : Environment) (n : Name) : Bool :=
   | none => true
   | some idx => (env.header.moduleNames[idx.toNat]?.map Name.getRoot) == some `SeLe4n
 
+/-- **An inductive's generated constructor index.**  From Lean 4.37 every
+inductive's `ctorIdx` carries an `@[implemented_by]` naming the generated
+`ctorIdx._impl`, an `unsafe` body that reads the value's tag
+(`getObjTagNat` of the discriminant) where the kernel term matches on the
+constructors.  It reads the value it is given and nothing else, so it is data
+in the compiled program as in the kernel term.  Accepted in exactly that form:
+`n` is `I.ctorIdx` of an inductive `I`, carries no `@[extern]` and is not
+itself `unsafe`, and its implementation is `I.ctorIdx._impl`, whose body past
+its binders is `getObjTagNat` applied to the last of them. -/
+def generatedCtorIdx (env : Environment) (n : Name) (ci : ConstantInfo) : Bool := Id.run do
+  let some _ := isCtorIdxCore? env n | return false
+  let some impl := Lean.Compiler.getImplementedBy? env n | return false
+  if impl != Name.mkStr n "_impl" || isExtern env n || ci.isUnsafe then return false
+  let some v := (env.find? impl).bind (·.value? (allowOpaque := true)) | return false
+  let rec peel (e : Expr) (k : Nat) : Expr × Nat :=
+    match e with
+    | .lam _ _ b _ => peel b (k + 1)
+    | _ => (e, k)
+  let (body, k) := peel v 0
+  return k > 0 && body.getAppFn.isConstOf ``getObjTagNat && body.getAppNumArgs == 2 &&
+    body.appArg! == .bvar 0
+
 /-- The first project constant in `roots`' transitive closure whose compiled
 code is not its kernel term, `.inr` on an exhausted walk, `.inl none` when there
 is none. -/
@@ -288,7 +310,8 @@ def compiledEffectConstant (env : Environment) (roots : Array Expr)
     if seen.contains n || !projectConstant env n then continue
     seen := seen.insert n
     let some ci := env.find? n | continue
-    if (Lean.Compiler.getImplementedBy? env n).isSome || isExtern env n || ci.isUnsafe then
+    if ((Lean.Compiler.getImplementedBy? env n).isSome || isExtern env n || ci.isUnsafe) &&
+        !generatedCtorIdx env n ci then
       return .inl (some n)
     if let some v := ci.value? (allowOpaque := true) then
       stack := stack ++ v.getUsedConstants

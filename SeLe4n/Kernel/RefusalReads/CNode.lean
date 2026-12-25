@@ -91,12 +91,12 @@ theorem cspaceMove_of_refusalAt {srcCNode dstCNode : SeLe4n.ObjId} {srcSlot dstS
       · simp only [hN, ↓reduceIte] at h
         have hN' : cap.isNull = false := by simpa [Capability.isNotNull] using hN
         have hNN : cap.toNonNull? = some ⟨cap, hN'⟩ := by
-          unfold Capability.toNonNull?; rw [dif_pos hN']
+          unfold Capability.toNonNull?; rw [dite_eq_left hN']
         simp only [hNN, cspaceInsertSlot_of_dstRefusalAt h]
       · simp only [hN, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
         have hN' : ¬ cap.isNull = false := by simpa [Capability.isNotNull] using hN
         have hNN : cap.toNonNull? = none := by
-          unfold Capability.toNonNull?; rw [dif_neg hN']
+          unfold Capability.toNonNull?; rw [dite_eq_right hN']
         simp only [hNN, h]
 
 /-- **The move's reader is exact**: where it finds no refusal, the move is
@@ -170,7 +170,7 @@ theorem cspaceCopy_of_refusalAt {srcCNode dstCNode : SeLe4n.ObjId} {srcSlot dstS
     · simp only [hN, ↓reduceIte] at h
       have hN' : (cap.maskRights mask).isNull = false := by simpa [Capability.isNotNull] using hN
       have hNN : (cap.maskRights mask).toNonNull? = some ⟨cap.maskRights mask, hN'⟩ := by
-        unfold Capability.toNonNull?; rw [dif_pos hN']
+        unfold Capability.toNonNull?; rw [dite_eq_left hN']
       simp only [hNN]
       cases hD : cspaceDstRefusalAt dstCNode dstSlot st with
       | some e' =>
@@ -186,7 +186,7 @@ theorem cspaceCopy_of_refusalAt {srcCNode dstCNode : SeLe4n.ObjId} {srcSlot dstS
       have hN' : ¬ (cap.maskRights mask).isNull = false := by
         simpa [Capability.isNotNull] using hN
       have hNN : (cap.maskRights mask).toNonNull? = none := by
-        unfold Capability.toNonNull?; rw [dif_neg hN']
+        unfold Capability.toNonNull?; rw [dite_eq_right hN']
       simp only [hNN, h]
 
 /-- A copy its reader does not refuse is admitted, so a refused copy is read. -/
@@ -255,7 +255,7 @@ theorem cspaceMintWithCdt_of_refusalAt {srcCNode dstCNode : SeLe4n.ObjId}
     by_cases hN : parent.isNotNull = true
     · have hN' : parent.isNull = false := by simpa [Capability.isNotNull] using hN
       have hNN : parent.toNonNull? = some ⟨parent, hN'⟩ := by
-        unfold Capability.toNonNull?; rw [dif_pos hN']
+        unfold Capability.toNonNull?; rw [dite_eq_left hN']
       simp only [hN, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
       simp only [hNN]
       unfold mintDerivedCap
@@ -288,7 +288,7 @@ theorem cspaceMintWithCdt_of_refusalAt {srcCNode dstCNode : SeLe4n.ObjId}
         rw [h]
     · have hN' : ¬ parent.isNull = false := by simpa [Capability.isNotNull] using hN
       have hNN : parent.toNonNull? = none := by
-        unfold Capability.toNonNull?; rw [dif_neg hN']
+        unfold Capability.toNonNull?; rw [dite_eq_right hN']
       simp only [hN, Bool.not_false, ↓reduceIte, Option.some.injEq] at h
       simp only [hNN, h]
 

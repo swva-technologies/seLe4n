@@ -1666,7 +1666,7 @@ theorem chainVerdict_ok (ctx : GenericLabelingContext)
     auditReadWord ctx monitorClearance reader st (.chainNamesPredecessor index) =
       .ok (if declassificationEventNames later earlier then 1 else 0) := by
   unfold auditReadWord
-  simp only [hLater, hEarlier, if_neg hIndex]
+  simp only [hLater, hEarlier, ite_eq_right hIndex]
 
 /-- WS-SM SM9.D.14: **index `0` names no predecessor**, and is refused with the
 same error an out-of-range index gets — the question does not exist, rather
@@ -1715,7 +1715,7 @@ theorem chainEntryVerdict_ok (ctx : GenericLabelingContext)
     auditReadWord ctx monitorClearance reader st (.chainNamesEntry later earlier) =
       .ok (if declassificationEventNames laterEvent earlierEvent then 1 else 0) := by
   unfold auditReadWord
-  simp only [hLater, hEarlier, if_pos hLt]
+  simp only [hLater, hEarlier, ite_eq_left hLt]
 
 /-- WS-SM SM9.D.14: `earlier ≥ later` names no valid predecessor, and is refused
 as the adjacent verdict refuses `index = 0` — the question does not exist,
@@ -1727,7 +1727,7 @@ theorem chainEntryVerdict_refused (ctx : GenericLabelingContext)
     auditReadWord ctx monitorClearance reader st (.chainNamesEntry later earlier) =
       .error (.invalidArgument auditReadChunkWord) := by
   unfold auditReadWord
-  exact if_neg (Nat.not_lt.mpr hGe)
+  exact ite_eq_right (Nat.not_lt.mpr hGe)
 
 /-- WS-SM SM9.D.14: **the general verdict is a function of the reader's own
 view**, the same no-channel argument `chainVerdict_view_local` makes for the
@@ -1759,7 +1759,7 @@ theorem chainArchivedVerdict_names_iff (ctx : GenericLabelingContext)
     auditReadWord ctx monitorClearance reader st (.chainNamesArchived later timestamp) =
       .ok (if laterEvent.predecessorTags.contains timestamp then 1 else 0) := by
   unfold auditReadWord
-  simp only [hMon, hLater, hArchived, if_true]
+  simp only [hMon, hLater, hArchived, ite_true]
 
 /-- WS-SM SM9.D (**fail-closed for a partial reader**): a caller the monitor gate
 does not admit is refused before the index is read, so the refusal carries no
@@ -1772,7 +1772,7 @@ theorem chainArchivedVerdict_denied_for_non_monitor (ctx : GenericLabelingContex
     auditReadWord ctx monitorClearance reader st (.chainNamesArchived later timestamp) =
       .error .illegalAuthority := by
   unfold auditReadWord
-  simp only [hMon, Bool.false_eq_true, if_false]
+  simp only [hMon, Bool.false_eq_true, ite_false]
 
 /-- WS-SM SM9.D (**a live predecessor is not this question**): a timestamp at or
 past the epoch names an entry that has not been drained, and is refused.  The
@@ -1796,7 +1796,7 @@ theorem chainArchivedVerdict_refuses_live_timestamp (ctx : GenericLabelingContex
     auditReadWord ctx monitorClearance reader st (.chainNamesArchived later timestamp) =
       .error (.invalidArgument auditReadChunkWord) := by
   unfold auditReadWord
-  simp only [hMon, Nat.not_lt.mpr hLive, if_true, if_false]
+  simp only [hMon, Nat.not_lt.mpr hLive, ite_true, ite_false]
 
 /-- WS-SM SM9.A.2: **the reader is a function of the readable structures it is
 entitled to, and of nothing else.**
@@ -1826,7 +1826,7 @@ theorem auditRead_determined_by_view (ctx : GenericLabelingContext)
   cases hMon : auditMonitorAuthorized ctx monitorClearance reader with
   | false =>
     cases op <;>
-      simp only [hView, Bool.false_eq_true, if_false]
+      simp only [hView, Bool.false_eq_true, ite_false]
   | true =>
     rw [hEpoch hMon, hLedger hMon]
     cases op <;> simp only [hView]
@@ -3260,7 +3260,7 @@ theorem refusalStatus_detects_refusal_write (ctx : GenericLabelingContext)
         { st with declassificationRefusals := recordRefusal L r } .refusalStatus ≠
       auditReadWord ctx monitorClearance reader
         { st with declassificationRefusals := L } .refusalStatus := by
-  simp only [auditReadWord, hMonitor, if_true, ne_eq, Except.ok.injEq]
+  simp only [auditReadWord, hMonitor, ite_true, ne_eq, Except.ok.injEq]
   have hSlot : L.nextSlot.val < refusalRingSize := L.nextSlot.isLt
   have hSlot' : (recordRefusal L r).nextSlot.val < refusalRingSize :=
     (recordRefusal L r).nextSlot.isLt

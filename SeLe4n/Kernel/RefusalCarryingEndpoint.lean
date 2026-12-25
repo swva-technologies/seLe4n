@@ -281,7 +281,7 @@ theorem sendDispatchChecked_inPlace_transfer (ctx : LabelingContext) (st : Syste
           .error e) := by
   obtain ⟨sTcb, hSTcb⟩ := Option.isSome_iff_exists.mp hS
   unfold endpointSendCrossCoreDispatchChecked
-  rw [if_pos hFlow]
+  rw [ite_eq_left hFlow]
   unfold endpointSendDualWithCapsOnCore
   rw [endpointSendDualOnCore_eq_impl]
   unfold endpointSendDualOnCoreImpl
@@ -1804,7 +1804,7 @@ theorem endpointSendCheckedArmR_eq_general (ctx : LabelingContext)
     by_cases hD : sendDropsMessage ctx (Syscall.wordSendBlocks (callerSyscallWord st tid)) st tid
         epId = true
     · simp only [hD, ↓reduceIte]
-    rw [if_neg hD, if_neg hD]
+    rw [ite_eq_right hD, ite_eq_right hD]
     unfold endpointSendCrossCoreDispatchChecked
     cases hFlow : endpointFlowGate ctx epId (ctx.threadLabelOf tid)
         (ctx.endpointLabelOf epId) with
@@ -2237,7 +2237,7 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
         | some rt =>
           simp only
           by_cases hNL : callLinksNoReply cap.canLinkReply rt = true
-          · rw [if_pos hNL]
+          · rw [ite_eq_left hNL]
             have hLinks := callRendezvousLinks_false_of
               (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               hT hNL
@@ -2262,7 +2262,7 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
               rw [← TCB.linkCode_queueNext] at hRdy ⊢
               rw [← stageWokenDelivery_callNoReply (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ _ hSz hRdy]
               rfl
-          · rw [if_neg hNL]
+          · rw [ite_eq_right hNL]
             have hLR : cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
               unfold callLinksNoReply at hNL
               simp only [Bool.not_eq_true', ne_eq, Bool.and_eq_false_iff] at hNL ⊢
@@ -2572,7 +2572,7 @@ theorem endpointCallLongCheckedArmR_eq_general (ctx : LabelingContext)
         | some rt =>
           simp only
           by_cases hNL : callLinksNoReply cap.canLinkReply rt = true
-          · rw [if_pos hNL]
+          · rw [ite_eq_left hNL]
             have hLinks := callRendezvousLinks_false_of
               (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               hT hNL
@@ -2599,7 +2599,7 @@ theorem endpointCallLongCheckedArmR_eq_general (ctx : LabelingContext)
                 tid r rt.queueNext SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged
                 executingCore hSz (by omega) hRdy]
               rfl
-          · rw [if_neg hNL]
+          · rw [ite_eq_right hNL]
             have hLR : cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
               unfold callLinksNoReply at hNL
               simp only [Bool.not_eq_true', ne_eq, Bool.and_eq_false_iff] at hNL ⊢
@@ -2889,7 +2889,7 @@ theorem endpointReplyCrossCoreDispatch_noReplyObject (replier c : SeLe4n.ThreadI
   by_cases hR : c.isReserved = true
   · simp [endpointReplyOnCoreChecked, hSz, lookupTcb, hR]
   · simp only [Bool.not_eq_true] at hR
-    simp only [endpointReplyOnCoreChecked, hSz, lookupTcb, hR, hT, hIpc, if_false, hRO,
+    simp only [endpointReplyOnCoreChecked, hSz, lookupTcb, hR, hT, hIpc, ite_false, hRO,
       Bool.false_eq_true]
 
 /-- **A reply to a caller holding no reply object is refused** on its entry
@@ -2918,7 +2918,7 @@ theorem replyTransferOnCoreChecked_noReplyObject (ctx : LabelingContext)
       rcases endpointReplyCrossCoreDispatch tid c IpcMessage.empty core st keep with ⟨s1, r⟩
       intro h; dsimp only at h; subst h; simp only [hF]
   · unfold endpointReplyCrossCoreDispatchChecked
-    rw [if_pos hFlow]
+    rw [ite_eq_left hFlow]
     have h := endpointReplyCrossCoreDispatch_noReplyObject tid c
       { registers := extractMessageRegisters regs mi, badge := badge } core st keep ct e
       (Nat.not_lt.mpr (extractMessageRegisters_length regs mi)) hT hIpc hRO
@@ -3136,9 +3136,9 @@ set_option compiler.extract_closed false in
 @[inline] def replyArmErrorOf : Nat → KernelError
   | 1 => .replyCapInvalid
   | 2 => .objectNotFound
-  | 3 => .invalidArgument 0
+  | 3 => .invalidArgumentZero
   | 4 => .illegalState
-  | _ => .invalidCapability 0
+  | _ => .invalidCapabilityZero
 
 /-- **The checked reply arm's refusal, checks first**: the code of the refusal
 the arm makes on a reply object, on the entry state (`endpointReplyArmOnR`),
@@ -3364,7 +3364,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                 rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
               simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns]
               by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
-              · rw [if_pos hFlow, replyTransferOnCoreChecked_noReplyObject ctx tid c _ _ _ _ _ st
+              · rw [ite_eq_left hFlow, replyTransferOnCoreChecked_noReplyObject ctx tid c _ _ _ _ _ st
                   keep ct ep hFlow hT hIpc hRO]
               · exfalso; simp_all
           · next hIpcO =>
@@ -3372,7 +3372,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
               rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
             simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns]
             by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
-            · rw [if_pos hFlow, replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlow
+            · rw [ite_eq_left hFlow, replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlow
                 (fun ct' hT' e hB => by
                   rw [hT] at hT'; cases hT'
                   exact hIpcO e hB)]
@@ -3383,7 +3383,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
             rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
           simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns]
           by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
-          · rw [if_pos hFlow, replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlow
+          · rw [ite_eq_left hFlow, replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlow
               (fun ct' hT' => by rw [hT] at hT'; cases hT')]
             simp only [hT, hFlow, ↓reduceIte]
           · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
@@ -3683,7 +3683,7 @@ theorem endpointSendCapsCheckedArmR_eq_general (ctx : LabelingContext)
     by_cases hD : sendDropsMessage ctx (Syscall.wordSendBlocks (callerSyscallWord st tid)) st tid
         epId = true
     · simp only [hD, ↓reduceIte]
-    rw [if_neg hD, if_neg hD]
+    rw [ite_eq_right hD, ite_eq_right hD]
     unfold endpointSendCrossCoreDispatchChecked
     cases hFlow : endpointFlowGate ctx epId (ctx.threadLabelOf tid)
         (ctx.endpointLabelOf epId) with
@@ -3995,7 +3995,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
         | some rt =>
           simp only
           by_cases hNL : callLinksNoReply cap.canLinkReply rt = true
-          · rw [if_pos hNL]
+          · rw [ite_eq_left hNL]
             have hLinks := callRendezvousLinks_false_of
               (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               hT hNL
@@ -4076,7 +4076,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
                 rw [receiveTransferCapsDone_of_ok hOk]
                 dsimp only at hEq ⊢
                 rw [hEq]
-          · rw [if_neg hNL]
+          · rw [ite_eq_right hNL]
             have hLR : cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
               unfold callLinksNoReply at hNL
               simp only [Bool.not_eq_true', ne_eq, Bool.and_eq_false_iff] at hNL ⊢
@@ -6143,7 +6143,7 @@ theorem endpointReceiveLegR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
         | (_, .error e) => .error e) st := by
   simp only [endpointReceiveLegR, RefusalCarrying.ofKernel]
   by_cases hF : receiveBlocksFast st epId tid (SeLe4n.ReplyId.linkCode rid) = true
-  · rw [if_pos hF]
+  · rw [ite_eq_left hF]
     unfold receiveBlocksFast at hF
     cases hEp : st.getEndpoint? epId with
     | none => rw [hEp] at hF; cases hF
@@ -6189,7 +6189,7 @@ theorem endpointReceiveLegR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           unfold Architecture.stageDeliveredMessage
           simp only [hT, hB, reduceCtorEq, ↓reduceIte]
         | _ => simp only [SystemState.getTcb?, hR] at hO; cases hO
-  · rw [if_neg hF]
+  · rw [ite_eq_right hF]
     unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
     simp only [SeLe4n.ReplyId.ofLinkCode_linkCode _ hRid0]
     rcases endpointReceiveDualWithCapsOnCore epId tid rid
@@ -6301,7 +6301,7 @@ theorem endpointReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (re
       endpointReceiveLegR epId tid replyCode executingCore st := by
   by_cases hF : receiveBlocksFast st epId tid replyCode = true
   · unfold endpointReceiveLegC endpointReceiveLegR
-    rw [if_pos hF, if_pos hF]
+    rw [ite_eq_left hF, ite_eq_left hF]
   · rw [endpointReceiveLegR_checked]
     unfold endpointReceiveLegC endpointReceiveLegW
     rw [receiveLegRefusalCode?_eq]
@@ -6427,12 +6427,12 @@ theorem endpointReceiveReturnedLegR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
       | r => r := by
   unfold endpointReceiveReturnedLegR
   by_cases hF : receiveBlocksFast st epId tid replyCode = true
-  · rw [if_pos hF]
+  · rw [ite_eq_left hF]
     obtain ⟨hF', hT⟩ := receiveReturnSchedContext_receiveBlocksFast blocks st epId tid replyCode hF
     rw [receiveReturnSchedContextFast_eq]
     unfold endpointReceiveLegR receiveBlockAfterReturn
-    rw [if_pos hF', hT]
-  · rw [if_neg hF]
+    rw [ite_eq_left hF', hT]
+  · rw [ite_eq_right hF]
     exact endpointReceiveReturnedRendezvousR_eq blocks epId tid replyCode executingCore st
 
 /-- **The written take answers the general rendezvous**: where the
@@ -6495,12 +6495,12 @@ theorem replyRecvReceiveLegRefusal?_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.Threa
       receiveLegRefusal? epId tid (some rid) st (receiveReturnFires true st tid) := by
   unfold replyRecvReceiveLegRefusal?
   by_cases h0 : rid.word = 0
-  · rw [if_pos h0]
+  · rw [ite_eq_left h0]
     obtain ⟨w⟩ := rid
     simp only at h0
     subst h0
     rfl
-  · rw [if_neg h0, receiveLegRefusalCode?_eq]
+  · rw [ite_eq_right h0, receiveLegRefusalCode?_eq]
     have hS : SeLe4n.ReplyId.ofLinkCode rid.word = some rid :=
       SeLe4n.ReplyId.ofLinkCode_linkCode (some rid) (by intro e; apply h0; cases e; rfl)
     rw [hS]

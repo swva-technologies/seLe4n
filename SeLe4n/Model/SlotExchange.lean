@@ -53,13 +53,13 @@ theorem decodeLink_swapWords {a b : SlotRef} (ha : a.cnode.word ≠ 0) (hb : b.c
     simp
   unfold swapNodeWord swapSlotWord
   by_cases h1 : c = a.cnode.word ∧ w = a.slot.word
-  · rw [if_pos h1, if_pos h1, decodeLink_ref b hb, h1.1, h1.2, decodeLink_ref a ha]
+  · rw [ite_eq_left h1, ite_eq_left h1, decodeLink_ref b hb, h1.1, h1.2, decodeLink_ref a ha]
     simp
-  · rw [if_neg h1, if_neg h1]
+  · rw [ite_eq_right h1, ite_eq_right h1]
     by_cases h2 : c = b.cnode.word ∧ w = b.slot.word
-    · rw [if_pos h2, if_pos h2, decodeLink_ref a ha, h2.1, h2.2, decodeLink_ref b hb]
+    · rw [ite_eq_left h2, ite_eq_left h2, decodeLink_ref a ha, h2.1, h2.2, decodeLink_ref b hb]
       simp
-    · rw [if_neg h2, if_neg h2]
+    · rw [ite_eq_right h2, ite_eq_right h2]
       by_cases hc : c = 0
       · rw [SystemState.decodeLink_of_eq_zero _ hc]; rfl
       · rw [SystemState.decodeLink_of_ne_zero _ hc, Option.map_some,
@@ -298,10 +298,10 @@ theorem slotCap_insertSlotCap {o : KernelObject} {s : SeLe4n.Slot} (hs : o.hasSl
     show (cn.insert s cap).lookup s' = if s' = s then some cap else cn.lookup s'
     by_cases h : s' = s
     · subst h
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       exact cn.lookup_insert_eq _ _ (CNode.slotsUnique_holds _)
         ((CNode.slotAddressable_iff_lt_cells cn s').mpr (by rw [cn.cells_size]; exact hs))
-    · rw [if_neg h]
+    · rw [ite_eq_right h]
       exact CNode.lookup_insert_ne _ _ _ _ (Ne.symm h) (CNode.slotsUnique_holds _)
   | _ => exact absurd hs id
 

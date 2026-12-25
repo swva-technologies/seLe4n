@@ -219,7 +219,7 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
       | some rt =>
         simp only
         by_cases hNL : callLinksNoReply tgt.cap.canLinkReply rt = true
-        · rw [if_pos hNL]
+        · rw [ite_eq_left hNL]
           have hLinks := callRendezvousLinks_false_of
             (payload := .fault f ctx tgt.cap.badge tgt.cap.canLinkReply) hT hNL
           cases hW : ((lookupTcb st tid).isSome && !r.isReserved &&
@@ -243,7 +243,7 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
             rw [← TCB.linkCode_queueNext] at hRdy
             rw [hIC, ← performFaultCallNoReplyDelivered_eq st tgt.endpoint tid r rt.queueNext
               tgt.cap f ctx c hRdy (TCB.queueNext_ne_reserved _), TCB.linkCode_queueNext]
-        · rw [if_neg hNL]
+        · rw [ite_eq_right hNL]
           have hLR : tgt.cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
             unfold callLinksNoReply at hNL
             simp only [Bool.not_eq_true', ne_eq, Bool.and_eq_false_iff] at hNL ⊢
@@ -318,7 +318,7 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
             rw [hT] at hW
             simp only
             rw [← hTl, ← sendTailWritableCode_eq] at hW
-            rw [if_neg (by simpa using hW)]
+            rw [ite_eq_right (by simpa using hW)]
             rfl
 
 /-- **The flow-checked delivery, handed words** (`faultDeliverOnCoreChecked`,

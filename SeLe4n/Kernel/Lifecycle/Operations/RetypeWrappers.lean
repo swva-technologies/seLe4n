@@ -136,14 +136,14 @@ theorem asidReleaseRound_tlbShootdown
       Architecture.postShootdownRoundCoalescing s.tlbShootdown executingCore
         (Architecture.shootdownTargets executingCore)
         (Architecture.encodeAsidInvalidation a) := by
-  unfold asidReleaseRound; rw [if_neg hA]; rfl
+  unfold asidReleaseRound; rw [ite_eq_right hA]; rfl
 
 /-- WS-SX SX53.2 part 4: **an unassigned root's release posts nothing**: the
 round is the identity at `ASID.invalid`. -/
 theorem asidReleaseRound_invalid
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (s : SystemState) :
     asidReleaseRound executingCore SeLe4n.ASID.invalid s = s := by
-  unfold asidReleaseRound; rw [if_pos rfl]
+  unfold asidReleaseRound; rw [ite_eq_left rfl]
 
 /-- **WS-BP post-landing audit (`v0.36.32`)** (the carve's obligation
 discharged): the scrub of a RAM frame records one write, and that write's own

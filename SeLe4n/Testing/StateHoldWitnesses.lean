@@ -27,6 +27,10 @@ open Lean IR SeLe4n.Testing.StateHoldAnalysis
 private def v (i : Nat) : VarId := ⟨i⟩
 private def p (i : Nat) : IR.Param := { x := v i, borrow := false, ty := .object }
 private def stateCtor : CtorInfo := { name := ssName, cidx := 0, size := 1, usize := 0, ssize := 0 }
+/-- The declaration information every witness carries: no `sorry`, and index
+bounds above every variable and join point a witness names. -/
+def witnessInfo : IR.DeclInfo := { maxJp := 1024, maxVar := 1024 }
+
 private def pairCtor : CtorInfo := { name := ``Prod.mk, cidx := 0, size := 2, usize := 0, ssize := 0 }
 
 /-- `consume x₁` updates the state in place: its parameter is destructive. -/
@@ -34,14 +38,14 @@ def consume : Decl :=
   .fdecl `stateHoldWitness.consume #[p 1] .object
     (.vdecl (v 2) .object (.reset 1 (v 1)) <|
      .vdecl (v 3) .object (.reuse (v 2) stateCtor false #[.var (v 1)]) <|
-     .ret (.var (v 3))) {}
+     .ret (.var (v 3))) witnessInfo
 
 /-- `holder x₁` passes the state to `consume` and keeps it live: one hold. -/
 def holder : Decl :=
   .fdecl `stateHoldWitness.holder #[p 1] .object
     (.vdecl (v 2) .object (.fap `stateHoldWitness.consume #[.var (v 1)]) <|
      .vdecl (v 3) .object (.ctor pairCtor #[.var (v 1), .var (v 2)]) <|
-     .ret (.var (v 3))) {}
+     .ret (.var (v 3))) witnessInfo
 
 /-- `consumeCell x₁` updates a pair in place: its parameter is destructive of its
 own value, not of the state. -/
@@ -49,18 +53,18 @@ def consumeCell : Decl :=
   .fdecl `stateHoldWitness.consumeCell #[p 1] .object
     (.vdecl (v 2) .object (.reset 2 (v 1)) <|
      .vdecl (v 3) .object (.reuse (v 2) pairCtor false #[.var (v 1), .var (v 1)]) <|
-     .ret (.var (v 3))) {}
+     .ret (.var (v 3))) witnessInfo
 
 /-- `identity x₁` returns its argument. -/
 def identity : Decl :=
-  .fdecl `stateHoldWitness.identity #[p 1] .object (.ret (.var (v 1))) {}
+  .fdecl `stateHoldWitness.identity #[p 1] .object (.ret (.var (v 1))) witnessInfo
 
 /-- `projector x₁` returns its argument's first field. -/
 def projector : Decl :=
   .fdecl `stateHoldWitness.projector #[p 1] .object
     (.vdecl (v 2) .object (.proj 0 (v 1)) <|
      .inc (v 2) 1 true false <|
-     .ret (.var (v 2))) {}
+     .ret (.var (v 2))) witnessInfo
 
 /-- `aliasHolder x₁` writes what `callee` returned of the state while it keeps
 the state live: one alias hold. -/
@@ -70,7 +74,7 @@ def aliasHolder (n callee : Name) : Decl :=
      .vdecl (v 2) .object (.fap callee #[.var (v 1)]) <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.consume #[.var (v 2)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 /-- `fieldHolder x₁` writes a field of its argument, counted up so the argument
 keeps it, while the argument stays live: one field hold, of a pair's field. -/
@@ -80,7 +84,7 @@ def fieldHolder : Decl :=
      .inc (v 2) 1 true false <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.consumeCell #[.var (v 2)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 /-- `retainer x₁` counts the state up, passes it to `consume` and keeps it: it
 takes its own reference. -/
@@ -89,7 +93,7 @@ def retainer : Decl :=
     (.inc (v 1) 1 true false <|
      .vdecl (v 2) .object (.fap `stateHoldWitness.consume #[.var (v 1)]) <|
      .vdecl (v 3) .object (.ctor pairCtor #[.var (v 1), .var (v 2)]) <|
-     .ret (.var (v 3))) {}
+     .ret (.var (v 3))) witnessInfo
 
 /-- `fieldTaker x₁` reads the state out of a pair without counting it up and
 hands it to `retainer`, which counts it up, while the pair stays live: no local
@@ -99,7 +103,7 @@ def fieldTaker : Decl :=
     (.vdecl (v 2) .object (.proj 0 (v 1)) <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.retainer #[.var (v 2)]) <|
      .set (v 1) 0 (.var (v 3)) <|
-     .ret (.var (v 1))) {}
+     .ret (.var (v 1))) witnessInfo
 
 /-- `arrayKeeper x₁` takes an `Array SystemState`, a type no extern here writes
 in place, reads an element out and consumes it while the array stays live: the
@@ -110,7 +114,7 @@ def arrayKeeper : Decl :=
      .inc (v 2) 1 true false <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.consume #[.var (v 2)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 /-- `joinTaker x₁` reads the state out of a pair without counting it up and
 passes it to a join point that consumes it while the pair stays live: one hold
@@ -122,7 +126,7 @@ def joinTaker : Decl :=
        (.vdecl (v 4) .object (.fap `stateHoldWitness.consume #[.var (v 3)]) <|
         .vdecl (v 5) .object (.ctor pairCtor #[.var (v 1), .var (v 4)]) <|
         .ret (.var (v 5)))
-       (.jmp ⟨9⟩ #[.var (v 2)])) {}
+       (.jmp ⟨9⟩ #[.var (v 2)])) witnessInfo
 
 /-- `boundaryFlow x₁` applies a closure that enters from outside the compiled
 code (`Nat.succ`, known by its type alone) to the state it keeps live.  Its
@@ -135,14 +139,14 @@ def boundaryFlow : Decl :=
      .inc (v 1) 1 true false <|
      .vdecl (v 3) .object (.ap (v 2) #[.var (v 1)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 /-- `capturer x₁` builds a closure of `consume` over the state: one capture,
 though it keeps nothing live. -/
 def capturer : Decl :=
   .fdecl `stateHoldWitness.capturer #[p 1] .object
     (.vdecl (v 2) .object (.pap `stateHoldWitness.consume #[.var (v 1)]) <|
-     .ret (.var (v 2))) {}
+     .ret (.var (v 2))) witnessInfo
 
 /-- `applier x₁ x₂` applies a closure it is handed to the state and keeps the
 state live.  As a root, nothing tells the gate which closure it applies. -/
@@ -150,11 +154,11 @@ def applier (n : Name) : Decl :=
   .fdecl n #[p 1, p 2] .object
     (.vdecl (v 3) .object (.ap (v 1) #[.var (v 2)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 2), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 open Lean.Compiler in
 /-- The mono body of `applier`, its argument at type `argTy`. -/
-def applierMono (n : Name) (argTy : Lean.Expr) : LCNF.Decl :=
+def applierMono (n : Name) (argTy : Lean.Expr) : (LCNF.Decl .pure) :=
   let f : FVarId := ⟨`stateHoldWitness.f⟩
   let s : FVarId := ⟨`stateHoldWitness.s⟩
   let r : FVarId := ⟨`stateHoldWitness.r⟩
@@ -173,7 +177,7 @@ def caller : Decl :=
     (.vdecl (v 2) .object (.pap `stateHoldWitness.consume #[]) <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.flowApplier #[.var (v 2), .var (v 1)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 def stateTy : Lean.Expr := .const kernelStateType []
 
@@ -186,15 +190,15 @@ def stateArrayTy : Lean.Expr := .app (.const ``Array [.succ .zero]) stateTy
 open Lean.Compiler in
 /-- A mono body that only fixes `n`'s parameter types (`tys`); it returns its
 first parameter. -/
-def typedMono (n : Name) (tys : Array Lean.Expr) : LCNF.Decl :=
-  let ps : Array LCNF.Param := tys.mapIdx fun i ty =>
+def typedMono (n : Name) (tys : Array Lean.Expr) : (LCNF.Decl .pure) :=
+  let ps : Array (LCNF.Param .pure) := tys.mapIdx fun i ty =>
     { fvarId := ⟨(`stateHoldWitness.x).appendIndexAfter i⟩, binderName := `x, type := ty, borrow := false }
   { name := n, levelParams := [], type := tys.foldr (fun ty b => .forallE `x ty b .default) (tys[0]!),
     params := ps, value := .code (.return ps[0]!.fvarId), inlineAttr? := none }
 
 open Lean.Compiler in
 /-- The mono body of `boundaryFlow`: one closure application over the state. -/
-def boundaryFlowMono (n : Name) : LCNF.Decl :=
+def boundaryFlowMono (n : Name) : (LCNF.Decl .pure) :=
   let f : FVarId := ⟨`stateHoldWitness.f⟩
   let s : FVarId := ⟨`stateHoldWitness.s⟩
   let r : FVarId := ⟨`stateHoldWitness.r⟩
@@ -213,7 +217,7 @@ def borrowHolder : Decl :=
   .fdecl `stateHoldWitness.borrowHolder #[bp 1] .object
     (.inc (v 1) 1 true false <|
      .vdecl (v 2) .object (.fap `stateHoldWitness.consume #[.var (v 1)]) <|
-     .ret (.var (v 2))) {}
+     .ret (.var (v 2))) witnessInfo
 
 /-- `joinHolder x₁` passes the state to a join point, which writes it under the
 parameter's name while the original stays live there: one alias hold. -/
@@ -224,7 +228,7 @@ def joinHolder : Decl :=
        (.vdecl (v 3) .object (.fap `stateHoldWitness.consume #[.var (v 2)]) <|
         .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
         .ret (.var (v 4)))
-       (.jmp ⟨9⟩ #[.var (v 1)])) {}
+       (.jmp ⟨9⟩ #[.var (v 1)])) witnessInfo
 
 /-- `pairKeeper` takes the state (borrowed or owned, by `borrow`), puts it in a
 pair that stays live, and passes it to `consume`: one hold either way (the
@@ -235,7 +239,7 @@ def pairKeeper (n : Name) (borrow : Bool) : Decl :=
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 1)]) <|
      .vdecl (v 2) .object (.fap `stateHoldWitness.consume #[.var (v 1)]) <|
      .vdecl (v 5) .object (.ctor pairCtor #[.var (v 4), .var (v 2)]) <|
-     .ret (.var (v 5))) {}
+     .ret (.var (v 5))) witnessInfo
 
 /-- `returnedFieldKeeper x₁` keeps a field a callee returned of the state
 (`projector x₁`) live while it passes the state to `consume`: one hold. -/
@@ -245,25 +249,25 @@ def returnedFieldKeeper : Decl :=
      .vdecl (v 2) .object (.fap `stateHoldWitness.projector #[.var (v 1)]) <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.consume #[.var (v 1)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 2), .var (v 3)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 /-- `consumeFirst x₁ x₂` updates its first argument, the state, in place. -/
 def consumeFirst : Decl :=
   .fdecl `stateHoldWitness.consumeFirst #[p 1, p 2] .object
     (.vdecl (v 3) .object (.reset 1 (v 1)) <|
      .vdecl (v 4) .object (.reuse (v 3) stateCtor false #[.var (v 2)]) <|
-     .ret (.var (v 4))) {}
+     .ret (.var (v 4))) witnessInfo
 
 /-- `underApplier x₁ x₂` applies a closure it is handed to the state alone and
 returns the closure that builds: the state is captured, not consumed here. -/
 def underApplier (n : Name) : Decl :=
   .fdecl n #[p 1, p 2] .object
     (.vdecl (v 3) .object (.ap (v 1) #[.var (v 2)]) <|
-     .ret (.var (v 3))) {}
+     .ret (.var (v 3))) witnessInfo
 
 open Lean.Compiler in
 /-- The mono body of `underApplier`: a two-argument closure applied to one. -/
-def underApplierMono (n : Name) (argTy : Lean.Expr) : LCNF.Decl :=
+def underApplierMono (n : Name) (argTy : Lean.Expr) : (LCNF.Decl .pure) :=
   let f : FVarId := ⟨`stateHoldWitness.f⟩
   let s : FVarId := ⟨`stateHoldWitness.s⟩
   let r : FVarId := ⟨`stateHoldWitness.r⟩
@@ -281,7 +285,7 @@ def underCaller : Decl :=
   .fdecl `stateHoldWitness.underCaller #[p 1] .object
     (.vdecl (v 2) .object (.pap `stateHoldWitness.consumeFirst #[]) <|
      .vdecl (v 3) .object (.fap `stateHoldWitness.underApplier #[.var (v 2), .var (v 1)]) <|
-     .ret (.var (v 3))) {}
+     .ret (.var (v 3))) witnessInfo
 
 /-! ### One witness per construct
 
@@ -294,7 +298,7 @@ private def fap (f : Name) (ys : Array Nat) : IR.Expr := .fap (W ++ f) (ys.map f
 private def keep (a b : Nat) (r : Nat := 99) : FnBody :=
   .vdecl (v r) .object (.ctor pairCtor #[.var (v a), .var (v b)]) (.ret (.var (v r)))
 private def fresh (x : Nat) (k : FnBody) : FnBody := .vdecl (v x) .object (.ctor pairCtor #[.erased, .erased]) k
-private def fd (n : Name) (ps : Array IR.Param) (b : FnBody) : Decl := .fdecl (W ++ n) ps .object b {}
+private def fd (n : Name) (ps : Array IR.Param) (b : FnBody) : Decl := .fdecl (W ++ n) ps .object b witnessInfo
 
 /-- The state kept live across a join point whose argument the continuation
 computes after the join point is declared (`a := identity s; jmp j a`), the
@@ -331,6 +335,36 @@ def resetHolder : Decl := fd `resetHolder #[p 1]
   (.inc (v 1) 1 true false <|
    .vdecl (v 2) .object (.reset 1 (v 1)) <|
    .vdecl (v 3) .object (fap `consume #[2]) (keep 1 3))
+
+private def boolFalse : CtorInfo := { name := ``Bool.false, cidx := 0, size := 0, usize := 0, ssize := 0 }
+private def boolTrue : CtorInfo := { name := ``Bool.true, cidx := 1, size := 0, usize := 0, ssize := 0 }
+private def onFlag (f : Nat) (no yes : FnBody) : FnBody :=
+  .case ``Bool (v f) .uint8 #[.ctor boolFalse no, .ctor boolTrue yes]
+
+/-- A reuse as Lean 4.37 writes it out, over the flag `flag` binds: the cell's
+field read out, the cell handed on unshared (`isShared` false) or not at all,
+the field written, and the cell then rewritten or built afresh.  With the flag
+`isShared`'s answer the unshared cell is a reset token and the field written
+is no hold; with any other flag the cell is the value itself, live while its
+field is written. -/
+def expandedReuse (n : Name) (flag : IR.Expr) : Decl := fd n #[p 1]
+  (.vdecl (v 2) .object (.proj 0 (v 1)) <|
+   .jdecl ⟨1⟩ #[{ x := v 4, borrow := false, ty := .tobject }, { x := v 5, borrow := false, ty := .uint8 }]
+     (.vdecl (v 6) .object (fap `consume #[2]) <|
+      .jdecl ⟨2⟩ #[p 7] (.ret (.var (v 7))) <|
+      onFlag 5 (.set (v 4) 0 (.var (v 6)) (.jmp ⟨2⟩ #[.var (v 4)]))
+        (.vdecl (v 8) .object (.ctor pairCtor #[.var (v 6), .erased]) (.jmp ⟨2⟩ #[.var (v 8)]))) <|
+   .vdecl (v 3) .uint8 flag <|
+   onFlag 3 (.jmp ⟨1⟩ #[.var (v 1), .var (v 3)])
+     (.inc (v 2) 1 true false <| .dec (v 1) 1 true false <| .jmp ⟨1⟩ #[.erased, .var (v 3)]))
+
+/-- A store made before the jump to a join point, into a cell the join point's
+body writes while the state it stored stays live: the store counts in the body
+(one hold), though the body's own stores are read in order. -/
+def storeBeforeJoin : Decl := fd `storeBeforeJoin #[p 1]
+  (.inc (v 1) 1 true false <| fresh 2 <|
+   .jdecl ⟨1⟩ #[p 3] (.vdecl (v 4) .object (fap `consume #[2]) (keep 1 4)) <|
+   .set (v 2) 0 (.var (v 1)) (.jmp ⟨1⟩ #[.erased]))
 
 /-- A field of a constructor built here, over the state and a fresh cell: the
 fresh cell's field, written while the state is live, is no hold. -/
@@ -384,7 +418,7 @@ def nowhere : Decl := writer `nowhere .unreachable
 
 /-- Two values read from one constant, one written while the other is live:
 both are the constant's storage, so one alias hold. -/
-def constant : Decl := .fdecl (W ++ `constant) #[] .object (fresh 1 (.ret (.var (v 1)))) {}
+def constant : Decl := .fdecl (W ++ `constant) #[] .object (fresh 1 (.ret (.var (v 1)))) witnessInfo
 def constantReader : Decl := fd `constantReader #[p 1]
   (.vdecl (v 2) .object (fap `constant #[]) <|
    .vdecl (v 3) .object (fap `constant #[]) <|
@@ -554,7 +588,7 @@ def partialBuilder : Decl := fd `partialBuilder #[p 1, p 2] (.vdecl (v 3) .objec
 
 open Lean.Compiler in
 /-- The mono body of `partialBuilder`. -/
-def partialBuilderMono (n : Name) : LCNF.Decl :=
+def partialBuilderMono (n : Name) : (LCNF.Decl .pure) :=
   let f : FVarId := ⟨`stateHoldWitness.f⟩
   let x : FVarId := ⟨`stateHoldWitness.n⟩
   let r : FVarId := ⟨`stateHoldWitness.r⟩
@@ -636,7 +670,7 @@ def declareWitnessTypes : CoreM Bool := do
   return true
 
 def run (decls : Array Decl) (roots : List Name)
-    (mono : List (Name × Lean.Compiler.LCNF.Decl) := []) : CoreM Report :=
+    (mono : List (Name × Lean.Compiler.LCNF.Decl .pure) := []) : CoreM Report :=
   analyseDecls decls (roots.foldl (·.insert ·) {}) fun n => pure ((mono.lookup n))
 
 /-- A witness's verdict: the failures so far and the witnesses run. -/
@@ -762,6 +796,12 @@ def runWitnesses : CoreM (Array String × Array String) := do
   out := expect out "a reused cell holds its arguments" (holdKeys r == one "field" `reuseHolder `consume)
   let r ← run #[consume, resetHolder] [W ++ `resetHolder]
   out := expect out "a reset token shares no storage" r.holds.isEmpty
+  let r ← run #[consume, expandedReuse `expandedReuse (.isShared (v 1))] [W ++ `expandedReuse]
+  out := expect out "a reuse written out: the unshared cell is a reset token" r.holds.isEmpty
+  let r ← run #[consume, expandedReuse `writtenNoToken (.lit (.num 0))] [W ++ `writtenNoToken]
+  out := expect out "a cell written out with no isShared test is the value itself" (holdKeys r == one "alias" `writtenNoToken `consume)
+  let r ← run #[consume, storeBeforeJoin] [W ++ `storeBeforeJoin]
+  out := expect out "a store before the jump counts in the join point's body" (holdKeys r == one "alias" `storeBeforeJoin `consume)
   let r ← run #[consume, knownField] [W ++ `knownField]
   out := expect out "a field of a constructor built here is its argument" r.holds.isEmpty
   let r ← run #[consume, scalarRead `uprojRead (.uproj 0 (v 1))] [W ++ `uprojRead]
@@ -903,7 +943,7 @@ def runWitnesses : CoreM (Array String × Array String) := do
   out := expect out "a jump that does not line up with its join point fails the gate"
     (r.unresolved.any fun u => u.reason.startsWith partialJumpArity)
   let sp := Name.mkStr (W ++ `holder ++ `_at_ ++ W ++ `caller) "spec_0"
-  let r ← run #[consume, .fdecl sp #[p 1] .object (.vdecl (v 2) .object (fap `consume #[1]) (keep 1 2)) {}] [sp]
+  let r ← run #[consume, .fdecl sp #[p 1] .object (.vdecl (v 2) .object (fap `consume #[1]) (keep 1 2)) witnessInfo] [sp]
   out := expect out "a specialisation is read like any declaration" (holdKeys r == [("state", toString sp, k `consume, 1)])
   return out
 

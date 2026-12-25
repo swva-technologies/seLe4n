@@ -505,7 +505,7 @@ theorem replyRecvPostReceiveDonation_none_of_declined (tid nextThread : SeLe4n.T
   unfold replyRecvPostReceiveDonation
   simp only []
   split
-  · next hC => rw [if_pos hC] at h; rw [h]
+  · next hC => rw [ite_eq_left hC] at h; rw [h]
   · rfl
 
 /-- ...and on a receive leg that blocked, which hands back the receiver itself as
@@ -950,7 +950,7 @@ theorem replyRecvTransferOnCore_of_admits {epId : SeLe4n.ObjId} {tid : SeLe4n.Th
         epId tid rid prevCaller
         (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant
         c st := by
-  unfold replyRecvTransferOnCore; rw [if_pos h]
+  unfold replyRecvTransferOnCore; rw [ite_eq_left h]
 
 /-- **What a successful transition is**: the pop admitted on the entry state,
 and the composite's own success. -/

@@ -327,14 +327,14 @@ theorem replyUnheldPopsInPlace_pop (st : SystemState) (c : SeLe4n.ThreadId)
   have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hUc x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
   obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hUc
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by

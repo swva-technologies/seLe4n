@@ -1072,9 +1072,9 @@ private theorem linkCode_removedEnd (c n : UInt64) (tid : SeLe4n.ThreadId) :
         SeLe4n.ThreadId.ofLinkCode n else SeLe4n.ThreadId.ofLinkCode c) =
       if SeLe4n.ThreadId.linkIs c tid then n else c := by
   by_cases h : SeLe4n.ThreadId.linkIs c tid = true
-  · rw [if_pos ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr h), if_pos h,
+  · rw [ite_eq_left ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr h), ite_eq_left h,
       SeLe4n.ThreadId.linkCode_ofLinkCode]
-  · rw [if_neg (fun e => h ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp e)), if_neg h,
+  · rw [ite_eq_right (fun e => h ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp e)), ite_eq_right h,
       SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 @[csimp] theorem endpointQueueRemove_eq_impl :
@@ -1686,7 +1686,7 @@ private theorem UnwrittenKindFwd.insert_step {P : KernelObject → Prop}
   refine ⟨ObjectStore.invExt_insert T k₀ v₀ hF.1, ?_⟩
   intro k o hP hk
   rw [ObjectStore.getElem?_insert _ _ _ hF.1 k,
-    if_neg (by intro hc; exact hNe k o hP hk (eq_of_beq hc))]
+    ite_eq_right (by intro hc; exact hNe k o hP hk (eq_of_beq hc))]
   exact hF.2 k o hP hk
 
 /-- The instance the two conditional link patches use: the key being written

@@ -268,10 +268,10 @@ run_check "INVARIANT" rg -n '^def allocationBasePageAligned($|[ ({:\[\]])' SeLe4
 
 # WS-H15d: AdapterProofHooks concrete instantiation (Sim + RPi5)
 run_check "INVARIANT" rg -n '^theorem advanceTimerState_preserves_proofLayerInvariantBundle($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Invariant.lean
-run_check "INVARIANT" rg -n '^def simRestrictiveAdapterProofHooks($|[ ({:\[\]])' SeLe4n/Platform/Sim/ProofHooks.lean
+run_check "INVARIANT" rg -n '^theorem simRestrictiveAdapterProofHooks($|[ ({:\[\]])' SeLe4n/Platform/Sim/ProofHooks.lean
 # S5-D: Substantive simulation proof hooks
-run_check "INVARIANT" rg -n '^def simSubstantiveAdapterProofHooks($|[ ({:\[\]])' SeLe4n/Platform/Sim/ProofHooks.lean
-run_check "INVARIANT" rg -n '^def rpi5RestrictiveAdapterProofHooks($|[ ({:\[\]])' SeLe4n/Platform/RPi5/ProofHooks.lean
+run_check "INVARIANT" rg -n '^theorem simSubstantiveAdapterProofHooks($|[ ({:\[\]])' SeLe4n/Platform/Sim/ProofHooks.lean
+run_check "INVARIANT" rg -n '^theorem rpi5RestrictiveAdapterProofHooks($|[ ({:\[\]])' SeLe4n/Platform/RPi5/ProofHooks.lean
 run_check "INVARIANT" rg -n '^def rpi5RuntimeContractRestrictive($|[ ({:\[\]])' SeLe4n/Platform/RPi5/RuntimeContract.lean
 
 # WS-A5 closure anchors: test-only contract fixture separation + policy visibility.
@@ -4633,16 +4633,15 @@ run_check "INVARIANT" rg -n -U '^          \| \.error \(e, s\) =>\n             
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def replyRecvEntryRefusalStepW [^\n]*\n(    [^\n]*\n)*  replyRecvEntryRefusalTaintStep answered sourceCode awaited tid\n' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvEntryRefusalTaint_eq_step($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingReplyRecvEquations.lean
 # Compiled, the routed arms run the arm in continuation form, every refusal
-# exit a jump to the one decoder with the error and the state apart, and the
-# decoder telling the refusal apart once.
-run_check "INVARIANT" rg -n -U '^        \| \.error \(e, s\) =>\n            kStep answered sourceCode awaited b0 b1 b2 b3 b4 b5 b6 b7 bc bs\n              a0 a1 a2 a3 a4 a5 a6 a7 ac as e s$' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
-run_check "INVARIANT" rg -n -U '^    \(fun n c. w b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as e s. =>\n      replyRecvRoutedRefusal ctx executingCore tid capWord rf rh rn rg rz long length extraCaps\n          label n c. w\n        b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as noCap e s.\)$' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
-# The refusal is told apart before the step (each payload down to its words,
-# so no exit builds an error), the step and the decoder on words in each
-# continuation, so the join point is shared by every exit.
+# taken apart into its words where the arm makes it, and the one decoder
+# choosing on the words.
+run_check "INVARIANT" rg -n -U '^        \| \.error \(e, s\) =>\n            noCapRefusalW false kOk\n              \(fun d w0 w1 w2 w3 w4 s. => kStep answered sourceCode awaited\n                b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as d w0 w1 w2 w3 w4 s.\)$' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
+run_check "INVARIANT" rg -n -U '^    \(fun n c. w b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as d w0 w1 w2 w3 w4 s. =>\n      noCapRefusalWords noCap\n' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
+# The decoder on words: the operand route's lookup refusal on
+# `invalidCapability 0`'s words where nothing was found, the words otherwise.
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def replyRecvRoutedRefusalW [^\n]*\n(    [^\n]*\n)*  replyRecvRoutedArmErrW tid rf d w0 w1 w2 w3 w4 s$' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def replyRecvRoutedRefusal [^\n]*\n(    [^\n]*\n)*  noCapRefusalW noCap \(entryReportPushOk 1\)\n    \(fun d w0 w1 w2 w3 w4 s. => replyRecvRoutedRefusalW tid rf d w0 w1 w2 w3 w4\n      \(replyRecvEntryRefusalStepW answered sourceCode awaited tid\n' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
-run_check "INVARIANT" rg -n '^theorem noCapRefusalW_error_map($|[ ({:\[\]])' SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReply.lean
+run_check "INVARIANT" rg -n -U '^@\[inline\] def noCapRefusalWords [^\n]*\n(    [^\n]*\n)*  if noCap && d == \(KernelError.invalidCapability 0\).toDiscriminant && w0 == 0 then\n' SeLe4n/Kernel/RoutedArms/Report.lean
+run_check "INVARIANT" rg -n '^theorem noCapRefusalW_false_words($|[ ({:\[\]])' SeLe4n/Kernel/RoutedArms/Report.lean
 # The two operand arms with their taint steps are specifications only: no
 # compiled path reaches them, so no code is generated for them.
 run_check "INVARIANT" rg -n '^noncomputable def replyRecvOperandArmThenTaintR ' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
@@ -8379,7 +8378,7 @@ run_check "INVARIANT" rg -n '^theorem contextSwitchSites_complete($|[ ({:\[\]])'
 # `(id : CovertChannelId) → id.evidenceProp` shape is what makes a misattributed
 # proof a type error, so a revert to `CovertChannelId → String` fails here.
 run_check "INVARIANT" rg -n '^def CovertChannelId.evidenceProp($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
-run_check "INVARIANT" rg -n '^def covertChannelEvidence : \(id : CovertChannelId\) → id\.evidenceProp' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+run_check "INVARIANT" rg -n '^theorem covertChannelEvidence : \(id : CovertChannelId\) → id\.evidenceProp' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 # Each `evidenceProp` arm must read the entry through `covertChannelEntry id`
 # rather than naming a constant: that indirection is what ties the arm to the id.
 run_check "INVARIANT" rg -n '\(covertChannelEntry \.machineTimer\)\.modelVisible = false' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
@@ -8452,7 +8451,7 @@ run_check "INVARIANT" rg -n '^def chainLaunders($|[ ({:\[\]])' SeLe4n/Kernel/Inf
 # that makes a misattributed proof a type error rather than a stale string.
 run_check "INVARIANT" rg -n '^theorem authorizationBasis_perCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
 run_check "INVARIANT" rg -n '^def DeclassificationRuleId.evidenceProp($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
-run_check "INVARIANT" rg -n '^def declassificationRuleEvidence : \(id : DeclassificationRuleId\) → id\.evidenceProp' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
+run_check "INVARIANT" rg -n '^theorem declassificationRuleEvidence : \(id : DeclassificationRuleId\) → id\.evidenceProp' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
 run_check "INVARIANT" rg -n 'niName! chainCompositionAuthorized_sound' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
 run_check "INVARIANT" rg -n '^theorem declassificationRules_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassificationPerCore.lean
 # The declassification's own per-core non-interference, plus the statement that
@@ -9095,7 +9094,7 @@ run_negative_check "INVARIANT" rg -n 'syscallEntryUnderLockSet .*\)\.1 = s$' SeL
 # SM8.D: the claim inventory with dependently-typed evidence — a claim mapped at
 # the wrong theorem is a type error, not a stale string.
 run_check "INVARIANT" rg -n '^def FineLockClaimId.evidenceProp($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/FineLockFlow.lean
-run_check "INVARIANT" rg -n '^def fineLockClaimEvidence : \(id : FineLockClaimId\) → id\.evidenceProp' SeLe4n/Kernel/InformationFlow/FineLockFlow.lean
+run_check "INVARIANT" rg -n '^theorem fineLockClaimEvidence : \(id : FineLockClaimId\) → id\.evidenceProp' SeLe4n/Kernel/InformationFlow/FineLockFlow.lean
 run_check "INVARIANT" rg -n '^theorem fineLockClaims_cover_subTasks($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/FineLockFlow.lean
 run_check "INVARIANT" rg -n 'niName! syscallEntryUnderLockSet_failClosed_invisible' SeLe4n/Kernel/InformationFlow/FineLockFlow.lean
 # The module is staged, and registered as such in both places.
@@ -17678,7 +17677,7 @@ run_check "INVARIANT" rg -F -n '  forallTelescopeReducing ty fun _ body =>' SeLe
 # ...and a PROPOSITION carries nothing, with the planted `Prop`-sorted carrier that
 # makes the skip decide rather than merely exist.
 run_check "INVARIANT" rg -F -n 'private inductive CensusWitnessPropCarrier : Prop where' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
-run_check "INVARIANT" rg -F -n 'private def censusWitnessPropositionProducer (st : Model.SystemState) :' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
+run_check "INVARIANT" rg -F -n 'private theorem censusWitnessPropositionProducer (st : Model.SystemState) :' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean
 # THE WRAPPER WITNESS AND ITS CONTROL, the pair that decides the field rule: one
 # structure holds a state, its neighbour holds a function OF one.
 run_check "INVARIANT" rg -F -n 'private structure CensusWitnessWrapper where' SeLe4n/Testing/KernelTransitionReachabilityCensus.lean

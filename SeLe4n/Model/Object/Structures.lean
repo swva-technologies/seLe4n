@@ -249,7 +249,7 @@ namespace VSpaceRoot
   r.mappingsGhost.out
 
 /-- The root with its translation view rewritten by `f`; computes nothing. -/
-@[inline] def withMappings (r : VSpaceRoot)
+@[macro_inline] def withMappings (r : VSpaceRoot)
     (f : SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) →
       SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) : VSpaceRoot :=
   { r with mappingsGhost := r.mappingsGhost.map f }
@@ -279,7 +279,7 @@ theorem mappings_vacant_of_ghost {r : VSpaceRoot}
   r.mappingEpochsGhost.out
 
 /-- The root with its epoch view rewritten by `f`; computes nothing. -/
-@[inline] def withEpochs (r : VSpaceRoot)
+@[macro_inline] def withEpochs (r : VSpaceRoot)
     (f : SeLe4n.GhostMap SeLe4n.VAddr UInt64 → SeLe4n.GhostMap SeLe4n.VAddr UInt64) : VSpaceRoot :=
   { r with mappingEpochsGhost := r.mappingEpochsGhost.map f }
 
@@ -791,8 +791,8 @@ theorem slotArrayGet_cells (node : CNode) (slot : SeLe4n.Slot) :
     slotArrayGet node.cells slot = capAt node.caps.words slot.toNat := by
   unfold slotArrayGet cells
   by_cases h : slot.toNat < node.caps.view.size
-  · rw [dif_pos h, CapArray.getElem_view]
-  · rw [dif_neg h, node.caps.capAt_of_le (by simpa using h)]
+  · rw [dite_eq_left h, CapArray.getElem_view]
+  · rw [dite_eq_right h, node.caps.capAt_of_le (by simpa using h)]
 
 theorem lookupCells_eq (node : CNode) (slot : SeLe4n.Slot) :
     node.lookupCells slot = slotArrayGet node.cells slot := rfl
@@ -851,9 +851,9 @@ noncomputable def foldCellsGo {γ : Type} (node : CNode)
     funext i acc
     unfold foldCellsGo foldCellsGoW
     by_cases h : i < node.cells.size
-    · rw [dif_pos h, if_pos (by rw [slotCount, ← node.cells_size]; exact h), ih,
+    · rw [dite_eq_left h, ite_eq_left (by rw [slotCount, ← node.cells_size]; exact h), ih,
         ← lookup_eq_lookupCells, lookup_ofNat_eq_cells node i h]
-    · rw [dif_neg h, if_neg (by rw [slotCount, ← node.cells_size]; exact h)]
+    · rw [dite_eq_right h, ite_eq_right (by rw [slotCount, ← node.cells_size]; exact h)]
 
 @[inherit_doc foldCellsGo] noncomputable def foldCells {γ : Type} (node : CNode) (init : γ)
     (f : γ → SeLe4n.Slot → Capability → γ) : γ :=
@@ -1258,7 +1258,7 @@ noncomputable def insert (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) 
       occ_size := by rw [size_fillOcc]; exact node.occ_size
       occHead := fillHead node.cells node.occHead slot
       occ_agree := by
-        rw [CapArray.view_put, view_caps, Array.setIfInBounds, dif_pos h]
+        rw [CapArray.view_put, view_caps, Array.setIfInBounds, dite_eq_left h]
         exact occ_agree_fill node slot h (some cap) rfl }
   else node
 
@@ -1306,7 +1306,7 @@ def insertWords (node : CNode) (slot : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt
         have h' : slot.toNat < node.cells.size := by rw [node.cells_size]; exact h
         have hA := occ_agree_fill node slot h' (some c) rfl
         have hw : w = SlotOccupancy.occupied node.cells slot.toNat := occupiedAt_eq node slot
-        rw [hc, CapArray.view_put, view_caps, Array.setIfInBounds, dif_pos h', hw]
+        rw [hc, CapArray.view_put, view_caps, Array.setIfInBounds, dite_eq_left h', hw]
         exact hA }
   | isFalse _ => node
 
@@ -1318,13 +1318,13 @@ theorem insertWords_eq (node : CNode) (slot : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6
   split
   · next h _ =>
     have h' : slot.toNat < node.cells.size := by rw [node.cells_size]; exact h
-    rw [dif_pos h']
+    rw [dite_eq_left h']
     refine ext_of_fields rfl ?_ rfl ?_ ?_
     · exact congrArg CapArray.view (CapArray.putWords_eq node.caps _ _ _ _ _ _ _ _ h
         (let ⟨c, hc⟩ := hw; ⟨some c, hc⟩) hc)
     · show fillOccOf _ _ _ _ = _; rw [occupiedAt_eq]; rfl
     · show fillHeadOf _ _ _ = _; rw [occupiedAt_eq]; rfl
-  · next h _ => rw [dif_neg (by rw [node.cells_size]; exact h)]
+  · next h _ => rw [dite_eq_right (by rw [node.cells_size]; exact h)]
 
 /-- `insert` as compiled: the capability's words stored (`insertWords`). -/
 @[inline] def insertImpl (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) : CNode :=
@@ -1427,8 +1427,8 @@ theorem recordMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n
       · exact absurd hL (by simp)
     simp only [hB, dite_true] at hL ⊢
     refine ext_of_fields rfl ?_ rfl
-      (by show node.occ = fillOcc _ _ _ _; unfold fillOcc; rw [if_pos (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
-      (by show node.occHead = fillHead _ _ _; unfold fillHead; rw [if_pos (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
+      (by show node.occ = fillOcc _ _ _ _; unfold fillOcc; rw [ite_eq_left (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
+      (by show node.occHead = fillHead _ _ _; unfold fillHead; rw [ite_eq_left (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
     · show (node.caps.modify slot.toNat (cellWithMapping asid vaddr epoch)).view = (node.caps.put slot.toNat _).view
       rw [CapArray.view_modify, CapArray.view_put]
       change node.cells.modify _ _ = node.cells.setIfInBounds _ _
@@ -1512,8 +1512,8 @@ theorem clearMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) :
       · exact absurd hL (by simp)
     simp only [hB, dite_true] at hL ⊢
     refine ext_of_fields rfl ?_ rfl
-      (by show node.occ = fillOcc _ _ _ _; unfold fillOcc; rw [if_pos (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
-      (by show node.occHead = fillHead _ _ _; unfold fillHead; rw [if_pos (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
+      (by show node.occ = fillOcc _ _ _ _; unfold fillOcc; rw [ite_eq_left (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
+      (by show node.occHead = fillHead _ _ _; unfold fillHead; rw [ite_eq_left (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
     · show (node.caps.modify slot.toNat cellWithoutMapping).view = (node.caps.put slot.toNat _).view
       rw [CapArray.view_modify, CapArray.view_put]
       change node.cells.modify _ _ = node.cells.setIfInBounds _ _
@@ -1629,8 +1629,8 @@ theorem setFreeIndexCells_eq (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) :
       · exact absurd hL (by simp)
     simp only [hB, dite_true] at hL ⊢
     refine ext_of_fields rfl ?_ rfl
-      (by show node.occ = fillOcc _ _ _ _; unfold fillOcc; rw [if_pos (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
-      (by show node.occHead = fillHead _ _ _; unfold fillHead; rw [if_pos (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
+      (by show node.occ = fillOcc _ _ _ _; unfold fillOcc; rw [ite_eq_left (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
+      (by show node.occHead = fillHead _ _ _; unfold fillHead; rw [ite_eq_left (by simp [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?, hB, hL])])
     · show (node.caps.modify slot.toNat (cellWithFreeIndex idx)).view = (node.caps.put slot.toNat _).view
       rw [CapArray.view_modify, CapArray.view_put]
       change node.cells.modify _ _ = node.cells.setIfInBounds _ _
@@ -2022,7 +2022,7 @@ theorem insert_slots_of_addressable (cn : CNode) (slot : SeLe4n.Slot) (cap : Cap
   funext s
   show slotArrayGet (cn.insert slot cap).cells s =
     (if s = slot then some cap else slotArrayGet cn.cells s)
-  rw [cells_insert, Array.setIfInBounds, dif_pos hl, slotArrayGet_set]
+  rw [cells_insert, Array.setIfInBounds, dite_eq_left hl, slotArrayGet_set]
   by_cases e : s = slot
   · subst e; simp
   · have : s.toNat ≠ slot.toNat := fun h' => e (SeLe4n.Slot.ext h')
@@ -2030,7 +2030,7 @@ theorem insert_slots_of_addressable (cn : CNode) (slot : SeLe4n.Slot) (cap : Cap
 
 theorem insert_eq_self_of_not_addressable (cn : CNode) (slot : SeLe4n.Slot) (cap : Capability)
     (h : ¬ cn.slotAddressable slot) : cn.insert slot cap = cn := by
-  unfold insert; rw [dif_neg (fun h' => h ((slotAddressable_iff_lt_cells cn slot).2 h'))]
+  unfold insert; rw [dite_eq_right (fun h' => h ((slotAddressable_iff_lt_cells cn slot).2 h'))]
 
 @[simp] theorem insert_radixWidth (cn : CNode) (slot : SeLe4n.Slot) (cap : Capability) :
     (cn.insert slot cap).radixWidth = cn.radixWidth := by
@@ -2226,9 +2226,9 @@ theorem recordsChild_record {R : CarveRecords} {u v x : SeLe4n.ObjId} {ch : Unty
   unfold recordsChild CarveRecords.record
   by_cases e : v = u
   · subst e
-    simp only [if_pos, List.mem_cons, exists_eq_or_imp, true_and]
+    simp only [ite_eq_left, List.mem_cons, exists_eq_or_imp, true_and]
     exact ⟨fun h => h.symm.imp id Eq.symm, fun h => h.symm.imp Eq.symm id⟩
-  · simp only [e, if_false, false_and, or_false]
+  · simp only [e, ite_false, false_and, or_false]
 
 /-- **What a retire leaves recorded**: `x` records nothing and is recorded by
 nothing, and its recorder has taken its children over. -/
@@ -2239,8 +2239,8 @@ theorem recordsChild_retire {R : CarveRecords} {v x y : SeLe4n.ObjId}
   obtain ⟨ch, hch, hy⟩ := h
   unfold CarveRecords.retire at hch
   by_cases e : v = x
-  · simp only [if_pos e] at hch; cases hch
-  · simp only [if_neg e] at hch
+  · simp only [ite_eq_left e] at hch; cases hch
+  · simp only [ite_eq_right e] at hch
     rcases UntypedChild.mem_adopt.mp hch with ⟨hc, hne⟩ | ⟨c, hc, hcx, k, hk, hkx, rfl⟩
     · exact ⟨e, hy ▸ hne, .inl ⟨ch, hc, hy⟩⟩
     · exact ⟨e, hy ▸ hkx, .inr ⟨⟨c, hc, hcx⟩, k, hk, hy⟩⟩
@@ -2357,7 +2357,7 @@ def withIrqLineIssued (cdt : CapDerivationTree) (line : Nat) (issued : Bool) :
 
 /-- The tree with its carve records rewritten by `f` (ghost): its edges, its
 chains and its issued lines as they were. -/
-@[inline] def withCarves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) : CapDerivationTree :=
+@[macro_inline] def withCarves (cdt : CapDerivationTree) (f : CarveRecords → CarveRecords) : CapDerivationTree :=
   CapDerivationTree.mk cdt.edgesGhost cdt.rootChainsGhost (cdt.carvesGhost.map f) cdt.edgeBound
     cdt.edges_le cdt.issuedIrqLines
 
@@ -2745,7 +2745,7 @@ theorem addEdge_preserves_edgeWellFounded_noParent
     -- rotPath[0] = child
     have hRotFirst : rotPath[0]'(by rw [hRotLen]; omega) = child := by
       rw [hRotGet 0 (by omega)]
-      simp only [nodeAt, dif_pos (show idx + 1 + (⟨0, by omega⟩ : Fin (L - 1)).val < L from by simp; omega)]
+      simp only [nodeAt, dite_eq_left (show idx + 1 + (⟨0, by omega⟩ : Fin (L - 1)).val < L from by simp; omega)]
       exact hCidx
     -- rotPath[L-2] = parent
     have hRotLastP : rotPath[L - 2]'(by rw [hRotLen]; omega) = parent := by
@@ -2794,17 +2794,17 @@ theorem addEdge_preserves_edgeWellFounded_noParent
       have hSrcNePar : nodeAt ⟨i, by omega⟩ ≠ parent := by
         rw [← hRotGet i (by omega)]; exact hBNe i him
       split <;> rename_i h1 <;> split <;> rename_i h2
-      · exact hOldAt (idx + 1 + i) (by omega) (by simp only [nodeAt, dif_pos h1] at hSrcNePar; exact hSrcNePar)
+      · exact hOldAt (idx + 1 + i) (by omega) (by simp only [nodeAt, dite_eq_left h1] at hSrcNePar; exact hSrcNePar)
       · have hSrc : path[idx + 1 + i]'(by omega) = path[0]'(by omega) := by
           have : path[idx + 1 + i]'(by omega) = path[L - 1]'(by omega) := by congr 1; omega
           rw [this, hLastIdx, ← hFirst]
         have hTgt : path[idx + 1 + (i + 1) - L + 1]'(by omega) = path[1]'(by omega) := by congr 1; omega
         rw [hSrc, hTgt]
         exact hOldAt 0 (by omega) (by
-          intro h; simp only [nodeAt, dif_pos h1] at hSrcNePar; exact hSrcNePar (hSrc.symm ▸ h))
+          intro h; simp only [nodeAt, dite_eq_left h1] at hSrcNePar; exact hSrcNePar (hSrc.symm ▸ h))
       · omega
       · have hNP : path[idx + 1 + i - L + 1]'(by omega) ≠ parent := by
-          simp only [nodeAt, dif_neg h1] at hSrcNePar; exact hSrcNePar
+          simp only [nodeAt, dite_eq_right h1] at hSrcNePar; exact hSrcNePar
         obtain ⟨e', he', hep', hec'⟩ := hOldAt (idx + 1 + i - L + 1) (by omega) hNP
         refine ⟨e', he', hep', ?_⟩
         have : path[(idx + 1 + i - L + 1) + 1]'(by omega) = path[idx + 1 + (i + 1) - L + 1]'(by omega) := by
@@ -2928,7 +2928,7 @@ theorem replaceSlot_of_not_mem {n : SlotRef} {m : List SlotRef} :
   | [], _ => rfl
   | a :: l, h => by
     have ha : a ≠ n := fun e => h (e ▸ List.mem_cons_self ..)
-    simp only [replaceSlot, List.flatMap_cons, if_neg ha, List.singleton_append]
+    simp only [replaceSlot, List.flatMap_cons, ite_eq_right ha, List.singleton_append]
     exact congrArg (a :: ·) (replaceSlot_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm)))
 
 theorem replaceSlot_append (n : SlotRef) (m l₁ l₂ : List SlotRef) :
@@ -2980,14 +2980,14 @@ theorem spliceEdgesFrom_length_add (node : SlotRef) (kids : List CapDerivationEd
     have hw := withoutNodeEdges_length_add es node
     unfold spliceEdgesFrom
     by_cases hc : e.child = node
-    · rw [if_pos hc, List.length_append, reparentEdges_length]
+    · rw [ite_eq_left hc, List.length_append, reparentEdges_length]
       cases hp : e.isParentOf node <;> simp [hp] <;> omega
-    · rw [if_neg hc]
+    · rw [ite_eq_right hc]
       by_cases hp : e.parent = node
       · have hp' : e.isParentOf node = true := by simp [CapDerivationEdge.isParentOf, hp]
-        rw [if_pos hp]; simp [hp']; omega
+        rw [ite_eq_left hp]; simp [hp']; omega
       · have hp' : e.isParentOf node = false := by simp [CapDerivationEdge.isParentOf, hp]
-        rw [if_neg hp]; simp [hp']; omega
+        rw [ite_eq_right hp]; simp [hp']; omega
 
 theorem spliceEdges_length_le (es : List CapDerivationEdge) (node : SlotRef) :
     (spliceEdges es node).length ≤ es.length := by
@@ -3003,13 +3003,13 @@ theorem spliceEdgesFrom_of_no_parent (node : SlotRef) (kids : List CapDerivation
     have hc := h e (List.mem_cons_self ..)
     have ih := spliceEdgesFrom_of_no_parent node kids es (fun x hx => h x (List.mem_cons_of_mem _ hx))
     unfold spliceEdgesFrom withoutNodeEdges
-    rw [if_neg hc]
+    rw [ite_eq_right hc]
     have hc' : e.isChildOf node = false := by simp [CapDerivationEdge.isChildOf, hc]
     by_cases hp : e.parent = node
     · have hp' : e.isParentOf node = true := by simp [CapDerivationEdge.isParentOf, hp]
-      rw [if_pos hp, ih]; simp [withoutNodeEdges, hp']
+      rw [ite_eq_left hp, ih]; simp [withoutNodeEdges, hp']
     · have hp' : e.isParentOf node = false := by simp [CapDerivationEdge.isParentOf, hp]
-      rw [if_neg hp, ih]; simp [withoutNodeEdges, hp', hc']
+      rw [ite_eq_right hp, ih]; simp [withoutNodeEdges, hp', hc']
 
 /-- **The splice at `node`'s first parent edge**: the edges before it clear of
 `node`, `kids` re-made from its parent, the edges after it clear of `node`. -/
@@ -3025,13 +3025,13 @@ theorem spliceEdgesFrom_split (node : SlotRef) (kids : List CapDerivationEdge) :
       (fun x hx => h x (List.mem_cons_of_mem _ hx)) hu
     rw [List.cons_append]
     unfold spliceEdgesFrom
-    rw [if_neg hc]
+    rw [ite_eq_right hc]
     have hc' : e.isChildOf node = false := by simp [CapDerivationEdge.isChildOf, hc]
     by_cases hp : e.parent = node
     · have hp' : e.isParentOf node = true := by simp [CapDerivationEdge.isParentOf, hp]
-      rw [if_pos hp, ih]; simp [withoutNodeEdges, hp']
+      rw [ite_eq_left hp, ih]; simp [withoutNodeEdges, hp']
     · have hp' : e.isParentOf node = false := by simp [CapDerivationEdge.isParentOf, hp]
-      rw [if_neg hp, ih]; simp [withoutNodeEdges, hp', hc']
+      rw [ite_eq_right hp, ih]; simp [withoutNodeEdges, hp', hc']
 
 /-- Every edge a splice of a run makes is an edge of the run clear of `node`,
 or one of `kids` re-made from the parent of an edge of the run into `node`. -/
@@ -3043,14 +3043,14 @@ theorem mem_spliceEdgesFrom (node : SlotRef) (kids : List CapDerivationEdge) :
   | e :: es, e', h => by
     unfold spliceEdgesFrom at h
     by_cases hc : e.child = node
-    · rw [if_pos hc] at h
+    · rw [ite_eq_left hc] at h
       rcases List.mem_append.mp h with h | h
       · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp h
         exact .inr ⟨e, List.mem_cons_self .., hc, k, hk, rfl⟩
       · simp only [withoutNodeEdges, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true',
           CapDerivationEdge.isParentOf, CapDerivationEdge.isChildOf, decide_eq_false_iff_not] at h
         exact .inl ⟨List.mem_cons_of_mem _ h.1, h.2.1, h.2.2⟩
-    · rw [if_neg hc] at h
+    · rw [ite_eq_right hc] at h
       have lift : e' ∈ spliceEdgesFrom node kids es →
           (e' ∈ e :: es ∧ e'.parent ≠ node ∧ e'.child ≠ node) ∨
           ∃ up ∈ e :: es, up.child = node ∧ ∃ k ∈ kids,
@@ -3059,8 +3059,8 @@ theorem mem_spliceEdgesFrom (node : SlotRef) (kids : List CapDerivationEdge) :
         · exact .inl ⟨List.mem_cons_of_mem _ a, b, c⟩
         · exact .inr ⟨up, List.mem_cons_of_mem _ hup, r⟩
       by_cases hp : e.parent = node
-      · rw [if_pos hp] at h; exact lift h
-      · rw [if_neg hp] at h
+      · rw [ite_eq_left hp] at h; exact lift h
+      · rw [ite_eq_right hp] at h
         rcases List.mem_cons.mp h with rfl | h
         · exact .inl ⟨List.mem_cons_self .., hp, hc⟩
         · exact lift h
@@ -3309,8 +3309,8 @@ theorem moveNode_mentions (cdt : CapDerivationTree) (old new : SlotRef) (ref : S
       (x ≠ old → ref = x) := fun x hx => by
     unfold renameSlot at hx
     by_cases hxo : x = old
-    · rw [if_pos hxo] at hx; exact ⟨fun _ => hx.symm, fun h => absurd hxo h⟩
-    · rw [if_neg hxo] at hx; exact ⟨fun h => absurd h hxo, fun _ => hx.symm⟩
+    · rw [ite_eq_left hxo] at hx; exact ⟨fun _ => hx.symm, fun h => absurd hxo h⟩
+    · rw [ite_eq_right hxo] at hx; exact ⟨fun h => absurd h hxo, fun _ => hx.symm⟩
   have conclude : ∀ x, renameSlot old new x = ref → cdt.mentions x →
       ref = new ∨ (ref ≠ old ∧ cdt.mentions ref) := fun x hx hm => by
     by_cases hxo : x = old

@@ -119,11 +119,11 @@ theorem Chain.words_at {occ : Array Nat} :
 
 theorem getD_set_same {a : Array Nat} {j : Nat} (v : Nat) (h : j < a.size) :
     (a.setIfInBounds j v).getD j 0 = v := by
-  rw [getD_setIfInBounds, if_pos ⟨rfl, h⟩]
+  rw [getD_setIfInBounds, ite_eq_left ⟨rfl, h⟩]
 
 theorem getD_set_ne (a : Array Nat) {j k : Nat} (v : Nat) (h : j ≠ k) :
     (a.setIfInBounds j v).getD k 0 = a.getD k 0 := by
-  rw [getD_setIfInBounds, if_neg (fun e => h e.1)]
+  rw [getD_setIfInBounds, ite_eq_right (fun e => h e.1)]
 
 -- ============================================================================
 -- Linking a slot in at the head
@@ -157,7 +157,7 @@ theorem linkWords_prev_self (occ : Array Nat) (head i : Nat) (h : 2 * i + 1 < oc
 theorem linkWords_prev_head (occ : Array Nat) (head i : Nat) (h0 : head ≠ 0)
     (h : 2 * (head - 1) + 1 < occ.size) : prevWord (linkWords occ head i) (head - 1) = i + 1 := by
   unfold prevWord linkWords
-  rw [if_neg h0, getD_set_same _ (by simp; omega)]
+  rw [ite_eq_right h0, getD_set_same _ (by simp; omega)]
 
 theorem linkWords_next_ne (occ : Array Nat) (head i a : Nat) (ha : a ≠ i) :
     nextWord (linkWords occ head i) a = nextWord occ a := by
@@ -247,14 +247,14 @@ theorem unlinkWords_next (occ : Array Nat) (i a : Nat)
       nextWord o a := by
     intro o; split
     · rfl
-    · rw [nextWord_set, if_neg (by omega)]
+    · rw [nextWord_set, ite_eq_right (by omega)]
   rw [hO]
   by_cases h0 : p = 0
-  · rw [if_pos h0, if_neg (by omega)]
-  · rw [if_neg h0, nextWord_set]
+  · rw [ite_eq_left h0, ite_eq_right (by omega)]
+  · rw [ite_eq_right h0, nextWord_set]
     by_cases e : a + 1 = p
-    · rw [if_pos ⟨by omega, hP h0⟩, if_pos e]
-    · rw [if_neg (by omega), if_neg e]
+    · rw [ite_eq_left ⟨by omega, hP h0⟩, ite_eq_left e]
+    · rw [ite_eq_right (by omega), ite_eq_right e]
 
 theorem unlinkWords_prev (occ : Array Nat) (i a : Nat)
     (hN : nextWord occ i ≠ 0 → 2 * (nextWord occ i - 1) + 1 < occ.size) :
@@ -270,13 +270,13 @@ theorem unlinkWords_prev (occ : Array Nat) (i a : Nat)
       prevWord occ a := by
     split
     · rfl
-    · rw [prevWord_set, if_neg (by omega)]
+    · rw [prevWord_set, ite_eq_right (by omega)]
   by_cases h0 : n = 0
-  · rw [if_pos h0, hO, if_neg (by omega)]
-  · rw [if_neg h0, prevWord_set, hS]
+  · rw [ite_eq_left h0, hO, ite_eq_right (by omega)]
+  · rw [ite_eq_right h0, prevWord_set, hS]
     by_cases e : a + 1 = n
-    · rw [if_pos ⟨by omega, hN h0⟩, if_pos e]
-    · rw [if_neg (by omega), if_neg e, hO]
+    · rw [ite_eq_left ⟨by omega, hN h0⟩, ite_eq_left e]
+    · rw [ite_eq_right (by omega), ite_eq_right e, hO]
 
 /-- **The links of the list with slot `i` spliced out.**  On a chain through
 `l1 ++ i :: l2` that holds no slot twice and whose words lie in the array, the
@@ -308,14 +308,14 @@ theorem Chain.unlink {occ : Array Nat} {i : Nat} {l2 : List Nat}
       have hib : i ≠ b := fun e => (List.nodup_cons.1 hND).1 (e ▸ .head _)
       obtain ⟨g1, g2, g3⟩ := h3
       refine ⟨?_, ?_, ?_⟩
-      · rw [unlinkWords_prev _ _ _ hNb, if_pos (by rw [hN]; rfl), hP]
-      · rw [unlinkWords_next _ _ _ hPb, if_neg (by rw [hP]; exact hp b (.tail _ (.head _))), g2]
+      · rw [unlinkWords_prev _ _ _ hNb, ite_eq_left (by rw [hN]; rfl), hP]
+      · rw [unlinkWords_next _ _ _ hPb, ite_eq_right (by rw [hP]; exact hp b (.tail _ (.head _))), g2]
       · refine Chain.frame g3 (fun c hc => ?_)
         have hci : c ≠ i := fun e => (List.nodup_cons.1 hND).1 (e ▸ .tail _ hc)
         have hcb : c ≠ b := fun e => hbr (e ▸ hc)
         refine ⟨?_, ?_⟩
-        · rw [unlinkWords_next _ _ _ hPb, if_neg (by rw [hP]; exact hp c (.tail _ (.tail _ hc)))]
-        · rw [unlinkWords_prev _ _ _ hNb, if_neg (by rw [hN]; simp; omega)]
+        · rw [unlinkWords_next _ _ _ hPb, ite_eq_right (by rw [hP]; exact hp c (.tail _ (.tail _ hc)))]
+        · rw [unlinkWords_prev _ _ _ hNb, ite_eq_right (by rw [hN]; simp; omega)]
   | cons a l1 ih =>
     intro p hC hND hBa hP hp _
     obtain ⟨h1, h2, h3⟩ := hC
@@ -335,7 +335,7 @@ theorem Chain.unlink {occ : Array Nat} {i : Nat} {l2 : List Nat}
         have := hBa z (.tail _ (List.mem_of_getLast? hl)); omega
     refine ⟨?_, ?_, ih (a + 1) h3 hND' (fun x hx => hBa x (.tail _ hx)) hP' (fun x hx e => ?_)
       (fun _ => by simpa using hBa a (.head _))⟩
-    · rw [unlinkWords_prev _ _ _ hNb, if_neg ?_, h1]
+    · rw [unlinkWords_prev _ _ _ hNb, ite_eq_right ?_, h1]
       rw [hN]; intro e
       cases hl : l2 with
       | nil => rw [hl] at e; simp at e
@@ -343,7 +343,7 @@ theorem Chain.unlink {occ : Array Nat} {i : Nat} {l2 : List Nat}
     · rw [unlinkWords_next _ _ _ hPb]
       cases l1 with
       | nil =>
-        rw [if_pos (by rw [hP]; rfl), hN]; rfl
+        rw [ite_eq_left (by rw [hP]; rfl), hN]; rfl
       | cons b l1' =>
         have hab : ∀ z, (b :: l1').getLast? = some z → a + 1 ≠ z + 1 := by
           intro z hz e
@@ -353,7 +353,7 @@ theorem Chain.unlink {occ : Array Nat} {i : Nat} {l2 : List Nat}
         cases hz : (b :: l1').getLast? with
         | none => simp at hz
         | some z =>
-          rw [hP', hz, if_neg (by simpa using hab z hz), h2]; rfl
+          rw [hP', hz, ite_eq_right (by simpa using hab z hz), h2]; rfl
     · have : x = a := by omega
       subst this
       rcases List.mem_cons.1 hx with rfl | hx2
@@ -385,13 +385,13 @@ theorem EncodesBy.unlink {P P' : Nat → Bool} {occ : Array Nat} {head : Nat} {L
     cases l1 with
     | nil =>
       simp only [List.getLast?_nil, Option.map_none, Option.getD_none] at hP
-      rw [if_pos hP, hN]; rfl
+      rw [ite_eq_left hP, hN]; rfl
     | cons a l1' =>
       have hne : prevWord occ i ≠ 0 := by
         rw [hP]; cases hz : (a :: l1').getLast? with
         | none => simp at hz
         | some z => simp
-      rw [if_neg hne, h.head_eq, hL]; rfl
+      rw [ite_eq_right hne, h.head_eq, hL]; rfl
   · exact Chain.unlink hN (fun x hx => hB x (hL ▸ List.mem_append_right _ hx)) l1 0 hC hND
       (fun x hx => hB x (hL ▸ List.mem_append_left _ hx)) hP (fun _ _ => by omega)
       (fun h0 => absurd rfl h0)
@@ -530,8 +530,8 @@ theorem view_set (a : WordArray) (h8 : a.bytes.size % 8 = 0) (j : Nat) (v : UInt
     by_cases e : j = k
     · subst e
       have hj : j < a.size := by simpa [size_view] using h1
-      rw [if_pos ⟨rfl, hj⟩, WordArray.get_set_self a hj]
-    · rw [WordArray.get_set_ne a e, if_neg (fun h => e h.1)]
+      rw [ite_eq_left ⟨rfl, hj⟩, WordArray.get_set_self a hj]
+    · rw [WordArray.get_set_ne a e, ite_eq_right (fun h => e h.1)]
 
 /-- Slot `s`'s next-occupied word, read in place. -/
 @[inline] def nextAt (a : WordArray) (s : UInt64) : UInt64 :=
@@ -607,8 +607,8 @@ theorem view_linkWordsW (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (head s 
   unfold linkWordsW linkWords
   dsimp only
   by_cases h0 : head = 0
-  · rw [if_pos h0, if_pos (eq_zero_iff_toNat.1 h0), hO1]
-  · rw [if_neg h0, if_neg (fun e => h0 (eq_zero_iff_toNat.2 e)), setPrevAt_eq, view_set _ h8b,
+  · rw [ite_eq_left h0, ite_eq_left (eq_zero_iff_toNat.1 h0), hO1]
+  · rw [ite_eq_right h0, ite_eq_right (fun e => h0 (eq_zero_iff_toNat.2 e)), setPrevAt_eq, view_set _ h8b,
       hO1, toNat_sub_one h0, UInt64.toNat_add]
     congr 1
     simp only [UInt64.toNat_one]; omega
@@ -621,8 +621,8 @@ theorem unlinkHeadW_toNat (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (head 
     (unlinkHeadW occ head s).toNat = unlinkHead (view occ) head.toNat s.toNat := by
   unfold unlinkHeadW unlinkHead
   by_cases h0 : prevAt occ s = 0
-  · rw [if_pos h0, if_pos (by rw [← prevAt_toNat occ h8, h0]; rfl), nextAt_toNat occ h8]
-  · rw [if_neg h0, if_neg (by rw [← prevAt_toNat occ h8]; exact fun e => h0 (eq_zero_iff_toNat.2 e))]
+  · rw [ite_eq_left h0, ite_eq_left (by rw [← prevAt_toNat occ h8, h0]; rfl), nextAt_toNat occ h8]
+  · rw [ite_eq_right h0, ite_eq_right (by rw [← prevAt_toNat occ h8]; exact fun e => h0 (eq_zero_iff_toNat.2 e))]
 
 /-- **Unlink slot `s`**, on the words (`unlinkWords`). -/
 @[inline] def unlinkWordsW (occ : WordArray) (s : UInt64) : WordArray :=
@@ -646,16 +646,16 @@ theorem view_unlinkWordsW (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (s : U
   have hO1 : view (if p = 0 then occ else setNextAt occ (p - 1) n) =
       (if p.toNat = 0 then view occ else (view occ).setIfInBounds (2 * (p.toNat - 1)) n.toNat) := by
     by_cases h0 : p = 0
-    · rw [if_pos h0, if_pos (eq_zero_iff_toNat.1 h0)]
-    · rw [if_neg h0, if_neg (fun e => h0 (eq_zero_iff_toNat.2 e)), setNextAt_eq, view_set _ h8,
+    · rw [ite_eq_left h0, ite_eq_left (eq_zero_iff_toNat.1 h0)]
+    · rw [ite_eq_right h0, ite_eq_right (fun e => h0 (eq_zero_iff_toNat.2 e)), setNextAt_eq, view_set _ h8,
         toNat_sub_one h0]
   have h8o : (if p = 0 then occ else setNextAt occ (p - 1) n).bytes.size % 8 = 0 := by
     split
     · exact h8
     · rw [bytes_size_setNextAt]; exact h8
   by_cases hn : n = 0
-  · rw [if_pos hn, if_pos (eq_zero_iff_toNat.1 hn), hO1]
-  · rw [if_neg hn, if_neg (fun e => hn (eq_zero_iff_toNat.2 e)), setPrevAt_eq, view_set _ h8o, hO1,
+  · rw [ite_eq_left hn, ite_eq_left (eq_zero_iff_toNat.1 hn), hO1]
+  · rw [ite_eq_right hn, ite_eq_right (fun e => hn (eq_zero_iff_toNat.2 e)), setPrevAt_eq, view_set _ h8o, hO1,
       toNat_sub_one hn]
 
 /-- The zero words view as zero numbers. -/
@@ -722,7 +722,7 @@ leaves the words and the head as they were. -/
   | 0, _, _ => rfl
   | k + 1, occ, head => by
     unfold buildWordsW
-    rw [if_neg (by simp only [occupied, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]; split <;> simp)]
+    rw [ite_eq_right (by simp only [occupied, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]; split <;> simp)]
     exact buildWordsW_replicate_none n k occ head
 
 @[simp] theorem buildHeadW_replicate_none {α : Type} (n : Nat) :
@@ -730,7 +730,7 @@ leaves the words and the head as they were. -/
   | 0, _ => rfl
   | k + 1, head => by
     unfold buildHeadW
-    rw [if_neg (by simp only [occupied, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]; split <;> simp)]
+    rw [ite_eq_right (by simp only [occupied, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]; split <;> simp)]
     exact buildHeadW_replicate_none n k head
 
 end SeLe4n.Model.SlotOccupancy

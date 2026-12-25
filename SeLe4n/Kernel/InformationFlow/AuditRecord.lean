@@ -856,7 +856,7 @@ theorem recordEvent_eq (r : AuditRing)
     have hI : (r.slotWord r.lengthWord).toUInt16.toNat = slotOf (r.epoch + r.length) := by
       rw [UInt64.toNat_toUInt16, slotWord_toNat]
       exact Nat.mod_eq_of_lt (Nat.lt_trans (slotOf_lt _) (by decide))
-    rw [dif_pos h, dif_pos hL]
+    rw [dite_eq_left h, dite_eq_left hL]
     congr 1
     apply Vector.ext
     intro i hi
@@ -865,7 +865,7 @@ theorem recordEvent_eq (r : AuditRing)
     split <;> simp_all
   · have hL : ¬ r.length < maxDeclassificationAuditEntries :=
       fun hL => h (UInt64.lt_iff_toNat_lt.mpr hL)
-    rw [dif_neg h, dif_neg hL]
+    rw [dite_eq_right h, dite_eq_right hL]
 
 /-- WS-ZA ZA5.10: **drain `k` entries**: the epoch advances by `k` and the
 window loses its first `k` entries; the slots are not written.  A drain past the
@@ -941,11 +941,11 @@ theorem dropFrontW_eq (r : AuditRing) (k : UInt64) (hk : k.toNat ≤ r.length) :
   have hk' : k ≤ r.lengthWord := UInt64.le_iff_toNat_le.mpr hk
   unfold dropFrontW dropFront
   by_cases h : r.drainAdmitted k.toNat = true
-  · rw [dif_pos ⟨hk', hA.trans h⟩, dif_pos h]
+  · rw [dite_eq_left ⟨hk', hA.trans h⟩, dite_eq_left h]
     refine mk_congr ?_ ?_
     · rw [length, ← UInt64.toNat_sub_of_le _ _ hk', UInt64.ofNat_toNat]
     · rw [UInt64.ofNat_toNat]
-  · rw [dif_neg (fun h' => h (hA.symm.trans h'.2)), dif_neg h]
+  · rw [dite_eq_right (fun h' => h (hA.symm.trans h'.2)), dite_eq_right h]
 
 /-- WS-ZA ZA5.10: the ring's drain is the list trail's `drop`. -/
 @[simp] theorem toList_dropFront (r : AuditRing) (k : Nat) (h : r.drainAdmitted k = true) :

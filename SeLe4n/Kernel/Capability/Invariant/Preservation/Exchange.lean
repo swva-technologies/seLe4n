@@ -59,12 +59,12 @@ theorem SlotRefilled.of_store {st st' : SystemState} {a : SlotRef} {o : KernelOb
   slotCapAt r := by
     rw [SystemState.slotCapAt_storeObject hInv hStore, KernelObject.slotCap_insertSlotCap hs]
     by_cases hc : r.cnode = a.cnode
-    · rw [if_pos hc]
+    · rw [ite_eq_left hc]
       by_cases hr : r.slot = a.slot
-      · rw [if_pos hr, if_pos (by cases r; cases a; simp_all)]
-      · rw [if_neg hr, if_neg (fun e => hr (by rw [e])),
+      · rw [ite_eq_left hr, ite_eq_left (by cases r; cases a; simp_all)]
+      · rw [ite_eq_right hr, ite_eq_right (fun e => hr (by rw [e])),
           SystemState.slotCapAt_of_object (hc ▸ hPre)]
-    · rw [if_neg hc, if_neg (fun e => hc (by rw [e]))]
+    · rw [ite_eq_right hc, ite_eq_right (fun e => hc (by rw [e]))]
   slotLinkAt := SystemState.slotLinkAt_storeObject_of_links hInv hPre
     (KernelObject.linkWords_insertSlotCap ..) hStore
   slotInObject := SystemState.slotInObject_storeObject_of_hasSlot hInv hPre

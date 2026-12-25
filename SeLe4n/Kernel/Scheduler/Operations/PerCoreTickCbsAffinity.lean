@@ -543,7 +543,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
   match hB : tcb.schedContextBinding with
   | .unbound =>
       by_cases hS : tcb.timeSlice ≤ 1
-      · simp only [timerTickBudgetOnCore, hB, if_pos hS, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, hB, ite_eq_left hS, Prod.mk.injEq] at hStep
         obtain ⟨rfl, -⟩ := hStep
         exact ((homeBindFrame.rewriteObject_tcb hTcb
           (SystemState.rewriteAdmissible_tcb hTcb
@@ -551,7 +551,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
           (.of_agreeOffRunLinks (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
             tcb.priority))).affinityConsistent
           (SystemState.runEnqueueOnCore_replenishQueueOnCore _ _ _ _ _) hCons
-      · simp only [timerTickBudgetOnCore, hB, if_neg hS, Prod.mk.injEq] at hStep
+      · simp only [timerTickBudgetOnCore, hB, ite_eq_right hS, Prod.mk.injEq] at hStep
         obtain ⟨rfl, -⟩ := hStep
         exact (homeBindFrame.rewriteObject_tcb hTcb
           (SystemState.rewriteAdmissible_tcb hTcb { tcb with timeSlice := tcb.timeSlice - 1 })
@@ -561,11 +561,11 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueAffinityConsistentOnCore
       | some sc =>
           by_cases hBud : sc.tickExhausts (timeSub st.machine.timer 1) = true
           · simp only [timerTickBudgetOnCore, hB, SystemState.getSchedContextWitnessed?_eq_some hSc,
-              if_pos hBud, Prod.mk.injEq] at hStep
+              ite_eq_left hBud, Prod.mk.injEq] at hStep
             obtain ⟨rfl, -⟩ := hStep
             exact hEx scId sc _ _ (by rw [hB]; rfl)
           · simp only [timerTickBudgetOnCore, hB, SystemState.getSchedContextWitnessed?_eq_some hSc,
-              if_neg hBud, Prod.mk.injEq] at hStep
+              ite_eq_right hBud, Prod.mk.injEq] at hStep
             obtain ⟨rfl, -⟩ := hStep
             exact hSpend scId sc hSc
       | none =>

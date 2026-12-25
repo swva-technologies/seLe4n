@@ -182,8 +182,8 @@ theorem setIPCBufferFrom_of_admitted {ec : Concurrency.CoreId} {st : SystemState
   rw [hT]
   dsimp only
   by_cases h0 : addr.toNat = 0
-  · rw [if_pos h0]
-  · rw [if_neg h0]
+  · rw [ite_eq_left h0]
+  · rw [ite_eq_right h0]
     obtain ⟨cap, id, f, hL, hU, hTg, hF, hD, hAl⟩ :=
       ipcBufferSourceAdmitted_spec (hA.resolve_left h0)
     have hAl' : addr.ipcBufferOffset = 0 := hAl
@@ -206,8 +206,8 @@ theorem setIPCBufferFrom_ok {ec : Concurrency.CoreId} {st st' : SystemState}
     dsimp only at h
     refine ⟨t, rfl, ?_⟩
     by_cases h0 : addr.toNat = 0
-    · rw [if_pos h0] at h; cases h; exact ⟨.inl h0, rfl⟩
-    · rw [if_neg h0] at h
+    · rw [ite_eq_left h0] at h; cases h; exact ⟨.inl h0, rfl⟩
+    · rw [ite_eq_right h0] at h
       cases hL : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } with
       | none => rw [hL] at h; cases h
       | some cap =>

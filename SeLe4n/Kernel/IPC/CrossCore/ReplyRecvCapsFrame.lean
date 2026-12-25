@@ -204,7 +204,7 @@ theorem transferFrame_storeCNodeWith (s : SystemState) (id : SeLe4n.ObjId) (f : 
   unfold SystemState.storeCNodeWith
   split
   · next cn hc =>
-    rw [if_pos (by unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hc]; rfl)]
+    rw [ite_eq_left (by unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hc]; rfl)]
     exact transferFrame_modifyObject s id _ (transferView_mapCNodeObject f)
   · exact transferFrame.refl s
 

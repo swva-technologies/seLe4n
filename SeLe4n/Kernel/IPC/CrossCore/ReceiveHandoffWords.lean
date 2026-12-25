@@ -92,7 +92,7 @@ theorem receiveRendezvousHandoffG_of_no_call (rr dn : Bool) (holder : SeLe4n.Thr
       .ok (receiveOtherPostW rr dn holder st) := by
   unfold receiveRendezvousHandoffG
   cases rr
-  · rw [if_neg Bool.false_ne_true, applyReceiveRendezvousDonation_of_no_call _ _ _ h]; rfl
-  · rw [if_pos rfl, h]; rfl
+  · rw [ite_eq_right Bool.false_ne_true, applyReceiveRendezvousDonation_of_no_call _ _ _ h]; rfl
+  · rw [ite_eq_left rfl, h]; rfl
 
 end SeLe4n.Kernel

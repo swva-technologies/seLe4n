@@ -127,9 +127,9 @@ theorem overflowRegsFrom_getElem? (S : SystemState) (s : SeLe4n.ThreadId) (i n j
       if j < n then some (⟨overflowWordAt S s (i + j)⟩ : SeLe4n.RegValue) else none := by
   rw [overflowRegsFrom_eq_map, List.getElem?_map]
   by_cases h : j < n
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     simp [h]
-  · rw [List.getElem?_eq_none (by simp only [List.length_range']; omega), if_neg h]
+  · rw [List.getElem?_eq_none (by simp only [List.length_range']; omega), ite_eq_right h]
     rfl
 
 /-- Word `i` of a long reply's words (`longSendMessage`'s registers) is the replier's inline
@@ -150,7 +150,7 @@ theorem wordAt_longSendRegs (S : SystemState) (s : SeLe4n.ThreadId) (rf : SeLe4n
   · next h4 =>
     unfold Architecture.wordAt
     rw [Array.getElem?_append_right (by omega), hSz, List.getElem?_toArray,
-      overflowRegsFrom_getElem?, if_pos (by omega)]
+      overflowRegsFrom_getElem?, ite_eq_left (by omega)]
     simp only [Option.map_some, Option.getD_some, Architecture.wordOf, Nat.zero_add]
 
 /-- Within a long reply of `len` words, more than four, its reply words are

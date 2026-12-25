@@ -239,8 +239,8 @@ private def censusMain : MetaM Unit := do
   let targets := (← measuredConjuncts).insert `SeLe4n.Kernel.ipcInvariantFull
   let targets := env.constants.fold (init := targets) fun acc n _ =>
     if isFamilyForm n then acc.insert n else acc
-  let mut statements := 0
-  let mut generated := 0
+  let mut statements : Nat := 0
+  let mut generated : Nat := 0
   let mut violations : List MessageData := []
   for (n, info) in env.constants.toList do
     -- No macro-scope skip (PR #886 review, the round after the

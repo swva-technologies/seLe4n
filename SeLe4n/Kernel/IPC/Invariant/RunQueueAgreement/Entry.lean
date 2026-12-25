@@ -99,7 +99,7 @@ theorem switchDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : CoreId
       show _ = if c' = c then _ else _
       by_cases hc : c' = c
       · subst hc; simp
-      · rw [if_neg hc]
+      · rw [ite_eq_right hc]
         simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
           SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
           SchedulerState.setActiveDomainOnCore_currentOnCore]

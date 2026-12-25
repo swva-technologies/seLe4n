@@ -452,14 +452,14 @@ and the delivery handed them, so no fault, context or window record is built. -/
   · split
     · cases hF : faultOfExceptionContext ectx with
       | none =>
-        rw [if_pos ((faultOfExceptionContext_none_iff_kind ectx).mp hF)]
+        rw [ite_eq_left ((faultOfExceptionContext_none_iff_kind ectx).mp hF)]
       | some f =>
         have hK : ¬ faultKindOfEsr ectx.esr = 0 := fun h =>
           absurd ((faultOfExceptionContext_none_iff_kind ectx).mpr h) (by rw [hF]; simp)
         obtain ⟨h1, h2, h3, h4, h5⟩ := faultOfExceptionContext_words ectx f hF
         have hE := faultEntryDeliverWords_eq lctx st f ectx w ⟨coreId.toNat, ‹_›⟩
         rw [h1, h2, h3, h4, h5] at hE
-        rw [if_neg hK, hE]
+        rw [ite_eq_right hK, hE]
     · rfl
   · rfl
 
@@ -507,7 +507,7 @@ theorem faultEntryStep_invalid_core (lctx : LabelingContext) (st : SystemState)
     (ectx : ExceptionContext) (w : FaultRegisterWindow)
     (coreId : UInt64) (h : ¬ coreId.toNat < numCores) :
     faultEntryStep lctx st ectx w coreId = ([], st) := by
-  unfold faultEntryStep; rw [dif_neg h]
+  unfold faultEntryStep; rw [dite_eq_right h]
 
 /-- Review round (PR #887): **an exception taken from EL1 is never delivered as
 a user fault** — the entry is inert, and the trap layer halts.  Stated on the
@@ -725,11 +725,11 @@ theorem applyFpAccessOutcome_ofTag (tag : UInt8) (ctx : FpContext) :
     applyFpAccessOutcome (Architecture.FpAccessOutcome.ofTag tag ctx) = applyFpAccessTag tag ctx := by
   unfold Architecture.FpAccessOutcome.ofTag applyFpAccessTag
   by_cases h2 : (tag == 2) = true
-  · simp only [h2, if_true]; rfl
-  · simp only [h2, Bool.false_eq_true, if_false]
+  · simp only [h2, ite_true]; rfl
+  · simp only [h2, Bool.false_eq_true, ite_false]
     by_cases h1 : (tag == 1) = true
-    · simp only [h1, if_true]; rfl
-    · simp only [h1, Bool.false_eq_true, if_false]; rfl
+    · simp only [h1, ite_true]; rfl
+    · simp only [h1, Bool.false_eq_true, ite_false]; rfl
 
 /-- WS-ZA ZA6.31: **the FP/SIMD step is its tag, its loaded context and its
 state** on the core the raw id names (`Architecture.fpAccessOnCore_eq_tagged`):
@@ -1070,7 +1070,7 @@ theorem faultEntryStep_not_dispatchable (lctx : LabelingContext) (st : SystemSta
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hAct : st.activeAt tid) (hHeads : endpointHeadsWakeable st) :
     ¬ dispatchableOnCore (faultEntryStep lctx st ectx w coreId).2 tid ⟨coreId.toNat, h⟩ := by
   unfold faultEntryStep
-  rw [dif_pos h, if_pos hEl0]
+  rw [dite_eq_left h, ite_eq_left hEl0]
   cases hF : faultOfExceptionContext ectx with
   | none => rw [hF] at hFault; exact absurd hFault (by simp)
   | some f => exact faultEntryDeliver_not_dispatchable lctx st f ectx w _ tid hCur hNI hInv hR hAct hHeads
@@ -1089,7 +1089,7 @@ theorem unknownSyscallEntryStep_not_dispatchable (lctx : LabelingContext)
     ¬ dispatchableOnCore (unknownSyscallEntryStep lctx st ectx w coreId).2 tid
       ⟨coreId.toNat, h⟩ := by
   unfold unknownSyscallEntryStep
-  rw [dif_pos h, if_pos hEl0]
+  rw [dite_eq_left h, ite_eq_left hEl0]
   exact faultEntryDeliver_not_dispatchable lctx st _ _ w _ tid hCur hNI hInv hR hAct hHeads
 
 /-- PR #887 review round 3: **the syscall seam's capability fault carries the

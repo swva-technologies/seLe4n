@@ -97,9 +97,9 @@ theorem wordChoose_eq (c : Bool) (a b : UInt64) : wordChoose c a b = if c then a
   funext a b
   unfold timeAdd timeAddImpl
   by_cases h : a + b < a
-  · rw [if_pos h, decide_eq_true h]
+  · rw [ite_eq_left h, decide_eq_true h]
     exact (UInt64.or_neg_one (a := a + b)).symm
-  · rw [if_neg h, decide_eq_false h]
+  · rw [ite_eq_right h, decide_eq_false h]
     exact (UInt64.or_zero (a := a + b)).symm
 
 /-- The compiled `timeSub`. -/
@@ -110,9 +110,9 @@ theorem wordChoose_eq (c : Bool) (a b : UInt64) : wordChoose c a b = if c then a
   funext a b
   unfold timeSub timeSubImpl
   by_cases h : b ≤ a
-  · rw [if_pos h, decide_eq_true h]
+  · rw [ite_eq_left h, decide_eq_true h]
     exact (UInt64.and_neg_one (a := a - b)).symm
-  · rw [if_neg h, decide_eq_false h]
+  · rw [ite_eq_right h, decide_eq_false h]
     exact (UInt64.and_zero (a := a - b)).symm
 
 /-- The compiled `timeMin`. -/

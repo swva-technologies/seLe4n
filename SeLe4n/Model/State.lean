@@ -403,7 +403,7 @@ no thread, and a write of it reads back as none
     SchedulerState :=
   { s with currentCode := s.currentCode.set c.val (SeLe4n.ThreadId.linkCode v) c.isLt }
 /-- Write core `c`'s run-queue slot. -/
-def setRunQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueue) :
+@[macro_inline] def setRunQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueue) :
     SchedulerState := { s with runQueue := s.runQueue.map (·.set c.val v c.isLt) }
 /-- WS-ZA ZA4.5: write core `c`'s run-queue ends. -/
 def setRunQueueEndsOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueueEnds) :
@@ -427,7 +427,7 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
   unfold modifyRunQueueEndsOnCore setRunQueueEndsOnCore runQueueEndsOnCore
   simp only [Vector.set_set]
 /-- Write core `c`'s CBS replenishment-queue slot. -/
-def setReplenishQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
+@[macro_inline] def setReplenishQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
     SchedulerState := { s with replenishQueue := s.replenishQueue.map (·.set c.val v c.isLt) }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue head code. -/
 def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
@@ -1359,7 +1359,7 @@ namespace TlbState
 noncomputable def entries (t : TlbState) : List TlbEntry := t.ghost.out
 
 /-- The view caching `es`; computes nothing. -/
-@[inline] def ofEntries (es : List TlbEntry) : TlbState := ⟨.mk es⟩
+@[macro_inline] def ofEntries (es : List TlbEntry) : TlbState := ⟨.mk es⟩
 
 @[simp] theorem entries_ofEntries (es : List TlbEntry) : (ofEntries es).entries = es :=
   SeLe4n.Erased.out_mk es
@@ -1425,7 +1425,7 @@ namespace ICacheState
 noncomputable def lines (c : ICacheState) : List ICacheLine := c.ghost.out
 
 /-- The view holding `ls`; computes nothing. -/
-@[inline] def ofLines (ls : List ICacheLine) : ICacheState := ⟨.mk ls⟩
+@[macro_inline] def ofLines (ls : List ICacheLine) : ICacheState := ⟨.mk ls⟩
 
 @[simp] theorem lines_ofLines (ls : List ICacheLine) : (ofLines ls).lines = ls :=
   SeLe4n.Erased.out_mk ls
@@ -2876,7 +2876,7 @@ theorem SystemState.asidLookup_eq_entryWord (st : SystemState) (a : SeLe4n.ASID)
     SystemState.asidPoolAt?
   by_cases hI : a = SeLe4n.ASID.invalid
   · simp [hI, asidEntryRoot?]
-  rw [if_neg hI, if_neg hI]
+  rw [ite_eq_right hI, ite_eq_right hI]
   cases st.asidPools.poolAt? a.poolSlot with
   | none => rfl
   | some oid =>
@@ -2980,9 +2980,9 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
         rw [hFree]
         unfold AsidPoolTable.poolAt? AsidPoolTable.poolWord AsidPoolTable.makePool
         by_cases hj : a.poolSlot < asidPoolCount
-        · rw [dif_pos hj]
+        · rw [dite_eq_left hj]
           simp [SeLe4n.WordVec.get_setD, ho, asidEntryRoot?, asidEntryWord]
-        · rw [dif_neg hj]; simp [asidEntryRoot?]
+        · rw [dite_eq_right hj]; simp [asidEntryRoot?]
       · exact AsidPoolTable.poolAt?_makePool_ne _ _ hka
     rw [hE]
     cases st.asidPools.poolAt? a.poolSlot with
@@ -2990,13 +2990,13 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
     | some o => dsimp only; rw [SystemState.asidPoolAt?_of_objects_eq hO o]
   rw [AsidPoolTable.poolAt?_makePool _ _ _ ho]
   by_cases hk : k = a.poolSlot ∧ a.poolSlot < asidPoolCount
-  · rw [if_pos hk, ← hk.1, hFree]
+  · rw [ite_eq_left hk, ← hk.1, hFree]
     dsimp only
     rw [hP, hMade]
     dsimp only
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     exact AsidPoolEntries.root?_fresh a
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
     cases st.asidPools.poolAt? a.poolSlot with
     | none => rfl
     | some o => dsimp only; rw [SystemState.asidPoolAt?_of_objects_eq hO o]
@@ -3011,7 +3011,7 @@ theorem SystemState.asidLookup_of_poolsBindWithin {st st' : SystemState}
   split at h
   · cases h
   rename_i hV
-  rw [if_neg hV]
+  rw [ite_eq_right hV]
   rw [hT] at h
   cases hK : st.asidPools.poolAt? a.poolSlot with
   | none => rw [hK] at h; cases h
@@ -3027,10 +3027,10 @@ theorem SystemState.asidLookup_of_poolsBindWithin {st st' : SystemState}
       rw [hp]
       dsimp only
       by_cases hs : p'.slot = a.poolSlot
-      · rw [if_pos hs] at h
-        rw [if_pos (hS ▸ hs)]
+      · rw [ite_eq_left hs] at h
+        rw [ite_eq_left (hS ▸ hs)]
         exact hE a r h
-      · rw [if_neg hs] at h; cases h
+      · rw [ite_eq_right hs] at h; cases h
 
 /-- **A bound ASID's slot holds a pool, and it is not `ASID.invalid`.** -/
 theorem SystemState.asidPoolView_of_lookup {st : SystemState} {a : SeLe4n.ASID}
@@ -3216,7 +3216,7 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
   funext id obj st
   unfold storeObject storeObjectImpl
   by_cases h : storeLeavesIndexAndTypes st id obj.objectType = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     simp only [storeLeavesIndexAndTypes, Bool.and_eq_true] at h
     obtain ⟨hNew, hKind⟩ := h
     have hKind' := hKind
@@ -3226,21 +3226,21 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
     | some old =>
       rw [hO] at hKind'
       simp only [hKind, Option.isSome_some, ↓reduceIte]
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     by_cases hF : storeIsFresh st id = true
-    · rw [if_pos hF]
+    · rw [ite_eq_left hF]
       simp only [storeIsFresh, Option.isNone_iff_eq_none] at hF
       have hKK : storeKeepsKind st id obj.objectType = false := by
         unfold storeKeepsKind; rw [hF]
       simp only [hF, hKK, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
       rfl
-    · rw [if_neg hF]
+    · rw [ite_eq_right hF]
 
 /-- WS-ZA ZA1.4: a store that changes only `objects` is that one write. -/
 theorem storeObject_eq_of_leaves {st : SystemState} {id : SeLe4n.ObjId} {obj : KernelObject}
     (h : storeLeavesIndexAndTypes st id obj.objectType = true) :
     storeObject id obj st = .ok ((), { st with objects := st.objects.insert id obj }) := by
-  rw [storeObject_eq_impl]; unfold storeObjectImpl; rw [if_pos h]
+  rw [storeObject_eq_impl]; unfold storeObjectImpl; rw [ite_eq_left h]
 
 /-- Lookup at the just-inserted ObjId returns the inserted object.  Mirrors
 `storeObject_objects_eq` but is phrased in terms of `result.objects.get?` so
@@ -3445,7 +3445,7 @@ theorem storeObject_existing_preserves_objectIndex_length
     (hExists : (st.objects[id]?).isSome = true)
     (hStore : storeObject id obj st = .ok ((), st')) :
     st'.objectIndex.length = st.objectIndex.length := by
-  rw [storeObject_objectIndex hStore, if_pos hExists]
+  rw [storeObject_objectIndex hStore, ite_eq_left hExists]
 
 /-- AF2-A3: Capacity safety for in-place mutations. Every `storeObject` call
     on an existing ObjId preserves `objectCountBounded`. This covers all 25+
@@ -5303,8 +5303,8 @@ theorem linkReply_getReply?_caller_some (st : SystemState) (rid : SeLe4n.ReplyId
   have hIsFree : (r.isFree && !rid.isReserved) = true := by
     cases hc : (r.isFree && !rid.isReserved) with
     | true => rfl
-    | false => rw [if_neg (by simp [hc])] at hRun; cases hRun
-  rw [if_pos hIsFree] at hRun
+    | false => rw [ite_eq_right (by simp [hc])] at hRun; cases hRun
+  rw [ite_eq_left hIsFree] at hRun
   have hStore := storeObject_inserted_object_lookup st rid.toObjId
     (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) hObjInv result hRun
   rw [getReply?_eq_some_iff]
@@ -5412,7 +5412,7 @@ theorem linkServerStashedReply_ok_ne {caller server : SeLe4n.ThreadId} {st : Sys
     caller ≠ server := by
   intro hE
   unfold linkServerStashedReply at h
-  rw [if_pos (by simp [hE])] at h
+  rw [ite_eq_left (by simp [hE])] at h
   cases h
 
 /-- A caller other than its server is linked by the core. -/
@@ -5420,7 +5420,7 @@ theorem linkServerStashedReply_of_ne {caller server : SeLe4n.ThreadId} (st : Sys
     (hNe : caller ≠ server) :
     linkServerStashedReply caller server st = linkServerStashedReplyCore caller server st := by
   unfold linkServerStashedReply
-  rw [if_neg (by simpa using hNe)]
+  rw [ite_eq_right (by simpa using hNe)]
 
 /-- WS-SM SM6.D (PR #822 review): does any TCB stash `rid` in its
 `pendingReceiveReply` (a *server-first* receive that is waiting to hand this Reply
@@ -5475,7 +5475,7 @@ theorem replyStashedAt_of_linkIs (st : SystemState) (rid : SeLe4n.ReplyId)
   simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   obtain ⟨hNz, hEq⟩ := h
   unfold replyStashedAt
-  rw [if_neg hNz, show (⟨r.stasherCode⟩ : SeLe4n.ThreadId) = tid by cases tid; simp_all]
+  rw [ite_eq_right hNz, show (⟨r.stasherCode⟩ : SeLe4n.ThreadId) = tid by cases tid; simp_all]
 
 /-- **The reply at `rid` records `receiver` as its stasher** — the write a stash
 makes beside the receiver's own (`receiveIPC`'s `reply->replyTCB = thread`); the
@@ -5503,8 +5503,8 @@ theorem recordReplyStasher_eq_or (st : SystemState) (code : UInt64) (recv : SeLe
         .ok ((), st.recordReplyStasher code recv) := by
   unfold recordReplyStasher
   by_cases hk : code = 0
-  · rw [if_pos hk]; exact Or.inl rfl
-  · rw [if_neg hk]
+  · rw [ite_eq_left hk]; exact Or.inl rfl
+  · rw [ite_eq_right hk]
     split
     · next r hR =>
       refine Or.inr ⟨⟨code⟩, r, ⟨hk, rfl⟩, (getReply?_eq_some_iff _ _ _).mp hR, ?_⟩
@@ -5521,7 +5521,7 @@ theorem recordReplyStasher_of_reply (st : SystemState) (rid : SeLe4n.ReplyId)
     storeObject rid.toObjId (.reply { r with stasherCode := recv.word }) st =
       .ok ((), st.recordReplyStasher rid.word recv) := by
   unfold recordReplyStasher
-  rw [if_neg h0, show (⟨rid.word⟩ : SeLe4n.ReplyId) = rid from rfl, (getReply?_eq_some_iff _ _ _).mpr hR]
+  rw [ite_eq_right h0, show (⟨rid.word⟩ : SeLe4n.ReplyId) = rid from rfl, (getReply?_eq_some_iff _ _ _).mpr hR]
   dsimp only
   cases h : storeObject rid.toObjId (.reply { r with stasherCode := recv.word }) st with
   | error e => unfold storeObject at h; cases h
@@ -5704,10 +5704,10 @@ theorem linkReply_preserves_objects_invExt (st st' : SystemState)
     -- **WS-OD OD5.1 / `v0.35.4`**: the guard is `Reply.isFree` and the id unreserved, so the split is on both.
     cases hCond : (r.isFree && !rid.isReserved) with
     | true =>
-      rw [if_pos hCond] at hStep
+      rw [ite_eq_left hCond] at hStep
       exact storeObject_preserves_objects_invExt st st' rid.toObjId _ hObjInv hStep
     | false =>
-      rw [if_neg (by simp [hCond])] at hStep
+      rw [ite_eq_right (by simp [hCond])] at hStep
       simp at hStep
 
 /-- WS-SM SM6.D: `consumeReply` preserves the object-store extensional invariant
@@ -6125,11 +6125,11 @@ theorem linkReply_kindPreservingWrite (st st' : SystemState)
     simp only [hGet] at hStep
     cases hCond : (r.isFree && !rid.isReserved) with
     | true =>
-      rw [if_pos hCond] at hStep
+      rw [ite_eq_left hCond] at hStep
       exact storeObject_kindPreservingWrite hObjInv hStep
         ((getReply?_eq_some_iff st rid r).mp hGet) rfl (by simp [KernelObject.objectType])
     | false =>
-      rw [if_neg (by simp [hCond])] at hStep
+      rw [ite_eq_right (by simp [hCond])] at hStep
       simp at hStep
 
 /-- **WS-RR RR8.16** (`v0.35.200`): ...and so is `linkCallerReply` — the Reply
@@ -6199,10 +6199,10 @@ theorem linkReply_cdt_eq (st st' : SystemState)
     simp only [hGet] at hStep
     cases hCond : (r.isFree && !rid.isReserved) with
     | true =>
-      rw [if_pos hCond] at hStep
+      rw [ite_eq_left hCond] at hStep
       exact storeObject_cdt_eq _ _ _ _ hStep
     | false =>
-      rw [if_neg (by simp [hCond])] at hStep
+      rw [ite_eq_right (by simp [hCond])] at hStep
       simp at hStep
 
 theorem linkCallerReply_cdt_eq (st st' : SystemState)
@@ -6933,9 +6933,9 @@ theorem storeObject_preserves_objectTypeMetadataConsistent
   · rw [hT]
     rw [ObjectStore.getElem?_insert_ne _ _ hEq hObjInv]
     split
-    · simpa using hConsistent oid'
+    · simpa [SystemState.lookupObjectTypeMeta] using hConsistent oid'
     · rw [SeLe4n.GhostMap.getElem?_eq_get?, SeLe4n.GhostMap.get?_insert_ne _ _ (Ne.symm hEq)]
-      simpa using hConsistent oid'
+      simpa [SystemState.lookupObjectTypeMeta] using hConsistent oid'
 
 -- ============================================================================
 -- T2-G (M-NEW-2): Bundled storeObject preserves allTablesInvExt
@@ -7154,7 +7154,7 @@ theorem poolIndexOf?_of_extent {pools pools' : Array ObjIdPool}
     unfold poolIndexOf?
     cases q
     rw [List.findIdx?_toArray, List.findIdx?_map]
-    congr 1; funext p; simp [ObjIdPool.holds, ObjIdPool.extent]
+    congr 1 <;> funext p <;> simp [ObjIdPool.holds, ObjIdPool.extent]
   rw [key, key, h]
 
 /-- **What the carve records say of the id pools**: a recorded object and the
@@ -7249,7 +7249,7 @@ theorem strand {x : SeLe4n.ObjId} (h : carvesPooled R pools (· = x)) :
     · split
       · rfl
       · exact hs
-    · rw [if_pos hk]; rfl
+    · rw [ite_eq_left hk]; rfl
 
 /-- **An untyped of a range with no stranded object has lost none of its
 children.** -/
@@ -8357,7 +8357,7 @@ which would build a record, is never compiled. -/
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .cnode = true := by
       unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
-    rw [if_pos hL]
+    rw [ite_eq_left hL]
   · rfl
 
 theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjId} {cn : CNode}
@@ -8370,7 +8370,7 @@ theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjI
   · next hL =>
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
-    rw [show (KernelObject.cnode (f cn)).objectType = .cnode from rfl, if_pos hL,
+    rw [show (KernelObject.cnode (f cn)).objectType = .cnode from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.cnode (f cn))
@@ -8440,7 +8440,7 @@ which would build a record, is never compiled. -/
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .tcb = true := by
       unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
-    rw [if_pos hL]
+    rw [ite_eq_left hL]
   · rfl
 
 theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {t : TCB}
@@ -8453,7 +8453,7 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
   · next hL =>
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
-    rw [show (KernelObject.tcb (f t)).objectType = .tcb from rfl, if_pos hL,
+    rw [show (KernelObject.tcb (f t)).objectType = .tcb from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.tcb (f t))
@@ -8488,7 +8488,7 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
   · next hL =>
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
-    rw [show (KernelObject.reply (f r)).objectType = .reply from rfl, if_pos hL,
+    rw [show (KernelObject.reply (f r)).objectType = .reply from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.reply (f r))
@@ -8511,7 +8511,7 @@ fallback, which would build a record, is never compiled. -/
   · next r h =>
     have hL : storeLeavesIndexAndTypes st id .reply = true := by
       unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
-    rw [if_pos hL]
+    rw [ite_eq_left hL]
   · rfl
 
 /-- **`recordReplyStasher` written in its slot**: the Reply's stasher word set
@@ -8527,8 +8527,8 @@ by `storeReplyWith`, so a stash builds no Reply record. -/
   funext st replyCode receiver
   unfold recordReplyStasher recordReplyStasherImpl
   by_cases hk : replyCode = 0
-  · rw [if_pos hk, if_pos hk]
-  · rw [if_neg hk, if_neg hk]
+  · rw [ite_eq_left hk, ite_eq_left hk]
+  · rw [ite_eq_right hk, ite_eq_right hk]
     cases h : st.objects[(⟨replyCode⟩ : SeLe4n.ReplyId).toObjId]? with
     | none =>
       have hN : st.getReply? ⟨replyCode⟩ = none := by unfold getReply?; rw [h]
@@ -8612,11 +8612,11 @@ theorem storeAsidPoolWith_asidPoolAt? (st : SystemState) (id : SeLe4n.ObjId)
   unfold asidPoolAt?
   rw [objects_storeAsidPoolWith]
   by_cases e : id = x
-  · rw [if_pos (beq_iff_eq.mpr e), if_pos e]
+  · rw [ite_eq_left (beq_iff_eq.mpr e), ite_eq_left e]
     cases st.objects[x]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg (fun h => e (beq_iff_eq.mp h)), if_neg e]
+  · rw [ite_eq_right (fun h => e (beq_iff_eq.mp h)), ite_eq_right e]
 
 theorem storeAsidPoolWith_objects_invExt {st : SystemState} (id : SeLe4n.ObjId)
     (f : AsidPool → AsidPool) (hInv : st.objects.invExt) :
@@ -8652,8 +8652,8 @@ theorem withAsidEntry_cases (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
           st.storeAsidPoolWith oid (fun q => { q with entries := q.entries.write a w }) := by
   unfold withAsidEntry
   by_cases hI : a = SeLe4n.ASID.invalid
-  · left; rw [if_pos hI]
-  rw [if_neg hI]
+  · left; rw [ite_eq_left hI]
+  rw [ite_eq_right hI]
   cases hT : st.asidPools.poolAt? a.poolSlot with
   | none => left; rfl
   | some oid =>
@@ -8664,9 +8664,9 @@ theorem withAsidEntry_cases (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
       dsimp only
       by_cases hS : p.slot = a.poolSlot
       · right
-        rw [if_pos hS]
+        rw [ite_eq_left hS]
         exact ⟨oid, p, hI, rfl, hP, hS, rfl⟩
-      · left; rw [if_neg hS]
+      · left; rw [ite_eq_right hS]
 
 /-- **The entry write rewrites the object table alone.** -/
 theorem withAsidEntry_eq_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
@@ -8704,11 +8704,11 @@ theorem withAsidEntry_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) 
   · left; rw [h]
   · rw [h, objects_storeAsidPoolWith]
     by_cases e : oid = k
-    · rw [if_pos (beq_iff_eq.mpr e)]
+    · rw [ite_eq_left (beq_iff_eq.mpr e)]
       cases st.objects[k]? with
       | none => left; rfl
       | some o => cases o <;> first | (left; rfl) | (right; exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩)
-    · left; rw [if_neg (fun h => e (beq_iff_eq.mp h))]
+    · left; rw [ite_eq_right (fun h => e (beq_iff_eq.mp h))]
 
 /-- **The entry clear rewrites at most one object**: the pool the table names
 for `a`'s slot, into one that binds within it. -/
@@ -8721,7 +8721,7 @@ theorem withAsidEntry_zero_objects (st : SystemState) (a : SeLe4n.ASID) (k : SeL
   · left; rw [h]
   · rw [h, objects_storeAsidPoolWith]
     by_cases e : oid = k
-    · rw [if_pos (beq_iff_eq.mpr e)]
+    · rw [ite_eq_left (beq_iff_eq.mpr e)]
       subst e
       cases st.objects[oid]? with
       | none => left; rfl
@@ -8730,7 +8730,7 @@ theorem withAsidEntry_zero_objects (st : SystemState) (a : SeLe4n.ASID) (k : SeL
         rename_i q
         exact .inr ⟨hV, hT, q, _, rfl, rfl, rfl,
           fun b r hr => AsidPoolEntries.root?_of_write_zero _ a b hr⟩
-    · left; rw [if_neg (fun h => e (beq_iff_eq.mp h))]
+    · left; rw [ite_eq_right (fun h => e (beq_iff_eq.mp h))]
 
 /-- **The entry clear binds within every pool.** -/
 theorem withAsidEntry_zero_poolsBindWithin (st : SystemState) (a : SeLe4n.ASID) :
@@ -8759,8 +8759,8 @@ theorem withAsidEntry_asidPoolView (st : SystemState) (a : SeLe4n.ASID) (w : UIn
       else st.asidPoolView k := by
   unfold withAsidEntry
   by_cases hI : a = SeLe4n.ASID.invalid
-  · rw [if_pos hI, if_neg (fun h => h.2 hI)]
-  rw [if_neg hI]
+  · rw [ite_eq_left hI, ite_eq_right (fun h => h.2 hI)]
+  rw [ite_eq_right hI]
   cases hT : st.asidPools.poolAt? a.poolSlot with
   | none =>
     dsimp only
@@ -8778,18 +8778,18 @@ theorem withAsidEntry_asidPoolView (st : SystemState) (a : SeLe4n.ASID) (w : UIn
     | some p =>
       dsimp only
       by_cases hS : p.slot = a.poolSlot
-      · rw [if_pos hS]
+      · rw [ite_eq_left hS]
         have hTab : (st.storeAsidPoolWith oid
             (fun q => { q with entries := q.entries.write a w })).asidPools = st.asidPools := rfl
         unfold asidPoolView
         rw [hTab]
         by_cases hk : k = a.poolSlot
         · subst hk
-          rw [if_pos ⟨rfl, hI⟩, hT]
+          rw [ite_eq_left ⟨rfl, hI⟩, hT]
           dsimp only
-          rw [storeAsidPoolWith_asidPoolAt?, if_pos rfl, hP]
+          rw [storeAsidPoolWith_asidPoolAt?, ite_eq_left rfl, hP]
           simp [hS]
-        · rw [if_neg (fun h => hk h.1)]
+        · rw [ite_eq_right (fun h => hk h.1)]
           cases st.asidPools.poolAt? k with
           | none => rfl
           | some o =>
@@ -8797,15 +8797,15 @@ theorem withAsidEntry_asidPoolView (st : SystemState) (a : SeLe4n.ASID) (w : UIn
             rw [storeAsidPoolWith_asidPoolAt?]
             by_cases e : oid = o
             · subst e
-              rw [if_pos rfl, hP]
+              rw [ite_eq_left rfl, hP]
               have hk' : ¬ p.slot = k := by rw [hS]; exact fun h => hk h.symm
               simp [hk']
-            · rw [if_neg e]
-      · rw [if_neg hS]
+            · rw [ite_eq_right e]
+      · rw [ite_eq_right hS]
         split
         · next hk =>
           obtain ⟨rfl, -⟩ := hk
-          unfold asidPoolView; rw [hT]; dsimp only; rw [hP]; dsimp only; rw [if_neg hS]; rfl
+          unfold asidPoolView; rw [hT]; dsimp only; rw [hP]; dsimp only; rw [ite_eq_right hS]; rfl
         · rfl
 
 /-- **The entry written reads back**: in a slot that holds a pool, ASID `a`'s
@@ -8814,7 +8814,7 @@ theorem withAsidEntry_asidLookup_self {st : SystemState} {a : SeLe4n.ASID} (w : 
     (hV : a ≠ SeLe4n.ASID.invalid) (hT : (st.asidPoolView a.poolSlot).isSome = true) :
     (withAsidEntry st a w).asidLookup a = asidEntryRoot? w := by
   unfold asidLookup
-  rw [if_neg hV, withAsidEntry_asidPoolView st a w, if_pos ⟨rfl, hV⟩]
+  rw [ite_eq_right hV, withAsidEntry_asidPoolView st a w, ite_eq_left ⟨rfl, hV⟩]
   cases h : st.asidPoolView a.poolSlot with
   | none => rw [h] at hT; cases hT
   | some e => simp
@@ -8825,17 +8825,17 @@ theorem withAsidEntry_asidLookup_ne {st : SystemState} {a b : SeLe4n.ASID} (w : 
     (withAsidEntry st a w).asidLookup b = st.asidLookup b := by
   unfold asidLookup
   by_cases hb : b = SeLe4n.ASID.invalid
-  · rw [if_pos hb, if_pos hb]
-  rw [if_neg hb, if_neg hb, withAsidEntry_asidPoolView st a w]
+  · rw [ite_eq_left hb, ite_eq_left hb]
+  rw [ite_eq_right hb, ite_eq_right hb, withAsidEntry_asidPoolView st a w]
   by_cases h : b.poolSlot = a.poolSlot ∧ a ≠ SeLe4n.ASID.invalid
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     cases st.asidPoolView b.poolSlot with
     | none => rfl
     | some e =>
       simp only [Option.map_some]
       exact AsidPoolEntries.root?_write_ne e w
         (fun hE => hNe (SeLe4n.ASID.eq_of_slot_entry h.1 hE.symm))
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
 
 /-- WS-ZA ZA5.4: the object update a frame update performs. -/
 @[inline] def mapFrameObject (f : FrameObject → FrameObject) : KernelObject → KernelObject
@@ -8873,7 +8873,7 @@ which would build a record, is never compiled. -/
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .frame = true := by
       unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
-    rw [if_pos hL]
+    rw [ite_eq_left hL]
   · rfl
 
 theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjId}
@@ -8886,7 +8886,7 @@ theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjI
   · next hL =>
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
-    rw [show (KernelObject.frame (f fr)).objectType = .frame from rfl, if_pos hL,
+    rw [show (KernelObject.frame (f fr)).objectType = .frame from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.frame (f fr))
@@ -8931,7 +8931,7 @@ theorem storeObject_pageTable_eq_storePageTableWith {st : SystemState} {id : SeL
   dsimp only
   rw [storeObject_eq_impl]
   unfold storeObjectImpl modifyObject
-  rw [show (KernelObject.pageTable (f t)).objectType = .pageTable from rfl, if_pos hL,
+  rw [show (KernelObject.pageTable (f t)).objectType = .pageTable from rfl, ite_eq_left hL,
     ObjectStore.modify_of_getElem? h]
   rfl
 
@@ -9334,7 +9334,7 @@ theorem rewriteObject_schedContext_getTcb? (st : SystemState) (id : SeLe4n.ObjId
   · subst hEq
     obtain ⟨old, hOld, hKind, -⟩ := h
     unfold getTcb?
-    rw [rewriteObject_objects_self st _ _ _ hInv, hOld]
+    erw [rewriteObject_objects_self st _ _ _ hInv, hOld]
     cases old <;> simp [KernelObject.objectType] at hKind <;> rfl
   · unfold getTcb?
     rw [rewriteObject_objects_ne st _ _ _ _ hEq hInv]
@@ -9348,7 +9348,7 @@ theorem rewriteObject_tcb_getSchedContext? (st : SystemState) (id : SeLe4n.ObjId
   · subst hEq
     obtain ⟨old, hOld, hKind, -⟩ := h
     unfold getSchedContext?
-    rw [rewriteObject_objects_self st _ _ _ hInv, hOld]
+    erw [rewriteObject_objects_self st _ _ _ hInv, hOld]
     cases old <;> simp [KernelObject.objectType] at hKind <;> rfl
   · unfold getSchedContext?
     rw [rewriteObject_objects_ne st _ _ _ _ hEq hInv]

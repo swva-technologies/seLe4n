@@ -640,14 +640,14 @@ theorem capDataGuardOverflowsW_eq (w : UInt64) (radix : Nat) :
   have hg : (w &&& 63).toNat ≤ 63 := by
     rw [UInt64.toNat_and]; exact Nat.and_le_right
   by_cases h : radix ≤ 64
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have hs : ((w &&& 63) + UInt64.ofNat radix).toNat = (w &&& 63).toNat + radix := by
       rw [UInt64.toNat_add, UInt64.toNat_ofNat']
       have : radix % 2 ^ 64 = radix := Nat.mod_eq_of_lt (by omega)
       rw [this]; exact Nat.mod_eq_of_lt (by omega)
     simp only [decide_eq_decide, UInt64.lt_iff_toNat_lt, hs]
     rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     exact (decide_eq_true (by omega)).symm
 
 theorem capDataGuard_lt (w : UInt64) :
@@ -1505,8 +1505,8 @@ theorem ofCodes_of_five_le {obj c : UInt64} (h : 5 ≤ c) :
   simp only [UInt64.reduceToNat] at hn
   have ne : ∀ k : UInt64, k.toNat < 5 → c ≠ k := fun k hk e => by subst e; omega
   unfold ofCodes
-  rw [if_neg (ne 0 (by decide)), if_neg (ne 1 (by decide)), if_neg (ne 2 (by decide)),
-    if_neg (ne 3 (by decide)), if_neg (ne 4 (by decide))]
+  rw [ite_eq_right (ne 0 (by decide)), ite_eq_right (ne 1 (by decide)), ite_eq_right (ne 2 (by decide)),
+    ite_eq_right (ne 3 (by decide)), ite_eq_right (ne 4 (by decide))]
   exact ⟨_, rfl⟩
 
 @[simp] theorem ofCodes_zero (obj : UInt64) : ofCodes obj 0 = .ready := rfl

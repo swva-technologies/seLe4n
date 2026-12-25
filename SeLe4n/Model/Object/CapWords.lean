@@ -209,10 +209,10 @@ theorem ofSlotWords_words (c : Capability) :
     ofSlotWords c.head c.targetWord c.badgeWord.word c.mapVaddr.word c.mapEpoch
       c.freeIndexWord c.cnodeGuard = some c := by
   have hT := c.targetTag_toNat_lt
-  rw [ofSlotWords, if_neg c.head_ne_zero]
+  rw [ofSlotWords, ite_eq_right c.head_ne_zero]
   simp only [head, headTag_headWord hT, headRights_headWord hT, headGuardSize_headWord hT,
     headBadged_headWord hT, headMapped_headWord hT, headAsid_headWord hT, clampTag,
-    if_pos c.targetTag_lt, AccessRightSet.ofByte_word]
+    ite_eq_left c.targetTag_lt, AccessRightSet.ofByte_word]
   rfl
 
 /-- An empty slot's words hold no capability. -/

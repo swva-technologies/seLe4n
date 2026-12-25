@@ -43,8 +43,8 @@ theorem preemptCurrentOnCore_stepCovers (e : CoreId) (st : SystemState)
     | some prevTid =>
       simp only []
       by_cases hEq : (prevTid == incoming) = true
-      · simp only [hEq, if_true]; exact fun _ => trivial
-      · simp only [hEq, Bool.false_eq_true, if_false]
+      · simp only [hEq, ite_true]; exact fun _ => trivial
+      · simp only [hEq, Bool.false_eq_true, ite_false]
         cases hW : st.getTcbWitnessed? prevTid with
         | none => exact fun _ => rfl
         | some w =>
@@ -61,8 +61,8 @@ theorem preemptCurrentOnCore_stepCovers (e : CoreId) (st : SystemState)
     | some prevTid =>
       simp only []
       by_cases hEq : (prevTid == incoming) = true
-      · simp only [hEq, if_true]; exact fun _ => trivial
-      · simp only [hEq, Bool.false_eq_true, if_false]
+      · simp only [hEq, ite_true]; exact fun _ => trivial
+      · simp only [hEq, Bool.false_eq_true, ite_false]
         cases hW : st.getTcbWitnessed? prevTid with
         | none => exact fun _ => rfl
         | some w =>

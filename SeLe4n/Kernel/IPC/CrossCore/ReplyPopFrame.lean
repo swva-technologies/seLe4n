@@ -408,7 +408,7 @@ theorem popWrites_exact (S : SystemState) (scId : SeLe4n.SchedContextId)
   obtain ⟨x, hx, _⟩ := popAgreeAt_tcb (hF4.2.2.2 holder.toObjId) hHo
   refine ⟨⟨{ x with scBindingScCode := 0, scBindingOwnerCode := 0 }, ?_, rfl⟩, ?_⟩
   · rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.objects_mapTcbInPlace,
-      if_pos (beq_self_eq_true _), hx]
+      ite_eq_left (beq_self_eq_true _), hx]
     rfl
   · rw [objects_updateTcb_ne _ _ _ _ (fun e => hHR e.symm)]
     exact hS4R

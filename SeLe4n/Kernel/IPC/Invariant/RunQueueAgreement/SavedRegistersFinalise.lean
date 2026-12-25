@@ -129,7 +129,7 @@ theorem modifyObject (st : SystemState) (k : SeLe4n.ObjId) (f : KernelObject →
   unfold SystemState.savedRegs
   by_cases hk : k = t.toObjId
   · subst hk
-    rw [if_pos rfl] at hG
+    rw [ite_eq_left rfl] at hG
     cases ho : st.objects[t.toObjId]? with
     | none =>
       rw [ho, Option.map_none] at hG
@@ -147,7 +147,7 @@ theorem modifyObject (st : SystemState) (k : SeLe4n.ObjId) (f : KernelObject →
       · have hN : ∀ x : TCB, o ≠ .tcb x := fun x e => hx ⟨x, e⟩
         rw [a st (fun x e => hN x (Option.some.inj (ho.symm.trans e))),
           a _ (fun x e => hO o hN x (Option.some.inj (hG.symm.trans e)))]
-  · unfold SystemState.getTcb?; rw [hG, if_neg hk]
+  · unfold SystemState.getTcb?; rw [hG, ite_eq_right hk]
 
 end savedRegsKeptExcept
 

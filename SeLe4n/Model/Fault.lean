@@ -359,7 +359,7 @@ theorem spill_word (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile) (i : Nat
     have hLt31 : i ≠ SeLe4n.Kernel.Architecture.trapFrameSpWord := by
       unfold SeLe4n.Kernel.Architecture.trapFrameWordCount SeLe4n.Kernel.Architecture.trapFrameSpWord at *
       omega
-    rw [if_neg hMid, if_neg hNe30, if_neg hLt31, SeLe4n.RegisterFile.word_of_ge _ i hi,
+    rw [ite_eq_right hMid, ite_eq_right hNe30, ite_eq_right hLt31, SeLe4n.RegisterFile.word_of_ge _ i hi,
       SeLe4n.RegisterFile.word_of_ge _ i hi]
 
 /-- A register outside the window and the link register reads through to the
@@ -372,7 +372,7 @@ theorem spill_gpr_outside (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile)
   · rename_i h
     have hLt31 : r.val ≠ SeLe4n.Kernel.Architecture.trapFrameSpWord := by
       unfold SeLe4n.Kernel.Architecture.trapFrameSpWord; omega
-    rw [spill_word, if_neg hLo, if_neg hLr, if_neg hLt31]
+    rw [spill_word, ite_eq_right hLo, ite_eq_right hLr, ite_eq_right hLt31]
   · rfl
 
 /-- **The context a delivery builds from a spilled file is the window** — the
@@ -392,7 +392,7 @@ encoder reads (`FaultContext.gprAt`). -/
 theorem ofRegisterFile_spill_gprAt (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile)
     (faultIP spsr : UInt64) (i : Nat) (hi : i < FaultContext.gprWindow) :
     (FaultContext.ofRegisterFile (w.spill rf) faultIP spsr).gprAt i = w.gprAt i := by
-  rw [FaultContext.ofRegisterFile_gprAt _ _ _ i hi, spill_word, if_pos hi]
+  rw [FaultContext.ofRegisterFile_gprAt _ _ _ i hi, spill_word, ite_eq_left hi]
 
 end FaultRegisterWindow
 

@@ -266,7 +266,7 @@ theorem linkCallerReply_kindsAgree {st st' : SystemState} {caller : SeLe4n.Threa
     rw [hR] at h
     dsimp only at h
     by_cases hF : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hF, (storeObject_eq_storedState _ _ _)] at h
+    · rw [ite_eq_left hF, (storeObject_eq_storedState _ _ _)] at h
       dsimp only at h
       have k1 := kindsAgree_storedState (o := .reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) hO rfl
       cases hT : (storedState rid.toObjId (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) st).getTcb? caller with
@@ -275,12 +275,12 @@ theorem linkCallerReply_kindsAgree {st st' : SystemState} {caller : SeLe4n.Threa
         rw [hT] at h
         dsimp only at h
         by_cases hN : t.replyObject.isNone = true
-        · rw [if_pos hN, (storeObject_eq_storedState _ _ _)] at h
+        · rw [ite_eq_left hN, (storeObject_eq_storedState _ _ _)] at h
           cases h
           have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
           exact (kindsAgree_storedState (o := .tcb { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) (o0 := .tcb t) hTo rfl).trans k1
-        · rw [if_neg hN] at h; cases h
-    · rw [if_neg hF] at h; cases h
+        · rw [ite_eq_right hN] at h; cases h
+    · rw [ite_eq_right hF] at h; cases h
 
 /-- **A successful endpoint-queue append** found the appended thread, and kept
 what the reply link reads: an endpoint store and up to two queue-link writes. -/
@@ -485,13 +485,13 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
           dsimp only [ipcStateIsCall]
           simp only [Bool.true_and, ↓reduceIte]
           by_cases hG : ((sTcb.ipcCanGrant || sTcb.ipcCanGrantReply) && replyId.isSome) = true
-          · rw [if_pos hG, if_pos hG]
+          · rw [ite_eq_left hG, ite_eq_left hG]
             cases replyId with
             | none => simp at hG
             | some rid =>
               by_cases hA : (s' == receiver) = true
-              · rw [if_pos hA, if_pos hA]; rfl
-              rw [if_neg hA, if_neg hA]
+              · rw [ite_eq_left hA, ite_eq_left hA]; rfl
+              rw [ite_eq_right hA, ite_eq_right hA]
               rw [storeTcbIpcStateAndMessage_eq_stored hT1]
               dsimp only
               have kS := kindsAgree_storedState (o := .tcb (TCB.setIpcState { t1 with pendingMessage := none }
@@ -515,7 +515,7 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
                     (some (blockedSenderMessage st1 s' sTcb)) with
                 | ok s4 => rw [hX] at hk; exact hk
                 | error e => rw [hX] at hk; exact hk
-          · rw [if_neg hG, if_neg hG]
+          · rw [ite_eq_right hG, ite_eq_right hG]
             rw [storeTcbIpcStateAndMessage_eq_stored hT1]
             dsimp only
             have kS := kindsAgree_storedState (o := .tcb (TCB.setIpcState { t1 with pendingMessage := none }
@@ -572,7 +572,7 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
           rw [hG]
           dsimp only
           by_cases hV : st.replyStashValid replyId = true
-          · rw [if_pos hV, if_pos hV, (storeObject_eq_storedState _ _ _)]; rfl
-          · rw [if_neg hV, if_neg hV]; rfl
+          · rw [ite_eq_left hV, ite_eq_left hV, (storeObject_eq_storedState _ _ _)]; rfl
+          · rw [ite_eq_right hV, ite_eq_right hV]; rfl
 
 end SeLe4n.Kernel

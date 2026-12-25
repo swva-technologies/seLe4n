@@ -376,7 +376,7 @@ private theorem getSchedContext?_insert_schedContext_ne (st result : SystemState
     scId.toObjId]
   have hk : ¬(scId0.toObjId == scId.toObjId) = true := fun hEqB =>
     hNe (SchedContextId.toObjId_injective scId scId0 (eq_of_beq hEqB).symm)
-  simp only [hk, if_neg, Bool.not_eq_true]
+  simp only [hk, ite_eq_right, Bool.not_eq_true]
 
 /-- On-key frame: inserting a SchedContext at `scId0`'s slot makes `scId0`
 resolve to exactly the inserted SchedContext. -/
@@ -420,7 +420,7 @@ private theorem double_insert_read_frame
       rw [show scId0.toObjId = tid0.toObjId from eq_of_beq hEqB] at hScOld
       rw [hScOld] at hTcbOld
       cases hTcbOld
-    rw [if_neg hk]
+    rw [ite_eq_right hk]
     exact hTcbOld
   refine ⟨fun scId hNe => ?_, ?_, fun t => ?_⟩
   · rw [getSchedContext?_insert_tcb_eq stMid st' tid0 t0 t' hMidInv hMidTcb hObj scId]
@@ -565,7 +565,7 @@ private theorem schedContextBind_ok_char
     | some tid0 => rw [hBT] at h; simp at h
     | none =>
       rw [hBT] at h
-      simp only [Option.isSome_none, Bool.false_eq_true, if_false] at h
+      simp only [Option.isSome_none, Bool.false_eq_true, ite_false] at h
       refine ⟨sc, rfl, hBT, ?_⟩
       cases hTcb : st.getTcb? vThreadId.val with
       | none => rw [hTcb] at h; cases h

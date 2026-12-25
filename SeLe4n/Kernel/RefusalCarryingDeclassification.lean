@@ -562,9 +562,9 @@ theorem auditWindowAllVisible_eq (ctx : LabelingContext) (reader : SecurityDomai
         (r.window i.toNat n.toNat).all (auditEntryVisibleLegacy ctx reader) := by
   unfold auditWindowAllVisible
   by_cases h : n = 0
-  · rw [dif_pos h, AuditRing.window_words_zero r h]
+  · rw [dite_eq_left h, AuditRing.window_words_zero r h]
     rfl
-  · rw [dif_neg h, AuditRing.window_words r h hB, List.all_cons,
+  · rw [dite_eq_right h, AuditRing.window_words r h hB, List.all_cons,
       auditWindowAllVisible_eq ctx reader r (i + 1) (n - 1) (wordWindow_rest h hB)]
   termination_by n.toNat
   decreasing_by
@@ -729,8 +729,8 @@ theorem auditDrainRemoved_toNat (w : UInt64) (r : AuditRing) :
     (auditDrainRemoved w r).toNat = min w.toNat r.length := by
   unfold auditDrainRemoved AuditRing.length
   by_cases h : w ≤ r.lengthWord
-  · rw [if_pos h, Nat.min_eq_left (UInt64.le_iff_toNat_le.mp h)]
-  · rw [if_neg h, Nat.min_eq_right (by have := mt UInt64.le_iff_toNat_le.mpr h; omega)]
+  · rw [ite_eq_left h, Nat.min_eq_left (UInt64.le_iff_toNat_le.mp h)]
+  · rw [ite_eq_right h, Nat.min_eq_right (by have := mt UInt64.le_iff_toNat_le.mpr h; omega)]
 
 theorem auditDrainRemoved_le (w : UInt64) (r : AuditRing) :
     (auditDrainRemoved w r).toNat ≤ r.length := by
@@ -772,8 +772,8 @@ theorem validatedAuditMonitorClearance_eq (ctx : LabelingContext) (m : SecurityD
     (hM : ctx.auditMonitorClearance = some m) :
     validatedAuditMonitorClearance ctx = if auditClearanceDominates m then some m else none := by
   by_cases hD : auditClearanceDominates m = true
-  · rw [validatedAuditMonitorClearance_eq_some ctx m hM hD, if_pos hD]
-  · rw [if_neg hD]
+  · rw [validatedAuditMonitorClearance_eq_some ctx m hM hD, ite_eq_left hD]
+  · rw [ite_eq_right hD]
     simp only [auditClearanceDominates, Bool.and_eq_true, not_and] at hD
     simp only [validatedAuditMonitorClearance, hM, legacySubjectLabels, List.all_cons, List.all_nil,
       embedLegacyLabel, Bool.and_true, Bool.and_eq_true]
@@ -1124,7 +1124,7 @@ theorem auditExportedChunkCount_eq (index : Nat) (e : DeclassificationEvent) (f 
     auditExportedChunkCount e f = auditChunkCountN (auditExportedFieldValue true index e f) := by
   rw [auditExportedFieldValue_eq_word]
   unfold auditExportedChunkCount auditChunkCountN
-  rw [if_pos (auditExportedWord e f).toNat_lt]
+  rw [ite_eq_left (auditExportedWord e f).toNat_lt]
   simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 /-- A field's chunk count, read off the `index`th visible entry, as a code:
@@ -1358,7 +1358,7 @@ noncomputable def wordChunkCount (w : UInt64) : Nat := if w < 4294967296 then 1 
 
 theorem auditChunkCountN_toNat (w : UInt64) : auditChunkCountN w.toNat = wordChunkCount w := by
   unfold auditChunkCountN wordChunkCount
-  rw [if_pos w.toNat_lt]
+  rw [ite_eq_left w.toNat_lt]
   simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 /-- A word's chunk `i`, read off its halves. -/
@@ -1371,7 +1371,7 @@ noncomputable def wordChunk (w : UInt64) (i : Nat) : Nat :=
 theorem auditFieldChunkCode_toNat (w : UInt64) (i : Nat) :
     auditFieldChunkCode w.toNat i = wordChunk w i := by
   unfold auditFieldChunkCode wordChunk
-  rw [if_pos w.toNat_lt]
+  rw [ite_eq_left w.toNat_lt]
   simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 /-- A refusal field's chunk count: the requested target read off its word, so an
@@ -2064,7 +2064,7 @@ theorem refusalSlot_codeRefusal (rl : RefusalLedger) (slot : Nat)
           refusalSlotRefusal rl slot k = .invalidArgument auditReadIndexWord) := by
   unfold refusalSlotCode refusalSlotRefusal
   by_cases hs : slot < refusalRingSize
-  · simp only [dif_pos hs]
+  · simp only [dite_eq_left hs]
     by_cases hOcc : (rl.slots.get ⟨slot, hs⟩).occupied = true
     · refine .inl ⟨hs, (rl.slots.get ⟨slot, hs⟩).toRefusal, ?_, ?_, ?_⟩
       · simp only [RefusalLedger.recent_get, RefusalSlot.view, hOcc, ↓reduceIte]
@@ -2077,8 +2077,8 @@ theorem refusalSlot_codeRefusal (rl : RefusalLedger) (slot : Nat)
           ↓reduceIte]
       · simp only [hOcc, Bool.false_eq_true, ↓reduceIte]
       · simp only [hOcc, Bool.false_eq_true, ↓reduceIte]
-  · exact .inr ⟨fun hs' => absurd hs' hs, by simp only [dif_neg hs],
-      by simp only [dif_neg hs]⟩
+  · exact .inr ⟨fun hs' => absurd hs' hs, by simp only [dite_eq_right hs],
+      by simp only [dite_eq_right hs]⟩
 
 /-- A scalar slot's code is the slot's code, for a reader `f` the receiver does
 not move. -/
@@ -2343,14 +2343,14 @@ theorem auditWindowFindWord_toNat (ctx : LabelingContext) (reader : SecurityDoma
   unfold auditWindowFindWord
   by_cases h : n = 0
   · subst h; rfl
-  · rw [dif_neg h, ← wordCount_pred h, AuditRing.entryAt_eq]
+  · rw [dite_eq_right h, ← wordCount_pred h, AuditRing.entryAt_eq]
     unfold auditWindowFindVisible
     split
     · by_cases hk : k = 0
       · subst hk
         exact wordPosition_succ h hB
       · have hk' : ¬ k.toNat = 0 := fun h' => hk (UInt64.toNat_inj.mp h')
-        rw [if_neg hk, if_neg hk',
+        rw [ite_eq_right hk, ite_eq_right hk',
           auditWindowFindWord_toNat ctx reader r (i + 1) (n - 1) (k - 1) (wordWindow_rest h hB),
           wordPosition_succ h hB, ← wordCount_pred hk, Nat.add_sub_cancel]
     · rw [auditWindowFindWord_toNat ctx reader r (i + 1) (n - 1) k (wordWindow_rest h hB),
@@ -2404,7 +2404,7 @@ theorem auditWindowCountWord_toNat (ctx : LabelingContext) (reader : SecurityDom
   · subst h; rfl
   · have hP := wordCount_pred h
     have hS := wordPosition_succ h hA
-    rw [dif_neg h, ← wordCount_pred h, AuditRing.entryAt_eq]
+    rw [dite_eq_right h, ← wordCount_pred h, AuditRing.entryAt_eq]
     unfold auditWindowVisibleCount
     split
     · rw [auditWindowCountWord_toNat ctx reader r (i + 1) (n - 1) (acc + 1)
@@ -2439,7 +2439,7 @@ theorem auditWindowVisibleCount_le (ctx : LabelingContext) (reader : SecurityDom
 theorem auditChunkCountN_word (v : UInt64) :
     auditChunkCountN v.toNat = if v < 4294967296 then 1 else 2 := by
   unfold auditChunkCountN
-  rw [if_pos v.toNat_lt]
+  rw [ite_eq_left v.toNat_lt]
   simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
 
 theorem wordChunkCountCode_toNat (v : UInt64) :
@@ -2471,22 +2471,22 @@ theorem wordChunkCode_toNat (v c : UInt64) :
         auditFieldChunkCode v.toNat c.toNat + 1 else 0 := by
   rw [auditChunkCountN_word]
   unfold wordChunkCode auditFieldChunkCode
-  rw [if_pos v.toNat_lt]
+  rw [ite_eq_left v.toNat_lt]
   simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
   by_cases h0 : c = 0
   · subst h0
-    rw [if_pos rfl, wordLowHalf_toNat]
+    rw [ite_eq_left rfl, wordLowHalf_toNat]
     split <;> simp
   · have h0' : ¬ c.toNat = 0 := fun h => h0 (UInt64.toNat_inj.mp h)
-    rw [if_neg h0]
+    rw [ite_eq_right h0]
     by_cases h1 : c = 1
     · subst h1
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       split
       · simp
       · rw [wordHighHalf_toNat]; simp
     · have h1' : ¬ c.toNat = 1 := fun h => h1 (UInt64.toNat_inj.mp h)
-      rw [if_neg h1, if_neg]
+      rw [ite_eq_right h1, ite_eq_right]
       · rfl
       · split <;> omega
 
@@ -2505,7 +2505,7 @@ theorem auditFieldCountWordCode_toNat (ctx : LabelingContext) (reader : Security
   · simp only [h, hF, ↓reduceIte]; rfl
   · simp only [h, hF, ↓reduceIte, AuditRing.entryAt_eq, wordChunkCountCode_toNat,
       auditExportedChunkCount_eq index.toNat, auditExportedFieldValue_eq_word]
-    rw [if_neg]
+    rw [ite_eq_right]
     rw [auditChunkCountN_word]; split <;> omega
 
 /-- A field's chunk off the `index`th visible entry, in words. -/
@@ -2718,7 +2718,7 @@ theorem refusalFieldCountWord_toNat (s : RefusalSlot) (f : RefusalReadField) :
   unfold refusalFieldCountCode
   rw [refusalFieldCount_eq, refusalSlotFieldWord_eq, wordChunkCountCode_toNat]
   dsimp only
-  rw [if_neg]
+  rw [ite_eq_right]
   rw [auditChunkCountN_word]; split <;> omega
 
 theorem refusalFieldChunkWord_toNat (s : RefusalSlot) (f : RefusalReadField) (chunk : UInt64) :
@@ -2759,7 +2759,7 @@ theorem refusalReceiverCountWordCode_toNat (s : RefusalSlot) :
   split
   · rw [wordChunkCountCode_toNat]
     show _ = if auditChunkCountN s.receiver.word.toNat = 0 then 0 else _
-    rw [if_neg]
+    rw [ite_eq_right]
     · rfl
     · rw [auditChunkCountN_word]; split <;> omega
   · rfl
@@ -2934,7 +2934,7 @@ theorem auditReadWordCode_eq (ctx : LabelingContext) (reader : SecurityDomain)
     by_cases h : index = 0
     · subst h; rfl
     · have hN : ¬ index.toNat = 0 := fun h' => h (UInt64.toNat_inj.mp h')
-      rw [if_neg h, if_neg hN, auditChainWordCode_toNat, ← wordCount_pred h, Nat.add_sub_cancel]
+      rw [ite_eq_right h, ite_eq_right hN, auditChainWordCode_toNat, ← wordCount_pred h, Nat.add_sub_cancel]
   | 28, _, _ =>
     simp only [UInt64.lt_iff_toNat_lt]
     split
@@ -2971,10 +2971,10 @@ theorem auditStatusWordCode_toNat (ctx : LabelingContext) (reader : SecurityDoma
   unfold AuditRing.epoch at *
   unfold AuditRing.length at *
   by_cases h : r.epochWord.toNat < 36028797018963968
-  · rw [if_pos h, if_pos (by omega)]
+  · rw [ite_eq_left h, ite_eq_left (by omega)]
     simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.reduceToNat, hC']
     omega
-  · rw [if_neg h, if_neg (by omega)]
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
     rfl
 
 /-- The refusal ledger's status word, in words. -/
@@ -3055,7 +3055,7 @@ chunk count. -/
 theorem auditChunkRefusal_word (v : UInt64) :
     auditChunkRefusal (auditChunkCountN v.toNat) = .invalidArgument auditReadChunkWord := by
   unfold auditChunkRefusal
-  rw [if_neg]
+  rw [ite_eq_right]
   rw [auditChunkCountN_word]; split <;> omega
 
 theorem auditEntryWordRefusal_eq (ctx : LabelingContext) (reader : SecurityDomain)
@@ -3250,18 +3250,18 @@ theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
       by_cases hFit : auditStatusWord (auditWindowVisibleCount ctx
           (embedLegacyLabel (ctx.threadLabelOf reader)) st.declassificationAudit 0
           st.declassificationAudit.length 0) st.declassificationAudit.epoch < 2 ^ 64
-      · rw [if_pos hFit] at hW
+      · rw [ite_eq_left hFit] at hW
         have hNe : ¬ auditStatusWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader))
             st.declassificationAudit = 0 := fun h => by rw [h] at hW; cases hW
-        rw [if_neg hNe, if_pos hFit]
+        rw [ite_eq_right hNe, ite_eq_left hFit]
         have hP := wordCount_pred hNe
         rw [hW] at hP
         rw [← UInt64.ofNat_toNat (x := auditReadWordCode _ _ _ _ _ _ - 1)]
         rw [show (auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st 0
           (auditedArgWord regs 1) (auditedArgWord regs 2) - 1).toNat = _ from Nat.succ.inj hP]
         rfl
-      · rw [if_neg hFit] at hW
-        rw [if_pos (UInt64.toNat_inj.mp hW), if_neg hFit]
+      · rw [ite_eq_right hFit] at hW
+        rw [ite_eq_left (UInt64.toNat_inj.mp hW), ite_eq_right hFit]
         rfl
     have hC := auditReadWordCode_eq ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st
       (auditedArgWord regs 0).toNat hZ hTwelve (auditedArgWord regs 1) (auditedArgWord regs 2)
@@ -3420,11 +3420,11 @@ theorem taintWordsAt_mapTcbInPlace_withMessageSlots (X : SystemState) (w : SeLe4
     (X.mapTcbInPlace w (TCB.withMessageSlots ρ μ π)).taintWordsAt k = X.taintWordsAt k := by
   rw [SystemState.taintWordsAt_eq, SystemState.taintWordsAt_eq, SystemState.objects_mapTcbInPlace]
   by_cases hw : (w.toObjId == k) = true
-  · rw [if_pos hw]
+  · rw [ite_eq_left hw]
     rcases X.objects[k]? with _ | o
     · rfl
     · cases o <;> rfl
-  · rw [if_neg hw]
+  · rw [ite_eq_right hw]
 
 /-- The stored signal's record and a write to a waiter's message slots commute:
 the record reads the trail and the caller's words, which the write leaves. -/
@@ -3938,7 +3938,7 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                     executingCore st t epId ep tcb hBT hE hTt
                   split
                   · next h0 =>
-                    rw [if_pos h0] at hS
+                    rw [ite_eq_left h0] at hS
                     rw [declassifySignalGeneralR_of_signal ctx tid executingCore cap st nid
                       signaler ntfn hT hCur hN hR' _ _ hS]
                     split
@@ -3951,7 +3951,7 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                         maybeDonateSchedContextFast_eq,
                         TaintWords.mk_fields]
                   · next h0 =>
-                    rw [if_neg h0] at hS
+                    rw [ite_eq_right h0] at hS
                     rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
                       signaler ntfn hT hCur hN hR' _ _ hS]
                 · next hTt =>

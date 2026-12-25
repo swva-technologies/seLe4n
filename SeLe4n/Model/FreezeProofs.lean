@@ -259,9 +259,9 @@ theorem freezeScheduler_threadPriority_get? (h : st.runQueueRefinedOnCore bootCo
   rw [bootRunQueueOrder_eq]
   by_cases hm : t ∈ st.scheduler.runQueueOnCore bootCoreId
   · obtain ⟨p, hp⟩ := RunQueue.priorityOf_of_mem hm
-    rw [if_pos ((SystemState.mem_runQueueWalk h t).mpr hm), hp]
+    rw [ite_eq_left ((SystemState.mem_runQueueWalk h t).mpr hm), hp]
     exact congrArg some (h.queued t p hp).2
-  · rw [if_neg (fun hw => hm ((SystemState.mem_runQueueWalk h t).mp hw)),
+  · rw [ite_eq_right (fun hw => hm ((SystemState.mem_runQueueWalk h t).mp hw)),
       RunQueue.priorityOf_none_of_not_mem _ t hm]
 
 /-- The frozen membership is the queue's. -/
@@ -274,8 +274,8 @@ theorem freezeScheduler_membership_get? (h : st.runQueueRefinedOnCore bootCoreId
   refine (freezeMap_get?_eq _ _ _ t hT.1.1).symm.trans (hT.2.trans ?_)
   rw [bootRunQueueOrder_eq]
   by_cases hm : (st.scheduler.runQueueOnCore bootCoreId).contains t = true
-  · rw [if_pos ((SystemState.mem_runQueueWalk h t).mpr hm), if_pos hm]
-  · rw [if_neg (fun hw => hm ((SystemState.mem_runQueueWalk h t).mp hw)), if_neg hm]
+  · rw [ite_eq_left ((SystemState.mem_runQueueWalk h t).mpr hm), ite_eq_left hm]
+  · rw [ite_eq_right (fun hw => hm ((SystemState.mem_runQueueWalk h t).mp hw)), ite_eq_right hm]
 
 end FreezeRunQueue
 
@@ -329,7 +329,7 @@ theorem lookup_freeze_cnode_slots_none (cn : CNode) (slot : SeLe4n.Slot)
     have hs : cn.slots.get? s = some c := by
       show cn.lookup s = some c
       rw [CNode.lookup_eq_lookupCells]
-      simp only [CNode.lookupCells_eq, slotArrayGet, hw, dif_pos hIdx, hc]
+      simp only [CNode.lookupCells_eq, slotArrayGet, hw, dite_eq_left hIdx, hc]
     have hsb : s.toNat < 2 ^ cn.radixWidth := by
       rw [hw]; exact extractBits_lt _ _ _
     have hsIdx : extractBits s.toNat 0 cn.radixWidth =
@@ -785,7 +785,7 @@ theorem freezeMap_frozenSet_at_key [BEq κ] [Hashable κ] [LawfulBEq κ] (word :
       (FrozenMap.absent_of_set_none _ k v hS i hi)
   | some fm' =>
     refine ⟨fm', rfl, ?_⟩
-    rw [FrozenMap.set_get? _ fm' k v k hS, if_pos rfl]
+    rw [FrozenMap.set_get? _ fm' k v k hS, ite_eq_left rfl]
 
 /-- Store commutativity at non-target keys: for `q ≠ k`, inserting `k`
 in the builder phase does not affect `q`'s lookup after freezing. -/

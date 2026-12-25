@@ -511,7 +511,7 @@ theorem replyRecvEntryRefusalTaint_of_skips {ctx : LabelingContext} {tid : SeLe4
     · rename_i c _ _ _ hR
       rw [hR] at h
       simp only [Bool.false_or, Bool.not_eq_true'] at h
-      rw [if_neg (by rw [h]; exact Bool.false_ne_true)]
+      rw [ite_eq_right (by rw [h]; exact Bool.false_ne_true)]
     · rfl
 
 /-- A reply-receive's report on its decode is the state handed to it or its
@@ -709,11 +709,11 @@ theorem replyRecvRoutedReport_cases (ctx : LabelingContext) (decoded : SyscallDe
     obtain ⟨-, -, -, -, hA, -⟩ := replyRecvRefusedOnEntry?_some hR
     dsimp only
     by_cases hC : st.scheduler.currentOnCore executingCore = some tid
-    · rw [if_neg (fun h => h hC)]
+    · rw [ite_eq_right (fun h => h hC)]
       refine Or.inr (Or.inr ⟨hC, gate, rid, prevCaller, replyBadge, replyGrant, rfl, ?_⟩)
       unfold replyRecvAfterReplyAnsweringReport
       rw [hA]
-    · rw [if_pos hC]; exact Or.inr (Or.inl rfl)
+    · rw [ite_eq_left hC]; exact Or.inr (Or.inl rfl)
 
 /-- **A refusal of the checked entry reported a reply-receive's after-reply
 stopped state** (WS-SX SX36.1): the executing core runs `tid`, whose frame
@@ -1139,7 +1139,7 @@ theorem replyRecvAnsweringThenR_stoppedState_cases (ctx : LabelingContext)
   unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState replyRecvAnsweringThenR
   dsimp only
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig]
+  · rw [ite_eq_left hSig]
     unfold replyRecvCompletesSignalArmThenR
     cases hR : replyTransferOnCoreChecked ctx tid prevCaller
         (replyRecvReplyMessageInfo decoded.msgInfo.label
@@ -1157,12 +1157,12 @@ theorem replyRecvAnsweringThenR_stoppedState_cases (ctx : LabelingContext)
       | ok _ =>
         dsimp only
         by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
-        · rw [if_pos hC]
+        · rw [ite_eq_left hC]
           cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) core st1 with
           | error _ => exact Or.inr (Or.inl ⟨st1, rfl, rfl⟩)
           | ok _ => exact Or.inl rfl
-        · rw [if_neg hC]; exact Or.inl rfl
-  · rw [if_neg hSig]
+        · rw [ite_eq_right hC]; exact Or.inl rfl
+  · rw [ite_eq_right hSig]
     refine Or.inr (Or.inr ?_)
     cases replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs
@@ -1189,13 +1189,13 @@ theorem replyRecvTransferStoppedState_cases (epId : SeLe4n.ObjId) (tid : SeLe4n.
           .error (e, replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st)) := by
   unfold replyRecvTransferStoppedState replyRecvTransferOnCoreR
   by_cases hA : replyRecvPopAdmits st rid prevCaller = true
-  · rw [if_pos hA]
+  · rw [ite_eq_left hA]
     dsimp only
     generalize endpointReplyRecvAnsweringBodyR _ _ _ _ _ _ _ _ _ st = B
     cases B with
     | error es => obtain ⟨e, s⟩ := es; exact Or.inr ⟨hA, e, rfl⟩
     | ok _ => exact Or.inl rfl
-  · rw [if_neg hA]; exact Or.inl rfl
+  · rw [ite_eq_right hA]; exact Or.inl rfl
 
 /-- **A relation every leg of the reply-receive keeps holds across its stopped
 state** (WS-SX SX34): a reflexive, transitive relation that each leg the
@@ -1430,10 +1430,10 @@ theorem replyRecvTransferThenR_stoppedState_induct
       (target := receiverCapTarget? st prevCaller)
     unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState at h ⊢
     unfold replyRecvTransferThenR
-    rw [if_pos hA]
+    rw [ite_eq_left hA]
     exact h
   · unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState replyRecvTransferThenR
-    rw [if_neg hA]
+    rw [ite_eq_right hA]
     exact hRefl st hInv
 
 /-- The after-reply signal arm's stopped state: the state handed in, or the
@@ -1462,11 +1462,11 @@ theorem replyRecvCompletesSignalArmThenR_stoppedState_induct {ctx : LabelingCont
     | ok epId =>
       dsimp only
       by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
-      · rw [if_pos hC]
+      · rw [ite_eq_left hC]
         cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) core st1 with
         | ok r => exact hRefl st hInv
         | error e => exact h1
-      · rw [if_neg hC]; exact hRefl st hInv
+      · rw [ite_eq_right hC]; exact hRefl st hInv
 
 /-- **A relation every leg of an answering reply-receive in seL4's order keeps
 holds across its stopped state** (WS-SX SX36.1): the transfer arm
@@ -1514,8 +1514,8 @@ theorem replyRecvAnsweringThenR_stoppedState_induct {ctx : LabelingContext}
   unfold replyRecvAnsweringThenR
   dsimp only
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig]; exact hS
-  · rw [if_neg hSig]
+  · rw [ite_eq_left hSig]; exact hS
+  · rw [ite_eq_right hSig]
     cases hY : replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
         replyGrant core st with
@@ -2335,11 +2335,11 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
             .error (a, e)) := by
   unfold dispatchOperandCheckedK dispatchOperandCheckedR
   by_cases hc : (!(st.scheduler.currentOnCore executingCore).isEqSome tid) = true
-  · rw [if_pos hc, if_pos hc]
+  · rw [ite_eq_left hc, ite_eq_left hc]
     refine .inl ⟨rfl, fun _ hCur => absurd hc ?_⟩
     simp only [(threadId_isEqSome_iff _ _).2 hCur, Bool.not_true, Bool.false_eq_true,
       not_false_eq_true]
-  rw [if_neg hc, if_neg hc]
+  rw [ite_eq_right hc, ite_eq_right hc]
   cases hObj : st.getObject? tid.toObjId with
   | none => exact .inl ⟨rfl, fun _ _ h => by cases h⟩
   | some o =>
@@ -2378,7 +2378,7 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
         simp only [extraCapsLookupFault?, hX]
       simp only [hF]
       by_cases hN : capHeldNone (SystemState.lookupSlotCap st { cnode := cn, slot := sl }) = true
-      · rw [if_pos (by simpa only [slotHeldNone] using hN), if_pos hN]
+      · rw [ite_eq_left (by simpa only [slotHeldNone] using hN), ite_eq_left hN]
         have hLk : syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
             if syscallReceivesOnCap sid then .error (capAddr, .invalidCapability 0) else .ok () := by
           revert hN
@@ -2393,13 +2393,13 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
             simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes,
               hC, hN, ↓reduceIte, hXf, hF]
         by_cases hRecv : syscallReceivesOnCap sid = true
-        · rw [if_pos hRecv]
-          exact .inr ⟨capAddr, .invalidCapability 0, st, rfl, rfl, by rw [hLk, if_pos hRecv]⟩
-        · rw [if_neg hRecv]
+        · rw [ite_eq_left hRecv]
+          exact .inr ⟨capAddr, .invalidCapability 0, st, rfl, rfl, by rw [hLk, ite_eq_left hRecv]⟩
+        · rw [ite_eq_right hRecv]
           refine .inl ⟨rfl, fun ke s _ a e h => ?_⟩
-          rw [hLk, if_neg hRecv] at h
+          rw [hLk, ite_eq_right hRecv] at h
           cases h
-      rw [if_neg (by simpa only [slotHeldNone] using hN), if_neg hN]
+      rw [ite_eq_right (by simpa only [slotHeldNone] using hN), ite_eq_right hN]
       obtain ⟨cap, hC, hIdle⟩ : ∃ cap, SystemState.lookupSlotCap st { cnode := cn, slot := sl } =
           some cap ∧ SeLe4n.Kernel.capTargetsReservedKernelObject cap = false := by
         revert hN
@@ -2434,10 +2434,10 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
       unfold noCapRefusal
       rcases hA : arm (some cap) st with ⟨e, s⟩ | v <;> (try dsimp only)
       · by_cases hX2 : noCap = true ∧ e = (.invalidCapability 0)
-        · rw [if_pos hX2]
+        · rw [ite_eq_left hX2]
           refine .inr ⟨capAddr, e, s, rfl, rfl, ?_⟩
           rw [hX2.2]; exact hLk.1 hX2.1
-        · rw [if_neg hX2]
+        · rw [ite_eq_right hX2]
           refine .inl ⟨rfl, fun ke s' h a e' h' => ?_⟩
           cases h
           obtain ⟨hN', -, hE⟩ := hLk.2 a e' h'
@@ -3746,7 +3746,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           · simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, hS, Bool.false_eq_true,
               ↓reduceIte]
           · rw [hR, dispatchOperandCheckedR_unselected _ _ _ _ _ tcb hCur hObj]
-            simp only [routedRefusalOf, if_pos hS]
+            simp only [routedRefusalOf, ite_eq_left hS]
         · refine .inl ?_
           rw [hR]
           simp only [syscallEntryCheckedK, routedRefusalOf, hCtx, hCur, hObj, hRt, hS,

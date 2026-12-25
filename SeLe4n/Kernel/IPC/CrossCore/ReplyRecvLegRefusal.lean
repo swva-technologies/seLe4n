@@ -35,17 +35,17 @@ theorem receiveRendezvousHandoffG_refusal (rr dn : Bool) (holder : SeLe4n.Thread
     exact applyReceiveRendezvousDonation_refusal st r d
   · simp only [Bool.true_and]
     unfold receiveRendezvousHandoffG
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     have hA := receiveLegDeschedule_agree (dn && !decide (holder = r)) holder st
     generalize (if (dn && !decide (holder = r)) = true then descheduleAtPlacement st holder
       else st) = Z at hA ⊢
     have hZ := rendezvousDequeuedCall_of_objectsAgreeOffRunLinks hA d
     by_cases hC : rendezvousDequeuedCall st d = true
-    · rw [if_pos hC, ← applyReceiveRendezvousDonation_refusal]
+    · rw [ite_eq_left hC, ← applyReceiveRendezvousDonation_refusal]
       unfold applyReceiveRendezvousDonation
-      rw [hZ, if_pos hC]
+      rw [hZ, ite_eq_left hC]
     · have hF : rendezvousDequeuedCall st d = false := by simpa using hC
-      rw [if_neg hC]
+      rw [ite_eq_right hC]
       unfold receiveRendezvousDonationRefusal?
       rw [hZ, hF]
       rfl
@@ -79,13 +79,13 @@ theorem receiveLegG_refusal (rr dn : Bool) (holder : SeLe4n.ThreadId)
     have hKeep := fun (X : SystemState) => handoffReadsKept_of_offRunLinks
       (receiveLegDeschedule_agree (rr && dn && !decide (holder = receiver)) holder X)
     by_cases hN : (receiveRendezvousSender? st endpointId).isNone = true
-    · rw [if_pos hN]
+    · rw [ite_eq_left hN]
       dsimp only
       rw [← hDon _ (hKeep st'), ← receiveRendezvousHandoffG_refusal rr dn holder _ _ _]
       cases receiveRendezvousHandoffG rr dn holder st' receiver dq <;> rfl
     · obtain ⟨summary, st'', hT⟩ := receiveTransferCaps_ok (receiveCapRequest st endpointId)
         (some endpointId) (receiverCapTarget? st receiver) st'
-      rw [if_neg hN, hT]
+      rw [ite_eq_right hN, hT]
       dsimp only
       rw [← hDon _ ((hKeep st'').trans (receiveTransferCaps_handoffReadsKept _ _ _ hT)),
         ← receiveRendezvousHandoffG_refusal rr dn holder _ _ _]

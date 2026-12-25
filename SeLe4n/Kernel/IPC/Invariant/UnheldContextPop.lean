@@ -507,7 +507,7 @@ theorem unheldHead_unlinked_of_cleared {st st' : SystemState}
       simp only [] at hRes
       rw [hG] at hRes
       simp only [] at hRes
-      rw [if_neg (by simpa using hN)] at hRes
+      rw [ite_eq_right (by simpa using hN)] at hRes
       simp only [hP] at hRes
       have ey : y = rid := SeLe4n.ReplyId.toObjId_injective _ _ e
       subst ey

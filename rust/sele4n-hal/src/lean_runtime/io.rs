@@ -29,7 +29,7 @@ use super::{boxed, ctor_get, dec, fatal, inc, is_scalar, Obj};
 /// The commit the Lean toolchain was built from (`lean --githash`).  The Lean
 /// archive lane checks this equals the toolchain's own answer, so a toolchain
 /// bump that forgets it fails there.
-pub const LEAN_GITHASH: &str = "7e01a1bf5c70fc6167d49c345d3bf80596e9a79b";
+pub const LEAN_GITHASH: &str = "6be762c4573d467cf3159beda61a8e74cc269a36";
 
 /// The C symbols this runtime answers environmentally (entropy, temporary
 /// files) or refuses (floating-point formatting and arithmetic): the upstream

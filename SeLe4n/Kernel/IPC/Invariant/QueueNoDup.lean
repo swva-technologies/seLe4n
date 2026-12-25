@@ -816,7 +816,7 @@ theorem endpointQueuePopHead_preserves_endpointQueueNoDup
                         | false =>
                           -- Target = sendQ (head → nextTid), opposite = receiveQ (unchanged)
                           -- Reduce `if false = true then ... else ...`
-                          simp only [if_neg (show ¬(false = true) from by decide), Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ,
+                          simp only [ite_eq_right (show ¬(false = true) from by decide), Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ,
                             hNN, Endpoint.sendQ_tail_ne_reserved, ne_eq, not_false_eq_true] at hHead ⊢
                           cases hOppHead : ep.receiveQ.head with
                           | none => right; left; rfl

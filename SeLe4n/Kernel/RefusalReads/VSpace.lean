@@ -229,6 +229,7 @@ word, so no `Nat` is made of the address. -/
   have hp : Architecture.pageBytes = 4096 := rfl
   simp only [wordBelowPow2_eq, hp, bne, word_toNat_mod_4096_beq, SeLe4n.PAddr.toNat,
     SeLe4n.PAddr.val]
+  rfl
 
 open Architecture.SyscallArgDecode in
 -- Else the module initializer holds its closed terms, though the image never runs it.

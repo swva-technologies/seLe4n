@@ -120,7 +120,7 @@ theorem linkNamesObject_iff (st : SystemState) (r : SlotRef) (f : LinkField) (o 
   unfold linkNamesObject decodeLink
   by_cases hc : st.slotLinkNodeWord r.cnode r.slot f = 0
   · simp [hc]
-  · simp only [hc, if_false, Option.some.injEq, exists_eq_left']
+  · simp only [hc, ite_false, Option.some.injEq, exists_eq_left']
     unfold namesAt
     cases h : st.slotCapAt ⟨⟨st.slotLinkNodeWord r.cnode r.slot f⟩,
         ⟨st.slotLinkSlotWord r.cnode r.slot f⟩⟩ with
@@ -352,12 +352,12 @@ theorem slotFinalObject_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
     rw [hL] at hT
     dsimp only at hT ⊢
     by_cases hz : (c.namedWord == 0) = true
-    · rw [if_pos hz] at hT; exact absurd rfl hT
-    · rw [if_neg hz] at hT ⊢
+    · rw [ite_eq_left hz] at hT; exact absurd rfl hT
+    · rw [ite_eq_right hz] at hT ⊢
       by_cases hf : st.capIsFinal cnode slot = true
-      · rw [if_pos hf]
+      · rw [ite_eq_left hf]
         exact ⟨c, rfl, Capability.namedObject_of_namedWord (by simpa using hz), hf⟩
-      · rw [if_neg hf] at hT; exact absurd rfl hT
+      · rw [ite_eq_right hf] at hT; exact absurd rfl hT
 
 /-- **Emptying slot `r` loses one object at most**: whatever a slot names is
 named by a slot other than `r`, or is the object the capability of `r` is the
@@ -380,7 +380,7 @@ theorem named_elsewhere_or_final {st : SystemState} {r : SlotRef}
     unfold slotFinalObject
     rw [hc]
     dsimp only
-    rw [hFin, if_pos rfl]
+    rw [hFin, ite_eq_left rfl]
     split
     · next hz => rw [← (beq_iff_eq.mp hz), hW]
     · rw [hW]

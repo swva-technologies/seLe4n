@@ -97,7 +97,7 @@ theorem contextMatchesCurrentOnCore_of_bankAgree {e : CoreId} {c0 : SeLe4n.Threa
     · rename_i tcb hT
       have hA := h t ht tcb.registerContext (by unfold SystemState.savedRegs; rw [hT]; rfl)
       have hNe' : t ≠ c0 := fun e => hNe (e ▸ ht)
-      simp only [maskRegs, hNe', if_false] at hA
+      simp only [maskRegs, hNe', ite_false] at hA
       rw [hA]; exact RegisterFile.beq_self _
     · trivial
   · trivial
@@ -392,7 +392,7 @@ theorem contextMatchesCurrentOnCore_stageReturns {e : CoreId} {c0 : SeLe4n.Threa
       rw [hT] at hT'
       cases hT'
       have hE := hA c0 hCur tcb.registerContext (by unfold SystemState.savedRegs; rw [hT]; rfl)
-      simp only [maskRegs, if_true] at hE
+      simp only [maskRegs, ite_true] at hE
       simp only [Architecture.stageFrameRegs, Architecture.writeReturnFrameToTcb_machine_eq,
         MachineState.regsOnCore_setRegsOnCore_self]
       exact SeLe4n.RegisterFile.stageReturnFrame_of_offFrame hE f
@@ -449,7 +449,7 @@ theorem contextMatchesCurrentOnCore_stageRestarts {e : CoreId} {c0 : SeLe4n.Thre
       rw [hT]; trivial
     | some tcb =>
       have hE := hA c0 hCur tcb.registerContext (by unfold SystemState.savedRegs; rw [hT]; rfl)
-      simp only [maskRegs, if_true] at hE
+      simp only [maskRegs, ite_true] at hE
       refine contextMatchesCurrentOnCore_of_parts (t := c0)
         (tcb := Architecture.restartTcbFrom (post.machine.regsOnCore e) tcb) ?_ ?_ ?_
       · simp only [SystemState.updateTcb_scheduler, hCur]

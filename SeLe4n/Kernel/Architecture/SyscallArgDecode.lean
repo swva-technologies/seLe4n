@@ -191,15 +191,15 @@ hand the record to a join point, a heap cell per CNode operation. -/
 /-- A depth up to 64 is its word. -/
 theorem cnodeDepthOfWord_of_le {w : UInt64} (h : w.toNat ≤ 64) : cnodeDepthOfWord w = w.toNat := by
   unfold cnodeDepthOfWord
-  rw [if_pos (UInt64.le_iff_toNat_le.mpr (by simpa using h)), wordToNatSmall_eq (by omega)]
+  rw [ite_eq_left (UInt64.le_iff_toNat_le.mpr (by simpa using h)), wordToNatSmall_eq (by omega)]
 
 /-- A depth word reads as a depth in range exactly when it is one. -/
 theorem cnodeDepthOfWord_range (w : UInt64) :
     (1 ≤ cnodeDepthOfWord w ∧ cnodeDepthOfWord w ≤ 64) ↔ (1 ≤ w.toNat ∧ w.toNat ≤ 64) := by
   unfold cnodeDepthOfWord
   by_cases h : w ≤ 64
-  · rw [if_pos h, wordToNatSmall_eq (by have := UInt64.le_iff_toNat_le.mp h; simp at this; omega)]
-  · rw [if_neg h]
+  · rw [ite_eq_left h, wordToNatSmall_eq (by have := UInt64.le_iff_toNat_le.mp h; simp at this; omega)]
+  · rw [ite_eq_right h]
     have : ¬ w.toNat ≤ 64 := fun h' => h (UInt64.le_iff_toNat_le.mpr (by simpa using h'))
     omega
 
@@ -290,7 +290,7 @@ word builds no heap number. -/
 /-- A bit count up to 64 is its word. -/
 theorem bitCountOfWord_of_le {w : UInt64} (h : w.toNat ≤ 64) : bitCountOfWord w = w.toNat := by
   unfold bitCountOfWord
-  rw [if_pos (UInt64.le_iff_toNat_le.mpr (by simpa using h)), wordToNatSmall_eq (by omega)]
+  rw [ite_eq_left (UInt64.le_iff_toNat_le.mpr (by simpa using h)), wordToNatSmall_eq (by omega)]
 
 /-- The bound a destination offset or object count is held at
 (`windowWordOf`): past every CNode's slot count and every fan-out limit, and
@@ -317,7 +317,7 @@ whole. -/
 theorem windowWordOf_of_lt {w : UInt64} (h : w.toNat < windowWordBound) :
     windowWordOf w = w.toNat := by
   unfold windowWordOf
-  rw [if_pos ((wordLtNat_iff w windowWordBound).mpr h)]
+  rw [ite_eq_left ((wordLtNat_iff w windowWordBound).mpr h)]
 
 /-- **The operands of a `.vspaceMap`**: the address space's ASID, the address,
     the frame capability's address and the permissions — what the map arm
@@ -721,10 +721,10 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
 
 /-- Helper: unfold requireMsgReg in a goal and simplify dite. -/
 private theorem requireMsgReg_unfold_ok (regs : Array RegValue) (idx : Nat) (h : idx < regs.size) :
-    requireMsgReg regs idx = .ok regs[idx] := by simp [requireMsgReg, dif_pos h]
+    requireMsgReg regs idx = .ok regs[idx] := by simp [requireMsgReg, dite_eq_left h]
 
 private theorem requireMsgReg_unfold_err (regs : Array RegValue) (idx : Nat) (h : ¬(idx < regs.size)) :
-    requireMsgReg regs idx = .error .invalidMessageInfo := by simp [requireMsgReg, dif_neg h]
+    requireMsgReg regs idx = .error .invalidMessageInfo := by simp [requireMsgReg, dite_eq_right h]
 
 /-- CSpace copy decode fails iff fewer than 5 message registers. -/
 theorem decodeCSpaceCopyArgs_error_iff (d : SyscallDecodeResult) (hLen : truncationMinimum .cspaceCopy ≤ d.msgInfo.length) :
@@ -768,7 +768,7 @@ theorem decodeCSpaceDeleteArgs_error_iff (d : SyscallDecodeResult) (hLen : trunc
     · exact hlt
     · exfalso
       simp only [decodeCSpaceDeleteArgs, hL, bind, Except.bind,
-        requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
+        requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
         pure, Except.pure] at he
       nomatch he
   · intro h
@@ -820,8 +820,8 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
     · exact .inl hlt
     · have h1 : 1 < d.msgRegs.size := by omega
       simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
-        requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
-        dif_pos (show 1 < d.msgRegs.size by omega)] at he
+        requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
+        dite_eq_left (show 1 < d.msgRegs.size by omega)] at he
       -- Branch on ASID validity
       by_cases hAsid : ASID.numberValid d.msgRegs[0].val maxASID = true
       · -- ASID valid
@@ -859,16 +859,16 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
     | .inr (.inl ⟨h1, hAsid⟩) =>
       exact ⟨.asidNotBound, by
         simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
-          requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
-          dif_pos (show 1 < d.msgRegs.size by omega)]
+          requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
+          dite_eq_left (show 1 < d.msgRegs.size by omega)]
         have : (!ASID.numberValid d.msgRegs[0].val maxASID) = true := by
           rw [hAsid]; rfl
         simp [this]⟩
     | .inr (.inr ⟨h1, hAsidOk, hVAddr⟩) =>
       exact ⟨.addressOutOfBounds, by
         simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
-          requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
-          dif_pos (show 1 < d.msgRegs.size by omega)]
+          requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
+          dite_eq_left (show 1 < d.msgRegs.size by omega)]
         have hAsidTrue : (!ASID.numberValid d.msgRegs[0].val maxASID) = false := by
           rw [hAsidOk]; rfl
         have hVAddrFalse : (!(VAddr.ofWord d.msgRegs[1].word).isCanonical) = true := by
@@ -1354,11 +1354,11 @@ theorem decodeSchedContextConfigureArgs_error_iff (d : SyscallDecodeResult) (hLe
     · exact hlt
     · exfalso
       simp only [decodeSchedContextConfigureArgs, hL, bind, Except.bind,
-        requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
-        dif_pos (show 1 < d.msgRegs.size by omega),
-        dif_pos (show 2 < d.msgRegs.size by omega),
-        dif_pos (show 3 < d.msgRegs.size by omega),
-        dif_pos (show 4 < d.msgRegs.size by omega),
+        requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
+        dite_eq_left (show 1 < d.msgRegs.size by omega),
+        dite_eq_left (show 2 < d.msgRegs.size by omega),
+        dite_eq_left (show 3 < d.msgRegs.size by omega),
+        dite_eq_left (show 4 < d.msgRegs.size by omega),
         pure, Except.pure] at he
       nomatch he
   · intro h
@@ -1797,7 +1797,7 @@ theorem MsgRegsAgreeBelow.append_cons (a : Array RegValue) (x : RegValue)
     simp only [Array.size_append, List.size_toArray, List.length_cons]; omega
   have h2 : i < (a ++ #[x]).size := by
     simp only [Array.size_append, List.size_toArray, List.length_singleton]; omega
-  rw [dif_pos h1, dif_pos h2]
+  rw [dite_eq_left h1, dite_eq_left h2]
   by_cases hl : i < a.size
   · rw [Array.getElem_append_left hl, Array.getElem_append_left hl]
   · have hi' : i = a.size := by omega

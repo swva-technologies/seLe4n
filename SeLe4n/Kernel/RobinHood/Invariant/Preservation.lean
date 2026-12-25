@@ -892,7 +892,7 @@ private theorem insertLoop_preserves_noDupKeys [BEq α] [Hashable α] [LawfulBEq
           · exfalso; exact hKey h
         if hRH : e.dist < d then
           -- Case 3: Robin Hood swap — simplify goal to recursive call
-          simp only [insertLoop, hSlotCase, hKeyF, if_pos hRH]
+          simp only [insertLoop, hSlotCase, hKeyF, ite_eq_left hRH]
           have hLen' : (slots.set (idx % capacity) (some ⟨k, v, d⟩) hIdx).size
               = capacity := by rw [Array.size_set]; exact hLen
           have hKeyNeF : (e.key == k) = false := by
@@ -1007,11 +1007,11 @@ private theorem insertLoop_preserves_noDupKeys [BEq α] [Hashable α] [LawfulBEq
           -- Handle n=0 case separately (fuel=1, recursive call returns slots)
           match n, ih with
           | 0, _ =>
-            simp only [insertLoop, hSlotCase, hKeyF, if_neg hRH, insertLoop]
+            simp only [insertLoop, hSlotCase, hKeyF, ite_eq_right hRH, insertLoop]
             exact hNoDup
           | n' + 1, ih =>
             -- Reduce goal so insertLoop (n'+2) unfolds to recursive call
-            simp only [insertLoop, hSlotCase, hKeyF, if_neg hRH]
+            simp only [insertLoop, hSlotCase, hKeyF, ite_eq_right hRH]
             have hSmall : d + 1 < capacity := by omega
             have hD' := dist_step_mod _ _ _ hCapPos hIdxCap
               (idealIndex_lt k capacity hCapPos) d hD hSmall
@@ -1170,7 +1170,7 @@ private theorem insertLoop_preserves_pcd [BEq α] [Hashable α] [LawfulBEq α]
           · exfalso; exact hKey h
         if hRH : e.dist < d then
           -- Robin Hood swap: PCD for recursive call
-          simp only [insertLoop, hSlotCase, hKeyF, if_pos hRH]
+          simp only [insertLoop, hSlotCase, hKeyF, ite_eq_left hRH]
           have hLen' : (slots.set (idx % capacity) (some ⟨k, v, d⟩) hIdx).size
               = capacity := by rw [Array.size_set]; exact hLen
           have hKeyNeF : (e.key == k) = false := hKeyF
@@ -1272,10 +1272,10 @@ private theorem insertLoop_preserves_pcd [BEq α] [Hashable α] [LawfulBEq α]
           have hGe : e.dist ≥ d := by omega
           match n, ih with
           | 0, _ =>
-            simp only [insertLoop, hSlotCase, hKeyF, if_neg hRH, insertLoop]
+            simp only [insertLoop, hSlotCase, hKeyF, ite_eq_right hRH, insertLoop]
             exact hPCD
           | n' + 1, ih =>
-            simp only [insertLoop, hSlotCase, hKeyF, if_neg hRH]
+            simp only [insertLoop, hSlotCase, hKeyF, ite_eq_right hRH]
             have hSmall : d + 1 < capacity := by omega
             have hD' := dist_step_mod _ _ _ hCapPos hIdxCap
               (idealIndex_lt k capacity hCapPos) d hD hSmall

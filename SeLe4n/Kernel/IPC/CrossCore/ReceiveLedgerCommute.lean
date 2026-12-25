@@ -262,7 +262,7 @@ theorem markCandidacyGainFor_ledger (st : SystemState) (t) (e : Bool) :
   cases e with
   | true => rfl
   | false =>
-    rw [if_neg (by decide), if_neg (by decide)]
+    rw [ite_eq_right (by decide), ite_eq_right (by decide)]
     show (match st.getTcb? t with | some x => _ | none => _) = _
     cases st.getTcb? t with
     | none => rfl
@@ -314,7 +314,7 @@ theorem migrateReplenishmentWrite_ledger (st : SystemState) (k a b) (q : Bool) (
   unfold migrateReplenishmentWrite
   cases q
   · rfl
-  · dsimp only; rw [if_pos rfl, if_pos rfl, releaseRemoveOn_ledger, releaseInsertOn_ledger]; rfl
+  · dsimp only; rw [ite_eq_left rfl, ite_eq_left rfl, releaseRemoveOn_ledger, releaseInsertOn_ledger]; rfl
 /-- The replenishment migration commutes with a recording. -/
 theorem migrateSchedContextReplenishment_ledger (st : SystemState) (k a b) :
     migrateSchedContextReplenishment (recordPhysicalWrites st ws) k a b =
@@ -449,7 +449,7 @@ theorem endpointReceiveDualOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId
         rw [blockedSenderMessage_ledger]
         generalize blockedSenderMessage s1 sender sTcb = msg
         split
-        · rw [if_pos rfl, if_pos rfl]
+        · rw [ite_eq_left rfl, ite_eq_left rfl]
           split
           · split
             · rfl
@@ -478,7 +478,7 @@ theorem endpointReceiveDualOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId
               cases storeTcbIpcStateAndMessage (s2.updateTcb sender _) r .ready _ with
               | error x => rfl
               | ok s4 => rfl
-        · rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true, storeTcbIpcStateAndMessage_ledger]
+        · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, storeTcbIpcStateAndMessage_ledger]
           cases storeTcbIpcStateAndMessage s1 sender .ready none with
           | error x => rfl
           | ok s2 =>
@@ -687,7 +687,7 @@ theorem receiveReturnSchedContext_ledger (b : Bool) (st : SystemState) (t) :
   cases b with
   | false => rfl
   | true =>
-    rw [if_pos rfl, if_pos rfl, getTcb?_ledger]
+    rw [ite_eq_left rfl, ite_eq_left rfl, getTcb?_ledger]
     cases st.getTcb? t with
     | none => rfl
     | some x =>

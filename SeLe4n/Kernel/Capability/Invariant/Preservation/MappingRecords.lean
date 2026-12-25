@@ -792,7 +792,7 @@ theorem exchangeSlots_preserves_liveMappingsRecorded {st : SystemState} {a b : S
     have hra : r ≠ a := fun e => by subst e; exact hNe ha hNa hXa hHxa hc ht hf
     have hrb : r ≠ b := fun e => by subst e; exact hNe hb hNb hXb hHxb hc ht hf
     refine ⟨r, cap, fid, f, ?_, ht, ?_, hbase, hq, hm⟩
-    · rw [F2.slotCapAt, if_neg hrb, F1.slotCapAt, if_neg hra]; exact hc
+    · rw [F2.slotCapAt, ite_eq_right hrb, F1.slotCapAt, ite_eq_right hra]; exact hc
     · rcases w fid with e' | ⟨pre, post, hpre, -, hv, -⟩
       · exact e'.trans hf
       · rw [hf] at hpre; cases hpre; simp [KernelObject.mappingView] at hv

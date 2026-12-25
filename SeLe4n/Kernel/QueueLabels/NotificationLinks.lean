@@ -252,19 +252,19 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
                 (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead) = some u at hu
               replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
               by_cases hc : notif.waitHead = some t
-              · rw [if_pos hc] at hu; exact gN u hu
-              · rw [if_neg hc] at hu; exact hH u hu)
+              · rw [ite_eq_left hc] at hu; exact gN u hu
+              · rw [ite_eq_right hc] at hu; exact hH u hu)
             (fun u hu => by
               change SeLe4n.ThreadId.linkNorm
                 (if tcb.ntfnNext.isSome then notif.waitTail
                   else if notif.waitHead = some t then none else tcb.ntfnPrev) = some u at hu
               replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
               by_cases hc : tcb.ntfnNext.isSome = true
-              · rw [if_pos hc] at hu; exact hTl u hu
-              · rw [if_neg hc] at hu
+              · rw [ite_eq_left hc] at hu; exact hTl u hu
+              · rw [ite_eq_right hc] at hu
                 by_cases hc2 : notif.waitHead = some t
-                · rw [if_pos hc2] at hu; cases hu
-                · rw [if_neg hc2] at hu; exact gP u hu))
+                · rw [ite_eq_left hc2] at hu; cases hu
+                · rw [ite_eq_right hc2] at hu; exact gP u hu))
         exact notificationLabelsAgree.unlinkNtfnNeighbours
           (SystemState.updateTcb_preserves_objects_invExt _ _ _
             (ObjectStore.invExt_insert _ _ _ hInv))

@@ -113,7 +113,7 @@ theorem returnDonatedSchedContext_holdersNameTheirContexts {st st' : SystemState
   have hOwn : ∀ t0, st.getTcb? originalOwner = some t0 → t0.schedContextBinding.scId? = none :=
     fun t0 ht0 => by
       rw [returnDonatedSchedContext_ok_recipient_unbound st st' serverTid scId originalOwner
-        newOwner? h t0 (by unfold lookupTcb; rw [if_neg hNotResOwn]; exact ht0)]
+        newOwner? h t0 (by unfold lookupTcb; rw [ite_eq_right hNotResOwn]; exact ht0)]
       rfl
   -- The returned context is named by the server's binding, so it is no reserved id.
   have hScNz : scId.val ≠ 0 := by
@@ -136,7 +136,7 @@ theorem returnDonatedSchedContext_holdersNameTheirContexts {st st' : SystemState
       have := hSrv t0 (by rw [← e]; exact ht0)
       rw [hOwn t0 ht0] at this
       cases this
-    · rw [hC.2.1 hKS rfl, if_neg ((not_congr (SeLe4n.SchedContextId.val_eq_zero_iff _)).mp hScNz)]
+    · rw [hC.2.1 hKS rfl, ite_eq_right ((not_congr (SeLe4n.SchedContextId.val_eq_zero_iff _)).mp hScNz)]
       cases SeLe4n.ThreadId.linkNorm newOwner? <;> rfl
   · rw [returnDonatedSchedContext_getSchedContext?_ne st st' serverTid scId s originalOwner hSS
       hObjInv newOwner? h] at hs

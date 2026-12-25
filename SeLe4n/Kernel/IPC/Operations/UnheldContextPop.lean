@@ -314,13 +314,13 @@ theorem returnUnheldSchedContext_ok_storeChain
       | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       cases hOuterOk : outerCallerAcceptable st owner owner newOwner? with
-      | false => simp only [Bool.not_false, if_true]; intro h; cases h
+      | false => simp only [Bool.not_false, ite_true]; intro h; cases h
       | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, if_false]
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       cases hRecipOk : donationRecipientAcceptable st owner with
-      | false => simp only [Bool.not_false, if_true]; intro h; cases h
+      | false => simp only [Bool.not_false, ite_true]; intro h; cases h
       | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, if_false]
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       cases hHead : donationHeadOf? st scId sc with
       | error _ => intro h; cases h
       | ok head? =>
@@ -440,7 +440,7 @@ theorem returnUnheldSchedContextResolved_ok_of_commits {st : SystemState}
       have hOwNR := lookupTcb_some_not_reserved _ _ _ hOwL
       have hOwO : st.objects[owner.toObjId]? = some (.tcb ow) :=
         (SystemState.getTcb?_eq_some_iff _ _ _).mp (by
-          unfold lookupTcb at hOwL; rw [if_neg hOwNR] at hOwL; exact hOwL)
+          unfold lookupTcb at hOwL; rw [ite_eq_right hOwNR] at hOwL; exact hOwL)
       have keep1 : ∀ (k : SeLe4n.ObjId) (t : TCB), st.objects[k]? = some (KernelObject.tcb t) →
           st1.objects[k]? = some (KernelObject.tcb t) := by
         intro k t hk
@@ -470,7 +470,7 @@ theorem returnUnheldSchedContextResolved_ok_of_commits {st : SystemState}
       rw [hS2]
       simp only []
       have hOw2 : lookupTcb st2 owner = some ow := by
-        unfold lookupTcb; rw [if_neg hOwNR]
+        unfold lookupTcb; rw [ite_eq_right hOwNR]
         exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr (keep2 _ _ (keep1 _ _ hOwO))
       rw [hOw2]
       exact ⟨_, rfl⟩

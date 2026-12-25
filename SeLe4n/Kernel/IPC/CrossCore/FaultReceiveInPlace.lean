@@ -295,7 +295,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
         faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
       unfold blockedSenderMessage blockedSenderMessageOf
-      rw [if_pos hF, TCB.pendingFault]
+      rw [ite_eq_left hF, TCB.pendingFault]
       unfold ThreadFaultWords.decode
       rw [hf]
       rfl
@@ -386,7 +386,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
         faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
       unfold blockedSenderMessage blockedSenderMessageOf
-      rw [if_pos hF, TCB.pendingFault]
+      rw [ite_eq_left hF, TCB.pendingFault]
       unfold ThreadFaultWords.decode
       rw [hf]
       rfl

@@ -414,7 +414,7 @@ theorem insert_not_saturated_iff (T : DeclassificationTaint) (t : Nat) :
   cases hsat : T.saturated with
   | true => simp [top]
   | false =>
-    simp only [Bool.false_eq_true, if_false, true_and]
+    simp only [Bool.false_eq_true, ite_false, true_and]
     split
     · rename_i ht
       split
@@ -545,7 +545,7 @@ theorem contains_join_of_right {a b : DeclassificationTaint} {t : Nat}
   cases hsat : b.saturated with
   | true => simp
   | false =>
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     exact contains_foldl_insert_of_mem b.tags a ((contains_iff_mem hsat t).mp h)
 
 /-- WS-SM SM9.D.1 (**the union property**): a join carries every identity either
@@ -572,7 +572,7 @@ theorem contains_join_iff_of_not_saturated {a b : DeclassificationTaint} {t : Na
     | true => rw [hsat] at hOut; simp [top] at hOut
     | false =>
       rw [hsat] at hc hOut
-      simp only [Bool.false_eq_true, if_false] at hc hOut
+      simp only [Bool.false_eq_true, ite_false] at hc hOut
       rcases foldl_contains_subset b.tags a hOut hc with hAcc | hMem
       · exact Or.inl hAcc
       · exact Or.inr ((contains_iff_mem hsat t).mpr hMem)
@@ -655,7 +655,7 @@ theorem join_saturated_of_left {a : DeclassificationTaint} (h : a.saturated = tr
   cases hbsat : b.saturated with
   | true => simp [top]
   | false =>
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     exact foldl_saturated_of_saturated b.tags a h
 
 /-- WS-SM SM9.D.1: **join is an upper bound of its left operand.** -/
@@ -1052,7 +1052,7 @@ statement about an object's taint travels along. -/
   unfold TaintWords.decode
   have hc : tagsCanonicalB (T.toWords.toList.map UInt64.toNat) = true := by
     rw [hl]; exact (tagsCanonicalB_iff _).mpr T.tags_canonical
-  rw [dif_pos hc]
+  rw [dite_eq_left hc]
   obtain ⟨s, l, _, _, _⟩ := T
   simp only [mk.injEq]
   exact ⟨rfl, hl⟩

@@ -45,7 +45,7 @@ def taintReader : Name := `SeLe4n.Model.SystemState.declassificationTaint
 
 /-- What the compiler runs in `c`'s place, if anything replaces it. -/
 def compiledReplacement (env : Environment) (c : Name) : List Name :=
-  ((Lean.Compiler.CSimp.ext.getState env).map.find? c).toList ++
+  (((Lean.Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toList ++
     (Lean.Compiler.getImplementedBy? env c).toList
 
 /-- The compiled closure from `roots`, each reached constant mapped to the one

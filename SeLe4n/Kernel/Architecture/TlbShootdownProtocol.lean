@@ -302,7 +302,7 @@ theorem collapseShootdownOps_no_vmalle1 {ops : List TlbInvalidation}
     (h : TlbInvalidation.vmalle1 ∉ ops) :
     collapseShootdownOps ops = ops := by
   unfold collapseShootdownOps
-  rw [if_neg]
+  rw [ite_eq_right]
   intro hAny
   obtain ⟨op, hmem, hop⟩ := List.any_eq_true.mp hAny
   cases op <;> simp_all
@@ -1208,14 +1208,14 @@ theorem foldl_invalidateViewOnCore_get (op : TlbInvalidation)
     by_cases hct : c = t
     · subst hct
       by_cases hcts : c ∈ ts
-      · rw [if_pos hcts, if_pos (List.mem_cons_self ..),
+      · rw [ite_eq_left hcts, ite_eq_left (List.mem_cons_self ..),
             setTlbViewOnCore_get_self, applyTlbInvalidation_idempotent]
-      · rw [if_neg hcts, if_pos (List.mem_cons_self ..),
+      · rw [ite_eq_right hcts, ite_eq_left (List.mem_cons_self ..),
             setTlbViewOnCore_get_self]
     · by_cases hcts : c ∈ ts
-      · rw [if_pos hcts, if_pos (List.mem_cons_of_mem _ hcts),
+      · rw [ite_eq_left hcts, ite_eq_left (List.mem_cons_of_mem _ hcts),
             setTlbViewOnCore_get_ne _ hct]
-      · rw [if_neg hcts, if_neg (by simp [List.mem_cons, hct, hcts]),
+      · rw [ite_eq_right hcts, ite_eq_right (by simp [List.mem_cons, hct, hcts]),
             setTlbViewOnCore_get_ne _ hct]
 
 /-- **WS-SM SM7.B.8** (closed form): after a round, a core's view is
@@ -1231,16 +1231,16 @@ theorem shootdownRoundViews_get (views : GhostVector TlbState numCores)
   unfold shootdownRoundViews
   rw [foldl_invalidateViewOnCore_get]
   by_cases hct : c ∈ targets
-  · rw [if_pos hct, if_pos (Or.inl hct)]
+  · rw [ite_eq_left hct, ite_eq_left (Or.inl hct)]
     by_cases hci : c = initiator
     · subst hci
       rw [setTlbViewOnCore_get_self, applyTlbInvalidation_idempotent]
     · rw [setTlbViewOnCore_get_ne _ hci]
-  · rw [if_neg hct]
+  · rw [ite_eq_right hct]
     by_cases hci : c = initiator
     · subst hci
-      rw [if_pos (Or.inr rfl), setTlbViewOnCore_get_self]
-    · rw [if_neg (by simp [hct, hci]), setTlbViewOnCore_get_ne _ hci]
+      rw [ite_eq_left (Or.inr rfl), setTlbViewOnCore_get_self]
+    · rw [ite_eq_right (by simp [hct, hci]), setTlbViewOnCore_get_ne _ hci]
 
 /-- **WS-SM SM7.B.8 — Theorem 3.3.1**
 (`tlbShootdownBroadcast_invalidatesAllCores`, plan §3.3): after a
@@ -1270,7 +1270,7 @@ theorem tlbShootdownBroadcast_invalidatesAllCores
     by_cases hci : c = initiator
     · exact Or.inr hci
     · exact Or.inl (hcov c hci)
-  rw [if_pos hpart]
+  rw [ite_eq_left hpart]
   exact applyTlbInvalidation_removes he _
 
 /-- **WS-SM SM7.B.8** (the unmap instantiation of Theorem 3.3.1): after
@@ -2920,7 +2920,7 @@ theorem shootdownPostedOpsTaking_eq (changed : List CoreId) (lo : Nat) (post : S
           obtain ⟨⟨hw, hall⟩, -⟩ := h
           have hOne := shootdownPostedOpsOfOne_eq (c :: cs) lo post
           unfold shootdownPostedOpsOfOne at hOne
-          simp only [hq, hw, hall, Bool.and_self, if_true] at hOne
+          simp only [hq, hw, hall, Bool.and_self, ite_true] at hOne
           rw [← hOne]
           induction post.shootdownAsidOpsSpare using Squash.ind with
           | h l =>

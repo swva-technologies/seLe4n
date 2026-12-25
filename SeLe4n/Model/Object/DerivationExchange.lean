@@ -199,11 +199,11 @@ theorem exchangeLinks_eq (h : LinksAgree L cdt) (a b : SlotRef) :
   unfold exchangeLinks
   simp only [setAll_apply, renameLinksTo_apply]
   by_cases hb : r = b
-  · rw [if_pos hb, hb]
-  rw [if_neg hb]
+  · rw [ite_eq_left hb, hb]
+  rw [ite_eq_right hb]
   by_cases ha : r = a
-  · rw [if_pos ha, ha]
-  rw [if_neg ha]
+  · rw [ite_eq_left ha, ha]
+  rw [ite_eq_right ha]
   unfold swapView
   rw [swapSlot_of_ne ha hb]
   simp only [← h.names_iff]

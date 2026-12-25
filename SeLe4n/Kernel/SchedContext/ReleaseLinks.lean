@@ -108,7 +108,7 @@ theorem mapSchedContextInPlace_getSchedContext?_self (st : SystemState) (s : SeL
     (g : SchedContext → SchedContext) :
     (st.mapSchedContextInPlace s g).getSchedContext? s = (st.getSchedContext? s).map g := by
   unfold getSchedContext?
-  rw [objects_mapSchedContextInPlace, if_pos (beq_self_eq_true _)]
+  rw [objects_mapSchedContextInPlace, ite_eq_left (beq_self_eq_true _)]
   cases st.objects[s.toObjId]? with
   | none => rfl
   | some o => cases o <;> rfl
@@ -117,7 +117,7 @@ theorem mapSchedContextInPlace_getSchedContext?_ne (st : SystemState) (s : SeLe4
     (g : SchedContext → SchedContext) {y : SeLe4n.SchedContextId} (hy : y ≠ s) :
     (st.mapSchedContextInPlace s g).getSchedContext? y = st.getSchedContext? y := by
   unfold getSchedContext?
-  rw [objects_mapSchedContextInPlace, if_neg (by
+  rw [objects_mapSchedContextInPlace, ite_eq_right (by
     simpa using fun e => hy (SeLe4n.SchedContextId.toObjId_injective _ _ e).symm)]
 
 /-- The in-place context write leaves every non-context object where it is. -/
@@ -127,14 +127,14 @@ theorem mapSchedContextInPlace_getElem?_of_not_sc (st : SystemState) (s : SeLe4n
     (st.mapSchedContextInPlace s g).objects[x]? = st.objects[x]? := by
   rw [objects_mapSchedContextInPlace]
   by_cases hk : (s.toObjId == x) = true
-  · rw [if_pos hk]
+  · rw [ite_eq_left hk]
     cases e : st.objects[x]? with
     | none => rfl
     | some o =>
       cases o with
       | schedContext sc => exact absurd e (h sc)
       | _ => rfl
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
 
 theorem mapSchedContextInPlace_getTcb? (st : SystemState) (s : SeLe4n.SchedContextId)
     (g : SchedContext → SchedContext) (t : SeLe4n.ThreadId) :
@@ -142,11 +142,11 @@ theorem mapSchedContextInPlace_getTcb? (st : SystemState) (s : SeLe4n.SchedConte
   unfold getTcb?
   rw [objects_mapSchedContextInPlace]
   by_cases hk : (s.toObjId == t.toObjId) = true
-  · rw [if_pos hk]
+  · rw [ite_eq_left hk]
     cases st.objects[t.toObjId]? with
     | none => rfl
     | some o => cases o <;> rfl
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
 
 theorem mapSchedContextInPlace_objects_invExt (st : SystemState) (s : SeLe4n.SchedContextId)
     (g : SchedContext → SchedContext) (hInv : st.objects.invExt) :
@@ -993,31 +993,31 @@ theorem releaseLinkOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : Core
   unfold releaseSetPrev
   by_cases hn : n = 0
   · simp [hn]
-  · rw [if_neg hn]
+  · rw [ite_eq_right hn]
     by_cases hy : y = decode n
     · subst hy
-      rw [if_pos ⟨hn, rfl⟩, releaseLinkOn_mapSchedContextInPlace_self]
+      rw [ite_eq_left ⟨hn, rfl⟩, releaseLinkOn_mapSchedContextInPlace_self]
       unfold releaseLinkOn
       cases st.getSchedContext? (decode n) with
       | none => rfl
       | some sc => simp [SchedContext.releaseLinkOn_withReleasePrev]
-    · rw [if_neg (fun e => hy e.2), releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
+    · rw [ite_eq_right (fun e => hy e.2), releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
 
 theorem releaseNextOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
     (st.releaseSetPrev n p).releaseNextOn c y = st.releaseNextOn c y := by
   rw [releaseNextOn_eq, releaseNextOn_eq, releaseLinkOn_releaseSetPrev]
   by_cases e : n ≠ 0 ∧ y = decode n
-  · rw [if_pos e]; rcases st.releaseLinkOn c y with _ | ⟨a, b, d⟩ <;> rfl
-  · rw [if_neg e]
+  · rw [ite_eq_left e]; rcases st.releaseLinkOn c y with _ | ⟨a, b, d⟩ <;> rfl
+  · rw [ite_eq_right e]
 
 theorem releaseAtOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
     (st.releaseSetPrev n p).releaseAtOn c y = st.releaseAtOn c y := by
   rw [releaseAtOn_eq, releaseAtOn_eq, releaseLinkOn_releaseSetPrev]
   by_cases e : n ≠ 0 ∧ y = decode n
-  · rw [if_pos e]; rcases st.releaseLinkOn c y with _ | ⟨a, b, d⟩ <;> rfl
-  · rw [if_neg e]
+  · rw [ite_eq_left e]; rcases st.releaseLinkOn c y with _ | ⟨a, b, d⟩ <;> rfl
+  · rw [ite_eq_right e]
 
 theorem releaseLinkOn_isSome_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
@@ -1030,13 +1030,13 @@ theorem releaseLinkOn_isSome_releaseSetPrev (st : SystemState) (n p : UInt64) (c
 theorem releasePrevOn_releaseSetPrev_ne (st : SystemState) (n p : UInt64) (c : CoreId)
     {y : SeLe4n.SchedContextId} (h : ¬(n ≠ 0 ∧ y = decode n)) :
     (st.releaseSetPrev n p).releasePrevOn c y = st.releasePrevOn c y := by
-  rw [releasePrevOn_eq, releasePrevOn_eq, releaseLinkOn_releaseSetPrev, if_neg h]
+  rw [releasePrevOn_eq, releasePrevOn_eq, releaseLinkOn_releaseSetPrev, ite_eq_right h]
 
 theorem releasePrevOn_releaseSetPrev_self (st : SystemState) (n p : UInt64) (c : CoreId)
     {y : SeLe4n.SchedContextId} (h : n ≠ 0 ∧ y = decode n)
     (hy : (st.releaseLinkOn c y).isSome) :
     (st.releaseSetPrev n p).releasePrevOn c y = p := by
-  rw [releasePrevOn_eq, releaseLinkOn_releaseSetPrev, if_pos h]
+  rw [releasePrevOn_eq, releaseLinkOn_releaseSetPrev, ite_eq_left h]
   cases e : st.releaseLinkOn c y with
   | none => rw [e] at hy; cases hy
   | some l => rfl
@@ -1121,7 +1121,7 @@ theorem releaseLinkOn_releaseUnlinkOn (st : SystemState) (c : CoreId) (s : SeLe4
         (st0.releaseLinkOn c' y).map fun l => (st.releaseNextOn c s, l.2)
       else st0.releaseLinkOn c' y := by
   unfold releaseUnlinkOn
-  rw [if_pos hq]
+  rw [ite_eq_left hq]
   dsimp only
   rw [releaseLinkOn_withScheduler]
   generalize st.releasePredOn c s = p
@@ -1132,12 +1132,12 @@ theorem releaseLinkOn_releaseUnlinkOn (st : SystemState) (c : CoreId) (s : SeLe4
     rw [releaseLinkOn_mapSchedContextInPlace_self]
     cases st0.getSchedContext? s <;> simp
   by_cases hp : p = 0
-  · simp only [hp, if_true, releaseLinkOn_withScheduler, ne_eq, not_true_eq_false, false_and,
-      if_false]
+  · simp only [hp, ite_true, releaseLinkOn_withScheduler, ne_eq, not_true_eq_false, false_and,
+      ite_false]
     by_cases hy : y = s
     · subst hy; simp [hS]
     · simp [hy, releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
-  · simp only [hp, if_false, ne_eq, not_false_eq_true, true_and]
+  · simp only [hp, ite_false, ne_eq, not_false_eq_true, true_and]
     by_cases hy : y = s
     · subst hy
       by_cases hd : y = decode p
@@ -1148,7 +1148,7 @@ theorem releaseLinkOn_releaseUnlinkOn (st : SystemState) (c : CoreId) (s : SeLe4
       · subst hd
         rw [releaseLinkOn_mapSchedContextInPlace_self]
         rw [mapSchedContextInPlace_getSchedContext?_ne _ _ _ hy]
-        simp only [hy, if_false, if_true]
+        simp only [hy, ite_false, ite_true]
         unfold releaseLinkOn
         cases st0.getSchedContext? (decode p) with
         | none => rfl
@@ -1206,7 +1206,7 @@ theorem filter_ne_of_split {Ae Be : List (SeLe4n.SchedContextId × UInt64)} {s :
   have hB : ∀ e ∈ Be, e.1 ≠ s := fun e he h =>
     (List.nodup_cons.mp hndB).1 (List.mem_map.mpr ⟨e, he, h⟩)
   rw [List.filter_append, List.filter_cons]
-  simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, if_false]
+  simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ite_false]
   rw [List.filter_eq_self.mpr (fun e he => by simpa using hA e he),
     List.filter_eq_self.mpr (fun e he => by simpa using hB e he)]
 
@@ -1266,9 +1266,9 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
     unfold releasePredOn
     rw [hchain.head_eq]
     cases A with
-    | nil => exact if_pos rfl
+    | nil => exact ite_eq_left rfl
     | cons x r =>
-      rw [if_neg (fun e => hsA (by rw [← code_inj e]; exact List.mem_cons_self ..))]
+      rw [ite_eq_right (fun e => hsA (by rw [← code_inj e]; exact List.mem_cons_self ..))]
       exact hback.prev_eq (List.cons_ne_nil _ _)
   have hn : st.releaseNextOn c s = firstCode 0 B := hchain.next_eq
   generalize hst0 : st.releaseSetPrev (firstCode 0 B) (lastCode 0 A) = st0
@@ -1292,10 +1292,10 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
     rw [e]
     by_cases hy : y = s
     · simp [hy]
-    · rw [if_neg hy, if_neg hy]
+    · rw [ite_eq_right hy, ite_eq_right hy]
       by_cases hl : A.getLast? = some y
-      · rw [if_pos ((lastCode_ne_zero_and_iff hZA y).mpr hl), if_pos hl]
-      · rw [if_neg (fun e => hl ((lastCode_ne_zero_and_iff hZA y).mp e)), if_neg hl]
+      · rw [ite_eq_left ((lastCode_ne_zero_and_iff hZA y).mpr hl), ite_eq_left hl]
+      · rw [ite_eq_right (fun e => hl ((lastCode_ne_zero_and_iff hZA y).mp e)), ite_eq_right hl]
   have hMemQ : ∀ y ∈ A ++ s :: B, (st.releaseLinkOn c y).isSome = true := fun y hy => by
     rw [releaseLinkOn_isSome_iff_queued, hc.queued, hIds]; exact hy
   have hLastMem : ∀ z, A.getLast? = some z → z ∈ A := fun z hz => List.mem_of_getLast? hz
@@ -1303,25 +1303,25 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
   have hSch : (st.releaseRemoveOn c s).scheduler = (st.releaseUnlinkOn c s).scheduler.setReplenishQueueOnCore c
       ((st.scheduler.replenishQueueOnCore c).remove s) := rfl
   have hUs := releaseUnlinkOn_scheduler st c s
-  rw [if_pos hq, hp] at hUs
+  rw [ite_eq_left hq, hp] at hUs
   have hHd : ∀ d, (st.releaseRemoveOn c s).scheduler.releaseHeadOnCore d =
       if d = c ∧ lastCode 0 A = 0 then st.releaseNextOn c s else st.scheduler.releaseHeadOnCore d := by
     intro d
     rw [hSch, SchedulerState.setReplenishQueueOnCore_releaseHeadOnCore, hUs,
       SchedulerState.setReleaseCountOnCore_releaseHeadOnCore']
     by_cases h0 : lastCode 0 A = 0
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       by_cases hd : d = c
       · subst hd; simp [h0]
       · rw [SchedulerState.setReleaseHeadOnCore_releaseHeadOnCore_ne _ _ _ _ (Ne.symm hd)]; simp [hd]
-    · rw [if_neg h0]; simp [h0]
+    · rw [ite_eq_right h0]; simp [h0]
   have hCt : ∀ d, (st.releaseRemoveOn c s).scheduler.releaseCountOnCore d =
       if d = c then st.scheduler.releaseCountOnCore c - 1 else st.scheduler.releaseCountOnCore d := by
     intro d
     rw [hSch, SchedulerState.setReplenishQueueOnCore_releaseCountOnCore, hUs]
     by_cases hd : d = c
     · subst hd; simp
-    · rw [if_neg hd, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_ne _ _ _ _ (Ne.symm hd)]
+    · rw [ite_eq_right hd, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_ne _ _ _ _ (Ne.symm hd)]
       split <;> simp
   rcases Decidable.em (c' = c) with rfl | hne
   · have hndE : ((Ae ++ (s, t) :: Be).map Prod.fst).Nodup := by
@@ -1339,10 +1339,10 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
     · rw [hIds']
       have hU := chain_unlink (nx' := (st.releaseRemoveOn c' s).releaseNextOn c') hchain hnd
         (fun z hz hzl => by
-          rw [← hN0 z, releaseNextOn_eq, releaseNextOn_eq, hLk, if_neg (hne_s z hz), if_neg hzl])
+          rw [← hN0 z, releaseNextOn_eq, releaseNextOn_eq, hLk, ite_eq_right (hne_s z hz), ite_eq_right hzl])
         (fun z hz => by
           have hzs : z ≠ s := fun e => hsA (e ▸ hLastMem z hz)
-          rw [releaseNextOn_eq, hLk, if_neg hzs, if_pos hz,
+          rw [releaseNextOn_eq, hLk, ite_eq_right hzs, ite_eq_left hz,
             nextOfLinks_map_some (by
               rw [hI0]; exact hMemQ z (List.mem_append_left _ (hLastMem z hz)))]
           exact hchain.next_eq)
@@ -1350,10 +1350,10 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
           firstCode (firstCode 0 B) A := by
         rw [hHd]
         by_cases h0 : lastCode 0 A = 0
-        · rw [if_pos ⟨rfl, h0⟩]
+        · rw [ite_eq_left ⟨rfl, h0⟩]
           obtain rfl := (lastCode_zero_eq_zero_iff hZA).mp h0
           exact hchain.next_eq
-        · rw [if_neg (fun e => h0 e.2), hchain.head_eq]
+        · rw [ite_eq_right (fun e => h0 e.2), hchain.head_eq]
           have hAne : A ≠ [] := fun e => h0 ((lastCode_zero_eq_zero_iff hZA).mpr e)
           cases A with
           | nil => exact absurd rfl hAne
@@ -1364,9 +1364,9 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
     · intro y
       rw [releaseQueuedOn_eq, hLk, hIds']
       by_cases hy : y = s
-      · subst hy; simp only [if_true, Option.isSome_none, Bool.false_eq_true, false_iff]
+      · subst hy; simp only [ite_true, Option.isSome_none, Bool.false_eq_true, false_iff]
         intro m; exact hne_s _ m rfl
-      · rw [if_neg hy]
+      · rw [ite_eq_right hy]
         have hiff : (st0.releaseLinkOn c' y).isSome = true ↔ y ∈ A ++ B := by
           rw [hI0, releaseLinkOn_isSome_iff_queued, hc.queued, hIds]; simp [hy]
         split
@@ -1382,12 +1382,12 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
       have hold := hc.at_eq e heo
       rw [← hA0] at hold
       rw [releaseAtOn_eq] at hold ⊢
-      rw [hLk, if_neg (hne_s _ he1)]
+      rw [hLk, ite_eq_right (hne_s _ he1)]
       by_cases hl : A.getLast? = some e.1
-      · rw [if_pos hl]
+      · rw [ite_eq_left hl]
         rcases hL : st0.releaseLinkOn c' e.1 with _ | ⟨n, a, b⟩ <;> rw [hL] at hold <;> simpa using hold
-      · rw [if_neg hl]; exact hold
-    · rw [hCt, if_pos rfl, hQ', hc.count, hes]; simp
+      · rw [ite_eq_right hl]; exact hold
+    · rw [hCt, ite_eq_left rfl, hQ', hc.count, hes]; simp
     · rw [hIds']; intro z hz
       simp only [List.mem_append] at hz
       rcases hz with hz | hz
@@ -1396,10 +1396,10 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
     · rw [hIds']
       have hP : ∀ z ∈ A ++ B, (st.releaseRemoveOn c' s).releasePrevOn c' z = st0.releasePrevOn c' z :=
         fun z hz => by
-          rw [releasePrevOn_eq, releasePrevOn_eq, hLk, if_neg (hne_s z hz)]
+          rw [releasePrevOn_eq, releasePrevOn_eq, hLk, ite_eq_right (hne_s z hz)]
           by_cases e : A.getLast? = some z
-          · rw [if_pos e]; rcases st0.releaseLinkOn c' z with _ | ⟨a, b, d⟩ <;> rfl
-          · rw [if_neg e]
+          · rw [ite_eq_left e]; rcases st0.releaseLinkOn c' z with _ | ⟨a, b, d⟩ <;> rfl
+          · rw [ite_eq_right e]
       refine hback.unlink (hnd.sublist (List.Sublist.append_left (List.sublist_cons_self s B) A))
         (fun z hz hzh => ?_) (fun z hz => ?_)
       · rw [hP z hz, ← hst0]
@@ -1422,9 +1422,9 @@ theorem releaseRemoveOn_refined_of_queued {st : SystemState} (h : st.releaseQueu
       intro y
       rw [hLk, hX]
       by_cases hy : y = s
-      · subst hy; rw [if_pos rfl]
+      · subst hy; rw [ite_eq_left rfl]
         exact (releaseLinkOn_ne_core hne (hMemQ y (by simp))).symm
-      · rw [if_neg hy]
+      · rw [ite_eq_right hy]
         split
         · rename_i hl
           rw [releaseLinkOn_ne_core hne (hMemQ y (List.mem_append_left _ (hLastMem y hl)))]; rfl
@@ -1452,7 +1452,7 @@ theorem releaseRemoveOn_refined {st : SystemState} (h : st.releaseQueueRefined) 
     rw [hSch, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self]
   by_cases hq : st.releaseQueuedOn c s = true
   · exact releaseRemoveOn_refined_of_queued h c s hq c'
-  · have hU : st.releaseUnlinkOn c s = st := by unfold releaseUnlinkOn; rw [if_neg hq]
+  · have hU : st.releaseUnlinkOn c s = st := by unfold releaseUnlinkOn; rw [ite_eq_right hq]
     have hL' : ∀ c'' y, (st.releaseRemoveOn c s).releaseLinkOn c'' y = st.releaseLinkOn c'' y :=
       fun c'' y => by rw [hL, hU]
     have hHd : ∀ d, (st.releaseRemoveOn c s).scheduler.releaseHeadOnCore d =
@@ -1530,26 +1530,26 @@ theorem releaseLinkOn_releaseLinkIn (st : SystemState) (c : CoreId) (s : SeLe4n.
     simp [SchedContext.releaseLinkOn_joinRelease]
   by_cases hp : p = 0
   · subst hp
-    simp only [if_true, releaseLinkOn_withScheduler, ne_eq, not_true_eq_false, false_and,
-      if_false]
+    simp only [ite_true, releaseLinkOn_withScheduler, ne_eq, not_true_eq_false, false_and,
+      ite_false]
     by_cases hy : y = s
-    · subst hy; rw [hS, if_pos rfl]
-    · rw [if_neg hy, releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
+    · subst hy; rw [hS, ite_eq_left rfl]
+    · rw [ite_eq_right hy, releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
   · have hds := hps hp
-    simp only [hp, if_false, ne_eq, not_false_eq_true, true_and]
+    simp only [hp, ite_false, ne_eq, not_false_eq_true, true_and]
     by_cases hy : y = s
     · subst hy
-      rw [releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ (Ne.symm hds), hS, if_pos rfl]
-    · rw [if_neg hy]
+      rw [releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ (Ne.symm hds), hS, ite_eq_left rfl]
+    · rw [ite_eq_right hy]
       by_cases hd : y = decode p
       · subst hd
-        rw [if_pos rfl, releaseLinkOn_mapSchedContextInPlace_self,
+        rw [ite_eq_left rfl, releaseLinkOn_mapSchedContextInPlace_self,
           mapSchedContextInPlace_getSchedContext?_ne _ _ _ hy]
         unfold releaseLinkOn
         cases st0.getSchedContext? (decode p) with
         | none => rfl
         | some sc => simp [SchedContext.releaseLinkOn_withReleaseNext]
-      · rw [if_neg hd, releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hd,
+      · rw [ite_eq_right hd, releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hd,
           releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
 
 theorem releaseLinkIn_scheduler (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) (t : UInt64) :
@@ -1619,8 +1619,8 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
   have hn : (if lastCode 0 A = 0 then st.scheduler.releaseHeadOnCore c
       else st.releaseNextOn c (decode (lastCode 0 A))) = firstCode 0 B := by
     by_cases h0 : lastCode 0 A = 0
-    · rw [if_pos h0, hchain.head_eq, (lastCode_zero_eq_zero_iff hZA).mp h0]; rfl
-    · rw [if_neg h0]
+    · rw [ite_eq_left h0, hchain.head_eq, (lastCode_zero_eq_zero_iff hZA).mp h0]; rfl
+    · rw [ite_eq_right h0]
       have hz := (lastCode_ne_zero_and_iff hZA _).mp ⟨h0, rfl⟩
       generalize decode (lastCode 0 A) = z at hz ⊢
       obtain ⟨A', rfl⟩ := List.getLast?_eq_some_iff.mp hz
@@ -1645,10 +1645,10 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
     rw [hn, hst0]
     by_cases hy : y = s
     · simp [hy]
-    · rw [if_neg hy, if_neg hy]
+    · rw [ite_eq_right hy, ite_eq_right hy]
       by_cases hl : A.getLast? = some y
-      · rw [if_pos ((lastCode_ne_zero_and_iff hZA y).mpr hl), if_pos hl]
-      · rw [if_neg (fun e => hl ((lastCode_ne_zero_and_iff hZA y).mp e)), if_neg hl]
+      · rw [ite_eq_left ((lastCode_ne_zero_and_iff hZA y).mpr hl), ite_eq_left hl]
+      · rw [ite_eq_right (fun e => hl ((lastCode_ne_zero_and_iff hZA y).mp e)), ite_eq_right hl]
   have hLk' : ∀ c'' y, (st.releaseInsertFresh c s t).releaseLinkOn c'' y =
       (st.releaseLinkIn c s t).releaseLinkOn c'' y := fun _ _ => rfl
   have hSch : (st.releaseInsertFresh c s t).scheduler = (st.releaseLinkIn c s t).scheduler.setReplenishQueueOnCore c
@@ -1661,18 +1661,18 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
     rw [hSch, SchedulerState.setReplenishQueueOnCore_releaseHeadOnCore, hLs,
       SchedulerState.setReleaseCountOnCore_releaseHeadOnCore']
     by_cases h0 : lastCode 0 A = 0
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       by_cases hd : d = c
       · subst hd; simp [h0]
       · rw [SchedulerState.setReleaseHeadOnCore_releaseHeadOnCore_ne _ _ _ _ (Ne.symm hd)]; simp [hd]
-    · rw [if_neg h0]; simp [h0]
+    · rw [ite_eq_right h0]; simp [h0]
   have hCt : ∀ d, (st.releaseInsertFresh c s t).scheduler.releaseCountOnCore d =
       if d = c then st.scheduler.releaseCountOnCore c + 1 else st.scheduler.releaseCountOnCore d := by
     intro d
     rw [hSch, SchedulerState.setReplenishQueueOnCore_releaseCountOnCore, hLs]
     by_cases hd : d = c
     · subst hd; simp
-    · rw [if_neg hd, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_ne _ _ _ _ (Ne.symm hd)]
+    · rw [ite_eq_right hd, SchedulerState.setReleaseCountOnCore_releaseCountOnCore_ne _ _ _ _ (Ne.symm hd)]
       split <;> simp
   rcases Decidable.em (c' = c) with rfl | hne
   · have hQ' : ((st.releaseInsertFresh c' s t).scheduler.replenishQueueOnCore c').entries =
@@ -1688,18 +1688,18 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
       have hI := chain_insert (nx' := (st.releaseInsertFresh c' s t).releaseNextOn c') (y := s)
         hchain hnd
         (fun z hz hzl => by
-          rw [← hN0 z, releaseNextOn_eq, releaseNextOn_eq, hLk', hLk, if_neg (hne_s z hz), if_neg hzl])
+          rw [← hN0 z, releaseNextOn_eq, releaseNextOn_eq, hLk', hLk, ite_eq_right (hne_s z hz), ite_eq_right hzl])
         (fun z hz => by
           have hzA := List.mem_of_getLast? hz
-          rw [releaseNextOn_eq, hLk', hLk, if_neg (hne_s z (List.mem_append_left _ hzA)), if_pos hz,
+          rw [releaseNextOn_eq, hLk', hLk, ite_eq_right (hne_s z (List.mem_append_left _ hzA)), ite_eq_left hz,
             nextOfLinks_map_some (by rw [hI0]; exact hMemQ z (List.mem_append_left _ hzA))])
-        (by rw [releaseNextOn_eq, hLk', hLk, if_pos rfl, if_pos rfl])
+        (by rw [releaseNextOn_eq, hLk', hLk, ite_eq_left rfl, ite_eq_left rfl])
       have hH : (st.releaseInsertFresh c' s t).scheduler.releaseHeadOnCore c' =
           firstCode (code s) A := by
         rw [hHd]
         by_cases h0 : lastCode 0 A = 0
-        · rw [if_pos ⟨rfl, h0⟩, (lastCode_zero_eq_zero_iff hZA).mp h0]; rfl
-        · rw [if_neg (fun e => h0 e.2), hchain.head_eq]
+        · rw [ite_eq_left ⟨rfl, h0⟩, (lastCode_zero_eq_zero_iff hZA).mp h0]; rfl
+        · rw [ite_eq_right (fun e => h0 e.2), hchain.head_eq]
           have hAne : A ≠ [] := fun e => h0 ((lastCode_zero_eq_zero_iff hZA).mpr e)
           cases A with
           | nil => exact absurd rfl hAne
@@ -1711,7 +1711,7 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
       rw [releaseQueuedOn_eq, hLk', hLk, hIds']
       by_cases hy : y = s
       · subst hy; simp
-      · rw [if_neg hy]
+      · rw [ite_eq_right hy]
         have hiff : (st0.releaseLinkOn c' y).isSome = true ↔ y ∈ A ++ s :: B := by
           rw [hI0, releaseLinkOn_isSome_iff_queued, hc.queued, hIds]; simp [hy]
         split
@@ -1725,11 +1725,11 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
           rw [← hIds, hIds0]; exact List.mem_map_of_mem hmem
         have hold := hAt e hmem
         rw [← hA0, releaseAtOn_eq] at hold
-        rw [if_neg (hne_s _ he1)]
+        rw [ite_eq_right (hne_s _ he1)]
         by_cases hl : A.getLast? = some e.1
-        · rw [if_pos hl]
+        · rw [ite_eq_left hl]
           rcases hL : st0.releaseLinkOn c' e.1 with _ | ⟨n, a, b⟩ <;> rw [hL] at hold <;> simpa using hold
-        · rw [if_neg hl]; exact hold
+        · rw [ite_eq_right hl]; exact hold
       · have hst : e = (s, t) := by
           simp only [List.mem_append, List.mem_cons] at he
           rcases he with he | he | he
@@ -1737,7 +1737,7 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
           · exact he
           · exact absurd ((List.dropWhile_sublist _).subset he) hmem
         subst hst; simp
-    · rw [hCt, if_pos rfl, hQ', hc.count, hes]
+    · rw [hCt, ite_eq_left rfl, hQ', hc.count, hes]
       have hl := congrArg List.length hTD
       simp only [List.length_append] at hl
       simp only [List.length_append, List.length_cons]; omega
@@ -1750,10 +1750,10 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
     · rw [hIds']
       have hP : ∀ z ∈ A ++ B, (st.releaseInsertFresh c' s t).releasePrevOn c' z =
           st0.releasePrevOn c' z := fun z hz => by
-        rw [releasePrevOn_eq, releasePrevOn_eq, hLk', hLk, if_neg (hne_s z hz)]
+        rw [releasePrevOn_eq, releasePrevOn_eq, hLk', hLk, ite_eq_right (hne_s z hz)]
         by_cases e : A.getLast? = some z
-        · rw [if_pos e]; rcases st0.releaseLinkOn c' z with _ | ⟨a, b, d⟩ <;> rfl
-        · rw [if_neg e]
+        · rw [ite_eq_left e]; rcases st0.releaseLinkOn c' z with _ | ⟨a, b, d⟩ <;> rfl
+        · rw [ite_eq_right e]
       have hback : Back (st.releasePrevOn c') (A ++ B) := hIds ▸ hc.back
       refine hback.insert hnd (fun z hz hzh => ?_) (fun z hz => ?_) ?_
       · rw [hP z hz, ← hst0]
@@ -1763,7 +1763,7 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
         rw [hP z hzB, ← hst0]
         exact releasePrevOn_releaseSetPrev_self _ _ _ _ ((firstCode_ne_zero_and_iff hZB z).mpr hz)
           (hMemQ z hzB)
-      · rw [releasePrevOn_eq, hLk', hLk, if_pos rfl, if_pos rfl]
+      · rw [releasePrevOn_eq, hLk', hLk, ite_eq_left rfl, ite_eq_left rfl]
   · have hX : ∀ y, st0.releaseLinkOn c' y = st.releaseLinkOn c' y := fun y => by
       rw [← hst0, releaseLinkOn_releaseSetPrev]
       split
@@ -1775,8 +1775,8 @@ theorem releaseInsertOn_refined_of_fresh {st : SystemState} (h : st.releaseQueue
       intro y
       rw [hLk', hLk, hX]
       by_cases hy : y = s
-      · subst hy; rw [if_pos rfl, if_neg hne, hNone]
-      · rw [if_neg hy]
+      · subst hy; rw [ite_eq_left rfl, ite_eq_right hne, hNone]
+      · rw [ite_eq_right hy]
         split
         · rename_i hl
           rw [releaseLinkOn_ne_core hne (hMemQ y (List.mem_append_left _ (List.mem_of_getLast? hl)))]; rfl
@@ -1844,14 +1844,14 @@ theorem releaseUnlinkOn_agree (st : SystemState) (c : CoreId) (s : SeLe4n.SchedC
     fun _ => rfl).trans (releaseSetPrev_agree st _ _)
   unfold releaseUnlinkOn
   by_cases hq : st.releaseQueuedOn c s = true
-  · rw [if_pos hq]
+  · rw [ite_eq_left hq]
     by_cases hp : st.releasePredOn c s = 0
-    · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, if_true]) h1
-    · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, if_false])
+    · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, ite_true]) h1
+    · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, ite_false])
         ((objectsAgreeOffReleaseLinks.mapSchedContextInPlace _
           (decode (st.releasePredOn c s))
           (SchedContext.withReleaseNext (st.releaseNextOn c s)) fun _ => rfl).trans h1)
-  · rw [if_neg hq]; exact .refl _
+  · rw [ite_eq_right hq]; exact .refl _
 
 theorem releaseRemoveOn_agree (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     objectsAgreeOffReleaseLinks (st.releaseRemoveOn c s) st :=
@@ -1867,8 +1867,8 @@ theorem releaseLinkIn_agree (st : SystemState) (c : CoreId) (s : SeLe4n.SchedCon
   have h1 := (objectsAgreeOffReleaseLinks.mapSchedContextInPlace (st.releaseSetPrev n (code s)) s
     (SchedContext.joinRelease c n p t) fun _ => rfl).trans (releaseSetPrev_agree st _ _)
   by_cases hp : p = 0
-  · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, if_true]) h1
-  · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, if_false])
+  · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, ite_true]) h1
+  · exact objectsAgreeOffReleaseLinks.congr (by simp only [hp, ite_false])
       ((objectsAgreeOffReleaseLinks.mapSchedContextInPlace _ (decode p)
         (SchedContext.withReleaseNext (code s)) fun _ => rfl).trans h1)
 
@@ -1908,7 +1908,7 @@ theorem _root_.SeLe4n.Kernel.SchedContext.releaseCore?_eq_some_iff (sc : SchedCo
   · intro e
     have h : sc.releaseCoreCode < noReleaseCoreWord := by
       rw [UInt64.lt_iff_toNat_lt, noReleaseCoreWord_toNat, e]; exact d.isLt
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     congr 1; apply Fin.ext
     show sc.releaseCoreCode.toUInt8.toNat = d.val
     rw [UInt64.toNat_toUInt8]; omega
@@ -2014,7 +2014,7 @@ theorem releaseQueuedAnywhere_eq_false_iff (st : SystemState) (s : SeLe4n.SchedC
       | true =>
         have hlt := UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hb)
         have := h ⟨sc.releaseCoreCode.toNat, hlt⟩
-        rw [if_pos (eq_coreWord_iff.mpr rfl)] at this
+        rw [ite_eq_left (eq_coreWord_iff.mpr rfl)] at this
         cases this
 
 /-- The link a context's core code names is the one it is queued on. -/
@@ -2041,7 +2041,7 @@ theorem releaseLinkOn_of_releaseCoreOf_none {st : SystemState} {s : SeLe4n.Sched
     rw [e'] at e
     simp only [Option.bind_some] at e
     unfold SchedContext.releaseLinkOn
-    simp only [if_neg ((sc.releaseCore?_eq_none_iff).mp e c)]
+    simp only [ite_eq_right ((sc.releaseCore?_eq_none_iff).mp e c)]
 
 /-- **After the removal the context is on no queue.** -/
 theorem releaseRemoveAnywhere_not_queued (st : SystemState) (s : SeLe4n.SchedContextId) :
@@ -2147,8 +2147,8 @@ theorem releaseRemoveOn_replenishQueueOnCore (st : SystemState) (c : CoreId)
       else st.scheduler.replenishQueueOnCore c' := by
   show ((st.releaseUnlinkOn c s).scheduler.setReplenishQueueOnCore c _).replenishQueueOnCore c' = _
   by_cases h : c' = c
-  · subst h; rw [if_pos rfl, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self]
-  · rw [if_neg h, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_ne _ _ _ _ (Ne.symm h)]
+  · subst h; rw [ite_eq_left rfl, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self]
+  · rw [ite_eq_right h, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_ne _ _ _ _ (Ne.symm h)]
     unfold SchedulerState.replenishQueueOnCore; rw [releaseUnlinkOn_replenishQueue]
 
 theorem releaseInsertFresh_replenishQueueOnCore (st : SystemState) (c : CoreId)
@@ -2158,8 +2158,8 @@ theorem releaseInsertFresh_replenishQueueOnCore (st : SystemState) (c : CoreId)
       else st.scheduler.replenishQueueOnCore c' := by
   show ((st.releaseLinkIn c s t).scheduler.setReplenishQueueOnCore c _).replenishQueueOnCore c' = _
   by_cases h : c' = c
-  · subst h; rw [if_pos rfl, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self]
-  · rw [if_neg h, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_ne _ _ _ _ (Ne.symm h)]
+  · subst h; rw [ite_eq_left rfl, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self]
+  · rw [ite_eq_right h, SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_ne _ _ _ _ (Ne.symm h)]
     unfold SchedulerState.replenishQueueOnCore; rw [releaseLinkIn_replenishQueue]
 
 /-- A context queued on core `c` names `c` by its own core code. -/
@@ -2250,14 +2250,14 @@ theorem releaseRemoveAnywhere_replenishQueueOnCore (st : SystemState) (s : SeLe4
     rw [releaseRemoveOn_replenishQueueOnCore]
     by_cases h : c = d
     · subst h; simp
-    · rw [if_neg h, if_neg (Ne.symm h)]
+    · rw [ite_eq_right h, ite_eq_right (Ne.symm h)]
 
 /-- The removal leaves every core its link does not name as it was. -/
 theorem releaseRemoveAnywhere_replenishQueueOnCore_ne (st : SystemState)
     (s : SeLe4n.SchedContextId) (c : CoreId) (h : st.releaseCoreOf s ≠ some c) :
     (st.releaseRemoveAnywhere s).scheduler.replenishQueueOnCore c =
       st.scheduler.replenishQueueOnCore c := by
-  rw [releaseRemoveAnywhere_replenishQueueOnCore, if_neg h]
+  rw [releaseRemoveAnywhere_replenishQueueOnCore, ite_eq_right h]
 
 /-- The entries a removal keeps. -/
 abbrev dropEntriesOf (s : SeLe4n.SchedContextId) (es : List (SeLe4n.SchedContextId × UInt64)) :
@@ -2295,7 +2295,7 @@ theorem releaseRemoveAnywhere_entries_self (st : SystemState) (s : SeLe4n.SchedC
     (he : e ∈ ((st.releaseRemoveAnywhere s).scheduler.replenishQueueOnCore c).entries)
     (hs : e.1 = s) : st.releaseCoreOf s ≠ some c := by
   intro hc
-  rw [releaseRemoveAnywhere_replenishQueueOnCore, if_pos hc] at he
+  rw [releaseRemoveAnywhere_replenishQueueOnCore, ite_eq_left hc] at he
   have := (List.mem_filter.mp he).2
   simp [hs] at this
 
@@ -2532,11 +2532,11 @@ theorem mapSchedContextInPlace (st : SystemState) (s : SeLe4n.SchedContextId)
     unfold SystemState.asidPoolAt?
     rw [objects_mapSchedContextInPlace]
     by_cases hk : (s.toObjId == o) = true
-    · rw [if_pos hk]
+    · rw [ite_eq_left hk]
       cases st.objects[o]? with
       | none => rfl
       | some x => cases x <;> rfl
-    · rw [if_neg hk]⟩⟩
+    · rw [ite_eq_right hk]⟩⟩
 
 theorem withScheduler {a b : SystemState} (h : releaseOnlyWrite b a) {sch : SchedulerState}
     (hs : sch.releaseOnly b.scheduler) : releaseOnlyWrite { b with scheduler := sch } a := by
@@ -2657,7 +2657,7 @@ theorem releaseInsertOn_eq_fresh {st : SystemState} {c : CoreId} {s : SeLe4n.Sch
     (hsome : (st.getSchedContext? s).isSome = true) (hs0 : s.val ≠ 0) :
     st.releaseInsertOn c s t = st.releaseInsertFresh c s t := by
   unfold releaseInsertOn
-  rw [if_neg]
+  rw [ite_eq_right]
   cases e : st.getSchedContext? s with
   | none => rw [e] at hsome; cases hsome
   | some _ =>
@@ -2694,13 +2694,13 @@ theorem releaseInsertOn_replenishQueueOnCore_ne (st : SystemState) (c : CoreId)
   unfold releaseInsertOn
   split
   · rfl
-  · rw [releaseInsertFresh_replenishQueueOnCore, if_neg h]
+  · rw [releaseInsertFresh_replenishQueueOnCore, ite_eq_right h]
 
 /-- The reserved id `0` is never queued: its insert writes nothing. -/
 theorem releaseInsertOn_of_zero (st : SystemState) (c : CoreId) {s : SeLe4n.SchedContextId}
     (t : UInt64) (hs : s.val = 0) : st.releaseInsertOn c s t = st := by
   unfold releaseInsertOn
-  rw [if_pos (by simp [(SeLe4n.SchedContextId.val_eq_zero_iff s).1 hs])]
+  rw [ite_eq_left (by simp [(SeLe4n.SchedContextId.val_eq_zero_iff s).1 hs])]
 
 /-- **A removal only ever drops entries**: every core's abstract queue after it
 holds a subset of what it held before, whatever the links say. -/
@@ -2718,7 +2718,7 @@ theorem releaseRemoveOn_entries_subset (st : SystemState) (c : CoreId) (s : SeLe
 theorem releaseRemoveOn_entries_ne (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
     (e : SeLe4n.SchedContextId × UInt64)
     (he : e ∈ ((st.releaseRemoveOn c s).scheduler.replenishQueueOnCore c).entries) : e.1 ≠ s := by
-  rw [releaseRemoveOn_replenishQueueOnCore, if_pos rfl] at he
+  rw [releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl] at he
   intro hk
   have := (List.mem_filter.mp he).2
   simp [hk] at this
@@ -2737,7 +2737,7 @@ theorem releaseRemoveOn_not_queued_of_free {st : SystemState} {c : CoreId}
     intro c'
     show (st.releaseUnlinkOn c s).releaseLinkOn c' s = none
     unfold releaseUnlinkOn
-    rw [if_neg (by rw [releaseQueuedOn_eq, releaseLinkOn_of_releaseCoreOf_none e c]; simp)]
+    rw [ite_eq_right (by rw [releaseQueuedOn_eq, releaseLinkOn_of_releaseCoreOf_none e c]; simp)]
     exact releaseLinkOn_of_releaseCoreOf_none e c'
 
 theorem releasePlace_agree (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
@@ -2765,7 +2765,7 @@ theorem releasePlace_eq_fresh {st : SystemState} {c : CoreId} {s : SeLe4n.SchedC
     (hsc : st.getSchedContext? s = some sc) (hk : sc.releaseKey? = some t) (hs0 : s.val ≠ 0) :
     st.releasePlace c s = (st.releaseRemoveOn c s).releaseInsertFresh c s t := by
   unfold releasePlace
-  rw [if_pos hf, releaseKeyOf_eq_some.mpr ⟨sc, hsc, hk⟩]
+  rw [ite_eq_left hf, releaseKeyOf_eq_some.mpr ⟨sc, hsc, hk⟩]
   dsimp only
   refine releaseInsertOn_eq_fresh (releaseRemoveOn_not_queued_of_free hf) ?_ hs0
   rw [(releaseRemoveOn_agree st c s).getSchedContext?_isSome, hsc]; rfl
@@ -2779,8 +2779,8 @@ theorem releasePlace_replenishQueueOnCore_ne (st : SystemState) (c : CoreId)
   split
   · split
     · rw [releaseInsertOn_replenishQueueOnCore_ne _ _ _ _ _ h,
-        releaseRemoveOn_replenishQueueOnCore, if_neg h]
-    · rw [releaseRemoveOn_replenishQueueOnCore, if_neg h]
+        releaseRemoveOn_replenishQueueOnCore, ite_eq_right h]
+    · rw [releaseRemoveOn_replenishQueueOnCore, ite_eq_right h]
   · rfl
 
 /-- **What placing writes to core `c`'s abstract queue**: the context's entry
@@ -2793,13 +2793,13 @@ theorem releasePlace_replenishQueueOnCore_self {st : SystemState} {c : CoreId}
       | none => (st.scheduler.replenishQueueOnCore c).remove s := by
   cases hk : st.releaseKeyOf s with
   | none =>
-    unfold releasePlace; rw [if_pos hf, hk]; dsimp only
-    rw [releaseRemoveOn_replenishQueueOnCore, if_pos rfl]
+    unfold releasePlace; rw [ite_eq_left hf, hk]; dsimp only
+    rw [releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl]
   | some t =>
     dsimp only
     obtain ⟨sc, hsc, hk'⟩ := releaseKeyOf_eq_some.mp hk
-    rw [releasePlace_eq_fresh hf hsc hk' hs0, releaseInsertFresh_replenishQueueOnCore, if_pos rfl,
-      releaseRemoveOn_replenishQueueOnCore, if_pos rfl]
+    rw [releasePlace_eq_fresh hf hsc hk' hs0, releaseInsertFresh_replenishQueueOnCore, ite_eq_left rfl,
+      releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl]
 
 /-- Placing the reserved id `0` on a core free for it drops its entry and
 queues nothing. -/
@@ -2808,15 +2808,15 @@ theorem releasePlace_replenishQueueOnCore_self_of_zero {st : SystemState} {c : C
     (st.releasePlace c s).scheduler.replenishQueueOnCore c =
       (st.scheduler.replenishQueueOnCore c).remove s := by
   unfold releasePlace
-  rw [if_pos hf]
+  rw [ite_eq_left hf]
   split
-  · rw [releaseInsertOn_of_zero _ _ _ hs0, releaseRemoveOn_replenishQueueOnCore, if_pos rfl]
-  · rw [releaseRemoveOn_replenishQueueOnCore, if_pos rfl]
+  · rw [releaseInsertOn_of_zero _ _ _ hs0, releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl]
+  · rw [releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl]
 
 /-- A core not free for the context is left as it was. -/
 theorem releasePlace_of_not_free {st : SystemState} {c : CoreId} {s : SeLe4n.SchedContextId}
     (hf : st.releaseFreeFor c s = false) : st.releasePlace c s = st := by
-  unfold releasePlace; rw [if_neg (by rw [hf]; decide)]
+  unfold releasePlace; rw [ite_eq_right (by rw [hf]; decide)]
 
 /-- An entry of a queue with `s` dropped and re-inserted at `t` was there
 before or is `(s, t)`. -/
@@ -2892,7 +2892,7 @@ theorem releasePlace_not_mem {st : SystemState} (h : st.releaseQueueRefined) {c 
     (hk : st.releaseKeyOf s = none) (c' : CoreId) :
     s ∉ (st.releasePlace c s).releaseIds c' := by
   have hEq : st.releasePlace c s = st.releaseRemoveOn c s := by
-    unfold releasePlace; rw [if_pos hf, hk]
+    unfold releasePlace; rw [ite_eq_left hf, hk]
   rw [hEq]
   intro m
   have hq := ((releaseRemoveOn_refined h c s c').queued s).mpr m
@@ -2936,7 +2936,7 @@ theorem heldReleaseKey?_bound {st : SystemState} {sc : SchedContext} {t : UInt64
   unfold heldReleaseKey? at h
   unfold SchedContext.boundReleaseKey?
   split at h
-  · rw [if_pos (holderActive_bound ‹_›)]; exact h
+  · rw [ite_eq_left (holderActive_bound ‹_›)]; exact h
   · cases h
 
 /-- ...read through the store. -/

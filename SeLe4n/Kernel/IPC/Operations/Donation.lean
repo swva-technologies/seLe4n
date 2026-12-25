@@ -786,9 +786,9 @@ theorem applyReceiveRendezvousDonation_of_no_donation (st : SystemState)
     applyReceiveRendezvousDonation st receiver dequeued = .ok st := by
   unfold applyReceiveRendezvousDonation
   cases hCall : rendezvousDequeuedCall st dequeued with
-  | false => simp only [Bool.false_eq_true, if_false]
+  | false => simp only [Bool.false_eq_true, ite_false]
   | true =>
-    simp only [if_true]
+    simp only [ite_true]
     unfold applyRendezvousCallDonation
     rw [hDV, hRV]
     simp only []
@@ -998,9 +998,9 @@ theorem applyReceiveRendezvousDonation_replenishQueueOnCore_ne (st st'' : System
     st''.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   unfold applyReceiveRendezvousDonation at h
   by_cases hCall : rendezvousDequeuedCall st dequeued
-  · rw [if_pos hCall] at h
+  · rw [ite_eq_left hCall] at h
     exact applyRendezvousCallDonation_replenishQueueOnCore_ne st st'' receiver dequeued c hne h
-  · rw [if_neg hCall] at h
+  · rw [ite_eq_right hCall] at h
     rw [(Except.ok.inj h).symm]
 
 /-- WS-OD OD3.6: the rendezvous hand-off keeps the SM5.H replenish-queue
@@ -1027,10 +1027,10 @@ theorem applyReceiveRendezvousDonation_preserves_replenishQueueAffinityConsisten
     replenishQueueAffinityConsistent_smp st'' := by
   unfold applyReceiveRendezvousDonation at h
   cases hCall : rendezvousDequeuedCall st dequeued with
-  | false => rw [hCall] at h; simp only [Bool.false_eq_true, if_false] at h; cases h; exact hCons
+  | false => rw [hCall] at h; simp only [Bool.false_eq_true, ite_false] at h; cases h; exact hCons
   | true =>
     rw [hCall] at h
-    simp only [if_true] at h
+    simp only [ite_true] at h
     exact applyRendezvousCallDonation_preserves_replenishQueueAffinityConsistent_smp
       st st'' receiver dequeued hObjInv hCons h
 

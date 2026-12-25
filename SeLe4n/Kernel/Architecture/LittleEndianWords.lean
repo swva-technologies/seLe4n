@@ -106,7 +106,7 @@ theorem le64_bytes (x : UInt64) : x.toUInt8.toUInt64 ||| ((x >>> 8).toUInt8.toUI
 theorem get!_setLe64_of_lt (b : ByteArray) (off j : Nat) (x : UInt64)
     (h : j < off ∨ off + 8 ≤ j) : (setLe64 b off x).get! j = b.get! j := by
   simp only [setLe64, ByteArray.get!_set!]
-  repeat (rw [if_neg (by omega)])
+  repeat (rw [ite_eq_right (by omega)])
 
 /-- The word just written reads back. -/
 theorem le64At_setLe64_same (b : ByteArray) (off : Nat) (x : UInt64)
@@ -130,7 +130,7 @@ theorem le64At_setLe64_same (b : ByteArray) (off : Nat) (x : UInt64)
     show off + 2 < b.size from by omega, show off + 3 < b.size from by omega,
     show off + 4 < b.size from by omega, show off + 5 < b.size from by omega,
     show off + 6 < b.size from by omega, show off + 7 < b.size from by omega,
-    and_self, and_true, if_true, if_false]
+    and_self, and_true, ite_true, ite_false]
   exact le64_bytes x
 
 /-- A word that does not overlap the written one is unchanged. -/

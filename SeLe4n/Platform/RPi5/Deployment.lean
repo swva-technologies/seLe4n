@@ -151,11 +151,11 @@ def rpi5UpperUntypedId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 3))
 
 theorem rpi5LabelledUntypedId_of_lt {n i : Nat} (h : i < n) :
     rpi5LabelledUntypedId n i = rpi5RootTaskUntypedId i := by
-  unfold rpi5LabelledUntypedId; exact if_pos h
+  unfold rpi5LabelledUntypedId; exact ite_eq_left h
 
 theorem rpi5LabelledUntypedId_of_not_lt {n i : Nat} (h : ¬ i < n) :
     rpi5LabelledUntypedId n i = rpi5UpperUntypedId := by
-  unfold rpi5LabelledUntypedId; exact if_neg h
+  unfold rpi5LabelledUntypedId; exact ite_eq_right h
 /-- **WS-SX SX53.1 (D87)**: the root task's slot of its untrusted-domain
     untyped, the first above the sixteen the root CNode had before the split.
     The root task holds both domains' untypeds, as seL4's initial thread holds
@@ -804,13 +804,13 @@ private theorem labelled_clear_of_last (E : List (Nat × Nat)) (e : Nat × Nat) 
     -- the reservation's subtraction
     obtain ⟨hB, -⟩ := untypedExtentsOf_getElem _ k hk
     have hEq := untypedExtentsOf_getElem_eq _ k hk'
-    rw [if_pos hn1, hEn] at hEq
+    rw [ite_eq_left hn1, hEn] at hEq
     have h2 := congrArg Prod.snd hEq
     rw [hEn] at hB
     left
     omega
   · rw [untypedExtentsOf_getElem_eq _ k hk'] at hlo hhi
-    rw [if_neg (by omega)] at hlo hhi
+    rw [ite_eq_right (by omega)] at hlo hhi
     simp only [untypedExtentOf_fst, untypedExtentOf_snd] at hlo hhi
     have hle := untypedSizeOf_le E[k].2
     -- the sizes generalised, so the kernel never unfolds `untypedSizeOf`'s

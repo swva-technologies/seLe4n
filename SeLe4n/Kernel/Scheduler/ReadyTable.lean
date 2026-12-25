@@ -61,12 +61,12 @@ theorem testBit_putBit (w : UInt64) {k : Nat} (hk : k < 64) (on : Bool) {j : Nat
   unfold putBit
   cases on with
   | true =>
-    rw [if_pos rfl, UInt64.toNat_or, hs, Nat.testBit_or, Nat.testBit_two_pow]
+    rw [ite_eq_left rfl, UInt64.toNat_or, hs, Nat.testBit_or, Nat.testBit_two_pow]
     by_cases h : j = k
     · subst h; simp
     · simp [h, Ne.symm h]
   | false =>
-    rw [if_neg (by decide), UInt64.toNat_and, Nat.testBit_and, UInt64.toNat_not, hs]
+    rw [ite_eq_right (by decide), UInt64.toNat_and, Nat.testBit_and, UInt64.toNat_not, hs]
     have hlt : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hk
     have e : UInt64.size - 1 - 2 ^ k = 2 ^ 64 - (2 ^ k + 1) := by simp only [UInt64.size]; omega
     rw [e, Nat.testBit_two_pow_sub_succ hlt, Nat.testBit_two_pow]
@@ -148,34 +148,34 @@ theorem get_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16) (hp : p < 256)
   have hs := e.size_words
   unfold setWords
   by_cases h1 : i = 8192 + d * 4 + p / 64
-  · rw [if_pos h1, h1, WordArray.get_set_self _ (by simp only [WordArray.size_set, hs]; omega)]
-  · rw [if_neg h1, WordArray.get_set_ne _ (Ne.symm h1)]
+  · rw [ite_eq_left h1, h1, WordArray.get_set_self _ (by simp only [WordArray.size_set, hs]; omega)]
+  · rw [ite_eq_right h1, WordArray.get_set_ne _ (Ne.symm h1)]
     by_cases h2 : i = (d * 256 + p) * 2 + 1
-    · rw [if_pos h2, h2, WordArray.get_set_self _ (by simp only [WordArray.size_set, hs]; omega)]
-    · rw [if_neg h2, WordArray.get_set_ne _ (Ne.symm h2)]
+    · rw [ite_eq_left h2, h2, WordArray.get_set_self _ (by simp only [WordArray.size_set, hs]; omega)]
+    · rw [ite_eq_right h2, WordArray.get_set_ne _ (Ne.symm h2)]
       by_cases h3 : i = (d * 256 + p) * 2
-      · rw [if_pos h3, h3, WordArray.get_set_self _ (by simp only [hs]; omega)]
-      · rw [if_neg h3, WordArray.get_set_ne _ (Ne.symm h3)]
+      · rw [ite_eq_left h3, h3, WordArray.get_set_self _ (by simp only [hs]; omega)]
+      · rw [ite_eq_right h3, WordArray.get_set_ne _ (Ne.symm h3)]
 
 theorem headAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h t : UInt64) {d' p' : Nat} (hd' : d' < 16)
     (hp' : p' < 256) :
     headAt (setWords e.arr d p h t) d' p' = if d' = d ∧ p' = p then h else headAt e.arr d' p' := by
   unfold headAt
-  rw [get_setWords e hd hp, if_neg (by omega), if_neg (by omega)]
+  rw [get_setWords e hd hp, ite_eq_right (by omega), ite_eq_right (by omega)]
   by_cases hc : d' = d ∧ p' = p
-  · rw [if_pos hc, if_pos (by rw [hc.1, hc.2])]
-  · rw [if_neg hc, if_neg (by omega)]
+  · rw [ite_eq_left hc, ite_eq_left (by rw [hc.1, hc.2])]
+  · rw [ite_eq_right hc, ite_eq_right (by omega)]
 
 theorem tailAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h t : UInt64) {d' p' : Nat} (hd' : d' < 16)
     (hp' : p' < 256) :
     tailAt (setWords e.arr d p h t) d' p' = if d' = d ∧ p' = p then t else tailAt e.arr d' p' := by
   unfold tailAt
-  rw [get_setWords e hd hp, if_neg (by omega)]
+  rw [get_setWords e hd hp, ite_eq_right (by omega)]
   by_cases hc : d' = d ∧ p' = p
-  · rw [if_pos hc, if_pos (by rw [hc.1, hc.2])]
-  · rw [if_neg hc, if_neg (by omega), if_neg (by omega)]
+  · rw [ite_eq_left hc, ite_eq_left (by rw [hc.1, hc.2])]
+  · rw [ite_eq_right hc, ite_eq_right (by omega), ite_eq_right (by omega)]
 
 theorem bitAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h t : UInt64) {d' p' : Nat} (hd' : d' < 16)
@@ -186,12 +186,12 @@ theorem bitAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
   by_cases hw : 8192 + d' * 4 + p' / 64 = 8192 + d * 4 + p / 64
   · have hdd : d' = d := by omega
     have hpw : p' / 64 = p / 64 := by omega
-    rw [if_pos hw, testBit_putBit _ (Nat.mod_lt _ (by decide)) _ (Nat.mod_lt _ (by decide)), hdd, hpw]
+    rw [ite_eq_left hw, testBit_putBit _ (Nat.mod_lt _ (by decide)) _ (Nat.mod_lt _ (by decide)), hdd, hpw]
     by_cases hb : p' % 64 = p % 64
-    · rw [if_pos hb, if_pos ⟨rfl, by omega⟩]
-    · rw [if_neg hb, if_neg (fun c => hb (by rw [c.2]))]
-  · rw [if_neg hw, if_neg (by omega), if_neg (by omega),
-      if_neg (fun c => hw (by rw [c.1, c.2]))]
+    · rw [ite_eq_left hb, ite_eq_left ⟨rfl, by omega⟩]
+    · rw [ite_eq_right hb, ite_eq_right (fun c => hb (by rw [c.2]))]
+  · rw [ite_eq_right hw, ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (fun c => hw (by rw [c.1, c.2]))]
 
 /-- Set the two ends of the queue at domain `d` and priority `p`, and its bit;
 nothing for a row or a column the table does not have. -/
@@ -203,8 +203,8 @@ noncomputable def setEnds (e : RunQueueEnds) (d p : Nat) (h t : UInt64) : RunQue
         intro d' p' hd' hp'
         rw [bitAt_setWords e hb.1 hb.2 h t hd' hp', headAt_setWords e hb.1 hb.2 h t hd' hp']
         by_cases hc : d' = d ∧ p' = p
-        · rw [if_pos hc, if_pos hc]; simp
-        · rw [if_neg hc, if_neg hc]; exact e.bits d' p' hd' hp' }
+        · rw [ite_eq_left hc, ite_eq_left hc]; simp
+        · rw [ite_eq_right hc, ite_eq_right hc]; exact e.bits d' p' hd' hp' }
   else e
 
 theorem headOf_empty (d p : Nat) : empty.headOf d p = 0 := by
@@ -221,21 +221,21 @@ theorem headOf_setEnds (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h t : UInt64) (d' p' : Nat) :
     (e.setEnds d p h t).headOf d' p' = if d' = d ∧ p' = p then h else e.headOf d' p' := by
   unfold headOf setEnds
-  rw [dif_pos ⟨hd, hp⟩]
+  rw [dite_eq_left ⟨hd, hp⟩]
   dsimp only
   by_cases hb : d' < 16 ∧ p' < 256
-  · rw [if_pos hb, if_pos hb]; exact headAt_setWords e hd hp h t hb.1 hb.2
-  · rw [if_neg hb, if_neg hb, if_neg (fun (c : d' = d ∧ p' = p) => hb ⟨c.1 ▸ hd, c.2 ▸ hp⟩)]
+  · rw [ite_eq_left hb, ite_eq_left hb]; exact headAt_setWords e hd hp h t hb.1 hb.2
+  · rw [ite_eq_right hb, ite_eq_right hb, ite_eq_right (fun (c : d' = d ∧ p' = p) => hb ⟨c.1 ▸ hd, c.2 ▸ hp⟩)]
 
 theorem tailOf_setEnds (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
     (hp : p < 256) (h t : UInt64) (d' p' : Nat) :
     (e.setEnds d p h t).tailOf d' p' = if d' = d ∧ p' = p then t else e.tailOf d' p' := by
   unfold tailOf setEnds
-  rw [dif_pos ⟨hd, hp⟩]
+  rw [dite_eq_left ⟨hd, hp⟩]
   dsimp only
   by_cases hb : d' < 16 ∧ p' < 256
-  · rw [if_pos hb, if_pos hb]; exact tailAt_setWords e hd hp h t hb.1 hb.2
-  · rw [if_neg hb, if_neg hb, if_neg (fun (c : d' = d ∧ p' = p) => hb ⟨c.1 ▸ hd, c.2 ▸ hp⟩)]
+  · rw [ite_eq_left hb, ite_eq_left hb]; exact tailAt_setWords e hd hp h t hb.1 hb.2
+  · rw [ite_eq_right hb, ite_eq_right hb, ite_eq_right (fun (c : d' = d ∧ p' = p) => hb ⟨c.1 ▸ hd, c.2 ▸ hp⟩)]
 
 theorem log2_testBit {w : UInt64} (h : w ≠ 0) :
     w.log2.toNat < 64 ∧ w.toNat.testBit w.log2.toNat = true ∧
@@ -250,7 +250,7 @@ theorem mapAt_zero (e : RunQueueEnds) {d i : Nat} (h : mapAt e.arr d i = 0) {p :
     (hd : d < 16) (hp : p < 256) (hi : p / 64 = i) : e.headOf d p = 0 := by
   have := e.bits d p hd hp
   unfold headOf
-  rw [if_pos ⟨hd, hp⟩]
+  rw [ite_eq_left ⟨hd, hp⟩]
   apply Classical.byContradiction
   intro hn
   have := this.mpr hn
@@ -270,13 +270,13 @@ theorem mapAt_top (e : RunQueueEnds) {d i : Nat} (hd : d < 16) (hi : i < 4)
   have e2 : (i * 64 + k) % 64 = k := by omega
   refine ⟨hb, ?_, fun p hp hlt => ?_⟩
   · have := (e.bits d (i * 64 + k) hd hb).mp (by unfold bitAt; rw [e1, e2]; exact ht)
-    unfold headOf; rw [if_pos ⟨hd, hb⟩]; exact this
+    unfold headOf; rw [ite_eq_left ⟨hd, hb⟩]; exact this
   · by_cases hq : i < p / 64
     · exact hz p hp hq
     · have e3 : p / 64 = i := by omega
       have hn := hf (p % 64) (by omega)
       unfold headOf
-      rw [if_pos ⟨hd, hp⟩]
+      rw [ite_eq_left ⟨hd, hp⟩]
       apply Classical.byContradiction
       intro hc
       have := (e.bits d p hd hp).mpr hc
@@ -292,8 +292,8 @@ theorem topOf_spec (e : RunQueueEnds) (d : Nat) :
   by_cases hd : d < 16
   case neg =>
     unfold topOf
-    rw [if_neg hd]
-    exact ⟨fun h => absurd h (by decide), fun p _ => by unfold headOf; rw [if_neg (fun c => hd c.1)]⟩
+    rw [ite_eq_right hd]
+    exact ⟨fun h => absurd h (by decide), fun p _ => by unfold headOf; rw [ite_eq_right (fun c => hd c.1)]⟩
   have fin : ∀ i, i < 4 → mapAt e.arr d i ≠ 0 →
       (∀ p, p < 256 → i < p / 64 → e.headOf d p = 0) →
       e.topOf d = i * 64 + (mapAt e.arr d i).log2.toNat →
@@ -305,15 +305,15 @@ theorem topOf_spec (e : RunQueueEnds) (d : Nat) :
     refine ⟨fun _ => b, fun p hp => ?_⟩
     by_cases hpb : p < 256
     · exact c p hpb (hp.resolve_right (by omega))
-    · unfold headOf; rw [if_neg (fun c => hpb c.2)]
+    · unfold headOf; rw [ite_eq_right (fun c => hpb c.2)]
   by_cases h3 : mapAt e.arr d 3 = 0
   case neg =>
-    exact fin 3 (by decide) h3 (fun p hp h => by omega) (by unfold topOf; rw [if_pos hd, if_pos h3])
+    exact fin 3 (by decide) h3 (fun p hp h => by omega) (by unfold topOf; rw [ite_eq_left hd, ite_eq_left h3])
   have zTop := fun p hp h => mapAt_zero e h3 (p := p) hd hp h
   by_cases h2 : mapAt e.arr d 2 = 0
   case neg =>
     exact fin 2 (by decide) h2 (fun p hp h => zTop p hp (by omega))
-      (by unfold topOf; rw [if_pos hd, if_neg (not_not_intro h3), if_pos h2])
+      (by unfold topOf; rw [ite_eq_left hd, ite_eq_right (not_not_intro h3), ite_eq_left h2])
   have zMid := fun p hp h => mapAt_zero e h2 (p := p) hd hp h
   by_cases h1 : mapAt e.arr d 1 = 0
   case neg =>
@@ -322,7 +322,7 @@ theorem topOf_spec (e : RunQueueEnds) (d : Nat) :
         by_cases h' : p / 64 = 3
         · exact zTop p hp h'
         · exact zMid p hp (by omega))
-      (by unfold topOf; rw [if_pos hd, if_neg (not_not_intro h3), if_neg (not_not_intro h2), if_pos h1])
+      (by unfold topOf; rw [ite_eq_left hd, ite_eq_right (not_not_intro h3), ite_eq_right (not_not_intro h2), ite_eq_left h1])
   have zLow := fun p hp h => mapAt_zero e h1 (p := p) hd hp h
   have zs : ∀ p, p < 256 → 0 < p / 64 → e.headOf d p = 0 := fun p hp h => by
     by_cases h' : p / 64 = 3
@@ -335,20 +335,20 @@ theorem topOf_spec (e : RunQueueEnds) (d : Nat) :
     exact fin 0 (by decide) h0 zs
       (by
         unfold topOf
-        rw [if_pos hd, if_neg (not_not_intro h3), if_neg (not_not_intro h2),
-          if_neg (not_not_intro h1), if_pos h0]
+        rw [ite_eq_left hd, ite_eq_right (not_not_intro h3), ite_eq_right (not_not_intro h2),
+          ite_eq_right (not_not_intro h1), ite_eq_left h0]
         omega)
   have ht : e.topOf d = 256 := by
     unfold topOf
-    rw [if_pos hd, if_neg (not_not_intro h3), if_neg (not_not_intro h2),
-      if_neg (not_not_intro h1), if_neg (not_not_intro h0)]
+    rw [ite_eq_left hd, ite_eq_right (not_not_intro h3), ite_eq_right (not_not_intro h2),
+      ite_eq_right (not_not_intro h1), ite_eq_right (not_not_intro h0)]
   rw [ht]
   refine ⟨fun h => absurd h (by decide), fun p _ => ?_⟩
   by_cases hpb : p < 256
   · by_cases hq : p / 64 = 0
     · exact mapAt_zero e h0 hd hpb hq
     · exact zs p hpb (by omega)
-  · unfold headOf; rw [if_neg (fun c => hpb c.2)]
+  · unfold headOf; rw [ite_eq_right (fun c => hpb c.2)]
 
 end RunQueueEnds
 
@@ -397,7 +397,7 @@ theorem topShift_spec (w : UInt64) {s : UInt64} {m : Nat} (hs : s.toNat = m) (hm
     rw [UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt hm, Nat.shiftRight_eq_div_pow]
   unfold topShift
   by_cases h : w >>> s = 0
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have h0 : w.toNat / 2 ^ m = 0 := by rw [← hv, h]; rfl
     have hz : w >>> (0 : UInt64) = w := by
       apply UInt64.toNat_inj.mp
@@ -405,7 +405,7 @@ theorem topShift_spec (w : UInt64) {s : UInt64} {m : Nat} (hs : s.toNat = m) (hm
     rw [hz]
     refine ⟨by simp, ?_, by simp⟩
     exact (Nat.div_eq_zero_iff.mp h0).resolve_left (Nat.ne_of_gt (Nat.two_pow_pos m))
-  · rw [if_neg h, hs, hv]
+  · rw [ite_eq_right h, hs, hv]
     have h0 : w.toNat / 2 ^ m ≠ 0 := fun e => h (UInt64.toNat_inj.mp (hv.trans e))
     refine ⟨log2_step h0, ?_, Nat.le_refl m⟩
     apply (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m)).mpr
@@ -519,12 +519,12 @@ noncomputable def pick (e : RunQueueEnds) (d : DomainId) : UInt64 := e.pickHead 
 @[csimp] theorem first_eq_firstW : @first = @firstW := by
   funext e d p
   unfold first firstW headOf headAt
-  rw [if_pos ⟨d.val_lt, p.val_lt⟩, readW_eq, (toNat_headW d.val_lt p.val_lt).1]
+  rw [ite_eq_left ⟨d.val_lt, p.val_lt⟩, readW_eq, (toNat_headW d.val_lt p.val_lt).1]
 
 @[csimp] theorem last_eq_lastW : @last = @lastW := by
   funext e d p
   unfold last lastW tailOf tailAt
-  rw [if_pos ⟨d.val_lt, p.val_lt⟩, readW_eq, (toNat_headW d.val_lt p.val_lt).2]
+  rw [ite_eq_left ⟨d.val_lt, p.val_lt⟩, readW_eq, (toNat_headW d.val_lt p.val_lt).2]
 
 /-- The three word writes of `setQueue`. -/
 @[inline] def setQueueWords (a : WordArray) (d : DomainId) (p : Priority) (h t : UInt64) : WordArray :=
@@ -538,7 +538,7 @@ theorem setQueueWords_eq (e : RunQueueEnds) (d : DomainId) (p : Priority) (h t :
   have hd := d.val_lt
   have hp := p.val_lt
   unfold setQueueWords setQueue setEnds setWords
-  rw [dif_pos ⟨hd, hp⟩]
+  rw [dite_eq_left ⟨hd, hp⟩]
   dsimp only
   rw [writeW_eq, writeW_eq, writeW_eq, readW_eq, (toNat_headW hd hp).1, (toNat_headW hd hp).2,
     toNat_mapW hd hp]
@@ -593,7 +593,7 @@ theorem readW_top (e : RunQueueEnds) (d : DomainId) {m b : UInt64} {n : Nat} (hm
   have h8 : (8 : UInt64).toNat % 64 = 8 := by decide
   have h1 : (1 : UInt64).toNat % 64 = 1 := by decide
   unfold headOf headAt
-  rw [if_pos ⟨hd, by omega⟩, readW_eq]
+  rw [ite_eq_left ⟨hd, by omega⟩, readW_eq]
   congr 1
   show ((d.val.toUInt64 <<< 8 + (b + m.log2)) <<< 1).toNat = _
   rw [UInt64.toNat_shiftLeft, UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft,
@@ -611,21 +611,21 @@ theorem readW_top (e : RunQueueEnds) (d : DomainId) {m b : UInt64} {n : Nat} (hm
     rwa [UInt64.zero_add, Nat.zero_add] at this
   unfold pick pickHead topOf pickW
   dsimp only
-  rw [if_pos hd, readW_map e d (k := 3) (n := 3) rfl (by decide),
+  rw [ite_eq_left hd, readW_map e d (k := 3) (n := 3) rfl (by decide),
     readW_map e d (k := 2) (n := 2) rfl (by decide),
     readW_map e d (k := 1) (n := 1) rfl (by decide), h0]
   by_cases h3 : mapAt e.arr d.val 3 ≠ 0
-  · rw [if_pos h3, if_pos h3, readW_top e d h3 (n := 192) rfl (by decide)]
-  rw [if_neg h3, if_neg h3]
+  · rw [ite_eq_left h3, ite_eq_left h3, readW_top e d h3 (n := 192) rfl (by decide)]
+  rw [ite_eq_right h3, ite_eq_right h3]
   by_cases h2 : mapAt e.arr d.val 2 ≠ 0
-  · rw [if_pos h2, if_pos h2, readW_top e d h2 (n := 128) rfl (by decide)]
-  rw [if_neg h2, if_neg h2]
+  · rw [ite_eq_left h2, ite_eq_left h2, readW_top e d h2 (n := 128) rfl (by decide)]
+  rw [ite_eq_right h2, ite_eq_right h2]
   by_cases h1 : mapAt e.arr d.val 1 ≠ 0
-  · rw [if_pos h1, if_pos h1, readW_top e d h1 (n := 64) rfl (by decide)]
-  rw [if_neg h1, if_neg h1]
+  · rw [ite_eq_left h1, ite_eq_left h1, readW_top e d h1 (n := 64) rfl (by decide)]
+  rw [ite_eq_right h1, ite_eq_right h1]
   by_cases hLow : mapAt e.arr d.val 0 ≠ 0
-  · rw [if_pos hLow, if_pos hLow, t0 hLow]
-  · rw [if_neg hLow, if_neg hLow]; unfold headOf; rw [if_neg (by omega)]
+  · rw [ite_eq_left hLow, ite_eq_left hLow, t0 hLow]
+  · rw [ite_eq_right hLow, ite_eq_right hLow]; unfold headOf; rw [ite_eq_right (by omega)]
 
 end RunQueueEnds
 end SeLe4n.Kernel

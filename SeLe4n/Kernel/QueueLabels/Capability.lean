@@ -334,7 +334,7 @@ theorem storeObject_asidBindingsSub {st st' : SystemState} {k : SeLe4n.ObjId} {o
   split at hL
   · cases hL
   rename_i hV
-  rw [if_neg hV]
+  rw [ite_eq_right hV]
   unfold SystemState.asidPoolView at hL ⊢
   rw [hT] at hL
   cases hW : st.asidPools.poolAt? a.poolSlot with
@@ -351,8 +351,8 @@ theorem storeObject_asidBindingsSub {st st' : SystemState} {k : SeLe4n.ObjId} {o
       | asidPool p =>
         dsimp only at hL
         by_cases hs : p.slot = a.poolSlot
-        · rw [if_pos hs] at hL; dsimp only at hL; rw [hEmpty p rfl a] at hL; cases hL
-        · rw [if_neg hs] at hL; cases hL
+        · rw [ite_eq_left hs] at hL; dsimp only at hL; rw [hEmpty p rfl a] at hL; cases hL
+        · rw [ite_eq_right hs] at hL; cases hL
       | _ => cases hL
     · have hP : st'.asidPoolAt? oid = st.asidPoolAt? oid := by
         unfold SystemState.asidPoolAt?; rw [storeObject_objects_ne st st' k oid _ hk hInv hS]

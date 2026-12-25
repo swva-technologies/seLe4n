@@ -247,7 +247,7 @@ theorem endpointReplyOnCore_post_agrees
                 removeCallerReplyFrame_isOk (ensureRunnable st' target) target rid
               refine ⟨r1, ?_, ?_⟩
               · unfold endpointReply
-                simp only [if_neg hSize, hLk, hIpc, hStore, hRO, hCons1]
+                simp only [ite_eq_right hSize, hLk, hIpc, hStore, hRO, hCons1]
               · exact removeCallerReplyFrame_offSchedulerAgrees target rid hRel0
                   hInvEns hInvWake hCons1 hConsOC
 
@@ -413,10 +413,10 @@ theorem endpointReceiveDualOnCore_post_agrees
         | blockedOnCall _ =>
           simp only
           by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
-          · rw [if_pos hLk]
+          · rw [ite_eq_left hLk]
             by_cases hAlias : (sender == receiver) = true
-            · rw [if_pos hAlias]; left; rfl
-            rw [if_neg hAlias]
+            · rw [ite_eq_left hAlias]; left; rfl
+            rw [ite_eq_right hAlias]
             cases hStore1 : storeTcbIpcStateAndMessage st1 sender
                 (.blockedOnReply endpointId) none with
             | error e => left; rfl
@@ -444,7 +444,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                       Option.isSome_some, Bool.and_true, ↓reduceIte]
           · -- A `Call` that links no reply: both spines ready the caller, make it
             -- `Inactive` and deliver to the receiver, with no scheduler step.
-            rw [if_neg hLk]
+            rw [ite_eq_right hLk]
             cases hStore1 : storeTcbIpcStateAndMessage st1 sender .ready none with
             | error e => left; rfl
             | ok st2 =>
@@ -494,7 +494,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                     (some (blockedSenderMessage st1 sender senderTcb)) hRel0 hInvEns hInvWake hStore2
                 refine ⟨sender, st4SC, ?_, hAgree4⟩
                 unfold endpointReceiveDual SystemState.getObject?
-                simp only [hEpRaw, hHead, hPop, hSIpc, if_neg Bool.false_ne_true,
+                simp only [hEpRaw, hHead, hPop, hSIpc, ite_eq_right Bool.false_ne_true,
                   hStore1, hStore2SC]
     | none =>
       simp only
@@ -579,7 +579,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                   refine ⟨receiver, removeRunnable stStashed receiver, ?_, ?_⟩
                   · unfold endpointReceiveDual SystemState.getObject?
                     simp only [hEpRaw, hHead, hChecked, hEnq, hStore1, hGetR,
-                      if_pos hValid, hStash]
+                      ite_eq_left hValid, hStash]
                   · refine (removeRunnable_offSchedulerAgrees stStashed receiver).symm.trans
                       ((storeObject_offSchedulerAgrees_of_agree _ ?_
                         (recordReplyStasher_offSchedulerAgrees _ _ hRel2 hInv2 hInv2')

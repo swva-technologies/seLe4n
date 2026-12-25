@@ -453,14 +453,14 @@ theorem icBroadcastViews_get (op : ICacheInvalidation) (reach : List CoreId) :
     by_cases hct : c = t
     · subst hct
       by_cases hcts : c ∈ ts
-      · rw [if_pos hcts, if_pos (List.mem_cons_self ..),
+      · rw [ite_eq_left hcts, ite_eq_left (List.mem_cons_self ..),
             setIcacheViewOnCore_get_self, applyICacheInvalidation_idempotent]
-      · rw [if_neg hcts, if_pos (List.mem_cons_self ..),
+      · rw [ite_eq_right hcts, ite_eq_left (List.mem_cons_self ..),
             setIcacheViewOnCore_get_self]
     · by_cases hcts : c ∈ ts
-      · rw [if_pos hcts, if_pos (List.mem_cons_of_mem _ hcts),
+      · rw [ite_eq_left hcts, ite_eq_left (List.mem_cons_of_mem _ hcts),
             setIcacheViewOnCore_get_ne _ hct]
-      · rw [if_neg hcts, if_neg (by simp [hct, hcts]),
+      · rw [ite_eq_right hcts, ite_eq_right (by simp [hct, hcts]),
             setIcacheViewOnCore_get_ne _ hct]
 
 /-- **WS-SM SM7.D.1**: the broadcast maintenance step on the kernel state —
@@ -538,7 +538,7 @@ theorem icInvalidateBroadcast_reaches_all_cores (st : SystemState)
     ∀ (c : CoreId) {l : ICacheLine}, icacheLineMatches op l = true →
       l ∉ (icacheOnCore (icInvalidateBroadcast st reach op) c).lines := by
   intro c l hmatch hmem
-  rw [icInvalidateBroadcast_icacheOnCore, if_pos (hcov c)] at hmem
+  rw [icInvalidateBroadcast_icacheOnCore, ite_eq_left (hcov c)] at hmem
   exact applyICacheInvalidation_removes hmatch _ hmem
 
 /-- **WS-SM SM7.D.1**: the platform instantiation of the headline — a
@@ -554,7 +554,7 @@ whole domain) leaves **every** core's instruction cache cold. -/
 theorem icInvalidateBroadcast_iallu_empties (st : SystemState)
     {reach : List CoreId} (hcov : ∀ c : CoreId, c ∈ reach) (c : CoreId) :
     (icacheOnCore (icInvalidateBroadcast st reach .iallu) c).lines = [] := by
-  rw [icInvalidateBroadcast_icacheOnCore, if_pos (hcov c)]
+  rw [icInvalidateBroadcast_icacheOnCore, ite_eq_left (hcov c)]
   exact applyICacheInvalidation_iallu _
 
 /-- **WS-SM SM7.D**: the same for any domain-wide operand — the form the
@@ -564,7 +564,7 @@ theorem icInvalidateBroadcast_domainWide_empties (st : SystemState)
     {reach : List CoreId} (hcov : ∀ c : CoreId, c ∈ reach)
     {op : ICacheInvalidation} (hop : op.isDomainWide = true) (c : CoreId) :
     (icacheOnCore (icInvalidateBroadcast st reach op) c).lines = [] := by
-  rw [icInvalidateBroadcast_icacheOnCore, if_pos (hcov c)]
+  rw [icInvalidateBroadcast_icacheOnCore, ite_eq_left (hcov c)]
   exact applyICacheInvalidation_domainWide hop _
 
 -- ============================================================================
@@ -1629,7 +1629,7 @@ theorem leafTranslationAt?_word_ne_one {st : SystemState} {rid : SeLe4n.ObjId}
   · simp [h0] at h
   · by_cases hd : (leafDescriptorAt st rid vaddr == 0) = true
     · simp [h0, hd] at h
-    · simp only [h0, hd, if_false, Bool.false_eq_true, Option.some.injEq, Prod.mk.injEq] at h
+    · simp only [h0, hd, ite_false, Bool.false_eq_true, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨hp, -⟩ := h
       subst hp
       intro hW
@@ -1711,10 +1711,10 @@ theorem unmapExecutablePaddr_eq_some {st : SystemState} {asid : SeLe4n.ASID}
   simp only [unmapExecutablePaddrSpec, Option.bind_eq_some_iff] at h
   obtain ⟨rr, hres, lk, hlk, hif⟩ := h
   by_cases hx : lk.2.execute = true
-  · rw [if_pos hx, Option.some.injEq] at hif
+  · rw [ite_eq_left hx, Option.some.injEq] at hif
     subst hif
     exact ⟨rr.1, rr.2, lk.2, by simpa using hres, by simpa using hlk, hx⟩
-  · rw [if_neg hx] at hif; cases hif
+  · rw [ite_eq_right hx] at hif; cases hif
 
 /-- **WS-SM SM7.D.1**: `unmapIcacheOperand` produces `some (.ivauPage p)` exactly
 when `unmapExecutablePaddrSpec` produces `some p`. -/
@@ -1937,7 +1937,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_
                 icInvalidateBroadcast_subset stP icBroadcastReach _ hl
               have hNe : l.paddr ≠ p := by
                 rw [icInvalidateBroadcast_icacheOnCore,
-                    if_pos (icBroadcastReach_cover c)] at hl
+                    ite_eq_left (icBroadcastReach_cover c)] at hl
                 exact applyICacheInvalidation_survivor_paddr_ne hl
               exact icacheLineConsistent_of_frame rfl rfl
                 (hsurv c l hlP (fun q hq => by rw [hpEq] at hq; cases hq; exact hNe))

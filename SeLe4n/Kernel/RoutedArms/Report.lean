@@ -172,7 +172,7 @@ private theorem entryReportOutcomeW_pushError {β : Type} (kGenOk kResOk : Syste
       (w1 := e.payloadWord 1) (w2 := e.payloadWord 2) (w3 := e.payloadWord 3)
       (w4 := e.payloadWord 4)
   simp only [entryReportOutcomeW, entryReportPushError, s.entryReportCode_pushEntryReport hl,
-    s.popEntryReport_pushEntryReport hl, h1, h2, h3, hw0, hw1, hw2, hw3, hw4, if_false]
+    s.popEntryReport_pushEntryReport hl, h1, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
 
 theorem entryReportOutcomeW_general {β : Type} (kGenOk kResOk : SystemState → β)
     (kGenErr kResErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
@@ -183,7 +183,7 @@ theorem entryReportOutcomeW_general {β : Type} (kGenOk kResOk : SystemState →
       liftReport kGenOk kGenErr r := by
   rcases r with ⟨e, s⟩ | ⟨⟨⟩, s⟩
   · simp only [entryReportGeneral, entryReportOutcomeW_pushError _ _ _ _ _ _ 0 (by decide),
-      if_true, liftReport]
+      ite_true, liftReport]
   · have hl : (0 : Nat) < entryReportBase := by decide
     simp only [entryReportOutcomeW, entryReportGeneral, entryReportPushOk, entryReportOk,
       s.entryReportCode_pushEntryReport hl, s.popEntryReport_pushEntryReport hl, liftReport]
@@ -283,7 +283,7 @@ theorem entryReportOutcomeW_lookupAt {β : Type} (kGenOk kResOk : SystemState �
       (code := entryReportError 3 (.failedLookup false .invalidRoot)) (w0 := replyWord)
       (w1 := w1) (w2 := w2) (w3 := w3) (w4 := w4)
   simp only [entryReportOutcomeW, entryReportPushLookupAtW, s.entryReportCode_pushEntryReport hl,
-    s.popEntryReport_pushEntryReport hl, h2, h3, hw0, hw1, hw2, hw3, hw4, if_false]
+    s.popEntryReport_pushEntryReport hl, h2, h3, hw0, hw1, hw2, hw3, hw4, ite_false]
   simp
 
 theorem entryReportOutcome_lookupAt {β : Type}
@@ -452,12 +452,51 @@ theorem noCapRefusalW_eq {β : Type} (noCap : Bool) (kOk : SystemState → β)
         simp [noCapRefusalW, h1]
       · have h' : ¬ (noCap = true ∧ KernelError.invalidCapability n = .invalidCapability 0) := by
           simpa using h
-        simp only [noCapRefusalW, if_neg h, if_neg h', liftReport]
+        simp only [noCapRefusalW, ite_eq_right h, ite_eq_right h', liftReport]
         rfl
     | failedLookup w f =>
-      cases f <;> (simp only [noCapRefusalW, liftReport, reduceCtorEq, and_false, if_false]; rfl)
-    | _ => simp only [noCapRefusalW, liftReport, reduceCtorEq, and_false, if_false] <;> rfl
+      cases f <;> (simp only [noCapRefusalW, liftReport, reduceCtorEq, and_false, ite_false]; rfl)
+    | _ => simp only [noCapRefusalW, liftReport, reduceCtorEq, and_false, ite_false] <;> rfl
   · rfl
+
+/-- **`noCapRefusalW`'s choice on a refusal's words**: the operand route's
+lookup refusal where `noCap` holds and the words are `invalidCapability 0`'s,
+`kErr` on the words otherwise.  A refusal split into its words first
+(`noCapRefusalW false`) and then handed here is `noCapRefusalW noCap` of it
+(`noCapRefusalW_false_words`), so a compiled arm can take a refusal apart at the
+point it is made, where its constructor is known, and carry only words to the
+code every refusal shares: no error value is built for it to read. -/
+@[inline] def noCapRefusalWords {β : Type} (noCap : Bool)
+    (kErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
+    (onLookup : KernelError → SystemState → β)
+    (d : Nat) (w0 w1 w2 w3 w4 : UInt64) (s : SystemState) : β :=
+  if noCap && d == (KernelError.invalidCapability 0).toDiscriminant && w0 == 0 then
+    onLookup .invalidCapabilityZero s
+  else kErr d w0 w1 w2 w3 w4 s
+
+/-- **A refusal split into words, then chosen on, is `noCapRefusalW`**: the
+refusal's state mapped by `f` in either order.  Unconditional. -/
+theorem noCapRefusalW_false_words {β : Type} (noCap : Bool) (kOk kOk' : SystemState → β)
+    (kErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
+    (onLookup onLookup' : KernelError → SystemState → β) (f : SystemState → SystemState)
+    (e : KernelError) (s : SystemState) :
+    noCapRefusalW false kOk'
+        (fun d w0 w1 w2 w3 w4 s' => noCapRefusalWords noCap kErr onLookup d w0 w1 w2 w3 w4 (f s'))
+        onLookup' (.error (e, s)) =
+      noCapRefusalW noCap kOk kErr onLookup (.error (e, f s)) := by
+  cases e with
+  | invalidCapability n =>
+    by_cases h : noCap = true ∧ n = 0
+    · obtain ⟨h1, rfl⟩ := h
+      simp [noCapRefusalW, noCapRefusalWords, h1]
+    · have h' : (noCap && (KernelError.invalidCapability 0).toDiscriminant ==
+          (KernelError.invalidCapability 0).toDiscriminant && n == 0) = false := by
+        cases noCap <;> simp_all
+      simp only [noCapRefusalW, noCapRefusalWords, h', ite_eq_right h, Bool.false_eq_true,
+        false_and, ite_false]
+  | failedLookup w lf =>
+    cases lf <;> simp [noCapRefusalW, noCapRefusalWords, KernelError.toDiscriminant]
+  | _ => simp [noCapRefusalW, noCapRefusalWords, KernelError.toDiscriminant]
 
 /-- **The lookup failures the operand dispatch hands on, as a report**: a
 failed lookup at address `a` (the operand's, or an extra capability's) under

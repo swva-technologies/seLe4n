@@ -443,12 +443,12 @@ theorem RwLockState.acquire_not_grants_of_writerHeld (s : RwLockState) (c holder
     show ¬ (s.applyOp (.tryAcquireRead c)).coreHolds c .read
     simp only [RwLockState.applyOp, RwLockState.coreHolds]
     by_cases hInv : s.coreInvolved c
-    · rw [if_pos hInv]
+    · rw [ite_eq_left hInv]
       intro h
       rcases h with h | h
       · exact hR h
       · exact hWc h
-    · rw [if_neg hInv, if_pos (Or.inl hSome)]
+    · rw [ite_eq_right hInv, ite_eq_left (Or.inl hSome)]
       intro h
       rcases h with h | h
       · exact hR h
@@ -457,8 +457,8 @@ theorem RwLockState.acquire_not_grants_of_writerHeld (s : RwLockState) (c holder
     show ¬ (s.applyOp (.tryAcquireWrite c)).coreHolds c .write
     simp only [RwLockState.applyOp, RwLockState.coreHolds]
     by_cases hInv : s.coreInvolved c
-    · rw [if_pos hInv]; exact hWc
-    · rw [if_neg hInv, if_pos (Or.inl hSome)]; exact hWc
+    · rw [ite_eq_left hInv]; exact hWc
+    · rw [ite_eq_right hInv, ite_eq_left (Or.inl hSome)]; exact hWc
 
 namespace BracketSpec
 

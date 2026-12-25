@@ -1049,12 +1049,12 @@ theorem QueuedTicketWf.preserved {s : QueuedRwLockConcrete}
       exact hFresh (by rw [← hbt, ← hEq]; exact ha)
   | cancelClaim c t =>
     by_cases hC : t ∈ s.cancelled
-    · simp only [QueuedRwLockConcrete.applyOp, hC, if_pos]
+    · simp only [QueuedRwLockConcrete.applyOp, hC, ite_eq_left]
       refine ⟨hWf.servingLeNext, hWf.ledgerTickets, ?_, ?_, hWf.ledgerCoresNodup⟩
       · intro t' ht'
         exact hWf.cancelledOutstanding t' (List.mem_of_mem_erase ht')
       · exact List.Nodup.erase t hWf.cancelledNodup
-    · simp only [QueuedRwLockConcrete.applyOp, hC, if_false]
+    · simp only [QueuedRwLockConcrete.applyOp, hC, ite_false]
       exact (hWf.copy rfl rfl rfl rfl)
   | stateLoad _ | nowServingLoad _ | nextTicketLoad _ | lastEnqueuedLoad _
   | sev _ | wfeWait _ | lastEnqueuedStore _ | stateFetchAddReader _ _
@@ -1070,7 +1070,7 @@ theorem QueuedTicketWf.preserved {s : QueuedRwLockConcrete}
     rcases m with _ | _ <;> exact (hWf.copy rfl rfl rfl rfl)
   | stateCasAcquireWrite _ _ =>
     by_cases hZero : s.state = 0 <;>
-      simp only [QueuedRwLockConcrete.applyOp, hZero, if_true, if_false] <;>
+      simp only [QueuedRwLockConcrete.applyOp, hZero, ite_true, ite_false] <;>
       exact (hWf.copy rfl rfl rfl rfl)
 
 /-- **WS-RR RR6.5**: a trace is *enabled* from `s` when every operation
@@ -1521,18 +1521,18 @@ theorem liveOf_publish (cancelled : List Nat) (t : Nat) (l : List (Nat × CoreId
   | nil => rfl
   | cons e rest ih =>
     by_cases hMem : e.1 ∈ cancelled
-    · rw [liveOf_cons, liveOf_cons, if_pos (List.mem_append_left _ hMem), if_pos hMem, ih]
+    · rw [liveOf_cons, liveOf_cons, ite_eq_left (List.mem_append_left _ hMem), ite_eq_left hMem, ih]
     · by_cases hEq : e.1 = t
-      · rw [liveOf_cons, liveOf_cons, if_neg hMem,
-          if_pos (List.mem_append_right _ (by simp [hEq])), ih,
-          List.filter_cons, if_neg (by simp [hEq])]
+      · rw [liveOf_cons, liveOf_cons, ite_eq_right hMem,
+          ite_eq_left (List.mem_append_right _ (by simp [hEq])), ih,
+          List.filter_cons, ite_eq_right (by simp [hEq])]
       · have hNot : e.1 ∉ cancelled ++ [t] := by
           intro hc
           rcases List.mem_append.mp hc with h | h
           · exact hMem h
           · exact hEq (List.mem_singleton.mp h)
-        rw [liveOf_cons, liveOf_cons, if_neg hMem, if_neg hNot, ih,
-          List.filter_cons, if_pos (by simp [hEq])]
+        rw [liveOf_cons, liveOf_cons, ite_eq_right hMem, ite_eq_right hNot, ih,
+          List.filter_cons, ite_eq_left (by simp [hEq])]
 
 /-- **WS-LC LC2.5**: a freshly issued ticket carries no withdrawal — a
 published one names an *outstanding* ticket, and this one was not
@@ -1594,7 +1594,7 @@ theorem liveLedger_nil_iff_ledger_nil {conc : QueuedRwLockConcrete}
         rw [hL]; simp
       have : conc.liveLedger = e :: liveOf conc.cancelled rest := by
         show liveOf conc.cancelled conc.ledger = _
-        rw [hL, liveOf_cons, if_neg hLive]
+        rw [hL, liveOf_cons, ite_eq_right hLive]
       rw [this] at hNil
       exact absurd hNil (by simp)
   · intro hNil; show liveOf conc.cancelled conc.ledger = []; rw [hNil]; rfl
@@ -1609,7 +1609,7 @@ theorem liveLedger_head?_eq {conc : QueuedRwLockConcrete}
       refine hHead e.1 e.2 ?_
       rw [hL]; simp
     show (liveOf conc.cancelled conc.ledger).head? = _
-    rw [hL, liveOf_cons, if_neg hLive]
+    rw [hL, liveOf_cons, ite_eq_right hLive]
     simp
 
 /-- **Witness**: the initial states are related. -/
@@ -1867,10 +1867,10 @@ theorem ticketRange_getElem? (start n i : Nat) :
     | succ j =>
       rw [ticketRange_succ, List.getElem?_cons_succ, ih (start + 1) j]
       by_cases hLt : j < k
-      · rw [if_pos hLt, if_pos (by omega)]
+      · rw [ite_eq_left hLt, ite_eq_left (by omega)]
         congr 1
         omega
-      · rw [if_neg hLt, if_neg (by omega)]
+      · rw [ite_eq_right hLt, ite_eq_right (by omega)]
 
 /-- **Helper**: the writer part of `queuedLedgerCores` has length
 `queuedWriterOffset`. -/
@@ -2023,25 +2023,25 @@ def deadPrefix : List Nat → List (Nat × CoreId) → Nat
 theorem skipDeadOps_live {cancelled : List Nat} {t : Nat} {c : CoreId}
     {rest : List (Nat × CoreId)} (h : t ∉ cancelled) :
     skipDeadOps cancelled ((t, c) :: rest) = [] := by
-  rw [skipDeadOps, if_neg h]
+  rw [skipDeadOps, ite_eq_right h]
 
 theorem deadPrefix_live {cancelled : List Nat} {t : Nat} {c : CoreId}
     {rest : List (Nat × CoreId)} (h : t ∉ cancelled) :
     deadPrefix cancelled ((t, c) :: rest) = 0 := by
-  rw [deadPrefix, if_neg h]
+  rw [deadPrefix, ite_eq_right h]
 
 theorem skipDeadOps_dead {cancelled : List Nat} {t : Nat} {c : CoreId}
     {rest : List (Nat × CoreId)} (h : t ∈ cancelled) :
     skipDeadOps cancelled ((t, c) :: rest)
       = [.cancelClaim c t, .nowServingFetchAdd c t]
         ++ skipDeadOps (cancelled.erase t) rest := by
-  rw [skipDeadOps, if_pos h]; rfl
+  rw [skipDeadOps, ite_eq_left h]; rfl
 
 theorem deadPrefix_dead {cancelled : List Nat} {t : Nat} {c : CoreId}
     {rest : List (Nat × CoreId)} (h : t ∈ cancelled) :
     deadPrefix cancelled ((t, c) :: rest)
       = deadPrefix (cancelled.erase t) rest + 1 := by
-  rw [deadPrefix, if_pos h]
+  rw [deadPrefix, ite_eq_left h]
 
 /-- **WS-LC LC2.3**: one retirement's post-state, computed. -/
 theorem queuedFoldBlock_skipStep (s : QueuedRwLockConcrete) (t : Nat) (c : CoreId)
@@ -2052,7 +2052,7 @@ theorem queuedFoldBlock_skipStep (s : QueuedRwLockConcrete) (t : Nat) (c : CoreI
             ledger := s.ledger.tail
             cancelled := s.cancelled.erase t } := by
   show ((s.applyOp (.cancelClaim c t)).1.applyOp (.nowServingFetchAdd c t)).1 = _
-  simp only [QueuedRwLockConcrete.applyOp, hDead, if_pos]
+  simp only [QueuedRwLockConcrete.applyOp, hDead, ite_eq_left]
 
 /-- **WS-LC LC2.3**: erasing a retired ticket from the withdrawal set
 does not resurrect any *other* entry, because a ticket names one ledger
@@ -2061,7 +2061,7 @@ theorem liveOf_skipStep {cancelled : List Nat} {t : Nat} {c : CoreId}
     {rest : List (Nat × CoreId)}
     (hNodup : (((t, c) :: rest).map Prod.fst).Nodup) (hDead : t ∈ cancelled) :
     liveOf (cancelled.erase t) rest = liveOf cancelled ((t, c) :: rest) := by
-  rw [liveOf_cons, if_pos hDead]
+  rw [liveOf_cons, ite_eq_left hDead]
   have hNotIn : t ∉ rest.map Prod.fst := by
     rw [List.map_cons, List.nodup_cons] at hNodup
     exact hNodup.1
@@ -2076,9 +2076,9 @@ theorem liveOf_skipStep {cancelled : List Nat} {t : Nat} {c : CoreId}
       exact hNotIn (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hMem)
     rw [liveOf_cons, liveOf_cons]
     by_cases hMem : e.1 ∈ cancelled
-    · rw [if_pos hMem, if_pos ((List.mem_erase_of_ne hNe).mpr hMem)]
+    · rw [ite_eq_left hMem, ite_eq_left ((List.mem_erase_of_ne hNe).mpr hMem)]
       exact ih hTl
-    · rw [if_neg hMem, if_neg (fun hc => hMem (List.mem_of_mem_erase hc))]
+    · rw [ite_eq_right hMem, ite_eq_right (fun hc => hMem (List.mem_of_mem_erase hc))]
       rw [ih hTl]
 
 /-- **WS-LC LC2.3**: one retirement preserves the protocol invariant.
@@ -2372,7 +2372,7 @@ theorem queuedRequestsSim_issue {conc : QueuedRwLockConcrete} (h : queuedRequest
   intro c' t'
   show (c', t') ∈ conc.requests.filter (·.1 ≠ c) ++ [(c, conc.nextTicket.toNat)]
       ↔ (t', c') ∈ liveOf conc.cancelled (conc.ledger ++ [(conc.nextTicket.toNat, c)])
-  rw [liveOf_append, liveOf_cons, if_neg hFresh, liveOf_nil,
+  rw [liveOf_append, liveOf_cons, ite_eq_right hFresh, liveOf_nil,
     show liveOf conc.cancelled conc.ledger = conc.liveLedger from rfl,
     List.mem_append, List.mem_append, mem_filter_ne_core_fst, List.mem_singleton,
     List.mem_singleton, Prod.mk.injEq, Prod.mk.injEq, h c' t']
@@ -2474,7 +2474,7 @@ theorem skipDeadOps_no_mode_store (cancelled : List Nat) (l : List (Nat × CoreI
     intro c m h
     obtain ⟨t, x⟩ := e
     by_cases hMem : t ∈ cancelled
-    · rw [skipDeadOps, if_pos hMem] at h
+    · rw [skipDeadOps, ite_eq_left hMem] at h
       simp only [List.mem_cons] at h
       rcases h with h | h | h
       · cases h
@@ -2596,7 +2596,7 @@ theorem readerAdmitFrom_spec :
         rw [h₁]; exact hWfMid.readerEnterStep hML hTLive
       have hMidLive : mid.liveLedger = (t, c) :: conc₁.liveLedger := by
         show liveOf mid.cancelled mid.ledger = _
-        rw [hML, liveOf_cons, if_neg hTLive]
+        rw [hML, liveOf_cons, ite_eq_right hTLive]
         congr 1
         show liveOf mid.cancelled rest = liveOf conc₁.cancelled conc₁.ledger
         rw [hStep₁]; simp [hML]
@@ -2805,7 +2805,7 @@ theorem promoteFrom_preserves_queuedSim
       refine ⟨?_, (hSkWf.copy rfl rfl rfl rfl), ?_, ?_, ?_, ?_, ?_⟩
       · show (writerBit.toUInt64).toNat = encodeRwLock (some c).isSome abs.readers.length
         rw [hR]
-        simp only [Option.isSome_some, encodeRwLock, if_true, List.length_nil, Nat.add_zero]
+        simp only [Option.isSome_some, encodeRwLock, ite_true, List.length_nil, Nat.add_zero]
         decide
       · show (liveOf mid.cancelled mid.ledger).map Prod.snd = queuedLedgerCores _
         rw [show liveOf mid.cancelled mid.ledger = mid.liveLedger from rfl, hCoresQ, hQ]
@@ -3342,7 +3342,7 @@ theorem queuedBlock_step_acquireRead_enqueue
         = queuedLedgerCores (abs.applyOp (.tryAcquireRead c))
     rw [liveOf_append, List.map_append,
       show liveOf conc.cancelled conc.ledger = conc.liveLedger from rfl, hCores,
-      liveOf_cons, if_neg hFresh]
+      liveOf_cons, ite_eq_right hFresh]
     rw [hPost]
     unfold queuedLedgerCores
     simp [List.append_assoc]
@@ -3425,7 +3425,7 @@ theorem queuedBlock_step_acquireWrite_admit
         = encodeRwLock (abs.applyOp (.tryAcquireWrite c)).writerHeld.isSome
             (abs.applyOp (.tryAcquireWrite c)).readers.length
     rw [hShape.1, hShape.2.1, hR]
-    simp only [Option.isSome_some, encodeRwLock, if_true, List.length_nil, Nat.add_zero]
+    simp only [Option.isSome_some, encodeRwLock, ite_true, List.length_nil, Nat.add_zero]
     decide
   · show conc.nowServing.toNat ≤ (conc.nextTicket + 1).toNat
     rw [hNextStep]; omega
@@ -3509,7 +3509,7 @@ theorem queuedBlock_step_acquireWrite_enqueue
         = queuedLedgerCores (abs.applyOp (.tryAcquireWrite c))
     rw [liveOf_append, List.map_append,
       show liveOf conc.cancelled conc.ledger = conc.liveLedger from rfl, hCores,
-      liveOf_cons, if_neg hFresh]
+      liveOf_cons, ite_eq_right hFresh]
     rw [hPost]
     unfold queuedLedgerCores
     simp [List.append_assoc]
@@ -3576,8 +3576,8 @@ theorem queuedBlock_step_releaseRead_noPromote
     rw [uInt64_sub_one_toNat' _ hGe, hState, hFilterLen]
     unfold encodeRwLock
     cases hW : abs.writerHeld.isSome with
-    | true => simp only [if_true]; omega
-    | false => simp only [Bool.false_eq_true, if_false]; omega
+    | true => simp only [ite_true]; omega
+    | false => simp only [Bool.false_eq_true, ite_false]; omega
   · refine ⟨fun x => ?_, fun x => ?_⟩
     · show x ∈ conc.heldRead.filter (· ≠ c) ↔ x ∈ abs.readers.filter (· ≠ c)
       simp only [mem_filter_ne_core, hHeld.1 x]
@@ -3698,7 +3698,7 @@ theorem queuedBlock_step_releaseWrite
   have hLiveCons : conc.liveLedger
       = (conc.nowServing.toNat, c) :: liveOf conc.cancelled conc.ledger.tail := by
     show liveOf conc.cancelled conc.ledger = _
-    rw [hLedgerCons, liveOf_cons, if_neg hServedLive']
+    rw [hLedgerCons, liveOf_cons, ite_eq_right hServedLive']
     simp
   have hCoresMidLive :
       (liveOf conc.cancelled conc.ledger.tail).map Prod.snd = abs.waiters.map Prod.fst := by
@@ -3779,9 +3779,9 @@ private theorem filter_map_snd_comm (l : List (Nat × CoreId)) (c : CoreId) :
   | cons e rest ih =>
     rw [List.filter_cons, List.map_cons, List.filter_cons]
     by_cases h : e.2 = c
-    · rw [if_neg (by simp [h]), if_neg (by simp [h])]
+    · rw [ite_eq_right (by simp [h]), ite_eq_right (by simp [h])]
       exact ih
-    · rw [if_pos (by simp [h]), if_pos (by simp [h]), List.map_cons, ih]
+    · rw [ite_eq_left (by simp [h]), ite_eq_left (by simp [h]), List.map_cons, ih]
 
 private theorem filter_map_fst_comm (l : List (CoreId × AccessMode)) (c : CoreId) :
     (l.filter (fun w => decide (w.1 ≠ c))).map Prod.fst
@@ -3791,9 +3791,9 @@ private theorem filter_map_fst_comm (l : List (CoreId × AccessMode)) (c : CoreI
   | cons e rest ih =>
     rw [List.filter_cons, List.map_cons, List.filter_cons]
     by_cases h : e.1 = c
-    · rw [if_neg (by simp [h]), if_neg (by simp [h])]
+    · rw [ite_eq_right (by simp [h]), ite_eq_right (by simp [h])]
       exact ih
-    · rw [if_pos (by simp [h]), if_pos (by simp [h]), List.map_cons, ih]
+    · rw [ite_eq_left (by simp [h]), ite_eq_left (by simp [h]), List.map_cons, ih]
 
 /-- **WS-LC LC2.6 (`cancel`, not queued)**: withdrawing a request one
 does not have changes nothing on either side. -/
@@ -3929,7 +3929,7 @@ theorem queuedBlock_step_withdraw
         intro hEq
         exact (hR4 (c, m) hmQ).2 (by rw [hW, hEq])
       simp only [List.singleton_append, List.filter_cons]
-      rw [if_pos (by simpa using hWne)]
+      rw [ite_eq_left (by simpa using hWne)]
       simp only [List.cons.injEq, true_and]
       rw [← filter_map_fst_comm]
   · -- Neither the publish nor the skip loop moves a held word, and a
@@ -4004,7 +4004,7 @@ theorem readerRun_preserves_queuedSim
   rw [hPromote]
   refine ⟨?_, hWfP, ?_, hHeadP, ?_, ?_, ?_⟩
   · rw [hS, hStateNat]
-    simp only [encodeRwLock, hW, Option.isSome_none, Bool.false_eq_true, if_false,
+    simp only [encodeRwLock, hW, Option.isSome_none, Bool.false_eq_true, ite_false,
       List.length_append, List.length_map]
     omega
   · rw [hLive, map_drop_comm, hCoresQ]
@@ -4057,11 +4057,11 @@ theorem queuedBlock_step_cancel_queued
   unfold cancelPromoteFrom
   by_cases hP : abs.cancelPromotes c = true
   · rw [RwLockState.applyOp_cancel_of_promotes abs c hP]
-    simp only [hP, if_true]
+    simp only [hP, ite_true]
     obtain ⟨_, hW, hHead⟩ := (RwLockState.cancelPromotes_iff abs c).mp hP
     exact readerRun_preserves_queuedSim hMid hWfMid hW hHead
   · rw [RwLockState.applyOp_cancel_of_not_promotes abs c (by simpa using hP)]
-    simp only [hP, Bool.false_eq_true, if_false, queuedFoldBlock_nil]
+    simp only [hP, Bool.false_eq_true, ite_false, queuedFoldBlock_nil]
     exact hMid
 
 /-- **WS-RR RR6.7 (the per-block step theorem)**: every block shape

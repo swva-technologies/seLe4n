@@ -311,7 +311,7 @@ theorem perCoreRescheduleEntryState_preserves_currentNotResidentElsewhere (coreI
       (saveCapturedTrapFrameAt_residentCode st coreId frame) ?_
     show stepCovers _ _ (perCoreRescheduleStep _ coreId)
     unfold perCoreRescheduleStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · rename_i st' h'
       exact handleRescheduleSgiOnCore_stepCovers _ _ st' hSv.1 h'
@@ -377,7 +377,7 @@ theorem faultEntryState_preserves_currentNotResidentElsewhere (lctx : LabelingCo
     refine keptOffCore_of_save_stepCovers (saveCapturedTrapFrameAt_scheduler st coreId (some frame))
       (saveCapturedTrapFrameAt_residentCode st coreId (some frame)) ?_
     unfold faultEntryStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · split
       · exact stepCovers_refl _ _
@@ -385,7 +385,7 @@ theorem faultEntryState_preserves_currentNotResidentElsewhere (lctx : LabelingCo
     · exact stepCovers_refl _ _
   · intro hc
     unfold faultEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc)]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedTrapFrameAt_scheduler st coreId (some frame),
       saveCapturedTrapFrameAt_residentCode st coreId (some frame)⟩
 
@@ -420,13 +420,13 @@ theorem unknownSyscallEntryState_preserves_currentNotResidentElsewhere (lctx : L
       (saveCapturedSyscallFrameAt_scheduler st coreId (some frame))
       (saveCapturedSyscallFrameAt_residentCode st coreId (some frame)) ?_
     unfold unknownSyscallEntryStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · exact faultEntryDeliver_stepCovers lctx _ _ (unknownSyscallContext ectx) w _ hSv.1
     · exact stepCovers_refl _ _
   · intro hc
     unfold unknownSyscallEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc)]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedSyscallFrameAt_scheduler st coreId (some frame),
       saveCapturedSyscallFrameAt_residentCode st coreId (some frame)⟩
 

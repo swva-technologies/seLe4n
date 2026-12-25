@@ -704,7 +704,7 @@ theorem finaliseReplyReturn_replyUnheaded {s : SystemState} {x : SeLe4n.ObjId} {
     have hHd' : head? = some ⟨⟨x.word⟩, r⟩ := by
       unfold donationHeadOf? at hHead
       rw [hScR] at hHead
-      simp only [hGetR, hRN, bne_self_eq_false, Bool.false_eq_true, if_false,
+      simp only [hGetR, hRN, bne_self_eq_false, Bool.false_eq_true, ite_false,
         Except.ok.injEq] at hHead
       exact hHead.symm
     refine ⟨{ r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }, hTop _ r hHd' hXo (fun y hP e => ?_),

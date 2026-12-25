@@ -134,7 +134,7 @@ theorem nodupNat_sound : ∀ {l : List Nat}, nodupNat l = true → l.Nodup
 theorem Char.toNat_ofNat_of_isValidChar {n : Nat} (h : n.isValidChar) :
     (Char.ofNat n).toNat = n := by
   unfold Char.ofNat
-  rw [dif_pos h]
+  rw [dite_eq_left h]
   rfl
 
 theorem Char.ofNat_injective_of_isValidChar {n m : Nat}

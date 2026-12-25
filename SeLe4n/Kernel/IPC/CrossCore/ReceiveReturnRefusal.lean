@@ -249,7 +249,7 @@ theorem linkedDonationRefusal?_returned {R S : SystemState} (hR : receiveReadsKe
     have a1 : (sc'.boundThread != some sender) = true := by rw [hSR]; rfl
     have a2 : (sc.boundThread != some sender) = true := by
       rw [hSS]; simpa using fun h => hNe h.symm
-    rw [if_pos a1, if_pos a2]
+    rw [ite_eq_left a1, ite_eq_left a2]
   · have hx := hSC scId hE
     cases h1 : R.getSchedContext? scId with
     | none =>
@@ -305,14 +305,14 @@ theorem handoffRefusal?_returned {R S : SystemState} (hR : receiveReadsKept R S)
   rw [e1, e2, e3]
   by_cases hG : (ipcStateIsCall t.ipcState && (t.ipcCanGrant || t.ipcCanGrantReply) &&
       replyId.isSome && sender != receiver) = true
-  · rw [if_pos hG, if_pos hG]
+  · rw [ite_eq_left hG, ite_eq_left hG]
     have hNe : sender ≠ receiver := by
       intro h; subst h; simp at hG
     cases replyId with
     | none => rfl
     | some rid =>
       exact linkedDonationRefusal?_returned hR hP rid hNe hU (hB sender hNe) hSC hSR hSS
-  · rw [if_neg hG, if_neg hG]
+  · rw [ite_eq_right hG, ite_eq_right hG]
 
 /-- **seL4's three writes, object by object**, on any state: the context with
 its thread link cleared, then the thread with its binding cleared. -/
@@ -461,8 +461,8 @@ theorem receiveLegRefusal?_returned (blocks : Bool) (endpointId : SeLe4n.ObjId)
     · have h1' : receiver.toObjId ≠ x.toObjId := fun e => h1 (SeLe4n.ThreadId.toObjId_injective _ _ e)
       simp only [beq_iff_eq, h1', ↓reduceIte, h1]
       by_cases h2 : vS.val = x.toObjId
-      · rw [if_pos h2, ← h2, hSo]
-      · rw [if_neg h2]
+      · rw [ite_eq_left h2, ← h2, hSo]
+      · rw [ite_eq_right h2]
   have hU : ∀ u, lookupTcb (schedContextReturnPerform st vS receiver) receiver = some u →
       u.schedContextBinding = .unbound := by
     intro u hu
@@ -477,7 +477,7 @@ theorem receiveLegRefusal?_returned (blocks : Bool) (endpointId : SeLe4n.ObjId)
     intro x hx
     rw [hLk]
     unfold lookupTcb
-    rw [hLx, if_neg (Ne.symm hx)]
+    rw [hLx, ite_eq_right (Ne.symm hx)]
   -- Context lookups.
   have hSx : ∀ id : SeLe4n.SchedContextId, (schedContextReturnLinks st vS receiver).getSchedContext? id =
       if vS.val = id.toObjId then some { sc with boundThreadCode := 0 } else st.getSchedContext? id := by
@@ -498,7 +498,7 @@ theorem receiveLegRefusal?_returned (blocks : Bool) (endpointId : SeLe4n.ObjId)
     have : ¬ vS.val = id.toObjId := by
       intro e; apply hid; rw [← SeLe4n.SchedContextId.toObjId_ofObjId vS.val] at e
       exact (SeLe4n.SchedContextId.toObjId_injective _ _ e).symm
-    rw [if_neg this]
+    rw [ite_eq_right this]
   have hSR : ((schedContextReturnPerform st vS receiver).getSchedContext?
       (SeLe4n.SchedContextId.ofObjId vS.val)).map (·.boundThread) = some none := by
     rw [hOff.getSchedContext?_map (·.boundThread), hSx]

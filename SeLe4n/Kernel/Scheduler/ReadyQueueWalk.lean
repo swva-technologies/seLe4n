@@ -63,7 +63,7 @@ theorem filter_flatMap_classes {α : Type} (l : List α) (key : α → Nat) (k :
       List.filter_filter]
     by_cases e : k = b
     · subst e
-      rw [if_neg hb, if_pos (List.mem_cons_self ..), List.append_nil]
+      rw [ite_eq_right hb, ite_eq_left (List.mem_cons_self ..), List.append_nil]
       exact List.filter_congr fun x _ => by simp
     · have h0 : l.filter (fun x => key x == k && key x == b) = [] :=
         List.filter_eq_nil_iff.mpr fun x _ => by
@@ -164,7 +164,7 @@ theorem runQueueWalk_filter_bucket (h : st.runQueueRefinedOnCore c) {d p : Nat} 
   have e : inBucket (st.runLinkOn c) d p = fun t => placeOf st c t == readyPlace d p := by
     funext t; rw [Bool.eq_iff_iff, ← placeOf_eq_iff st c t hp, beq_iff_eq]
   rw [e, runQueueWalk_eq h, readingOrder, filter_flatMap_classes _ _ _ _ List.nodup_range,
-    if_pos (List.mem_range.mpr (by unfold readyPlace; omega))]
+    ite_eq_left (List.mem_range.mpr (by unfold readyPlace; omega))]
 
 end Reading
 

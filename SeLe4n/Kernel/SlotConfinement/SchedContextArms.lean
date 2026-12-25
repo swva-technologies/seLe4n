@@ -447,7 +447,7 @@ theorem vacateForAffinityChange_confinedToCores (st : SystemState) (tid : SeLe4n
   refine ⟨fun c _ => vacateForAffinityChange_runQueueOnCore _ _ _ _ c, fun c hc => ?_,
     fun c _ => ?_, fun c _ => ?_, fun c _ => ?_, fun c _ => by rw [vacateForAffinityChange_machine]⟩
   · have hne : c ≠ oldCore := fun h => hc (by simp [h])
-    rw [vacateForAffinityChange_currentOnCore, if_neg (fun h => hne h.1)]
+    rw [vacateForAffinityChange_currentOnCore, ite_eq_right (fun h => hne h.1)]
   all_goals (unfold vacateForAffinityChange; split <;> simp)
 
 /-- WS-ZA ZA6.3: the requeue writes the new home's run queue alone. -/
@@ -823,7 +823,7 @@ theorem runDescheduleOnCore_confinedToCores (S : SystemState) (h : CoreId) (x : 
     fun c _ => by simp, fun c _ => ?_⟩
   · have hne : h ≠ c := fun e => hc (by simp [e])
     simp [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hne]
-  · rw [SystemState.runDescheduleOnCore_currentOnCore, if_neg (fun e => hc (by simp [e.1]))]
+  · rw [SystemState.runDescheduleOnCore_currentOnCore, ite_eq_right (fun e => hc (by simp [e.1]))]
   · unfold SystemState.runDescheduleOnCore
     simp only [SystemState.runRemoveOnCore_machine]
 

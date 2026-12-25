@@ -115,7 +115,7 @@ theorem simBootVSpaceRoot_translationsSafe :
   refine ⟨⟨VAddr.ofNat 0x1000, ?_⟩, ?_⟩
   · simp only [simBootVSpaceRoot, SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity,
       VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert]
-    rw [if_pos (by decide)]; rfl
+    rw [ite_eq_left (by decide)]; rfl
   · intro v p perms h
     simp only [simBootVSpaceRoot, SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity,
       VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert,

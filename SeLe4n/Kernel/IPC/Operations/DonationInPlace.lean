@@ -160,7 +160,7 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [donationPushFrame?_of st donor rid pr hRO hR hPrev hNext hCaller]
   dsimp only
-  rw [if_neg hk.1, hk.2]
+  rw [ite_eq_right hk.1, hk.2]
   -- The admission, from the guard's own facts: no invariant is asked.
   rw [donationPushRefusal?_eq_none hNe
     (fun o h => by obtain ⟨oR, hOR⟩ := (hOld o h).1; rw [hOR]; rfl)

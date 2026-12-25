@@ -2673,7 +2673,6 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.replyRecvCallerAwaitsReply_of_replyRecvCompletesSignalArm_ok,
   ``SeLe4n.Kernel.replyRecvDonationContext_superset,
   ``SeLe4n.Kernel.replyRecvRefusedOnEntry?_isSome_of_refused,
-  ``SeLe4n.Kernel.replyRecvRoutedRefusal_zero,
   ``SeLe4n.Kernel.syscallInvokeTyped_requires_right,
   ``SeLe4n.Kernel.resolveExtraCaps_empty,
   ``SeLe4n.Kernel.resolveExtraCaps_ungranted,

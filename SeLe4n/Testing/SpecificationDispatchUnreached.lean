@@ -111,7 +111,17 @@ def walk (roots : Array Name) : CoreM Walk := do
       (Except.ok <$> (Compiler.LCNF.toDecl c).run (phase := .base))
       (fun e => do return Except.error (← e.toMessageData.toString))
     match r with
-    | .error msg => w := { w with unreadable := w.unreadable.push (c, msg) }
+    | .error msg =>
+      -- From Lean 4.37 the compiler refuses a noncomputable constant before it
+      -- builds a body, where 4.28 built one.  Such a constant has no compiled
+      -- code; what it names is read off its kernel term instead, which names
+      -- every constant its compiled body could (an over-approximation, so a
+      -- reach is never missed).  Any other refusal is a failure.
+      if isNoncomputable env c then
+        if let some v := (env.find? c).bind (·.value? (allowOpaque := true)) then
+          work := (v.getUsedConstants.toList.map (·, c)) ++ work
+          continue
+      w := { w with unreadable := w.unreadable.push (c, msg) }
     | .ok d =>
       match d.value with
       | .code code =>

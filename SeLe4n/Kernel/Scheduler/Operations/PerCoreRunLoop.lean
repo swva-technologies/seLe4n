@@ -111,13 +111,13 @@ def tickClockedState (st : SystemState) (c : CoreId) : SystemState :=
 /-- **WS-SM SM5.I**: on the boot core the clock advances by exactly one. -/
 theorem tickClockedState_bootCore_timer (st : SystemState) :
     (tickClockedState st bootCoreId).machine.timer = timeAdd st.machine.timer 1 := by
-  unfold tickClockedState; rw [if_pos rfl]; exact tick_timer_succ st.machine
+  unfold tickClockedState; rw [ite_eq_left rfl]; exact tick_timer_succ st.machine
 
 /-- **WS-SM SM5.I**: on a non-boot core the clock is untouched (the
 single-authority rule: only the boot core advances the shared clock). -/
 theorem tickClockedState_nonBoot (st : SystemState) (c : CoreId)
     (hc : c ≠ bootCoreId) : tickClockedState st c = st := by
-  unfold tickClockedState; rw [if_neg hc]
+  unfold tickClockedState; rw [ite_eq_right hc]
 
 /-- **WS-SM SM5.I** (the per-core run-loop step): drive the verified per-core
 timer tick on core `coreId` against state `st`, returning the post-tick state
@@ -185,7 +185,7 @@ abbrev perCoreTimerTickPost (st : SystemState) (c : CoreId) : SystemState :=
 theorem perCoreTimerTickStep_invalid_core (st : SystemState) (coreId : UInt64)
     (h : ¬ coreId.toNat < numCores) :
     perCoreTimerTickStep st coreId = (st, PerCoreFlags.none) := by
-  unfold perCoreTimerTickStep; rw [dif_neg h]
+  unfold perCoreTimerTickStep; rw [dite_eq_right h]
 
 /-- **WS-SM SM5.I** (WS-ZA ZA6.2): on a valid core the step commits the domain
 accounting over the tick over the clocked state, and raises exactly the flags
@@ -196,7 +196,7 @@ theorem perCoreTimerTickStep_valid_core (st : SystemState) (coreId : UInt64)
       (perCoreTimerTickPost st ⟨coreId.toNat, h⟩,
        st.scheduler.reschedulePending.raised
          (perCoreTimerTickPost st ⟨coreId.toNat, h⟩).scheduler.reschedulePending) := by
-  unfold perCoreTimerTickStep; rw [dif_pos h]; rfl
+  unfold perCoreTimerTickStep; rw [dite_eq_left h]; rfl
 
 /-- **WS-SM SM5.I**: the step never *fabricates* SGIs — every core it pokes had
 its flag raised by the step's own commit (and was not already pending), so a
@@ -347,7 +347,7 @@ def perCoreRescheduleStepImpl (st : SystemState) (coreId : UInt64) : SystemState
 theorem perCoreRescheduleStep_invalid_core (st : SystemState) (coreId : UInt64)
     (h : ¬ coreId.toNat < numCores) :
     perCoreRescheduleStep st coreId = st := by
-  unfold perCoreRescheduleStep; rw [dif_neg h]
+  unfold perCoreRescheduleStep; rw [dite_eq_right h]
 
 /-- **WS-SM SM5.C.5**: on a valid core, a successful reschedule is committed
 verbatim. -/
@@ -355,7 +355,7 @@ theorem perCoreRescheduleStep_ok (st : SystemState) (coreId : UInt64)
     (h : coreId.toNat < numCores) (st' : SystemState)
     (hok : handleRescheduleSgiOnCore st ⟨coreId.toNat, h⟩ = .ok st') :
     perCoreRescheduleStep st coreId = st' := by
-  unfold perCoreRescheduleStep; rw [dif_pos h, hok]
+  unfold perCoreRescheduleStep; rw [dite_eq_left h, hok]
 
 /-- **WS-SM SM5.C.5**: on a valid core, a reschedule error is a no-op (the Rust
 handler has already EOI'd the SGI; the error short-circuits before any state
@@ -364,7 +364,7 @@ theorem perCoreRescheduleStep_error (st : SystemState) (coreId : UInt64)
     (h : coreId.toNat < numCores) (e : KernelError)
     (herr : handleRescheduleSgiOnCore st ⟨coreId.toNat, h⟩ = .error e) :
     perCoreRescheduleStep st coreId = st := by
-  unfold perCoreRescheduleStep; rw [dif_pos h, herr]
+  unfold perCoreRescheduleStep; rw [dite_eq_left h, herr]
 
 /-- **WS-SM SM5.C.5** (soundness): the reschedule step preserves the object-store
 invariant `invExt` — unconditionally, on every path.  The success path lifts

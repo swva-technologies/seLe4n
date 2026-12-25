@@ -53,7 +53,7 @@ theorem notificationSignalBoundOnCore_bound_written (nid : SeLe4n.ObjId) (badge 
   dsimp only
   rw [queueRemove_written st epId true t ep tcb hE hT]
   by_cases h0 : queueRemoveRefusal st true t ep tcb = 0
-  · rw [if_pos h0, if_pos h0]
+  · rw [ite_eq_left h0, ite_eq_left h0]
     have hR : t.isReserved = false := by
       cases hR : t.isReserved
       · rfl
@@ -65,6 +65,6 @@ theorem notificationSignalBoundOnCore_bound_written (nid : SeLe4n.ObjId) (badge 
       modifyTcb_eq_updateTcb _ hR hT2 (storeLeavesIndexAndTypes_of_getTcb? hT2)
     dsimp only
     rw [hStore]
-  · rw [if_neg h0, if_neg h0]
+  · rw [ite_eq_right h0, ite_eq_right h0]
 
 end SeLe4n.Kernel

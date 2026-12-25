@@ -75,7 +75,7 @@ def bodyOf? (env : Environment) (n : Name) : Option Expr :=
 the compiler runs in its place. -/
 def edges (env : Environment) (n : Name) : Array Name := Id.run do
   let mut out := (bodyOf? env n).map (termConsts ·) |>.getD #[]
-  if let some r := (Compiler.CSimp.ext.getState env).map.find? n then out := out.push r
+  if let some r := (Compiler.CSimp.ext.getState env).map.find? n then out := out.push r.toDeclName
   if let some r := Compiler.getImplementedBy? env n then out := out.push r
   out
 
@@ -277,7 +277,7 @@ argument `e` that a hypothesis `f … = .error e` names. -/
 def trustedSubject? (env : Environment) (isInternal : Name) (thm : Name) : Option Name := do
   -- a theorem: a declaration with a value that is no program (`bodyBearing`)
   let some t := env.find? thm | none
-  unless t.hasValue && !DeclarationKind.bodyBearing t do none
+  unless t.hasValue (allowOpaque := true) && !DeclarationKind.bodyBearing t do none
   -- the binders' types, outermost first, and the statement past them
   let rec go (e : Expr) (doms : Array Expr) : Array Expr × Expr :=
     match e with

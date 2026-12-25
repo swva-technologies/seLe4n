@@ -210,10 +210,10 @@ theorem abortPendingIpcOnEndpoint_tcb_lookup
                     pendingReceiveReplyCode := 0 } none) .ready) : TCB).withReturnFrame
                   Architecture.timeoutFrame), ?_, hAff1.symm⟩
         rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-          if_pos (beq_self_eq_true tid.toObjId)]
+          ite_eq_left (beq_self_eq_true tid.toObjId)]
       · refine ⟨t1, ?_, hAff1.symm⟩
         rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-          if_neg (by intro hc; exact hEq (eq_of_beq hc).symm)]
+          ite_eq_right (by intro hc; exact hEq (eq_of_beq hc).symm)]
         exact hk1
 
 /-- WS-OD OD1.4: the abort writes only TCBs and one endpoint, so every object of
@@ -250,10 +250,10 @@ theorem abortPendingIpcOnEndpoint_unwritten_kind_backward
       · exfalso
         subst hEq
         rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-          if_pos (beq_self_eq_true tid.toObjId)] at hPost
+          ite_eq_left (beq_self_eq_true tid.toObjId)] at hPost
         exact hNotTcb _ (Option.some.inj hPost ▸ hP)
       · rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-          if_neg (by intro hc; exact hEq (eq_of_beq hc).symm)] at hPost
+          ite_eq_right (by intro hc; exact hEq (eq_of_beq hc).symm)] at hPost
         exact hPost
 
 /-- WS-OD OD1.4: the abort never changes a thread's `schedContextBinding`.
@@ -285,11 +285,11 @@ theorem abortPendingIpcOnEndpoint_binding_backward
         by_cases hEq : k = tid.toObjId
         · subst hEq
           rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-            if_pos (beq_self_eq_true tid.toObjId)] at hPost
+            ite_eq_left (beq_self_eq_true tid.toObjId)] at hPost
           obtain rfl : t' = _ := (KernelObject.tcb.inj (Option.some.inj hPost)).symm
           exact ⟨tcb, lookupTcb_some_objects st1 tid tcb hLk, rfl⟩
         · rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-            if_neg (by intro hc; exact hEq (eq_of_beq hc).symm)] at hPost
+            ite_eq_right (by intro hc; exact hEq (eq_of_beq hc).symm)] at hPost
           exact ⟨t', hPost, rfl⟩
       obtain ⟨t1, h1, hb1⟩ := hMid
       obtain ⟨t0, h0, hb0⟩ := endpointQueueRemove_getTcb_backward_upToField
@@ -325,11 +325,11 @@ theorem abortPendingIpcOnEndpoint_scBindingWords_backward
         by_cases hEq : k = tid.toObjId
         · subst hEq
           rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-            if_pos (beq_self_eq_true tid.toObjId)] at hPost
+            ite_eq_left (beq_self_eq_true tid.toObjId)] at hPost
           obtain rfl : t' = _ := (KernelObject.tcb.inj (Option.some.inj hPost)).symm
           exact ⟨tcb, lookupTcb_some_objects st1 tid tcb hLk, rfl⟩
         · rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-            if_neg (by intro hc; exact hEq (eq_of_beq hc).symm)] at hPost
+            ite_eq_right (by intro hc; exact hEq (eq_of_beq hc).symm)] at hPost
           exact ⟨t', hPost, rfl⟩
       obtain ⟨t1, h1, hb1⟩ := hMid
       obtain ⟨t0, h0, hb0⟩ := endpointQueueRemove_getTcb_backward_upToField
@@ -373,7 +373,7 @@ theorem abortPendingIpcOnEndpoint_tcb_forward_of_ne
       subst h
       refine ⟨t1, ?_, hI1.symm, (hEqT ▸ hB1).symm⟩
       rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-        if_neg (by intro hc; exact hNe (eq_of_beq hc).symm)]
+        ite_eq_right (by intro hc; exact hNe (eq_of_beq hc).symm)]
       exact h1
 
 /-- WS-OD OD1.4: the notification instance — `ipcInvariant` carries backwards. -/
@@ -472,7 +472,7 @@ theorem abortPendingIpcOnEndpoint_unwritten_kind_forward
         rw [lookupTcb_some_objects st1 tid tcb hLk] at hMid
         exact hNotTcb tcb (Option.some.inj hMid ▸ hP)
       rw [ObjectStore.getElem?_insert _ _ _ hInv1,
-        if_neg (by intro hc; exact hNe (eq_of_beq hc).symm)]
+        ite_eq_right (by intro hc; exact hNe (eq_of_beq hc).symm)]
       exact hMid
 
 /-- WS-OD OD1.4: the SchedContext instance, forwards.

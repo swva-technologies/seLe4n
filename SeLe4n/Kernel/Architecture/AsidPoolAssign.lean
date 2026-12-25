@@ -88,7 +88,7 @@ theorem asidPoolNamedAt_iff (st : SystemState) (slot : Nat) (pool : SeLe4n.ObjId
   unfold asidPoolNamedAt AsidPoolTable.poolAt? asidEntryRoot? asidEntryWord
   generalize st.asidPools.poolWord slot = w at hz
   obtain ⟨n⟩ := pool
-  rw [if_neg hz]
+  rw [ite_eq_right hz]
   simp only [beq_iff_eq, Option.some.injEq, SeLe4n.ObjId.mk.injEq]
 
 /-- **A slot is taken when it holds a pool.** -/
@@ -178,7 +178,7 @@ theorem asidPoolFreeAsid?_spec {st : SystemState} {slot : Nat} {a : SeLe4n.ASID}
   obtain ⟨i, hi, hf⟩ := List.exists_of_findSome?_eq_some h
   have hLt : i < asidPoolSize := List.mem_range.mp hi
   by_cases hF : asidFreeToAssign st (asidPoolEntry slot i) = true
-  · rw [if_pos hF] at hf
+  · rw [ite_eq_left hF] at hf
     cases hf
     unfold asidFreeToAssign at hF
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hF
@@ -192,7 +192,7 @@ theorem asidPoolFreeAsid?_spec {st : SystemState} {slot : Nat} {a : SeLe4n.ASID}
       rw [asidPoolCount_mul_asidPoolSize] at this; exact this
     rw [asidPoolEntry_eq, SeLe4n.ASID.poolSlot_eq, SeLe4n.ASID.val_ofNat hN]
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ hPos, Nat.div_eq_of_lt hLt, Nat.zero_add]
-  · rw [if_neg hF] at hf
+  · rw [ite_eq_right hF] at hf
     cases hf
 
 /-- **The first free entry's index, as a word**: entries `i`, `i + 1`, … of
@@ -218,7 +218,7 @@ theorem asidPoolFreeAsidLoop_eq_index (st : SystemState) (slot : Nat) :
     simp only [asidPoolFreeAsidLoop, asidPoolFreeIndexLoop]
     by_cases hF : asidFreeToAssign st (asidPoolEntry slot i) = true
     · simp only [hF, ↓reduceIte]
-      rw [if_pos (by omega)]
+      rw [ite_eq_left (by omega)]
     · simp only [hF, Bool.false_eq_true, ↓reduceIte]
       exact asidPoolFreeAsidLoop_eq_index st slot n (i + 1) (by omega)
 
@@ -263,7 +263,7 @@ theorem asidPoolFreeIndexWordLoop_eq (st : SystemState) (slot : Nat) :
     have hw : UInt16.ofNat i < 512 := by
       rw [UInt16.lt_iff_toNat_lt, hN]; show i < 512; omega
     unfold asidPoolFreeIndexWordLoop
-    rw [dif_pos hw, hN]
+    rw [dite_eq_left hw, hN]
     simp only [asidPoolFreeIndexLoop]
     split
     · exact hN
@@ -323,8 +323,8 @@ theorem asidPoolAssignChecks_ok {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} {s
   split at h
   · rename_i r hR
     by_cases hV : r.asid ≠ SeLe4n.ASID.invalid
-    · rw [if_pos hV] at h; cases h
-    · rw [if_neg hV] at h
+    · rw [ite_eq_left hV] at h; cases h
+    · rw [ite_eq_right hV] at h
       cases hT : asidPoolTaken st (asidPoolBaseOf st pool)
       · simp only [hT, Bool.not_false, ↓reduceIte] at h; cases h
       · simp only [hT, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -462,7 +462,7 @@ theorem asidPoolAssignAdmitted_of_checks {pool : SeLe4n.ObjId} {rootId : SeLe4n.
   rw [asidPoolFreeAsid?_eq_index] at hF
   by_cases hI : asidPoolFreeIndex st (asidPoolBaseOf st pool) < asidPoolSize
   · simp [hV, hI]
-  · rw [if_neg hI] at hF; cases hF
+  · rw [ite_eq_right hI] at hF; cases hF
 
 /-- **An admitted assign is its writes.** -/
 theorem asidPoolAssign_of_admitted {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} {st : SystemState}

@@ -103,7 +103,7 @@ theorem receiveTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep :
   have hO1r := (hFr.other _ hNeER hNeSR hNxR).trans hRo
   unfold endpointReceiveDualOnCore
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hPop]
-  rw [if_neg (by revert hNC; cases sTcb.ipcState <;> simp)]
+  rw [ite_eq_right (by revert hNC; cases sTcb.ipcState <;> simp)]
   have hM2 : storeTcbIpcStateAndMessage (storePopHead st endpointId false s sTcb.queueNext) s
       .ready none = .ok ((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
         receiverReady) :=
@@ -350,7 +350,7 @@ theorem receiveTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId} {ep :
     subst hs
     rw [hT] at hT'; cases hT'
     subst hP'
-    rw [if_neg (by revert hNC; unfold senderNotCaller; cases sTcb.ipcState <;> simp)] at h
+    rw [ite_eq_right (by revert hNC; unfold senderNotCaller; cases sTcb.ipcState <;> simp)] at h
     split at h
     · cases h
     · rename_i S2 hS2
@@ -520,7 +520,7 @@ theorem receiveTake_dequeuedNoCall (st : SystemState) (endpointId : SeLe4n.ObjId
     split
     · rfl
     · rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.getTcb?_mapTcbInPlace,
-        if_neg hRS]
+        ite_eq_right hRS]
   have h1 : rendezvousDequeuedCall (W.1.updateTcb receiver (callReceiverTcb msg)) s =
       rendezvousDequeuedCall W.1 s := by
     unfold rendezvousDequeuedCall; rw [hL]
@@ -611,7 +611,7 @@ theorem receiveTake_delivered_of_message (st : SystemState) (endpointId : SeLe4n
       split
       · rfl
       · rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.getTcb?_mapTcbInPlace,
-          if_neg hRS]
+          ite_eq_right hRS]
     have h1 : rendezvousDequeuedCall S4 s = rendezvousDequeuedCall W.1 s := by
       unfold rendezvousDequeuedCall; rw [hL]
     rw [h1, show W.1 = enqueueRunnableOnCore (P.updateTcb s receiverReady)
@@ -761,7 +761,7 @@ theorem receiveTake_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.ObjI
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_pos hd]
+            ite_eq_left hd]
         unfold rendezvousDequeuedCall
         rw [hL]
         cases W1.getTcb? d0 <;> simp [callReceiverTcb]
@@ -769,7 +769,7 @@ theorem receiveTake_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.ObjI
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_neg hd]
+            ite_eq_right hd]
         have h' : rendezvousDequeuedCall S0 d0 = rendezvousDequeuedCall W1 d0 := by
           unfold rendezvousDequeuedCall; rw [hL]
         rw [h', rendezvousDequeuedCall_of_objectsAgreeOffRunLinks hA d0]
@@ -842,7 +842,7 @@ theorem receiveTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
       show lookupTcb (W.1.updateTcb receiver _) d0 = _
       simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
       rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-        if_pos hd]
+        ite_eq_left hd]
     unfold rendezvousDequeuedCall
     rw [hL]
     cases W.1.getTcb? d0 <;> simp [callReceiverTcb]
@@ -850,7 +850,7 @@ theorem receiveTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
       show lookupTcb (W.1.updateTcb receiver _) d0 = _
       simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
       rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-        if_neg hd]
+        ite_eq_right hd]
     have h' : rendezvousDequeuedCall S4 d0 = rendezvousDequeuedCall W.1 d0 := by
       unfold rendezvousDequeuedCall; rw [hL]
     rw [h', hW1, rendezvousDequeuedCall_of_objectsAgreeOffRunLinks hA d0]
@@ -1009,8 +1009,8 @@ theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
     subst hs
     rw [hT] at hT'; cases hT'
     subst hP'
-    rw [if_pos (by revert hNC; unfold callerLinksReply; cases sTcb.ipcState <;> simp),
-      if_pos (by
+    rw [ite_eq_left (by revert hNC; unfold callerLinksReply; cases sTcb.ipcState <;> simp),
+      ite_eq_left (by
         revert hNC; unfold callerLinksReply; cases sTcb.ipcState <;>
           cases sTcb.ipcCanGrant <;> cases sTcb.ipcCanGrantReply <;> simp)] at h
     split at h
@@ -1082,7 +1082,7 @@ theorem receiveCallTakeState_callerBlocked (st : SystemState) (endpointId : SeLe
       some (.blockedOnReply endpointId) := by
   unfold receiveCallTakeState
   rw [SystemState.updateTcb_eq_mapTcbInPlace _ receiver, SystemState.getTcb?_mapTcbInPlace,
-    if_neg hRS, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+    ite_eq_right hRS, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
     getTcb?_modifyObject_replyWithCaller, SystemState.updateTcb_eq_mapTcbInPlace,
     SystemState.mapTcbInPlace_getTcb?_self, hP]
   simp [callCallerTcb]
@@ -1219,8 +1219,8 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
     modifyTcb_eq_updateTcb (callCallerTcb endpointId) hSRes hFr.head_tcb (hFr.leaves hLH)
   unfold endpointReceiveDualOnCore
   simp only [hEp, hH, hPop]
-  rw [if_pos (by revert hCall; cases sTcb.ipcState <;> simp)]
-  rw [if_pos (by revert hCall; cases sTcb.ipcState <;> simp)]
+  rw [ite_eq_left (by revert hCall; cases sTcb.ipcState <;> simp)]
+  rw [ite_eq_left (by revert hCall; cases sTcb.ipcState <;> simp)]
   rw [hM2]
   simp only []
   generalize blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb
@@ -1356,7 +1356,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
       ((updateTcb_get?_ne_of_findsKey _ hT3s hFS3 hNeSQ).trans hS3q)
   refine ⟨?_, ?_, ?_, ?_, hK5, hL5, hOk5,
     fun rp' hrp' => ?_, ?_, ?_, ?_⟩
-  · rw [if_neg (fun e => hRS (eq_of_beq e).symm)]
+  · rw [ite_eq_right (fun e => hRS (eq_of_beq e).symm)]
     unfold SystemState.linkCallerReply SystemState.linkReply
     simp only [hRp2, hFree, ↓reduceIte, hStR, hT3s, hRO3, hSt4, hM5]
   · rw [hX_s]
@@ -1480,8 +1480,8 @@ theorem receiveCallNoLinkTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.Ob
     subst hs
     rw [hT] at hT'; cases hT'
     subst hP'
-    rw [if_pos (by revert hNC; unfold callerLinksNoReply; cases sTcb.ipcState <;> simp),
-      if_neg (by
+    rw [ite_eq_left (by revert hNC; unfold callerLinksNoReply; cases sTcb.ipcState <;> simp),
+      ite_eq_right (by
         revert hNC; unfold callerLinksNoReply; cases sTcb.ipcState <;>
           cases sTcb.ipcCanGrant <;> cases sTcb.ipcCanGrantReply <;> cases replyId <;> simp)] at h
     split at h

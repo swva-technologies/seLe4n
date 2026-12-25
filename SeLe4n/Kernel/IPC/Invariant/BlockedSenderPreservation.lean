@@ -246,7 +246,7 @@ theorem applyCallDonationOnCore_preserves_donationOwnerFlowsToHolder
             unfold replyDonationReturn?
             rw [show lookupTcb st holder = some tcb' from by
                   unfold lookupTcb
-                  rw [if_neg (lookupTcb_some_not_reserved st' holder tcb' hLook)]
+                  rw [ite_eq_right (lookupTcb_some_not_reserved st' holder tcb' hLook)]
                   exact hRead]
             simp only [hBind, Option.some.injEq, Prod.mk.injEq]
             exact ⟨hS, hO⟩
