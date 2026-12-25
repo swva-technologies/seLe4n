@@ -16,9 +16,12 @@ and no row grown; the QEMU heap check reads 0 allocations.
 
 - `userWordAt` reads the captured (address, word) pairs with 32-bit byte
   offsets and word counters (`userWordAtImpl`, out of line so the answer is
-  returned unboxed once). A capture buffer of 2^32 bytes or more now reads as
-  no words; `userWordAt_captured`, `ipcBufferReadMr_syncUserWord` and
-  `ipcBufferReadMr_captured` take the buffer below that size (`hSmall`).
+  returned unboxed once). The entry's pair count is a 16-bit word
+  (`MachineState.entryWordCount`; the HAL's buffer holds a few hundred
+  pairs, and `syncUserWords` stores the count it is handed as one),
+  so every pair lies below `2 ^ 20` bytes and the read is the specification's
+  on every buffer, with no new premise on `userWordAt_captured`,
+  `ipcBufferReadMr_syncUserWord` or `ipcBufferReadMr_captured`.
 - The capture of a sender's overflow slots walks on words:
   `nextResolvedSlotW`, `runExtentW` and `overflowStopW`, joined to the
   specification's walk by `nextResolvedSlotW_toNat`, `runExtentW_toNat` and

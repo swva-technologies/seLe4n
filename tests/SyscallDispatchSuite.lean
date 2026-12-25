@@ -633,7 +633,7 @@ private def sd037_entryWordPairs : IO Unit := do
     "a pair must decode to the address and word it was laid out from"
   -- The kernel's own read (`userWordAt`, compiled as `userWordAtImpl`), over a
   -- machine holding the pairs.
-  let held (n : Nat) : SeLe4n.MachineState :=
+  let held (n : UInt16) : SeLe4n.MachineState :=
     { (default : SeLe4n.Model.SystemState).machine with entryWordBytes := bytes, entryWordCount := n }
   expect "sd037d_the_first_pair_wins"
     (userWordAt (held 3) (pa 0x1000) == 0x0807060504030201)

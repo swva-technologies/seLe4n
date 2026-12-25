@@ -63,8 +63,7 @@ Security goals:
      of a different message.
    - Control: the kernel computes every address and reads only the captured
      (address, word) pairs; `ipcBufferReadMr_captured` states the HAL's
-     duty as the hypothesis `PairsHoldMemory` (no axiom), for a capture
-     buffer below 2^32 bytes (a larger one reads as no words); the QEMU heap
+     duty as the hypothesis `PairsHoldMemory` (no axiom); the QEMU heap
      exerciser checks each captured word against the word the test wrote.
      Verifying the capture routine itself (Kani or Verus) is later work.
 
