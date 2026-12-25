@@ -151,7 +151,7 @@ theorem cutCancelledCallerHead (c : CoreId) (st : SystemState) (tcb : TCB) :
       rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq s s1 _ _ hS]
       exact h)
     (fun s _ _ _ _ h _ _ _ => by
-      dsimp only
+      dsimp -failIfUnchanged only
       rw [markKeyChangeFrom_runQueueOnCore, SystemState.updateTcb_scheduler]; exact h)
     st tcb rfl
 
@@ -232,7 +232,7 @@ theorem cancelYieldTo_preserves_projection_of_hidden (st : SystemState) (t : SeL
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)).trans
         (projectedObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) st
           _ SchedContext.yieldCleared hInv
-          (fun x => by simp [projectKernelObject, SchedContext.yieldCleared])).projection
+          (fun x => by simp [projectKernelObject, SchedContext.yieldCleared] <;> rfl)).projection
   · rfl
 
 -- Folded: with the candidate a link word, `whnf` of the scheduling point's

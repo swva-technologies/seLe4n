@@ -718,12 +718,12 @@ theorem threadHoldsShrink.cutStep (s : SystemState) (tcb : TCB) :
     (fun s' => (∀ c, s'.scheduler.currentOnCore c = s.scheduler.currentOnCore c) ∧
       s'.machine = s.machine)
     (fun a a1 _ _ _ hP _ _ hS => by
-      dsimp only at hP ⊢
+      dsimp -failIfUnchanged only at hP ⊢
       rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq a a1 _ _ hS,
         SystemState.updateSchedContext_machine, storeObject_machine_eq _ _ _ _ hS]
       exact hP)
     (fun _ _ _ _ _ hP _ _ _ => by
-      dsimp only at hP ⊢
+      dsimp -failIfUnchanged only at hP ⊢
       refine ⟨fun c => ?_, ?_⟩
       · rw [markKeyChangeFrom_currentOnCore, SystemState.updateTcb_scheduler]; exact hP.1 c
       · rw [markKeyChangeFrom_machine, SystemState.updateTcb_machine]; exact hP.2)

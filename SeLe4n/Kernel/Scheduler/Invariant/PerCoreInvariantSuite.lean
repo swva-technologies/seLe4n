@@ -3712,8 +3712,9 @@ theorem timerTickOnCorePrepared_preserves_contextMatchesCurrentOnCore (st : Syst
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_contextMatchesCurrentOnCore
   · exact hInv
-  · simpa only [contextMatchesCurrentOnCore, SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
-      using h
+  · unfold contextMatchesCurrentOnCore at h ⊢
+    simp only [SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
+    exact h
 
 /-- WS-SM SM5.I.8 (capstone): the per-core timer tick preserves the full
 register-bank+Nodup base safety invariant on the operated core `c`, composing the

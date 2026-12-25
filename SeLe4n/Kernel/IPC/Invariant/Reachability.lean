@@ -654,7 +654,9 @@ theorem donationChainWitness_wellFormed :
       rw [donationChainWitness_lookup_cases]
       simp [hInnerNe, hOuterNe]
     · split at hR
-      · cases hR; simp [Reply.next, ReplyStackLink.ofCodes, witnessChainOuterReply] at hNext
+      · cases hR
+        simp [Reply.next, ReplyStackLink.ofCodes, witnessChainOuterReply] at hNext <;>
+          (revert hNext; by_cases hw : donationChainWitnessInner.word = 0 <;> simp [hw])
       · split at hR
         · cases hR
         · cases hR

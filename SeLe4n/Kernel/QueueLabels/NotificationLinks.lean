@@ -201,7 +201,8 @@ theorem linkNtfnWaiter {st st' : SystemState} {w : SeLe4n.ThreadId} {tail : Opti
     rw [h3] at h
     have I3 := modifyTcb_preserves_objects_invExt hInv h3
     have H3 : notificationLabelsAgree ctx st3 := modifyTcb hInv h3 H fun _ hx =>
-      linksWrite H hx (fun u hu => by simpa using hL u (SeLe4n.ThreadId.of_linkNorm_eq_some hu)) (by simp)
+      linksWrite H hx (fun u hu => by
+        exact hL u (SeLe4n.ThreadId.of_linkNorm_eq_some hu)) (by simp)
     unfold relinkNtfnNext modifyTcbOpt at h
     cases tail with
     | none => cases h; exact H3

@@ -1701,9 +1701,9 @@ theorem schedContextReturnLinks_stepCovers (e : CoreId) (st : SystemState)
   generalize hS2 : (st.rewriteObject vS.val _ adm).updateTcb tid
       (fun t => { t with scBindingScCode := 0, scBindingOwnerCode := 0 }) = S2 at hK2 hA2 hInv2
   have hSch2 : S2.scheduler = st.scheduler := by
-    rw [← hS2]; simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]
+    rw [← hS2]; rw [SystemState.updateTcb_scheduler]; erw [SystemState.rewriteObject_scheduler]
   have hMach2 : S2.machine = st.machine := by
-    rw [← hS2]; simp only [SystemState.updateTcb_machine, SystemState.rewriteObject_machine]
+    rw [← hS2]; rw [SystemState.updateTcb_machine]; erw [SystemState.rewriteObject_machine]
   -- The flag on the running core: the objects of `S2`, its scheduler but a flag.
   suffices key : ∀ S3 : SystemState, S3.objects = S2.objects →
       (∀ c, S3.scheduler.currentOnCore c = st.scheduler.currentOnCore c) →

@@ -1686,7 +1686,7 @@ theorem severUnheldSchedContext_preserves_projection (ctx : LabelingContext)
     hIdx hS1
   have hP1 := storeObject_projectionStable_preserves_projection ctx observer _ s1
     s.toObjId _ (.schedContext sc) hSc
-    (by simp [projectKernelObject, donationSeverSchedContext]) hObjInv hS1
+    (by simp [projectKernelObject, donationSeverSchedContext] <;> rfl) hObjInv hS1
   exact ⟨(storeDonationHeadPop_preserves_projection ctx observer hC1 hInv1 hClear).trans hP1,
     storeDonationHeadPop_preserves_objectIndexSetComplete hInv1 hC1 hClear⟩
 

@@ -1121,7 +1121,7 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
     · simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]; exact hF
   · refine currentKeptOffCore_of_eq fun c _ => ?_
     rw [bindQueueStage_currentOnCore]
-    simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler]
+    simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject]
   · apply SystemState.releasePlace_objects_invExt
     split
     · exact SystemState.runEnqueueOnCore_objects_invExt _ _ _ _ hInv2
@@ -1393,15 +1393,17 @@ theorem schedContextUnbind_stepCovers (st st' : SystemState) (vScId : SeLe4n.Val
             (st.rewriteObject vScId.val _ hAdm) ⟨vScId.val.word⟩))
         refine ⟨stepCovers_of_frame (schedKeyView_eq_of_keyInputsEq hK2)
           (budgetEligibleView_eq_of_keyInputsEq hK2)
-          (fun c _ t ht => ?_) (fun c _ => ?_) (fun c _ hF => ?_), ?_⟩
+          (fun c _ t ht => ?_) (fun c _ => ?_) (fun c _ hF => ?_)
+          (hRes := by erw [SchedContextOps.purgeReplenishment_machine]; rfl)
+          (hBank := banksKeptOffCore_of_eq (by erw [SchedContextOps.purgeReplenishment_machine]; rfl)), ?_⟩
         · rw [SystemState.queuedOn_of_getTcb? (SchedContextOps.purgeReplenishment_getTcb? _ _ t),
             (SystemState.RunCoresAgree.rewriteObject_not_tcb hAdm hObjInv
               (fun t h => by rw [hScRaw] at h; cases h) (fun t h => by cases h)).queuedOn] at ht
           exact ht
-        · dsimp only; rw [SchedContextOps.purgeReplenishment_currentOnCore]; rfl
-        · dsimp only
+        · dsimp -failIfUnchanged only; rw [SchedContextOps.purgeReplenishment_currentOnCore]; rfl
+        · dsimp -failIfUnchanged only
           rw [SchedContextOps.purgeReplenishment_reschedulePendingOnCore]; exact hF
-        · dsimp only
+        · dsimp -failIfUnchanged only
           exact SchedContextOps.purgeReplenishment_objects_invExt _ _ hInv1
   · contradiction
 

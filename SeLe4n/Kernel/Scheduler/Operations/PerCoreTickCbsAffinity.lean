@@ -686,7 +686,9 @@ theorem timerTickOnCorePrepared_preserves_replenishQueueAffinityConsistentOnCore
   · intro c'
     have := hCons c'
     unfold replenishQueueAffinityConsistentOnCore at this ⊢
-    simpa only [SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore] using this
+    intro scId t hm sc hsc tid hb
+    simp only [SchedulerState.setLastTimeoutErrorsOnCore_replenishQueueOnCore] at hm
+    exact this scId t hm sc hsc tid hb
 
 /-- WS-SM SM5.I: a successful `scheduleEffectiveOnCore` preserves affinity (it frames
 every replenish queue and preserves `determineTargetCore` / `boundThread`). -/
