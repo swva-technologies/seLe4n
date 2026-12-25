@@ -1,3 +1,75 @@
+## v0.37.192 — Notifications wait on a priority ring (WS-WQ WQ1.1, WQ1.2)
+
+The first two rows of WS-WQ, which puts the kernel's wait queues in seL4
+MCS's shape (`docs/planning/WAIT_QUEUE_PLAN.md`). A notification's waiters
+were a first-in-first-out queue with a head and a tail; they are now a
+circular ring through the waiting threads, held by one word on the
+notification, ordered by base priority and first-come within a priority, as
+seL4 MCS's `tcbAppend`.
+
+### The ring library (WQ1.1)
+
+- `SeLe4n/Kernel/IPC/WaitRing/` states a ring over link-reading functions:
+  its chain, rotation, splice and frame lemmas, the run leaders (the first
+  waiter of each priority run, linked by their own pair), the leader walk
+  with its 256-step bound, `insert_spec`, `remove_spec`, and the per-level
+  bounded-wait theorem. It imports only core.
+
+### Notifications on the ring (WQ1.2)
+
+- `Notification` keeps one word, `waitHeadCode`; the tail is the head's
+  predecessor. `TCB.ntfnPrev`/`ntfnNext` are renamed `waitPrev`/`waitNext`
+  and joined by `runLeadPrev`/`runLeadNext`.
+- A wait inserts by priority, walking only the run leaders
+  (`WaitRing.insertPoint`); a signal pops the head; cancel, finalise and
+  timeout remove (`WaitRing.removeLinks`, which clears all four of the
+  thread's links, so a thread off every ring holds none). A blocking wait no
+  longer refuses for a full queue.
+- A priority change re-sorts a waiting thread (`reprioritiseThread`,
+  seL4-MCS's `reorderNTFN`): it leaves its ring, takes the priority and
+  rejoins by it. The frozen mirror does the same (`frozenRequeueNtfnWaiter`).
+- `notificationWaiterConsistent` is restated over the ring, and every proof
+  family it fed is re-proved: the IPC bundle, scheduling keys, slot
+  confinement, mapping records, run queues, saved registers, kernel records
+  (the priority operations are now a core frame, since the ring links are in
+  the full record view), queue labels, context lenders and non-interference
+  (each ring write keeps a thread's links inside its label,
+  `WaitRing/Labels.lean`).
+- Every SMP lock footprint that relinks a ring names the neighbours it
+  writes (`RingNeighbours`, `lockSetExtendRing`); the priority footprints
+  name the neighbours the removal and the re-insertion relink
+  (`reprioritiseRings`, write set `reprioritiseThread_objects_off`). The
+  largest footprint is 14 locks of 32.
+
+### Tests
+
+- The SMP notification suite gains a re-sort scenario (a raised waiter is
+  signalled first, a lowered one last, and the footprint names both
+  neighbours), and its ring walk stops at the head.
+
+### Allocation
+
+- Cancelling a notification waiter (a suspend, a delete, a thread's
+  finalisation) read the queue's new first waiter after the link writes, so
+  the store was held across them and the first write copied the whole object
+  table (1 MiB) and the state record; the QEMU heap gate caught it on every
+  such entry. The compiled forms read it first and pass it to the out-of-line
+  writes (`removeFromNotificationWaitQueue_eq_code`,
+  `storeNotificationBlockedCancelled_eq_code`), and the priority re-join does
+  the same (`requeueNtfnWaiter_eq_code`). Every kernel entry reads 0 again.
+- A notification's carve is 152 bytes (its tail word is gone) and a thread's
+  1896 (the two run-leader links).
+
+### Pins
+
+- The ring's list model (`WaitRing.insert`, `remove`, `walk`, `leaders`,
+  `view`, the record view `TCB.ringLinks` and the rest) is proof-only and
+  marked `noncomputable`; the insertion point compiles only through its
+  word-counted form (`insertPoint_eq_code`).
+- The compiled-reach pin drops the retired tail and unlink helpers and the
+  optional-thread write (eleven rows) and lists the ring's footprint
+  resolvers and frozen ring mirror that only suites call (sixteen rows).
+
 ## v0.37.190 — The kernel moves to Lean 4.37.1 (WS-SX SX53.3 part 3.9.6)
 
 The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the

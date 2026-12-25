@@ -25,7 +25,7 @@ namespace SeLe4n.Kernel.WaitRing
 abbrev Word := UInt64
 
 /-- Point update of a link function. -/
-def upd {β : Type} (f : Word → β) (a : Word) (v : β) : Word → β := fun x => if x = a then v else f x
+noncomputable def upd {β : Type} (f : Word → β) (a : Word) (v : β) : Word → β := fun x => if x = a then v else f x
 
 @[simp] theorem upd_same {β : Type} (f : Word → β) (a : Word) (v : β) : upd f a v a = v := by simp [upd]
 theorem upd_ne {β : Type} (f : Word → β) {a x : Word} (v : β) (h : x ≠ a) : upd f a v x = f x := by

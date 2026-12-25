@@ -589,7 +589,7 @@ notification transitions it to `.idle` — `notificationQueueWellFormed` require
 a `.waiting` notification to have a nonempty queue.  A `.waiting` notification
 has `pendingBadge = none`, so the `.idle` transition is well-formed by
 construction. -/
-def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? tid with
   | some tcb =>
       match tcb.ipcState with
@@ -608,6 +608,77 @@ def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) :
           | none => st
       | _ => st
   | none => st
+
+/-- **A notification waiter's leaving, as an update of the notification's cell**
+(`headCode` the queue's first waiter once the waiter has left,
+`WaitRing.removeHead`): the notification names that first waiter, and a
+`.waiting` notification whose queue empties goes `.idle`, as
+`removeFromNotificationWaitQueue` rewrites it.  `ObjectStore.modify` hands the
+update the cell exclusively, so it is rewritten where it stands. -/
+@[inline] def cancelledNotificationObject (headCode : UInt64) : KernelObject → KernelObject
+  | .notification n =>
+    .notification { n with
+      waitHeadCode := headCode
+      state := if n.state = .waiting ∧ headCode = 0 then .idle else n.state }
+  | o => o
+
+/-- The writes of `removeFromNotificationWaitQueue`, each in its slot, with the
+queue's new first waiter `headCode` already read: the rings closed over `tid`,
+then the notification's cell rewritten where it stands
+(`cancelledNotificationObject`).  Out of line, so the read is an argument: it is
+made before the store is written, and the store reaches the writes unshared. -/
+@[noinline] def removeNtfnWaiterWrites (st : SystemState) (oid : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (h headCode : UInt64) : SystemState :=
+  let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h tid.word }
+  st1.modifyObject oid (cancelledNotificationObject headCode)
+
+/-- The compiled unlink: the new first waiter read off the store before any
+write.  Read where the specification binds it, the compiler placed the read
+after the link writes and held the store across them, so the first write copied
+the whole object table. -/
+def removeFromNotificationWaitQueueCode (st : SystemState) (tid : SeLe4n.ThreadId) :
+    SystemState :=
+  match st.getTcb? tid with
+  | some tcb =>
+      match tcb.ipcState with
+      | .blockedOnNotification oid =>
+          match st.getNotificationWitnessed? oid with
+          | some ⟨notif, _⟩ =>
+              removeNtfnWaiterWrites st oid tid notif.waitHeadCode
+                (WaitRing.removeHead st.objects notif.waitHeadCode tid.word)
+          | none => st
+      | _ => st
+  | none => st
+
+/-- The compiled unlink is the unlink: the notification's rewrite is the
+table's `insert` on a key that is present, which is `modify`. -/
+@[csimp] theorem removeFromNotificationWaitQueue_eq_code :
+    @removeFromNotificationWaitQueue = @removeFromNotificationWaitQueueCode := by
+  funext st tid
+  unfold removeFromNotificationWaitQueue removeFromNotificationWaitQueueCode
+  cases st.getTcb? tid with
+  | none => rfl
+  | some tcb =>
+    dsimp only
+    cases tcb.ipcState with
+    | blockedOnNotification oid =>
+      dsimp only
+      cases hW : st.getNotificationWitnessed? oid with
+      | none => rfl
+      | some p =>
+        obtain ⟨notif, hN⟩ := p
+        dsimp only
+        unfold removeNtfnWaiterWrites SystemState.rewriteObject SystemState.modifyObject
+        have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+        have hNo' : (WaitRing.removeLinks st.objects notif.waitHeadCode tid.word)[oid]? =
+            some (.notification notif) := by
+          rw [(WaitRing.LinkRewrite.removeLinks _ _ _).non_tcb fun x e => by
+            rw [hNo] at e; cases e]
+          exact hNo
+        dsimp only
+        rw [ObjectStore.modify_of_getElem? hNo']
+        rfl
+    | _ => rfl
 
 /-- WS-UC UC3: the unlink never shrinks the object store. -/
 @[simp] theorem le_removeFromNotificationWaitQueue_objects_capacity {n : Nat} (st : SystemState)

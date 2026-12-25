@@ -3177,8 +3177,13 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def removeFromAllEndpointQueues[^\n]*
 # WS-ZA ZA4.4: the notification removal is O(1) — it reads the victim's own
 # `ipcState` for the one queue to edit and rewrites that notification through
 # the witnessed lookup; it no longer folds over the object store.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def removeFromNotificationWaitQueue[^\n]*\n  match st\.getTcb\? tid with\n  \| some tcb =>\n      match tcb\.ipcState with\n      \| \.blockedOnNotification oid =>\n          match st\.getNotificationWitnessed\? oid with\n          \| some ⟨notif, hN⟩ =>(\n([ \t][^\n]*)?)*                \{ st with objects := WaitRing\.removeLinks st\.objects notif\.waitHeadCode tid\.word \}\n              st1\.rewriteObject oid \(\.notification notif'"'"'\)" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def removeFromNotificationWaitQueue[^\n]*\n  match st\.getTcb\? tid with\n  \| some tcb =>\n      match tcb\.ipcState with\n      \| \.blockedOnNotification oid =>\n          match st\.getNotificationWitnessed\? oid with\n          \| some ⟨notif, hN⟩ =>(\n([ \t][^\n]*)?)*                \{ st with objects := WaitRing\.removeLinks st\.objects notif\.waitHeadCode tid\.word \}\n              st1\.rewriteObject oid \(\.notification notif'"'"'\)" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def removeFromNotificationWaitQueue[^\n]*(\n([ \t][^\n]*)?)*objects\.fold" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
+# WS-WQ: compiled, the new first waiter is read before any write and handed to
+# the out-of-line writes, which rewrite the notification in its cell.
+run_check "INVARIANT" bash -lc 'rg -U -n "^def removeFromNotificationWaitQueueCode[^\n]*(\n([ \t][^\n]*)?)*              removeNtfnWaiterWrites st oid tid notif\.waitHeadCode\n                \(WaitRing\.removeHead st\.objects notif\.waitHeadCode tid\.word\)" SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean'
+run_check "INVARIANT" rg -n -U '@\[csimp\] theorem removeFromNotificationWaitQueue_eq_code :\n    @removeFromNotificationWaitQueue = @removeFromNotificationWaitQueueCode' SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean
+run_check "INVARIANT" rg -n '^@\[noinline\] def removeNtfnWaiterWrites($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/Cleanup.lean
 # The named bodies read through the same witnessed lookups, and the two `rfl`
 # pins still hold the operation to its named body.
 run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointSweepBody[^\n]*(\n([ \t][^\n]*)?)*      match acc\.getEndpointWitnessed\? oid with\n      \| some ⟨ep, hEp⟩ =>" SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean'
@@ -5190,7 +5195,9 @@ run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def storeQueueRemove($|[
 run_check "INVARIANT" rg -n '^theorem queueRemove_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/RemoveInPlace.lean
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def endpointBlockedCancellable($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^noncomputable def storeEndpointBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n '^@\[(inline|noinline)\] def storeNotificationBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^noncomputable def storeNotificationBlockedCancelled($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^@\[noinline\] def storeNotificationBlockedCancelledHead($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U '@\[csimp\] theorem storeNotificationBlockedCancelled_eq_code :\n    @storeNotificationBlockedCancelled = @storeNotificationBlockedCancelledCode' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^(@\[(inline|noinline)\] )?def threadIpcCancelAdmitted($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n -U '    \| \.blockedOnReceive e => cancelEndpointBlocked st e true tid t\n    \| \.blockedOnSend e => cancelEndpointBlocked st e false tid t\n    \| \.blockedOnCall e => cancelEndpointBlocked st e false tid t' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n -U '@\[csimp\] theorem finaliseThreadCancel_eq_impl :\n    @finaliseThreadCancel = @finaliseThreadCancelImpl' SeLe4n/Kernel/IPC/Operations/CancelAll.lean

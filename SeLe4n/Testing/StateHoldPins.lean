@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 123 holds in 110 entries. -/
+/-- 121 holds in 109 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 1 }
@@ -86,8 +86,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.markKeyChangeParts", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.markKeyChangeFrom",
       callee := "SeLe4n.Kernel.markQueuedOrCurrent", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.notificationWaitOnCoreImpl",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.notificationWaitOnCoreImpl.spec_1", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
       callee := "SeLe4n.Model.SystemState.releasePlaceImpl", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
@@ -175,7 +173,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadOnCore",
       callee := "SeLe4n.Kernel.Lifecycle.Suspend.resumeReadyMidState", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore",
-      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.SchedContext.PriorityManagement.applyPriorityChangeOnCore.spec_0", count := 1 }
+      callee := "SeLe4n.Kernel.SchedContext.PriorityManagement.reprioritiseThread._redArg", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingMigratedWords",
       callee := "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingReclaimedWords",
@@ -215,7 +213,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.invocationRoutedArm",
       callee := "SeLe4n.Kernel.unmapPageStateInPlace", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.notificationWaitOnCoreImpl",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 2 }
+      callee := "SeLe4n.Model.storeObjectImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
       callee := "SeLe4n.Model.SystemState.releaseRemoveAnywhere", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.overflowedRoutedArm",

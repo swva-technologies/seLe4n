@@ -79,9 +79,9 @@ def frozenRingWalk (st : FrozenSystemState) (p : Nat) (start : UInt64) :
       else frozenRingWalk st p start fuel (frozenRingWord st TCB.runLeadNextCode cur)
 
 /-- Where `t` joins the queue whose first waiter is `h`
-(`WaitRing.insertPoint`). -/
+(`WaitRing.insertPoint`; 256 is `WaitRing.maxPrio`, the number of priorities). -/
 @[inline] def frozenRingInsertPoint (st : FrozenSystemState) (h t : UInt64) : UInt64 :=
-  frozenRingWalk st (frozenRingPrio st t) h WaitRing.maxPrio h
+  frozenRingWalk st (frozenRingPrio st t) h 256 h
 
 /-- The link writes of `t` joining the queue whose first waiter is `h`, before
 `b`, or at the back when `b` is `0` (`WaitRing.insertLinks`). -/

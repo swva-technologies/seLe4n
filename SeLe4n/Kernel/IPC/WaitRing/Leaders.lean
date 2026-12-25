@@ -27,12 +27,12 @@ variable (prio : Word → Nat)
 def Sorted (q : List Word) : Prop := q.Pairwise (fun a b => prio b ≤ prio a)
 
 /-- The first member of each run of equal priority, after a member of priority `pp`. -/
-def leadersFrom (pp : Nat) : List Word → List Word
+noncomputable def leadersFrom (pp : Nat) : List Word → List Word
   | [] => []
   | b :: r => if prio b = pp then leadersFrom (prio b) r else b :: leadersFrom (prio b) r
 
 /-- The first member of each priority run. -/
-def leaders : List Word → List Word
+noncomputable def leaders : List Word → List Word
   | [] => []
   | a :: r => a :: leadersFrom prio (prio a) r
 
@@ -57,7 +57,7 @@ theorem leaders_sublist : ∀ (l : List Word), (leaders prio l).Sublist l
   | a :: r => (leadersFrom_sublist _ r).cons_cons a
 
 /-- The priority of the last member, or `pp` for an empty list. -/
-def lastPrio (prio : Word → Nat) (pp : Nat) : List Word → Nat
+noncomputable def lastPrio (prio : Word → Nat) (pp : Nat) : List Word → Nat
   | [] => pp
   | b :: r => lastPrio prio (prio b) r
 

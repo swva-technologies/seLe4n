@@ -653,7 +653,7 @@ end RecordsCoreFrame
 /-- What a slot's record view holds of the notification queues: a TCB's two
 notification-queue links, a notification's record view; nothing of any other
 object.  With the core view it is the record view off the endpoint queues. -/
-def recordNtfnViewOf : Option KernelObject → Option ((UInt64 × UInt64 × UInt64 × UInt64) ⊕ NtfnRecordView)
+noncomputable def recordNtfnViewOf : Option KernelObject → Option ((UInt64 × UInt64 × UInt64 × UInt64) ⊕ NtfnRecordView)
   | some (.tcb t) => some (.inl t.ringLinks)
   | some (.notification n) => some (.inr n.recordView)
   | _ => none

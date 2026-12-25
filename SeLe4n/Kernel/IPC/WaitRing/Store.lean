@@ -48,7 +48,7 @@ open SeLe4n.Model
   | _ => 0
 
 /-- The table read as the model's state of the queue whose word is `h`. -/
-def view (o : ObjectStore) (h : Word) : St where
+noncomputable def view (o : ObjectStore) (h : Word) : St where
   nx := tcbWordAt o TCB.waitNextCode
   pv := tcbWordAt o TCB.waitPrevCode
   gn := tcbWordAt o TCB.runLeadNextCode
@@ -293,7 +293,7 @@ theorem Agrees.spliceLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {b : Wo
 /-- The walk over the run leaders as the table holds them: the first leader
 below priority `p`, `0` when the walk comes back round to `start` first or
 meets a leader with no successor. -/
-def walkO (o : ObjectStore) (p : Nat) (start : Word) : Nat → Word → Word
+noncomputable def walkO (o : ObjectStore) (p : Nat) (start : Word) : Nat → Word → Word
   | 0, _ => 0
   | fuel + 1, cur =>
       if prioAt o cur < p then cur
@@ -353,7 +353,7 @@ theorem walkOCode_eq (o : ObjectStore) (p : Nat) (start : Word) :
 
 /-- Where `t` joins the queue whose first waiter is `h`: before the first run
 leader below its priority, or at the back (`0`). -/
-@[inline] def insertPoint (o : ObjectStore) (h t : Word) : Word :=
+noncomputable def insertPoint (o : ObjectStore) (h t : Word) : Word :=
   walkO o (prioAt o t) h maxPrio h
 
 /-- The insertion point as compiled: the walk with a word counter. -/

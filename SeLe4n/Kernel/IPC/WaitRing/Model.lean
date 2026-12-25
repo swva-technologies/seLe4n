@@ -41,7 +41,7 @@ theorem ring_head_prev {nx pv : Word → Word} {a : Word} {r : List Word}
 below priority `p`, or `none` once the walk comes back round to `start` or
 reaches a leader with no successor (`0`, which no ring member is: the walk
 never follows a link out of the ring). -/
-def walk (gn : Word → Word) (prio : Word → Nat) (p : Nat) (start : Word) : Nat → Word → Option Word
+noncomputable def walk (gn : Word → Word) (prio : Word → Nat) (p : Nat) (start : Word) : Nat → Word → Option Word
   | 0, _ => none
   | fuel + 1, cur =>
       if prio cur < p then some cur
@@ -92,7 +92,7 @@ structure St where
   prio : Word → Nat
   head : Word
 
-def maxPrio : Nat := 256
+noncomputable def maxPrio : Nat := 256
 
 /-- The queue `q`, highest priority first and FIFO within a priority, is what
 the word and the links describe. -/
@@ -105,14 +105,14 @@ structure Inv (s : St) (q : List Word) : Prop where
   lring : Ring s.gn s.gp (leaders s.prio q)
   bound : ∀ x ∈ q, s.prio x < maxPrio
 
-def spliceMain (s : St) (t b : Word) : St :=
+noncomputable def spliceMain (s : St) (t b : Word) : St :=
   { s with nx := upd (upd s.nx (s.pv b) t) t b, pv := upd (upd s.pv b t) t (s.pv b) }
 
-def spliceLeader (s : St) (t b : Word) : St :=
+noncomputable def spliceLeader (s : St) (t b : Word) : St :=
   { s with gn := upd (upd s.gn (s.gp b) t) t b, gp := upd (upd s.gp b t) t (s.gp b) }
 
 /-- Enqueue `t` behind every waiter of its priority or higher. -/
-def insert (s : St) (t : Word) : St :=
+noncomputable def insert (s : St) (t : Word) : St :=
   if s.head = 0 then
     { s with nx := upd s.nx t t, pv := upd s.pv t t, gn := upd s.gn t t, gp := upd s.gp t t,
              head := t }
@@ -329,22 +329,22 @@ theorem insert_spec (s : St) (q : List Word) (t : Word) (hi : Inv s q) (ht : t �
 
 
 
-def removeLink (s : St) (t : Word) : St :=
+noncomputable def removeLink (s : St) (t : Word) : St :=
   { s with nx := upd s.nx (s.pv t) (s.nx t), pv := upd s.pv (s.nx t) (s.pv t) }
 
-def removeLeader (s : St) (t : Word) : St :=
+noncomputable def removeLeader (s : St) (t : Word) : St :=
   { s with gn := upd s.gn (s.gp t) (s.gn t), gp := upd s.gp (s.gn t) (s.gp t) }
 
 /-- Dequeue `t` from anywhere in the queue (a cancel, a timeout, or the head on a
 rendezvous). Constant time: no walk. -/
-def leaderFix (s : St) (t : Word) : St :=
+noncomputable def leaderFix (s : St) (t : Word) : St :=
   if t = s.head ∨ s.prio (s.pv t) ≠ s.prio t then
     -- `t` leads its run: its successor in the run takes over, or the run ends
     if s.nx t ≠ s.head ∧ s.prio (s.nx t) = s.prio t then removeLeader (spliceLeader s (s.nx t) t) t
     else removeLeader s t
   else s
 
-def remove (s : St) (t : Word) : St :=
+noncomputable def remove (s : St) (t : Word) : St :=
   if s.nx t = t then { s with head := 0 }
   else { removeLink (leaderFix s t) t with head := if t = s.head then s.nx t else s.head }
 
@@ -368,7 +368,7 @@ theorem leadersFrom_cons_ne {prio : Word → Nat} {pp : Nat} {c : Word} {m : Lis
 
 /-- The priority a list's leaders end on, with `prio t + 1` standing for "none
 yet" (no member of a sorted list behind `t` has it). -/
-def endPrio (prio : Word → Nat) (t : Word) (l1 : List Word) : Nat :=
+noncomputable def endPrio (prio : Word → Nat) (t : Word) (l1 : List Word) : Nat :=
   if h : l1 = [] then prio t + 1 else prio (l1.getLast h)
 
 theorem leaders_append_cons {prio : Word → Nat} (t : Word) (l1 m : List Word) (c : Word)
@@ -554,11 +554,11 @@ theorem remove_spec (s : St) (q : List Word) (t : Word) (hi : Inv s q) (ht : t �
             simpa [removeLeader] using h2
 
 /-- A priority change on a waiter: out, new priority, back in (seL4's `reorderNTFN`). -/
-def reprioritise (s : St) (t : Word) (newPrio : Nat) : St :=
+noncomputable def reprioritise (s : St) (t : Word) (newPrio : Nat) : St :=
   insert { remove s t with prio := upd s.prio t newPrio } t
 
 /-- Pop the first waiter (a signal wakes the head). -/
-def popHead (s : St) : St := remove s s.head
+noncomputable def popHead (s : St) : St := remove s s.head
 
 theorem popHead_spec (s : St) (a : Word) (r : List Word) (hi : Inv s (a :: r)) :
     Inv (popHead s) r := by

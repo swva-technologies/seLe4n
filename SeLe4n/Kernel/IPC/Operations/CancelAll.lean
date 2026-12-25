@@ -343,19 +343,6 @@ noncomputable def cancelNotificationQueue (notificationId : SeLe4n.ObjId) :
     | none => st
 
 
-/-- **A notification waiter's cancel, as an update of the notification's cell**
-(`headCode` the queue's first waiter once the waiter has left,
-`WaitRing.removeHead`): the notification names that first waiter, and a
-`.waiting` notification whose queue empties goes `.idle`, as
-`removeFromNotificationWaitQueue` rewrites it.  `ObjectStore.modify` hands the
-update the cell exclusively, so it is rewritten where it stands. -/
-@[inline] def cancelledNotificationObject (headCode : UInt64) : KernelObject → KernelObject
-  | .notification n =>
-    .notification { n with
-      waitHeadCode := headCode
-      state := if n.state = .waiting ∧ headCode = 0 then .idle else n.state }
-  | o => o
-
 /-- **Cancel the waiter `t` of the notification at `notificationId`** whose first
 waiter is `h`, wherever `t` waits in the ring, each write in its slot: the
 rings closed over `t` (`WaitRing.removeLinks`), the notification's cell
@@ -363,12 +350,34 @@ rewritten (`cancelledNotificationObject`), and the waiter restored `.ready` and
 set to restart (`Lifecycle.Suspend.restoreToReadyCancelled`).  Out of line, so
 each update is specialised in.  It wakes nothing: a walk wakes the waiter after
 it, a thread's finalisation does not. -/
-@[noinline] def storeNotificationBlockedCancelled (st : SystemState)
+noncomputable def storeNotificationBlockedCancelled (st : SystemState)
     (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
   let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h t.word }
   Lifecycle.Suspend.restoreToReadyCancelled
     (st1.modifyObject notificationId
       (cancelledNotificationObject (WaitRing.removeHead st.objects h t.word))) t
+
+/-- The writes of `storeNotificationBlockedCancelled`, with the queue's new first
+waiter `headCode` already read.  Out of line, so the read is an argument: it is
+made before the store is written, and the store reaches the link writes
+unshared. -/
+@[noinline] def storeNotificationBlockedCancelledHead (st : SystemState)
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h headCode : UInt64) :
+    SystemState :=
+  let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h t.word }
+  Lifecycle.Suspend.restoreToReadyCancelled
+    (st1.modifyObject notificationId (cancelledNotificationObject headCode)) t
+
+/-- The compiled cancel: the new first waiter read off the store before any
+write.  Read after the link writes, as the specification states it, it held the
+store across them, so the first write copied the whole object table. -/
+@[inline] def storeNotificationBlockedCancelledCode (st : SystemState)
+    (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (h : UInt64) : SystemState :=
+  storeNotificationBlockedCancelledHead st notificationId t h
+    (WaitRing.removeHead st.objects h t.word)
+
+@[csimp] theorem storeNotificationBlockedCancelled_eq_code :
+    @storeNotificationBlockedCancelled = @storeNotificationBlockedCancelledCode := rfl
 
 /-- **A notification waiter's cancel is its in-place writes**: on a waiter `t`
 blocked on the notification, `cancelIpcBlocking` rewrites the notification with

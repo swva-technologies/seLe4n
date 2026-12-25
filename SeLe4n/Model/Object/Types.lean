@@ -1361,7 +1361,7 @@ wake. -/
 /-- A thread's four notification-ring links: its neighbours in the ring of
 waiters (`waitPrevCode`, `waitNextCode`) and in the ring of run leaders
 (`runLeadPrevCode`, `runLeadNextCode`). -/
-def TCB.ringLinks (t : TCB) : UInt64 × UInt64 × UInt64 × UInt64 :=
+noncomputable def TCB.ringLinks (t : TCB) : UInt64 × UInt64 × UInt64 × UInt64 :=
   (t.waitPrevCode, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode)
 
 /-- WS-ZA ZA4.4, WS-WQ: `a` is `b` with (only) its wait-queue links rewritten —

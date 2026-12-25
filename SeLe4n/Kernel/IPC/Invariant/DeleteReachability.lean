@@ -50,7 +50,7 @@ inductive ReachLinkView where
   | schedContext (head : Option SeLe4n.ReplyId)
 
 /-- The view of one slot of the store. -/
-def reachLinkViewOf : Option KernelObject → Option ReachLinkView
+noncomputable def reachLinkViewOf : Option KernelObject → Option ReachLinkView
   | some (.tcb t) => some (.tcb t.ipcState t.ringLinks t.priority t.runCoreCode
       (TCB.runLink t))
   | some (.notification n) => some (.notification n)

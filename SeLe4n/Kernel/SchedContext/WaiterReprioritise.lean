@@ -46,7 +46,7 @@ behind every waiter of its priority or higher (`linkNtfnWaiter`).  The thread's
 own state is not written: it is still waiting on `n`.  Nothing is written when
 `n` is not a stored notification, or holds a pending badge (a notification with
 waiters holds none, `notificationQueueWellFormed`). -/
-def requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId) :
+noncomputable def requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId) :
     SystemState :=
   match st.getNotificationWitnessed? n with
   | some ⟨notif, hN⟩ =>
@@ -57,6 +57,47 @@ def requeueNtfnWaiter (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.Obj
         linkNtfnWaiter (st.rewriteObject n (.notification notif')
           (SystemState.rewriteAdmissible_notification hN notif')) tid h
   | none => st
+
+/-- WS-WQ: the re-join as an update of the notification's cell
+(`notificationRejoined`).  `ObjectStore.modify` hands the update the cell
+exclusively, so it is rewritten where it stands. -/
+@[inline] def rejoinedNotificationObject (h' : UInt64) : KernelObject → KernelObject
+  | .notification n => .notification (notificationRejoined n h')
+  | o => o
+
+/-- The writes of `requeueNtfnWaiter`, each in its slot, with the queue's new
+first waiter `headCode` already read.  Out of line, so the read is an argument:
+it is made before the store is written. -/
+@[noinline] def requeueNtfnWaiterWrites (st : SystemState) (tid : SeLe4n.ThreadId)
+    (n : SeLe4n.ObjId) (h headCode : UInt64) : SystemState :=
+  linkNtfnWaiter (st.modifyObject n (rejoinedNotificationObject headCode)) tid h
+
+/-- The compiled re-join: the new first waiter read off the store before any
+write, and the notification rewritten in its cell. -/
+def requeueNtfnWaiterCode (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId) :
+    SystemState :=
+  match st.getNotificationWitnessed? n with
+  | some ⟨notif, _⟩ =>
+      if notif.hasPendingBadge then st
+      else requeueNtfnWaiterWrites st tid n notif.waitHeadCode
+        (WaitRing.headAfterInsert st.objects notif.waitHeadCode tid.word)
+  | none => st
+
+/-- The compiled re-join is the re-join: the notification's rewrite is the
+table's `insert` on a key that is present, which is `modify`. -/
+@[csimp] theorem requeueNtfnWaiter_eq_code : @requeueNtfnWaiter = @requeueNtfnWaiterCode := by
+  funext st tid n
+  unfold requeueNtfnWaiter requeueNtfnWaiterCode
+  split
+  · next notif hN _ =>
+    cases hb : notif.hasPendingBadge
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      unfold requeueNtfnWaiterWrites SystemState.rewriteObject SystemState.modifyObject
+      have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+      rw [ObjectStore.modify_of_getElem? hNo]
+      rfl
+    · rfl
+  · rfl
 
 /-- WS-WQ: the priority write of the priority operations, as seL4-MCS's
 `setPriority` makes it: a thread blocked on a notification leaves the ring,
