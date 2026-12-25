@@ -3318,6 +3318,19 @@ private def frozenResumeOfNotificationWaiterLeavesQueue : IO Unit := do
       expect s!"FO-062 {label}: which is alone on the ring"
         ((fs.getTcb? left).any fun t =>
           t.waitNextCode == left.word && t.waitPrevCode == left.word)
+      -- WS-WQ: the agreement reads the run-leader links the insert walks, so a
+      -- thread that differs from its live copy only there disagrees.
+      match fs.getTcb? left with
+      | some t =>
+        expect s!"FO-062 {label}: a waiter agrees with itself"
+          (frozenObjectAgrees (freezeObject (.tcb t)) (.tcb t))
+        expect s!"FO-062 {label}: and not with a copy whose run-leader link differs"
+          (!frozenObjectAgrees
+            (freezeObject (.tcb { t with runLeadNextCode := t.runLeadNextCode + 1 })) (.tcb t))
+        expect s!"FO-062 {label}: nor whose previous run-leader link differs"
+          (!frozenObjectAgrees
+            (freezeObject (.tcb { t with runLeadPrevCode := t.runLeadPrevCode + 1 })) (.tcb t))
+      | none => throw <| IO.userError s!"FO-062 {label}: the waiter left is no thread"
       match frozenNotificationSignal diffNotifId cancelReceiver (SeLe4n.Badge.ofNatMasked 5) fs with
       | .error e => throw <| IO.userError s!"FO-062 {label}: signal refused {repr e}"
       | .ok ((), fs1) =>

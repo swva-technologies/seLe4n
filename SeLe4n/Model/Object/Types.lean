@@ -1334,6 +1334,8 @@ instance : BEq TCB where
     -- WS-ZA ZA4.4: the notification-queue links participate in structural
     -- equality, compared as their scalar codes.
     a.waitPrevCode == b.waitPrevCode && a.waitNextCode == b.waitNextCode &&
+    -- WS-WQ: and the run-leader links the insert walks.
+    a.runLeadPrevCode == b.runLeadPrevCode && a.runLeadNextCode == b.runLeadNextCode &&
     -- WS-ZA ZA4.5: and the run-queue links.
     a.runCoreCode == b.runCoreCode && a.runPrio == b.runPrio &&
     a.runPrevCode == b.runPrevCode && a.runNextCode == b.runNextCode &&
