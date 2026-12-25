@@ -766,10 +766,10 @@ def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- **WS-BP BP7.8 (batched at the `v0.36.47` audit; into the core's buffer at
 WS-ZA ZA5.2): read a thread's overflow slots from RAM**, run by run, into the
 executing core's entry-word buffer from pair `idx`, answering the next free
-pair.  The recursion is `IpcBufferRead.overflowRunsFrom`'s, step for step —
-the same `nextResolvedSlot` and `runExtent`, read on words
-(`nextResolvedSlotW_toNat`, `runExtentW_toNat`: slots and run lengths stay
-far below `2 ^ 32`), the same `fuel` — with each run
+pair.  The recursion is `IpcBufferRead.overflowRunsFromW`'s, step for step,
+which is `overflowRunsFrom`'s on words (`overflowRunsFromW_toNat`: slots and
+run lengths stay far below `2 ^ 32`) and which `overflowRuns` runs on
+(`overflowRuns_eq_impl`) — with each run
 handed to the HAL (`ffiCaptureUserWords`) where that one conses it onto a list,
 so the runs read are the runs `expandRuns_overflowRuns` proves are the slots
 the decode reads, and `overflowRuns_within_page` proves the HAL never refuses.
@@ -787,12 +787,12 @@ def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop fuel i idx : UInt64
         captureOverflowRuns st tcb stop (fuel - 1) (s + len) (idx + len)
       | none => pure idx
     else pure idx
-termination_by fuel.toNat
-decreasing_by
-  all_goals
-    rw [Architecture.IpcBufferRead.toNat_sub_one_of_ne_zero _hf]
-    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp (by simpa using e))
-    omega
+  termination_by fuel.toNat
+  decreasing_by
+    all_goals
+      rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hf]
+      have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp (by simpa using e))
+      omega
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -1110,7 +1110,7 @@ theorem syscallDispatchCrossCoreEntry_def :
               (SeLe4n.Model.SystemState.withKernelHeapFreeBytes
                 (Architecture.IpcBufferRead.syncUserWords
                   (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes
-            (wordToNatSmall wordCount))
+                  (wordToNatSmall wordCount))
                 heapFree.toNat)
             let post := Architecture.IpcBufferRead.clearUserWords r.2
             ((r.1, Architecture.restoreCommitKindOnCore post execCore,

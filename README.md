@@ -158,9 +158,9 @@ pointers into it.
 |-----------|-------|
 | **Version** | `0.37.193` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 727,628 across 793 files |
+| **Production Lean LoC** | 727,721 across 793 files |
 | **Test Lean LoC** | 91,794 across 71 test suites |
-| **Proved declarations** | 27,711 theorem/lemma declarations (zero sorry/axiom) |
+| **Proved declarations** | 27,712 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), and the host test `sele4n-lean-boundary` |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt` |

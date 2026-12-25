@@ -325,22 +325,17 @@ theorem syncedWordFrom_truncate (b : ByteArray) (pa : PAddr) :
     · rfl
     · exact syncedWordFrom_truncate b pa a c (i + 1) (by omega)
 
-theorem toNat_sub_one_of_ne_zero {k : UInt64} (h : k ≠ 0) : (k - 1).toNat = k.toNat - 1 := by
-  have hk : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
-  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
-  simp
-
 /-- The pairs from byte offset `o` (`k` of them), read with word counters: the
 first naming the address word `paw` answers its word. -/
 def syncedWordLoop (b : ByteArray) (paw o k : UInt64) : UInt64 :=
   if h : k = 0 then 0
   else if le64AtW b o == paw then le64AtW b (o + 8)
   else syncedWordLoop b paw (o + 16) (k - 1)
-termination_by k.toNat
-decreasing_by
-  rw [toNat_sub_one_of_ne_zero h]
-  have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
-  omega
+  termination_by k.toNat
+  decreasing_by
+    rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one h]
+    have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+    omega
 
 theorem syncedWordLoop_eq (b : ByteArray) (pa : PAddr) :
     ∀ (n : Nat) (k o : UInt64) (i : Nat), k.toNat = n → o.toNat = 16 * i →
@@ -369,7 +364,7 @@ theorem syncedWordLoop_eq (b : ByteArray) (pa : PAddr) :
         rw [hA]; exact fun e => hp ((pairAddrIs_iff b i pa).mp e)
       rw [ite_eq_right hq, ite_eq_right hp]
       exact syncedWordLoop_eq b pa n (k - 1) (o + 16) (i + 1)
-        (by rw [toNat_sub_one_of_ne_zero hk0]; omega) hNext (by omega)
+        (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hk0]; omega) hNext (by omega)
 
 /-- How many pairs a read of `n` pairs from a buffer of `size` bytes need
 visit: `n`, or the pairs the buffer touches if fewer (`syncedWordFrom_truncate`
@@ -733,15 +728,12 @@ noncomputable def overflowStop (msgInfo : UInt64) : Nat :=
   | some mi => min (mi.length - 4) maxOverflowSlots
   | none => 0
 
-/-- The compiled `overflowStop`: the length read off the word itself, clamped
-to 120 as `messageInfoFromWord` clamps it, so a word `≥ 2^63` builds no heap
-number. -/
-@[inline] def overflowStopImpl (w : UInt64) : Nat :=
-  min ((if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat - 4) maxOverflowSlots
-
-@[csimp] theorem overflowStop_eq_impl : @overflowStop = @overflowStopImpl := by
-  funext w
-  unfold overflowStop overflowStopImpl SeLe4n.Model.MessageInfo.decode
+/-- `overflowStop` read off the word itself: the length clamped to 120 as
+`messageInfoFromWord` clamps it. -/
+theorem overflowStop_eq_clamp (w : UInt64) :
+    overflowStop w =
+      min ((if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat - 4) maxOverflowSlots := by
+  unfold overflowStop SeLe4n.Model.MessageInfo.decode
   have h1 : (w &&& 0x7F).toNat = w.toNat &&& 0x7F := by simp [UInt64.toNat_and]
   have hLen : (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat =
       min (w.toNat &&& 0x7F) maxMessageRegisters := by
@@ -755,6 +747,39 @@ number. -/
     rw [Nat.shiftRight_eq_div_pow]; unfold SeLe4n.Model.MessageInfo.maxLabel
     have := UInt64.toNat_lt_size w; simp [UInt64.size] at this; omega
   simp only [ite_eq_left hLab, hLen]
+
+/-- `overflowStop` as a word: the clamped length less the four inline
+registers, at most `maxOverflowSlots` (`overflowStopW_toNat`). -/
+@[inline] def overflowStopW (w : UInt64) : UInt64 :=
+  let l := if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120
+  let m := if l ≤ 4 then 0 else l - 4
+  if m ≤ 116 then m else 116
+
+theorem overflowStopW_toNat (w : UInt64) : (overflowStopW w).toNat = overflowStop w := by
+  rw [overflowStop_eq_clamp]
+  unfold overflowStopW maxOverflowSlots maxMessageRegisters
+  dsimp only
+  have hl : (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat ≤ 120 := by
+    split
+    · next h => exact UInt64.le_iff_toNat_le.mp h
+    · decide
+  generalize (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120) = l at hl ⊢
+  by_cases h4 : l ≤ 4
+  · have := UInt64.le_iff_toNat_le.mp h4
+    rw [ite_eq_left h4, ite_eq_left (by decide)]; simp at this ⊢; omega
+  · have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp h4)
+    rw [ite_eq_right h4]
+    have hs : (l - 4).toNat = l.toNat - 4 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp at this ⊢; omega))]; rfl
+    have hm : l - 4 ≤ 116 := UInt64.le_iff_toNat_le.mpr (by rw [hs]; simp; omega)
+    rw [ite_eq_left hm, hs]; simp at this ⊢; omega
+
+/-- The compiled `overflowStop`: the word `overflowStopW` reads, so a word
+`≥ 2^63` builds no heap number. -/
+@[inline] def overflowStopImpl (w : UInt64) : Nat := (overflowStopW w).toNat
+
+@[csimp] theorem overflowStop_eq_impl : @overflowStop = @overflowStopImpl :=
+  funext fun w => (overflowStopW_toNat w).symm
 
 /-- **WS-BP BP7.8: the addresses of the overflow words a syscall will read** —
 the caller's slots `0 .. overflow` that the shared resolver answers, where
@@ -939,7 +964,7 @@ def encodeWordPairs (entries : List (PAddr × UInt64)) : ByteArray :=
 /-- The page the HAL bounds a run against: its `PAGE_BYTES`
 (`rust/sele4n-hal/src/user_translation.rs`), the 4 KiB page `pageOffset` and
 `ipcBufferWordIn?` already assume. -/
-def wordRunPageBytes : Nat := 4096
+noncomputable def wordRunPageBytes : Nat := 4096
 
 /-- The addresses a run names, in order. -/
 def expandRun (run : PAddr × Nat) : List PAddr :=
@@ -951,7 +976,7 @@ def expandRuns (runs : List (PAddr × Nat)) : List PAddr := runs.flatMap expandR
 /-- **WS-ZA ZA5.2: the first slot from `i` the resolver answers**, looking at
 `k` slots, or `i + k` when none does.  A scalar answer, so the entry's run loop
 builds nothing. -/
-def nextResolvedSlot (st : SystemState) (tcb : SeLe4n.Model.TCB) : Nat → Nat → Nat
+noncomputable def nextResolvedSlot (st : SystemState) (tcb : SeLe4n.Model.TCB) : Nat → Nat → Nat
   | i, 0 => i
   | i, k + 1 =>
     match ipcBufferSlotPAddr? st tcb i false with
@@ -961,7 +986,7 @@ def nextResolvedSlot (st : SystemState) (tcb : SeLe4n.Model.TCB) : Nat → Nat �
 /-- **WS-ZA ZA5.2: how long a run starting at `base` grows**: from `len` words,
 each following slot (from `i`, `k` of them) that the resolver answers at the
 next word of `base`'s page extends it, and the first that does not ends it. -/
-def runExtent (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : Nat) :
+noncomputable def runExtent (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : Nat) :
     Nat → Nat → Nat → Nat
   | _, len, 0 => len
   | i, len, k + 1 =>
@@ -974,7 +999,7 @@ def runExtent (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : Nat) :
 
 /-- The runs of the slots from `i` below `stop` (`fuel` bounds the recursion;
 `stop` suffices, since every run consumes a slot). -/
-def overflowRunsFrom (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+noncomputable def overflowRunsFrom (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     Nat → Nat → List (PAddr × Nat)
   | 0, _ => []
   | fuel + 1, i =>
@@ -995,10 +1020,11 @@ with one translation.  The entry's capture walks exactly this recursion
 (`SyscallDispatchEntry.captureOverflowRuns`); here it is a list so the two
 facts below can be stated: the runs are the slots the decode reads
 (`expandRuns_overflowRuns`), and no run leaves its page
-(`overflowRuns_within_page`). -/
-def overflowRuns (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+(`overflowRuns_within_page`).  The walk stops at `maxOverflowSlots`: no slot
+past it resolves (`ipcBufferSlotPAddr?`). -/
+noncomputable def overflowRuns (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     List (PAddr × Nat) :=
-  overflowRunsFrom st tcb stop stop 0
+  overflowRunsFrom st tcb (min stop maxOverflowSlots) (min stop maxOverflowSlots) 0
 
 /-- What `nextResolvedSlot` skips resolves to nothing. -/
 theorem nextResolvedSlot_spec (st : SystemState) (tcb : SeLe4n.Model.TCB) :
@@ -1137,8 +1163,21 @@ order — the words `callerOverflowAddrs` names and the decode reads. -/
 theorem expandRuns_overflowRuns (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
     expandRuns (overflowRuns st tcb stop) =
       (List.range stop).filterMap (fun j => ipcBufferSlotPAddr? st tcb j false) := by
-  rw [overflowRuns, expandRuns_overflowRunsFrom st tcb stop stop 0 (by omega),
+  rw [overflowRuns, expandRuns_overflowRunsFrom st tcb _ _ 0 (by omega),
     List.range_eq_range', Nat.sub_zero]
+  by_cases h : stop ≤ maxOverflowSlots
+  · rw [Nat.min_eq_left h]
+  · rw [Nat.min_eq_right (by omega),
+      show stop = maxOverflowSlots + (stop - maxOverflowSlots) by omega,
+      ← List.range'_append, List.filterMap_append]
+    suffices hN : (List.range' (0 + 1 * maxOverflowSlots) (stop - maxOverflowSlots)).filterMap
+        (fun j => ipcBufferSlotPAddr? st tcb j false) = [] by rw [hN, List.append_nil]
+    apply List.filterMap_eq_nil_iff.mpr
+    intro j hj
+    rw [List.mem_range'] at hj
+    obtain ⟨i, -, rfl⟩ := hj
+    unfold ipcBufferSlotPAddr?
+    rw [ite_eq_right (by omega)]
 
 /-- Each run of `overflowRunsFrom` starts at an answered slot and stays in its
 page: `base % 4096 + 8 · n ≤ 4096`, with `n ≥ 1`. -/
@@ -1177,40 +1216,11 @@ lies within its page — `base % 4096 + 8 · n ≤ 4096`, the bound
 theorem overflowRuns_within_page (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat)
     (run : PAddr × Nat) (h : run ∈ overflowRuns st tcb stop) :
     0 < run.2 ∧ run.1.toNat % wordRunPageBytes + 8 * run.2 ≤ wordRunPageBytes :=
-  overflowRunsFrom_within_page st tcb stop stop 0 run h
+  overflowRunsFrom_within_page st tcb _ _ 0 run h
 
 -- ============================================================================
 -- The capture's walk on words
 -- ============================================================================
-
-/-- `overflowStop` as a word: the clamped length less the four inline
-registers, at most `maxOverflowSlots` (`overflowStopW_toNat`). -/
-@[inline] def overflowStopW (w : UInt64) : UInt64 :=
-  let l := if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120
-  let m := if l ≤ 4 then 0 else l - 4
-  if m ≤ 116 then m else 116
-
-theorem overflowStopW_toNat (w : UInt64) : (overflowStopW w).toNat = overflowStop w := by
-  rw [overflowStop_eq_impl]
-  unfold overflowStopW overflowStopImpl maxOverflowSlots maxMessageRegisters
-  dsimp only
-  have hl : (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat ≤ 120 := by
-    split
-    · next h => exact UInt64.le_iff_toNat_le.mp h
-    · decide
-  generalize (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120) = l at hl ⊢
-  by_cases h4 : l ≤ 4
-  · have := UInt64.le_iff_toNat_le.mp h4
-    rw [ite_eq_left h4, ite_eq_left (by decide)]; simp at this ⊢; omega
-  · have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp h4)
-    rw [ite_eq_right h4]
-    have hs : (l - 4).toNat = l.toNat - 4 := by
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp at this ⊢; omega))]; rfl
-    have hm : l - 4 ≤ 116 := UInt64.le_iff_toNat_le.mpr (by rw [hs]; simp; omega)
-    rw [ite_eq_left hm, hs]; simp at this ⊢; omega
-
-theorem overflowStopW_le (w : UInt64) : (overflowStopW w).toNat ≤ maxOverflowSlots := by
-  rw [overflowStopW_toNat, overflowStop_eq_impl]; unfold overflowStopImpl; omega
 
 /-- `nextResolvedSlot` on word counters (`nextResolvedSlotW_toNat`): a slot
 index is read as a `Nat` through 32 bits. -/
@@ -1220,12 +1230,12 @@ def nextResolvedSlotW (st : SystemState) (tcb : SeLe4n.Model.TCB) (i k : UInt64)
     match ipcBufferSlotPAddr? st tcb (wordToNatSmall i) false with
     | some _ => i
     | none => nextResolvedSlotW st tcb (i + 1) (k - 1)
-termination_by k.toNat
-decreasing_by
-  all_goals
-    rw [toNat_sub_one_of_ne_zero _hk]
-    have : k.toNat ≠ 0 := fun e => _hk (UInt64.toNat_inj.mp (by simpa using e))
-    omega
+  termination_by k.toNat
+  decreasing_by
+    all_goals
+      rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hk]
+      have : k.toNat ≠ 0 := fun e => _hk (UInt64.toNat_inj.mp (by simpa using e))
+      omega
 
 theorem nextResolvedSlotW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) :
     ∀ (n : Nat) (i k : UInt64), k.toNat = n → i.toNat + n < 2 ^ 32 →
@@ -1241,7 +1251,7 @@ theorem nextResolvedSlotW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) :
     · have hi : (i + 1).toNat = i.toNat + 1 := by
         rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
       rw [nextResolvedSlotW_toNat st tcb n (i + 1) (k - 1)
-        (by rw [toNat_sub_one_of_ne_zero hk0]; omega) (by omega), hi]
+        (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hk0]; omega) (by omega), hi]
 
 /-- `runExtent` on word counters and the run's base address word
 (`runExtentW_toNat`): the next slot extends the run when it is in the base's
@@ -1255,12 +1265,12 @@ def runExtentW (st : SystemState) (tcb : SeLe4n.Model.TCB) (base i len k : UInt6
         runExtentW st tcb base (i + 1) (len + 1) (k - 1)
       else len
     | none => len
-termination_by k.toNat
-decreasing_by
-  all_goals
-    rw [toNat_sub_one_of_ne_zero _hk]
-    have : k.toNat ≠ 0 := fun e => _hk (UInt64.toNat_inj.mp (by simpa using e))
-    omega
+  termination_by k.toNat
+  decreasing_by
+    all_goals
+      rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hk]
+      have : k.toNat ≠ 0 := fun e => _hk (UInt64.toNat_inj.mp (by simpa using e))
+      omega
 
 /-- The run's test on words is its test on numbers, for a run shorter than
 `2 ^ 32` words: a word sum that wraps lands below the base, outside its
@@ -1314,9 +1324,92 @@ theorem runExtentW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) (base : UIn
         have hl1 : (len + 1).toNat = len.toNat + 1 := by
           rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
         rw [runExtentW_toNat st tcb base n (i + 1) (len + 1) (k - 1)
-          (by rw [toNat_sub_one_of_ne_zero hk0]; omega) (by omega) (by omega), hi1, hl1]
+          (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hk0]; omega) (by omega) (by omega), hi1, hl1]
       · rw [ite_eq_right hc, ite_eq_right (fun h => hc (hiff.mpr (by rw [← hpaN]; exact h)))]
     · rfl
+
+/-- `overflowRunsFrom` on word counters: the walk the entry's capture runs
+(`SyscallDispatchEntry.captureOverflowRuns`), step for step, answering the
+runs as a list.  `overflowRuns` runs on it (`overflowRuns_eq_impl`), so the
+suites that check the runs check this walk. -/
+def overflowRunsFromW (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop fuel i : UInt64) :
+    List (PAddr × Nat) :=
+  if _hf : fuel = 0 then []
+  else
+    let s := nextResolvedSlotW st tcb i (stop - i)
+    if s < stop then
+      match ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
+      | some pa =>
+        let len := runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1))
+        (pa, len.toNat) :: overflowRunsFromW st tcb stop (fuel - 1) (s + len)
+      | none => []
+    else []
+  termination_by fuel.toNat
+  decreasing_by
+    rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hf]
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp (by simpa using e))
+    omega
+
+theorem overflowRunsFromW_toNat (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : UInt64)
+    (hStop : stop.toNat < 2 ^ 32) :
+    ∀ (n : Nat) (fuel i : UInt64), fuel.toNat = n → i.toNat ≤ stop.toNat →
+      overflowRunsFromW st tcb stop fuel i = overflowRunsFrom st tcb stop.toNat n i.toNat
+  | 0, fuel, i, hf, _ => by
+    have : fuel = 0 := UInt64.toNat_inj.mp (by simpa using hf)
+    subst this; rw [overflowRunsFromW]; rfl
+  | n + 1, fuel, i, hf, hi => by
+    have hf0 : fuel ≠ 0 := fun e => by subst e; simp at hf
+    have hSub : (stop - i).toNat = stop.toNat - i.toNat :=
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hi)
+    have hS := nextResolvedSlotW_toNat st tcb (stop.toNat - i.toNat) i (stop - i) hSub
+      (by omega)
+    rw [overflowRunsFromW, dite_eq_right hf0, overflowRunsFrom]
+    dsimp only
+    rw [← hS]
+    generalize hs : nextResolvedSlotW st tcb i (stop - i) = s
+    by_cases hlt : s < stop
+    · have hlt' : s.toNat < stop.toNat := UInt64.lt_iff_toNat_lt.mp hlt
+      rw [ite_eq_left hlt, ite_eq_left hlt', wordToNatSmall_eq (by omega)]
+      split
+      · rename_i pa _
+        have hs1 : (s + 1).toNat = s.toNat + 1 := by
+          rw [UInt64.toNat_add]; simp only [UInt64.reduceToNat]; omega
+        have hSub1 : (stop - (s + 1)).toNat = stop.toNat - (s.toNat + 1) := by
+          rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hs1]
+        have hE := runExtentW_toNat st tcb pa.word (stop.toNat - (s.toNat + 1)) (s + 1) 1
+          (stop - (s + 1)) hSub1 (by omega) (by simp only [UInt64.reduceToNat]; omega)
+        have hpaN : pa.toNat = pa.word.toNat := rfl
+        rw [hs1] at hE
+        simp only [UInt64.reduceToNat] at hE
+        obtain ⟨-, r2, -⟩ := runExtent_spec st tcb pa.toNat (stop.toNat - (s.toNat + 1))
+          (s.toNat + 1) 1
+        rw [hpaN, ← hE] at r2
+        generalize runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1)) = len at hE r2 ⊢
+        have hsl : (s + len).toNat = s.toNat + len.toNat := by
+          rw [UInt64.toNat_add]; omega
+        rw [hpaN, ← hE, overflowRunsFromW_toNat st tcb stop hStop n (fuel - 1) (s + len)
+          (by rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one hf0]; omega) (by omega), hsl]
+      · rfl
+    · have hge : ¬ s.toNat < stop.toNat := fun h => hlt (UInt64.lt_iff_toNat_lt.mpr h)
+      rw [ite_eq_right hlt, ite_eq_right hge]
+
+/-- `overflowRuns` as compiled: the word walk to the stop clamped at
+`maxOverflowSlots`. -/
+@[inline] def overflowRunsImpl (st : SystemState) (tcb : SeLe4n.Model.TCB) (stop : Nat) :
+    List (PAddr × Nat) :=
+  let w := UInt64.ofNat (min stop maxOverflowSlots)
+  overflowRunsFromW st tcb w w 0
+
+@[csimp] theorem overflowRuns_eq_impl : @overflowRuns = @overflowRunsImpl := by
+  funext st tcb stop
+  unfold overflowRuns overflowRunsImpl
+  have hM : min stop maxOverflowSlots ≤ 116 := by
+    unfold maxOverflowSlots maxMessageRegisters; omega
+  have hS : (UInt64.ofNat (min stop maxOverflowSlots)).toNat = min stop maxOverflowSlots := by
+    simp only [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  dsimp only
+  rw [overflowRunsFromW_toNat st tcb _ (by omega) _ _ 0 hS (by simp), hS]
+  rfl
 
 -- ============================================================================
 -- The decode reads only captured words

@@ -24,10 +24,16 @@ and no row grown; the QEMU heap check reads 0 allocations.
   specification's walk by `nextResolvedSlotW_toNat`, `runExtentW_toNat` and
   `overflowStopW_toNat`. Clearing the entry's words hands over one empty
   buffer (`noEntryWords`).
-- `syncedWordFromW` is retired; the suite checks `userWordAt` itself,
-  including a word count past the buffer. `nextResolvedSlot` and `runExtent`
-  are now reached only from the suite and join the reach gate's test-only
-  list.
+- `overflowRuns` runs on that walk (`overflowRunsFromW`, joined by
+  `overflowRunsFromW_toNat` and `overflowRuns_eq_impl`), so the suites that
+  check the runs check the capture's own recursion. The specification stops
+  its walk at `maxOverflowSlots`, past which no slot resolves
+  (`expandRuns_overflowRuns` is unchanged). `overflowRunsFrom`,
+  `nextResolvedSlot` and `runExtent` are now noncomputable and leave the
+  reach gate's test-only list.
+- `syncedWordFromW` and the duplicate `toNat_sub_one_of_ne_zero` are
+  retired; the suite checks `userWordAt` itself, including a word count past
+  the buffer.
 
 ### Syscall selection
 
