@@ -99,7 +99,7 @@ inductive PhysicalWrite where
       bound to, and by the acknowledge (`seL4_IRQHandler_Ack`); the model
       performs the same write on `MachineState.setIrqLineMask`. -/
   | setInterruptMask (line : Nat) (masked : Bool)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace PhysicalWrite
 

@@ -164,7 +164,7 @@ inductive ICacheInvalidation where
       any address space.  Over-invalidation costs re-fetches; under-invalidation
       is the hazard. -/
   | cleanRangeIallu (base : SeLe4n.PAddr) (size : Nat)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-SM SM7.D.1**: encode an `ICacheInvalidation` to its FFI op tag.
 `0 = Iallu`, `1 = IvauPage`, `2 = UnifyPage`, `3 = CleanRangeIallu`; the

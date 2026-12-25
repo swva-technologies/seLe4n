@@ -55,7 +55,7 @@ exhaustion from structural DTB malformation. -/
 inductive DeviceTreeParseError where
   | fuelExhausted  : DeviceTreeParseError
   | malformedBlob  : DeviceTreeParseError
-  deriving Repr, BEq
+  deriving BEq
 
 /-- S6-F: A peripheral device entry in the device tree.
     Describes a single MMIO-mapped hardware peripheral. -/
@@ -79,7 +79,6 @@ structure DeviceEntry where
   compatible : List String := []
   /-- Optional IRQ number associated with this peripheral. -/
   irq : Option Irq := none
-  deriving Repr
 
 /-- S6-F: An interrupt controller description in the device tree. -/
 structure InterruptControllerInfo where
@@ -91,7 +90,6 @@ structure InterruptControllerInfo where
   spiCount : Nat
   /-- Timer PPI (Private Peripheral Interrupt) ID. -/
   timerPpiId : Irq
-  deriving Repr
 
 /-- S6-F: Platform board configuration parsed from device tree or constants.
 
@@ -115,7 +113,6 @@ structure DeviceTree where
   timerFrequencyHz : Nat
   /-- Debug console UART base address. -/
   debugUartBase : Option PAddr := none
-  deriving Repr
 
 /-- S6-F: Validate that a device tree's machine configuration is well-formed.
     Returns `true` iff the memory map has non-overlapping regions with valid
@@ -186,7 +183,6 @@ structure FdtHeader where
   bootCpuidPhys : UInt32
   sizeDtStrings : UInt32
   sizeDtStruct : UInt32
-  deriving Repr
 
 /-- T6-M/V5-A/W4-B: Read a big-endian UInt32 from a ByteArray at the given offset.
     Returns `none` if the offset is out of bounds.
@@ -327,7 +323,6 @@ def fdtEnd       : UInt32 := 0x00000009
 structure FdtMemoryRegion where
   base : Nat
   size : Nat
-  deriving Repr
 
 /-- T6-M: Read a big-endian UInt64 from a ByteArray at the given offset.
     Used for 64-bit address/size values in FDT `reg` properties on
@@ -873,7 +868,6 @@ structure FdtRangeEntry where
   childBase : Nat
   parentBase : Nat
   length : Nat
-  deriving Repr
 
 /-- **PR #892 review round 5**: parse a bus node's `ranges` property.
 

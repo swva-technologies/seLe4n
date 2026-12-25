@@ -125,7 +125,7 @@ inductive MemoryOrder where
   | release
   | acqRel
   | seqCst
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-SM SM2.A.1**: `MemoryOrder.isAcquire` — true iff the order
 synchronises an *observer* with prior release-stores.  Used by
@@ -191,7 +191,7 @@ structure AtomicLocation where
   /-- Numeric identifier for the location.  The lock primitives
   use a small fixed encoding; see the helpers below. -/
   id : Nat
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-SM SM2.A.2**: concrete location ID for a TicketLock's
 `nextTicket` field within a lock instance with base ID `base`.
@@ -272,7 +272,7 @@ structure MemoryEvent where
   comparable across cores.  Strict-`<` ordering between distinct
   ops is implied by the `sequencedBefore` relation. -/
   seqNum  : Nat
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 -- ============================================================================
 -- SM2.A.4 — MemoryTrace + empty + append
@@ -287,7 +287,7 @@ require well-formedness (`MemoryTrace.wellFormed`). -/
 structure MemoryTrace where
   /-- The event sequence, in execution order (earliest first). -/
   events : List MemoryEvent
-  deriving Repr, Inhabited
+  deriving Inhabited
 
 /-- **WS-SM SM2.A.4**: the empty trace.  Used as the seed of any
 operational-semantics fold. -/

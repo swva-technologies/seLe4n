@@ -71,7 +71,7 @@ inductive MmioReadKind where
   | volatile      -- May return different values on each read
   | writeOneClear -- Read returns status; write-1-clear on bits
   | fifo          -- Read consumes FIFO entry (non-idempotent)
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- U6-A: MMIO write semantics classification. Device registers may
     interpret writes differently from RAM:
@@ -84,7 +84,7 @@ inductive MmioWriteKind where
   | normal        -- Standard store (value replaces contents)
   | writeOneClear -- Write-1-to-clear (1-bits clear, 0-bits no-op)
   | setOnly       -- Set-only (1-bits set, 0-bits ignored)
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- U6-A: Formal MMIO region descriptor. Declares a range of physical
     addresses that map to device registers rather than normal memory.
@@ -104,7 +104,7 @@ structure MmioRegionDesc where
   readSemantics : MmioReadKind
   /-- Write semantics for registers in this region. -/
   writeSemantics : MmioWriteKind := .normal
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace MmioRegionDesc
 
@@ -972,7 +972,7 @@ inductive BarrierKind where
       Required after TLBI + DSB to ensure subsequent instructions use the
       new page table mappings. -/
   | isb
-  deriving Repr, DecidableEq, BEq
+  deriving DecidableEq, BEq
 
 /-- Abstract barrier ordering predicate.
 

@@ -35,7 +35,7 @@ child's previous link name the parent.  No slot but those two names its parent,
 so no step has to rewrite every child of a slot to give them another. -/
 inductive LinkField where
   | lastChild | firstChild | next | prev
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- A reading of every slot's links. -/
 abbrev LinkView := SlotRef → LinkField → Option SlotRef

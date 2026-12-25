@@ -77,7 +77,7 @@ inductive PerCoreCbsCategory where
   | liveTick
   /-- SM5.H.4 (C10) the migration's cross-core memory-model happens-before. -/
   | memoryModel
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.H: a theorem entry in the SM5.H inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -99,7 +99,6 @@ structure PerCoreCbsTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : PerCoreCbsCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited PerCoreCbsTheorem :=

@@ -110,7 +110,7 @@ structure ObjId where
   /-- The id's machine word (WS-SX words row): an id is a scalar, so no
   arithmetic or comparison on it builds a number. -/
   word : UInt64
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Inhabited
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. -/
 @[inline] instance : Hashable ObjId where
@@ -145,9 +145,6 @@ theorem ext {a b : ObjId} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
 
 theorem val_inj {a b : ObjId} : a.val = b.val ↔ a = b := ⟨ext, fun h => h ▸ rfl⟩
-
-instance : ToString ObjId where
-  toString id := toString id.toNat
 
 /-- H-06/WS-E3: ID 0 is the reserved sentinel value. -/
 @[inline] def isReserved (id : ObjId) : Bool := id.word == 0
@@ -193,7 +190,6 @@ end ObjId
 structure ThreadId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving Repr
 
 /-- The default id is the reserved 0. -/
 noncomputable instance : Inhabited ThreadId := ⟨⟨0⟩⟩
@@ -405,9 +401,6 @@ The sentinel-checked/store-checked dichotomy mirrors the `ObjId` / `ValidThreadI
 discipline introduced in AL7 (WS-AL) — see the per-variant docstrings below for
 migration guidance. -/
 
-instance : ToString ThreadId where
-  toString tid := toString tid.toNat
-
 /-- H-06/WS-E3: ID 0 is the reserved sentinel value. -/
 @[inline] def isReserved (id : ThreadId) : Bool := id.word == 0
 
@@ -498,7 +491,7 @@ domain always names a row of a core's ready-queue table. -/
 structure DomainId where
   /-- The domain's place among the kernel's domains. -/
   index : Fin numDomains
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Inhabited
 
 /-- The domain's number. -/
 @[inline] def DomainId.val (d : DomainId) : Nat := d.index.val
@@ -519,9 +512,6 @@ namespace DomainId
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (id : DomainId) : Nat := id.val
 
-instance : ToString DomainId where
-  toString id := toString id.toNat
-
 end DomainId
 
 /-- Scheduling priority level: a byte, as seL4's priorities run from 0 to 255, so a
@@ -529,7 +519,7 @@ priority always names a column of a core's ready-queue table. -/
 structure Priority where
   /-- The priority as the byte a thread holds. -/
   byte : UInt8
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- The default priority is the lowest. -/
 noncomputable instance : Inhabited Priority := ⟨⟨0⟩⟩
@@ -553,15 +543,12 @@ namespace Priority
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (prio : Priority) : Nat := prio.val
 
-instance : ToString Priority where
-  toString prio := toString prio.toNat
-
 end Priority
 
 /-- Interrupt request line identifier. -/
 structure Irq where
   val : Nat
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Inhabited
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -576,9 +563,6 @@ namespace Irq
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (irq : Irq) : Nat := irq.val
 
-instance : ToString Irq where
-  toString irq := toString irq.toNat
-
 end Irq
 
 /-- Scheduling context identifier. SchedContexts are first-class kernel objects
@@ -587,7 +571,7 @@ Bandwidth Server) scheduling. Threads are bound to SchedContexts via capabilitie
 structure SchedContextId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Inhabited
 
 @[inline] instance : Hashable SchedContextId where
   hash a := hash a.word
@@ -645,9 +629,6 @@ theorem ofObjIdChecked_eq_some_of_nonzero (oid : ObjId)
 /-- AF2-B: `ofObjIdChecked` rejects the sentinel (ObjId with value 0). -/
 theorem ofObjIdChecked_sentinel :
     ofObjIdChecked (ObjId.ofNat 0) = none := rfl
-
-instance : ToString SchedContextId where
-  toString id := toString id.toNat
 
 @[inline] def sentinel : SchedContextId := ⟨0⟩
 
@@ -738,7 +719,7 @@ functional-map property preventing type confusion. -/
 structure ReplyId where
   /-- The id's machine word (WS-SX words row). -/
   word : UInt64
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Inhabited
 
 @[inline] instance : Hashable ReplyId where
   hash a := hash a.word
@@ -848,9 +829,6 @@ theorem ofObjIdChecked_eq_some_of_nonzero (oid : ObjId)
 /-- `ofObjIdChecked` rejects the sentinel (ObjId with value 0). -/
 theorem ofObjIdChecked_sentinel :
     ofObjIdChecked (ObjId.ofNat 0) = none := rfl
-
-instance : ToString ReplyId where
-  toString id := toString id.toNat
 
 /-- Reply id 0 is the reserved sentinel: no link names it, and no reply
 capability or reply link resolves to it. -/
@@ -1003,7 +981,7 @@ structure CPtr where
   carries it, so an address of any value is a scalar — a `Nat` field made a
   heap number of every address `≥ 2^63`, and a syscall naming one allocated. -/
   word : UInt64
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- AN2-B.1: Manual `Inhabited` (deriving requires public constructor). -/
 instance : Inhabited CPtr := ⟨⟨0⟩⟩
@@ -1028,9 +1006,6 @@ namespace CPtr
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (ptr : CPtr) : Nat := ptr.val
-
-instance : ToString CPtr where
-  toString ptr := toString ptr.toNat
 
 /-- WS-E4 preparation: CPtr 0 corresponds to seL4_CapNull (null capability pointer).
     Sentinel infrastructure parallels ObjId/ThreadId. -/
@@ -1059,7 +1034,7 @@ structure Slot where
   /-- The slot number's machine word (WS-SX words row): a slot is a scalar, so
   no arithmetic or comparison on it builds a number. -/
   word : UInt64
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- AN2-B.2: Manual `Inhabited`. -/
 instance : Inhabited Slot := ⟨⟨0⟩⟩
@@ -1098,9 +1073,6 @@ theorem ext {a b : Slot} (h : a.val = b.val) : a = b := by
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (slot : Slot) : Nat := slot.val
-
-instance : ToString Slot where
-  toString slot := toString slot.toNat
 
 /-- V4-L/L-FND-4: A Slot is hardware-representable if its value fits in 64 bits.
     Hardware decode paths should validate this before passing to kernel operations.
@@ -1150,7 +1122,7 @@ structure Badge where
   value is a scalar — a `Nat` field made a heap number of every badge
   `≥ 2^63`, and a signal carrying one allocated. -/
   word : UInt64
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- AN2-A / H-13: Manual `Inhabited` instance — `deriving Inhabited` requires
     a public constructor. The default value is the zero badge. -/
@@ -1307,9 +1279,6 @@ theorem ofUInt64Pair_zero_right (a : UInt64) :
   unfold ofUInt64Pair toNat val
   simp
 
-instance : ToString Badge where
-  toString badge := toString badge.toNat
-
 end Badge
 
 /-- Address-space identifier: the 16-bit ASID the hardware tags its TLB
@@ -1317,7 +1286,7 @@ entries with (ARMv8 `TCR_EL1.AS = 1`), held as that word, so the pool and
 entry an ASID names are read with word shifts and masks. -/
 structure ASID where
   word : UInt16
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Inhabited
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -1349,9 +1318,6 @@ within [0, maxASID) and within the 16-bit ASID space (ARM64's maxASID is
 `ASID`, so no high bits are dropped from an untrusted one. -/
 @[inline] def numberValid (n : Nat) (maxASID : Nat) : Bool :=
   decide (n < maxASID) && decide (n < 65536)
-
-instance : ToString ASID where
-  toString asid := toString asid.toNat
 
 /-- **WS-SX SX53.2 (D84): seL4's invalid ASID**, `asidInvalid`: no address
 space is bound under it, and an ASID pool's first entry is never handed out
@@ -1410,7 +1376,7 @@ structure VAddr where
   like `CPtr`): an address of any value is a scalar, and the kernel decodes a
   register into an address without a `Nat` conversion. -/
   word : UInt64
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- AN2-B.3: Manual `Inhabited`. -/
 instance : Inhabited VAddr := ⟨⟨0⟩⟩
@@ -1479,9 +1445,6 @@ def userWindowBase : Nat := 2^39
     level-0 slot the kernel window holds. -/
 @[inline] def inUserWindow (addr : VAddr) : Bool :=
   0x8000000000 ≤ addr.word && addr.word < 0x1000000000000
-
-instance : ToString VAddr where
-  toString addr := toString addr.toNat
 
 end VAddr
 
@@ -1610,7 +1573,7 @@ structure PAddr where
   address is a scalar, and the kernel decodes a descriptor's output address
   into one without a `Nat` conversion. -/
   word : UInt64
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- AN2-B.4: Manual `Inhabited`. -/
 instance : Inhabited PAddr := ⟨⟨0⟩⟩
@@ -1655,9 +1618,6 @@ theorem ofWord_add_toUInt64 (a : PAddr) (n : Nat) :
   apply UInt64.toNat_inj.mp
   simp only [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.toUInt64_eq, toNat, val]
   omega
-
-instance : ToString PAddr where
-  toString addr := toString addr.toNat
 
 end PAddr
 
@@ -2436,7 +2396,7 @@ inductive ObjectKind where
   | cnode
   | vspaceRoot
   | untyped
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- AK7-F.1 (F-M04): An object identifier tagged with its declared kind.
 The `val` field is the same unbounded `Nat` used by the base `ObjId`;
@@ -2446,7 +2406,7 @@ distinguishes, e.g., a `ThreadId`-sourced lookup from a
 structure KindedObjId where
   val  : Nat
   kind : ObjectKind
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace KindedObjId
 

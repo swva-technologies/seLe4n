@@ -280,7 +280,7 @@ inductive FrozenOpBranch where
   | threadSuspendRunnable
   /-- A suspend of a thread that is already `Inactive`: nothing changes. -/
   | threadSuspendInactive
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- Every branch, for the totality the interlocks below decide over. -/
 def FrozenOpBranch.all : List FrozenOpBranch :=

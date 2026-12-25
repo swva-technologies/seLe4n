@@ -135,7 +135,6 @@ structure TicketLockHandle where
   raw : UInt64
   /-- Structural bound: `raw.toNat < staticTicketLockPoolSize`. -/
   isValid : raw.toNat < staticTicketLockPoolSize
-  deriving Repr
 
 /-- **WS-SM SM2.D.1**: smart constructor — build a `TicketLockHandle`
     from a typed `Fin staticTicketLockPoolSize`.
@@ -179,7 +178,6 @@ structure RwLockHandle where
   raw : UInt64
   /-- Structural bound: `raw.toNat < staticRwLockPoolSize`. -/
   isValid : raw.toNat < staticRwLockPoolSize
-  deriving Repr
 
 /-- **WS-SM SM2.D.2**: smart constructor — build an `RwLockHandle`
     from a typed `Fin staticRwLockPoolSize`. -/

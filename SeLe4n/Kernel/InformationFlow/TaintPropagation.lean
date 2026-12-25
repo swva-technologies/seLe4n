@@ -92,7 +92,7 @@ inductive ContentFlowClass where
   /-- Delivers content from one object to another; the edges are declared in
       `contentFlowEdges`. -/
   | movesContent
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM9.D.7: **the classification of every syscall.**
 
@@ -347,7 +347,7 @@ structure TaintFlowEdge where
   sink : SeLe4n.ObjId
   /-- The object the content came from. -/
   source : SeLe4n.ObjId
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM9.D.7: **what one syscall does to the taint table** — the edges it
 declares and the objects whose provenance it destroys.
@@ -418,7 +418,7 @@ structure TaintPlan where
       graph: an arm that reaches a writer of `declassificationAuditLog` while
       answering `false` fails the build. -/
   originates : Bool := false
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM9.D.7: the empty plan — what an `.inert` syscall runs.
 
@@ -688,7 +688,7 @@ inductive SignalDelivery where
   | toWaiter (w : SeLe4n.ThreadId)
   /-- A bound TCB takes it; the notification is left untouched. -/
   | toBound (t : SeLe4n.ThreadId)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM9.D.10: classify a signal's delivery.
 

@@ -37,7 +37,7 @@ inductive AccessRight where
   -- capability transfer: that is `grant`'s alone.
   | grantReply
   | retype        -- WS-H15c/A-42: lifecycle retype operations
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace AccessRight
 
@@ -84,9 +84,6 @@ structure AccessRightSet where
 deriving DecidableEq
 
 namespace AccessRightSet
-
-instance _root_.SeLe4n.Model.instReprAccessRightSet : Repr AccessRightSet where
-  reprPrec s _ := "{ word := " ++ repr s.word ++ " }"
 
 /-- The empty rights set (no permissions). -/
 @[inline] def empty : AccessRightSet := ⟨0, by decide⟩
@@ -221,9 +218,6 @@ theorem mem_bit_bounded (r : AccessRight) : r.toBit < 5 := by
 def toList (s : AccessRightSet) : List AccessRight :=
   AccessRight.all.filter s.mem
 
-instance : ToString AccessRightSet where
-  toString s := toString (s.toList.map reprStr)
-
 /-- WS-F5/D2a: `ofList` is order-independent — permutations produce equal sets. -/
 theorem ofList_comm (a b : AccessRight) (rest : List AccessRight) :
     ofList (a :: b :: rest) = ofList (b :: a :: rest) := by
@@ -308,7 +302,6 @@ inductive CapTarget where
       (`AsidPool.slot`), read from the object: the pool of ASIDs
       `slot * asidPoolSize` to `(slot + 1) * asidPoolSize - 1`. -/
   | asidPool (pool : SeLe4n.ObjId)
-  deriving Repr
 
 /-- WS-RC R4.A: `Inhabited CapTarget`, for the `Capability` Inhabited
     derivation. The chosen default is `.object SeLe4n.ObjId.sentinel`, matching
@@ -412,7 +405,6 @@ is unchanged for every consumer. -/
 structure SlotRef where
   cnode : SeLe4n.ObjId
   slot : SeLe4n.Slot
-  deriving Repr
 
 /-- Two slot addresses are equal when their CNode and slot words are.  Inlined
 and field by field, so comparing two addresses builds neither (a derived
@@ -457,7 +449,7 @@ structure FrameMapping where
       unique for the frame's lifetime, and a frame outlives every record that
       names it (a reset refuses while any capability to it survives). -/
   epoch : UInt64 := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- **WS-BP BP7.1 (`v0.36.7`): one page as an address space maps it** — the
 ASID, the virtual address and the physical page the translation names.  The
@@ -588,13 +580,6 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
 @[simp] theorem of_rights (t : CapTarget) (r : AccessRightSet) : (of t r).rights = r := rfl
 
 end Capability
-
-instance : Repr Capability := ⟨fun c _ =>
-  "{ target := " ++ repr c.target ++ ", rights := " ++ repr c.rights ++ ", badge := " ++
-    repr c.badgeWord ++ ", badged := " ++ repr c.badged ++ ", asid := " ++ repr c.mapAsid ++
-    ", vaddr := " ++ repr c.mapVaddr ++ ", epoch := " ++ repr c.mapEpoch ++ ", mapped := " ++
-    repr c.mapped ++ ", freeIndex := " ++ repr c.freeIndexWord ++ ", guard := " ++
-    repr c.cnodeGuard ++ ", guardSize := " ++ repr c.cnodeGuardSize ++ " }"⟩
 
 namespace Capability
 
@@ -1252,7 +1237,7 @@ structure TransferCap where
       between the two.  Since WS-ZA ZA5.3 part 2 the slot is the tree's node,
       as seL4's `cte_t` is its own mapping-database node. -/
   srcSlot : SlotRef
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- A transfer capability with its source slot spelled out.
 
@@ -1313,7 +1298,7 @@ structure IpcMessage where
       `returnMessageInfo` additionally clamps, so even an out-of-range label
       cannot produce a malformed return word. -/
   label : Nat := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace IpcMessage
 
@@ -1389,7 +1374,7 @@ inductive IpcTimeoutResult where
       The thread has been unblocked, removed from the endpoint queue, and
       re-enqueued in the RunQueue with a timeout error code. -/
   | timedOut
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Per-thread IPC scheduler-visible status.
 
@@ -1407,7 +1392,7 @@ inductive ThreadIpcState where
   | blockedOnNotification (notification : SeLe4n.ObjId)
   | blockedOnReply (endpoint : SeLe4n.ObjId)
   | blockedOnCall (endpoint : SeLe4n.ObjId)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace ThreadIpcState
 
@@ -1586,7 +1571,7 @@ inductive ThreadState where
   | BlockedNotif
   | Inactive
   | Restart
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- Thread Control Block.
 
@@ -1595,7 +1580,7 @@ V8-G1: `threadState` field for explicit lifecycle state machine. -/
 inductive QueuePPrev where
   | endpointHead
   | tcbNext (tid : SeLe4n.ThreadId)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Which of the three back-pointer shapes a thread carries.  The thread a
 `tcbNext` back-pointer names is a separate word (`TCB.queuePPrevThread`), so
@@ -1605,7 +1590,7 @@ inductive QueuePPrevTag where
   | detached
   | endpointHead
   | tcbNext
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace QueuePPrev
 

@@ -941,7 +941,7 @@ inductive ReadableStructure where
       (`refusalLedger_requires_full_dominance`) and no hidden write can move
       what such a reader sees. -/
   | declassificationRefusalLedger
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace ReadableStructure
 
@@ -980,7 +980,7 @@ inductive AuditReadField where
   | actorSubject
   /-- WS-SM SM9.C.1: the acting subject's security domain. -/
   | actorDomain
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace AuditReadField
 
@@ -1010,7 +1010,7 @@ inductive RefusalReadField where
   | subjectDomain
   /-- The capability pointer the caller supplied, verbatim. -/
   | requestedTarget
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace RefusalReadField
 

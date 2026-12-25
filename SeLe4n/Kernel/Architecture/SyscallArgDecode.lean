@@ -217,7 +217,7 @@ structure CNodeOpArgs where
   destDepth : Nat
   srcIndex  : CPtr
   srcDepth  : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Per-syscall argument structure for `cspaceCopy`: the two slots and the
 rights mask, seL4's `seL4_CNode_Copy` `rights` (the copy's rights are the
@@ -225,7 +225,7 @@ source's masked by it, `maskCapRights`).
     Register mapping: as `CNodeOpArgs`, then overflow slot 0 = the rights. -/
 structure CSpaceCopyArgs extends CNodeOpArgs where
   rights : AccessRightSet
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Per-syscall argument structure for `cspaceMove`: the two slots.  seL4's
 `seL4_CNode_Move` takes no rights. -/
@@ -236,7 +236,7 @@ badge, seL4's `seL4_CNode_Mint` `badge` (its `capData`, `updateCapData`).
     Register mapping: as `CSpaceCopyArgs`, then overflow slot 1 = the badge. -/
 structure CSpaceMintArgs extends CSpaceCopyArgs where
   badge : Badge
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Per-syscall argument structure for `mintReplyCap`: two slots of the invoked
 CNode, the reply object's capability and the empty slot the reply capability
@@ -244,13 +244,13 @@ goes to.  Register mapping: x2=srcSlot, x3=dstSlot. -/
 structure MintReplyCapArgs where
   srcSlot : Slot
   dstSlot : Slot
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Per-syscall argument structure for `cspaceDelete`.
     Register mapping: x2=targetSlot. -/
 structure CSpaceDeleteArgs where
   targetSlot : Slot
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- Lifecycle and VSpace argument structures
@@ -280,7 +280,7 @@ structure UntypedRetypeArgs where
   nodeDepth  : Nat
   nodeOffset : Nat
   numObjects : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- A bit count read from a word: the word up to 64 and 65 past it, which every
 size bound refuses as it refuses the word (`carveRequestOf?`), so a full-width
@@ -340,7 +340,7 @@ structure VSpaceMapArgs where
   vaddr : VAddr
   frame : CPtr
   perms : PagePermissions
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- **WS-SX SX6.3 (D6): `seL4_ARM_Page_Map`'s words**, in seL4's order: the
     address (MR0), the rights word (MR1, `rightsFromWord`) and the attributes
@@ -349,7 +349,7 @@ structure PageMapArgs where
   vaddr  : UInt64
   rights : UInt64
   attr   : UInt64
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- The index into `PagePermissions.table` that seL4's two words select: read
     is the rights word's `CanRead` bit (bit 1), write its `CanWrite` bit
@@ -439,7 +439,7 @@ and a virtual page.  Register mapping: x2=asid, x3=vaddr. -/
 structure VSpaceUnifyInstructionArgs where
   asid  : ASID
   vaddr : VAddr
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- CSpace decode functions
@@ -1058,7 +1058,7 @@ theorem decodeVSpaceUnifyInstructionArgs_roundtrip (args : VSpaceUnifyInstructio
     No message registers needed — the notification object is resolved from the
     capability target. The waiter thread ID comes from the current thread. -/
 structure NotificationWaitArgs where
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- V2-I: Decode notification wait arguments. No message registers needed. -/
 def decodeNotificationWaitArgs (_decoded : SyscallDecodeResult)
@@ -1085,7 +1085,7 @@ structure SchedContextConfigureArgs where
   extraRefills : UInt64
   badge        : UInt64
   flags        : UInt64
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Z5-B: Per-syscall argument structure for `schedContextBind`.
     `tcbCPtr` — the **capability address**, in the caller's own CSpace, of the
@@ -1103,12 +1103,12 @@ structure SchedContextConfigureArgs where
     bind now does too, through `Kernel.resolveSchedContextBindThread`. -/
 structure SchedContextBindArgs where
   tcbCPtr : SeLe4n.CPtr
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Z5-C: Per-syscall argument structure for `schedContextUnbind`.
     No additional arguments — the SchedContext comes from the capability target. -/
 structure SchedContextUnbindArgs where
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- Z5-A/B/C: SchedContext decode functions
@@ -1205,12 +1205,12 @@ noncomputable def decodeSchedContextUnbindArgs (_decoded : SyscallDecodeResult)
     `Kernel.tcbBindNotificationArgsOf`; no message word carries it. -/
 structure TcbBindNotificationArgs where
   notificationCPtr : SeLe4n.CPtr
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM6.B: arguments for `tcbUnbindNotification` (none — the bound
     notification is recovered from the TCB). -/
 structure TcbUnbindNotificationArgs where
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-ZA ZA6.32: arguments for `irqControlGet` (seL4's
     `seL4_IRQControl_Get`): `msgRegs[0]` the interrupt line, `msgRegs[1]` the
@@ -1224,7 +1224,7 @@ structure IrqControlGetArgs where
   line     : Nat
   dstIndex : CPtr
   dstDepth : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-ZA ZA6.32: decode `irqControlGet` arguments (3 registers). -/
 noncomputable def decodeIrqControlGetArgs (decoded : SyscallDecodeResult)
@@ -1245,7 +1245,7 @@ noncomputable def decodeIrqControlGetArgs (decoded : SyscallDecodeResult)
 structure AsidControlMakePoolArgs where
   dstIndex : CPtr
   dstDepth : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SX SX53.2 part 6: decode `asidControlMakePool` arguments (2 registers). -/
 noncomputable def decodeAsidControlMakePoolArgs (decoded : SyscallDecodeResult)
@@ -1263,7 +1263,7 @@ noncomputable def decodeAsidControlMakePoolArgs (decoded : SyscallDecodeResult)
     message word carries it. -/
 structure IrqHandlerSetNotificationArgs where
   notificationCPtr : SeLe4n.CPtr
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- Z5-A/B/C: SchedContext encode functions
@@ -1420,13 +1420,13 @@ theorem machineConfig_registerCount_default_eq_arm64GPRCount :
     No additional arguments — the target thread comes from the capability target.
     The capability must target a TCB object. -/
 structure SuspendArgs where
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- D1-B: Per-syscall argument structure for `tcbResume`.
     No additional arguments — the target thread comes from the capability target.
     The capability must target a TCB object. -/
 structure ResumeArgs where
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- D1-B: Decode suspend arguments. No message registers needed. -/
 noncomputable def decodeSuspendArgs (_decoded : SyscallDecodeResult)
@@ -1463,14 +1463,14 @@ theorem decodeResumeArgs_roundtrip (args : ResumeArgs) :
     capability target. -/
 structure SetPriorityArgs where
   newPriority : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- D2-C: Per-syscall argument structure for `tcbSetMCPriority`.
     Register mapping: x2=newMCP. The target thread comes from the
     capability target. -/
 structure SetMCPriorityArgs where
   newMCP : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- D2-C: Priority management decode functions
@@ -1538,7 +1538,7 @@ theorem decodeSetMCPriorityArgs_roundtrip (args : SetMCPriorityArgs) (h : args.n
     AArch64), checked by `setIPCBufferFrom`. -/
 structure SetIPCBufferArgs where
   bufferAddr : SeLe4n.VAddr
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- D3-B: Decode setIPCBuffer arguments from message registers.
     Requires 1 message register (bufferAddr).  The address is checked where
@@ -1578,7 +1578,7 @@ theorem decodeSetIPCBufferArgs_roundtrip (args : SetIPCBufferArgs) :
     downstream by `decodeAffinity` (which produces the typed `Option CoreId`). -/
 structure SetAffinityArgs where
   affinityRaw : UInt64
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM5.H.4: decode `tcbSetAffinity` arguments from message registers.
     Requires 1 message register (the raw affinity word).  The semantic range check
@@ -1617,7 +1617,7 @@ structure AuditReadArgs where
   opcode : Nat
   index : Nat
   chunk : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM9.A.10: decode `auditRead` arguments from message registers.
     Requires 3 message registers. -/
@@ -1648,7 +1648,7 @@ theorem decodeAuditReadArgs_roundtrip (args : AuditReadArgs)
     monitor recovering from the capacity cliff makes. -/
 structure AuditDrainArgs where
   count : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM9.A.10: decode `auditDrain` arguments from message registers.
     Requires 1 message register. -/
@@ -1685,7 +1685,7 @@ theorem decodeAuditDrainArgs_roundtrip (args : AuditDrainArgs)
 structure SetSpaceArgs where
   cspaceRootData : UInt64 := 0
   vspaceRootData : UInt64 := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SX SX6.5: decode `tcbSetSpace` arguments.  Requires 2 message registers
     (`decodeSetSpace`, `length < 2`). -/
@@ -1720,7 +1720,7 @@ theorem decodeSetSpaceArgs_roundtrip (args : SetSpaceArgs) :
 structure PageTableMapArgs where
   vaddr : SeLe4n.VAddr
   attr : UInt64
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-BP BP7.1: decode `pageTableMap` arguments.  Requires 2 message registers. -/
 noncomputable def decodePageTableMapArgs (decoded : SyscallDecodeResult)

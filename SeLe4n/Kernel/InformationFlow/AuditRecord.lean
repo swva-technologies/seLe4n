@@ -58,12 +58,6 @@ def lowest : SecurityDomain := ⟨0⟩
 /-- WS-H14d: Project a SecurityDomain to its number. -/
 @[inline] def toNat (d : SecurityDomain) : Nat := d.id
 
-instance : Repr SecurityDomain where
-  reprPrec d _ := "{ id := " ++ repr d.id ++ " }"
-
-instance : ToString SecurityDomain where
-  toString d := s!"domain({d.id})"
-
 /-- WS-H14d: SecurityDomain roundtrip — construct then project, for a number
 that fits the word. -/
 theorem toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (SecurityDomain.ofNat n).toNat = n := by
@@ -120,7 +114,7 @@ inductive DeclassificationBasis where
       kernel neither issues nor verifies these; `authority` is the integrator's
       own designation, reproduced verbatim in the rendered audit record. -/
   | integratorOverride (authority : String)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM8.C.5: the audit record's external rendering, **with the trust bit
     carried as data** rather than left for a consumer to infer from the
@@ -136,7 +130,7 @@ structure RenderedDeclassificationBasis where
   kernelIssued : Bool
   /-- The human-readable designation (`DeclassificationBasis.render`). -/
   designation : String
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace DeclassificationBasis
 
@@ -257,7 +251,7 @@ structure DeclassificationActor where
   /-- That thread's security domain, resolved from the labeling at production
       time. -/
   domain : SecurityDomain
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- V6-H (M-IF-6): the declassification event and the audit log
@@ -376,7 +370,7 @@ structure DeclassificationEvent where
       would be a tag list built on every record.  The taint it stands for is
       `predecessorTags`, its decode. -/
   predecessorWords : TaintWords
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- The event's timestamp as a number: the proof view of its stamp word. -/
 @[inline] def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat

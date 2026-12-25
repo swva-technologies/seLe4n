@@ -50,14 +50,14 @@ open SeLe4n.Model
     L3 covers VA[20:12]. Each level has 512 entries (9 bits). -/
 inductive PageTableLevel where
   | l0 | l1 | l2 | l3
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- Memory shareability domain per ARM ARM D8.5.10. -/
 inductive Shareability where
   | nonShareable
   | outerShareable
   | innerShareable
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- Access permission encoding per ARM ARM D8.5.5 (AP[2:1]).
     Controls EL0/EL1 read/write access. -/
@@ -66,7 +66,7 @@ inductive AccessPermission where
   | rwAll   -- AP=0b01: RW at EL1 and EL0
   | roEL1   -- AP=0b10: RO at EL1, no EL0 access
   | roAll   -- AP=0b11: RO at EL1 and EL0
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- Page table descriptor attributes per ARM ARM D8.3.
     Captures the full attribute set from a block/page descriptor. -/
@@ -79,7 +79,7 @@ structure PageAttributes where
   uxn         : Bool             -- Unprivileged Execute Never (bit 54)
   contiguous  : Bool             -- Contiguous hint (bit 52)
   dirty       : Bool             -- DBM dirty bit (bit 51)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **The MAIR index of a thread's page**, the one owner of the memory type
 every user page descriptor carries: a cacheable page is Normal write-back
@@ -128,7 +128,7 @@ inductive PageTableDescriptor where
   | block (outputAddr : PAddr) (attrs : PageAttributes)
   | table (nextTableAddr : PAddr)
   | page  (outputAddr : PAddr) (attrs : PageAttributes)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 -- ============================================================================
 -- AG6-A-iii: Encode function (descriptor → UInt64)

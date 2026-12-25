@@ -157,7 +157,8 @@ two modes declared in the same lock-set" by construction —
 constructors that would violate the invariant either reject or
 merge modes via `AccessMode.lub`.
 
-`Repr` is derived for trace output; `DecidableEq` is derived for
+Its `Repr`, for trace output, lives in `SeLe4n.Testing.ObjectRepr`
+(WS-KI KI2); `DecidableEq` is derived for
 runtime test assertions and `decide`-based example discharge.
 
 The mathlib-free design encodes the key-uniqueness invariant as a
@@ -172,9 +173,6 @@ structure LockSet where
   hUniqueKeys : (pairs.map (·.fst)).Nodup
 
 namespace LockSet
-
-instance : Repr LockSet where
-  reprPrec s n := reprPrec s.pairs n
 
 /-- WS-SM SM3.B: structural equality on `LockSet` reduces to equality
 on the `pairs` field.

@@ -66,7 +66,7 @@ inductive CrossCoreWakeCategory where
   | preservation
   /-- SM5.C.11 latency + SM5.C.8 affinity op + SM5.C.4 FFI emit + §11 memory model. -/
   | latencyAffinityEmit
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.C: a theorem entry in the SM5.C inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -88,7 +88,6 @@ structure CrossCoreWakeTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : CrossCoreWakeCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited CrossCoreWakeTheorem :=

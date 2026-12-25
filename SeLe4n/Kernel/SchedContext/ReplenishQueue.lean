@@ -41,7 +41,7 @@ structure ReplenishQueue where
   entries : List (SchedContextId × UInt64)
   /-- Cached entry count for O(1) size queries. -/
   size : Nat
-deriving Repr, Inhabited
+deriving Inhabited
 
 namespace ReplenishQueue
 

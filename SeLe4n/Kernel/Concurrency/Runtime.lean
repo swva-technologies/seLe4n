@@ -199,7 +199,7 @@ structure PerCoreStatsSnapshot where
   sgis : UInt64
   /-- Synchronous `SVC` dispatches — not an interrupt, counted separately. -/
   syscalls : UInt64
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-RR RR7.33**: read one core's whole counter slot.
 

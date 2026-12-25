@@ -1440,7 +1440,7 @@ inductive CapDataKind where
   | badged
   | cnode (radix : Nat)
   | other
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- The kind of `cap` for `updateCapData`, read from the object it names. -/
 @[inline] def capDataKind (st : SystemState) (cap : Capability) : CapDataKind :=

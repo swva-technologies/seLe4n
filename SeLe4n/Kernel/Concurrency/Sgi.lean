@@ -57,7 +57,7 @@ inductive SgiKind where
   | tlbShootdownAck    -- INTID 2
   | cacheBroadcast     -- INTID 3
   | haltAll            -- INTID 4
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM0.H: map an `SgiKind` to its reserved GIC-400 INTID.
 The result is `Fin 16` so the in-range obligation is structurally

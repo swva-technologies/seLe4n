@@ -73,7 +73,7 @@ inductive PerCoreIdleCategory where
   | locality
   /-- SM5.E (SM5.I seed) `scheduleOrIdleOnCore` idle-aware dispatcher establishment. -/
   | dispatch
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.E: a theorem entry in the SM5.E inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -95,7 +95,6 @@ structure PerCoreIdleTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : PerCoreIdleCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited PerCoreIdleTheorem :=

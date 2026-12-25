@@ -20,19 +20,19 @@ open SeLe4n.Model
 inductive Confidentiality where
   | low
   | high
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Integrity lattice for IF-M1. -/
 inductive Integrity where
   | untrusted
   | trusted
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Product security label carrying confidentiality and integrity dimensions. -/
 structure SecurityLabel where
   confidentiality : Confidentiality
   integrity : Integrity
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace SecurityLabel
 

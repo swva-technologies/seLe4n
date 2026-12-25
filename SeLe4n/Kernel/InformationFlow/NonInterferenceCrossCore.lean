@@ -855,7 +855,6 @@ structure DeclassificationEffectFootprint where
   /-- The cores whose scheduler slots and register banks the delivery may
   write. -/
   cores : List CoreId
-  deriving Repr
 
 /-- WS-SM SM9.C.5: the footprint of a declassifying signal, computed from the
 pre-state alone.
@@ -1588,7 +1587,7 @@ inductive CrossCoreTransition where
   /-- WS-ZA ZA6.32 — the **live** `.irqHandlerClear` arm: the node slot's zombie
   delete alone, with the same write set. -/
   | irqHandlerClearDispatch
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 def CrossCoreTransition.all : List CrossCoreTransition :=
   [.wake, .endpointCall, .endpointCallDispatch, .endpointSendDispatch,

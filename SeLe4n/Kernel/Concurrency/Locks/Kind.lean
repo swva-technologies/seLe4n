@@ -88,7 +88,7 @@ inductive LockKind where
   | page             -- Page frames              (level 9)
   | runQueue         -- A core's run queue       (level 10)  [WS-LS LS1.2]
   | replenishQueue   -- A core's replenish queue (level 11, finest)  [WS-LS LS1.2]
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-LS LS1.2**: the ten kinds an object lock can have — every kind but
 the two per-core scheduler-queue kinds, which no `LockId` names.  The
@@ -176,7 +176,7 @@ appeal to a single total order without per-kind branching. -/
 structure LockId where
   kind  : LockKind
   objId : SeLe4n.ObjId
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM0.I: lexicographic less-than-or-equal on `LockId`.
 Compare by `kind.level` first, breaking ties by `objId.val`. -/

@@ -74,7 +74,7 @@ inductive ExceptionType where
   | irq
   | fiq
   | serror
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- AG3-C: Exception source — which execution state generated the exception. -/
 inductive ExceptionSource where
@@ -82,7 +82,7 @@ inductive ExceptionSource where
   | currentElSpX     -- Current EL with SP_ELx
   | lowerElAArch64   -- Lower EL using AArch64
   | lowerElAArch32   -- Lower EL using AArch32
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- WS-RR RR4.3: `SynchronousExceptionClass`, `ExceptionContext`,
 -- `extractExceptionClass` and `classifySynchronousException` now live in
@@ -126,7 +126,7 @@ structure TrapFrameLayout where
   /-- AK5-F: Offset of the `FAR_EL1` snapshot (NEW, was not in the layout
       before AK5-F). -/
   far_el1_offset : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- AK5-F.4: The Rust `TrapFrame` layout contract (288-byte, 16-byte-
     aligned) the HAL upholds.
@@ -192,7 +192,7 @@ theorem trapFrameLayout_size_16_aligned :
 inductive ExceptionLevel where
   | el0   -- User mode
   | el1   -- Kernel mode
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 -- ============================================================================
 -- AG3-C-iii/iv: Exception dispatch functions
