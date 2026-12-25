@@ -168,13 +168,25 @@ noncomputable def mapValueAt (s : ObjectStore) (id : SeLe4n.ObjId)
   ⟨s.slots.modify id.val (Option.map f), s.count, s.cap, by simp [s.hCap],
     s.hHigh.modify id.val_lt _⟩
 
-/-- `f o`, out of line but specialised to each `f`: `mapValueAtImpl` calls it
-between taking the cell out of its slot and putting it back, so the cell's
+/-- `f o`, out of line but specialised to each `f`: `applyCellUpdate` calls it
+between taking the object out of its cell and putting it back, so the cell's
 rebuild follows no branch of `f` and reuses the cell (a join after an inlined
 `f`'s branches made a fresh cell on every rewrite). -/
 @[noinline, specialize] def applyObjectUpdate (f : KernelObject → KernelObject) (o : KernelObject) :
     KernelObject :=
   f o
+
+/-- The cell `f` makes of `cell`, out of line but specialised to each `f`.
+`mapValueAtImpl` calls it after emptying the slot, so the cell arrives holding
+its only reference and is rebuilt in place.  Inline, the cell's `isShared` test
+sat before the slot was emptied (the compiler moves the emptying past the
+`match` into its arm) and found the slot's own reference, which made a fresh
+`some` cell on every rewrite. -/
+@[noinline, specialize] def applyCellUpdate (f : KernelObject → KernelObject)
+    (cell : Option KernelObject) : Option KernelObject :=
+  match cell with
+  | some o => some (applyObjectUpdate f o)
+  | none => none
 
 /-- **`mapValueAt` as compiled**: the slot holds `none` while `f` runs, so `f`
 receives the cell's only reference on an exclusively owned store and rewrites
@@ -190,11 +202,8 @@ builds no closure (`mapValueAt_eq_impl`). -/
     if (s.slots.uget i hs).isSome then
       let cell := s.slots.uget i hs
       let slots := s.slots.uset i none hs
-      match cell with
-      | some o =>
-        ⟨slots.uset i (some (applyObjectUpdate f o)) (by simp [slots, hs]), s.count, s.cap,
-          by simp [slots, s.hCap], (s.hHigh.set hv _ hs).set hv _ _⟩
-      | none => ⟨slots, s.count, s.cap, by simp [slots, s.hCap], s.hHigh.set hv _ hs⟩
+      ⟨slots.uset i (applyCellUpdate f cell) (by simp [slots, hs]), s.count, s.cap,
+        by simp [slots, s.hCap], (s.hHigh.set hv _ hs).set hv _ _⟩
     else s
   else
     let n := slotIndex id
@@ -203,11 +212,8 @@ builds no closure (`mapValueAt_eq_impl`). -/
       if s.slots[n].isSome then
         let cell := s.slots[n]
         let slots := s.slots.set n none h
-        match cell with
-        | some o =>
-          ⟨slots.set n (some (applyObjectUpdate f o)) (by simp [slots, h]), s.count, s.cap,
-            by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
-        | none => ⟨slots, s.count, s.cap, by simp [slots, s.hCap], s.hHigh.set hv _ h⟩
+        ⟨slots.set n (applyCellUpdate f cell) (by simp [slots, h]), s.count, s.cap,
+          by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
       else s
     else s
 
@@ -231,11 +237,8 @@ private noncomputable def mapValueAtSlot (s : ObjectStore) (n : Nat) (hv : n < 2
     if s.slots[n].isSome then
       let cell := s.slots[n]
       let slots := s.slots.set n none h
-      match cell with
-      | some o =>
-        ⟨slots.set n (some (applyObjectUpdate f o)) (by simp [slots, h]), s.count, s.cap,
-          by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
-      | none => ⟨slots, s.count, s.cap, by simp [slots, s.hCap], s.hHigh.set hv _ h⟩
+      ⟨slots.set n (applyCellUpdate f cell) (by simp [slots, h]), s.count, s.cap,
+        by simp [slots, s.hCap], (s.hHigh.set hv _ h).set hv _ _⟩
     else s
   else s
 
@@ -260,26 +263,32 @@ private theorem mapValueAtImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
     rfl
   · rw [dite_eq_right h]; rfl
 
+/-- The out-of-line cell rewrite is `Option.map`. -/
+private theorem applyCellUpdate_eq_map (f : KernelObject → KernelObject)
+    (cell : Option KernelObject) : applyCellUpdate f cell = cell.map f := by
+  cases cell <;> rfl
+
 @[csimp] theorem mapValueAt_eq_impl : @mapValueAt = @mapValueAtImpl := by
   funext s id f
   rw [mapValueAtImpl_eq_slot]
-  unfold mapValueAt mapValueAtSlot applyObjectUpdate
+  unfold mapValueAt mapValueAtSlot
+  simp only [applyCellUpdate_eq_map]
   by_cases h : id.val < s.slots.size
   · simp only [dite_eq_left h]
-    generalize hv : s.slots[id.val] = cell
-    cases cell with
-    | some o =>
-      simp only [Option.isSome_some, ite_true]
+    by_cases hs : s.slots[id.val].isSome = true
+    · simp only [hs, ite_true]
       congr 1
       apply Array.ext
       · simp
       · intro j h1 h2
         simp only [Array.getElem_set, Array.getElem_modify]
         split <;> simp_all
-    | none =>
-      simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
+    · simp only [hs, Bool.false_eq_true, ite_false]
       have := modify_eq_self (a := s.slots) (i := id.val) (g := Option.map f)
-        (fun hi => by rw [hv]; rfl)
+        (fun hi => by
+          cases hc : s.slots[id.val] with
+          | none => rfl
+          | some _ => simp [hc] at hs)
       simp only [this]
   · simp only [dite_eq_right h]
     have := modify_eq_self (a := s.slots) (i := id.val) (g := Option.map f)

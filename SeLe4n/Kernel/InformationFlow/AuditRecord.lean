@@ -780,9 +780,12 @@ the slot's event `e` replaced — the actor's two inside the slot's actor cell
 (`DeclassificationActor.overwrite`) and the snapshot's ten inside its words cell
 (`TaintWords.overwrite`) — so a slot the ring alone holds (`AuditRing.fresh`) is
 rewritten without building a record, an actor or a `TaintWords`.  The stamp is
-read back through `e`, so `e` stays live and its cell is the one written.  The
-result is the event of those fields whatever `e` held (`overwrite_eq`). -/
-@[inline] def _root_.SeLe4n.Kernel.DeclassificationEvent.overwrite (e : DeclassificationEvent)
+read back through `e`, so `e` stays live and its cell is the one written.  Out
+of line, so the cell is tested for reuse after the array has given up its
+reference (`recordEventSlots`): inlined, the test ran while the array still held
+the slot, and every record built a fresh event.  The result is the event of
+those fields whatever `e` held (`overwrite_eq`). -/
+@[noinline] def _root_.SeLe4n.Kernel.DeclassificationEvent.overwrite (e : DeclassificationEvent)
     (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : UInt64) (ws : Bool) : DeclassificationEvent :=

@@ -4,7 +4,7 @@ The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the
 testing tools that read the compiler, the HAL's runtime and the archive
 builder. Every pin shrinks: the no-allocation pin goes from 794 to 731 sites, the
 state-hold pin from 286 holds to 123, the compiled-reach pin from 2,377
-unreached constants to 2,289 and from 1,209 suite-only ones to 1,160, and the
+unreached constants to 2,289 and from 1,209 suite-only ones to 1,161, and the
 hardware images' survivor pin from 1,881 constants to 980. The
 registered ExpandResetReuse double-release (Lean ≤ 4.30) is closed with it.
 
@@ -33,6 +33,25 @@ registered ExpandResetReuse double-release (Lean ≤ 4.30) is closed with it.
 - 4.37 no longer shares a closed empty array that is then pushed: two long
   reply legs count one fresh array where 4.28 copied a closed one, the same
   single allocation, and one boxed word fewer.
+- 4.37 tests a cell for sharing where it matches on it, and moves a pure
+  write that empties the cell's slot past that match into its arm. Every
+  object-store rewrite (`mapValueAtImpl`) and every audit record
+  (`recordEventSlots`) therefore found the slot's own reference and built a
+  fresh cell: the QEMU heap gate read 1 to 27 allocations on every kernel
+  entry. The object store's cell is now rebuilt out of line after the slot is
+  emptied (`applyCellUpdate`), and `DeclassificationEvent.overwrite` is out of
+  line, as `RefusalSlot.overwrite` already was. The compiled-reach pin gains
+  one row, `applyCellUpdate`'s unspecialised copy, which only the suites
+  reach, as `applyObjectUpdate`'s.
+- 4.37 merges match arms whose bodies agree up to a variable, and a merged arm
+  does not reuse the matched cell: the instruction-cache operands written over
+  a spare of the other kind (`unifyPageOver`, `ivauPageOver`) shape that arm
+  apart from the rest.
+- 4.37 folds `w0 ||| 0` to `w0` and a record rebuilt from its own fields to
+  the record, so the boot's issued-IRQ-line set stayed the shared static
+  constant and the first `seL4_IRQControl_Get` copied it; `InterruptLineSet.fresh`
+  passes the word through `opaqueWord`, which moves to `Prelude` with
+  `opaqueId` so `Machine` can use it.
 
 ### Testing tools
 

@@ -2685,3 +2685,17 @@ theorem SeLe4n.nodup_length_le {α : Type} [DecidableEq α] :
     rw [List.length_erase_of_mem hk] at this
     have := List.length_pos_of_mem hk
     simp only [List.length_cons]; omega
+
+namespace SeLe4n.Model
+
+/-- The identity, kept out of the compiler's sight so that a record rebuilt
+through it is a fresh cell when the record was shared (the compiler turns a
+record rebuilt from its own projections back into the record itself). -/
+@[noinline] def opaqueId {α : Type _} (a : α) : α := a
+
+/-- `opaqueId` on a machine word, which passes the word unboxed: a register
+record rebuilt through `opaqueId` would box the word, one allocation, to pass
+it. -/
+@[noinline] def opaqueWord (w : UInt64) : UInt64 := w
+
+end SeLe4n.Model
