@@ -33,8 +33,8 @@ theorem detachNtfnHead_preserves_objects_invExt (st : SystemState) (head : SeLe4
     (detachNtfnHead st head next).objects.invExt := by
   unfold detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
   have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   dsimp only
   cases next with
   | none => exact i1
@@ -82,11 +82,11 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
     SchedLinkFrame st (SeLe4n.Kernel.detachNtfnHead st head next) := by
   unfold SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
   have h1 := updateTcb st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   dsimp only
   cases next with
   | none => exact h1

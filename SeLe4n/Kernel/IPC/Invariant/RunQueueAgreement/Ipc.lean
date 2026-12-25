@@ -81,29 +81,29 @@ theorem runQueueStage_of_ntfnLinksRewritten {st s : SystemState}
     have hD := h hInv
     have hL : ∀ c t, s.runLinkOn c t = st.runLinkOn c t := fun c t => by
       rw [SystemState.runLinkOn_eq_objRunLinkOn, SystemState.runLinkOn_eq_objRunLinkOn]
-      rcases hD.2.2 t.toObjId with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+      rcases hD.2.2 t.toObjId with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
       · rw [e]
       · rw [h0, h1]; rfl
     have hM : SystemState.StateMono st s := SystemState.StateMono.of_slots fun oid => by
-      rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+      rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
       · exact SystemState.slotStateMono.of_eq e
       · rw [h0]; exact SystemState.slotStateMono.of_obj h1 (SystemState.objStateMono_tcb ⟨id, id, rfl⟩)
     exact ⟨.of_frames (fun _ hR => ⟨hD.2.1, SystemState.runQueueRefined_of_frame
         (fun c t => hL c t) (by rw [hD.scheduler_eq]) (by rw [hD.scheduler_eq]) hR⟩)
         (fun _ => ⟨.of_objReleaseLinkOn fun k c => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
           · rw [e]
           · rw [h0, h1]; rfl, by rw [hD.scheduler_eq]⟩)
         (fun _ => .of_eq fun k => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
           · rw [e]
           · rw [h0, h1]; rfl)
         (fun _ k => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
           · rw [e]
           · rw [h0, h1]; rfl)
         (fun _ k => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
           · rw [e]
           · rw [h0, h1]; rfl) (congrArg (fun x => x.machine.residentCode) hD.1),
       fun _ _ _ _ d => SystemState.currentDequeuedUniqueExcept_of_eq

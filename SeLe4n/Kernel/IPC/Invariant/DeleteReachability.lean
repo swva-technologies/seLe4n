@@ -43,7 +43,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 thread's IPC state, notification links and run-queue entry; a
 notification; a reply; a scheduling context's reply-stack head. -/
 inductive ReachLinkView where
-  | tcb (ipc : ThreadIpcState) (ntfnPrev ntfnNext : Option SeLe4n.ThreadId)
+  | tcb (ipc : ThreadIpcState) (waitPrev waitNext : Option SeLe4n.ThreadId)
       (runCore : Nat) (runLink : RunQueueLink)
   | notification (n : Notification)
   | reply (r : Reply)
@@ -51,7 +51,7 @@ inductive ReachLinkView where
 
 /-- The view of one slot of the store. -/
 def reachLinkViewOf : Option KernelObject → Option ReachLinkView
-  | some (.tcb t) => some (.tcb t.ipcState t.ntfnPrev t.ntfnNext t.runCoreCode
+  | some (.tcb t) => some (.tcb t.ipcState t.waitPrev t.waitNext t.runCoreCode
       (TCB.runLink t))
   | some (.notification n) => some (.notification n)
   | some (.reply r) => some (.reply r)
@@ -86,7 +86,7 @@ end ReachLinkFrame
 theorem reachLinkViewOf_eq_tcb {o : Option KernelObject} {a : ThreadIpcState}
     {b c : Option SeLe4n.ThreadId} {e : Nat} {f : RunQueueLink}
     (h : reachLinkViewOf o = some (.tcb a b c e f)) :
-    ∃ t, o = some (.tcb t) ∧ t.ipcState = a ∧ t.ntfnPrev = b ∧ t.ntfnNext = c ∧
+    ∃ t, o = some (.tcb t) ∧ t.ipcState = a ∧ t.waitPrev = b ∧ t.waitNext = c ∧
       t.runCoreCode = e ∧ TCB.runLink t = f := by
   rcases o with _ | ⟨t | _ | _ | _ | _ | _ | _ | _ | _ | _⟩ <;>
     simp only [reachLinkViewOf, reduceCtorEq, Option.some.injEq, ReachLinkView.tcb.injEq] at h
@@ -127,14 +127,14 @@ variable {st st' : SystemState}
 theorem tcb_fwd (F : ReachLinkFrame st st') {k : SeLe4n.ObjId} {ty : TCB}
     (h : st.objects[k]? = some (.tcb ty)) :
     ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-      tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext ∧
+      tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext ∧
       tx.runCoreCode = ty.runCoreCode ∧ TCB.runLink tx = TCB.runLink ty :=
   reachLinkViewOf_eq_tcb ((F.view k).trans (by rw [h]; rfl))
 
 theorem tcb_bwd (F : ReachLinkFrame st st') {k : SeLe4n.ObjId} {tx : TCB}
     (h : st'.objects[k]? = some (.tcb tx)) :
     ∃ ty, st.objects[k]? = some (.tcb ty) ∧ ty.ipcState = tx.ipcState ∧
-      ty.ntfnPrev = tx.ntfnPrev ∧ ty.ntfnNext = tx.ntfnNext ∧
+      ty.waitPrev = tx.waitPrev ∧ ty.waitNext = tx.waitNext ∧
       ty.runCoreCode = tx.runCoreCode ∧ TCB.runLink ty = TCB.runLink tx :=
   reachLinkViewOf_eq_tcb ((F.view k).symm.trans (by rw [h]; rfl))
 

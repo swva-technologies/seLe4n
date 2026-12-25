@@ -3218,14 +3218,14 @@ private def runThreadFinaliseChecks : IO Unit := do
         assertBool "deleting a mid-queue notification waiter's last capability cancels its wait and retires it, its neighbours linked"
           (!storedAt st1 961 && !recordsChildAt st1 carveUt 961 &&
             endsOf st1 == some (some ⟨960⟩, some ⟨962⟩) &&
-            (st1.getTcb? ⟨960⟩).map (·.ntfnNext) == some (some ⟨962⟩) &&
-            (st1.getTcb? ⟨962⟩).map (·.ntfnPrev) == some (some ⟨960⟩))
+            (st1.getTcb? ⟨960⟩).map (·.waitNext) == some (some ⟨962⟩) &&
+            (st1.getTcb? ⟨962⟩).map (·.waitPrev) == some (some ⟨960⟩))
         match runAll st1 [decodeDelete 14] with
         | .error e => assertBool s!"deleting the tail waiter's last capability succeeds (got {repr e})" false
         | .ok st2 =>
           assertBool "deleting the tail notification waiter's last capability retires it, the head now the tail"
             (!storedAt st2 962 && endsOf st2 == some (some ⟨960⟩, some ⟨960⟩) &&
-              (st2.getTcb? ⟨960⟩).map (·.ntfnNext) == some none)
+              (st2.getTcb? ⟨960⟩).map (·.waitNext) == some none)
 
 /-- The reply at `oid`, if one is stored there. -/
 private def replyAt (st : SystemState) (oid : Nat) : Option SeLe4n.Kernel.Reply :=

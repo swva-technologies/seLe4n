@@ -946,7 +946,7 @@ theorem linkNtfnWaiter_preserves_ipcSchedulerContractPredicates {st st' : System
   ipcSchedulerContractPredicates_of_schedulerEq_of_tcbIpcState st st'
     (linkNtfnWaiter_scheduler_eq h)
     (fun k tx hx => by
-      obtain ⟨ty, hy, np, nn, rfl⟩ := linkNtfnWaiter_tcb_backward hObjInv h k tx hx
+      obtain ⟨ty, hy, np, nn, lp, ln, rfl⟩ := linkNtfnWaiter_tcb_backward hObjInv h k tx hx
       exact ⟨ty, hy, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     hContract
 

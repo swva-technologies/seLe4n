@@ -309,7 +309,7 @@ theorem notificationEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeLe
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
     obtain ⟨hI, -, -, hP, hN, -⟩ := h
-    simp only [notificationEntryLabelsAgree, TCB.ntfnPrev, TCB.ntfnNext, hI, hP, hN]
+    simp only [notificationEntryLabelsAgree, TCB.waitPrev, TCB.waitNext, hI, hP, hN]
   · rename_i x y
     simp only [Notification.recordView, Prod.mk.injEq] at h
     obtain ⟨hB, hH, hT⟩ := h
@@ -372,7 +372,7 @@ theorem _root_.SeLe4n.Kernel.notificationEntryLabelsAgree_of_coreView
   · rename_i x y
     simp only [TCB.recordView, TcbRecordView.core, TcbRecordView.mk.injEq] at hC
     simp only [Prod.mk.injEq] at hN
-    simp only [notificationEntryLabelsAgree, TCB.ntfnPrev, TCB.ntfnNext, hC.1, hN.1, hN.2]
+    simp only [notificationEntryLabelsAgree, TCB.waitPrev, TCB.waitNext, hC.1, hN.1, hN.2]
   · rename_i x y
     simp only [Notification.recordView, Prod.mk.injEq] at hN
     obtain ⟨hB, hH, hT⟩ := hN
@@ -707,27 +707,27 @@ theorem refl (x : TCB) : TcbNtfnKept x x := fun _ _ h => h
 
 /-- A write of neither the IPC state nor the queue links. -/
 theorem of_fields {x y : TCB} (hI : y.ipcState = x.ipcState)
-    (hP : y.ntfnPrevCode = x.ntfnPrevCode) (hN : y.ntfnNextCode = x.ntfnNextCode) :
+    (hP : y.waitPrevCode = x.waitPrevCode) (hN : y.waitNextCode = x.waitNextCode) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
   refine ⟨fun n hn => h.1 n (hI ▸ hn), fun u hu => h.2.1 u ?_, fun u hu => h.2.2 u ?_⟩
-  · unfold TCB.ntfnPrev at hu ⊢; rw [← hP]; exact hu
-  · unfold TCB.ntfnNext at hu ⊢; rw [← hN]; exact hu
+  · unfold TCB.waitPrev at hu ⊢; rw [← hP]; exact hu
+  · unfold TCB.waitNext at hu ⊢; rw [← hN]; exact hu
 
 /-- **A write that leaves the thread blocked on no notification**, its links
 kept: what the thread's share then asks of it is its links' labels, which the
 write keeps. -/
 theorem of_notBlocked {x y : TCB} (hy : ∀ n, y.ipcState ≠ .blockedOnNotification n)
-    (hP : y.ntfnPrevCode = x.ntfnPrevCode := by rfl) (hN : y.ntfnNextCode = x.ntfnNextCode := by rfl) :
+    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h =>
-  ⟨fun n hn => absurd hn (hy n), fun u hu => h.2.1 u (by unfold TCB.ntfnPrev at hu ⊢; rw [← hP]; exact hu),
-   fun u hu => h.2.2 u (by unfold TCB.ntfnNext at hu ⊢; rw [← hN]; exact hu)⟩
+  ⟨fun n hn => absurd hn (hy n), fun u hu => h.2.1 u (by unfold TCB.waitPrev at hu ⊢; rw [← hP]; exact hu),
+   fun u hu => h.2.2 u (by unfold TCB.waitNext at hu ⊢; rw [← hN]; exact hu)⟩
 
 /-- **An IPC-state write** of a state blocked on no notification, the links
 kept. -/
 theorem setIpcState {x y : TCB} {s : ThreadIpcState}
     (hs : ∀ n, s ≠ .blockedOnNotification n := by intro n h; cases h)
-    (hP : y.ntfnPrevCode = x.ntfnPrevCode := by rfl) (hN : y.ntfnNextCode = x.ntfnNextCode := by rfl) :
+    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl) :
     TcbNtfnKept x (y.setIpcState s) :=
   of_notBlocked (fun n => by rw [TCB.ipcState_setIpcState]; exact hs n) hP hN
 

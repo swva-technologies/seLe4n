@@ -61,7 +61,7 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
           (fun _ e => by cases e) (fun _ e => by cases e)).mp h,
        bindingViewsShrink_of_objects fun x => .of_eq (by
          rcases (removeFromNotificationWaitQueue_reach st t hInv).2 x with
-           h | ⟨n, n', hn, hn', -, -, -, hS⟩ | ⟨t1, t2, ht, ht', np, nn, hR⟩
+           h | ⟨n, n', hn, hn', -, -, -, hS⟩ | ⟨t1, t2, ht, ht', np, nn, lp, ln, hR⟩
          · rw [h]
          · rw [hn, hn']; simp only [objBindingWords, hS]
          · rw [ht, ht', hR]; rfl)⟩)

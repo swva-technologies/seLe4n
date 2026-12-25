@@ -1439,7 +1439,7 @@ theorem detachNtfnHead_keyFrame {st : SystemState} (head : SeLe4n.ThreadId)
     capabilityKeyFrame st (detachNtfnHead st head next) := by
   have hD := detachNtfnHead_linksRewritten st head next hInv
   refine ⟨fun oid => ?_, hD.scheduler_eq, hD.2.1⟩
-  rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, rfl⟩
+  rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
   · rw [e]
   · rw [h0, h1]; rfl
 

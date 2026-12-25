@@ -358,19 +358,20 @@ relation* — the splice's own patches are link rewrites, so every non-link fiel
 framed by the same fact, and fixing one field meant the next conjunct to need one
 (here `schedContextBinding`) had to re-derive the whole case analysis. -/
 def tcbQueueLinkRewrite (a b : TCB) : Prop :=
-  ∃ (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn np nn : UInt64), a = { b with
+  ∃ (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn np nn : UInt64) (ld : UInt64 × UInt64), a = { b with
     queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-    ntfnPrevCode := np, ntfnNextCode := nn }
+    waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 }
 
 theorem tcbQueueLinkRewrite.refl (a : TCB) : tcbQueueLinkRewrite a a :=
-  ⟨a.queuePrevCode, (a.queuePPrevTag, a.queuePPrevThread), a.queueNextCode, a.ntfnPrevCode, a.ntfnNextCode, rfl⟩
+  ⟨a.queuePrevCode, (a.queuePPrevTag, a.queuePPrevThread), a.queueNextCode, a.waitPrevCode, a.waitNextCode,
+    (a.runLeadPrevCode, a.runLeadNextCode), rfl⟩
 
 theorem tcbQueueLinkRewrite.trans {a b c : TCB}
     (h1 : tcbQueueLinkRewrite a b) (h2 : tcbQueueLinkRewrite b c) :
     tcbQueueLinkRewrite a c := by
-  obtain ⟨p1, pp1, n1, np1, nn1, rfl⟩ := h1
-  obtain ⟨p2, pp2, n2, np2, nn2, rfl⟩ := h2
-  exact ⟨p1, pp1, n1, np1, nn1, rfl⟩
+  obtain ⟨p1, pp1, n1, np1, nn1, ld1, rfl⟩ := h1
+  obtain ⟨p2, pp2, n2, np2, nn2, ld2, rfl⟩ := h2
+  exact ⟨p1, pp1, n1, np1, nn1, ld1, rfl⟩
 
 /-- **`v0.35.183`**: a link rewrite agrees on every field but the three links.
 
@@ -380,31 +381,31 @@ exactly those three, so `f` is fixed by `rfl` after the existential is opened.
 The two link-writing updates the splice performs are its instances
 (`tcbQueueLinkRewrite_queueUnlinkPredecessor` / `_Successor` below). -/
 theorem tcbQueueLinkRewrite.field {α : Type} (f : TCB → α) {a b : TCB}
-    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
+    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
       f { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        ntfnPrevCode := np, ntfnNextCode := nn } = f t) :
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = f t) :
     f a = f b := by
-  obtain ⟨qp, qpp, qn, np, nn, rfl⟩ := h
-  exact hf b qp qpp qn np nn
+  obtain ⟨qp, qpp, qn, np, nn, ld, rfl⟩ := h
+  exact hf b qp qpp qn np nn ld
 
 /-- **`v0.35.183`**: the predecessor patch is a link rewrite. -/
 theorem tcbQueueLinkRewrite_queueUnlinkPredecessor (removed p : TCB) :
     tcbQueueLinkRewrite (queueUnlinkPredecessor removed p) p :=
-  ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), removed.queueNextCode, p.ntfnPrevCode,
-    p.ntfnNextCode, rfl⟩
+  ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), removed.queueNextCode, p.waitPrevCode,
+    p.waitNextCode, (p.runLeadPrevCode, p.runLeadNextCode), rfl⟩
 
 /-- **`v0.35.183`**: and so is the successor patch. -/
 theorem tcbQueueLinkRewrite_queueUnlinkSuccessor (removed n : TCB) :
     tcbQueueLinkRewrite (queueUnlinkSuccessor removed n) n :=
   ⟨removed.queuePrevCode,
-    (removed.queuePPrevTag, QueuePPrev.threadOf removed.queuePPrev n.queuePPrevThread), n.queueNextCode, n.ntfnPrevCode,
-    n.ntfnNextCode, rfl⟩
+    (removed.queuePPrevTag, QueuePPrev.threadOf removed.queuePPrev n.queuePPrevThread), n.queueNextCode, n.waitPrevCode,
+    n.waitNextCode, (n.runLeadPrevCode, n.runLeadNextCode), rfl⟩
 
 theorem _root_.SeLe4n.Model.tcbNtfnLinkRewrite.toQueueLinkRewrite {a b : TCB} (h : tcbNtfnLinkRewrite a b) :
     tcbQueueLinkRewrite a b := by
-  obtain ⟨np, nn, rfl⟩ := h
-  exact ⟨b.queuePrevCode, (b.queuePPrevTag, b.queuePPrevThread), b.queueNextCode, np, nn, rfl⟩
+  obtain ⟨np, nn, lp, ln, rfl⟩ := h
+  exact ⟨b.queuePrevCode, (b.queuePPrevTag, b.queuePPrevThread), b.queueNextCode, np, nn, (lp, ln), rfl⟩
 
 /-- WS-ZA ZA4.4: the unlink's notification rewrite is well formed — the head
 can only become `none` from a `.waiting` state it then corrects to `.idle`, and
@@ -512,13 +513,13 @@ theorem ntfnUnlinkReach_unlinkNtfnNeighbours {st s : SystemState} (h : ntfnUnlin
     (prev next : Option SeLe4n.ThreadId) :
     ntfnUnlinkReach st (unlinkNtfnNeighbours s prev next) := by
   have hP : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : UInt64), ntfnUnlinkReach st u →
-      ntfnUnlinkReach st (u.updateTcb p (fun t => { t with ntfnNextCode := c })) :=
+      ntfnUnlinkReach st (u.updateTcb p (fun t => { t with waitNextCode := c })) :=
     fun u p c hu => ntfnUnlinkReach_updateTcb hu p _
-      (fun t => ⟨t.ntfnPrevCode, _, rfl⟩)
+      (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
   have hN : ∀ (u : SystemState) (p : SeLe4n.ThreadId) (c : UInt64), ntfnUnlinkReach st u →
-      ntfnUnlinkReach st (u.updateTcb p (fun t => { t with ntfnPrevCode := c })) :=
+      ntfnUnlinkReach st (u.updateTcb p (fun t => { t with waitPrevCode := c })) :=
     fun u p c hu => ntfnUnlinkReach_updateTcb hu p _
-      (fun t => ⟨_, t.ntfnNextCode, rfl⟩)
+      (fun t => ⟨_, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
   unfold unlinkNtfnNeighbours
   cases prev <;> cases next <;> dsimp only
   · exact h
@@ -543,14 +544,14 @@ theorem removeFromNotificationWaitQueue_reach (st : SystemState) (tid : SeLe4n.T
         have hN' := (SystemState.getNotification?_eq_some_iff st oid notif).mp hN
         dsimp only
         have hW := notificationQueueWellFormed_unlink notif
-          (if notif.waitHead = some tid then tcb.ntfnNext else notif.waitHead)
-          (if tcb.ntfnNext.isSome then notif.waitTail
-            else if notif.waitHead = some tid then none else tcb.ntfnPrev)
+          (if notif.waitHead = some tid then tcb.waitNext else notif.waitHead)
+          (if tcb.waitNext.isSome then notif.waitTail
+            else if notif.waitHead = some tid then none else tcb.waitPrev)
           (fun h => by simp [h]) (by split <;> simp)
         have h1 := ntfnUnlinkReach_rewriteNotification hInv oid notif _ hN'
           (by rfl) (by rfl) hW (by rfl) (SystemState.rewriteAdmissible_notification hN _)
         exact ntfnUnlinkReach_unlinkNtfnNeighbours
-          (ntfnUnlinkReach_updateTcb h1 tid _ (fun _ => ⟨_, _, rfl⟩)) _ _
+          (ntfnUnlinkReach_updateTcb h1 tid _ (fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)) _ _
       · exact hRefl
     · exact hRefl
   · exact hRefl
@@ -560,7 +561,7 @@ SX15.1): the sibling of `ntfnUnlinkSlotRel`; a notification keeps its context
 word, and a thread is rewritten in its notification links alone. -/
 theorem ntfnUnlinkSlotRel.objBindingWords {o o' : Option KernelObject}
     (h : ntfnUnlinkSlotRel o o') : objBindingWords o' = objBindingWords o := by
-  rcases h with rfl | ⟨n, n', rfl, rfl, -, -, -, hS⟩ | ⟨t, t', rfl, rfl, np, nn, rfl⟩
+  rcases h with rfl | ⟨n, n', rfl, rfl, -, -, -, hS⟩ | ⟨t, t', rfl, rfl, np, nn, lp, ln, rfl⟩
   · rfl
   · show (0, 0, 0, n'.schedContextCode) = (0, 0, 0, n.schedContextCode); rw [hS]
   · rfl
@@ -601,7 +602,7 @@ theorem unlinkNtfnNeighbours_objects_off (s : SystemState)
     | some n => exact SystemState.updateTcb_objects_ne _ n _ k (hN n rfl) hInv
   | some p =>
     have hInv2 := SystemState.updateTcb_preserves_objects_invExt s p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
+      (fun t => { t with waitNextCode := SeLe4n.ThreadId.linkCode next }) hInv
     cases next with
     | none => exact SystemState.updateTcb_objects_ne _ p _ k (hP p rfl) hInv
     | some n =>
@@ -617,8 +618,8 @@ theorem removeFromNotificationWaitQueue_objects_off (st : SystemState)
     (hT : st.getTcb? tid = some tcb) (k : SeLe4n.ObjId)
     (hOff : ∀ oid, tcb.ipcState = .blockedOnNotification oid → oid ≠ k)
     (hV : ∀ oid, tcb.ipcState = .blockedOnNotification oid → tid.toObjId ≠ k)
-    (hP : ∀ p, tcb.ntfnPrev = some p → p.toObjId ≠ k)
-    (hN : ∀ n, tcb.ntfnNext = some n → n.toObjId ≠ k) :
+    (hP : ∀ p, tcb.waitPrev = some p → p.toObjId ≠ k)
+    (hN : ∀ n, tcb.waitNext = some n → n.toObjId ≠ k) :
     (removeFromNotificationWaitQueue st tid).objects[k]? = st.objects[k]? := by
   unfold removeFromNotificationWaitQueue
   simp only [hT]
@@ -817,7 +818,7 @@ theorem removeFromAllEndpointQueues_tcb_lookup
       ∧ t'.placement = t0.placement := by
   obtain ⟨t₁, hL1, hRw1⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv hPre
   have hAff1 : t₁.placement = t0.placement :=
-    hRw1.field TCB.placement (fun _ _ _ _ _ _ => rfl)
+    hRw1.field TCB.placement (fun _ _ _ _ _ _ _ => rfl)
   have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
   unfold removeFromAllEndpointQueues
   exact ObjectStore.fold_preserves_of_lookup
@@ -895,10 +896,10 @@ theorem removeFromNotificationWaitQueue_other_slot
 /-- WS-ZA ZA4.4: every TCB field the intrusive links do not carry reads the same
 through `getTcb?` after the unlink. -/
 theorem removeFromNotificationWaitQueue_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
+    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
       f { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        ntfnPrevCode := np, ntfnNextCode := nn } = f t)
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = f t)
     (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (x : SeLe4n.ThreadId) :
     ((removeFromNotificationWaitQueue st tid).getTcb? x).map f = (st.getTcb? x).map f := by
@@ -922,7 +923,7 @@ theorem removeFromNotificationWaitQueue_tcb_lookup
       ∧ t'.placement = t0.placement := by
   obtain ⟨t', h, hR⟩ := removeFromNotificationWaitQueue_tcb_forward st tid k t0 hInv hPre
   exact ⟨(removeFromNotificationWaitQueue_reach st tid hInv).1, t', h,
-    hR.toQueueLinkRewrite.field TCB.placement (fun _ _ _ _ _ _ => rfl)⟩
+    hR.toQueueLinkRewrite.field TCB.placement (fun _ _ _ _ _ _ _ => rfl)⟩
 
 /-- WS-SM SM6.E: a thread id whose key holds no TCB resolves to `none` under
 `lookupTcb` — both the reserved-id guard and the kind-mismatch arm return
@@ -2737,12 +2738,12 @@ theorem spliceOutMidQueueNode_tcb_backward
   · rename_i tcb hT
     obtain ⟨t1, h1, r1⟩ := queueNeighbourPatch_backward _ tcb.queueNext _
       (fun n => ⟨tcb.queuePrevCode,
-        (tcb.queuePPrevTag, QueuePPrev.threadOf tcb.queuePPrev n.queuePPrevThread), n.queueNextCode, n.ntfnPrevCode,
-        n.ntfnNextCode, rfl⟩)
+        (tcb.queuePPrevTag, QueuePPrev.threadOf tcb.queuePPrev n.queuePPrevThread), n.queueNextCode, n.waitPrevCode,
+        n.waitNextCode, (n.runLeadPrevCode, n.runLeadNextCode), rfl⟩)
       (queueNeighbourPatch_invExt _ _ _ hInv) k t' hPost
     obtain ⟨t0, h0, r0⟩ := queueNeighbourPatch_backward st.objects tcb.queuePrev _
-      (fun p => ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), tcb.queueNextCode, p.ntfnPrevCode,
-        p.ntfnNextCode, rfl⟩) hInv k t1 h1
+      (fun p => ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), tcb.queueNextCode, p.waitPrevCode,
+        p.waitNextCode, (p.runLeadPrevCode, p.runLeadNextCode), rfl⟩) hInv k t1 h1
     exact ⟨t0, h0, r1.trans r0⟩
 
 /-- **WS-RR RR7.22 (residual)**: the mid-queue splice leaves every non-TCB object
@@ -2772,10 +2773,10 @@ cancellation bundle that first needed it (WS-RR RR8.11 wrote it `private` there,
 downstream of both the destroy path and the retype wrapper — so the retype's own
 reservation theorems could not be stated at all until `v0.35.166` moved it). -/
 theorem spliceOutMidQueueNode_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn,
+    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
       f { t with
         queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        ntfnPrevCode := np, ntfnNextCode := nn } = f t)
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = f t)
     (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (x : SeLe4n.ThreadId) :
     ((spliceOutMidQueueNode st tid).getTcb? x).map f = (st.getTcb? x).map f := by
@@ -2793,7 +2794,7 @@ theorem spliceOutMidQueueNode_placement_frame (st : SystemState)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
     ((spliceOutMidQueueNode st tid).getTcb? x).map TCB.placement
       = (st.getTcb? x).map TCB.placement :=
-  spliceOutMidQueueNode_tcbField_frame TCB.placement (fun _ _ _ _ _ _ => rfl) st tid hInv x
+  spliceOutMidQueueNode_tcbField_frame TCB.placement (fun _ _ _ _ _ _ _ => rfl) st tid hInv x
 
 /-- **`v0.35.183` (register row 63)**: the `schedContextBinding` instance, which
 `schedContextBindingConsistent_transfer` consumes.
@@ -2805,7 +2806,7 @@ theorem spliceOutMidQueueNode_binding_frame (st : SystemState)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
     ((spliceOutMidQueueNode st tid).getTcb? x).map (·.schedContextBinding)
       = (st.getTcb? x).map (·.schedContextBinding) :=
-  spliceOutMidQueueNode_tcbField_frame (·.schedContextBinding) (fun _ _ _ _ _ _ => rfl)
+  spliceOutMidQueueNode_tcbField_frame (·.schedContextBinding) (fun _ _ _ _ _ _ _ => rfl)
     st tid hInv x
 
 /-- **The mid-queue splice keeps every slot's binding words** (WS-SX SX15.1):
@@ -2816,7 +2817,7 @@ theorem spliceOutMidQueueNode_objBindingWords (st : SystemState) (tid : SeLe4n.T
     objBindingWords (spliceOutMidQueueNode st tid).objects[k]? = objBindingWords st.objects[k]? :=
   objBindingWords_eq_of_tcbFrame
     (fun t0 h => by
-      obtain ⟨t', h', _, _, _, _, _, rfl⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv h
+      obtain ⟨t', h', _, _, _, _, _, _, rfl⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv h
       exact ⟨_, h', rfl, rfl⟩)
     (fun t' h => let ⟨t0, h0, _⟩ := spliceOutMidQueueNode_tcb_backward st tid k t' hInv h; ⟨t0, h0⟩)
     (fun o hT => spliceOutMidQueueNode_nonTcb st tid hInv k o hT)
@@ -3617,7 +3618,7 @@ theorem removeFromBlockingEndpoint_tcb_lookup
       ∧ t'.placement = t0.placement := by
   obtain ⟨t₁, hL1, hRw1⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv hPre
   have hAff1 : t₁.placement = t0.placement :=
-    hRw1.field TCB.placement (fun _ _ _ _ _ _ => rfl)
+    hRw1.field TCB.placement (fun _ _ _ _ _ _ _ => rfl)
   have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
   rcases removeFromBlockingEndpoint_cases st tid e with h | ⟨ep, hA, hE, h⟩ <;> rw [h]
   · exact ⟨hInvS, t₁, hL1, hAff1⟩

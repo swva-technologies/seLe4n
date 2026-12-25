@@ -1303,7 +1303,7 @@ theorem modifyTcb_ntfnLinks_preserves_ipcInvariantFull {st st' : SystemState}
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
     (h : modifyTcb st tid f = .ok st') : ipcInvariantFull st' := by
   obtain ⟨tcb, _, hPre, hAt, hFrame⟩ := modifyTcb_objects hObjInv h
-  obtain ⟨np, nn, hEq⟩ := hf tcb
+  obtain ⟨np, nn, lp, ln, hEq⟩ := hf tcb
   rw [hEq] at hAt
   exact ipcInvariantFull_of_tcbFieldUpdate st st' tid.toObjId tcb _ hInv hPre hAt hFrame
     rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1314,10 +1314,10 @@ theorem linkNtfnWaiter_preserves_ipcInvariantFull {st st' : SystemState}
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
     (h : linkNtfnWaiter st waiter tail = .ok st') : ipcInvariantFull st' := by
   obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
-  have hInv3 := modifyTcb_ntfnLinks_preserves_ipcInvariantFull (fun _ => ⟨_, _, rfl⟩) hInv hObjInv h3
+  have hInv3 := modifyTcb_ntfnLinks_preserves_ipcInvariantFull (fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hInv hObjInv h3
   rcases modifyTcbOpt_ok_cases h4 with ⟨_, rfl⟩ | ⟨_, _, h4⟩
   · exact hInv3
-  · exact modifyTcb_ntfnLinks_preserves_ipcInvariantFull (fun t => ⟨t.ntfnPrevCode, _, rfl⟩) hInv3
+  · exact modifyTcb_ntfnLinks_preserves_ipcInvariantFull (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hInv3
       (modifyTcb_preserves_objects_invExt hObjInv h3) h4
 
 /-- IPC de-threading D2: `notificationWait` preserves `ipcInvariantFull`: the

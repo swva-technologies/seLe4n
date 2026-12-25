@@ -471,14 +471,14 @@ theorem of_removeFromBlockingEndpoint (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : savedRegsKeptExcept W st (removeFromBlockingEndpoint st tid e) :=
   of_map fun x => by
     rw [removeFromBlockingEndpoint_getTcb?_eq_splice st tid e hInv x]
-    exact spliceOutMidQueueNode_tcbField_frame TCB.registerContext (fun _ _ _ _ _ _ => rfl) st tid
+    exact spliceOutMidQueueNode_tcbField_frame TCB.registerContext (fun _ _ _ _ _ _ _ => rfl) st tid
       hInv x
 
 /-- The notification-queue removal writes queue links alone. -/
 theorem of_removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : savedRegsKeptExcept W st (removeFromNotificationWaitQueue st tid) :=
   of_map (removeFromNotificationWaitQueue_tcbField_frame TCB.registerContext
-    (fun _ _ _ _ _ _ => rfl) st tid hInv)
+    (fun _ _ _ _ _ _ _ => rfl) st tid hInv)
 
 /-- The loan's return writes contexts and binding codes alone. -/
 theorem of_returnDonationToCancelledCaller (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)

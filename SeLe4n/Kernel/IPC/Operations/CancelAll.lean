@@ -403,7 +403,7 @@ theorem cancelledNotificationObject_ofLinkCode (isHead : Bool) (prevCode nextCod
   | _ => rfl
 
 /-- **`storeNotificationBlockedCancelled` over the waiter's link words**: the
-compiled cancels hand the waiter's `ntfnPrevCode`/`ntfnNextCode` straight in, so
+compiled cancels hand the waiter's `waitPrevCode`/`waitNextCode` straight in, so
 no `some` cell is built for either neighbour. -/
 @[noinline] def storeNotificationBlockedCancelledW (st : SystemState)
     (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (isHead : Bool)
@@ -430,9 +430,9 @@ theorem storeNotificationBlockedCancelled_ofLinkCode (st : SystemState)
 /-- The cancel of a waiter's own links, read as words. -/
 theorem storeNotificationBlockedCancelled_tcb (st : SystemState)
     (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (isHead : Bool) (tcb : TCB) :
-    storeNotificationBlockedCancelled st notificationId t isHead tcb.ntfnPrev tcb.ntfnNext =
-      storeNotificationBlockedCancelledW st notificationId t isHead tcb.ntfnPrevCode
-        tcb.ntfnNextCode :=
+    storeNotificationBlockedCancelled st notificationId t isHead tcb.waitPrev tcb.waitNext =
+      storeNotificationBlockedCancelledW st notificationId t isHead tcb.waitPrevCode
+        tcb.waitNextCode :=
   storeNotificationBlockedCancelled_ofLinkCode _ _ _ _ _ _
 
 /-- **A notification waiter's cancel is its in-place writes**: on a waiter `t`
@@ -446,7 +446,7 @@ theorem cancelIpcBlocking_notification_inPlace {st : SystemState}
     (hB : tcb.ipcState = .blockedOnNotification notificationId) :
     Lifecycle.Suspend.cancelIpcBlocking st t tcb =
       storeNotificationBlockedCancelled st notificationId t (ntfn.waitHead == some t)
-        tcb.ntfnPrev tcb.ntfnNext := by
+        tcb.waitPrev tcb.waitNext := by
   have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
   unfold storeNotificationBlockedCancelled Lifecycle.Suspend.cancelIpcBlocking
   rw [hB]
@@ -472,8 +472,8 @@ def cancelNotificationQueueImpl (notificationId : SeLe4n.ObjId) :
           if notificationWaiterCancellable st notificationId t tcb then
             cancelNotificationQueueImpl notificationId fuel
               (wakeCancelledWaiter
-                (storeNotificationBlockedCancelledW st notificationId t true tcb.ntfnPrevCode
-                  tcb.ntfnNextCode) t)
+                (storeNotificationBlockedCancelledW st notificationId t true tcb.waitPrevCode
+                  tcb.waitNextCode) t)
           else st
         | none => st
       | none => st
@@ -845,7 +845,7 @@ reads it: the endpoint is present and `endpointBlockedCancellable` admits the
 thread, which waits in no notification queue. -/
 @[inline] def endpointCancelAdmitted (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tcb : TCB) : Bool :=
-  tcb.ntfnNextCode == 0 && tcb.ntfnPrevCode == 0 &&
+  tcb.waitNextCode == 0 && tcb.waitPrevCode == 0 &&
     match st.getEndpoint? endpointId with
     | some ep => endpointBlockedCancellable st endpointId isReceiveQ tid ep tcb
     | none => false
@@ -864,7 +864,7 @@ stash; or blocked on a reply, which the reply cancel admits
   let c := t.ipcStateCode
   if c = 0 then
     t.queueNextCode == 0 && t.queuePrevCode == 0 && t.queuePPrevTag == .detached &&
-      t.pendingReceiveReplyCode == 0 && t.ntfnNextCode == 0 && t.ntfnPrevCode == 0
+      t.pendingReceiveReplyCode == 0 && t.waitNextCode == 0 && t.waitPrevCode == 0
   else if c = 1 then endpointCancelAdmitted st ⟨t.ipcObjectCode⟩ true tid t
   else if c = 2 then
     t.queuePPrevTag == .detached && t.pendingReceiveReplyCode == 0 &&
@@ -973,7 +973,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       | some ntfn =>
         if notificationWaiterCancellable st n tid t then
           storeNotificationBlockedCancelledW st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
-            t.ntfnPrevCode t.ntfnNextCode
+            t.waitPrevCode t.waitNextCode
         else st
       | none => st
     | .blockedOnReceive e => cancelEndpointBlocked st e true tid t

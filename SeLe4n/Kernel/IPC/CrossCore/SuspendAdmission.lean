@@ -58,7 +58,7 @@ def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemStat
       match st.getNotification? n with
       | some ntfn =>
         storeNotificationBlockedCancelledW st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
-          tcb.ntfnPrevCode tcb.ntfnNextCode
+          tcb.waitPrevCode tcb.waitNextCode
       | none => cancelIpcKeepingContexts st tid tcb
     else cancelIpcKeepingContexts st tid tcb
   | none => st

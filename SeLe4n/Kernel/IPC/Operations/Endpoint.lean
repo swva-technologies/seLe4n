@@ -1149,7 +1149,7 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq_state (st : SystemState) (tid : Se
   -- rather than the `Option`s (a captured `Option` of a thread is built).
   let pc := SeLe4n.ThreadId.linkCode prev
   let nc := SeLe4n.ThreadId.linkCode next
-  modifyTcb st tid (fun tcb => { tcb with ntfnPrevCode := pc, ntfnNextCode := nc })
+  modifyTcb st tid (fun tcb => { tcb with waitPrevCode := pc, waitNextCode := nc })
 
 /-- WS-ZA ZA4.4: `modifyTcb` at an optional thread; no thread, no write. -/
 @[inline] def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
@@ -1163,19 +1163,19 @@ neighbour, no write: an empty notification queue has no tail to link from. -/
 @[inline] def relinkNtfnNext (st : SystemState) (target? next : Option SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   let nc := SeLe4n.ThreadId.linkCode next
-  modifyTcbOpt st target? (fun tcb => { tcb with ntfnNextCode := nc })
+  modifyTcbOpt st target? (fun tcb => { tcb with waitNextCode := nc })
 
 /-- WS-ZA ZA4.4: the thread behind `tid` in its notification queue, read from
 `tid`'s own link; none when `tid` resolves to no TCB. -/
 def ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.ThreadId :=
   match lookupTcb st tid with
-  | some tcb => tcb.ntfnNext
+  | some tcb => tcb.waitNext
   | none => none
 
 /-- WS-ZA ZA4.7: `ntfnSuccessor?` as its link word (`ThreadId.linkCode`). -/
 @[inline] def ntfnSuccessorCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
   match lookupTcb st tid with
-  | some tcb => tcb.ntfnNextCode
+  | some tcb => tcb.waitNextCode
   | none => 0
 
 theorem linkCode_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
@@ -1189,7 +1189,7 @@ theorem linkCode_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
 @[simp] theorem ntfnSuccessor?_ne_reserved (st : SystemState) (tid : SeLe4n.ThreadId) :
     ntfnSuccessor? st tid ≠ some ⟨0⟩ := by
   unfold ntfnSuccessor?; split
-  · exact TCB.ntfnNext_ne_reserved _
+  · exact TCB.waitNext_ne_reserved _
   · simp
 
 @[simp] theorem linkNorm_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
@@ -1205,11 +1205,11 @@ def unlinkNtfnNeighbours (st : SystemState) (prev next : Option SeLe4n.ThreadId)
     SystemState :=
   let st2 := match prev with
     | some p => st.updateTcb p (fun t => { t with
-        ntfnNextCode := SeLe4n.ThreadId.linkCode next })
+        waitNextCode := SeLe4n.ThreadId.linkCode next })
     | none => st
   match next with
   | some n => st2.updateTcb n (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode prev })
+      waitPrevCode := SeLe4n.ThreadId.linkCode prev })
   | none => st2
 
 /-- `unlinkNtfnNeighbours` over the neighbours' link words (`0` for none), so a
@@ -1217,9 +1217,9 @@ caller holding the words builds no `some` cell for them. -/
 @[inline] def unlinkNtfnNeighboursW (st : SystemState) (prevCode nextCode : UInt64) :
     SystemState :=
   let st2 := if prevCode = 0 then st else st.updateTcb ⟨prevCode⟩ (fun t => { t with
-      ntfnNextCode := nextCode })
+      waitNextCode := nextCode })
   if nextCode = 0 then st2 else st2.updateTcb ⟨nextCode⟩ (fun t => { t with
-    ntfnPrevCode := prevCode })
+    waitPrevCode := prevCode })
 
 /-- The word form is the unlink of the neighbours the words name. -/
 theorem unlinkNtfnNeighbours_ofLinkCode (st : SystemState) (prevCode nextCode : UInt64) :
@@ -1233,8 +1233,8 @@ theorem unlinkNtfnNeighbours_ofLinkCode (st : SystemState) (prevCode nextCode : 
 /-- WS-ZA ZA4.4: a thread leaving its notification queue keeps no queue links. -/
 def clearNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   st.updateTcb tid (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none })
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none })
 
 /-- WS-ZA ZA4.4: the TCB writes of a head leaving its notification queue (a
 signal's wake): the old head drops both of its links, and the successor, which
@@ -1250,7 +1250,7 @@ def detachNtfnHeadCode (st : SystemState) (head : SeLe4n.ThreadId) (nextCode : U
     SystemState :=
   if nextCode = 0 then clearNtfnLinks st head
   else (clearNtfnLinks st head).updateTcb ⟨nextCode⟩ (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode none })
+      waitPrevCode := SeLe4n.ThreadId.linkCode none })
 
 /-- The code-taking detach is the detach. -/
 theorem detachNtfnHead_eq_code (st : SystemState) (head : SeLe4n.ThreadId)
@@ -1355,20 +1355,22 @@ theorem ntfnLinksRewritten.obj_iff {st s : SystemState} (h : ntfnLinksRewritten 
 /-- Every TCB field the notification links do not hold reads the same. -/
 theorem ntfnLinksRewritten.field_bwd {α : Type} {st s : SystemState}
     (h : ntfnLinksRewritten st s) (f : TCB → α)
-    (hf : ∀ (t : TCB) np nn, f { t with ntfnPrevCode := np, ntfnNextCode := nn } = f t)
+    (hf : ∀ (t : TCB) np nn lp ln,
+      f { t with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
     {k : SeLe4n.ObjId} {t' : TCB} (hT : s.objects[k]? = some (.tcb t')) :
     ∃ t, st.objects[k]? = some (.tcb t) ∧ f t' = f t := by
-  obtain ⟨t, ht, ⟨np, nn, rfl⟩⟩ := h.tcb_bwd hT
-  exact ⟨t, ht, hf t np nn⟩
+  obtain ⟨t, ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_bwd hT
+  exact ⟨t, ht, hf t np nn lp ln⟩
 
 /-- ...read forwards. -/
 theorem ntfnLinksRewritten.field_fwd {α : Type} {st s : SystemState}
     (h : ntfnLinksRewritten st s) (f : TCB → α)
-    (hf : ∀ (t : TCB) np nn, f { t with ntfnPrevCode := np, ntfnNextCode := nn } = f t)
+    (hf : ∀ (t : TCB) np nn lp ln,
+      f { t with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
     {k : SeLe4n.ObjId} {t : TCB} (hT : st.objects[k]? = some (.tcb t)) :
     ∃ t', s.objects[k]? = some (.tcb t') ∧ f t' = f t := by
-  obtain ⟨t', ht, ⟨np, nn, rfl⟩⟩ := h.tcb_fwd hT
-  exact ⟨_, ht, hf t np nn⟩
+  obtain ⟨t', ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_fwd hT
+  exact ⟨_, ht, hf t np nn lp ln⟩
 
 /-- A notification-link rewrite is a `kindPreservingWrite`: each key holds
 what it held, or a thread with only its two notification links rewritten. -/
@@ -1381,7 +1383,7 @@ theorem ntfnLinksRewritten.kindPreserving {st s : SystemState} (h : ntfnLinksRew
     · rw [e]
     · rw [ht, ht']⟩⟩
   unfold kindPreservingWriteAt
-  rcases h.2.2 k with e | ⟨t, t', ht, ht', np, nn, rfl⟩
+  rcases h.2.2 k with e | ⟨t, t', ht, ht', np, nn, lp, ln, rfl⟩
   · exact Or.inl e
   · exact Or.inr ⟨.tcb t, .tcb _, ht, ht', rfl, by simp [KernelObject.objectType], rfl, rfl, rfl, rfl, rfl⟩
 
@@ -1391,15 +1393,15 @@ theorem ntfnLinksRewritten_unlinkNtfnNeighbours {st s : SystemState}
   unfold unlinkNtfnNeighbours
   cases prev <;> cases next <;> dsimp only
   · exact h
-  · exact h.updateTcb _ _ (fun t => ⟨_, t.ntfnNextCode, rfl⟩)
-  · exact h.updateTcb _ _ (fun t => ⟨t.ntfnPrevCode, _, rfl⟩)
-  · exact (h.updateTcb _ _ (fun t => ⟨t.ntfnPrevCode, _, rfl⟩)).updateTcb _ _
-      (fun t => ⟨_, t.ntfnNextCode, rfl⟩)
+  · exact h.updateTcb _ _ (fun t => ⟨_, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
+  · exact h.updateTcb _ _ (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
+  · exact (h.updateTcb _ _ (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)).updateTcb _ _
+      (fun t => ⟨_, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
 
 theorem ntfnLinksRewritten_clearNtfnLinks {st s : SystemState}
     (h : ntfnLinksRewritten st s) (tid : SeLe4n.ThreadId) :
     ntfnLinksRewritten st (clearNtfnLinks s tid) :=
-  h.updateTcb _ _ (fun _ => ⟨_, _, rfl⟩)
+  h.updateTcb _ _ (fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩)
 
 /-- `ntfn_links_back e at t h`: with `e : ntfnLinksRewritten st s` and
 `h : s.objects[x]? = some (.tcb t)`, replace `t` by the `st` TCB with its two
@@ -1410,7 +1412,7 @@ syntax (name := ntfnLinksBack) "ntfn_links_back " term " at " Lean.Parser.Tactic
 set_option hygiene false in
 macro_rules
   | `(tactic| ntfn_links_back $e at $t $h) =>
-    `(tactic| (obtain ⟨$t, hPreNtfnLinks, _, _, rfl⟩ := ($e).tcb_bwd $h
+    `(tactic| (obtain ⟨$t, hPreNtfnLinks, _, _, _, _, rfl⟩ := ($e).tcb_bwd $h
                clear $h
                have $h := hPreNtfnLinks
                clear hPreNtfnLinks))
@@ -1423,7 +1425,7 @@ syntax (name := ntfnLinksFwd) "ntfn_links_fwd " term " at " Lean.Parser.Tactic.r
 set_option hygiene false in
 macro_rules
   | `(tactic| ntfn_links_fwd $e at $t $h) =>
-    `(tactic| (obtain ⟨$t, hPostNtfnLinks, _, _, rfl⟩ := ($e).tcb_fwd $h
+    `(tactic| (obtain ⟨$t, hPostNtfnLinks, _, _, _, _, rfl⟩ := ($e).tcb_fwd $h
                clear $h
                have $h := hPostNtfnLinks
                clear hPostNtfnLinks))
@@ -1465,7 +1467,7 @@ theorem ntfnLinksRewritten.targetCore_eq {st s : SystemState}
   unfold determineTargetCore
   cases hT : st.getTcb? tid with
   | some t =>
-    obtain ⟨_, h', ⟨_, _, rfl⟩⟩ := h.getTcb?_fwd hT
+    obtain ⟨_, h', ⟨_, _, _, _, rfl⟩⟩ := h.getTcb?_fwd hT
     rw [h']
   | none =>
     cases hS : s.getTcb? tid with
@@ -1546,11 +1548,11 @@ theorem detachNtfnHead_head {st : SystemState} {head : SeLe4n.ThreadId}
     {next : Option SeLe4n.ThreadId} {t : TCB} (hInv : st.objects.invExt)
     (hT : st.objects[head.toObjId]? = some (.tcb t)) (hN : next ≠ some head) :
     ∃ t', (detachNtfnHead st head next).objects[head.toObjId]? = some (.tcb t') ∧
-      t'.ipcState = t.ipcState ∧ t'.ntfnPrev = none ∧ t'.ntfnNext = none := by
+      t'.ipcState = t.ipcState ∧ t'.waitPrev = none ∧ t'.waitNext = none := by
   have h1 := updateTcb_objects_self_of_tcb (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv hT
-  refine ⟨{ t with ntfnPrevCode := 0, ntfnNextCode := 0 }, ?_, rfl, rfl, rfl⟩
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv hT
+  refine ⟨{ t with waitPrevCode := 0, waitNextCode := 0 }, ?_, rfl, rfl, rfl⟩
   unfold detachNtfnHead clearNtfnLinks unlinkNtfnNeighbours
   cases next with
   | none => exact h1
@@ -1567,18 +1569,18 @@ theorem detachNtfnHead_successor {st : SystemState} {head b : SeLe4n.ThreadId}
     {tb : TCB} (hInv : st.objects.invExt) (hbh : b ≠ head)
     (hT : st.objects[b.toObjId]? = some (.tcb tb)) :
     ∃ tb', (detachNtfnHead st head (some b)).objects[b.toObjId]? = some (.tcb tb') ∧
-      tb'.ipcState = tb.ipcState ∧ tb'.ntfnPrev = none ∧ tb'.ntfnNext = tb.ntfnNext := by
+      tb'.ipcState = tb.ipcState ∧ tb'.waitPrev = none ∧ tb'.waitNext = tb.waitNext := by
   have hInv1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have h1 : (clearNtfnLinks st head).objects[b.toObjId]? = some (.tcb tb) := by
     unfold clearNtfnLinks
     rw [SystemState.updateTcb_objects_ne _ _ _ _
       (fun e => hbh (SeLe4n.ThreadId.toObjId_injective _ _ e).symm) hInv]
     exact hT
-  exact ⟨{ tb with ntfnPrevCode := SeLe4n.ThreadId.linkCode none },
+  exact ⟨{ tb with waitPrevCode := SeLe4n.ThreadId.linkCode none },
     updateTcb_objects_self_of_tcb (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode none }) hInv1 h1, rfl, rfl, rfl⟩
+      waitPrevCode := SeLe4n.ThreadId.linkCode none }) hInv1 h1, rfl, rfl, rfl⟩
 /-- **Audit IPC-5 (`v0.36.49`)**: a committed `modifyTcb` is one lookup that
 found a TCB and one `storeObject` of `f` applied to it.  Every frame below — and
 so every per-writer frame — is read off this. -/
@@ -11233,18 +11235,18 @@ is the queue's head, which the park already recorded in the notification. -/
 an `Option` of it across the first write (`linkNtfnWaiter_ofLinkCode`). -/
 @[inline] def linkNtfnWaiterCode (st : SystemState) (waiter : SeLe4n.ThreadId)
     (tailCode : UInt64) : Except KernelError SystemState :=
-  match modifyTcb st waiter (fun tcb => { tcb with ntfnPrevCode := tailCode, ntfnNextCode := 0 }) with
+  match modifyTcb st waiter (fun tcb => { tcb with waitPrevCode := tailCode, waitNextCode := 0 }) with
   | .error e => .error e
   | .ok st3 =>
     if tailCode = 0 then .ok st3
-    else modifyTcb st3 ⟨tailCode⟩ (fun tcb => { tcb with ntfnNextCode := waiter.word })
+    else modifyTcb st3 ⟨tailCode⟩ (fun tcb => { tcb with waitNextCode := waiter.word })
 
 theorem linkNtfnWaiter_ofLinkCode (st : SystemState) (waiter : SeLe4n.ThreadId) (c : UInt64) :
     linkNtfnWaiter st waiter (SeLe4n.ThreadId.ofLinkCode c) = linkNtfnWaiterCode st waiter c := by
   unfold linkNtfnWaiter linkNtfnWaiterCode storeTcbNtfnLinks relinkNtfnNext modifyTcbOpt
   simp only [SeLe4n.ThreadId.linkCode_ofLinkCode]
   simp only [SeLe4n.ThreadId.linkCode]
-  cases modifyTcb st waiter (fun tcb => { tcb with ntfnPrevCode := c, ntfnNextCode := 0 }) with
+  cases modifyTcb st waiter (fun tcb => { tcb with waitPrevCode := c, waitNextCode := 0 }) with
   | error e => rfl
   | ok st3 =>
     by_cases h : c = 0
@@ -11939,14 +11941,14 @@ theorem linkNtfnWaiter_tcb_backward {st st' : SystemState} {waiter : SeLe4n.Thre
   obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
   have hI3 := modifyTcb_preserves_objects_invExt hObjInv h3
   have hLinks : ∀ t : TCB, tcbNtfnLinkRewrite { t with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode tail, ntfnNextCode := SeLe4n.ThreadId.linkCode none } t :=
-    fun t => ⟨_, _, rfl⟩
+      waitPrevCode := SeLe4n.ThreadId.linkCode tail, waitNextCode := SeLe4n.ThreadId.linkCode none } t :=
+    fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩
   have hBack3 : ∀ (k : SeLe4n.ObjId) (tz : TCB), st'.objects[k]? = some (.tcb tz) →
       ∃ ty, st3.objects[k]? = some (.tcb ty) ∧ tcbNtfnLinkRewrite tz ty := by
     intro k tz hz
     rcases modifyTcbOpt_ok_cases h4 with ⟨_, rfl⟩ | ⟨t, _, h4⟩
     · exact ⟨tz, hz, tcbNtfnLinkRewrite.refl tz⟩
-    · exact modifyTcb_ntfnLinks_tcb_backward (fun t => ⟨t.ntfnPrevCode, _, rfl⟩) hI3 h4 k tz hz
+    · exact modifyTcb_ntfnLinks_tcb_backward (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hI3 h4 k tz hz
   obtain ⟨t3, h3k, r3⟩ := hBack3 k tx hx
   obtain ⟨ty, hyk, ry⟩ := modifyTcb_ntfnLinks_tcb_backward hLinks hObjInv h3 k t3 h3k
   exact ⟨ty, hyk, r3.trans ry⟩
@@ -11958,11 +11960,11 @@ theorem linkNtfnWaiter_tcb_forward {st st' : SystemState} {waiter : SeLe4n.Threa
     ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tcbNtfnLinkRewrite tx ty := by
   obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
   have hI3 := modifyTcb_preserves_objects_invExt hObjInv h3
-  obtain ⟨t3, h3k, r3⟩ := modifyTcb_ntfnLinks_tcb_forward (fun t => ⟨_, _, rfl⟩) hObjInv h3 k ty hy
+  obtain ⟨t3, h3k, r3⟩ := modifyTcb_ntfnLinks_tcb_forward (fun t => ⟨_, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hObjInv h3 k ty hy
   rcases modifyTcbOpt_ok_cases h4 with ⟨_, rfl⟩ | ⟨t, _, h4⟩
   · exact ⟨t3, h3k, r3⟩
   · obtain ⟨tx, hxk, rx⟩ :=
-      modifyTcb_ntfnLinks_tcb_forward (fun t => ⟨t.ntfnPrevCode, _, rfl⟩) hI3 h4 k t3 h3k
+      modifyTcb_ntfnLinks_tcb_forward (fun t => ⟨t.waitPrevCode, _, t.runLeadPrevCode, t.runLeadNextCode, rfl⟩) hI3 h4 k t3 h3k
     exact ⟨tx, hxk, rx.trans r3⟩
 
 theorem linkNtfnWaiter_nonTcb_iff {st st' : SystemState} {waiter : SeLe4n.ThreadId}
@@ -11998,11 +12000,11 @@ theorem linkNtfnWaiter_objects {st st' : SystemState} {waiter : SeLe4n.ThreadId}
     (hNe : ∀ t, tail = some t → t ≠ waiter) :
     (∃ tw, st.objects[waiter.toObjId]? = some (.tcb tw) ∧
       st'.objects[waiter.toObjId]? = some (.tcb { tw with
-        ntfnPrevCode := SeLe4n.ThreadId.linkCode tail,
-        ntfnNextCode := SeLe4n.ThreadId.linkCode none })) ∧
+        waitPrevCode := SeLe4n.ThreadId.linkCode tail,
+        waitNextCode := SeLe4n.ThreadId.linkCode none })) ∧
     (∀ t, tail = some t → ∃ tt, st.objects[t.toObjId]? = some (.tcb tt) ∧
       st'.objects[t.toObjId]? = some (.tcb { tt with
-        ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) })) ∧
+        waitNextCode := SeLe4n.ThreadId.linkCode (some waiter) })) ∧
     (∀ x, x ≠ waiter.toObjId → (∀ t, tail = some t → x ≠ t.toObjId) →
       st'.objects[x]? = st.objects[x]?) := by
   obtain ⟨st3, h3, hR⟩ := linkNtfnWaiter_ok_cases h

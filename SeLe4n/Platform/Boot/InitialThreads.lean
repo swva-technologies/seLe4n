@@ -341,8 +341,8 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).trans t7,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply he).trans t9,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrev he).trans t10,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnNext he).trans t11,
+        (TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrev he).trans t10,
+        (TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNext he).trans t11,
         bootSpaceSlotCapsSafe_of_cells_eq (TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceCells he)
           t12.1, (TCB.proj_eq_of_withoutRunLinks_eq TCB.yieldToCode he).trans t12.2.1,
           (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingFault he).trans t12.2.2⟩

@@ -36,11 +36,11 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) (next : Optio
     (hInv : st.objects.invExt) : chainObjectsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st head next) := by
   unfold _root_.SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
   have h1 := updateTcb st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   dsimp only
   split
   · exact h1.trans (updateTcb _ _ _ i1)

@@ -2352,8 +2352,8 @@ structural promotion.**
   constructor.
 * **R4.C (DEEP-IPC-05; subsumes DEEP-IPC-01)** — waiter uniqueness
   is structural.  Since WS-ZA ZA4.4 a notification's waiters are an
-  intrusive queue threaded through the TCBs (`ntfnPrevCode` /
-  `ntfnNextCode`), and a thread is in the queue exactly when its own
+  intrusive queue threaded through the TCBs (`waitPrevCode` /
+  `waitNextCode`), and a thread is in the queue exactly when its own
   `ipcState` is `.blockedOnNotification` on it
   (`notificationWaiterConsistent`), so no thread can wait twice: it has
   one state and one link pair.  `notificationWait` refuses a thread

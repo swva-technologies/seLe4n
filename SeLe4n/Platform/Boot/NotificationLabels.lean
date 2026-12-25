@@ -42,7 +42,7 @@ def notificationInertObject : KernelObject → Bool
   | .tcb t =>
       (match t.ipcState with
         | .blockedOnNotification _ => false
-        | _ => true) && t.ntfnPrevCode == 0 && t.ntfnNextCode == 0
+        | _ => true) && t.waitPrevCode == 0 && t.waitNextCode == 0
   | _ => true
 
 /-- An inert object is coherent under every labeling. -/

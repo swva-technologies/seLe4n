@@ -829,8 +829,8 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
       otherwise detached thread with `.illegalState`, so the boot-safety
       check requires all three links empty); `schedContextBinding`,
       `timeoutBudget` — SchedContext ids and the donation owner;
-      `replyObject`, `pendingReceiveReply` — reply object ids; `ntfnPrevCode`,
-      `ntfnNextCode` (WS-ZA ZA4.4) — thread ids, the notification-queue links.
+      `replyObject`, `pendingReceiveReply` — reply object ids; `waitPrevCode`,
+      `waitNextCode` (WS-ZA ZA4.4) — thread ids, the notification-queue links.
     * `priority`, `domain`, `ipcBuffer` (a virtual address), `ipcState`,
       `threadState`, `timeSlice`, `registerContext`,
       `maxControlledPriority`, `timedOut`,
@@ -850,7 +850,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      _maxControlledPriority, _timedOut, _cpuAffinity, replyObjectCode,
      pendingReceiveReplyCode, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
-     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, ntfnPrevCode, ntfnNextCode,
+     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, waitPrevCode, waitNextCode,
      _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
@@ -859,7 +859,9 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word, read under its tag.
-     queuePPrevThread⟩ =>
+     queuePPrevThread,
+     -- The priority-run leader links name threads, as the wait links do.
+     runLeadPrevCode, runLeadNextCode⟩ =>
     SeLe4n.Kernel.isIdleThreadId tid ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[0]'(by simp))) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[1]'(by simp))) ||
@@ -878,8 +880,10 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     (SeLe4n.ReplyId.ofLinkCode replyObjectCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
     (SeLe4n.ReplyId.ofLinkCode pendingReceiveReplyCode).any
       (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
-    (SeLe4n.ThreadId.ofLinkCode ntfnNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode ntfnPrevCode).any SeLe4n.Kernel.isIdleThreadId
+    (SeLe4n.ThreadId.ofLinkCode waitNextCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode waitPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode runLeadNextCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode runLeadPrevCode).any SeLe4n.Kernel.isIdleThreadId
 
 /-- PR #889 review round 8: the TCB reference check in projection form —
     the same Boolean, read off the fields rather than the constructor.  Proved
@@ -905,8 +909,10 @@ theorem tcbReferencesReservedIdleSlot_def (tcb : TCB) :
           SeLe4n.Kernel.isIdleObjId scId.toObjId || SeLe4n.Kernel.isIdleThreadId owner) ||
        tcb.replyObject.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
        tcb.pendingReceiveReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
-       tcb.ntfnNext.any SeLe4n.Kernel.isIdleThreadId ||
-       tcb.ntfnPrev.any SeLe4n.Kernel.isIdleThreadId) :=
+       tcb.waitNext.any SeLe4n.Kernel.isIdleThreadId ||
+       tcb.waitPrev.any SeLe4n.Kernel.isIdleThreadId ||
+       (SeLe4n.ThreadId.ofLinkCode tcb.runLeadNextCode).any SeLe4n.Kernel.isIdleThreadId ||
+       (SeLe4n.ThreadId.ofLinkCode tcb.runLeadPrevCode).any SeLe4n.Kernel.isIdleThreadId) :=
   rfl
 
 /-- **WS-SX SX53.3 part 3.4: some top-level entry below `n` names an idle
@@ -2523,7 +2529,7 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
     `.Inactive` thread ready (`startInitialThreadOnCore`), so a record carried in
     would reach a running thread, and the boot's `faultRecordParked`
     (`bootFromPlatformCheckedStartedFor_faultRecordParked`) rests on it.  The
-    notification-queue links (`ntfnPrev`, `ntfnNext`) must be empty: the
+    notification-queue links (`waitPrev`, `waitNext`) must be empty: the
     notification-waiter invariant requires every thread blocked on no
     notification to hold none (as seL4 clears `tcbEPNext`/`tcbEPPrev` on
     dequeue), so a boot TCB carrying one is refused; the run-queue
@@ -2542,7 +2548,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      _maxControlledPriority, _timedOut, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
-     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _ntfnPrevCode, _ntfnNextCode,
+     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
      _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
@@ -2553,7 +2559,10 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread⟩ =>
+     _queuePPrevThread,
+     -- The priority-run leader links are read only for a thread in a wait
+     -- ring, which no boot thread is.
+     _runLeadPrevCode, _runLeadNextCode⟩ =>
     tcb.pendingMessage.isNone && decide (tcb.ipcState = .ready) &&
     tcb.queueNext.isNone && tcb.queuePrev.isNone && tcb.queuePPrev.isNone &&
     tcb.timeoutBudget.isNone &&
@@ -2562,7 +2571,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
     tcb.pendingReceiveReply.isNone &&
     decide (tcb.threadState = .Inactive) &&
     decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
-    tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone &&
+    tcb.waitPrev.isNone && tcb.waitNext.isNone &&
     tcb.spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) && tcb.spaceLinksClear &&
     decide (tcb.taintWords = {}) &&
     decide (tcb.yieldToCode = 0) &&
@@ -2578,7 +2587,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
        tcb.pendingReceiveReply.isNone &&
        decide (tcb.threadState = .Inactive) &&
        decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
-       tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone &&
+       tcb.waitPrev.isNone && tcb.waitNext.isNone &&
        tcb.spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) && tcb.spaceLinksClear &&
        decide (tcb.taintWords = {}) &&
        decide (tcb.yieldToCode = 0) &&
@@ -2823,7 +2832,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
       tcb.replyObject = none ∧
       tcb.pendingReceiveReply = none ∧
       tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
-      tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
+      tcb.waitPrev = none ∧ tcb.waitNext = none ∧
       bootSpaceSlotsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none) ∧
     -- WS-BP BP3.2: a configured VSpaceRoot is a thread's — admitted iff
     -- bootSafeUserVSpaceRoot (a user ASID, no mappings)
@@ -2963,7 +2972,7 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       tcb.replyObject = none ∧
       tcb.pendingReceiveReply = none ∧
       tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
-      tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
+      tcb.waitPrev = none ∧ tcb.waitNext = none ∧
       bootSpaceSlotsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none) ∧
     (∀ vs, obj = .vspaceRoot vs →
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot vs) ∧
@@ -4441,7 +4450,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      _maxControlledPriority, _timedOut, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
      _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
-     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _ntfnPrevCode, _ntfnNextCode,
+     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
      _runCoreCode, _runPrio, _runPrevCode, _runNextCode,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
@@ -4450,7 +4459,10 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread⟩ =>
+     _queuePPrevThread,
+     -- The priority-run leader links are read only for a thread in a wait
+     -- ring, which no boot thread is.
+     _runLeadPrevCode, _runLeadNextCode⟩ =>
     match tcb.cpuAffinity with
     | some c => cores.contains c
     | none   => true
@@ -5853,7 +5865,7 @@ def bootSafeObject (obj : KernelObject) : Prop :=
     tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     -- PR #932 review: and on no notification queue (seL4 clears both links
     -- on dequeue; the notification-waiter invariant requires it).
-    tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
+    tcb.waitPrev = none ∧ tcb.waitNext = none ∧
     -- and its space slots hold safe capabilities and no link.
     bootSpaceSlotsSafe tcb ∧
     -- WS-ZA ZA6.6: and it has yielded to no context.
@@ -5927,7 +5939,7 @@ def bootTcbShape (tcb : TCB) : Prop :=
   tcb.schedContextBinding = .unbound ∧
   tcb.replyObject = none ∧
   tcb.pendingReceiveReply = none ∧
-  tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
+  tcb.waitPrev = none ∧ tcb.waitNext = none ∧
   bootSpaceSlotCapsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none
 
 /-- **The boot shape off the derivation links**: what the proof-layer bundle
@@ -7138,7 +7150,7 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
       tcb.replyObject = none ∧
       tcb.pendingReceiveReply = none ∧
       tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
-      tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
+      tcb.waitPrev = none ∧ tcb.waitNext = none ∧
       bootSpaceSlotsSafe tcb ∧ tcb.yieldToCode = 0 ∧ tcb.pendingFault = none := by
   obtain ⟨_, hSafe, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   have hPlain : (bootFromPlatform config).state.objects[oid]? = some (KernelObject.tcb tcb) := by

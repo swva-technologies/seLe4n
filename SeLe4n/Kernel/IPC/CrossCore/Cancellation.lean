@@ -766,7 +766,7 @@ answer it differently. -/
 def cancelArmSpliceNeighbors? (tcb : TCB) :
     Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
   if (cancelBlockedEndpoint? tcb).isSome then queueSpliceNeighbors? tcb
-  else if (cancelBlockedNotification? tcb).isSome then (tcb.ntfnPrev, tcb.ntfnNext)
+  else if (cancelBlockedNotification? tcb).isSome then (tcb.waitPrev, tcb.waitNext)
   else (none, none)
 
 /-- WS-OD OD3.5: on the arm that splices, the narrowed resolver **is** the
@@ -785,7 +785,7 @@ unchanged. -/
 notification-queue links. -/
 @[simp] theorem cancelArmSpliceNeighbors?_of_blockedNotification (tcb : TCB)
     (n : SeLe4n.ObjId) (h : cancelBlockedNotification? tcb = some n) :
-    cancelArmSpliceNeighbors? tcb = (tcb.ntfnPrev, tcb.ntfnNext) := by
+    cancelArmSpliceNeighbors? tcb = (tcb.waitPrev, tcb.waitNext) := by
   have hE : cancelBlockedEndpoint? tcb = none := by
     unfold cancelBlockedNotification? at h; unfold cancelBlockedEndpoint?
     split at h <;> simp_all
@@ -1381,7 +1381,7 @@ theorem lockSet_cancelIpcBlockingOnCore_notificationArm_covers_prev (st : System
     (victimTid : SeLe4n.ThreadId) (tcb : TCB) (n : SeLe4n.ObjId) (p : SeLe4n.ThreadId)
     (hT : st.getTcb? victimTid = some tcb)
     (hN : cancelBlockedNotification? tcb = some n)
-    (hPrev : tcb.ntfnPrev = some p) :
+    (hPrev : tcb.waitPrev = some p) :
     (tcbLock p, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
@@ -1393,7 +1393,7 @@ theorem lockSet_cancelIpcBlockingOnCore_notificationArm_covers_next (st : System
     (victimTid : SeLe4n.ThreadId) (tcb : TCB) (n : SeLe4n.ObjId) (x : SeLe4n.ThreadId)
     (hT : st.getTcb? victimTid = some tcb)
     (hN : cancelBlockedNotification? tcb = some n)
-    (hNext : tcb.ntfnNext = some x) :
+    (hNext : tcb.waitNext = some x) :
     (tcbLock x, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]

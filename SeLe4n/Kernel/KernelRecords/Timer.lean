@@ -32,7 +32,7 @@ namespace RecordsEndpointFrame
 /-- One queue neighbour's endpoint-queue links patched. -/
 theorem neighbourPatch (st : SystemState) (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
     (hU : ∀ t, (upd t).recordView.core = t.recordView.core)
-    (hN : ∀ t, (upd t).ntfnPrevCode = t.ntfnPrevCode ∧ (upd t).ntfnNextCode = t.ntfnNextCode)
+    (hN : ∀ t, (upd t).waitPrevCode = t.waitPrevCode ∧ (upd t).waitNextCode = t.waitNextCode)
     (hInv : st.objects.invExt) :
     RecordsEndpointFrame st { st with objects := queueNeighbourPatch st.objects nid? upd } := by
   unfold queueNeighbourPatch

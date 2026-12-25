@@ -838,7 +838,7 @@ stashed reply (`pendingReceiveReplyWellFormed`) and no timeout budget
 (`blockedThreadTimeoutConsistent`). -/
 theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     (h : finaliseStepInvariant s) (hX : s.getTcb? x = some t) (hS : t.ipcStateCode = 0) :
-    t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
+    t.waitNextCode = 0 ∧ t.waitPrevCode = 0 ∧ t.replyObjectCode = 0 ∧
       t.pendingReceiveReplyCode = 0 ∧ t.timeoutBudget = none := by
   have hR : t.ipcState = .ready := (TCB.ipcState_eq_ready_iff _).mpr hS
   have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hX

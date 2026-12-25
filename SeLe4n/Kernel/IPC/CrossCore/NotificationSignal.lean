@@ -446,11 +446,11 @@ function so each update is specialised in rather than carried as a closure. -/
   let st2 := st1.updateTcb waiter (fun t => (TCB.setIpcState { t with
     pendingMessage := none } (.blockedOnNotification notificationId)))
   let st3 := st2.updateTcb waiter (fun t => { t with
-    ntfnPrevCode := tailCode,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none })
+    waitPrevCode := tailCode,
+    waitNextCode := SeLe4n.ThreadId.linkCode none })
   let k := tailCode
   if k = 0 then st3 else st3.updateTcb ⟨k⟩ (fun x => { x with
-      ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) })
+      waitNextCode := SeLe4n.ThreadId.linkCode (some waiter) })
 
 /-- WS-ZA ZA4.4: **the blocking path writes only its objects' slots.**  The
 notification and the waiter are rewritten where they stand
@@ -615,8 +615,8 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
     rw [ObjectStore.findsKey_insert_of_findsKey _ _ hInW1]
     exact hInW1
   let W3 : TCB :=
-    { W with ntfnPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
-             ntfnNextCode := SeLe4n.ThreadId.linkCode none }
+    { W with waitPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
+             waitNextCode := SeLe4n.ThreadId.linkCode none }
   let O3 := O2.insert waiter.toObjId (.tcb W3)
   have hO3 : ∀ k, waiter.toObjId ≠ k → O3[k]? = O2[k]? := fun k hk =>
     ObjectStore.getElem?_insert_ne_of_findsKey k _ hInW2 hk
@@ -653,8 +653,8 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
       = { st with objects := O2 } :=
     SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1) _
   have hR3 : ({ st with objects := O2 } : SystemState).updateTcb waiter (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
-      ntfnNextCode := SeLe4n.ThreadId.linkCode none })
+      waitPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
+      waitNextCode := SeLe4n.ThreadId.linkCode none })
       = { st with objects := O3 } :=
     SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hW2) _
   unfold storeWaitBlocked
@@ -1621,7 +1621,7 @@ theorem notificationSignalOnCore_remaining_waiters
   · rw [notificationSignalOnCore_waiter_eq notificationId badge executingCore st ntfn
           waiter st' st'' hObj hWaiters hStore hMsg]
     have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter) hInv''
-    obtain ⟨wTcb3, hwGet3, ⟨_, _, rfl⟩⟩ := hD.getTcb?_fwd hwGet
+    obtain ⟨wTcb3, hwGet3, ⟨_, _, _, _, rfl⟩⟩ := hD.getTcb?_fwd hwGet
     show (wakeThread _ waiter executingCore).1.objects[notificationId]?
       = some (.notification _)
     refine (wakeThread_objectsAgreeOffRunLinks_of_ready _ waiter executingCore _ hwGet3 hwReady

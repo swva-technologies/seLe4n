@@ -56,14 +56,14 @@ structure TcbRecordView where
   ipc : ThreadIpcState
   state : ThreadState
   faulted : Bool
-  ntfnPrev : UInt64
-  ntfnNext : UInt64
+  waitPrev : UInt64
+  waitNext : UInt64
   queuePrev : UInt64
   queueNext : UInt64
 
 /-- A TCB's record view. -/
 def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
-  ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.ntfnPrevCode, t.ntfnNextCode,
+  ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.waitPrevCode, t.waitNextCode,
     t.queuePrevCode, t.queueNextCode⟩
 
 /-- What the address-space records read of one VSpace root: its ASID, its
@@ -389,7 +389,7 @@ end RecordsFrame
 /-- A TCB's record view without its notification-queue and endpoint-queue
 links. -/
 def TcbRecordView.core (v : TcbRecordView) : TcbRecordView :=
-  { v with ntfnPrev := 0, ntfnNext := 0, queuePrev := 0, queueNext := 0 }
+  { v with waitPrev := 0, waitNext := 0, queuePrev := 0, queueNext := 0 }
 
 /-- A record view without the queues: a TCB's without its links, a
 notification's and an endpoint's erased. -/
@@ -650,7 +650,7 @@ end RecordsCoreFrame
 notification-queue links, a notification's record view; nothing of any other
 object.  With the core view it is the record view off the endpoint queues. -/
 def recordNtfnViewOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕ NtfnRecordView)
-  | some (.tcb t) => some (.inl (t.ntfnPrevCode, t.ntfnNextCode))
+  | some (.tcb t) => some (.inl (t.waitPrevCode, t.waitNextCode))
   | some (.notification n) => some (.inr n.recordView)
   | _ => none
 
@@ -747,7 +747,7 @@ theorem storeEndpoint {st st' : SystemState} {eid : SeLe4n.ObjId} {e e' : Endpoi
 notification-queue links. -/
 theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
     (hInv : st.objects.invExt) (hf : ∀ x, (f x).recordView.core = x.recordView.core)
-    (hN : ∀ x, (f x).ntfnPrevCode = x.ntfnPrevCode ∧ (f x).ntfnNextCode = x.ntfnNextCode) :
+    (hN : ∀ x, (f x).waitPrevCode = x.waitPrevCode ∧ (f x).waitNextCode = x.waitNextCode) :
     RecordsEndpointFrame st (st.updateTcb t f) := by
   cases hT : st.getTcb? t with
   | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact refl hInv
@@ -760,7 +760,7 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
 notification-queue links. -/
 theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
     (hInv : st.objects.invExt) (hf : ∀ x, (f x).recordView.core = x.recordView.core)
-    (hN : ∀ x, (f x).ntfnPrevCode = x.ntfnPrevCode ∧ (f x).ntfnNextCode = x.ntfnNextCode)
+    (hN : ∀ x, (f x).waitPrevCode = x.waitPrevCode ∧ (f x).waitNextCode = x.waitNextCode)
     (h : _root_.SeLe4n.Kernel.modifyTcb st t f = .ok st') : RecordsEndpointFrame st st' := by
   unfold _root_.SeLe4n.Kernel.modifyTcb at h
   split at h
@@ -865,8 +865,8 @@ theorem view_of_runLinks {a b : Option KernelObject}
     rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
       TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrevCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnNextCode hw,
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hw,
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.queuePrevCode hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.queueNextCode hw]
 

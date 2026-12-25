@@ -412,7 +412,7 @@ def frozenNotificationSignal (notificationId : SeLe4n.ObjId)
         match ntfn.waitHead with
         | some waiter =>
             let next := match frozenLookupTcb st waiter with
-              | some t => t.ntfnNext
+              | some t => t.waitNext
               | none => none
             let ntfn' : Notification := ntfn.withHeadPopped next
             match frozenWithObjectStored st notificationId (.notification ntfn') with
@@ -433,10 +433,10 @@ def frozenNotificationSignal (notificationId : SeLe4n.ObjId)
                   -- (the live `detachNtfnHead`).
                   match (frozenStoreTcb waiter
                       (TCB.signalWoken badge { waiterTcb with
-                        ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-                        ntfnNextCode := SeLe4n.ThreadId.linkCode none }) st').bind
+                        waitPrevCode := SeLe4n.ThreadId.linkCode none,
+                        waitNextCode := SeLe4n.ThreadId.linkCode none }) st').bind
                       (fun r => (frozenModifyTcbOpt r.2 next
-                        (fun t => { t with ntfnPrevCode := SeLe4n.ThreadId.linkCode none })).map
+                        (fun t => { t with waitPrevCode := SeLe4n.ThreadId.linkCode none })).map
                         (fun s => ((), s))) with
                   | .error e => .error e
                   | .ok ((), st'') =>
@@ -532,11 +532,11 @@ def frozenNotificationWait (notificationId : SeLe4n.ObjId)
                           (.blockedOnNotification notificationId) none).bind
                           (fun stB => frozenModifyTcbOpt stB (some waiter)
                             (fun t => { t with
-                              ntfnPrevCode := SeLe4n.ThreadId.linkCode tail,
-                              ntfnNextCode := SeLe4n.ThreadId.linkCode none })) |>.bind
+                              waitPrevCode := SeLe4n.ThreadId.linkCode tail,
+                              waitNextCode := SeLe4n.ThreadId.linkCode none })) |>.bind
                           (fun stL => frozenModifyTcbOpt stL tail
                             (fun t => { t with
-                              ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) }))).map
+                              waitNextCode := SeLe4n.ThreadId.linkCode (some waiter) }))).map
                           (fun stB => frozenRemoveRunnable stB waiter) with
                       | .error e => .error e
                       | .ok st'' => .ok (none, st'')
@@ -1785,8 +1785,8 @@ def frozenRemoveFromNotificationWaitQueue (st : FrozenSystemState) (tid : SeLe4n
     | .blockedOnNotification oid =>
       match st.getNotification? oid with
       | some notif =>
-        let prev := tcb.ntfnPrev
-        let next := tcb.ntfnNext
+        let prev := tcb.waitPrev
+        let next := tcb.waitNext
         let isHead := notif.waitHead = some tid
         let head' := if isHead then next else notif.waitHead
         let tail' := if next.isSome then notif.waitTail
@@ -1797,16 +1797,16 @@ def frozenRemoveFromNotificationWaitQueue (st : FrozenSystemState) (tid : SeLe4n
           state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state }
         let st1 := frozenRewriteObject st oid (.notification notif')
         let st2 := frozenMapTcbAt st1 tid fun t => { t with
-          ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-          ntfnNextCode := SeLe4n.ThreadId.linkCode none }
+          waitPrevCode := SeLe4n.ThreadId.linkCode none,
+          waitNextCode := SeLe4n.ThreadId.linkCode none }
         let prev' := if isHead then none else prev
         let st3 := match prev' with
           | some p => frozenMapTcbAt st2 p fun t => { t with
-              ntfnNextCode := SeLe4n.ThreadId.linkCode next }
+              waitNextCode := SeLe4n.ThreadId.linkCode next }
           | none => st2
         match next with
         | some n => frozenMapTcbAt st3 n fun t => { t with
-            ntfnPrevCode := SeLe4n.ThreadId.linkCode prev' }
+            waitPrevCode := SeLe4n.ThreadId.linkCode prev' }
         | none => st3
       | none => st
     | _ => st

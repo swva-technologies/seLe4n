@@ -622,4 +622,18 @@ theorem Inv.frame {s s' : St} {q : List Word} (hi : Inv s q) (hhead : s'.head = 
   lring := by rw [leaders_congr hprio]; exact ring_frame hi.lring hgn hgp
   bound := fun x hx => (hprio x hx) ▸ hi.bound x hx
 
+/-- The walk from the first waiter finds the first waiter below priority `p`,
+as a scan of the whole queue would. -/
+theorem walk_eq_find {s : St} {q : List Word} (hi : Inv s q) (hq : q ≠ []) (p : Nat) :
+    walk s.gn s.prio p s.head maxPrio s.head = q.find? (fun x => decide (s.prio x < p)) := by
+  cases q with
+  | nil => exact absurd rfl hq
+  | cons a r =>
+      have ha : s.head = a := by simpa using hi.head
+      rw [ha, ← find_leaders]
+      obtain ⟨rest, hrest⟩ : ∃ rest, leaders s.prio (a :: r) = a :: rest := ⟨_, rfl⟩
+      rw [hrest]
+      exact walk_spec (hrest ▸ hi.lring) (hrest ▸ nodup_leaders hi.nodup) (by simp) rest [] a
+        maxPrio (by simp) (hrest ▸ leaders_length_le _ _ hi.sorted hi.bound)
+
 end SeLe4n.Kernel.WaitRing

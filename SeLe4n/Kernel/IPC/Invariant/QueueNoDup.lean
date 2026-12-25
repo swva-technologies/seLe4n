@@ -387,7 +387,7 @@ theorem endpointQueueNoDup_of_ntfnLinksRewritten {st s : SystemState}
   obtain ⟨hSelf, hDisj⟩ := hInv oid ep
     ((h.obj_iff oid _ (fun _ => KernelObject.noConfusion)).mp hObj)
   refine ⟨fun tid tcb hTcb => ?_, hDisj⟩
-  obtain ⟨ty, hSt, hQN⟩ := h.field_bwd TCB.queueNext (fun _ _ _ => rfl) hTcb
+  obtain ⟨ty, hSt, hQN⟩ := h.field_bwd TCB.queueNext (fun _ _ _ _ _ => rfl) hTcb
   rw [hQN]
   exact hSelf tid ty hSt
 

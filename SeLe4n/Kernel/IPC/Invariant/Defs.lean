@@ -1379,7 +1379,7 @@ theorem tcb_preserved_through_endpoint_store
 -- ============================================================================
 
 /-- WS-ZA ZA4.4: `t` is in notification `n`'s wait queue: it is the queue's
-head, or the successor (`ntfnNext`) of a thread in the queue.  A signal wakes
+head, or the successor (`waitNext`) of a thread in the queue.  A signal wakes
 exactly the threads reached this way, in this order. -/
 inductive notificationQueueReaches (st : SystemState) (n : SeLe4n.ObjId) :
     SeLe4n.ThreadId → Prop
@@ -1388,11 +1388,11 @@ inductive notificationQueueReaches (st : SystemState) (n : SeLe4n.ObjId) :
       notificationQueueReaches st n h
   | next {a b : SeLe4n.ThreadId} {ta : TCB} :
       notificationQueueReaches st n a → st.objects[a.toObjId]? = some (.tcb ta) →
-      ta.ntfnNext = some b → notificationQueueReaches st n b
+      ta.waitNext = some b → notificationQueueReaches st n b
 
 /-- WS-G7, WS-ZA ZA4.4: **the notification wait queues are linked through the
 TCBs consistently.**  A notification names the two ends of its queue; the
-waiters between them are reached through their own `ntfnPrev` / `ntfnNext`
+waiters between them are reached through their own `waitPrev` / `waitNext`
 links.  The predicate is local — each clause relates one object to its direct
 neighbours — so it is checked without walking a queue:
 
@@ -1427,29 +1427,29 @@ def notificationWaiterConsistent (st : SystemState) : Prop :=
     (∀ h, ntfn.waitHead = some h → ∃ tcb, st.objects[h.toObjId]? = some (.tcb tcb) ∧
       tcb.ipcState = .blockedOnNotification oid) ∧
     (∀ t, ntfn.waitTail = some t → ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧
-      tcb.ipcState = .blockedOnNotification oid ∧ tcb.ntfnNext = none)) ∧
+      tcb.ipcState = .blockedOnNotification oid ∧ tcb.waitNext = none)) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.ipcState = .blockedOnNotification oid →
     ∃ ntfn, st.objects[oid]? = some (.notification ntfn) ∧
-      (ntfn.waitHead = some tid ∨ ∃ a ta, tcb.ntfnPrev = some a ∧
+      (ntfn.waitHead = some tid ∨ ∃ a ta, tcb.waitPrev = some a ∧
         st.objects[a.toObjId]? = some (.tcb ta) ∧
-        ta.ipcState = .blockedOnNotification oid ∧ ta.ntfnNext = some tid) ∧
-      (tcb.ntfnNext = none → ntfn.waitTail = some tid) ∧
-      (∀ b, tcb.ntfnNext = some b → ntfn.waitHead ≠ some b ∧
+        ta.ipcState = .blockedOnNotification oid ∧ ta.waitNext = some tid) ∧
+      (tcb.waitNext = none → ntfn.waitTail = some tid) ∧
+      (∀ b, tcb.waitNext = some b → ntfn.waitHead ≠ some b ∧
         ∃ tb, st.objects[b.toObjId]? = some (.tcb tb) ∧
-          tb.ipcState = .blockedOnNotification oid ∧ tb.ntfnPrev = some tid)) ∧
+          tb.ipcState = .blockedOnNotification oid ∧ tb.waitPrev = some tid)) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.ipcState = .blockedOnNotification oid →
     notificationQueueReaches st oid tid) ∧
   (∀ (oid : SeLe4n.ObjId) (ntfn : Notification) (h : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[oid]? = some (.notification ntfn) → ntfn.waitHead = some h →
-    st.objects[h.toObjId]? = some (.tcb tcb) → tcb.ntfnPrev = none) ∧
+    st.objects[h.toObjId]? = some (.tcb tcb) → tcb.waitPrev = none) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     (∀ oid, tcb.ipcState ≠ .blockedOnNotification oid) →
-    tcb.ntfnPrev = none ∧ tcb.ntfnNext = none)
+    tcb.waitPrev = none ∧ tcb.waitNext = none)
 
 /-- WS-ZA ZA4.4: a thread blocked on a notification is in that notification's
 wait queue (the membership clause). -/
@@ -1465,7 +1465,7 @@ theorem notificationWaiterConsistent.headNoPrev {st : SystemState}
     (h : notificationWaiterConsistent st) {oid : SeLe4n.ObjId} {ntfn : Notification}
     {hd : SeLe4n.ThreadId} {tcb : TCB} (hN : st.objects[oid]? = some (.notification ntfn))
     (hH : ntfn.waitHead = some hd) (hT : st.objects[hd.toObjId]? = some (.tcb tcb)) :
-    tcb.ntfnPrev = none :=
+    tcb.waitPrev = none :=
   h.2.2.2.1 oid ntfn hd tcb hN hH hT
 
 /-- WS-ZA ZA4.4: a thread blocked on no notification holds no notification links. -/
@@ -1473,7 +1473,7 @@ theorem notificationWaiterConsistent.unqueuedNoLinks {st : SystemState}
     (h : notificationWaiterConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
     (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hNB : ∀ oid, tcb.ipcState ≠ .blockedOnNotification oid) :
-    tcb.ntfnPrev = none ∧ tcb.ntfnNext = none :=
+    tcb.waitPrev = none ∧ tcb.waitNext = none :=
   h.2.2.2.2 tid tcb hT hNB
 
 /-- WS-G7: Bridge lemma: under `notificationWaiterConsistent`, a thread whose
@@ -1526,15 +1526,15 @@ more successor links. -/
 inductive notificationQueueLinkPath (st : SystemState) :
     SeLe4n.ThreadId → SeLe4n.ThreadId → Prop
   | single {a b : SeLe4n.ThreadId} {ta : TCB} :
-      st.objects[a.toObjId]? = some (.tcb ta) → ta.ntfnNext = some b →
+      st.objects[a.toObjId]? = some (.tcb ta) → ta.waitNext = some b →
       notificationQueueLinkPath st a b
   | tail {a x b : SeLe4n.ThreadId} {tx : TCB} :
       notificationQueueLinkPath st a x → st.objects[x.toObjId]? = some (.tcb tx) →
-      tx.ntfnNext = some b → notificationQueueLinkPath st a b
+      tx.waitNext = some b → notificationQueueLinkPath st a b
 
 /-- A link in front of a path is a path. -/
 theorem notificationQueueLinkPath.cons {st : SystemState} {w x y : SeLe4n.ThreadId}
-    {tw : TCB} (hW : st.objects[w.toObjId]? = some (.tcb tw)) (hN : tw.ntfnNext = some x)
+    {tw : TCB} (hW : st.objects[w.toObjId]? = some (.tcb tw)) (hN : tw.waitNext = some x)
     (hP : notificationQueueLinkPath st x y) : notificationQueueLinkPath st w y := by
   induction hP with
   | single hA hB => exact .tail (.single hW hN) hA hB
@@ -1566,7 +1566,7 @@ theorem notificationQueueLinkPath_blocked {st : SystemState} {n : SeLe4n.ObjId}
 theorem notificationQueueLinkPath.last {st : SystemState} {a b : SeLe4n.ThreadId}
     (hP : notificationQueueLinkPath st a b) :
     ∃ x tx, (x = a ∨ notificationQueueLinkPath st a x) ∧
-      st.objects[x.toObjId]? = some (.tcb tx) ∧ tx.ntfnNext = some b := by
+      st.objects[x.toObjId]? = some (.tcb tx) ∧ tx.waitNext = some b := by
   cases hP with
   | single hA hN => exact ⟨_, _, Or.inl rfl, hA, hN⟩
   | tail hP hX hN => exact ⟨_, _, Or.inr hP, hX, hN⟩
@@ -1580,7 +1580,7 @@ theorem notificationQueueReaches_acyclic {st : SystemState} {n : SeLe4n.ObjId}
   -- The last link into a thread of the queue starts at a thread blocked on it.
   have hLastBlocked : ∀ {u : SeLe4n.ThreadId}, notificationQueueReaches st n u →
       notificationQueueLinkPath st u u → ∃ x tx, (x = u ∨ notificationQueueLinkPath st u x) ∧
-        st.objects[x.toObjId]? = some (.tcb tx) ∧ tx.ntfnNext = some u ∧
+        st.objects[x.toObjId]? = some (.tcb tx) ∧ tx.waitNext = some u ∧
         tx.ipcState = .blockedOnNotification n := by
     intro u hRu hP
     obtain ⟨x, tx, hXu, hX, hNx⟩ := hP.last

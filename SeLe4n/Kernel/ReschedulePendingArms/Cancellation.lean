@@ -468,7 +468,7 @@ theorem removeFromAllEndpointQueues_keyInputsEq (st : SystemState) (tid : SeLe4n
   keyInputsEq_of_lookups
     (fun t => by
       rw [removeFromAllEndpointQueues_getTcb?_eq_splice st tid hInv t]
-      exact spliceOutMidQueueNode_tcbField_frame tcbKeyCore (fun _ _ _ _ _ _ => rfl) st tid hInv t)
+      exact spliceOutMidQueueNode_tcbField_frame tcbKeyCore (fun _ _ _ _ _ _ _ => rfl) st tid hInv t)
     (fun s => by rw [removeFromAllEndpointQueues_getSchedContext?_eq st tid hInv s])
 
 theorem removeFromBlockingEndpoint_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -477,14 +477,14 @@ theorem removeFromBlockingEndpoint_keyInputsEq (st : SystemState) (tid : SeLe4n.
   keyInputsEq_of_lookups
     (fun t => by
       rw [removeFromBlockingEndpoint_getTcb?_eq_splice st tid e hInv t]
-      exact spliceOutMidQueueNode_tcbField_frame tcbKeyCore (fun _ _ _ _ _ _ => rfl) st tid hInv t)
+      exact spliceOutMidQueueNode_tcbField_frame tcbKeyCore (fun _ _ _ _ _ _ _ => rfl) st tid hInv t)
     (fun s => by rw [removeFromBlockingEndpoint_getSchedContext?_eq st tid e hInv s])
 
 theorem removeFromNotificationWaitQueue_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : keyInputsEq st (removeFromNotificationWaitQueue st tid) :=
   keyInputsEq_of_lookups
     (fun t => removeFromNotificationWaitQueue_tcbField_frame tcbKeyCore
-      (fun _ _ _ _ _ _ => rfl) st tid hInv t)
+      (fun _ _ _ _ _ _ _ => rfl) st tid hInv t)
     (fun s => by rw [removeFromNotificationWaitQueue_getSchedContext?_eq st tid hInv s])
 
 /-! ### The teardown covers -/

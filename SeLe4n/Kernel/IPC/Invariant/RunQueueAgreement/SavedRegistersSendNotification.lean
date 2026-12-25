@@ -196,7 +196,7 @@ theorem of_recordSendCap (st : SystemState) (tid : SeLe4n.ThreadId)
 theorem of_ntfnLinksRewritten {st s : SystemState} (h : ntfnLinksRewritten st s) :
     savedRegsUnwritten st s :=
   ⟨.of_slotsTcb fun k => by
-    rcases h.2.2 k with e | ⟨t, t', h0, h1, np, nn, rfl⟩
+    rcases h.2.2 k with e | ⟨t, t', h0, h1, np, nn, lp, ln, rfl⟩
     · exact .inl e
     · exact .inr (.inr ⟨t, _, h0, h1, rfl⟩), h.2.1⟩
 

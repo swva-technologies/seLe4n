@@ -305,9 +305,9 @@ thread blocked on no notification is refused rather than left unexamined. -/
       match t.ipcState with
       | .blockedOnNotification nid =>
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) &&
-            (t.ntfnPrev.all fun u => notificationFlowGate ctx nid u) &&
-            (t.ntfnNext.all fun u => notificationFlowGate ctx nid u)
-      | _ => t.ntfnPrevCode == 0 && t.ntfnNextCode == 0
+            (t.waitPrev.all fun u => notificationFlowGate ctx nid u) &&
+            (t.waitNext.all fun u => notificationFlowGate ctx nid u)
+      | _ => t.waitPrevCode == 0 && t.waitNextCode == 0
   | _ => true
 
 /-- **Every notification's waiters and bound thread meet it under the two-way
@@ -355,8 +355,8 @@ theorem notificationLabelsCoherent_blocked {st : SystemState} {ctx : LabelingCon
     {nid : SeLe4n.ObjId} (hT : st.getTcb? tid = some tcb)
     (hIpc : tcb.ipcState = .blockedOnNotification nid) :
     notificationFlowGate ctx nid tid = true ∧
-      (∀ u, tcb.ntfnPrev = some u → notificationFlowGate ctx nid u = true) ∧
-      (∀ u, tcb.ntfnNext = some u → notificationFlowGate ctx nid u = true) := by
+      (∀ u, tcb.waitPrev = some u → notificationFlowGate ctx nid u = true) ∧
+      (∀ u, tcb.waitNext = some u → notificationFlowGate ctx nid u = true) := by
   have hObj : st.objects[tid.toObjId]? = some (.tcb tcb) := by
     unfold SystemState.getTcb? at hT
     split at hT
@@ -387,9 +387,9 @@ def notificationEntryLabelsAgree (ctx : LabelingContext) (oid : SeLe4n.ObjId) :
   | .tcb t =>
       (∀ nid, t.ipcState = .blockedOnNotification nid →
           notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true) ∧
-        (∀ u, t.ntfnPrev = some u →
+        (∀ u, t.waitPrev = some u →
           ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) ∧
-        (∀ u, t.ntfnNext = some u →
+        (∀ u, t.waitNext = some u →
           ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
   | _ => True
 
@@ -425,8 +425,8 @@ theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeL
     · rename_i hNot
       simp only [Bool.and_eq_true, beq_iff_eq] at h
       refine ⟨fun n hn => absurd hn (hNot n), fun u hu => ?_, fun u hu => ?_⟩
-      · simp [TCB.ntfnPrev, h.1, SeLe4n.ThreadId.ofLinkCode] at hu
-      · simp [TCB.ntfnNext, h.2, SeLe4n.ThreadId.ofLinkCode] at hu
+      · simp [TCB.waitPrev, h.1, SeLe4n.ThreadId.ofLinkCode] at hu
+      · simp [TCB.waitNext, h.2, SeLe4n.ThreadId.ofLinkCode] at hu
   | _ => trivial
 
 /-- **The boot's check gives the carried form.** -/

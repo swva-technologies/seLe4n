@@ -85,8 +85,8 @@ theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
 theorem tcb_entry {oid : SeLe4n.ObjId} {y : TCB}
     (hI : ∀ nid, y.ipcState = .blockedOnNotification nid →
       notificationFlowGate ctx nid (SeLe4n.ThreadId.ofObjId oid) = true)
-    (hP : ∀ u, y.ntfnPrev = some u → ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
-    (hN : ∀ u, y.ntfnNext = some u → ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) :
+    (hP : ∀ u, y.waitPrev = some u → ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
+    (hN : ∀ u, y.waitNext = some u → ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) :
     notificationEntryLabelsAgree ctx oid (.tcb y) := ⟨hI, hP, hN⟩
 
 /-- **A thread's links rewritten**, its IPC state kept, each new neighbour of
@@ -97,7 +97,7 @@ theorem linksWrite {st : SystemState} {oid : SeLe4n.ObjId} {x : TCB} {p n : UInt
       ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
     (hN : ∀ u, SeLe4n.ThreadId.ofLinkCode n = some u →
       ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) :
-    notificationEntryLabelsAgree ctx oid (.tcb { x with ntfnPrevCode := p, ntfnNextCode := n }) :=
+    notificationEntryLabelsAgree ctx oid (.tcb { x with waitPrevCode := p, waitNextCode := n }) :=
   ⟨(H oid _ hO).1, hP, hN⟩
 
 /-- **A notification's queue fields rewritten**, each new end and the bound
@@ -141,20 +141,20 @@ theorem unlinkNtfnNeighbours {st : SystemState} {prev next : Option SeLe4n.Threa
     | none => exact H
     | some n =>
       exact updateTcb hInv H fun x hx => ⟨(H _ _ hx).1, fun u hu => by
-        simp [TCB.ntfnPrev] at hu, (H _ _ hx).2.2⟩
+        simp [TCB.waitPrev] at hu, (H _ _ hx).2.2⟩
   | some p =>
     have H1 : notificationLabelsAgree ctx
-        (st.updateTcb p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next })) :=
+        (st.updateTcb p (fun t => { t with waitNextCode := SeLe4n.ThreadId.linkCode next })) :=
       updateTcb hInv H fun x hx => ⟨(H _ _ hx).1, (H _ _ hx).2.1, fun u hu => by
-        simp only [TCB.ntfnNext] at hu
+        simp only [TCB.waitNext] at hu
         exact (hL p u rfl (SeLe4n.ThreadId.of_linkNorm_eq_some hu)).symm⟩
     have I1 := SystemState.updateTcb_preserves_objects_invExt st p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
+      (fun t => { t with waitNextCode := SeLe4n.ThreadId.linkCode next }) hInv
     cases next with
     | none => exact H1
     | some n =>
       exact updateTcb I1 H1 fun x hx => ⟨(H1 _ _ hx).1, fun u hu => by
-        simp only [TCB.ntfnPrev] at hu
+        simp only [TCB.waitPrev] at hu
         cases SeLe4n.ThreadId.of_linkNorm_eq_some hu; exact hL _ n rfl rfl, (H1 _ _ hx).2.2⟩
 
 end notificationLabelsAgree
@@ -208,7 +208,7 @@ theorem linkNtfnWaiter {st st' : SystemState} {w : SeLe4n.ThreadId} {tail : Opti
     | none => cases h; exact H3
     | some t =>
       exact modifyTcb I3 h H3 fun x hx => ⟨(H3 _ _ hx).1, (H3 _ _ hx).2.1, fun u hu => by
-        simp only [TCB.ntfnNext] at hu
+        simp only [TCB.waitNext] at hu
         cases SeLe4n.ThreadId.of_linkNorm_eq_some hu; exact (hL t rfl).symm⟩
 
 end notificationLabelsAgree
@@ -235,31 +235,31 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
         obtain ⟨hSelf, hP, hNx⟩ := H _ _ hTo
         have hG : notificationFlowGate ctx oid t = true := hSelf oid hI
         obtain ⟨hB, hH, hTl⟩ := H _ _ hNo
-        have gP : ∀ u, tcb.ntfnPrev = some u → notificationFlowGate ctx oid u = true :=
+        have gP : ∀ u, tcb.waitPrev = some u → notificationFlowGate ctx oid u = true :=
           fun u hu => notificationLabelsAgree.gate_of_label hG (hP u hu)
-        have gN : ∀ u, tcb.ntfnNext = some u → notificationFlowGate ctx oid u = true :=
+        have gN : ∀ u, tcb.waitNext = some u → notificationFlowGate ctx oid u = true :=
           fun u hu => notificationLabelsAgree.gate_of_label hG (hNx u hu)
         have H1 := notificationLabelsAgree.insert (o := .notification { notif with
             waitHeadCode := SeLe4n.ThreadId.linkCode
-              (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead)
-            waitTailCode := SeLe4n.ThreadId.linkCode (if tcb.ntfnNext.isSome then notif.waitTail
-              else if notif.waitHead = some t then none else tcb.ntfnPrev)
+              (if notif.waitHead = some t then tcb.waitNext else notif.waitHead)
+            waitTailCode := SeLe4n.ThreadId.linkCode (if tcb.waitNext.isSome then notif.waitTail
+              else if notif.waitHead = some t then none else tcb.waitPrev)
             state := if notif.state = .waiting ∧
-                (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead).isNone
+                (if notif.waitHead = some t then tcb.waitNext else notif.waitHead).isNone
               then .idle else notif.state }) hInv H (notificationLabelsAgree.ntfn_entry hB
             (fun u hu => by
               change SeLe4n.ThreadId.linkNorm
-                (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead) = some u at hu
+                (if notif.waitHead = some t then tcb.waitNext else notif.waitHead) = some u at hu
               replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
               by_cases hc : notif.waitHead = some t
               · rw [ite_eq_left hc] at hu; exact gN u hu
               · rw [ite_eq_right hc] at hu; exact hH u hu)
             (fun u hu => by
               change SeLe4n.ThreadId.linkNorm
-                (if tcb.ntfnNext.isSome then notif.waitTail
-                  else if notif.waitHead = some t then none else tcb.ntfnPrev) = some u at hu
+                (if tcb.waitNext.isSome then notif.waitTail
+                  else if notif.waitHead = some t then none else tcb.waitPrev) = some u at hu
               replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
-              by_cases hc : tcb.ntfnNext.isSome = true
+              by_cases hc : tcb.waitNext.isSome = true
               · rw [ite_eq_left hc] at hu; exact hTl u hu
               · rw [ite_eq_right hc] at hu
                 by_cases hc2 : notif.waitHead = some t

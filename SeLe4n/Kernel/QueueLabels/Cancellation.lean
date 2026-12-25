@@ -354,7 +354,7 @@ theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e :
     QueueLabelsFrame st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) :=
   of_ipcKept (removeFromBlockingEndpoint_preserves_objects_invExt st t e hInv) (fun x => by
     rw [removeFromBlockingEndpoint_getTcb?_eq_splice st t e hInv x]
-    exact spliceOutMidQueueNode_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ => rfl) st t hInv x)
+    exact spliceOutMidQueueNode_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ _ => rfl) st t hInv x)
     (NtfnLabelsKept.removeFromBlockingEndpoint st t e hInv)
     (EndpointQueueLabelsKept.removeFromBlockingEndpoint st t e hInv)
     (FinaliseFrame.removeFromBlockingEndpoint st t e hInv).bindingsSub
@@ -363,7 +363,7 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) :=
   of_ipcKept (removeFromNotificationWaitQueue_preserves_objects_invExt st t hInv)
-    (removeFromNotificationWaitQueue_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ => rfl) st t hInv)
+    (removeFromNotificationWaitQueue_tcbField_frame TCB.ipcState (fun _ _ _ _ _ _ _ => rfl) st t hInv)
     (NtfnLabelsKept.removeFromNotificationWaitQueue st t hInv)
     (EndpointQueueLabelsKept.removeFromNotificationWaitQueue st t hInv)
     (FinaliseFrame.removeFromNotificationWaitQueue st t hInv).bindingsSub

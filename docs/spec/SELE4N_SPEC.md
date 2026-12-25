@@ -9565,7 +9565,7 @@ type-level structural promotion:
   waiters cannot hold a thread twice.  R4.C first carried this as a
   `NoDupList` waiter list; since `v0.36.82` (WS-ZA ZA4.4) the waiters are
   an intrusive first-in-first-out queue linked through the waiting TCBs
-  (`TCB.ntfnPrev` / `TCB.ntfnNext`, with `Notification.waitHead` /
+  (`TCB.waitPrev` / `TCB.waitNext`, with `Notification.waitHead` /
   `waitTail` naming its ends), as seL4's `tcbEPAppend` / `tcbEPDequeue`.
   A TCB has one pair of notification links, so a thread is linked into at
   most one place; `notificationWaiterConsistent` (the IPC invariants below) states the links'
@@ -11071,7 +11071,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   references the SchedContext)
 - `uniqueWaiters` (RETIRED at WS-RC R4.C.7): no notification has duplicate
   waiters.  Since `v0.36.82` the waiters are an intrusive queue through the
-  TCBs' `ntfnPrev` / `ntfnNext` links, one pair per TCB, whose consistency is
+  TCBs' `waitPrev` / `waitNext` links, one pair per TCB, whose consistency is
   `notificationWaiterConsistent` (part of `ipcReachable`): each end is a TCB
   blocked on the notification, and each blocked TCB is the head or has a
   predecessor linking back, and is the tail or has a successor blocked on the

@@ -396,7 +396,7 @@ theorem of_ntfnUnlinkReach {s s' : SystemState} (h : ntfnUnlinkReach s s') : wai
   · exact Or.inr ⟨tcb', e.symm.trans hT, rfl⟩
   · rw [hT] at e; cases e
   · rw [hT] at h1; cases h1
-    obtain ⟨np, nn, hEq⟩ := hR
+    obtain ⟨np, nn, lp, ln, hEq⟩ := hR
     exact Or.inr ⟨t0, h0, by rw [hEq]⟩
 
 /-- A thread rewritten `.ready` or keeping its blocking state. -/
@@ -526,7 +526,7 @@ theorem cancelIpcBlocking_notificationHead_hidden (ctx : LabelingContext)
     (hT : s.getTcb? t = some tcb) (hB : tcb.ipcState = .blockedOnNotification x)
     (hX : objectObservable ctx observer x = false)
     (hTh : objectObservable ctx observer t.toObjId = false)
-    (hNext : ∀ b, tcb.ntfnNext = some b → objectObservable ctx observer b.toObjId = false) :
+    (hNext : ∀ b, tcb.waitNext = some b → objectObservable ctx observer b.toObjId = false) :
     projectState ctx observer (Lifecycle.Suspend.cancelIpcBlocking s t tcb) =
       projectState ctx observer s := by
   obtain ⟨st1, n', hS1, -, hI1, hO1, -, -, hEq⟩ :=
@@ -534,7 +534,7 @@ theorem cancelIpcBlocking_notificationHead_hidden (ctx : LabelingContext)
   rw [hEq]
   have hA : hiddenObjectsWrite ctx observer s st1 :=
     ⟨hS1, fun k hk => hO1 k (fun e => by rw [← e, hX] at hk; cases hk)⟩
-  have hI2 := (detachNtfnHead_linksRewritten st1 t tcb.ntfnNext hI1).2.1
+  have hI2 := (detachNtfnHead_linksRewritten st1 t tcb.waitNext hI1).2.1
   rw [(hiddenObjectsWrite.updateTcb _ t _ hI2 hTh).projection,
     detachNtfnHead_preserves_projection ctx observer st1 t _ hTh hNext hI1, hA.projection]
 
@@ -556,7 +556,7 @@ theorem notificationWaiterCancel_hidden (ctx : LabelingContext) (observer : IfOb
   have hLookup : lookupTcb s t = some tcb :=
     lookupTcb_of_objects_of_not_reserved s t tcb hTo hNotRes
   have hTh := hW t tcb hTo (Or.inr (Or.inr (Or.inr hB)))
-  have hNext : ∀ b, tcb.ntfnNext = some b → objectObservable ctx observer b.toObjId = false := by
+  have hNext : ∀ b, tcb.waitNext = some b → objectObservable ctx observer b.toObjId = false := by
     intro b hb
     obtain ⟨_, -, -, -, hNextH⟩ := hNC.2.1 t tcb x hTo hB
     obtain ⟨-, tb, hTb, hbB, -⟩ := hNextH b hb
@@ -683,7 +683,7 @@ theorem finaliseThreadUnbindNotification_hidden (ctx : LabelingContext)
         projectState ctx observer s ∧
       (finaliseThreadUnbindNotification s tid).objects.invExt ∧
       ∃ t', (finaliseThreadUnbindNotification s tid).getTcb? tid = some t' ∧
-        t'.ipcState = t.ipcState ∧ t'.ntfnPrev = t.ntfnPrev ∧ t'.ntfnNext = t.ntfnNext ∧
+        t'.ipcState = t.ipcState ∧ t'.waitPrev = t.waitPrev ∧ t'.waitNext = t.waitNext ∧
         t'.queuePPrev = t.queuePPrev ∧ t'.queueNext = t.queueNext ∧
         t'.scBindingScCode = t.scBindingScCode ∧
         t'.scBindingOwnerCode = t.scBindingOwnerCode ∧
@@ -927,7 +927,7 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
         projectState ctx observer s ∧
       (finaliseThreadUnbindSchedContext s tid).objects.invExt ∧
       ∃ t', (finaliseThreadUnbindSchedContext s tid).getTcb? tid = some t' ∧
-        t'.ipcState = t.ipcState ∧ t'.ntfnNext = t.ntfnNext := by
+        t'.ipcState = t.ipcState ∧ t'.waitNext = t.waitNext := by
   have hTo := (SystemState.getTcb?_eq_some_iff s tid t).mp hT
   unfold finaliseThreadUnbindSchedContext
   rw [hT]; dsimp only
@@ -968,12 +968,12 @@ theorem unlinkNtfnNeighbours_hidden (ctx : LabelingContext) (observer : IfObserv
     | some b => exact hStep s b _ hInv (hN b rfl)
   | some p =>
     obtain ⟨h1, i1⟩ := hStep s p (fun t => { t with
-      ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv (hP p rfl)
+      waitNextCode := SeLe4n.ThreadId.linkCode next }) hInv (hP p rfl)
     cases next with
     | none => exact ⟨h1, i1⟩
     | some b =>
       obtain ⟨h2, i2⟩ := hStep _ b (fun t => { t with
-        ntfnPrevCode := SeLe4n.ThreadId.linkCode (some p) }) i1 (hN b rfl)
+        waitPrevCode := SeLe4n.ThreadId.linkCode (some p) }) i1 (hN b rfl)
       exact ⟨h1.trans h2, i2⟩
 
 /-- **A notification waiter's in-place cancel is invisible** when the
@@ -1198,8 +1198,8 @@ theorem finaliseThreadCancel_hidden (ctx : LabelingContext) (observer : IfObserv
     (hThr : threadObservable ctx observer tid = false)
     (hTh : objectObservable ctx observer tid.toObjId = false)
     (hW : ∀ x, waitsOn x t.ipcState → objectObservable ctx observer x = false)
-    (hNp : ∀ b, t.ntfnPrev = some b → objectObservable ctx observer b.toObjId = false)
-    (hNx : ∀ b, t.ntfnNext = some b → objectObservable ctx observer b.toObjId = false)
+    (hNp : ∀ b, t.waitPrev = some b → objectObservable ctx observer b.toObjId = false)
+    (hNx : ∀ b, t.waitNext = some b → objectObservable ctx observer b.toObjId = false)
     (hQp : ∀ p, t.queuePPrev = some (.tcbNext p) → objectObservable ctx observer p.toObjId = false)
     (hQn : ∀ b, t.queueNext = some b → objectObservable ctx observer b.toObjId = false)
     (hRh : replyHeadContextHidden ctx observer s t) :
@@ -1277,7 +1277,7 @@ theorem finaliseThreadCancel_scBinding {s : SystemState} {tid : SeLe4n.ThreadId}
         rw [hEq]
         unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
         rw [SystemState.updateTcb_getTcb?_self _ _ _ hReach.1]
-        rcases hReach.2 tid.toObjId with e | ⟨_, _, hO, -, -⟩ | ⟨t0, t1, h0, h1, np, nn, hR⟩
+        rcases hReach.2 tid.toObjId with e | ⟨_, _, hO, -, -⟩ | ⟨t0, t1, h0, h1, np, nn, lp, ln, hR⟩
         · rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr (e.trans hTo)]
           exact ⟨_, rfl, rfl⟩
         · rw [hTo] at hO; cases hO
@@ -1357,8 +1357,8 @@ def threadFinaliseHidden (ctx : LabelingContext) (observer : IfObserver)
     (t.scBindingScCode ≠ 0 → objectObservable ctx observer
       (⟨t.scBindingScCode⟩ : SeLe4n.SchedContextId).toObjId = false) ∧
     (∀ y, waitsOn y t.ipcState → objectObservable ctx observer y = false) ∧
-    (∀ b, t.ntfnPrev = some b → objectObservable ctx observer b.toObjId = false) ∧
-    (∀ b, t.ntfnNext = some b → objectObservable ctx observer b.toObjId = false) ∧
+    (∀ b, t.waitPrev = some b → objectObservable ctx observer b.toObjId = false) ∧
+    (∀ b, t.waitNext = some b → objectObservable ctx observer b.toObjId = false) ∧
     (∀ p, t.queuePPrev = some (.tcbNext p) → objectObservable ctx observer p.toObjId = false) ∧
     (∀ b, t.queueNext = some b → objectObservable ctx observer b.toObjId = false) ∧
     threadObservable ctx observer ⟨x.word⟩ = false ∧

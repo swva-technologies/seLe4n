@@ -39,7 +39,7 @@ theorem badgeWellFormed_of_ntfnLinksRewritten {st s : SystemState}
     cases o' with
     | tcb t' =>
       obtain ⟨t, ht, he⟩ := hD.field_bwd (fun t => (t.spaceCells, t.spaceLinks))
-        (fun _ _ _ => rfl) hO
+        (fun _ _ _ _ _ => rfl) hO
       exact ⟨.tcb t, ht, (KernelObject.slots_eq_of_tcbSlots (o := .tcb t) (o' := .tcb t') rfl
         (by simp [KernelObject.objectType]) (congrArg some he)).1⟩
     | _ => exact ⟨_, (hD.obj_iff _ _ (fun _ e => by cases e)).mp hO, rfl⟩⟩
@@ -419,7 +419,7 @@ theorem notificationSignal_preserves_notificationWaiterConsistent
               storeTcbSignalWoken_preserves_objects_invExt _ _ _ _ hObjInv1 hTcb
             unfold storeTcbSignalWoken at hTcb
             obtain ⟨t1, hLk1, _, hT1, hO1⟩ := modifyTcb_objects hObjInv1 hTcb
-            have hSucc : ntfnSuccessor? st waiter = htcb.ntfnNext := by
+            have hSucc : ntfnSuccessor? st waiter = htcb.waitNext := by
               unfold ntfnSuccessor?
               rw [lookupTcb_of_objects_of_not_reserved st waiter htcb hHT
                 (lookupTcb_some_not_reserved _ _ _ hLk1)]
@@ -427,7 +427,7 @@ theorem notificationSignal_preserves_notificationWaiterConsistent
               intro e; rw [e, hHT] at hObj; cases hObj
             rw [hSucc] at hStore ⊢
             -- The successor is another thread, held in a TCB.
-            have hSuccTcb : ∀ b, htcb.ntfnNext = some b → b ≠ waiter ∧
+            have hSuccTcb : ∀ b, htcb.waitNext = some b → b ≠ waiter ∧
                 b.toObjId ≠ notificationId ∧ ∃ tb, st.objects[b.toObjId]? = some (.tcb tb) := by
               intro b hb
               obtain ⟨hne, tb, hTb, _⟩ := hNextH b hb
@@ -438,10 +438,10 @@ theorem notificationSignal_preserves_notificationWaiterConsistent
               rw [hO1 _ hxw]
               exact storeObject_objects_ne st pair.2 notificationId x _ hx hObjInv hStore
             have hDetNe : ∀ x, waiter.toObjId ≠ x →
-                (∀ n, htcb.ntfnNext = some n → n.toObjId ≠ x) →
-                (detachNtfnHead st'' waiter htcb.ntfnNext).objects[x]? = st''.objects[x]? :=
+                (∀ n, htcb.waitNext = some n → n.toObjId ≠ x) →
+                (detachNtfnHead st'' waiter htcb.waitNext).objects[x]? = st''.objects[x]? :=
               fun x hW hN => detachNtfnHead_objects_ne _ _ _ hObjInv2 x hW hN
-            have hNotSelf : htcb.ntfnNext ≠ some waiter := fun e => (hSuccTcb _ e).1 rfl
+            have hNotSelf : htcb.waitNext ≠ some waiter := fun e => (hSuccTcb _ e).1 rfl
             refine notificationWaiterConsistent_of_objectsAgreeOffRunLinks
               (ensureRunnable_objectsAgreeOffRunLinks _ _)
               (notificationWaiterConsistent_of_headPop hConsist hObj hWaiters hHT ?_ ?_ ?_ ?_)
@@ -526,7 +526,7 @@ theorem notificationWait_preserves_notificationWaiterConsistent
       obtain ⟨tt', hTtP', hTtE⟩ := KernelObject.map_withoutRunLinks_tcb (hPO _ htn htw) hTt
       rw [hTtP'] at hTtP; cases hTtP
       exact ⟨_, hTtF, TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTtE,
-        TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrev hTtE, by simp [lookupTcb_some_link_ne hLk]⟩
+        TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrev hTtE, by simp [lookupTcb_some_link_ne hLk]⟩
     · intro x hxn hxw hxt
       rw [hO x hxw hxt, hPO x hxn hxw]
 

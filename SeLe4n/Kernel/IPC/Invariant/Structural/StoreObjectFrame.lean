@@ -1793,7 +1793,7 @@ theorem notificationWait_preserves_allPendingMessagesBounded
   · have hP' := notificationWaitPark_preserves_allPendingMessagesBounded st stP notificationId
       waiter _ hInv hObjInv hP
     intro t tx msg hx hMsg
-    obtain ⟨ty, hy, np, nn, rfl⟩ :=
+    obtain ⟨ty, hy, np, nn, lp, ln, rfl⟩ :=
       linkNtfnWaiter_tcb_backward (notificationWaitPark_preserves_objects_invExt hObjInv hP) hL _ tx hx
     exact hP' t ty msg hy hMsg
 
@@ -2097,10 +2097,10 @@ theorem consumeCallerReply_tcb_ntfnLinks
     (hStep : SystemState.consumeCallerReply caller rid st = .ok ((), st')) :
     (∀ (k : SeLe4n.ObjId) (ty : TCB), st.objects[k]? = some (.tcb ty) →
       ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) ∧
+        tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext) ∧
     (∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) := by
+        tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext) := by
   unfold consumeCallerReply at hStep
   cases hCons : consumeReply rid st with
   | error e => simp [hCons] at hStep
@@ -2155,10 +2155,10 @@ theorem removeCallerReplyFrame_tcb_ntfnLinks
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
     (∀ (k : SeLe4n.ObjId) (ty : TCB), st.objects[k]? = some (.tcb ty) →
       ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) ∧
+        tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext) ∧
     (∀ (k : SeLe4n.ObjId) (tx : TCB), st'.objects[k]? = some (.tcb tx) →
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tx.ipcState = ty.ipcState ∧
-        tx.ntfnPrev = ty.ntfnPrev ∧ tx.ntfnNext = ty.ntfnNext) := by
+        tx.waitPrev = ty.waitPrev ∧ tx.waitNext = ty.waitNext) := by
   rw [removeCallerReplyFrame_eq] at hStep
   obtain ⟨hF, hB⟩ := consumeCallerReply_tcb_ntfnLinks _ st' caller rid
     (cutReplyFrameOutOrSelf_preserves_objects_invExt st rid hObjInv) hStep

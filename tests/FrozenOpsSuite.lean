@@ -3282,10 +3282,10 @@ private def cancelTwoWaiters : IntermediateState :=
       waitTailCode := SeLe4n.ThreadId.linkCode (some diffB) }
   let a := TCB.setIpcState { diffTcb 62 with
     threadState := .BlockedNotif
-    ntfnNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnNotification diffNotifId)
+    waitNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnNotification diffNotifId)
   let b := TCB.setIpcState { diffTcb 63 with
     threadState := .BlockedNotif
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
+    waitPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
   diffAddTcb (diffAddTcb (diffAddTcb
     (Builder.createObject (mkEmptyIntermediateState ()) diffNotifId (.notification ntfn)) a) b)
     { diffTcb 67 with threadState := .Ready }

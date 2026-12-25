@@ -2700,9 +2700,9 @@ code may assume:
   state, a scalar or nothing; a comparison builds no value to compare against;
   a faster implementation is an `@[csimp]` replacement proven equal to the
   specification function it replaces.  A notification's waiters are reached
-  through `Notification.waitHead` and each waiter's `TCB.ntfnNext`, never a list
+  through `Notification.waitHead` and each waiter's `TCB.waitNext`, never a list
   in the notification; a thread blocked on a notification is linked by its own
-  `ntfnPrev`/`ntfnNext` and is reached from that notification's head
+  `waitPrev`/`waitNext` and is reached from that notification's head
   (`notificationQueueReaches`), so a step that blocks or unblocks a waiter keeps
   it linked into, or out of, exactly one queue.  No idle thread is ever enqueued
   (`runEnqueueAdmits` refuses one) and none ever traps (the syscall seam and the

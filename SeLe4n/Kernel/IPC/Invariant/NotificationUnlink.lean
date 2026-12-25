@@ -47,8 +47,8 @@ theorem notificationQueueReaches_noShortPrevCycle {st : SystemState} {nid : SeLe
     (hInv : notificationWaiterConsistent st) {u : SeLe4n.ThreadId}
     (hR : notificationQueueReaches st nid u) :
     ∀ tu, st.objects[u.toObjId]? = some (.tcb tu) →
-      tu.ntfnPrev ≠ some u ∧ ∀ a ta, tu.ntfnPrev = some a →
-        st.objects[a.toObjId]? = some (.tcb ta) → ta.ntfnPrev ≠ some u := by
+      tu.waitPrev ≠ some u ∧ ∀ a ta, tu.waitPrev = some a →
+        st.objects[a.toObjId]? = some (.tcb ta) → ta.waitPrev ≠ some u := by
   induction hR with
   | head hN hH =>
     intro tu hTu
@@ -75,8 +75,8 @@ theorem notificationWaiter_neighbours_distinct {st : SystemState} {nid : SeLe4n.
     {t : SeLe4n.ThreadId} {ttcb : TCB} (hInv : notificationWaiterConsistent st)
     (hT : st.objects[t.toObjId]? = some (.tcb ttcb))
     (hB : ttcb.ipcState = .blockedOnNotification nid) :
-    (∀ p, ttcb.ntfnPrev = some p → p ≠ t) ∧
-      (∀ b, ttcb.ntfnNext = some b → b ≠ t ∧ ∀ p, ttcb.ntfnPrev = some p → b ≠ p) := by
+    (∀ p, ttcb.waitPrev = some p → p ≠ t) ∧
+      (∀ b, ttcb.waitNext = some b → b ≠ t ∧ ∀ p, ttcb.waitPrev = some p → b ≠ p) := by
   obtain ⟨hP1, hP2⟩ := notificationQueueReaches_noShortPrevCycle hInv (hInv.reaches hT hB) ttcb hT
   obtain ⟨_, _, _, _, hNext⟩ := hInv.2.1 t ttcb nid hT hB
   refine ⟨fun p hp e => hP1 (e ▸ hp), fun b hb => ⟨fun e => ?_, fun p hp e => ?_⟩⟩
@@ -101,20 +101,20 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
     (hN : st.objects[nid]? = some (.notification ntfn))
     (hT : st.objects[t.toObjId]? = some (.tcb ttcb))
     (hBt : ttcb.ipcState = .blockedOnNotification nid)
-    (hPrev : ttcb.ntfnPrev = some p)
+    (hPrev : ttcb.waitPrev = some p)
     (hPostN : st'.objects[nid]? = some (.notification n'))
     (hHd' : n'.waitHead = ntfn.waitHead)
-    (hTl' : n'.waitTail = if ttcb.ntfnNext.isSome then ntfn.waitTail else some p)
+    (hTl' : n'.waitTail = if ttcb.waitNext.isSome then ntfn.waitTail else some p)
     (hPostT : ∃ x, st'.objects[t.toObjId]? = some (.tcb x) ∧
-      (∀ oid, x.ipcState ≠ .blockedOnNotification oid) ∧ x.ntfnPrev = none ∧ x.ntfnNext = none)
+      (∀ oid, x.ipcState ≠ .blockedOnNotification oid) ∧ x.waitPrev = none ∧ x.waitNext = none)
     (hPostP : ∀ tp, st.objects[p.toObjId]? = some (.tcb tp) →
       ∃ tp', st'.objects[p.toObjId]? = some (.tcb tp') ∧ tp'.ipcState = tp.ipcState ∧
-        tp'.ntfnPrev = tp.ntfnPrev ∧ tp'.ntfnNext = ttcb.ntfnNext)
-    (hPostS : ∀ b tb, ttcb.ntfnNext = some b → st.objects[b.toObjId]? = some (.tcb tb) →
+        tp'.waitPrev = tp.waitPrev ∧ tp'.waitNext = ttcb.waitNext)
+    (hPostS : ∀ b tb, ttcb.waitNext = some b → st.objects[b.toObjId]? = some (.tcb tb) →
       ∃ tb', st'.objects[b.toObjId]? = some (.tcb tb') ∧ tb'.ipcState = tb.ipcState ∧
-        tb'.ntfnPrev = some p ∧ tb'.ntfnNext = tb.ntfnNext)
+        tb'.waitPrev = some p ∧ tb'.waitNext = tb.waitNext)
     (hPostO : ∀ x, x ≠ nid → x ≠ t.toObjId → x ≠ p.toObjId →
-      (∀ b, ttcb.ntfnNext = some b → x ≠ b.toObjId) → st'.objects[x]? = st.objects[x]?) :
+      (∀ b, ttcb.waitNext = some b → x ≠ b.toObjId) → st'.objects[x]? = st.objects[x]?) :
     notificationWaiterConsistent st' := by
   have hInj : ∀ (x y : SeLe4n.ThreadId), x ≠ y → x.toObjId ≠ y.toObjId :=
     fun x y hne e => hne (SeLe4n.ThreadId.toObjId_injective _ _ e)
@@ -126,13 +126,13 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
   have hNotHead : ntfn.waitHead ≠ some t := fun e => by
     rw [hInv.headNoPrev hN e hT] at hPrev; cases hPrev
   obtain ⟨tp, hTp, hBp, hNp⟩ : ∃ tp, st.objects[p.toObjId]? = some (.tcb tp) ∧
-      tp.ipcState = .blockedOnNotification nid ∧ tp.ntfnNext = some t := by
+      tp.ipcState = .blockedOnNotification nid ∧ tp.waitNext = some t := by
     rcases hPrevT with e | ⟨a, ta, ha, hTa, hBa, hNa⟩
     · exact absurd e hNotHead
     · rw [hPrev] at ha; cases ha; exact ⟨ta, hTa, hBa, hNa⟩
-  have hSucc : ∀ b, ttcb.ntfnNext = some b → b ≠ t ∧ b ≠ p ∧ ntfn.waitHead ≠ some b ∧
+  have hSucc : ∀ b, ttcb.waitNext = some b → b ≠ t ∧ b ≠ p ∧ ntfn.waitHead ≠ some b ∧
       ∃ tb, st.objects[b.toObjId]? = some (.tcb tb) ∧
-        tb.ipcState = .blockedOnNotification nid ∧ tb.ntfnPrev = some t := by
+        tb.ipcState = .blockedOnNotification nid ∧ tb.waitPrev = some t := by
     intro b hb
     obtain ⟨hbt, hbp⟩ := hbD b hb
     obtain ⟨hne, tb, hTb, hBb, hPb⟩ := hNextT b hb
@@ -144,9 +144,9 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
   -- successor link and the successor's predecessor link moved.
   have hCorr : ∀ (x : SeLe4n.ThreadId) (tx : TCB), st.objects[x.toObjId]? = some (.tcb tx) →
       x ≠ t → ∃ tx', st'.objects[x.toObjId]? = some (.tcb tx') ∧ tx'.ipcState = tx.ipcState ∧
-        (x ≠ p → tx'.ntfnNext = tx.ntfnNext) ∧ (x = p → tx'.ntfnNext = ttcb.ntfnNext) ∧
-        (ttcb.ntfnNext ≠ some x → tx'.ntfnPrev = tx.ntfnPrev) ∧
-        (ttcb.ntfnNext = some x → tx'.ntfnPrev = some p) := by
+        (x ≠ p → tx'.waitNext = tx.waitNext) ∧ (x = p → tx'.waitNext = ttcb.waitNext) ∧
+        (ttcb.waitNext ≠ some x → tx'.waitPrev = tx.waitPrev) ∧
+        (ttcb.waitNext = some x → tx'.waitPrev = some p) := by
     intro x tx hx hxt
     by_cases hxp : x = p
     · rw [hxp] at hx ⊢
@@ -154,7 +154,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
       obtain ⟨tp', h1, h2, h3, h4⟩ := hPostP tp hTp
       exact ⟨tp', h1, h2, fun e => absurd rfl e, fun _ => h4, fun _ => h3,
         fun hs => absurd rfl (hSucc p hs).2.1⟩
-    · by_cases hs : ttcb.ntfnNext = some x
+    · by_cases hs : ttcb.waitNext = some x
       · obtain ⟨tb', h1, h2, h3, h4⟩ := hPostS x tx hs hx
         exact ⟨tb', h1, h2, fun _ => h4, fun e => absurd e hxp, fun e => absurd hs e, fun _ => h3⟩
       · refine ⟨tx, ?_, rfl, fun _ => rfl, fun e => absurd e hxp, fun _ => rfl,
@@ -164,14 +164,14 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
         exact hx
   have hCorrB : ∀ (x : SeLe4n.ThreadId) (tx' : TCB), st'.objects[x.toObjId]? = some (.tcb tx') →
       x ≠ t → ∃ tx, st.objects[x.toObjId]? = some (.tcb tx) ∧ tx'.ipcState = tx.ipcState ∧
-        (x ≠ p → tx'.ntfnNext = tx.ntfnNext) ∧ (x = p → tx'.ntfnNext = ttcb.ntfnNext) ∧
-        (ttcb.ntfnNext ≠ some x → tx'.ntfnPrev = tx.ntfnPrev) ∧
-        (ttcb.ntfnNext = some x → tx'.ntfnPrev = some p) := by
+        (x ≠ p → tx'.waitNext = tx.waitNext) ∧ (x = p → tx'.waitNext = ttcb.waitNext) ∧
+        (ttcb.waitNext ≠ some x → tx'.waitPrev = tx.waitPrev) ∧
+        (ttcb.waitNext = some x → tx'.waitPrev = some p) := by
     intro x tx' hx hxt
     obtain ⟨tx, hTx⟩ : ∃ tx, st.objects[x.toObjId]? = some (.tcb tx) := by
       by_cases hxp : x = p
       · rw [hxp]; exact ⟨tp, hTp⟩
-      · by_cases hs : ttcb.ntfnNext = some x
+      · by_cases hs : ttcb.waitNext = some x
         · obtain ⟨-, -, -, tb, hTb, -⟩ := hSucc x hs; exact ⟨tb, hTb⟩
         · have h1 : x.toObjId ≠ nid := by intro e; rw [e, hPostN] at hx; cases hx
           exact ⟨tx', by
@@ -182,7 +182,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
     rw [hx] at hT2; cases hT2
     exact ⟨tx, hTx, rest⟩
   have hPresX : ∀ (x : SeLe4n.ThreadId) (tx : TCB), st.objects[x.toObjId]? = some (.tcb tx) →
-      x ≠ t → x ≠ p → ttcb.ntfnNext ≠ some x → st'.objects[x.toObjId]? = some (.tcb tx) := by
+      x ≠ t → x ≠ p → ttcb.waitNext ≠ some x → st'.objects[x.toObjId]? = some (.tcb tx) := by
     intro x tx hx hxt hxp hs
     rw [hPostO _ (hNid x tx hx) (hInj x t hxt) (hInj x p hxp)
       (fun b hb => hInj x b (fun e => hs (e ▸ hb)))]
@@ -190,7 +190,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
   -- A TCB blocked on another notification is none of the three.
   have hNeOfOther : ∀ (x : SeLe4n.ThreadId) (tx : TCB) (oid : SeLe4n.ObjId),
       st.objects[x.toObjId]? = some (.tcb tx) → tx.ipcState = .blockedOnNotification oid →
-      oid ≠ nid → x ≠ t ∧ x ≠ p ∧ ttcb.ntfnNext ≠ some x := by
+      oid ≠ nid → x ≠ t ∧ x ≠ p ∧ ttcb.waitNext ≠ some x := by
     intro x tx oid hx hb hne
     refine ⟨fun e => ?_, fun e => ?_, fun hs => ?_⟩
     · rw [e, hT] at hx; cases hx; rw [hBt] at hb; cases hb; exact hne rfl
@@ -234,7 +234,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
         rw [← hIff, hH0] at e; cases e
       refine ⟨?_, fun h hh => ?_, fun tl htl => ?_⟩
       · rw [hHd', hTl', hH0]
-        cases ttcb.ntfnNext with
+        cases ttcb.waitNext with
         | none => simp
         | some b => simp [hTailSome]
       · rw [hHd'] at hh
@@ -243,7 +243,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
         obtain ⟨th', hTh', hI, -⟩ := hCorr h th hTh hht
         exact ⟨th', hTh', hI.trans hBh⟩
       · rw [hTl'] at htl
-        cases hnx : ttcb.ntfnNext with
+        cases hnx : ttcb.waitNext with
         | none =>
           rw [hnx] at htl; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at htl
           cases htl
@@ -278,7 +278,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
       rw [hN] at hN1; cases hN1
       obtain ⟨tp', hTp', hIp, -, hNp'⟩ := hPostP tp hTp
       refine ⟨n', hPostN, ?_, fun hnone => ?_, fun b hb => ?_⟩
-      · by_cases hs : ttcb.ntfnNext = some tid
+      · by_cases hs : ttcb.waitNext = some tid
         · exact Or.inr ⟨p, tp', hPvS hs, hTp', hIp.trans hBp, hNp'.trans hs⟩
         · rcases hPrevX with hh | ⟨a, ta, ha, hTa, hBa, hNa⟩
           · exact Or.inl (hHd'.trans hh)
@@ -292,7 +292,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
         by_cases htp : tid = p
         · rw [hNxP htp] at hnone; rw [hnone, htp]; rfl
         · have ht := hTailX ((hNxNp htp).symm.trans hnone)
-          cases hnx : ttcb.ntfnNext with
+          cases hnx : ttcb.waitNext with
           | none => rw [hTailT hnx] at ht; cases ht; exact absurd rfl hth
           | some b => simp only [Option.isSome_some, ↓reduceIte]; exact ht
       · by_cases htp : tid = p
@@ -304,7 +304,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
           obtain ⟨hne, tb, hTb, hBb, hPb⟩ := hNextX b hb
           have hbt : b ≠ t := by
             intro e; rw [e, hT] at hTb; cases hTb; rw [hPrev] at hPb; cases hPb; exact htp rfl
-          have hns : ttcb.ntfnNext ≠ some b := by
+          have hns : ttcb.waitNext ≠ some b := by
             intro hnx
             obtain ⟨-, -, -, tb2, hTb2, -, hPb2⟩ := hSucc b hnx
             rw [hTb] at hTb2; cases hTb2; rw [hPb] at hPb2; cases hPb2; exact hth rfl
@@ -332,7 +332,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
       -- past the waiter, its successor is reached from its predecessor.
       have hKey : ∀ u, notificationQueueReaches st oid u →
           (u ≠ t → notificationQueueReaches st' oid u) ∧
-          (u = t → ∀ b, ttcb.ntfnNext = some b → notificationQueueReaches st' oid b) := by
+          (u = t → ∀ b, ttcb.waitNext = some b → notificationQueueReaches st' oid b) := by
         intro u hu
         induction hu with
         | head hN1 hH1 =>
@@ -340,7 +340,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
           refine ⟨fun _ => .head hPostN (hHd'.trans hH1), fun e => absurd (e ▸ hH1) hNotHead⟩
         | @next a c ta hRa hTa hNx ih =>
           -- A step into the waiter comes from its predecessor.
-          have hIntoT : c = t → ∀ b, ttcb.ntfnNext = some b →
+          have hIntoT : c = t → ∀ b, ttcb.waitNext = some b →
               notificationQueueReaches st' oid b := by
             intro hct b hb
             have hat : a ≠ t := by
@@ -377,7 +377,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
       rw [hHd'] at hHd
       have hdt : hd ≠ t := fun e => hNotHead (e ▸ hHd)
       obtain ⟨tx, hTx, -, -, -, hP1, -⟩ := hCorrB hd tcb hPt hdt
-      have hns : ttcb.ntfnNext ≠ some hd := fun hs => (hSucc hd hs).2.2.1 hHd
+      have hns : ttcb.waitNext ≠ some hd := fun hs => (hSucc hd hs).2.2.1 hHd
       rw [hP1 hns]
       exact hInv.headNoPrev hN hHd hTx
     · have hPn' : st.objects[oid]? = some (.notification n) := by
@@ -395,7 +395,7 @@ theorem notificationWaiterConsistent_of_unlink {st st' : SystemState}
       obtain ⟨hPx, hNx0⟩ := hInv.unqueuedNoLinks hPre hNB'
       have htp : tid ≠ p := by
         intro e; rw [e, hTp] at hPre; cases hPre; exact hNB' nid hBp
-      have hns : ttcb.ntfnNext ≠ some tid := by
+      have hns : ttcb.waitNext ≠ some tid := by
         intro hs
         obtain ⟨-, -, -, tb, hTb, hBb, -⟩ := hSucc tid hs
         rw [hPre] at hTb; cases hTb; exact hNB' nid hBb

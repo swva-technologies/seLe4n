@@ -564,8 +564,8 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
     cases req <;> simp only [CarveRequest.object, notificationEntryLabelsAgree] <;> try trivial
     · refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩
       · rw [carvedTcb_ipcState] at h; cases h
-      · rw [show (carvedTcb _ _ _).ntfnPrev = none from rfl] at h; cases h
-      · rw [show (carvedTcb _ _ _).ntfnNext = none from rfl] at h; cases h
+      · rw [show (carvedTcb _ _ _).waitPrev = none from rfl] at h; cases h
+      · rw [show (carvedTcb _ _ _).waitNext = none from rfl] at h; cases h
     · refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩ <;>
         simp [Notification.boundTCB, Notification.waitHead, Notification.waitTail] at h) (fun _ => by
     cases req <;> simp only [CarveRequest.object, endpointQueueEntryLabelsAgree] <;> try trivial

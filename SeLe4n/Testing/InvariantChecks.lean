@@ -450,7 +450,7 @@ private def notificationQueueWalk (st : SystemState) :
     Nat → Option SeLe4n.ThreadId → List SeLe4n.ThreadId
   | 0, _ => []
   | _ + 1, none => []
-  | fuel + 1, some t => t :: notificationQueueWalk st fuel ((st.getTcb? t).bind (·.ntfnNext))
+  | fuel + 1, some t => t :: notificationQueueWalk st fuel ((st.getTcb? t).bind (·.waitNext))
 
 /-- WS-G7, WS-ZA ZA4.4: runtime check for `notificationWaiterConsistent`, clause
 by clause.  Each notification's queue ends are both present or both absent, are
@@ -468,8 +468,8 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
           (ntfn.waitHead.isNone == ntfn.waitTail.isNone) &&
           ntfn.waitHead.all (blockedOnNotificationB st oid) &&
           ntfn.waitTail.all (fun t => blockedOnNotificationB st oid t &&
-            ((st.getTcb? t).bind (·.ntfnNext)).isNone) &&
-          ntfn.waitHead.all (fun h => ((st.getTcb? h).bind (·.ntfnPrev)).isNone)
+            ((st.getTcb? t).bind (·.waitNext)).isNone) &&
+          ntfn.waitHead.all (fun h => ((st.getTcb? h).bind (·.waitPrev)).isNone)
         (s!"notification queue ends consistent: oid={oid}", endsOk) :: acc
     | none =>
       match st.getTcb? (⟨oid.word⟩ : SeLe4n.ThreadId) with
@@ -480,18 +480,18 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
           let ok := match st.getNotification? n with
             | some ntfn =>
                 (ntfn.waitHead == some tid ||
-                  tcb.ntfnPrev.any (fun a => blockedOnNotificationB st n a &&
-                    ((st.getTcb? a).bind (·.ntfnNext)) == some tid)) &&
-                (tcb.ntfnNext.isSome || ntfn.waitTail == some tid) &&
-                tcb.ntfnNext.all (fun b => ntfn.waitHead != some b &&
+                  tcb.waitPrev.any (fun a => blockedOnNotificationB st n a &&
+                    ((st.getTcb? a).bind (·.waitNext)) == some tid)) &&
+                (tcb.waitNext.isSome || ntfn.waitTail == some tid) &&
+                tcb.waitNext.all (fun b => ntfn.waitHead != some b &&
                   blockedOnNotificationB st n b &&
-                  ((st.getTcb? b).bind (·.ntfnPrev)) == some tid) &&
+                  ((st.getTcb? b).bind (·.waitPrev)) == some tid) &&
                 (notificationQueueWalk st (objectIds.length + 1) ntfn.waitHead).contains tid
             | none => false
           (s!"notification waiter linked consistently: tid={oid}", ok) :: acc
         | _ =>
           (s!"unblocked thread holds no notification link: tid={oid}",
-            tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone) :: acc
+            tcb.waitPrev.isNone && tcb.waitNext.isNone) :: acc
       | none => acc) []
 
 /-- WS-G4: RunQueue internal consistency — every thread the boot core's queue

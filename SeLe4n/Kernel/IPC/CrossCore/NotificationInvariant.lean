@@ -190,7 +190,7 @@ theorem notificationSignalOnCore_preserves_ipcInvariant
           obtain ⟨tr, hTrGet, hTrReady⟩ :=
             storeTcbSignalWoken_getTcb?_ipcState pair.2 st'' waiter _ hObjInv1 hTcb
           have hD := detachNtfnHead_linksRewritten st'' waiter (ntfnSuccessor? st waiter) hObj2
-          obtain ⟨tr3, hTrGet3, ⟨_, _, rfl⟩⟩ := hD.getTcb?_fwd hTrGet
+          obtain ⟨tr3, hTrGet3, ⟨_, _, _, _, rfl⟩⟩ := hD.getTcb?_fwd hTrGet
           show ipcInvariant (wakeThread _ waiter executingCore).1
           exact fun oid ntfn' h => hInv2 oid ntfn'
             ((hD.obj_iff _ _ (fun _ e => by cases e)).mp
@@ -331,7 +331,7 @@ theorem notificationSignalOnCore_post_agrees
           obtain ⟨tr, hTrGet, hTrReady⟩ :=
             storeTcbSignalWoken_getTcb?_ipcState pair.2 st2 waiter _ hObjInv1 hTcb
           have hD := detachNtfnHead_linksRewritten st2 waiter (ntfnSuccessor? st waiter) hObjInv2
-          obtain ⟨tr3, hTrGet3, ⟨_, _, rfl⟩⟩ := hD.getTcb?_fwd hTrGet
+          obtain ⟨tr3, hTrGet3, ⟨_, _, _, _, rfl⟩⟩ := hD.getTcb?_fwd hTrGet
           refine ⟨ensureRunnable (detachNtfnHead st2 waiter (ntfnSuccessor? st waiter)) waiter,
             ?_, ?_⟩
           · unfold notificationSignal SystemState.getObject?

@@ -584,8 +584,8 @@ noncomputable def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe
       | .blockedOnNotification oid =>
           match st.getNotificationWitnessed? oid with
           | some ⟨notif, hN⟩ =>
-              let prev := tcb.ntfnPrev
-              let next := tcb.ntfnNext
+              let prev := tcb.waitPrev
+              let next := tcb.waitNext
               let isHead := notif.waitHead = some tid
               let head' := if isHead then next else notif.waitHead
               let tail' := if next.isSome then notif.waitTail
@@ -613,8 +613,8 @@ def removeFromNotificationWaitQueueImpl (st : SystemState) (tid : SeLe4n.ThreadI
       | .blockedOnNotification oid =>
           match st.getNotificationWitnessed? oid with
           | some ⟨notif, hN⟩ =>
-              let pc := tcb.ntfnPrevCode
-              let nc := tcb.ntfnNextCode
+              let pc := tcb.waitPrevCode
+              let nc := tcb.waitNextCode
               let isHead := SeLe4n.ThreadId.linkIs notif.waitHeadCode tid
               let hc := if isHead then nc else notif.waitHeadCode
               let notif' : Notification := { notif with
@@ -644,23 +644,23 @@ def removeFromNotificationWaitQueueImpl (st : SystemState) (tid : SeLe4n.ThreadI
         rw [← unlinkNtfnNeighbours_ofLinkCode]
         cases hb : SeLe4n.ThreadId.linkIs notif.waitHeadCode tid
         · have hF : ¬ notif.waitHead = some tid := by rw [hIs, hb]; simp
-          have hnx : tcb.ntfnNext.isSome = decide (tcb.ntfnNextCode ≠ 0) := by
-            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          have hnn : tcb.ntfnNext.isNone = decide (tcb.ntfnNextCode = 0) := by
-            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          simp only [hF, Bool.false_eq_true, ↓reduceIte, TCB.ofLinkCode_ntfnPrevCode,
-            TCB.ofLinkCode_ntfnNextCode, Notification.linkCode_waitHead]
+          have hnx : tcb.waitNext.isSome = decide (tcb.waitNextCode ≠ 0) := by
+            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          have hnn : tcb.waitNext.isNone = decide (tcb.waitNextCode = 0) := by
+            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          simp only [hF, Bool.false_eq_true, ↓reduceIte, TCB.ofLinkCode_waitPrevCode,
+            TCB.ofLinkCode_waitNextCode, Notification.linkCode_waitHead]
           rw [hnx]
-          by_cases hn : tcb.ntfnNextCode = 0 <;>
+          by_cases hn : tcb.waitNextCode = 0 <;>
             simp [hn, Option.isNone_iff_eq_none, ← Notification.ofLinkCode_waitHeadCode]
         · have hT : notif.waitHead = some tid := hIs.mpr hb
-          have hnx : tcb.ntfnNext.isSome = decide (tcb.ntfnNextCode ≠ 0) := by
-            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
-          have hnn : tcb.ntfnNext.isNone = decide (tcb.ntfnNextCode = 0) := by
-            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          have hnx : tcb.waitNext.isSome = decide (tcb.waitNextCode ≠ 0) := by
+            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          have hnn : tcb.waitNext.isNone = decide (tcb.waitNextCode = 0) := by
+            simp only [TCB.waitNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
           simp only [hT, ↓reduceIte, SeLe4n.ThreadId.ofLinkCode_zero,
-            TCB.ofLinkCode_ntfnNextCode, TCB.linkCode_ntfnNext, hnx, hnn]
-          by_cases hn : tcb.ntfnNextCode = 0 <;> simp [hn]
+            TCB.ofLinkCode_waitNextCode, TCB.linkCode_waitNext, hnx, hnn]
+          by_cases hn : tcb.waitNextCode = 0 <;> simp [hn]
       · rfl
     all_goals rfl
   · rfl

@@ -907,11 +907,11 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
     ntfnContextsAgree st (SeLe4n.Kernel.detachNtfnHead st head next) := by
   unfold SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
   have h1 := updateTcb st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
-    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
+    waitPrevCode := SeLe4n.ThreadId.linkCode none,
+    waitNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   dsimp only
   cases next with
   | none => exact h1
@@ -1201,7 +1201,7 @@ entry state (`receiverBoundNotification?`). -/
 /-- The bound-notification code is a reading the cancel cannot move on another
 thread. -/
 theorem boundNotificationCode_cancelBlind : TcbReadingCancelBlind TCB.boundNotificationCode :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A receive's busy-reply cancel keeps the receiver's bound-notification
 code.** -/
@@ -1222,7 +1222,7 @@ theorem cancelRecvBusyReply_boundNotificationCode (ctx : LabelingContext)
 on another thread. -/
 theorem syscallWord_cancelBlind : TcbReadingCancelBlind
     (fun t : TCB => SeLe4n.readRegWord t.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg) :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A receive's busy-reply cancel keeps the receiver's syscall word.** -/
 theorem cancelRecvBusyReply_callerSyscallWord (ctx : LabelingContext)

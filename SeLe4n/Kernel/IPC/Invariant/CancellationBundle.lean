@@ -635,7 +635,7 @@ theorem cancelIpcBlocking_refillViewsKept_of_return (st : SystemState) (v : SeLe
         fun t => tcbRefillView_bind_of_threadState (by
           rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv t]
           exact spliceOutMidQueueNode_tcbField_frame TCB.threadState
-            (fun _ _ _ _ _ _ => rfl) st v hInv t))
+            (fun _ _ _ _ _ _ _ => rfl) st v hInv t))
   unfold Lifecycle.Suspend.cancelIpcBlocking Lifecycle.Suspend.restoreToReadyCancelled
   cases hIp : tcbV.ipcState with
   | ready =>
@@ -649,7 +649,7 @@ theorem cancelIpcBlocking_refillViewsKept_of_return (st : SystemState) (v : SeLe
       (.of_getSchedContext?_eq (removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv)
         fun t => tcbRefillView_bind_of_threadState
           (removeFromNotificationWaitQueue_tcbField_frame TCB.threadState
-            (fun _ _ _ _ _ _ => rfl) st v hInv t))
+            (fun _ _ _ _ _ _ _ => rfl) st v hInv t))
   | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt
       st v tcbV hInv
@@ -752,7 +752,7 @@ theorem cancelIpcBlocking_yieldLinksKept (st : SystemState) (v : SeLe4n.ThreadId
     .of_tcbMap (fun t => by
         rw [removeFromBlockingEndpoint_getTcb?_eq_splice st v e hInv t]
         exact spliceOutMidQueueNode_tcbField_frame TCB.yieldToCode
-          (fun _ _ _ _ _ _ => rfl) st v hInv t)
+          (fun _ _ _ _ _ _ _ => rfl) st v hInv t)
       (removeFromBlockingEndpoint_getSchedContext?_eq st v e hInv)
   have hEpR := fun e => (restoreToReadyStaging_yieldLinksKept _ v true
     (removeFromBlockingEndpoint_preserves_objects_invExt st v e hInv)).trans (hEp e)
@@ -766,7 +766,7 @@ theorem cancelIpcBlocking_yieldLinksKept (st : SystemState) (v : SeLe4n.ThreadId
     exact (restoreToReadyStaging_yieldLinksKept _ v _
       (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv)).trans
       (.of_tcbMap (fun t => removeFromNotificationWaitQueue_tcbField_frame TCB.yieldToCode
-          (fun _ _ _ _ _ _ => rfl) st v hInv t)
+          (fun _ _ _ _ _ _ _ => rfl) st v hInv t)
         (removeFromNotificationWaitQueue_getSchedContext?_eq st v hInv))
   | blockedOnReply ep =>
     have hR := Lifecycle.Suspend.returnDonationToCancelledCaller_preserves_objects_invExt

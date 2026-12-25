@@ -188,7 +188,7 @@ theorem ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten {st s : SystemSt
     (h : ntfnLinksRewritten st s) (hInv : ipcStateQueueMembershipConsistent st) :
     ipcStateQueueMembershipConsistent s := by
   intro tid tcb hTcb
-  obtain ⟨t, ht, ⟨np, nn, rfl⟩⟩ := h.tcb_bwd hTcb
+  obtain ⟨t, ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_bwd hTcb
   have hPre := hInv tid t ht
   have hEp : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
       st.objects[epId]? = some (.endpoint ep) → s.objects[epId]? = some (.endpoint ep) :=
@@ -200,7 +200,7 @@ theorem ipcStateQueueMembershipConsistent_of_ntfnLinksRewritten {st s : SystemSt
         s.objects[prev.toObjId]? = some (.tcb prevTcb) ∧ prevTcb.queueNext = some tid) :=
     fun hReach =>
     hReach.elim Or.inl (fun ⟨prev, prevTcb, hPrev, hNext⟩ => by
-      obtain ⟨p', hP', hQ⟩ := h.field_fwd TCB.queueNext (fun _ _ _ => rfl) hPrev
+      obtain ⟨p', hP', hQ⟩ := h.field_fwd TCB.queueNext (fun _ _ _ _ _ => rfl) hPrev
       exact Or.inr ⟨prev, p', hP', hQ.trans hNext⟩)
   show match t.ipcState with
     | .blockedOnSend epId => _ | .blockedOnReceive epId => _ | .blockedOnCall epId => _ | _ => True

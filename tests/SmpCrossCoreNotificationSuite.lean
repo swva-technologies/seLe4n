@@ -382,7 +382,7 @@ private def walkWaiters : Nat → SystemState → Option SeLe4n.ThreadId → Lis
   | 0, _, _ => []
   | _ + 1, _, none => []
   | fuel + 1, st, some t =>
-      t :: walkWaiters fuel st ((st.getTcb? t).bind (·.ntfnNext))
+      t :: walkWaiters fuel st ((st.getTcb? t).bind (·.waitNext))
 
 /-- Read the notification's current waiter queue from a state, head first. -/
 private def waiterList (st : SystemState) : List SeLe4n.ThreadId :=
