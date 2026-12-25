@@ -695,12 +695,16 @@ pub unsafe fn nat_big_succ(a: Obj) -> Obj {
 /// anything that does not fit an `unsigned`.
 const MAX_EXPONENT: usize = u32::MAX as usize;
 
-/// `lean_nat_shiftl(a1, a2)`.
+/// `lean_nat_big_shiftl(a1, a2)`: `lean.h`'s inline `lean_nat_shiftl`
+/// answers a small result itself and calls this for the rest -- a big
+/// operand, a big shift, or a result past a machine word.  `0 <<< n` is `0`
+/// for every `n`, which the inline path decides before calling; this answers
+/// it too rather than refusing a large `n` for it.
 ///
 /// # Safety
 ///
 /// Both arguments must be `Nat`s and are borrowed.
-pub unsafe fn nat_shiftl(a1: Obj, a2: Obj) -> Obj {
+pub unsafe fn nat_big_shiftl(a1: Obj, a2: Obj) -> Obj {
     if is_scalar(a1) && unbox(a1) == 0 {
         return boxed(0);
     }
@@ -1093,7 +1097,7 @@ mod exports {
         lean_nat_big_land => nat_big_land;
         lean_nat_big_lor => nat_big_lor;
         lean_nat_big_xor => nat_big_xor;
-        lean_nat_shiftl => nat_shiftl;
+        lean_nat_big_shiftl => nat_big_shiftl;
         lean_nat_big_shiftr => nat_big_shiftr;
         lean_nat_pow => nat_pow;
         lean_nat_gcd => nat_gcd;

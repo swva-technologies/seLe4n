@@ -7,8 +7,9 @@
 //! back into the program it is serving.
 
 use super::{
-    alloc_ctor, boxed, ctor_get, ctor_set, dec, inc, is_exclusive, is_scalar, object,
-    set_st_header, unbox, ArrayObject, Obj, SArrayObject, ARRAY_BYTES, TAG_ARRAY, TAG_SCALAR_ARRAY,
+    alloc_ctor, boxed, copy_linear_mark, ctor_get, ctor_set, dec, inc, is_exclusive, is_scalar,
+    object, set_st_header, unbox, ArrayObject, Obj, SArrayObject, ARRAY_BYTES, LINEAR_MARK,
+    TAG_ARRAY, TAG_SCALAR_ARRAY,
 };
 
 /// The array record of `o`.
@@ -92,6 +93,18 @@ pub fn byte_array_of(bytes: &[u8]) -> Obj {
     o
 }
 
+/// `lean_sarray_elem_size(o)`: a scalar array's element size, its `m_other`
+/// without the linearity mark.
+///
+/// # Safety
+///
+/// `o` must be a live scalar array.
+#[must_use]
+pub unsafe fn elem_size(o: Obj) -> usize {
+    // SAFETY: forwarded from the caller.
+    usize::from(unsafe { super::header_ref(o).other } & !LINEAR_MARK)
+}
+
 /// The bytes of a scalar array's elements in use.
 ///
 /// # Safety
@@ -100,11 +113,8 @@ pub fn byte_array_of(bytes: &[u8]) -> Obj {
 #[must_use]
 pub unsafe fn sarray_bytes<'a>(o: Obj) -> &'a [u8] {
     // SAFETY: `o` is a live scalar array by the caller's contract, which holds
-    // `size` elements of `other` bytes each.
-    unsafe {
-        let a = sarray(o);
-        core::slice::from_raw_parts(sdata(o), a.size * usize::from(a.header.other))
-    }
+    // `size` elements of `elem_size` bytes each.
+    unsafe { core::slice::from_raw_parts(sdata(o), sarray(o).size * elem_size(o)) }
 }
 
 /// Mutable [`sarray_bytes`].
@@ -115,10 +125,7 @@ pub unsafe fn sarray_bytes<'a>(o: Obj) -> &'a [u8] {
 #[must_use]
 pub unsafe fn sarray_bytes_mut<'a>(o: Obj) -> &'a mut [u8] {
     // SAFETY: as for `sarray_bytes`, and the caller owns `o` exclusively.
-    unsafe {
-        let a = sarray(o);
-        core::slice::from_raw_parts_mut(sdata(o), a.size * usize::from(a.header.other))
-    }
+    unsafe { core::slice::from_raw_parts_mut(sdata(o), sarray(o).size * elem_size(o)) }
 }
 
 /// The elements of an array.
@@ -249,6 +256,7 @@ pub unsafe fn copy_expand_array(a: Obj, expand: bool) -> Obj {
     // SAFETY: both arrays are live; `r` has room for `size` elements.  An
     // exclusive `a` hands its references over; a shared one keeps its own.
     unsafe {
+        copy_linear_mark(a, r);
         core::ptr::copy_nonoverlapping(elements_ptr(a), elements_ptr(r), size);
         if is_exclusive(a) {
             object::free_object(a);
@@ -302,36 +310,69 @@ pub unsafe fn array_get_panic(def: Obj) -> Obj {
     unsafe { object::panic_fn(def, msg) }
 }
 
-/// `lean_copy_sarray(a, cap)`: a copy with capacity `cap`, consuming `a`.
+/// `lean_copy_sarray(a, cap)`: a copy with capacity `cap`, carrying `a`'s
+/// linearity mark, consuming `a`.
 ///
 /// # Safety
 ///
 /// `a` must be a live scalar array with `cap` at least its size; consumed.
 unsafe fn copy_sarray(a: Obj, cap: usize) -> Obj {
     // SAFETY: forwarded from the caller.
-    let (elem, size) = unsafe {
-        let s = sarray(a);
-        (s.header.other, s.size)
-    };
+    let (elem, size) = unsafe { (super::header_ref(a).other & !LINEAR_MARK, sarray(a).size) };
     let r = alloc_sarray(elem, size, cap);
-    // SAFETY: both live; `r` holds as many elements as `a` uses.
+    // SAFETY: both live; `r` holds as many elements as `a` uses, and is
+    // exclusive.
     unsafe {
+        copy_linear_mark(a, r);
         sarray_bytes_mut(r).copy_from_slice(sarray_bytes(a));
         dec(a);
     }
     r
 }
 
-/// `lean_copy_byte_array(a)`: a copy at the same capacity, consuming `a`.
-/// `lean.h`'s in-place byte write calls it when the array is shared, so a
-/// buffer written in place copies only on its first write after sharing.
+/// `lean_copy_sarray_nonlinear(a, cap)`: `lean.h`'s copy of a shared scalar
+/// array (`lean_sarray_ensure_exclusive`, an in-place write), so a buffer
+/// written in place copies only on its first write after sharing.
+/// Upstream's version also panics on a marked array when the process
+/// environment sets `LEAN_ABORT_ON_NONLINEAR`, a profiling aid; the kernel
+/// has no environment, so it is [`copy_sarray`].
 ///
 /// # Safety
 ///
-/// `a` must be a live byte array; consumed.
-pub unsafe fn copy_byte_array(a: Obj) -> Obj {
-    // SAFETY: forwarded from the caller; the capacity is at least the size.
-    unsafe { copy_sarray(a, sarray(a).capacity) }
+/// `a` must be a live scalar array with `cap` at least its size; consumed.
+pub unsafe fn copy_sarray_nonlinear(a: Obj, cap: usize) -> Obj {
+    if cap < {
+        // SAFETY: forwarded from the caller.
+        unsafe { sarray(a).size }
+    } {
+        super::fatal("lean_copy_sarray_nonlinear: a capacity below the size");
+    }
+    // SAFETY: forwarded from the caller, and the capacity holds the size.
+    unsafe { copy_sarray(a, cap) }
+}
+
+/// `lean_sarray_eq_cold(a1, a2)`: byte equality, after `lean.h` has compared
+/// element sizes and sizes.
+///
+/// # Safety
+///
+/// Both must be live scalar arrays.
+#[must_use]
+pub unsafe fn sarray_eq_cold(a1: Obj, a2: Obj) -> bool {
+    // SAFETY: forwarded from the caller.
+    unsafe { sarray_bytes(a1) == sarray_bytes(a2) }
+}
+
+/// `lean_byte_array_compare(a1, a2)`: lexicographic on bytes, as the
+/// constructor index of `Ordering` (lt 0, eq 1, gt 2).
+///
+/// # Safety
+///
+/// Both must be live byte arrays.
+#[must_use]
+pub unsafe fn byte_array_compare(a1: Obj, a2: Obj) -> u8 {
+    // SAFETY: forwarded from the caller.
+    super::ordering_index(unsafe { sarray_bytes(a1).cmp(sarray_bytes(a2)) })
 }
 
 /// `lean_byte_array_push(a, b)`, consuming `a`: the growth policy of
@@ -561,15 +602,48 @@ mod exports {
         unsafe { byte_array_data(a) }
     }
 
-    /// `lean_copy_byte_array`.
+    /// `lean_copy_sarray_nonlinear`.
     ///
     /// # Safety
     ///
-    /// The caller passes an owned byte array.
+    /// The caller passes an owned scalar array and a capacity at least its size.
     #[no_mangle]
-    pub unsafe extern "C" fn lean_copy_byte_array(a: Obj) -> Obj {
-        // SAFETY: an owned byte array.
-        unsafe { copy_byte_array(a) }
+    pub unsafe extern "C" fn lean_copy_sarray_nonlinear(a: Obj, cap: usize) -> Obj {
+        // SAFETY: an owned scalar array.
+        unsafe { copy_sarray_nonlinear(a, cap) }
+    }
+
+    /// `lean_sarray_eq_cold`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes two borrowed scalar arrays.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_sarray_eq_cold(a1: Obj, a2: Obj) -> bool {
+        // SAFETY: two borrowed scalar arrays.
+        unsafe { sarray_eq_cold(a1, a2) }
+    }
+
+    /// `lean_byte_array_lt`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes two borrowed byte arrays.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_byte_array_lt(a1: Obj, a2: Obj) -> bool {
+        // SAFETY: two borrowed byte arrays.
+        unsafe { byte_array_compare(a1, a2) == 0 }
+    }
+
+    /// `lean_byte_array_compare`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes two borrowed byte arrays.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_byte_array_compare(a1: Obj, a2: Obj) -> u8 {
+        // SAFETY: two borrowed byte arrays.
+        unsafe { byte_array_compare(a1, a2) }
     }
 
     /// `lean_byte_array_push`.

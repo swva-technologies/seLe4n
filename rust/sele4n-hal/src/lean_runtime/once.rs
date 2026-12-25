@@ -173,6 +173,8 @@ mod exports {
         lean_uint32_once_cold: u32,
         lean_uint64_once_cold: u64,
         lean_usize_once_cold: usize,
+        lean_float_once_cold: f64,
+        lean_float32_once_cold: f32,
     }
 }
 

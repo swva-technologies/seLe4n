@@ -3,9 +3,9 @@
 //! which fail closed.
 //!
 //! **Environmental answers.**  The platform queries describe this target
-//! (64-bit, not Windows, macOS or Emscripten), which is also what they answer
-//! on the host the conformance fixture is generated on, so the fixture pins
-//! them.  `Lean.githash` is the commit the toolchain was built from.  Creating
+//! (64-bit, not Windows, macOS, Emscripten or Linux: a kernel image runs on
+//! no operating system).  The conformance fixture pins the word size, which
+//! the host it is generated on shares.  `Lean.githash` is the commit the toolchain was built from.  Creating
 //! a temporary file or directory fails with an `unsupportedOperation` error,
 //! because the kernel image has no file system — an `IO` action's contract
 //! includes failure, so this is an answer rather than a refusal.
@@ -47,6 +47,31 @@ pub const UNPROVIDED_SEMANTICS: [&str; 9] = [
     "pow",
     "powf",
 ];
+
+/// `lean_float_of_bits`' encoding: `u` itself, or the quiet NaN
+/// (`0x7ff8000000000000`, what upstream's `quiet_NaN()` is on this target)
+/// for any NaN -- an all-ones exponent with a nonzero fraction.  Decided on
+/// the integer, so no floating-point operation is involved.
+#[must_use]
+pub fn float_bits_canonical(u: u64) -> u64 {
+    const EXP: u64 = 0x7ff0_0000_0000_0000;
+    if u & EXP == EXP && u & !(EXP | 1 << 63) != 0 {
+        0x7ff8_0000_0000_0000
+    } else {
+        u
+    }
+}
+
+/// As [`float_bits_canonical`], for `Float32` (quiet NaN `0x7fc00000`).
+#[must_use]
+pub fn float32_bits_canonical(u: u32) -> u32 {
+    const EXP: u32 = 0x7f80_0000;
+    if u & EXP == EXP && u & !(EXP | 1 << 31) != 0 {
+        0x7fc0_0000
+    } else {
+        u
+    }
+}
 
 /// `ENOSYS`: the operating-system error code for "not implemented".
 pub const ENOSYS: u32 = 38;
@@ -139,6 +164,27 @@ mod exports {
     #[no_mangle]
     pub extern "C" fn lean_system_platform_emscripten(_unit: Obj) -> u8 {
         0
+    }
+
+    /// `lean_system_platform_linux`.
+    #[no_mangle]
+    pub extern "C" fn lean_system_platform_linux(_unit: Obj) -> u8 {
+        0
+    }
+
+    /// `lean_float_of_bits`: the `Float` whose IEEE 754 encoding is `u`, every
+    /// NaN read as the quiet NaN -- a reinterpretation of the word, no
+    /// arithmetic.  The standard library's initializers build their float
+    /// tables this way.
+    #[no_mangle]
+    pub extern "C" fn lean_float_of_bits(u: u64) -> f64 {
+        f64::from_bits(float_bits_canonical(u))
+    }
+
+    /// `lean_float32_of_bits`: as [`lean_float_of_bits`], for `Float32`.
+    #[no_mangle]
+    pub extern "C" fn lean_float32_of_bits(u: u32) -> f32 {
+        f32::from_bits(float32_bits_canonical(u))
     }
 
     /// `lean_get_githash`.

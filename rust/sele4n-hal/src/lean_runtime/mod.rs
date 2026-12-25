@@ -118,7 +118,10 @@ pub struct LeanObject {
     pub rc: i32,
     /// Unused by this runtime's allocator; reused for the deletion list.
     pub cs_sz: u16,
-    /// Constructor field count, or a scalar array's element size.
+    /// Constructor field count, or a scalar array's element size.  For an
+    /// array, a scalar array or a string its top bit is the linearity mark
+    /// ([`LINEAR_MARK`]); read a scalar array's element size through
+    /// [`array::elem_size`].
     pub other: u8,
     /// The object kind.
     pub tag: u8,
@@ -386,6 +389,38 @@ pub unsafe fn header_ref<'a>(o: Obj) -> &'a LeanObject {
     // SAFETY: the caller guarantees `o` is a live heap object, whose first
     // eight bytes are its header.
     unsafe { &*o }
+}
+
+/// The constructor index of `Ordering` for `o` (lt 0, eq 1, gt 2): the
+/// answer of upstream's `*_compare` functions.
+#[must_use]
+pub fn ordering_index(o: core::cmp::Ordering) -> u8 {
+    match o {
+        core::cmp::Ordering::Less => 0,
+        core::cmp::Ordering::Equal => 1,
+        core::cmp::Ordering::Greater => 2,
+    }
+}
+
+/// `LEAN_LINEAR_MARK_MASK`: the bit of `m_other` that `markLinear` sets on
+/// an array, a scalar array or a string, and that every copy of one carries.
+pub const LINEAR_MARK: u8 = 0x80;
+
+/// `dst` carries `src`'s linearity mark, as each of upstream's copies does
+/// (`lean_copy_sarray`, `lean_copy_expand_array`, `lean_copy_string`, a
+/// string's growth): a marked value stays marked whatever copies it.
+///
+/// # Safety
+///
+/// `src` must be a live heap object and `dst` a live, exclusive one of the
+/// same kind.
+pub unsafe fn copy_linear_mark(src: Obj, dst: Obj) {
+    // SAFETY: forwarded from the caller.
+    unsafe {
+        if header_ref(src).other & LINEAR_MARK != 0 {
+            header(dst).other |= LINEAR_MARK;
+        }
+    }
 }
 
 /// `lean_ptr_tag`.

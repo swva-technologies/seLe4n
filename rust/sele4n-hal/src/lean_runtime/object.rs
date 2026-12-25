@@ -423,6 +423,21 @@ pub unsafe fn panic_fn(default: Obj, msg: Obj) -> Obj {
     default
 }
 
+/// `lean_panic_fn_borrowed(default, msg)`: [`panic_fn`] over a borrowed
+/// `default`, which it takes a reference to first.
+///
+/// # Safety
+///
+/// `default` must be a live object or scalar the caller keeps; `msg` a live
+/// string whose reference this call consumes.
+pub unsafe fn panic_fn_borrowed(default: Obj, msg: Obj) -> Obj {
+    // SAFETY: `default` is live; the reference taken is the one returned.
+    unsafe {
+        inc(default);
+        panic_fn(default, msg)
+    }
+}
+
 /// `lean_internal_panic_out_of_memory`.
 pub fn internal_panic_out_of_memory() -> ! {
     fatal("out of memory")
@@ -504,12 +519,14 @@ pub unsafe fn st_ref_take(r: Obj) -> Obj {
     v
 }
 
-/// `lean_st_ref_set(ref, a)`: stores `a`, releasing the old value.
+/// `lean_st_ref_put(ref, a)`: stores `a`, releasing the old value if the cell
+/// held one.  Upstream's single-threaded path; the kernel makes no
+/// multi-threaded reference cell.
 ///
 /// # Safety
 ///
 /// `r` must be a live reference cell; the reference to `a` is consumed.
-pub unsafe fn st_ref_set(r: Obj, a: Obj) -> Obj {
+pub unsafe fn st_ref_put(r: Obj, a: Obj) -> Obj {
     // SAFETY: forwarded from the caller.
     let cell = unsafe { ref_cell(r) };
     let old = core::mem::replace(&mut cell.value, a);
@@ -518,6 +535,22 @@ pub unsafe fn st_ref_set(r: Obj, a: Obj) -> Obj {
         unsafe { dec(old) };
     }
     super::boxed(0)
+}
+
+/// `lean_st_ref_swap(ref, a)`: stores `a` and returns the value it replaces,
+/// whose reference passes to the caller.  A cell whose value is taken has
+/// none to return, which upstream refuses ("null reference read").
+///
+/// # Safety
+///
+/// `r` must be a live reference cell; the reference to `a` is consumed.
+pub unsafe fn st_ref_swap(r: Obj, a: Obj) -> Obj {
+    // SAFETY: forwarded from the caller.
+    let cell = unsafe { ref_cell(r) };
+    if cell.value.is_null() {
+        fatal("ST.Ref swapped while its value is taken");
+    }
+    core::mem::replace(&mut cell.value, a)
 }
 
 // ==========================================================================
@@ -630,7 +663,7 @@ unsafe fn data_byte_size(o: Obj) -> usize {
             TAG_ARRAY => super::ARRAY_BYTES + 8 * (*o.cast::<ArrayObject>()).size,
             TAG_SCALAR_ARRAY => {
                 let a = &*o.cast::<super::SArrayObject>();
-                core::mem::size_of::<super::SArrayObject>() + a.size * usize::from(a.header.other)
+                core::mem::size_of::<super::SArrayObject>() + a.size * super::array::elem_size(o)
             }
             TAG_STRING => super::STRING_BYTES + (*o.cast::<super::StringObject>()).size,
             TAG_CLOSURE => {
@@ -659,7 +692,7 @@ pub unsafe fn sharecommon_eq(o1: Obj, o2: Obj) -> bool {
         // The v0.36.2 audit: a big number is compared by VALUE before any
         // size is read.  `data_byte_size` answers a number's allocation class,
         // and `Building::new` sizes a number by the *capacity* its producer
-        // could need (`nat_shiftl`, `nat_pow`, `divrem`, `cstr_to_nat` all
+        // could need (`nat_big_shiftl`, `nat_pow`, `divrem`, `cstr_to_nat` all
         // over-reserve), so two equal values routinely live in different
         // classes and a size test first answered `false` for them.
         if tag(o1) == TAG_MPZ {
@@ -799,6 +832,24 @@ mod exports {
         fatal("reference count overflow")
     }
 
+    /// `lean_internal_panic_overflow`: an integer overflow in a runtime
+    /// computation (a size or an index `lean.h` computes).
+    #[no_mangle]
+    pub extern "C" fn lean_internal_panic_overflow() -> ! {
+        fatal("integer overflow in runtime computation")
+    }
+
+    /// `lean_panic_fn_borrowed`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes a borrowed default and an owned message string.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_panic_fn_borrowed(default: Obj, msg: Obj) -> Obj {
+        // SAFETY: a borrowed default and an owned message.
+        unsafe { panic_fn_borrowed(default, msg) }
+    }
+
     /// `lean_st_mk_ref`.
     #[no_mangle]
     pub extern "C" fn lean_st_mk_ref(a: Obj) -> Obj {
@@ -827,15 +878,26 @@ mod exports {
         unsafe { st_ref_take(r) }
     }
 
-    /// `lean_st_ref_set`.
+    /// `lean_st_ref_put`.
     ///
     /// # Safety
     ///
     /// The caller passes a borrowed reference cell and an owned value.
     #[no_mangle]
-    pub unsafe extern "C" fn lean_st_ref_set(r: Obj, a: Obj) -> Obj {
+    pub unsafe extern "C" fn lean_st_ref_put(r: Obj, a: Obj) -> Obj {
         // SAFETY: a borrowed reference cell and an owned value.
-        unsafe { st_ref_set(r, a) }
+        unsafe { st_ref_put(r, a) }
+    }
+
+    /// `lean_st_ref_swap`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes a borrowed reference cell and an owned value.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_st_ref_swap(r: Obj, a: Obj) -> Obj {
+        // SAFETY: a borrowed reference cell and an owned value.
+        unsafe { st_ref_swap(r, a) }
     }
 
     /// `lean_name_eq`.
@@ -869,11 +931,5 @@ mod exports {
     pub unsafe extern "C" fn lean_sharecommon_hash(o: Obj) -> u64 {
         // SAFETY: a borrowed object.
         unsafe { sharecommon_hash(o) }
-    }
-
-    /// `lean_uint64_mix_hash`.
-    #[no_mangle]
-    pub extern "C" fn lean_uint64_mix_hash(a1: u64, a2: u64) -> u64 {
-        mix_hash(a1, a2)
     }
 }

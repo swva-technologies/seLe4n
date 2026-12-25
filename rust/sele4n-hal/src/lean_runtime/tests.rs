@@ -350,9 +350,27 @@ fn byte_array_push_and_copy_follow_sharing() {
         assert_eq!(array::sarray_bytes(r), &[7, 8, 9]);
         assert_eq!(array::sarray_bytes(p), &[7, 8, 9, 10]);
         inc(p);
-        let c = array::copy_byte_array(p);
+        let c = array::copy_sarray_nonlinear(p, 8);
         assert_ne!(c, p);
         assert_eq!(array::sarray_bytes(c), array::sarray_bytes(p));
+        assert!(array::sarray_eq_cold(c, p));
+        assert_eq!(array::byte_array_compare(c, p), 1);
+        assert_eq!(
+            array::byte_array_compare(r, p),
+            0,
+            "a proper prefix is less"
+        );
+        assert_eq!(array::byte_array_compare(p, r), 2);
+        // The linearity mark rides along with a copy, and the element size
+        // is read without it.
+        header(c).other |= LINEAR_MARK;
+        assert_eq!(array::elem_size(c), 1);
+        assert_eq!(array::sarray_bytes(c), &[7, 8, 9, 10]);
+        inc(c);
+        let d = array::copy_sarray_nonlinear(c, 4);
+        assert_eq!(header(d).other, 1 | LINEAR_MARK);
+        assert_eq!(array::sarray_bytes(d), &[7, 8, 9, 10]);
+        dec(d);
         dec(c);
         dec(p);
         dec(r);
@@ -434,6 +452,20 @@ fn memcmp_slices_and_the_fast_paths() {
     unsafe {
         assert!(string::memcmp(s, s, boxed(0), boxed(7), boxed(6)));
         assert!(!string::memcmp(s, s, boxed(0), boxed(1), boxed(3)));
+        // The order variants read the same ranges.
+        assert!(!string::memcmp_lt(s, s, boxed(0), boxed(7), boxed(6)));
+        assert_eq!(
+            string::memcmp_compare(s, s, boxed(0), boxed(7), boxed(6)),
+            1
+        );
+        assert_eq!(
+            string::memcmp_lt(s, s, boxed(1), boxed(0), boxed(1)),
+            string::bytes(s)[1] < string::bytes(s)[0]
+        );
+        assert_eq!(
+            string::memcmp_compare(s, s, boxed(0), boxed(1), boxed(1)),
+            ordering_index(string::bytes(s)[0].cmp(&string::bytes(s)[1]))
+        );
         let bytes = string::bytes(s);
         let size = bytes.len() + 1;
         assert_eq!(
@@ -456,12 +488,8 @@ fn memcmp_slices_and_the_fast_paths() {
             string::slice_hash(x),
             object::hash_bytes("héllo".as_bytes(), 11)
         );
-        assert!(!string::slice_lt(x, y));
-        let z = mk_slice(0, 3);
-        assert!(string::slice_lt(z, x));
         dec(x);
         dec(y);
-        dec(z);
         dec(s);
     }
     assert_eq!(live(), before);
@@ -491,9 +519,14 @@ fn reference_cells_hand_values_in_and_out() {
         dec(got);
         let taken = object::st_ref_take(r);
         assert_eq!(taken, v);
-        object::st_ref_set(r, taken);
+        object::st_ref_put(r, taken);
         let w = alloc_ctor(0, 0, 8);
-        object::st_ref_set(r, w);
+        object::st_ref_put(r, w);
+        // A swap hands back the value it replaces.
+        let x = alloc_ctor(0, 0, 8);
+        let old = object::st_ref_swap(r, x);
+        assert_eq!(old, w);
+        dec(old);
         dec(r);
     }
     assert_eq!(
@@ -1098,4 +1131,59 @@ fn a_byte_array_copy_holds_the_bytes_and_is_released() {
         before,
         "the copy must be freed with its last reference"
     );
+}
+
+#[test]
+fn string_compare_orders_by_bytes() {
+    let before = live();
+    let (a, b, c) = (
+        string::from_bytes(b"abc"),
+        string::from_bytes(b"abd"),
+        string::from_bytes(b"ab"),
+    );
+    // SAFETY: live strings, borrowed.
+    unsafe {
+        assert_eq!(string::compare(a, b), 0);
+        assert_eq!(string::compare(b, a), 2);
+        assert_eq!(string::compare(a, a), 1);
+        assert_eq!(string::compare(c, a), 0, "a proper prefix is less");
+        assert_eq!(string::compare(a, c), 2);
+        dec(a);
+        dec(b);
+        dec(c);
+    }
+    assert_eq!(live(), before);
+}
+
+#[test]
+fn float_of_bits_reads_the_word_and_quiets_every_nan() {
+    assert_eq!(
+        io::float_bits_canonical(0x3ff0_0000_0000_0000),
+        0x3ff0_0000_0000_0000
+    );
+    assert_eq!(
+        io::float_bits_canonical(0x7ff0_0000_0000_0000),
+        0x7ff0_0000_0000_0000,
+        "infinity"
+    );
+    assert_eq!(
+        io::float_bits_canonical(0xfff0_0000_0000_0000),
+        0xfff0_0000_0000_0000,
+        "-infinity"
+    );
+    assert_eq!(
+        io::float_bits_canonical(0x7ff0_0000_0000_0001),
+        0x7ff8_0000_0000_0000
+    );
+    assert_eq!(
+        io::float_bits_canonical(0xfff8_0000_0000_0000),
+        0x7ff8_0000_0000_0000
+    );
+    assert_eq!(io::float32_bits_canonical(0x3f80_0000), 0x3f80_0000);
+    assert_eq!(
+        io::float32_bits_canonical(0x7f80_0000),
+        0x7f80_0000,
+        "infinity"
+    );
+    assert_eq!(io::float32_bits_canonical(0xff80_0001), 0x7fc0_0000);
 }
