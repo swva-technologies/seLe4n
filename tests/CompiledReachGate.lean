@@ -33,6 +33,10 @@ and `--symbols` lists its symbols for the image check, which refuses them.
 The eliminators Lean generates and compiles for every inductive type
 (`T.ctorElim`, `T.ctor.elim`, which it marks `isAuxRecursor`) are exempt the
 same way: no option turns them off, and the image check refuses them too.
+So are the adapters Lean emits for a foreign function (`f._boxed` of an
+`@[extern]` constant, which it marks `isExtern`): the function is the HAL's,
+the adapter is generated whether or not any Lean code calls it, and the image
+check refuses any that survives.
 
 `scripts/check_compiled_reach.py` derives `--exe` and `--lib` from
 `lakefile.toml`.  `--symbols FILE` writes the C symbols of every kernel-image
@@ -62,6 +66,7 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
     else if c.derived.contains n then "derived"
     else if c.compileTime.contains n then "compileTime"
     else if c.eliminators.contains n then "eliminator"
+    else if c.externAdapters.contains n then "extern"
     else if c.classTwoOnly.any (·.1 == n) then "class2"
     else if c.unreached.any (·.1 == n) then "unreached" else "absent"
   for (n, want) in [(`witnessRoot, "reached"), (`reachedHelper, "reached"),
@@ -69,7 +74,7 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
       (`classTwoHelper, "class2"), (`unreachedDef, "unreached"),
       (`compileTimeSyntax, "compileTime"), (`compileTimeScript._auto_1, "compileTime"),
       (`compileTimeCaller, "reached"), (`Shape.ctorElim, "eliminator"),
-      (`Shape.line.elim, "eliminator")] do
+      (`Shape.line.elim, "eliminator"), (`foreignWitness._boxed, "extern")] do
     ran := ran + 1
     let got := classOf (W ++ n)
     if got != want then out := out.push s!"witness {n}: classified {got}, expected {want}"
@@ -137,7 +142,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let ((wf, ran), _) ← (runWitnesses env).toIO coreCtx { env }
   failures := failures ++ wf
   IO.println s!"witnesses: {ran} run, {wf.size} failed"
-  IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
+  IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.externAdapters.size} foreign-function adapters, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
   for n in c.compileTimeReached do
     failures := failures.push s!"compile-time code reached from a kernel-image root: {n} (Lean marks \
       `{baseOf env n}` meta: the elaborator runs it, the kernel must not)"
@@ -148,6 +153,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     for n in c.derived do IO.println s!"DERIVED\t{n}"
     for n in c.compileTime do IO.println s!"COMPILETIME\t{n}"
     for n in c.eliminators do IO.println s!"ELIMINATOR\t{n}"
+    for n in c.externAdapters do IO.println s!"EXTERN\t{n}"
     for (n, b) in c.classTwoOnly do IO.println s!"CLASS2\t{n}\t{b}"
     for (n, b) in c.unreached do IO.println s!"UNREACHED\t{n}\t{b}"
   if let some out := (argsAfter args "--symbols").head? then
@@ -156,6 +162,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       let m := c.derived.foldl (fun m n => m.insert n "derived") m
       let m := c.compileTime.foldl (fun m n => m.insert n "compileTime") m
       let m := c.eliminators.foldl (fun m n => m.insert n "eliminator") m
+      let m := c.externAdapters.foldl (fun m n => m.insert n "extern") m
       let m := c.classTwoOnly.foldl (fun m (n, _) => m.insert n "class2") m
       c.unreached.foldl (fun m (n, _) => m.insert n "unreached") m
     let row (u : Compiled) (k : String) : Array String :=

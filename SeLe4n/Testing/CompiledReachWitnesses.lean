@@ -60,6 +60,12 @@ inductive Shape where
   /-- another -/
   | line
 
+/-- A foreign function: Lean emits the adapter `foreignWitness._boxed` for it
+whether or not any code calls it.  It names a function of Lean's own runtime,
+so the gate's executable links. -/
+@[extern "lean_uint8_to_nat"]
+opaque foreignWitness : UInt8 → Nat
+
 /-- Compile-time code: a tactic's syntax, which Lean marks `meta`. -/
 syntax (name := compileTimeSyntax) "compiled_reach_witness_tactic" : tactic
 
