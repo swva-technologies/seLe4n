@@ -238,7 +238,7 @@ would have landed the mismatch on `main`.
 Toolchain-update cadence is automated through:
 
 - `.github/dependabot.yml` for GitHub Actions dependency updates,
-- `.github/workflows/lean_toolchain_update_proposal.yml` for weekly Lean release drift proposals (issue creation when `lean-toolchain` lags upstream).
+- `.github/workflows/lean_toolchain_update_proposal.yml` for weekly Lean release drift proposals (issue creation when `lean-toolchain` lags upstream; it closes its own older proposals, and all of them once the pin is the latest release, so at most one stays open).
 
 ## 11. WS-B10 timing + flake telemetry baseline
 

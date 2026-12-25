@@ -1,3 +1,67 @@
+## v0.37.195 — Instances only proofs use are proof-only; the reach gate classifies Lean's compile-time code and generated eliminators (WS-KI KI2 part 2, KI3, KI4 start)
+
+The compiled-reach pins go from 1,676 constants reached by nothing to 549, and
+from 1,081 reached only from the suites to 1,078. Of that, 51 unreached and 3
+suite-only entries are code that no longer compiles; the other 1,076 entries
+are **reclassified**, not removed: they are compile-time code and generated
+eliminators, which the gate now reads from Lean's own markings and refuses in
+reached code and in the linked image.
+
+### Instances only proofs use (KI2 part 2)
+
+- 29 `DecidableEq`, `Inhabited`, `BEq`, `Hashable` and `Decidable` instances of
+  kernel types that proofs name but no compiled root reaches are
+  `noncomputable`. Enumerations and small records compare through `decEqVia`
+  (`SeLe4n/Prelude.lean`), an injective map into a type with equality, which
+  `decide` reduces as it did the derived instance; defaults are written out.
+  `LinkView.set` and `instDecidableCovers`, compiled only for them, are
+  `noncomputable` too, and two proof modules derive their instances
+  noncomputably.
+- The suites run comparisons and defaults over these types, so
+  `SeLe4n.Testing.ObjectComparison` gives them computable copies, and four
+  suites import it.
+- Six instances wait for KI4 with their users, which are compiled
+  specifications or the frozen stack's suites.
+
+### Compile-time code (KI3)
+
+- Lean marks every autoParam binder's tactic script, tactic syntax and macro
+  rule `meta` (`isMarkedMeta`); only the elaborator runs it. The gate
+  (`SeLe4n/Testing/CompiledReachAnalysis.lean`) reads that marking into a
+  `compileTime` class. Code Lean does not mark stays unreached; compile-time
+  code a kernel-image root reaches fails the gate; `--symbols` lists it, and
+  `check_kernel_image_survivors.py` refuses it in the image.
+- This replaces the plan's rewrite (explicit hypotheses at about 1,500 call
+  sites, tactics moved out of the kernel's imports), which would have changed
+  no byte of the image. 417 unreached pins are reclassified.
+- The six autoParam frame lemmas the theorem-liveness pins held for this row
+  name model functions or state fields, so by the census's rule they are
+  guarantees: they are listed in `KernelGuaranteeCensus` (liveness pins 232 →
+  226).
+
+### Generated eliminators (KI4)
+
+- The measurement the plan asked for: the 659 constructor-eliminator pins are
+  all `T.ctorElim` and `T.ctor.elim`, which Lean 4.37 generates and compiles
+  for every inductive type with no option to turn it off, and marks
+  `isAuxRecursor`. The gate exempts them by that marking in an `eliminator`
+  class, which the image check also refuses. 659 unreached pins are
+  reclassified.
+
+### Witnesses
+
+- `SeLe4n.Testing.CompiledReachWitnesses` plants a tactic's syntax, an
+  autoParam script, a two-constructor type's eliminators, and a compile-time
+  helper an `@[export]` root calls, which the gate must refuse. The survivor
+  check's self-test refuses a compile-time symbol in the image.
+
+### CI
+
+- The weekly Lean release check (`lean_toolchain_update_proposal.yml`) keeps
+  only its newest proposal open: opening one closes its own older proposals,
+  and once `lean-toolchain` pins the latest release it closes any left. It
+  touches only open issues its own token opened, with its label and title.
+
 ## v0.37.191 — The kernel image initializes only the constants it reads; kernel types lose their test-only instances (WS-KI KI1, KI2 part 1)
 
 WS-KI opens. The HAL no longer calls Lean's library initializer, which
