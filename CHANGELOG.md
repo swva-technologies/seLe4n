@@ -1,3 +1,30 @@
+## v0.37.198 — The Robin Hood hash table library is deleted (WS-KI KI4)
+
+Adam's 2026-12-09 decision ("no hash tables in the kernel") is finished: no
+kernel state has held an `RHTable` since the object store became an array
+indexed by id, the mappings moved into the translation tables and the ASID
+pools became word arrays.  The library goes now.  Compiled-reach pins:
+182 → 177 constants reached by nothing, 897 → 892 reached only from the suites.
+
+- Deleted: `SeLe4n/Kernel/RobinHood/` and `RobinHood.lean`,
+  `SeLe4n/Model/TableToList.lean`, the Prelude's `RHTable_*` section,
+  `tests/RobinHoodSuite.lean` with its `robin_hood_suite` executable and the
+  `robin_hood_smoke` fixture, its 17 scenario-registry entries, and the
+  `RHEntry`/`RHTable` instances in the testing framework.
+- Kept: `perm_of_nodup_of_mem_iff`, which two state and projection proofs use,
+  moves into `SeLe4n.Model` in `ObjectStore.lean`.  Three Tier 3 anchors that
+  named the table's fold lemmas now name the object store's own
+  (`fold_pointwise`, `fold_and_true_of_getElem?`,
+  `fold_and_true_of_forall_getElem?`).
+- Census entries removed (D76): every `SeLe4n.Kernel.RobinHood.*` and
+  `SeLe4n.RHTable_*` guarantee, the `slots_foldl_*` pair and
+  `toList_all_iff_forall_get_some`.  Each was a guarantee about the table
+  itself; with no kernel state an `RHTable` they state nothing about the
+  kernel.  The pull request lists each one.
+- The store census drops the `RHTable` source and its eleven table operations.
+- Debt rows 18, 29 and 30 of the TPI-D table and the unique-slot wrapper row
+  close.
+
 ## v0.37.197 — The duplicate frozen stack is deleted; specifications only proofs name stop compiling (WS-KI KI4, WS-FZ FZ2 retirement)
 
 Measured against main at `v0.37.196`, the compiled-reach pins go from 548

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="सुरक्षा" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="संस्करण" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="संस्करण" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="लाइसेंस" /></a>
 </p>
@@ -139,11 +139,11 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 
 | विशेषता | मान |
 |---------|-----|
-| **संस्करण** | `0.37.197` |
+| **संस्करण** | `0.37.198` |
 | **Lean टूलचेन** | `v4.37.1` |
-| **उत्पादन Lean LoC** | 786 फ़ाइलों में 721,823 |
-| **परीक्षण Lean LoC** | 67 परीक्षण सुइट्स में 86,469 |
-| **प्रमाणित घोषणाएँ** | 27,699 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
+| **उत्पादन Lean LoC** | 778 फ़ाइलों में 715,909 |
+| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 86,148 |
+| **प्रमाणित घोषणाएँ** | 27,545 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
 | **Rust क्रेट** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (उपयोगकर्ता-स्थान रैपर), `sele4n-hal` (कर्नेल की हार्डवेयर परत), `sele4n-lean-runtime` (Lean रनटाइम जिसे कर्नेल और उपयोगकर्ता प्रोग्राम लिंक करते हैं), और होस्ट परीक्षण `sele4n-lean-boundary` |
 | **लक्ष्य हार्डवेयर** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **बूट लेन** | हर QEMU लेन पहले [rpi5_machine](https://github.com/hatter6822/rpi5_machine) की `raspi5b` मशीन पर Raspberry Pi 5 इमेज बूट करती है, फिर QEMU की `virt` पर `virt` इमेज |
