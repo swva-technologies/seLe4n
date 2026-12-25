@@ -20,7 +20,7 @@ transfer nothing.  So each step is shown to commute with a recording
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture (recordPhysicalWrites PhysicalWrite)
 
 section Ledger

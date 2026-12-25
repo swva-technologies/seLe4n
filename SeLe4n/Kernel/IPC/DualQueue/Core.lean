@@ -1237,7 +1237,6 @@ theorem endpointQueueRemove_preserves_objects_invExt
 -- ============================================================================
 
 section EndpointQueueRemoveRegCtx
-open SeLe4n.Kernel.RobinHood
 
 /-- WS-OD OD1.4: `T` **`f`-refines** `base`: every TCB key in `base` has a TCB
     in `T` on which the field projection `f` agrees.

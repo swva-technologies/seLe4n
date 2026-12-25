@@ -99,9 +99,8 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
   करती है। QEMU हीप गेट (`scripts/test_qemu_heap_allocations_per_syscall.sh`) बूट हुई
   इमेज पर हर प्रवेश मापता है और किसी अन्य गिनती पर विफल होता है
 - **डेटा संरचनाएँ** — ऑब्जेक्ट स्टोर ऑब्जेक्ट आईडी से अनुक्रमित सरणी है (`ObjectStore`),
-  इसलिए हर पढ़ना या लिखना एक ही सेल छूता है; हर एड्रेस स्पेस की मैपिंग एक सत्यापित
-  Robin Hood हैश तालिका है (`RHTable`, `distCorrect`, `noDupKeys` और
-  `probeChainDominant` सहित); CNode seL4
+  इसलिए हर पढ़ना या लिखना एक ही सेल छूता है; हर एड्रेस स्पेस की मैपिंग उसकी
+  अनुवाद तालिकाओं में रहती है, जिन्हें कर्नेल चलता है और उसी जगह लिखता है; CNode seL4
   की तरह `2^radix` स्लॉटों की सपाट सरणी है; रन कतारें, एंडपॉइंट और नोटिफ़िकेशन कतारें
   तथा उत्तर-प्रतीक्षक TCB के ज़रिए जुड़े हैं, हर एक के साथ एक भूतिया अमूर्त कतार जिसकी
   लिंकों से सहमति सिद्ध है
@@ -260,7 +259,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

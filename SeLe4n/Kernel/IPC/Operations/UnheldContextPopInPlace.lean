@@ -20,7 +20,7 @@ compiled form, `IPC/Operations/CancelAll.lean`).
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **The unheld pop, in place** (seL4-MCS's `reply_pop` after
 `schedContext_unbindTCB`): the context, bound to no thread, rebound to `owner`

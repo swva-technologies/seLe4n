@@ -113,8 +113,8 @@ pointers into it.
   the booted image and fails on any other count
 - **Data structures** — the object store is an array indexed by object id
   (`ObjectStore`), so a lookup or a write touches one cell; each address
-  space's mappings are a verified Robin Hood hash table (`RHTable`, with
-  `distCorrect`, `noDupKeys` and `probeChainDominant`); a CNode is a flat array of `2^radix` slots, as in
+  space's mappings live in its translation tables, which the kernel walks
+  and writes in place; a CNode is a flat array of `2^radix` slots, as in
   seL4; run queues, endpoint and notification queues and reply waiters are
   linked through the TCBs, each with a ghost abstract queue the links are
   proven to agree with
@@ -287,7 +287,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

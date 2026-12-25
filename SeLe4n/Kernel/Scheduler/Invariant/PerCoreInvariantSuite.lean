@@ -24,7 +24,6 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsAffinity
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # WS-SM SM5.I — Per-core invariant suite

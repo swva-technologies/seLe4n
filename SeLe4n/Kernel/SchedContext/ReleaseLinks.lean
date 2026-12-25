@@ -8,7 +8,6 @@
 -/
 
 import SeLe4n.Model.State
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 import SeLe4n.Kernel.SchedContext.ReleaseChain
 import SeLe4n.Kernel.SchedContext.Budget
 import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
@@ -78,7 +77,6 @@ end SeLe4n.Kernel
 namespace SeLe4n.Model.SystemState
 
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.ReleaseChain
 open SeLe4n.Kernel.Concurrency (CoreId)
 

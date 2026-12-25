@@ -177,7 +177,6 @@ SeLe4n/
 │   ├── Service/                 # تنسيق الخدمات مع كشف الدورات
 │   ├── Architecture/            # VSpace, VSpaceBackend, فك ترميز السجلات
 │   ├── InformationFlow/         # تسميات أمنية ثنائية البعد، مبرهنات عدم التداخل (NI)
-│   ├── RobinHood/               # جدول تجزئة Robin Hood محقق
 │   └── CrossSubsystem.lean      # ثوابت عبر الأنظمة الفرعية
 ├── Platform/
 │   ├── Contract.lean            # فئة نمطية PlatformBinding (typeclass)

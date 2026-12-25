@@ -13,7 +13,6 @@ import SeLe4n.Model.GhostMap
 import SeLe4n.Model.GhostVector
 import SeLe4n.Model.ObjIdPool
 import SeLe4n.Model.AsidPoolTable
-import SeLe4n.Model.TableToList
 import SeLe4n.Model.ObjectStore
 import SeLe4n.Model.Object
 import SeLe4n.Model.Object.Unshare
@@ -45,7 +44,6 @@ import SeLe4n.Kernel.InformationFlow.Taint
 
 namespace SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.Concurrency (numCores CoreId bootCoreId)
 
 /- WS-SM SM9.B.1: `KernelError` moved to the import-free leaf

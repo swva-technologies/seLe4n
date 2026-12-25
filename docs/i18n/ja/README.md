@@ -113,8 +113,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
   エントリを計測し、それ以外の値で失敗します
 - **データ構造** — オブジェクトストアはオブジェクト ID で添字付けされた配列
   （`ObjectStore`）で、参照も書き込みも 1 セルに触れるだけです。各アドレス空間の
-  マッピングは検証済みの Robin Hood ハッシュテーブル（`RHTable`。`distCorrect`、
-  `noDupKeys`、`probeChainDominant` 付き）です。CNode は seL4 と同じく `2^radix` 個のスロット
+  マッピングはその変換テーブルにあり、カーネルがそれを辿りその場で書き込みます。CNode は seL4 と同じく `2^radix` 個のスロット
   の平坦な配列です。実行キュー、エンドポイントと通知のキュー、応答待ちは TCB を
   通じて連結され、それぞれに、リンクとの一致が証明されたゴーストの抽象キューがあ
   ります
@@ -274,7 +273,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

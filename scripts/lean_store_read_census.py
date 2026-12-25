@@ -99,7 +99,6 @@ import lean_code_view  # noqa: E402  (needs the path above)
 #   `other`  yields no object at all (a projection, a predicate, a constructor).
 _TABLE_OPS = {
     "get?": "read",
-    "getByEntry": "read",
     "insert": "write",
     "insertNoResize": "write",
     "insertNoResizeImpl": "write",
@@ -115,11 +114,6 @@ _TABLE_OPS = {
     # `modify` is.
     "mapValueAt": "write",
     "erase": "write",
-    # The cell-placing forms the insert and erase compile to (a given entry
-    # cell placed, an entry erased at a found index).
-    "insertAbsentCell": "write",
-    "eraseAt": "write",
-    "eraseImpl": "write",
     "fold": "sweep",
     "toList": "sweep",
     # What a walk sees of the object store through a view, slot by slot; the
@@ -131,19 +125,12 @@ _TABLE_OPS = {
     # The store's entry at one slot index (a proof-only view the entries are
     # built from): a keyed read.
     "entryAt": "read",
-    "contains": "other",
-    # Whether the key is present (the insert then writes its slot in place and
-    # never resizes), and whether an insert of an absent key is due a resize:
-    # predicates over the slots, yielding no object.
+    # Whether the key is present (the insert then writes its slot in place):
+    # a predicate over the slots, yielding no object.
     "findsKey": "other",
-    "resizeDue": "other",
     "empty": "other",
-    # The compiled `empty` (`@[csimp] RHTable.empty_eq_emptyImpl`): a constructor.
-    "emptyImpl": "other",
     # The empty table built where it is called (`never_extract`): a constructor.
     "emptyFresh": "other",
-    "ofList": "other",
-    "resize": "other",
     # The array store's growth: whether a write fits, the capacity a write that
     # does not fit grows to, and the store extended to it.  A predicate, a
     # number and a constructor over the slots, yielding no object.
@@ -153,14 +140,11 @@ _TABLE_OPS = {
     "invExt": "other",
     "invExtK": "other",
     "size": "other",
-    # `RHTable`'s remaining structure fields.  Projections, so they yield no
-    # object; classified because the reconciliation's domain includes fields --
-    # `size` is a field on one table and a `def` on the other, which is exactly
-    # the asymmetry a field-blind derivation would hide.
+    # The store's remaining structure fields and views.  Projections, so they
+    # yield no object; classified because the reconciliation's domain includes
+    # fields.
     "slots": "other",
     "capacity": "other",
-    "hCapGe4": "other",
-    "hSlotsLen": "other",
     "keys": "other",
     # `ObjectStore`'s other fields beside `slots`: the occupied-slot count, the
     # capacity word and the proof that the array has that many slots.
@@ -440,8 +424,6 @@ def indirect_patterns(receiver: str) -> dict:
 #: operation added to either table is a *named* Tier 0 failure -- "classify it in
 #: `_TABLE_OPS`" -- rather than a spelling the patterns silently do not see.
 _TABLE_SOURCES = {
-    "RHTable": ("SeLe4n/Kernel/RobinHood/Core.lean",
-                "SeLe4n/Kernel/RobinHood/Bridge.lean"),
     # The kernel object store's interface (`SystemState.objects : ObjectStore`).
     # It declares no operation of its own while it is the table, so an
     # operation added to it is a named failure here, as one added to either

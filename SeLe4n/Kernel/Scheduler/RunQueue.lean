@@ -8,14 +8,11 @@
 -/
 
 import SeLe4n.Prelude
-import SeLe4n.Kernel.RobinHood.Bridge
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 import SeLe4n.Kernel.Scheduler.LinkedQueue
 import SeLe4n.Kernel.Scheduler.ReadyTable
 
 namespace SeLe4n.Kernel
 open SeLe4n
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.LinkedQueue
 
 /-- One thread's place in a core's ready queues, as its TCB holds it: whether it

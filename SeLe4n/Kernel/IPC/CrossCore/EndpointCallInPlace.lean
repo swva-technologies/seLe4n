@@ -25,7 +25,6 @@ the pre-state stays answered along the chain (`objectsKeepFinds`).
 
 namespace SeLe4n.Model.SystemState
 
-open SeLe4n.Kernel.RobinHood
 
 
 theorem mapTcbInPlace_keepsFinds (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB) :
@@ -56,7 +55,7 @@ end SeLe4n.Model.SystemState
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- A wake's enqueue rewrites the woken TCB where it stands and maps run-link
 slots, so it moves no key. -/

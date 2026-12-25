@@ -189,7 +189,6 @@ theorem mapPage_eq_rootWithMapping {root : VSpaceRoot} {vaddr : SeLe4n.VAddr}
   unfold VSpaceRoot.mapPage
   simp [hWx, hAl.1, hAl.2, rootWithMapping]
 
-open SeLe4n.Kernel.RobinHood in
 /-- **The address-space step of an admitted map is `vspaceMapStepAt`**: a fresh
 map posts no shootdown, and its root store is the in-slot write. -/
 theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
@@ -247,7 +246,6 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
   rw [Architecture.storeThenWriteEntry_of_store hStore]
   rfl
 
-open SeLe4n.Kernel.RobinHood in
 /-- **The epoch tag of an admitted map is its in-slot writes**: the epoch
 beside the translation in the root, the page's leaf entry written with its
 descriptor `d` and the epoch (WS-SX SX53.3 part 3.5.4), the counter advanced in
@@ -341,7 +339,6 @@ theorem vspaceMapStepAt_objects (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   · show w.asidPools = _
     rw [hWw]; exact hA1
 
-open SeLe4n.Kernel.RobinHood in
 /-- **WS-ZA ZA5.4: an admitted frame map is its writes.**  The obligation the
 dispatcher's `RefusalCarrying.ofCheckedRefusing` arm discharges: past the frame
 resolution, the checks `vspaceMapAdmittedAt` reads are every refusal
@@ -495,7 +492,6 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
   rfl
 
 
-open SeLe4n.Kernel.RobinHood in
 /-- **A frame map whose frame has no epoch left is refused with
 `resourceExhausted`**, on the state the call was made in: every earlier check
 passes, the address-space step runs, and the epoch tag refuses before either of
@@ -862,7 +858,6 @@ theorem pageTableMap_of_pastUserTopAt {tableId rootId : SeLe4n.ObjId}
   dsimp only
   cases hB : root.tableBase <;> simp [hLive, hC, hV]
 
-open SeLe4n.Kernel.RobinHood in
 /-- **WS-ZA ZA5.4: an admitted table install is its writes.** -/
 theorem pageTableMap_of_admitted (tableId rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
     (st : SystemState) (hA : pageTableMapAdmittedAt st tableId rootId vaddr = true) :
@@ -948,7 +943,6 @@ unmaps it, so nothing here asks whether it is in use. -/
 def pageTableUnmapAdmittedAt (st : SystemState) (tableId : SeLe4n.ObjId) : Bool :=
   (st.getPageTable? tableId).isSome
 
-open SeLe4n.Kernel.RobinHood in
 /-- **WS-ZA ZA5.4: an admitted table removal is its writes.** -/
 theorem pageTableUnmap_of_admitted (tableId : SeLe4n.ObjId) (st : SystemState)
     (hA : pageTableUnmapAdmittedAt st tableId = true) :

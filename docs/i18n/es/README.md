@@ -119,9 +119,8 @@ los puntos siguientes remiten a ella.
   mide cada entrada en la imagen arrancada y falla ante cualquier otro recuento
 - **Estructuras de datos** — el almacén de objetos es un arreglo indexado por
   identificador de objeto (`ObjectStore`), así que una búsqueda o una escritura
-  toca una sola celda; los mapeos de cada espacio de direcciones son una tabla
-  hash Robin Hood verificada (`RHTable`, con `distCorrect`, `noDupKeys` y
-  `probeChainDominant`); un CNode es un arreglo plano de
+  toca una sola celda; los mapeos de cada espacio de direcciones viven en
+  sus tablas de traducción, que el núcleo recorre y escribe en su sitio; un CNode es un arreglo plano de
   `2^radix` ranuras, como en seL4; las colas de ejecución, las colas de
   endpoint y de notificación y las esperas de respuesta se enlazan a través de
   los TCB, cada una con una cola abstracta fantasma cuyo acuerdo con los
@@ -290,7 +289,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

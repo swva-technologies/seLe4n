@@ -104,8 +104,8 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
   할당합니다. QEMU 힙 게이트(`scripts/test_qemu_heap_allocations_per_syscall.sh`)가
   부팅된 이미지에서 모든 진입을 측정하고, 다른 값이면 실패합니다
 - **자료 구조** — 객체 저장소는 객체 ID로 색인되는 배열(`ObjectStore`)이어서
-  조회나 쓰기가 셀 하나만 건드립니다. 각 주소 공간의 매핑은 검증된 Robin Hood 해시
-  테이블(`RHTable`, `distCorrect`·`noDupKeys`·`probeChainDominant` 포함)입니다. CNode는
+  조회나 쓰기가 셀 하나만 건드립니다. 각 주소 공간의 매핑은 그
+  변환 테이블에 있으며, 커널이 이를 따라가며 제자리에서 씁니다. CNode는
   seL4와 같이 `2^radix`개 슬롯의 평면 배열입니다. 실행 큐, 엔드포인트·알림 큐, 응답
   대기자는 TCB를 통해 연결되며, 각각 링크와의 일치가 증명된 고스트 추상 큐를 가집니다
 - **슬롯으로 연결된 capability 파생 트리** — 각 슬롯은 부모, 첫 자식, 형제 링크(seL4의
@@ -260,7 +260,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

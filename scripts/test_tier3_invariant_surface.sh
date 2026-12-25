@@ -714,7 +714,7 @@ run_check "INVARIANT" rg -n '^theorem notificationSignalBoundCrossCoreDispatchCh
 # **WS-RR RR7.22 (residual, second consumer)**: the cancellation arm's sweep is a
 # fold over the whole object store, so its payoff is a *pointwise* fact — false
 # of the accumulator at every key not yet visited, hence not a fold invariant.
-run_check "INVARIANT" rg -n '^theorem RHTable.fold_pointwise($|[ ({:\[\]])' SeLe4n/Kernel/RobinHood/Bridge.lean
+run_check "INVARIANT" rg -n '^theorem fold_pointwise($|[ ({:\[\]])' SeLe4n/Model/ObjectStore.lean
 run_check "INVARIANT" rg -n '^(noncomputable )?def endpointSweepBody($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
 run_check "INVARIANT" rg -n '^theorem removeFromAllEndpointQueues_eq_fold($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
 run_check "INVARIANT" rg -n '^theorem removeThreadFromQueue_off_boundary($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
@@ -724,7 +724,7 @@ run_check "INVARIANT" rg -n '^theorem removeFromAllEndpointQueues_off_boundary($
 # declining guard prove something.  Without `Pre` the lemma is `fold_preserves`
 # with extra steps and the guard-false arm is unprovable.
 run_check "INVARIANT" bash -lc 'rg -U -n "theorem removeFromAllEndpointQueues_eq_fold[^\n]*(\n([ \t][^\n]*)?)*endpointSweepBody \(spliceOutMidQueueNode st tid\) tid\) := rfl" SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "theorem RHTable.fold_pointwise[^\n]*(\n([ \t][^\n]*)?)*hEstablish : ∀ acc k v, t.get\? k = some v → Pre k acc → Q k \(f acc k v\)" SeLe4n/Kernel/RobinHood/Bridge.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "theorem fold_pointwise[^\n]*(\n([ \t][^\n]*)?)*hEstablish : ∀ acc k v, s\[k\]\? = some v → Pre k acc → Q k \(f acc k v\)" SeLe4n/Model/ObjectStore.lean'
 # The splice's per-key readings, and the queue shape across sweep-then-restore.
 run_check "INVARIANT" rg -n '^(noncomputable )?def queueNeighbourPatch($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
 run_check "INVARIANT" rg -n '^theorem spliceOutMidQueueNode_eq_patches($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
@@ -3538,7 +3538,7 @@ run_check "INVARIANT" rg -n '^theorem bootFromPlatformChecked_ok_asidBindingsCon
 run_check "INVARIANT" rg -n '^theorem rpi5DeploymentBootStateAt_invariantBridge($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^  bootToRuntime_invariantBridge_installed _ PlatformBinding\.declaredCores_nodup _ _$' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^theorem PlatformBinding\.declaredCores_nodup($|[ ({:\[\]])' SeLe4n/Platform/Contract.lean
-run_check "INVARIANT" rg -n '^theorem RHTable\.fold_and_true_of_get\?($|[ ({:\[\]])' SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean
+run_check "INVARIANT" rg -n '^theorem fold_and_true_of_getElem\?($|[ ({:\[\]])' SeLe4n/Model/ObjectStore.lean
 # ...and the checked boot's CNode check decides slot contents: a reply
 # capability or an out-of-range badge is refused, and the soundness bridge
 # concludes every conjunct of `bootSafeObject` rather than the structural part.
@@ -5294,12 +5294,6 @@ run_check "INVARIANT" rg -n '^theorem retireFinalObject_preserves_ipcInvariantFu
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_runQueueStage ' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
 run_check "INVARIANT" rg -n '^theorem retireFinalObject_stepCovers ' SeLe4n/Kernel/ReschedulePendingArms/Dispatch.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem retireCarvedObject_eq_impl : @retireCarvedObject = @retireCarvedObjectImpl' SeLe4n/Kernel/Lifecycle/Operations/CarvedObjectErase.lean
-# v0.36.132: the retire's erases allocate nothing: the compiled erase probes for
-# a bare index, and the compiled backshift takes each moved cell out of the
-# array before rewriting it, so an exclusively owned table is erased in place.
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem RHTable\.erase_eq_impl : @RHTable\.erase = @RHTable\.eraseImpl' SeLe4n/Kernel/RobinHood/Core.lean
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem backshiftLoop_eq_impl : @backshiftLoop = @backshiftLoopImpl' SeLe4n/Kernel/RobinHood/Core.lean
-run_check "INVARIANT" rg -n -U 'def backshiftLoopImpl[^\n]*(\n([ \t][^\n]*)?){0,16}\n      let v := slots\[nextI\]\n      let slots1 := slots\.set nextI none hNext\n      match v with(\n([ \t][^\n]*)?){0,5}\n            \(slots1\.set \(gapIdx % capacity\) \(RHEntry\.shiftedBack \(some e\)\)' SeLe4n/Kernel/RobinHood/Core.lean
 run_check "INVARIANT" rg -n -U 'def cspaceRevokeCdtFinalising[^\n]*\n[^\n]*\n  fun st =>\n    match SystemState\.lookupSlotCap st addr with\n    \| some _ => \.ok \(\(\), cspaceRevokePerformAt executingCore addr\.cnode addr\.slot st\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # v0.36.111: every revoke is seL4's cteRevoke, a run of finalising deletes; the
 # general revocation's batch teardown is gone.
@@ -12648,7 +12642,7 @@ run_check "INVARIANT" rg -n '^theorem notificationLabelsAgree_signalReceiver($|[
 run_check "INVARIANT" rg -n '^theorem bootPipeline_notificationInertObjects($|[ ({:\[\]])' SeLe4n/Platform/Boot/NotificationLabels.lean
 run_check "INVARIANT" rg -n '^theorem rpi5DeploymentBootStateAt_notificationLabelsCoherent($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^theorem qemuVirtDeploymentBootState_notificationLabelsCoherent($|[ ({:\[\]])' SeLe4n/Platform/QemuVirt/Deployment.lean
-run_check "INVARIANT" rg -n '^theorem RHTable.fold_and_true_of_forall_get\?($|[ ({:\[\]])' SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean
+run_check "INVARIANT" rg -n '^theorem fold_and_true_of_forall_getElem\?($|[ ({:\[\]])' SeLe4n/Model/ObjectStore.lean
 run_check "INVARIANT" rg -n '^def bootFromPlatformCheckedWithIdleThreadsFor($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^def PlatformBinding.declaredCores ' SeLe4n/Platform/Contract.lean
 run_check "INVARIANT" rg -n '^theorem rpi5_cores_eq_allCores($|[ ({:\[\]])' SeLe4n/Platform/RPi5/Contract.lean
@@ -14138,10 +14132,6 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 # keyed by `LockKey` beside the kernel state, so no kernel-object structure,
 # frozen mirror or `SystemState` field carries a lock word.  Pinned absent.
 run_check "INVARIANT" rg -n '^def LockState : Type := LockKey → RwLockState$' SeLe4n/Kernel/Concurrency/Locks/LockState.lean
-
-# WS-SM SM3.A audit-pass-6 — toList ↔ get? bridge theorems.
-# Its Lean surface is the section `TableToList` of tests/InvariantSurfaceChecks.lean,
-# which this tier builds at its start.
 
 # WS-SM SM3.B — LockSet + LockSetTransitions + LockSetInventory.  Surface
 # anchors for every public SM3.B symbol:
@@ -16412,25 +16402,21 @@ run_check "INVARIANT" bash -lc 'rg -U -n "manifest_count.. -eq 0[^\n]*(\n([ \t][
 # edit; a manifest that declares none is an ERROR, never a skip.
 run_check "INVARIANT" rg -n '^SUITE_DECL = re.compile' scripts/scenario_catalog.py
 run_check "INVARIANT" bash -lc 'rg -U -n "def classify_fixture[^\n]*(\n([ \t][^\n]*)?)*declares no producer" scripts/scenario_catalog.py'
-# Both shipped manifests declare theirs.
-run_prose_check "INVARIANT" rg -n '^# Suite: robin_hood_suite$' tests/fixtures/robin_hood_smoke.expected
+# The shipped manifest declares its producer.
 run_prose_check "INVARIANT" rg -n '^# Suite: two_phase_arch_suite$' tests/fixtures/two_phase_arch_smoke.expected
 # One ID parser: `validate-registry` and `generate-registry-stub` asked the same
 # question and had grown two copies of the answer.
 run_check "INVARIANT" rg -n '^def scenario_ids_in($|[ ({:\[\]])' scripts/scenario_catalog.py
 run_negative_check "INVARIANT" rg -n 'bracket_re = re.compile' scripts/scenario_catalog.py
-# The two suites route through the SHARED assertion helper, which is what makes
+# The suite routes through the SHARED assertion helper, which is what makes
 # the emitted line one function's output rather than two spellings of it —
 # `SeLe4n/Testing/Helpers.lean` says so in as many words.
-run_check "INVARIANT" bash -lc 'rg -U -n "^private def expect \(label : String\) \(cond : Bool\) : IO Unit :=\n *SeLe4n.Testing.expectCond \"robin-hood\" label cond" tests/RobinHoodSuite.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^private def expect \(label : String\) \(cond : Bool\) : IO Unit :=\n *SeLe4n.Testing.expectCond \"two-phase\" label cond" tests/TwoPhaseArchSuite.lean'
-# ...and neither may re-inline a private copy of the printer it delegates to.
-run_negative_check "INVARIANT" rg -n 'robin-hood check passed' tests/RobinHoodSuite.lean
+# ...and it may not re-inline a private copy of the printer it delegates to.
 run_negative_check "INVARIANT" rg -n 'two-phase check passed' tests/TwoPhaseArchSuite.lean
 # Every label carries its scenario id, which is what the manifests' fragments
 # assert and what makes an emitted line identify the assertion rather than
 # merely occur.
-run_check "INVARIANT" rg -n 'expect "RH-001a empty get\? returns none"' tests/RobinHoodSuite.lean
 run_check "INVARIANT" rg -n 'expect "TPH-001a empty builder valid"' tests/TwoPhaseArchSuite.lean
 # v0.35.110: the main trace comparison is BOTH-directional.  The reverse
 # direction — every output line accounted for by some fixture fragment — used to

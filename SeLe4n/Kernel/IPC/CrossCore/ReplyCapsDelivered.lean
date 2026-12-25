@@ -29,7 +29,7 @@ the caller's registers (`performReplyPopCapsDelivered`,
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-! ### The request a routed reply makes -/
 

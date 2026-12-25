@@ -29,7 +29,7 @@ blocked one read the same words through one definition.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture.RegisterDecode
 open Architecture.SyscallArgDecode
 

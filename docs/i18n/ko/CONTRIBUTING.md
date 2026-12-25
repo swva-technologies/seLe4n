@@ -67,13 +67,13 @@ lake exe sele4n
 source ~/.elan/env && lake build <Module.Path>
 ```
 
-예를 들어, `SeLe4n/Kernel/RobinHood/Bridge.lean`을 수정한 경우:
+예를 들어, `SeLe4n/Model/ObjectStore.lean`을 수정한 경우:
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
-**`lake build`(기본 대상)만으로는 충분하지 않습니다.** 기본 대상은 `Main.lean`과 테스트 실행 파일에서 도달 가능한 모듈만 빌드합니다. 아직 메인 커널에서 임포트하지 않는 모듈(예: N4 통합 전의 `RobinHood`)은 증명이 깨져 있어도 `lake build`를 통과합니다.
+**`lake build`(기본 대상)만으로는 충분하지 않습니다.** 기본 대상은 `Main.lean`과 테스트 실행 파일에서 도달 가능한 모듈만 빌드합니다. 아직 메인 커널에서 임포트하지 않는 모듈은 증명이 깨져 있어도 `lake build`를 통과합니다.
 
 ## PR 요구사항
 

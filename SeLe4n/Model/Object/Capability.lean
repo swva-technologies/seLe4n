@@ -9,7 +9,6 @@
 
 import SeLe4n.Machine
 import SeLe4n.Model.Fault
-import SeLe4n.Kernel.RobinHood
 -- Only the SchedContext object type is needed here, not the subsystem hub
 -- (`Kernel.SchedContext` also re-exports the budget operations and their
 -- invariants, which would sit on the model layer's critical path).

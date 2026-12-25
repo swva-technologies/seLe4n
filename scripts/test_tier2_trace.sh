@@ -56,9 +56,9 @@ fi
 # V8-F + AN11-C (H-22): Fixture drift detection — verify ALL `tests/fixtures/`
 # `.expected` files have hashes matching their `.sha256` companion.  The
 # main trace fixture is checked unconditionally (as a runtime gate); the
-# secondary fixtures (`robin_hood_smoke.expected`, `two_phase_arch_smoke.expected`)
-# are checked alongside in the same `sha256sum -c` invocation so the
-# remediation message is uniform across all three.  See
+# secondary fixture (`two_phase_arch_smoke.expected`) is checked
+# alongside in the same `sha256sum -c` invocation so the remediation
+# message is uniform across both.  See
 # `tests/fixtures/README.md` for regeneration workflow.
 SHA256_COMPANIONS=()
 SHA256_DIR="tests/fixtures"

@@ -95,8 +95,8 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
   (`scripts/test_qemu_heap_allocations_per_syscall.sh`) كل مدخل على الصورة المُقلعة
   وتفشل عند أي قيمة أخرى
 - **بنى البيانات** — مخزن الكائنات مصفوفة مفهرسة بمعرّف الكائن (`ObjectStore`)،
-  فالبحث أو الكتابة يلمس خانة واحدة؛ وتعيينات كل فضاء عناوين جدول تجزئة Robin Hood
-  مُتحقَّق منه (`RHTable`، مع `distCorrect` و`noDupKeys` و`probeChainDominant`)؛ وعقدة CNode
+  فالبحث أو الكتابة يلمس خانة واحدة؛ وتعيينات كل فضاء عناوين
+  تقع في جداول الترجمة الخاصة به، التي تمشي عليها النواة وتكتبها في مكانها؛ وعقدة CNode
   مصفوفة مسطّحة من `2^radix` خانة كما في seL4؛ وطوابير التشغيل وطوابير نقاط النهاية
   والإشعارات ومنتظرو الردود مربوطة عبر كتل TCB، ولكلٍّ منها طابور مجرد شبحي مُبرهَن
   توافقه مع الروابط
@@ -251,7 +251,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

@@ -9,7 +9,6 @@
 
 import SeLe4n.Model.Object.Types
 import SeLe4n.Model.Object.Reply
-import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Model.AsidPoolTable
 import SeLe4n.Model.TableEntries
 
@@ -759,7 +758,6 @@ theorem VSpaceRoot.beq_refl (a : VSpaceRoot) : (a == a) = true := by
 
 namespace CNode
 
-open SeLe4n.Kernel.RobinHood
 
 def empty : CNode :=
   ofSlots 0 []

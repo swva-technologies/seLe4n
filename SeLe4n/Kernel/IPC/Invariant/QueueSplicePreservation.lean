@@ -3158,7 +3158,6 @@ theorem storeTcbQueueLinks_agrees_insert {st st' : SystemState}
   subst hStep
   rfl
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: one insert's lookup, as a conditional — the shape a chain of
 inserts is normalised to when the two removals are compared key by key. -/
 theorem objects_insert_lookup {t : ObjectStore}
@@ -3171,7 +3170,6 @@ theorem objects_insert_lookup {t : ObjectStore}
   · rw [ite_eq_right hx]
     exact ObjectStore.getElem?_insert_ne t v hx hExt
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: `invExt` survives an insert, so a chain of them can be read
 one step at a time. -/
 theorem objects_insert_invExt {t : ObjectStore}
@@ -3179,7 +3177,6 @@ theorem objects_insert_invExt {t : ObjectStore}
     (t.insert k v).invExt :=
   ObjectStore.invExt_insert t k v hExt
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: `st` with its object store replaced.
 
 The single removal writes exactly this field, and naming the update keeps the

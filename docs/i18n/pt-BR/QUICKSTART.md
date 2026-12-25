@@ -102,7 +102,7 @@ o que é mais rápido do que compilar todo o projeto:
 # Exemplos:
 lake build SeLe4n.Kernel.Scheduler.Operations.Core
 lake build SeLe4n.Kernel.IPC.Operations.Endpoint
-lake build SeLe4n.Kernel.RobinHood.Core
+lake build SeLe4n.Model.ObjectStore
 lake build SeLe4n.Model.State
 ```
 
@@ -130,7 +130,6 @@ SeLe4n/
 │   ├── Service/                 Orquestração de serviços
 │   ├── Architecture/            VSpace, decodificação de registradores
 │   ├── InformationFlow/         Segurança de fluxo de informação
-│   ├── RobinHood/               Tabela hash Robin Hood verificada
 │   ├── API.lean                 API pública unificada
 │   └── CrossSubsystem.lean      Invariantes cross-subsystem
 ├── Platform/                    Contratos de plataforma
@@ -163,13 +162,6 @@ em uma árvore de derivação (CDT — Capability Derivation Tree).
 Cada subsistema do kernel mantém uma separação estrita:
 - **`Operations.lean`** — transições de estado (funções puras executáveis)
 - **`Invariant.lean`** — provas de preservação de invariantes
-
-### RHTable (Robin Hood Hash Table)
-
-O seLe4n substitui `Std.HashMap`/`Std.HashSet` por `RHTable`/`RHSet`, uma
-implementação de tabela hash Robin Hood com invariantes formalmente verificados
-e operações O(1). Todas as estruturas de dados críticas do kernel usam essa
-implementação.
 
 ## Roteiro de aprendizado
 

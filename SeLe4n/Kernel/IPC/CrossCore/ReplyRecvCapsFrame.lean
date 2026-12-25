@@ -28,7 +28,7 @@ object but a CNode up to its derivation links.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-! ### The words the transfer reads -/
 

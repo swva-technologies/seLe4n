@@ -118,8 +118,8 @@ folgenden Punkte verweisen darauf.
   auf dem gebooteten Image und schlägt bei jeder anderen Zahl fehl
 - **Datenstrukturen** — der Objektspeicher ist ein nach Objekt-ID indiziertes
   Array (`ObjectStore`), ein Lesen oder Schreiben berührt also eine Zelle; die
-  Mappings jedes Adressraums sind eine verifizierte Robin-Hood-Hashtabelle
-  (`RHTable`, mit `distCorrect`, `noDupKeys` und `probeChainDominant`); ein CNode ist ein flaches Array aus `2^radix` Slots,
+  Mappings jedes Adressraums liegen in seinen Übersetzungstabellen, die der
+  Kernel durchläuft und an Ort und Stelle schreibt; ein CNode ist ein flaches Array aus `2^radix` Slots,
   wie in seL4; Run-Queues, Endpoint- und Notification-Warteschlangen und
   Reply-Wartende sind über die TCBs verkettet, jeweils mit einer abstrakten
   Geister-Warteschlange, deren Übereinstimmung mit den Verweisen bewiesen ist
@@ -286,7 +286,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

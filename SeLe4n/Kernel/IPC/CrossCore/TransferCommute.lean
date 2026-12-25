@@ -27,7 +27,7 @@ stage, as the specification orders them, without holding the message.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- **A thread write a transfer cannot see**: it keeps the thread's space-slot
 link words and commutes with their writes. -/

@@ -115,8 +115,8 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
   завантаженому образі й падає за будь-якого іншого значення
 - **Структури даних** — сховище об'єктів — масив, індексований ідентифікатором
   об'єкта (`ObjectStore`), тож пошук чи запис торкається однієї комірки;
-  відображення кожного адресного простору — перевірена хеш-таблиця Robin Hood
-  (`RHTable`, з `distCorrect`, `noDupKeys` і `probeChainDominant`); CNode — плаский масив із `2^radix` слотів, як у seL4;
+  відображення кожного адресного простору зберігаються в його таблицях
+  трансляції, які ядро обходить і записує на місці; CNode — плаский масив із `2^radix` слотів, як у seL4;
   черги виконання, черги endpoint і сповіщень та ті, хто чекає на відповідь,
   зв'язані через TCB, кожна з абстрактною примарною чергою, узгодженість якої
   з посиланнями доведено
@@ -281,7 +281,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

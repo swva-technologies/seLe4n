@@ -76,10 +76,10 @@ betreffende Modul kompiliert:
 source ~/.elan/env && lake build <Modul.Pfad>
 ```
 
-Beispiel: Wenn Sie `SeLe4n/Kernel/RobinHood/Bridge.lean` geändert haben:
+Beispiel: Wenn Sie `SeLe4n/Model/ObjectStore.lean` geändert haben:
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
 > **Hinweis:** `lake build` (Standardziel) ist **nicht ausreichend**. Das Standardziel

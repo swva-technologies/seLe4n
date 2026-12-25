@@ -3,7 +3,6 @@ Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.Scheduler.RunQueueThreadLinks
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 
 /-!
 # TCB writes in place commute
@@ -18,7 +17,7 @@ write (`getTcb?_mapTcbInPlace`) and every other kind's object as it was.
 
 namespace SeLe4n.Model.SystemState
 
-open SeLe4n.Kernel SeLe4n.Kernel.RobinHood SeLe4n.Kernel.LinkedQueue
+open SeLe4n.Kernel SeLe4n.Kernel.LinkedQueue
 
 theorem mapTcbObject_eq_mapTcb (f : TCB → TCB) : mapTcbObject f = KernelObject.mapTcb f := by
   funext o; cases o <;> rfl

@@ -116,9 +116,8 @@ apontam para ela.
   imagem inicializada e falha em qualquer outra contagem
 - **Estruturas de dados** — o armazém de objetos é um vetor indexado pelo
   identificador do objeto (`ObjectStore`), então uma busca ou uma escrita toca
-  uma única célula; os mapeamentos de cada espaço de endereçamento são uma
-  tabela hash Robin Hood verificada (`RHTable`, com `distCorrect`, `noDupKeys` e
-  `probeChainDominant`); um CNode é um vetor plano de `2^radix`
+  uma única célula; os mapeamentos de cada espaço de endereçamento ficam
+  nas suas tabelas de tradução, que o kernel percorre e escreve no lugar; um CNode é um vetor plano de `2^radix`
   slots, como no seL4; filas de execução, filas de endpoint e de notificação e
   esperas de resposta são encadeadas pelos TCBs, cada uma com uma fila
   abstrata fantasma cuja concordância com os elos é provada
@@ -285,7 +284,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

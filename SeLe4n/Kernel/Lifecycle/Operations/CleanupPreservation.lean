@@ -2374,7 +2374,6 @@ theorem lifecyclePreRetypeCleanup_tlbShootdown_eq
 
 section EndpointSweep
 
-open SeLe4n.Kernel.RobinHood
 
 /-- **WS-RR RR7.22 (residual)**: one neighbour patch of the mid-queue splice,
 named — the guarded "rewrite this thread's links if it exists" step that

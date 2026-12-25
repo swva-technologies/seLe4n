@@ -20,7 +20,7 @@ take arms read these facts; the reply-receive's own leg equalities are
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section ReplyFrame
 
@@ -148,7 +148,7 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section ReplyRecvInPlace
 
@@ -381,7 +381,7 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section ReplyRecvDelivered
 

@@ -9,7 +9,6 @@
 
 import SeLe4n.Model.State
 import SeLe4n.Model.TableReferences
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 import SeLe4n.Kernel.Scheduler.IdleThread
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
 import SeLe4n.Kernel.SchedContext.RefillState
@@ -144,7 +143,6 @@ end SeLe4n.Model
 
 namespace SeLe4n.Model.SystemState
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.LinkedQueue
 open SeLe4n.Kernel.Concurrency (CoreId)
 

@@ -21,7 +21,6 @@ that view as `LinkView.addChild`, … do, so the agreement proofs of
 
 namespace SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood
 
 namespace SystemState
 

@@ -38,7 +38,6 @@ open SeLe4n.Kernel.Concurrency
 
 section IpcStateCarried
 
-open SeLe4n.Kernel.RobinHood
 
 theorem ipcStateCarried_refl (s : SystemState) : ipcStateCarried s s :=
   fun _ x hx => ⟨x, hx, rfl⟩

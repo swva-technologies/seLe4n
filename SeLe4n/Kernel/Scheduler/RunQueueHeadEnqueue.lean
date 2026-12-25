@@ -27,7 +27,6 @@ is, as seL4's `tcbSchedEnqueue` leaves a thread whose `tcbQueued` bit is set.
 
 namespace SeLe4n.Model.SystemState
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.LinkedQueue
 open SeLe4n.Kernel.Concurrency (CoreId)
 

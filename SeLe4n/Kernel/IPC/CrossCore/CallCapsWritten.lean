@@ -25,7 +25,7 @@ in `finishCallCapsDonating`, and their long forms), so the transfer's code is em
 -/
 
 namespace SeLe4n.Kernel
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 open Architecture.RegisterDecode
 
 /-- **The staged donating call that transfers capabilities is the delivered

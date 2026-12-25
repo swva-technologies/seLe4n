@@ -30,7 +30,6 @@ holds the notification capability its line is bound to, which only
 namespace SeLe4n.Platform.Boot
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 
 /-- An interrupt node at boot: a CNode of one slot (radix 0), empty. -/
 def irqNodeCNode : CNode := CNode.ofList 0 []

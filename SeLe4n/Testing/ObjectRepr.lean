@@ -24,20 +24,6 @@ open SeLe4n SeLe4n.Model SeLe4n.Kernel
 
 namespace SeLe4n.Testing
 
-deriving instance Repr for SeLe4n.Kernel.RobinHood.RHEntry
-
-end SeLe4n.Testing
-
-namespace SeLe4n.Kernel.RobinHood
-
-instance [Repr α] [Repr β] : Repr (RHTable α β) where
-  reprPrec t _ :=
-    f!"RHTable(size={t.size}, capacity={t.capacity}, slots={repr t.slots})"
-
-end SeLe4n.Kernel.RobinHood
-
-namespace SeLe4n.Testing
-
 deriving instance Repr for SeLe4n.ObjId
 
 end SeLe4n.Testing

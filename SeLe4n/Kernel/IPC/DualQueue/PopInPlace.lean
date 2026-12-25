@@ -23,7 +23,6 @@ the pre-state stays answered along the chain (`objectsKeepFinds`).
 
 namespace SeLe4n.Model.SystemState
 
-open SeLe4n.Kernel.RobinHood
 
 /-- Every key's in-place question is answered in `st'` as in `st`. -/
 def objectsKeepFinds (st' st : SystemState) : Prop :=
@@ -45,7 +44,7 @@ end SeLe4n.Model.SystemState
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- WS-ZA ZA4.7: the endpoint a pop leaves: its receive queue
 (`isReceiveQ`) or its send queue starts at the popped head's successor, given

@@ -117,9 +117,8 @@ points ci-dessous y renvoient.
   entrée sur l'image démarrée et échoue sur tout autre compte
 - **Structures de données** — le magasin d'objets est un tableau indexé par
   identifiant d'objet (`ObjectStore`), si bien qu'une lecture ou une écriture
-  touche une seule cellule ; les mappages de chaque espace d'adressage sont une
-  table de hachage Robin Hood vérifiée (`RHTable`, avec `distCorrect`,
-  `noDupKeys` et `probeChainDominant`) ; un CNode est un tableau plat de
+  touche une seule cellule ; les mappages de chaque espace d'adressage résident
+  dans ses tables de traduction, que le noyau parcourt et écrit en place ; un CNode est un tableau plat de
   `2^radix` emplacements, comme dans seL4 ; les files d'exécution, les files
   d'endpoint et de notification et les attentes de réponse sont chaînées à
   travers les TCB, chacune avec une file abstraite fantôme dont l'accord avec
@@ -288,7 +287,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

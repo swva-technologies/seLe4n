@@ -39,7 +39,7 @@ None builds the fault record, the reply's message, the outcome or a frame.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- A reply-receive's words (WS-SX SX7.3: the whole message, MR0 onward, since
 the reply capability is named by the reply register) are the layout's. -/

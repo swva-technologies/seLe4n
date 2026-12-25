@@ -102,8 +102,8 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   （`scripts/test_qemu_heap_allocations_per_syscall.sh`）在启动后的镜像上测量每
   个入口，任何其他计数都会失败
 - **数据结构** — 对象存储是按对象 ID 索引的数组（`ObjectStore`），因此一次
-  查找或写入只触及一个单元；每个地址空间的映射是经过验证的 Robin Hood 哈希表
-  （`RHTable`，带 `distCorrect`、`noDupKeys` 和 `probeChainDominant`）；CNode 与
+  查找或写入只触及一个单元；每个地址空间的映射位于
+  其转换表中，内核遍历并原地写入这些表；CNode 与
   seL4 一样是 `2^radix` 个槽位的扁平数组；运行队列、端点与通知队列以及应答等待
   者都通过 TCB 链接，每个都有一个幽灵抽象队列，并已证明链接与之一致
 - **通过槽位链接的能力派生树** — 每个槽位保存其父、首子和兄弟链接（seL4 的映射
@@ -251,7 +251,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

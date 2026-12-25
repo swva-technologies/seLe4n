@@ -142,7 +142,7 @@ Full text: [`docs/agent_guide/RULES_DETAIL.md`](docs/agent_guide/RULES_DETAIL.md
 
 **Before committing any `.lean` file**, verify that the specific module
 compiles: `source ~/.elan/env && lake build <Module.Path>` (e.g.
-`lake build SeLe4n.Kernel.RobinHood.Bridge`). **`lake build` (default target)
+`lake build SeLe4n.Model.ObjectStore`). **`lake build` (default target)
 is NOT sufficient** — it only builds modules reachable from `Main.lean` and
 the test executables, so unimported modules pass with broken proofs.
 

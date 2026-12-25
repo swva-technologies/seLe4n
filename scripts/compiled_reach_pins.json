@@ -63,11 +63,6 @@
   "SeLe4n.Kernel.ReleaseChain.firstCode",
   "SeLe4n.Kernel.ReleaseChain.predBefore",
   "SeLe4n.Kernel.ReleaseChain.walk",
-  "SeLe4n.Kernel.RobinHood.RHTable.ofList",
-  "SeLe4n.Kernel.RobinHood.countOccupied",
-  "SeLe4n.Kernel.RobinHood.findLoop",
-  "SeLe4n.Kernel.RobinHood.insertLoop",
-  "SeLe4n.Kernel.RobinHood.instEmptyCollectionRHTableOfBEqOfHashable",
   "SeLe4n.Kernel.RunQueue.instMembershipThreadId",
   "SeLe4n.Kernel.SchedContext.instInhabited",
   "SeLe4n.Kernel.SchedContext.tokensBefore",
@@ -1458,26 +1453,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Reply.instDecidableWellFormed",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHEntry.shiftedBack",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.emptyImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.eraseAt",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.backshiftLoop",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.backshiftLoopImpl",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {

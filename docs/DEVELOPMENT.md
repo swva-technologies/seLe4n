@@ -103,7 +103,7 @@ lake build <Module.Path>      # ONE module — see the rule below
 **Before committing any `.lean` file, build that module by name:**
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge     # after editing Bridge.lean
+lake build SeLe4n.Model.ObjectStore     # after editing ObjectStore.lean
 ```
 
 `lake build` on the default target is **not sufficient**. It builds only what
@@ -495,7 +495,6 @@ SeLe4n/Kernel/Service/           Service orchestration + policy
 SeLe4n/Kernel/Architecture/      ARM64 page tables, exceptions, interrupts, TLB/cache,
                                  register/syscall decode, IPC buffer validation, faults
 SeLe4n/Kernel/InformationFlow/   Security labels, projection, non-interference
-SeLe4n/Kernel/RobinHood/         Verified Robin Hood hash table
 SeLe4n/Kernel/SchedContext/      CBS budgets, replenishment queue, MCP authority
 SeLe4n/Kernel/Concurrency/       Locks, memory model, SMP assumption inventory
 SeLe4n/Kernel/CrossSubsystem.lean  Cross-subsystem invariants, discharge index marker

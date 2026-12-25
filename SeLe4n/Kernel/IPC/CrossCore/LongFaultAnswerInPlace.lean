@@ -34,7 +34,7 @@ None builds the fault record, the reply's message, the outcome or a frame.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- Reply word `i` of a long fault reply, or the faulted thread's own
 `fallback` past the `len` words the reply supplied: word `i` of the

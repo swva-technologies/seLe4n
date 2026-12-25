@@ -30,7 +30,7 @@ built (`receiveFaultTake_delivered_ok`).
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **A receive taking a queued caller writes only its slots**: the pop's
 (`sendWakesInPlace`, on the send queue), the receiver an unreserved thread

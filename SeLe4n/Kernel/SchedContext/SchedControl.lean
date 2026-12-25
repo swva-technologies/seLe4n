@@ -11,7 +11,6 @@ import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.SchedContext.ReplenishAffinity
 import SeLe4n.Kernel.Scheduler.SchedulerLinkFrame
 import SeLe4n.Kernel.IPC.Operations.Endpoint
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 
 /-!
 # Configure through a core's scheduling control
@@ -46,7 +45,6 @@ open SeLe4n
 open SeLe4n.Kernel.Concurrency (bootCoreId)
 open SeLe4n.Model
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 
 /-- **The thread a configure through core `core`'s control moves**: the context's
 bound thread, when it is homed on another core; `none` when the context is bound

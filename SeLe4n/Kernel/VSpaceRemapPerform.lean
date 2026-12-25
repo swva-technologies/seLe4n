@@ -24,7 +24,6 @@ by `vspaceMapAdmittedAt_of_remap`), proven equal to the specification
 namespace SeLe4n.Kernel
 open SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood in
 /-- The unmap's writes, read at the object table, the ASID pool table and the
 machine: the root rewritten in its slot without the mapping, then (WS-SX SX53.3
 part 3.5.2) the page's leaf entry invalidated in its table's slot, the rest as
@@ -67,7 +66,6 @@ theorem vspaceUnmapPerformAt_fields {ec : Concurrency.CoreId} {asid : SeLe4n.ASI
       Architecture.tlbShootdownBroadcastCoalescing,
       Architecture.recordIcacheMaintenance, Architecture.icInvalidateBroadcast, hOw, hAw, hMw]
 
-open SeLe4n.Kernel.RobinHood in
 /-- **The unmap in place, key by key**: the root holds the address's erase, a
 key holding a page table still holds one (its leaf entry the one written), and
 every other key is as it was. -/
@@ -215,7 +213,6 @@ theorem leafDescriptorAt_vspaceUnmapPerformAt {ec : Concurrency.CoreId} {asid : 
   exact Architecture.leafDescriptorAt_writeSlotEntry_zero
     (Architecture.writeSlotEntry_eq_state _ _ _ _ _ _)
 
-open SeLe4n.Kernel.RobinHood in
 /-- **A remap's map half is admitted on the state its unmap leaves**: the
 refusals passed before the unmap, and the unmap clears exactly the two the
 fresh mapping adds — the capability's live record and the address already
@@ -284,7 +281,6 @@ theorem vspaceMapAdmittedAt_of_remap (ec : Concurrency.CoreId)
   simp [hErase, hWin, hCan, hPa, hWx,
     Architecture.pageMappingAligned, hAl.1, hAl.2, hA0, hNI, hH0, hRoom]
 
-open SeLe4n.Kernel.RobinHood in
 /-- **An admitted remap is its writes**: the unmap in place, then the map in
 place on the state it leaves — no refusal after the first write. -/
 theorem vspaceMapOrRemapFromFrameCap_of_remapAdmitted (tid : SeLe4n.ThreadId)

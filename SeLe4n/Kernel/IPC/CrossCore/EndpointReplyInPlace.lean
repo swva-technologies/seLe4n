@@ -25,7 +25,7 @@ a key where it stands or maps one slot's value, so no key moves.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- The reply object a delivered reply consumes. -/
 @[inline] def replyConsumedObject : KernelObject → KernelObject
