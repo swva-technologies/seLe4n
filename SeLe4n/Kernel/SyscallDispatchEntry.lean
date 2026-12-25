@@ -717,12 +717,12 @@ receiver's `receive_cnode`, `receive_index` and `receive_depth`, three adjacent
 words of its IPC buffer, so one page (`ipcBufferWords_within_alignment`),
 captured into the core's buffer from pair `idx` as one run; the next free pair
 is answered.  A receiver whose buffer does not resolve has none read. -/
-@[inline] def captureReceivePath (st : SystemState) (rtcb : TCB) (idx : Nat) : BaseIO Nat :=
+@[inline] def captureReceivePath (st : SystemState) (rtcb : TCB) (idx : UInt64) : BaseIO UInt64 :=
   match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
       (Architecture.IpcBufferRead.lookupIPCBuffer true st rtcb)
       Architecture.IpcBufferRead.ipcBufferReceiveCNodeWord with
   | some pa => do
-    Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.word 3
+    Platform.FFI.ffiCaptureUserWords idx pa.word 3
     pure (idx + 3)
   | none => pure idx
 
@@ -738,15 +738,15 @@ the entry reaches.  Inlined, the compiler hoisted those constants under this
 declaration's name, which then outlived the inlining in the linked image.  Its
 arguments and answer are scalars, so the call builds nothing. -/
 def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
-    (idx : Nat) : BaseIO Nat :=
+    (idx : UInt64) : BaseIO UInt64 :=
   let count := (msgInfo >>> 7) &&& 0x3
   if count == 0 then pure idx else
   match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
       (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb)
       (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0) with
   | some pa => do
-    Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.word count
-    pure (idx + count.toUInt8.toNat)
+    Platform.FFI.ffiCaptureUserWords idx pa.word count
+    pure (idx + count)
   | none => pure idx
 
 /-- **WS-ZA ZA5.2: the overflow words a receive reads from the sender it takes**
@@ -767,24 +767,32 @@ def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n.ThreadId)
 WS-ZA ZA5.2): read a thread's overflow slots from RAM**, run by run, into the
 executing core's entry-word buffer from pair `idx`, answering the next free
 pair.  The recursion is `IpcBufferRead.overflowRunsFrom`'s, step for step —
-the same `nextResolvedSlot` and `runExtent`, the same `fuel` — with each run
+the same `nextResolvedSlot` and `runExtent`, read on words
+(`nextResolvedSlotW_toNat`, `runExtentW_toNat`: slots and run lengths stay
+far below `2 ^ 32`), the same `fuel` — with each run
 handed to the HAL (`ffiCaptureUserWords`) where that one conses it onto a list,
 so the runs read are the runs `expandRuns_overflowRuns` proves are the slots
 the decode reads, and `overflowRuns_within_page` proves the HAL never refuses.
 Every argument and answer is a scalar, so nothing is allocated. -/
-def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop : Nat) :
-    Nat → Nat → Nat → BaseIO Nat
-  | 0, _, idx => pure idx
-  | fuel + 1, i, idx =>
-    let s := Architecture.IpcBufferRead.nextResolvedSlot st tcb i (stop - i)
+def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop fuel i idx : UInt64) :
+    BaseIO UInt64 :=
+  if _hf : fuel = 0 then pure idx
+  else
+    let s := Architecture.IpcBufferRead.nextResolvedSlotW st tcb i (stop - i)
     if s < stop then
-      match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb s false with
+      match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
       | some pa => do
-        let len := Architecture.IpcBufferRead.runExtent st tcb pa.toNat (s + 1) 1 (stop - (s + 1))
-        Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.word len.toUInt64
-        captureOverflowRuns st tcb stop fuel (s + len) (idx + len)
+        let len := Architecture.IpcBufferRead.runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1))
+        Platform.FFI.ffiCaptureUserWords idx pa.word len
+        captureOverflowRuns st tcb stop (fuel - 1) (s + len) (idx + len)
       | none => pure idx
     else pure idx
+termination_by fuel.toNat
+decreasing_by
+  all_goals
+    rw [Architecture.IpcBufferRead.toNat_sub_one_of_ne_zero _hf]
+    have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp (by simpa using e))
+    omega
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -817,7 +825,7 @@ overflow reads nothing.
 (`captureOverflowRuns`), so no address list, run list, batch array or cell per
 word is built: the entry allocates nothing for its overflow words. -/
 @[inline] def captureEntryWords (execCore : CoreId) (syscallId : UInt32)
-    (capWord msgInfo replyWord : UInt64) : BaseIO Nat := do
+    (capWord msgInfo replyWord : UInt64) : BaseIO UInt64 := do
   let st ← Platform.FFI.getKernelState
   match st.scheduler.currentOnCore execCore with
   | none => pure 0
@@ -831,7 +839,7 @@ word is built: the entry allocates nothing for its overflow words. -/
       -- below are keyed on it, as the step's decode is
       let opCode := (operationCodeOfWords st tcb (Syscall.wordOfNumber syscallId) capWord
         msgInfo).toUInt32
-      let stop := Architecture.IpcBufferRead.overflowStop msgInfo
+      let stop := Architecture.IpcBufferRead.overflowStopW msgInfo
       let n0 ← captureOverflowRuns st tcb stop stop 0 0
       let n1 ← captureSenderCapAddrs st tcb msgInfo n0
       let ks := rendezvousSenderCode st tid opCode capWord
@@ -839,7 +847,7 @@ word is built: the entry allocates nothing for its overflow words. -/
           match st.getTcb? ⟨ks⟩ with
           | some stcb =>
             let sInfo := readRegWord stcb.registerContext SeLe4n.arm64DefaultLayout.msgInfoReg
-            let sstop := Architecture.IpcBufferRead.overflowStop sInfo
+            let sstop := Architecture.IpcBufferRead.overflowStopW sInfo
             let n2 ← captureOverflowRuns st stcb sstop sstop 0 n1
             captureSenderCapAddrs st stcb sInfo n2
           | none => pure n1
@@ -1007,7 +1015,8 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
       let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped
         (SeLe4n.Model.SystemState.withKernelHeapFreeBytes
           (Architecture.IpcBufferRead.syncUserWords
-            (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes wordCount)
+            (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes
+            (wordToNatSmall wordCount))
           heapFree.toNat)
       let post := Architecture.IpcBufferRead.clearUserWords r.2
       ((r.1, Architecture.restoreCommitKindOnCore post execCore,
@@ -1100,7 +1109,8 @@ theorem syscallDispatchCrossCoreEntry_def :
             let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped
               (SeLe4n.Model.SystemState.withKernelHeapFreeBytes
                 (Architecture.IpcBufferRead.syncUserWords
-                  (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes wordCount)
+                  (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes
+            (wordToNatSmall wordCount))
                 heapFree.toNat)
             let post := Architecture.IpcBufferRead.clearUserWords r.2
             ((r.1, Architecture.restoreCommitKindOnCore post execCore,
