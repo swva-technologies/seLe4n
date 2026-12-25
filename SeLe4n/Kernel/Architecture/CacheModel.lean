@@ -98,7 +98,6 @@ inductive CacheLineState where
   /-- Line present and modified. Memory is stale. Must writeback before
       eviction or before other agents (DMA, page table walker) read memory. -/
   | dirty
-  deriving DecidableEq, BEq
 
 /-- Abstract cache state. Maps physical addresses (at cache-line granularity)
 to their cache line state. The abstract model uses function representation;

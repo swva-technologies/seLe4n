@@ -105,8 +105,6 @@ def empty : RunQueueEnds where
     rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]
     simp [bitAt]
 
-instance : Inhabited RunQueueEnds := ⟨empty⟩
-
 /-- The code of the first thread queued at domain `d` and priority `p`, 0 when
 none is. -/
 def headOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=

@@ -591,7 +591,6 @@ inductive DCacheMaintenance where
   | invalidateByVA (paddr : SeLe4n.PAddr)
   /-- `DC CIVAC` — clean and invalidate by VA to PoC. -/
   | cleanInvalidateByVA (paddr : SeLe4n.PAddr)
-  deriving DecidableEq, Inhabited
 
 /-- **WS-SM SM7.D.2**: the effect of one data-cache maintenance operation on
 one PE's view, routed to the AG8-B single-core operations. -/
@@ -741,7 +740,7 @@ inductive KernelCodeWriteSite where
       recorded as `PhysicalWrite.zeroPage` and performed by the HAL — the only
       path by which memory reaches a thread. -/
   | carveScrub
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- **WS-SM SM7.D.2**: the enumeration of kernel code-write sites. -/
 def kernelCodeWriteSites : List KernelCodeWriteSite :=
@@ -973,7 +972,6 @@ mappings) must be modelled and proven in the same cut. -/
 inductive CoherentAgent where
   /-- A processing element of the platform. -/
   | core (c : CoreId)
-  deriving DecidableEq
 
 /-- **WS-SM SM7.D.3**: the modelled coherent agents — exactly the platform's
 PEs. -/

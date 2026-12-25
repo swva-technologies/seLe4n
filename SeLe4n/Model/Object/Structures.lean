@@ -41,10 +41,6 @@ instance : LawfulBEq PagePermissions where
     simp only [BEq.beq]
     cases a; simp
 
-instance : Hashable PagePermissions where
-  hash p := mixHash (hash p.read) (mixHash (hash p.write) (mixHash (hash p.execute)
-            (mixHash (hash p.user) (hash p.cacheable))))
-
 /-- T6-A/M-NEW-6: Explicit read-only permissions — least-privilege default for VSpace map
 operations. Callers must explicitly request write or execute permissions.
 Fields: `read := true`, all others `false` except `cacheable := true`. -/
@@ -2124,7 +2120,6 @@ inductive DerivationOp where
   carve — seL4's `Untyped_Retype`, whose new capabilities are CDT children of
   the untyped's.  Revoking the untyped capability therefore reaches them. -/
   | retype
-  deriving DecidableEq
 
 -- The tree's nodes are slot addresses (`SlotRef`, in `Model/Object/Types.lean`):
 -- since WS-ZA ZA5.3 part 2 a slot is its own derivation node, as seL4's
@@ -2139,7 +2134,6 @@ structure CapDerivationEdge where
   parent : SlotRef
   child : SlotRef
   op : DerivationOp
-  deriving DecidableEq
 
 namespace CapDerivationEdge
 

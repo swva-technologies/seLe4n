@@ -55,7 +55,6 @@ inductive CapType where
   | asidControl
   /-- WS-SX SX53.2 (D84): seL4's `ASIDPool` capability. -/
   | asidPool
-  deriving DecidableEq
 
 /-- The type of a capability, its object's kind read in place. -/
 @[inline] def CapType.ofCap (st : SystemState) (cap : Capability) : CapType :=

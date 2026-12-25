@@ -174,28 +174,6 @@ structure LockSet where
 
 namespace LockSet
 
-/-- WS-SM SM3.B: structural equality on `LockSet` reduces to equality
-on the `pairs` field.
-
-The well-formedness witness `hUniqueKeys` is a `Nodup` proof, which
-is propositionally unique (proof irrelevance for Props), so two
-`LockSet`s with the same `pairs` are definitionally equal at the
-structure level.
-
-Audit-pass-1 cleanup: removed a no-op `simp only at h` that was a
-leftover from an earlier proof attempt — the `obtain` destructuring
-reduces `s₁.pairs` and `s₂.pairs` to `p₁` and `p₂` automatically,
-so `h` is already `p₁ = p₂` after destructuring. -/
-instance : DecidableEq LockSet := fun s₁ s₂ =>
-  if h : s₁.pairs = s₂.pairs then
-    .isTrue (by
-      obtain ⟨p₁, h₁⟩ := s₁
-      obtain ⟨p₂, _h₂⟩ := s₂
-      subst h
-      rfl)
-  else
-    .isFalse (fun heq => h (heq ▸ rfl))
-
 /-- WS-SM SM3.B: the empty `LockSet` — a transition with no locks (rare).
 
 The well-formedness witness is `List.Pairwise.nil` (the empty list

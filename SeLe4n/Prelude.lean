@@ -548,7 +548,7 @@ end Priority
 /-- Interrupt request line identifier. -/
 structure Irq where
   val : Nat
-deriving DecidableEq, Inhabited
+deriving DecidableEq
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -2396,7 +2396,7 @@ inductive ObjectKind where
   | cnode
   | vspaceRoot
   | untyped
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- AK7-F.1 (F-M04): An object identifier tagged with its declared kind.
 The `val` field is the same unbounded `Nat` used by the base `ObjId`;
@@ -2406,7 +2406,6 @@ distinguishes, e.g., a `ThreadId`-sourced lookup from a
 structure KindedObjId where
   val  : Nat
   kind : ObjectKind
-  deriving DecidableEq, Inhabited
 
 namespace KindedObjId
 

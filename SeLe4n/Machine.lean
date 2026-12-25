@@ -27,7 +27,7 @@ open Kernel.Concurrency (numCores CoreId bootCoreId)
     between register indices and other Nat-typed fields. -/
 structure RegName where
   val : Nat
-  deriving DecidableEq, Hashable, Inhabited
+  deriving DecidableEq, Hashable
 
 namespace RegName
 
@@ -71,7 +71,7 @@ end RegName
 structure RegValue where
   /-- The register's machine word. -/
   word : UInt64
-  deriving DecidableEq, Hashable, Inhabited
+  deriving DecidableEq, Hashable
 
 namespace RegValue
 
@@ -685,7 +685,6 @@ structure SystemRegisterFile where
   mair_el1 : UInt64 := 0
   /-- VBAR_EL1: Vector Base Address Register (exception vector table base) -/
   vbar_el1 : UInt64 := 0
-  deriving DecidableEq
 
 instance : Inhabited SystemRegisterFile where
   default := {}
@@ -1404,7 +1403,7 @@ structure InterruptLineSet where
   w2 : UInt64 := 0
   w3 : UInt64 := 0
   w4 : UInt64 := 0
-  deriving DecidableEq, Inhabited
+  deriving Inhabited
 
 namespace InterruptLineSet
 
@@ -2524,7 +2523,6 @@ theorem zeroMemoryRange_zero_size_memory
 inductive SystemRegisterIndex where
   | elr_el1 | esr_el1 | spsr_el1 | far_el1
   | sctlr_el1 | tcr_el1 | ttbr0_el1 | ttbr1_el1 | mair_el1 | vbar_el1
-  deriving DecidableEq
 
 /-- AG3-G: Read a system register by index. -/
 def readSystemRegister (ms : MachineState) (idx : SystemRegisterIndex) : UInt64 :=
@@ -2838,7 +2836,6 @@ structure SyscallRegisterLayout where
   msgRegs       : Array RegName
   replyReg      : RegName
   syscallNumReg : RegName
-  deriving DecidableEq
 
 /-- Default ARM64 syscall register layout following the seL4 convention:
     - x0: capability pointer (destination cap address)

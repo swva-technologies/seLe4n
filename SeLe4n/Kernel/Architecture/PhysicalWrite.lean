@@ -99,7 +99,6 @@ inductive PhysicalWrite where
       bound to, and by the acknowledge (`seL4_IRQHandler_Ack`); the model
       performs the same write on `MachineState.setIrqLineMask`. -/
   | setInterruptMask (line : Nat) (masked : Bool)
-  deriving DecidableEq
 
 namespace PhysicalWrite
 
@@ -299,8 +298,6 @@ def empty : PhysicalWriteLedger where
   count := 0
   encodes := by simp [decodeLedger]
   room := Nat.zero_le _
-
-instance : Inhabited PhysicalWriteLedger := ⟨empty⟩
 
 @[simp] theorem toList_empty : empty.toList = [] := by simp [toList, empty]
 

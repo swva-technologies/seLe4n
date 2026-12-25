@@ -96,7 +96,6 @@ inductive SynchronousExceptionClass where
   | unknownReason   -- Unclassified synchronous exception
   | kernelAbort     -- Data or instruction abort taken from the current EL: the kernel faulted
   | fpAccess        -- WS-BP BP7.9: a trapped FP/SIMD access (EC 0x07): the lazy FP switch
-  deriving DecidableEq
 
 /-- AG3-C: Exception context — captures the ARM64 exception registers
     saved on exception entry. All values are `UInt64` matching the
@@ -110,7 +109,6 @@ structure ExceptionContext where
   spsr : UInt64
   /-- FAR_EL1: Fault Address Register -/
   far : UInt64
-  deriving DecidableEq, Inhabited
 
 /-- AG3-C: Extract the Exception Class (EC) field from ESR_EL1.
     EC is bits [31:26] — a 6-bit field identifying the exception reason. -/
@@ -629,7 +627,6 @@ inductive FaultReplyOutcome where
   /-- The handler declined to resume the thread: it stays `.Inactive`
       (seL4's `setThreadState(receiver, ThreadState_Inactive)`). -/
   | abandon
-  deriving DecidableEq, Inhabited
 
 namespace FaultReplyOutcome
 

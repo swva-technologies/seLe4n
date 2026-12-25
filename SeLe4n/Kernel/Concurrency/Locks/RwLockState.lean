@@ -49,7 +49,7 @@ inductive AccessMode where
   | read
   /-- Writer (exclusive) access. -/
   | write
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- **WS-SM SM2.C.1**: the abstract state of an RwLock primitive.
 

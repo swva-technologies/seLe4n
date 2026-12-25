@@ -67,7 +67,7 @@ inductive ReturnShape where
   /-- `x0` = badge, `x1` = `MessageInfo`, `x2`-`x5` = message registers
   (`.receive`, `.call`, `.replyRecv`). -/
   | message
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 -- ============================================================================
 -- §2  syscallReturnShape — a total function, not a list (RA.A.2)
@@ -1661,7 +1661,6 @@ inductive SyscallOutcome where
   saved program counter to the `SVC` (`restartAtSvc`) and the trap layer moves
   `ELR` back by one instruction. -/
   | restarts
-  deriving DecidableEq
 
 namespace SyscallOutcome
 
@@ -1913,7 +1912,7 @@ structure FaultRestartFrame where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 namespace FaultRestartFrame
 

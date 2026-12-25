@@ -55,7 +55,6 @@ exhaustion from structural DTB malformation. -/
 inductive DeviceTreeParseError where
   | fuelExhausted  : DeviceTreeParseError
   | malformedBlob  : DeviceTreeParseError
-  deriving BEq
 
 /-- S6-F: A peripheral device entry in the device tree.
     Describes a single MMIO-mapped hardware peripheral. -/

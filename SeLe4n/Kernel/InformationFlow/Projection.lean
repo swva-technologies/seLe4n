@@ -28,7 +28,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 /-- Observer descriptor for IF-M1 projections. -/
 structure IfObserver where
   clearance : SecurityLabel
-  deriving DecidableEq
 
 /-- Projection result used by IF-M1 low-equivalence statements.
 

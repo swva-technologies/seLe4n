@@ -45,7 +45,6 @@ inductive ArchAssumption where
       `bootFromPlatform_singleCore_witness` and SM4.E.2 replaced it with
       this `∀ c : CoreId` form). -/
   | singleCoreOperation
-  deriving DecidableEq
 
 /-- Typed boot-boundary contract skeleton consumed by later adapters.
     V4-G/M-HW-6: Extended with substantive boot precondition checks for

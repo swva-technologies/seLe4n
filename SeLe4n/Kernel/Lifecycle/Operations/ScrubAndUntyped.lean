@@ -1095,7 +1095,6 @@ inductive CarveRequest where
       `ARM_ASIDControl_MakePool` makes of a 4 KiB untyped.  Only the MakePool
       asks for one (`asidControlMakePool`); the retype decode makes none. -/
   | asidPool (slot : Nat)
-  deriving DecidableEq
 
 /-- **WS-BP BP7.1 (`v0.36.12`): the page table a carve makes** — installed
 nowhere, on the page at the free index, the same page

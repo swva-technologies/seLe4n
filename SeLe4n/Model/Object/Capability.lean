@@ -37,7 +37,6 @@ inductive AccessRight where
   -- capability transfer: that is `grant`'s alone.
   | grantReply
   | retype        -- WS-H15c/A-42: lifecycle retype operations
-  deriving DecidableEq
 
 namespace AccessRight
 
@@ -449,7 +448,6 @@ structure FrameMapping where
       unique for the frame's lifetime, and a frame outlives every record that
       names it (a reset refuses while any capability to it survives). -/
   epoch : UInt64 := 0
-  deriving DecidableEq
 
 /-- **WS-BP BP7.1 (`v0.36.7`): one page as an address space maps it** — the
 ASID, the virtual address and the physical page the translation names.  The
@@ -472,7 +470,6 @@ structure MappedPage where
   /-- The mapping epoch the capability's record names (`FrameMapping.epoch`),
       read only when `byEpoch`. -/
   epoch : UInt64 := 0
-  deriving DecidableEq
 
 /-- WS-F5/D2b: Capability with order-independent rights set.
     `rights` is an `AccessRightSet` (bitmask), replacing the prior `List AccessRight`.
@@ -1237,7 +1234,6 @@ structure TransferCap where
       between the two.  Since WS-ZA ZA5.3 part 2 the slot is the tree's node,
       as seL4's `cte_t` is its own mapping-database node. -/
   srcSlot : SlotRef
-  deriving DecidableEq
 
 /-- A transfer capability with its source slot spelled out.
 
@@ -1374,7 +1370,6 @@ inductive IpcTimeoutResult where
       The thread has been unblocked, removed from the endpoint queue, and
       re-enqueued in the RunQueue with a timeout error code. -/
   | timedOut
-  deriving DecidableEq
 
 /-- Per-thread IPC scheduler-visible status.
 
@@ -1571,7 +1566,7 @@ inductive ThreadState where
   | BlockedNotif
   | Inactive
   | Restart
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- Thread Control Block.
 

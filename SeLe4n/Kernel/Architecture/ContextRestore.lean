@@ -329,7 +329,6 @@ inductive RestoreTarget where
   /-- The core's current thread has no TCB (a broken state the invariants
   exclude): nothing to install. -/
   | none
-  deriving Inhabited
 
 /-- **WS-BP BP7.4: the target the committed state names for core `c`.**
 

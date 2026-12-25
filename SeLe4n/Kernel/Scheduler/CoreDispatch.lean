@@ -977,7 +977,7 @@ inductive ContextSwitchSite where
   /-- The vacated-core successor dispatch added in review round 17
       (`scheduleLocalSuccessor`, in `syscallDispatchCrossCoreEntry`). -/
   | vacatedCoreSuccessor
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- WS-SM SM8.B: the enumeration. -/
 def contextSwitchSites : List ContextSwitchSite :=

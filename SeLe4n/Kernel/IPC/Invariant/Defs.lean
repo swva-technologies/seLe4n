@@ -3291,7 +3291,6 @@ inductive CancelledMiddleCallerPolicy where
   callee that is still running on it, and unwinding the frames between costs
   `O(depth)`. -/
   | reclaimToCancelledThread
-  deriving DecidableEq
 
 /-- **WS-ZA ZA6.33: this kernel severs at the cut, as seL4-MCS does.**
 

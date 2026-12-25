@@ -50,14 +50,13 @@ open SeLe4n.Model
     L3 covers VA[20:12]. Each level has 512 entries (9 bits). -/
 inductive PageTableLevel where
   | l0 | l1 | l2 | l3
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- Memory shareability domain per ARM ARM D8.5.10. -/
 inductive Shareability where
   | nonShareable
   | outerShareable
   | innerShareable
-  deriving DecidableEq, Inhabited
 
 /-- Access permission encoding per ARM ARM D8.5.5 (AP[2:1]).
     Controls EL0/EL1 read/write access. -/
@@ -66,7 +65,6 @@ inductive AccessPermission where
   | rwAll   -- AP=0b01: RW at EL1 and EL0
   | roEL1   -- AP=0b10: RO at EL1, no EL0 access
   | roAll   -- AP=0b11: RO at EL1 and EL0
-  deriving DecidableEq, Inhabited
 
 /-- Page table descriptor attributes per ARM ARM D8.3.
     Captures the full attribute set from a block/page descriptor. -/
@@ -79,7 +77,6 @@ structure PageAttributes where
   uxn         : Bool             -- Unprivileged Execute Never (bit 54)
   contiguous  : Bool             -- Contiguous hint (bit 52)
   dirty       : Bool             -- DBM dirty bit (bit 51)
-  deriving DecidableEq, Inhabited
 
 /-- **The MAIR index of a thread's page**, the one owner of the memory type
 every user page descriptor carries: a cacheable page is Normal write-back
@@ -89,30 +86,6 @@ every user page descriptor carries: a cacheable page is Normal write-back
 and the staged ARMv8 backend (`fromPagePermissions`) both read it. -/
 @[inline] def userPageAttrIndex (cacheable : Bool) : Fin 8 :=
   if cacheable then ⟨0, by omega⟩ else ⟨1, by omega⟩
-
-instance : BEq PageTableLevel where
-  beq a b := match a, b with
-    | .l0, .l0 | .l1, .l1 | .l2, .l2 | .l3, .l3 => true
-    | _, _ => false
-
-instance : BEq Shareability where
-  beq a b := match a, b with
-    | .nonShareable, .nonShareable
-    | .outerShareable, .outerShareable
-    | .innerShareable, .innerShareable => true
-    | _, _ => false
-
-instance : BEq AccessPermission where
-  beq a b := match a, b with
-    | .rwEL1, .rwEL1 | .rwAll, .rwAll
-    | .roEL1, .roEL1 | .roAll, .roAll => true
-    | _, _ => false
-
-instance : BEq PageAttributes where
-  beq a b :=
-    a.attrIndex == b.attrIndex && a.ap == b.ap && a.sh == b.sh &&
-    a.af == b.af && a.pxn == b.pxn && a.uxn == b.uxn &&
-    a.contiguous == b.contiguous && a.dirty == b.dirty
 
 -- ============================================================================
 -- AG6-A-ii: Page table descriptor inductive
@@ -128,7 +101,6 @@ inductive PageTableDescriptor where
   | block (outputAddr : PAddr) (attrs : PageAttributes)
   | table (nextTableAddr : PAddr)
   | page  (outputAddr : PAddr) (attrs : PageAttributes)
-  deriving DecidableEq
 
 -- ============================================================================
 -- AG6-A-iii: Encode function (descriptor → UInt64)

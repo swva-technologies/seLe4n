@@ -45,7 +45,7 @@ inductive LockKey where
   | runQueue (c : CoreId)
   /-- Core `c`'s replenish-queue lock. -/
   | replenishQueue (c : CoreId)
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 namespace LockKey
 

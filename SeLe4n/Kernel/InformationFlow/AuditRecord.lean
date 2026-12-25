@@ -130,7 +130,6 @@ structure RenderedDeclassificationBasis where
   kernelIssued : Bool
   /-- The human-readable designation (`DeclassificationBasis.render`). -/
   designation : String
-  deriving DecidableEq
 
 namespace DeclassificationBasis
 

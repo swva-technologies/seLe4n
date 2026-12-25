@@ -345,8 +345,6 @@ been opened to be waited on).  Witnessed quiescent by
 `initial_shootdownQuiescent` and bounded by `initial_pendingBounded`. -/
 def initial : TlbShootdownState := {}
 
-instance : Inhabited TlbShootdownState := ⟨initial⟩
-
 /-! ### Per-core accessors (path-a)
 
 Per the SM4.B path-a discipline (WS-SM SM4
@@ -2605,7 +2603,7 @@ model's pending queues: posting precedes the lock and the catch-up
 drain follows it, so a queue can hold several rounds' descriptors —
 which is why the drain is window-restricted (SM7.F.3). -/
 structure ShootdownRoundLockId where
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- **WS-SM SM7.A audit**: the round lock is unique — the type has one
 value, so a lock-set can never name two distinct round locks. -/

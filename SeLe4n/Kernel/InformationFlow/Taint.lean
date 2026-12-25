@@ -313,8 +313,6 @@ carrying, so `saturated = true` and a non-empty `tags` list is not a shape the
 API produces (`insert_saturated`, `join_saturated`). -/
 def top : DeclassificationTaint := ⟨true, [], by simp, trivial, by simp⟩
 
-instance : Inhabited DeclassificationTaint := ⟨empty⟩
-
 /-- WS-SM SM9.D.1: **does this taint carry the identity `t`?**
 
 `true` for every `t` on a saturated value — that is what "tainted by everything"

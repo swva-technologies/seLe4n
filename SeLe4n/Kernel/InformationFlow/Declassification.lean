@@ -833,11 +833,6 @@ epoch alone; draining removes `d` entries and advances the epoch by exactly `d`
 def declassificationTrailWellFormed (st : SystemState) : Bool :=
   auditTimestampsFrom st.declassificationAuditEpoch st.declassificationAuditLog
 
-/-- WS-SM SM9.A.1a: decidable, like the predicate it generalises — an audit
-consumer can check a concrete snapshot. -/
-instance (st : SystemState) : Decidable (declassificationTrailWellFormed st = true) :=
-  inferInstanceAs (Decidable (_ = true))
-
 /-- WS-SM SM9.A.1a: at boot the epoch is `0` and the trail is empty, so the
 epoch-relative predicate reduces to SM8.C's 0-anchored one. -/
 @[simp] theorem default_declassificationTrailWellFormed :

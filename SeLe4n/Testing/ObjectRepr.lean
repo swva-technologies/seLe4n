@@ -6,7 +6,7 @@
   This is free software, and you are welcome to redistribute it
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import SeLe4n
+import SeLe4n.Testing.ObjectComparison
 
 /-!
 # Test-only `Repr` and `ToString` of the kernel's values

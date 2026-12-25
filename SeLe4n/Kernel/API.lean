@@ -235,7 +235,6 @@ structure SyscallGate where
   capAddr      : SeLe4n.CPtr
   /-- The access right required for this syscall. -/
   requiredRight : Option AccessRight
-  deriving DecidableEq
 
 /-- The object the gate's root capability names (`TCB.spaceCellObject`): the
 caller's CSpace root CNode, read by the lock footprints. -/

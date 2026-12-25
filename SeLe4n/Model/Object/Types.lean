@@ -1562,7 +1562,6 @@ The endpoint stores only queue boundaries. -/
 structure IntrusiveQueue where
   head : Option SeLe4n.ThreadId := none
   tail : Option SeLe4n.ThreadId := none
-  deriving DecidableEq
 
 /-- A queue's ends as they read back once stored as link words
 (`SeLe4n.ThreadId.linkNorm`): the reserved id reads as none. -/
@@ -3181,7 +3180,7 @@ inductive Syscall where
   | wait
   | nbWait
   | yield
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 namespace Syscall
 
@@ -3761,7 +3760,6 @@ structure SyscallDecodeResult where
       `replyRegister` (x6 on ARM64, `SyscallRegisterLayout.replyReg`): the
       reply capability a receive passes and a reply-receive replies through. -/
   replyCPtr    : SeLe4n.CPtr := SeLe4n.CPtr.sentinel
-  deriving DecidableEq
 
 /-! ### The interrupt nodes' reserved ids
 
