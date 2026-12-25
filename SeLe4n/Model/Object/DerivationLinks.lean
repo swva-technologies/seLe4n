@@ -51,7 +51,7 @@ def set (L : LinkView) (r : SlotRef) (f : LinkField) (v : Option SlotRef) : Link
 
 theorem set_ne (L : LinkView) {r r' : SlotRef} {f f' : LinkField} (v : Option SlotRef)
     (h : r' ≠ r ∨ f' ≠ f) : L.set r f v r' f' = L r' f' := by
-  unfold set; rw [if_neg]; rintro ⟨h1, h2⟩; rcases h with h | h <;> contradiction
+  unfold set; rw [ite_eq_right]; rintro ⟨h1, h2⟩; rcases h with h | h <;> contradiction
 
 theorem set_ne_slot (L : LinkView) {r r' : SlotRef} (f f' : LinkField) (v : Option SlotRef)
     (h : r' ≠ r) : L.set r f v r' f' = L r' f' := L.set_ne v (.inl h)
@@ -93,7 +93,7 @@ theorem decodeLink_codes (v : Option SlotRef) (hv : ∀ r, v = some r → r.cnod
   | none => rfl
   | some r =>
     have h := hv r rfl
-    rw [decodeLink, if_neg (show linkNodeCode (some r) ≠ 0 from h)] <;> rfl
+    rw [decodeLink, ite_eq_right (show linkNodeCode (some r) ≠ 0 from h)] <;> rfl
 
 /-- A slot's words read back as the slot, at a nonzero id. -/
 theorem decodeLink_ref (r : SlotRef) (h : r.cnode.word ≠ 0) :
@@ -189,11 +189,11 @@ theorem get_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w :
   have h0 : linkBase s f < a.size := by simp only [WordArray.size]; omega
   rw [writeLinkIn_eq]
   by_cases e1 : i = linkBase s f + 1
-  · subst e1; rw [if_pos rfl, WordArray.get_set_self _ h1]
-  · rw [if_neg e1, WordArray.get_set_ne _ (Ne.symm e1)]
+  · subst e1; rw [ite_eq_left rfl, WordArray.get_set_self _ h1]
+  · rw [ite_eq_right e1, WordArray.get_set_ne _ (Ne.symm e1)]
     by_cases e0 : i = linkBase s f
-    · subst e0; rw [if_pos rfl, WordArray.get_set_self _ h0]
-    · rw [if_neg e0, WordArray.get_set_ne _ (Ne.symm e0)]
+    · subst e0; rw [ite_eq_left rfl, WordArray.get_set_self _ h0]
+    · rw [ite_eq_right e0, WordArray.get_set_ne _ (Ne.symm e0)]
 
 /-- The CNode word of link `f` of slot `s` (0 when it has no target). -/
 @[inline] def linkNodeWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
@@ -253,9 +253,9 @@ theorem decode_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c 
   by_cases he : s' = s ∧ f' = f
   · obtain ⟨rfl, rfl⟩ := he
     have hne : linkBase s' f' ≠ linkBase s' f' + 1 := Nat.ne_of_lt (Nat.lt_succ_self _)
-    simp only [hne, if_false, if_true, and_self]
+    simp only [hne, ite_false, ite_true, and_self]
   · have ⟨n1, n2, n3, n4⟩ := linkBase_ne he
-    simp only [Ne.symm n1, Ne.symm n2, Ne.symm n3, Ne.symm n4, if_false, he]
+    simp only [Ne.symm n1, Ne.symm n2, Ne.symm n3, Ne.symm n4, ite_false, he]
 
 /-- The link words of a slot below `2 ^ rw` lie inside `8 * (slotLinkWords * 2 ^ rw)`
 bytes. -/
@@ -295,7 +295,7 @@ theorem succIn_of_not_mem : ∀ {l : List SlotRef} {w : SlotRef}, w ∉ l → su
   | [], _, _ => rfl
   | a :: l, w, h => by
     have ha : a ≠ w := fun e => h (e ▸ List.mem_cons_self ..)
-    simp only [succIn, if_neg ha]
+    simp only [succIn, ite_eq_right ha]
     exact succIn_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm))
 
 theorem predAux_of_not_mem : ∀ {l : List SlotRef} {prev : Option SlotRef} {w : SlotRef},
@@ -303,7 +303,7 @@ theorem predAux_of_not_mem : ∀ {l : List SlotRef} {prev : Option SlotRef} {w :
   | [], _, _, _ => rfl
   | a :: l, prev, w, h => by
     have ha : a ≠ w := fun e => h (e ▸ List.mem_cons_self ..)
-    simp only [predAux, if_neg ha]
+    simp only [predAux, ite_eq_right ha]
     exact predAux_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm))
 
 theorem predIn_of_not_mem {l : List SlotRef} {w : SlotRef} (h : w ∉ l) : predIn l w = none :=
@@ -315,7 +315,7 @@ theorem predAux_irrel : ∀ {l : List SlotRef} {prev prev' : Option SlotRef} {w 
   | [], _, _, _, _ => rfl
   | a :: l, prev, prev', w, h => by
     have ha : a ≠ w := fun e => h (by simp [e])
-    simp only [predAux, if_neg ha]
+    simp only [predAux, ite_eq_right ha]
 
 theorem predIn_cons (c : SlotRef) (l : List SlotRef) (w : SlotRef) :
     predIn (c :: l) w = if c = w then none else if l.head? = some w then some c else predIn l w := by
@@ -323,13 +323,13 @@ theorem predIn_cons (c : SlotRef) (l : List SlotRef) (w : SlotRef) :
   simp only [predAux]
   by_cases hc : c = w
   · simp [hc]
-  · rw [if_neg hc, if_neg hc]
+  · rw [ite_eq_right hc, ite_eq_right hc]
     by_cases hh : l.head? = some w
-    · rw [if_pos hh]
+    · rw [ite_eq_left hh]
       cases l with
       | nil => cases hh
       | cons a l => simp at hh; subst hh; simp [predAux]
-    · rw [if_neg hh]; exact predAux_irrel hh
+    · rw [ite_eq_right hh]; exact predAux_irrel hh
 
 theorem succIn_cons (c : SlotRef) (l : List SlotRef) (w : SlotRef) :
     succIn (c :: l) w = if c = w then l.head? else succIn l w := rfl
@@ -345,7 +345,7 @@ theorem drop_of_not_mem : ∀ {l : List SlotRef} {n : SlotRef}, n ∉ l → drop
   | [], _, _ => rfl
   | a :: l, n, h => by
     have ha : a ≠ n := fun e => h (e ▸ List.mem_cons_self ..)
-    rw [drop_cons, if_neg ha, drop_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm))]
+    rw [drop_cons, ite_eq_right ha, drop_of_not_mem (fun hm => h (List.mem_cons_of_mem _ hm))]
 
 /-- Unlinking `n` from a duplicate-free list: the head becomes `n`'s successor
 when `n` was the head. -/
@@ -357,7 +357,7 @@ theorem head_drop {l : List SlotRef} {n : SlotRef} (hnd : l.Nodup) :
     rw [drop_cons]
     by_cases ha : a = n
     · subst ha
-      simp only [if_true, List.head?_cons, succIn]
+      simp only [ite_true, List.head?_cons, succIn]
       rw [drop_of_not_mem (List.nodup_cons.mp hnd).1]
     · simp [ha]
 
@@ -381,20 +381,20 @@ theorem succIn_drop : ∀ {l : List SlotRef} {n w : SlotRef}, l.Nodup → w ≠ 
     by_cases ha : a = n
     · subst ha
       have hwl : succIn (a :: l) w = succIn l w := by simp [succIn, Ne.symm hw]
-      rw [if_pos rfl, hwl, succIn_drop hnd' hw]
+      rw [ite_eq_left rfl, hwl, succIn_drop hnd' hw]
       simp only [succIn]
       by_cases hs : succIn l w = some a
       · exact absurd (succIn_mem hs) haL
-      · rw [if_neg hs, if_neg hs]
-    · rw [if_neg ha]
+      · rw [ite_eq_right hs, ite_eq_right hs]
+    · rw [ite_eq_right ha]
       show (if a = w then (drop l n).head? else succIn (drop l n) w) =
         if (if a = w then l.head? else succIn l w) = some n then
           (if a = n then l.head? else succIn l n)
         else (if a = w then l.head? else succIn l w)
-      rw [if_neg ha]
+      rw [ite_eq_right ha]
       by_cases haw : a = w
-      · simp only [if_pos haw]; exact head_drop hnd'
-      · simp only [if_neg haw]; exact succIn_drop hnd' hw
+      · simp only [ite_eq_left haw]; exact head_drop hnd'
+      · simp only [ite_eq_right haw]; exact succIn_drop hnd' hw
 
 theorem predAux_mem : ∀ {l : List SlotRef} {prev : Option SlotRef} {w x : SlotRef},
     predAux prev l w = some x → some x = prev ∨ x ∈ l
@@ -417,8 +417,8 @@ theorem predAux_drop : ∀ {l : List SlotRef} {prev : Option SlotRef} {n w : Slo
     rw [drop_cons]
     by_cases ha : a = n
     · subst ha
-      rw [if_pos rfl, drop_of_not_mem haL]
-      simp only [predAux, if_neg (Ne.symm hw)]
+      rw [ite_eq_left rfl, drop_of_not_mem haL]
+      simp only [predAux, ite_eq_right (Ne.symm hw)]
       by_cases hh : l.head? = some w
       · cases l with
         | nil => cases hh
@@ -430,13 +430,13 @@ theorem predAux_drop : ∀ {l : List SlotRef} {prev : Option SlotRef} {n w : Slo
           rcases predAux_mem e with e | e
           · cases e
           · exact haL e
-        rw [predAux_irrel (prev := some a) (prev' := prev) hh, if_neg this]
-    · rw [if_neg ha]
+        rw [predAux_irrel (prev := some a) (prev' := prev) hh, ite_eq_right this]
+    · rw [ite_eq_right ha]
       simp only [predAux]
       by_cases haw : a = w
-      · simp only [if_pos haw, if_neg ha]
-        rw [if_neg hp]
-      · simp only [if_neg haw, if_neg ha]
+      · simp only [ite_eq_left haw, ite_eq_right ha]
+        rw [ite_eq_right hp]
+      · simp only [ite_eq_right haw, ite_eq_right ha]
         exact predAux_drop hnd' hw (fun e => ha (Option.some.inj e))
 
 /-- Unlinking `n`: the element whose predecessor was `n` takes `n`'s predecessor. -/
@@ -467,24 +467,24 @@ theorem succIn_eq_iff_predIn : ∀ {l : List SlotRef} {a b : SlotRef}, l.Nodup �
     rw [succIn_cons, predIn_cons]
     by_cases hca : c = a
     · subst hca
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       by_cases hh : l.head? = some b
       · have hcb : c ≠ b := fun e => hcL (e ▸ List.mem_of_mem_head? hh)
-        rw [if_neg hcb, if_pos hh]; simp [hh]
-      · rw [if_neg hh]
+        rw [ite_eq_right hcb, ite_eq_left hh]; simp [hh]
+      · rw [ite_eq_right hh]
         by_cases hcb : c = b
-        · rw [if_pos hcb]
+        · rw [ite_eq_left hcb]
           exact ⟨fun e => absurd e hh, fun e => by cases e⟩
-        · rw [if_neg hcb]
+        · rw [ite_eq_right hcb]
           exact ⟨fun e => absurd e hh, fun e => absurd (predIn_mem e) hcL⟩
-    · rw [if_neg hca]
+    · rw [ite_eq_right hca]
       by_cases hcb : c = b
       · subst hcb
-        rw [if_pos rfl]
+        rw [ite_eq_left rfl]
         exact ⟨fun e => absurd (succIn_mem e) hcL, fun e => by cases e⟩
-      · rw [if_neg hcb]
+      · rw [ite_eq_right hcb]
         by_cases hh : l.head? = some b
-        · rw [if_pos hh]
+        · rw [ite_eq_left hh]
           constructor
           · intro e
             cases l with
@@ -493,7 +493,7 @@ theorem succIn_eq_iff_predIn : ∀ {l : List SlotRef} {a b : SlotRef}, l.Nodup �
               simp at hh; subst hh
               exact absurd e (succIn_ne_head hnd')
           · intro e; exact absurd (Option.some.inj e) hca
-        · rw [if_neg hh]; exact succIn_eq_iff_predIn hnd'
+        · rw [ite_eq_right hh]; exact succIn_eq_iff_predIn hnd'
 
 private theorem predAux_some_ne_none : ∀ {l : List SlotRef} {x n : SlotRef},
     n ∈ l → predAux (some x) l n ≠ none
@@ -513,7 +513,7 @@ theorem predIn_eq_none_iff {l : List SlotRef} {n : SlotRef} (h : n ∈ l) :
     rw [predIn_cons]
     by_cases ha : a = n
     · simp [ha]
-    · rw [if_neg ha]
+    · rw [ite_eq_right ha]
       have hl : n ∈ l := (List.mem_cons.mp h).resolve_left (Ne.symm ha)
       simp only [List.head?_cons, Option.some.injEq, ha, iff_false]
       split
@@ -532,7 +532,7 @@ theorem succIn_append : ∀ (x y : List SlotRef) (r : SlotRef),
     rw [List.cons_append, succIn_cons, succIn_cons]
     by_cases ha : a = r
     · subst ha; simp [List.head?_append]
-    · rw [if_neg ha, if_neg ha, succIn_append x y r]
+    · rw [ite_eq_right ha, ite_eq_right ha, succIn_append x y r]
       have : (r ∈ a :: x) ↔ r ∈ x := by simp [Ne.symm ha]
       simp only [this]
 
@@ -544,7 +544,7 @@ theorem predAux_append : ∀ (p : Option SlotRef) (x y : List SlotRef) (r : Slot
     rw [List.cons_append]; simp only [predAux]
     by_cases ha : a = r
     · subst ha; simp
-    · rw [if_neg ha, if_neg ha, predAux_append (some a) x y r]
+    · rw [ite_eq_right ha, ite_eq_right ha, predAux_append (some a) x y r]
       have : (r ∈ a :: x) ↔ r ∈ x := by simp [Ne.symm ha]
       simp only [this]
       congr 1
@@ -569,11 +569,11 @@ theorem predAux_of_head {l : List SlotRef} {r : SlotRef} (p : Option SlotRef)
 /-- The neighbours of `n` in `a ++ n :: b`, when `n` is not in `a`. -/
 theorem succIn_mid {a b : List SlotRef} {n : SlotRef} (h : n ∉ a) :
     succIn (a ++ n :: b) n = b.head? := by
-  rw [succIn_append, if_neg h, succIn_cons, if_pos rfl]
+  rw [succIn_append, ite_eq_right h, succIn_cons, ite_eq_left rfl]
 
 theorem predIn_mid {a b : List SlotRef} {n : SlotRef} (h : n ∉ a) :
     predIn (a ++ n :: b) n = a.getLast? := by
-  rw [predIn_append, if_neg h]; simp [predAux]
+  rw [predIn_append, ite_eq_right h]; simp [predAux]
 
 /-- A member has no successor only at the end. -/
 theorem succIn_eq_none_iff : ∀ {l : List SlotRef} {r : SlotRef}, l.Nodup → r ∈ l →
@@ -584,7 +584,7 @@ theorem succIn_eq_none_iff : ∀ {l : List SlotRef} {r : SlotRef}, l.Nodup → r
     rw [succIn_cons, List.getLast?_cons]
     by_cases ha : a = r
     · subst ha
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       cases l with
       | nil => simp
       | cons b l =>
@@ -593,7 +593,7 @@ theorem succIn_eq_none_iff : ∀ {l : List SlotRef} {r : SlotRef}, l.Nodup → r
         obtain ⟨z, hz⟩ : ∃ z, (b :: l).getLast? = some z := ⟨_, List.getLast?_cons⟩
         rw [hz] at e; simp only [Option.getD_some, Option.some.injEq] at e; subst e
         exact haL (List.mem_of_getLast? hz)
-    · rw [if_neg ha]
+    · rw [ite_eq_right ha]
       have hl : r ∈ l := (List.mem_cons.mp h).resolve_left (Ne.symm ha)
       rw [succIn_eq_none_iff hnd' hl]
       cases hL : l.getLast? with
@@ -609,7 +609,7 @@ theorem succIn_map (f : SlotRef → SlotRef) : ∀ {l : List SlotRef} {r : SlotR
     by_cases ha : a = r
     · subst ha; simp [List.head?_map]
     · have hf : f a ≠ f r := fun e => ha (h a (List.mem_cons_self ..) e)
-      rw [if_neg hf, if_neg ha]
+      rw [ite_eq_right hf, ite_eq_right ha]
       exact succIn_map f (fun x hx => h x (List.mem_cons_of_mem _ hx))
 
 theorem predAux_map (f : SlotRef → SlotRef) : ∀ {l : List SlotRef} {p : Option SlotRef} {r : SlotRef},
@@ -620,7 +620,7 @@ theorem predAux_map (f : SlotRef → SlotRef) : ∀ {l : List SlotRef} {p : Opti
     by_cases ha : a = r
     · subst ha; simp
     · have hf : f a ≠ f r := fun e => ha (h a (List.mem_cons_self ..) e)
-      rw [if_neg hf, if_neg ha]
+      rw [ite_eq_right hf, ite_eq_right ha]
       exact predAux_map f (p := some a) (fun x hx => h x (List.mem_cons_of_mem _ hx))
 
 theorem predIn_map (f : SlotRef → SlotRef) {l : List SlotRef} {r : SlotRef}
@@ -1153,12 +1153,12 @@ theorem addChild (h : TreeAgrees T cdt) {p c : SlotRef} (op : DerivationOp)
   -- the siblings after the add
   have hRC : ∀ r, (cdt.addEdge p c op).rootChain r = cdt.rootChain r := fun r => rfl
   have hSibC : (cdt.addEdge p c op).siblingsOf c = c :: cdt.childrenOf p := by
-    rw [siblingsOf_of_parent (by rw [parentOf_addEdge, if_pos rfl]), childrenOf_addEdge, if_pos rfl]
+    rw [siblingsOf_of_parent (by rw [parentOf_addEdge, ite_eq_left rfl]), childrenOf_addEdge, ite_eq_left rfl]
   have hSib : ∀ r, r ≠ c → (cdt.addEdge p c op).siblingsOf r =
       if cdt.parentOf r = some p then c :: cdt.childrenOf p else cdt.siblingsOf r := by
     intro r hr
     unfold siblingsOf
-    rw [parentOf_addEdge, if_neg hr]
+    rw [parentOf_addEdge, ite_eq_right hr]
     cases hP : cdt.parentOf r with
     | none => simp [hRC]
     | some q =>
@@ -1169,7 +1169,7 @@ theorem addChild (h : TreeAgrees T cdt) {p c : SlotRef} (op : DerivationOp)
   refine ⟨hU', h.rootsNodup, fun r hr => ?_, fun r => ?_, fun q => ?_, fun q => ?_, fun r => ?_,
     fun r => ?_⟩
   · have hrc : r ≠ c := fun e => hcR (e ▸ hr)
-    rw [parentOf_addEdge, if_neg hrc]; exact h.rootsParentless r hr
+    rw [parentOf_addEdge, ite_eq_right hrc]; exact h.rootsParentless r hr
   · rw [addChild_parent, parentOf_addEdge]
     split
     · rfl
@@ -1177,36 +1177,36 @@ theorem addChild (h : TreeAgrees T cdt) {p c : SlotRef} (op : DerivationOp)
   · rw [addChild_firstChild, childrenOf_addEdge]
     by_cases hq : q = p
     · simp [hq]
-    · simp only [if_neg hq]; exact h.firstChild q
+    · simp only [ite_eq_right hq]; exact h.firstChild q
   · rw [addChild_lastChild, childrenOf_addEdge]
     by_cases hq : q = p
-    · subst hq; rw [if_pos rfl, if_pos rfl, h.lastChild, List.getLast?_cons]
+    · subst hq; rw [ite_eq_left rfl, ite_eq_left rfl, h.lastChild, List.getLast?_cons]
       cases (cdt.childrenOf q).getLast? <;> rfl
-    · simp only [if_neg hq]; exact h.lastChild q
+    · simp only [ite_eq_right hq]; exact h.lastChild q
   · rw [addChild_next]
     by_cases hr : r = c
     · subst hr
-      rw [if_pos rfl, hSibC, SlotList.succIn_cons, if_pos rfl]
+      rw [ite_eq_left rfl, hSibC, SlotList.succIn_cons, ite_eq_left rfl]
       exact h.firstChild p
-    · rw [if_neg hr, hSib r hr, h.next r]
+    · rw [ite_eq_right hr, hSib r hr, h.next r]
       split
-      · next hP => rw [SlotList.succIn_cons, if_neg (Ne.symm hr), siblingsOf_of_parent hP]
+      · next hP => rw [SlotList.succIn_cons, ite_eq_right (Ne.symm hr), siblingsOf_of_parent hP]
       · rfl
   · rw [addChild_prev, h.firstChild p]
     by_cases hr : r = c
     · subst hr
       have : (cdt.childrenOf p).head? ≠ some r := fun e => hNotChild p (List.mem_of_mem_head? e)
-      rw [if_neg this, if_pos rfl, hSibC, SlotList.predIn_cons, if_pos rfl]
-    · rw [if_neg hr, hSib r hr]
+      rw [ite_eq_right this, ite_eq_left rfl, hSibC, SlotList.predIn_cons, ite_eq_left rfl]
+    · rw [ite_eq_right hr, hSib r hr]
       by_cases hhd : (cdt.childrenOf p).head? = some r
-      · rw [if_pos hhd]
+      · rw [ite_eq_left hhd]
         have hmem := List.mem_of_mem_head? hhd
-        rw [if_pos ((mem_childrenOf_iff_parentOf hU p r).mp hmem), SlotList.predIn_cons,
-          if_neg (Ne.symm hr), if_pos hhd]
-      · rw [if_neg hhd, h.prev r]
+        rw [ite_eq_left ((mem_childrenOf_iff_parentOf hU p r).mp hmem), SlotList.predIn_cons,
+          ite_eq_right (Ne.symm hr), ite_eq_left hhd]
+      · rw [ite_eq_right hhd, h.prev r]
         split
         · next hP =>
-          rw [SlotList.predIn_cons, if_neg (Ne.symm hr), if_neg hhd, siblingsOf_of_parent hP]
+          rw [SlotList.predIn_cons, ite_eq_right (Ne.symm hr), ite_eq_right hhd, siblingsOf_of_parent hP]
         · rfl
 
 end TreeAgrees
@@ -1396,24 +1396,24 @@ theorem appendRoot (h : TreeAgrees T cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
       · exact hDpl x hx
       · rw [List.mem_singleton.mp hx]; exact hrN
     · exact h.rootsParentless x (by rw [hFl]; exact List.mem_append_right _ hx)
-  · rw [appendRoot_apply, parentOf_appendRoot]; simp only [reduceCtorEq, false_and, if_false]
+  · rw [appendRoot_apply, parentOf_appendRoot]; simp only [reduceCtorEq, false_and, ite_false]
     exact h.parent x
-  · rw [appendRoot_apply, childrenOf_appendRoot]; simp only [reduceCtorEq, false_and, if_false]
+  · rw [appendRoot_apply, childrenOf_appendRoot]; simp only [reduceCtorEq, false_and, ite_false]
     exact h.firstChild p
-  · rw [appendRoot_apply, childrenOf_appendRoot]; simp only [reduceCtorEq, false_and, if_false]
+  · rw [appendRoot_apply, childrenOf_appendRoot]; simp only [reduceCtorEq, false_and, ite_false]
     exact h.lastChild p
   · rw [appendRoot_apply, hSib]
-    simp only [reduceCtorEq, false_and, if_false, true_and]
+    simp only [reduceCtorEq, false_and, ite_false, true_and]
     by_cases hx : cdt.parentOf x = none ∧ (x = r ∨ x ∈ cdt.firstChain)
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       rcases hx.2 with rfl | hxD
       · have : ¬ some x = t := fun e => hrD (htD x e.symm)
-        rw [if_neg this, h.none_of_not_mentions hr, SlotList.succIn_append, if_neg hrD]
+        rw [ite_eq_right this, h.none_of_not_mentions hr, SlotList.succIn_append, ite_eq_right hrD]
         simp [SlotList.succIn]
-      · rw [SlotList.succIn_append, if_pos hxD]
+      · rw [SlotList.succIn_append, ite_eq_left hxD]
         by_cases htx : t = some x
-        · rw [if_pos htx.symm, (SlotList.succIn_eq_none_iff hDnd0 hxD).mpr (ht ▸ htx)]; rfl
-        · rw [if_neg (fun e => htx e.symm), h.next, siblingsOf_of_root hx.1]
+        · rw [ite_eq_left htx.symm, (SlotList.succIn_eq_none_iff hDnd0 hxD).mpr (ht ▸ htx)]; rfl
+        · rw [ite_eq_right (fun e => htx e.symm), h.next, siblingsOf_of_root hx.1]
           have hRx : cdt.rootChain x = cdt.firstChain := rootChain_of_mem_firstChain h.rootsNodup hxD
           rw [hRx]
           have hne : SlotList.succIn cdt.firstChain x ≠ none := fun e =>
@@ -1421,26 +1421,26 @@ theorem appendRoot (h : TreeAgrees T cdt) {r : SlotRef} (hr : ¬ cdt.mentions r)
           cases hS : SlotList.succIn cdt.firstChain x with
           | none => exact absurd hS hne
           | some y => rfl
-    · rw [if_neg hx]
+    · rw [ite_eq_right hx]
       have htx : ¬ some x = t := fun e => hx ⟨hDpl x (htD x e.symm), .inr (htD x e.symm)⟩
-      rw [if_neg htx]; exact h.next x
+      rw [ite_eq_right htx]; exact h.next x
   · rw [appendRoot_apply, hSib]
     simp only [true_and]
     by_cases hx : cdt.parentOf x = none ∧ (x = r ∨ x ∈ cdt.firstChain)
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       rcases hx.2 with rfl | hxD
-      · rw [SlotList.predIn_append, if_neg hrD, SlotList.predAux_of_head _ rfl, ← ht]
+      · rw [SlotList.predIn_append, ite_eq_right hrD, SlotList.predAux_of_head _ rfl, ← ht]
         cases t with
-        | none => simp only [Option.isSome_none, and_false, if_false, reduceCtorEq]
+        | none => simp only [Option.isSome_none, and_false, ite_false, reduceCtorEq]
                   exact h.none_of_not_mentions hr .prev
         | some y => simp
       · have hxr : x ≠ r := fun e => hrD (e ▸ hxD)
-        simp only [hxr, false_and, if_false, reduceCtorEq]
-        rw [SlotList.predIn_append, if_pos hxD, h.prev, siblingsOf_of_root hx.1]
+        simp only [hxr, false_and, ite_false, reduceCtorEq]
+        rw [SlotList.predIn_append, ite_eq_left hxD, h.prev, siblingsOf_of_root hx.1]
         rw [rootChain_of_mem_firstChain h.rootsNodup hxD]
-    · rw [if_neg hx]
+    · rw [ite_eq_right hx]
       have hxr : x ≠ r := fun e => hx ⟨e ▸ hrN, .inl e⟩
-      simp only [hxr, false_and, if_false, reduceCtorEq]
+      simp only [hxr, false_and, ite_false, reduceCtorEq]
       exact h.prev x
 
 end TreeAgrees
@@ -1501,9 +1501,9 @@ theorem kidsIn_reparentEdges (u : SlotRef) (l : List CapDerivationEdge) (q : Slo
   by_cases h : u = q
   · subst h
     simp only [CapDerivationEdge.isParentOf, List.filter_map, Function.comp_def, decide_true,
-      if_true, List.map_map]
+      ite_true, List.map_map]
     rw [List.filter_eq_self.mpr (fun _ _ => rfl)]
-  · rw [if_neg h, List.filter_eq_nil_iff.mpr]
+  · rw [ite_eq_right h, List.filter_eq_nil_iff.mpr]
     · rfl
     · intro e he
       simp only [List.mem_map] at he
@@ -1577,14 +1577,14 @@ theorem childrenOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique
     rw [he, spliceEdgesFrom_split _ _ pre up post hpre hu, kidsIn_append, kidsIn_append,
       kidsIn_reparentEdges, ← he]
     by_cases hq : q = n
-    · rw [hq, if_pos rfl, kidsIn_withoutNodeEdges_self, kidsIn_withoutNodeEdges_self, if_neg hun]; rfl
-    · rw [if_neg hq, kidsIn_withoutNodeEdges hq hpre, kidsIn_withoutNodeEdges hq hpost,
+    · rw [hq, ite_eq_left rfl, kidsIn_withoutNodeEdges_self, kidsIn_withoutNodeEdges_self, ite_eq_right hun]; rfl
+    · rw [ite_eq_right hq, kidsIn_withoutNodeEdges hq hpre, kidsIn_withoutNodeEdges hq hpost,
         childrenOf_eq_kidsIn cdt q, he, kidsIn_append, kidsIn_cons, replaceSlot_append,
         replaceSlot_of_not_mem hpreN, ← he]
       by_cases hq' : up.parent = q
-      · rw [if_pos hq', if_pos hq', hu, replaceSlot_cons_self, replaceSlot_of_not_mem hpn]
+      · rw [ite_eq_left hq', ite_eq_left hq', hu, replaceSlot_cons_self, replaceSlot_of_not_mem hpn]
         simp [childrenOf, kidsIn, List.append_assoc]
-      · rw [if_neg hq', if_neg hq', replaceSlot_of_not_mem hpn]; simp
+      · rw [ite_eq_right hq', ite_eq_right hq', replaceSlot_of_not_mem hpn]; simp
 
 
 /-- A run of edges none of which names `n` as child, with `n`'s child edges
@@ -1656,7 +1656,7 @@ theorem parentOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique) 
   intro p
   rw [← mem_childrenOf_iff_parentOf hU', childrenOf_spliceNode hU hs]
   by_cases hpn : p = n
-  · rw [hpn, if_pos rfl]
+  · rw [hpn, ite_eq_left rfl]
     simp only [List.not_mem_nil, false_iff]
     intro e
     split at e
@@ -1664,22 +1664,22 @@ theorem parentOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique) 
     · split at e
       · exact hs e
       · next hr => exact hr ((mem_childrenOf_iff_parentOf hU _ _).mpr e)
-  · rw [if_neg hpn, mem_replaceSlot]
+  · rw [ite_eq_right hpn, mem_replaceSlot]
     by_cases hrn : r = n
     · subst hrn
-      simp only [if_true, ne_eq, not_true_eq_false, and_false, false_or, reduceCtorEq, iff_false,
+      simp only [ite_true, ne_eq, not_true_eq_false, and_false, false_or, reduceCtorEq, iff_false,
         not_and]
       intro _ h; exact hnK h
-    · rw [if_neg hrn]
+    · rw [ite_eq_right hrn]
       by_cases hrK : r ∈ cdt.childrenOf n
-      · rw [if_pos hrK, mem_childrenOf_iff_parentOf hU, mem_childrenOf_iff_parentOf hU,
+      · rw [ite_eq_left hrK, mem_childrenOf_iff_parentOf hU, mem_childrenOf_iff_parentOf hU,
           (mem_childrenOf_iff_parentOf hU _ _).mp hrK]
         constructor
         · rintro (⟨h, -⟩ | ⟨h, -⟩)
           · exact absurd (Option.some.inj h) (Ne.symm hpn)
           · exact h
         · intro h; exact .inr ⟨h, hrK⟩
-      · rw [if_neg hrK, mem_childrenOf_iff_parentOf hU]
+      · rw [ite_eq_right hrK, mem_childrenOf_iff_parentOf hU]
         constructor
         · rintro (⟨h, -⟩ | ⟨-, h⟩)
           · exact h
@@ -1697,7 +1697,7 @@ chains `spliceRootChains` lays when it has none. -/
 theorem spliceNode_rootChains_of_parent {cdt : CapDerivationTree} (hR : cdt.rootsParentless)
     {n : SlotRef} (hp : cdt.parentOf n ≠ none) :
     (cdt.spliceNode n).rootChains = cdt.rootChains := by
-  rw [spliceNode_rootChains, if_pos ((hasParentEdge_eq_true_iff cdt n).mpr hp)]
+  rw [spliceNode_rootChains, ite_eq_left ((hasParentEdge_eq_true_iff cdt n).mpr hp)]
   conv => rhs; rw [← List.map_id cdt.rootChains]
   apply List.map_congr_left
   intro c hc
@@ -1706,7 +1706,7 @@ theorem spliceNode_rootChains_of_parent {cdt : CapDerivationTree} (hR : cdt.root
 theorem spliceNode_rootChains_of_root {cdt : CapDerivationTree} {n : SlotRef}
     (hp : cdt.parentOf n = none) :
     (cdt.spliceNode n).rootChains = spliceRootChains cdt.rootChains n (cdt.childrenOf n) := by
-  rw [spliceNode_rootChains, if_neg]
+  rw [spliceNode_rootChains, ite_eq_right]
   rw [hasParentEdge_eq_true_iff]; exact fun h => h hp
 
 theorem flatten_map_replaceSlot (n : SlotRef) (m : List SlotRef) :
@@ -1786,16 +1786,16 @@ theorem rootsParentless_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenU
     by_cases hp : cdt.parentOf n = none
     · rw [spliceNode_rootChains_of_root hp] at hx
       rcases mem_flatten_spliceRootChains hx with ⟨hx, -⟩ | hx
-      · rw [if_neg (child_not_root hU hR · hx)]; exact hR x hx
-      · rw [if_pos hx]; exact hp
+      · rw [ite_eq_right (child_not_root hU hR · hx)]; exact hR x hx
+      · rw [ite_eq_left hx]; exact hp
     · rw [spliceNode_rootChains_of_parent hR hp] at hx
-      rw [if_neg (child_not_root hU hR · hx)]; exact hR x hx
+      rw [ite_eq_right (child_not_root hU hR · hx)]; exact hR x hx
 
 /-- After the splice `n` is no one's sibling. -/
 theorem siblingsOf_spliceNode_self {cdt : CapDerivationTree} (hU : cdt.childrenUnique)
     (hR : cdt.rootsParentless) {n : SlotRef} (hs : cdt.parentOf n ≠ some n) :
     (cdt.spliceNode n).siblingsOf n = [n] := by
-  rw [siblingsOf_of_root (by rw [parentOf_spliceNode hU hs, if_pos rfl])]
+  rw [siblingsOf_of_root (by rw [parentOf_spliceNode hU hs, ite_eq_left rfl])]
   unfold rootChain
   refine SlotList.chainOf_of_not_mem fun hm => ?_
   by_cases hp : cdt.parentOf n = none
@@ -1817,10 +1817,10 @@ theorem siblingsOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique
   have hnd' := rootsNodup_spliceNode hU hnd hR n
   have hP' : (cdt.spliceNode n).parentOf r =
       if r ∈ cdt.childrenOf n then cdt.parentOf n else cdt.parentOf r := by
-    rw [parentOf_spliceNode hU hs, if_neg hr]
+    rw [parentOf_spliceNode hU hs, ite_eq_right hr]
   have hChq : ∀ q, q ≠ n → cdt.parentOf n ≠ some q →
       (cdt.spliceNode n).childrenOf q = cdt.childrenOf q := fun q hq hnq => by
-    rw [childrenOf_spliceNode hU hs, if_neg hq, replaceSlot_of_not_mem]
+    rw [childrenOf_spliceNode hU hs, ite_eq_right hq, replaceSlot_of_not_mem]
     exact fun hm => hnq ((mem_childrenOf_iff_parentOf hU q n).mp hm)
   have hnS : n ∈ cdt.siblingsOf n := mem_siblingsOf_self hU n
   have hKS : ∀ x ∈ cdt.childrenOf n, x ∈ cdt.spliceSiblings n := fun x hx =>
@@ -1835,24 +1835,24 @@ theorem siblingsOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique
       apply hrS
       refine mem_replaceSlot.mpr (.inl ⟨?_, hr⟩)
       rw [siblingsOf_of_parent e]; exact (mem_childrenOf_iff_parentOf hU q r).mpr hq
-    rw [siblingsOf_of_parent (by rw [hP', if_neg hrK]; exact hq), siblingsOf_of_parent hq,
+    rw [siblingsOf_of_parent (by rw [hP', ite_eq_right hrK]; exact hq), siblingsOf_of_parent hq,
       hChq q hqn hnq]
   cases hp : cdt.parentOf n with
   | some u =>
     have hun : u ≠ n := fun e => hs (e ▸ hp)
     have hS' : cdt.spliceSiblings n = (cdt.spliceNode n).childrenOf u := by
       unfold spliceSiblings
-      rw [siblingsOf_of_parent hp, childrenOf_spliceNode hU hs, if_neg hun]
+      rw [siblingsOf_of_parent hp, childrenOf_spliceNode hU hs, ite_eq_right hun]
     by_cases hrS : r ∈ cdt.spliceSiblings n
-    · rw [if_pos hrS, hS']
+    · rw [ite_eq_left hrS, hS']
       rw [hS'] at hrS
       exact siblingsOf_of_parent ((mem_childrenOf_iff_parentOf hU' u r).mp hrS)
-    · rw [if_neg hrS]
+    · rw [ite_eq_right hrS]
       cases hq : cdt.parentOf r with
       | some q => exact hOut hrS q hq
       | none =>
         have hrK : r ∉ cdt.childrenOf n := fun h => hrS (hKS r h)
-        rw [siblingsOf_of_root (by rw [hP', if_neg hrK]; exact hq), siblingsOf_of_root hq]
+        rw [siblingsOf_of_root (by rw [hP', ite_eq_right hrK]; exact hq), siblingsOf_of_root hq]
         unfold rootChain
         rw [spliceNode_rootChains_of_parent hR (by rw [hp]; exact Option.some_ne_none u)]
   | none =>
@@ -1876,7 +1876,7 @@ theorem siblingsOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique
         · next hK => rw [hS, hK] at hrS; cases hrS
         · rw [hS]; exact List.mem_append_right _ (List.mem_singleton_self _)
     by_cases hrS : r ∈ cdt.spliceSiblings n
-    · rw [if_pos hrS]
+    · rw [ite_eq_left hrS]
       have hpr : (cdt.spliceNode n).parentOf r = none := by
         rw [hP']
         split
@@ -1890,12 +1890,12 @@ theorem siblingsOf_spliceNode {cdt : CapDerivationTree} (hU : cdt.childrenUnique
           · exact absurd hrK' hrK
       rw [siblingsOf_of_root hpr]
       exact SlotList.chainOf_of_mem hnd' (hMem hrS) hrS
-    · rw [if_neg hrS]
+    · rw [ite_eq_right hrS]
       cases hq : cdt.parentOf r with
       | some q => exact hOut hrS q hq
       | none =>
         have hrK : r ∉ cdt.childrenOf n := fun h => hrS (hKS r h)
-        rw [siblingsOf_of_root (by rw [hP', if_neg hrK]; exact hq), siblingsOf_of_root hq]
+        rw [siblingsOf_of_root (by rw [hP', ite_eq_right hrK]; exact hq), siblingsOf_of_root hq]
         unfold rootChain
         rcases SlotList.chainOf_cases cdt.rootChains r with ⟨E, hE, hrE, e⟩ | ⟨hrn, e⟩
         · rw [e]
@@ -2006,111 +2006,111 @@ theorem spliceNode (h : TreeAgrees T cdt) (n : SlotRef)
       (cdt.childrenOf n).head?.or (T n .next) else T p .firstChild) = _
     rw [childrenOf_spliceNode hU hs]
     by_cases hpn : p = n
-    · rw [if_pos hpn, if_pos hpn]; rfl
-    · rw [if_neg hpn, if_neg hpn, h.parent, hpr, hnx, h.firstChild]
+    · rw [ite_eq_left hpn, ite_eq_left hpn]; rfl
+    · rw [ite_eq_right hpn, ite_eq_right hpn, h.parent, hpr, hnx, h.firstChild]
       by_cases hup : cdt.parentOf n = some p
       · have hSp : cdt.childrenOf p = a ++ n :: b := by rw [← siblingsOf_of_parent hup, hSab]
         rw [hSp, hrep']
         by_cases ha : a = []
         · subst ha; simp [List.head?_append, hup]
         · have : a.getLast? ≠ none := fun e => ha (List.getLast?_eq_none_iff.mp e)
-          simp only [this, false_and, if_false, List.head?_append, List.append_assoc]
+          simp only [this, false_and, ite_false, List.head?_append, List.append_assoc]
           cases a with
           | nil => exact absurd rfl ha
           | cons x a => rfl
-      · simp only [hup, and_false, if_false]
+      · simp only [hup, and_false, ite_false]
         rw [replaceSlot_of_not_mem fun hm => hup ((mem_childrenOf_iff_parentOf hU p n).mp hm)]
   · -- last child
     show (if p = n then none else if T n .next = none ∧ T n .parent = some p then
       (cdt.childrenOf n).getLast?.or (T n .prev) else T p .lastChild) = _
     rw [childrenOf_spliceNode hU hs]
     by_cases hpn : p = n
-    · rw [if_pos hpn, if_pos hpn]; rfl
-    · rw [if_neg hpn, if_neg hpn, h.parent, hpr, hnx, h.lastChild]
+    · rw [ite_eq_left hpn, ite_eq_left hpn]; rfl
+    · rw [ite_eq_right hpn, ite_eq_right hpn, h.parent, hpr, hnx, h.lastChild]
       by_cases hup : cdt.parentOf n = some p
       · have hSp : cdt.childrenOf p = a ++ n :: b := by rw [← siblingsOf_of_parent hup, hSab]
         rw [hSp, hrep']
         cases b with
         | nil => simp [List.getLast?_append, hup]
         | cons x b =>
-          simp only [List.head?_cons, reduceCtorEq, false_and, if_false, List.getLast?_append,
+          simp only [List.head?_cons, reduceCtorEq, false_and, ite_false, List.getLast?_append,
             List.getLast?_cons]
           rfl
-      · simp only [hup, and_false, if_false]
+      · simp only [hup, and_false, ite_false]
         rw [replaceSlot_of_not_mem fun hm => hup ((mem_childrenOf_iff_parentOf hU p n).mp hm)]
   · -- next
     show (if r = n then none else if (cdt.childrenOf n).getLast? = some r then T n .next
       else if T n .prev = some r then (cdt.childrenOf n).head?.or (T n .next) else T r .next) = _
     by_cases hrn : r = n
-    · rw [if_pos hrn, hrn, siblingsOf_spliceNode_self hU hR hs]; simp [SlotList.succIn]
-    · rw [if_neg hrn, siblingsOf_spliceNode hU hnd hR hs hrn, hS', hpr, hnx]
+    · rw [ite_eq_left hrn, hrn, siblingsOf_spliceNode_self hU hR hs]; simp [SlotList.succIn]
+    · rw [ite_eq_right hrn, siblingsOf_spliceNode hU hnd hR hs hrn, hS', hpr, hnx]
       by_cases hrS : r ∈ a ++ cdt.childrenOf n ++ b
-      · rw [if_pos hrS, List.append_assoc, SlotList.succIn_append]
+      · rw [ite_eq_left hrS, List.append_assoc, SlotList.succIn_append]
         rcases List.mem_append.mp hrS with hr' | hrb
         · rcases List.mem_append.mp hr' with hra | hrK
           · have hrK : r ∉ cdt.childrenOf n := fun hk => (hKS r hk).1 hra
-            rw [if_neg (fun e => hrK (List.mem_of_getLast? e)), if_pos hra]
+            rw [ite_eq_right (fun e => hrK (List.mem_of_getLast? e)), ite_eq_left hra]
             by_cases hl : a.getLast? = some r
-            · rw [if_pos hl, (SlotList.succIn_eq_none_iff hand hra).mpr hl, List.head?_append]; rfl
-            · rw [if_neg hl, h.next, hsibA r hra, SlotList.succIn_append, if_pos hra]
+            · rw [ite_eq_left hl, (SlotList.succIn_eq_none_iff hand hra).mpr hl, List.head?_append]; rfl
+            · rw [ite_eq_right hl, h.next, hsibA r hra, SlotList.succIn_append, ite_eq_left hra]
               cases hsa : SlotList.succIn a r with
               | none => exact absurd ((SlotList.succIn_eq_none_iff hand hra).mp hsa) hl
               | some y => rfl
           · have hra := (hKS r hrK).1
-            rw [if_neg hra, SlotList.succIn_append, if_pos hrK]
+            rw [ite_eq_right hra, SlotList.succIn_append, ite_eq_left hrK]
             by_cases hl : (cdt.childrenOf n).getLast? = some r
-            · rw [if_pos hl, (SlotList.succIn_eq_none_iff hKnd hrK).mpr hl]; rfl
-            · rw [if_neg hl, if_neg (fun e => hra (hprA r e)), h.next, hsibK r hrK]
+            · rw [ite_eq_left hl, (SlotList.succIn_eq_none_iff hKnd hrK).mpr hl]; rfl
+            · rw [ite_eq_right hl, ite_eq_right (fun e => hra (hprA r e)), h.next, hsibK r hrK]
               cases hsa : SlotList.succIn (cdt.childrenOf n) r with
               | none => exact absurd ((SlotList.succIn_eq_none_iff hKnd hrK).mp hsa) hl
               | some y => rfl
         · have hra : r ∉ a := fun e => hab r e hrb
           have hrK : r ∉ cdt.childrenOf n := fun hk => (hKS r hk).2 hrb
-          rw [if_neg hra, SlotList.succIn_append, if_neg hrK,
-            if_neg (fun e => hrK (List.mem_of_getLast? e)), if_neg (fun e => hra (hprA r e)),
-            h.next, hsibB r hrb, SlotList.succIn_append, if_neg hra, SlotList.succIn_cons,
-            if_neg (Ne.symm hrn)]
-      · rw [if_neg hrS]
+          rw [ite_eq_right hra, SlotList.succIn_append, ite_eq_right hrK,
+            ite_eq_right (fun e => hrK (List.mem_of_getLast? e)), ite_eq_right (fun e => hra (hprA r e)),
+            h.next, hsibB r hrb, SlotList.succIn_append, ite_eq_right hra, SlotList.succIn_cons,
+            ite_eq_right (Ne.symm hrn)]
+      · rw [ite_eq_right hrS]
         have hrK : r ∉ cdt.childrenOf n := fun hk =>
           hrS (List.mem_append_left _ (List.mem_append_right _ hk))
-        rw [if_neg (fun e => hrK (List.mem_of_getLast? e)),
-          if_neg (fun e => hrS (List.mem_append_left _ (List.mem_append_left _ (hprA r e)))),
+        rw [ite_eq_right (fun e => hrK (List.mem_of_getLast? e)),
+          ite_eq_right (fun e => hrS (List.mem_append_left _ (List.mem_append_left _ (hprA r e)))),
           h.next]
   · -- prev
     show (if r = n then none else if (cdt.childrenOf n).head? = some r then T n .prev
       else if T n .next = some r then (cdt.childrenOf n).getLast?.or (T n .prev) else T r .prev) = _
     by_cases hrn : r = n
-    · rw [if_pos hrn, hrn, siblingsOf_spliceNode_self hU hR hs]; simp [SlotList.predIn, SlotList.predAux]
-    · rw [if_neg hrn, siblingsOf_spliceNode hU hnd hR hs hrn, hS', hpr, hnx]
+    · rw [ite_eq_left hrn, hrn, siblingsOf_spliceNode_self hU hR hs]; simp [SlotList.predIn, SlotList.predAux]
+    · rw [ite_eq_right hrn, siblingsOf_spliceNode hU hnd hR hs hrn, hS', hpr, hnx]
       by_cases hrS : r ∈ a ++ cdt.childrenOf n ++ b
-      · rw [if_pos hrS, List.append_assoc, SlotList.predIn_append]
+      · rw [ite_eq_left hrS, List.append_assoc, SlotList.predIn_append]
         rcases List.mem_append.mp hrS with hr' | hrb
         · rcases List.mem_append.mp hr' with hra | hrK
           · have hrK : r ∉ cdt.childrenOf n := fun hk => (hKS r hk).1 hra
-            rw [if_pos hra, if_neg (fun e => hrK (hdK r e)),
-              if_neg (fun e => hab r hra (hnxB r e)), h.prev, hsibA r hra,
-              SlotList.predIn_append, if_pos hra]
+            rw [ite_eq_left hra, ite_eq_right (fun e => hrK (hdK r e)),
+              ite_eq_right (fun e => hab r hra (hnxB r e)), h.prev, hsibA r hra,
+              SlotList.predIn_append, ite_eq_left hra]
           · have hra := (hKS r hrK).1
             have hrb := (hKS r hrK).2
-            rw [if_neg hra, SlotList.predAux_append, if_pos hrK]
+            rw [ite_eq_right hra, SlotList.predAux_append, ite_eq_left hrK]
             by_cases hl : (cdt.childrenOf n).head? = some r
-            · rw [if_pos hl, SlotList.predAux_of_head _ hl]
-            · rw [if_neg hl, if_neg (fun e => hrb (hnxB r e)), SlotList.predAux_of_head_ne _ hl,
+            · rw [ite_eq_left hl, SlotList.predAux_of_head _ hl]
+            · rw [ite_eq_right hl, ite_eq_right (fun e => hrb (hnxB r e)), SlotList.predAux_of_head_ne _ hl,
                 h.prev, hsibK r hrK]
         · have hra : r ∉ a := fun e => hab r e hrb
           have hrK : r ∉ cdt.childrenOf n := fun hk => (hKS r hk).2 hrb
-          rw [if_neg hra, SlotList.predAux_append, if_neg hrK,
-            if_neg (fun e => hrK (hdK r e)), h.prev, hsibB r hrb,
-            SlotList.predIn_append, if_neg hra]
-          simp only [SlotList.predAux, if_neg (Ne.symm hrn)]
+          rw [ite_eq_right hra, SlotList.predAux_append, ite_eq_right hrK,
+            ite_eq_right (fun e => hrK (hdK r e)), h.prev, hsibB r hrb,
+            SlotList.predIn_append, ite_eq_right hra]
+          simp only [SlotList.predAux, ite_eq_right (Ne.symm hrn)]
           by_cases hl : b.head? = some r
-          · rw [if_pos hl, SlotList.predAux_of_head _ hl]
-          · rw [if_neg hl, SlotList.predAux_of_head_ne _ hl, SlotList.predAux_of_head_ne _ hl]
-      · rw [if_neg hrS]
+          · rw [ite_eq_left hl, SlotList.predAux_of_head _ hl]
+          · rw [ite_eq_right hl, SlotList.predAux_of_head_ne _ hl, SlotList.predAux_of_head_ne _ hl]
+      · rw [ite_eq_right hrS]
         have hrK : r ∉ cdt.childrenOf n := fun hk =>
           hrS (List.mem_append_left _ (List.mem_append_right _ hk))
-        rw [if_neg (fun e => hrK (hdK r e)),
-          if_neg (fun e => hrS (List.mem_append_right _ (hnxB r e))), h.prev]
+        rw [ite_eq_right (fun e => hrK (hdK r e)),
+          ite_eq_right (fun e => hrS (List.mem_append_right _ (hnxB r e))), h.prev]
 
 end TreeAgrees
 
@@ -2258,7 +2258,7 @@ theorem rootsParentless_moveNode (hR : cdt.rootsParentless) (hnew : ¬ cdt.menti
   intro x hx
   rw [moveNode_rootChains_flatten] at hx
   obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-  rw [parentOf_moveNode hnew hon, if_neg (renameSlot_ne_old hon y),
+  rw [parentOf_moveNode hnew hon, ite_eq_right (renameSlot_ne_old hon y),
     renameSlot_back (hR' y hy), hR y hy]
   rfl
 
@@ -2274,7 +2274,7 @@ theorem siblingsOf_moveNode (hU : cdt.childrenUnique) (hnd : cdt.rootChains.flat
   split
   · next hr =>
     subst hr
-    rw [siblingsOf_of_root (by rw [parentOf_moveNode hnew hon, if_pos rfl])]
+    rw [siblingsOf_of_root (by rw [parentOf_moveNode hnew hon, ite_eq_left rfl])]
     unfold rootChain
     refine SlotList.chainOf_of_not_mem fun hm => ?_
     rw [hFl] at hm
@@ -2282,14 +2282,14 @@ theorem siblingsOf_moveNode (hU : cdt.childrenUnique) (hnd : cdt.rootChains.flat
     exact renameSlot_ne_old hon y e
   · next hr =>
     unfold siblingsOf
-    rw [parentOf_moveNode hnew hon, if_neg hr]
+    rw [parentOf_moveNode hnew hon, ite_eq_right hr]
     cases hP : cdt.parentOf (renameSlot new old r) with
     | some p =>
       simp only [Option.map_some]
       have hpn : p ≠ new := fun e => by
         obtain ⟨e', he', hp', -⟩ := (parentOf_eq_some_iff hU p _).mp hP
         exact hnew (.inl ⟨e', he', .inl (hp'.trans e)⟩)
-      rw [childrenOf_moveNode hnew hon, if_neg (renameSlot_ne_old hon p), renameSlot_back hpn]
+      rw [childrenOf_moveNode hnew hon, ite_eq_right (renameSlot_ne_old hon p), renameSlot_back hpn]
     | none =>
       simp only [Option.map_none]
       unfold rootChain
@@ -2444,15 +2444,15 @@ theorem walk_of_succ {L : LinkView} {p : SlotRef} :
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     have ⟨haL, hnd'⟩ := List.nodup_cons.mp hnd
     have hap : a ≠ p := fun e => hp (e ▸ List.mem_cons_self ..)
-    simp only [List.head?_cons, Option.some_or, walk, if_neg hap]
+    simp only [List.head?_cons, Option.some_or, walk, ite_eq_right hap]
     have ha := hs a (List.mem_cons_self ..)
-    simp only [SlotList.succIn_cons, if_true] at ha
+    simp only [SlotList.succIn_cons, ite_true] at ha
     rw [ha]
     refine congrArg (a :: ·) (walk_of_succ hnd' (fun h => hp (List.mem_cons_of_mem _ h))
       (fun w hw => ?_) (by simp at hn; omega))
     have := hs w (List.mem_cons_of_mem _ hw)
     have haw : ¬ a = w := fun e => haL (e ▸ hw)
-    rw [SlotList.succIn_cons, if_neg haw] at this
+    rw [SlotList.succIn_cons, ite_eq_right haw] at this
     exact this
 
 end LinkView
@@ -2827,7 +2827,7 @@ theorem spliceNode (h : LinksAgree L cdt) (n : SlotRef) (hs : cdt.parentOf n ≠
     have P2 := P r n
     clear P La F N hsp hg hh hK hA hB hFi hT
     unfold LinkView.set
-    cases f <;> simp only [if_neg hrn]
+    cases f <;> simp only [ite_eq_right hrn]
     · clear N1 N2 F1 F2 L1 L2 P1 P2 E
       cases hfc : T n .firstChild <;> cases hlc : T n .lastChild <;> cases hp : T n .prev <;>
         cases hx : T n .next <;> cases hu : T n .parent <;>
@@ -2878,7 +2878,7 @@ theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.menti
       unfold TreeView.renameView TreeView.thread
       by_cases hr : r = old
       · cases f <;> simp [hr]
-      · cases f <;> simp only [if_neg hr] <;>
+      · cases f <;> simp only [ite_eq_right hr] <;>
           first
             | rfl
             | (cases cdt.places (renameSlot new old r) .next <;> rfl)
@@ -2889,13 +2889,13 @@ theorem moveNode (h : LinksAgree L cdt) (old new : SlotRef) (hnew : ¬ cdt.menti
     simp only [setAll_apply, renameLinksTo_apply]
     by_cases hro : r = old
     · simp [hro]
-    rw [if_neg hro, if_neg hro]
+    rw [ite_eq_right hro, ite_eq_right hro]
     by_cases hrn : r = new
     · subst hrn
       have hσ : renameSlot r old r = old := by simp [renameSlot]
-      rw [if_pos rfl, hσ, map_renameSlot, if_neg (hOld f)]
+      rw [ite_eq_left rfl, hσ, map_renameSlot, ite_eq_right (hOld f)]
     · have hσ : renameSlot new old r = r := by simp [renameSlot, hrn]
-      rw [if_neg hrn, hσ, map_renameSlot]
+      rw [ite_eq_right hrn, hσ, map_renameSlot]
       simp only [← h.names_iff old r f]
   rw [key]; exact (hT.moveNode old new hnew hon).links
 

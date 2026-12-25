@@ -123,7 +123,7 @@ theorem FrozenMap.absent_of_set_none (fm : FrozenMap κ ν) (k : κ) (v : ν)
   apply SeLe4n.lowerBoundIndex_miss fm.ascending
   intro hlt heq
   unfold FrozenMap.set at h
-  simp only [dif_pos hlt, if_pos heq] at h
+  simp only [dite_eq_left hlt, ite_eq_left heq] at h
   cases h
 
 /-- The insertion `insert` builds keeps the key words ascending: the new key
@@ -192,7 +192,7 @@ theorem FrozenMap.get?_of_index (fm : FrozenMap κ ν) {k : κ} (i : Nat)
     fm.get? k = some (fm.data[i]'(fm.size_eq ▸ hi)) := by
   have e := SeLe4n.lowerBoundIndex_hit fm.ascending (fm.word k) i hi hk
   unfold FrozenMap.get?
-  simp only [e, dif_pos hi, if_pos hk]
+  simp only [e, dite_eq_left hi, ite_eq_left hk]
 
 /-- Q5-A: `get?` returns `none` for a key no stored key has the word of. -/
 theorem FrozenMap.get?_none (fm : FrozenMap κ ν) (k : κ)
@@ -202,7 +202,7 @@ theorem FrozenMap.get?_none (fm : FrozenMap κ ν) (k : κ)
   dsimp only
   split
   · rename_i hi
-    rw [if_neg (h _ hi)]
+    rw [ite_eq_right (h _ hi)]
   · rfl
 
 /-- `get?` answers a value exactly for a stored key, and it is that key's. -/
@@ -250,7 +250,7 @@ theorem FrozenMap.set_get? (fm fm' : FrozenMap κ ν) (k : κ) (v : ν) (k' : κ
         have e := SeLe4n.lowerBoundIndex_hit fm.ascending (fm.word k') _ hi (hk.trans hkk)
         unfold FrozenMap.get?
         dsimp only
-        simp only [e, dif_pos hi, if_pos (hk.trans hkk), Array.getElem_set_self]
+        simp only [e, dite_eq_left hi, ite_eq_left (hk.trans hkk), Array.getElem_set_self]
       · rename_i hkk
         unfold FrozenMap.get?
         dsimp only
@@ -259,7 +259,7 @@ theorem FrozenMap.set_get? (fm fm' : FrozenMap κ ν) (k : κ) (v : ν) (k' : κ
         · rename_i hj
           split
           · rename_i hw
-            rw [if_neg]
+            rw [ite_eq_right]
             intro he
             apply hkk
             rw [← hk, ← hw]
@@ -330,9 +330,9 @@ theorem FrozenMap.insert_get? (fm : FrozenMap κ ν) (k : κ) (v : ν) (k' : κ)
         have h2 := beq_iff_eq.1 hpw
         simp only [← he] at h2 this
         omega
-      rw [hNone, if_pos hw]
+      rw [hNone, ite_eq_left hw]
       simp [hw]
-    · rw [if_neg hw]
+    · rw [ite_eq_right hw]
       have hb : (fm.word k == fm.word k') = false := beq_false_of_ne hw
       simp only [hb]
 
@@ -371,7 +371,7 @@ theorem FrozenMap.set_none (fm : FrozenMap κ ν) (k : κ) (v : ν)
   dsimp only
   split
   · rename_i hi
-    rw [if_neg (fun hw => h _ hi (fm.word_inj _ _ hw))]
+    rw [ite_eq_right (fun hw => h _ hi (fm.word_inj _ _ hw))]
   · rfl
 
 /-- **`insert` reads back what it wrote** (PR #873 round 17).
@@ -382,7 +382,7 @@ bucket that did not exist is selectable by `frozenChooseThread`, rather than
 `.ready` and permanently invisible. -/
 theorem FrozenMap.insert_get?_self (fm : FrozenMap κ ν) (k : κ) (v : ν) :
     (fm.insert k v).get? k = some v := by
-  rw [fm.insert_get? k v k, if_pos rfl]
+  rw [fm.insert_get? k v k, ite_eq_left rfl]
 
 /-- **`insert` keeps every stored key readable** (PR #873 round 17): the
 inserted map is well-formed like every frozen map, its keys still ascending. -/
@@ -426,7 +426,7 @@ theorem FrozenMap.foldl_insert_get?_of_absent (l : List (κ × ν)) (fm : Frozen
   | nil => rfl
   | cons hd tl ih =>
     rw [List.foldl_cons, ih _ (fun p hp => h p (List.mem_cons_of_mem _ hp)),
-      FrozenMap.insert_get?, if_neg]
+      FrozenMap.insert_get?, ite_eq_right]
     exact fun hw => h hd (List.mem_cons_self ..) (fm.word_inj _ _ hw)
 
 /-- Inserting entries with distinct keys, `(k, v)` among them, reads `v` at `k`. -/
@@ -455,7 +455,7 @@ theorem FrozenMap.foldl_insert_size (l : List (κ × ν)) (fm : FrozenMap κ ν)
     · omega
     · exact (List.pairwise_cons.1 hd).2
     · intro p hp
-      rw [FrozenMap.insert_get?, if_neg]
+      rw [FrozenMap.insert_get?, ite_eq_right]
       · exact hAbs p (List.mem_cons_of_mem _ hp)
       · exact fun hw => (List.pairwise_cons.1 hd).1 p hp (fm.word_inj _ _ hw)
 

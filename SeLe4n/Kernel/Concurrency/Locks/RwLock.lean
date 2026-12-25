@@ -830,7 +830,7 @@ def RwLockState.cancelRun (s : RwLockState) (c : CoreId) : List CoreId :=
 theorem RwLockState.cancelRun_ne_nil_of_promotes (s : RwLockState) (c : CoreId)
     (h : s.cancelPromotes c = true) : s.cancelRun c ≠ [] := by
   unfold RwLockState.cancelRun
-  simp only [h, if_true]
+  simp only [h, ite_true]
   have hHead := ((RwLockState.cancelPromotes_iff s c).mp h).2.2
   rw [RwLockState.headIsReader_iff_takeWhile_ne_nil] at hHead
   intro hNil
@@ -879,7 +879,7 @@ run dropped from the head. -/
       RwLockState.promoteWaitersOnWriterRelease_of_headIsReader _
         ((RwLockState.cancelPromotes_iff s c).mp h).2.2]
     first
-      | (simp only [h, if_true, List.length_map, RwLockState.withdraw_waiters]
+      | (simp only [h, ite_true, List.length_map, RwLockState.withdraw_waiters]
          exact dropWhile_eq_drop_takeWhile_length _ _)
       | simp [h, dropWhile_eq_drop_takeWhile_length]
   · rw [RwLockState.applyOp_cancel_of_not_promotes s c (by simpa using h)]
@@ -904,7 +904,7 @@ theorem RwLockState.mem_cancelRun (s : RwLockState) (c : CoreId) {x : CoreId}
     (h : x ∈ s.cancelRun c) : (x, AccessMode.read) ∈ s.waiters ∧ x ≠ c := by
   unfold RwLockState.cancelRun at h
   by_cases hP : s.cancelPromotes c = true
-  · simp only [hP, if_true] at h
+  · simp only [hP, ite_true] at h
     obtain ⟨w, hw, hx⟩ := List.mem_map.mp h
     have hPred := mem_takeWhile_implies_pred _ _ w hw
     have hIn : w ∈ (s.withdraw c).waiters :=
@@ -925,7 +925,7 @@ theorem RwLockState.mem_cancelRun_of_mem_take (s : RwLockState) (c : CoreId) {x 
     x ∈ s.cancelRun c := by
   unfold RwLockState.cancelRun at h ⊢
   by_cases hP : s.cancelPromotes c = true
-  · simp only [hP, if_true, List.length_map, RwLockState.withdraw_waiters] at h ⊢
+  · simp only [hP, ite_true, List.length_map, RwLockState.withdraw_waiters] at h ⊢
     rw [take_length_takeWhile_eq] at h
     exact List.mem_map.mpr ⟨(x, m), h, rfl⟩
   · simp [hP] at h
@@ -3388,13 +3388,10 @@ theorem wf_queued_writer_implies_holder
   have h_ne := waiters_nonempty_of_mem h_queued
   exact s.wf_fifoAdmissionDiscipline h h_ne
 
-/-- **WS-SM SM2.C-defer helper (forward declaration of an existing later
-lemma)**: Nodup-fst implies Nodup-pairs on a `List (CoreId × AccessMode)`.
+/-- **WS-SM SM2.C-defer helper**: Nodup-fst implies Nodup-pairs on a
+`List (CoreId × AccessMode)`.
 
-This helper is defined later in the file (at line 3137) as
-`nodup_of_nodup_map_fst` (without `private`-scope `_local` suffix to
-avoid name shadowing).  For D-2.4 use we re-prove a version local to
-the D-2 namespace. -/
+Used by D-2.4 here and by D-1.8 / D-1.9 below. -/
 private theorem nodup_of_nodup_map_fst_local
     (l : List (CoreId × AccessMode)) (h : (l.map Prod.fst).Nodup) : l.Nodup := by
   induction l with
@@ -4174,13 +4171,6 @@ private theorem drop_idxOf_eq_of_nodup
       have := ih rest h_rest_nodup h_in
       omega
 
-/-- **WS-SM SM2.C-defer helper**: alias for the earlier `_local`-suffixed
-form (defined at line ~2796 for D-2 use).  Used by D-1.8 / D-1.9 below. -/
-@[inline]
-private def nodup_of_nodup_map_fst
-    (l : List (CoreId × AccessMode)) (h : (l.map Prod.fst).Nodup) : l.Nodup :=
-  nodup_of_nodup_map_fst_local l h
-
 /-- **WS-SM SM2.C-defer helper**: characterization of release-read
 post-state when `c ∈ readers` (the effective-release branch). -/
 theorem releaseRead_effective_post (s : RwLockState) (c : CoreId)
@@ -4566,7 +4556,7 @@ theorem applyOp_preserves_waiter_order
     (s.applyOp op).waiters.idxOf w₁ < (s.applyOp op).waiters.idxOf w₂ := by
   -- INV-R3 gives Nodup-fst on waiters; derive Nodup of waiters.
   have h_nodup_fst := s.wf_waitersCoresNodup h_wf
-  have h_nodup : s.waiters.Nodup := nodup_of_nodup_map_fst s.waiters h_nodup_fst
+  have h_nodup : s.waiters.Nodup := nodup_of_nodup_map_fst_local s.waiters h_nodup_fst
   cases op with
   | tryAcquireRead c =>
     rcases tryAcquireRead_waiters_append_or_noop s c with h_post | h_post
@@ -4785,7 +4775,7 @@ theorem writerWaitDepth_release_count_bound_offset
         unfold RwLockExecution.isEffectiveReleaseAt
         simp [hStepInRange, hEff]
       rw [hAt]
-      simp only [if_true]
+      simp only [ite_true]
       omega
     · have hNonInc := writerWaitDepth_non_increase_step_queued
         (e.stateAt (k₀ + d)) hWf c hQueuedAtD (e.ops[k₀ + d]'hStepInRange) hQueuedPost
@@ -4794,7 +4784,7 @@ theorem writerWaitDepth_release_count_bound_offset
         unfold RwLockExecution.isEffectiveReleaseAt
         simp [hStepInRange, hEff]
       rw [hAt]
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       omega
 
 /-- **WS-SM SM2.C-defer D-2.5 / WS-RR RR6.23**: `rwLock_bounded_wait_write_distinct`
@@ -5045,7 +5035,7 @@ theorem promoteIfReadersEmpty_eq_onWriterRelease (s : RwLockState)
     s.promoteWaitersIfReadersEmpty = s.promoteWaitersOnWriterRelease := by
   unfold RwLockState.promoteWaitersIfReadersEmpty RwLockState.promoteWaitersOnWriterRelease
   rw [hR, hW]
-  simp only [List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, if_false,
+  simp only [List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, ite_false,
     Option.isSome_none]
   cases hQ : s.waiters with
   | nil => rfl
@@ -7642,7 +7632,7 @@ theorem rwLock_writer_liveness
       rw [h_unfold]
       rcases h_holder with h_w | h_r
       · -- writerHeld.isSome → writer_bit = 1.
-        rw [if_pos h_w]
+        rw [ite_eq_left h_w]
         exact Nat.le_add_left 1 _
       · -- readers ≠ [] → readers.length ≥ 1.
         have h_rlen : (e.stateAt k_start).readers.length ≥ 1 := by
@@ -8168,7 +8158,7 @@ theorem queueWaitDepth_monotone_under_effective_release
           simp only
           rw [h_w_eq, h_idx]
           simp only [List.length_map, h_no_writer, Option.isSome_none, Bool.false_eq_true,
-                     if_false, h_size_one]
+                     ite_false, h_size_one]
           omega
   | releaseWrite c' =>
     unfold RwLockState.isEffectiveRelease at h_effective
@@ -8227,7 +8217,7 @@ theorem queueWaitDepth_monotone_under_effective_release
         rw [h_w_eq, h_idx, h_r_empty]
         simp only [List.length_map, List.length_append, List.length_nil, Nat.add_zero,
                    h_effective, Option.isSome_some, Option.isSome_none, Bool.false_eq_true,
-                   if_true, if_false]
+                   ite_true, ite_false]
         omega
   | cancel c' =>
     -- A withdrawal is not a release: it hands no lock on, so
@@ -8380,11 +8370,11 @@ private theorem promoteIfReadersEmpty_writerHeld_ne (t : RwLockState) (c : CoreI
     t.promoteWaitersIfReadersEmpty.writerHeld ≠ some c := by
   unfold RwLockState.promoteWaitersIfReadersEmpty
   by_cases h_r : (!t.readers.isEmpty) = true
-  · simp only [h_r, if_true]; exact h_pre
-  · simp only [h_r, Bool.false_eq_true, if_false]
+  · simp only [h_r, ite_true]; exact h_pre
+  · simp only [h_r, Bool.false_eq_true, ite_false]
     by_cases h_w : t.writerHeld.isSome = true
-    · simp only [h_w, if_true]; exact h_pre
-    · simp only [h_w, Bool.false_eq_true, if_false]
+    · simp only [h_w, ite_true]; exact h_pre
+    · simp only [h_w, Bool.false_eq_true, ite_false]
       cases h_wq : t.waiters with
       | nil => exact h_pre
       | cons hd rest =>
@@ -8443,34 +8433,34 @@ theorem queued_reader_not_write_holder_after_step
   | tryAcquireRead c' =>
     unfold RwLockState.applyOp
     by_cases h_inv : s.coreInvolved c'
-    · simp only [h_inv, if_true]; exact h_pre
-    · simp only [h_inv, if_false]
+    · simp only [h_inv, ite_true]; exact h_pre
+    · simp only [h_inv, ite_false]
       by_cases h_enq : s.writerHeld.isSome = true ∨ s.waiters ≠ []
-      · simp only [h_enq, if_true]; exact h_pre
-      · simp only [h_enq, if_false]; exact h_pre
+      · simp only [h_enq, ite_true]; exact h_pre
+      · simp only [h_enq, ite_false]; exact h_pre
   | tryAcquireWrite c' =>
     unfold RwLockState.applyOp
     by_cases h_inv : s.coreInvolved c'
-    · simp only [h_inv, if_true]; exact h_pre
-    · simp only [h_inv, if_false]
+    · simp only [h_inv, ite_true]; exact h_pre
+    · simp only [h_inv, ite_false]
       by_cases h_enq : s.writerHeld.isSome = true ∨ s.readers ≠ [] ∨ s.waiters ≠ []
-      · simp only [h_enq, if_true]; exact h_pre
-      · simp only [h_enq, if_false]
+      · simp only [h_enq, ite_true]; exact h_pre
+      · simp only [h_enq, ite_false]
         intro h_eq
         have h_ch : c' = c := by simpa using h_eq
         exact h_inv (h_ch ▸ h_involved)
   | releaseRead c' =>
     unfold RwLockState.applyOp
     by_cases h_in : c' ∈ s.readers
-    · simp only [h_in, not_true_eq_false, if_false]
+    · simp only [h_in, not_true_eq_false, ite_false]
       exact promoteIfReadersEmpty_writerHeld_ne _ c h_pre h_no_write_wait
-    · simp only [h_in, not_false_eq_true, if_true]; exact h_pre
+    · simp only [h_in, not_false_eq_true, ite_true]; exact h_pre
   | releaseWrite c' =>
     unfold RwLockState.applyOp
     by_cases h_held : s.writerHeld = some c'
-    · simp only [h_held, ne_eq, not_true_eq_false, if_false]
+    · simp only [h_held, ne_eq, not_true_eq_false, ite_false]
       exact promoteOnWriterRelease_writerHeld_ne _ c (by simp) h_no_write_wait
-    · simp only [h_held, ne_eq, not_false_eq_true, if_true]; exact h_pre
+    · simp only [h_held, ne_eq, not_false_eq_true, ite_true]; exact h_pre
   | cancel c' =>
     rw [RwLockState.applyOp_cancel_writerHeld]
     exact h_pre
@@ -8497,11 +8487,11 @@ private theorem promoteIfReadersEmpty_readers_ne (t : RwLockState) (c : CoreId)
     c ∉ t.promoteWaitersIfReadersEmpty.readers := by
   unfold RwLockState.promoteWaitersIfReadersEmpty
   by_cases h_r : (!t.readers.isEmpty) = true
-  · simp only [h_r, if_true]; exact h_pre
-  · simp only [h_r, Bool.false_eq_true, if_false]
+  · simp only [h_r, ite_true]; exact h_pre
+  · simp only [h_r, Bool.false_eq_true, ite_false]
     by_cases h_w : t.writerHeld.isSome = true
-    · simp only [h_w, if_true]; exact h_pre
-    · simp only [h_w, Bool.false_eq_true, if_false]
+    · simp only [h_w, ite_true]; exact h_pre
+    · simp only [h_w, Bool.false_eq_true, ite_false]
       cases h_wq : t.waiters with
       | nil => exact h_pre
       | cons hd rest =>
@@ -8559,11 +8549,11 @@ theorem queued_writer_not_reader_after_step
   | tryAcquireRead c' =>
     unfold RwLockState.applyOp
     by_cases h_inv : s.coreInvolved c'
-    · simp only [h_inv, if_true]; exact h_pre
-    · simp only [h_inv, if_false]
+    · simp only [h_inv, ite_true]; exact h_pre
+    · simp only [h_inv, ite_false]
       by_cases h_enq : s.writerHeld.isSome = true ∨ s.waiters ≠ []
-      · simp only [h_enq, if_true]; exact h_pre
-      · simp only [h_enq, if_false]
+      · simp only [h_enq, ite_true]; exact h_pre
+      · simp only [h_enq, ite_false]
         intro h_mem
         rcases List.mem_cons.mp h_mem with h_head | h_tail
         · exact h_inv (h_head ▸ h_involved)
@@ -8571,25 +8561,25 @@ theorem queued_writer_not_reader_after_step
   | tryAcquireWrite c' =>
     unfold RwLockState.applyOp
     by_cases h_inv : s.coreInvolved c'
-    · simp only [h_inv, if_true]; exact h_pre
-    · simp only [h_inv, if_false]
+    · simp only [h_inv, ite_true]; exact h_pre
+    · simp only [h_inv, ite_false]
       by_cases h_enq : s.writerHeld.isSome = true ∨ s.readers ≠ [] ∨ s.waiters ≠ []
-      · simp only [h_enq, if_true]; exact h_pre
-      · simp only [h_enq, if_false]; exact h_pre
+      · simp only [h_enq, ite_true]; exact h_pre
+      · simp only [h_enq, ite_false]; exact h_pre
   | releaseRead c' =>
     unfold RwLockState.applyOp
     by_cases h_in : c' ∈ s.readers
-    · simp only [h_in, not_true_eq_false, if_false]
+    · simp only [h_in, not_true_eq_false, ite_false]
       refine promoteIfReadersEmpty_readers_ne _ c ?_ h_no_read_wait
       intro h_mem
       exact h_pre (List.mem_filter.mp h_mem).1
-    · simp only [h_in, not_false_eq_true, if_true]; exact h_pre
+    · simp only [h_in, not_false_eq_true, ite_true]; exact h_pre
   | releaseWrite c' =>
     unfold RwLockState.applyOp
     by_cases h_held : s.writerHeld = some c'
-    · simp only [h_held, ne_eq, not_true_eq_false, if_false]
+    · simp only [h_held, ne_eq, not_true_eq_false, ite_false]
       exact promoteOnWriterRelease_readers_ne _ c h_pre h_no_read_wait
-    · simp only [h_held, ne_eq, not_false_eq_true, if_true]; exact h_pre
+    · simp only [h_held, ne_eq, not_false_eq_true, ite_true]; exact h_pre
   | cancel c' =>
     -- The run a withdrawal uncovers is readers only (`mem_cancelRun`), and a
     -- core queued as a writer is not queued as a reader — INV-R3 again.
@@ -8860,7 +8850,7 @@ private theorem queueWaitDepth_pos_of_queued
     rw [h_eq] at h_queued; exact List.not_mem_nil h_queued)
   unfold queueWaitDepth
   rcases h_holder with h_w | h_r
-  · rw [if_pos h_w]; omega
+  · rw [ite_eq_left h_w]; omega
   · have h_rlen : 1 ≤ s.readers.length := by
       cases h_r_eq : s.readers with
       | nil => exact absurd h_r_eq h_r

@@ -53,7 +53,7 @@ private theorem decodeSyscallArgsFromState_of_routedInline
   rw [decodeSyscallArgsFromState_eq_impl]
   unfold decodeSyscallArgsFromStateImpl
   simp only [decodeMsgInfoWord_readReg]
-  rw [if_pos hB]
+  rw [ite_eq_left hB]
   have hId : decodeSyscallCode opCode = .ok sid := by
     simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
   have hW : CPtr.ofWord (readRegWord regs layout.capPtrReg) = capAddr :=
@@ -85,7 +85,7 @@ private theorem decodeSyscallArgsFromState_of_routedNoOverflow
   rw [decodeSyscallArgsFromState_eq_impl]
   unfold decodeSyscallArgsFromStateImpl
   simp only [decodeMsgInfoWord_readReg]
-  rw [if_pos hB]
+  rw [ite_eq_left hB]
   have hId : decodeSyscallCode opCode = .ok sid := by
     simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
   have hW : CPtr.ofWord (readRegWord regs layout.capPtrReg) = capAddr :=
@@ -140,14 +140,14 @@ theorem decodeSyscallArgsFromState_of_routedSignal
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
       exact ⟨_, hD .notificationSignal ‹_›, rfl, rfl, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -172,14 +172,14 @@ theorem decodeSyscallArgsFromState_of_routedWait
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
       exact ⟨_, hD .notificationWait ‹_›, rfl, rfl, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -204,13 +204,13 @@ theorem decodeSyscallArgsFromState_of_routedYield
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       exact ⟨_, hD .yield ‹_›, rfl, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -239,7 +239,7 @@ theorem decodeSyscallArgsFromState_of_routedSend
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
@@ -247,7 +247,7 @@ theorem decodeSyscallArgsFromState_of_routedSend
       cases h
       exact ⟨_, hD .send ‹_ = SyscallId.send.toNat›, rfl, rfl, rfl, rfl,
         ‹msgInfo.extraCaps = 0›, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -276,7 +276,7 @@ theorem decodeSyscallArgsFromState_of_routedCall
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
@@ -284,7 +284,7 @@ theorem decodeSyscallArgsFromState_of_routedCall
       cases h
       exact ⟨_, hD .call ‹_ = SyscallId.call.toNat›, rfl, rfl, rfl, rfl,
         ‹msgInfo.extraCaps = 0›, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -313,14 +313,14 @@ theorem decodeSyscallArgsFromState_of_routedReply
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
       exact ⟨_, hD .reply ‹_ = SyscallId.reply.toNat›, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -349,14 +349,14 @@ theorem decodeSyscallArgsFromState_of_routedReceive
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
       exact ⟨_, hD .receive ‹_›, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -386,14 +386,14 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecv
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
       exact ⟨_, hD .replyRecv ‹_ = SyscallId.replyRecv.toNat›, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -423,7 +423,7 @@ theorem decodeSyscallArgsFromState_of_routedInvoke
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
@@ -432,7 +432,7 @@ theorem decodeSyscallArgsFromState_of_routedInvoke
         cases h
         obtain ⟨hR, hN⟩ := routedInvocationSid?_some hSid
         exact ⟨_, hD sid hN, rfl, hR, rfl, rfl, rfl, Nat.not_lt.mp hT⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -462,7 +462,7 @@ theorem decodeSyscallArgsFromState_of_routedAudited
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
@@ -471,7 +471,7 @@ theorem decodeSyscallArgsFromState_of_routedAudited
         cases h
         obtain ⟨hR, hN⟩ := routedAuditedSid?_some hSid
         exact ⟨_, hD sid hN, rfl, hR, rfl, rfl, rfl, by first | exact hM | rfl⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -513,10 +513,10 @@ theorem decodeSyscallArgsFromState_of_routedOverflowOne
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       split at h
       · split at h <;> cases h
@@ -536,7 +536,7 @@ theorem decodeSyscallArgsFromState_of_routedOverflowOne
           rw [decodeSyscallArgsFromState_eq_impl]
           unfold decodeSyscallArgsFromStateImpl
           simp only [decodeMsgInfoWord_readReg]
-          rw [if_pos hB]
+          rw [ite_eq_left hB]
           have hId : decodeSyscallCode opCode = .ok sid := by
             simp only [decodeSyscallCode, hN, SyscallId.ofNat_toNat]
           simp only [hM, hId, hLen1, Nat.not_succ_le_self, ↓reduceIte, mergeOverflowWords,
@@ -611,10 +611,10 @@ theorem decodeSyscallArgsFromState_of_routedSendLong
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       split at h
       · next hS =>
@@ -635,7 +635,7 @@ theorem decodeSyscallArgsFromState_of_routedSendLong
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
-        rw [if_pos hB]
+        rw [ite_eq_left hB]
         have hId : decodeSyscallCode opCode = .ok .send := by
           simp only [decodeSyscallCode, hS.1, SyscallId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
@@ -673,10 +673,10 @@ theorem decodeSyscallArgsFromState_of_routedCallLong
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       split at h
       · split at h <;> cases h
@@ -699,7 +699,7 @@ theorem decodeSyscallArgsFromState_of_routedCallLong
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
-        rw [if_pos hB]
+        rw [ite_eq_left hB]
         have hId : decodeSyscallCode opCode = .ok .call := by
           simp only [decodeSyscallCode, hS.1, SyscallId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
@@ -735,10 +735,10 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       split at h
       · split at h <;> cases h
@@ -758,7 +758,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
-        rw [if_pos hB]
+        rw [ite_eq_left hB]
         have hId : decodeSyscallCode opCode = .ok .reply := by
           simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
@@ -792,10 +792,10 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecvLong
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       split at h
       · split at h <;> cases h
@@ -817,7 +817,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecvLong
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
-        rw [if_pos hB]
+        rw [ite_eq_left hB]
         have hId : decodeSyscallCode opCode = .ok .replyRecv := by
           simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
@@ -840,7 +840,7 @@ theorem registerRoutedSyscall_send_length
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
@@ -849,7 +849,7 @@ theorem registerRoutedSyscall_send_length
       · simp only [‹opCode = SyscallId.send.toNat›,
           syscallNumberReadsOverflow, SyscallId.ofNat_toNat, syscallReadsOverflow,
           Bool.true_eq_false] at hNo
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -870,7 +870,7 @@ theorem registerRoutedSyscall_call_length
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
@@ -879,7 +879,7 @@ theorem registerRoutedSyscall_call_length
       · simp only [‹opCode = SyscallId.call.toNat›,
           syscallNumberReadsOverflow, SyscallId.ofNat_toNat, syscallReadsOverflow,
           Bool.true_eq_false] at hNo
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -962,10 +962,10 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       have hWf : mi.length ≤ maxMessageRegisters := by
         unfold decodeMsgInfo at hM
@@ -996,7 +996,7 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
-        rw [if_pos hB]
+        rw [ite_eq_left hB]
         have hId : decodeSyscallCode opCode = .ok sid := by
           simp only [decodeSyscallCode, hN, SyscallId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
@@ -1040,7 +1040,7 @@ theorem decodeSyscallArgsFromState_of_routedShortArgs
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       have hD := fun sid hS =>
         decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
       repeat' (first | (cases h; done) | split at h |
@@ -1050,7 +1050,7 @@ theorem decodeSyscallArgsFromState_of_routedShortArgs
         exact ⟨_, hD sid hN, rfl, by simp [hR], rfl, rfl, rfl, hT⟩
       · obtain ⟨hR, hN⟩ := routedOverflowOneSid?_some hSid
         exact ⟨_, hD sid hN, rfl, by simp [hR], rfl, rfl, rfl, hT⟩
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -1075,13 +1075,13 @@ theorem decodeSyscallArgsFromState_of_routedRefused
       rw [decodeSyscallArgsFromState_eq_impl]
       unfold decodeSyscallArgsFromStateImpl
       simp only [decodeMsgInfoWord_readReg]
-      rw [if_pos hB]
+      rw [ite_eq_left hB]
       simp only [hM]
       split <;> rfl
     · simp only [hM] at h
       by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
           syscallNumberReadsOverflow opCode = false <;>
-        first | rw [if_pos hLen] at h | rw [if_neg hLen] at h
+        first | rw [ite_eq_left hLen] at h | rw [ite_eq_right hLen] at h
       all_goals repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       -- the syscall number the decode refuses
@@ -1097,7 +1097,7 @@ theorem decodeSyscallArgsFromState_of_routedRefused
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
-        rw [if_pos hB]
+        rw [ite_eq_left hB]
         simp only [hM, decodeSyscallCode, hN]
   · cases h
 
@@ -1122,7 +1122,7 @@ private theorem decodeSyscallArgsFromState_of_routedPast
   rw [decodeSyscallArgsFromState_eq_impl]
   unfold decodeSyscallArgsFromStateImpl
   simp only [decodeMsgInfoWord_readReg]
-  rw [if_pos hB]
+  rw [ite_eq_left hB]
   have hId : decodeSyscallCode opCode = .ok sid := by
     simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
   simp only [hM, hId, hLen, ↓reduceIte]
@@ -1172,7 +1172,7 @@ theorem decodeSyscallArgsFromState_of_routedTransferring
       · cases hM
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    · rw [if_pos hLen] at h
+    · rw [ite_eq_left hLen] at h
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       all_goals (cases h; exact ⟨by decide, ‹_›, hWf,
@@ -1182,7 +1182,7 @@ theorem decodeSyscallArgsFromState_of_routedTransferring
             · omega
             · rw [‹opCode = _›] at hNo
               simp [syscallNumberReadsOverflow, SyscallId.ofNat_toNat, syscallReadsOverflow] at hNo⟩)
-    · rw [if_neg hLen] at h
+    · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -1208,7 +1208,7 @@ theorem decodeSyscallArgsFromState_code_swap
   unfold decodeSyscallArgsFromStateImpl at h ⊢
   by_cases hB : layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
       layout.syscallNumReg.val < regCount ∧ layout.msgRegs.all (·.val < regCount) = true
-  · rw [if_pos hB] at h ⊢
+  · rw [ite_eq_left hB] at h ⊢
     cases hM : decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
     | error e => simp only [hM] at h; split at h <;> cases h
     | ok mi =>
@@ -1220,25 +1220,25 @@ theorem decodeSyscallArgsFromState_code_swap
     | some s₁ =>
     simp only [hC] at h ⊢
     by_cases hLen : mi.length ≤ layout.msgRegs.size
-    · rw [if_pos hLen] at h ⊢
+    · rw [ite_eq_left hLen] at h ⊢
       cases h; rfl
-    · rw [if_neg hLen] at h ⊢
+    · rw [ite_eq_right hLen] at h ⊢
       unfold mergeOverflowWords at h ⊢
       dsimp only at h ⊢
       by_cases h1 : syscallReadsOverflow s₁ = true
-      · rw [if_pos h1] at h
+      · rw [ite_eq_left h1] at h
         have hd : d.syscallId = s₁ := by
           split at h <;> (simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; rfl)
         rw [hd, h1] at hO
-        rw [if_pos hO]
+        rw [ite_eq_left hO]
         split at h <;>
           (simp only [pure, Except.pure, Except.ok.injEq] at h ⊢; subst h; rfl)
-      · rw [if_neg h1] at h
+      · rw [ite_eq_right h1] at h
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
         have h2 : ¬ syscallReadsOverflow s₂ = true := by rw [hO]; exact h1
-        rw [if_neg h2]; rfl
-  · rw [if_neg hB] at h; cases h
+        rw [ite_eq_right h2]; rfl
+  · rw [ite_eq_right hB] at h; cases h
 
 /-- A blocked sender's code names a send or a call, both of which read the
 overflow words. -/
@@ -1291,7 +1291,7 @@ private theorem registerRoutedSyscall_code
     simp only [hM] at h
     by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false
-    all_goals (first | rw [if_pos hLen] at h | rw [if_neg hLen] at h)
+    all_goals (first | rw [ite_eq_left hLen] at h | rw [ite_eq_right hLen] at h)
     all_goals (repeat' split at h)
     all_goals first
       | (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> subst h' <;>

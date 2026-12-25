@@ -208,7 +208,7 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
       · rw [CapDerivationTree.withCarves_id]; exact h
     exact capabilityInvariantBundle_of_objects_and_cdt_eq hB rfl rfl
   have hCdtX : st.cdt.withCarves (finalRetireCarves st target finalWord) =
-      st.cdt.withCarves (·.retire ⟨target⟩) := by rw [finalRetireCarves, if_pos hTk]
+      st.cdt.withCarves (·.retire ⟨target⟩) := by rw [finalRetireCarves, ite_eq_left hTk]
   rw [hCdtX] at hCdt
   generalize hX : (⟨target⟩ : SeLe4n.ObjId) = x at hNamed hAdm hW hCdt
   have hx := hNamed hT

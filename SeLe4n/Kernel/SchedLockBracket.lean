@@ -267,7 +267,7 @@ theorem footprintCoversWrites_of_cores_subset (S : LockSet)
       = some S0 → footprintCoversWrites S0 st st') :
     footprintCoversWrites S st st' := by
   obtain ⟨S0, hS0⟩ : ∃ S0, LockSet.ofList? (schedFootprintOfCores runCores replenishCores)
-      = some S0 := ⟨_, dif_pos (schedFootprintOfCores_keys_nodup runCores replenishCores)⟩
+      = some S0 := ⟨_, dite_eq_left (schedFootprintOfCores_keys_nodup runCores replenishCores)⟩
   refine footprintCoversWrites_mono S0 S st st' (fun l hl => ?_)
     (h S0 hS0)
   rw [LockSet.ofList?_pairs hS0] at hl
@@ -352,7 +352,7 @@ theorem perCoreRescheduleStep_id_or_switch (st : SystemState) (coreId : UInt64)
         = parkUnfundedHeadOnCore (dropCurrentOnCore st ⟨coreId.toNat, h⟩)
             ⟨coreId.toNat, h⟩ := by
   unfold perCoreRescheduleStep
-  rw [dif_pos h]
+  rw [dite_eq_left h]
   unfold handleRescheduleSgiOnCore
   cases hCh : chooseThreadEffectiveOnCore st ⟨coreId.toNat, h⟩ with
   | error e => exact Or.inl rfl
@@ -361,21 +361,21 @@ theorem perCoreRescheduleStep_id_or_switch (st : SystemState) (coreId : UInt64)
     | none =>
       simp only
       by_cases hDrop : currentOutsideActiveDomainOnCore st ⟨coreId.toNat, h⟩ = true
-      · rw [if_pos hDrop]; exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
-      · rw [if_neg hDrop]; exact Or.inr (Or.inr (Or.inl rfl))
+      · rw [ite_eq_left hDrop]; exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+      · rw [ite_eq_right hDrop]; exact Or.inr (Or.inr (Or.inl rfl))
     | some tid =>
       simp only
       by_cases hOut : (currentOutsideActiveDomainOnCore st ⟨coreId.toNat, h⟩ ||
           candidateOutranksCurrentOnCore st ⟨coreId.toNat, h⟩ tid) = true
-      · rw [if_pos hOut]
+      · rw [ite_eq_left hOut]
         cases hSw : switchToThreadOnCore st ⟨coreId.toNat, h⟩ tid with
         | error e =>
           simp only
           by_cases hDrop : currentOutsideActiveDomainOnCore st ⟨coreId.toNat, h⟩ = true
-          · rw [if_pos hDrop]; exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
-          · rw [if_neg hDrop]; exact Or.inr (Or.inr (Or.inl rfl))
+          · rw [ite_eq_left hDrop]; exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+          · rw [ite_eq_right hDrop]; exact Or.inr (Or.inr (Or.inl rfl))
         | ok st' => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨tid, st', hSw, rfl⟩)))
-      · rw [if_neg hOut]; exact Or.inr (Or.inl rfl)
+      · rw [ite_eq_right hOut]; exact Or.inr (Or.inl rfl)
 
 /-- **WS-RR RR7.39 (the payoff for the reschedule seam)**: the verified
 reschedule step's writes are inside the footprint the entry declares.

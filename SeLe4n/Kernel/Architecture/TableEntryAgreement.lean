@@ -373,7 +373,7 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
         rw [hT.entry]
         show tableDescriptorValue table.base = linkDescriptor st' tableId.word
         unfold linkDescriptor
-        rw [if_neg hId, show st'.getPageTable? ⟨tableId.word⟩ = some _ from
+        rw [ite_eq_right hId, show st'.getPageTable? ⟨tableId.word⟩ = some _ from
           (SystemState.getPageTable?_eq_some_iff _ _ _).2 hT.after]
         rfl
     · rw [hT.words r l i h1 hP, hL r l i h1 h3, ← walkTable_eq_words h1 h3]
@@ -650,7 +650,7 @@ theorem leafEntriesAgree_storeRootThenLeaf {rootId : SeLe4n.ObjId} {r r' : VSpac
         · rw [hD hBr h0]
           refine hIs ?_
           unfold entryReached
-          rw [if_neg (by omega), hW1]
+          rw [ite_eq_right (by omega), hW1]
           refine ⟨h0, ?_⟩
           obtain ⟨p, hp⟩ := hRefs.isTable h0
           have hk : (⟨walkTable st rid 3 (leafEntryIndex w >>> 9)⟩ : SeLe4n.ObjId) ≠ rid := by

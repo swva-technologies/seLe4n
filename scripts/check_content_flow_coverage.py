@@ -300,11 +300,11 @@ DECLARED_TAINT_CONSUMERS = {
     "SeLe4n.Kernel.replyLongOperandArmThenTaintR",
     "SeLe4n.Kernel.replyRecvLongOperandArmThenTaintR",
     # WS-SX SX36: the reply-receive's arm in continuation form and the routed
-    # arms' refusal decoder (`replyRecvOperandArmThenTaintKE_eq`,
-    # `replyRecvRoutedRefusal_eq`: the arm's result told apart, the refusal
-    # step applied as the arm applies it).
+    # arm that answers its refusal words (`replyRecvOperandArmThenTaintKE_eq`,
+    # `replyRecvRoutedArmK_eq`: the arm's result told apart, the refusal step
+    # applied as the arm applies it).
     "SeLe4n.Kernel.replyRecvOperandArmThenTaintKE",
-    "SeLe4n.Kernel.replyRecvRoutedRefusal",
+    "SeLe4n.Kernel.replyRecvRoutedArmK",
     "SeLe4n.Kernel.transferringOperandArmThenTaintR",
     # PR #873 round 16: the builder's provenance seed.  The one-writer rule
     # governs the **propagation** surface -- within a running system only

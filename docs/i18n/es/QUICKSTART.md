@@ -30,7 +30,7 @@ cd seLe4n
 ## Paso 2: Configurar el entorno
 
 El script de configuración instala `elan` (si no está presente) y configura el
-toolchain de Lean v4.28.0:
+toolchain de Lean v4.37.1:
 
 ```bash
 ./scripts/setup_lean_env.sh

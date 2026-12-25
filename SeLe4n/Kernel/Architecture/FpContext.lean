@@ -183,8 +183,8 @@ that must be released is answered by the owner record itself
     dsimp only
     have hEq := SchedulerState.currentOnCore_eq_some_iff st.scheduler c o
     by_cases hc : st.scheduler.currentOnCore c = some o
-    · rw [if_pos hc, if_pos (hEq.mp hc)]
-    · rw [if_neg hc, if_neg (fun h' => hc (hEq.mpr h'))]
+    · rw [ite_eq_left hc, ite_eq_left (hEq.mp hc)]
+    · rw [ite_eq_right hc, ite_eq_right (fun h' => hc (hEq.mpr h'))]
 
 /-- **WS-BP BP7.9: release a core's switched-out FP owner**: its live values,
 captured from the registers, become its saved context, and the core owns
@@ -392,7 +392,7 @@ theorem fpAccessOnCore_saves_owner (st : SystemState) (c : CoreId) (ctx : FpCont
     (fpAccessOnCore st c (some ctx)).2.getTcb? o = some { tcbO with fpContext := ctx } ∧
     ∀ t, o.toObjId ≠ t.toObjId →
       (fpAccessOnCore st c (some ctx)).2.getTcb? t = st.getTcb? t := by
-  simp only [fpAccessOnCore, hCur, hIdle, hElse, hOwner, Bool.false_eq_true, if_false,
+  simp only [fpAccessOnCore, hCur, hIdle, hElse, hOwner, Bool.false_eq_true, ite_false,
     setFpOwner_getTcb?]
   refine ⟨?_, fun t hNe => ?_⟩
   · unfold writeFpContextToTcb

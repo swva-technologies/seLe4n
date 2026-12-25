@@ -64,7 +64,7 @@ theorem getObject?_isSome_answer (Z : SystemState) (k : SeLe4n.ObjId) :
 
 theorem getTcb?_answer_ne (Z : SystemState) (t : SeLe4n.ThreadId) (h : t ≠ r) :
     (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).getTcb? t = Z.getTcb? t := by
-  rw [SystemState.getTcb?_mapTcbInPlace, if_neg (Ne.symm h)]
+  rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_right (Ne.symm h)]
 
 /-- The stash check reads a stasher's state and stashed reply, which the
 answer keeps. -/
@@ -89,8 +89,8 @@ theorem rendezvousDequeuedCall_answer (Z : SystemState) (t : SeLe4n.ThreadId) :
   unfold rendezvousDequeuedCall
   rw [lookupTcb_answer]
   by_cases h : r = t
-  · rw [if_pos h]; cases lookupTcb Z t <;> rfl
-  · rw [if_neg h]
+  · rw [ite_eq_left h]; cases lookupTcb Z t <;> rfl
+  · rw [ite_eq_right h]
 
 theorem receiveRendezvousSender?_answer (Z : SystemState) (k : SeLe4n.ObjId) :
     receiveRendezvousSender? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) k =
@@ -357,7 +357,7 @@ theorem endpointQueueEnqueue_answer (Z : SystemState) (k : SeLe4n.ObjId) (isRecv
       unfold SystemState.getObject? at hO ⊢
       rw [SystemState.objects_mapTcbInPlace, hO]
       by_cases hx : (r.toObjId == k) = true <;>
-        simp only [hx, if_true, if_false, Option.map_some, Bool.false_eq_true] <;> rfl
+        simp only [hx, ite_true, ite_false, Option.map_some, Bool.false_eq_true] <;> rfl
 
 /-- **A TCB store over a thread read through the answer**: the stored TCB is
 the read one rewritten by `f`, so at the answered thread itself the store
@@ -371,10 +371,10 @@ theorem storeObject_tcb_answer (Z : SystemState) (x : SeLe4n.ThreadId) (t : TCB)
   have hk : Z.objects[x.toObjId]? = some (.tcb t) := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   by_cases hx : r = x
   · subst hx
-    rw [if_pos rfl, hc rfl t]
+    rw [ite_eq_left rfl, hc rfl t]
     have hT' : (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).getTcb? r =
         some (TCB.withAnswerSlots ρ μ id κ t) := by
-      rw [SystemState.getTcb?_mapTcbInPlace, if_pos rfl, hT]; rfl
+      rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_left rfl, hT]; rfl
     rw [storeObject_eq_of_leaves (storeLeavesIndexAndTypes_of_getTcb? hT'),
       storeObject_eq_of_leaves (storeLeavesIndexAndTypes_of_getTcb? hT)]
     simp only [mapStepState, Except.ok.injEq, Prod.mk.injEq, true_and]
@@ -389,7 +389,7 @@ theorem storeObject_tcb_answer (Z : SystemState) (x : SeLe4n.ThreadId) (t : TCB)
       ObjectStore.insert_eq_mapValueAt_of_findsKey _ (ObjectStore.findsKey_of_getElem? hg),
       ObjectStore.mapValueAt_mapValueAt, ObjectStore.mapValueAt_mapValueAt]
     rfl
-  · rw [if_neg hx]
+  · rw [ite_eq_right hx]
     exact storeObject_answer r ρ μ κ Z _ _ _ hk (storeLeavesIndexAndTypes_of_getTcb? hT)
       (.inl (fun e => hx (SeLe4n.ThreadId.toObjId_injective _ _ e).symm))
 
@@ -412,8 +412,8 @@ theorem recordReplyStasher_getTcb?_inPlace (Z : SystemState) (code : UInt64) (re
       unfold SystemState.getTcb?
       rw [ObjectStore.insert_eq_mapValueAt_of_findsKey _ (ObjectStore.findsKey_of_getElem? hg), ObjectStore.getElem?_mapValueAt]
       by_cases hEq : (⟨code⟩ : SeLe4n.ReplyId).toObjId = t.toObjId
-      · rw [if_pos (by simp [hEq]), ← hEq, hg]; rfl
-      · rw [if_neg (by simp [hEq])]
+      · rw [ite_eq_left (by simp [hEq]), ← hEq, hg]; rfl
+      · rw [ite_eq_right (by simp [hEq])]
 
 end Stores
 
@@ -452,22 +452,22 @@ theorem markCandidacyGainFor_answer (Z : SystemState) (tid : SeLe4n.ThreadId) (b
   · rfl
   · rw [SystemState.getTcb?_mapTcbInPlace]
     by_cases h : r = tid
-    · rw [if_pos h]
+    · rw [ite_eq_left h]
       cases Z.getTcb? tid with
       | none => rfl
       | some t =>
         have := hasSufficientBudget_answer r ρ μ κ Z t True
-        simp only [if_true] at this
+        simp only [ite_true] at this
         simp only [Option.map_some, this]
         split
         · exact markKeyFlagsOver_answer r ρ μ id κ Z tid _ _ _
         · rfl
-    · rw [if_neg h]
+    · rw [ite_eq_right h]
       cases Z.getTcb? tid with
       | none => rfl
       | some t =>
         have := hasSufficientBudget_answer r ρ μ κ Z t False
-        simp only [if_false] at this
+        simp only [ite_false] at this
         simp only [this]
         split
         · exact markKeyFlagsOver_answer r ρ μ id κ Z tid _ _ _
@@ -651,8 +651,8 @@ theorem lookupTcb_answer' (Z : SystemState) (x : SeLe4n.ThreadId) :
       (lookupTcb Z x).map (fun t => if r = x then TCB.withAnswerSlots ρ μ id κ t else t) := by
   rw [lookupTcb_answer]
   by_cases h : r = x
-  · rw [if_pos h]; cases lookupTcb Z x <;> simp [h]
-  · rw [if_neg h]; cases lookupTcb Z x <;> simp [h]
+  · rw [ite_eq_left h]; cases lookupTcb Z x <;> simp [h]
+  · rw [ite_eq_right h]; cases lookupTcb Z x <;> simp [h]
 
 theorem keepDonatedSchedContext_answer (Z : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (n : Option SeLe4n.ThreadId) :
@@ -813,7 +813,7 @@ theorem schedContextReturnLinks_answer (Z : SystemState) (vS : SeLe4n.ValidObjId
       have hRun : runningCoreOf? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) tid =
           runningCoreOf? Z tid := rfl
       have hB := hasSufficientBudget_answer r ρ μ κ Z tcb False
-      simp only [if_false] at hB
+      simp only [ite_false] at hB
       rw [hB, hRun, updateSchedContext_answer r ρ μ κ _ _ _,
         updateTcb_answer r ρ μ id κ _ tid _
           (fun h => absurd h.symm hR)]
@@ -985,8 +985,8 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
     · simp only [↓reduceIte]
       split
       · by_cases hA : (sender == tid) = true
-        · rw [if_pos hA, if_pos hA]
-        rw [if_neg hA, if_neg hA]
+        · rw [ite_eq_left hA, ite_eq_left hA]
+        rw [ite_eq_right hA, ite_eq_right hA]
         rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
         cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k) none with
         | error e => rfl

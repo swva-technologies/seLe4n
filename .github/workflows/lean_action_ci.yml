@@ -514,9 +514,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/aarch64-unknown-none-softfloat
-          key: ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-objects-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/config.h') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-objects-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/mimalloc.h') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-objects-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/config.h') }}-
+            ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-objects-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/mimalloc.h') }}-
 
       - name: Setup Lean toolchain
         run: ./scripts/setup_lean_env.sh --skip-test-deps

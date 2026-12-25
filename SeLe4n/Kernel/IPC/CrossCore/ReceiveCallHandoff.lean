@@ -238,7 +238,7 @@ theorem receiveRendezvousHandoffG_call_lend {rr dn : Bool} {holder : SeLe4n.Thre
     rw [applyRendezvousCallDonation_ok_lend hDon h2]
     rfl
   · unfold receiveRendezvousHandoffG at h2
-    rw [if_pos rfl, if_pos hCall] at h2
+    rw [ite_eq_left rfl, ite_eq_left hCall] at h2
     have hA := receiveLegDeschedule_agree (dn && !decide (holder = receiver)) holder T
     generalize hX : (if (dn && !decide (holder = receiver)) = true then
       descheduleAtPlacement T holder else T) = X1 at h2 hA
@@ -265,7 +265,7 @@ theorem receiveRendezvousHandoffG_call_nothing {rr dn : Bool} {holder : SeLe4n.T
     rw [applyRendezvousCallDonation_ok_self hNone h2]
     rfl
   · unfold receiveRendezvousHandoffG at h2
-    rw [if_pos rfl, if_pos hCall] at h2
+    rw [ite_eq_left rfl, ite_eq_left hCall] at h2
     have hA := receiveLegDeschedule_agree (dn && !decide (holder = receiver)) holder T
     generalize hX : (if (dn && !decide (holder = receiver)) = true then
       descheduleAtPlacement T holder else T) = X1 at h2 hA
@@ -306,7 +306,7 @@ theorem receiveRendezvousHandoffG_call_nothing_ok {rr dn : Bool} {holder : SeLe4
         applyRendezvousCallDonation_ok_of_none hdv hrv hNone]
       exact ⟨_, rfl⟩
     · unfold receiveRendezvousHandoffG
-      rw [if_pos rfl, if_pos hCall, applyRendezvousCallDonation_ok_of_none hdv hrv
+      rw [ite_eq_left rfl, ite_eq_left hCall, applyRendezvousCallDonation_ok_of_none hdv hrv
         ((callDonationSchedContext?_of_objectsAgreeOffRunLinks
           (receiveLegDeschedule_agree _ holder T) d receiver).trans hNone)]
       exact ⟨_, rfl⟩

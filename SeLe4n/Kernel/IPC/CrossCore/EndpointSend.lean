@@ -354,7 +354,7 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
         | some ht =>
             dsimp only
             by_cases hG : sendWakesInPlace st endpointId head ht.queueNext = true
-            · rw [if_pos hG]
+            · rw [ite_eq_left hG]
               have h := sendRendezvous_inPlace_eq st endpointId ep head ht
                 (sendPayloadMessage st sender payload)
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
@@ -370,7 +370,7 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
                   simp only [Option.some.injEq, Prod.mk.injEq] at h
                   obtain ⟨rfl, rfl⟩ := h
                   rfl
-            · rw [if_neg hG]
+            · rw [ite_eq_right hG]
 
 /-- WS-ZA ZA4.7: the blocking send's writes, each in its slot: the sender
 appended to the send queue (`storeEndpointEnqueue`), then blocked holding no
@@ -677,7 +677,7 @@ theorem endpointSendCrossCoreDispatchChecked_error_state
   unfold endpointSendCrossCoreDispatchChecked at h ⊢
   split
   · next hG =>
-    rw [if_pos hG] at h
+    rw [ite_eq_left hG] at h
     rw [endpointSendDualWithCapsOnCore_no_caps _ _ _ _ _ hCaps] at h ⊢
     simp only at h ⊢
     apply endpointSendDualOnCore_error_state _ _ _ _ _ e

@@ -379,7 +379,7 @@ theorem enqueueRunnableOnCore_getTcb?_ne (st : SystemState) (c : CoreId)
         hNe (ThreadId.toObjId_injective _ _ (by simpa using he)).symm
       simp only [SystemState.getTcb?]
       rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNeO (beq_iff_eq.mpr e.symm)) hInv]
-    · simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hTcb, hR, if_true]
+    · simp only [enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hTcb, hR, ite_true]
 
 /-- WS-ZA ZA4.5: a thread other than the woken one that resolves after the
 enqueue resolved before, to a TCB agreeing off run-queue fields. -/
@@ -461,7 +461,7 @@ theorem wakeThread_emits_sgi_if_remote (st : SystemState) (tid : SeLe4n.ThreadId
   have hbeq : (determineTargetCore st tid == executingCore) = false :=
     beq_eq_false_iff_ne.mpr h
   simp only [wakeThread, hTcb]
-  rw [if_neg (by simp [hbeq])]
+  rw [ite_eq_right (by simp [hbeq])]
 
 /-- WS-SM SM5.C.4: a wake whose target *is* the executing core emits no SGI —
 the local scheduler will pick up the newly-runnable thread on its next decision,
@@ -473,7 +473,7 @@ theorem wakeThread_no_sgi_if_local (st : SystemState) (tid : SeLe4n.ThreadId)
   simp only [wakeThread]
   cases st.getTcb? tid with
   | none => rfl
-  | some _ => simp only [h, beq_self_eq_true, if_true]
+  | some _ => simp only [h, beq_self_eq_true, ite_true]
 
 /-- WS-SM SM5.C.4 (audit-pass-1, ghost-wake guard): a wake of a `tid` that does
 **not** resolve to a TCB emits *no* SGI — the wake was a fail-closed no-op on the
@@ -501,8 +501,8 @@ theorem wakeThread_sgi_is_reschedule (st : SystemState) (tid : SeLe4n.ThreadId)
   | some _ =>
       rw [hTcb] at h
       by_cases hEq : (determineTargetCore st tid == executingCore) = true
-      · rw [if_pos hEq] at h; simp at h
-      · rw [if_neg hEq, Option.some.injEq, Prod.mk.injEq] at h
+      · rw [ite_eq_left hEq] at h; simp at h
+      · rw [ite_eq_right hEq, Option.some.injEq, Prod.mk.injEq] at h
         exact h.2.symm
 
 /-- WS-SM SM5.C.10 (plan §3.3): the woken thread is a member of the target

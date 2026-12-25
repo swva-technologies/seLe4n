@@ -97,8 +97,8 @@ theorem schedContextUnbind_confinedToCores (vScId : SeLe4n.ValidObjId)
           (repeat' split) <;>
           -- the replenish-queue setters are not in this transition's footprint;
           -- their five frames were carried here and never fired
-          simp_all [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler,
-            SystemState.updateTcb_machine, SystemState.rewriteObject_machine,
+          simp_all [SystemState.updateTcb_scheduler, SystemState.rewriteObject,
+            SystemState.updateTcb_machine,
             SchedContextOps.schedContextUnbindQueueStage_runQueueOnCore_ne,
             SchedulerState.setCurrentOnCore_runQueueOnCore,
             SchedulerState.setCurrentOnCore_currentOnCore_ne,
@@ -110,7 +110,7 @@ theorem schedContextUnbind_confinedToCores (vScId : SeLe4n.ValidObjId)
         obtain ⟨-, hs⟩ := hStep
         subst hs
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro c _ <;>
-          simp [SystemState.rewriteObject_scheduler, SystemState.rewriteObject_machine]
+          simp [SystemState.rewriteObject]
   · exact absurd hStep (by simp)
 
 
@@ -146,7 +146,7 @@ theorem schedContextBindPerform_confinedToCores (vScId : SeLe4n.ValidObjId)
   try dsimp only
   -- `v0.35.71`: the two typed writes over `st`, reduced to the double
   -- insert under the pre-state's TCB witness.
-  rw [SystemState.updateTcb_after_rewriteObject_schedContext st vScId.val _ _
+  erw [SystemState.updateTcb_after_rewriteObject_schedContext st vScId.val _ _
     vThreadId.val tcb _ hObjInv hTcb]
   let sc1 : SchedContext :=
     { sc.releaseReadyHead st.machine.timer with
@@ -277,7 +277,7 @@ theorem maybeReturnSchedContext_confinedToCores (st : SystemState) (n : SeLe4n.O
         dsimp only
         rw [markKeyChangeFor_machine, markCandidacyGainFor_machine]
         split <;> simp [SystemState.markReschedulePendingOnCore, SystemState.updateTcb_machine,
-          SystemState.rewriteObject_machine])
+          SystemState.rewriteObject])
   refine ⟨fun c _ => (maybeReturnSchedContext_runSlots st n tid c).1,
     fun c _ => (maybeReturnSchedContext_runSlots st n tid c).2.1,
     fun c _ => (maybeReturnSchedContext_runSlots st n tid c).2.2,
@@ -447,7 +447,7 @@ theorem vacateForAffinityChange_confinedToCores (st : SystemState) (tid : SeLe4n
   refine ⟨fun c _ => vacateForAffinityChange_runQueueOnCore _ _ _ _ c, fun c hc => ?_,
     fun c _ => ?_, fun c _ => ?_, fun c _ => ?_, fun c _ => by rw [vacateForAffinityChange_machine]⟩
   · have hne : c ≠ oldCore := fun h => hc (by simp [h])
-    rw [vacateForAffinityChange_currentOnCore, if_neg (fun h => hne h.1)]
+    rw [vacateForAffinityChange_currentOnCore, ite_eq_right (fun h => hne h.1)]
   all_goals (unfold vacateForAffinityChange; split <;> simp)
 
 /-- WS-ZA ZA6.3: the requeue writes the new home's run queue alone. -/
@@ -823,7 +823,7 @@ theorem runDescheduleOnCore_confinedToCores (S : SystemState) (h : CoreId) (x : 
     fun c _ => by simp, fun c _ => ?_⟩
   · have hne : h ≠ c := fun e => hc (by simp [e])
     simp [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hne]
-  · rw [SystemState.runDescheduleOnCore_currentOnCore, if_neg (fun e => hc (by simp [e.1]))]
+  · rw [SystemState.runDescheduleOnCore_currentOnCore, ite_eq_right (fun e => hc (by simp [e.1]))]
   · unfold SystemState.runDescheduleOnCore
     simp only [SystemState.runRemoveOnCore_machine]
 

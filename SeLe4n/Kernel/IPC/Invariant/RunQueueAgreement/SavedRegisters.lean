@@ -346,7 +346,7 @@ theorem retirePendingFaultForResume_savedRegsKeptOffCore {e : CoreId} {st : Syst
       cases hR : st.machine.residentOnSomeCore tid with
       | true =>
         rw [show retirePendingFaultForResume st tid = discardPendingFault st tid by
-          simp only [retirePendingFaultForResume, hT, hF, hR, if_true]]
+          simp only [retirePendingFaultForResume, hT, hF, hR, ite_true]]
         refine savedRegsKeptOffCore_of_savedRegs_eq fun t => ?_
         by_cases hNe : t = tid
         · subst hNe
@@ -358,7 +358,7 @@ theorem retirePendingFaultForResume_savedRegsKeptOffCore {e : CoreId} {st : Syst
       | false =>
         rw [show retirePendingFaultForResume st tid =
             applyFaultRestart st tid (Architecture.faultRestartFrameOfContext tf.context) by
-          simp only [retirePendingFaultForResume, hT, hF, hR, Bool.false_eq_true, if_false]]
+          simp only [retirePendingFaultForResume, hT, hF, hR, Bool.false_eq_true, ite_false]]
         have hFree : offCoreFree e st tid := fun d hd =>
           ⟨hCur d hd, (MachineState.residentOnSomeCore_eq_false_iff _ _).mp hR d⟩
         unfold applyFaultRestart

@@ -43,7 +43,7 @@ Vollständiges Handbuch: [`docs/gitbook/README.md`](../../../docs/gitbook/README
 git clone https://github.com/swva-technologies/seLe4n.git
 cd seLe4n
 
-# Lean-Toolchain installieren (elan + Lean 4.28.0)
+# Lean-Toolchain installieren (elan + Lean 4.37.1)
 ./scripts/setup_lean_env.sh
 
 # Projekt kompilieren

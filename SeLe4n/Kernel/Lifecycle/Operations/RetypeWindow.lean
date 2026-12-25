@@ -186,7 +186,7 @@ bytes, which every security label shares.
   match SystemState.lookupSlotCap st src with
   | none =>
     match st.getCNode? src.cnode with
-    | some _ => some (.invalidCapability 0)
+    | some _ => some .invalidCapabilityZero
     | none => some .objectNotFound
   | some utCap =>
     match utCap.target with
@@ -214,7 +214,7 @@ bytes, which every security label shares.
               if !heapOk then
                 some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
               else none
-    | _ => some (.invalidCapability 0)
+    | _ => some .invalidCapabilityZero
 
 /-- **Every refusal of a window of `count` objects `req` names**
 (`untypedRetypeWindowRefusalWith` at the request's kind and size, and its

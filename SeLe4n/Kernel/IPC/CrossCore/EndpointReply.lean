@@ -894,7 +894,7 @@ theorem receiveBlock_replySlotInPlace (st : SystemState) (endpointId : SeLe4n.Ob
   | some rid =>
     rcases rid with ⟨k⟩
     simp only [SeLe4n.ReplyId.linkCode] at hk hRec ⊢
-    simp only [replyRecordsInPlace, if_neg hk, Bool.and_eq_true] at hRec
+    simp only [replyRecordsInPlace, ite_eq_right hk, Bool.and_eq_true] at hRec
     simp only [SystemState.replyStashValid] at hV
     revert hV
     cases hR : st.getReply? ⟨k⟩ with
@@ -924,8 +924,8 @@ theorem storeReplyStasher_eq_record (S : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) : storeReplyStasher S code recv = S.recordReplyStasher code recv := by
   unfold storeReplyStasher SystemState.recordReplyStasher
   by_cases hk : code = 0
-  · rw [if_pos hk, if_pos hk]
-  · rw [if_neg hk, if_neg hk]
+  · rw [ite_eq_left hk, ite_eq_left hk]
+  · rw [ite_eq_right hk, ite_eq_right hk]
     unfold SystemState.modifyObject
     cases hO : S.objects[(⟨code⟩ : SeLe4n.ReplyId).toObjId]? with
     | none =>
@@ -951,16 +951,16 @@ theorem storeReplyStasher_getTcb? (S : SystemState) (code : UInt64) (recv t : Se
     (storeReplyStasher S code recv).getTcb? t = S.getTcb? t := by
   unfold storeReplyStasher
   by_cases hk : code = 0
-  · rw [if_pos hk]
-  · rw [if_neg hk]
+  · rw [ite_eq_left hk]
+  · rw [ite_eq_right hk]
     unfold SystemState.modifyObject SystemState.getTcb?
     rw [ObjectStore.modify_eq_mapValueAt, ObjectStore.getElem?_mapValueAt]
     by_cases hkt : ((⟨code⟩ : SeLe4n.ReplyId).toObjId == t.toObjId) = true
-    · rw [if_pos hkt]
+    · rw [ite_eq_left hkt]
       cases S.objects[t.toObjId]? with
       | none => rfl
       | some o => cases o <;> rfl
-    · rw [if_neg hkt]
+    · rw [ite_eq_right hkt]
 
 /-- WS-ZA ZA4.7: the blocking receive's writes, each in its slot: the enqueue,
 then the receiver blocked with no message, the reply object it names recording it
@@ -2150,7 +2150,7 @@ theorem lockSet_endpointReceiveOnCore_covers_receiveSlot (st : SystemState)
     (cnodeLock dst.cnode, AccessMode.write)
       ∈ (lockSet_endpointReceiveOnCore st endpointId receiver cnodeRootObjId replyId).pairs := by
   unfold lockSet_endpointReceiveOnCore receiveInstallCNode?
-  rw [hCaps, if_pos rfl, hSlot]
+  rw [hCaps, ite_eq_left rfl, hSlot]
   exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- The replyRecv receive leg's install CNode is declared at write. -/
@@ -2163,7 +2163,7 @@ theorem lockSet_endpointReplyRecvOnCore_covers_receiveSlot (st : SystemState)
       ∈ (lockSet_endpointReplyRecvOnCore st replier cnodeRootObjId target
           endpointObjId).pairs := by
   unfold lockSet_endpointReplyRecvOnCore receiveInstallCNode?
-  rw [hCaps, if_pos rfl, hSlot]
+  rw [hCaps, ite_eq_left rfl, hSlot]
   exact mem_write_lockSetExtendOpt _ _ _ <| mem_write_lockSetExtendOpt _ _ _ <|
     mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)
 
@@ -2179,7 +2179,7 @@ theorem lockSet_endpointReplyRecvOnCore_covers_receiveSlotAfterReply (st : Syste
       ∈ (lockSet_endpointReplyRecvOnCore st replier cnodeRootObjId target
           endpointObjId).pairs := by
   unfold lockSet_endpointReplyRecvOnCore receiveInstallCNodeAfterReply?
-  rw [hCaps, if_pos rfl, hSlot]
+  rw [hCaps, ite_eq_left rfl, hSlot]
   exact mem_write_lockSetExtendOpt _ _ _ <| mem_write_lockSetExtendOpt _ _ _
     (LockSet.mem_insertOrMerge_write_self _ _)
 
@@ -2240,7 +2240,7 @@ theorem endpointReplyOnCore_noReplyObject_refused
     (hRO : tcb.replyObject = none) :
     endpointReplyOnCore replier target msg executingCore st = (st, .error .illegalState) := by
   unfold endpointReplyOnCore
-  rw [if_neg hSz1]
+  rw [ite_eq_right hSz1]
   simp only [hLk, hIpc, storeTcbIpcStateAndMessage_fromTcb_eq_state, hRO]
 
 /-- WS-SM SM6.D (PR #827 review #3 fold): full reduction of the **reply** (success)
@@ -2272,7 +2272,7 @@ theorem endpointReplyOnCore_reply_eq_linked
     (wakeThread st' target executingCore).1 target rid
   refine ⟨st'', hCons, ?_⟩
   unfold endpointReplyOnCore
-  rw [if_neg hSz1]
+  rw [ite_eq_right hSz1]
   simp only [hLk, hIpc]
   simp only [hStore]
   simp only [hRO, hCons]
@@ -2312,7 +2312,7 @@ theorem endpointReplyOnCore_not_blocked_eq
     (hIpc : ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     endpointReplyOnCore replier target msg executingCore st = (st, .error .replyCapInvalid) := by
   unfold endpointReplyOnCore
-  rw [if_neg hSz1]
+  rw [ite_eq_right hSz1]
   simp only [hLk]
 
 -- ============================================================================
@@ -2690,8 +2690,8 @@ theorem endpointReplyOnCore_ok_decompose
       storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st' := by
   unfold endpointReplyOnCore at hOk
   by_cases hSz1 : msg.registers.size > maxMessageRegisters
-  · rw [if_pos hSz1] at hOk; exact absurd hOk (by simp)
-  rw [if_neg hSz1] at hOk
+  · rw [ite_eq_left hSz1] at hOk; exact absurd hOk (by simp)
+  rw [ite_eq_right hSz1] at hOk
   refine ⟨hSz1, ?_⟩
   cases hLk : lookupTcb st target with
   | none => rw [hLk] at hOk; exact absurd hOk (by simp)
@@ -2889,7 +2889,7 @@ theorem lockSet_endpointReceive_capsInstall_write_mem
           preReturnScId preReturnOwnerTid preReturnHeadReplyId preReturnBelowHeadReplyId
           preReturnOuterCallerTid senderRoot?).pairs := by
   unfold lockSet_endpointReceive lockSetOfList
-  simp only [List.foldl, if_true, Bool.true_or]
+  simp only [List.foldl, ite_true, Bool.true_or]
   -- The optional extensions are peeled by count rather than by a hand-nested
   -- tower (WS-OD `v0.35.4` took the tower from five to eleven), so a member
   -- added to this footprint cannot leave a nesting depth silently wrong.
@@ -2930,7 +2930,7 @@ theorem lockSet_replyRecv_capsInstall_write_mem
           preReturnOuterCaller? answeredFrameAbove? answeredFrameBelow?
           senderRoot?).pairs := by
   unfold lockSet_replyRecv lockSetOfList
-  simp only [List.foldl, if_true]
+  simp only [List.foldl, ite_true]
   -- The optional extensions are peeled by count rather than by a hand-nested
   -- tower, so a member added to this footprint cannot leave a nesting depth
   -- silently wrong (WS-OD OD3.7).
@@ -3259,7 +3259,7 @@ theorem lockSet_endpointReceiveOnCore_covers_preReturn
     rw [hBelow]
     exact mem_write_lockSetExtendOpt _ _ _ <| lockSet_endpointReceive_preReturn_belowHead_write_mem ..
   · unfold lockSet_endpointReceive
-    simp only [Option.isSome_some, Bool.or_true, if_true]
+    simp only [Option.isSome_some, Bool.or_true, ite_true]
     repeat (first | exact LockSet.mem_insertOrMerge_write_self _ _ | refine mem_write_lockSetExtendOpt _ _ _ ?_)
 
 /-- **WS-HP HP6.2 (`v0.35.44`): the donation pop's SchedContext and the TCB it
@@ -3588,7 +3588,7 @@ private theorem lookupTcb_some_of_getTcb?_some
     | true => simp [lookupTcb, hr] at hLk0
     | false => exact Bool.false_ne_true
   unfold lookupTcb SystemState.getTcb?
-  rw [if_neg hNotRes, hObj]
+  rw [ite_eq_right hNotRes, hObj]
 
 /-- WS-SM SM6.C.7 (replay barrier, composed): a reply cap is **single use**.
 Once a reply is delivered, the caller is `.ready` (SM6.C.6 lifecycle / SM6.C.4
@@ -3935,10 +3935,10 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
           st st' sender senderTcb hObjInv hPop
         split
         · by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
-          · rw [if_pos hLk]
+          · rw [ite_eq_left hLk]
             by_cases hAlias : (sender == receiver) = true
-            · rw [if_pos hAlias]; exact hObjInv
-            rw [if_neg hAlias]
+            · rw [ite_eq_left hAlias]; exact hObjInv
+            rw [ite_eq_right hAlias]
             -- The dequeued sender was a `Call`: re-block it on reply, link, deliver.
             cases hS1 : storeTcbIpcStateAndMessage st' sender
                 (.blockedOnReply endpointId) none with
@@ -3965,7 +3965,7 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
                         (storeTcbIpcStateAndMessage_preserves_objects_invExt stLinked st3
                           receiver _ _ hObjInv3 hS2)
                   | error e => simp only; exact hObjInv
-          · rw [if_neg hLk]
+          · rw [ite_eq_right hLk]
             -- A `Call` that links no reply: the caller is completed `Inactive`, not woken.
             cases hS1 : storeTcbIpcStateAndMessage st' sender .ready none with
             | error e => simp only; exact hObjInv
@@ -4061,10 +4061,10 @@ theorem endpointReceiveDualOnCore_objects_capacity_le
           st st' sender senderTcb hObjInv hPop
         split
         · by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
-          · rw [if_pos hLk]
+          · rw [ite_eq_left hLk]
             by_cases hAlias : (sender == receiver) = true
-            · rw [if_pos hAlias]; exact Nat.le_refl _
-            rw [if_neg hAlias]
+            · rw [ite_eq_left hAlias]; exact Nat.le_refl _
+            rw [ite_eq_right hAlias]
             cases hS1 : storeTcbIpcStateAndMessage st' sender
                 (.blockedOnReply endpointId) none with
             | error e => simp only; exact Nat.le_refl _
@@ -4093,7 +4093,7 @@ theorem endpointReceiveDualOnCore_objects_capacity_le
                         hS2).ghosts.objectsCapacity
                       simpa using Nat.le_trans (Nat.le_trans (Nat.le_trans hC1 hC2) hC3) hC4
                   | error e => simp only; exact Nat.le_refl _
-          · rw [if_neg hLk]
+          · rw [ite_eq_right hLk]
             cases hS1 : storeTcbIpcStateAndMessage st' sender .ready none with
             | error e => simp only; exact Nat.le_refl _
             | ok st'' =>
@@ -4213,10 +4213,10 @@ theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
           hObjInv hPop
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
-        · rw [if_pos hLk]
+        · rw [ite_eq_left hLk]
           by_cases hAlias : (popTid == receiver) = true
-          · rw [if_pos hAlias]; rfl
-          rw [if_neg hAlias]
+          · rw [ite_eq_left hAlias]; rfl
+          rw [ite_eq_right hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId) none with
@@ -4249,7 +4249,7 @@ theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
                           dsimp only
                           exact (storeTcbIpcStateAndMessage_determineTargetCore_eq st3 st4 receiver
                             .ready (some (blockedSenderMessage st1 popTid popTcb)) x hI3 hS4).trans hF3
-        · rw [if_neg hLk]
+        · rw [ite_eq_right hLk]
           -- `Call` rendezvous that links no reply: the caller is completed `Inactive`.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid .ready none with
           | error e => rfl
@@ -4365,10 +4365,10 @@ theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
           hObjInv hPop
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
-        · rw [if_pos hLk]
+        · rw [ite_eq_left hLk]
           by_cases hAlias : (popTid == receiver) = true
-          · rw [if_pos hAlias]; rfl
-          rw [if_neg hAlias]
+          · rw [ite_eq_left hAlias]; rfl
+          rw [ite_eq_right hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId) none with
@@ -4401,7 +4401,7 @@ theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
                           dsimp only
                           exact ((storeTcbIpcStateAndMessage_getSchedContext?_eq st3 st4 receiver
                             .ready (some (blockedSenderMessage st1 popTid popTcb)) scId hI3 hS4).trans hF3)
-        · rw [if_neg hLk]
+        · rw [ite_eq_right hLk]
           -- `Call` rendezvous that links no reply: the caller is completed `Inactive`.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid .ready none with
           | error e => rfl
@@ -4523,10 +4523,10 @@ theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
           hObjInv hPop
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
-        · rw [if_pos hLk]
+        · rw [ite_eq_left hLk]
           by_cases hAlias : (popTid == receiver) = true
-          · rw [if_pos hAlias]; exact sameSchedContextBindings.refl st
-          rw [if_neg hAlias]
+          · rw [ite_eq_left hAlias]; exact sameSchedContextBindings.refl st
+          rw [ite_eq_right hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId) none with
@@ -4559,7 +4559,7 @@ theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
                           dsimp only
                           exact hF3.trans (storeTcbIpcStateAndMessage_sameSchedContextBindings st3
                             st4 receiver .ready (some (blockedSenderMessage st1 popTid popTcb)) hI3 hS4)
-        · rw [if_neg hLk]
+        · rw [ite_eq_right hLk]
           -- `Call` rendezvous that links no reply: the caller is completed `Inactive`.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid .ready none with
           | error e => exact sameSchedContextBindings.refl st
@@ -4701,9 +4701,9 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeL
       endpointQueuePopHead_scheduler_eq epId false st st1 sender' hPop
     split
     · -- `blockedOnCall` sender: recorded `.blockedOnReply`, never woken.
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
-      · rw [if_pos hLk]
+      · rw [ite_eq_left hLk]
         split
         · rfl
         split
@@ -4722,7 +4722,7 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeL
                   storeTcbIpcStateAndMessage_scheduler_eq st1 st2 _ _ _ hIpc, hPopSched]
               · rfl
       · -- no reply linked: the caller is completed `Inactive`, never woken.
-        rw [if_neg hLk]
+        rw [ite_eq_right hLk]
         split
         · rfl
         · next st2 hReady =>
@@ -4733,7 +4733,7 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeL
               storeTcbIpcStateAndMessage_scheduler_eq st1 st2 _ _ _ hReady, hPopSched]
           · rfl
     · -- `blockedOnSend` sender: woken on its own home core.
-      rw [if_neg (by simp)]
+      rw [ite_eq_right (by simp)]
       split
       · rfl
       · next st2 hReady =>
@@ -5260,7 +5260,7 @@ theorem receiveRendezvousDonatingSender?_of_no_donation (st : SystemState)
     receiveRendezvousDonatingSender? st endpointId receiver suppliesReply = none := by
   unfold receiveRendezvousDonatingSender?
   rw [hCall]
-  simp only [Option.bind_some, hNone, Option.isSome_none, Bool.false_eq_true, if_false]
+  simp only [Option.bind_some, hNone, Option.isSome_none, Bool.false_eq_true, ite_false]
 
 /-- **WS-RR RR8.12 Cut C1**: and `some sender` exactly on a queued `Call` the resolver
 would donate — the one shape on which the arm's donation can migrate a
@@ -5274,7 +5274,7 @@ theorem receiveRendezvousDonatingSender?_of_donation (st : SystemState)
     receiveRendezvousDonatingSender? st endpointId receiver suppliesReply = some sender := by
   unfold receiveRendezvousDonatingSender?
   rw [hCall]
-  simp only [Option.bind_some, hSome, Option.isSome_some, if_true]
+  simp only [Option.bind_some, hSome, Option.isSome_some, ite_true]
 
 /-- **WS-RR RR8.16 (`v0.35.189`; register row 56): the two lock domains' donation
 members declare on exactly the same states.**
@@ -5562,7 +5562,7 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_noLink
       have hI1 : st1.objects.invExt :=
         endpointQueuePopHead_preserves_objects_invExt endpointId false st st1 popTid popTcb
           hObjInv hPop
-      simp only [hCall', if_true, hNoLink', Bool.false_eq_true, if_false]
+      simp only [hCall', ite_true, hNoLink', Bool.false_eq_true, ite_false]
       cases hS2 : storeTcbIpcStateAndMessage st1 popTid .ready none with
       | error e => simpa using hFail
       | ok st2 =>

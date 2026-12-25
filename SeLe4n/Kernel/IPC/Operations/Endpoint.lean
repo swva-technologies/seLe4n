@@ -164,7 +164,7 @@ theorem removeRunnableStepOnCore_threadOccupiesCore_ne (tid : SeLe4n.ThreadId)
       = threadOccupiesCore st tid c := by
   unfold removeRunnableStepOnCore threadOccupiesCore
   split
-  · rw [SystemState.runDescheduleOnCore_queuedOn, if_neg (fun h => hne h.2.symm)]
+  · rw [SystemState.runDescheduleOnCore_queuedOn, ite_eq_right (fun h => hne h.2.symm)]
     simp [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ hne,
       SchedulerState.setRunQueueOnCore_currentOnCore]
   · rfl
@@ -225,18 +225,18 @@ theorem foldl_removeRunnableStepOnCore_runQueueOnCore_mem
         foldl_removeRunnableStepOnCore_runQueueOnCore_not_mem ds tid c _
           (List.nodup_cons.mp hnd).1]
       by_cases hOcc : threadOccupiesCore st tid c = true
-      · rw [removeRunnableStepOnCore, if_pos hOcc, if_pos hOcc]
+      · rw [removeRunnableStepOnCore, ite_eq_left hOcc, ite_eq_left hOcc]
         simp [SchedulerState.setCurrentOnCore_runQueueOnCore,
           SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-      · rw [removeRunnableStepOnCore, if_neg hOcc, if_neg hOcc]
+      · rw [removeRunnableStepOnCore, ite_eq_right hOcc, ite_eq_right hOcc]
     · have hne : d ≠ c := fun h => (List.nodup_cons.mp hnd).1 (h ▸ hIn)
       rw [List.foldl_cons, ih _ hIn (List.nodup_cons.mp hnd).2,
         removeRunnableStepOnCore_threadOccupiesCore_ne tid st c d hne]
       by_cases hOccD : threadOccupiesCore st tid d = true
-      · rw [removeRunnableStepOnCore, if_pos hOccD]
+      · rw [removeRunnableStepOnCore, ite_eq_left hOccD]
         simp [SchedulerState.setCurrentOnCore_runQueueOnCore,
           SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hne]
-      · rw [removeRunnableStepOnCore, if_neg hOccD]
+      · rw [removeRunnableStepOnCore, ite_eq_right hOccD]
 
 /-- WS-SM SM8.B: the `current`-slot analogue of the two run-queue fold lemmas —
 a step at another core leaves this core's current slot alone, and the step at
@@ -273,9 +273,9 @@ theorem foldl_removeRunnableStepOnCore_currentOnCore
     · subst hEq
       rw [List.foldl_cons, hFrame ds _ (List.nodup_cons.mp hnd).1]
       by_cases hOcc : threadOccupiesCore st tid c = true
-      · rw [removeRunnableStepOnCore, if_pos hOcc]
+      · rw [removeRunnableStepOnCore, ite_eq_left hOcc]
         simp [SchedulerState.setCurrentOnCore_currentOnCore_self]
-      · rw [removeRunnableStepOnCore, if_neg hOcc]
+      · rw [removeRunnableStepOnCore, ite_eq_right hOcc]
         -- Not occupied means the current slot does not hold `tid` either, so
         -- the conditional on the right collapses to the identity.
         have : st.scheduler.currentOnCore c ≠ some tid := by
@@ -285,10 +285,10 @@ theorem foldl_removeRunnableStepOnCore_currentOnCore
     · have hne : d ≠ c := fun h => (List.nodup_cons.mp hnd).1 (h ▸ hIn)
       rw [List.foldl_cons, ih _ hIn (List.nodup_cons.mp hnd).2]
       by_cases hOccD : threadOccupiesCore st tid d = true
-      · rw [removeRunnableStepOnCore, if_pos hOccD]
+      · rw [removeRunnableStepOnCore, ite_eq_left hOccD]
         simp [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ hne,
           SchedulerState.setRunQueueOnCore_currentOnCore]
-      · rw [removeRunnableStepOnCore, if_neg hOccD]
+      · rw [removeRunnableStepOnCore, ite_eq_right hOccD]
 
 /-- WS-SM SM8.B: the sweep's closed form — **every** core's run queue comes back
 with the thread removed. -/
@@ -609,7 +609,7 @@ theorem lookupTcb_some_not_reserved
     (h : lookupTcb st tid = some tcb) : ¬ tid.isReserved := by
   unfold lookupTcb SystemState.getTcb? at h
   intro hRes
-  rw [if_pos hRes] at h
+  rw [ite_eq_left hRes] at h
   cases h
 
 /-- A thread `lookupTcb` resolves is never the reserved id, so a link written to
@@ -628,7 +628,7 @@ theorem lookupTcb_of_objects_of_not_reserved
     (hNotReserved : ¬ tid.isReserved) :
     lookupTcb st tid = some tcb := by
   unfold lookupTcb SystemState.getTcb?
-  rw [if_neg hNotReserved, hObj]
+  rw [ite_eq_right hNotReserved, hObj]
 
 /-- **WS-RR RR8.12 Cut C1**: a thread `lookupTcb` resolves is promotable — the
 reserved-id refusal `lookupTcb` performs is exactly the test `ThreadId.toValid?`
@@ -714,10 +714,10 @@ no `Option` carries the looked-up record; otherwise the specification's body. -/
         rw [(SystemState.getTcb?_eq_some_iff st tid tcb).mpr hx]
         simp only []
         by_cases hL : storeLeavesIndexAndTypes st tid.toObjId .tcb = true
-        · rw [if_pos hL, storeObject_eq_of_leaves (obj := .tcb (f tcb)) hL]
+        · rw [ite_eq_left hL, storeObject_eq_of_leaves (obj := .tcb (f tcb)) hL]
           simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hx]
           rfl
-        · rw [if_neg hL]
+        · rw [ite_eq_right hL]
       | _ =>
         have : st.getTcb? tid = none := by unfold SystemState.getTcb?; rw [hx]
         rw [this]
@@ -2146,13 +2146,13 @@ theorem donationPushFrame?_ok (st : SystemState) (clientTcb : TCB)
     | some r0 =>
       simp only []
       cases hLinked : (r0.prev.isSome || r0.next.isSome) with
-      | true => simp only [if_true]; intro h; cases h
+      | true => simp only [ite_true]; intro h; cases h
       | false =>
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         cases hConsumed : r0.caller.isNone with
-        | true => simp only [if_true]; intro h; cases h
+        | true => simp only [ite_true]; intro h; cases h
         | false =>
-          simp only [Bool.false_eq_true, if_false]
+          simp only [Bool.false_eq_true, ite_false]
           intro h
           have hPair := Except.ok.inj h
           have hRid : rid0 = rid := congrArg Prod.fst hPair
@@ -2270,9 +2270,9 @@ theorem storeDonationFramePush_cases
   unfold storeDonationFramePush at h
   revert h
   cases hSelf : (oldHead? == some pushRid) with
-  | true => intro h; simp only [if_true] at h; cases h
+  | true => intro h; simp only [ite_true] at h; cases h
   | false =>
-  simp only [Bool.false_eq_true, if_false]
+  simp only [Bool.false_eq_true, ite_false]
   have hNeSelf : oldHead? ≠ some pushRid := by
     intro hEq; rw [hEq] at hSelf; simp at hSelf
   cases hS1 : storeObject pushRid.toObjId
@@ -3050,9 +3050,9 @@ theorem donateSchedContext_ok_storeChain
   | some sc =>
       simp only []
       cases hBne : (sc.boundThread != some clientTid) with
-      | true => simp only [if_true]; intro h; cases h
+      | true => simp only [ite_true]; intro h; cases h
       | false =>
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         cases hDonor : lookupTcb st clientTid with
         | none => intro h; cases h
         | some donorTcb =>
@@ -3643,8 +3643,8 @@ theorem donationHeadOf?_ok_key (st : SystemState) (scId : SeLe4n.SchedContextId)
     | some r =>
       simp only []
       cases hD : (r.next != some (.head scId)) with
-      | true => simp only [if_true]; intro h; cases h
-      | false => simp only [Bool.false_eq_true, if_false]; intro h; cases h; rfl
+      | true => simp only [ite_true]; intro h; cases h
+      | false => simp only [Bool.false_eq_true, ite_false]; intro h; cases h; rfl
 
 /-- WS-OD OD3.1: a validated head resolves to a Reply that donates **this**
 context — the fact the head clear's write is sound on, and the one OD4's push
@@ -3664,9 +3664,9 @@ theorem donationHeadOf?_ok_resolves (st : SystemState) (scId : SeLe4n.SchedConte
     | some r0 =>
       simp only []
       cases hD : (r0.next != some (.head scId)) with
-      | true => simp only [if_true]; intro h; cases h
+      | true => simp only [ite_true]; intro h; cases h
       | false =>
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         intro h
         have hPair := Option.some.inj (Except.ok.inj h)
         have hRid : rid0 = rid := congrArg StackFrame.id hPair
@@ -3810,18 +3810,18 @@ set_option compiler.extract_closed false in
     simp only [SchedContext.scReply, SeLe4n.ReplyId.ofLinkCode]
     by_cases hz : sc.scReplyCode = 0
     · simp [hz]
-    · simp only [hz, if_false]
+    · simp only [hz, ite_false]
       cases st.getReply? ⟨sc.scReplyCode⟩ with
       | none => rfl
       | some head =>
         simp only
         by_cases hh : (!(decide (head.headOfCode = scId.word) &&
             decide (head.headOfCode ≠ 0))) = true
-        · simp only [hh, if_true]
-        · simp only [hh, Bool.false_eq_true, if_false]
+        · simp only [hh, ite_true]
+        · simp only [hh, Bool.false_eq_true, ite_false]
           by_cases hp : head.prevCode = 0
           · simp [hp]
-          · simp only [hp, if_false]
+          · simp only [hp, ite_false]
             cases st.getReply? ⟨head.prevCode⟩ with
             | none => rfl
             | some b =>
@@ -4042,9 +4042,9 @@ theorem replyStackOuterCaller?_ok_some (st : SystemState)
           | some b =>
             simp only []
             cases hLink : (b.next != some (.frame rid)) with
-            | true => simp only [if_true]; intro h; cases h
+            | true => simp only [ite_true]; intro h; cases h
             | false =>
-              simp only [Bool.false_eq_true, if_false]
+              simp only [Bool.false_eq_true, ite_false]
               cases hCaller : b.caller with
               | none => intro h; cases h
               | some outer' =>
@@ -4082,7 +4082,7 @@ theorem replyStackOuterCaller?_of_consumed_frame (st : SystemState)
     replyStackOuterCaller? st scId = .error .illegalState := by
   unfold replyStackOuterCaller?
   rw [hSc]
-  simp only [hHead, hPrev, hBelow, hLink, bne_self_eq_false, Bool.false_eq_true, if_false,
+  simp only [hHead, hPrev, hBelow, hLink, bne_self_eq_false, Bool.false_eq_true, ite_false,
     hConsumed]
 
 /-- **WS-OD OD3.7: the two objects the pop touches *below* the stack head.**
@@ -4204,9 +4204,9 @@ theorem replyStackBelowHead?_snd_eq_outerCaller (st : SystemState)
           | some b =>
             simp only []
             cases hLink : (b.next != some (.frame rid)) with
-            | true => simp only [if_true]; intro h; cases h
+            | true => simp only [ite_true]; intro h; cases h
             | false =>
-              simp only [Bool.false_eq_true, if_false]
+              simp only [Bool.false_eq_true, ite_false]
               cases hCaller : b.caller with
               | none => intro h; cases h
               | some outer' => intro h; exact Except.ok.inj h
@@ -4248,9 +4248,9 @@ theorem replyStackBelowHead?_of_outer_none (st : SystemState)
           | some b =>
             simp only []
             cases hLink : (b.next != some (.frame rid)) with
-            | true => simp only [if_true]; intro hc; cases hc
+            | true => simp only [ite_true]; intro hc; cases hc
             | false =>
-              simp only [Bool.false_eq_true, if_false]
+              simp only [Bool.false_eq_true, ite_false]
               cases hCaller : b.caller with
               | none => intro hc; cases hc
               | some outer' => intro hc; cases hc
@@ -5391,17 +5391,17 @@ theorem cutFrameBelow?_eq_some {st : SystemState} {rid above below : SeLe4n.Repl
   | some x =>
     simp only []
     cases hE : (x == above) with
-    | true => simp only [if_true]; intro h; cases h
+    | true => simp only [ite_true]; intro h; cases h
     | false =>
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       cases hB : st.getReply? x with
       | none => intro h; cases h
       | some bx =>
         simp only []
         cases hN : (bx.next != some (.frame rid)) with
-        | true => simp only [if_true]; intro h; cases h
+        | true => simp only [ite_true]; intro h; cases h
         | false =>
-          simp only [Bool.false_eq_true, if_false]
+          simp only [Bool.false_eq_true, ite_false]
           intro h
           rw [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨hb1, hb2⟩ := h
@@ -6233,9 +6233,9 @@ theorem cutReplyFrameOut_cases {st st' : SystemState} {rid : SeLe4n.ReplyId}
         | some b =>
           simp only []
           cases hBn : (b.next != some (.frame rid)) with
-          | true => simp only [if_true]; intro h; exact Or.inl (Except.ok.inj h).symm
+          | true => simp only [ite_true]; intro h; exact Or.inl (Except.ok.inj h).symm
           | false =>
-            simp only [Bool.false_eq_true, if_false]
+            simp only [Bool.false_eq_true, ite_false]
             intro h
             exact Or.inr (Or.inr ⟨r, below, b, rfl, hN, hPv, hB, by simpa using hBn, h⟩)
     | some l =>
@@ -6248,9 +6248,9 @@ theorem cutReplyFrameOut_cases {st st' : SystemState} {rid : SeLe4n.ReplyId}
         | some a =>
           simp only []
           cases hP : (a.prev != some rid) with
-          | true => simp only [if_true]; intro h; cases h
+          | true => simp only [ite_true]; intro h; cases h
           | false =>
-            simp only [Bool.false_eq_true, if_false]
+            simp only [Bool.false_eq_true, ite_false]
             intro h
             exact Or.inr (Or.inl ⟨r, above, a, rfl, hN, hA, by simpa using hP, h⟩)
 
@@ -6272,7 +6272,7 @@ theorem cutReplyFrameOut_eq_sever_of_no_frame_below {st st' : SystemState}
           = .ok ((), st') := by
   unfold cutReplyFrameOut cutReplyFrameStores
   rw [hR]
-  simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, if_false, hBelow]
+  simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, ite_false, hBelow]
   cases hS : storeObject above.toObjId (.reply (a.unlinkedFrom rid)) st with
   | error e => simp
   | ok pr =>
@@ -6700,9 +6700,9 @@ theorem replyFrameHeadContext?_eq_some {st : SystemState} {rid : SeLe4n.ReplyId}
         | some sc =>
           simp only []
           cases hRec : (sc.scReply == some rid) with
-          | false => simp only [Bool.false_eq_true, if_false]; intro h; cases h
+          | false => simp only [Bool.false_eq_true, ite_false]; intro h; cases h
           | true =>
-            simp only [if_true]
+            simp only [ite_true]
             intro h
             have hEq : sc0 = scId := Option.some.inj h
             subst hEq
@@ -6732,7 +6732,7 @@ theorem replyFrameHeadContext?_of_head (st : SystemState) (rid : SeLe4n.ReplyId)
     replyFrameHeadContext? st rid = some scId := by
   unfold replyFrameHeadContext?
   rw [hR]
-  simp only [hN, hSc, hScReply, beq_self_eq_true, if_true]
+  simp only [hN, hSc, hScReply, beq_self_eq_true, ite_true]
 
 /-- **WS-HP HP1.2: a frame with a frame above it heads nothing** -- so the pop's
 trigger and the splice's are mutually exclusive by construction, which is what
@@ -7588,7 +7588,7 @@ theorem cutReplyFrameOutOrSelf_decision (st : SystemState) (rid : SeLe4n.ReplyId
     have hOut : cutReplyFrameOut st rid = .ok s' := by
       unfold cutReplyFrameOut
       rw [hR]
-      simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, if_false]
+      simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, ite_false]
       exact hS
     have hFold : cutReplyFrameOutOrSelf st rid = s' := by
       unfold cutReplyFrameOutOrSelf; rw [hOut]
@@ -7601,7 +7601,7 @@ theorem cutReplyFrameOutOrSelf_decision (st : SystemState) (rid : SeLe4n.ReplyId
       have hOut : cutReplyFrameOut st rid = .ok s' := by
         unfold cutReplyFrameOut
         rw [hR]
-        simp only [hN, hP, hB, hBn, bne_self_eq_false, Bool.false_eq_true, if_false]
+        simp only [hN, hP, hB, hBn, bne_self_eq_false, Bool.false_eq_true, ite_false]
         exact hS
       have hFold : cutReplyFrameOutOrSelf st rid = s' := by
         unfold cutReplyFrameOutOrSelf; rw [hOut]
@@ -8506,7 +8506,7 @@ theorem popHeldReplyHead_of_not_acceptable {st : SystemState} {holder : SeLe4n.T
     {scId : SeLe4n.SchedContextId} {recipient : SeLe4n.ThreadId}
     (h : donationRecipientAcceptable st recipient = false) :
     popHeldReplyHead st holder scId recipient = keepDonatedSchedContextResolved st holder scId := by
-  unfold popHeldReplyHead; rw [if_neg (by simp [h])]
+  unfold popHeldReplyHead; rw [ite_eq_right (by simp [h])]
 
 /-- The resolved held pop at the resolver's answer. -/
 theorem keepDonatedSchedContextResolved_of_resolved {st : SystemState}
@@ -8534,7 +8534,7 @@ theorem popHeldReplyHead_of_acceptable {st : SystemState} {holder : SeLe4n.Threa
     (h : donationRecipientAcceptable st recipient = true) :
     popHeldReplyHead st holder scId recipient =
       returnDonatedSchedContextResolved st holder scId recipient := by
-  unfold popHeldReplyHead; rw [if_pos h]
+  unfold popHeldReplyHead; rw [ite_eq_left h]
 
 /-- **A property both pops have is a property of the held-head pop.** -/
 theorem popHeldReplyHead_lift {P : SystemState → Prop} {st st' : SystemState}
@@ -8589,12 +8589,12 @@ theorem keepDonatedSchedContext_ok_storeChainGuarded {st st' : SystemState}
     rw [hSc] at h
     simp only [] at h
     by_cases hB : (sc.boundThread != some holder) = true
-    · rw [if_pos hB] at h; cases h
-    · rw [if_neg hB] at h
+    · rw [ite_eq_left hB] at h; cases h
+    · rw [ite_eq_right hB] at h
       have hB' : sc.boundThread = some holder := by simpa using hB
       by_cases hO : (!outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?)) = true
-      · rw [if_pos hO] at h; cases h
-      · rw [if_neg hO] at h
+      · rw [ite_eq_left hO] at h; cases h
+      · rw [ite_eq_right hO] at h
         have hO' : outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) = true := by simpa using hO
         cases hH : donationHeadOf? st scId sc with
         | error e => rw [hH] at h; cases h
@@ -8619,8 +8619,8 @@ theorem keepDonatedSchedContext_ok_storeChainGuarded {st st' : SystemState}
                 rw [hL] at h
                 simp only [] at h
                 by_cases hG : (ht.schedContextBinding.scId? != some scId) = true
-                · rw [if_pos hG] at h; cases h
-                rw [if_neg hG] at h
+                · rw [ite_eq_left hG] at h; cases h
+                rw [ite_eq_right hG] at h
                 have hG' : ht.schedContextBinding.scId? = some scId := by simpa using hG
                 cases hS3 : storeObject holder.toObjId (.tcb { ht with
                     scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)),
@@ -9243,14 +9243,14 @@ theorem heldPopCommits_of_acceptable {st : SystemState} {holder : SeLe4n.ThreadI
     {scId : SeLe4n.SchedContextId} {recipient : SeLe4n.ThreadId}
     (h : donationRecipientAcceptable st recipient = true) :
     heldPopCommits st holder scId recipient = donatedReturnCommits st holder scId recipient := by
-  unfold heldPopCommits; rw [if_pos h]
+  unfold heldPopCommits; rw [ite_eq_left h]
 
 /-- Where it holds one, the held-head pop commits as the held pop does. -/
 theorem heldPopCommits_of_not_acceptable {st : SystemState} {holder : SeLe4n.ThreadId}
     {scId : SeLe4n.SchedContextId} {recipient : SeLe4n.ThreadId}
     (h : donationRecipientAcceptable st recipient = false) :
     heldPopCommits st holder scId recipient = keptPopCommits st holder scId := by
-  unfold heldPopCommits; rw [if_neg (by simp [h])]
+  unfold heldPopCommits; rw [ite_eq_right (by simp [h])]
 
 private theorem storeObject_keeps_other {s s' : SystemState} {k j : SeLe4n.ObjId} {o : KernelObject}
     (hInv : s.objects.invExt) (hS : storeObject k o s = .ok ((), s')) (hne : j ≠ k) :
@@ -9329,7 +9329,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
       rw [hSc]
       simp only [bne_iff_ne, ne_eq, hOut, hRcp, Bool.not_true]
       have hBeq : sc.boundThread = some serverTid := by simpa using hB
-      rw [if_neg (fun hn => hn hBeq)]
+      rw [ite_eq_right (fun hn => hn hBeq)]
       simp only [Bool.false_eq_true, ↓reduceIte]
       have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
       -- the resolver validated the head and the frame below it
@@ -9384,10 +9384,10 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
       have hSvNR := lookupTcb_some_not_reserved _ _ _ hSvL
       have hOwO : st.objects[originalOwner.toObjId]? = some (.tcb ow) :=
         (SystemState.getTcb?_eq_some_iff _ _ _).mp (by
-          unfold lookupTcb at hOwL; rw [if_neg hOwNR] at hOwL; exact hOwL)
+          unfold lookupTcb at hOwL; rw [ite_eq_right hOwNR] at hOwL; exact hOwL)
       have hSvO : st.objects[serverTid.toObjId]? = some (.tcb sv) :=
         (SystemState.getTcb?_eq_some_iff _ _ _).mp (by
-          unfold lookupTcb at hSvL; rw [if_neg hSvNR] at hSvL; exact hSvL)
+          unfold lookupTcb at hSvL; rw [ite_eq_right hSvNR] at hSvL; exact hSvL)
       have keep1 : ∀ (k : SeLe4n.ObjId) (t : TCB), st.objects[k]? = some (KernelObject.tcb t) → st1.objects[k]? = some (KernelObject.tcb t) := by
         intro k t hk
         have hne : k ≠ scId.toObjId := by
@@ -9418,7 +9418,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
       rw [hS2]
       simp only []
       have hOw2 : lookupTcb st2 originalOwner = some ow := by
-        unfold lookupTcb; rw [if_neg hOwNR]
+        unfold lookupTcb; rw [ite_eq_right hOwNR]
         exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr (keep2 _ _ (keep1 _ _ hOwO))
       rw [hOw2]
       simp only []
@@ -9430,7 +9430,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
       rw [hS3]
       simp only []
       have hSv3 : ∃ t, lookupTcb st3 serverTid = some t := by
-        unfold lookupTcb; rw [if_neg hSvNR]
+        unfold lookupTcb; rw [ite_eq_right hSvNR]
         by_cases e : serverTid.toObjId = originalOwner.toObjId
         · exact ⟨owT, (SystemState.getTcb?_eq_some_iff _ _ _).mpr
             (by rw [e]; exact storeObject_objects_eq st2 st3 _ _ hInv2 hS3)⟩
@@ -9816,14 +9816,14 @@ theorem returnDonatedSchedContext_ok_storeChain
       -- WS-OD OD4.4: peel the outer-caller guard; a refused outer caller commits
       -- nothing, so the `.ok` branch carries its verdict.
       cases hOuterOk : outerCallerAcceptable st serverTid originalOwner newOwner? with
-      | false => simp only [Bool.not_false, if_true]; intro h; cases h
+      | false => simp only [Bool.not_false, ite_true]; intro h; cases h
       | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, if_false]
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       -- **WS-HP HP4.6**: peel the recipient guard the same way.
       cases hRecipOk : donationRecipientAcceptable st originalOwner with
-      | false => simp only [Bool.not_false, if_true]; intro h; cases h
+      | false => simp only [Bool.not_false, ite_true]; intro h; cases h
       | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, if_false]
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       · cases hHead : donationHeadOf? st scId sc with
         | error _ => intro h; cases h
         | ok head? =>
@@ -9986,7 +9986,7 @@ theorem returnDonatedSchedContext_ok_recipient_ne_server
       newOwner? h
   have hLk : lookupTcb st originalOwner = some serverTcb := by
     unfold lookupTcb
-    rw [if_neg hNotResOwn, hEq]
+    rw [ite_eq_right hNotResOwn, hEq]
     exact hServer
   exact hNotUnbound (returnDonatedSchedContext_ok_recipient_unbound st st' serverTid scId
     originalOwner newOwner? h serverTcb hLk)
@@ -10013,8 +10013,8 @@ theorem returnDonatedSchedContext_rejects_bound_recipient
     revert hBound; cases tcb.schedContextBinding <;> simp [BEq.beq]
   unfold returnDonatedSchedContext SystemState.getSchedContext?
   rw [hSc]
-  simp only [hBoundThread, bne_self_eq_false, Bool.false_eq_true, if_false, hOuter,
-    Bool.not_true, hRecip, Bool.not_false, if_true]
+  simp only [hBoundThread, bne_self_eq_false, Bool.false_eq_true, ite_false, hOuter,
+    Bool.not_true, hRecip, Bool.not_false, ite_true]
 
 /-- WS-OD OD3.3: **at an empty reply stack the pop is the pre-OD3 operation,
 store for store.**
@@ -10080,7 +10080,7 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
   -- WS-OD OD4.4: at the bottom of the reply stack the outer-caller guard demands
   -- nothing, so it reduces away and the body is the pre-OD3 one exactly.
   -- **WS-HP HP4.6**: the recipient guard reduces away under its hypothesis.
-  simp only [outerCallerAcceptable_none, hRecip, Bool.not_true, Bool.false_eq_true, if_false,
+  simp only [outerCallerAcceptable_none, hRecip, Bool.not_true, Bool.false_eq_true, ite_false,
     donationHeadOf?_of_no_stack st scId sc hNoHead,
     storeDonationHeadPop_none, donationReturnBinding_none, hSame,
     SchedContextBinding.ownerCode_bound]
@@ -11249,7 +11249,7 @@ theorem linkNtfnWaiter_ofLinkCode (st : SystemState) (waiter : SeLe4n.ThreadId) 
   | ok st3 =>
     by_cases h : c = 0
     · subst h; rfl
-    · simp only [SeLe4n.ThreadId.ofLinkCode, h, if_false]
+    · simp only [SeLe4n.ThreadId.ofLinkCode, h, ite_false]
 
 /-- WS-ZA ZA4.4: the TCB a blocking wait relinks besides the caller — the queue's
 old tail, whose successor link it points at the caller.  None when the wait

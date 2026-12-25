@@ -2225,7 +2225,7 @@ theorem inferThreadState_running_of_currentOnCore (st : SystemState)
   have hRun : threadRunningOnSomeCore st tid = true := by
     simp only [threadRunningOnSomeCore, runningOnSomeCore, List.any_eq_true]
     exact ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, by simp [h]⟩
-  simp only [inferThreadState, hRun, if_true]
+  simp only [inferThreadState, hRun, ite_true]
 
 /-- **WS-RR RR5.10**: a thread in some core's run queue that is nobody's current
 thread classifies `.Ready` — again for every core. -/
@@ -2237,7 +2237,7 @@ theorem inferThreadState_ready_of_runQueueOnCore (st : SystemState)
   have hQ : threadQueuedOnSomeCore st tid = true := by
     simp only [threadQueuedOnSomeCore, runnableOnSomeCore, List.any_eq_true]
     exact ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, hQueued⟩
-  simp only [inferThreadState, hNotCurrent, hQ, Bool.false_eq_true, if_false, if_true]
+  simp only [inferThreadState, hNotCurrent, hQ, Bool.false_eq_true, ite_false, ite_true]
 
 /-- **WS-RR RR5.10** (conservativity): on a state whose secondary cores are
 quiescent — no current thread and an empty run queue on every core but the boot
@@ -2466,7 +2466,7 @@ theorem threadPlacedOnSomeCore_save_and_reenqueue
     simp [threadPlacedOnSomeCore, hRun, hRun']
   · refine threadPlacedOnSomeCore_congr st _ u
       (fun c' => SystemState.runEnqueueOnCore_currentOnCore _ _ _ _ _) (fun c' => ?_)
-    rw [SystemState.runEnqueueOnCore_queuedOn, if_neg (fun h => hu h.1)]
+    rw [SystemState.runEnqueueOnCore_queuedOn, ite_eq_right (fun h => hu h.1)]
     apply SystemState.queuedOn_of_getTcb?
     have hNe : ¬ (prevTid.toObjId == u.toObjId) = true :=
       fun hh => hu (SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq hh)).symm
@@ -2581,8 +2581,8 @@ theorem threadPlacedOnSomeCore_dispatch_ne (st : SystemState) (c : CoreId)
     intro c'
     by_cases hc : c' = c
     · subst hc
-      rw [if_pos rfl, SchedulerState.setCurrentOnCore_currentOnCore_self]
-    · rw [if_neg hc,
+      rw [ite_eq_left rfl, SchedulerState.setCurrentOnCore_currentOnCore_self]
+    · rw [ite_eq_right hc,
         SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (fun hEq => hc hEq.symm),
         SystemState.runRemoveOnCore_scheduler, SchedulerState.setRunQueueOnCore_currentOnCore,
         SchedulerState.setRunQueueEndsOnCore_currentOnCore]
@@ -2595,24 +2595,24 @@ theorem threadPlacedOnSomeCore_dispatch_ne (st : SystemState) (c : CoreId)
     show (st.runRemoveOnCore c tid).queuedOn c' v = true ↔ _
     rw [SystemState.runRemoveOnCore_queuedOn]
     by_cases hv : v = tid ∧ c' = c
-    · rw [if_pos hv]; exact ⟨fun h => absurd h Bool.false_ne_true, fun h => absurd hv.1 (h.2 hv.2)⟩
-    · rw [if_neg hv]; exact ⟨fun h => ⟨h, fun hc hvt => hv ⟨hvt, hc⟩⟩, fun h => h.1⟩
+    · rw [ite_eq_left hv]; exact ⟨fun h => absurd h Bool.false_ne_true, fun h => absurd hv.1 (h.2 hv.2)⟩
+    · rw [ite_eq_right hv]; exact ⟨fun h => ⟨h, fun hc hvt => hv ⟨hvt, hc⟩⟩, fun h => h.1⟩
   apply Bool.eq_iff_iff.mpr
   rw [threadPlacedOnSomeCore_eq_true_iff, threadPlacedOnSomeCore_eq_true_iff]
   constructor
   · rintro (⟨c', hc'⟩ | ⟨c', hc'⟩)
     · rw [hCur' c'] at hc'
       by_cases hc : c' = c
-      · subst hc; rw [if_pos rfl] at hc'
+      · subst hc; rw [ite_eq_left rfl] at hc'
         exact absurd (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some hc')).symm hu
-      · rw [if_neg hc] at hc'; exact Or.inl ⟨c', hc'⟩
+      · rw [ite_eq_right hc] at hc'; exact Or.inl ⟨c', hc'⟩
     · exact Or.inr ⟨c', ((hQ' c' u).mp hc').1⟩
   · rintro (⟨c', hc'⟩ | ⟨c', hc'⟩)
     · by_cases hc : c' = c
       · subst hc
         obtain ⟨c'', hc''⟩ := (threadQueuedOnSomeCore_eq_true_iff st u).mp (hOutgoing hc')
         exact Or.inr ⟨c'', (hQ' c'' u).mpr ⟨hc'', fun _ => hu⟩⟩
-      · exact Or.inl ⟨c', by rw [hCur' c', if_neg hc]; exact hc'⟩
+      · exact Or.inl ⟨c', by rw [hCur' c', ite_eq_right hc]; exact hc'⟩
     · exact Or.inr ⟨c', (hQ' c' u).mpr ⟨hc', fun _ => hu⟩⟩
 
 /-- **WS-RR RR8.12 (Cut 4)**: and the dispatched thread is placed, because it is
@@ -2720,7 +2720,7 @@ theorem preemptCurrentOnCore_outgoing_queued (st : SystemState) (c : CoreId)
   unfold preemptCurrentOnCore
   rw [hCur]
   dsimp only
-  rw [if_neg (by simpa using hu), SystemState.getTcbWitnessed?_eq_some hPrev]
+  rw [ite_eq_right (by simpa using hu), SystemState.getTcbWitnessed?_eq_some hPrev]
   dsimp only
   refine SystemState.runEnqueueOnCore_queuedOn_somewhere _ ?_ hI hu0
   rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hObjInv]; rfl
@@ -2940,18 +2940,18 @@ theorem preemptCurrentOnCore_mem_runQueueOnCore_self (st : SystemState) (c : Cor
     by_cases hEq : (prev == incoming) = true
     · left
       have hId : preemptCurrentOnCore st c incoming = st := by
-        unfold preemptCurrentOnCore; rw [hCur]; dsimp only; rw [if_pos hEq]
+        unfold preemptCurrentOnCore; rw [hCur]; dsimp only; rw [ite_eq_left hEq]
       rw [hId] at h; exact h
     · cases hPT : st.getTcb? prev with
       | none =>
         left
         have hId : preemptCurrentOnCore st c incoming = st := by
           unfold preemptCurrentOnCore; rw [hCur]; dsimp only
-          rw [if_neg hEq, SystemState.getTcbWitnessed?_eq_none hPT]
+          rw [ite_eq_right hEq, SystemState.getTcbWitnessed?_eq_none hPT]
         rw [hId] at h; exact h
       | some ptcb =>
         unfold preemptCurrentOnCore at h; rw [hCur] at h; dsimp only at h
-        rw [if_neg hEq, SystemState.getTcbWitnessed?_eq_some hPT] at h
+        rw [ite_eq_right hEq, SystemState.getTcbWitnessed?_eq_some hPT] at h
         dsimp only at h
         rcases SystemState.runEnqueueOnCore_mem_runQueueOnCore_self h with h | h
         · exact Or.inl h
@@ -3081,13 +3081,13 @@ it). -/
   let st₁ := if queued then
       (st.releaseRemoveOn fromCore scId).releaseInsertOn toCore scId t
     else st
-  let fromQ := st.scheduler.replenishQueueOnCore fromCore
-  let toQ := st.scheduler.replenishQueueOnCore toCore
-  let moved := fromQ.entries.filter (fun e => e.1 == scId)
-  let toQ' := moved.foldl (fun q e => q.insert scId e.2) toQ
-  let sched := (st₁.scheduler.setReplenishQueueOnCore fromCore (fromQ.remove scId)).setReplenishQueueOnCore
-    toCore toQ'
-  { st₁ with scheduler := sched }
+  { st₁ with
+    scheduler := SchedulerState.setReplenishQueueOnCore
+      (st₁.scheduler.setReplenishQueueOnCore fromCore
+        ((st.scheduler.replenishQueueOnCore fromCore).remove scId))
+      toCore
+      (((st.scheduler.replenishQueueOnCore fromCore).entries.filter (fun e => e.1 == scId)).foldl
+        (fun q e => q.insert scId e.2) (st.scheduler.replenishQueueOnCore toCore)) }
 
 /-- WS-ZA ZA6.33: the compiled `migrateSchedContextReplenishment`: the source
 link read, then the move written by one call (`migrateReplenishmentWrite`).
@@ -3485,7 +3485,7 @@ theorem decodeAffinityK_eq {α : Type} (v : UInt64) (k : Option CoreId → α)
     have hs : wordToNatSmall v = v.toNat := wordToNatSmall_eq (by
       have : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
       omega)
-    simp only [h, dif_pos, if_pos, hs, nthCoreSome_allCoresSome v.toNat hv]
+    simp only [h, dite_eq_left, ite_eq_left, hs, nthCoreSome_allCoresSome v.toNat hv]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
     split <;> rfl
 
@@ -3563,8 +3563,8 @@ def vacateForAffinityChangeImpl (st : SystemState) (tid : SeLe4n.ThreadId)
   funext st tid oldCore newCore
   unfold vacateForAffinityChange vacateForAffinityChangeImpl vacatedScheduler
   by_cases hc : oldCore ≠ newCore ∧ st.scheduler.currentOnCore oldCore = some tid
-  · rw [if_pos hc, if_pos ((vacateTest_iff st tid oldCore newCore).mpr hc)]
-  · rw [if_neg hc, if_neg (fun x => hc ((vacateTest_iff st tid oldCore newCore).mp x))]
+  · rw [ite_eq_left hc, ite_eq_left ((vacateTest_iff st tid oldCore newCore).mpr hc)]
+  · rw [ite_eq_right hc, ite_eq_right (fun x => hc ((vacateTest_iff st tid oldCore newCore).mp x))]
 
 /-- The compiled `setAffinityPerform`: whether the thread is vacated read on
 codes (`vacateTest_iff`), so the change builds nothing to ask it. -/
@@ -3716,12 +3716,12 @@ theorem migrateRunQueueOnAffinityChange_queuedOn (st : SystemState)
       else st.queuedOn c y := by
   unfold migrateRunQueueOnAffinityChange
   split
-  · rename_i hft; rw [if_neg (fun h => h.2.1 hft)]
+  · rename_i hft; rw [ite_eq_right (fun h => h.2.1 hft)]
   · rename_i hft
     split
     · rename_i hT
       have hq : st.queuedOn fromCore tid = false := by unfold SystemState.queuedOn; rw [hT]
-      rw [if_neg (fun h => by rw [hq] at h; exact absurd h.2.2 (by simp))]
+      rw [ite_eq_right (fun h => by rw [hq] at h; exact absurd h.2.2 (by simp))]
     · rename_i tcb hT
       split
       · rename_i hC
@@ -3732,13 +3732,13 @@ theorem migrateRunQueueOnAffinityChange_queuedOn (st : SystemState)
         rw [SystemState.runEnqueueAdmitted_queuedOn, SystemState.runRemoveOnCore_queuedOn]
         by_cases hy : y = tid
         · subst hy
-          rw [if_pos rfl, if_pos ⟨rfl, hft, hq⟩, SystemState.runRemoveOnCore_getTcb?_isSome, hT]
+          rw [ite_eq_left rfl, ite_eq_left ⟨rfl, hft, hq⟩, SystemState.runRemoveOnCore_getTcb?_isSome, hT]
           simp
-        · rw [if_neg hy, if_neg (fun h => hy h.1), if_neg (fun h => hy h.1)]
+        · rw [ite_eq_right hy, ite_eq_right (fun h => hy h.1), ite_eq_right (fun h => hy h.1)]
       · rename_i hC
         have hq : st.queuedOn fromCore tid = false := by
           unfold SystemState.queuedOn; simp [hT, hC]
-        rw [if_neg (fun h => by rw [hq] at h; exact absurd h.2.2 (by simp))]
+        rw [ite_eq_right (fun h => by rw [hq] at h; exact absurd h.2.2 (by simp))]
 
 @[simp] theorem requeueVacatedOnNewHome_currentOnCore (st : SystemState)
     (tid : SeLe4n.ThreadId) (newCore : CoreId) (vacated : Bool) (c : CoreId) :
@@ -3760,7 +3760,7 @@ theorem requeueVacatedOnNewHome_queuedOn_ne (st : SystemState)
   split
   · split
     · show (st.runEnqueueOnCore newCore tid _).queuedOn c y = _
-      rw [SystemState.runEnqueueOnCore_queuedOn, if_neg (fun h => hy h.1)]
+      rw [SystemState.runEnqueueOnCore_queuedOn, ite_eq_right (fun h => hy h.1)]
     · rfl
   · rfl
 
@@ -3792,11 +3792,11 @@ theorem vacateForAffinityChange_currentOnCore (st : SystemState) (tid : SeLe4n.T
   · rename_i h
     simp only [SchedulerState.markReschedulePendingOnCore_currentOnCore]
     by_cases hc : c = oldCore
-    · subst hc; rw [SchedulerState.setCurrentOnCore_currentOnCore_self, if_pos ⟨rfl, h⟩]; rfl
+    · subst hc; rw [SchedulerState.setCurrentOnCore_currentOnCore_self, ite_eq_left ⟨rfl, h⟩]; rfl
     · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc),
-        if_neg (fun h' => hc h'.1)]
+        ite_eq_right (fun h' => hc h'.1)]
   · rename_i h
-    rw [if_neg (fun h' => h h'.2)]
+    rw [ite_eq_right (fun h' => h h'.2)]
 
 /-- The affinity write replaces the target's TCB by the same TCB with the new
 affinity, and no other. -/
@@ -3853,7 +3853,7 @@ theorem affinityChange_placement_of_mid {st st1 : SystemState} {t : SeLe4n.Threa
   · rw [hA.getTcb? t, hT1]; rfl
   · show (requeueVacatedOnNewHome _ _ _ _).queuedOn c u = _
     rw [requeueVacatedOnNewHome_queuedOn_ne _ _ _ _ _ _ hu,
-      migrateRunQueueOnAffinityChange_queuedOn, if_neg (fun h => hu h.1), hQ1]
+      migrateRunQueueOnAffinityChange_queuedOn, ite_eq_right (fun h => hu h.1), hQ1]
   · rcases requeueVacatedOnNewHome_queuedOn_self _ _ _ _ _ hq with ⟨-, hc⟩ | hq2
     · exact .inl hc
     · rw [migrateRunQueueOnAffinityChange_queuedOn] at hq2

@@ -1320,7 +1320,7 @@ theorem newlyRecordedEvents_append (pre post : SystemState)
     (hLog : post.declassificationAuditLog = pre.declassificationAuditLog ++ new) :
     newlyRecordedEvents pre post = new := by
   unfold newlyRecordedEvents recordedSince
-  rw [if_pos hEpoch, hLog, ← AuditRing.length_toList]
+  rw [ite_eq_left hEpoch, hLog, ← AuditRing.length_toList]
   simp
 
 /-- WS-SM SM9.D.13a: **a commit that advanced the epoch originates nothing.**
@@ -1355,12 +1355,12 @@ theorem newlyRecordedEvents_of_drop (pre post : SystemState) (k : Nat)
   | zero =>
     have hEq : pre.declassificationAuditEpoch = post.declassificationAuditEpoch := by
       rw [hEpoch]; omega
-    rw [if_pos hEq, hLog, ← AuditRing.length_toList]
+    rw [ite_eq_left hEq, hLog, ← AuditRing.length_toList]
     simp
   | succ k' =>
     have hNe : pre.declassificationAuditEpoch ≠ post.declassificationAuditEpoch := by
       rw [hEpoch]; omega
-    rw [if_neg hNe]
+    rw [ite_eq_right hNe]
 
 /-- WS-SM SM9.D.13a: **the drain writes the trail and still originates nothing.**
 
@@ -1382,7 +1382,7 @@ theorem newlyRecordedEvents_auditDrain (ctx : GenericLabelingContext)
   unfold auditDrainVisiblePrefix at h
   split at h
   · dsimp only at h
-    rw [if_pos hRoom] at h
+    rw [ite_eq_left hRoom] at h
     injection h with hPair
     injection hPair with _ hState
     rw [← hState]
@@ -1983,21 +1983,21 @@ theorem joinTaintAt_declassificationTaint (s : SystemState) (k : SeLe4n.ObjId)
       else s.declassificationTaint := by
   rw [joinTaintAt_eq]
   by_cases hE : w.isEmpty = true
-  · rw [if_pos hE, (TaintWords.decode_eq_empty_iff w).mpr hE,
+  · rw [ite_eq_left hE, (TaintWords.decode_eq_empty_iff w).mpr hE,
       TaintMap.joinAt_eq_of_join_eq _ _ _ (DeclassificationTaint.join_empty _)]
     split <;> rfl
-  · rw [if_neg hE]
+  · rw [ite_eq_right hE]
     funext j
     rw [SystemState.taintStored, SystemState.mapObjectAt_objects]
     by_cases hj : k = j
     · subst hj
-      rw [if_pos rfl, objTaint_map_joinTaintWords]
+      rw [ite_eq_left rfl, objTaint_map_joinTaintWords]
       unfold taintHolderAt SystemState.getObject?
       split
       · next hH => rw [TaintMap.joinAt_self, SystemState.taintStored]
       · next hH =>
         rw [SystemState.taintStored, objTaint_of_not_holds (by simpa using hH)]
-    · rw [if_neg hj, ← SystemState.taintStored]
+    · rw [ite_eq_right hj, ← SystemState.taintStored]
       split
       · rw [TaintMap.joinAt_ne _ (Ne.symm hj)]
       · rfl
@@ -2010,8 +2010,8 @@ theorem clearTaintAt_declassificationTaint (s : SystemState) (k : SeLe4n.ObjId) 
   · funext j
     rw [SystemState.taintStored, SystemState.mapObjectAt_objects]
     by_cases hj : k = j
-    · subst hj; rw [if_pos rfl, objTaint_map_eraseTaint, TaintMap.clearAt_self]
-    · rw [if_neg hj, ← SystemState.taintStored, TaintMap.clearAt_ne _ (Ne.symm hj)]
+    · subst hj; rw [ite_eq_left rfl, objTaint_map_eraseTaint, TaintMap.clearAt_self]
+    · rw [ite_eq_right hj, ← SystemState.taintStored, TaintMap.clearAt_ne _ (Ne.symm hj)]
 
 @[simp] theorem taintHolderAt_joinTaintAt (s : SystemState) (k j : SeLe4n.ObjId)
     (w : TaintWords) : taintHolderAt (joinTaintAt s k w) j = taintHolderAt s j := by
@@ -2926,10 +2926,10 @@ theorem taintPropagation_signal_to_notification (st post : SystemState)
   have hPlan : contentFlowEdges st tid decoded = signalTaintEdges st tid nid ∧
       contentFlowClears st tid decoded = signalClearedNotification st nid := by
     rcases hSid with h | h
-    · simp only [signalPlanOperand?, h, reduceCtorEq, if_false] at hCap
+    · simp only [signalPlanOperand?, h, reduceCtorEq, ite_false] at hCap
       exact ⟨by simp [contentFlowEdges, hCap, h, hTarget],
         by simp [contentFlowClears, hCap, h, hTarget]⟩
-    · simp only [signalPlanOperand?, h, if_true] at hCap
+    · simp only [signalPlanOperand?, h, ite_true] at hCap
       obtain ⟨c0, h0⟩ := declassifyPlanOperand?_some hCap
       exact ⟨by simp [contentFlowEdges, h0, h, hCap, hTarget],
         by simp [contentFlowClears, h0, h, hCap, hTarget]⟩

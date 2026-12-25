@@ -157,7 +157,7 @@ theorem rewriteObject_lowEquivalent_pair {s₁ s₂ : SystemState} (x : SeLe4n.O
   unfold projectObjects SystemState.getObject? at hk ⊢
   split
   · rename_i hO
-    simp only [hO, if_true] at hk
+    simp only [hO, ite_true] at hk
     by_cases e : x = k
     · subst e
       rw [SystemState.rewriteObject_objects_self _ _ _ _ hI₁,
@@ -208,7 +208,7 @@ theorem updateTcb_lowEquivalent_pair {s₁ s₂ : SystemState} (t : SeLe4n.Threa
   unfold projectObjects SystemState.getObject? at hk ⊢
   split
   · rename_i hO
-    simp only [hO, if_true] at hk
+    simp only [hO, ite_true] at hk
     by_cases e : t.toObjId = k
     · subst e
       cases h₁ : s₁.getTcb? t with
@@ -241,8 +241,8 @@ theorem RunQueue.toList_filter_insert_pos (rq : RunQueue) (t : SeLe4n.ThreadId)
     rw [List.mem_filter, RunQueue.mem_toList_iff_mem]; simp [hf]
   rw [RunQueue.toList_insert _ _ _ h0]
   by_cases h : t ∈ rq
-  · rw [if_pos h, if_pos (hm.mpr h)]
-  · rw [if_neg h, if_neg (fun h' => h (hm.mp h')), List.filter_append]; simp [hf]
+  · rw [ite_eq_left h, ite_eq_left (hm.mpr h)]
+  · rw [ite_eq_right h, ite_eq_right (fun h' => h (hm.mp h')), List.filter_append]; simp [hf]
 
 /-- The enqueue writes the store and the run queues alone. -/
 theorem storeAndQueueWrite.runEnqueueOnCore (st : SystemState) (c : CoreId)
@@ -402,7 +402,7 @@ theorem mapSelf {a b : SystemState} (g₁ g₂ : SchedContext → SchedContext)
       (b.mapSchedContextInPlace s g₂) := by
   unfold releaseSlotAgrees at h ⊢
   rw [SystemState.objects_mapSchedContextInPlace, SystemState.objects_mapSchedContextInPlace,
-    if_pos (beq_self_eq_true _), if_pos (beq_self_eq_true _)]
+    ite_eq_left (beq_self_eq_true _), ite_eq_left (beq_self_eq_true _)]
   cases ha : a.objects[s.toObjId]? with
   | none =>
     rw [ha] at h
@@ -460,7 +460,7 @@ theorem releaseUnlinkOn_slot (a : SystemState) (c : CoreId) (hq : a.releaseQueue
     releaseSlotAgrees ctx observer s (a.releaseUnlinkOn c s)
       (a.mapSchedContextInPlace s SchedContext.leaveRelease) := by
   unfold SystemState.releaseUnlinkOn
-  rw [if_pos hq]
+  rw [ite_eq_left hq]
   dsimp only
   have h1 : ∀ n p, releaseSlotAgrees ctx observer s
       ((a.releaseSetPrev n p).mapSchedContextInPlace s SchedContext.leaveRelease)
@@ -506,7 +506,7 @@ theorem releaseUnlinkOn_pair {a b : SystemState} (c : CoreId)
   | false =>
     have ha : a.releaseQueuedOn c s = false := hq.trans hb
     unfold SystemState.releaseUnlinkOn
-    rw [if_neg (by simp [ha]), if_neg (by simp [hb])]
+    rw [ite_eq_right (by simp [ha]), ite_eq_right (by simp [hb])]
     exact h
 
 theorem releaseRemoveOn_pair {a b : SystemState} (c : CoreId)
@@ -561,7 +561,7 @@ theorem releasePlace_lowEquivalent_pair {s₁ s₂ : SystemState} (c : CoreId)
   unfold projectObjects SystemState.getObject? at hk ⊢
   split
   · rename_i hO
-    simp only [hO, if_true] at hk
+    simp only [hO, ite_true] at hk
     by_cases e : k = s.toObjId
     · subst e
       exact releaseSlotAgrees.releasePlace_pair c hk

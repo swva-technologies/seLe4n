@@ -834,7 +834,7 @@ theorem replyRecvAnsweringThenR_refused_error {ctx : LabelingContext}
     s = st ∨ ke = eR := by
   unfold replyRecvAnsweringThenR at h
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig] at h
+  · rw [ite_eq_left hSig] at h
     unfold replyRecvCompletesSignalArmThenR at h
     cases hR : replyTransferOnCoreChecked ctx tid prevCaller
         (replyRecvReplyMessageInfo decoded.msgInfo.label
@@ -854,7 +854,7 @@ theorem replyRecvAnsweringThenR_refused_error {ctx : LabelingContext}
       rw [hEp st1 (replyTransferOnCoreChecked_cnodeSlotsKept hInv hR)] at h
       simp only [Except.error.injEq, Prod.mk.injEq] at h
       exact Or.inr h.1.symm
-  · rw [if_neg hSig] at h
+  · rw [ite_eq_right hSig] at h
     cases hY : replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs
             decoded.msgInfo, badge := replyBadge } replyGrant core st with
@@ -1015,13 +1015,13 @@ theorem replyRecvAfterReplyRefusalTaint_self {ctx : LabelingContext}
   | none =>
     dsimp only
     unfold replyRecvRefusalTaint
-    rw [if_pos (replyRecvCallerAwaitsReply_of_answering hAns)]
+    rw [ite_eq_left (replyRecvCallerAwaitsReply_of_answering hAns)]
   | some sA =>
     dsimp only
     rw [hEp sA (replyRecvAnsweringReadState?_cnodeSlotsKept hInv hS)]
     dsimp only
     unfold replyRecvRefusalTaint
-    rw [if_pos (replyRecvCallerAwaitsReply_of_answering hAns)]
+    rw [ite_eq_left (replyRecvCallerAwaitsReply_of_answering hAns)]
 
 /-- **A reply-receive whose receive the entry refused after its reply raises no
 capability fault where its receive capability resolved on entry, or reports the
@@ -1065,7 +1065,7 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
   have hD : replyRecvAnsweringThen ctx (replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded t tcb) t)
       decoded t e rid prev badge grant st = .error ke := by
     unfold dispatchSyscallChecked at h
-    rw [if_neg (by rw [hCur]; simp), if_neg (by rw [hRR]; decide), hObj] at h
+    rw [ite_eq_right (by rw [hCur]; simp), ite_eq_right (by rw [hRR]; decide), hObj] at h
     dsimp only at h
     rw [dispatchSyscallArmChecked_replyRecv hRR] at h
     unfold dispatchReplyRecvAfterReply at h
@@ -1267,7 +1267,7 @@ theorem ReplyRecvAfterReplyEntry.composite_error {ctx : LabelingContext} {e : Co
   have hD : replyRecvAnsweringThen ctx (replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded t tcb) t)
       decoded t e rid prev badge grant st = .error ke := by
     unfold dispatchSyscallChecked at h
-    rw [if_neg (by rw [hCur]; simp), if_neg (by rw [hRR]; decide), hObj] at h
+    rw [ite_eq_right (by rw [hCur]; simp), ite_eq_right (by rw [hRR]; decide), hObj] at h
     dsimp only at h
     rw [dispatchSyscallArmChecked_replyRecv hRR] at h
     unfold dispatchReplyRecvAfterReply at h
@@ -1342,7 +1342,7 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
   unfold replyRecvAnsweringThenR at hY
   dsimp only at hY
   by_cases hSig : receiveCompletesSignal ctx st t = true
-  · rw [if_pos hSig] at hY
+  · rw [ite_eq_left hSig] at hY
     unfold replyRecvCompletesSignalArmThenR at hY
     revert hY
     split
@@ -1353,7 +1353,7 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
       revert hY
       repeat' (first | (intro hY; cases hY; done) | split)
       all_goals (intro hY; cases hY; rfl)
-  rw [if_neg hSig] at hY
+  rw [ite_eq_right hSig] at hY
   revert hY
   split
   · intro hY; cases hY

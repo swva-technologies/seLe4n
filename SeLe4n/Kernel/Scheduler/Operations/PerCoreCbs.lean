@@ -774,7 +774,7 @@ theorem setThreadCpuAffinityWithMigration_rejects_running_off_home
     refine List.any_eq_true.mpr ⟨c, List.mem_finRange c, ?_⟩
     simp [hRun, hOff]
   simp only [setThreadCpuAffinityWithMigration, hTcb, hDeclared, hIdle, Bool.false_eq_true,
-    if_false, hAny, if_true]
+    ite_false, hAny, ite_true]
 
 /-- **PR #889 review round 20**: the affinity-change composite **refuses** an
     affinity naming a PE the platform does not have — fail-closed with
@@ -807,7 +807,7 @@ theorem setThreadCpuAffinityWithMigration_rejects_undeclared_core
   | some tcb =>
       have hAny : ((some c).any fun c' => c'.val ≥ st.machine.declaredCoreCount) = true := by
         simpa using hUndeclared
-      simp only [hAny, if_true]
+      simp only [hAny, ite_true]
 
 /-- **PR #889 review round 20**: and unpinning is never refused by that check —
     a thread with no affinity names no core, so `.tcbSetAffinity none` reaches
@@ -1373,7 +1373,7 @@ theorem timerTickBudgetOnCore_bound_exhausted_replenish_eq
           st.machine.timer)) (SystemState.rewriteAdmissible_schedContext hSc _)) c scId
           ).scheduler.replenishQueueOnCore c' := by
   simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, hBound,
-    SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hBudget, Prod.mk.injEq] at hStep
+    SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hBudget, Prod.mk.injEq] at hStep
   obtain ⟨hst, _⟩ := hStep
   subst hst
   simp only [
@@ -1453,7 +1453,7 @@ theorem timerTickBudgetOnCore_donated_exhausted_replenish_eq
           st.machine.timer)) (SystemState.rewriteAdmissible_schedContext hSc _)) c scId
           ).scheduler.replenishQueueOnCore c' := by
   simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, hDonated,
-    SystemState.getSchedContextWitnessed?_eq_some hSc, if_pos hBudget, Prod.mk.injEq] at hStep
+    SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_left hBudget, Prod.mk.injEq] at hStep
   obtain ⟨hst, _⟩ := hStep
   subst hst
   simp only [
@@ -1484,7 +1484,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
               st c tid tcb scId sc st' b hB hSc hBud hStep c'))]
             refine replenishOnCore_preserves_replenishQueueValid_smp _ c scId ?_ c'
             intro c''; refine (replenishQueueValidOnCore_frame ?_).mpr (hValid c''); rfl
-          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hBud, 
+          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hBud, 
               Prod.mk.injEq] at hStep
             obtain ⟨hst, _⟩ := hStep; subst hst
             refine (replenishQueueValidOnCore_frame ?_).mpr (hValid c'); simp
@@ -1501,7 +1501,7 @@ theorem timerTickBudgetOnCore_preserves_replenishQueueValidOnCore
               st c tid tcb scId owner sc st' b hB hSc hBud hStep c'))]
             refine replenishOnCore_preserves_replenishQueueValid_smp _ c scId ?_ c'
             intro c''; refine (replenishQueueValidOnCore_frame ?_).mpr (hValid c''); rfl
-          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hBud, 
+          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hBud, 
               Prod.mk.injEq] at hStep
             obtain ⟨hst, _⟩ := hStep; subst hst
             refine (replenishQueueValidOnCore_frame ?_).mpr (hValid c'); simp
@@ -1857,7 +1857,7 @@ theorem setThreadCpuAffinityWithMigration_no_sgi_if_local
     (hLocal : (affinity.getD bootCoreId == executingCore) = true) :
     st'.2 = none := by
   rw [setThreadCpuAffinityWithMigration_sgi_eq st targetTid affinity executingCore st'
-        hStep, if_pos hLocal]
+        hStep, ite_eq_left hLocal]
 
 /-- WS-SM SM5.H.4: a remote affinity change whose migrated thread is runnable on
 the new home emits exactly one `.reschedule` SGI to that new home — the cross-core
@@ -1871,7 +1871,7 @@ theorem setThreadCpuAffinityWithMigration_emits_reschedule_of_remote_runnable
     (hRun : st'.1.queuedOn (affinity.getD bootCoreId) targetTid = true) :
     st'.2 = some (affinity.getD bootCoreId, SgiKind.reschedule) := by
   rw [setThreadCpuAffinityWithMigration_sgi_eq st targetTid affinity executingCore st'
-        hStep, if_neg (by simp [hRemote]), if_pos hRun]
+        hStep, ite_eq_right (by simp [hRemote]), ite_eq_left hRun]
 
 /-- WS-SM SM5.H.4 (C10, tightened to the composite): whenever the affinity-change
 composite emits an SGI `some (newHome, k)`, that SGI necessarily targets the

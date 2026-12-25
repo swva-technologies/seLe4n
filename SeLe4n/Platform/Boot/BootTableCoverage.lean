@@ -86,9 +86,9 @@ theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservati
   · rw [hW]
     by_cases hb : v = r.bufferVAddr
     · subst hb
-      rw [if_pos (show leafEntryIndex r.bufferVAddr = PageTableSlot.indexOf 4 r.bufferVAddr from rfl)]
+      rw [ite_eq_left (show leafEntryIndex r.bufferVAddr = PageTableSlot.indexOf 4 r.bufferVAddr from rfl)]
       exact Prod.ext hD.symm hEB.symm
-    · rw [if_neg (show leafEntryIndex v ≠ PageTableSlot.indexOf 4 r.bufferVAddr from
+    · rw [ite_eq_right (show leafEntryIndex v ≠ PageTableSlot.indexOf 4 r.bufferVAddr from
         fun hi => hb (leafEntryIndex_inj hv hAl hi)), mappingWords_of_unmapped (hM v hb)]
 
 /-- **A well-formed configuration's root-server buffer is page aligned**
@@ -139,16 +139,16 @@ theorem installRootServerAt_preserves_tableEntriesAgree (r : RootServerReservati
       by_cases hi : i = PageTableSlot.indexOf l r.bufferVAddr
       · have hE : rootServerEntryWords r l =
             (tableDescriptorWord (r.pageAddr l), (r.objId l).word) := by
-          unfold rootServerEntryWords; rw [if_pos h3]; rfl
+          unfold rootServerEntryWords; rw [ite_eq_left h3]; rfl
         have hG : st'.getPageTable? ⟨(r.objId l).word⟩ = some (rootServerTable r t.vspaceRoot l) :=
           (SystemState.getPageTable?_eq_some_iff _ _ _).2 (hTab l h1 h3)
-        rw [if_pos hi, hE]
+        rw [ite_eq_left hi, hE]
         unfold linkDescriptor
-        rw [if_neg (hId l (by unfold rootServerPages; omega)), hG]
+        rw [ite_eq_right (hId l (by unfold rootServerPages; omega)), hG]
         dsimp only
         rw [rootServerTable_base]
         rfl
-      · rw [if_neg hi]; exact (linkDescriptor_zero _).symm
+      · rw [ite_eq_right hi]; exact (linkDescriptor_zero _).symm
     · rw [hOther k hk l i h1, hA.1.1 k l i h1 h3, ← walkTable_eq_words h1 h3]
       refine (linkDescriptor_congr fun h0 => ?_).symm
       obtain ⟨p, _, hp, -⟩ := hR k l i h0

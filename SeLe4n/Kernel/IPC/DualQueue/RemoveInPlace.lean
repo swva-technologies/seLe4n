@@ -256,8 +256,8 @@ theorem linkCode_removedBoundary (c : UInt64) (tid : SeLe4n.ThreadId) (r : Optio
       removedEndCode c tid (SeLe4n.ThreadId.linkCode r) := by
   unfold removedEndCode
   by_cases h : SeLe4n.ThreadId.linkIs c tid = true
-  · rw [if_pos ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid).mpr h), if_pos h]
-  · rw [if_neg (fun e => h ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid).mp e)), if_neg h,
+  · rw [ite_eq_left ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid).mpr h), ite_eq_left h]
+  · rw [ite_eq_right (fun e => h ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid).mp e)), ite_eq_right h,
       SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 /-- **The ends written are the specification's boundary**: on the endpoint the
@@ -759,7 +759,7 @@ theorem queueRemove_written_rest (st S1 : SystemState) (endpointId : SeLe4n.ObjI
   | some n =>
     simp only [queueRemoveSuccessorRefusal, hN]
     by_cases hOk : (!n.isReserved && (st.getTcb? n).isSome) = true
-    · rw [if_pos hOk, if_pos rfl]
+    · rw [ite_eq_left hOk, ite_eq_left rfl]
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hOk
       obtain ⟨nt, hTn⟩ := Option.isSome_iff_exists.mp ((hKind n).trans hOk.2)
       have hLook : lookupTcb S1 n = some nt := by
@@ -772,7 +772,7 @@ theorem queueRemove_written_rest (st S1 : SystemState) (endpointId : SeLe4n.ObjI
         (fun y => by rw [updateTcb_getTcb?_written _ hTn]; split
                      · next h => subst h; rw [← hKind y, hTn]; rfl
                      · exact hKind y)
-    · rw [if_neg hOk]
+    · rw [ite_eq_right hOk]
       have hLook : lookupTcb S1 n = none := by
         simp only [lookupTcb]
         split

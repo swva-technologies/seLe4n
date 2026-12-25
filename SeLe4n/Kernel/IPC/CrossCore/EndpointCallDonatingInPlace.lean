@@ -73,7 +73,7 @@ theorem updateSchedContext_msg (st : SystemState) (scId : SeLe4n.SchedContextId)
 theorem lookupTcb_msg (st : SystemState) (x : SeLe4n.ThreadId) (hx : r ≠ x) :
     lookupTcb (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) x = lookupTcb st x := by
   unfold lookupTcb
-  rw [SystemState.getTcb?_mapTcbInPlace, if_neg hx]
+  rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_right hx]
 
 end MessageSlots
 

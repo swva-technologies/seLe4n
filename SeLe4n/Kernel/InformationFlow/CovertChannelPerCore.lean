@@ -846,7 +846,7 @@ theorem acceptedCovertChannel_tcbMetadata_is_model_visible (ctx : LabelingContex
   refine ⟨rfl, ?_⟩
   rw [onCore_objects ctx c L s]
   unfold projectObjects SystemState.getObject?
-  rw [if_pos hObservable, (SystemState.getTcb?_eq_some_iff s tid tcb).mp hLookup]
+  rw [ite_eq_left hObservable, (SystemState.getTcb?_eq_some_iff s tid tcb).mp hLookup]
   exact ⟨_, rfl, rfl, rfl⟩
 
 /-- SM8.B.8 (the CC-4 witness): object-store metadata is registered
@@ -1573,7 +1573,7 @@ The two residency channels legitimately share `…_residency_excluded_from_view`
 which proves both exclusions at once; here each takes the projection of that
 theorem it needs, so the sharing is visible in the proof term rather than
 asserted about a repeated string. -/
-def covertChannelEvidence : (id : CovertChannelId) → id.evidenceProp
+theorem covertChannelEvidence : (id : CovertChannelId) → id.evidenceProp
   | .schedulingState => fun ctx c L s =>
       acceptedCovertChannel_scheduling_is_model_visible ctx c L s
   | .machineTimer => fun ctx L s c t =>

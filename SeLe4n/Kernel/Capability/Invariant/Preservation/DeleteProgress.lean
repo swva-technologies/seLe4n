@@ -74,7 +74,7 @@ theorem objectSlotCount_bound (st : SystemState) (x : SeLe4n.ObjId) :
       simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hi
       by_cases h2 : i.toNat < 4
       · exact h2
-      · rw [dif_neg h2] at hi; exact absurd rfl hi
+      · rw [dite_eq_right h2] at hi; exact absurd rfl hi
     | _ => exact absurd rfl hi
 
 /-- **The store's keys**, one per stored object. -/
@@ -293,7 +293,7 @@ theorem zombieDeleteSlot_lower (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
       (occupiedSlots (zombieDeleteSlot ec cnode slot st)).length < (occupiedSlots st).length := by
   have hA := cspaceDeleteFinalisingAdmitted_of_occupied (addr := ⟨cnode, slot⟩) hO
   unfold zombieDeleteSlot
-  rw [if_pos hA]
+  rw [ite_eq_left hA]
   exact cspaceDeleteSlotFinalising_lower hQ (cspaceDeleteSlotFinalising_of_slotHolder hA) hO
 
 /-- **A revoked child's plain delete, of an occupied slot, lowers the measure.** -/
@@ -602,7 +602,7 @@ theorem deleteLoop_stops_lower (ec : Concurrency.CoreId) (src : SeLe4n.ObjId)
     (hS : deleteLoopStops ec src srcSlot revoking 0 st = true) :
     deleteMeasureLt st (deleteLoop ec src srcSlot revoking 0 st) := by
   have hK := deleteLoopK_progress ec src srcSlot revoking st 0 st hQ (.inl ⟨rfl, rfl⟩)
-  rw [deleteLoopK_eq, if_pos hS] at hK
+  rw [deleteLoopK_eq, ite_eq_left hS] at hK
   exact hK
 
 /-- WS-SX SX53.3 part 2: **a zombie delete that stops leaves a lower state**, on
@@ -616,11 +616,11 @@ theorem zombieDeleteRun_stops_lower (ec : Concurrency.CoreId) (cnode : SeLe4n.Ob
   split at hS
   · cases hS
   next hA =>
-  rw [if_neg hA]
+  rw [ite_eq_right hA]
   split at hS
   · cases hS
   next hL =>
-  rw [if_neg hL]
+  rw [ite_eq_right hL]
   exact deleteLoop_stops_lower ec cnode slot false hQ hS
 
 /-- WS-SX SX53.3 part 2: **a revocation that stops leaves a lower state**, on a

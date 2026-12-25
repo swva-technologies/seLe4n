@@ -88,7 +88,7 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
     have hCtxNone : (sc.scReply == some rid) = false → replyFrameHeadContext? st rid = none := by
       intro hT
       unfold replyFrameHeadContext?; rw [hRp]; dsimp only; rw [hNx]; dsimp only; rw [hSc]
-      dsimp only; rw [if_neg (by simp [hT])]
+      dsimp only; rw [ite_eq_right (by simp [hT])]
     cases hS : sc.scReply with
     | none =>
       simp only [Bool.false_eq_true, ↓reduceIte]
@@ -106,7 +106,7 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
     have hSR : sc.scReply = some rid := hS
     have hC : replyFrameHeadContext? st rid = some s := by
       unfold replyFrameHeadContext?; rw [hRp]; dsimp only; rw [hNx]; dsimp only; rw [hSc]
-      dsimp only; rw [if_pos (by simp [hS])]
+      dsimp only; rw [ite_eq_left (by simp [hS])]
     have hOuter := replyStackOuterCaller?_at_head hRp hNx hSc hSR
     have hHolder : replyFrameHeadHolder? st rid = (sc.boundThread).map (fun h => (s, h)) := by
       unfold replyFrameHeadHolder?; rw [hC]; simp only [hSc, Option.bind_some]
@@ -125,20 +125,20 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
       dsimp only at hOk
       rw [hOuter] at hOk
       by_cases hK : popOuterRefusalCode st rid rp = 0
-      · rw [if_pos hK] at hOk
+      · rw [ite_eq_left hK] at hOk
         dsimp only at hOk
         unfold popUnheldReplyHead
         rw [hC]
         dsimp only
         rw [← recipientAcceptableCode_eq] at hOk ⊢
         by_cases hA : recipientAcceptableCode st c = true
-        · rw [if_pos hA] at hOk
+        · rw [ite_eq_left hA] at hOk
           simp only [hA, ↓reduceIte]
           rw [returnUnheld_written c hRp hNx hSc hSR hK hOk]
-        · rw [if_neg hA] at hOk
+        · rw [ite_eq_right hA] at hOk
           simp only [hA, Bool.false_eq_true, ↓reduceIte]
           rw [severUnheld_written hRp hNx hSc hSR hK hB]
-      · rw [if_neg hK] at hOk; cases hOk
+      · rw [ite_eq_right hK] at hOk; cases hOk
     · have hBT : sc.boundThread = some ⟨k⟩ := by
         simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
       rw [hHolder, hBT] at hOk
@@ -152,18 +152,18 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
       dsimp only at hOk ⊢
       rw [hOuter] at hOk
       by_cases hK : popOuterRefusalCode st rid rp = 0
-      · rw [if_pos hK] at hOk
+      · rw [ite_eq_left hK] at hOk
         dsimp only at hOk
         rw [← recipientAcceptableCode_eq] at hOk ⊢
         by_cases hA : recipientAcceptableCode st c = true
-        · rw [if_pos hA] at hOk
+        · rw [ite_eq_left hA] at hOk
           simp only [hA, hk, ↓reduceIte]
           rw [returnDonated_written ⟨k⟩ c hRp hNx hSc hSR hK hOk]
           rfl
-        · rw [if_neg hA] at hOk
+        · rw [ite_eq_right hA] at hOk
           simp only [hA, hk, Bool.false_eq_true, ↓reduceIte]
           rw [keepDonated_written ⟨k⟩ hRp hNx hSc hSR hK hOk]
-      · rw [if_neg hK] at hOk; cases hOk
+      · rw [ite_eq_right hK] at hOk; cases hOk
 
 /-- **The reply-receive's pop refuses as the reply's pop does** on a caller that
 is a thread: its refusal is `replyPopRefusal?`. -/

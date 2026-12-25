@@ -9,8 +9,8 @@
 //! type system does not constrain.
 
 use super::{
-    array, dec, fatal, is_exclusive, is_scalar, object, set_st_header, unbox, Obj, StringObject,
-    STRING_BYTES, TAG_STRING,
+    array, copy_linear_mark, dec, fatal, is_exclusive, is_scalar, object, ordering_index,
+    set_st_header, unbox, Obj, StringObject, STRING_BYTES, TAG_STRING,
 };
 
 /// The string record of `o`.
@@ -224,13 +224,17 @@ unsafe fn ensure_capacity(o: Obj, extra: usize) -> Obj {
     // SAFETY: both are live strings, `r` with room for `size` bytes; `o` is
     // exclusive, so its memory is released without touching any reference.
     unsafe {
+        copy_linear_mark(o, r);
         core::ptr::copy_nonoverlapping(data(o), data(r), size);
         object::free_object(o);
     }
     r
 }
 
-/// `lean_string_push(s, c)`.
+/// `lean_string_push_cold(s, c)`: `lean.h`'s `lean_string_push` handles an
+/// exclusive string with room for four more bytes inline and calls this for
+/// the rest -- a shared string, copied, or one at capacity, grown -- which
+/// then appends `c` as the inline path would.
 ///
 /// # Safety
 ///
@@ -246,6 +250,7 @@ pub unsafe fn push(s: Obj, c: u32) -> Obj {
         let r = alloc_string(size, (size + 5) * 2, len);
         // SAFETY: both live; `r` has room for the copied bytes.
         unsafe {
+            copy_linear_mark(s, r);
             core::ptr::copy_nonoverlapping(data(s), data(r), size - 1);
             dec(s);
         }
@@ -289,6 +294,7 @@ pub unsafe fn append(s1: Obj, s2: Obj) -> Obj {
         let r = alloc_string(new_sz, new_sz * 2, new_len);
         // SAFETY: both live; `r` has room for the copied bytes.
         unsafe {
+            copy_linear_mark(s1, r);
             core::ptr::copy_nonoverlapping(data(s1), data(r), sz1 - 1);
             dec(s1);
         }
@@ -327,6 +333,18 @@ pub unsafe fn eq_cold(s1: Obj, s2: Obj) -> bool {
 pub unsafe fn lt(s1: Obj, s2: Obj) -> bool {
     // SAFETY: forwarded from the caller.
     unsafe { bytes(s1) < bytes(s2) }
+}
+
+/// `lean_string_compare`: [`lt`]'s order, as the constructor index of
+/// `Ordering` (lt 0, eq 1, gt 2).
+///
+/// # Safety
+///
+/// Both must be live strings.
+#[must_use]
+pub unsafe fn compare(s1: Obj, s2: Obj) -> u8 {
+    // SAFETY: forwarded from the caller.
+    ordering_index(unsafe { bytes(s1).cmp(bytes(s2)) })
 }
 
 /// `lean_string_hash`.
@@ -421,12 +439,52 @@ pub unsafe fn to_utf8(s: Obj) -> Obj {
 #[must_use]
 pub unsafe fn memcmp(s1: Obj, s2: Obj, lstart: Obj, rstart: Obj, len: Obj) -> bool {
     // SAFETY: forwarded from the caller.
+    unsafe { memcmp_order(s1, s2, lstart, rstart, len) }.is_eq()
+}
+
+/// `string_memcmp_core`: the order of two byte ranges, which the caller's
+/// proofs keep in bounds; a range that is not is refused rather than read.
+///
+/// # Safety
+///
+/// Both must be live strings and the three numbers scalars.
+unsafe fn memcmp_order(
+    s1: Obj,
+    s2: Obj,
+    lstart: Obj,
+    rstart: Obj,
+    len: Obj,
+) -> core::cmp::Ordering {
+    // SAFETY: forwarded from the caller.
     let (a, b) = unsafe { (bytes(s1), bytes(s2)) };
     let (l, r, n) = (unbox(lstart), unbox(rstart), unbox(len));
     match (a.get(l..l.saturating_add(n)), b.get(r..r.saturating_add(n))) {
-        (Some(x), Some(y)) => x == y,
+        (Some(x), Some(y)) => x.cmp(y),
         _ => fatal("lean_string_memcmp: a range outside its string"),
     }
+}
+
+/// `lean_string_memcmp_lt`: whether the first range orders before the second.
+///
+/// # Safety
+///
+/// Both must be live strings and the three numbers scalars.
+#[must_use]
+pub unsafe fn memcmp_lt(s1: Obj, s2: Obj, lstart: Obj, rstart: Obj, len: Obj) -> bool {
+    // SAFETY: forwarded from the caller.
+    unsafe { memcmp_order(s1, s2, lstart, rstart, len) }.is_lt()
+}
+
+/// `lean_string_memcmp_compare`: the two ranges' order, as the constructor
+/// index of `Ordering`.
+///
+/// # Safety
+///
+/// Both must be live strings and the three numbers scalars.
+#[must_use]
+pub unsafe fn memcmp_compare(s1: Obj, s2: Obj, lstart: Obj, rstart: Obj, len: Obj) -> u8 {
+    // SAFETY: forwarded from the caller.
+    ordering_index(unsafe { memcmp_order(s1, s2, lstart, rstart, len) })
 }
 
 /// The bytes a `String.Slice` spans: its string's bytes from `start` to `stop`.
@@ -458,17 +516,6 @@ unsafe fn slice_bytes<'a>(slice: Obj) -> &'a [u8] {
 pub unsafe fn slice_hash(slice: Obj) -> u64 {
     // SAFETY: forwarded from the caller.
     object::hash_bytes(unsafe { slice_bytes(slice) }, 11)
-}
-
-/// `lean_slice_dec_lt`.
-///
-/// # Safety
-///
-/// Both must be live `String.Slice`s.
-#[must_use]
-pub unsafe fn slice_lt(s1: Obj, s2: Obj) -> bool {
-    // SAFETY: forwarded from the caller.
-    unsafe { slice_bytes(s1) < slice_bytes(s2) }
 }
 
 /// `lean_char_default_value`.
@@ -674,6 +721,7 @@ pub unsafe fn utf8_set(s: Obj, i: Obj, c: u32) -> Obj {
         core::ptr::copy_nonoverlapping(enc.as_ptr(), d.add(i), n);
         core::ptr::copy_nonoverlapping(bs.as_ptr().add(i + old), d.add(i + n), bs.len() - i - old);
         d.add(new_sz).write(0);
+        copy_linear_mark(s, r);
         dec(s);
     }
     r
@@ -744,13 +792,13 @@ mod exports {
         from_bytes_unchecked(b, b.len())
     }
 
-    /// `lean_string_push`.
+    /// `lean_string_push_cold`.
     ///
     /// # Safety
     ///
     /// The caller passes an owned string.
     #[no_mangle]
-    pub unsafe extern "C" fn lean_string_push(s: Obj, c: u32) -> Obj {
+    pub unsafe extern "C" fn lean_string_push_cold(s: Obj, c: u32) -> Obj {
         // SAFETY: an owned string.
         unsafe { push(s, c) }
     }
@@ -786,6 +834,17 @@ mod exports {
     pub unsafe extern "C" fn lean_string_lt(s1: Obj, s2: Obj) -> bool {
         // SAFETY: two borrowed strings.
         unsafe { lt(s1, s2) }
+    }
+
+    /// `lean_string_compare`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes two borrowed strings.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_string_compare(s1: Obj, s2: Obj) -> u8 {
+        // SAFETY: two borrowed strings.
+        unsafe { compare(s1, s2) }
     }
 
     /// `lean_string_hash`.
@@ -838,6 +897,34 @@ mod exports {
         unsafe { memcmp(s1, s2, l, r, n) }
     }
 
+    /// `lean_string_memcmp_lt`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes borrowed strings and positions.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_string_memcmp_lt(s1: Obj, s2: Obj, l: Obj, r: Obj, n: Obj) -> u8 {
+        // SAFETY: borrowed strings and positions.
+        u8::from(unsafe { memcmp_lt(s1, s2, l, r, n) })
+    }
+
+    /// `lean_string_memcmp_compare`.
+    ///
+    /// # Safety
+    ///
+    /// The caller passes borrowed strings and positions.
+    #[no_mangle]
+    pub unsafe extern "C" fn lean_string_memcmp_compare(
+        s1: Obj,
+        s2: Obj,
+        l: Obj,
+        r: Obj,
+        n: Obj,
+    ) -> u8 {
+        // SAFETY: borrowed strings and positions.
+        unsafe { memcmp_compare(s1, s2, l, r, n) }
+    }
+
     /// `lean_slice_hash`.
     ///
     /// # Safety
@@ -847,17 +934,6 @@ mod exports {
     pub unsafe extern "C" fn lean_slice_hash(s: Obj) -> u64 {
         // SAFETY: a borrowed slice.
         unsafe { slice_hash(s) }
-    }
-
-    /// `lean_slice_dec_lt`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes two borrowed slices.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_slice_dec_lt(s1: Obj, s2: Obj) -> bool {
-        // SAFETY: two borrowed slices.
-        unsafe { slice_lt(s1, s2) }
     }
 
     /// `lean_string_utf8_get`.

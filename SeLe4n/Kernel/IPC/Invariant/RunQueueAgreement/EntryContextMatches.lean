@@ -186,14 +186,14 @@ theorem perCoreRescheduleEntryState_preserves_contextMatchesCurrentOnCore (coreI
   refine settleThenActivateOnCore_preserves_contextMatchesCurrentOnCore _ _ ?_ ?_
   · show (perCoreRescheduleStep _ coreId).objects.invExt
     unfold perCoreRescheduleStep
-    rw [dif_pos hlt]
+    rw [dite_eq_left hlt]
     split
     · rename_i st' hR
       exact handleRescheduleSgiOnCore_preserves_objects_invExt _ _ st' hSv hR
     · exact hSv
   · show contextMatchesCurrentOnCore (perCoreRescheduleStep _ coreId) _
     unfold perCoreRescheduleStep
-    rw [dif_pos hlt]
+    rw [dite_eq_left hlt]
     split
     · rename_i st' hR
       exact handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore _ _ st' hSv hSc hR
@@ -483,14 +483,14 @@ theorem faultEntryState_preserves_contextMatchesCurrentOnCore (lctx : LabelingCo
   generalize Architecture.saveCapturedTrapFrame st ⟨coreId.toNat, hlt⟩ frame = S at hSv hSc
   refine settleThenActivateOnCore_preserves_contextMatchesCurrentOnCore _ _ ?_ ?_
   · unfold faultEntryStep
-    rw [dif_pos hlt]
+    rw [dite_eq_left hlt]
     split
     · split
       · exact hSv
       · exact faultEntryDeliver_preserves_objects_invExt lctx S _ ectx w _ hSv
     · exact hSv
   · unfold faultEntryStep
-    rw [dif_pos hlt]
+    rw [dite_eq_left hlt]
     split
     · split
       · exact hSc
@@ -517,12 +517,12 @@ theorem unknownSyscallEntryState_preserves_contextMatchesCurrentOnCore (lctx : L
   generalize Architecture.saveCapturedSyscallFrame st ⟨coreId.toNat, hlt⟩ frame = S at hSv hSc
   refine settleThenActivateOnCore_preserves_contextMatchesCurrentOnCore _ _ ?_ ?_
   · unfold unknownSyscallEntryStep
-    rw [dif_pos hlt]
+    rw [dite_eq_left hlt]
     split
     · exact faultEntryDeliver_preserves_objects_invExt lctx S _ (unknownSyscallContext ectx) w _ hSv
     · exact hSv
   · unfold unknownSyscallEntryStep
-    rw [dif_pos hlt]
+    rw [dite_eq_left hlt]
     split
     · exact faultEntryDeliver_preserves_contextMatchesCurrentOnCore lctx S _ (unknownSyscallContext ectx) w _ hSv hSc
     · exact hSc

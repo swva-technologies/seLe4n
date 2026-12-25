@@ -57,7 +57,7 @@ theorem storeReplyWith_eq_modify {st : SystemState} {id : SeLe4n.ObjId} {r : Rep
   have hL : storeLeavesIndexAndTypes st id .reply = true := by
     unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
   unfold SystemState.storeReplyWith
-  rw [h]; dsimp only; rw [if_pos hL]
+  rw [h]; dsimp only; rw [ite_eq_left hL]
 
 /-- A Reply store at a key holding no Reply writes nothing. -/
 theorem storeReplyWith_of_not_reply {st : SystemState} {id : SeLe4n.ObjId}
@@ -221,7 +221,7 @@ theorem storeReplyWith_objects_of_not_reply {s : SystemState} {k : SeLe4n.ObjId}
     have hNe : k ≠ id := fun e => hk r (e ▸ hr)
     rw [storeReplyWith_eq_modify f hr, SystemState.modifyObject_eq_mapValueAt]
     show (s.objects.mapValueAt id _)[k]? = _
-    rw [ObjectStore.getElem?_mapValueAt, if_neg (fun h => hNe (eq_of_beq h).symm)]
+    rw [ObjectStore.getElem?_mapValueAt, ite_eq_right (fun h => hNe (eq_of_beq h).symm)]
   · rw [storeReplyWith_of_not_reply f (fun r h => hR ⟨r, h⟩)]
 
 /-- A Reply store keeps every key where it is found. -/
@@ -270,13 +270,13 @@ theorem objects_updateTcb_ne (s : SystemState) (t : SeLe4n.ThreadId) (g : TCB �
     (x : SeLe4n.ObjId) (hx : x ≠ t.toObjId) :
     (s.updateTcb t g).objects[x]? = s.objects[x]? := by
   rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.objects_mapTcbInPlace,
-    if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
 
 theorem objects_modifyObject_ne (s : SystemState) (k : SeLe4n.ObjId) (F : KernelObject → KernelObject)
     (x : SeLe4n.ObjId) (hx : x ≠ k) :
     (s.modifyObject k F).objects[x]? = s.objects[x]? := by
   rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
-  rw [ObjectStore.getElem?_mapValueAt, if_neg (fun h => hx (eq_of_beq h).symm)]
+  rw [ObjectStore.getElem?_mapValueAt, ite_eq_right (fun h => hx (eq_of_beq h).symm)]
 
 theorem agreeAt_of_not_tcb {s s' : SystemState} {x : SeLe4n.ObjId} {o : KernelObject}
     (h : (s'.objects[x]?).map KernelObject.withoutRunLinks = (s.objects[x]?).map KernelObject.withoutRunLinks)
@@ -318,7 +318,7 @@ theorem replyOnCore_eq_storeLegCut (st : SystemState) (replier c : SeLe4n.Thread
     rfl
   rw [endpointReplyOnCore_eq_checked]
   unfold endpointReplyOnCoreChecked
-  rw [if_neg hSz]
+  rw [ite_eq_right hSz]
   simp only [hLook, hIpc, hRO]
   have hState : storeTcbIpcStateAndMessageState st c ct .ready (some msg) =
       st.updateTcb c (callReceiverTcb msg) := by
@@ -726,7 +726,7 @@ theorem replyOnCore_eq_storeLeg (st : SystemState) (replier c : SeLe4n.ThreadId)
     (updateTcb_get?_ne_of_findsKey _ hT3c hFC3 hNeCQ).trans hO3q
   refine ⟨?_, ?_⟩
   · unfold endpointReplyOnCore
-    rw [if_neg hSz, hLook]
+    rw [ite_eq_right hSz, hLook]
     dsimp only
     rw [hIpc]
     dsimp only

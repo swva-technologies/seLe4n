@@ -197,7 +197,7 @@ theorem activateThreadOnCore_of_linked (st : SystemState) (c : CoreId) (tid : Se
     (hT : st.getTcb? tid = some t) (hY : t.yieldToCode = k) (hk : k ≠ 0) :
     activateThreadOnCore st c = completeCurrentYield st c tid ⟨k⟩ := by
   unfold activateThreadOnCore
-  rw [hC]; dsimp only; rw [hT]; dsimp only; rw [hY, if_neg hk]
+  rw [hC]; dsimp only; rw [hT]; dsimp only; rw [hY, ite_eq_right hk]
 
 /-- What the activation is, by cases: its input, or the completion of the
 current thread's link. -/
@@ -213,8 +213,8 @@ theorem activateThreadOnCore_cases (st : SystemState) (c : CoreId) :
     · rename_i t hT
       dsimp only
       by_cases hk : t.yieldToCode = 0
-      · rw [if_pos hk]; exact Or.inl rfl
-      · rw [if_neg hk]; exact Or.inr ⟨tid, t, _, hC, hT, ⟨rfl, hk⟩, rfl⟩
+      · rw [ite_eq_left hk]; exact Or.inl rfl
+      · rw [ite_eq_right hk]; exact Or.inr ⟨tid, t, _, hC, hT, ⟨rfl, hk⟩, rfl⟩
     · exact Or.inl rfl
   · exact Or.inl rfl
 

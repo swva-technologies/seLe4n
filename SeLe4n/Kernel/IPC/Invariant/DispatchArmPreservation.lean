@@ -2024,7 +2024,7 @@ theorem preemptCurrentOnCore_noop_of_prev_no_tcb (st : SystemState) (c : CoreId)
   unfold preemptCurrentOnCore
   rw [hCur]
   dsimp only
-  rw [if_neg hne, SystemState.getTcbWitnessed?_eq_none hNo]
+  rw [ite_eq_right hne, SystemState.getTcbWitnessed?_eq_none hNo]
 
 /-- The preempted `current` thread is on the core's queue afterwards. -/
 theorem preemptCurrentOnCore_prev_mem (st : SystemState) (c : CoreId)
@@ -2037,7 +2037,7 @@ theorem preemptCurrentOnCore_prev_mem (st : SystemState) (c : CoreId)
   unfold preemptCurrentOnCore
   rw [hCur]
   dsimp only
-  rw [if_neg hne, SystemState.getTcbWitnessed?_eq_some hPT]
+  rw [ite_eq_right hne, SystemState.getTcbWitnessed?_eq_some hPT]
   dsimp only
   rw [SystemState.runEnqueueOnCore_runQueueOnCore_self _ (by
     rw [SystemState.runEnqueueAdmits_rewriteObject_tcb
@@ -4339,7 +4339,7 @@ theorem lifecyclePreRetypeCleanup_detached_frame
         | unbound => rfl
         | bound scId => exact absurd hB' (hDet.tcbNotBound tcb hObj scId)
         | donated scId owner => exact absurd hB' (hDet.tcbNotDonated tcb hObj scId owner)
-      simp only [hCur, Bool.false_eq_true, if_false,
+      simp only [hCur, Bool.false_eq_true, ite_false,
         cancelDonationArmOnCore_of_unbound st tcb.tid tcb hB] at hStep
       -- WS-ZA ZA6.6: the yield steps write nothing — the target holds no
       -- context (`hB`), so the unbind completes nothing, and has yielded to

@@ -562,8 +562,8 @@ theorem storeDonationFramePushR_admitted {S : SystemState} {scId : SeLe4n.SchedC
       unfold SystemState.getReply? at hI ⊢
       rw [← hA, withObjectStored_get_eq hInv]
       by_cases hE : old.toObjId = pushRid.toObjId
-      · rw [if_pos hE]; exact ⟨_, rfl⟩
-      · rw [if_neg hE]
+      · rw [ite_eq_left hE]; exact ⟨_, rfl⟩
+      · rw [ite_eq_right hE]
         revert hI
         cases S.objects[old.toObjId]? with
         | none => intro hI; cases hI
@@ -576,7 +576,7 @@ theorem storeDonationFramePushR_admitted {S : SystemState} {scId : SeLe4n.SchedC
       have := (SystemState.getReply?_eq_some_iff _ _ _).mp hOR
       rw [hKA _ hk] at this
       exact hk _ this
-    rw [withObjectStored_get_eq hInvA, if_neg (Ne.symm hOk), hKA k hk]
+    rw [withObjectStored_get_eq hInvA, ite_eq_right (Ne.symm hOk), hKA k hk]
 
 /-- A key that holds no thread holds none after a store of anything but a thread. -/
 theorem withObjectStored_noTcb {S : SystemState} (hInv : S.objects.invExt) {id k : SeLe4n.ObjId}
@@ -655,7 +655,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
               scReplyCode := pushRid.word }) = S1
   have hInv1 : S1.objects.invExt := hS1 ▸ SystemState.withObjectStored_preserves_objects_invExt _ _ _ hInv
   have hK1 : ∀ k, k ≠ clientScId.toObjId → S1.objects[k]? = st.objects[k]? := fun k hk => by
-    rw [← hS1, withObjectStored_get_eq hInv, if_neg hk]
+    rw [← hS1, withObjectStored_get_eq hInv, ite_eq_right hk]
   have hPR1 : S1.objects[pushRid.toObjId]? = some (.reply pr) :=
     (hK1 _ (objKey_ne_of_kinds hPRO hScO (by simp [KernelObject.objectType]))).trans hPRO
   -- The server refusal, the admission's last, met after the donor's store.
@@ -699,7 +699,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
     have hL : lookupTcb (S2.withObjectStored clientTid.toObjId
         (.tcb { donor with scBindingScCode := 0, scBindingOwnerCode := 0 })) serverTid = none := by
       by_cases hRes : serverTid.isReserved
-      · unfold lookupTcb; rw [if_pos hRes]
+      · unfold lookupTcb; rw [ite_eq_left hRes]
       have h0 : ∀ t, st.objects[serverTid.toObjId]? ≠ some (KernelObject.tcb t) := fun t ht => by
         rw [lookupTcb_of_objects_of_not_reserved st serverTid t ht hRes] at hTn; cases hTn
       have hne : serverTid.toObjId ≠ clientTid.toObjId := fun hE => by
@@ -709,7 +709,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
       have h2 := storeDonationFramePushR_noTcb hInv1 hP h1
       apply (@lookupTcb_eq_none_of_no_tcb _ _)
       intro t
-      rw [withObjectStored_get_eq hInv2, if_neg hne]
+      rw [withObjectStored_get_eq hInv2, ite_eq_right hne]
       exact h2 t
     rw [hL]
   -- The admission's three refusals, in its order.
@@ -742,12 +742,12 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
       have hR1 : S1.getReply? old = none := by
         unfold SystemState.getReply? at hR ⊢
         by_cases hk : old.toObjId = clientScId.toObjId
-        · rw [← hS1, withObjectStored_get_eq hInv, if_pos hk]
+        · rw [← hS1, withObjectStored_get_eq hInv, ite_eq_left hk]
         · rw [hK1 _ hk]; exact hR
       have hRA : (S1.withObjectStored pushRid.toObjId
           (.reply { pr with prevCode := old.word, nextFrameCode := 0, headOfCode := clientScId.word })).getReply? old = none := by
         unfold SystemState.getReply? at hR1 ⊢
-        rw [withObjectStored_get_eq hInv1, if_neg hne]; exact hR1
+        rw [withObjectStored_get_eq hInv1, ite_eq_right hne]; exact hR1
       have hB' : (some old == some pushRid) = false := by simpa using hE
       rw [show storeDonationFramePushR clientScId pushRid pr (some old) S1 =
         .error (.objectNotFound, _) by

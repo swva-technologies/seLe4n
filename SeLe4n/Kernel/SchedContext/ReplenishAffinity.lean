@@ -441,7 +441,7 @@ theorem mem_foldl_insert_provenance (moved : List (SchedContextId × UInt64))
 @[simp] theorem migrateSchedContextReplenishment_noop (st : SystemState)
     (scId : SchedContextId) (c : CoreId) :
     migrateSchedContextReplenishment st scId c c = st := by
-  unfold migrateSchedContextReplenishment; rw [if_pos rfl]
+  unfold migrateSchedContextReplenishment; rw [ite_eq_left rfl]
 
 /-- The migration's link step: the context's link moved when the source's links
 queue it, the state otherwise. -/
@@ -582,7 +582,7 @@ theorem migrateSchedContextReplenishment_replenishQueueOnCore_to (st : SystemSta
     (migrateSchedContextReplenishment st scId fromCore toCore).scheduler.replenishQueueOnCore toCore
       = ((st.scheduler.replenishQueueOnCore fromCore).entries.filter (fun e => e.1 == scId)).foldl
           (fun q e => q.insert scId e.2) (st.scheduler.replenishQueueOnCore toCore) := by
-  unfold migrateSchedContextReplenishment; rw [if_neg h]
+  unfold migrateSchedContextReplenishment; rw [ite_eq_right h]
   exact SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self _ _ _
 
 /-- WS-SM SM5.H.4: core `fromCore`'s post-migration abstract queue is its
@@ -591,7 +591,7 @@ theorem migrateSchedContextReplenishment_replenishQueueOnCore_from (st : SystemS
     (scId : SchedContextId) (fromCore toCore : CoreId) (h : fromCore ≠ toCore) :
     (migrateSchedContextReplenishment st scId fromCore toCore).scheduler.replenishQueueOnCore fromCore
       = (st.scheduler.replenishQueueOnCore fromCore).remove scId := by
-  unfold migrateSchedContextReplenishment; rw [if_neg h]
+  unfold migrateSchedContextReplenishment; rw [ite_eq_right h]
   rw [SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_ne _ _ _ _ (Ne.symm h)]
   exact SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_self _ _ _
 
@@ -610,7 +610,7 @@ theorem migrateSchedContextReplenishment_replenishQueueOnCore_other (st : System
       SchedulerState.setReplenishQueueOnCore_replenishQueueOnCore_ne _ _ _ _ hFrom]
     split
     · rw [SystemState.releaseInsertOn_replenishQueueOnCore_ne _ _ _ _ _ (Ne.symm hTo),
-        SystemState.releaseRemoveOn_replenishQueueOnCore, if_neg (Ne.symm hFrom)]
+        SystemState.releaseRemoveOn_replenishQueueOnCore, ite_eq_right (Ne.symm hFrom)]
     · rfl
 
 /-- An entry list whose keys are distinct holds `s`'s one entry alone among
@@ -623,13 +623,13 @@ private theorem filter_key_eq_singleton {s : SchedContextId} {t : UInt64} :
     rw [List.map_cons, List.nodup_cons] at hn
     rcases List.mem_cons.mp h with e | hm
     · subst e
-      rw [List.filter_cons, if_pos (by simp), List.filter_eq_nil_iff.mpr]
+      rw [List.filter_cons, ite_eq_left (by simp), List.filter_eq_nil_iff.mpr]
       intro x hx hk
       exact hn.1 (List.mem_map.mpr ⟨x, hx, by simpa using hk⟩)
     · have ha : (a.1 == s) = false := by
         rw [beq_eq_false_iff_ne]; intro e
         exact hn.1 (e ▸ List.mem_map.mpr ⟨_, hm, rfl⟩)
-      rw [List.filter_cons, if_neg (by simp [ha]), filter_key_eq_singleton hn.2 hm]
+      rw [List.filter_cons, ite_eq_right (by simp [ha]), filter_key_eq_singleton hn.2 hm]
 
 /-- WS-ZA ZA6.3: **the migration keeps the release queues refined.**  Its link
 step is a removal and an insert, each refined; the abstract queues it then
@@ -649,7 +649,7 @@ theorem migrateSchedContextReplenishment_refined {st : SystemState}
     split
     · exact SystemState.releaseInsertOn_refined (SystemState.releaseRemoveOn_refined h _ _) _ _ _
     · exact h
-  unfold migrateSchedContextReplenishment; rw [if_neg hft]; dsimp only
+  unfold migrateSchedContextReplenishment; rw [ite_eq_right hft]; dsimp only
   refine SystemState.releaseQueueRefined_of_entries (st := st₁) (fun _ _ => rfl) (fun c => ?_)
     rfl rfl h₁
   by_cases hcT : c = toCore
@@ -669,8 +669,8 @@ theorem migrateSchedContextReplenishment_refined {st : SystemState}
         · rfl
       rw [SystemState.releaseInsertOn_eq_fresh hfree hsome
           (hFrom.ne_zero scId ((hFrom.queued scId).mp hq)),
-        SystemState.releaseInsertFresh_replenishQueueOnCore, if_pos rfl,
-        SystemState.releaseRemoveOn_replenishQueueOnCore, if_neg (Ne.symm hft)]
+        SystemState.releaseInsertFresh_replenishQueueOnCore, ite_eq_left rfl,
+        SystemState.releaseRemoveOn_replenishQueueOnCore, ite_eq_right (Ne.symm hft)]
     · rename_i hq
       have hn : (st.scheduler.replenishQueueOnCore fromCore).entries.filter
           (fun e => e.1 == scId) = [] := by
@@ -686,7 +686,7 @@ theorem migrateSchedContextReplenishment_refined {st : SystemState}
       show _ = (((if _ then _ else _) : SystemState).scheduler.replenishQueueOnCore c).entries
       split
       · rw [SystemState.releaseInsertOn_replenishQueueOnCore_ne _ _ _ _ _ hcT,
-          SystemState.releaseRemoveOn_replenishQueueOnCore, if_pos rfl]
+          SystemState.releaseRemoveOn_replenishQueueOnCore, ite_eq_left rfl]
       · rename_i hq
         show List.filter _ _ = _
         rw [List.filter_eq_self]; intro e he

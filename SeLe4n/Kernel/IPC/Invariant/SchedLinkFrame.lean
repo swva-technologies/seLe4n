@@ -562,7 +562,7 @@ theorem enqueueRunnableOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
     cases hD : wakeDeclines st c t with
     | true =>
       simp only [SeLe4n.Kernel.enqueueRunnableOnCore, SystemState.getTcbWitnessed?_eq_some hT, hD,
-        if_true]
+        ite_true]
       exact .refl st
     | false =>
       have hPre := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT

@@ -429,14 +429,14 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
       else st.objects[k]? := by
     intro k hX
     by_cases h1 : k = frameSlot.cnode
-    · subst h1; rw [if_pos rfl]; exact storeObject_objects_eq _ _ _ _ hI2 hS3
-    rw [if_neg h1, storeObject_objects_ne _ _ _ _ _ h1 hI2 hS3]
+    · subst h1; rw [ite_eq_left rfl]; exact storeObject_objects_eq _ _ _ _ hI2 hS3
+    rw [ite_eq_right h1, storeObject_objects_ne _ _ _ _ _ h1 hI2 hS3]
     by_cases h2 : k = fid
-    · subst h2; rw [if_pos rfl]; exact storeObject_objects_eq _ _ _ _ hIW hS2
-    rw [if_neg h2, storeObject_objects_ne _ _ _ _ _ h2 hIW hS2, hWk k hX]
+    · subst h2; rw [ite_eq_left rfl]; exact storeObject_objects_eq _ _ _ _ hIW hS2
+    rw [ite_eq_right h2, storeObject_objects_ne _ _ _ _ _ h2 hIW hS2, hWk k hX]
     by_cases h3 : k = rootId
-    · subst h3; rw [if_pos rfl]; exact storeObject_objects_eq _ _ _ _ hI1 hS1
-    rw [if_neg h3, storeObject_objects_ne _ _ _ _ _ h3 hI1 hS1, hNe1 _ h3 hX]
+    · subst h3; rw [ite_eq_left rfl]; exact storeObject_objects_eq _ _ _ _ hI1 hS1
+    rw [ite_eq_right h3, storeObject_objects_ne _ _ _ _ _ h3 hI1 hS1, hNe1 _ h3 hX]
   have hTab' : ∀ (k : SeLe4n.ObjId) (t : PageTableObject),
       st.objects[k]? = some (KernelObject.pageTable t) →
       ∃ t', st'.objects[k]? = some (KernelObject.pageTable t') := by
@@ -474,14 +474,14 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
       rw [hT', hT]
     rw [hObj k (fun t h => hX ⟨t, h⟩)]
     by_cases h1 : k = frameSlot.cnode
-    · subst h1; rw [if_pos rfl, hCnPre]
-    rw [if_neg h1]
+    · subst h1; rw [ite_eq_left rfl, hCnPre]
+    rw [ite_eq_right h1]
     by_cases h2 : k = fid
-    · subst h2; rw [if_pos rfl, hFr]
-    rw [if_neg h2]
+    · subst h2; rw [ite_eq_left rfl, hFr]
+    rw [ite_eq_right h2]
     by_cases h3 : k = rootId
-    · subst h3; rw [if_pos rfl, hRoot]
-    rw [if_neg h3]
+    · subst h3; rw [ite_eq_left rfl, hRoot]
+    rw [ite_eq_right h3]
   refine SystemState.liveMappingsRecorded.of_step frameSlot args.asid args.vaddr frame.base
     args.perms (frame.mapEpoch + 1) ?_ ?_ ?_ ?_ (slotWitnessesNoMapping_of_notLive hW hCap hLive) ?_
     (.of_pools_eq hTab (SystemState.asidPoolView_congr hTab hP')) ?_ ?_ hL
@@ -492,18 +492,18 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
     have hMW := Architecture.leafTranslationAt?_of_fall hFall hM
     rw [hObj rid (hNT rid _ hR' (fun t h => by cases h))] at hR'
     by_cases h1 : rid = frameSlot.cnode
-    · rw [if_pos h1] at hR'; cases hR'
-    rw [if_neg h1] at hR'
+    · rw [ite_eq_left h1] at hR'; cases hR'
+    rw [ite_eq_right h1] at hR'
     by_cases h2 : rid = fid
-    · rw [if_pos h2] at hR'; cases hR'
-    rw [if_neg h2] at hR'
+    · rw [ite_eq_left h2] at hR'; cases hR'
+    rw [ite_eq_right h2] at hR'
     -- The root's store keeps its top level, so the map's leaf reads on through it.
     have hDT : ∀ r v, Architecture.leafDescriptorAt stT r v = Architecture.leafDescriptorAt stB r v :=
       fun r v => (Architecture.leafDescriptorAt_storeRoot hI1 hAt1 hBT hET rfl hS1 r v).trans
         (Architecture.leafDescriptorAt_of_objects_eq hO1 r v)
     rcases Architecture.writeSlotEntry_leafEntryLive hIT hTRT hWr hEW with
       ⟨hr, hj, he⟩ | ⟨hne, hET⟩
-    · rw [if_pos hr] at hR'; cases hR'
+    · rw [ite_eq_left hr] at hR'; cases hR'
       subst hr
       have hOffV : v.toNat % SeLe4n.pageBytes = 0 := by
         unfold Architecture.leafTranslationAt? at hMW
@@ -534,63 +534,63 @@ theorem vspaceMapFromFrameCap_preserves_liveMappingsRecorded (tid : SeLe4n.Threa
         rw [Architecture.leafDescriptorAt_writeSlotEntry_ne hIT hTRT hWr hne, hDT,
           hKeepB rid v (fun ⟨a, b⟩ => hne ⟨a, b⟩)]
       by_cases h3 : rid = rootId
-      · rw [if_pos h3] at hR'; cases hR'
+      · rw [ite_eq_left h3] at hR'; cases hR'
         rw [h3] at hE0 hM0 ⊢
         exact .inr ⟨root, hRoot, rfl, hM0, hE0⟩
-      · rw [if_neg h3] at hR'
+      · rw [ite_eq_right h3] at hR'
         exact .inr ⟨r', hR', rfl, hM0, hE0⟩
   · have hAddr := CNode.slotAddressable_of_lookup cn _ _ hLk
     refine ⟨frameSlot, cap.withMapping
       (some { asid := args.asid, vaddr := args.vaddr, epoch := frame.mapEpoch + 1 }), fid,
       { frame with mapEpoch := frame.mapEpoch + 1, writeMode := frame.writeMode || args.perms.write, executeMode := frame.executeMode || args.perms.execute },
       ?_, ?_, ?_, rfl, FrameObject.modeAdmits_withMappingMode hMode hWx, ?_⟩
-    · rw [SystemState.slotCapAt_eq_bind, hObj _ (fun t h => by rw [hCnPre] at h; cases h), if_pos rfl]
+    · rw [SystemState.slotCapAt_eq_bind, hObj _ (fun t h => by rw [hCnPre] at h; cases h), ite_eq_left rfl]
       exact CNode.lookup_insert_eq cn _ _ (CNode.slotsUnique_holds cn) hAddr
     · rw [← hTgt]; rfl
-    · rw [hObj _ (fun t h => by rw [hFr] at h; cases h), if_neg (Ne.symm hCF), if_pos rfl]
+    · rw [hObj _ (fun t h => by rw [hFr] at h; cases h), ite_eq_right (Ne.symm hCF), ite_eq_left rfl]
     · simp [Capability.mapping, Capability.withMapping]
   · intro r c hr hc
     rw [SystemState.slotCapAt_eq_bind] at hc ⊢
     rw [hObj r.cnode (fun t h => by rw [h] at hc; simp [KernelObject.slotCap] at hc)]
     by_cases h1 : r.cnode = frameSlot.cnode
-    · rw [if_pos h1]
+    · rw [ite_eq_left h1]
       rw [h1, hCnPre] at hc
       have hs : frameSlot.slot ≠ r.slot := fun e => hr (by
         cases r; cases frameSlot; simp_all)
       show (cn.insert frameSlot.slot _).lookup r.slot = some c
       rw [CNode.lookup_insert_ne cn _ _ _ hs (CNode.slotsUnique_holds cn)]
       exact hc
-    rw [if_neg h1]
+    rw [ite_eq_right h1]
     by_cases h2 : r.cnode = fid
     · rw [h2, hFr] at hc; cases hc
-    rw [if_neg h2]
+    rw [ite_eq_right h2]
     by_cases h3 : r.cnode = rootId
     · rw [h3, hRoot] at hc; cases hc
-    rw [if_neg h3]
+    rw [ite_eq_right h3]
     exact hc
   · intro k g hg
     rw [hObj k (fun t h => by rw [hg] at h; cases h)]
     by_cases h1 : k = frameSlot.cnode
     · rw [h1, hCnPre] at hg; cases hg
-    rw [if_neg h1]
+    rw [ite_eq_right h1]
     by_cases h2 : k = fid
-    · rw [if_pos h2]; rw [h2, hFr] at hg; cases hg; exact ⟨_, rfl, rfl, FrameObject.modeLe_withMappingMode hMode hWx⟩
-    rw [if_neg h2]
+    · rw [ite_eq_left h2]; rw [h2, hFr] at hg; cases hg; exact ⟨_, rfl, rfl, FrameObject.modeLe_withMappingMode hMode hWx⟩
+    rw [ite_eq_right h2]
     by_cases h3 : k = rootId
     · rw [h3, hRoot] at hg; cases hg
-    rw [if_neg h3]
+    rw [ite_eq_right h3]
     exact ⟨g, hg, rfl, FrameObject.modeLe_refl _⟩
   · intro k t' sl c hT hc
     rw [hObj k (hNT k _ hT (fun t h => by cases h))] at hT
     by_cases h1 : k = frameSlot.cnode
-    · rw [if_pos h1] at hT; cases hT
-    rw [if_neg h1] at hT
+    · rw [ite_eq_left h1] at hT; cases hT
+    rw [ite_eq_right h1] at hT
     by_cases h2 : k = fid
-    · rw [if_pos h2] at hT; cases hT
-    rw [if_neg h2] at hT
+    · rw [ite_eq_left h2] at hT; cases hT
+    rw [ite_eq_right h2] at hT
     by_cases h3 : k = rootId
-    · rw [if_pos h3] at hT; cases hT
-    rw [if_neg h3] at hT
+    · rw [ite_eq_left h3] at hT; cases hT
+    rw [ite_eq_right h3] at hT
     exact .inr ⟨t', hT, hc⟩
   · intro _
     exact Architecture.tableRefsRecorded_storeOther

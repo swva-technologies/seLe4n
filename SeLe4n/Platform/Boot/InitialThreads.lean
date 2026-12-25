@@ -707,7 +707,7 @@ theorem bootFromPlatformCheckedStartedFor_asidsPooled
   rw [hT, AsidPoolTable.poolAt?_withPools _ (bootPoolPairs_word_ne_zero
     (config.wellFormed_objIdRangesPlaced
       (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase))),
-    ← hk, if_pos (hP.1 p hp)]
+    ← hk, ite_eq_left (hP.1 p hp)]
   exact bootPoolPairs_lookup hP.2.1 hp
 
 /-! ### The started boot's objects and free ids fit the table -/
@@ -817,7 +817,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_fold
       rw [hBase] at h
       simp only [Except.bind] at h
       by_cases hAff : bootAffinitiesDeclared cores config
-      · simp only [hAff, if_true, if_pos hNd] at h
+      · simp only [hAff, ite_true, ite_eq_left hNd] at h
         exact ⟨base, rfl, by simpa using h.symm⟩
       · simp [hAff] at h
 
@@ -1510,7 +1510,7 @@ theorem startInitialThreads_eq_foldl :
     intro ist hNodup hAll
     have hHead := hAll tid (List.mem_cons_self ..)
     unfold startInitialThreads
-    rw [if_pos hHead, List.foldl_cons]
+    rw [ite_eq_left hHead, List.foldl_cons]
     apply ih _ (List.nodup_cons.mp hNodup).2
     intro tid' hMem
     have hNe : tid' ≠ tid := fun hEq => (List.nodup_cons.mp hNodup).1 (hEq ▸ hMem)

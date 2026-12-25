@@ -58,13 +58,13 @@ theorem faultReplyApplyOnCore_keepsSendCapsOff (s : SystemState) (c : SeLe4n.Thr
     show ((applyFaultRestart s c frame).objects[x]?).map _ = _
     unfold applyFaultRestart
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.objects_mapTcbInPlace,
-      if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+      ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   | abandon =>
     show ((faultAbandonOnCore s c (faultAbandonCore s c)).objects[x]?).map _ = _
     unfold faultAbandonOnCore
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _
         , SystemState.objects_mapTcbInPlace,
-      if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+      ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
     exact removeRunnableOnCore_keepsSendCaps s c _ x
 
 /-- **The take's guard on the state the receive runs on**: read on the state
@@ -613,7 +613,7 @@ theorem ReplyRecvArm.takeFrame_staged (arm : ReplyRecvArm) (Y : SystemState) (c 
   unfold writeDeliveredFrameIfReady
   rw [hDr]
   dsimp only
-  rw [if_pos (by rw [hXs]; rfl)]
+  rw [ite_eq_left (by rw [hXs]; rfl)]
 
 /-- The arm's reply leg and pop, the caller then holding `msg`, are the arm's
 writes with the caller woken holding nothing, the message then held. -/
@@ -1022,7 +1022,7 @@ theorem ReplyRecvArm.takeFrame_stagedLong (arm : ReplyRecvArm) (st0 Y : SystemSt
   unfold writeDeliveredFrameIfReady
   rw [hDr]
   dsimp only
-  rw [if_pos (by rw [hXs]; rfl)]
+  rw [ite_eq_left (by rw [hXs]; rfl)]
 
 /-- **The reply-receive meeting a waiting sender, over every arm, its reply
 transferring nothing, delivered, at more than four words**: the arm's reply leg and pop, the server's
@@ -1387,7 +1387,7 @@ theorem ReplyRecvArm.faultTakeFrame_staged (arm : ReplyRecvArm) (Q : SystemState
   unfold writeDeliveredFrameIfReady
   rw [hX]
   dsimp only
-  rw [if_pos (by rw [hXs]; rfl)]
+  rw [ite_eq_left (by rw [hXs]; rfl)]
 
 /-- **The reply-receive answering a fault and taking a waiting sender, over
 every arm, in place**: the arm's reply leg with no message

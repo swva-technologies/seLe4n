@@ -36,7 +36,7 @@ theorem unfundedHeadCodeOnCore_mem {st : SystemState} {c : CoreId}
     split at hk
     · exact absurd rfl hk
     · rename_i h0
-      rw [if_neg h0]
+      rw [ite_eq_right h0]
       split at hk
       · split at hk
         · exact absurd rfl hk
@@ -51,7 +51,7 @@ theorem unfundedHeadCodeOnCore_mem {st : SystemState} {c : CoreId}
 theorem parkUnfundedHeadOnCore_of_funded {st : SystemState} {c : CoreId}
     (h : unfundedHeadCodeOnCore st c = 0) :
     parkUnfundedHeadOnCore st c = st.clearReschedulePendingOnCore c := by
-  unfold parkUnfundedHeadOnCore; simp only [h, if_true]
+  unfold parkUnfundedHeadOnCore; simp only [h, ite_true]
 
 /-- A property of both outcomes is a property of the step. -/
 theorem parkUnfundedHeadOnCore_ind {P : SystemState → Prop} {st : SystemState} {c : CoreId}

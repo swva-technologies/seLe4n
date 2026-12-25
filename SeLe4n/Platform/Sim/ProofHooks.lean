@@ -33,7 +33,7 @@ open SeLe4n.Model
 /-- WS-H15d/A-42: Concrete `AdapterProofHooks` for the simulation restrictive
 runtime contract. All three proof obligations hold vacuously because the
 restrictive contract rejects every operation (all predicates are `False`). -/
-def simRestrictiveAdapterProofHooks :
+theorem simRestrictiveAdapterProofHooks :
     AdapterProofHooks simRuntimeContractRestrictive where
   preserveAdvanceTimer := fun _ _ _ hMono _ =>
     absurd hMono (by simp [simRuntimeContractRestrictive])
@@ -86,7 +86,7 @@ theorem simRestrictive_adapterReadMemory_preserves
 contract. Timer preservation uses the generic lemma (substantive, not vacuous);
 register write is vacuously satisfied (denied by contract); memory read is
 state-preserving. -/
-def simSubstantiveAdapterProofHooks :
+theorem simSubstantiveAdapterProofHooks :
     AdapterProofHooks simRuntimeContractSubstantive where
   preserveAdvanceTimer := fun ticks st hInv _ _ =>
     advanceTimerState_preserves_proofLayerInvariantBundle ticks st hInv

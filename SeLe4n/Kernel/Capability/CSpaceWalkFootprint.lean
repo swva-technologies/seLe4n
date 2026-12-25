@@ -335,7 +335,7 @@ theorem declaredLockSetForCSpaceWalk_of_le (root : Capability) (addr : SeLe4n.CP
     declaredLockSetForCSpaceWalk root addr nBits st
       = some (cspaceWalkLockSet root addr nBits st) := by
   unfold declaredLockSetForCSpaceWalk
-  simp only [h, if_true]
+  simp only [h, ite_true]
 
 -- ============================================================================
 -- §3b  A single-level resolution reads only its root
@@ -349,7 +349,7 @@ theorem declaredLockSetForCSpaceWalk_none_of_gt (root : Capability) (addr : SeLe
     (h : Concurrency.maxLockSetSize < (cspaceWalkLockSet root addr nBits st).size) :
     declaredLockSetForCSpaceWalk root addr nBits st = none := by
   unfold declaredLockSetForCSpaceWalk
-  simp only [Nat.not_le.mpr h, if_false]
+  simp only [Nat.not_le.mpr h, ite_false]
 
 /-- **WS-RR RR7.41**: every CNode on the walk's path has its read lock declared
 — the coverage half, and the one a false footprint would fail. -/
@@ -461,7 +461,7 @@ theorem cspaceWalkPath_single_level (root : Capability) (addr : SeLe4n.CPtr)
   · rfl
   · split
     · rfl
-    · rw [if_pos hFull.symm]
+    · rw [ite_eq_left hFull.symm]
 
 /-- **WS-RR RR7.41**: the single-level footprint is exactly the root's read lock
 — so a root-only declaration is *complete*, not an approximation, for every

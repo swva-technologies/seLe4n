@@ -918,7 +918,7 @@ theorem endpointReceiveDual_preserves_endpointQueueNoDup
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -935,7 +935,7 @@ theorem endpointReceiveDual_preserves_endpointQueueNoDup
                   simp only [hPend] at hStep
                   obtain ⟨_, rfl⟩ := hStep
                   exact storeTcbIpcStateAndMessage_preserves_endpointQueueNoDup _ _ receiver _ _ hNoDupR hObjInvR hPend
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -1044,7 +1044,7 @@ theorem endpointReceiveDual_preserves_endpointQueueNoDup
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -1102,7 +1102,7 @@ theorem endpointCall_preserves_endpointQueueNoDup
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -1125,7 +1125,7 @@ theorem endpointCall_preserves_endpointQueueNoDup
                 (removeRunnable_preserves_endpointQueueNoDup _ caller (
                   ensureRunnable_preserves_endpointQueueNoDup _ _ <|
                   storeTcbReceiveComplete_preserves_endpointQueueNoDup pair.2.2 st2 pair.1 (some (sendPayloadMessage st caller payload)) hNoDup1 hObjInv1 hMsg))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Rendezvous path: PopHead + storeMsg + ensureRunnable + storeIpcState + removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
@@ -1521,7 +1521,7 @@ theorem endpointReceiveDual_preserves_ipcStateQueueMembershipConsistent
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -1546,7 +1546,7 @@ theorem endpointReceiveDual_preserves_ipcStateQueueMembershipConsistent
                     (fun epId h => absurd h (by simp))
                     (fun epId h => absurd h (by simp))
                     (fun epId h => absurd h (by simp)) hPend
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -1710,7 +1710,7 @@ theorem endpointReceiveDual_preserves_ipcStateQueueMembershipConsistent
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -1773,7 +1773,7 @@ theorem endpointCall_preserves_ipcStateQueueMembershipConsistent
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok triple =>
@@ -1807,7 +1807,7 @@ theorem endpointCall_preserves_ipcStateQueueMembershipConsistent
                   ensureRunnable_preserves_ipcStateQueueMembershipConsistent st2 receiver <|
                   storeTcbReceiveComplete_partial_preserves_ipcStateQueueMembershipConsistent
                     st1 st2 receiver (some (sendPayloadMessage st caller payload)) hPartialV3J hObjInv1 hMsg))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- RENDEZVOUS: PopHead(receiveQ) + storeTcb(.ready) + ensureRunnable + storeTcbIpcState(.blockedOnReply) + removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
@@ -3329,7 +3329,7 @@ theorem endpointReceiveDual_preserves_ipcStateQueueConsistent
               ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage stPop sender .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -3351,7 +3351,7 @@ theorem endpointReceiveDual_preserves_ipcStateQueueConsistent
                     (ipcStateQueueConsistent_of_readViewAgreement
                       (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 sender true hObjInvMsgS)
                       (storeTcbIpcStateAndMessage_preserves_ipcStateQueueConsistent _ _ _ _ _ hObjInvPop hMsg hInvPop trivial)) trivial
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage stPop sender (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -3446,7 +3446,7 @@ theorem endpointReceiveDual_preserves_ipcStateQueueConsistent
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -3940,7 +3940,7 @@ theorem endpointCall_preserves_ipcStateQueueConsistent
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok triple =>
@@ -3965,7 +3965,7 @@ theorem endpointCall_preserves_ipcStateQueueConsistent
                   storeTcbReceiveComplete_preserves_ipcStateQueueConsistent _ _ _ _ hObjInvPop hMsg
                     (endpointQueuePopHead_preserves_ipcStateQueueConsistent endpointId true st stPop receiver _tcb
                       hObjInv hPop hInv)))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Handshake path: PopHead → storeTcbIpcStateAndMessage(receiver, .ready) → ensureRunnable →
         -- storeTcbIpcState(caller, .blockedOnReply) → removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with
@@ -5118,7 +5118,7 @@ theorem removeCallerReplyFrame_breaks_chain (st st' : SystemState)
     have hOut : cutReplyFrameOut st rid = .ok s' := by
       unfold cutReplyFrameOut
       rw [hR]
-      simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, if_false]
+      simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, ite_false]
       exact hS
     have hFold : cutReplyFrameOutOrSelf st rid = s' := by
       unfold cutReplyFrameOutOrSelf; rw [hOut]
@@ -5231,7 +5231,7 @@ theorem removeCallerReplyFrame_clears_prev_of_bottom_frame (st st' : SystemState
     have hOut : cutReplyFrameOut st rid = .ok s' := by
       unfold cutReplyFrameOut
       rw [hR]
-      simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, if_false]
+      simp only [hN, hA, hP, bne_self_eq_false, Bool.false_eq_true, ite_false]
       exact hS
     have hFold : cutReplyFrameOutOrSelf st rid = s' := by
       unfold cutReplyFrameOutOrSelf; rw [hOut]
@@ -5430,7 +5430,7 @@ theorem linkCallerReply_pre (st st' : SystemState) (caller : SeLe4n.ThreadId)
         have hFrame : st1.objects[caller.toObjId]? = st.objects[caller.toObjId]? := by
           unfold linkReply at hLink
           simp only [hGetR] at hLink
-          rw [if_pos hIsFree] at hLink
+          rw [ite_eq_left hIsFree] at hLink
           exact storeObject_objects_ne st st1 rid.toObjId caller.toObjId _ hNe hObjInv hLink
         have hT0 : st.getTcb? caller = some tcb := by
           rw [getTcb?_eq_some_iff] at hT ⊢; rw [← hFrame]; exact hT
@@ -5963,7 +5963,7 @@ theorem endpointCall_establishes_blockedOnReplyHasReplyObject
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -5987,7 +5987,7 @@ theorem endpointCall_establishes_blockedOnReplyHasReplyObject
                 (blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks
                   ((removeRunnable_objectsAgreeOffRunLinks _ caller).trans
                     (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1)) hP2)
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -6083,7 +6083,7 @@ theorem endpointReceiveDual_establishes_blockedOnReplyHasReplyObject
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -6104,7 +6104,7 @@ theorem endpointReceiveDual_establishes_blockedOnReplyHasReplyObject
                     storeTcbIpcStateAndMessage_nonBlocked_preserves_blockedOnReplyHasReplyObject
                       (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) st4 receiver .ready _ hObjInvEns hP3 (by simp) hPend
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -6197,7 +6197,7 @@ theorem endpointReceiveDual_establishes_blockedOnReplyHasReplyObject
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
@@ -9081,7 +9081,7 @@ theorem endpointReceiveDual_sameSchedContextBindings_of_rendezvous
         ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
       case neg =>
         -- A `Call` that links no reply: the caller is completed `Inactive`.
-        rw [if_neg hLk] at hStep
+        rw [ite_eq_right hLk] at hStep
         cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
         | error e => simp [hMsg] at hStep
         | ok st2 =>
@@ -9104,7 +9104,7 @@ theorem endpointReceiveDual_sameSchedContextBindings_of_rendezvous
               hS3.trans (storeTcbIpcStateAndMessage_sameSchedContextBindings
                 (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) st4 receiver .ready _ hObjInvEns hPend)
           | error _ => simp
-      rw [if_pos hLk] at hStep
+      rw [ite_eq_left hLk] at hStep
       cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
           (.blockedOnReply endpointId) none with
       | error e => simp [hMsg] at hStep
@@ -9193,7 +9193,7 @@ theorem endpointReceiveDual_kindPreservingWrite_of_rendezvous
         ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
       case neg =>
         -- A `Call` that links no reply: the caller is completed `Inactive`.
-        rw [if_neg hLk] at hStep
+        rw [ite_eq_right hLk] at hStep
         cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
         | error e => simp [hMsg] at hStep
         | ok st2 =>
@@ -9214,7 +9214,7 @@ theorem endpointReceiveDual_kindPreservingWrite_of_rendezvous
             exact fun h => (Prod.mk.inj (Except.ok.inj h)).2 ▸
               hS3.trans (storeTcbIpcStateAndMessage_kindPreservingWrite hObjInvEns hPend)
           | error _ => simp
-      rw [if_pos hLk] at hStep
+      rw [ite_eq_left hLk] at hStep
       cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
           (.blockedOnReply endpointId) none with
       | error e => simp [hMsg] at hStep
@@ -9331,7 +9331,7 @@ theorem endpointReceiveDual_sameSchedContextBindings_of_blocked
             cases hb : st.replyStashValid replyId with
             | false => simp [hb] at hStep
             | true => rfl
-          rw [if_pos hValid] at hStep
+          rw [ite_eq_left hValid] at hStep
           have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
             (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
           cases hStash : storeObject receiver.toObjId
@@ -9408,7 +9408,7 @@ theorem endpointReceiveDual_kindPreservingWrite_of_blocked
             cases hb : st.replyStashValid replyId with
             | false => simp [hb] at hStep
             | true => rfl
-          rw [if_pos hValid] at hStep
+          rw [ite_eq_left hValid] at hStep
           have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
             (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
           cases hStash : storeObject receiver.toObjId
@@ -9589,7 +9589,7 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -9630,7 +9630,7 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
                     have hReady := hReceiverReady tcb0 hTcb0
                     rw [hReady, hc] at hIpc0; cases hIpc0
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -9778,7 +9778,7 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
@@ -9835,7 +9835,7 @@ theorem endpointReceiveDual_timeoutBudgetFrame
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -9855,7 +9855,7 @@ theorem endpointReceiveDual_timeoutBudgetFrame
                   exact hF3.trans (storeTcbIpcStateAndMessage_timeoutBudgetFrame (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) st4
                     receiver .ready _ hObjInvEns hPend)
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -9942,7 +9942,7 @@ theorem endpointReceiveDual_timeoutBudgetFrame
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
@@ -10329,7 +10329,7 @@ theorem endpointCall_sameSchedContextBindings
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -10350,7 +10350,7 @@ theorem endpointCall_sameSchedContextBindings
                 (sameSchedContextBindings.of_updateTcb caller ((TCB.inactiveAfterCall payload.rewindsCaller)) (fun _ => rfl)
                     (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _
                       (storeTcbReceiveComplete_preserves_objects_invExt _ _ _ _ hObjInv1 hMsg)))))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -10419,7 +10419,7 @@ theorem endpointCall_kindPreservingWrite
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -10440,7 +10440,7 @@ theorem endpointCall_kindPreservingWrite
                 (SystemState.updateTcb_kindPreservingWrite _ caller _
                     (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _
                       (storeTcbReceiveComplete_preserves_objects_invExt _ _ _ _ hObjInv1 hMsg)))))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -10518,7 +10518,7 @@ theorem endpointCall_donationOwnerFrame
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -10547,7 +10547,7 @@ theorem endpointCall_donationOwnerFrame
               intro hc
               have hRecv : tcb.ipcState = .blockedOnReceive endpointId := hIpc0 ▸ hBlk
               rw [hc] at hRecv; cases hRecv
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -10657,7 +10657,7 @@ theorem endpointCall_timeoutBudgetFrame
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -10678,7 +10678,7 @@ theorem endpointCall_timeoutBudgetFrame
                 (timeoutBudgetFrame.of_readViewAgreement (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                     (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _
                       (storeTcbReceiveComplete_preserves_objects_invExt _ _ _ _ hObjInv1 hMsg))))))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -11725,7 +11725,7 @@ theorem endpointCall_preserves_replyCallerLinkageReciprocal
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -11757,7 +11757,7 @@ theorem endpointCall_preserves_replyCallerLinkageReciprocal
                 (replyLinkageFrame.of_readViewAgreement (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _ hObjInv2))))
               exact replyCallerLinkageReciprocal_of_frame hF3 hInv
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -11905,7 +11905,7 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -11928,7 +11928,7 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
                       (hF3.trans (storeTcbIpcStateAndMessage_replyLinkageFrame_of_unlinked
                         (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) st4 receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1))
                         (hF3.unlinked_forward hRecvUnlinked) hObjInvEns hPend)) hInv
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
                 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
@@ -12060,7 +12060,7 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -13292,9 +13292,9 @@ theorem linkReply_preserves_pendingReceiveReplyWellFormed
     -- it -- a split on the first half alone leaves the `if` unreduced.
     dsimp only at hStep
     cases hFree : (r.isFree && !rid.isReserved) with
-    | false => rw [if_neg (by rw [hFree]; decide)] at hStep; cases hStep
+    | false => rw [ite_eq_right (by rw [hFree]; decide)] at hStep; cases hStep
     | true =>
-      rw [if_pos hFree] at hStep
+      rw [ite_eq_left hFree] at hStep
       refine storeObject_reply_preserves_pendingReceiveReplyWellFormed st st' rid r
         { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hObjInv hGet hInv ?_
         (fun _ => rfl) hStep
@@ -13507,8 +13507,8 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
             -- consequences of the link succeeding, so the branch is decided from
             -- `hLR` rather than from `hFreeR0` alone.
             cases hc : (r0.isFree && !rid.isReserved) with
-            | false => rw [if_neg (by simp [hc])] at hLR; cases hLR
-            | true => rw [if_pos hc] at hLR; exact hLR
+            | false => rw [ite_eq_right (by simp [hc])] at hLR; cases hLR
+            | true => rw [ite_eq_left hc] at hLR; exact hLR
           cases hT : stLR.getTcb? caller with
           | none => simp [hT] at hLink
           | some tcbLR =>
@@ -14315,7 +14315,7 @@ theorem endpointCall_preserves_pendingReceiveReplyWellFormed
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -14339,7 +14339,7 @@ theorem endpointCall_preserves_pendingReceiveReplyWellFormed
                 (pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
                   ((removeRunnable_objectsAgreeOffRunLinks _ caller).trans
                     (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1)) hP2)
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Server-waiting branch.
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
@@ -14727,9 +14727,9 @@ theorem linkReply_preserves_endpointQueueTailBlockedConsistent
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
     by_cases hFree : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hFree] at hStep
+    · rw [ite_eq_left hFree] at hStep
       exact storeObject_reply_preserves_endpointQueueTailBlockedConsistent st st' rid _ hObjInv hInv hStep
-    · rw [if_neg hFree] at hStep; cases hStep
+    · rw [ite_eq_right hFree] at hStep; cases hStep
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4: `linkCallerReply` preserves `endpointQueueTailBlockedConsistent`
@@ -14752,7 +14752,7 @@ theorem linkCallerReply_preserves_endpointQueueTailBlockedConsistent
     | some tcb =>
       simp only [hT] at hStep
       by_cases hRO : tcb.replyObject.isNone
-      · simp only [hRO, if_true] at hStep
+      · simp only [hRO, ite_true] at hStep
         exact storeObject_tcb_preserveIpc_preserves_endpointQueueTailBlockedConsistent st1 st' caller tcb
           { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hInv1 hStep
@@ -14907,9 +14907,9 @@ theorem linkReply_preserves_queueNextTargetBlocked
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
     by_cases hFree : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hFree] at hStep
+    · rw [ite_eq_left hFree] at hStep
       exact storeObject_reply_preserves_queueNextTargetBlocked st st' rid _ hObjInv hInv hStep
-    · rw [if_neg hFree] at hStep; cases hStep
+    · rw [ite_eq_right hFree] at hStep; cases hStep
 
 
 open SeLe4n.Model.SystemState in
@@ -14927,9 +14927,9 @@ theorem linkReply_preserves_endpointQueueLinksOnlyBlocked
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
     by_cases hFree : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hFree] at hStep
+    · rw [ite_eq_left hFree] at hStep
       exact storeObject_reply_preserves_endpointQueueLinksOnlyBlocked st st' rid _ hObjInv hInv hStep
-    · rw [if_neg hFree] at hStep; cases hStep
+    · rw [ite_eq_right hFree] at hStep; cases hStep
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4 Slice 2c: `linkCallerReply` frames `queueNextTargetBlocked`. Composes a
 `linkReply` (Reply store) with a `caller.replyObject` write (preserves `ipcState`/`queueNext`). -/
@@ -14951,7 +14951,7 @@ theorem linkCallerReply_preserves_queueNextTargetBlocked
     | some tcb =>
       simp only [hT] at hStep
       by_cases hRO : tcb.replyObject.isNone
-      · simp only [hRO, if_true] at hStep
+      · simp only [hRO, ite_true] at hStep
         exact storeObject_tcb_preserveIpcAndQueueNext_preserves_queueNextTargetBlocked st1 st' caller tcb
           { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hInv1 hStep
@@ -14979,7 +14979,7 @@ theorem linkCallerReply_preserves_endpointQueueLinksOnlyBlocked
     | some tcb =>
       simp only [hT] at hStep
       by_cases hRO : tcb.replyObject.isNone
-      · simp only [hRO, if_true] at hStep
+      · simp only [hRO, ite_true] at hStep
         exact storeObject_tcb_preserveIpcAndQueueNext_preserves_endpointQueueLinksOnlyBlocked st1 st' caller tcb
           { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hInv1 hStep
@@ -15755,7 +15755,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -15792,7 +15792,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                     obtain ⟨tcb0, hTcb0, hIpc0⟩ := endpointQueuePopHead_tcb_ipcState_backward endpointId false st pair.2.2 pair.1 receiver tcb hObjInv hPop hTcbPop
                     exact hReceiverNotRecv tcb0 ((getTcb?_eq_some_iff st receiver tcb0).mpr hTcb0) ep' (by rw [hIpc0]; exact hBlk)
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -15925,7 +15925,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
@@ -16213,9 +16213,9 @@ theorem linkReply_preserves_queueNextBlockingConsistent
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
     by_cases hFree : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hFree] at hStep
+    · rw [ite_eq_left hFree] at hStep
       exact storeObject_reply_preserves_queueNextBlockingConsistent st st' rid _ hObjInv hInv hStep
-    · rw [if_neg hFree] at hStep; cases hStep
+    · rw [ite_eq_right hFree] at hStep; cases hStep
 
 open SeLe4n.Model.SystemState in
 /-- `storeObject` of a TCB that preserves `ipcState` and `queueNext` frames
@@ -16262,7 +16262,7 @@ theorem linkCallerReply_preserves_queueNextBlockingConsistent
     | some tcb =>
       simp only [hT] at hStep
       by_cases hRO : tcb.replyObject.isNone
-      · simp only [hRO, if_true] at hStep
+      · simp only [hRO, ite_true] at hStep
         exact storeObject_tcb_preserveLinks_queueNextBlockingConsistent st1 st' caller tcb
           { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hInv1 hStep
@@ -16446,7 +16446,7 @@ theorem endpointCall_preserves_queueNextBlockingConsistent
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -16471,7 +16471,7 @@ theorem endpointCall_preserves_queueNextBlockingConsistent
                   ensureRunnable_preserves_queueNextBlockingConsistent _ _ <|
                   storeTcbReceiveComplete_preserves_queueNextBlockingConsistent pair.2.2 st2 pair.1
                     (some (sendPayloadMessage st caller payload)) hQNBC1 hObjInv1 hMsg))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -16573,7 +16573,7 @@ theorem endpointCall_preserves_endpointQueueTailBlockedConsistent
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -16600,7 +16600,7 @@ theorem endpointCall_preserves_endpointQueueTailBlockedConsistent
                   ensureRunnable_preserves_endpointQueueTailBlockedConsistent _ _ <|
                   storeTcbReceiveComplete_preserves_endpointQueueTailBlockedConsistent pair.2.2 st2 pair.1
                     (some (sendPayloadMessage st caller payload)) hTail1 hObjInv1 hMsg hNotTail))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -16790,7 +16790,7 @@ theorem endpointReceiveDual_preserves_queueNextBlockingConsistent
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               · cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
                 | error e => simp [hMsg] at hStep
                 | ok st2 =>
@@ -16810,7 +16810,7 @@ theorem endpointReceiveDual_preserves_queueNextBlockingConsistent
                     obtain ⟨_, rfl⟩ := hStep
                     exact storeTcbIpcStateAndMessage_ready_preserves_queueNextBlockingConsistent _ _ receiver
                       (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hQNBCR hObjInvR hPend
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
                 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
@@ -16941,7 +16941,7 @@ theorem endpointReceiveDual_preserves_queueNextBlockingConsistent
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -17009,7 +17009,7 @@ theorem endpointReceiveDual_preserves_endpointQueueTailBlockedConsistent
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               · cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
                 | error e => simp [hMsg] at hStep
                 | ok st2 =>
@@ -17038,7 +17038,7 @@ theorem endpointReceiveDual_preserves_endpointQueueTailBlockedConsistent
                     obtain ⟨_, rfl⟩ := hStep
                     exact storeTcbIpcStateAndMessage_preserves_endpointQueueTailBlockedConsistent
                       (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) _ receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hTailR hObjInvR hPend hRecvNotTailR
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
                 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
@@ -17155,7 +17155,7 @@ theorem endpointReceiveDual_preserves_endpointQueueTailBlockedConsistent
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -18132,9 +18132,9 @@ theorem linkReply_preserves_queueHeadBlockedConsistent
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
     by_cases hFree : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hFree] at hStep
+    · rw [ite_eq_left hFree] at hStep
       exact storeObject_reply_preserves_queueHeadBlockedConsistent st st' rid _ hObjInv hInv hStep
-    · rw [if_neg hFree] at hStep; cases hStep
+    · rw [ite_eq_right hFree] at hStep; cases hStep
 
 open SeLe4n.Model.SystemState in
 /-- D4: `linkCallerReply` frames `queueHeadBlockedConsistent` (Reply store + a
@@ -18157,7 +18157,7 @@ theorem linkCallerReply_preserves_queueHeadBlockedConsistent
     | some tcb =>
       simp only [hT] at hStep
       by_cases hRO : tcb.replyObject.isNone
-      · simp only [hRO, if_true] at hStep
+      · simp only [hRO, ite_true] at hStep
         exact storeObject_tcb_preserveIpc_preserves_queueHeadBlockedConsistent st1 st' caller tcb
           { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hInv1 hStep
@@ -19161,7 +19161,7 @@ theorem endpointReceiveDual_preserves_queueHeadBlockedConsistent
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               · cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
                 | error e => simp [hMsg] at hStep
                 | ok st2 =>
@@ -19191,7 +19191,7 @@ theorem endpointReceiveDual_preserves_queueHeadBlockedConsistent
                       rw [← hIpcSt]; exact hReceiverReady tcbSt hMemSt
                     exact storeTcbIpcStateAndMessage_ready_preserves_queueHeadBlockedConsistent _ _ receiver
                       (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hQHBCR hObjInvR hReceiverReadyR hPend
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
                 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
@@ -19311,7 +19311,7 @@ theorem endpointReceiveDual_preserves_queueHeadBlockedConsistent
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -19404,7 +19404,7 @@ theorem endpointReceiveDual_preserves_queueNextTargetBlocked
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               · cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
                 | error e => simp [hMsg] at hStep
                 | ok st2 =>
@@ -19445,7 +19445,7 @@ theorem endpointReceiveDual_preserves_queueNextTargetBlocked
                       _ _ receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hQNTBR hObjInvR hReadyNotBlocked
                       (queueNextTargetBlocked_no_incoming_of_notQueueBlocked (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) hQNTBR
                         receiver recvTcbR hRecvMemR hRecvNotBlockedR) hPend
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
                 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
@@ -19606,7 +19606,7 @@ theorem endpointReceiveDual_preserves_queueNextTargetBlocked
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -19697,7 +19697,7 @@ theorem endpointReceiveDual_preserves_endpointQueueLinksOnlyBlocked
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               · cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
                 | error e => simp [hMsg] at hStep
                 | ok st2 =>
@@ -19738,7 +19738,7 @@ theorem endpointReceiveDual_preserves_endpointQueueLinksOnlyBlocked
                       _ _ receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hQNTBR hObjInvR hReadyNotBlocked
                       (endpointQueueLinksOnlyBlocked_no_incoming_of_notQueueBlocked (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) hQNTBR
                         receiver recvTcbR hRecvMemR hRecvNotBlockedR) hPend
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1
                 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
@@ -19899,7 +19899,7 @@ theorem endpointReceiveDual_preserves_endpointQueueLinksOnlyBlocked
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -20692,7 +20692,7 @@ theorem endpointCall_preserves_queueHeadBlockedConsistent
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -20719,7 +20719,7 @@ theorem endpointCall_preserves_queueHeadBlockedConsistent
                   ensureRunnable_preserves_queueHeadBlockedConsistent _ _ <|
                   storeTcbReceiveComplete_preserves_queueHeadBlockedConsistent pair.2.2 st2 pair.1
                     (some (sendPayloadMessage st caller payload)) hQHBC1 hObjInv1 hMsg hNotHead))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -20897,7 +20897,7 @@ theorem endpointCall_preserves_queueNextTargetBlocked
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -20924,7 +20924,7 @@ theorem endpointCall_preserves_queueNextTargetBlocked
                   ensureRunnable_preserves_queueNextTargetBlocked _ _ <|
                   storeTcbReceiveComplete_preserves_queueNextTargetBlocked pair.2.2 st2 pair.1
                     (some (sendPayloadMessage st caller payload)) hQNTB1 hObjInv1 hMsg hNoInc))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>
@@ -21066,7 +21066,7 @@ theorem endpointCall_preserves_endpointQueueLinksOnlyBlocked
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -21093,7 +21093,7 @@ theorem endpointCall_preserves_endpointQueueLinksOnlyBlocked
                   ensureRunnable_preserves_endpointQueueLinksOnlyBlocked _ _ <|
                   storeTcbReceiveComplete_preserves_endpointQueueLinksOnlyBlocked pair.2.2 st2 pair.1
                     (some (sendPayloadMessage st caller payload)) hQNTB1 hObjInv1 hMsg hNoInc))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp [hPop] at hStep
         | ok pair =>

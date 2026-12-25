@@ -282,7 +282,7 @@ theorem maybeDonateSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
     unfold maybeDonateSchedContext
     by_cases h0 : ntfn.schedContextCode = 0
     · simp only [hN', Notification.schedContext, h0, SeLe4n.SchedContextId.ofLinkCode_zero]
-      exact dif_pos rfl
+      exact dite_eq_left rfl
     have hS : ¬ (⟨ntfn.schedContextCode⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel :=
       fun e => h0 (congrArg SeLe4n.ObjId.word e)
     simp only [hS, ↓reduceDIte, hN', Notification.schedContext, SeLe4n.SchedContextId.ofLinkCode,
@@ -966,7 +966,7 @@ theorem maybeReturnSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
     unfold maybeReturnSchedContext
     by_cases h0 : ntfn.schedContextCode = 0
     · simp only [hN', Notification.schedContext, h0, SeLe4n.SchedContextId.ofLinkCode_zero]
-      exact dif_pos rfl
+      exact dite_eq_left rfl
     have hS : ¬ (⟨ntfn.schedContextCode⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel :=
       fun e => h0 (congrArg SeLe4n.ObjId.word e)
     simp only [hS, ↓reduceDIte, hN', Notification.schedContext, SeLe4n.SchedContextId.ofLinkCode,

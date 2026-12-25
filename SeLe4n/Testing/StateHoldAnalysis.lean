@@ -5,10 +5,10 @@ This program comes with ABSOLUTELY NO WARRANTY.
 This is free software, and you are welcome to redistribute it
 under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
-import Lean.Compiler.IR.FreeVars
 import Lean.Compiler.IR.CompilerM
 import Lean.Compiler.IR.ToIRType
 import Lean.Compiler.LCNF.MonoTypes
+import Lean.Compiler.LCNF.ToImpureType
 import Lean.Compiler.LCNF.PhaseExt
 open Lean IR
 
@@ -222,6 +222,16 @@ def peel (ty : Lean.Expr) (args : Array (Option Lean.Expr)) (base : Nat := 0) : 
     | _ => return none
   return some t
 
+/-- The compiler's runtime layout of constructor `ctor`, or `none` when there is
+none or when a field is spilled into a chain of spill objects: an object field's
+index in the layout is then not the index its projection reads, so every caller
+counts the constructor as unknown. -/
+def layoutOf (ctor : Name) : CoreM Lean.Compiler.LCNF.CtorLayout := do
+  let l ← Lean.Compiler.LCNF.getCtorLayout ctor
+  if l.fieldInfo.any (fun | .spilled .. => true | _ => false) then
+    throwError "{ctor} spills fields"
+  return l
+
 /-- The Lean types the IR's `proj[i]` reads from a value of type `t`: for each
 constructor of `t`'s inductive with an object field at `i`, that field's type.
 `none` when the type is not an inductive or a field depends on an earlier one. -/
@@ -243,7 +253,7 @@ partial def fieldTypes (t : Lean.Expr) (i : Nat) : CoreM (Option (Array Lean.Exp
   let mut out : Array Lean.Expr := #[]
   for ctor in ii.ctors do
     let some (.ctorInfo ci) := env.find? ctor | return none
-    let layout ← try pure (some (← IR.getCtorLayout ctor)) catch _ => pure none
+    let layout ← try pure (some (← layoutOf ctor)) catch _ => pure none
     let some layout := layout | return none
     let some k := layout.fieldInfo.findIdx? fun
         | .object j _ => j == i | _ => false
@@ -349,7 +359,7 @@ partial def mayHoldWith (state : Bool) (t : Lean.Expr) (seen : List Name := [])
         let some (.ctorInfo ci) := (← getEnv).find? ctor | r := true; break
         -- the compiler's own layout: only an object field holds a value at run
         -- time (a proof is erased, a scalar is unboxed); with no layout, every field counts
-        let layout ← try pure (some (← IR.getCtorLayout ctor)) catch _ => pure none
+        let layout ← try pure (some (← layoutOf ctor)) catch _ => pure none
         let mut ty := ci.type
         let mut k := 0
         while true do
@@ -461,7 +471,7 @@ def ctorFieldClosureFree (ctor : Name) (i : Nat) (p : List Nat) : QM Bool := do
   if let some b := (← get).ctorField.get? (ctor, i, p) then return b
   let b ← (do
     let some (.ctorInfo ci) := (← getEnv).find? ctor | return false
-    let layout ← try pure (some (← IR.getCtorLayout ctor)) catch _ => pure none
+    let layout ← try pure (some (← layoutOf ctor)) catch _ => pure none
     let some layout := layout | return false
     let some k := layout.fieldInfo.findIdx? fun
         | .object j _ => j == i | _ => false
@@ -980,6 +990,186 @@ partial def bodyEqns (c : BodyCtx) (joins : Std.HashMap Nat (Array Param)) (b : 
     | none => { q with bad := q.bad.push "a jump to an undeclared join point" }
   | .unreachable => q
 
+/-- Every variable index `b` names, bound or not: an over-approximation of the
+variables free in `b`, which is the safe side for a liveness question.  A join
+point's index is left out: join points are numbered apart from variables (from
+1 in Lean 4.37, so `block_1` and `x_1` share an index), and `liveSet` follows
+the jumps itself.  Upstream's `FnBody.freeIndices`, gone from the compiler's
+public modules in Lean 4.37, mixed the two, which 4.28's numbering (join
+points after every variable) made harmless. -/
+partial def indicesIn (b : FnBody) (acc : Std.HashSet Nat := {}) : Std.HashSet Nat :=
+  let arg (acc : Std.HashSet Nat) : Arg → Std.HashSet Nat
+    | .var x => acc.insert x.idx
+    | .erased => acc
+  let args (acc : Std.HashSet Nat) (ys : Array Arg) := ys.foldl arg acc
+  let expr (acc : Std.HashSet Nat) : IR.Expr → Std.HashSet Nat
+    | .proj _ x | .uproj _ x | .sproj _ _ x | .box _ x | .unbox x | .reset _ x
+    | .isShared x => acc.insert x.idx
+    | .ctor _ ys | .fap _ ys | .pap _ ys => args acc ys
+    | .ap x ys | .reuse x _ _ ys => args (acc.insert x.idx) ys
+    | .lit _ => acc
+  match b with
+  | .vdecl x _ v k => indicesIn k (expr (acc.insert x.idx) v)
+  | .jdecl _ ys v k =>
+    indicesIn k (ys.foldl (fun a p => a.insert p.x.idx) (indicesIn v acc))
+  | .set x _ y k => indicesIn k (arg (acc.insert x.idx) y)
+  | .uset x _ y k | .sset x _ _ y _ k => indicesIn k ((acc.insert x.idx).insert y.idx)
+  | .setTag x _ k | .inc x _ _ _ k | .dec x _ _ _ k | .del x k => indicesIn k (acc.insert x.idx)
+  | .case _ x _ alts => alts.foldl (fun a alt => indicesIn alt.body a) (acc.insert x.idx)
+  | .jmp _ ys => args acc ys
+  | .ret x => arg acc x
+  | .unreachable => acc
+
+/-- The `false` side of an expanded reuse, as `tokenizeReuse` reads it: writes
+into the cell `p` (`set`, `sset`, `uset`, `setTag`) and a jump handing `p` on.
+Answers the jump and whether the header (the constructor's tag) is rewritten. -/
+partial def reuseWrites (p : VarId) (hdr : Bool) : FnBody → Option (JoinPointId × Array Arg × Bool)
+  | .set x _ _ k | .sset x _ _ _ _ k | .uset x _ _ k =>
+    if x == p then reuseWrites p hdr k else none
+  | .setTag x _ k => if x == p then reuseWrites p true k else none
+  | .jmp j ys => if ys.contains (.var p) then some (j, ys, hdr) else none
+  | _ => none
+
+/-- The `true` side of an expanded reuse: the value built afresh, its scalar
+fields written, and a jump handing it on, the same jump as the `false` side's
+with the built value for the cell.  Answers the side with the construction
+made a `reuse` of `p`, which is the form 4.28's IR gave the whole case. -/
+partial def reuseBuild (p : VarId) (j : JoinPointId) (ys : Array Arg) (hdr : Bool) :
+    FnBody → Option FnBody
+  | .inc y n c q k => (reuseBuild p j ys hdr k).map (.inc y n c q ·)
+  | .dec y n c q k => (reuseBuild p j ys hdr k).map (.dec y n c q ·)
+  | .vdecl v ty (.ctor ci zs) k =>
+    let rec tail : FnBody → Bool
+      | .sset x _ _ _ _ k => x == v && tail k
+      | .jmp j' ws => j' == j && ws == ys.map (fun a => if a == .var p then .var v else a)
+      | _ => false
+    if tail k then some (.vdecl v ty (.reuse p ci hdr zs) k) else none
+  | _ => none
+
+/-- Lean 4.37 writes a constructor's reuse out in full: `let f := isShared x`,
+and where `f` is false a jump hands `x` itself on as the cell the new value is
+written into (`set x[i] := v`), its fields already read out without an `inc`.
+On that path `x` is a reset token, exactly what 4.28's `reset` bound: what it
+held is owned by the reads, and the cell is rewritten before it is a value
+again (the other path builds the value afresh, and the join point the two meet
+at takes both).  So the jump's `x` is replaced by a token `t := reset x`, which
+the analysis gives a fresh atom as it gave 4.28's, rather than leaving `x`
+live, sharing storage with every field read out of it.  Only that exact form
+is rewritten (the `case` on `f` directly after its binding, the `false`
+alternative a jump after `inc`/`dec` steps and reads of the cell's
+fields); any other `isShared` is left as
+it is, which the analysis reads as the may-share value it is.
+
+Where the two sides meet again, on the flag, the `false` side writes the new
+fields into the cell (`reuseWrites`) and the `true` side builds the same value
+afresh (`reuseBuild`); the case is read as the `true` side with its
+construction a `reuse` of the cell, which is 4.28's form.  The built value
+names every field, so it reaches everything the rewritten cell holds, and the
+cell's writes, which would join it with each value written for the whole body,
+are not read as stores into a cell others hold: no other value holds it. -/
+partial def tokenizeReuse (tok : Std.HashSet Nat) (b : FnBody) : StateM Nat FnBody := do
+  let rec onFalse (x : VarId) (b : FnBody) : StateM Nat (Option FnBody) := do
+    match b with
+    | .inc y n c p k => return (← onFalse x k).map (.inc y n c p ·)
+    | .dec y n c p k => return (← onFalse x k).map (.dec y n c p ·)
+    -- a field read out of the cell to release it (one the reads took an `inc` on)
+    | .vdecl y ty v@(.proj _ z) k =>
+      if z == x then return (← onFalse x k).map (.vdecl y ty v ·) else return none
+    | .jmp j ys =>
+      if !ys.any (· == .var x) then return none
+      let t ← modifyGet fun n => (n, n + 1)
+      let ys := ys.map fun a => if a == .var x then .var ⟨t⟩ else a
+      return some (.vdecl ⟨t⟩ .tobject (.reset 0 x) (.jmp j ys))
+    | _ => return none
+  match b with
+  | .vdecl f ty v@(.isShared x) (.case tid y yty alts) =>
+    let alts ← alts.mapM fun alt => match alt with
+      | .ctor ci body => do
+        if y == f && ci.name == ``Bool.false then
+          if let some body' ← onFalse x body then return .ctor ci body'
+        return .ctor ci (← tokenizeReuse tok body)
+      | .default body => return .default (← tokenizeReuse tok body)
+    return .vdecl f ty v (.case tid y yty alts)
+  | .vdecl x ty v k => return .vdecl x ty v (← tokenizeReuse tok k)
+  | .jdecl j ys v k => return .jdecl j ys (← tokenizeReuse tok v) (← tokenizeReuse tok k)
+  | .set x i y k => return .set x i y (← tokenizeReuse tok k)
+  | .setTag x i k => return .setTag x i (← tokenizeReuse tok k)
+  | .uset x i y k => return .uset x i y (← tokenizeReuse tok k)
+  | .sset x i o y t k => return .sset x i o y t (← tokenizeReuse tok k)
+  | .inc x n c p k => return .inc x n c p (← tokenizeReuse tok k)
+  | .dec x n c p k => return .dec x n c p (← tokenizeReuse tok k)
+  | .del x k => return .del x (← tokenizeReuse tok k)
+  | .case tid x xty alts =>
+    -- the meeting of the two sides, on the flag `isShared` answered
+    let sides := match alts with
+      | #[.ctor cf bf, .ctor ct bt] =>
+        if cf.name == ``Bool.false && ct.name == ``Bool.true then some (bf, bt) else none
+      | _ => none
+    if let some (bf, bt) := sides then
+      -- the cell: the first write's target, or (nothing written) a value the jump hands on
+      let cells : Array VarId := match bf with
+        | .set x _ _ _ | .sset x _ _ _ _ _ | .uset x _ _ _ | .setTag x _ _ => #[x]
+        | .jmp _ ys => ys.filterMap fun | .var y => some y | .erased => none
+        | _ => #[]
+      for p in cells do
+        if !tok.contains p.idx then continue
+        if let some (j, ys, hdr) := reuseWrites p false bf then
+          if let some b' := reuseBuild p j ys hdr bt then return b'
+    return .case tid x xty (← alts.mapM fun alt => match alt with
+      | .ctor ci body => return .ctor ci (← tokenizeReuse tok body)
+      | .default body => return .default (← tokenizeReuse tok body))
+  | .ret _ | .jmp _ _ | .unreachable => return b
+
+/-- What `resetTokens` reads: the variables `reset` binds, each join point's
+parameters, and every jump with its arguments. -/
+partial def resetTokenFacts (b : FnBody)
+    (acc : Std.HashSet Nat × Std.HashMap Nat (Array Param) × Array (Nat × Array Arg)) :
+    Std.HashSet Nat × Std.HashMap Nat (Array Param) × Array (Nat × Array Arg) :=
+  match b with
+  | .vdecl x _ (.reset _ _) k => resetTokenFacts k (acc.1.insert x.idx, acc.2)
+  | .jdecl j xs v k => resetTokenFacts k (resetTokenFacts v (acc.1, acc.2.1.insert j.idx xs, acc.2.2))
+  | .case _ _ _ alts => alts.foldl (fun a alt => resetTokenFacts alt.body a) acc
+  | .jmp j ys => (acc.1, acc.2.1, acc.2.2.push (j.idx, ys))
+  | .ret _ | .unreachable => acc
+  | b => resetTokenFacts b.body acc
+
+/-- The variables that are only ever a reset token or nothing: bound by
+`reset`, or a join point's parameter every jump fills with one of these or an
+erased argument (to a fixpoint). -/
+def resetTokens (b : FnBody) : Std.HashSet Nat := Id.run do
+  let (t0, params, jumps) := resetTokenFacts b ({}, {}, #[])
+  let mut tok := t0
+  -- grow from every parameter down: drop a parameter some jump fills otherwise
+  let mut cand : Std.HashSet Nat := params.fold (fun s _ xs => xs.foldl (fun s p => s.insert p.x.idx) s) {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for (j, ys) in jumps do
+      if let some xs := params.get? j then
+        for (p, y) in xs.zip ys do
+          if !cand.contains p.x.idx then continue
+          let ok := match y with
+            | .erased => true
+            | .var y => tok.contains y.idx || cand.contains y.idx
+          if !ok then cand := cand.erase p.x.idx; changed := true
+  -- a parameter no jump fills is no token
+  let filled : Std.HashSet Nat := jumps.foldl (fun s (j, _) =>
+    (params.getD j #[]).foldl (fun s p => s.insert p.x.idx) s) {}
+  for c in cand do
+    if filled.contains c then tok := tok.insert c
+  return tok
+
+/-- A declaration with its reuse paths read as 4.28's reset tokens
+(`tokenizeReuse`), the tokens numbered past every index the body names. -/
+def withReuseTokens : Decl → Decl
+  | .fdecl n ps ty b info =>
+    let used := ps.foldl (fun s p => s.insert p.x.idx) (indicesIn b)
+    let base := used.fold (fun m i => max m (i + 1)) 1
+    -- the tokens first, then the meetings whose cell is only ever one
+    let (b, next) := tokenizeReuse {} b |>.run base
+    .fdecl n ps ty (tokenizeReuse (resetTokens b) b |>.run' next) info
+  | d => d
+
 /-- The variables live in `k`: free in it or in a join point it may jump to. -/
 def liveSet (jb : Std.HashMap Nat FnBody) (k : FnBody) : Std.HashSet Nat := Id.run do
   let mut out : Std.HashSet Nat := {}
@@ -988,7 +1178,7 @@ def liveSet (jb : Std.HashMap Nat FnBody) (k : FnBody) : Std.HashSet Nat := Id.r
   while !work.isEmpty do
     let c := work.head!
     work := work.tail!
-    for x in c.freeIndices do out := out.insert x
+    out := indicesIn c out
     for j in jmps c #[] do
       if !seen.contains j then
         seen := seen.insert j
@@ -1074,6 +1264,27 @@ def allPairs (n : Nat) : Array (Nat × Nat) := Id.run do
     for j in [i+1:n+1] do out := out.push (i, j)
   return out
 
+/-- The join points `b` declares, at any depth. -/
+partial def joinPointIds (b : FnBody) (acc : Array Nat) : Array Nat :=
+  match b with
+  | .jdecl j _ v k => joinPointIds k (joinPointIds v (acc.push j.idx))
+  | .case _ _ _ alts => alts.foldl (fun a alt => joinPointIds alt.body a) acc
+  | .ret _ | .jmp _ _ | .unreachable => acc
+  | b => joinPointIds b.body acc
+
+/-- `b` with join point `j`'s body left out: what may run before it does.  A
+join point's body is reached only by a jump to it, and no jump from inside the
+body reaches it again (a body jumps only to join points declared around it). -/
+partial def withoutJoinBody (j : Nat) (b : FnBody) : FnBody :=
+  match b with
+  | .jdecl j' xs v k =>
+    .jdecl j' xs (if j'.idx == j then .unreachable else withoutJoinBody j v) (withoutJoinBody j k)
+  | .case tid x xty alts => .case tid x xty (alts.map fun
+      | .ctor ci body => .ctor ci (withoutJoinBody j body)
+      | .default body => .default (withoutJoinBody j body))
+  | .ret _ | .jmp _ _ | .unreachable => b
+  | b => b.setBody (withoutJoinBody j b.body)
+
 /-- The holds at each call, after the fixpoint.  One liveness: a variable is
 live after the call when the rest of the body (or a join point it may jump
 to) uses it, or it is a borrowed parameter; the call's own result is not.
@@ -1082,7 +1293,7 @@ state, is counted once: `capture` where the call builds a closure over it;
 `state` where it is itself live; otherwise `field` or `alias` where another
 live value whose type may hold the state reaches an atom of one class with
 it (only a value that may hold the state has atoms, so every class may). -/
-partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u full : UF)
+partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outside : Nat → UF)
     (free borrowed bound : Std.HashSet Nat) (jb : Std.HashMap Nat FnBody) (b : FnBody) (acc : Array Hit) : Array Hit :=
   match b with
   | .vdecl x _ e k =>
@@ -1131,20 +1342,21 @@ partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u full : UF)
       return acc
     -- the stores this call makes relate values only after it
     let u := storeClasses r free (exprEqns c x.idx e {}) u
-    siteHolds c r u full free borrowed (bound.insert x.idx) jb k acc
+    siteHolds c r u outside free borrowed (bound.insert x.idx) jb k acc
   | .jdecl j xs v k =>
     let jb := jb.insert j.idx v
     let inner := xs.foldl (fun s p => s.insert p.x.idx) bound
-    -- a join point's body runs after some jump to it: every store of the body counts there
-    siteHolds c r u full free borrowed bound jb k (siteHolds c r full full free borrowed inner jb v acc)
+    -- a join point's body runs after some jump to it: every store outside the
+    -- body may have come first (join points do not recur, so none of its own has)
+    siteHolds c r u outside free borrowed bound jb k (siteHolds c r (outside j.idx) outside free borrowed inner jb v acc)
   | .set x _ y k =>
     let u := storeClasses r free ((({} : Eqns).merge (.var x.idx) (match y with | .var y => .var y.idx | .erased => .var x.idx))) u
-    siteHolds c r u full free borrowed bound jb k acc
+    siteHolds c r u outside free borrowed bound jb k acc
   | .setTag _ _ k | .uset _ _ _ k | .sset _ _ _ _ _ k
-  | .inc _ _ _ _ k | .dec _ _ _ _ k | .del _ k => siteHolds c r u full free borrowed bound jb k acc
+  | .inc _ _ _ _ k | .dec _ _ _ _ k | .del _ k => siteHolds c r u outside free borrowed bound jb k acc
   | .case _ _ _ cs => cs.foldl (fun a alt => match alt with
-      | .ctor _ b => siteHolds c r u full free borrowed bound jb b a
-      | .default b => siteHolds c r u full free borrowed bound jb b a) acc
+      | .ctor _ b => siteHolds c r u outside free borrowed bound jb b a
+      | .default b => siteHolds c r u outside free borrowed bound jb b a) acc
   | .ret _ | .jmp _ _ | .unreachable => acc
 end SeLe4n.Testing.StateHoldAnalysis
 
@@ -1157,11 +1369,11 @@ arguments past a constant's arity (an over-application, which `toIR` lowers to
 an `fap` and an `ap` on its result).  An argument whose type the body does not
 record is given a loose bound variable, which `mayHoldState` counts as holding
 the state. -/
-partial def monoClosureArgs (arity : Name → Option Nat) (c : LCNF.Code)
+partial def monoClosureArgs (arity : Name → Option Nat) (c : LCNF.Code .pure)
     (tys : Std.HashMap FVarId Lean.Expr) (acc : Array (Array Lean.Expr)) : Array (Array Lean.Expr) :=
-  let addPs (tys : Std.HashMap FVarId Lean.Expr) (ps : Array LCNF.Param) :=
+  let addPs (tys : Std.HashMap FVarId Lean.Expr) (ps : Array (LCNF.Param .pure)) :=
     ps.foldl (fun m p => m.insert p.fvarId p.type) tys
-  let argTys (tys : Std.HashMap FVarId Lean.Expr) (as : Array LCNF.Arg) : Array Lean.Expr :=
+  let argTys (tys : Std.HashMap FVarId Lean.Expr) (as : Array (LCNF.Arg .pure)) : Array Lean.Expr :=
     as.filterMap fun | .fvar a => some ((tys.get? a).getD (.bvar 0)) | _ => none
   match c with
   | .let d k =>
@@ -1184,7 +1396,7 @@ partial def monoClosureArgs (arity : Name → Option Nat) (c : LCNF.Code)
 
 /-- The result types of each closure application in a mono-phase body (the same
 applications `monoClosureArgs` reads). -/
-partial def monoClosureResults (arity : Name → Option Nat) (c : LCNF.Code) (acc : Array Lean.Expr) :
+partial def monoClosureResults (arity : Name → Option Nat) (c : LCNF.Code .pure) (acc : Array Lean.Expr) :
     Array Lean.Expr :=
   match c with
   | .let d k =>
@@ -1204,7 +1416,7 @@ partial def monoClosureResults (arity : Name → Option Nat) (c : LCNF.Code) (ac
 under-applied, build a closure)?  `true` unless every result's type is headed by
 a type constant: a function type, `lcAny` (a type variable) or anything else
 counts; no mono body counts. -/
-def monoClosureMayReturnFn (arity : Name → Option Nat) (d? : Option LCNF.Decl) : CoreM Bool := do
+def monoClosureMayReturnFn (arity : Name → Option Nat) (d? : Option (LCNF.Decl .pure)) : CoreM Bool := do
   let some d := d? | return true
   let .code c := d.value | return true
   for t in monoClosureResults arity c #[] do
@@ -1226,7 +1438,7 @@ inductive ApClass where
   deriving BEq, Inhabited
 
 /-- Classify a declaration's closure applications by its mono body's argument types. -/
-def classifyAps (arity : Name → Option Nat) (d? : Option LCNF.Decl) :
+def classifyAps (arity : Name → Option Nat) (d? : Option (LCNF.Decl .pure)) :
     StateRefT (Std.HashMap Name Bool) CoreM ApClass := do
   let some d := d? | return .noMono
   let .code c := d.value | return .noMono
@@ -1347,7 +1559,9 @@ def arrayElementReaders : List Name :=
 `mono` gives each declaration's mono-phase body, which decides its closure
 applications by type; the rest are resolved by flow or reported unresolved. -/
 def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
-    (mono : Name → CoreM (Option LCNF.Decl)) (pathLimit : Nat := 3) : CoreM Report := do
+    (mono : Name → CoreM (Option (LCNF.Decl .pure))) (pathLimit : Nat := 3) : CoreM Report := do
+  -- reuse written out (Lean 4.37) read as reset tokens and reuses, as 4.28 wrote it
+  let decls := decls.map withReuseTokens
   let mut sig : Sig := {}
   for d in decls do
     match d with
@@ -1702,7 +1916,11 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       let u1 := ctxClasses pctx n ps (storeClasses r free q {})
       let uEntry := ctxClasses pctx n ps {}
       let borrowed : Std.HashSet Nat := ps.foldl (fun s p => if p.borrow then s.insert p.x.idx else s) {}
-      all := siteHolds c r uEntry u1 free borrowed (ps.foldl (fun s p => s.insert p.x.idx) {}) {} b all
+      -- the stores that may precede a join point's body: the whole body's but its own
+      let outsideOf : Std.HashMap Nat UF := (joinPointIds b #[]).foldl (fun m j =>
+        m.insert j (ctxClasses pctx n ps (storeClasses r free (bodyEqns c {} (withoutJoinBody j b) {}) {}))) {}
+      let outside (j : Nat) : UF := outsideOf.getD j u1
+      all := siteHolds c r uEntry outside free borrowed (ps.foldl (fun s p => s.insert p.x.idx) {}) {} b all
   let worst := all.filter (·.g == anyCallee)
   let byLiveness := flowUnres.filter fun u => !worst.any fun h => h.f == u.decl && h.site == u.var
   for u in flowUnres do

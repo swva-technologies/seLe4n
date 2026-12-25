@@ -140,13 +140,13 @@ theorem resumeThreadOnCore_sets_threadState (st : SystemState) (vtid : SeLe4n.Va
   have hst3inv : (enqueueRunnableOnCore X (determineTargetCore st vtid.val) vtid.val).objects.invExt :=
     SeLe4n.Kernel.enqueueRunnableOnCore_preserves_objects_invExt _ _ _ hmidInv
   simp only [resumeThreadOnCore, hGet] at h
-  rw [if_neg (by simp [hInactive])] at h
+  rw [ite_eq_right (by simp [hInactive])] at h
   simp only [hX] at h
   split at h
   · by_cases hLoc : (determineTargetCore st vtid.val == ec) = true
     · -- LOCAL: the inline `handleRescheduleSgiOnCore` frames out `tid` (not `ec`'s
       -- current), so `tid` keeps the `.Ready` it had in `st3`.
-      simp only [hLoc, if_true] at h
+      simp only [hLoc, ite_true] at h
       cases hH : handleRescheduleSgiOnCore
           (enqueueRunnableOnCore X (determineTargetCore st vtid.val) vtid.val) ec with
       | error e => rw [hH] at h; simp at h
@@ -161,7 +161,7 @@ theorem resumeThreadOnCore_sets_threadState (st : SystemState) (vtid : SeLe4n.Va
         exact ⟨t4, h4, (TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hE).trans hst3ready⟩
     · -- REMOTE: the result is the enqueued state `st3` directly.
       simp only [Bool.not_eq_true] at hLoc
-      simp only [hLoc, Bool.false_eq_true, if_false] at h
+      simp only [hLoc, Bool.false_eq_true, ite_false] at h
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨hst', _⟩ := h
       subst hst'
@@ -192,11 +192,11 @@ theorem resumeThreadOnCore_preserves_objects_invExt (st : SystemState) (vtid : S
   have hst3inv : (enqueueRunnableOnCore X (determineTargetCore st vtid.val) vtid.val).objects.invExt :=
     SeLe4n.Kernel.enqueueRunnableOnCore_preserves_objects_invExt _ _ _ hmidInv
   simp only [resumeThreadOnCore, hGet] at h
-  rw [if_neg (by simp [hInactive])] at h
+  rw [ite_eq_right (by simp [hInactive])] at h
   simp only [hX] at h
   split at h
   · by_cases hLoc : (determineTargetCore st vtid.val == ec) = true
-    · simp only [hLoc, if_true] at h
+    · simp only [hLoc, ite_true] at h
       cases hH : handleRescheduleSgiOnCore
           (enqueueRunnableOnCore X (determineTargetCore st vtid.val) vtid.val) ec with
       | error e => rw [hH] at h; simp at h
@@ -207,7 +207,7 @@ theorem resumeThreadOnCore_preserves_objects_invExt (st : SystemState) (vtid : S
         subst hst4
         exact handleRescheduleSgiOnCore_preserves_objects_invExt _ ec st4 hst3inv hH
     · simp only [Bool.not_eq_true] at hLoc
-      simp only [hLoc, Bool.false_eq_true, if_false] at h
+      simp only [hLoc, Bool.false_eq_true, ite_false] at h
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨hst', _⟩ := h
       subst hst'
@@ -224,7 +224,7 @@ theorem resumeThreadOnCore_rejects_non_inactive (st : SystemState) (vtid : SeLe4
     (hState : tcb.threadState ≠ .Inactive) :
     resumeThreadOnCore st vtid ec = .error .illegalState := by
   simp only [resumeThreadOnCore, hGet]
-  rw [if_pos (by simpa using hState)]
+  rw [ite_eq_left (by simpa using hState)]
 
 /-- WS-SM SM5.F.6: resume of a non-TCB object (or absent slot) is rejected with
 `invalidArgument` — the typed `getTcb?` returns `none` for both. -/
@@ -247,8 +247,8 @@ theorem resumeThreadOnCore_local_no_sgi (st : SystemState) (vtid : SeLe4n.ValidT
     (h : resumeThreadOnCore st vtid ec = .ok (st', sgi)) :
     sgi = none := by
   simp only [resumeThreadOnCore, hGet] at h
-  rw [if_neg (by simp [hInactive])] at h
-  simp only [hLocal, beq_self_eq_true, if_true] at h
+  rw [ite_eq_right (by simp [hInactive])] at h
+  simp only [hLocal, beq_self_eq_true, ite_true] at h
   split at h
   · split at h
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
@@ -271,7 +271,7 @@ theorem resumeThreadOnCore_remote_sgi (st : SystemState) (vtid : SeLe4n.ValidThr
     ∃ st', resumeThreadOnCore st vtid ec
       = .ok (st', some (determineTargetCore st vtid.val, SgiKind.reschedule)) := by
   simp only [resumeThreadOnCore, hGet]
-  rw [if_neg (by simp [hInactive])]
+  rw [ite_eq_right (by simp [hInactive])]
   have hb : (determineTargetCore st vtid.val == ec) = false := by
     cases h : (determineTargetCore st vtid.val == ec) with
     | false => rfl

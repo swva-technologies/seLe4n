@@ -27,7 +27,7 @@ section ReplyFrame
 theorem objects_modifyObject_self (s : SystemState) (k : SeLe4n.ObjId) (F : KernelObject → KernelObject) :
     (s.modifyObject k F).objects[k]? = (s.objects[k]?).map F := by
   rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
-  rw [ObjectStore.getElem?_mapValueAt, if_pos (beq_self_eq_true _)]
+  rw [ObjectStore.getElem?_mapValueAt, ite_eq_left (beq_self_eq_true _)]
 
 /-- **Off the answered caller and its reply object, the reply's writes touch
 only links.** -/
@@ -409,7 +409,7 @@ theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by
     cases o <;> try rfl
     generalize ThreadId.linkCode (ThreadId.ofLinkCode tc) = k
-    unfold enqueueEndpoint; simp only [if_true]
+    unfold enqueueEndpoint; simp only [ite_true]
     by_cases hk : k = 0 <;> simp only [hk, ↓reduceIte] <;> rfl)]
   generalize st.modifyObject epId
     (enqueueEndpoint true tid (ThreadId.linkCode (ThreadId.ofLinkCode tc))) = s1

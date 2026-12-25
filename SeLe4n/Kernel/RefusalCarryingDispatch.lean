@@ -448,16 +448,16 @@ success continuation (`signalBoundK`), so no answer pair is built. -/
               with ⟨s, r⟩
             cases r <;> rfl
       by_cases hF : securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf notifId) = true
-      · rw [if_pos hF, if_pos hF]
+      · rw [ite_eq_left hF, ite_eq_left hF]
         cases hB : boundDeliveryTarget? st notifId with
-        | none => dsimp only; rw [if_pos rfl]; exact hSend st
+        | none => dsimp only; rw [ite_eq_left rfl]; exact hSend st
         | some p =>
             obtain ⟨receiver, epId⟩ := p
             dsimp only
             by_cases hG : notificationFlowGate ctx notifId receiver = true
-            · rw [if_pos hG, if_pos hG]; exact hSend st
-            · rw [if_neg hG, if_neg hG]
-      · rw [if_neg hF, if_neg hF]
+            · rw [ite_eq_left hG, ite_eq_left hG]; exact hSend st
+            · rw [ite_eq_right hG, ite_eq_right hG]
+      · rw [ite_eq_right hF, ite_eq_right hF]
   | _ => rfl
 
 /-- WS-ZA ZA4.7: the checked signal arm.  A signal that wakes its
@@ -1237,8 +1237,8 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
   · have hIs : (st.scheduler.currentOnCore executingCore).isEqSome tid = true :=
       (threadId_isEqSome_iff _ _).2 hCur
     have hNot : ¬ (st.scheduler.currentOnCore executingCore ≠ some tid) := fun h => h hCur
-    rw [if_neg (by simp only [hIs, Bool.not_true, Bool.false_eq_true, not_false_eq_true]),
-      if_neg hNot, if_neg hNot, if_neg hNotYield]
+    rw [ite_eq_right (by simp only [hIs, Bool.not_true, Bool.false_eq_true, not_false_eq_true]),
+      ite_eq_right hNot, ite_eq_right hNot, ite_eq_right hNotYield]
     split
     · next tcb hTcb =>
       simp only [hTcb]
@@ -1280,7 +1280,7 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
         | none =>
           dsimp only
           by_cases hN : capHeldNone (SystemState.lookupSlotCap st { cnode := cn, slot := sl }) = true
-          · rw [if_pos hN, if_pos hN]
+          · rw [ite_eq_left hN, ite_eq_left hN]
             simp only [dispatchCheckedArmThenTaint, hA none (fun _ => rfl), syscallInvokeTyped,
               syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
             revert hN
@@ -1290,7 +1290,7 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
               intro hN
               simp only [capHeldNone] at hN
               simp only [hN, ↓reduceIte]
-          · rw [if_neg hN, if_neg hN]
+          · rw [ite_eq_right hN, ite_eq_right hN]
             have h := hArm tcb ⟨cn, sl⟩ hTcb hRef
             simp only [RefusalCarrying.ofKernelReporting] at h
             exact h
@@ -1302,7 +1302,7 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
       cases h : (st.scheduler.currentOnCore executingCore).isEqSome tid
       · rfl
       · exact absurd ((threadId_isEqSome_iff _ _).1 h) hCur
-    rw [if_pos (by simp only [hIs, Bool.not_false]), if_pos hCur, if_pos hCur]
+    rw [ite_eq_left (by simp only [hIs, Bool.not_false]), ite_eq_left hCur, ite_eq_left hCur]
 
 /-- `dispatchOperandCheckedR` is `dispatchSyscallChecked`, at one state, given an
 `arm` that is the specification's arm and taint step at that state on every
@@ -1571,7 +1571,7 @@ def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId)
       simp only at hne ⊢
       split
       · try simp only
-      · next h => rw [if_neg h] at hne; exact absurd rfl (hne _)
+      · next h => rw [ite_eq_right h] at hne; exact absurd rfl (hne _)
 
 /-- WS-ZA ZA4.3: the yield on core `c`, refusing in the state it was handed
 (`yieldOnCoreR_eq`).  Its refusals are the three lookups before the charge

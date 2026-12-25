@@ -73,6 +73,6 @@ theorem schedLockSet_restartThreadOnCore_of_none {st : SystemState}
 /-- A scheduler-domain footprint is always an accepted lock set. -/
 theorem schedFootprintOfCores_ofList?_isSome (runCores replenishCores : List CoreId) :
     ∃ S, LockSet.ofList? (schedFootprintOfCores runCores replenishCores) = some S :=
-  ⟨_, dif_pos (schedFootprintOfCores_keys_nodup runCores replenishCores)⟩
+  ⟨_, dite_eq_left (schedFootprintOfCores_keys_nodup runCores replenishCores)⟩
 
 end SeLe4n.Kernel

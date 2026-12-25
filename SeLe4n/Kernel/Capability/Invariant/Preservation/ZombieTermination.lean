@@ -211,7 +211,7 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : UInt64) :
         rw [SlotOccupancy.nextAt_toNat _ cn.occ_mod8,
           SlotOccupancy.toNat_sub_one (fun h0 => by rw [h0] at hH; simp at hH), hH,
           Nat.add_sub_cancel, hN]
-      rw [if_pos e]
+      rw [ite_eq_left e]
       cases rest with
       | nil =>
         left
@@ -230,7 +230,7 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : UInt64) :
     · have e : (skip != 0 && cn.occHead == skip) = false := by
         have : cn.occHead ≠ skip := fun h => hs (by rw [← h]; exact hH.symm)
         simp [this]
-      rw [if_neg (by simp [e])]
+      rw [ite_eq_right (by simp [e])]
       exact .inr ⟨a, hH, (hL.mem a).1 (by simp), hs⟩
 
 /-- **What an object's next-slot code says**: `0` when every slot holding a
@@ -260,34 +260,34 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : UInt64) :
       h (UInt64.toNat_inj.mp e.symm)
     dsimp only [zombieNextSlot]
     by_cases hA : (t.cspaceRootCap.isSome && skip != 1) = true
-    · rw [if_pos hA]
+    · rw [ite_eq_left hA]
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hA
       refine .inr ⟨0, rfl, ?_, hw 1 hA.2, by decide⟩
       rw [hS0]; exact Option.isSome_iff_ne_none.1 hA.1
-    · rw [if_neg hA]
+    · rw [ite_eq_right hA]
       by_cases hB : (t.vspaceRootCap.isSome && skip != 2) = true
-      · rw [if_pos hB]
+      · rw [ite_eq_left hB]
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hB
         refine .inr ⟨1, rfl, ?_, hw 2 hB.2, by decide⟩
         rw [hS1]; exact Option.isSome_iff_ne_none.1 hB.1
-      · rw [if_neg hB]
+      · rw [ite_eq_right hB]
         by_cases hC : (t.ipcBufferCap.isSome && skip != 3) = true
-        · rw [if_pos hC]
+        · rw [ite_eq_left hC]
           simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hC
           refine .inr ⟨2, rfl, ?_, hw 3 hC.2, by decide⟩
           rw [hS2]; exact Option.isSome_iff_ne_none.1 hC.1
-        · rw [if_neg hC]
+        · rw [ite_eq_right hC]
           by_cases hD : (t.faultHandlerCap.isSome && skip != 4) = true
-          · rw [if_pos hD]
+          · rw [ite_eq_left hD]
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hD
             refine .inr ⟨3, rfl, ?_, hw 4 hD.2, by decide⟩
             rw [hS3]; exact Option.isSome_iff_ne_none.1 hD.1
-          · rw [if_neg hD]
+          · rw [ite_eq_right hD]
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hA hB hC hD
             refine .inl ⟨rfl, fun i hw hi => ?_⟩
             rw [hS i hw] at hi
             by_cases hi2 : i < 4
-            · rw [dif_pos hi2] at hi
+            · rw [dite_eq_left hi2] at hi
               have hs := Option.isSome_iff_ne_none.2 hi
               have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
               rcases this with rfl | rfl | rfl | rfl
@@ -295,7 +295,7 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : UInt64) :
               · rw [hB hs]; rfl
               · rw [hC hs]; rfl
               · rw [hD hs]; rfl
-            · rw [dif_neg hi2] at hi; exact absurd rfl hi
+            · rw [dite_eq_right hi2] at hi; exact absurd rfl hi
   | _ => exact .inl ⟨rfl, fun _ _ h => absurd rfl h⟩
 
 -- ============================================================================
@@ -347,7 +347,7 @@ theorem zombieSlotClass_ne_leaf {st : SystemState} {cnode : SeLe4n.ObjId} {slot 
     have hx : x = cnode := congrArg SlotRef.cnode he
     have hsl : SeLe4n.Slot.ofNat k = slot := congrArg SlotRef.slot he
     unfold zombieSkip
-    rw [if_pos (by simp [hx]), ← hsl, UInt64.toNat_add]
+    rw [ite_eq_left (by simp [hx]), ← hsl, UInt64.toNat_add]
     have h2 : (SeLe4n.Slot.ofNat k).word.toNat = k := SeLe4n.Slot.toNat_ofNat hkw
     rw [h2]
     show k + 1 = (k + 1) % 2 ^ 64
@@ -434,7 +434,7 @@ theorem slotCapAt_ne_none_of_firstChild {st : SystemState}
   have hHead := hB.linksAgree.1.firstChild ⟨src, srcSlot⟩
   rw [slotLinkAt_eq_decodeLink] at hHead
   obtain ⟨h0, h1, h2⟩ := h
-  simp only [decodeLink, h0, if_false, h1, h2] at hHead
+  simp only [decodeLink, h0, ite_false, h1, h2] at hHead
   have hm := List.mem_of_mem_head? hHead.symm
   have hMent : st.cdt.mentions ⟨zc, zs⟩ := by
     obtain ⟨e, he, -, hc⟩ := (CapDerivationTree.mem_childrenOf _ _ _).1 hm
@@ -486,11 +486,11 @@ theorem deleteLoop_legal (ec : Concurrency.CoreId) (src : SeLe4n.ObjId) (srcSlot
   · refine ⟨?_, fun h => absurd h (by rw [hS]; decide)⟩
     -- a stopped run takes no other exit
     unfold deleteLoopIllegal
-    rw [deleteLoopK_eq, if_pos hS]
-  · rw [if_neg hS] at hK
+    rw [deleteLoopK_eq, ite_eq_left hS]
+  · rw [ite_eq_right hS] at hK
     by_cases hI : deleteLoopIllegal ec src srcSlot revoking units st = true
-    · rw [if_pos hI] at hK; exact hK.elim
-    · rw [if_neg hI] at hK
+    · rw [ite_eq_left hI] at hK; exact hK.elim
+    · rw [ite_eq_right hI] at hK
       exact ⟨by simpa using hI, fun _ h => hK h⟩
 
 /-- WS-SX SX53.3 part 2: **the delete loop keeps the capability invariants**, at

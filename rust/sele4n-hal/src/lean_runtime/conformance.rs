@@ -227,7 +227,7 @@ fn every_fixture_line_is_what_upstream_computes() {
                 op @ ("nat_shiftl" | "nat_shiftr" | "nat_pow") => {
                     let (a, s) = (nats[&idx(1)], boxed(idx(2)));
                     let r = match op {
-                        "nat_shiftl" => nat::nat_shiftl(a, s),
+                        "nat_shiftl" => nat::nat_big_shiftl(a, s),
                         "nat_shiftr" => nat::nat_big_shiftr(a, s),
                         _ => nat::nat_pow(a, s),
                     };

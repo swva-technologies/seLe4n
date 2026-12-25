@@ -2484,6 +2484,24 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
          on that image: it initializes the kernel and then the exerciser, under \
          the same guard, before any Lean definition is used",
     ),
+    // Lean 4.37: the closed terms built on first use are forced straight
+    // after the initializer, still before the boot core can be marked ready.
+    (
+        "src/lean_entry.rs",
+        "initialise_lean_library",
+        "lean_force_once_cells",
+        1,
+        "builds every closed term the kernel's archive reads on first use, after \
+         the library initializer and before any Lean definition is used by a \
+         kernel entry, which is before the boot core can be marked ready",
+    ),
+    (
+        "src/lean_entry.rs",
+        "initialise_lean_library",
+        "lean_force_once_cells_exerciser",
+        1,
+        "the exerciser archive's closed terms, under the same ordering",
+    ),
     // WS-RR RR5.6/RR5.7 shrank this table from three entries to one: the SVC
     // dispatch seam and the cross-core suspend seam (retired since) consulted
     // the gate and moved to `LEAN_READY_GATED_SEAMS`.  What remained was the boot
@@ -2548,6 +2566,21 @@ const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = 
         "initialize_seLe4n_SeLe4n_Platform_Exerciser",
         1,
         "an exerciser image's library initializer, under the same ordering",
+    ),
+    (
+        "src/lean_entry.rs",
+        "initialise_lean_library",
+        "lean_force_once_cells",
+        1,
+        "the closed terms built on first use, forced straight after the library \
+         initializer: on the boot core alone, before the install, with IRQs masked",
+    ),
+    (
+        "src/lean_entry.rs",
+        "initialise_lean_library",
+        "lean_force_once_cells_exerciser",
+        1,
+        "an exerciser image's closed terms, under the same ordering",
     ),
     (
         "src/trap.rs",

@@ -31,9 +31,9 @@ code through a proven `@[csimp]` equality; proofs keep reading core's. -/
   | _, _ => false
 
 /-- `Option`'s `BEq` instance built on `optionBEqInline`. -/
-@[inline] def optionBEqInst {α : Type u} [BEq α] : BEq (Option α) := ⟨optionBEqInline⟩
+@[inline, instance_reducible] def optionBEqInst {α : Type u} [BEq α] : BEq (Option α) := ⟨optionBEqInline⟩
 
-@[csimp] theorem option_instBEq_eq_inline : @Option.instBEq = @optionBEqInst := by
+@[csimp] theorem option_instBEq_eq_inline : @instBEqOption = @optionBEqInst := by
   funext α _
   show (⟨_⟩ : BEq _) = ⟨_⟩
   congr
@@ -349,7 +349,7 @@ theorem ofLinkCode_eq_some_iff (n : UInt64) (t : ThreadId) :
   unfold ofLinkCode linkIs
   by_cases h : n = 0
   · subst h; simp
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     simp only [Option.some.injEq, ThreadId.mk.injEq, Bool.and_eq_true, bne_iff_ne, ne_eq,
       beq_iff_eq]
     exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
@@ -690,7 +690,7 @@ theorem ofLinkCode_eq_some_iff (n : UInt64) (s : SchedContextId) :
   unfold ofLinkCode
   by_cases h : n = 0
   · subst h; simp
-  · rw [if_neg h]; simp only [Option.some.injEq, SchedContextId.mk.injEq]
+  · rw [ite_eq_right h]; simp only [Option.some.injEq, SchedContextId.mk.injEq]
     exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
 
 /-- A nonzero id read back from its own word. -/
@@ -807,7 +807,7 @@ theorem ofLinkCode_eq_some_iff (n : UInt64) (r : ReplyId) :
   unfold ofLinkCode
   by_cases h : n = 0
   · subst h; simp
-  · rw [if_neg h]; simp only [Option.some.injEq, ReplyId.mk.injEq]; exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
+  · rw [ite_eq_right h]; simp only [Option.some.injEq, ReplyId.mk.injEq]; exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
 
 /-- Whether reply link word `n` names reply `r`: present and equal to its word,
 compared with no arithmetic. -/
@@ -959,7 +959,7 @@ or of the power (`wordBelowPow2_eq`). -/
 theorem wordBelowPow2_eq (w : UInt64) (n : Nat) : wordBelowPow2 w n = decide (w.toNat < 2 ^ n) := by
   unfold wordBelowPow2
   by_cases h : n < 64
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have hs : (w >>> UInt64.ofNat n).toNat = w.toNat / 2 ^ n := by
       rw [UInt64.toNat_shiftRight, UInt64.toNat_ofNat', Nat.shiftRight_eq_div_pow]
       congr 2
@@ -972,7 +972,7 @@ theorem wordBelowPow2_eq (w : UInt64) (n : Nat) : wordBelowPow2 w n = decide (w.
       · exact absurd h' (Nat.ne_of_gt (Nat.two_pow_pos n))
       · exact h'
     · intro h'; exact Or.inr h'
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     have hw := w.toNat_lt
     have : 2 ^ 64 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (by omega)
     have : UInt64.size = 2 ^ 64 := rfl
@@ -2373,7 +2373,7 @@ theorem toValid?_isSome_iff (t : ThreadId) :
     t.toValid?.isSome = true ↔ t.isReserved = false := by
   rcases t with ⟨w⟩
   simp only [toValid?, isReserved, sentinel, ThreadId.mk.injEq]
-  by_cases hw : w = 0 <;> simp [hw]
+  by_cases hw : w = 0 <;> simp [hw] <;> rfl
 
 end ThreadId
 
@@ -2685,3 +2685,17 @@ theorem SeLe4n.nodup_length_le {α : Type} [DecidableEq α] :
     rw [List.length_erase_of_mem hk] at this
     have := List.length_pos_of_mem hk
     simp only [List.length_cons]; omega
+
+namespace SeLe4n.Model
+
+/-- The identity, kept out of the compiler's sight so that a record rebuilt
+through it is a fresh cell when the record was shared (the compiler turns a
+record rebuilt from its own projections back into the record itself). -/
+@[noinline] def opaqueId {α : Type _} (a : α) : α := a
+
+/-- `opaqueId` on a machine word, which passes the word unboxed: a register
+record rebuilt through `opaqueId` would box the word, one allocation, to pass
+it. -/
+@[noinline] def opaqueWord (w : UInt64) : UInt64 := w
+
+end SeLe4n.Model

@@ -193,17 +193,17 @@ def rekey (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
 
 theorem insert_of_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority) (h : tid ∈ rq) :
     rq.insert tid prio = rq := by
-  unfold insert; rw [dif_pos (.inl (show rq.contains tid = true from h))]
+  unfold insert; rw [dite_eq_left (.inl (show rq.contains tid = true from h))]
 
 /-- The reserved id, which names no thread, is never queued. -/
 theorem insert_of_reserved (rq : RunQueue) (tid : ThreadId) (prio : Priority) (h0 : tid.val = 0) :
     rq.insert tid prio = rq := by
-  unfold insert; rw [dif_pos (.inr h0)]
+  unfold insert; rw [dite_eq_left (.inr h0)]
 
 theorem entries_insert_not_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     (h : ¬(tid ∈ rq)) (h0 : tid.val ≠ 0) :
     (rq.insert tid prio).entries = rq.entries ++ [(tid, prio)] := by
-  unfold insert; rw [dif_neg (fun e => e.elim h h0)]
+  unfold insert; rw [dite_eq_right (fun e => e.elim h h0)]
 
 theorem toList_insert_not_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     (h : ¬(tid ∈ rq)) (h0 : tid.val ≠ 0) : (rq.insert tid prio).toList = rq.toList ++ [tid] := by
@@ -212,8 +212,8 @@ theorem toList_insert_not_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority)
 theorem toList_insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) (h0 : tid.val ≠ 0) :
     (rq.insert tid prio).toList = if tid ∈ rq then rq.toList else rq.toList ++ [tid] := by
   by_cases h : tid ∈ rq
-  · rw [if_pos h, insert_of_mem rq tid prio h]
-  · rw [if_neg h]; exact toList_insert_not_mem rq tid prio h h0
+  · rw [ite_eq_left h, insert_of_mem rq tid prio h]
+  · rw [ite_eq_right h]; exact toList_insert_not_mem rq tid prio h h0
 
 theorem contains_insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) (x : ThreadId)
     (h0 : tid.val ≠ 0) :
@@ -250,17 +250,17 @@ theorem mem_of_mem_insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) {x 
 
 theorem insertHead_of_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority) (h : tid ∈ rq) :
     rq.insertHead tid prio = rq := by
-  unfold insertHead; rw [dif_pos (.inl (show rq.contains tid = true from h))]
+  unfold insertHead; rw [dite_eq_left (.inl (show rq.contains tid = true from h))]
 
 /-- A head insert of the reserved id 0 changes nothing: id 0 is never queued. -/
 theorem insertHead_of_reserved (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     (h0 : tid.val = 0) : rq.insertHead tid prio = rq := by
-  unfold insertHead; rw [dif_pos (.inr h0)]
+  unfold insertHead; rw [dite_eq_left (.inr h0)]
 
 theorem entries_insertHead_not_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     (h : ¬(tid ∈ rq)) (h0 : tid.val ≠ 0) :
     (rq.insertHead tid prio).entries = (tid, prio) :: rq.entries := by
-  unfold insertHead; rw [dif_neg (fun e => e.elim h h0)]
+  unfold insertHead; rw [dite_eq_right (fun e => e.elim h h0)]
 
 theorem toList_insertHead_not_mem (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     (h : ¬(tid ∈ rq)) (h0 : tid.val ≠ 0) : (rq.insertHead tid prio).toList = tid :: rq.toList := by
@@ -327,8 +327,8 @@ theorem priorityOf_none_of_not_mem (rq : RunQueue) (tid : ThreadId) (h : tid ∉
 theorem priorityOf_remove (rq : RunQueue) (tid x : ThreadId) :
     (rq.remove tid).priorityOf x = if x = tid then none else rq.priorityOf x := by
   by_cases hx : x = tid
-  · rw [if_pos hx, hx]; exact priorityOf_none_of_not_mem _ _ (rq.not_mem_remove_self tid)
-  · rw [if_neg hx]
+  · rw [ite_eq_left hx, hx]; exact priorityOf_none_of_not_mem _ _ (rq.not_mem_remove_self tid)
+  · rw [ite_eq_right hx]
     unfold priorityOf remove
     rw [List.find?_filter]
     congr 2
@@ -343,8 +343,8 @@ theorem priorityOf_insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) (x 
       if rq.contains tid then rq.priorityOf x
       else if x = tid then some prio else rq.priorityOf x := by
   by_cases hc : rq.contains tid
-  · rw [if_pos hc, insert_of_mem rq tid prio hc]
-  · rw [if_neg hc]
+  · rw [ite_eq_left hc, insert_of_mem rq tid prio hc]
+  · rw [ite_eq_right hc]
     unfold priorityOf
     rw [entries_insert_not_mem rq tid prio hc h0]
     exact find_append_single (rq.not_mem_toList_of_not_mem tid hc)
@@ -355,8 +355,8 @@ theorem priorityOf_insertHead (rq : RunQueue) (tid : ThreadId) (prio : Priority)
       if rq.contains tid then rq.priorityOf x
       else if x = tid then some prio else rq.priorityOf x := by
   by_cases hc : rq.contains tid
-  · rw [if_pos hc, insertHead_of_mem rq tid prio hc]
-  · rw [if_neg hc]
+  · rw [ite_eq_left hc, insertHead_of_mem rq tid prio hc]
+  · rw [ite_eq_right hc]
     unfold priorityOf
     rw [entries_insertHead_not_mem rq tid prio hc h0, List.find?_cons]
     by_cases hx : x = tid
@@ -381,7 +381,7 @@ theorem mem_rekey (rq : RunQueue) (tid : ThreadId) (prio : Priority) (x : Thread
 
 theorem rekey_of_contains {rq : RunQueue} {tid : ThreadId} (prio : Priority)
     (h : rq.contains tid = true) : rq.rekey tid prio = (rq.remove tid).insert tid prio := by
-  unfold rekey; rw [if_pos h]
+  unfold rekey; rw [ite_eq_left h]
 
 theorem rotateToBack_of_not_mem (rq : RunQueue) (tid : ThreadId) (h : tid ∉ rq) :
     rq.rotateToBack tid = rq := by
@@ -404,9 +404,9 @@ theorem toList_rotateToBack (rq : RunQueue) (tid : ThreadId) :
       if tid ∈ rq then rq.toList.filter (fun x => decide (x ≠ tid)) ++ [tid] else rq.toList := by
   by_cases hc : tid ∈ rq
   · obtain ⟨p, hp⟩ := priorityOf_of_mem hc
-    rw [if_pos hc, rotateToBack_of_priorityOf hp, toList_insert_not_mem _ _ _
+    rw [ite_eq_left hc, rotateToBack_of_priorityOf hp, toList_insert_not_mem _ _ _
       (rq.not_mem_remove_self tid) (rq.ne_zero_of_contains hc), toList_remove]
-  · rw [if_neg hc, rotateToBack_of_not_mem rq tid hc]
+  · rw [ite_eq_right hc, rotateToBack_of_not_mem rq tid hc]
 
 theorem contains_rotateToBack (rq : RunQueue) (tid t : ThreadId) :
     (rq.rotateToBack tid).contains t = rq.contains t := by
@@ -420,11 +420,11 @@ theorem priorityOf_rotateToBack (rq : RunQueue) (tid x : ThreadId) :
   by_cases hc : tid ∈ rq
   · obtain ⟨p, hp⟩ := priorityOf_of_mem hc
     rw [rotateToBack_of_priorityOf hp, priorityOf_insert _ _ _ _ (rq.ne_zero_of_contains hc),
-      if_neg (show ¬((rq.remove tid).contains tid = true) from rq.not_mem_remove_self tid),
+      ite_eq_right (show ¬((rq.remove tid).contains tid = true) from rq.not_mem_remove_self tid),
       priorityOf_remove]
     by_cases hx : x = tid
-    · rw [if_pos hx, hx, hp]
-    · rw [if_neg hx, if_neg hx]
+    · rw [ite_eq_left hx, hx, hp]
+    · rw [ite_eq_right hx, ite_eq_right hx]
   · rw [rotateToBack_of_not_mem rq tid hc]
 
 theorem maxPriority_eq_none_iff (rq : RunQueue) : rq.maxPriority = none ↔ rq.toList = [] := by
@@ -668,19 +668,19 @@ theorem Layout.append {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
   · rw [contains_insert _ _ _ _ h0, Bool.or_eq_false_iff] at hy
     have hyt : y ≠ t := by simpa using hy.2
-    rw [ho y hyt, if_neg, h.link y hy.1]
+    rw [ho y hyt, ite_eq_right, h.link y hy.1]
     exact fun hc => (h.code_ne_ends hd hp hy.1 hc.2).2 hc.1
-  · rw [priorityOf_insert _ _ _ _ h0, if_neg (by rw [hn]; decide)] at hq
+  · rw [priorityOf_insert _ _ _ _ h0, ite_eq_right (by rw [hn]; decide)] at hq
     by_cases hyt : y = t
-    · rw [if_pos hyt] at hq; cases hq; subst hyt; rw [ht]; exact ⟨rfl, rfl⟩
-    · rw [if_neg hyt] at hq
+    · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [ht]; exact ⟨rfl, rfl⟩
+    · rw [ite_eq_right hyt] at hq
       rw [ho y hyt]; split <;> exact h.queued y q hq
   · rw [RunQueueEnds.headOf_setEnds _ hd hp, RunQueueEnds.tailOf_setEnds _ hd hp,
       toList_insert_not_mem rq t p hnm h0, List.filter_append,
       filter_congr_mem (fun y hy => hb y hy d' p')]
     have hq := h.bucket d' p' hd' hp'
     by_cases hc : d' = d.val ∧ p' = p.val
-    · rw [if_pos hc, if_pos hc, hc.1, hc.2]
+    · rw [ite_eq_left hc, ite_eq_left hc, hc.1, hc.2]
       rw [hc.1, hc.2] at hq
       rw [show [t].filter (inBucket lk' d.val p.val) = [t] from by simp [inBucket, ht]]
       refine isQueue_append hq (nodup_filter _ rq.toList_nodup) (fun x hx => ?_) (by show (lk' t).next = _; rw [ht])
@@ -689,20 +689,20 @@ theorem Layout.append {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
         show (lk' x).next = _
         rw [ho x hxt]
         by_cases hl : code x = e.tailOf d.val p.val
-        · rw [if_pos ⟨hl, hq.ne_zero hx⟩, if_pos hl]
-        · rw [if_neg (fun c => hl c.1), if_neg hl]
+        · rw [ite_eq_left ⟨hl, hq.ne_zero hx⟩, ite_eq_left hl]
+        · rw [ite_eq_right (fun c => hl c.1), ite_eq_right hl]
       · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
         show (lk' x).prev = _
         rw [ho x hxt]; split <;> rfl
-    · rw [if_neg hc, if_neg hc, show [t].filter (inBucket lk' d' p') = [] from by
+    · rw [ite_eq_right hc, ite_eq_right hc, show [t].filter (inBucket lk' d' p') = [] from by
         simp only [List.filter_cons, List.filter_nil, inBucket, ht]
-        rw [if_neg]
+        rw [ite_eq_right]
         simp only [Bool.and_eq_true, beq_iff_eq]
         exact fun c => hc ⟨c.1.symm, c.2.symm⟩, List.append_nil]
       refine (isQueue_congr (fun x hx => ?_) (fun x hx => ?_)).mpr hq
       · obtain ⟨hx1, hx2⟩ := List.mem_filter.mp hx
         show (lk' x).next = _
-        rw [ho x (fun e => hnl (e ▸ hx1)), if_neg]
+        rw [ho x (fun e => hnl (e ▸ hx1)), ite_eq_right]
         intro hl
         have := (h.contains_of_end hd hp hl.2 (.inr hl.1)).2
         unfold inBucket at this hx2
@@ -733,33 +733,33 @@ theorem Layout.prepend {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
   · rw [contains_insertHead _ _ _ _ h0, Bool.or_eq_false_iff] at hy
     have hyt : y ≠ t := by simpa using hy.2
-    rw [ho y hyt, if_neg, h.link y hy.1]
+    rw [ho y hyt, ite_eq_right, h.link y hy.1]
     exact fun hc => (h.code_ne_ends hd hp hy.1 hc.2).1 hc.1
-  · rw [priorityOf_insertHead _ _ _ _ h0, if_neg (by rw [hn]; decide)] at hq
+  · rw [priorityOf_insertHead _ _ _ _ h0, ite_eq_right (by rw [hn]; decide)] at hq
     by_cases hyt : y = t
-    · rw [if_pos hyt] at hq; cases hq; subst hyt; rw [ht]; exact ⟨rfl, rfl⟩
-    · rw [if_neg hyt] at hq
+    · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [ht]; exact ⟨rfl, rfl⟩
+    · rw [ite_eq_right hyt] at hq
       rw [ho y hyt]; split <;> exact h.queued y q hq
   · rw [RunQueueEnds.headOf_setEnds _ hd hp, RunQueueEnds.tailOf_setEnds _ hd hp,
       toList_insertHead_not_mem rq t p hnm h0, List.filter_cons,
       filter_congr_mem (fun y hy => hb y hy d' p')]
     have hq := h.bucket d' p' hd' hp'
     by_cases hc : d' = d.val ∧ p' = p.val
-    · rw [if_pos hc, if_pos hc, hc.1, hc.2]
+    · rw [ite_eq_left hc, ite_eq_left hc, hc.1, hc.2]
       rw [hc.1, hc.2] at hq
-      rw [if_pos (show inBucket lk' d.val p.val t = true by simp [inBucket, ht])]
+      rw [ite_eq_left (show inBucket lk' d.val p.val t = true by simp [inBucket, ht])]
       refine isQueue_cons (nx' := fun t => (lk' t).next) (pv' := fun t => (lk' t).prev) hq (nodup_filter _ rq.toList_nodup) (fun x hx => ?_) (by show (lk' t).prev = _; rw [ht])
         (fun x hx => ?_) (by show (lk' t).next = _; rw [ht]) h0
       · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
         show (lk' x).prev = _
         rw [ho x hxt]
         by_cases hl : code x = e.headOf d.val p.val
-        · rw [if_pos ⟨hl, hq.ne_zero hx⟩, if_pos hl]
-        · rw [if_neg (fun c => hl c.1), if_neg hl]
+        · rw [ite_eq_left ⟨hl, hq.ne_zero hx⟩, ite_eq_left hl]
+        · rw [ite_eq_right (fun c => hl c.1), ite_eq_right hl]
       · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
         show (lk' x).next = _
         rw [ho x hxt]; split <;> rfl
-    · rw [if_neg hc, if_neg hc, if_neg (by
+    · rw [ite_eq_right hc, ite_eq_right hc, ite_eq_right (by
         simp only [inBucket, ht, Bool.and_eq_true, beq_iff_eq]
         exact fun c => hc ⟨c.1.symm, c.2.symm⟩)]
       refine (isQueue_congr (fun x hx => ?_) (fun x hx => ?_)).mpr hq
@@ -768,7 +768,7 @@ theorem Layout.prepend {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {
         rw [ho x (fun e => hnl (e ▸ hx1))]; split <;> rfl
       · obtain ⟨hx1, hx2⟩ := List.mem_filter.mp hx
         show (lk' x).prev = _
-        rw [ho x (fun e => hnl (e ▸ hx1)), if_neg]
+        rw [ho x (fun e => hnl (e ▸ hx1)), ite_eq_right]
         intro hl
         have := (h.contains_of_end hd hp hl.2 (.inl hl.1)).2
         unfold inBucket at this hx2
@@ -783,7 +783,7 @@ theorem filter_ne_mid {A B : List ThreadId} {t : ThreadId} (h : (A ++ t :: B).No
     decide_eq_true (hAB x hx t (List.mem_cons_self ..))
   have hfB : B.filter (fun x => decide (x ≠ t)) = B := List.filter_eq_self.mpr fun x hx =>
     decide_eq_true fun e => hB (e ▸ hx)
-  rw [List.filter_append, List.filter_cons, if_neg (by simp), hfA, hfB]
+  rw [List.filter_append, List.filter_cons, ite_eq_right (by simp), hfA, hfB]
 
 /-- The word a queued thread's link holds names a queued thread or none. -/
 theorem Layout.contains_of_neighbour {lk e rq} (h : Layout lk e rq) {t y : ThreadId}
@@ -868,8 +868,8 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
     · rw [contains_remove, beq_false_of_ne hyt, Bool.not_false, Bool.and_true] at hy
       have hyn : ¬(y ∈ rq.toList) := fun hm => by
         rw [mem_iff_contains.mp ((rq.mem_toList_iff_mem y).mp hm)] at hy; cases hy
-      rw [ho y hyt, if_neg (fun c => hyn (hnb y c.2 (.inr c.1)).1),
-        if_neg (fun c => hyn (hnb y c.2 (.inl c.1)).1), h.link y hy]
+      rw [ho y hyt, ite_eq_right (fun c => hyn (hnb y c.2 (.inr c.1)).1),
+        ite_eq_right (fun c => hyn (hnb y c.2 (.inl c.1)).1), h.link y hy]
   · rw [priorityOf_remove] at hq
     split at hq
     · cases hq
@@ -886,7 +886,7 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
     rw [hf]
     have hq := h.bucket d' p' hd' hp'
     by_cases hcc : d' = (lk t).dom.val ∧ p' = (lk t).prio.val
-    · rw [if_pos hcc, if_pos hcc, hcc.1, hcc.2, hAB, filter_ne_mid hndb]
+    · rw [ite_eq_left hcc, ite_eq_left hcc, hcc.1, hcc.2, hAB, filter_ne_mid hndb]
       have hne : ∀ z ∈ A ++ B, z ≠ t := by
         intro z hz hzt
         rw [← filter_ne_mid hndb] at hz
@@ -901,7 +901,7 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
         rw [ho z (hne z hz)]; simp only [hz0 z hz, ne_eq, not_false_eq_true, and_true]
       · show (lk' z).prev = _
         rw [ho z (hne z hz)]; simp only [hz0 z hz, ne_eq, not_false_eq_true, and_true]
-    · rw [if_neg hcc, if_neg hcc]
+    · rw [ite_eq_right hcc, ite_eq_right hcc]
       have hnot : ∀ y, inBucket lk d' p' y = true →
           ¬(inBucket lk (lk t).dom.val (lk t).prio.val y = true) := by
         intro y h1 h2
@@ -914,10 +914,10 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
       refine (isQueue_congr (fun y hy => ?_) (fun y hy => ?_)).mpr hq
       · show (lk' y).next = _
         rw [ho y (hne y hy)]
-        exact if_neg (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y c.2 (.inl c.1)).2)
+        exact ite_eq_right (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y c.2 (.inl c.1)).2)
       · show (lk' y).prev = _
         rw [ho y (hne y hy)]
-        exact if_neg (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y c.2 (.inr c.1)).2)
+        exact ite_eq_right (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y c.2 (.inr c.1)).2)
 
 /-- **What the pick answers**: 0 exactly when no thread is queued in the domain;
 otherwise a queued thread of the domain at a priority no other queued thread of

@@ -24,7 +24,7 @@ The tree has two halves that must both build:
 
 | Half | Language | Where | Builds with |
 |------|----------|-------|-------------|
-| The kernel model, its transitions and all proofs | Lean 4.28.0 | `SeLe4n/`, `Main.lean`, `tests/` | Lake |
+| The kernel model, its transitions and all proofs | Lean 4.37.1 | `SeLe4n/`, `Main.lean`, `tests/` | Lake |
 | The hardware abstraction layer, boot assembly, trap seam | Rust + aarch64 asm | `rust/` | Cargo |
 
 They meet at `SeLe4n/Platform/FFI.lean` (`@[extern]` / `@[export]`) and at
@@ -41,7 +41,7 @@ Lean seam executes on hardware merely because it is wired.
 ## 2. Set up
 
 ```bash
-# Toolchain, elan, Lean 4.28.0, and the git hooks. Runs automatically as a
+# Toolchain, elan, Lean 4.37.1, and the git hooks. Runs automatically as a
 # SessionStart hook; run it by hand on a fresh clone.
 ./scripts/setup_lean_env.sh                  # includes shellcheck + ripgrep
 ./scripts/setup_lean_env.sh --skip-test-deps # toolchain only, no test deps
@@ -329,7 +329,7 @@ never write an `hvc` or `smc` of your own.
 `build.rs` (`readiness_publication_status`) refuses any other caller or order.
 A host test that needs a ready core uses the `unsafe`
 `LeanRuntimeReadyOnCore::assume_initialised`.
-Lean 4.28 returns an `IO`/`BaseIO` function's value directly (no world, no
+Lean 4.37 returns an `IO`/`BaseIO` function's value directly (no world, no
 result wrapper): declare a `BaseIO Unit` export `-> lean_runtime::LeanBaseIoUnit`
 and hand the value to `lean_runtime::discharge_base_io`; only a module
 initializer returns an `IO` result (`lean_runtime::LeanIoResult`).  A HAL

@@ -594,7 +594,7 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   simp only at hW
   have hSize (b s : Nat) : (rpi5InitialUntyped b s).regionSize = s % 2 ^ 64 := UInt64.toNat_ofNat'
   have hU : (untypedExtentsOf [(b, s)]).headD (0, 0) = untypedExtentBelowRootServerOf (b, s) := by
-    simp only [untypedExtentsOf, List.isEmpty_nil, if_true, List.headD_cons]
+    simp only [untypedExtentsOf, List.isEmpty_nil, ite_true, List.headD_cons]
   obtain ⟨t1, -, t3, t4⟩ := labelParts_tile (untypedExtentBelowRootServerOf (b, s))
   unfold rootTaskUntyped poolUntyped upperUntyped
   rw [hU]

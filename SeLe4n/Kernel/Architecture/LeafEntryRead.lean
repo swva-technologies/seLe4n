@@ -244,7 +244,7 @@ theorem objectsFall.trans {s1 s2 s3 : SystemState} (h₁ : objectsFall s1 s2)
 theorem storeObject_get_self {st st' : SystemState} {oid : SeLe4n.ObjId} {o : KernelObject}
     (h : storeObject oid o st = .ok ((), st')) : st'.objects[oid]? = some o := by
   unfold storeObject at h; cases h
-  exact (ObjectStore.getElem?_insert' _ _ _ _).trans (if_pos (beq_self_eq_true oid))
+  exact (ObjectStore.getElem?_insert' _ _ _ _).trans (ite_eq_left (beq_self_eq_true oid))
 
 /-- A store leaves every other key's read, on any store. -/
 theorem storeObject_get_other {st st' : SystemState} {oid id : SeLe4n.ObjId} {o : KernelObject}
@@ -252,7 +252,7 @@ theorem storeObject_get_other {st st' : SystemState} {oid id : SeLe4n.ObjId} {o 
     st'.objects[id]? = st.objects[id]? := by
   unfold storeObject at h; cases h
   exact (ObjectStore.getElem?_insert' _ _ _ _).trans
-    (if_neg fun e => hNe (eq_of_beq e).symm)
+    (ite_eq_right fun e => hNe (eq_of_beq e).symm)
 
 /-- **A store of an object of the kind the key held, which only falls,
 only falls.** -/
@@ -373,9 +373,9 @@ theorem walkTable_writeSlotEntry_zero {rootId : SeLe4n.ObjId} {level index : Nat
         generalize walkTable st rootId (l + 1) (index >>> 9) = w at h
         unfold nextTableWord
         by_cases h0 : w = 0
-        · rw [if_pos h0]
-        · rw [if_neg h0]
-          rw [if_pos h0] at h
+        · rw [ite_eq_left h0]
+        · rw [ite_eq_right h0]
+          rw [ite_eq_left h0] at h
           cases hT : st.getPageTable? ⟨w⟩ with
           | none => rw [hT] at h; cases h; rw [hT]
           | some t =>
@@ -386,7 +386,7 @@ theorem walkTable_writeSlotEntry_zero {rootId : SeLe4n.ObjId} {level index : Nat
       · rw [hW, nextTableWord_zero]
     · unfold walkTable
       split
-      · rw [if_neg hl]
+      · rw [ite_eq_right hl]
       · rfl
 
 /-- A table a record's walk finds sits at level 1 or below. -/
@@ -508,7 +508,7 @@ theorem leafWordsFall_of_walkTables {st st' : SystemState} {rootId : SeLe4n.ObjI
       rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr0]
       exact topWords_fall hF j
   · unfold tableWords
-    rw [if_neg h0, if_neg h0]
+    rw [ite_eq_right h0, ite_eq_right h0]
     cases hT : st'.getPageTable? ⟨walkTable st rootId l i⟩ with
     | none => exact .inr rfl
     | some t' =>
@@ -583,7 +583,7 @@ theorem leafDescriptorAt_writeSlotEntry_self {rootId : SeLe4n.ObjId} {v : SeLe4n
     (fun h0 r l i hE => hTR.unique h0 hE) h
   rw [leafDescriptorAt_eq_words, hIs]
   unfold entryReached
-  rw [if_neg (by omega)]
+  rw [ite_eq_right (by omega)]
   refine ⟨hP, ?_⟩
   obtain ⟨p, hp⟩ := hTR.isTable hP
   rw [show st.getPageTable? ⟨walkTable st rootId (4 - 1) (leafEntryIndex v >>> 9)⟩ = some p from
@@ -612,9 +612,9 @@ theorem leafDescriptorAt_writeSlotEntry_zero {rootId : SeLe4n.ObjId} {v : SeLe4n
     have hRead := storeObject_get_self (st := st') (st' := st')
       (oid := _) (o := (.pageTable (t.withEntry (leafEntryIndex v) 0 0))) (by
         unfold writeSlotEntry at h
-        rw [if_neg (by omega), if_pos ht.2, ht.1] at h; exact h)
+        rw [ite_eq_right (by omega), ite_eq_left ht.2, ht.1] at h; exact h)
     unfold leafDescriptorAt at hD
-    rw [if_pos ht.2, (SystemState.getPageTable?_eq_some_iff _ _ _).2 hRead] at hD
+    rw [ite_eq_left ht.2, (SystemState.getPageTable?_eq_some_iff _ _ _).2 hRead] at hD
     exact hD (TableEntries.words_writeEntry_self t.entries _ 0 0).1
   · omega
   · have hO := storeObject_get_self hS

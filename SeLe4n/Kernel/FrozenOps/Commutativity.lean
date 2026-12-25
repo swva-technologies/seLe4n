@@ -58,7 +58,7 @@ theorem frozenMap_set_get?_same
     (fm fm' : FrozenMap κ ν) (k : κ) (v : ν)
     (hSet : fm.set k v = some fm') :
     fm'.get? k = some v := by
-  rw [FrozenMap.set_get? fm fm' k v k hSet, if_pos rfl]
+  rw [FrozenMap.set_get? fm fm' k v k hSet, ite_eq_left rfl]
 
 /-- Q7-D: `FrozenMap.set` keeps the keys and their words (WS-SX SX53.3 part
 3.7.4.6: the sorted key array, in place of the index table). -/

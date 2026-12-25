@@ -439,7 +439,7 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_word
     | n + 35, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount; omega)
   · have h5 : 5 < i := by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount at hi; omega
     simp only [show i ≠ 0 by omega, show i ≠ 1 by omega, show i ≠ 2 by omega,
-      show i ≠ 3 by omega, show i ≠ 4 by omega, show i ≠ 5 by omega, if_false]
+      show i ≠ 3 by omega, show i ≠ 4 by omega, show i ≠ 5 by omega, ite_false]
     rw [SeLe4n.RegisterFile.word_of_ge _ i hi, SeLe4n.RegisterFile.word_of_ge _ i hi]
 
 /-- Registers outside the frame window are untouched — in particular `x7`
@@ -451,7 +451,7 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_gpr_high
   split
   · rw [SeLe4n.RegisterFile.stageReturnFrame_word]
     simp only [show r.val ≠ 0 by omega, show r.val ≠ 1 by omega, show r.val ≠ 2 by omega,
-      show r.val ≠ 3 by omega, show r.val ≠ 4 by omega, show r.val ≠ 5 by omega, if_false]
+      show r.val ≠ 3 by omega, show r.val ≠ 4 by omega, show r.val ≠ 5 by omega, ite_false]
   · rfl
 
 /-- The staged registers read back as the frame, register for register —
@@ -527,7 +527,7 @@ theorem _root_.SeLe4n.RegisterFile.stageDeliveredWords_of_four (rf : SeLe4n.Regi
   have h2 : (2 : UInt64) < deliveredWordCount f.x1 := by
     simp only [UInt64.lt_iff_toNat_lt] at h ⊢; simp at h ⊢; omega
   simp only [SeLe4n.RegisterFile.stageDeliveredWords, SeLe4n.RegisterFile.stageReturnFrame,
-    if_pos h0, if_pos h1, if_pos h2, if_pos h]
+    ite_eq_left h0, ite_eq_left h1, ite_eq_left h2, ite_eq_left h]
 
 /-- **WS-ZA ZA4.7**: stage a delivered message's frame and drop the message —
 seL4 keeps a delivered message only in the receiver's registers and IPC buffer,
@@ -955,7 +955,7 @@ theorem stageDeliveredMessage_scheduler_eq
   | none => rfl
   | some tcb =>
       by_cases hReady : tcb.ipcState = .ready
-      · simp only [hReady, if_pos]
+      · simp only [hReady, ite_eq_left]
         cases tcb.pendingMessage with
         | none => rfl
         | some msg => exact writeDeliveredFrameToTcb_scheduler_eq st tid _
@@ -971,7 +971,7 @@ theorem stageDeliveredMessage_machine_eq
   | none => rfl
   | some tcb =>
       by_cases hReady : tcb.ipcState = .ready
-      · simp only [hReady, if_pos]
+      · simp only [hReady, ite_eq_left]
         cases tcb.pendingMessage with
         | none => rfl
         | some msg => exact writeDeliveredFrameToTcb_machine_eq st tid _
@@ -989,7 +989,7 @@ theorem stageDeliveredMessage_declassificationAuditLog_eq
   | none => rfl
   | some tcb =>
       by_cases hReady : tcb.ipcState = .ready
-      · simp only [hReady, if_pos]
+      · simp only [hReady, ite_eq_left]
         cases tcb.pendingMessage with
         | none => rfl
         | some msg => exact writeDeliveredFrameToTcb_declassificationAuditLog_eq st tid _
@@ -1159,13 +1159,13 @@ theorem stageDeliveredMessage_kindPreservingWrite (st : SystemState)
   | none => exact SeLe4n.Model.kindPreservingWrite.refl st
   | some tcb =>
       by_cases hReady : tcb.ipcState = .ready
-      · simp only [hReady, if_pos]
+      · simp only [hReady, ite_eq_left]
         cases tcb.pendingMessage with
         | none => exact SeLe4n.Model.kindPreservingWrite.refl st
         | some msg =>
           exact SeLe4n.Model.kindPreservingWrite.trans
             (writeDeliveredFrameToTcb_kindPreservingWrite st tid _ hObjInv) (.of_objects_eq rfl)
-      · simp only [hReady, if_false]
+      · simp only [hReady, ite_false]
         exact SeLe4n.Model.kindPreservingWrite.refl st
 
 /-- **WS-RR RR8.16** (`v0.35.200`): ...and writes neither derivation table. -/
@@ -1177,11 +1177,11 @@ theorem stageDeliveredMessage_cdt_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   | none => all_goals rfl
   | some tcb =>
       by_cases hReady : tcb.ipcState = .ready
-      · simp only [hReady, if_pos]
+      · simp only [hReady, ite_eq_left]
         cases tcb.pendingMessage with
         | none => all_goals rfl
         | some msg => exact writeDeliveredFrameToTcb_cdt_eq st tid _
-      · simp only [hReady, if_false]
+      · simp only [hReady, ite_false]
         all_goals rfl
 
 /-- **WS-RR RR8.16** (`v0.35.200`): and the woken-delivery stager inherits both. -/
@@ -1291,7 +1291,7 @@ Every label below the base, the four fault tags included, decodes as
 theorem ofErrorLabel?_none_of_lt_base (label : Nat) (h : label < errorLabelBase) :
     ofErrorLabel? label = none := by
   unfold ofErrorLabel?
-  rw [if_neg (Nat.not_le.mpr h)]
+  rw [ite_eq_right (Nat.not_le.mpr h)]
 
 /-- RA.A.5 — every error's code survives the label round trip; the payload
 rides in the message registers (`errorFrame_payload_roundtrip`).  An
@@ -1299,8 +1299,8 @@ internal code has no label a caller decodes (`ofErrorLabel?`). -/
 theorem errorLabel_roundtrip (e : KernelError) (h : e.isInternal = false) :
     ofErrorLabel? (errorLabel e) = some e.erasePayload := by
   unfold ofErrorLabel? errorLabel
-  rw [if_pos (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-    if_pos (KernelError.toDiscriminant_lt_abi e h)]
+  rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+    ite_eq_left (KernelError.toDiscriminant_lt_abi e h)]
   exact KernelError.ofDiscriminant?_toDiscriminant e
 
 /-- The decode side over the whole status range: the base plus
@@ -1322,7 +1322,7 @@ theorem errorLabel_zero_iff_success :
       (by unfold KernelError.kernelErrorAbiBound at hn
           unfold KernelError.kernelErrorEncodingBound; omega) hNr
     unfold ofErrorLabel? errorLabel
-    rw [if_pos (Nat.le_add_right _ _), Nat.add_sub_cancel_left, if_pos hn]
+    rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left, ite_eq_left hn]
     cases hE : KernelError.ofDiscriminant? n with
     | none => rw [hE] at hRt; exact absurd hRt (by simp)
     | some e =>
@@ -1330,7 +1330,7 @@ theorem errorLabel_zero_iff_success :
         simp only [Option.map_some, Option.some.injEq] at hRt ⊢
         rw [hRt]
   · unfold ofErrorLabel?
-    rw [if_pos (Nat.le_add_right _ _), Nat.add_sub_cancel_left, if_neg (Nat.lt_irrefl _)]
+    rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left, ite_eq_right (Nat.lt_irrefl _)]
   · apply ofErrorLabel?_none_of_lt_base
     rw [errorLabelBase_eq]; decide
 
@@ -1495,13 +1495,13 @@ exactly when `recordErrorOverflow` writes it. -/
 theorem recordErrorOverflow_of_le_four (st : SystemState) (tid : SeLe4n.ThreadId)
     (e : KernelError) (h : e.payloadLength ≤ 4) : recordErrorOverflow st tid e = st := by
   unfold recordErrorOverflow errorOverflowPAddr?
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- …and its frame is the one with no buffer to consult. -/
 theorem errorFrameFor_of_le_four (st : SystemState) (tid : SeLe4n.ThreadId)
     (e : KernelError) (h : e.payloadLength ≤ 4) : errorFrameFor st tid e = errorFrame e false := by
   unfold errorFrameFor errorOverflowPAddr?
-  rw [if_pos h]; rfl
+  rw [ite_eq_left h]; rfl
 
 /-- **The error path's write** (RA.B.4, restated): it changes the state only by
 the one store of the caller's `msg[4]`, and only for a five-word payload whose
@@ -1763,7 +1763,7 @@ the outcome it was given: the restart is the internal `preempted`'s alone. -/
   have hLt := KernelError.toDiscriminant_lt_abi ke h
   have hNe : ke.toDiscriminant ≠ KernelError.preempted.toDiscriminant := by
     intro hEq; rw [hEq] at hLt; exact absurd hLt (by decide)
-  simp only [ofRefusal, hNe, if_false]
+  simp only [ofRefusal, hNe, ite_false]
 
 end SyscallOutcome
 
@@ -2011,7 +2011,7 @@ theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_gpr_untouched
   · rename_i hr
     rw [hw r.val hLow hr hHigh, SeLe4n.RegisterFile.stageReturnFrame_word]
     simp only [show r.val ≠ 0 by omega, show r.val ≠ 1 by omega, show r.val ≠ 2 by omega,
-      show r.val ≠ 3 by omega, show r.val ≠ 4 by omega, show r.val ≠ 5 by omega, if_false]
+      show r.val ≠ 3 by omega, show r.val ≠ 4 by omega, show r.val ≠ 5 by omega, ite_false]
   · rfl
 
 /-- WS-RR RR4.16: stage a restart frame into a TCB's saved register context —

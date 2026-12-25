@@ -203,7 +203,7 @@ theorem runEnqueueOnCore_lowEquivalent (st : SystemState) (c : CoreId) (t : SeLe
       by_cases hA : st.runEnqueueAdmits c t = true
       · rw [SystemState.runEnqueueOnCore_runQueueOnCore_self p hA]
         exact RunQueue.toList_filter_insert_neg' _ t p _ hT
-      · rw [hS, if_neg hA]
+      · rw [hS, ite_eq_right hA]
     · rw [SystemState.runEnqueueOnCore_runQueueOnCore_ne st c c' t p hc]
   all_goals first
     | (intro c'; rw [hS]; split <;> rfl)
@@ -540,7 +540,7 @@ theorem scheduleEffectiveOnCoreState_lowEquivalent (st : SystemState) (c : CoreI
   dsimp only
   generalize hk : chooseThreadEffectiveOnCoreCode st c = k
   by_cases hk0 : k = 0
-  · rw [if_pos hk0]
+  · rw [ite_eq_left hk0]
     have hIdleL := lowEquivalent_smp_trans
       (idleFallbackOnCore_lowEquivalent _ c hCurSave h.idle) hSave
     have hSaveR := (saveOutgoingContextOnCore_runQueueStage st c).1 h.objects h.refined
@@ -548,10 +548,10 @@ theorem scheduleEffectiveOnCoreState_lowEquivalent (st : SystemState) (c : CoreI
       (saveOutgoingContextOnCore st c) c).1.links hSaveR.1 hSaveR.2
     exact lowEquivalent_smp_trans (parkUnfundedHeadOnCore_lowEquivalent _ c (hIdleR.2 c)
       (queueHiddenOn_of_lowEquivalent (hIdleL c) h.queue)) hIdleL
-  · rw [if_neg hk0]
+  · rw [ite_eq_right hk0]
     have hMem : (⟨k⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
       have hc := chooseThreadEffectiveOnCore_eq_code st c
-      rw [hk, if_neg hk0] at hc
+      rw [hk, ite_eq_right hk0] at hc
       exact (RunQueue.mem_toList_iff_mem _ _).mp
         (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ (h.refined c) hc)
     have hT := h.queue _ hMem
@@ -596,12 +596,12 @@ theorem handleRescheduleOnCoreState_lowEquivalent (st : SystemState) (c : CoreId
   dsimp only
   generalize hk : chooseThreadEffectiveOnCoreCode st c = k
   by_cases hk0 : k = 0
-  · rw [if_pos hk0]
+  · rw [ite_eq_left hk0]
     exact rescheduleNoCandidateOnCore_lowEquivalent st c h
-  · rw [if_neg hk0]
+  · rw [ite_eq_right hk0]
     have hMem : (⟨k⟩ : SeLe4n.ThreadId) ∈ st.scheduler.runQueueOnCore c := by
       have hc := chooseThreadEffectiveOnCore_eq_code st c
-      rw [hk, if_neg hk0] at hc
+      rw [hk, ite_eq_right hk0] at hc
       exact (RunQueue.mem_toList_iff_mem _ _).mp
         (chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ (h.refined c) hc)
     have hT := h.queue _ hMem
@@ -718,13 +718,13 @@ theorem withDomainSlotsOnCore_lowEquivalent_pair {s₁ s₂ : SystemState}
     unfold withDomainSlotsOnCore
     by_cases hc : c = c'
     · subst hc
-      simp only [if_pos, SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
+      simp only [ite_eq_left, SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
         SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
         SchedulerState.setActiveDomainOnCore_activeDomainOnCore_self,
         SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
         SchedulerState.setDomainTimeRemainingOnCore_domainTimeRemainingOnCore_self,
         SchedulerState.setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self]
-    · simp only [if_neg hc, SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
+    · simp only [ite_eq_right hc, SchedulerState.setDomainScheduleIndexOnCore_activeDomainOnCore,
         SchedulerState.setDomainTimeRemainingOnCore_activeDomainOnCore,
         SchedulerState.setActiveDomainOnCore_activeDomainOnCore_ne _ _ _ _ hc,
         SchedulerState.setDomainScheduleIndexOnCore_domainTimeRemainingOnCore,
@@ -1729,7 +1729,7 @@ theorem yieldToLink_lowEquivalent_of (st2 : SystemState) (c : CoreId) (s : SeLe4
   have hNone : ((((P0.runRemoveOnCore c t).runDescheduleOnCore c caller).runEnqueueHeadOnCore
       c caller pC).runEnqueueHeadOnCore c t pT).scheduler.currentOnCore c = none := by
     rw [SystemState.runEnqueueHeadOnCore_currentOnCore, SystemState.runEnqueueHeadOnCore_currentOnCore,
-      SystemState.runDescheduleOnCore_currentOnCore_of_current _ c caller hCur1 c, if_pos rfl]
+      SystemState.runDescheduleOnCore_currentOnCore_of_current _ c caller hCur1 c, ite_eq_left rfl]
   refine lowEquivalent_smp_trans (handleRescheduleOnCoreState_lowEquivalent _ c
     ⟨hI4, hR4, queueHiddenOn_runEnqueueHeadOnCore _ hTH.1
       (queueHiddenOn_runEnqueueHeadOnCore _ hCH.1
@@ -1835,7 +1835,7 @@ theorem currentHiddenOn_of_lowEquivalent {st st' : SystemState} {c : CoreId}
   rw [ht] at e'
   cases hT : threadObservable ctx observer t
   · rfl
-  · simp only [hT, if_true] at e'; cases e'
+  · simp only [hT, ite_true] at e'; cases e'
 
 /-- **The current thread's frame saved**: its saved context, which the
 projection erases, and its core's bank, which the projection hides with it. -/

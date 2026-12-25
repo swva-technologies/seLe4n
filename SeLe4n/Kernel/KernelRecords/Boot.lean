@@ -119,7 +119,7 @@ theorem bootFromPlatformCheckedStartedFor_asidBindingsLabelled
   simp only [objIdInRange, Bool.and_eq_true, decide_eq_true_eq] at h1 h2
   unfold LabelingContext.asidPoolLabelOf
   rw [hT, AsidPoolTable.poolAt?_withPools _
-    (bootPoolPairs_word_ne_zero (config.wellFormed_objIdRangesPlaced hWf)), ← hk, if_pos (hP.1 p hp), bootPoolPairs_lookup hP.2.1 hp]
+    (bootPoolPairs_word_ne_zero (config.wellFormed_objIdRangesPlaced hWf)), ← hk, ite_eq_left (hP.1 p hp), bootPoolPairs_lookup hP.2.1 hp]
   simp only [Option.map_some, deploymentLabelingContext_objectLabelOf]
   show some (d.entityLabelOf p.2.val) = some (d.entityLabelOf e.id.val)
   rw [(hL rg hrg _ h1.1 h1.2).1, (hL rg hrg _ h2.1 h2.2).1]

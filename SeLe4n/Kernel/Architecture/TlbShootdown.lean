@@ -1049,7 +1049,7 @@ theorem enqueueShootdownOrCoalesceSharing_eq (st : TlbShootdownState) (target : 
   unfold enqueueShootdownOrCoalesceSharing enqueueShootdownOrCoalesceDirect
   split
   · rename_i h
-    rw [h, if_pos (by simp [maxPendingPerCore])]
+    rw [h, ite_eq_left (by simp [maxPendingPerCore])]
     rfl
   · rfl
 
@@ -1857,7 +1857,7 @@ theorem foldl_setAckedGen_ackedGenOnCore (l : List CoreId) (g : Nat) :
     · by_cases hce : c = x
       · subst hce
         simp [hcx]
-      · rw [if_neg hcx, if_neg (by simp [List.mem_cons, hce, hcx])]
+      · rw [ite_eq_right hcx, ite_eq_right (by simp [List.mem_cons, hce, hcx])]
         exact TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne st x c g
           (fun h => hce h.symm)
 
@@ -1988,13 +1988,13 @@ theorem beginShootdownRoundFor_ackedGenOnCore (st : TlbShootdownState)
   by_cases hci : c = initiator
   · subst hci
     rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_self,
-      if_pos (Or.inl rfl)]
+      ite_eq_left (Or.inl rfl)]
   · rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne _ _ _ _
       (fun h => hci h.symm), foldl_setAckedGen_ackedGenOnCore]
     by_cases hct : c ∈ targets
-    · rw [if_neg (by simpa using hct), if_neg (by simp [hci, hct])]
+    · rw [ite_eq_right (by simpa using hct), ite_eq_right (by simp [hci, hct])]
       rfl
-    · rw [if_pos (by simpa using hct), if_pos (Or.inr hct)]
+    · rw [ite_eq_left (by simpa using hct), ite_eq_left (Or.inr hct)]
 
 /-- **WS-SM SM7.F.3**: opening a masked round advances the generation. -/
 @[simp] theorem beginShootdownRoundFor_roundGeneration (st : TlbShootdownState)
@@ -2017,7 +2017,7 @@ theorem beginShootdownRoundFor_ackOnCore_of_born (st : TlbShootdownState)
     (h : c = initiator ∨ c ∉ targets) :
     (beginShootdownRoundFor st initiator targets).ackOnCore c = true := by
   simp only [TlbShootdownState.ackOnCore, beginShootdownRoundFor_roundGeneration,
-    beginShootdownRoundFor_ackedGenOnCore, decide_eq_true_eq, if_pos h]
+    beginShootdownRoundFor_ackedGenOnCore, decide_eq_true_eq, ite_eq_left h]
   exact Nat.le_refl _
 
 /-- **WS-SM SM7.A (PR #838 review P1)**: at a masked round's start, a
@@ -2036,9 +2036,9 @@ theorem beginShootdownRoundFor_ackOnCore_iff (st : TlbShootdownState)
   simp only [TlbShootdownState.ackOnCore, beginShootdownRoundFor_roundGeneration,
     beginShootdownRoundFor_ackedGenOnCore, decide_eq_true_eq]
   by_cases h : c = initiator ∨ c ∉ targets
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact iff_of_true (Nat.le_refl _) h
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     exact iff_of_false (Nat.not_le.mpr (Nat.lt_succ_of_le (hW c))) h
 
 /-- **WS-SM SM7.A (PR #838 review P1)**: opening a masked round never
@@ -2060,9 +2060,9 @@ theorem beginShootdownRoundFor_preserves_ackBounded {st : TlbShootdownState}
   intro c
   rw [beginShootdownRoundFor_roundGeneration, beginShootdownRoundFor_ackedGenOnCore]
   by_cases h : c = initiator ∨ c ∉ targets
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact Nat.le_refl _
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     exact Nat.le_succ_of_le (hW c)
 
 /-- **WS-SM SM7.A (PR #838 review P1)**: opening a masked round
@@ -2132,10 +2132,10 @@ theorem beginShootdownRoundFor_allCores_eq (st : TlbShootdownState)
     rw [beginShootdownRoundFor_ackedGenOnCore]
     by_cases hci : c = initiator
     · subst hci
-      rw [if_pos (Or.inl rfl)]
+      rw [ite_eq_left (Or.inl rfl)]
       simp only [beginShootdownRound,
         TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_self]
-    · rw [if_neg (by simp [hci, hmem])]
+    · rw [ite_eq_right (by simp [hci, hmem])]
       simp only [beginShootdownRound]
       rw [TlbShootdownState.setAckedGenOnCore_ackedGenOnCore_ne _ _ _ _
         (fun h => hci h.symm)]
@@ -2455,7 +2455,7 @@ theorem foldl_completeShootdownOnCore_pendingOnCore (l : List CoreId) :
     · by_cases hce : c = x
       · subst hce
         simp [hcx]
-      · rw [if_neg hcx, if_neg (by simp [List.mem_cons, hce, hcx]),
+      · rw [ite_eq_right hcx, ite_eq_right (by simp [List.mem_cons, hce, hcx]),
             completeShootdownOnCore_frame_pending st hce]
 
 /-- **WS-SM SM7.A**: closed form for a fold of round steps — a core's
@@ -2475,7 +2475,7 @@ theorem foldl_completeShootdownOnCore_ackOnCore (l : List CoreId) :
     · by_cases hce : c = x
       · subst hce
         simp [hcx]
-      · rw [if_neg hcx, if_neg (by simp [List.mem_cons, hce, hcx]),
+      · rw [ite_eq_right hcx, ite_eq_right (by simp [List.mem_cons, hce, hcx]),
             completeShootdownOnCore_frame_ack st hce]
 
 /-- **WS-SM SM7.A.6**: from a quiescent state, opening a round and
@@ -2522,15 +2522,15 @@ theorem shootdownRound_restores_quiescent
   · intro c
     rw [foldl_completeShootdownOnCore_pendingOnCore]
     by_cases hc : c ∈ targets
-    · rw [if_pos hc]
-    · rw [if_neg hc, foldlM_enqueueShootdown_frame_pending hpost hc,
+    · rw [ite_eq_left hc]
+    · rw [ite_eq_right hc, foldlM_enqueueShootdown_frame_pending hpost hc,
           beginShootdownRound_frame_pending]
       exact hq.1 c
   · intro c
     rw [foldl_completeShootdownOnCore_ackOnCore]
     by_cases hc : c ∈ targets
-    · rw [if_pos hc]
-    · rw [if_neg hc]
+    · rw [ite_eq_left hc]
+    · rw [ite_eq_right hc]
       have hci : c = initiator :=
         Decidable.byContradiction fun hne => hc (hcov c hne)
       subst hci
@@ -2568,15 +2568,15 @@ theorem shootdownRoundFor_restores_quiescent
   · intro c
     rw [foldl_completeShootdownOnCore_pendingOnCore]
     by_cases hc : c ∈ targets
-    · rw [if_pos hc]
-    · rw [if_neg hc, foldlM_enqueueShootdown_frame_pending hpost hc,
+    · rw [ite_eq_left hc]
+    · rw [ite_eq_right hc, foldlM_enqueueShootdown_frame_pending hpost hc,
           beginShootdownRoundFor_frame_pending]
       exact hq.1 c
   · intro c
     rw [foldl_completeShootdownOnCore_ackOnCore]
     by_cases hc : c ∈ targets
-    · rw [if_pos hc]
-    · rw [if_neg hc, foldlM_enqueueShootdown_frame_ack hpost c]
+    · rw [ite_eq_left hc]
+    · rw [ite_eq_right hc, foldlM_enqueueShootdown_frame_ack hpost c]
       exact beginShootdownRoundFor_ackOnCore_of_born st initiator targets
         (Or.inr hc)
 

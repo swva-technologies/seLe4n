@@ -563,9 +563,9 @@ back-pointer read as their words, so no back-pointer value is built. -/
   funext st endpointId isReceiveQ tcb
   unfold tailPredecessorBlocked tailPredecessorBlockedImpl TCB.queueNext TCB.queuePPrev
   by_cases h : tcb.queueNextCode = 0
-  · simp only [h, SeLe4n.ThreadId.ofLinkCode, if_true]
+  · simp only [h, SeLe4n.ThreadId.ofLinkCode, ite_true]
     cases tcb.queuePPrevTag <;> rfl
-  · simp only [h, SeLe4n.ThreadId.ofLinkCode, if_false]
+  · simp only [h, SeLe4n.ThreadId.ofLinkCode, ite_false]
 
 /-- **Whether the thread `tid` (its TCB `tcb`), blocked on the endpoint `ep` at
 `endpointId`, may be cancelled off that endpoint's receive queue
@@ -1284,7 +1284,7 @@ theorem lifecyclePreRetypeCleanup_of_schedContextFree (st : SystemState) (x : Se
     lifecyclePreRetypeCleanup st x (.schedContext sc) (.schedContext sc) =
       .ok (completeYieldFrom st (SeLe4n.SchedContextId.ofObjId x)) := by
   unfold lifecyclePreRetypeCleanup
-  simp only [hR, Option.isSome_none, Bool.false_eq_true, if_false]
+  simp only [hR, Option.isSome_none, Bool.false_eq_true, ite_false]
   rw [releaseSchedContextBinding_of_unbound _ _ _
     (by unfold SeLe4n.Kernel.SchedContext.boundThread; rw [hB]; rfl)]
 
@@ -1443,8 +1443,8 @@ theorem finaliseReplyUnstash_eq_stashedAt (st : SystemState) (rid : SeLe4n.Reply
       else st := by
   unfold finaliseReplyUnstash SystemState.replyStashedAt
   by_cases h0 : r.stasherCode = 0
-  · simp only [h0, if_true, Bool.false_eq_true, if_false]
-  · simp only [h0, if_false]
+  · simp only [h0, ite_true, Bool.false_eq_true, ite_false]
+  · simp only [h0, ite_false]
     cases st.getTcb? ⟨r.stasherCode⟩ with
     | none => rfl
     | some t => rfl
@@ -1773,10 +1773,10 @@ word (`retireTargetsIrqNode_line`), so the retire makes no `Nat` of the word. -/
   funext ec target finalWord st
   unfold retireFinalisedObject retireFinalisedObjectImpl
   by_cases h : retireTargetsIrqNode target = true
-  · rw [if_pos h, if_pos h]
+  · rw [ite_eq_left h, ite_eq_left h]
     unfold retireIrqNode
     rw [retireTargetsIrqNode_line h]
-  · rw [if_neg h, if_neg h]
+  · rw [ite_eq_right h, ite_eq_right h]
 
 theorem finaliseFinalObject_zero (st : SystemState) : finaliseFinalObject 0 st = st := by
   simp [finaliseFinalObject]

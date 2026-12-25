@@ -319,7 +319,7 @@ theorem overflowedDecode_agree_two (S : SystemState) (tid : SeLe4n.ThreadId)
       #[(⟨overflowWordAt S tid 0⟩ : RegValue), ⟨overflowWordAt S tid 1⟩]).size := by
     simp only [Array.size_append, List.size_toArray, List.length_cons, List.length_nil, hSz]
     omega
-  rw [dif_pos h1, dif_pos h2]
+  rw [dite_eq_left h1, dite_eq_left h2]
   by_cases hl : i < 4
   · rw [Array.getElem_append_left (by omega), Array.getElem_append_left (by omega)]
   · rw [Array.getElem_append_right (by omega), Array.getElem_append_right (by omega)]

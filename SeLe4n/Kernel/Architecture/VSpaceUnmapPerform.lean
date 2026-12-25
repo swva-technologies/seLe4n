@@ -41,7 +41,7 @@ theorem resolveAsidRoot_of_holds {st : SystemState} {asid : SeLe4n.ASID}
     (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hA : root.asid = asid) :
     Architecture.resolveAsidRoot st asid = some (rootId, root) := by
   unfold Architecture.resolveAsidRoot
-  rw [if_neg hV, SystemState.asidLookup_of_asidHolds hH]
+  rw [ite_eq_right hV, SystemState.asidLookup_of_asidHolds hH]
   simp only [SystemState.getVSpaceRoot?, hR, hA, ↓reduceIte]
 
 open SeLe4n.Kernel.RobinHood in
@@ -180,7 +180,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurr
     Architecture.vspaceUnmapPageWithFlush Architecture.vspaceUnmapPage
   rw [hRes]
   dsimp only
-  rw [if_neg (by simp [hOff, hD])]
+  rw [ite_eq_right (by simp [hOff, hD])]
   have hStore' : storeObject rootId (.vspaceRoot (root.unmapPage vaddr))
       (Architecture.recordPhysicalWrites st
         (Architecture.descriptorStore? st rootId vaddr 0).toList) =

@@ -372,7 +372,7 @@ theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeL
       subst h
       exact hP
   · unfold endpointReplyCrossCoreDispatchChecked at h
-    rw [if_pos hFlow] at h
+    rw [ite_eq_left hFlow] at h
     have hP := endpointReplyCrossCoreDispatch_preserves_projection (replier := replier)
       (msg := msg) (c := c) (keep := keep) hValid hCH hObjInv hIdx hLend
       hLink

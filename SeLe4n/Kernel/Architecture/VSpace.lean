@@ -230,7 +230,7 @@ theorem leafTableAt?_of_translationReady {st : SystemState} {asid : SeLe4n.ASID}
   refine ⟨h0, ?_⟩
   unfold leafTableAt?
   rw [hR]
-  exact if_neg h0
+  exact ite_eq_right h0
 
 /-- WS-H11/A-05: Default physical address space bound: 48 bits, the widest
     output address a stage-1 page descriptor holds (bits 12..47).
@@ -1019,7 +1019,7 @@ theorem resolveAsidRoot_some_implies_obj
     root.asid = asid := by
   have hV := resolveAsidRoot_some_ne_invalid hResolve
   unfold resolveAsidRoot SystemState.getVSpaceRoot? at hResolve
-  rw [if_neg hV] at hResolve
+  rw [ite_eq_right hV] at hResolve
   cases hTable : st.asidLookup asid with
   | none => simp [hTable] at hResolve
   | some oid =>
@@ -1190,7 +1190,7 @@ theorem vspaceMapPage_entry_consistent_frame
             simp only [resolveAsidRoot, SystemState.getVSpaceRoot?]; rw [hAsidPreserved]
             by_cases hVe : entry.asid = SeLe4n.ASID.invalid
             · simp only [hVe, ↓reduceIte]
-            rw [if_neg hVe, if_neg hVe]
+            rw [ite_eq_right hVe, ite_eq_right hVe]
             cases hEntryLookup : st.asidLookup entry.asid with
             | none => rfl
             | some oid =>
@@ -1273,7 +1273,7 @@ theorem vspaceUnmapPage_entry_consistent_frame
           simp only [resolveAsidRoot, SystemState.getVSpaceRoot?]; rw [hAsidPreserved]
           by_cases hVe : entry.asid = SeLe4n.ASID.invalid
           · simp only [hVe, ↓reduceIte]
-          rw [if_neg hVe, if_neg hVe]
+          rw [ite_eq_right hVe, ite_eq_right hVe]
           cases hEntryLookup : st.asidLookup entry.asid with
           | none => rfl
           | some oid =>
@@ -1336,7 +1336,7 @@ theorem vspaceUnmapPage_resolveAsidRoot_isSome
           simp only [resolveAsidRoot, SystemState.getVSpaceRoot?]; rw [hAsidPreserved]
           by_cases hVe : a = SeLe4n.ASID.invalid
           · simp only [hVe, ↓reduceIte]
-          rw [if_neg hVe, if_neg hVe]
+          rw [ite_eq_right hVe, ite_eq_right hVe]
           cases hEntryLookup : st.asidLookup a with
           | none => rfl
           | some oid =>
@@ -1406,7 +1406,7 @@ theorem vspaceMapPage_resolveAsidRoot_isSome
             simp only [resolveAsidRoot, SystemState.getVSpaceRoot?]; rw [hAsidPreserved]
             by_cases hVe : a = SeLe4n.ASID.invalid
             · simp only [hVe, ↓reduceIte]
-            rw [if_neg hVe, if_neg hVe]
+            rw [ite_eq_right hVe, ite_eq_right hVe]
             cases hEntryLookup : st.asidLookup a with
             | none => rfl
             | some oid =>

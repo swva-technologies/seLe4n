@@ -363,8 +363,8 @@ theorem ipcBufferReadsAgree_donateSchedContextInPlace (st : SystemState)
   rename_i donor _
   dsimp only
   by_cases hk : donor.replyObjectCode = 0
-  · rw [if_pos hk]; exact .refl st
-  rw [if_neg hk]
+  · rw [ite_eq_left hk]; exact .refl st
+  rw [ite_eq_right hk]
   split
   · exact .refl st
   split
@@ -634,7 +634,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
         sTcb = faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
       unfold blockedSenderMessage blockedSenderMessageOf
-      rw [if_pos hF, TCB.pendingFault]
+      rw [ite_eq_left hF, TCB.pendingFault]
       unfold ThreadFaultWords.decode
       rw [hf]
       rfl

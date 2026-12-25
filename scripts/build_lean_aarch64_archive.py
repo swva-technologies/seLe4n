@@ -27,11 +27,15 @@ against an independent answer before anything is compiled:
     for the host but no C.  Each generated file's `// Module:` header must name
     the module it was generated for.
   * **The allocator is a relation, not a flag.**  `lean.h`'s inline allocation
-    paths are selected by `<lean/config.h>`; the kernel's copy
-    (`rust/sele4n-hal/lean_include/lean/config.h`) must be the toolchain's with
-    `LEAN_MIMALLOC` replaced by `LEAN_SMALL_ALLOCATOR` and nothing else, and
-    the archive must then reference `lean_alloc_small` and no `mi_*` symbol --
-    which is what shows the shim was the header actually read.
+    paths are selected by the toolchain's `<lean/config.h>`, which must select
+    `LEAN_MIMALLOC` and nothing this build has not classified.  `lean.h` then
+    includes `<lean/mimalloc.h>`, and the kernel's copy
+    (`rust/sele4n-hal/lean_include/lean/mimalloc.h`, the only file in that
+    directory) stands in for mimalloc's: its `MI_SMALL_SIZE_MAX` must equal
+    `lean.h`'s `LEAN_MAX_SMALL_OBJECT_SIZE`, so every small object goes to
+    `lean_alloc_small_object_core`.  The archive must then reference
+    `lean_alloc_small_object_core` and `mi_free` and no other `mi_*` symbol --
+    which is what shows the stand-in was the header actually read.
   * **The compile is the toolchain's clang** (the compiler `leanc` uses),
     `-ffreestanding -nostdlibinc`, `-mgeneral-regs-only -mabi=aapcs-soft`
     (Rust's `aarch64-unknown-none-softfloat`: `+v8a,+strict-align,-neon`,
@@ -77,6 +81,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -120,24 +125,31 @@ INITIALIZER = re.compile(r"^initialize_\w+$")
 # toolchain adds and this table does not name stops the build: an
 # unclassified configuration switch is one the shim silently drops.
 CONFIG_KNOWN = frozenset({"LEAN_MIMALLOC", "LEAN_IS_STAGE0"})
-CONFIG_DROPPED = frozenset({"LEAN_MIMALLOC"})
-CONFIG_ADDED = {"LEAN_SMALL_ALLOCATOR": ""}
-ALLOCATOR_ENTRY = "lean_alloc_small"
-# The small-allocator API `lean.h` declares for `LEAN_SMALL_ALLOCATOR`.  The
-# toolchain's host runtime is built with mimalloc and defines none of it, so
-# whichever of these the archive calls is BP2.1's to provide.
-ALLOCATOR_API = frozenset({"lean_alloc_small", "lean_free_small", "lean_small_mem_size"})
+# The allocator configuration the kernel's `lean/mimalloc.h` serves.
+CONFIG_ALLOCATOR = "LEAN_MIMALLOC"
+# The one file the kernel puts ahead of the toolchain's include path.
+SHIM_FILES = frozenset({"lean/mimalloc.h"})
+# The macros the kernel's `lean/mimalloc.h` defines, and the `lean.h` macro
+# each must equal.
+SHIM_MACROS = {"MI_SMALL_SIZE_MAX": "LEAN_MAX_SMALL_OBJECT_SIZE"}
+ALLOCATOR_ENTRY = "lean_alloc_small_object_core"
+# What `lean.h` calls under `LEAN_MIMALLOC` once every small object is below
+# `MI_SMALL_SIZE_MAX`.  The toolchain's host runtime defines both over
+# mimalloc; in the image the HAL's heap defines them, so whichever of these
+# the archive calls is the heap's to provide.
+ALLOCATOR_API = frozenset({"lean_alloc_small_object_core", "mi_free"})
 RUST_TARGET = "aarch64-unknown-none-softfloat"
 
 # Who provides each unresolved symbol, in the order a symbol is attributed.
 # Every class is DERIVED from the provider's own object code or declarations,
 # and a symbol no class accounts for stops the build.
 PROVIDERS = (
-    ("allocator", "the small-allocator API the kernel's config.h selects -- the HAL's lean_heap defines it (BP2.1)"),
+    ("allocator", "the small-object calls lean.h makes under LEAN_MIMALLOC -- the HAL's lean_heap defines them (BP2.1)"),
     ("hal", "declared @[extern] by a production kernel module -- the HAL's object code defines it"),
     ("runtime", "defined by the kernel's own Lean runtime -- the HAL's lean_runtime module (BP2.2)"),
     ("compiler-builtins", f"defined by Rust's compiler_builtins for {RUST_TARGET} (linked at BP5)"),
-    ("unreachable", "an upstream runtime function or stdlib @[extern] the kernel's runtime does not define; "
+    ("unreachable", "an upstream runtime function, stdlib @[extern] or library call lean.h's inline code "
+                    "lowers to, which the kernel's runtime does not define; "
                     "the reachable link proves no initializer or kernel entry names it"),
 )
 # The one upstream runtime entry the kernel's runtime defines that upstream's
@@ -146,6 +158,33 @@ PROVIDERS = (
 # ones by the linker's own rule.
 LIBM_OVERRIDES = frozenset({"pow", "powf"})
 MIMALLOC_SYMBOL = re.compile(r"^_?mi_")
+
+# Closed terms built on first use (Lean 4.37).  The generator gives each one a
+# file-static cell, a file-static once token and an `_init_` function, and
+# reads it through `lean_<kind>_once(&cell, &token, _init_cell)`.  The kernel
+# runtime's `lean_*_once_cold` builds a cell only while the boot forces them;
+# after that it halts.  So the builder compiles every module with one force
+# function per cell appended (`lean_force_once__<cell>`), finds the cells whose
+# initializer the gc link from the kernel's roots keeps -- the cells some
+# reachable code reads (`live_cells`) -- and the root module's object adds one
+# function forcing exactly those, which the boot calls after the library
+# initializer and before any kernel entry.  A cell no reachable code reads is
+# never built: forcing every declared cell would run standard-library code the
+# kernel never calls (a `Task`, a process API) at boot, and make the runtime
+# provide it.
+ONCE_TOKEN = re.compile(r"^static lean_once_cell_t (\w+)_once = LEAN_ONCE_CELL_INITIALIZER;$", re.MULTILINE)
+ONCE_KINDS = {"lean_object*": "obj", "uint8_t": "uint8", "uint16_t": "uint16", "uint32_t": "uint32",
+              "uint64_t": "uint64", "size_t": "usize", "float": "float32", "double": "float"}
+ONCE_CALL = re.compile(r"\blean_(\w+)_once\((.*?)\)")
+MODULE_INITIALIZER = re.compile(r"^LEAN_EXPORT lean_object\* (initialize_\w+)\(uint8_t builtin\) \{$",
+                                re.MULTILINE)
+# The functions the root modules' objects define, which force every live cell
+# of their archive.  The HAL calls them (`lean_entry.rs`).
+FORCE_ALL = {"SeLe4n": "lean_force_once_cells",
+             "SeLe4n.Platform.Exerciser": "lean_force_once_cells_exerciser"}
+FORCE_CELL_PREFIX = "lean_force_once__"
+GC_REMOVED = re.compile(r"^removing unused section .*\((?P<member>[^()]+)\.o\):\((?P<section>[^()]+)\)$",
+                        re.MULTILINE)
 
 # Diagnostics Lean's C generator produces by construction, each with the only
 # shape an instance may have.  Every other diagnostic fails the compile
@@ -162,9 +201,18 @@ MIMALLOC_SYMBOL = re.compile(r"^_?mi_")
 #     (`Init.Prelude`): declared for the per-import checks there are none of,
 #     and never assigned, which the same check proves.
 GENERATOR_DIAGNOSTICS = {
-    "unused-but-set-variable": re.compile(r"^variable 'x_\d+' set but not used$"),
+    "unused-but-set-variable": re.compile(r"^variable 'v_\w+_\d+_' set but not used$"),
     "unused-variable": re.compile(r"^unused variable 'res'$"),
 }
+# Lean 4.37: a closed term the generator can lay out statically is a `static
+# const` object plus a pointer alias to it; an alias the module's code never
+# reads is an unused variable.  It holds the address of a static persistent
+# object, so nothing is dropped.  An `unused-variable` warning is this shape
+# only when the source line it names is exactly the alias declaration of the
+# variable it names (`static_alias_instance`), and it is counted on its own.
+STATIC_ALIAS = "static-alias"
+STATIC_ALIAS_LINE = re.compile(r"^static const lean_object\* (\w+) = \(const lean_object\*\)&\1_value;$")
+DIAGNOSTIC_COUNTS = (*GENERATOR_DIAGNOSTICS, STATIC_ALIAS)
 CLANG_SUMMARY = re.compile(r"^\d+ warnings? generated\.$")
 DIAGNOSED_NAME = re.compile(r"'(?P<name>[^']+)'")
 
@@ -183,7 +231,16 @@ SCALAR_C_TYPES = frozenset({
 OBJECT_C_TYPES = frozenset({"lean_object *", "struct lean_object *"})
 UNBOXED_IR = frozenset({"u8", "u16", "u32", "u64", "usize", "float", "float32",
                         "tagged", "void", "◾"})
-DROPPED_CLASSES = ("scalar", "boxed", "unboxed-call", "unboxed-binding", "unset")
+DROPPED_CLASSES = ("scalar", "boxed", "unboxed-call", "unboxed-apply", "borrowed", "unset")
+# lean.h functions that return a reference they did not increment.  lean.h's
+# own result type is no evidence (`lean_array_fget_borrowed` is declared
+# `lean_obj_res`), so each is admitted only while the toolchain's lean.h
+# defines it inline with a body that calls nothing but another candidate or a
+# field accessor (`borrowed_results`).  `lean_array_get_borrowed` is not one:
+# its out-of-bounds path returns the owned result of a panic.
+BORROWED_RESULT_CANDIDATES = ("lean_array_fget_borrowed", "lean_array_get_core", "lean_ctor_get")
+BORROWED_BODY_CALLS = frozenset({"assert", "lean_unbox", "lean_array_size", "lean_to_array",
+                                 "lean_ctor_num_objs", "lean_ctor_obj_cptr", "lean_is_ctor", "lean_to_ctor"})
 DIAGNOSTIC = re.compile(r"^(?P<loc>\S+?:\d+:\d+): (?P<sev>warning|error): (?P<msg>.*?) \[(?P<flags>-W[^\]]*)\]$")
 
 
@@ -411,27 +468,163 @@ def config_items(text: str) -> tuple[dict[str, str], list[str]]:
     return defines, includes
 
 
-def check_config(toolchain_text: str, shim_text: str) -> None:
-    """The shim is the toolchain's `config.h` with exactly the classified swap."""
-    tc_defs, tc_incs = config_items(toolchain_text)
-    shim_defs, shim_incs = config_items(shim_text)
+def check_config(toolchain_text: str) -> None:
+    """The toolchain's `config.h` selects the allocator the kernel's stand-in serves."""
+    tc_defs, _ = config_items(toolchain_text)
     unclassified = sorted(set(tc_defs) - CONFIG_KNOWN)
     if unclassified:
         raise Refused(f"the toolchain's config.h defines unclassified macros {unclassified}")
     missing = sorted(CONFIG_KNOWN - set(tc_defs))
     if missing:
         raise Refused(f"the toolchain's config.h no longer defines {missing}: reclassify")
-    expected = {k: v for k, v in tc_defs.items() if k not in CONFIG_DROPPED}
-    expected.update(CONFIG_ADDED)
-    if shim_defs != expected:
-        raise Refused(f"the kernel's config.h defines {shim_defs}, expected {expected}")
-    if shim_incs != tc_incs:
-        raise Refused(f"the kernel's config.h includes {shim_incs}, the toolchain's {tc_incs}")
+    if tc_defs[CONFIG_ALLOCATOR] != "":
+        raise Refused(f"the toolchain's config.h defines {CONFIG_ALLOCATOR} as "
+                      f"{tc_defs[CONFIG_ALLOCATOR]!r}, not empty")
+
+
+def check_shim(shim_files: set[str], lean_h_text: str, shim_text: str) -> None:
+    """The kernel's include directory holds only the `mimalloc.h` stand-in, and
+    its macros equal the `lean.h` macros they must."""
+    if shim_files != SHIM_FILES:
+        raise Refused(f"the kernel's include directory holds {sorted(shim_files)}, "
+                      f"expected {sorted(SHIM_FILES)}")
+    code = re.sub(r"/\*.*?\*/", "", shim_text, flags=re.DOTALL)
+    code = re.sub(r"//[^\n]*", "", code)
+    defines = dict(re.findall(r"^\s*#\s*define\s+(\w+)[ \t]+(\S+)[ \t]*$", code, flags=re.MULTILINE))
+    if set(defines) != set(SHIM_MACROS):
+        raise Refused(f"the kernel's mimalloc.h defines {sorted(defines)}, expected {sorted(SHIM_MACROS)}")
+    for macro, partner in SHIM_MACROS.items():
+        found = re.findall(rf"^\s*#\s*define\s+{partner}[ \t]+(\S+)[ \t]*$", lean_h_text, flags=re.MULTILINE)
+        if len(found) != 1:
+            raise Refused(f"lean.h defines {partner} {len(found)} times")
+        if defines[macro] != found[0]:
+            raise Refused(f"the kernel's {macro} is {defines[macro]}, lean.h's {partner} {found[0]}")
 
 
 # ---------------------------------------------------------------------------
 # Compilation and archiving
 # ---------------------------------------------------------------------------
+
+def once_cells(text: str) -> list[tuple[str, str]]:
+    """(kind, cell) for every once cell a generated C file declares, in order.
+
+    Refuses a token without its cell or `_init_` function, a cell of a type
+    with no `lean_*_once`, a token declared any other way, and a once call
+    whose arguments are not one declared cell's `(&cell, &token, _init_cell)`:
+    a site the builder cannot read is a cell the boot would not force."""
+    cells: list[tuple[str, str]] = []
+    for name in ONCE_TOKEN.findall(text):
+        decl = re.findall(rf"^static (.+?) ?{name};$", text, flags=re.MULTILINE)
+        if len(decl) != 1:
+            raise Refused(f"once cell {name} is declared {len(decl)} times")
+        ctype = decl[0].replace(" *", "*").strip()
+        if ctype not in ONCE_KINDS:
+            raise Refused(f"once cell {name} has type {ctype!r}, which no lean_*_once reads")
+        if not re.search(rf"^static {re.escape(decl[0])} ?_init_{name}\(void\)\{{$", text, flags=re.MULTILINE):
+            raise Refused(f"once cell {name} has no _init_{name}")
+        cells.append((ONCE_KINDS[ctype], name))
+    if text.count("lean_once_cell_t") != len(cells):
+        raise Refused(f"{text.count('lean_once_cell_t')} lean_once_cell_t mentions for "
+                      f"{len(cells)} once cells the builder can read")
+    known = dict((name, kind) for kind, name in cells)
+    for kind, args in ONCE_CALL.findall(text):
+        if kind.endswith("_cold"):
+            raise Refused(f"generated code calls lean_{kind} directly")
+        parts = [a.strip() for a in args.split(",")]
+        name = parts[0][1:] if parts and parts[0].startswith("&") else None
+        if (len(parts) != 3 or name not in known or known[name] != kind
+                or parts[1] != f"&{name}_once" or parts[2] != f"_init_{name}"):
+            raise Refused(f"once site lean_{kind}_once({args}) names no declared cell")
+    return cells
+
+
+def module_initializer(text: str) -> str:
+    found = MODULE_INITIALIZER.findall(text)
+    if len(found) != 1:
+        raise Refused(f"{len(found)} module initializer definitions")
+    return found[0]
+
+
+def force_cell_name(cell: str) -> str:
+    """The function that forces one once cell.  Cell names are the
+    generator's mangled declaration names, so they are unique across the
+    archive; the archive's duplicate-definition check holds that."""
+    return FORCE_CELL_PREFIX + cell
+
+
+def force_wrapper(source: Path, text: str, wrapper: Path,
+                  aggregate: tuple[str, list[str]] | None = None) -> str:
+    """The C compiled for a module: its generated file verbatim, under a `#line`
+    that keeps every diagnostic at its place in that file, then one function
+    per once cell that reads it, then -- in a root module -- the function that
+    calls the force functions of the live cells."""
+    body = text if text.endswith("\n") else text + "\n"
+    tail = [f"LEAN_EXPORT void {force_cell_name(name)}(void) {{ "
+            f"(void)lean_{kind}_once(&{name}, &{name}_once, _init_{name}); }}"
+            for kind, name in once_cells(text)]
+    if aggregate is not None:
+        symbol, forces = aggregate
+        tail += [f"void {f}(void);" for f in forces]
+        tail += [f"LEAN_EXPORT void {symbol}(void) {{"] + [f"    {f}();" for f in forces] + ["}"]
+    head = f'#line 1 "{source}"\n'
+    resume = f'#line {head.count(chr(10)) + body.count(chr(10)) + 2} "{wrapper}"\n'
+    return head + body + resume + "\n".join(tail) + "\n"
+
+
+def force_live_cells(cells: list[tuple[str, str]], links: list[tuple[list[str], Path]], root_module: str,
+                     root_source: Path, tc: dict[str, str], flags: list[str], modules: list[str],
+                     archive: Path, already: set[tuple[str, str]] = frozenset()) -> list[tuple[str, str]]:
+    """Find the live cells (`live_cells`) over `links` -- (reader roots,
+    archive) pairs, the first root of the first naming the entry -- then
+    recompile `root_module` with the function forcing those not in `already`
+    (`FORCE_ALL`) and rebuild `archive` with it.  Returns the live cells."""
+    with tempfile.TemporaryDirectory() as tmp:
+        scripts = []
+        for i, (roots, _) in enumerate(links):
+            script = Path(tmp) / f"roots{i}.ld"
+            script.write_text(render_roots_script(roots))
+            scripts.append(script)
+        live = live_cells(cells, scripts, [a for _, a in links], links[0][0][0])
+    forced = [force_cell_name(cell) for module, cell in live if (module, cell) not in already]
+    compile_one((root_module, root_source), tc, flags, {root_module: (FORCE_ALL[root_module], forced)})
+    build_archive(modules, tc, archive)
+    return live
+
+
+def cells_of(sources: list[tuple[str, Path]]) -> list[tuple[str, str]]:
+    """(module, cell) for every once cell of every module in `sources`, in
+    their order and each module's declaration order."""
+    return [(module, name) for module, path in sources for _, name in once_cells(path.read_text())]
+
+
+def live_cells(cells: list[tuple[str, str]], roots_scripts: list[Path], archives: list[Path],
+               entry: str) -> list[tuple[str, str]]:
+    """The cells some code the roots reach reads: those whose `_init_`
+    function's section the `--gc-sections` link keeps.
+
+    The link is the reachable link's, without any force function among its
+    roots, so a cell is kept only through a reader.  Every cell's own force
+    function must be reported removed -- which proves this reading of the
+    linker's report sees that module's sections -- and a cell whose
+    initializer is not reported removed is live: a misread report can only
+    force a cell more, never leave a read cell unbuilt."""
+    lld = fp_gate.rust_llvm_tool("rust-lld")
+    argv = [lld, "-flavor", "gnu", "--gc-sections", "--print-gc-sections", "-e", entry,
+            "--unresolved-symbols=ignore-all", "-o", os.devnull,
+            *[str(p) for pair in zip(roots_scripts, archives) for p in pair]]
+    return live_from_gc_report(cells, run(argv).stdout)
+
+
+def live_from_gc_report(cells: list[tuple[str, str]], report: str) -> list[tuple[str, str]]:
+    """`live_cells`' reading of one `--print-gc-sections` report."""
+    removed = {(m.group("member"), m.group("section")) for m in GC_REMOVED.finditer(report)}
+    unseen = [f"{module}: {cell}" for module, cell in cells
+              if (module, f".text.{force_cell_name(cell)}") not in removed]
+    if unseen:
+        raise Refused(f"the gc link kept or never reported {len(unseen)} cell force function(s), "
+                      f"so its report cannot be read: {unseen[:4]}")
+    return [(module, cell) for module, cell in cells if (module, f".text._init_{cell}") not in removed]
+
 
 def object_path(module: str) -> Path:
     return OUT_DIR / "obj" / f"{module}.o"
@@ -441,13 +634,35 @@ def diagnostics_path(module: str) -> Path:
     return OUT_DIR / "obj" / f"{module}.diag"
 
 
+_SOURCE_LINES: dict[str, list[str]] = {}
+
+
+def static_alias_instance(match: re.Match) -> bool:
+    """Whether a parsed diagnostic is an unused static-closed-term alias: an
+    `unused-variable` warning whose location's source line declares exactly
+    the alias of the variable the message names."""
+    if match.group("sev") != "warning" or match.group("flags").split(",")[-1] != "-Wunused-variable":
+        return False
+    name = DIAGNOSED_NAME.search(match.group("msg"))
+    path, row, _ = match.group("loc").rsplit(":", 2)
+    if path not in _SOURCE_LINES:
+        try:
+            _SOURCE_LINES[path] = Path(path).read_text().splitlines()
+        except OSError:
+            return False
+    lines = _SOURCE_LINES[path]
+    k = int(row) - 1
+    alias = STATIC_ALIAS_LINE.match(lines[k]) if 0 <= k < len(lines) else None
+    return bool(name and alias and alias.group(1) == name.group("name"))
+
+
 def classify_diagnostics(stderr: str) -> tuple[dict[str, int], list[str]]:
     """(count per generator diagnostic, lines that are anything else).
 
     Every non-empty line must be a classified diagnostic or clang's closing
     count; a line that is neither -- a `note:`, an unparsed diagnostic, a
     `fatal error:` -- is unexplained, which is the fail-closed reading."""
-    counts = {name: 0 for name in GENERATOR_DIAGNOSTICS}
+    counts = {name: 0 for name in DIAGNOSTIC_COUNTS}
     unexplained: list[str] = []
     for line in stderr.splitlines():
         if not line.strip() or CLANG_SUMMARY.match(line):
@@ -455,6 +670,9 @@ def classify_diagnostics(stderr: str) -> tuple[dict[str, int], list[str]]:
         match = DIAGNOSTIC.match(line)
         if not match:
             unexplained.append(line)
+            continue
+        if static_alias_instance(match):
+            counts[STATIC_ALIAS] += 1
             continue
         flag = match.group("flags").split(",")[-1].removeprefix("-W")
         shape = GENERATOR_DIAGNOSTICS.get(flag)
@@ -475,22 +693,30 @@ def prepare_objects(stamp: str) -> None:
     stamp_file.write_text(stamp)
 
 
-def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str]) -> None:
+def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str],
+                aggregates: dict[str, tuple[str, list[str]]] | None = None) -> None:
     module, source = item
     text = source.read_text()
     named = header_module(text)
     if named != module:
         raise Refused(f"{source} is the C of {named!r}, not of {module}")
     target, diag = object_path(module), diagnostics_path(module)
-    key, key_file = hashlib.sha256(text.encode()).hexdigest(), target.with_suffix(".o.key")
+    wrapper_path = target.with_suffix(".force.c")
+    wrapper = force_wrapper(source.resolve(), text, wrapper_path.resolve(), (aggregates or {}).get(module))
+    digest = hashlib.sha256(wrapper.encode())
+    digest.update(b"\0")
+    digest.update(text.encode())
+    key = digest.hexdigest()
+    key_file = target.with_suffix(".o.key")
     if (target.is_file() and diag.is_file() and key_file.is_file()
             and key_file.read_text() == key):
         return
+    wrapper_path.write_text(wrapper)
     partial = target.with_suffix(".o.partial")
-    result = run([tc["clang"], *flags, "-c", str(source), "-o", str(partial)])
+    result = run([tc["clang"], *flags, "-c", str(wrapper_path), "-o", str(partial)])
     _, unexplained = classify_diagnostics(result.stderr)
     if unexplained:
-        raise Refused("diagnostics outside the generator's two shapes:\n"
+        raise Refused("diagnostics outside the generator's shapes:\n"
                       + "\n".join(unexplained[:10]))
     diag.write_text(result.stderr)
     partial.replace(target)
@@ -500,7 +726,7 @@ def compile_one(item: tuple[str, Path], tc: dict[str, str], flags: list[str]) ->
 def diagnostic_census(modules: list[str]) -> dict[str, int]:
     """Re-read every object's recorded diagnostics, so an up-to-date object
     that was not recompiled this run is still counted and still classified."""
-    total = {name: 0 for name in GENERATOR_DIAGNOSTICS}
+    total = {name: 0 for name in DIAGNOSTIC_COUNTS}
     for module in modules:
         counts, unexplained = classify_diagnostics(diagnostics_path(module).read_text())
         if unexplained:
@@ -515,48 +741,45 @@ def diagnostic_census(modules: list[str]) -> dict[str, int]:
 # the code the C generator emitted the archive's C from).  Each C function is
 # found by the generator's own naming (an `@[export]` name, else the mangled
 # name under its package prefix), and each `@[extern]` declaration by its C
-# name.  Input lines `var<TAB>symbol<TAB>N` ask for the IR type of variable
-# `x_N` (a parameter, a `let`, or a join point's parameter) in the function
-# compiled to `symbol`; `ret<TAB>symbol` asks for the result type of the
-# function or extern compiled to `symbol`.  An answer that cannot be found is
+# name.  Input lines `ret<TAB>symbol` ask for the result type of the function
+# or extern compiled to `symbol`; `ap<TAB>symbol<TAB>N` for the types of the
+# closure applications of N arguments (`lean_apply_N`, `m` past 16) the IR of
+# the function compiled to `symbol` binds, comma-separated (empty for none).  An answer that cannot be found is
 # `?`, which the check refuses.
 DROPPED_IR_PROBE_TEMPLATE = """import Lean
 open Lean IR
 
-partial def varType (n : Nat) : FnBody → Option IRType
-  | .vdecl x ty _ b => if x.idx == n then some ty else varType n b
-  | .jdecl _ xs v b =>
-    match xs.find? (·.x.idx == n) with
-    | some p => some p.ty
-    | none => (varType n v).orElse fun _ => varType n b
-  | .case _ _ _ cs => cs.findSome? fun c => varType n c.body
-  | b => if b.isTerminal then none else varType n b.body
+partial def apTypes (arity : String) : FnBody → Array IRType
+  | .vdecl _ ty (.ap _ ys) b =>
+    (if arity == (if ys.size > 16 then "m" else toString ys.size) then #[ty] else #[]) ++ apTypes arity b
+  | .jdecl _ _ v b => apTypes arity v ++ apTypes arity b
+  | .case _ _ _ cs => cs.foldl (fun a c => a ++ apTypes arity c.body) #[]
+  | b => if b.isTerminal then #[] else apTypes arity b.body
 
 def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  let env ← importModules (#[@ROOTS@].map ({ module := · })) {} (loadExts := true)
-  let mut fns : Std.HashMap String Decl := {}
+  let env ← importModules (#[@ROOTS@].map ({ module := · })) {}
+  let mut fns : Std.HashMap String FnBody := {}
   let mut rets : Std.HashMap String IRType := {}
   for i in [0:env.header.moduleNames.size] do
     for d in declMapExt.getModuleEntries env i ++ declMapExt.getModuleIREntries env i do
       match d with
-      | .fdecl .. =>
+      | .fdecl _ _ _ body _ =>
         let stem := match getExportNameFor? env d.name with
           | some (.str .anonymous s) => s
           | _ => d.name.mangle (mkPackageSymbolPrefix (env.getModulePackageByIdx? i))
-        fns := fns.insert stem d
+        fns := fns.insert stem body
         rets := rets.insert stem d.resultType
       | .extern .. =>
         if let some c := getExternNameFor env `c d.name then
           unless fns.contains c do rets := rets.insert c d.resultType
   for line in ← IO.FS.lines args[0]! do
     match line.splitOn "\\t" with
-    | ["var", sym, n] =>
-      let ty := match fns.get? sym, n.toNat? with
-        | some (.fdecl _ xs _ body _), some k =>
-          ((xs.find? fun (p : Param) => p.x.idx == k).map Param.ty).orElse fun _ => varType k body
-        | _, _ => none
-      IO.println s!"var\\t{sym}\\t{n}\\t{(ty.map toString).getD "?"}"
+    | ["ap", sym, n] =>
+      let tys := match fns.get? sym with
+        | some body => some (",".intercalate ((apTypes n body).map toString).toList)
+        | none => none
+      IO.println s!"ap\t{sym}\t{n}\t{tys.getD "?"}"
     | ["ret", sym] => IO.println s!"ret\\t{sym}\\t{((rets.get? sym).map toString).getD "?"}"
     | _ => IO.eprintln s!"unreadable request: {line}"; return 1
   return 0
@@ -564,8 +787,9 @@ def main (args : List String) : IO UInt32 := do
 
 
 def dropped_ir_facts(requests: list[str], roots: list[str]) -> dict[tuple, str]:
-    """Answer `DROPPED_IR_PROBE_TEMPLATE`'s requests: `("var", symbol, N)` ->
-    IR type, `("ret", symbol)` -> result type; `?` where none is found."""
+    """Answer `DROPPED_IR_PROBE_TEMPLATE`'s requests: `("ret", symbol)` ->
+    result type, `("ap", symbol, N)` -> comma-separated types; `?` where none
+    is found."""
     if not requests:
         return {}
     probe_text = DROPPED_IR_PROBE_TEMPLATE.replace(
@@ -588,17 +812,18 @@ def _strip_casts(node: dict) -> dict:
     return node
 
 
-def _assigned_value(rhs: dict) -> tuple[str, str]:
-    """What one assignment stores: `("call", callee)`, `("var", name)`, or
-    `("other", kind)`, which no class admits."""
+def _assigned_value(rhs: dict) -> tuple[str, str, str | None]:
+    """What one assignment stores: `("call", callee, None)`, `("var", name,
+    declaration id)`, or `("other", kind, None)`, which no class admits."""
     rhs = _strip_casts(rhs)
     if rhs.get("kind") == "CallExpr" and rhs.get("inner"):
         callee = _strip_casts(rhs["inner"][0])
         if callee.get("kind") == "DeclRefExpr":
-            return ("call", callee.get("referencedDecl", {}).get("name", ""))
+            return ("call", callee.get("referencedDecl", {}).get("name", ""), None)
     if rhs.get("kind") == "DeclRefExpr":
-        return ("var", rhs.get("referencedDecl", {}).get("name", ""))
-    return ("other", str(rhs.get("kind")))
+        ref = rhs.get("referencedDecl", {})
+        return ("var", ref.get("name", ""), ref.get("id"))
+    return ("other", str(rhs.get("kind")), None)
 
 
 def _walk(node, fn):
@@ -611,8 +836,20 @@ def _walk(node, fn):
 def function_facts(function: dict, wanted: dict[int, str]) -> list[dict]:
     """The wanted variables (by the byte offset of their declaration) that one
     of clang's `FunctionDecl` nodes declares: each one's C type and every value
-    assigned to it."""
+    assigned to it.
+
+    A join point's parameter is a local the jumps to it assign from other
+    locals, so an assignment of one local to another is followed to the
+    values that local was assigned in turn, through any chain of copies: what
+    is recorded is the set of sources a value can come from.  A copy of a
+    parameter, or of a local never assigned, stays `("var", name)`, which no
+    class admits; a copy of a file-scope variable is `("global", name)`.
+    `applies` counts the function's closure applications by arity, which the
+    IR's `ap` bindings must match one for one."""
     found: dict[str, dict] = {}
+    local_assigns: dict[str, list[tuple[str, str, str | None]]] = {}
+    params: set[str] = set()
+    applies: dict[str, int] = {}
 
     def visit(node: dict) -> None:
         loc = node.get("loc", {})
@@ -627,16 +864,44 @@ def function_facts(function: dict, wanted: dict[int, str]) -> list[dict]:
     _walk(function, visit)
 
     def assign(node: dict) -> None:
+        if node.get("kind") == "ParmVarDecl":
+            params.add(node.get("id"))
+        if node.get("kind") == "CallExpr" and node.get("inner"):
+            callee = _strip_casts(node["inner"][0])
+            arity = re.fullmatch(r"lean_apply_(\d+|m)", callee.get("referencedDecl", {}).get("name", ""))
+            if callee.get("kind") == "DeclRefExpr" and arity:
+                applies[arity.group(1)] = applies.get(arity.group(1), 0) + 1
+        if node.get("kind") == "VarDecl":
+            local_assigns.setdefault(node["id"], [])
+            if node.get("inner"):
+                local_assigns[node["id"]].append(_assigned_value(node["inner"][0]))
         if node.get("kind") == "BinaryOperator" and node.get("opcode") == "=" and len(node.get("inner", [])) == 2:
             lhs = _strip_casts(node["inner"][0])
             target = lhs.get("referencedDecl", {}).get("id") if lhs.get("kind") == "DeclRefExpr" else None
-            if target in found:
-                found[target]["assigns"].append(_assigned_value(node["inner"][1]))
-        if node.get("kind") == "VarDecl" and node.get("id") in found and node.get("inner"):
-            found[node["id"]]["assigns"].append(_assigned_value(node["inner"][0]))
+            if target is not None:
+                local_assigns.setdefault(target, []).append(_assigned_value(node["inner"][1]))
+
+    def sources(decl: str) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        seen, todo = {decl}, list(local_assigns.get(decl, ()))
+        while todo:
+            kind, name, ref = todo.pop(0)
+            if kind == "var" and local_assigns.get(ref):
+                if ref not in seen:
+                    seen.add(ref)
+                    todo += local_assigns[ref]
+                continue
+            if kind == "var" and ref is not None and ref not in local_assigns and ref not in params:
+                kind = "global"
+            if (kind, name) not in out:
+                out.append((kind, name))
+        return out
 
     if found:
         _walk(function, assign)
+        for decl, fact in found.items():
+            fact["assigns"] = sources(decl)
+            fact["applies"] = applies
     return list(found.values())
 
 
@@ -650,8 +915,12 @@ def dropped_c_facts(source: Path, tc: dict[str, str], flags: list[str],
     one pretty-printed JSON value between a `    {` line and a `    }` line,
     and only an element that names a wanted variable is handed to `json`."""
     names = {f'"name": "{n}",' for n in wanted.values()} | {f'"name": "{n}"' for n in wanted.values()}
-    proc = subprocess.Popen([tc["clang"], *flags, "-fsyntax-only", "-Xclang", "-ast-dump=json",
-                             str(source)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    # The compile proper goes through the module's force wrapper, which calls
+    # every lazy cell's initializer; the generated text alone leaves the
+    # initializer of a cell nothing reads (a closed term a later pass made
+    # dead) unused, which is no fact about any dropped value.
+    proc = subprocess.Popen([tc["clang"], *flags, "-Wno-unused-function", "-fsyntax-only",
+                             "-Xclang", "-ast-dump=json", str(source)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             text=True)
     facts: list[dict] = []
     chunk: list[str] | None = None
@@ -692,7 +961,7 @@ def dropped_instances(stderr: str, source: Path) -> dict[int, tuple[str, str]]:
     out = {}
     for line in stderr.splitlines():
         match = DIAGNOSTIC.match(line)
-        if not match:
+        if not match or static_alias_instance(match):
             continue
         path, row, col = match.group("loc").rsplit(":", 2)
         name = DIAGNOSED_NAME.search(match.group("msg"))
@@ -703,24 +972,32 @@ def dropped_instances(stderr: str, source: Path) -> dict[int, tuple[str, str]]:
     return out
 
 
-def classify_dropped(diagnostic: str, fact: dict, ir_var: str, ir_ret) -> str | None:
+def classify_dropped(diagnostic: str, fact: dict, ir_ret, ir_ap=lambda arity: None,
+                     borrowed: frozenset[str] = frozenset()) -> str | None:
     """The class of one dropped value, or `None` (refused).
 
     * `scalar`: its C type is a C scalar.
     * `boxed`: a `lean_object*` only ever assigned `lean_box(...)`.
-    * `unboxed-call`: a `lean_object*` whose IR type (`ir_var`) is in
-      `UNBOXED_IR` and every assignment of which is `lean_box(...)` or a
-      call to a function whose IR result type (`ir_ret(callee)`) is too.
-    * `unboxed-binding`: as `unboxed-call`, where an assignment is a closure
-      application (`lean_apply_N`) or another variable (a join point's
-      argument), whose value is typed by the IR binding alone.
+    * `borrowed`: a `lean_object*` every source of which is `lean_box(...)`,
+      a call to a function in `borrowed` (a reference returned without an
+      increment) or a file-scope variable read without one: the value owns
+      no reference, so dropping it leaks none.
+    * `unboxed-call`: as `borrowed`, where a source is also a call to a
+      function whose IR result type (`ir_ret(callee)`) is in `UNBOXED_IR`.
+    * `unboxed-apply`: as `unboxed-call`, where a source is also a closure
+      application `lean_apply_N`, and `ir_ap(N)` -- the IR types of the
+      function's `ap` bindings of N arguments -- lists as many bindings as the
+      C function has `lean_apply_N` calls, every one in `UNBOXED_IR`.
     * `unset`: the `unused-variable` diagnostic's variable, never assigned.
 
-    Anything else -- an unknown C type, an IR type of `obj` or `tobj`, a callee
-    the IR does not know or that returns an object, an assignment of any other
-    form -- is refused: such a value may hold a heap object, and dropping it
-    leaks a reference."""
-    ctype, assigns = fact["ctype"], fact["assigns"]
+    Anything else -- an unknown C type, a callee the IR does not know or that
+    returns an object, a closure application the IR does not type unboxed, a
+    copy of a parameter, an assignment of any other form -- is refused: such a
+    value may hold a heap object, and dropping it leaks a reference.  Lean 4.37
+    emits C from the compiler's impure LCNF, whose bodies the environment does
+    not keep, so a variable's own type is no evidence here: each value is
+    judged by its sources (`function_facts` follows copies between locals)."""
+    ctype, assigns = fact["ctype"], [tuple(a) for a in fact["assigns"]]
     if diagnostic == "unused-variable":
         return "unset" if ctype in OBJECT_C_TYPES and not assigns else None
     if diagnostic != "unused-but-set-variable" or not assigns:
@@ -731,19 +1008,48 @@ def classify_dropped(diagnostic: str, fact: dict, ir_var: str, ir_ret) -> str | 
         return None
     if all(a == ("call", "lean_box") for a in assigns):
         return "boxed"
-    if ir_var not in UNBOXED_IR:
-        return None
-    cls = "unboxed-call"
+    rank = {"borrowed": 0, "unboxed-call": 1, "unboxed-apply": 2}
+    cls = "borrowed"
     for kind, name in assigns:
-        if (kind, name) == ("call", "lean_box"):
+        if (kind, name) == ("call", "lean_box") or kind == "global" or (kind == "call" and name in borrowed):
             continue
-        if kind == "var" or (kind == "call" and re.fullmatch(r"lean_apply_(\d+|m)", name)):
-            cls = "unboxed-binding"
+        arity = re.fullmatch(r"lean_apply_(\d+|m)", name) if kind == "call" else None
+        if arity:
+            types = ir_ap(arity.group(1))
+            if (types is None or len(types) != fact.get("applies", {}).get(arity.group(1))
+                    or not all(t in UNBOXED_IR for t in types)):
+                return None
+            cls = "unboxed-apply"
             continue
         if kind == "call" and ir_ret(name) in UNBOXED_IR:
+            cls = max(cls, "unboxed-call", key=rank.__getitem__)
             continue
         return None
     return cls
+
+
+def borrowed_results(lean_h: str) -> frozenset[str]:
+    """`BORROWED_RESULT_CANDIDATES`, each confirmed against the toolchain's
+    lean.h: defined `static inline` once, with a body that calls only another
+    candidate or a field accessor (`BORROWED_BODY_CALLS`), so nothing in it
+    can take a reference.  Refuses a candidate lean.h does not define that
+    way."""
+    out = set()
+    for name in BORROWED_RESULT_CANDIDATES:
+        defs = re.findall(rf"^static inline [^;{{]*\b{name}\([^)]*\)\s*\{{(.*?)^\}}", lean_h,
+                          flags=re.MULTILINE | re.DOTALL)
+        calls = set(re.findall(r"\b(\w+)\s*\(", defs[0])) if len(defs) == 1 else {None}
+        if not calls <= BORROWED_BODY_CALLS | set(BORROWED_RESULT_CANDIDATES):
+            raise Refused(f"lean.h does not define {name} as a borrowed read")
+        out.add(name)
+    return frozenset(out)
+
+
+# The facts are cached under the object's key and the code that reads them: a
+# change to how the AST is read must not reuse facts read the old way.
+DROPPED_FACTS_READER = hashlib.sha256("".join(
+    inspect.getsource(f) for f in (_strip_casts, _assigned_value, _walk, function_facts, dropped_c_facts)
+).encode()).hexdigest()
 
 
 def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[str, str],
@@ -760,10 +1066,12 @@ def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[
         if not instances:
             continue
         cache = object_path(module).with_suffix(".dropped")
-        key = object_path(module).with_suffix(".o.key").read_text()
+        key = object_path(module).with_suffix(".o.key").read_text() + DROPPED_FACTS_READER
         cached = json.loads(cache.read_text()) if cache.is_file() else None
         if cached and cached.get("key") == key:
-            facts = cached["facts"]
+            # JSON gives the assignment pairs back as lists; the classes
+            # compare tuples.
+            facts = [dict(f, assigns=[tuple(a) for a in f["assigns"]]) for f in cached["facts"]]
         else:
             facts = dropped_c_facts(source, tc, flags, {o: n for o, (_, n) in instances.items()})
             cache.write_text(json.dumps({"key": key, "facts": facts}))
@@ -777,18 +1085,21 @@ def check_dropped_values(modules: list[str], sources: dict[str, Path], tc: dict[
     requests = []
     for facts in per_module.values():
         for f in facts:
-            if f["name"].startswith("x_"):
-                requests.append(f"var\t{f['function']}\t{f['name'][2:]}")
+            requests += [f"ap\t{f['function']}\t{m.group(1)}" for k, n in f["assigns"]
+                         if k == "call" and (m := re.fullmatch(r"lean_apply_(\d+|m)", n))]
             requests += [f"ret\t{n}" for k, n in f["assigns"] if k == "call"]
     ir = dropped_ir_facts(requests, roots)
+    borrowed = borrowed_results((Path(tc["prefix"]) / "include/lean/lean.h").read_text())
     counts = {c: 0 for c in DROPPED_CLASSES}
     refused = []
     for module, facts in per_module.items():
         for f in facts:
-            ir_var = ir.get(("var", f["function"], f["name"][2:]), "?")
-            cls = classify_dropped(f["diagnostic"], f, ir_var, lambda n: ir.get(("ret", n), "?"))
+            def ap(arity: str, fn: str = f["function"]) -> list[str] | None:
+                got = ir.get(("ap", fn, arity), "?")
+                return None if got == "?" else [t for t in got.split(",") if t]
+            cls = classify_dropped(f["diagnostic"], f, lambda n: ir.get(("ret", n), "?"), ap, borrowed)
             if cls is None:
-                refused.append(f"{module}: {f['function']}: {f['name']} ({f['ctype']}, IR {ir_var}, "
+                refused.append(f"{module}: {f['function']}: {f['name']} ({f['ctype']}, "
                                f"assigned {f['assigns']})")
             else:
                 counts[cls] += 1
@@ -888,19 +1199,27 @@ def check_archive_symbols(units: Symbols, module_count: int) -> set[str]:
     if ALLOCATOR_ENTRY not in unresolved:
         problems.append(f"the archive does not call {ALLOCATOR_ENTRY}: the small allocator "
                         "was not the configuration the objects were compiled against")
-    mimalloc = sorted(s for s in undefined_all | defined_all.keys() if MIMALLOC_SYMBOL.match(s))
+    mimalloc = sorted(s for s in undefined_all | defined_all.keys()
+                      if MIMALLOC_SYMBOL.match(s) and s not in ALLOCATOR_API)
     if mimalloc:
         problems.append(f"mimalloc symbols in the archive: {mimalloc[:8]}")
+    defined_api = sorted(ALLOCATOR_API & defined_all.keys())
+    if defined_api:
+        problems.append(f"the archive defines the heap's own calls {defined_api}")
     if problems:
         raise Refused("; ".join(problems[:12]))
     return unresolved
 
 
-def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> None:
-    """Each regenerated stdlib module defines exactly what the toolchain's object does.
+def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str],
+                          forces: dict[str, set[str]] | None = None) -> None:
+    """Each regenerated stdlib module defines exactly what the toolchain's object
+    does, and the force function of each of its once cells.
 
     `stdlib` is the set of initializers the closure's stdlib modules own; each
-    is matched to the toolchain's host object defining the same initializer."""
+    is matched to the toolchain's host object defining the same initializer.
+    `forces` maps an initializer to its module's cell force functions."""
+    forces = forces or {}
     host_owner = unit_initializers(host)
     our_owner = unit_initializers(ours)
     problems: list[str] = []
@@ -908,7 +1227,11 @@ def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> Non
         if init not in host_owner:
             problems.append(f"{init}: the toolchain's libraries define no such module")
             continue
-        mine = ours[our_owner[init]][0]
+        mine = set(ours[our_owner[init]][0])
+        missing = sorted(forces.get(init, set()) - mine)
+        if missing:
+            problems.append(f"{init}: no {missing[:4]}")
+        mine -= forces.get(init, set())
         theirs = host[host_owner[init]][0]
         if mine != theirs:
             problems.append(f"{init}: +{sorted(mine - theirs)[:4]} -{sorted(theirs - mine)[:4]}")
@@ -919,11 +1242,14 @@ def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> Non
 
 def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream_runtime: set[str],
                         builtins: Symbols, builtins_weak: set[str], hal: set[str],
-                        stdlib_externs: set[str]) -> dict[str, list[str]]:
+                        stdlib_externs: set[str],
+                        header_calls: frozenset[str] = frozenset()) -> dict[str, list[str]]:
     """Attribute each unresolved symbol to its provider, or `Refused`.
 
     `kernel_runtime` is the HAL's global functions; `builtins` compiler_builtins'
-    symbols with their binding.  Three duplicates are refused, because at the
+    symbols with their binding; `header_calls` the library calls lean.h's
+    inline code lowers to (`header_libcalls`), which no provider defines and
+    so must be unreachable like any other upstream function.  Three duplicates are refused, because at the
     image link whichever definition the linker prefers would silently decide
     the behaviour: a kernel `@[extern]` a runtime also defines, and a kernel
     runtime function compiler_builtins defines strongly.  (A weak builtin is
@@ -944,7 +1270,7 @@ def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream
             classes["runtime"].append(sym)
         elif sym in builtins_defined:
             classes["compiler-builtins"].append(sym)
-        elif sym in upstream_runtime or sym in stdlib_externs:
+        elif sym in upstream_runtime or sym in stdlib_externs or sym in header_calls:
             classes["unreachable"].append(sym)
         else:
             unattributed.append(sym)
@@ -1140,7 +1466,7 @@ def check_reachable_provided(reachable: set[str], classes: dict[str, list[str]])
     needed = sorted(reachable & unreachable)
     if needed:
         raise Refused(f"{len(needed)} symbol(s) the initializer or a kernel entry reaches that no "
-                      f"provider defines -- the kernel runtime must: {needed[:12]}")
+                      f"provider defines -- the kernel runtime must: {needed}")
     stray = sorted(reachable - set().union(*map(set, classes.values())))
     if stray:
         raise Refused(f"the reachable link names symbols the archive-level census did not: {stray[:8]}")
@@ -1148,6 +1474,48 @@ def check_reachable_provided(reachable: set[str], classes: dict[str, list[str]])
 
 def defined_symbols(path: Path) -> set[str]:
     return set().union(*(d for d, _ in nm(path).values()))
+
+
+LEAN_H_INLINE = re.compile(r"^static inline [^;(]*?\b(lean_\w+)\(", re.MULTILINE)
+
+
+def header_libcalls(tc: dict[str, str], flags: list[str]) -> set[str]:
+    """Every symbol outside lean.h's own `lean_*` namespace that lean.h's
+    inline code calls once compiled at the archive's flags.
+
+    Under soft-float the compiler lowers some builtins lean.h uses to library
+    calls -- `__builtin_elementwise_maximumnum` becomes C23's `fmaximum_num`
+    -- which no runtime defines: they are named by the header, not by any
+    library.  Derived by compiling one translation unit that takes the address
+    of every `static inline lean_*` function lean.h defines, so the compiler
+    emits each body, and reading the object's undefined symbols."""
+    with tempfile.TemporaryDirectory() as tmp:
+        unit, obj = Path(tmp) / "lean_h_inlines.c", Path(tmp) / "lean_h_inlines.o"
+        # The definitions the preprocessor keeps at these flags, not every
+        # spelling in the file (some sit under a configuration `#if`).
+        unit.write_text("#include <lean/lean.h>\n")
+        expanded = run([tc["clang"], *flags, "-E", "-P", str(unit)]).stdout
+        names = sorted(set(LEAN_H_INLINE.findall(expanded)))
+        if not names:
+            raise Refused("lean.h defines no static inline functions the builder can read")
+        unit.write_text("#include <lean/lean.h>\nvoid * const lean_h_inlines[] = {\n"
+                        + "".join(f"  (void *)&{n},\n" for n in names) + "};\n")
+        # Emitting every body emits the runtime-sized allocators too, whose
+        # `mi_malloc` call the kernel's stand-in refuses by design (no
+        # generated module makes one).  This unit reads the stand-in with that
+        # refusal removed, and the allocator's names are dropped below.
+        shim = Path(tmp) / "include"
+        (shim / "lean").mkdir(parents=True)
+        (shim / "lean/mimalloc.h").write_text(
+            re.sub(r"\s*__attribute__\(\(error\([^)]*\)\)\)", "",
+                   (SHIM_INCLUDE / "lean/mimalloc.h").read_text()))
+        probe_flags = [str(shim) if f == str(SHIM_INCLUDE) else f for f in flags]
+        if probe_flags == flags:
+            raise Refused("the archive's flags do not name the kernel's include directory")
+        run([tc["clang"], *probe_flags, "-Wno-error", "-c", str(unit), "-o", str(obj)])
+        undefined = set().union(*(u for _, u in nm(obj).values()))
+    return {s for s in undefined
+            if not s.startswith("lean_") and not MIMALLOC_SYMBOL.match(s) and s not in ALLOCATOR_API}
 
 
 def rust_target_builtins() -> Path:
@@ -1194,7 +1562,7 @@ def global_text(output: str) -> set[str]:
 def check_hal_providers(classes: dict[str, list[str]], hal_text: set[str]) -> None:
     """The `allocator`, `hal` and `runtime` classes name the HAL as provider;
     hold that to the HAL's object code.  Every symbol in those classes, and the
-    whole small-allocator API whether or not this archive calls each member,
+    whole small-object API whether or not this archive calls each member,
     must be a global function of the HAL's rlib."""
     wanted = set(classes["allocator"]) | set(classes["hal"]) | set(classes["runtime"]) | ALLOCATOR_API
     missing = sorted(wanted - hal_text)
@@ -1348,17 +1716,25 @@ def build(jobs: int) -> int:
     if tree is None:
         print("FAIL: git cannot name the working tree, so no build record can describe it")
         return 1
-    check_config((Path(tc["prefix"]) / "include/lean/config.h").read_text(),
-                 (SHIM_INCLUDE / "lean/config.h").read_text())
-    print("[3/8] allocator configuration: toolchain config.h with LEAN_MIMALLOC -> LEAN_SMALL_ALLOCATOR")
+    check_config((Path(tc["prefix"]) / "include/lean/config.h").read_text())
+    check_shim({h.relative_to(SHIM_INCLUDE).as_posix() for h in SHIM_INCLUDE.rglob("*") if h.is_file()},
+               (Path(tc["prefix"]) / "include/lean/lean.h").read_text(),
+               (SHIM_INCLUDE / "lean/mimalloc.h").read_text())
+    print("[3/8] allocator configuration: toolchain config.h (LEAN_MIMALLOC), the kernel's mimalloc.h stand-in")
     build_package_c(package)
     parallel(lambda m: generate_one_stdlib_c(m, tc), stdlib, jobs)
     print(f"[4/8] C: Lake `c` facet for the package, regenerated stdlib C cached under {tc['githash'][:12]}")
     flags = compile_flags(tc)
     prepare_objects(object_cache_stamp(tc, flags, header_digests()))
     sources = [(m, package_c(m)) for m in package] + [(m, stdlib_c(m, tc)) for m in stdlib]
+    exports = sorted(set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
+                                   for m in package)))
+    reader_roots = [module_initializer(package_c(ROOT_MODULE).read_text())] + exports
     parallel(lambda item: compile_one(item, tc, flags), sources, jobs)
     build_archive(package + stdlib, tc)
+    cells = cells_of(sources)
+    live = force_live_cells(cells, [(reader_roots, ARCHIVE)], ROOT_MODULE, package_c(ROOT_MODULE), tc, flags,
+                            package + stdlib, ARCHIVE)
     census = diagnostic_census(package + stdlib)
     dropped = check_dropped_values(package + stdlib, dict(sources), tc, flags, [ROOT_MODULE])
     print(f"[5/8] compiled {len(sources)} modules and archived {ARCHIVE.relative_to(REPO)}; "
@@ -1374,7 +1750,10 @@ def build(jobs: int) -> int:
                     if module_family(member_module(unit), STDLIB_PREFIXES)}
     if len(stdlib_inits) != len(stdlib):
         raise Refused(f"{len(stdlib_inits)} stdlib initializers for {len(stdlib)} stdlib modules")
-    check_stdlib_fidelity(units, host, stdlib_inits)
+    cell_forces: dict[str, set[str]] = {}
+    for module, path in sources:
+        cell_forces[module_initializer(path.read_text())] = {force_cell_name(c) for _, c in once_cells(path.read_text())}
+    check_stdlib_fidelity(units, host, stdlib_inits, cell_forces)
     prefix = Path(tc["prefix"])
     rlib = hal_rlib()
     hal_text = global_text(run([fp_gate.rust_llvm_tool("llvm-nm"), "-g", "-P", str(rlib)]).stdout)
@@ -1389,6 +1768,7 @@ def build(jobs: int) -> int:
         hal=extern_symbols([REPO / (m.replace(".", "/") + ".lean") for m in package]),
         stdlib_externs=extern_symbols(
             [prefix / "src/lean" / (m.replace(".", "/") + ".lean") for m in stdlib]),
+        header_calls=frozenset(header_libcalls(tc, flags)),
     )
     write_unresolved_report(classes)
     print(f"[6/8] symbols: one initializer per module, all resolved, no duplicate definition, "
@@ -1400,16 +1780,24 @@ def build(jobs: int) -> int:
     check_image_link_paths(HAL_BUILD_SCRIPT.read_text())
     initializer = unit_initializers({u: d for u, d in units.items()
                                      if member_module(u) == ROOT_MODULE})
-    roots = sorted(initializer) + sorted(
-        set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
-                      for m in package)))
+    if sorted(initializer) != reader_roots[:1]:
+        raise Refused(f"the root object's initializer {sorted(initializer)} is not its C's {reader_roots[:1]}")
+    roots = sorted(initializer) + [FORCE_ALL[ROOT_MODULE]] + exports
     reachable = reachable_unresolved(roots)
     check_reachable_provided(reachable, classes)
     # WS-ZA ZA5.13: the exerciser's archive and roots, linked by its image alone.
     ex_package = exerciser_modules(closure, staged_modules())
     build_package_c(ex_package)
-    parallel(lambda item: compile_one(item, tc, flags), [(m, package_c(m)) for m in ex_package], jobs)
+    ex_sources = [(m, package_c(m)) for m in ex_package]
+    parallel(lambda item: compile_one(item, tc, flags), ex_sources, jobs)
     build_archive(ex_package, tc, EXERCISER_ARCHIVE)
+    ex_exports = sorted(set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
+                                      for m in ex_package)))
+    ex_reader_roots = [module_initializer(package_c(EXERCISER_ROOT_MODULE).read_text())] + ex_exports
+    ex_live = force_live_cells(cells + cells_of(ex_sources),
+                               [(reader_roots, ARCHIVE), (ex_reader_roots, EXERCISER_ARCHIVE)],
+                               EXERCISER_ROOT_MODULE, package_c(EXERCISER_ROOT_MODULE), tc, flags,
+                               ex_package, EXERCISER_ARCHIVE, already=set(live))
     diagnostic_census(ex_package)
     check_dropped_values(ex_package, {m: package_c(m) for m in ex_package}, tc, flags,
                          [ROOT_MODULE, EXERCISER_ROOT_MODULE])
@@ -1417,19 +1805,17 @@ def build(jobs: int) -> int:
     check_exerciser_symbols(units, ex_units, len(ex_package))
     ex_initializer = unit_initializers({u: d for u, d in ex_units.items()
                                         if member_module(u) == EXERCISER_ROOT_MODULE})
-    ex_roots = sorted(ex_initializer) + sorted(
-        set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
-                      for m in ex_package)))
+    ex_roots = sorted(ex_initializer) + [FORCE_ALL[EXERCISER_ROOT_MODULE]] + ex_exports
     ex_reachable = reachable_unresolved(roots, [(EXERCISER_ROOTS_SCRIPT, ex_roots, EXERCISER_ARCHIVE)])
     check_reachable_provided(ex_reachable, classes)
     print(f"      exerciser: {len(ex_package)} module(s) beyond the kernel's closure "
           f"-> {EXERCISER_ARCHIVE.relative_to(REPO)}, no symbol shared with the kernel's archive; "
-          f"its image's link adds {len(ex_roots) - 1} export(s) and needs {len(ex_reachable)} "
+          f"its image's link adds its force function and {len(ex_roots) - 2} export(s) and needs {len(ex_reachable)} "
           f"symbol(s), every one provided; roots -> {EXERCISER_ROOTS_SCRIPT.relative_to(REPO)}")
     check_runtime_githash(RUNTIME_ENVIRONMENT.read_text(), tc["githash"])
     print(f"[7/8] providers: the HAL's {RUST_TARGET} object code defines every allocator, hal and "
           f"runtime symbol ({len(classes['allocator'])} + {len(classes['hal'])} + "
-          f"{len(classes['runtime'])}); the link rooted at the initializer and {len(roots) - 1} "
+          f"{len(classes['runtime'])}); the link rooted at the initializer, the force function and {len(roots) - 2} "
           f"kernel export(s) needs {len(reachable)} symbol(s), every one provided; "
           f"the runtime's githash is the toolchain's; roots -> {ROOTS_SCRIPT.relative_to(REPO)}, "
           f"the file the kernel image links")
@@ -1451,7 +1837,8 @@ def build(jobs: int) -> int:
 # ---------------------------------------------------------------------------
 
 _TC_CONFIG = "#pragma once\n#include <lean/version.h>\n\n#define LEAN_MIMALLOC\n\n\n#define LEAN_IS_STAGE0 0\n"
-_SHIM_CONFIG = "/* c */\n#pragma once\n#include <lean/version.h>\n#define LEAN_SMALL_ALLOCATOR\n#define LEAN_IS_STAGE0 0\n"
+_SHIM_MIMALLOC = "/* c */\n#pragma once\n#include <stddef.h>\n#define MI_SMALL_SIZE_MAX 4096\nvoid mi_free(void * p);\n"
+_LEAN_H = "#define LEAN_OBJECT_SIZE_DELTA 8\n#define LEAN_MAX_SMALL_OBJECT_SIZE 4096\n"
 
 
 def _refused(fn, *args, **kwargs) -> bool:
@@ -1470,8 +1857,11 @@ def toolchain_fixture_failures(tc: dict[str, str]) -> list[str]:
     """The dropped-value check through the real tools, before any module compiles.
 
     The toolchain's clang, with the archive's own flags, on a fixture whose
-    dropped `x_2` holds the owned result of `l_owned`: it must be refused, and
-    the same diagnostic over a scalar classified.  A build whose tools no longer
+    dropped `v___x_2_` holds the owned result of `l_owned`: it must be refused,
+    and the same diagnostic over a scalar classified.  A join point's
+    parameter `v___y_6_`, copied from locals, is classified by what those
+    locals hold, and refused when one copy is of the function's parameter;
+    `v___y_7_`, a copy of a global, owns no reference.  A build whose tools no longer
     let the check see that difference is refused."""
     failures: list[str] = []
 
@@ -1484,40 +1874,50 @@ def toolchain_fixture_failures(tc: dict[str, str]) -> list[str]:
     fixture = """#include <lean/lean.h>
 lean_object* l_owned(lean_object*);
 uint8_t l_flag(lean_object*);
+extern lean_object* l_glob;
 LEAN_EXPORT lean_object* l_f(lean_object* x_1) {
 {
-@DECL@ x_2; uint8_t x_3; lean_object* x_4;
-x_2 = @CALL@(x_1);
-x_3 = l_flag(x_1);
-x_4 = lean_box(0);
+@DECL@ v___x_2_; uint8_t v___x_3_; lean_object* v___x_4_; lean_object* v___x_5_; lean_object* v___y_6_; lean_object* v___y_7_;
+v___x_2_ = @CALL@(x_1);
+v___x_3_ = l_flag(x_1);
+v___x_4_ = lean_box(0);
+v___x_5_ = lean_box(1);
+if (lean_is_scalar(x_1)) { v___y_6_ = v___x_5_; } else { v___y_6_ = @COPY@; }
+v___y_7_ = l_glob;
 return x_1;
 }
 }
 """
 
-    def fixture_classes(decl: str, call: str) -> dict[str, str | None]:
+    def fixture_classes(decl: str, call: str, copy: str = "v___x_5_") -> dict[str, str | None]:
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "fixture.c"
-            source.write_text(fixture.replace("@DECL@", decl).replace("@CALL@", call))
+            source.write_text(fixture.replace("@DECL@", decl).replace("@CALL@", call).replace("@COPY@", copy))
             result = run([tc["clang"], *flags, "-c", str(source), "-o", str(Path(tmp) / "fixture.o")])
             counts, unexplained = classify_diagnostics(result.stderr)
-            if unexplained or counts["unused-but-set-variable"] != 3:
+            if unexplained or counts["unused-but-set-variable"] != 5:
                 return {"diagnostics": f"{counts} {unexplained}"}
             instances = dropped_instances(result.stderr, source)
             facts = dropped_c_facts(source, tc, flags, {o: n for o, (_, n) in instances.items()})
-            ir_vars = {"x_2": "obj", "x_3": "u8", "x_4": "tagged"}
-            return {f["name"]: classify_dropped(instances[f["offset"]][0], f, ir_vars[f["name"]], rets)
+            return {f["name"]: classify_dropped(instances[f["offset"]][0], f, rets)
                     for f in facts}
 
     got = fixture_classes("lean_object*", "l_owned")
     expect(f"fixture: an owned call's dropped result refused, its siblings classified ({got})",
-           got == {"x_2": None, "x_3": "scalar", "x_4": "boxed"})
-    # The relation broken, the message kept: the same `variable 'x_2' set but
+           got == {"v___x_2_": None, "v___x_3_": "scalar", "v___x_4_": "boxed", "v___y_6_": "boxed",
+                   "v___y_7_": "borrowed"})
+    # The relation broken, the message kept: the same `variable 'v___x_2_' set but
     # not used`, once over a scalar the call returns and once over the heap
     # object.
     got = fixture_classes("uint8_t", "l_flag")
     expect(f"fixture: the same diagnostic over a scalar is classified ({got})",
-           got == {"x_2": "scalar", "x_3": "scalar", "x_4": "boxed"})
+           got == {"v___x_2_": "scalar", "v___x_3_": "scalar", "v___x_4_": "boxed", "v___y_6_": "boxed",
+                   "v___y_7_": "borrowed"})
+    # A copy of the parameter, whose value the function does not know.
+    got = fixture_classes("uint8_t", "l_flag", "x_1")
+    expect(f"fixture: a join-point parameter copied from the function's parameter is refused ({got})",
+           got == {"v___x_2_": "scalar", "v___x_3_": "scalar", "v___x_4_": "boxed", "v___y_6_": None,
+                   "v___y_7_": "borrowed"})
     return failures
 
 
@@ -1567,27 +1967,36 @@ def self_test() -> int:
         expect(f"exerciser archive refused: {label}",
                _refused(check_exerciser_symbols, kernel_units, ex_units, count))
 
-    expect("the shim relation holds", not _refused(check_config, _TC_CONFIG, _SHIM_CONFIG))
-    for label, tc_text, shim_text in [
-        ("shim keeps mimalloc", _TC_CONFIG, _SHIM_CONFIG + "#define LEAN_MIMALLOC\n"),
-        ("shim drops the small allocator", _TC_CONFIG, _SHIM_CONFIG.replace("#define LEAN_SMALL_ALLOCATOR\n", "")),
-        ("shim changes a kept value", _TC_CONFIG, _SHIM_CONFIG.replace("STAGE0 0", "STAGE0 1")),
-        ("shim drops the version include", _TC_CONFIG, _SHIM_CONFIG.replace("#include <lean/version.h>\n", "")),
-        ("toolchain adds an unclassified macro", _TC_CONFIG + "#define LEAN_NEW 1\n", _SHIM_CONFIG),
-        ("toolchain drops a classified macro", _TC_CONFIG.replace("#define LEAN_IS_STAGE0 0\n", ""), _SHIM_CONFIG),
-        ("shim carries a conditional", _TC_CONFIG, _SHIM_CONFIG + "#ifdef X\n#endif\n"),
-        ("a macro defined twice", _TC_CONFIG, _SHIM_CONFIG + "#define LEAN_IS_STAGE0 0\n"),
+    expect("the toolchain configuration is classified", not _refused(check_config, _TC_CONFIG))
+    for label, tc_text in [
+        ("toolchain adds an unclassified macro", _TC_CONFIG + "#define LEAN_NEW 1\n"),
+        ("toolchain drops a classified macro", _TC_CONFIG.replace("#define LEAN_IS_STAGE0 0\n", "")),
+        ("toolchain drops mimalloc", _TC_CONFIG.replace("#define LEAN_MIMALLOC\n", "")),
+        ("toolchain gives mimalloc a value", _TC_CONFIG.replace("#define LEAN_MIMALLOC\n", "#define LEAN_MIMALLOC 0\n")),
+        ("toolchain carries a conditional", _TC_CONFIG + "#ifdef X\n#endif\n"),
+        ("a macro defined twice", _TC_CONFIG + "#define LEAN_IS_STAGE0 0\n"),
     ]:
-        expect(f"config refused: {label}", _refused(check_config, tc_text, shim_text))
+        expect(f"config refused: {label}", _refused(check_config, tc_text))
+    expect("the stand-in relation holds", not _refused(check_shim, set(SHIM_FILES), _LEAN_H, _SHIM_MIMALLOC))
+    for label, files, lean_h, shim in [
+        ("a config.h shim beside it", set(SHIM_FILES) | {"lean/config.h"}, _LEAN_H, _SHIM_MIMALLOC),
+        ("no stand-in", set(), _LEAN_H, _SHIM_MIMALLOC),
+        ("mimalloc's own small limit", set(SHIM_FILES), _LEAN_H, _SHIM_MIMALLOC.replace("4096", "1024")),
+        ("lean.h's limit moves", set(SHIM_FILES), _LEAN_H.replace("4096", "8192"), _SHIM_MIMALLOC),
+        ("an extra macro", set(SHIM_FILES), _LEAN_H, _SHIM_MIMALLOC + "#define MI_X 1\n"),
+        ("the limit commented out", set(SHIM_FILES), _LEAN_H,
+         _SHIM_MIMALLOC.replace("#define MI_SMALL_SIZE_MAX 4096", "// #define MI_SMALL_SIZE_MAX 4096")),
+    ]:
+        expect(f"stand-in refused: {label}", _refused(check_shim, files, lean_h, shim))
     expect("a define hidden in a comment is not a define",
            config_items("/* #define LEAN_MIMALLOC */\n// #define X\n")[0] == {})
 
     expect("module header read", header_module("// Lean compiler output\n// Module: Init.Core\n") == "Init.Core")
     expect("no header, no module", header_module("#include <lean/lean.h>\n") is None)
 
-    parsed = parse_nm("A.o:\ninitialize_A T 0 10\nlean_alloc_small U 0 0\n\n"
+    parsed = parse_nm("A.o:\ninitialize_A T 0 10\nlean_alloc_small_object_core U 0 0\n\n"
                       "B.o:\ninitialize_B T 0 4\ninitialize_A U 0 0\n", "lib.a")
-    expect("nm parsed per member", parsed == {"lib.a[A.o]#1": ({"initialize_A"}, {"lean_alloc_small"}),
+    expect("nm parsed per member", parsed == {"lib.a[A.o]#1": ({"initialize_A"}, {"lean_alloc_small_object_core"}),
                                               "lib.a[B.o]#2": ({"initialize_B"}, {"initialize_A"})})
     same_name = parse_nm("Grind.o:\ninitialize_Init_Grind T 0 1\n\n"
                          "Grind.o:\ninitialize_Init_Data_String_Grind T 0 1\n", "libInit.a")
@@ -1598,9 +2007,10 @@ def self_test() -> int:
     expect("an unreadable nm line refused", _refused(parse_nm, "garbage\n", "x"))
     expect("our member names are modules", member_module("lib.a[Init.Data.List.Basic.o]#3") == "Init.Data.List.Basic")
 
-    base = dict(A=(["initialize_A", "f"], ["lean_alloc_small"]), B=(["initialize_B"], ["initialize_A", "f"]))
+    base = dict(A=(["initialize_A", "f"], ["lean_alloc_small_object_core", "mi_free"]),
+                B=(["initialize_B"], ["initialize_A", "f"]))
     expect("a sound archive passes, unresolved derived",
-           check_archive_symbols(_units(**base), 2) == {"lean_alloc_small"})
+           check_archive_symbols(_units(**base), 2) == {"lean_alloc_small_object_core", "mi_free"})
     for label, units, count in [
         ("a missing module", _units(**base), 3),
         ("an initializer referenced and not defined",
@@ -1609,36 +2019,83 @@ def self_test() -> int:
         ("an object with two initializers", _units(A=base["A"], B=(["initialize_B", "initialize_C"], [])), 2),
         ("a symbol defined twice", _units(A=base["A"], B=(["initialize_B", "f"], [])), 2),
         ("no small-allocator call", _units(A=(["initialize_A"], []), B=(["initialize_B"], [])), 2),
-        ("a mimalloc reference", _units(A=base["A"], B=(["initialize_B"], ["mi_free"])), 2),
+        ("a mimalloc reference", _units(A=base["A"], B=(["initialize_B"], ["mi_malloc"])), 2),
+        ("the heap's call defined in the archive", _units(A=base["A"], B=(["initialize_B", "mi_free"], [])), 2),
     ]:
         expect(f"archive refused: {label}", _refused(check_archive_symbols, units, count))
 
-    ours = _units(I=(["initialize_I", "l_x"], []), S=(["initialize_S", "l_y"], []))
+    ours = _units(I=(["initialize_I", "l_x", "lean_force_once__c0"], []),
+                  S=(["initialize_S", "l_y"], []))
+    forces = {"initialize_I": {"lean_force_once__c0"}, "initialize_S": set()}
     host = {"libInit.a[I.o]": ({"initialize_I", "l_x"}, set()),
             "libStd.a[S.o]": ({"initialize_S", "l_y"}, set()),
             "libStd.a[T.o]": ({"initialize_T"}, set())}
-    expect("matching stdlib passes", not _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"}))
+    gc = ("removing unused section x/libk.a(M.o):(.text.lean_force_once__a)\n"
+          "removing unused section x/libk.a(M.o):(.text.lean_force_once__b)\n"
+          "removing unused section x/libk.a(M.o):(.text._init_b)\n")
+    expect("a cell whose initializer the gc link kept is live, a removed one is not",
+           live_from_gc_report([("M", "a"), ("M", "b")], gc) == [("M", "a")])
+    expect("a cell whose force function the report never names refused",
+           _refused(live_from_gc_report, [("M", "a"), ("N", "a")], gc))
+    expect("a cell of another member is not read off this member's removal",
+           _refused(live_from_gc_report, [("M", "a"), ("M2", "b")], gc))
+    wrapped = force_wrapper(Path("/s.c"), "static lean_once_cell_t l_c_once = LEAN_ONCE_CELL_INITIALIZER;\n"
+                            "static lean_object* l_c;\nstatic lean_object* _init_l_c(void){\n",
+                            Path("/w.c"), ("lean_force_once_cells", ["lean_force_once__l_c"]))
+    expect("each cell gets its own force function, and the aggregate calls the live ones",
+           "LEAN_EXPORT void lean_force_once__l_c(void) { (void)lean_obj_once(&l_c, &l_c_once, _init_l_c); }"
+           in wrapped and "    lean_force_once__l_c();" in wrapped)
+    expect("matching stdlib passes",
+           not _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"}, forces))
+    expect("a stdlib module without a cell's force function refused",
+           _refused(check_stdlib_fidelity, _units(I=(["initialize_I", "l_x"], []), S=(["initialize_S", "l_y"], [])),
+                    host, {"initialize_I", "initialize_S"}, forces))
+    expect("a force function for no cell is drift",
+           _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"},
+                    {"initialize_I": set(), "initialize_S": set()}))
     drift = dict(host)
     drift["libStd.a[S.o]"] = ({"initialize_S", "l_y", "l_z"}, set())
-    expect("stdlib drift refused", _refused(check_stdlib_fidelity, ours, drift, {"initialize_I", "initialize_S"}))
+    expect("stdlib drift refused",
+           _refused(check_stdlib_fidelity, ours, drift, {"initialize_I", "initialize_S"}, forces))
     expect("a stdlib module the toolchain lacks refused",
            _refused(check_stdlib_fidelity, ours, {k: v for k, v in host.items() if "I.o" not in k},
-                    {"initialize_I", "initialize_S"}))
+                    {"initialize_I", "initialize_S"}, forces))
 
     counts, other = classify_diagnostics(
-        "a.c:1:2: warning: variable 'x_14' set but not used [-Wunused-but-set-variable]\n"
+        "a.c:1:2: warning: variable 'v___x_14_' set but not used [-Wunused-but-set-variable]\n"
         "b.c:3:4: warning: unused variable 'res' [-Wunused-variable]\n"
         "2 warnings generated.\n")
     expect("the generator's two shapes are classified",
-           counts == {"unused-but-set-variable": 1, "unused-variable": 1} and not other)
+           counts == {"unused-but-set-variable": 1, "unused-variable": 1, STATIC_ALIAS: 0} and not other)
+    with tempfile.TemporaryDirectory() as scratch:
+        src = Path(scratch) / "m.c"
+        src.write_text("static const lean_object* l_c___closed__0 = (const lean_object*)&l_c___closed__0_value;\n"
+                       "static const lean_object* l_c___closed__1 = (const lean_object*)&l_c___closed__0_value;\n"
+                       "static lean_object* l_c___closed__2 = (lean_object*)&l_c___closed__2_value;\n")
+        alias = f"{src}:1:27: warning: unused variable 'l_c___closed__0' [-Wunused-variable]"
+        counts, other = classify_diagnostics(alias + "\n")
+        expect("an unused static closed-term alias is its own shape",
+               counts[STATIC_ALIAS] == 1 and not other)
+        expect("an alias is no dropped value", dropped_instances(alias + "\n", src) == {})
+        for label, line in [
+            ("an alias of another variable's object",
+             f"{src}:2:27: warning: unused variable 'l_c___closed__1' [-Wunused-variable]"),
+            ("a mutable alias", f"{src}:3:21: warning: unused variable 'l_c___closed__2' [-Wunused-variable]"),
+            ("the message names another variable",
+             f"{src}:1:27: warning: unused variable 'l_c___closed__1' [-Wunused-variable]"),
+            ("the line is past the file", f"{src}:9:1: warning: unused variable 'l_c___closed__0' [-Wunused-variable]"),
+            ("another flag on the alias line",
+             f"{src}:1:27: warning: unused variable 'l_c___closed__0' [-Wunused-const-variable]"),
+        ]:
+            expect(f"static alias refused: {label}", bool(classify_diagnostics(line)[1]))
     for label, line in [
         ("a named variable set but not used",
          "a.c:1:2: warning: variable 'count' set but not used [-Wunused-but-set-variable]"),
         ("an unused variable other than the initializer's",
-         "a.c:1:2: warning: unused variable 'x_3' [-Wunused-variable]"),
+         "a.c:1:2: warning: unused variable 'v___x_3_' [-Wunused-variable]"),
         ("any other diagnostic", "a.c:1:2: warning: implicit conversion loses precision [-Wshorten-64-to-32]"),
         ("a generator shape reported as an error",
-         "a.c:1:2: error: variable 'x_1' set but not used [-Werror,-Wunused-but-set-variable]"),
+         "a.c:1:2: error: variable 'v___x_1_' set but not used [-Werror,-Wunused-but-set-variable]"),
         ("an unparsed diagnostic line", "fatal error: too many errors emitted"),
         ("a note", "a.c:1:2: note: declared here"),
         ("a summary that also counts errors", "1 warning and 1 error generated."),
@@ -1647,51 +2104,96 @@ def self_test() -> int:
 
     # The dropped-value check: each class, each refusal, and the relation
     # broken under an unchanged diagnostic.
-    def fact(ctype, assigns, name="x_2"):
+    def fact(ctype, assigns, name="v___x_2_"):
         return {"function": "l_f", "name": name, "offset": 0, "ctype": ctype, "assigns": assigns}
     rets = {"l_flag": "u8", "l_unit": "void", "l_owned": "obj", "l_maybe": "tobj"}.get
     obj, bset = "lean_object *", "unused-but-set-variable"
     for label, args, want in [
-        ("a C scalar", (bset, fact("unsigned char", [("call", "l_flag")]), "?", rets), "scalar"),
-        ("a lean_box", (bset, fact(obj, [("call", "lean_box")]), "?", rets), "boxed"),
-        ("a call whose IR result is unit", (bset, fact(obj, [("call", "l_unit")]), "void", rets),
+        ("a C scalar", (bset, fact("unsigned char", [("call", "l_flag")]), rets), "scalar"),
+        ("a lean_box", (bset, fact(obj, [("call", "lean_box")]), rets), "boxed"),
+        ("a lean_box read back from the cache as a list", (bset, fact(obj, [["call", "lean_box"]]), rets), "boxed"),
+        ("a call whose IR result is unit", (bset, fact(obj, [("call", "l_unit")]), rets), "unboxed-call"),
+        ("a lean_box or a unit call", (bset, fact(obj, [("call", "lean_box"), ("call", "l_unit")]), rets),
          "unboxed-call"),
-        ("a closure application typed tagged", (bset, fact(obj, [("call", "lean_apply_2")]), "tagged", rets),
-         "unboxed-binding"),
-        ("a join point's argument typed void", (bset, fact(obj, [("var", "x_9")]), "void", rets),
-         "unboxed-binding"),
-        ("the initializer's unassigned res", ("unused-variable", fact(obj, [], "res"), "?", rets), "unset"),
-        ("a call returning an owned object", (bset, fact(obj, [("call", "l_owned")]), "obj", rets), None),
-        ("an owned result under a binding the IR calls tagged",
-         (bset, fact(obj, [("call", "l_owned")]), "tagged", rets), None),
-        ("a call whose IR result may be an object", (bset, fact(obj, [("call", "l_maybe")]), "tobj", rets), None),
-        ("a callee the IR does not know", (bset, fact(obj, [("call", "l_unknown")]), "tagged", rets), None),
-        ("a closure application typed obj", (bset, fact(obj, [("call", "lean_apply_1")]), "obj", rets), None),
-        ("a binding the IR does not know", (bset, fact(obj, [("var", "x_9")]), "?", rets), None),
-        ("another pointer type", (bset, fact("lean_ctor_object *", [("call", "lean_box")]), "?", rets), None),
-        ("an assignment of another form", (bset, fact(obj, [("other", "ConditionalOperator")]), "tagged", rets),
+        ("the initializer's unassigned res", ("unused-variable", fact(obj, [], "res"), rets), "unset"),
+        ("a call returning an owned object", (bset, fact(obj, [("call", "l_owned")]), rets), None),
+        ("a unit call beside an owned one", (bset, fact(obj, [("call", "l_unit"), ("call", "l_owned")]), rets),
          None),
-        ("a set-but-unused variable never assigned", (bset, fact(obj, []), "void", rets), None),
+        ("a call whose IR result may be an object", (bset, fact(obj, [("call", "l_maybe")]), rets), None),
+        ("a callee the IR does not know", (bset, fact(obj, [("call", "l_unknown")]), rets), None),
+        ("a closure application the IR does not type", (bset, fact(obj, [("call", "lean_apply_2")]), rets), None),
+        ("another variable", (bset, fact(obj, [("var", "v___x_9_")]), rets), None),
+        ("another pointer type", (bset, fact("lean_ctor_object *", [("call", "lean_box")]), rets), None),
+        ("an assignment of another form", (bset, fact(obj, [("other", "ConditionalOperator")]), rets), None),
+        ("a set-but-unused variable never assigned", (bset, fact(obj, []), rets), None),
         ("an unused variable that is assigned", ("unused-variable", fact(obj, [("call", "lean_box")], "res"),
-                                                 "?", rets), None),
+                                                 rets), None),
     ]:
         expect(f"dropped value: {label}", classify_dropped(*args) == want)
+    # Borrowed reads, globals and closure applications, each against its
+    # relation broken.
+    borrowed = frozenset({"lean_array_fget_borrowed"})
+    aps = {"2": ["tagged"], "3": ["tagged", "obj"]}.get
+    def apfact(assigns, applies):
+        return dict(fact(obj, assigns), applies=applies)
+    for label, args, want in [
+        ("a borrowed array read", (bset, fact(obj, [("call", "lean_array_fget_borrowed")]), rets, aps, borrowed),
+         "borrowed"),
+        ("a copy of a global", (bset, fact(obj, [("global", "l_g")]), rets, aps, borrowed), "borrowed"),
+        ("a borrowed read beside a unit call",
+         (bset, fact(obj, [("global", "l_g"), ("call", "l_unit")]), rets, aps, borrowed), "unboxed-call"),
+        ("a closure application the IR types tagged, once each",
+         (bset, apfact([("call", "lean_apply_2")], {"2": 1}), rets, aps, borrowed), "unboxed-apply"),
+        ("a borrowed read not in the confirmed set",
+         (bset, fact(obj, [("call", "lean_array_fget_borrowed")]), rets, aps, frozenset()), None),
+        ("more C applications than IR bindings",
+         (bset, apfact([("call", "lean_apply_2")], {"2": 2}), rets, aps, borrowed), None),
+        ("an application the IR binds as an object among others",
+         (bset, apfact([("call", "lean_apply_3")], {"3": 2}), rets, aps, borrowed), None),
+        ("an application of an arity the IR does not bind",
+         (bset, apfact([("call", "lean_apply_4")], {"4": 1}), rets, aps, borrowed), None),
+        ("a global beside an owned call",
+         (bset, fact(obj, [("global", "l_g"), ("call", "l_owned")]), rets, aps, borrowed), None),
+    ]:
+        expect(f"dropped value: {label}", classify_dropped(*args) == want)
+    good_h = ("static inline b_lean_obj_res lean_array_get_core(b_lean_obj_arg o, size_t i) {\n"
+              "    return lean_to_array(o)->m_data[i];\n}\n"
+              "static inline lean_obj_res lean_array_fget_borrowed(b_lean_obj_arg a, b_lean_obj_arg i) {\n"
+              "    return lean_array_get_core(a, lean_unbox(i));\n}\n"
+              "static inline b_lean_obj_res lean_ctor_get(b_lean_obj_arg o, unsigned i) {\n"
+              "    assert(i < lean_ctor_num_objs(o));\n    return lean_ctor_obj_cptr(o)[i];\n}\n")
+    expect("lean.h's borrowed reads confirmed",
+           not _refused(borrowed_results, good_h)
+           and borrowed_results(good_h) == frozenset(BORROWED_RESULT_CANDIDATES))
+    expect("a borrowed read that takes a reference refused",
+           _refused(borrowed_results, good_h.replace("    return lean_to_array(o)->m_data[i];",
+                                                     "    lean_inc(o);\n    return lean_to_array(o)->m_data[i];")))
+    expect("a borrowed read that calls out refused",
+           _refused(borrowed_results, good_h.replace("lean_array_get_core(a, lean_unbox(i))",
+                                                     "lean_array_get_panic(a)")))
+    expect("a borrowed read lean.h no longer defines refused",
+           _refused(borrowed_results, good_h.replace("lean_ctor_get(", "lean_ctor_get_x(")))
 
     # The same check through the real tools runs where the tools are: at the
     # start of every archive build (`toolchain_fixture_failures`), since Tier 0
     # has no Lean toolchain.
 
     bi = {"cb": ({"__adddf3", "sin", "pow"}, set())}
-    got = classify_unresolved({"lean_alloc_small", "lean_inc", "__adddf3", "ffi_x", "sin", "lean_io_x"},
+    got = classify_unresolved({"lean_alloc_small_object_core", "lean_inc", "__adddf3", "ffi_x", "sin", "lean_io_x"},
                               kernel_runtime={"lean_inc", "ffi_x"}, upstream_runtime={"lean_inc", "lean_io_x"},
                               builtins=bi, builtins_weak={"pow"}, hal={"ffi_x"},
                               stdlib_externs={"sin", "cosh"})
     expect("each unresolved symbol goes to its first provider",
-           got == {"allocator": ["lean_alloc_small"], "hal": ["ffi_x"], "runtime": ["lean_inc"],
+           got == {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": ["lean_inc"],
                    "compiler-builtins": ["__adddf3", "sin"], "unreachable": ["lean_io_x"]})
     kw = dict(kernel_runtime=set(), upstream_runtime=set(), builtins={}, builtins_weak=set(),
               hal=set(), stdlib_externs=set())
     expect("an unattributed symbol refused", _refused(classify_unresolved, {"memcpy"}, **kw))
+    expect("a library call lean.h lowers to is upstream, so unreachable",
+           classify_unresolved({"fmaximum_num"}, **kw, header_calls=frozenset({"fmaximum_num"}))
+           == {"allocator": [], "hal": [], "runtime": [], "compiler-builtins": [], "unreachable": ["fmaximum_num"]})
+    expect("a library call lean.h does not make refused",
+           _refused(classify_unresolved, {"fmaximum_num"}, **kw, header_calls=frozenset({"fminimum_num"})))
     expect("a HAL symbol the upstream runtime also defines refused",
            _refused(classify_unresolved, {"ffi_x"}, **{**kw, "upstream_runtime": {"ffi_x"}, "hal": {"ffi_x"}}))
     expect("a HAL symbol compiler_builtins also defines refused",
@@ -1723,18 +2225,18 @@ def self_test() -> int:
     expect("a reachable set every provider covers passes",
            not _refused(check_reachable_provided, {"lean_inc", "ffi_x", "__adddf3"}, got))
 
-    nm_out = ("lib.rmeta:\nx.rcgu.o:\nlean_alloc_small T 0 160\nlean_free_small T 0 8\n"
-              "lean_small_mem_size T 0 8\nffi_x T 0 4\nffi_data D 0 8\nffi_ref U\n")
+    nm_out = ("lib.rmeta:\nx.rcgu.o:\nlean_alloc_small_object_core T 0 160\nmi_free T 0 8\n"
+              "ffi_x T 0 4\nffi_data D 0 8\nffi_ref U\n")
     expect("only global text symbols are providers", global_text(nm_out) ==
-           {"lean_alloc_small", "lean_free_small", "lean_small_mem_size", "ffi_x"})
+           {"lean_alloc_small_object_core", "mi_free", "ffi_x"})
     provided = global_text(nm_out)
-    called = {"allocator": ["lean_alloc_small"], "hal": ["ffi_x"], "runtime": []}
+    called = {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": []}
     expect("a HAL that defines its classes passes", not _refused(check_hal_providers, called, provided))
     for label, classes, text in [
         ("a hal symbol the HAL does not define", {**called, "hal": ["ffi_x", "ffi_y"]}, provided),
         ("a hal symbol the HAL defines only as data", {**called, "hal": ["ffi_data"]}, provided),
-        ("an allocator call the HAL does not define", called, provided - {"lean_alloc_small"}),
-        ("an allocator entry no object calls but the runtime will", called, provided - {"lean_small_mem_size"}),
+        ("an allocator call the HAL does not define", called, provided - {"lean_alloc_small_object_core"}),
+        ("an allocator entry no object calls but the runtime will", called, provided - {"mi_free"}),
         ("a runtime symbol the HAL does not define", {**called, "runtime": ["lean_apply_1"]}, provided),
     ]:
         expect(f"providers refused: {label}", _refused(check_hal_providers, classes, text))

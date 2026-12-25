@@ -85,7 +85,7 @@ theorem modifyObject (s : SystemState) (x : SeLe4n.ObjId) (f : KernelObject → 
     (hInv : s.objects.invExt) (hX : objectObservable ctx observer x = false) :
     hiddenObjectsWrite ctx observer s (s.modifyObject x f) :=
   ⟨rfl, fun k hk => by
-    rw [modifyObject_objects_getElem hInv, if_neg (fun e => by rw [← e, hX] at hk; cases hk)]⟩
+    rw [modifyObject_objects_getElem hInv, ite_eq_right (fun e => by rw [← e, hX] at hk; cases hk)]⟩
 
 theorem rewriteObject (s : SystemState) (x : SeLe4n.ObjId) (o : KernelObject)
     (h : s.rewriteAdmissible x o) (hInv : s.objects.invExt)
@@ -710,7 +710,7 @@ theorem finaliseThreadUnbindNotification_hidden (ctx : LabelingContext)
     intro e; rw [e, hTo] at hNo; cases hNo
   refine (SystemState.getTcb?_eq_some_iff _ _ _).mpr ?_
   unfold storeUnbindNotification
-  rw [modifyObject_objects_getElem hI1, if_neg hNe]
+  rw [modifyObject_objects_getElem hI1, ite_eq_right hNe]
   exact updateTcb_objects_self_of_tcb _ hInv hTo
 
 /-- **What a finalised thread's notification unbind leaves of the object
@@ -745,9 +745,9 @@ theorem finaliseThreadUnbindNotification_slots {s : SystemState} {tid : SeLe4n.T
   · subst hk
     have hNe : tid.toObjId ≠ ⟨t.boundNotificationCode⟩ := by
       intro e; rw [← e, hTo] at hNo; cases hNo
-    rw [if_pos rfl, SystemState.updateTcb_objects_ne _ _ _ _ hNe hInv, hNo]
+    rw [ite_eq_left rfl, SystemState.updateTcb_objects_ne _ _ _ _ hNe hInv, hNo]
     exact Or.inr (Or.inr ⟨n, _, rfl, rfl⟩)
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
     by_cases hk' : tid.toObjId = k
     · subst hk'
       rw [updateTcb_objects_self_of_tcb _ hInv hTo]
@@ -1648,7 +1648,7 @@ theorem returnUnheldSchedContext_preserves_projection (ctx : LabelingContext)
           unfold lookupTcb SystemState.getTcb? at hL1' ⊢
           split at hL1'
           · cases hL1'
-          · rw [if_neg (by assumption), hOtSt]
+          · rw [ite_eq_right (by assumption), hOtSt]
         have hU := (donationRecipientAcceptable_eq_of_some st c ot hLk).symm.trans hRecip
         have hU' : ot.schedContextBinding = .unbound := by
           revert hU
@@ -1686,7 +1686,7 @@ theorem severUnheldSchedContext_preserves_projection (ctx : LabelingContext)
     hIdx hS1
   have hP1 := storeObject_projectionStable_preserves_projection ctx observer _ s1
     s.toObjId _ (.schedContext sc) hSc
-    (by simp [projectKernelObject, donationSeverSchedContext]) hObjInv hS1
+    (by simp [projectKernelObject, donationSeverSchedContext] <;> rfl) hObjInv hS1
   exact ⟨(storeDonationHeadPop_preserves_projection ctx observer hC1 hInv1 hClear).trans hP1,
     storeDonationHeadPop_preserves_objectIndexSetComplete hInv1 hC1 hClear⟩
 

@@ -3602,7 +3602,7 @@ theorem donationChainWalk_succ_some
     obtain ⟨below, up⟩ := pair
     simp only
     by_cases hUp : up = some expect
-    · rw [if_pos hUp]
+    · rw [ite_eq_left hUp]
       intro h
       obtain ⟨r, hR, hPrev, hNext⟩ := replyStackLinks?_eq_some_iff.mp hLinks
       cases hRec : donationChainWalk st (.frame rid) fuel below with
@@ -3612,7 +3612,7 @@ theorem donationChainWalk_succ_some
         simp only [Option.map_some] at h
         refine ⟨r, tail, hR, by rw [hNext, hUp], ?_, (Option.some.inj h).symm⟩
         rw [hPrev]; exact hRec
-    · rw [if_neg hUp]; intro h; cases h
+    · rw [ite_eq_right hUp]; intro h; cases h
 
 /-- More fuel never changes a successful walk. -/
 theorem donationChainWalk_mono (st : SystemState) :
@@ -3638,7 +3638,7 @@ theorem donationChainWalk_mono (st : SystemState) :
         unfold replyStackLinksAt? SystemState.getObject?; rw [hR]; rfl
       rw [hLinks]
       simp only
-      rw [if_pos hNext, ih (.frame rid) r.prev tail hRec]
+      rw [ite_eq_left hNext, ih (.frame rid) r.prev tail hRec]
       rfl
 
 theorem donationChainWalk_mono_le (st : SystemState)
@@ -4053,7 +4053,7 @@ theorem donationChainWalk_congr_on_chain {st st' : SystemState} :
         unfold replyStackLinksAt? SystemState.getObject?; rw [hR]; rfl
       rw [hAgree rid List.mem_cons_self, hLinks]
       simp only
-      rw [if_pos hNext,
+      rw [ite_eq_left hNext,
         ih (.frame rid) r.prev tail hRec (fun x hx => hAgree x (List.mem_cons_of_mem _ hx))]
       rfl
 
@@ -4251,7 +4251,7 @@ theorem donationHeadOf?_of_reciprocal (st : SystemState) (scId : SeLe4n.SchedCon
   unfold donationHeadOf?
   rw [hHead]
   have hGet : st.getReply? rid = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hR
-  simp only [hGet, hNext, bne_self_eq_false, Bool.false_eq_true, if_false]
+  simp only [hGet, hNext, bne_self_eq_false, Bool.false_eq_true, ite_false]
 
 /-- WS-OD OD3.2: the chain invariant establishes the pop's head validation —
 `headLinkReciprocal` is exactly what `donationHeadOf?` checks. -/
@@ -4337,7 +4337,7 @@ theorem replyStackOuterCallerResolves_of_chainWellFormed (st : SystemState)
       refine ⟨some outer, ?_⟩
       unfold replyStackOuterCaller?
       rw [hGetSc]
-      simp only [hHead, hPrev, hBGet, hBNext, bne_self_eq_false, Bool.false_eq_true, if_false,
+      simp only [hHead, hPrev, hBGet, hBNext, bne_self_eq_false, Bool.false_eq_true, ite_false,
         hOuter]
 
 /-- WS-OD OD2.6: the chain invariant holds of a store holding neither Replies nor
@@ -4541,28 +4541,28 @@ theorem donationChainFrame_of_objects_insert
     intro k
     by_cases hk : k = k0
     · subst hk
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       exact ObjectStore.getElem?_insert_self st.objects k obj hInv
-    · rw [if_neg hk]
+    · rw [ite_eq_right hk]
       exact ObjectStore.getElem?_insert_ne st.objects obj hk hInv
   refine ⟨fun k => ?_, fun k => ?_, fun k r' hR hC => ?_⟩
   · show replyStackLinks? ((st.objects.insert k0 obj)[k]?) = _
     rw [hPoint k]
     by_cases hk : k = k0
-    · subst hk; rw [if_pos rfl]; exact hLinks
-    · rw [if_neg hk]
+    · subst hk; rw [ite_eq_left rfl]; exact hLinks
+    · rw [ite_eq_right hk]
   · show schedContextStackHead? ((st.objects.insert k0 obj)[k]?) = _
     rw [hPoint k]
     by_cases hk : k = k0
-    · subst hk; rw [if_pos rfl]; exact hHead
-    · rw [if_neg hk]
+    · subst hk; rw [ite_eq_left rfl]; exact hHead
+    · rw [ite_eq_right hk]
   · have hR' : (st.objects.insert k0 obj)[k]? = some (.reply r') := hR
     rw [hPoint k] at hR'
     by_cases hk : k = k0
     · subst hk
-      rw [if_pos rfl] at hR'
+      rw [ite_eq_left rfl] at hR'
       exact hCaller r' (Option.some.inj hR') hC
-    · rw [if_neg hk] at hR'
+    · rw [ite_eq_right hk] at hR'
       exact ⟨r', hR', hC⟩
 
 /-- A TCB store at a key holding no Reply and no SchedContext frames the chain. -/
@@ -4627,9 +4627,9 @@ theorem linkReply_donationChainFrame (st st' : SystemState)
   | some r =>
     simp only
     cases hFree : (r.isFree && !rid.isReserved) with
-    | false => simp only [Bool.false_eq_true, if_false]; intro h; cases h
+    | false => simp only [Bool.false_eq_true, ite_false]; intro h; cases h
     | true =>
-      simp only [if_true]
+      simp only [ite_true]
       intro hStore
       exact donationChainFrame_of_storeObject_reply (r := { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) })
         hObjInv ((SystemState.getReply?_eq_some_iff _ _ _).mp hGet) rfl rfl
@@ -4655,9 +4655,9 @@ theorem linkCallerReply_donationChainFrame (st st' : SystemState)
     | some tcb =>
       simp only
       cases hRO : tcb.replyObject.isNone with
-      | false => simp only [Bool.false_eq_true, if_false]; intro h; cases h
+      | false => simp only [Bool.false_eq_true, ite_false]; intro h; cases h
       | true =>
-        simp only [if_true]
+        simp only [ite_true]
         intro hStore
         exact hF1.trans (donationChainFrame_of_tcb_rewrite hInv1
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hStore)
@@ -7271,7 +7271,7 @@ theorem returnDonatedSchedContext_preserves_donationBudgetTransfer
     intro tid tcb hObj hNeS hEqO hB
     rw [(returnDonatedSchedContext_tcb_schedContextBinding_backward st st' serverTid scId originalOwner
       hObjInv newOwner? h tid.toObjId tcb hObj).2.1 hNeS hEqO,
-      if_neg (SchedContextBinding.scId?_ofCodes_word_ne_zero hServerScId),
+      ite_eq_right (SchedContextBinding.scId?_ofCodes_word_ne_zero hServerScId),
       donationReturnBinding_scId?] at hB
     exact (Option.some.inj hB).symm
   by_cases hO1 : tid1.toObjId = originalOwner.toObjId
@@ -8386,20 +8386,20 @@ theorem returnDonatedSchedContext_ok_of_boundAndRecipient
   -- structurally-unreachable error arm, discharged by the same
   -- `donationOwnerValid` witness that discharges the others — it is exactly
   -- that invariant's "the donated SchedContext is bound to the server" clause.
-  rw [if_neg (by simp [hScBound])]
+  rw [ite_eq_right (by simp [hScBound])]
   -- WS-OD OD4.4: ...and then the outer-caller guard, discharged from the
   -- hypothesis — the pop refuses an outer caller it cannot validate, so a claim
   -- that it succeeds owes that fact.  The order is the operation's own.
-  rw [if_neg (by simp [hOuterOk])]
+  rw [ite_eq_right (by simp [hOuterOk])]
   -- **WS-HP HP4.6**: ...and then the recipient guard, discharged from the same
   -- `donationOwnerValid` witness: a donation's owner is `.unbound`, which is
   -- exactly what the guard asks.  That is why the guard costs nothing on any
   -- path that resolves its recipient from a binding.
-  rw [if_neg (by
+  rw [ite_eq_right (by
     have hLkOwner : lookupTcb st owner = some ownerTcb := by
       unfold lookupTcb SystemState.getTcb?
       rw [Bool.eq_false_iff.mpr hOwnerNotRes]
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       rw [hOwnerObj]
     simp [donationRecipientAcceptable_eq_of_some st owner ownerTcb hLkOwner, hOwnerUnbound])]
   rw [hHead]
@@ -8449,7 +8449,7 @@ theorem returnDonatedSchedContext_ok_of_boundAndRecipient
     have hLkOwner2 : lookupTcb s2 owner = some ownerTcb := by
       unfold lookupTcb SystemState.getTcb?
       rw [hOwnerNotResEq]
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       rw [hOwnerObj2]
     simp only [hLkOwner2]
     generalize hS3 : storeObject owner.toObjId
@@ -8467,7 +8467,7 @@ theorem returnDonatedSchedContext_ok_of_boundAndRecipient
       have hLkRecv3 : lookupTcb pair3.2 receiver = some recvTcb := by
         unfold lookupTcb SystemState.getTcb?
         rw [hRecvNotResEq]
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         rw [hRecvObj3]
       simp only [hLkRecv3]
       generalize hS4 : storeObject receiver.toObjId
@@ -8520,7 +8520,7 @@ theorem keepDonatedSchedContext_ok_of_holderBinding {st : SystemState}
   have hL2 : lookupTcb s2 holder = some ht := by
     unfold lookupTcb SystemState.getTcb?
     rw [Bool.eq_false_iff.mpr (lookupTcb_some_not_reserved st holder ht hLk)]
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     rw [hHt2]
   obtain ⟨st', hS3⟩ := storeObject_isOk s2 holder.toObjId (.tcb { ht with
     scBindingScCode := SchedContextBinding.scCode
@@ -8532,7 +8532,7 @@ theorem keepDonatedSchedContext_ok_of_holderBinding {st : SystemState}
   refine ⟨st', ?_⟩
   unfold keepDonatedSchedContext
   simp only [hSc', hB, hOut, hHead, hS1, hS2, hL2, hG, bne_self_eq_false, Bool.not_true,
-    Bool.false_eq_true, if_false]
+    Bool.false_eq_true, ite_false]
   rw [hS3]
 
 /-- **A held pop that commits succeeds**: `keptPopCommits` answered every check
@@ -8624,7 +8624,7 @@ theorem returnDonatedSchedContext_ok_under_invariants
   -- all is the router's own test (`donationRecipientAcceptable`).
   have hOwnerUnbound : ownerTcb.schedContextBinding = .unbound := by
     have hL : lookupTcb st owner = some ownerTcb := by
-      unfold lookupTcb; rw [if_neg (by simpa using hOwnerNotRes)]
+      unfold lookupTcb; rw [ite_eq_right (by simpa using hOwnerNotRes)]
       exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hOwnerObj
     rw [donationRecipientAcceptable_eq_of_some st owner ownerTcb hL] at hAcc
     revert hAcc; cases ownerTcb.schedContextBinding <;> simp [BEq.beq]

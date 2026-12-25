@@ -1059,7 +1059,7 @@ theorem casPromoteOps_preserves_rwLockSim
       rw [hFold]
       unfold rwLockSim encodeRwLock
       show (writerBit.toUInt64).toNat = _
-      simp only [Option.isSome_some, if_true]
+      simp only [Option.isSome_some, ite_true]
       rw [hR]
       simp only [List.length_nil, Nat.add_zero]
       decide
@@ -1142,7 +1142,7 @@ theorem casPromoteReaderRun_preserves_rwLockSim
       rw [casPromotePost_toNat _ _ hNoWrap]
       unfold rwLockSim encodeRwLock
       rw [hStateNat, hW]
-      simp only [Option.isSome_none, Bool.false_eq_true, if_false, List.length_append,
+      simp only [Option.isSome_none, Bool.false_eq_true, ite_false, List.length_append,
         Nat.zero_add]
       exact Nat.add_comm _ _
 
@@ -1421,7 +1421,7 @@ theorem honestBlock_blockBisim
         [ConcreteRwLockOp.load c, .casAcquireWrite c] = writerBit.toUInt64 := by
       simp [concreteFoldBlock, concreteApplyOp, hZero]
     rw [hFold, hShape.1, hShape.2.1, hR]
-    simp only [Option.isSome_some, encodeRwLock, if_true, List.length_nil, Nat.add_zero]
+    simp only [Option.isSome_some, encodeRwLock, ite_true, List.length_nil, Nat.add_zero]
     decide
   | acquireWrite_enqueue c hNotInv hBusy =>
     have hPost : abs.applyOp (.tryAcquireWrite c)

@@ -145,7 +145,7 @@ theorem endpointCallOnCore_preserves_ipcInvariant
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -161,7 +161,7 @@ theorem endpointCallOnCore_preserves_ipcInvariant
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact ipcInvariant_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_ipcInvariant _ st2 pair.1 _ hInv1 hObj1 hMsg)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -254,7 +254,7 @@ theorem endpointCallOnCore_establishes_blockedOnReplyHasReplyObject
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -270,7 +270,7 @@ theorem endpointCallOnCore_establishes_blockedOnReplyHasReplyObject
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact blockedOnReplyHasReplyObject_of_readViewAgreement hAgNR (storeTcbReceiveComplete_nonBlocked_preserves_blockedOnReplyHasReplyObject _ st2 pair.1 _ hObj1 hP1 hMsg)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -410,7 +410,7 @@ theorem endpointCallOnCore_timeoutBudgetFrame
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact timeoutBudgetFrame.refl st
         | ok pair =>
@@ -426,7 +426,7 @@ theorem endpointCallOnCore_timeoutBudgetFrame
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact (hS1.trans (storeTcbReceiveComplete_timeoutBudgetFrame _ st2 pair.1 _ hObj1 hMsg)).trans (timeoutBudgetFrame.of_readViewAgreement hAgNR)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact timeoutBudgetFrame.refl st
       | ok pair =>
@@ -521,7 +521,7 @@ theorem endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -538,7 +538,7 @@ theorem endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact blockedThreadsPendingMessageConsistent_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_blockedThreadsPendingMessageConsistent _ st2 pair.1 _ hObj1 hMsg hInv1)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -640,7 +640,7 @@ theorem endpointCallOnCore_preserves_replyCallerLinkageReciprocal
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -664,7 +664,7 @@ theorem endpointCallOnCore_preserves_replyCallerLinkageReciprocal
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact replyCallerLinkageReciprocal_of_frame ((hF1.trans (storeTcbReceiveComplete_replyLinkageFrame_of_unlinked _ st2 pair.1 _ (hF1.unlinked_forward hRecvUnlinked) hObj1 hMsg)).trans (replyLinkageFrame.of_readViewAgreement hAgNR)) hInv
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -770,7 +770,7 @@ theorem endpointCallOnCore_donationOwnerFrame
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact donationOwnerFrame.refl st
         | ok pair =>
@@ -795,7 +795,7 @@ theorem endpointCallOnCore_donationOwnerFrame
                 have hRecv : tcb.ipcState = .blockedOnReceive endpointId := hIpc0 ▸ hBlk
                 rw [hc] at hRecv; cases hRecv) hObj1 hMsg)).trans
               (donationOwnerFrame.of_readViewAgreement hAgNR)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact donationOwnerFrame.refl st
       | ok pair =>
@@ -982,7 +982,7 @@ theorem endpointCallOnCore_preserves_dualQueueSystemInvariant
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -1000,7 +1000,7 @@ theorem endpointCallOnCore_preserves_dualQueueSystemInvariant
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact dualQueueSystemInvariant_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_dualQueueSystemInvariant _ st2 pair.1 _ hObj1 hMsg hInv1)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -1092,7 +1092,7 @@ theorem endpointReceiveDualOnCore_preserves_dualQueueSystemInvariant
             ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
           case neg =>
             -- A `Call` that links no reply: the caller is completed `Inactive`.
-            rw [if_neg hLk]
+            rw [ite_eq_right hLk]
             cases hStore : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
             | error e => simp only [hStore]; exact hInv
             | ok st2 =>
@@ -1113,10 +1113,10 @@ theorem endpointReceiveDualOnCore_preserves_dualQueueSystemInvariant
                 simp only [hMsg]
                 exact storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
                   _ _ receiver .ready _ hObjInv3 hMsg hInv3
-          rw [if_pos hLk]
+          rw [ite_eq_left hLk]
           by_cases hAlias : (pair.1 == receiver) = true
-          · rw [if_pos hAlias]; exact hInv
-          rw [if_neg hAlias]
+          · rw [ite_eq_left hAlias]; exact hInv
+          rw [ite_eq_right hAlias]
           cases hStore : storeTcbIpcStateAndMessage pair.2.2 pair.1
               (.blockedOnReply endpointId) none with
           | error e => simp only [hStore]; exact hInv
@@ -1340,7 +1340,7 @@ theorem endpointCallOnCore_preserves_endpointQueueNoDup
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -1360,7 +1360,7 @@ theorem endpointCallOnCore_preserves_endpointQueueNoDup
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact endpointQueueNoDup_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_endpointQueueNoDup _ st2 pair.1 _ hND1 hObj1 hMsg)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -1464,7 +1464,7 @@ theorem endpointCallOnCore_preserves_ipcStateQueueMembershipConsistent
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -1487,7 +1487,7 @@ theorem endpointCallOnCore_preserves_ipcStateQueueMembershipConsistent
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObjInv1 hMsg
             exact ipcStateQueueMembershipConsistent_of_readViewAgreement hAgNR (storeTcbReceiveComplete_partial_preserves_ipcStateQueueMembershipConsistent _ st2 pair.1 _ hPartialV3J hObjInv1 hMsg)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -1748,7 +1748,7 @@ theorem endpointCallOnCore_preserves_queueNextBlockingConsistent
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -1766,7 +1766,7 @@ theorem endpointCallOnCore_preserves_queueNextBlockingConsistent
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact queueNextBlockingConsistent_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_queueNextBlockingConsistent _ st2 pair.1 _ hInv1 hObj1 hMsg)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -1872,7 +1872,7 @@ theorem endpointCallOnCore_preserves_queueNextTargetBlocked
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hQNTB
         | ok pair =>
@@ -1903,7 +1903,7 @@ theorem endpointCallOnCore_preserves_queueNextTargetBlocked
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact queueNextTargetBlocked_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_queueNextTargetBlocked _ st2 pair.1 _ hQNTB1 hObj1 hMsg hNoIncPop)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hQNTB
       | ok pair =>
@@ -2048,7 +2048,7 @@ theorem endpointCallOnCore_preserves_endpointQueueLinksOnlyBlocked
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hQNTB
         | ok pair =>
@@ -2075,7 +2075,7 @@ theorem endpointCallOnCore_preserves_endpointQueueLinksOnlyBlocked
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact endpointQueueLinksOnlyBlocked_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_endpointQueueLinksOnlyBlocked _ st2 pair.1 _ hQNTB1 hObj1 hMsg hNoIncPop)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hQNTB
       | ok pair =>
@@ -2201,7 +2201,7 @@ theorem endpointCallOnCore_preserves_queueHeadBlockedConsistent
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hQHBC
         | ok pair =>
@@ -2227,7 +2227,7 @@ theorem endpointCallOnCore_preserves_queueHeadBlockedConsistent
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact queueHeadBlockedConsistent_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_queueHeadBlockedConsistent _ st2 pair.1 _ hQHBC1 hObj1 hMsg hNotHeadPop)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hQHBC
       | ok pair =>
@@ -2407,7 +2407,7 @@ theorem endpointCallOnCore_preserves_endpointQueueTailBlockedConsistent
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hTail
         | ok pair =>
@@ -2430,7 +2430,7 @@ theorem endpointCallOnCore_preserves_endpointQueueTailBlockedConsistent
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObjInv1 hMsg
             exact endpointQueueTailBlockedConsistent_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_endpointQueueTailBlockedConsistent _ st2 pair.1 _ hTail1 hObjInv1 hMsg hRecvNotTail)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hTail
       | ok pair =>
@@ -2570,7 +2570,7 @@ theorem endpointCallOnCore_preserves_badgeWellFormed
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -2592,7 +2592,7 @@ theorem endpointCallOnCore_preserves_badgeWellFormed
                 (wakeThread_preserves_objects_invExt st2 pair.1 executingCore
                   (storeTcbReceiveComplete_preserves_objects_invExt _ st2 pair.1 _ hObj1 hMsg)))
               (badgeWellFormed_of_objectsAgreeOffRunLinks hAgNR (storeTcbReceiveComplete_preserves_badgeWellFormed _ st2 pair.1 _ hInv1 hObj1 hMsg))
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -2672,7 +2672,7 @@ theorem endpointCallOnCore_preserves_allPendingMessagesBounded
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -2690,7 +2690,7 @@ theorem endpointCallOnCore_preserves_allPendingMessagesBounded
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
             exact allPendingMessagesBounded_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_allPendingMessagesBounded _ st2 pair.1 _ (fun m hm => by cases hm; exact hMsgBounded) hObj1 hMsg hInv1)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>
@@ -2786,7 +2786,7 @@ theorem endpointCallOnCore_preserves_pendingReceiveReplyWellFormed
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
       rotate_left
-      · rw [if_neg hLk]
+      · rw [ite_eq_right hLk]
         cases hPop : endpointQueuePopHead endpointId true st with
         | error e => simp only; exact hInv
         | ok pair =>
@@ -2808,7 +2808,7 @@ theorem endpointCallOnCore_preserves_pendingReceiveReplyWellFormed
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObjInv1 hMsg
             exact pendingReceiveReplyWellFormed_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_pendingReceiveReplyWellFormed _ st2 pair.1 _ hObjInv1 hP1 hMsg)
-      rw [if_pos hLk]
+      rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
       | ok pair =>

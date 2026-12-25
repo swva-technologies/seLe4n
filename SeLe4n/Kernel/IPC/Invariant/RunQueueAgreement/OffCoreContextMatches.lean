@@ -592,7 +592,7 @@ theorem perCoreRescheduleStep_offCoreFrames (S : SystemState) (coreId : UInt64)
       currentSavedRegsKeptOffCore ⟨coreId.toNat, hlt⟩ S (perCoreRescheduleStep S coreId) ∧
       (perCoreRescheduleStep S coreId).objects.invExt := by
   unfold perCoreRescheduleStep
-  rw [dif_pos hlt]
+  rw [dite_eq_left hlt]
   split
   · rename_i st' hR
     have hC := handleRescheduleSgiOnCore_stepCovers _ S st' hInv hR
@@ -870,7 +870,7 @@ theorem faultEntryStep_offCoreFrames (lctx : LabelingContext) (S : SystemState)
       currentSavedRegsKeptOffCore ⟨coreId.toNat, hlt⟩ S (faultEntryStep lctx S ectx w coreId).2 ∧
       (faultEntryStep lctx S ectx w coreId).2.objects.invExt := by
   unfold faultEntryStep
-  rw [dif_pos hlt]
+  rw [dite_eq_left hlt]
   split
   · split
     · exact ⟨stepCovers_refl _ S, currentSavedRegsKeptOffCore_refl _ S, E.objInv⟩
@@ -941,7 +941,7 @@ theorem unknownSyscallEntryStep_offCoreFrames (lctx : LabelingContext) (S : Syst
         (unknownSyscallEntryStep lctx S ectx w coreId).2 ∧
       (unknownSyscallEntryStep lctx S ectx w coreId).2.objects.invExt := by
   unfold unknownSyscallEntryStep
-  rw [dif_pos hlt]
+  rw [dite_eq_left hlt]
   split
   · exact ⟨faultEntryDeliver_stepCovers lctx S _ (unknownSyscallContext ectx) w _ E.objInv,
       faultEntryDeliver_currentSavedRegsKeptOffCore lctx S _ (unknownSyscallContext ectx) w _ E hRT hBNR hN,

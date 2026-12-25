@@ -223,7 +223,11 @@ def scanAll (env : Environment) (index : Std.HashMap String Name) (ms : Array Na
       out := out.insert m r
   return (out, fails)
 
-def main (args : List String) : IO UInt32 := do
+unsafe def main (args : List String) : IO UInt32 := do
+  -- `importModules (loadExts := true)` (the scan's and the liveness reading's)
+  -- runs the imported modules' extension initializers, which Lean allows only
+  -- once this is called.
+  enableInitializersExecution
   -- a module scan, run by `scanAll` in a process of its own
   if let some m := argOf args "--scan" then
     initSearchPath (← findSysroot)

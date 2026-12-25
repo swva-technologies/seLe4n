@@ -2025,12 +2025,12 @@ theorem rpi5PlatformConfigFromDtb_ok_binds_detected_variant (blob : ByteArray)
               (SeLe4n.Platform.RPi5.rpi5BoundMachineConfig dt.machineConfig)
             && SeLe4n.Platform.Boot.deviceTreeCoversMmioRegions dt
               SeLe4n.Platform.RPi5.requiredMmioWindows) = true
-      · rw [if_pos hGuard] at h
+      · rw [ite_eq_left hGuard] at h
         injection h with hConfig
         rw [← hConfig, SeLe4n.Platform.Boot.PlatformConfig.fromDeviceTree_machineConfig]
         rw [Bool.and_eq_true, SeLe4n.Platform.Boot.deviceTreeCoversMachineConfig_eq] at hGuard
         exact hGuard.1
-      · rw [if_neg hGuard] at h
+      · rw [ite_eq_right hGuard] at h
         cases h
 
 /-- WS-RR RR5.2: under a binding's labeling the boot entry **cannot** be refused
@@ -2564,7 +2564,7 @@ theorem syscallSuccessOutcome_of_returnsNothing (syscallNum opCode : UInt32)
         .returns (Architecture.readReturnFrame st tid) ∨
       syscallSuccessOutcome syscallNum opCode st tid = .blocks := by
   unfold syscallSuccessOutcome
-  rw [if_pos h]
+  rw [ite_eq_left h]
   split <;> simp
 
 /-- **A caller the dispatch left runnable gets a frame**, whatever it issued —
@@ -2836,7 +2836,7 @@ theorem recordSyscallRefusal_records
             reason := ke
             requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
             refusedReceiver := none } := by
-  simp only [recordSyscallRefusal, hDecode, hRecords, hNI, Bool.false_eq_true, if_false]
+  simp only [recordSyscallRefusal, hDecode, hRecords, hNI, Bool.false_eq_true, ite_false]
 
 /-- WS-SM SM9.B.9 (**the frame**): recording a refusal writes the ledger and
 **nothing else**.
@@ -3010,7 +3010,7 @@ theorem recordSyscallRefusal_ledger_congr
       | records =>
           cases hI : ke.isInternal with
           | true =>
-              simp only [recordSyscallRefusal, hD, hC, hI, if_true]
+              simp only [recordSyscallRefusal, hD, hC, hI, ite_true]
               exact h
           | false =>
               rw [recordSyscallRefusal_records ctx executingCore syscallId tid ke x0 s₁ sid hD hC hI,
@@ -3761,7 +3761,7 @@ theorem recordSyscallRefusal_internal (ctx : LabelingContext)
   · rfl
   · split
     · rfl
-    · rw [if_pos hI]
+    · rw [ite_eq_left hI]
 
 /-- WS-RC R2.B.1 (restated at the WS-RA type): the pure typed-ABI entry
     point behind the `lean_syscall_dispatch_cross_core` export
@@ -4290,7 +4290,7 @@ theorem deliverSyscallLookupFault_eq (ctx : LabelingContext)
       simp only [KernelError.payloadWord, KernelError.capFaultLookup,
         ← LookupFault.guardWord_ofWords (f.word 0) (f.word 1) (f.word 2) (f.word 3),
         ← LookupFault.storedWord_ofWords, LookupFault.ofWords_word]
-      exact ⟨if_pos rfl, if_pos rfl⟩
+      exact ⟨ite_eq_left rfl, ite_eq_left rfl⟩
     | _ => exact ⟨rfl, rfl⟩
   dsimp only
   rw [hw.1, hw.2]
@@ -4688,10 +4688,10 @@ theorem syscallDispatchFromAbiWords_eq
               simp only [hF] at h ⊢
               unfold errorRefusalWords
               by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
-              · rw [if_pos hC] at h ⊢; cases h
+              · rw [ite_eq_left hC] at h ⊢; cases h
                 simp only [Architecture.SyscallOutcome.ofRefusal]
                 split <;> rfl
-              · rw [if_neg hC] at h ⊢; cases h; rfl
+              · rw [ite_eq_right hC] at h ⊢; cases h; rfl
         · rw [hR] at hR'
           cases hR'
           rw [hK] at h
@@ -4706,7 +4706,7 @@ theorem syscallDispatchFromAbiWords_eq
           rw [recordSyscallRefusal_internal _ _ _ _ _ _ hc,
             recordSyscallRefusal_internal _ _ _ _ _ _ hc,
             Architecture.recordErrorOverflow_of_le_four _ _ _ hAbi]
-          rw [if_pos (Or.inr hc)]; cases h
+          rw [ite_eq_left (Or.inr hc)]; cases h
           simp only [Architecture.SyscallOutcome.ofRefusal]
           split <;> rfl
 
@@ -4749,13 +4749,13 @@ theorem syscallDispatchFromAbi_total
           | some fault =>
               simp only [hCap, ↓reduceIte, Bool.false_eq_true]
               by_cases hN : syscallDropsFault syscallId fault = true
-              · rw [if_pos hN]; exact ⟨_, _, rfl⟩
-              · rw [if_neg hN]; exact ⟨_, _, rfl⟩
+              · rw [ite_eq_left hN]; exact ⟨_, _, rfl⟩
+              · rw [ite_eq_right hN]; exact ⟨_, _, rfl⟩
           | none =>
               simp only [hCap, ↓reduceIte, Bool.false_eq_true]
               by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
-              · rw [if_pos hC]; exact ⟨_, _, rfl⟩
-              · rw [if_neg hC]; exact ⟨_, _, rfl⟩
+              · rw [ite_eq_left hC]; exact ⟨_, _, rfl⟩
+              · rw [ite_eq_right hC]; exact ⟨_, _, rfl⟩
       | ok r =>
           obtain ⟨_, st'⟩ := r
           exact ⟨_, st', rfl⟩

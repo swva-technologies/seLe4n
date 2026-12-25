@@ -32,7 +32,7 @@ cd seLe4n
 ## Schritt 2: Lean-Toolchain installieren
 
 Das Setup-Skript installiert den Lean-Toolchain-Manager (elan) und die
-projektspezifische Lean-Version (v4.28.0):
+projektspezifische Lean-Version (v4.37.1):
 
 ```bash
 ./scripts/setup_lean_env.sh
@@ -40,7 +40,7 @@ projektspezifische Lean-Version (v4.28.0):
 
 Dieses Skript führt folgende Schritte durch:
 - Installation von elan (Lean-Versionsverwaltung)
-- Download und Einrichtung von Lean v4.28.0
+- Download und Einrichtung von Lean v4.37.1
 - Installation des Lake-Build-Systems (Version 0.18.6)
 - Installation optionaler Testabhängigkeiten (shellcheck, ripgrep)
 
@@ -224,10 +224,10 @@ Stellen Sie sicher, dass Sie die korrekte Lean-Version verwenden:
 elan show
 ```
 
-Die Ausgabe sollte `leanprover/lean4:v4.28.0` anzeigen. Falls nicht:
+Die Ausgabe sollte `leanprover/lean4:v4.37.1` anzeigen. Falls nicht:
 
 ```bash
-elan override set leanprover/lean4:v4.28.0
+elan override set leanprover/lean4:v4.37.1
 ```
 
 ### Einzelnes Modul kompilieren

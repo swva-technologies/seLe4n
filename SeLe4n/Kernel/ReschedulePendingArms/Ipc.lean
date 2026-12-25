@@ -1121,10 +1121,10 @@ theorem applyReplyDonationOnCore_stepCovers (e : CoreId) {st st' : SystemState}
         refine ⟨stepCovers_trans (stepCovers_trans h1
           (settleReturnedContext_stepCovers e _ _ _))
           (descheduleReturnedHolder_induct (fun a b => stepCovers e a b) keep c _ _
-            (stepCovers_refl e _) (by dsimp only; exact descheduleAt_stepCovers e _ _ _)), ?_⟩
+            (stepCovers_refl e _) (by dsimp -failIfUnchanged only; exact descheduleAt_stepCovers e _ _ _)), ?_⟩
         refine descheduleReturnedHolder_induct (fun _ b => b.objects.invExt) keep c _ _ ?_ ?_
         · exact SchedContextOps.settleReturnedContext_objects_invExt _ _ _ h1Inv
-        · dsimp only; unfold descheduleAtPlacement
+        · dsimp -failIfUnchanged only; unfold descheduleAtPlacement
           exact descheduleAt_objects_invExt _ _ _
             (SchedContextOps.settleReturnedContext_objects_invExt _ _ _ h1Inv)
       · exact keepDonatedSchedContextResolved_stepCovers e hInv h

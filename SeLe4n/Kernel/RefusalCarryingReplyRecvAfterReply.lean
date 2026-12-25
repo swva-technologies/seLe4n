@@ -248,8 +248,8 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
         (threadId_isEqSome_iff _ _).2 hCur
       have hNot : ¬ (st.scheduler.currentOnCore executingCore ≠ some tid) := fun h => h hCur
       have hNY : decoded.syscallId ≠ .yield := by rw [hRR]; decide
-      rw [if_neg (by simp only [hIs, Bool.not_true, Bool.false_eq_true, not_false_eq_true]),
-        if_neg hNot, if_neg hNot, if_neg hNY, hT]
+      rw [ite_eq_right (by simp only [hIs, Bool.not_true, Bool.false_eq_true, not_false_eq_true]),
+        ite_eq_right hNot, ite_eq_right hNot, ite_eq_right hNY, hT]
       dsimp only
       rw [dispatchSyscallArmChecked_replyRecv hRR]
       subst hG
@@ -269,7 +269,7 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
             rid prevCaller replyBadge replyGrant st stPost := by
         intro stPost
         unfold checkedArmTaint
-        rw [if_pos hRR, hA]
+        rw [ite_eq_left hRR, hA]
         dsimp only
         rw [hE]
       simp only [hT]
@@ -283,7 +283,7 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
         cases h : (st.scheduler.currentOnCore executingCore).isEqSome tid
         · rfl
         · exact absurd ((threadId_isEqSome_iff _ _).1 h) hCur
-      rw [if_pos (by simp only [hIs, Bool.not_false]), if_pos hCur, if_pos hCur]
+      rw [ite_eq_left (by simp only [hIs, Bool.not_false]), ite_eq_left hCur, ite_eq_left hCur]
 
 /-- A decode in the fields a reply-receive's after-reply route reads: the
 operand and reply addresses, the message registers, and the message info's
@@ -336,7 +336,7 @@ theorem replyRecvLooksUpAfterReply_of_ne {ctx : LabelingContext} {decoded : Sysc
     {tid : SeLe4n.ThreadId} {st : SystemState} (h : decoded.syscallId ≠ .replyRecv) :
     replyRecvLooksUpAfterReply ctx decoded tid st = false := by
   unfold replyRecvLooksUpAfterReply
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 theorem replyRecvLooksUpAfterReply_of_none {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {st : SystemState}
@@ -345,8 +345,8 @@ theorem replyRecvLooksUpAfterReply_of_none {ctx : LabelingContext} {decoded : Sy
   unfold replyRecvLooksUpAfterReply
   rw [h]
   by_cases hR : decoded.syscallId = .replyRecv
-  · rw [if_pos hR]; rfl
-  · rw [if_neg hR]
+  · rw [ite_eq_left hR]; rfl
+  · rw [ite_eq_right hR]
 
 theorem replyRecvLooksUpAfterReply_of_some {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {st : SystemState} {q}
@@ -354,7 +354,7 @@ theorem replyRecvLooksUpAfterReply_of_some {ctx : LabelingContext} {decoded : Sy
     (h : replyRecvRefusedOnEntry? ctx decoded tid st = some q) :
     replyRecvLooksUpAfterReply ctx decoded tid st = true := by
   unfold replyRecvLooksUpAfterReply
-  rw [if_pos hRR, h]
+  rw [ite_eq_left hRR, h]
   rfl
 
 /-- The after-reply lookup's test reads the decode only in its normal fields. -/

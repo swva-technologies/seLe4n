@@ -1,18 +1,27 @@
 //! **WS-BP BP2.1**: the Lean heap — an arena the linker script places, and the
 //! allocator behind the Lean runtime's small-object API.
 //!
-//! The kernel's Lean object code is compiled against
-//! `rust/sele4n-hal/lean_include/lean/config.h`, which selects
-//! `LEAN_SMALL_ALLOCATOR` (BP1.2).  Under that configuration every inline
-//! allocation path in `lean.h` — `lean_alloc_small_object`,
-//! `lean_alloc_ctor_memory`, `lean_free_small_object`, `lean_small_object_size`
-//! — calls exactly three functions, and this module is where they live:
+//! The kernel's Lean object code is compiled against the toolchain's own
+//! `config.h`, which selects `LEAN_MIMALLOC`, and against the kernel's
+//! `rust/sele4n-hal/lean_include/lean/mimalloc.h`, which stands in for
+//! mimalloc's header and declares only what `lean.h` calls.  No mimalloc code
+//! is compiled or linked.  Under that configuration every inline allocation
+//! path in `lean.h` (`lean_alloc_small_object`, `lean_alloc_ctor_memory`,
+//! `lean_free_small_object`) calls exactly two functions, and this module is
+//! where they live:
 //!
-//! | `lean.h` declaration | Here |
-//! |----------------------|------|
-//! | `void * lean_alloc_small(unsigned sz, unsigned slot_idx)` | [`Heap::alloc_small`] |
-//! | `void lean_free_small(void * p)` | [`Heap::free_small`] |
-//! | `unsigned lean_small_mem_size(void * p)` | [`Heap::small_size`] |
+//! | `lean.h` call | Here |
+//! |---------------|------|
+//! | `lean_object * lean_alloc_small_object_core(unsigned sz)` | [`Heap::alloc_small`], then the header's `m_cs_sz` |
+//! | `void mi_free(void * p)` | [`Heap::free_small`] |
+//!
+//! The kernel's `mimalloc.h` sets `MI_SMALL_SIZE_MAX` to
+//! `LEAN_MAX_SMALL_OBJECT_SIZE`, so `lean.h`'s `mi_malloc` branch (sizes
+//! between mimalloc's own small limit and 4096) is dead: it declares
+//! `mi_malloc` with an `error` attribute, so a call that survives the
+//! optimiser stops the compile.  `lean_small_object_size` reads `m_cs_sz`,
+//! which [`lean_alloc_small_object_core`] writes; the heap's own size record
+//! stays out of band, because the deletion list overwrites `m_cs_sz`.
 //!
 //! Objects above `LEAN_MAX_SMALL_OBJECT_SIZE` go through the runtime's
 //! `lean_alloc_object` (`lean_runtime::object::alloc_object`), whose big path
@@ -58,7 +67,7 @@
 //! contiguous block of pages serving one big allocation.  The 512 size classes
 //! are the multiples of `LEAN_OBJECT_SIZE_DELTA` (8) up to
 //! `LEAN_MAX_SMALL_OBJECT_SIZE` (4096), indexed exactly as `lean_get_slot_idx`
-//! indexes them, so `lean_alloc_small`'s `slot_idx` needs no translation.  Objects
+//! indexes them, so the size `lean.h` passes names its class directly.  Objects
 //! of class size `s` sit at offsets `k·s` of a page-aligned page, so an object is
 //! aligned to every power of two dividing `s` — which is how [`Heap::alloc`]
 //! honours an alignment request without a header.
@@ -197,7 +206,7 @@ pub enum HeapFault {
     NotAtStart,
     /// The object is not live — freed already, or never allocated.
     NotLive,
-    /// `lean_alloc_small` was called with a size that is not its slot's size.
+    /// A small allocation was asked for a size that is no size class.
     SlotMismatch,
     /// The page map holds a word no state encodes.
     Corrupt,
@@ -729,7 +738,7 @@ impl<'a> Heap<'a> {
         Some(page)
     }
 
-    /// The small-object allocation `lean_alloc_small(sz, slot_idx)` performs.
+    /// The small-object allocation `lean_alloc_small_object_core(sz)` performs.
     /// `size` must be the slot's own size — `lean.h` computes both from one
     /// aligned size, so a mismatch is a caller defect, not a request to round.
     ///
@@ -787,7 +796,7 @@ impl<'a> Heap<'a> {
         Ok((page, slot, index))
     }
 
-    /// `lean_small_mem_size(p)`: the class size of the live small object at `addr`.
+    /// The class size of the live small object at `addr`.
     ///
     /// # Errors
     ///
@@ -796,7 +805,7 @@ impl<'a> Heap<'a> {
         self.small_object(addr).map(|(_, slot, _)| slot_size(slot))
     }
 
-    /// `lean_free_small(p)`: frees the live small object at `addr`, returning its
+    /// `mi_free(p)`: frees the live small object at `addr`, returning its
     /// page to the pool when it was the page's last.
     ///
     /// # Errors
@@ -1163,25 +1172,34 @@ fn in_arena(addr: usize) -> bool {
     addr.wrapping_sub(start) < len
 }
 
-/// `lean_alloc_small(sz, slot_idx)` on the kernel heap, or, when this core
+/// `lean_alloc_small_object_core(sz)` on the kernel heap, or, when this core
 /// has an allocation context ([`crate::region::context_alloc`]), in its
-/// range.
+/// range.  The size class is `lean_get_slot_idx(sz)`: `sz / 8 - 1`.
 ///
 /// # Errors
 ///
 /// `Init` if the arena cannot be taken into service, `Fault(SlotMismatch)` for a
-/// size that is not its slot's, `Exhausted` when no page is left.
+/// size that is no size class (zero, not a multiple of eight, or above
+/// `LEAN_MAX_SMALL_OBJECT_SIZE`), `Exhausted` when no page is left.
 /// `Region` when this core's context range refuses the cell.
-pub fn kernel_alloc_small(size: u32, slot: u32) -> Result<usize, KernelHeapError> {
-    if slot as usize >= SLOT_COUNT || size as usize != slot_size(slot as usize) {
-        return Err(KernelHeapError::Fault(HeapFault::SlotMismatch));
-    }
+pub fn kernel_alloc_small(size: u32) -> Result<usize, KernelHeapError> {
+    let slot = small_slot(size).ok_or(KernelHeapError::Fault(HeapFault::SlotMismatch))?;
     if let Some(cell) = crate::region::context_alloc(size as usize, OBJECT_SIZE_DELTA) {
         return cell.map_err(KernelHeapError::Region);
     }
-    with_kernel_heap(|heap| heap.alloc_small(size as usize, slot as usize))?
+    with_kernel_heap(|heap| heap.alloc_small(size as usize, slot))?
         .map_err(KernelHeapError::Fault)?
         .ok_or(KernelHeapError::Exhausted)
+}
+
+/// `lean_get_slot_idx(size)` for a size that is a size class, else `None`.
+fn small_slot(size: u32) -> Option<usize> {
+    let size = size as usize;
+    if size == 0 || !size.is_multiple_of(OBJECT_SIZE_DELTA) || size > MAX_SMALL_OBJECT_SIZE {
+        return None;
+    }
+    let slot = size / OBJECT_SIZE_DELTA - 1;
+    (slot_size(slot) == size).then_some(slot)
 }
 
 /// `size` bytes aligned to `align` on the kernel heap — the general request the
@@ -1230,7 +1248,7 @@ pub fn kernel_usable_size(addr: usize) -> Result<usize, KernelHeapError> {
     with_kernel_heap(|heap| heap.usable_size(addr))?.map_err(KernelHeapError::Fault)
 }
 
-/// `lean_free_small(p)` on the kernel heap.
+/// `mi_free(p)` on the kernel heap.
 ///
 /// # Errors
 ///
@@ -1243,25 +1261,6 @@ pub fn kernel_free_small(addr: usize) -> Result<(), KernelHeapError> {
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free_small(addr))?.map_err(KernelHeapError::Fault)
-}
-
-/// `lean_small_mem_size(p)` on the kernel heap.
-///
-/// # Errors
-///
-/// `Init` if the arena cannot be taken into service; `Fault` when `addr` is not
-/// a live small object.
-/// `Region` for an address outside the arena that is not a live region
-/// cell.
-pub fn kernel_small_size(addr: usize) -> Result<u32, KernelHeapError> {
-    if !in_arena(addr) {
-        let size = crate::region::kernel_cell_size(addr).map_err(KernelHeapError::Region)?;
-        return u32::try_from(size)
-            .map_err(|_| KernelHeapError::Region(crate::region::RegionFault::Corrupt));
-    }
-    let size = with_kernel_heap(|heap| heap.small_size(addr))?.map_err(KernelHeapError::Fault)?;
-    // A class size is at most `MAX_SMALL_OBJECT_SIZE`, so it fits.
-    Ok(size as u32)
 }
 
 /// **What the kernel heap holds, measured** (v0.36.31).  The boot reports one
@@ -1425,35 +1424,49 @@ fn heap_halt(error: KernelHeapError) -> ! {
     crate::gic::halt_all()
 }
 
-/// `lean.h`: `void * lean_alloc_small(unsigned sz, unsigned slot_idx)`.  Halts
-/// on exhaustion and on a contract violation; never returns null.
+/// `lean.h` (`LEAN_MIMALLOC`): `lean_object * lean_alloc_small_object_core(unsigned
+/// sz)`, the one allocation `lean_alloc_small_object` makes.  The kernel's
+/// `lean/mimalloc.h` sets `MI_SMALL_SIZE_MAX` to `LEAN_MAX_SMALL_OBJECT_SIZE`,
+/// so every small object comes here and `lean.h`'s `mi_malloc` branch is never
+/// taken.  `lean.h` passes `sz` aligned to `LEAN_OBJECT_SIZE_DELTA`; the size
+/// class is `lean_get_slot_idx(sz)`, and a size that names no class is a
+/// contract violation.
+///
+/// Upstream's contract says the call "initializes `m_cs_sz`": under
+/// `LEAN_MIMALLOC`, `lean_set_st_header` no longer writes the field and
+/// `lean_small_object_size` reads it, so the header is the place the object's
+/// size is recorded for `lean.h`.  It is written here, before the pointer is
+/// returned.  The heap itself still keeps its own record and never reads this
+/// one: the deletion list overwrites `m_cs_sz` before [`mi_free`] runs.
+///
+/// Halts on exhaustion and on a contract violation; never returns null.
 #[cfg(feature = "hw_target")]
 #[no_mangle]
-pub extern "C" fn lean_alloc_small(sz: u32, slot_idx: u32) -> *mut core::ffi::c_void {
-    match kernel_alloc_small(sz, slot_idx) {
-        Ok(addr) => addr as *mut core::ffi::c_void,
+pub extern "C" fn lean_alloc_small_object_core(sz: u32) -> *mut crate::lean_runtime::LeanObject {
+    let addr = match kernel_alloc_small(sz) {
+        Ok(addr) => addr,
         Err(error) => heap_halt(error),
-    }
+    };
+    let o = addr as *mut crate::lean_runtime::LeanObject;
+    // `kernel_alloc_small` accepted `sz`, so it is a size class of at most
+    // `LEAN_MAX_SMALL_OBJECT_SIZE` (4096) and fits the 16-bit field.
+    let cs_sz = sz as u16;
+    // SAFETY: `o` is a fresh, word-aligned allocation of `sz >= 8` bytes that
+    // nothing else names yet, so its header's `m_cs_sz` field is ours to write.
+    unsafe { core::ptr::addr_of_mut!((*o).cs_sz).write(cs_sz) };
+    o
 }
 
-/// `lean.h`: `void lean_free_small(void * p)`.  Halts on a pointer that is not a
-/// live small object.
+/// `lean.h` (`LEAN_MIMALLOC`): `void mi_free(void * p)`, which
+/// `lean_free_small_object` calls for every small object.  The size comes from
+/// the heap's own records, never from the header, whose `m_cs_sz` the
+/// deletion list has overwritten.  Halts on a pointer that is not a live small
+/// object.
 #[cfg(feature = "hw_target")]
 #[no_mangle]
-pub extern "C" fn lean_free_small(p: *mut core::ffi::c_void) {
+pub extern "C" fn mi_free(p: *mut core::ffi::c_void) {
     if let Err(error) = kernel_free_small(p as usize) {
         heap_halt(error);
-    }
-}
-
-/// `lean.h`: `unsigned lean_small_mem_size(void * p)`.  Halts on a pointer that
-/// is not a live small object.
-#[cfg(feature = "hw_target")]
-#[no_mangle]
-pub extern "C" fn lean_small_mem_size(p: *mut core::ffi::c_void) -> u32 {
-    match kernel_small_size(p as usize) {
-        Ok(size) => size,
-        Err(error) => heap_halt(error),
     }
 }
 
@@ -1634,11 +1647,7 @@ mod tests {
             let a = heap.alloc_small(size, slot).unwrap().expect("room");
             let b = heap.alloc_small(size, slot).unwrap();
             assert_eq!(a % OBJECT_SIZE_DELTA, 0);
-            assert_eq!(
-                heap.small_size(a),
-                Ok(size),
-                "lean_small_mem_size reports the class"
-            );
+            assert_eq!(heap.small_size(a), Ok(size), "the heap reports the class");
             let b = b.expect("room");
             if slot_capacity(slot) >= 2 {
                 assert_eq!(
@@ -2122,8 +2131,8 @@ mod tests {
             crate::ffi::ffi_kernel_heap_free_bytes(),
             kernel_heap_free_bytes().unwrap()
         );
-        let a = kernel_alloc_small(40, 4).expect("the kernel heap takes the arena into service");
-        let b = kernel_alloc_small(40, 4).expect("room");
+        let a = kernel_alloc_small(40).expect("the kernel heap takes the arena into service");
+        let b = kernel_alloc_small(40).expect("room");
         // v0.36.31: the census counts what was allocated, and checks the
         // heap's invariants on the way.
         let two = kernel_heap_census().unwrap();
@@ -2136,7 +2145,7 @@ mod tests {
         assert_eq!(two.pages, base.pages);
         let (start, len) = arena_extent();
         assert!(a >= start && a < start + len, "served from the arena");
-        assert_eq!(kernel_small_size(a), Ok(40));
+        assert_eq!(kernel_usable_size(a), Ok(40));
         assert_eq!(kernel_free_small(a), Ok(()));
         assert_eq!(
             kernel_free_small(a),
@@ -2157,21 +2166,24 @@ mod tests {
             "the two allocations' bytes, by number"
         );
         assert_eq!(kernel_allocations_on(HEAP_COUNTED_CORES).unwrap(), 0);
+        for size in [0, 4, 41, 4104] {
+            assert_eq!(
+                kernel_alloc_small(size),
+                Err(KernelHeapError::Fault(HeapFault::SlotMismatch)),
+                "{size} bytes name no size class"
+            );
+        }
         assert_eq!(
-            kernel_alloc_small(40, 3),
-            Err(KernelHeapError::Fault(HeapFault::SlotMismatch))
-        );
-        assert_eq!(
-            kernel_small_size(start),
+            kernel_usable_size(start),
             Err(KernelHeapError::Fault(HeapFault::OutsideArena))
         );
 
-        // Exhaustion: the condition `lean_alloc_small` halts on is reported,
+        // Exhaustion: the condition `lean_alloc_small_object_core` halts on is reported,
         // takes nothing, and clears when memory comes back.  This is the only
         // test that touches the kernel heap, so it may fill it.
         let mut live = Vec::new();
         let exhausted = loop {
-            match kernel_alloc_small(4096, (SLOT_COUNT - 1) as u32) {
+            match kernel_alloc_small(4096) {
                 Ok(addr) => live.push(addr),
                 Err(e) => break e,
             }
@@ -2183,7 +2195,7 @@ mod tests {
             layout.pages,
             "one 4 KiB object per data page, every page served"
         );
-        assert_eq!(kernel_alloc_small(8, 0), Err(KernelHeapError::Exhausted));
+        assert_eq!(kernel_alloc_small(8), Err(KernelHeapError::Exhausted));
         let full = kernel_heap_census().unwrap();
         assert_eq!(
             full.used_pages, full.pages,
@@ -2194,10 +2206,7 @@ mod tests {
         for addr in live {
             assert_eq!(kernel_free_small(addr), Ok(()));
         }
-        assert!(
-            kernel_alloc_small(8, 0).is_ok(),
-            "freed memory serves again"
-        );
+        assert!(kernel_alloc_small(8).is_ok(), "freed memory serves again");
         assert!(
             kernel_heap_free_bytes().unwrap() > 0,
             "the freed pages are free bytes again"

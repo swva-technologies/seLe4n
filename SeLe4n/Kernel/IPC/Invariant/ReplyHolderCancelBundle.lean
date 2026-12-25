@@ -156,19 +156,19 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
     | some c =>
       rw [hc] at hBusy
       by_cases hct : c = tid
-      · simp only [hct, if_true] at hBusy; exact absurd hBusy.symm hHz
-      · simp only [hct, if_false] at hBusy
+      · simp only [hct, ite_true] at hBusy; exact absurd hBusy.symm hHz
+      · simp only [hct, ite_false] at hBusy
         left
         have : c.word = holder.word := hBusy
         cases c; cases holder; simp_all
     | none =>
       rw [hc] at hBusy
       cases hS : st.replyStashedAt rid r0
-      · simp only [hS, Bool.false_eq_true, if_false] at hBusy; exact absurd hBusy.symm hHz
-      · simp only [hS, if_true] at hBusy
+      · simp only [hS, Bool.false_eq_true, ite_false] at hBusy; exact absurd hBusy.symm hHz
+      · simp only [hS, ite_true] at hBusy
         by_cases hst : r0.stasherCode = tid.word
-        · simp only [hst, if_true] at hBusy; exact absurd hBusy.symm hHz
-        · simp only [hst, if_false] at hBusy
+        · simp only [hst, ite_true] at hBusy; exact absurd hBusy.symm hHz
+        · simp only [hst, ite_false] at hBusy
           exact .inr ⟨rfl, rfl, by simp [SeLe4n.ThreadId.linkIs, hBusy, hHz]⟩
   -- The holder, blocked before the cancel.
   obtain ⟨tH, hTH, hNR⟩ : ∃ t, st.getTcb? holder = some t ∧ t.ipcState ≠ .ready := by

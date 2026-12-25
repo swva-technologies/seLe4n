@@ -243,7 +243,7 @@ theorem endpointQueueRemoveDual_shape
                   && tcb.queuePrev.isNone)) with
               | false => simp
               | true =>
-                simp only [Bool.not_true, Bool.false_eq_true, if_false]
+                simp only [Bool.not_true, Bool.false_eq_true, ite_false]
                 simp only [Bool.and_eq_true, decide_eq_true_eq,
                   Option.isNone_iff_eq_none] at hCons
                 obtain ⟨hTailPair, hHead, hPrevNone⟩ := hCons
@@ -304,7 +304,7 @@ theorem endpointQueueRemoveDual_shape
                   && decide (tcb.queuePrev = some prevTid))) with
               | false => simp
               | true =>
-                simp only [Bool.not_true, Bool.false_eq_true, if_false]
+                simp only [Bool.not_true, Bool.false_eq_true, ite_false]
                 simp only [Bool.and_eq_true, decide_eq_true_eq, ne_eq] at hCons
                 obtain ⟨hTailPair, hHeadNe, hPrev⟩ := hCons
                 cases hPrevTcb : lookupTcb st prevTid with
@@ -316,7 +316,7 @@ theorem endpointQueueRemoveDual_shape
                   -- `queuePredecessorNamesSuccessor`, shared with the frozen
                   -- mirror, so the condition is a `Bool` rather than a `≠`.
                   · simp only [queuePredecessorNamesSuccessor, hPN, decide_true,
-                      Bool.not_true, Bool.false_eq_true, if_false]
+                      Bool.not_true, Bool.false_eq_true, ite_false]
                     cases hNext : tcb.queueNext with
                     | none =>
                       simp only []
@@ -1334,13 +1334,13 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
       refine ⟨fun hR => ?_, fun hS => ?_⟩
       · rw [spliceEndpoint_receiveQ_head] at hR
         cases hB : isReceiveQ
-        · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
+        · rw [hB] at hR; simp only [Bool.false_eq_true, ite_false] at hR
           exact hIpcEq ▸ hR0 hR
-        · rw [hB] at hR; simp only [if_true, hEmpty] at hR; cases hR
+        · rw [hB] at hR; simp only [ite_true, hEmpty] at hR; cases hR
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
-        · rw [hB] at hS; simp only [Bool.false_eq_true, if_false, hEmpty] at hS; cases hS
-        · rw [hB] at hS; simp only [if_true] at hS
+        · rw [hB] at hS; simp only [Bool.false_eq_true, ite_false, hEmpty] at hS; cases hS
+        · rw [hB] at hS; simp only [ite_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId st := ⟨hObjInv, ep, hEp⟩
     have c1 := c0.store hStore1
@@ -1375,15 +1375,15 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
       refine ⟨fun hR => ?_, fun hS => ?_⟩
       · rw [spliceEndpoint_receiveQ_head] at hR
         cases hB : isReceiveQ
-        · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
+        · rw [hB] at hR; simp only [Bool.false_eq_true, ite_false] at hR
           exact hIpcEq ▸ hR0 hR
-        · rw [hB] at hR; simp only [if_true] at hR
+        · rw [hB] at hR; simp only [ite_true] at hR
           exact hIpcEq ▸ (hPromoted (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some hR)).symm).1 hB
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
-        · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
+        · rw [hB] at hS; simp only [Bool.false_eq_true, ite_false] at hS
           exact hIpcEq ▸ (hPromoted (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some hS)).symm).2 hB
-        · rw [hB] at hS; simp only [if_true] at hS
+        · rw [hB] at hS; simp only [ite_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId st := ⟨hObjInv, ep, hEp⟩
     have c1 := c0.store hStore1
@@ -1414,15 +1414,15 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
       refine ⟨fun hR => ?_, fun hS => ?_⟩
       · rw [spliceEndpoint_receiveQ_head] at hR
         cases hB : isReceiveQ
-        · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
+        · rw [hB] at hR; simp only [Bool.false_eq_true, ite_false] at hR
           exact hIpcEq ▸ hR0 hR
-        · rw [hB] at hR; simp only [if_true] at hR
+        · rw [hB] at hR; simp only [ite_true] at hR
           exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hR)).1 rfl
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
-        · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
+        · rw [hB] at hS; simp only [Bool.false_eq_true, ite_false] at hS
           exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hS)).2 rfl
-        · rw [hB] at hS; simp only [if_true] at hS
+        · rw [hB] at hS; simp only [ite_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId st := ⟨hObjInv, ep, hEp⟩
     have c1 := c0.links hRelink
@@ -1447,15 +1447,15 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
       refine ⟨fun hR => ?_, fun hS => ?_⟩
       · rw [spliceEndpoint_receiveQ_head] at hR
         cases hB : isReceiveQ
-        · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
+        · rw [hB] at hR; simp only [Bool.false_eq_true, ite_false] at hR
           exact hIpcEq ▸ hR0 hR
-        · rw [hB] at hR; simp only [if_true] at hR
+        · rw [hB] at hR; simp only [ite_true] at hR
           exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hR)).1 rfl
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
-        · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
+        · rw [hB] at hS; simp only [Bool.false_eq_true, ite_false] at hS
           exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hS)).2 rfl
-        · rw [hB] at hS; simp only [if_true] at hS
+        · rw [hB] at hS; simp only [ite_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId st := ⟨hObjInv, ep, hEp⟩
     have c1 := c0.links hRelinkPrev
@@ -1606,15 +1606,15 @@ theorem endpointQueueRemoveDual_preserves_endpointQueueTailBlockedConsistent
     refine ⟨fun hR => ?_, fun hS => ?_⟩
     · rw [spliceEndpoint_receiveQ_tail] at hR
       cases hB : isReceiveQ
-      · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
+      · rw [hB] at hR; simp only [Bool.false_eq_true, ite_false] at hR
         exact hIpcEq ▸ hR0 hR
-      · rw [hB] at hR; simp only [if_true] at hR
+      · rw [hB] at hR; simp only [ite_true] at hR
         exact hIpcEq ▸ (hNew tl tcbPre (SeLe4n.ThreadId.of_linkNorm_eq_some hR) hPre).1 hB
     · rw [spliceEndpoint_sendQ_tail] at hS
       cases hB : isReceiveQ
-      · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
+      · rw [hB] at hS; simp only [Bool.false_eq_true, ite_false] at hS
         exact hIpcEq ▸ (hNew tl tcbPre (SeLe4n.ThreadId.of_linkNorm_eq_some hS) hPre).2 hB
-      · rw [hB] at hS; simp only [if_true] at hS
+      · rw [hB] at hS; simp only [ite_true] at hS
         exact hIpcEq ▸ hS0 hS
   -- The unchanged-tail obligation: the spliced side's tail is `ep`'s own.
   have keepTail : ∀ (ep : Endpoint) (q' : IntrusiveQueue),
@@ -3166,9 +3166,9 @@ theorem objects_insert_lookup {t : ObjectStore}
     (t.insert k v)[x]? = if x = k then some v else t[x]? := by
   by_cases hx : x = k
   · subst hx
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     exact ObjectStore.getElem?_insert_self t x v hExt
-  · rw [if_neg hx]
+  · rw [ite_eq_right hx]
     exact ObjectStore.getElem?_insert_ne t v hx hExt
 
 open SeLe4n.Kernel.RobinHood in
@@ -3227,7 +3227,7 @@ theorem endpointQueueRemove_ok_headLast
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hTail, if_pos, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none]
+  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hTail, ite_eq_left, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none]
 
 /-- WS-OD OD1.3: the single removal on the **head, with successor** branch. -/
 theorem endpointQueueRemove_ok_headMore
@@ -3253,7 +3253,7 @@ theorem endpointQueueRemove_ok_headMore
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hNextRaw, if_pos, if_neg hTailNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hNextRaw, ite_eq_left, ite_eq_right hTailNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: the single removal on the **mid-queue, no successor** branch. -/
 theorem endpointQueueRemove_ok_midLast
@@ -3279,7 +3279,7 @@ theorem endpointQueueRemove_ok_midLast
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrev, hNext, hTail, hPrevRaw, if_pos, if_neg hHeadNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.threadOf_queuePPrev, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrev, hNext, hTail, hPrevRaw, ite_eq_left, ite_eq_right hHeadNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.threadOf_queuePPrev, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: the single removal on the **mid-queue, with successor** branch. -/
 theorem endpointQueueRemove_ok_midMore
@@ -3312,14 +3312,14 @@ theorem endpointQueueRemove_ok_midMore
   have hNextRaw := (SystemState.getTcb?_eq_some_iff st nextTid nextTcb).mp hNextTcb
   have hLk := objects_insert_lookup hObjInv prevTid.toObjId nextTid.toObjId
     (.tcb (tcbWithQueueLinks prevTcb prevTcb.queuePrev prevTcb.queuePPrev (some nextTid)))
-  rw [if_neg hPN, hNextRaw] at hLk
+  rw [ite_eq_right hPN, hNextRaw] at hLk
   unfold tcbWithQueueLinks at hLk
   simp only [TCB.threadOf_queuePPrev] at hLk
   unfold spliceQueue at hHeadNe hTailNe ⊢
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrev, hNext, hPrevRaw, hLk, if_neg hHeadNe, if_neg hTailNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.threadOf_queuePPrev, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrev, hNext, hPrevRaw, hLk, ite_eq_right hHeadNe, ite_eq_right hTailNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.threadOf_queuePPrev, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: a TCB key and an endpoint key are distinct — the store holds
 one object per key and these two are of different kinds. -/
@@ -3401,22 +3401,22 @@ theorem endpointQueueRemove_agrees_headLast
     storeObject_preserves_objects_invExt s1 s2 endpointId _ hI1 hStore2
   have hTcb1 : lookupTcb s1 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, if_neg hNe]) hTcb
+      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, ite_eq_right hNe]) hTcb
   have hTcb2 : lookupTcb s2 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, if_neg hNe]) hTcb1
+      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, ite_eq_right hNe]) hTcb1
   have hA3 := storeTcbQueueLinks_agrees_insert hTcb2 hClear
   refine ⟨_, endpointQueueRemove_ok_headLast hEp hTcb hPrevNone hNext hHead hTail, ?_⟩
   intro x
   rw [withObjects_objects, hA3 x, objects_insert_lookup hI2,
     objects_insert_lookup (objects_insert_invExt hObjInv _ _)]
   by_cases hx : x = tid.toObjId
-  · rw [if_pos hx, if_pos hx]
-  · rw [if_neg hx, if_neg hx, hA2 x, objects_insert_lookup hI1,
+  · rw [ite_eq_left hx, ite_eq_left hx]
+  · rw [ite_eq_right hx, ite_eq_right hx, hA2 x, objects_insert_lookup hI1,
       objects_insert_lookup hObjInv, hA1 x, objects_insert_lookup hObjInv]
     by_cases hxe : x = endpointId
-    · rw [if_pos hxe, if_pos hxe]
-    · rw [if_neg hxe, if_neg hxe, if_neg hxe]
+    · rw [ite_eq_left hxe, ite_eq_left hxe]
+    · rw [ite_eq_right hxe, ite_eq_right hxe, ite_eq_right hxe]
 
 /-- WS-OD OD1.3: the two removals agree on the **head, with successor** branch. -/
 theorem endpointQueueRemove_agrees_headMore
@@ -3457,7 +3457,7 @@ theorem endpointQueueRemove_agrees_headMore
     intro h; rw [h, hEp1] at hNextObj1; cases hNextObj1
   have hNextObj : st.getTcb? nextTid = some nextTcb :=
     (SystemState.getTcb?_eq_some_iff st nextTid nextTcb).mpr
-      (by rw [← hNextObj1, hA1 nextTid.toObjId, objects_insert_lookup hObjInv, if_neg hNeN])
+      (by rw [← hNextObj1, hA1 nextTid.toObjId, objects_insert_lookup hObjInv, ite_eq_right hNeN])
   have hA2 := storeTcbQueueLinks_agrees_insert hNextTcb hRelink
   have hI2 : s2.objects.invExt :=
     storeTcbQueueLinks_preserves_objects_invExt s1 s2 nextTid _ _ _ hI1 hRelink
@@ -3466,29 +3466,29 @@ theorem endpointQueueRemove_agrees_headMore
     storeObject_preserves_objects_invExt s2 s3 endpointId _ hI2 hStore2
   have hTcb1 : lookupTcb s1 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, if_neg hNe]) hTcb
+      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, ite_eq_right hNe]) hTcb
   have hTcb2 : lookupTcb s2 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, if_neg hTN]) hTcb1
+      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, ite_eq_right hTN]) hTcb1
   have hTcb3 : lookupTcb s3 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA3 tid.toObjId, objects_insert_lookup hI2, if_neg hNe]) hTcb2
+      (by unfold SystemState.getTcb?; rw [hA3 tid.toObjId, objects_insert_lookup hI2, ite_eq_right hNe]) hTcb2
   have hA4 := storeTcbQueueLinks_agrees_insert hTcb3 hClear
   refine ⟨_, endpointQueueRemove_ok_headMore hEp hTcb hPrevNone hNext hHead hTailNe hNextObj, ?_⟩
   intro x
   rw [withObjects_objects, hA4 x, objects_insert_lookup hI3,
     objects_insert_lookup (objects_insert_invExt (objects_insert_invExt hObjInv _ _) _ _)]
   by_cases hx : x = tid.toObjId
-  · rw [if_pos hx, if_pos hx]
-  · rw [if_neg hx, if_neg hx, hA3 x, objects_insert_lookup hI2,
+  · rw [ite_eq_left hx, ite_eq_left hx]
+  · rw [ite_eq_right hx, ite_eq_right hx, hA3 x, objects_insert_lookup hI2,
       objects_insert_lookup (objects_insert_invExt hObjInv _ _)]
     by_cases hxe : x = endpointId
-    · rw [if_pos hxe, if_pos hxe]
-    · rw [if_neg hxe, if_neg hxe, hA2 x, objects_insert_lookup hI1,
+    · rw [ite_eq_left hxe, ite_eq_left hxe]
+    · rw [ite_eq_right hxe, ite_eq_right hxe, hA2 x, objects_insert_lookup hI1,
         objects_insert_lookup hObjInv]
       by_cases hxn : x = nextTid.toObjId
-      · rw [if_pos hxn, if_pos hxn, hPPrev]
-      · rw [if_neg hxn, if_neg hxn, hA1 x, objects_insert_lookup hObjInv, if_neg hxe]
+      · rw [ite_eq_left hxn, ite_eq_left hxn, hPPrev]
+      · rw [ite_eq_right hxn, ite_eq_right hxn, hA1 x, objects_insert_lookup hObjInv, ite_eq_right hxe]
 
 /-- WS-OD OD1.3: the two removals agree on the **mid-queue, no successor**
 branch. -/
@@ -3528,22 +3528,22 @@ theorem endpointQueueRemove_agrees_midLast
     storeObject_preserves_objects_invExt s1 s2 endpointId _ hI1 hStore
   have hTcb1 : lookupTcb s1 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, if_neg hTP]) hTcb
+      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, ite_eq_right hTP]) hTcb
   have hTcb2 : lookupTcb s2 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, if_neg hNe]) hTcb1
+      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, ite_eq_right hNe]) hTcb1
   have hA3 := storeTcbQueueLinks_agrees_insert hTcb2 hClear
   refine ⟨_, endpointQueueRemove_ok_midLast hEp hTcb hPrev hNext hHeadNe hTail hPrevObj, ?_⟩
   intro x
   rw [withObjects_objects, hA3 x, objects_insert_lookup hI2,
     objects_insert_lookup (objects_insert_invExt (objects_insert_invExt hObjInv _ _) _ _)]
   by_cases hx : x = tid.toObjId
-  · rw [if_pos hx, if_pos hx]
-  · rw [if_neg hx, if_neg hx, hA2 x, objects_insert_lookup hI1,
+  · rw [ite_eq_left hx, ite_eq_left hx]
+  · rw [ite_eq_right hx, ite_eq_right hx, hA2 x, objects_insert_lookup hI1,
       objects_insert_lookup (objects_insert_invExt hObjInv _ _)]
     by_cases hxe : x = endpointId
-    · rw [if_pos hxe, if_pos hxe]
-    · rw [if_neg hxe, if_neg hxe, hA1 x, objects_insert_lookup hObjInv]
+    · rw [ite_eq_left hxe, ite_eq_left hxe]
+    · rw [ite_eq_right hxe, ite_eq_right hxe, hA1 x, objects_insert_lookup hObjInv]
 
 /-- WS-OD OD1.3: the two removals agree on the **mid-queue, with successor**
 branch. -/
@@ -3586,7 +3586,7 @@ theorem endpointQueueRemove_agrees_midMore
   have hNextObj1 := lookupTcb_some_objects s1 nextTid nextTcb hNextTcb
   have hNextObj : st.getTcb? nextTid = some nextTcb :=
     (SystemState.getTcb?_eq_some_iff st nextTid nextTcb).mpr
-      (by rw [← hNextObj1, hA1 nextTid.toObjId, objects_insert_lookup hObjInv, if_neg hPN])
+      (by rw [← hNextObj1, hA1 nextTid.toObjId, objects_insert_lookup hObjInv, ite_eq_right hPN])
   have hNeN : nextTid.toObjId ≠ endpointId := tcbKey_ne_endpointKey hEp hNextObj
   have hA2 := storeTcbQueueLinks_agrees_insert hNextTcb hRelinkNext
   have hI2 : s2.objects.invExt :=
@@ -3596,13 +3596,13 @@ theorem endpointQueueRemove_agrees_midMore
     storeObject_preserves_objects_invExt s2 s3 endpointId _ hI2 hStore
   have hTcb1 : lookupTcb s1 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, if_neg hTP]) hTcb
+      (by unfold SystemState.getTcb?; rw [hA1 tid.toObjId, objects_insert_lookup hObjInv, ite_eq_right hTP]) hTcb
   have hTcb2 : lookupTcb s2 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, if_neg hTN]) hTcb1
+      (by unfold SystemState.getTcb?; rw [hA2 tid.toObjId, objects_insert_lookup hI1, ite_eq_right hTN]) hTcb1
   have hTcb3 : lookupTcb s3 tid = some tcb :=
     lookupTcb_of_getTcb?_eq
-      (by unfold SystemState.getTcb?; rw [hA3 tid.toObjId, objects_insert_lookup hI2, if_neg hNe]) hTcb2
+      (by unfold SystemState.getTcb?; rw [hA3 tid.toObjId, objects_insert_lookup hI2, ite_eq_right hNe]) hTcb2
   have hA4 := storeTcbQueueLinks_agrees_insert hTcb3 hClear
   refine ⟨_, endpointQueueRemove_ok_midMore hObjInv hEp hTcb hPrev hNext hHeadNe hTailNe
     hPrevObj hNextObj hPN, ?_⟩
@@ -3611,16 +3611,16 @@ theorem endpointQueueRemove_agrees_midMore
     objects_insert_lookup (objects_insert_invExt (objects_insert_invExt
       (objects_insert_invExt hObjInv _ _) _ _) _ _)]
   by_cases hx : x = tid.toObjId
-  · rw [if_pos hx, if_pos hx]
-  · rw [if_neg hx, if_neg hx, hA3 x, objects_insert_lookup hI2,
+  · rw [ite_eq_left hx, ite_eq_left hx]
+  · rw [ite_eq_right hx, ite_eq_right hx, hA3 x, objects_insert_lookup hI2,
       objects_insert_lookup (objects_insert_invExt (objects_insert_invExt hObjInv _ _) _ _)]
     by_cases hxe : x = endpointId
-    · rw [if_pos hxe, if_pos hxe]
-    · rw [if_neg hxe, if_neg hxe, hA2 x, objects_insert_lookup hI1,
+    · rw [ite_eq_left hxe, ite_eq_left hxe]
+    · rw [ite_eq_right hxe, ite_eq_right hxe, hA2 x, objects_insert_lookup hI1,
         objects_insert_lookup (objects_insert_invExt hObjInv _ _)]
       by_cases hxn : x = nextTid.toObjId
-      · rw [if_pos hxn, if_pos hxn, hPPrev]
-      · rw [if_neg hxn, if_neg hxn, hA1 x, objects_insert_lookup hObjInv]
+      · rw [ite_eq_left hxn, ite_eq_left hxn, hPPrev]
+      · rw [ite_eq_right hxn, ite_eq_right hxn, hA1 x, objects_insert_lookup hObjInv]
 
 /-- WS-OD OD1.3: a thread is not its own successor, so their store keys differ. -/
 theorem queueKey_ne_next {st : SystemState} {endpointId : SeLe4n.ObjId}

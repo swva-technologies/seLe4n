@@ -199,7 +199,7 @@ curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh 
 source ~/.elan/env
 
 # सही संस्करण सत्यापित करें
-lean --version   # v4.28.0 दिखना चाहिए
+lean --version   # v4.37.1 दिखना चाहिए
 lake --version
 ```
 

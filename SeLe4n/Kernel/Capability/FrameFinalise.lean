@@ -158,7 +158,7 @@ frame's base are matched where they are read (`mappedPageLiveWords`), so no
   unfold capabilityMappingLive capabilityMappingLiveWords capabilityMappedPage
   rw [Capability.mapping]
   by_cases hM : cap.mapped
-  · simp only [hM, if_true]
+  · simp only [hM, ite_true]
     cases cap.target with
     | object frameId =>
       cases hF : st.getFrame? frameId with
@@ -1650,7 +1650,7 @@ theorem finaliseInstalledTableCells_eq (ec : Concurrency.CoreId) (tableId : SeLe
     have hL' := hL
     rw [Architecture.tableHeldAt_eq_words] at hL'
     dsimp only [Architecture.tableHeldAtW] at hL'
-    rw [if_pos hL']
+    rw [ite_eq_left hL']
     cases hR : st.getVSpaceRoot? p.installRoot with
     | none =>
       unfold Architecture.tableHeldAt at hL
@@ -2303,11 +2303,11 @@ theorem deleteLoopK_map {α β : Type} (f : α → β) (done stopped illegal : S
   fun_induction deleteLoopK done stopped illegal ec src srcSlot revoking units st
   all_goals conv => rhs; rw [deleteLoopK.eq_def]
   all_goals dsimp only
-  case case1 h => rw [if_pos h]; rfl
-  case case2 h1 h2 h3 => rw [if_neg h1, if_pos h2, if_pos h3]; rfl
-  case case3 h1 h2 h3 => rw [if_neg h1, if_pos h2, if_neg h3]; rfl
-  case case4 h1 h2 h3 => rw [if_neg h1, if_neg h2, dif_pos h3]; rfl
-  case case5 h1 h2 h3 ih => rw [if_neg h1, if_neg h2, dif_neg h3]; exact ih
+  case case1 h => rw [ite_eq_left h]; rfl
+  case case2 h1 h2 h3 => rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left h3]; rfl
+  case case3 h1 h2 h3 => rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right h3]; rfl
+  case case4 h1 h2 h3 => rw [ite_eq_right h1, ite_eq_right h2, dite_eq_left h3]; rfl
+  case case5 h1 h2 h3 ih => rw [ite_eq_right h1, ite_eq_right h2, dite_eq_right h3]; exact ih
 
 /-- **A delete loop's exit, pushed onto the state's report word**: code `0`
 finished, `1` preempted, `2` stuck, with no payload
@@ -2432,10 +2432,10 @@ theorem zombieDeleteRunK_eq {α : Type} (done stopped illegal : SystemState → 
       else done (zombieDeleteRun ec cnode slot st) := by
   unfold zombieDeleteStops zombieDeleteIllegal zombieDeleteRunK zombieDeleteRun
   by_cases hA : cspaceDeleteAdmitted ⟨cnode, slot⟩ st = true
-  · simp only [hA, if_true, Bool.false_eq_true, if_false]
+  · simp only [hA, ite_true, Bool.false_eq_true, ite_false]
   · by_cases hL : zombieSlotClass st cnode slot = .leaf
-    · simp only [hA, hL, if_true, Bool.false_eq_true, if_false]
-    · simp only [hA, hL, Bool.false_eq_true, if_false]
+    · simp only [hA, hL, ite_true, Bool.false_eq_true, ite_false]
+    · simp only [hA, hL, Bool.false_eq_true, ite_false]
       exact deleteLoopK_eq done stopped illegal ec cnode slot false 0 st
 
 /-- A dispatch arm's result. -/
@@ -2491,7 +2491,7 @@ theorem deleteReportK_map {α β : Type} (f : α → β) (done stopped illegal :
   unfold deleteReportK
   dsimp only
   by_cases h0 : s.entryReportCode = 0
-  · simp only [h0, if_true, Function.comp]
+  · simp only [h0, ite_true, Function.comp]
   · by_cases h1 : s.entryReportCode = 1 <;> simp [h0, h1, Function.comp]
 
 /-- **A delete run's result, popped off the report its exit pushed**
@@ -2674,7 +2674,7 @@ theorem cspaceDeleteSlotZombie_closed {ec : Concurrency.CoreId} {addr : CSpaceAd
 theorem cspaceDeleteSlotZombie_of_admitted {ec : Concurrency.CoreId} {addr : CSpaceAddr}
     {st : SystemState} (h : cspaceDeleteFinalisingAdmitted addr st = true) :
     cspaceDeleteSlotZombie ec addr st = .ok ((), zombieDeleteRun ec addr.cnode addr.slot st) := by
-  unfold cspaceDeleteSlotZombie; rw [if_pos h]
+  unfold cspaceDeleteSlotZombie; rw [ite_eq_left h]
 
 /-- **A zombie delete whose slot names no object left holding a capability is the
 finalising delete** (`zombieSlotClass` is `leaf`: the slot retires nothing, or the
@@ -2689,7 +2689,7 @@ theorem cspaceDeleteSlotZombie_of_leaf {ec : Concurrency.CoreId} {addr : CSpaceA
     split
     · next hD => rw [cspaceDeleteSlotFinalising_of_admitted hD]; rfl
     · unfold zombieDeleteSlot
-      rw [if_pos hA, cspaceDeleteSlotFinalising_of_slotHolder hA]
+      rw [ite_eq_left hA, cspaceDeleteSlotFinalising_of_slotHolder hA]
   · rfl
 
 /-- **The kinds whose final capability's destroy may write a core**: an
@@ -2747,7 +2747,7 @@ theorem cspaceDeleteSlotFinalisingCores_quiet {st : SystemState} {addr : CSpaceA
         (⟨slotRetireTarget st addr.cnode addr.slot⟩ : SeLe4n.ObjId)) = false := by
   unfold cspaceDeleteSlotFinalisingCores at hNil
   dsimp only at hNil
-  rw [if_neg h0] at hNil
+  rw [ite_eq_right h0] at hNil
   split at hNil
   · exact absurd hNil fun h => by
       have hm := Concurrency.mem_allCores Concurrency.bootCoreId; rw [h] at hm; cases hm
@@ -2761,9 +2761,9 @@ theorem zombieSlotClass_leaf_of_cores_nil {st : SystemState} {addr : CSpaceAddr}
     zombieSlotClass st addr.cnode addr.slot = .leaf := by
   unfold zombieSlotClass
   by_cases h0 : slotRetireTarget st addr.cnode addr.slot = 0
-  · simp only [h0, if_true]
+  · simp only [h0, ite_true]
   have hQ := (cspaceDeleteSlotFinalisingCores_quiet h0 hNil).2
-  simp only [h0, if_false]
+  simp only [h0, ite_false]
   unfold SystemState.getObjectType? at hQ
   unfold SystemState.getObject?
   split
@@ -2904,7 +2904,7 @@ theorem copyThreadSpacesZombie_of_admitted {ec : Concurrency.CoreId} {st : Syste
     copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc =
       .ok (copyThreadSpacesZombiePerform ec st vtid cnSrc.cnode cnSrc.slot vrSrc.cnode vrSrc.slot cnData
         fhSrc.cnode fhSrc.slot) := by
-  unfold copyThreadSpacesZombie; rw [if_pos h]
+  unfold copyThreadSpacesZombie; rw [ite_eq_left h]
 
 /-- **What a successful space change through the zombie delete consists of**:
 the plain space change from the pre-state (`copyThreadSpaces`), or the zombie

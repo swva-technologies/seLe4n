@@ -423,9 +423,9 @@ theorem rootServerObjects_thread {st : SystemState} {r : RootServerReservation} 
     rootServerObjects r t cn vs old r.thread.toObjId = some (.tcb (rootServerThread r t)) := by
   obtain ⟨hF, hCT, hVT, -⟩ := rootServer_ids_ne hT hC hV hI
   unfold rootServerObjects
-  rw [if_neg (fun e => (hF 0 (by decide)).1 e.symm), if_neg (fun e => (hF 1 (by decide)).1 e.symm),
-    if_neg (fun e => (hF 2 (by decide)).1 e.symm), if_neg (fun e => (hF 3 (by decide)).1 e.symm),
-    if_neg (fun e => hVT e.symm), if_neg (fun e => hCT e.symm), if_pos rfl]
+  rw [ite_eq_right (fun e => (hF 0 (by decide)).1 e.symm), ite_eq_right (fun e => (hF 1 (by decide)).1 e.symm),
+    ite_eq_right (fun e => (hF 2 (by decide)).1 e.symm), ite_eq_right (fun e => (hF 3 (by decide)).1 e.symm),
+    ite_eq_right (fun e => hVT e.symm), ite_eq_right (fun e => hCT e.symm), ite_eq_left rfl]
 
 theorem rootServerObjects_cnode {st : SystemState} {r : RootServerReservation} {t : TCB}
     {cn : CNode} {vs : VSpaceRoot} (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
@@ -435,9 +435,9 @@ theorem rootServerObjects_cnode {st : SystemState} {r : RootServerReservation} {
     rootServerObjects r t cn vs old t.cspaceRoot = some (.cnode (rootServerCNode r vs.asid cn)) := by
   obtain ⟨hF, -, -, hVC⟩ := rootServer_ids_ne hT hC hV hI
   unfold rootServerObjects
-  rw [if_neg (fun e => (hF 0 (by decide)).2.1 e.symm), if_neg (fun e => (hF 1 (by decide)).2.1 e.symm),
-    if_neg (fun e => (hF 2 (by decide)).2.1 e.symm), if_neg (fun e => (hF 3 (by decide)).2.1 e.symm),
-    if_neg (fun e => hVC e.symm), if_pos rfl]
+  rw [ite_eq_right (fun e => (hF 0 (by decide)).2.1 e.symm), ite_eq_right (fun e => (hF 1 (by decide)).2.1 e.symm),
+    ite_eq_right (fun e => (hF 2 (by decide)).2.1 e.symm), ite_eq_right (fun e => (hF 3 (by decide)).2.1 e.symm),
+    ite_eq_right (fun e => hVC e.symm), ite_eq_left rfl]
 
 theorem rootServerObjects_vspace {st : SystemState} {r : RootServerReservation} {t : TCB}
     {cn : CNode} {vs : VSpaceRoot} (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
@@ -447,9 +447,9 @@ theorem rootServerObjects_vspace {st : SystemState} {r : RootServerReservation} 
     rootServerObjects r t cn vs old t.vspaceRoot = some (.vspaceRoot (rootServerVSpace r vs)) := by
   obtain ⟨hF, -, -, -⟩ := rootServer_ids_ne hT hC hV hI
   unfold rootServerObjects
-  rw [if_neg (fun e => (hF 0 (by decide)).2.2 e.symm), if_neg (fun e => (hF 1 (by decide)).2.2 e.symm),
-    if_neg (fun e => (hF 2 (by decide)).2.2 e.symm), if_neg (fun e => (hF 3 (by decide)).2.2 e.symm),
-    if_pos rfl]
+  rw [ite_eq_right (fun e => (hF 0 (by decide)).2.2 e.symm), ite_eq_right (fun e => (hF 1 (by decide)).2.2 e.symm),
+    ite_eq_right (fun e => (hF 2 (by decide)).2.2 e.symm), ite_eq_right (fun e => (hF 3 (by decide)).2.2 e.symm),
+    ite_eq_left rfl]
 
 theorem rootServerObjects_table {r : RootServerReservation} {t : TCB} {cn : CNode}
     {vs : VSpaceRoot} (old : SeLe4n.ObjId → Option KernelObject) {l : Nat} (hl1 : 1 ≤ l)
@@ -460,16 +460,16 @@ theorem rootServerObjects_table {r : RootServerReservation} {t : TCB} {cn : CNod
     hj (r.objId_injective (by omega) (by omega) e).symm
   unfold rootServerObjects
   rcases (by omega : l = 1 ∨ l = 2 ∨ l = 3) with rfl | rfl | rfl
-  · rw [if_neg (hne 0 (by decide) (by decide)), if_pos rfl]
-  · rw [if_neg (hne 0 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)), if_pos rfl]
-  · rw [if_neg (hne 0 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)),
-      if_neg (hne 2 (by decide) (by decide)),
-      if_pos rfl]
+  · rw [ite_eq_right (hne 0 (by decide) (by decide)), ite_eq_left rfl]
+  · rw [ite_eq_right (hne 0 (by decide) (by decide)), ite_eq_right (hne 1 (by decide) (by decide)), ite_eq_left rfl]
+  · rw [ite_eq_right (hne 0 (by decide) (by decide)), ite_eq_right (hne 1 (by decide) (by decide)),
+      ite_eq_right (hne 2 (by decide) (by decide)),
+      ite_eq_left rfl]
 
 theorem rootServerObjects_frame {r : RootServerReservation} {t : TCB} {cn : CNode}
     {vs : VSpaceRoot} (old : SeLe4n.ObjId → Option KernelObject) :
     rootServerObjects r t cn vs old (r.objId 0) = some (.frame (rootServerFrame r)) := by
-  unfold rootServerObjects; rw [if_pos rfl]
+  unfold rootServerObjects; rw [ite_eq_left rfl]
 
 theorem rootServerObjects_other {r : RootServerReservation} {t : TCB} {cn : CNode}
     {vs : VSpaceRoot} (old : SeLe4n.ObjId → Option KernelObject) {k : SeLe4n.ObjId}
@@ -477,8 +477,8 @@ theorem rootServerObjects_other {r : RootServerReservation} {t : TCB} {cn : CNod
     (hc : k ≠ t.cspaceRoot) (ht : k ≠ r.thread.toObjId) :
     rootServerObjects r t cn vs old k = old k := by
   unfold rootServerObjects
-  rw [if_neg (hk 0 (by decide)), if_neg (hk 1 (by decide)), if_neg (hk 2 (by decide)),
-    if_neg (hk 3 (by decide)), if_neg hv, if_neg hc, if_neg ht]
+  rw [ite_eq_right (hk 0 (by decide)), ite_eq_right (hk 1 (by decide)), ite_eq_right (hk 2 (by decide)),
+    ite_eq_right (hk 3 (by decide)), ite_eq_right hv, ite_eq_right hc, ite_eq_right ht]
 
 /-- The installs store `rootServerObjects`. -/
 theorem createEntries_rootServerEntries_objects {ist : IntermediateState}
@@ -1205,8 +1205,8 @@ theorem rootServerVSpace_entryWords {st : SystemState} {r : RootServerReservatio
       rw [hLinks]
       have hLt := indexOf_one_lt hCanon
       by_cases hi : i = PageTableSlot.indexOf 1 r.bufferVAddr
-      · subst hi; rw [if_pos rfl]; exact topWords_withTopEntry_self vs _ _ hLt hB
-      · rw [if_neg hi, topWords_withTopEntry_ne vs _ _ hLt hi]
+      · subst hi; rw [ite_eq_left rfl]; exact topWords_withTopEntry_self vs _ _ hLt hB
+      · rw [ite_eq_right hi, topWords_withTopEntry_ne vs _ _ hLt hi]
         have h := (TableEntries.entryIs_iff _ _ _ _).1 (hTop i)
         unfold topWords
         split
@@ -1221,28 +1221,28 @@ theorem rootServerVSpace_entryWords {st : SystemState} {r : RootServerReservatio
         walkTable_eq_words (level := l) (by omega) (by omega), ih (by omega) (by omega)]
       by_cases hp : i >>> 9 = PageTableSlot.indexOf l r.bufferVAddr
       · have hW : (rootServerEntryWords r l).2 = (r.objId l).word := by
-          unfold rootServerEntryWords; rw [if_pos (by omega)]; rfl
+          unfold rootServerEntryWords; rw [ite_eq_left (by omega)]; rfl
         have hG : st.getPageTable? ⟨(r.objId l).word⟩ = some (rootServerTable r vsId l) :=
           (SystemState.getPageTable?_eq_some_iff _ _ _).2 (hTab l (by omega) (by omega))
-        rw [if_pos hp, hW]
+        rw [ite_eq_left hp, hW]
         unfold tableWords
-        rw [if_neg (hId l (by unfold rootServerPages; omega)), hG]
+        rw [ite_eq_right (hId l (by unfold rootServerPages; omega)), hG]
         dsimp only
         rw [rootServerTable_entries r vsId (by omega) (by omega)]
         by_cases hi : i = PageTableSlot.indexOf (l + 1) r.bufferVAddr
         · subst hi
-          rw [if_pos rfl]
+          rw [ite_eq_left rfl]
           have h := TableEntries.words_writeEntry_self (TableEntries.fresh ())
             (PageTableSlot.indexOf (l + 1) r.bufferVAddr) (rootServerEntryWords r (l + 1)).1
             (rootServerEntryWords r (l + 1)).2
           exact Prod.ext h.1 h.2
-        · rw [if_neg hi]
+        · rw [ite_eq_right hi]
           have h := TableEntries.words_writeEntry_ne (TableEntries.fresh ())
             (rootServerEntryWords r (l + 1)).1 (rootServerEntryWords r (l + 1)).2
             (fun hm => hi (index_eq_of_parts (hp.trans hShift.symm) hm.symm))
           have hF := (TableEntries.entryIs_iff _ _ _ _).1 (TableEntries.fresh_entryIs () i)
           exact Prod.ext (h.1.trans hF.1) (h.2.trans hF.2)
-      · rw [if_neg hp, if_neg (fun hi => hp (by rw [hi]; exact hShift))]
+      · rw [ite_eq_right hp, ite_eq_right (fun hi => hp (by rw [hi]; exact hShift))]
         exact tableWords_zero _ _
 
 /-- **The walks of the stage's address space find its three tables**, each at
@@ -1262,9 +1262,9 @@ theorem rootServerVSpace_walk {st : SystemState} {r : RootServerReservation}
   rw [walkTable_eq_words h1 h3, rootServerVSpace_entryWords hR hBase hTop hCanon hId hTab h1
     (by omega)] at h0 ⊢
   by_cases hi : i = PageTableSlot.indexOf l r.bufferVAddr
-  · rw [if_pos hi]
-    exact ⟨h1, h3, hi, by unfold rootServerEntryWords; rw [if_pos h3]; rfl⟩
-  · rw [if_neg hi] at h0; exact absurd rfl h0
+  · rw [ite_eq_left hi]
+    exact ⟨h1, h3, hi, by unfold rootServerEntryWords; rw [ite_eq_left h3]; rfl⟩
+  · rw [ite_eq_right hi] at h0; exact absurd rfl h0
 
 section RootServerObjects
 
@@ -1403,8 +1403,8 @@ theorem rootServerObjects_vspace_leaf (hT : st.objects[r.thread.toObjId]? = some
   rw [leafDescriptorAt_eq_words, hW] at hD
   rw [leafDescriptorAt_eq_words, leafEpochAt_eq_words, hW]
   by_cases hi : leafEntryIndex v = PageTableSlot.indexOf 4 r.bufferVAddr
-  · rw [if_pos hi]; exact ⟨hi, rfl, rfl⟩
-  · rw [if_neg hi] at hD; exact absurd rfl hD
+  · rw [ite_eq_left hi]; exact ⟨hi, rfl, rfl⟩
+  · rw [ite_eq_right hi] at hD; exact absurd rfl hD
 
 end RootServerObjects
 
@@ -1494,8 +1494,8 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
           omega)
         rw [SystemState.slotCapAt_of_object (by rw [hO]; exact rootServerObjects_cnode hT hC hV hI _)]
         show (rootServerCNode r vs.asid cn).lookup (r.cnodeSlot 0) = _
-        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide) (by decide)),
-          if_neg (hne 2 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)), if_pos rfl]
+        rw [rootServerCNode_lookup r vs.asid cn hIn, ite_eq_right (hne 3 (by decide) (by decide)),
+          ite_eq_right (hne 2 (by decide) (by decide)), ite_eq_right (hne 1 (by decide) (by decide)), ite_eq_left rfl]
       · rw [hO]; exact rootServerObjects_frame _
       · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
@@ -1521,8 +1521,8 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
     · rw [hO, e, rootServerObjects_thread hT hC hV hI] at hT'; cases hT'
       rw [rootServerThread_spaceSlotCap] at hc
       by_cases hs : s = TCB.ipcBufferSlot
-      · rw [if_pos hs] at hc; cases hc; rfl
-      · rw [if_neg hs] at hc; exact hMaps.2.1 _ t s cap hT hc
+      · rw [ite_eq_left hs] at hc; cases hc; rfl
+      · rw [ite_eq_right hs] at hc; exact hMaps.2.1 _ t s cap hT hc
 
 /-- The stage keeps every key's notification binding codes: the objects it adds
 bind none, and the ones it rewrites keep theirs. -/
@@ -1943,7 +1943,7 @@ theorem createEntries_objectIndex_length_le (objs : List RootServerEntry) (ist :
     rw [List.countP_cons]
     by_cases hp : (ist.state.objects[e.id]?).isNone = true
     · have := createObject_objectIndex_length_le ist e.id e.obj
-      simp only [hp, if_true]; omega
+      simp only [hp, ite_true]; omega
     · have hne : ist.state.objects[e.id]? ≠ none := fun h => hp (by rw [h]; rfl)
       rw [createObject_objectIndex_of_present _ _ _ hne]
       simp only [hp]; omega
@@ -1967,7 +1967,7 @@ theorem installRootServer_objectIndex_length_le (config : PlatformConfig) (ist :
       fun i hi => by rw [(hS i hi).2.2]; rfl
     simp only [rootServerEntries, List.countP_cons, List.countP_nil, hF 0 (by decide),
       hF 1 (by decide), hF 2 (by decide), hF 3 (by decide), hV, hC, hT, Option.isNone_some,
-      if_true, if_false, Bool.false_eq_true]
+      ite_true, ite_false, Bool.false_eq_true]
     decide
 
 -- ============================================================================

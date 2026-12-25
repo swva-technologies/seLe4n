@@ -13,8 +13,8 @@ machine-checked proofs, improving on seL4 architecture. First hardware target:
 
 | Attribute | Value |
 |-----------|-------|
-| Version | `0.37.189` |
-| Lean toolchain | `v4.28.0` |
+| Version | `0.37.190` |
+| Lean toolchain | `v4.37.1` |
 | Production LoC | refresh via `scripts/generate_codebase_map.py` (regenerated each phase) |
 | Test LoC | refresh via `scripts/generate_codebase_map.py` (regenerated each phase) |
 | Proved declarations | refresh via `scripts/generate_codebase_map.py` (zero sorry/axiom maintained) |

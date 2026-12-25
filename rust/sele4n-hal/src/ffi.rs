@@ -1580,7 +1580,7 @@ pub unsafe fn scalar_words_into_lean<const N: usize>(
 /// The shape is three facts, each checked before anything past it is read:
 /// `o` is a live kernel-heap allocation of exactly
 /// [`scalar_words_object_bytes`]`(N)` bytes (the allocator's record, the only
-/// one there is: the header's `m_cs_sz` is `0` under `LEAN_SMALL_ALLOCATOR`),
+/// one the header cannot overwrite: the deletion list reuses `m_cs_sz`),
 /// and its header names constructor tag `0` with no object fields.  The size
 /// check is what keeps the read in bounds and what catches a size drift: the
 /// header cannot tell the context from another tag-0 constructor with no

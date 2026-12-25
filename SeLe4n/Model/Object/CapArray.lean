@@ -231,7 +231,7 @@ def put (a : CapArray n) (i : Nat) (o : Option Capability) : CapArray n where
         have := a.size_eq
         unfold WordArray.size
         omega
-      simp only [if_pos hi]
+      simp only [ite_eq_left hi]
       by_cases hij : i = j
       · subst hij
         rw [capAt_putCapAt_self _ _ _ hSize]
@@ -243,7 +243,7 @@ def put (a : CapArray n) (i : Nat) (o : Option Capability) : CapArray n where
           cases o <;> cases capAt a.words i <;> rfl
       · rw [capAt_putCapAt_ne _ _ hij, putCapAt_get_other _ _ _ (by omega)]
         exact a.canon j hj k hk
-    · simp only [if_neg hi]
+    · simp only [ite_eq_right hi]
       exact a.canon j hj k hk
 
 /-- **A write to the words is the same write to the view.** -/
@@ -261,11 +261,11 @@ def put (a : CapArray n) (i : Nat) (o : Option Capability) : CapArray n where
         have := a.size_eq
         unfold WordArray.size
         omega
-      rw [if_pos hi]
+      rw [ite_eq_left hi]
       by_cases hij : i = j
-      · subst hij; rw [capAt_putCapAt_self _ _ _ hSize, if_pos rfl]
-      · rw [capAt_putCapAt_ne _ _ hij, if_neg hij]
-    · rw [if_neg hi, if_neg (by omega)]
+      · subst hij; rw [capAt_putCapAt_self _ _ _ hSize, ite_eq_left rfl]
+      · rw [capAt_putCapAt_ne _ _ hij, ite_eq_right hij]
+    · rw [ite_eq_right hi, ite_eq_right (by omega)]
 
 /-- `n` empty slots. -/
 def empty (n : Nat) : CapArray n where
@@ -394,19 +394,19 @@ are some slot's (`hw`), so no capability is built to pass them. -/
   canon := by
     obtain ⟨o, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hw
     have := (a.put s.toNat o).canon
-    simpa only [putWordsAt_eq, put, if_pos hs] using this
+    simpa only [putWordsAt_eq, put, ite_eq_left hs] using this
 
 theorem putWords_eq (a : CapArray n) (s : Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
     (hs : s.toNat < n) (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) {o : Option Capability}
     (h : SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) :
     a.putWords s w0 w1 w2 w3 w4 w5 w6 hs hw = a.put s.toNat o := by
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := h
-  simp only [putWords, putWordsAt_eq, put, if_pos hs]
+  simp only [putWords, putWordsAt_eq, put, ite_eq_left hs]
 
 theorem put_of_le (a : CapArray n) {i : Nat} (h : n ≤ i) (o : Option Capability) :
     a.put i o = a := by
   have : ¬ i < n := by omega
-  cases a; simp only [put, if_neg this]
+  cases a; simp only [put, ite_eq_right this]
 
 theorem le_slot_of_not_lt {m : UInt64} (hm : m.toNat = n) {s : Slot} (h : ¬ s.word < m) :
     n ≤ s.toNat := by
@@ -421,7 +421,7 @@ theorem putWordsBelow_eq_put (a : CapArray n) {m : UInt64} (hm : m.toNat = n) (s
   split
   · next h =>
     have hs : s.toNat < n := by rw [← hm]; exact UInt64.lt_iff_toNat_lt.mp h
-    simp only [putWordsAt_eq, put, if_pos hs]
+    simp only [putWordsAt_eq, put, ite_eq_left hs]
   · next h => rw [a.put_of_le (le_slot_of_not_lt hm h)]
 
 /-- `put` compiled for a record that holds the slots: the bounds test and the
@@ -538,7 +538,7 @@ variable {n : Nat}
 /-- A slot past the array's end holds nothing. -/
 theorem capAt_of_le (a : CapArray n) {i : Nat} (h : n ≤ i) : capAt a.words i = none := by
   have : a.words.get (8 * i) = 0 := WordArray.get_of_size_le _ (by rw [a.size_eq]; omega)
-  unfold capAt Capability.ofSlotWords; rw [if_pos this]
+  unfold capAt Capability.ofSlotWords; rw [ite_eq_left this]
 
 theorem slotOccupiedW_eq (a : CapArray n) (s : Slot) :
     slotOccupiedW a.words s = (capAt a.words s.toNat).isSome := by
@@ -577,7 +577,7 @@ theorem setMappingWordsAt_eq (a : CapArray n) (s : Slot) (mapped : Bool) (asid :
   unfold setMappingWordsAt
   simp only [slotWordAt_eq, setSlotWordAt_eq, Nat.add_zero]
   cases h : capAt a.words s.toNat with
-  | none => rw [if_pos ((capAt_eq_none_iff _ _).1 h), a.words_modify_of_none rfl h]
+  | none => rw [ite_eq_left ((capAt_eq_none_iff _ _).1 h), a.words_modify_of_none rfl h]
   | some c =>
     have h0 : a.words.get (8 * s.toNat) ≠ 0 := fun e => by
       rw [(capAt_eq_none_iff _ _).2 e] at h; cases h
@@ -586,8 +586,8 @@ theorem setMappingWordsAt_eq (a : CapArray n) (s : Slot) (mapped : Bool) (asid :
       have := a.size_eq; unfold WordArray.size; omega
     have hHead := hg 0 (by decide)
     rw [Nat.add_zero] at hHead
-    rw [if_neg h0]
-    simp only [modify, put, if_pos hi, h]
+    rw [ite_eq_right h0]
+    simp only [modify, put, ite_eq_left hi, h]
     refine eq_putCapAt a.size_eq (by simp) hi (fun k hk => ?_) (fun j hj => ?_)
     · have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
       rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -605,7 +605,7 @@ theorem setFreeWordAt_eq (a : CapArray n) (s : Slot) (w : UInt64) :
   unfold setFreeWordAt
   simp only [slotWordAt_eq, setSlotWordAt_eq, Nat.add_zero]
   cases h : capAt a.words s.toNat with
-  | none => rw [if_pos ((capAt_eq_none_iff _ _).1 h), a.words_modify_of_none rfl h]
+  | none => rw [ite_eq_left ((capAt_eq_none_iff _ _).1 h), a.words_modify_of_none rfl h]
   | some c =>
     have h0 : a.words.get (8 * s.toNat) ≠ 0 := fun e => by
       rw [(capAt_eq_none_iff _ _).2 e] at h; cases h
@@ -614,8 +614,8 @@ theorem setFreeWordAt_eq (a : CapArray n) (s : Slot) (w : UInt64) :
       have := a.size_eq; unfold WordArray.size; omega
     have hHead := hg 0 (by decide)
     rw [Nat.add_zero] at hHead
-    rw [if_neg h0]
-    simp only [modify, put, if_pos hi, h]
+    rw [ite_eq_right h0]
+    simp only [modify, put, ite_eq_left hi, h]
     refine eq_putCapAt a.size_eq (by simp) hi (fun k hk => ?_) (fun j hj => ?_)
     · have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
       rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -703,11 +703,11 @@ theorem view_fillBelow (cells : Array (Option Capability)) (k : Nat) (a : CapArr
       exact Array.getElem_setIfInBounds (by simpa using hi)
     rw [hm]
     by_cases h1 : i < k
-    · rw [if_pos h1, if_pos (by omega)]
-    · rw [if_neg h1]
+    · rw [ite_eq_left h1, ite_eq_left (by omega)]
+    · rw [ite_eq_right h1]
       by_cases h2 : k = i
-      · subst h2; rw [if_pos rfl, if_pos (by omega)]
-      · rw [if_neg h2, if_neg (by omega)]
+      · subst h2; rw [ite_eq_left rfl, ite_eq_left (by omega)]
+      · rw [ite_eq_right h2, ite_eq_right (by omega)]
 
 /-- `ofCells` as compiled: each slot of empty words written in place. -/
 def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapArray n :=
@@ -721,7 +721,7 @@ def ofCellsImpl (cells : Array (Option Capability)) (_h : cells.size = n) : CapA
   · simp [h]
   · intro i h1 h2
     have hi : i < n := by simpa using h2
-    rw [getElem_view, ofCellsImpl, view_fillBelow _ _ _ _ hi, if_pos hi]
+    rw [getElem_view, ofCellsImpl, view_fillBelow _ _ _ _ hi, ite_eq_left hi]
     simp [h1]
 
 /-- Every slot rewritten by `g` at its index (a whole-CNode filter, off the

@@ -1662,14 +1662,14 @@ theorem switchToThreadOnCore_preserves_schedulerInvariantStructuralRegNodup_smp
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c₀ = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp only [SchedulerState.setCurrentOnCore_runQueueOnCore,
         restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
       exact RunQueue.remove_preserves_toList_nodup _ tid
         (preemptCurrentOnCore_preserves_runQueueOnCore_nodup st c₀ tid (hPre c₀).2)
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- The drop preserves the Nodup-extended invariant: the preempt's re-queue keeps
 core `c₀`'s queue duplicate-free, and siblings are framed. -/
@@ -3712,8 +3712,9 @@ theorem timerTickOnCorePrepared_preserves_contextMatchesCurrentOnCore (st : Syst
   simp only [timerTickOnCorePrepared]
   apply processReplenishmentsDueOnCore_preserves_contextMatchesCurrentOnCore
   · exact hInv
-  · simpa only [contextMatchesCurrentOnCore, SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
-      using h
+  · unfold contextMatchesCurrentOnCore at h ⊢
+    simp only [SchedulerState.setLastTimeoutErrorsOnCore_currentOnCore]
+    exact h
 
 /-- WS-SM SM5.I.8 (capstone): the per-core timer tick preserves the full
 register-bank+Nodup base safety invariant on the operated core `c`, composing the

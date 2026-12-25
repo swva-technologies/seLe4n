@@ -236,26 +236,26 @@ theorem sweptQueue_wellFormed
   refine ⟨?_, ?_, ?_⟩
   · -- P1: head and tail agree on emptiness
     by_cases hh : q.head = some v <;> by_cases ht : q.tail = some v
-    · simp only [if_pos hh, if_pos ht, hVPrevNone hh, hVNextNone ht]
-    · simp only [if_pos hh, if_neg ht]
+    · simp only [ite_eq_left hh, ite_eq_left ht, hVPrevNone hh, hVNextNone ht]
+    · simp only [ite_eq_left hh, ite_eq_right ht]
       constructor
       · intro hn; exact absurd (hCoh.1 hh hn) ht
       · intro hn
         have hx : q.head = none := hWF.1.mpr hn
         rw [hh] at hx
         cases hx
-    · simp only [if_neg hh, if_pos ht]
+    · simp only [ite_eq_right hh, ite_eq_left ht]
       constructor
       · intro hn
         have hx : q.tail = none := hWF.1.mp hn
         rw [ht] at hx
         cases hx
       · intro hn; exact absurd (hCoh.2 ht hn) hh
-    · simp only [if_neg hh, if_neg ht]; exact hWF.1
+    · simp only [ite_eq_right hh, ite_eq_right ht]; exact hWF.1
   · -- P2: the head has no predecessor
     intro hd hhd
     by_cases hh : q.head = some v
-    · rw [if_pos hh] at hhd
+    · rw [ite_eq_left hh] at hhd
       obtain ⟨tHd, hHd, hHdPrev⟩ := hLink.1 v tcbV hVObj hd hhd
       obtain ⟨t1, h1, hp⟩ :=
         spliceOutMidQueueNode_next_queuePrev st v tcbV hd tHd hInv hLookup hhd hHd
@@ -267,7 +267,7 @@ theorem sweptQueue_wellFormed
         exact KernelObject.tcb.inj (Option.some.inj hEqT)
       exact ⟨t1, removeFromAllEndpointQueues_tcb_frame st v hExt1 hd.toObjId t1 h1,
         by rw [hp]; exact hVPrevNone hh, by rw [hpp]; exact hVPPrevHead hh⟩
-    · rw [if_neg hh] at hhd
+    · rw [ite_eq_right hh] at hhd
       obtain ⟨t0, h0, hPrevEq, hPPEq⟩ := hWF.2.1 hd hhd
       refine carryPPrev hd.toObjId t0 h0 ?_ |>.imp
         (fun t' h => ⟨h.1, by rw [h.2.1]; exact hPrevEq, by rw [h.2.2]; exact hPPEq⟩)
@@ -280,13 +280,13 @@ theorem sweptQueue_wellFormed
   · -- P3: the tail has no successor
     intro tl htl
     by_cases ht : q.tail = some v
-    · rw [if_pos ht] at htl
+    · rw [ite_eq_left ht] at htl
       obtain ⟨tTl, hTl, hTlNext⟩ := hLink.2 v tcbV hVObj tl htl
       obtain ⟨t1, h1, hn⟩ :=
         spliceOutMidQueueNode_prev_queueNext st v tcbV tl tTl hInv hLookup htl hTl
       exact ⟨t1, removeFromAllEndpointQueues_tcb_frame st v hExt1 tl.toObjId t1 h1,
         by rw [hn]; exact hVNextNone ht⟩
-    · rw [if_neg ht] at htl
+    · rw [ite_eq_right ht] at htl
       obtain ⟨t0, h0, hn0⟩ := hWF.2.2 tl htl
       refine carryNext tl.toObjId t0 h0 ?_ |>.imp (fun t' h => ⟨h.1, by rw [h.2]; exact hn0⟩)
       intro pv hp hEq
@@ -859,17 +859,17 @@ theorem sweptAndRestored_dualQueueSystemInvariant
         simp only [Bool.false_eq_true, ↓reduceIte] at hHead
         rw [hQS] at hHead
         by_cases hv : ep0.sendQ.head = some v
-        · rw [if_pos hv] at hHead
+        · rw [ite_eq_left hv] at hHead
           exact Or.inr ⟨⟨ep0, hEp0St, by simpa using hv⟩, hHead⟩
-        · rw [if_neg hv] at hHead
+        · rw [ite_eq_right hv] at hHead
           exact Or.inl ⟨ep0, hEp0St, by simpa using hHead⟩
       | true =>
         simp only [↓reduceIte] at hHead
         rw [hQR] at hHead
         by_cases hv : ep0.receiveQ.head = some v
-        · rw [if_pos hv] at hHead
+        · rw [ite_eq_left hv] at hHead
           exact Or.inr ⟨⟨ep0, hEp0St, by simpa using hv⟩, hHead⟩
-        · rw [if_neg hv] at hHead
+        · rw [ite_eq_right hv] at hHead
           exact Or.inl ⟨ep0, hEp0St, by simpa using hHead⟩
   refine ⟨?_, sweptAndRestored_tcbQueueLinkIntegrity st v restart tcbV hInv hLink hAcyc hLookup,
     sweptAndRestored_tcbQueueChainAcyclic st v restart tcbV hInv hLink hAcyc hLookup,
@@ -1369,8 +1369,8 @@ theorem queueNeighbourPatch_tcb_value (objs : ObjectStore)
     (queueNeighbourPatch objs nid? upd)[a.toObjId]? =
       some (.tcb (if nid? = some a then upd t0 else t0)) := by
   by_cases hn : nid? = some a
-  · rw [if_pos hn, queueNeighbourPatch_at_self' objs nid? a upd hInv t0 hn hk]
-  · rw [if_neg hn]
+  · rw [ite_eq_left hn, queueNeighbourPatch_at_self' objs nid? a upd hInv t0 hn hk]
+  · rw [ite_eq_right hn]
     rw [queueNeighbourPatch_at_other objs nid? upd hInv a.toObjId
       (by
         intro nid hEq hObj
@@ -1480,9 +1480,9 @@ theorem sweptAndRestored_no_next_to_victim
     rw [hx] at hNext
     simp only [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofLinkCode, TCB.ofLinkCode_queueNextCode] at hNext
     by_cases hp : tcbV.queuePrev = some a
-    · rw [if_pos hp] at hNext
+    · rw [ite_eq_left hp] at hNext
       exact hAcyc b (.single b b tcbV hVObj hNext)
-    · rw [if_neg hp] at hNext
+    · rw [ite_eq_right hp] at hNext
       obtain ⟨tB, hB, hBP⟩ := hLink.1 a t0 h0 b hNext
       rw [hVObj] at hB
       have hy : tB = tcbV := (KernelObject.tcb.inj (Option.some.inj hB)).symm
@@ -1652,7 +1652,7 @@ theorem sweptAndRestored_membership_witness
   have hVObj : st.objects[v.toObjId]? = some (.tcb tcbV) := lookupTcb_some_objects st v tcbV hLookup
   rcases hPre with hHd | ⟨prev, prevTcb, hPrev, hPN⟩
   · left
-    rw [if_neg (by rw [hHd]; intro h; exact hidv (Option.some.inj h))]
+    rw [ite_eq_right (by rw [hHd]; intro h; exact hidv (Option.some.inj h))]
     exact hHd
   · by_cases hpv : prev = v
     · have hEqT : prevTcb = tcbV := by
@@ -1662,7 +1662,7 @@ theorem sweptAndRestored_membership_witness
       cases hq : tcbV.queuePrev with
       | none =>
         left
-        rw [if_pos (hAnchor hq hPN)]
+        rw [ite_eq_left (hAnchor hq hPN)]
         exact hPN
       | some p =>
         right
@@ -1676,7 +1676,7 @@ theorem sweptAndRestored_membership_witness
         refine ⟨p, _,
           sweptAndRestored_tcb_value st v restart tcbV hInv hLookup p pTcb hpv2 hP, ?_⟩
         rw [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofLinkCode, TCB.ofLinkCode_queueNextCode]
-        rw [if_pos hq]
+        rw [ite_eq_left hq]
         exact hPN
     · right
       by_cases hpp : tcbV.queuePrev = some prev
@@ -1689,7 +1689,7 @@ theorem sweptAndRestored_membership_witness
       · refine ⟨prev, _,
           sweptAndRestored_tcb_value st v restart tcbV hInv hLookup prev prevTcb hpv hPrev, ?_⟩
         rw [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofLinkCode, TCB.ofLinkCode_queueNextCode]
-        rw [if_neg hpp]
+        rw [ite_eq_right hpp]
         exact hPN
 
 -- ============================================================================
@@ -1910,7 +1910,7 @@ theorem sweptAndRestored_endpointQueueNoDup
       · rw [h] at hsv; cases hsv
       · rw [h] at hrv; cases hrv
       · exact h (by rw [hsv, hrv])
-    · rw [if_pos hsv, if_neg hrv]
+    · rw [ite_eq_left hsv, ite_eq_right hrv]
       cases hn : tcbV.queueNext with
       | none => exact Or.inl rfl
       | some w =>
@@ -1921,7 +1921,7 @@ theorem sweptAndRestored_endpointQueueNoDup
           (hHead oid ep0 w tW hEp0 hW).1 hEq.symm
         have hSend := (hHead oid ep0 v tcbV hEp0 hVObj).2 hsv
         rcases (hTgt v w tcbV tW hVObj hW hn).2 oid hSend with h | h <;> rw [hRecv] at h <;> cases h
-    · rw [if_neg hsv, if_pos hrv]
+    · rw [ite_eq_right hsv, ite_eq_left hrv]
       cases hn : tcbV.queueNext with
       | none => exact Or.inr (Or.inl rfl)
       | some w =>
@@ -1932,7 +1932,7 @@ theorem sweptAndRestored_endpointQueueNoDup
         have hRecvV := (hHead oid ep0 v tcbV hEp0 hVObj).1 hrv
         have hRecvW := (hTgt v w tcbV tW hVObj hW hn).1 oid hRecvV
         rcases hSendW with h | h <;> rw [hRecvW] at h <;> cases h
-    · rw [if_neg hsv, if_neg hrv]
+    · rw [ite_eq_right hsv, ite_eq_right hrv]
       exact (hNoDup oid ep0 hEp0).2
 
 /-- **WS-RR RR7.22 (residual)**: every blocked thread still sits in the queue its
@@ -2131,9 +2131,9 @@ theorem sweptAndRestored_queueHeadBlockedConsistent
       (if q.head = some v then tcbV.queueNext else q.head) = some x → x ≠ v := by
     intro q x hx hEq
     by_cases hc : q.head = some v
-    · rw [if_pos hc, hEq] at hx
+    · rw [ite_eq_left hc, hEq] at hx
       exact hAcyc v (.single v v tcbV hVObj hx)
-    · rw [if_neg hc, hEq] at hx
+    · rw [ite_eq_right hc, hEq] at hx
       exact hc hx
   intro epId ep hd tcbHd hEp hHd
   obtain ⟨ep0, hEp0, hS, hR⟩ :=
@@ -2146,10 +2146,10 @@ theorem sweptAndRestored_queueHeadBlockedConsistent
       hLookup hd.toObjId tcbHd hHd
     rcases hcase with ⟨_, qp, qpp, qn, np, nn, rfl⟩ | ⟨hEq, _⟩
     · by_cases hc : ep0.receiveQ.head = some v
-      · rw [if_pos hc] at hRHead
+      · rw [ite_eq_left hc] at hRHead
         exact (hTgt v hd tcbV t0 hVObj h0 hRHead).1 epId
           ((hHead epId ep0 v tcbV hEp0 hVObj).1 hc)
-      · rw [if_neg hc] at hRHead
+      · rw [ite_eq_right hc] at hRHead
         exact (hHead epId ep0 hd t0 hEp0 h0).1 hRHead
     · exact absurd (SeLe4n.ThreadId.toObjId_injective _ _ hEq) hdv
   · intro hSHead
@@ -2159,10 +2159,10 @@ theorem sweptAndRestored_queueHeadBlockedConsistent
       hLookup hd.toObjId tcbHd hHd
     rcases hcase with ⟨_, qp, qpp, qn, np, nn, rfl⟩ | ⟨hEq, _⟩
     · by_cases hc : ep0.sendQ.head = some v
-      · rw [if_pos hc] at hSHead
+      · rw [ite_eq_left hc] at hSHead
         exact (hTgt v hd tcbV t0 hVObj h0 hSHead).2 epId
           ((hHead epId ep0 v tcbV hEp0 hVObj).2 hc)
-      · rw [if_neg hc] at hSHead
+      · rw [ite_eq_right hc] at hSHead
         exact (hHead epId ep0 hd t0 hEp0 h0).2 hSHead
     · exact absurd (SeLe4n.ThreadId.toObjId_injective _ _ hEq) hdv
 
@@ -2185,13 +2185,13 @@ theorem sweptAndRestored_endpointQueueTailBlockedConsistent
       (if q.tail = some v then tcbV.queuePrev else q.tail) = some x → x ≠ v := by
     intro q x hx hEq
     by_cases hc : q.tail = some v
-    · rw [if_pos hc, hEq] at hx
+    · rw [ite_eq_left hc, hEq] at hx
       obtain ⟨tA, hA, hAN⟩ := hLink.2 v tcbV hVObj v hx
       rw [hVObj] at hA
       have hy : tA = tcbV := (KernelObject.tcb.inj (Option.some.inj hA)).symm
       rw [hy] at hAN
       exact hAcyc v (.single v v tcbV hVObj hAN)
-    · rw [if_neg hc, hEq] at hx
+    · rw [ite_eq_right hc, hEq] at hx
       exact hc hx
   intro epId ep tl tcbTl hEp hTl
   obtain ⟨ep0, hEp0, hS, hR⟩ :=
@@ -2204,9 +2204,9 @@ theorem sweptAndRestored_endpointQueueTailBlockedConsistent
       hLookup tl.toObjId tcbTl hTl
     rcases hcase with ⟨_, qp, qpp, qn, np, nn, rfl⟩ | ⟨hEq, _⟩
     · by_cases hc : ep0.receiveQ.tail = some v
-      · rw [if_pos hc] at hRTail
+      · rw [ite_eq_left hc] at hRTail
         exact (hPred epId ep0 tcbV hEp0 hLookup tl hRTail t0 h0).2 hc
-      · rw [if_neg hc] at hRTail
+      · rw [ite_eq_right hc] at hRTail
         exact (hTail epId ep0 tl t0 hEp0 h0).1 hRTail
     · exact absurd (SeLe4n.ThreadId.toObjId_injective _ _ hEq) htv
   · intro hSTail
@@ -2216,9 +2216,9 @@ theorem sweptAndRestored_endpointQueueTailBlockedConsistent
       hLookup tl.toObjId tcbTl hTl
     rcases hcase with ⟨_, qp, qpp, qn, np, nn, rfl⟩ | ⟨hEq, _⟩
     · by_cases hc : ep0.sendQ.tail = some v
-      · rw [if_pos hc] at hSTail
+      · rw [ite_eq_left hc] at hSTail
         exact (hPred epId ep0 tcbV hEp0 hLookup tl hSTail t0 h0).1 hc
-      · rw [if_neg hc] at hSTail
+      · rw [ite_eq_right hc] at hSTail
         exact (hTail epId ep0 tl t0 hEp0 h0).2 hSTail
     · exact absurd (SeLe4n.ThreadId.toObjId_injective _ _ hEq) htv
 

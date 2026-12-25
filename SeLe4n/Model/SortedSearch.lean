@@ -63,12 +63,12 @@ theorem lowerBoundIndex_spec {α : Type} {key : α → Nat} {a : Array α}
   intro lo hi hLe hHi hBelow hAbove
   rw [lowerBoundIndex]
   by_cases hlt : lo < hi
-  · rw [if_pos hlt]
+  · rw [ite_eq_left hlt]
     simp only
     have hm : (lo + hi) / 2 < a.size := by omega
-    rw [dif_pos hm]
+    rw [dite_eq_left hm]
     by_cases hl : key a[(lo + hi) / 2] < k
-    · rw [if_pos hl]
+    · rw [ite_eq_left hl]
       refine lowerBoundIndex_spec hA k ((lo + hi) / 2 + 1) hi (by omega) hHi
         (fun i h hi' => ?_) hAbove
       by_cases hie : i = (lo + hi) / 2
@@ -76,7 +76,7 @@ theorem lowerBoundIndex_spec {α : Type} {key : α → Nat} {a : Array α}
       · by_cases hil : i < lo
         · exact hBelow i h hil
         · exact Nat.lt_trans (keyWord_lt_of_lt hA h hm (by omega)) hl
-    · rw [if_neg hl]
+    · rw [ite_eq_right hl]
       refine lowerBoundIndex_spec hA k lo ((lo + hi) / 2) (by omega) (by omega) hBelow
         (fun i h hi' => ?_)
       by_cases hie : i = (lo + hi) / 2
@@ -84,7 +84,7 @@ theorem lowerBoundIndex_spec {α : Type} {key : α → Nat} {a : Array α}
       · by_cases hih : hi ≤ i
         · exact hAbove i h hih
         · exact Nat.le_of_lt (Nat.lt_of_le_of_lt (by omega) (keyWord_lt_of_lt hA hm h (by omega)))
-  · rw [if_neg hlt]
+  · rw [ite_eq_right hlt]
     have hEq : lo = hi := by omega
     subst hEq
     exact ⟨hHi, hBelow, hAbove⟩

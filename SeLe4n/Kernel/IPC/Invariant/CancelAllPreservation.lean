@@ -447,7 +447,7 @@ theorem finaliseReply_armPremises {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
       replyFrameHeadHolder? s ⟨x.word⟩ := by
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hB]
-    simp only [hRO, hRecAll _ hRO, if_true]
+    simp only [hRO, hRecAll _ hRO, ite_true]
   rcases replyCallerFinalisable_cases hX hF with ⟨hHd, hD⟩ |
     ⟨sd, sc, hd, htd, hRN, hSc, -, hBt, hTd, hBd, hC, hD⟩
   · have hNo := replyCaller_lendsNone hW hX hT hHd hRO

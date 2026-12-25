@@ -32,7 +32,7 @@ cd seLe4n
 
 Скрипт установки загружает [elan](https://github.com/leanprover/elan) —
 менеджер версий Lean, — и устанавливает версию тулчейна, указанную в файле
-`lean-toolchain` проекта (в настоящее время Lean v4.28.0).
+`lean-toolchain` проекта (в настоящее время Lean v4.37.1).
 
 ```bash
 ./scripts/setup_lean_env.sh
@@ -55,10 +55,10 @@ source ~/.elan/env
 
 ```bash
 lean --version
-# Ожидаемый вывод: leanprover/lean4:v4.28.0
+# Ожидаемый вывод: leanprover/lean4:v4.37.1
 
 lake --version
-# Ожидаемый вывод: Lake version ... (Lean version 4.28.0)
+# Ожидаемый вывод: Lake version ... (Lean version 4.37.1)
 ```
 
 ## Шаг 3. Сборка проекта

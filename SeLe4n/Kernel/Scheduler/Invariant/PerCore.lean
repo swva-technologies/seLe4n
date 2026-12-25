@@ -806,8 +806,8 @@ theorem removeRunnableOnCore_preserves_schedulerInvariantBase_smp {st : SystemSt
       rw [removeRunnableOnCore_currentOnCore_self st tid c,
         removeRunnableOnCore_runQueueOnCore_self st tid c]
       by_cases hIs : st.scheduler.currentOnCore c = some tid
-      · rw [if_pos hIs]; simp
-      · rw [if_neg hIs]
+      · rw [ite_eq_left hIs]; simp
+      · rw [ite_eq_right hIs]
         cases hCur : st.scheduler.currentOnCore c with
         | none => simp
         | some x =>
@@ -822,8 +822,8 @@ theorem removeRunnableOnCore_preserves_schedulerInvariantBase_smp {st : SystemSt
     · unfold currentThreadValidOnCore at hCTV ⊢
       rw [removeRunnableOnCore_currentOnCore_self st tid c]
       by_cases hIs : st.scheduler.currentOnCore c = some tid
-      · rw [if_pos hIs]; simp
-      · rw [if_neg hIs]
+      · rw [ite_eq_left hIs]; simp
+      · rw [ite_eq_right hIs]
         cases hCur : st.scheduler.currentOnCore c with
         | none => simp
         | some x =>

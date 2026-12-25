@@ -15,10 +15,11 @@
 //! | 3 + W .. 3 + 2W | the **live bitmap**: bit `i` set while that cell is live |
 //!
 //! `W` is [`bitmap_words`], one bit per 8 bytes of the range, so the header is
-//! [`header_bytes`] bytes, `24 + size / 32`.  Under the kernel's
-//! `LEAN_SMALL_ALLOCATOR` configuration a Lean object's header has no spare
-//! bits (`m_cs_sz = 0`).  So the start bitmap is the only record of a region
-//! cell's size: a cell ends where the next one starts, or at the cursor.
+//! [`header_bytes`] bytes, `24 + size / 32`.  A Lean object's header is no
+//! record of its size: the deletion list overwrites `m_cs_sz` before the
+//! object is freed, and objects the runtime builds carry `0` there.  So the
+//! start bitmap is the only record of a region cell's size: a cell ends where
+//! the next one starts, or at the cursor.
 //!
 //! **The map** ([`map`]) is what finds a range.  It keeps a byte per
 //! granule, outside every range, and nothing in a range's own bytes decides

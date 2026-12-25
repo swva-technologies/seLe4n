@@ -158,7 +158,7 @@ theorem saveVacatedFrameOnCore_saves (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) :
     (saveVacatedFrameOnCore st c rf saved).getTcb? tid =
       some { tcb with registerContext := saved } := by
-  simp only [saveVacatedFrameOnCore, hEl0, hCur, hRes, hTcb, if_true]
+  simp only [saveVacatedFrameOnCore, hEl0, hCur, hRes, hTcb, ite_true]
   rw [SystemState.updateTcb_getTcb?_self st tid _ hInv, hTcb]; rfl
 
 /-- The vacated save writes no scheduler state. -/
@@ -322,7 +322,7 @@ theorem saveCapturedFrameImpl_eq (rewind : Bool) (st : SystemState) (c : CoreId)
         (by rw [saveTrapFrameOnCore_scheduler, hCur])]
       unfold saveCapturedFrameImpl saveTrapFrameOnCore
       dsimp only
-      rw [if_pos hEl0, trapFromEl0_snapshot, if_pos hEl0, hCur]
+      rw [ite_eq_left hEl0, trapFromEl0_snapshot, ite_eq_left hEl0, hCur]
       dsimp only
       cases hT : st.getTcb? tid with
       | some t =>
@@ -341,7 +341,7 @@ theorem saveCapturedFrameImpl_eq (rewind : Bool) (st : SystemState) (c : CoreId)
       rw [saveTrapFrameOnCore_of_idle st c _ hCur]
       unfold saveCapturedFrameImpl saveVacatedFrameOnCore
       dsimp only
-      rw [if_pos hEl0, trapFromEl0_snapshot, if_pos hEl0, hCur]
+      rw [ite_eq_left hEl0, trapFromEl0_snapshot, ite_eq_left hEl0, hCur]
       dsimp only
       cases hRes : st.machine.residentOnCore c with
       | some tid =>

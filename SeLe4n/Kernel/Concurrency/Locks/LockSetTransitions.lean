@@ -2718,7 +2718,7 @@ theorem lockSet_endpointReceive_donation_stateLevel_write_mem (callerTid : Threa
           preReturnOuterCallerTid senderCnodeRootObjId).pairs := by
   unfold lockSet_endpointReceive
   refine mem_write_lockSetExtendOpt _ _ _ ?_
-  simp only [Option.isSome_some, Bool.or_true, Bool.true_or, if_true]
+  simp only [Option.isSome_some, Bool.or_true, Bool.true_or, ite_true]
   exact mem_write_lockSetExtendOpt _ _ _
     (LockSet.mem_insertOrMerge_write_self _ _)
 
@@ -2863,7 +2863,7 @@ theorem lockSet_endpointReceive_preReturn_stateLevel_write_mem (callerTid : Thre
           preReturnOuterCallerTid senderCnodeRootObjId).pairs := by
   unfold lockSet_endpointReceive
   refine mem_write_lockSetExtendOpt _ _ _ ?_
-  simp only [Option.isSome_some, Option.isSome_none, Bool.or_true, Bool.false_or, if_true]
+  simp only [Option.isSome_some, Option.isSome_none, Bool.or_true, Bool.false_or, ite_true]
   exact mem_write_lockSetExtendOpt _ _ _
     (LockSet.mem_insertOrMerge_write_self _ _)
 
@@ -3384,7 +3384,7 @@ theorem lockSet_replyRecv_preReturn_stateLevel_write_mem (callerTid : ThreadId)
           preReturnOuterCallerTid answeredFrameAbove answeredFrameBelow senderCnodeRootObjId).pairs := by
   unfold lockSet_replyRecv
   refine mem_write_lockSetExtendOpt _ _ _ ?_
-  simp only [Option.isSome_some, Option.isSome_none, Bool.or_true, Bool.false_or, if_true]
+  simp only [Option.isSome_some, Option.isSome_none, Bool.or_true, Bool.false_or, ite_true]
   -- The queue-structure neighbour, and (WS-RM `v0.35.6`) the frame above the
   -- answered reply — two extensions outside.
   repeat first
@@ -5196,9 +5196,9 @@ theorem lockSet_consistent_receive (callerTid : ThreadId)
     -- the pre-receive return, so the obligation is discharged from the `if`.
     (by intro pp hpp
         by_cases hc : installsCaps || donatedScId.isSome || preReturnScId.isSome
-        · rw [if_pos hc] at hpp
+        · rw [ite_eq_left hc] at hpp
           simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide
-        · rw [if_neg hc] at hpp; simp at hpp)
+        · rw [ite_eq_right hc] at hpp; simp at hpp)
     (by intro pp hpp
         cases queueNeighbour with
         | none => simp at hpp
@@ -5260,9 +5260,9 @@ theorem lockSet_consistent_call (callerTid : ThreadId)
     -- one optional's `some`.
     (by intro pp hpp
         by_cases hc : destCnode.isSome || donatedScId.isSome
-        · rw [if_pos hc] at hpp
+        · rw [ite_eq_left hc] at hpp
           simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide
-        · rw [if_neg hc] at hpp; simp at hpp)
+        · rw [ite_eq_right hc] at hpp; simp at hpp)
     (by intro pp hpp
         cases queueNeighbour with
         | none => simp at hpp
@@ -5468,9 +5468,9 @@ theorem lockSet_consistent_replyRecv (callerTid : ThreadId)
     (by intro pp hpp
         by_cases hc : installsCaps || donatedScId.isSome || redonatedScId.isSome
             || preReturnScId.isSome
-        · rw [if_pos hc] at hpp
+        · rw [ite_eq_left hc] at hpp
           simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide
-        · rw [if_neg hc] at hpp; simp at hpp)
+        · rw [ite_eq_right hc] at hpp; simp at hpp)
     (by intro pp hpp
         cases queueNeighbour with
         | none => simp at hpp

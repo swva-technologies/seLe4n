@@ -586,7 +586,7 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
         · split
           · simp
           · rename_i hClear
-            rw [if_neg (show ¬ ((tcb.queuePPrev.isSome || tcb.queuePrev.isSome ||
+            rw [ite_eq_right (show ¬ ((tcb.queuePPrev.isSome || tcb.queuePrev.isSome ||
               tcb.queueNext.isSome) = true) from hClear)]
             cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
             | none =>

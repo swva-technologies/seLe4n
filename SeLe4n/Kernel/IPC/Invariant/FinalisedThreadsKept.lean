@@ -345,10 +345,10 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) (ht : E t)
     rw [SystemState.getTcb?_frame hO]
     have hR := SystemState.runRemoveOnCore_objects s c t
     by_cases hq : (s.runLinkOn c t).queued = true
-    · rw [if_pos hq] at hR
+    · rw [ite_eq_left hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact runUnlinkLinks s t _ _ ht y hy
-    · rw [if_neg hq] at hR
+    · rw [ite_eq_right hq] at hR
       rw [SystemState.getTcb?_frame hR]
   · exact refl s
 
@@ -718,12 +718,12 @@ theorem threadHoldsShrink.cutStep (s : SystemState) (tcb : TCB) :
     (fun s' => (∀ c, s'.scheduler.currentOnCore c = s.scheduler.currentOnCore c) ∧
       s'.machine = s.machine)
     (fun a a1 _ _ _ hP _ _ hS => by
-      dsimp only at hP ⊢
+      dsimp -failIfUnchanged only at hP ⊢
       rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq a a1 _ _ hS,
         SystemState.updateSchedContext_machine, storeObject_machine_eq _ _ _ _ hS]
       exact hP)
     (fun _ _ _ _ _ hP _ _ _ => by
-      dsimp only at hP ⊢
+      dsimp -failIfUnchanged only at hP ⊢
       refine ⟨fun c => ?_, ?_⟩
       · rw [markKeyChangeFrom_currentOnCore, SystemState.updateTcb_scheduler]; exact hP.1 c
       · rw [markKeyChangeFrom_machine, SystemState.updateTcb_machine]; exact hP.2)
@@ -942,10 +942,10 @@ theorem descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) :
     intro y u hu q
     rw [SystemState.getTcb?_frame hO]
     by_cases hq : (s.runLinkOn c t).queued = true
-    · rw [if_pos hq] at hR
+    · rw [ite_eq_left hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact runUnlinkLinks s t _ _ y u hu q
-    · rw [if_neg hq] at hR
+    · rw [ite_eq_right hq] at hR
       rw [SystemState.getTcb?_frame hR]
       exact ⟨u, hu, rfl, q⟩
   · exact refl s

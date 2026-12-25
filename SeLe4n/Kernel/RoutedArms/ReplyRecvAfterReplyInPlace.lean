@@ -308,7 +308,7 @@ theorem replyRecvReceiveEndpointK_eq {β : Type} (ctx : LabelingContext)
       | some cap =>
         dsimp only
         cases SeLe4n.Kernel.capTargetsReservedKernelObject cap
-        · rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
+        · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
           dsimp only
           cases syscallTargetAccepted .replyRecv s cap
           · rfl
@@ -316,7 +316,7 @@ theorem replyRecvReceiveEndpointK_eq {β : Type} (ctx : LabelingContext)
             · rfl
             · cases cap.target with
               | object epId =>
-                rw [if_neg (by decide), if_neg (by decide), if_neg (by decide), if_neg (by decide)]
+                rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide)]
                 dsimp only
                 cases endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) <;>
                   rfl
@@ -403,7 +403,7 @@ theorem replyRecvReceiveEndpointR_eq (ctx : LabelingContext) (root? : Option Cap
       | some cap =>
         dsimp only
         cases SeLe4n.Kernel.capTargetsReservedKernelObject cap
-        · rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
+        · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
           dsimp only
           cases syscallTargetAccepted .replyRecv s cap
           · rfl
@@ -485,7 +485,7 @@ theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallD
       | ok _ => rfl
       | error lf' =>
         dsimp only
-        rw [if_neg (by simp)]
+        rw [ite_eq_right (by simp)]
         rfl
     | false =>
       unfold replyLookupRefusal
@@ -496,16 +496,16 @@ theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallD
         dsimp only
         by_cases hE : lf' = lf
         · subst hE
-          rw [if_pos rfl, if_pos rfl]
+          rw [ite_eq_left rfl, ite_eq_left rfl]
           rfl
-        · rw [if_neg hE, if_neg (fun h => hE (KernelError.failedLookup.inj h).2.symm)]
+        · rw [ite_eq_right hE, ite_eq_right (fun h => hE (KernelError.failedLookup.inj h).2.symm)]
           rfl
   | _ =>
     unfold replyLookupRefusal
     dsimp -failIfUnchanged only
     cases lookupReplyCap (replyCapGate tid (callerCspaceRoot s tid) decoded.replyCPtr) s with
     | ok _ => rfl
-    | error lf' => dsimp only; rw [if_neg (by simp)]
+    | error lf' => dsimp only; rw [ite_eq_right (by simp)]
 
 /-- **The after-reply route's outcome, on words** (`replyRecvAfterReplyOutcomeOf`
 into the routed arm's reports): where the operand's lookup passed on the entry
@@ -549,11 +549,11 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
   unfold replyRecvAfterReplyOutcomeW replyRecvAfterReplyOutcomeOf
   dsimp only
   cases entryOk
-  · rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true, hW]
+  · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, hW]
     unfold replyRecvSlotK syscallOperandLookup syscallResolveCap SyscallGate.lookupSlot
     rw [hSid]
     dsimp only [syscallExtraCapCount, syscallReceivesOnCap, replyRecvOperandGate]
-    erw [if_pos rfl, callerExtraCapsFault?_zero]
+    erw [ite_eq_left rfl, callerExtraCapsFault?_zero]
     have hIC : ∀ (k : SystemState),
         (if (KernelError.invalidCapability 0).matchesWords ke.toDiscriminant (ke.payloadWord 0)
             (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) = true then
@@ -564,8 +564,8 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
           entryReportLookupFor capAddr (KernelError.invalidCapability 0) s else k) := by
       intro k
       by_cases hE : KernelError.invalidCapability 0 = ke
-      · subst hE; rw [if_pos ((KernelError.matchesWords_iff _ _).mpr rfl), if_pos rfl]; rfl
-      · rw [if_neg (fun h => hE ((KernelError.matchesWords_iff _ _).mp h)), if_neg hE]
+      · subst hE; rw [ite_eq_left ((KernelError.matchesWords_iff _ _).mpr rfl), ite_eq_left rfl]; rfl
+      · rw [ite_eq_right (fun h => hE ((KernelError.matchesWords_iff _ _).mp h)), ite_eq_right hE]
     have hFL : ∀ (f : LookupFault) (k : SystemState),
         (if KernelError.lookupRefusalMatches (f.word 0) (f.word 1) (f.word 2) (f.word 3) ke.toDiscriminant
             (ke.payloadWord 0) (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3)
@@ -577,10 +577,10 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
       rw [KernelError.lookupRefusalMatches_eq]
       by_cases hE : KernelError.failedLookup false f = ke
       · subst hE
-        rw [if_pos ((KernelError.matchesWords_iff _ _).mpr rfl), if_pos rfl,
+        rw [ite_eq_left ((KernelError.matchesWords_iff _ _).mpr rfl), ite_eq_left rfl,
           entryReportLookupAtW_eq, LookupFault.ofWords_word]
         rfl
-      · rw [if_neg (fun h => hE ((KernelError.matchesWords_iff _ _).mp h)), if_neg hE]
+      · rw [ite_eq_right (fun h => hE ((KernelError.matchesWords_iff _ _).mp h)), ite_eq_right hE]
     generalize rootOfWords rh rn rg rz = root?
     cases root? with
     | none => exact hFL .invalidRoot _
@@ -596,17 +596,17 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
         | some cap =>
           dsimp only
           cases hRes : SeLe4n.Kernel.capTargetsReservedKernelObject cap
-          · rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
+          · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
             dsimp only
             obtain ⟨g, hg⟩ : ∃ g, receiveGateRefuses .replyRecv tid s cap = g := ⟨_, rfl⟩
             simp only [hg]
             cases g
-            · rw [Bool.false_and, if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
-            · rw [Bool.true_and, if_pos rfl]
+            · rw [Bool.false_and, ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
+            · rw [Bool.true_and, ite_eq_left rfl]
               exact hIC _
-          · rw [if_pos rfl, if_pos rfl]
+          · rw [ite_eq_left rfl, ite_eq_left rfl]
             exact hIC _
-  · rw [if_pos rfl, if_pos rfl, hW]
+  · rw [ite_eq_left rfl, ite_eq_left rfl, hW]
 
 /-- **The nothing-received outcome over an arm's pop** (`replyRecvNothingReceived`
 on what the arm's pop returns, `ReplyRecvArm.returned`): the donated arm's
@@ -821,12 +821,12 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
   rw [replyRecvAnsweringReceiveLegS_eq_legC]
   rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig, if_pos hSig]
+  · rw [ite_eq_left hSig, ite_eq_left hSig]
     cases long with
     | false =>
       have hRq := hShort rfl
       unfold replyRecvAfterReplyDecode replyRecvRoutedDecode
-      dsimp only [cond_false]
+      dsimp only [Bool.cond_false]
       have hExtR : Architecture.RegisterDecode.extractMessageRegisters
           (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf)
           { length := len, extraCaps := extraCaps, label := label } =
@@ -838,14 +838,14 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
       dsimp only at h
       by_cases hc : (replyArmRefusalCode ctx SeLe4n.arm64DefaultLayout rf len label tid
           executingCore rid SeLe4n.Badge.zero false grant true st != 0) = true
-      · rw [if_pos hc] at h ⊢
+      · rw [ite_eq_left hc] at h ⊢
         split at h
         · cases h
         · next e heq =>
           rw [heq]
           simp only [Except.error.injEq, Prod.mk.injEq] at h
           rw [h.1]
-      · rw [if_neg hc] at h ⊢
+      · rw [ite_eq_right hc] at h ⊢
         split at h
         · next r heq =>
           rw [heq]
@@ -858,7 +858,7 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
       obtain ⟨op, capAddr', mi, hRt, hl, he, hb, hRead, hRf⟩ := hLongW rfl
       subst hl he hb
       unfold replyRecvAfterReplyDecode replyRecvRoutedDecode
-      dsimp only [cond_true]
+      dsimp only [Bool.cond_true]
       have hE : Architecture.RegisterDecode.extractMessageRegisters
           (longReplyRegs st tid rf mi.length)
           { length := mi.length, extraCaps := mi.extraCaps, label := mi.label } =
@@ -873,14 +873,14 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
       dsimp only at h
       by_cases hc : (replyArmLongRefusalCode ctx rf mi.length mi.label tid executingCore rid
           SeLe4n.Badge.zero false grant true st != 0) = true
-      · rw [if_pos hc] at h ⊢
+      · rw [ite_eq_left hc] at h ⊢
         split at h
         · cases h
         · next e heq =>
           rw [heq]
           simp only [Except.error.injEq, Prod.mk.injEq] at h
           rw [h.1]
-      · rw [if_neg hc] at h ⊢
+      · rw [ite_eq_right hc] at h ⊢
         split at h
         · next r heq =>
           rw [heq]
@@ -888,16 +888,16 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
           subst h
           rfl
         · cases h
-  rw [if_neg hSig, if_neg hSig]
+  rw [ite_eq_right hSig, ite_eq_right hSig]
   by_cases hA : replyRecvPopAdmits st rid c = false
-  · rw [if_neg (by rw [hA]; exact Bool.false_ne_true), if_neg (by rw [hA]; exact Bool.false_ne_true)]
+  · rw [ite_eq_right (by rw [hA]; exact Bool.false_ne_true), ite_eq_right (by rw [hA]; exact Bool.false_ne_true)]
   have hA' : replyRecvPopAdmits st rid c = true := by simpa using hA
-  rw [if_pos hA', if_pos hA']
+  rw [ite_eq_left hA', ite_eq_left hA']
   cases long with
   | false =>
     have hRq := hShort rfl
     unfold replyRecvAfterReplyDecode replyRecvRoutedDecode
-    dsimp only [cond_false]
+    dsimp only [Bool.cond_false]
     rw [replyRecvAnsweringReplyLegR_eq_stepK (layout := SeLe4n.arm64DefaultLayout) (rf := rf)
       (len := len) (badgeWord := SeLe4n.Badge.zero) (badged := false)
       (msg :=
@@ -928,7 +928,7 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
     have hSzL : ¬ (longReplyRecvRegs rf st tid len).size > maxMessageRegisters := by
       rw [longReplyRecvRegs_size rf st tid len hGe]; omega
     unfold replyRecvAfterReplyDecode replyRecvRoutedDecode
-    dsimp only [cond_true]
+    dsimp only [Bool.cond_true]
     have hM : ({ registers :=
                   Architecture.RegisterDecode.extractMessageRegisters (longReplyRegs st tid rf len)
                     { length := len, extraCaps := extraCaps, label := label },
@@ -1075,7 +1075,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
   dsimp only
   by_cases hG : (!long && decide (Architecture.regMessageLength SeLe4n.arm64DefaultLayout len ≤ 4) &&
       !receiveCompletesSignal ctx st tid && replyRecvAfterReplyLegCode st tid c rid grant != 0) = true
-  · rw [if_pos hG]
+  · rw [ite_eq_left hG]
     have hG' := hG
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', bne_iff_ne, ne_eq] at hG'
     obtain ⟨⟨⟨hLong, hLen⟩, hSig⟩, hCode⟩ := hG'
@@ -1096,11 +1096,11 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
         SeLe4n.arm64DefaultLayout rf len none) = stA at hLeg ⊢
     unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyDecode replyRecvRoutedDecode
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
-    dsimp only [cond_false]
-    rw [if_neg (by rw [hSig]; exact Bool.false_ne_true), if_pos hPop,
+    dsimp only [Bool.cond_false]
+    rw [ite_eq_right (by rw [hSig]; exact Bool.false_ne_true), ite_eq_left hPop,
       replyRecvCallerFaultAnswer?_eq_none _ _ _ _ hF]
     dsimp only [replyRecvLegMessage, Option.isSome_none]
-    rw [if_neg Bool.false_ne_true]
+    rw [ite_eq_right Bool.false_ne_true]
     have hLeg' : replyRecvAnsweringReplyLegR none tid rid c
         { registers := Architecture.RegisterDecode.extractMessageRegisters
             (Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf)
@@ -1125,7 +1125,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
           (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).donates tid stA with
       | error es => obtain ⟨e, s⟩ := es; rfl
       | ok r => obtain ⟨u, s⟩ := r; rfl
-  · rw [if_neg hG, replyRecvAfterReplyRunW_eq ctx rh rn rg rz _ _ tid executingCore rid c grant rf long len
+  · rw [ite_eq_right hG, replyRecvAfterReplyRunW_eq ctx rh rn rg rz _ _ tid executingCore rid c grant rf long len
       extraCaps label st hShort hLong hLongW hAns hFlow]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -1251,7 +1251,7 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
   unfold replyRecvRoutedR
   rw [hR]
   dsimp only
-  rw [hCur, Bool.not_true, if_neg Bool.false_ne_true,
+  rw [hCur, Bool.not_true, ite_eq_right Bool.false_ne_true,
     replyRecvAfterReplyRunR_eq (replyRecvReplyLegEdges_of_answering hT (hG ▸ hA)), hG, hGate,
     ← replyRecvEntryLookupOk_rootOfWords, ← replyRecvEntryLookupOkW_eq _ tid _ _ _ _ _ st rfl]
   rcases replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid

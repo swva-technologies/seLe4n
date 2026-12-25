@@ -182,15 +182,15 @@ theorem resolveAddressBits_of_cnodeSlotsKept {st st' : SystemState} (h : CNodeSl
         split at hR
         · cases hR
         · next hG =>
-          rw [if_neg hG]
+          rw [ite_eq_right hG]
           split at hR
           · cases hR
           · next hD =>
-            rw [dif_neg hD]
+            rw [dite_eq_right hD]
             split at hR
-            · next hE => rw [dif_pos hE]; exact hR
+            · next hE => rw [dite_eq_left hE]; exact hR
             · next hE =>
-              rw [dif_neg hE]
+              rw [dite_eq_right hE]
               revert hR
               cases hS : cn.lookup (cptr.slotAt
                   (n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth) with
@@ -206,10 +206,10 @@ theorem resolveAddressBits_of_cnodeSlotsKept {st st' : SystemState} (h : CNodeSl
                   rw [hT']
                 rw [hI']
                 by_cases hI : isCNodeCap st cap = true
-                · rw [if_pos hI] at hR ⊢
+                · rw [ite_eq_left hI] at hR ⊢
                   rw [hE' (not_capNamesUntyped_of_isCNodeCap hI)]
                   exact ih _ (by omega) cap ref rem c hR hLk
-                · rw [if_neg hI] at hR ⊢; exact hR
+                · rw [ite_eq_right hI] at hR ⊢; exact hR
               | none =>
                 intro hR
                 dsimp only at hR
@@ -269,8 +269,8 @@ theorem syscallResolveCap_target_of_cnodeSlotsKept {st st' : SystemState}
       rw [hC] at hR
       dsimp only at hR
       by_cases hRes : capTargetsReservedKernelObject c = true
-      · rw [if_pos hRes] at hR; cases hR
-      · rw [if_neg hRes] at hR
+      · rw [ite_eq_left hRes] at hR; cases hR
+      · rw [ite_eq_right hRes] at hR
         cases hR
         have hL' : gate.lookupSlot st' = .ok ref := by
           unfold SyscallGate.lookupSlot at hL ⊢
@@ -293,7 +293,7 @@ theorem syscallResolveCap_target_of_cnodeSlotsKept {st st' : SystemState}
         obtain ⟨c', hc', hT', hE'⟩ := lookupSlotCap_target_of_cnodeSlotsKept h hC
         rw [hc']
         dsimp only
-        rw [capTargetsReservedKernelObject_congr_target hT', if_neg hRes]
+        rw [capTargetsReservedKernelObject_congr_target hT', ite_eq_right hRes]
         exact ⟨c', rfl, hT', hE'⟩
 
 /-- **A resolution of a capability naming no untyped object resolves to it

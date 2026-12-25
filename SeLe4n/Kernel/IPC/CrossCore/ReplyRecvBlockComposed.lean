@@ -71,8 +71,8 @@ theorem answerGuardFrame_mapTcbInPlace (s : SystemState) (c : SeLe4n.ThreadId) (
     (hP : ∀ t, (g t).pendingReceiveReplyCode = t.pendingReceiveReplyCode) :
     answerGuardFrame c (s.mapTcbInPlace c g) s := by
   refine ⟨SystemState.mapTcbInPlace_keepsFinds _ _ _, fun x hx => ?_, ?_⟩
-  · rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
-  · rw [SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _)]
+  · rw [SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
+  · rw [SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _)]
     cases e : s.objects[c.toObjId]? with
     | none => exact .inl rfl
     | some o =>
@@ -243,7 +243,7 @@ theorem storeReplyLeg_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   refine ⟨?_, ?_, ?_⟩
   · rw [hHold _ hEc]; exact agreeAt_of_not_tcb (hAg _ hEc hEr) (fun _ e => by cases e) hE
   · obtain ⟨rt1, h1, e1⟩ := agreeAt_tcb (hAg _ hTc' hTr) hR
@@ -271,7 +271,7 @@ theorem storeReplyLeg_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
       · subst hxc
         left
         refine ⟨rfl, holdMessage msg tc1, ?_, hc1⟩
-        rw [SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+        rw [SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
       · by_cases hxr : x = rid.toObjId
         · subst hxr; right; left; rw [hHold _ hxc]; exact ⟨rfl, hR1⟩
         · right; right; rw [hHold _ hxc]; exact hAg x hxc hxr
@@ -568,9 +568,9 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -609,7 +609,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
     unfold receiveBlockAdmits
     rw [← enqueueAdmits_popView t, e', enqueueAdmits_popView, hA]
     have hU : t.schedContextBinding = .unbound := by
-      unfold TCB.schedContextBinding SchedContextBinding.ofCodes; rw [hB0, if_pos rfl]
+      unfold TCB.schedContextBinding SchedContextBinding.ofCodes; rw [hB0, ite_eq_left rfl]
     rw [hU]
     rfl
   · obtain ⟨t', h', e'⟩ := popAgreeAt_tcb (hComb _ hTc' hTr) hR
@@ -917,9 +917,9 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -1188,9 +1188,9 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -1514,12 +1514,12 @@ theorem replyRecvPopAdmits_of_heldPops {st : SystemState} {c server : SeLe4n.Thr
     (fun b hb => (hBelow b hb).2.1)).2
   have hAcc : donationRecipientAcceptable st c = false := by
     rw [donationRecipientAcceptable_eq_of_some st c ct
-      (by unfold lookupTcb; rw [if_neg (by simp [hCRes]), hT])]
+      (by unfold lookupTcb; rw [ite_eq_right (by simp [hCRes]), hT])]
     unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-    rw [if_neg hCB]
+    rw [ite_eq_right hCB]
     by_cases ho : ct.scBindingOwnerCode = 0
-    · rw [if_pos ho]; rfl
-    · rw [if_neg ho]; rfl
+    · rw [ite_eq_left ho]; rfl
+    · rw [ite_eq_right ho]; rfl
   have hNot : keptPopOuterIsNot st server scId c = true := by
     unfold keptPopOuterIsNot
     rw [hRes]

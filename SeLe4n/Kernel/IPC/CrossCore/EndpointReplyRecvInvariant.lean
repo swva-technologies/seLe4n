@@ -70,13 +70,13 @@ reservation immediately and must stay runnable. -/
 @[simp] theorem replyRecvHolderDeschedule_eq_self_of_receiver (tid holder : SeLe4n.ThreadId)
     (st : SystemState) (h : holder = tid) :
     replyRecvHolderDeschedule tid holder st = st := by
-  unfold replyRecvHolderDeschedule; rw [if_pos h]
+  unfold replyRecvHolderDeschedule; rw [ite_eq_left h]
 
 /-- ...and otherwise it is the placement-resolved deschedule, at the holder. -/
 theorem replyRecvHolderDeschedule_eq_deschedule_of_ne (tid holder : SeLe4n.ThreadId)
     (st : SystemState) (h : holder ≠ tid) :
     replyRecvHolderDeschedule tid holder st = descheduleAtPlacement st holder := by
-  unfold replyRecvHolderDeschedule; rw [if_neg h]
+  unfold replyRecvHolderDeschedule; rw [ite_eq_right h]
 
 /-- **WS-RR RR8.12 Cut C6e (frame)**: the deschedule writes run-queue and current
 slots, never a replenish queue — which is what lets the post-receive half's
@@ -449,10 +449,10 @@ theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_
     simp only [] at h
     cases hCall : rendezvousDequeuedCall st nextThread with
     | false =>
-        rw [hCall] at h; simp only [Bool.false_eq_true, if_false] at h; cases h
+        rw [hCall] at h; simp only [Bool.false_eq_true, ite_false] at h; cases h
         exact hPip st hObjInv hCons
     | true =>
-        rw [hCall] at h; simp only [if_true] at h
+        rw [hCall] at h; simp only [ite_true] at h
         cases hDon : applyRendezvousCallDonation st tid nextThread with
         | error e => rw [hDon] at h; simp only [] at h; cases h
         | ok st2 =>
@@ -467,10 +467,10 @@ theorem replyRecvPostReceiveDonation_preserves_replenishQueueAffinityConsistent_
     simp only [] at h
     cases hCall : rendezvousDequeuedCall st nextThread with
     | false =>
-        rw [hCall] at h; simp only [Bool.false_eq_true, if_false] at h; cases h
+        rw [hCall] at h; simp only [Bool.false_eq_true, ite_false] at h; cases h
         exact hPip _ (hDAInv _ _ hObjInv) (hDA _ _ hCons)
     | true =>
-        rw [hCall] at h; simp only [if_true] at h
+        rw [hCall] at h; simp only [ite_true] at h
         -- The deschedule runs first on this arm, so the donation's own
         -- hypotheses are discharged at the descheduled state.  Both transport
         -- because `removeRunnableOnCore` writes no object and no replenish queue.
@@ -1025,11 +1025,11 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
     simp only [] at h
     cases hCall : rendezvousDequeuedCall st nextThread with
     | false =>
-        rw [hCall] at h; simp only [Bool.false_eq_true, if_false, Except.ok.injEq,
+        rw [hCall] at h; simp only [Bool.false_eq_true, ite_false, Except.ok.injEq,
           Prod.mk.injEq] at h
         exact h.2 ▸ hInv
     | true =>
-        rw [hCall] at h; simp only [if_true] at h
+        rw [hCall] at h; simp only [ite_true] at h
         cases hDon : applyRendezvousCallDonation st tid nextThread with
         | error e => rw [hDon] at h; simp only [] at h; cases h
         | ok st2 =>
@@ -1050,7 +1050,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
     simp only [] at h
     cases hCall : rendezvousDequeuedCall st nextThread with
     | false =>
-        rw [hCall] at h; simp only [Bool.false_eq_true, if_false, Except.ok.injEq,
+        rw [hCall] at h; simp only [Bool.false_eq_true, ite_false, Except.ok.injEq,
           Prod.mk.injEq] at h
         -- Both arms run `descheduleAtPlacement` now, so this branch splits on
         -- the resolver exactly as the Call arm below does (round 11) -- and on
@@ -1062,7 +1062,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
           descheduleAtPlacement_preserves_objects_invExt st holder hObjInv
         exact h.2 ▸ hDesched
     | true =>
-        rw [hCall] at h; simp only [if_true] at h
+        rw [hCall] at h; simp only [ite_true] at h
         -- The deschedule runs first on this arm.  It writes no object, so the
         -- donation's object-level hypotheses transport verbatim; what it does
         -- write is the run queue, which no conjunct reads.
@@ -1461,7 +1461,7 @@ theorem replyRecvPostReceiveDonation_ok_none_eq (tid nextThread : SeLe4n.ThreadI
       = .ok (u, st')) :
     st' = st := by
   unfold replyRecvPostReceiveDonation at h
-  simp only [hNoCall, Bool.false_eq_true, if_false] at h
+  simp only [hNoCall, Bool.false_eq_true, ite_false] at h
   exact ((Prod.mk.inj (Except.ok.inj h)).2).symm
 
 /-- On a pop that handed nothing back and a receive leg that dequeued a `Call`, the
@@ -1474,7 +1474,7 @@ theorem replyRecvPostReceiveDonation_ok_none_call (tid nextThread : SeLe4n.Threa
     ∃ st2, applyRendezvousCallDonation st tid nextThread = .ok st2 ∧
       st' = st2 := by
   unfold replyRecvPostReceiveDonation at h
-  simp only [hCall, if_true] at h
+  simp only [hCall, ite_true] at h
   cases hDon : applyRendezvousCallDonation st tid nextThread with
   | error e => rw [hDon] at h; simp only [] at h; cases h
   | ok st2 =>
@@ -1532,11 +1532,11 @@ theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
     unfold replyRecvPostReceiveDonation at h
     simp only [] at h
     by_cases hCall : rendezvousDequeuedCall st nextThread
-    · rw [if_pos hCall] at h
+    · rw [ite_eq_left hCall] at h
       have hSeg : replyRecvPostReceiveReplenishCores tid nextThread (some (scId, holder)) st
           = rendezvousCallDonationReplenishCores (replyRecvHolderDeschedule tid holder st) tid
               nextThread := by
-        simp only [replyRecvPostReceiveReplenishCores, if_pos hCall]
+        simp only [replyRecvPostReceiveReplenishCores, ite_eq_left hCall]
       rw [hSeg] at hne
       cases hDon : applyRendezvousCallDonation (replyRecvHolderDeschedule tid holder st) tid
           nextThread with
@@ -1555,7 +1555,7 @@ theorem replyRecvPostReceiveDonation_replenishQueueOnCore_ne
           exact applyRendezvousCallDonation_preserves_objects_invExt _ st2 tid nextThread hI1 hDon
         rw [applyRendezvousCallDonation_replenishQueueOnCore_ne _ st2 tid nextThread c hne hDon,
           hDesch c]
-    · rw [if_neg hCall] at h
+    · rw [ite_eq_right hCall] at h
       have hEq : (descheduleAtPlacement st holder) = st' :=
         ((Prod.mk.inj (Except.ok.inj h)).2)
       rw [← hEq,
@@ -1607,7 +1607,7 @@ theorem replyRecvPostReceiveDonation_preserves_objects_invExt
     unfold replyRecvPostReceiveDonation at h
     simp only [] at h
     by_cases hCall : rendezvousDequeuedCall st nextThread
-    · rw [if_pos hCall] at h
+    · rw [ite_eq_left hCall] at h
       cases hDon : applyRendezvousCallDonation (replyRecvHolderDeschedule tid holder st) tid
           nextThread with
       | error e => rw [hDon] at h; simp only [] at h; cases h
@@ -1617,7 +1617,7 @@ theorem replyRecvPostReceiveDonation_preserves_objects_invExt
         have hEq : st2 = st' := ((Prod.mk.inj (Except.ok.inj h)).2)
         rw [← hEq]
         exact (applyRendezvousCallDonation_preserves_objects_invExt _ _ tid nextThread hDeschInv hDon)
-    · rw [if_neg hCall] at h
+    · rw [ite_eq_right hCall] at h
       have hEq : (descheduleAtPlacement st holder) = st' :=
         ((Prod.mk.inj (Except.ok.inj h)).2)
       rw [← hEq]
@@ -1971,7 +1971,7 @@ theorem endpointReceiveLegAndDonation_replenishQueueOnCore_ne (endpointId : SeLe
         rw [hLeg] at hGuard
         unfold applyReceiveRendezvousDonation at hDon
         rw [hGuard] at hDon
-        simp only [Bool.false_eq_true, if_false] at hDon
+        simp only [Bool.false_eq_true, ite_false] at hDon
         rw [(Except.ok.inj hDon).symm]
 
 

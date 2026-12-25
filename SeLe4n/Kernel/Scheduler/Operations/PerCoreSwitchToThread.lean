@@ -203,7 +203,7 @@ theorem preemptCurrentOnCore_runQueueOnCore_self_active (st : SystemState) (c : 
     (preemptCurrentOnCore st c incoming).scheduler.runQueueOnCore c
       = (st.scheduler.runQueueOnCore c).insert prevTid (prevTcb.priority) := by
   unfold preemptCurrentOnCore
-  simp only [hCur, hNe, SystemState.getTcbWitnessed?_eq_some hTcb, Bool.false_eq_true, if_false]
+  simp only [hCur, hNe, SystemState.getTcbWitnessed?_eq_some hTcb, Bool.false_eq_true, ite_false]
   rw [SystemState.runEnqueueOnCore_runQueueOnCore_self _
     (by rw [SystemState.runEnqueueAdmits_rewriteObject_tcb
       (t' := { prevTcb with registerContext := st.machine.regsOnCore c }) _ hInv hTcb rfl]
@@ -364,13 +364,13 @@ theorem switchToThreadOnCore_machine_regsOnCore_ne (st : SystemState) (c c' : Co
   | some tidTcb =>
       simp only [hTcb] at h
       by_cases hAff : affinityAdmitsCore tidTcb c = true
-      · rw [if_pos hAff, Except.ok.injEq] at h
+      · rw [ite_eq_left hAff, Except.ok.injEq] at h
         subst h
         show (restoreIncomingContextOnCoreUnlessCurrent _ c tid).machine.regsOnCore c' = _
         rw [restoreIncomingContextOnCoreUnlessCurrent_regsOnCore_ne _ c c' tid hcc]
         show ((preemptCurrentOnCore st c tid).runRemoveOnCore c tid).machine.regsOnCore c' = _
         rw [SystemState.runRemoveOnCore_machine, preemptCurrentOnCore_machine]
-      · rw [if_neg hAff] at h; simp at h
+      · rw [ite_eq_right hAff] at h; simp at h
 
 -- ============================================================================
 -- §3  SM5.B.1/.3/.4/.5/.6 — Switch-semantics theorems
@@ -402,7 +402,7 @@ theorem switchToThreadOnCore_ok_of_admits (st : SystemState) (c : CoreId)
     ∃ st', switchToThreadOnCore st c tid = .ok st' := by
   unfold switchToThreadOnCore
   simp only [hTcb]
-  rw [if_pos hAff]
+  rw [ite_eq_left hAff]
   exact ⟨_, rfl⟩
 
 /-- WS-SM SM5.B.1 (plan §3.2, Theorem 3.2.1), as stored: on success core `c`'s
@@ -418,10 +418,10 @@ theorem switchToThreadOnCore_sets_current_norm (st : SystemState) (c : CoreId)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       exact SchedulerState.setCurrentOnCore_currentOnCore_self _ _ _
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.B.1 (plan §3.2, Theorem 3.2.1): on success the new current thread
 of core `c` is `tid`, which no reserved id is. -/
@@ -443,13 +443,13 @@ theorem switchToThreadOnCore_runQueueOnCore_excludes_current (st : SystemState)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp only [SchedulerState.setCurrentOnCore_runQueueOnCore,
         restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
       exact RunQueue.not_mem_remove_toList _ tid
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.B.3 (plan §3.2, Theorem 3.2.2): preempts-previous — when core `c`
 had a current thread `prevTid` distinct from `tid` (resolving to a TCB), the
@@ -469,7 +469,7 @@ theorem switchToThreadOnCore_preempts_previous (st : SystemState) (c : CoreId)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       have hBeq : (prevTid == tid) = false := beq_eq_false_iff_ne.mpr hNe
       have hPreempt := preemptCurrentOnCore_runQueueOnCore_self_active st c tid
@@ -479,7 +479,7 @@ theorem switchToThreadOnCore_preempts_previous (st : SystemState) (c : CoreId)
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self, hPreempt]
       rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_remove]
       exact ⟨(RunQueue.mem_insert _ _ _ _ (SystemState.runEnqueueAdmits_ne_zero hAdm)).mpr (Or.inr rfl), hNe⟩
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.B.6 (cross-core lock-set protection / per-core independence): a
 switch on core `c` leaves *every other* core's `current` and `runQueue` slots
@@ -500,7 +500,7 @@ theorem switchToThreadOnCore_independent_of_other_core (st : SystemState)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       refine ⟨?_, ?_⟩
       · simp only [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ hcc,
@@ -512,7 +512,7 @@ theorem switchToThreadOnCore_independent_of_other_core (st : SystemState)
           SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hcc,
           SchedulerState.setRunQueueEndsOnCore_runQueueOnCore,
           preemptCurrentOnCore_runQueueOnCore_ne _ _ _ _ hcc]
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 -- ============================================================================
 -- §3b  Invariant preservation (structural foundations for SM5.I.8)
@@ -544,12 +544,12 @@ theorem switchToThreadOnCore_preserves_objects_invExt (st : SystemState)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp only [restoreIncomingContextOnCoreUnlessCurrent_objects]
       exact SystemState.runRemoveOnCore_objects_invExt _ _ _
         (preemptCurrentOnCore_preserves_objects_invExt st c tid hInv)
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.B.5 (invariant established): after a successful switch, core `c`
 satisfies `queueCurrentConsistentOnCore` — its current thread (`= tid`) is not
@@ -586,12 +586,12 @@ theorem switchToThreadOnCore_objectsAgreeOffRunLinks_preempt (st : SystemState) 
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       exact SystemState.objectsAgreeOffRunLinks.trans
         (.of_objects_eq (restoreIncomingContextOnCoreUnlessCurrent_objects _ _ _))
         (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ _ _)
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.F.6 (PR #811 P2-5 support): `preemptCurrentOnCore` frames out **any**
 thread that is not core `c`'s current thread — its only object-store write is the
@@ -758,7 +758,7 @@ theorem switchToThreadOnCore_machine_regsOnCore_self
   unfold switchToThreadOnCore at h
   simp only [hTcb] at h
   by_cases hAff : affinityAdmitsCore tidTcb c = true
-  · rw [if_pos hAff, Except.ok.injEq] at h
+  · rw [ite_eq_left hAff, Except.ok.injEq] at h
     subst h
     -- Not a self-switch (`hNe`), so the conditional restore is the plain restore,
     -- which writes core `c`'s bank to the dequeued thread's
@@ -770,7 +770,7 @@ theorem switchToThreadOnCore_machine_regsOnCore_self
       (by simp only [SystemState.runRemoveOnCore_scheduler, SchedulerState.setRunQueueOnCore_currentOnCore,
             SchedulerState.setRunQueueEndsOnCore_currentOnCore,
             preemptCurrentOnCore_currentOnCore]; exact hNe)
-  · rw [if_neg hAff] at h; simp at h
+  · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.B (self-switch register-bank no-op): when `tid` is already core `c`'s
 current thread, a successful switch leaves core `c`'s register bank **unchanged**
@@ -788,7 +788,7 @@ theorem switchToThreadOnCore_self_regsOnCore (st : SystemState) (c : CoreId)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       show (restoreIncomingContextOnCoreUnlessCurrent _ c tid).machine.regsOnCore c = _
       rw [restoreIncomingContextOnCoreUnlessCurrent_self _ c tid
@@ -797,7 +797,7 @@ theorem switchToThreadOnCore_self_regsOnCore (st : SystemState) (c : CoreId)
               preemptCurrentOnCore_currentOnCore]; exact hself)]
       show ((preemptCurrentOnCore st c tid).runRemoveOnCore c tid).machine.regsOnCore c = _
       rw [SystemState.runRemoveOnCore_machine, preemptCurrentOnCore_machine]
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM SM5.I (the register-bank payoff): a successful switch **establishes**
 `contextMatchesCurrentOnCore` on the operated core — after the switch, core `c`'s
@@ -887,7 +887,7 @@ theorem switchToThreadOnCore_ok_iff (st : SystemState) (c : CoreId)
       by_cases hAff : affinityAdmitsCore t c = true
       · exact ⟨t, rfl, hAff⟩
       · simp only [hTcb] at h
-        rw [if_neg hAff] at h; simp at h
+        rw [ite_eq_right hAff] at h; simp at h
   · rintro ⟨tidTcb, hTcb, hAff⟩
     exact switchToThreadOnCore_ok_of_admits st c tid tidTcb hTcb hAff
 
@@ -944,14 +944,14 @@ theorem preemptCurrentOnCore_getTcb?_isSome (st : SystemState) (c : CoreId)
       cases hEqb : prevTid == incoming with
       | true =>
           rw [show preemptCurrentOnCore st c incoming = st from by
-            simp only [preemptCurrentOnCore, hCur, hEqb, if_true]]
+            simp only [preemptCurrentOnCore, hCur, hEqb, ite_true]]
           exact h
       | false =>
           cases hPrev : st.getTcb? prevTid with
           | none =>
               rw [show preemptCurrentOnCore st c incoming = st from by
                 simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_none hPrev,
-                  Bool.false_eq_true, if_false]]
+                  Bool.false_eq_true, ite_false]]
               exact h
           | some prevTcb =>
               -- active branch: `objects := insert prevTid (.tcb { prevTcb with regs })`,
@@ -977,7 +977,7 @@ theorem preemptCurrentOnCore_getTcb?_isSome (st : SystemState) (c : CoreId)
                 prevTcb.priority).getTcb?_some hx
               refine ⟨t', ?_⟩
               simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_some hPrev,
-                Bool.false_eq_true, if_false]
+                Bool.false_eq_true, ite_false]
               exact h'
 
 /-- WS-SM SM5.I (frame helper): every member of `preemptCurrentOnCore`'s run queue
@@ -1013,7 +1013,7 @@ theorem preemptCurrentOnCore_runQueue_resolves (st : SystemState) (c : CoreId)
               have hx' := (RunQueue.mem_toList_iff_mem _ _).mp hx
               unfold preemptCurrentOnCore at hx'
               simp only [hCur, hEqb, SystemState.getTcbWitnessed?_eq_some hPrev, Bool.false_eq_true,
-                if_false] at hx'
+                ite_false] at hx'
               rcases SystemState.runEnqueueOnCore_mem_runQueueOnCore_self hx' with hold | heq
               · exact hRAT x ((RunQueue.mem_toList_iff_mem _ _).mpr hold)
               · subst heq
@@ -1056,11 +1056,11 @@ theorem switchToThreadOnCore_preserves_runnableThreadsAreTCBsOnCore (st : System
     | some tidTcb =>
       simp only [hTcb] at h
       by_cases hAff : affinityAdmitsCore tidTcb c = true
-      · rw [if_pos hAff, Except.ok.injEq] at h; subst h
+      · rw [ite_eq_left hAff, Except.ok.injEq] at h; subst h
         simp only [SchedulerState.setCurrentOnCore_runQueueOnCore,
           restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
           SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-      · rw [if_neg hAff] at h; simp at h
+      · rw [ite_eq_right hAff] at h; simp at h
   intro x hx
   rw [hrq] at hx
   -- `x ∈ (preempt rq).remove tid` ⇒ `x ∈ preempt rq`; that member resolves in `st`.
@@ -1107,14 +1107,14 @@ theorem switchToThreadOnCore_preserves_runQueueOnCore_nodup (st : SystemState)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp only [SchedulerState.setCurrentOnCore_runQueueOnCore,
         restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
       exact RunQueue.remove_preserves_toList_nodup _ _
         (preemptCurrentOnCore_preserves_runQueueOnCore_nodup st c tid hnd)
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM (PR #880 round 7): `preemptCurrentOnCore` never touches any core's
 domain slots (its scheduler write is core `c`'s run-queue re-enqueue). -/
@@ -1144,14 +1144,14 @@ theorem switchToThreadOnCore_activeDomainOnCore_eq (st : SystemState) (c : CoreI
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp only [SchedulerState.setCurrentOnCore_activeDomainOnCore,
         restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
         SchedulerState.setRunQueueOnCore_activeDomainOnCore,
         SchedulerState.setRunQueueEndsOnCore_activeDomainOnCore,
         preemptCurrentOnCore_activeDomainOnCore]
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM (PR #880 round 7): the preempt keeps every resolvable thread's
 `domain` field — its one object write rewrites the outgoing thread's TCB with
@@ -1232,14 +1232,14 @@ theorem switchToThreadOnCore_replenishQueueOnCore (st : SystemState) (c : CoreId
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp only [SchedulerState.setCurrentOnCore_replenishQueueOnCore,
         restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
         SchedulerState.setRunQueueOnCore_replenishQueueOnCore,
         SchedulerState.setRunQueueEndsOnCore_replenishQueueOnCore,
         preemptCurrentOnCore_replenishQueueOnCore]
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 /-- WS-SM (PR #880 round 7): a successful switch never advances the global
 timer — its only machine write is the restore's register-bank update. -/
@@ -1253,10 +1253,10 @@ theorem switchToThreadOnCore_machine_timer (st : SystemState) (c : CoreId)
   | some tidTcb =>
     simp only [hTcb] at h
     by_cases hAff : affinityAdmitsCore tidTcb c = true
-    · rw [if_pos hAff, Except.ok.injEq] at h
+    · rw [ite_eq_left hAff, Except.ok.injEq] at h
       subst h
       simp [preemptCurrentOnCore_machine]
-    · rw [if_neg hAff] at h; simp at h
+    · rw [ite_eq_right hAff] at h; simp at h
 
 -- ============================================================================
 -- WS-RR (bind/unbind affinity closure) — home-core / boundThread frames
@@ -1282,12 +1282,12 @@ theorem determineTargetCore_insert_tcb (st result : SystemState) (tid0 : SeLe4n.
   rw [hObj]
   rw [ObjectStore.getElem?_insert st.objects tid0.toObjId (.tcb t') hInv tid.toObjId]
   by_cases hk : tid0.toObjId == tid.toObjId
-  · simp only [hk, if_pos]
+  · simp only [hk, ite_eq_left]
     have hkey : st.objects[tid.toObjId]? = some (.tcb t0) := by
       have : tid.toObjId = tid0.toObjId := (eq_of_beq hk).symm
       rw [this]; exact hOld
     rw [hkey, hAff]
-  · simp only [hk, if_neg, Bool.not_eq_true]
+  · simp only [hk, ite_eq_right, Bool.not_eq_true]
 
 /-- WS-SM SM5.I (atom): inserting a `.tcb t'` at a slot already holding a `.tcb t0`
 leaves every `getSchedContext?` lookup unchanged (a TCB slot is never a SchedContext
@@ -1301,12 +1301,12 @@ theorem getSchedContext?_insert_tcb_eq (st result : SystemState) (tid0 : SeLe4n.
   rw [hObj]
   rw [ObjectStore.getElem?_insert st.objects tid0.toObjId (.tcb t') hInv scId.toObjId]
   by_cases hk : tid0.toObjId == scId.toObjId
-  · simp only [hk, if_pos]
+  · simp only [hk, ite_eq_left]
     have hkey : st.objects[scId.toObjId]? = some (.tcb t0) := by
       have : scId.toObjId = tid0.toObjId := (eq_of_beq hk).symm
       rw [this]; exact hOld
     rw [hkey]
-  · simp only [hk, if_neg, Bool.not_eq_true]
+  · simp only [hk, ite_eq_right, Bool.not_eq_true]
 
 /-- WS-SM SM5.I (atom): inserting a `.schedContext sc'` at a slot already holding a
 `.schedContext sc0` leaves every `getTcb?` lookup unchanged (a SchedContext slot is
@@ -1320,12 +1320,12 @@ theorem getTcb?_insert_schedContext_eq (st result : SystemState) (scId0 : SeLe4n
   rw [hObj]
   rw [ObjectStore.getElem?_insert st.objects scId0.toObjId (.schedContext sc') hInv tid.toObjId]
   by_cases hk : scId0.toObjId == tid.toObjId
-  · simp only [hk, if_pos]
+  · simp only [hk, ite_eq_left]
     have hkey : st.objects[tid.toObjId]? = some (.schedContext sc0) := by
       have : tid.toObjId = scId0.toObjId := (eq_of_beq hk).symm
       rw [this]; exact hOld
     rw [hkey]
-  · simp only [hk, if_neg, Bool.not_eq_true]
+  · simp only [hk, ite_eq_right, Bool.not_eq_true]
 
 /-- WS-SM SM5.I (atom): inserting a `.schedContext sc'` (with `boundThread` equal to
 the displaced `sc0.boundThread`) at a slot already holding a `.schedContext sc0`
@@ -1342,12 +1342,12 @@ theorem getSchedContext?_boundThread_insert_schedContext (st result : SystemStat
   rw [hObj]
   rw [ObjectStore.getElem?_insert st.objects scId0.toObjId (.schedContext sc') hInv scId.toObjId]
   by_cases hk : scId0.toObjId == scId.toObjId
-  · simp only [hk, if_pos]
+  · simp only [hk, ite_eq_left]
     have hkey : st.objects[scId.toObjId]? = some (.schedContext sc0) := by
       have : scId.toObjId = scId0.toObjId := (eq_of_beq hk).symm
       rw [this]; exact hOld
     rw [hkey]; simp only [Option.map_some]; rw [hBT]
-  · simp only [hk, if_neg, Bool.not_eq_true]
+  · simp only [hk, ite_eq_right, Bool.not_eq_true]
 
 -- ── PR #880 round 7: the local replenish-wake reschedule arm's affinity frames
 --    (`preemptCurrentOnCore` writes the same register-context TCB shape as
@@ -1364,12 +1364,12 @@ theorem preemptCurrentOnCore_determineTargetCore (st : SystemState) (c : CoreId)
   | some prevTid =>
     cases hEqb : prevTid == incoming with
     | true => rw [show preemptCurrentOnCore st c incoming = st from by
-        simp only [preemptCurrentOnCore, hCur, hEqb, if_true]]
+        simp only [preemptCurrentOnCore, hCur, hEqb, ite_true]]
     | false =>
       cases hPrev : st.getTcb? prevTid with
       | none => rw [show preemptCurrentOnCore st c incoming = st from by
           simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_none hPrev,
-            Bool.false_eq_true, if_false]]
+            Bool.false_eq_true, ite_false]]
       | some prevTcb =>
         have hRaw := (SystemState.getTcb?_eq_some_iff st prevTid prevTcb).mp hPrev
         -- The preempt agrees, past the re-enqueue's run-queue links, with the
@@ -1379,7 +1379,7 @@ theorem preemptCurrentOnCore_determineTargetCore (st : SystemState) (c : CoreId)
                 objects := st.objects.insert prevTid.toObjId
                   (.tcb { prevTcb with registerContext := st.machine.regsOnCore c }) } : SystemState) := by
           simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_some hPrev,
-            Bool.false_eq_true, if_false]
+            Bool.false_eq_true, ite_false]
           exact SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _
         rw [determineTargetCore_of_objectsAgreeOffRunLinks hA]
         exact determineTargetCore_insert_tcb st _ prevTid prevTcb
@@ -1397,12 +1397,12 @@ theorem preemptCurrentOnCore_boundThread (st : SystemState) (c : CoreId)
   | some prevTid =>
     cases hEqb : prevTid == incoming with
     | true => rw [show preemptCurrentOnCore st c incoming = st from by
-        simp only [preemptCurrentOnCore, hCur, hEqb, if_true]]
+        simp only [preemptCurrentOnCore, hCur, hEqb, ite_true]]
     | false =>
       cases hPrev : st.getTcb? prevTid with
       | none => rw [show preemptCurrentOnCore st c incoming = st from by
           simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_none hPrev,
-            Bool.false_eq_true, if_false]]
+            Bool.false_eq_true, ite_false]]
       | some prevTcb =>
         have hRaw := (SystemState.getTcb?_eq_some_iff st prevTid prevTcb).mp hPrev
         -- The preempt agrees, past the re-enqueue's run-queue links, with the
@@ -1412,7 +1412,7 @@ theorem preemptCurrentOnCore_boundThread (st : SystemState) (c : CoreId)
                 objects := st.objects.insert prevTid.toObjId
                   (.tcb { prevTcb with registerContext := st.machine.regsOnCore c }) } : SystemState) := by
           simp only [preemptCurrentOnCore, hCur, hEqb, SystemState.getTcbWitnessed?_eq_some hPrev,
-            Bool.false_eq_true, if_false]
+            Bool.false_eq_true, ite_false]
           exact SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _
         rw [hA.getSchedContext? scId, getSchedContext?_insert_tcb_eq st _ prevTid prevTcb
           { prevTcb with registerContext := st.machine.regsOnCore c } hInv hRaw rfl scId]

@@ -42,7 +42,7 @@ theorem updateTcb_keepsAt (s : SystemState) (t : SeLe4n.ThreadId) (g : TCB → T
     (s.updateTcb t g).objects[x]? = some o := by
   by_cases e : x = t.toObjId
   · rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.objects_mapTcbInPlace,
-      if_pos (beq_iff_eq.mpr e.symm), hx]
+      ite_eq_left (beq_iff_eq.mpr e.symm), hx]
     cases o with
     | tcb u => exact absurd e (hT u rfl)
     | _ => rfl
@@ -303,9 +303,9 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hP
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
@@ -713,7 +713,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
-    rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
+    rw [SystemState.objects_mapTcbInPlace, ite_eq_right (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
   obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyLegReady_caller st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
@@ -724,7 +724,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
         (st.objects[x]?).map KernelObject.withoutRunLinks := fun x hx hy => by
     rw [hHold _ hx]; exact hAg x hx hy
   have hTC : ∃ t, T.objects[c.toObjId]? = some (.tcb t) := ⟨holdMessage msg tc1, by
-    rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl⟩
+    rw [← hTdef, SystemState.objects_mapTcbInPlace, ite_eq_left (beq_self_eq_true _), htc1]; rfl⟩
   have hTR : T.objects[rid.toObjId]? = some (.reply rp.consumed) := by rw [hHold _ hRc]; exact hR1
   have hV : ∀ x, T.getObjectType? x = st.getObjectType? x := by
     intro x

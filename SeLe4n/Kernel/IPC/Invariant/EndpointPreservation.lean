@@ -636,7 +636,7 @@ theorem endpointSendDual_preserves_schedulerInvariantBundle
               | some x =>
                 by_cases hEq' : x = sender
                 · subst hEq'; simp
-                · rw [if_neg (show ¬(some x = some sender) from fun h => hEq' (Option.some.inj h))]
+                · rw [ite_eq_right (show ¬(some x = some sender) from fun h => hEq' (Option.some.inj h))]
                   show x ∉ (removeRunnable st2 sender).scheduler.runnable
                   have hNotMem : x ∉ st.scheduler.runnable := by
                     have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
@@ -650,7 +650,7 @@ theorem endpointSendDual_preserves_schedulerInvariantBundle
               | some x =>
                 by_cases hEq' : x = sender
                 · subst hEq'; simp
-                · rw [if_neg (show ¬(some x = some sender) from fun h => hEq' (Option.some.inj h))]
+                · rw [ite_eq_right (show ¬(some x = some sender) from fun h => hEq' (Option.some.inj h))]
                   refine (removeRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                   show ∃ tcb, st2.objects[x.toObjId]? = some (.tcb tcb)
                   have hCTV' : ∃ tcb', st.objects[x.toObjId]? = some (.tcb tcb') := by
@@ -936,7 +936,7 @@ theorem endpointReceiveDual_preserves_ipcInvariant
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -955,7 +955,7 @@ theorem endpointReceiveDual_preserves_ipcInvariant
                   exact fun h => (Prod.mk.inj (Except.ok.inj h)).2 ▸
                     storeTcbIpcStateAndMessage_preserves_ipcInvariant _ _ receiver _ _ hInv3 hObjInv3 hPend
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -1051,7 +1051,7 @@ theorem endpointReceiveDual_preserves_ipcInvariant
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
@@ -1375,7 +1375,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`;
               -- the scheduler is untouched.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -1419,7 +1419,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                       exact storeTcbIpcStateAndMessage_tcb_forward _ _ receiver _ _ x.toObjId tcb3
                         hObjInv3 hPend hTcb3
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -1603,7 +1603,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                     cases hb : st.replyStashValid replyId with
                     | false => simp [hb] at hStep
                     | true => rfl
-                  rw [if_pos hValid] at hStep
+                  rw [ite_eq_left hValid] at hStep
                   cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                   | error e => simp [hStash] at hStep
                   | ok pStash =>
@@ -1633,7 +1633,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                 | some x =>
                   by_cases hEq' : x = receiver
                   · subst hEq'; simp
-                  · rw [if_neg (show ¬(some x = some receiver) from fun h => hEq' (Option.some.inj h))]
+                  · rw [ite_eq_right (show ¬(some x = some receiver) from fun h => hEq' (Option.some.inj h))]
                     show x ∉ (removeRunnable S receiver).scheduler.runnable
                     have hNotMem : x ∉ st.scheduler.runnable := by
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
@@ -1651,7 +1651,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                 | some x =>
                   by_cases hEq' : x = receiver
                   · subst hEq'; simp
-                  · rw [if_neg (show ¬(some x = some receiver) from fun h => hEq' (Option.some.inj h))]
+                  · rw [ite_eq_right (show ¬(some x = some receiver) from fun h => hEq' (Option.some.inj h))]
                     refine (removeRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                     show ∃ tcb, S.objects[x.toObjId]? = some (.tcb tcb)
                     exact hTcbS x hEq' hCurr
@@ -1768,7 +1768,7 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
             case neg =>
               -- A `Call` that links no reply: the caller is `.ready` but completed
               -- `Inactive`, off every run queue; the scheduler is untouched.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -1793,7 +1793,7 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
                   exact storeTcbIpcStateAndMessage_ready_preserves_ipcSchedulerContractPredicates
                     _ _ receiver _ hObjInv3 hPend hC3
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             rcases hContractPop with ⟨hReady', hBlockSend', hBlockRecv', hBlockCall', hBlockReply', hBlockNotif'⟩
             -- Establish post-state TCB for pair.1 and its ipcState relation
             obtain ⟨postTcb, hPostTcb⟩ := endpointQueuePopHead_tcb_forward endpointId false st pair.2.2 pair.1 pair.1.toObjId pair.2.1 hObjInv hPop hPreTcb
@@ -2030,7 +2030,7 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
                     cases hb : st.replyStashValid replyId with
                     | false => simp [hb] at hStep
                     | true => rfl
-                  rw [if_pos hValid] at hStep
+                  rw [ite_eq_left hValid] at hStep
                   cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                   | error e => simp [hStash] at hStep
                   | ok pStash =>
@@ -2263,7 +2263,7 @@ theorem endpointReceiveDual_preserves_objects_invExt
             by_cases hLk :
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -2280,7 +2280,7 @@ theorem endpointReceiveDual_preserves_objects_invExt
                   have h_eq := (Prod.mk.inj (Except.ok.inj h)).2; subst h_eq
                   exact storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ receiver _ _ hObjInv3 hPend
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -2362,7 +2362,7 @@ theorem endpointReceiveDual_preserves_objects_invExt
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>

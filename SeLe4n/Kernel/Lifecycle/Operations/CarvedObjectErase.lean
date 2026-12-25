@@ -68,8 +68,8 @@ theorem asidLookup_of_releasedAsid {st : SystemState} {id : SeLe4n.ObjId} {root 
     st.asidLookup (releasedAsid st id root) = some id := by
   unfold releasedAsid at h ⊢
   by_cases hH : st.asidHolds root.asid id = true
-  · rw [if_pos hH]; exact SystemState.asidLookup_of_asidHolds hH
-  · rw [if_neg hH] at h; exact absurd rfl h
+  · rw [ite_eq_left hH]; exact SystemState.asidLookup_of_asidHolds hH
+  · rw [ite_eq_right hH] at h; exact absurd rfl h
 
 /-- **A root bound by its own ASID releases it.** -/
 theorem releasedAsid_of_lookup {st : SystemState} {id : SeLe4n.ObjId} {root : VSpaceRoot}
@@ -163,12 +163,12 @@ theorem withObjectErased_preserves_bookkeepingAgrees {p : SeLe4n.ObjId → Prop}
   · rw [hS, hObj k]
     by_cases e : id = k
     · subst e; simp
-    · rw [SeLe4n.GhostSet.contains_erase_ne _ e, h.indexSet k, if_neg e]
+    · rw [SeLe4n.GhostSet.contains_erase_ne _ e, h.indexSet k, ite_eq_right e]
   · unfold SystemState.lookupObjectTypeMeta
     rw [hT, hObj k, SeLe4n.GhostMap.getElem?_eq_get?]
     by_cases e : id = k
     · subst e; simp
-    · rw [SeLe4n.GhostMap.get?_erase_ne _ e, if_neg e]
+    · rw [SeLe4n.GhostMap.get?_erase_ne _ e, ite_eq_right e]
       have := h.types k
       unfold SystemState.lookupObjectTypeMeta at this
       rwa [SeLe4n.GhostMap.getElem?_eq_get?] at this
@@ -256,22 +256,22 @@ theorem retireCarvedObject_of_nonRoot {st : SystemState} {id : SeLe4n.ObjId}
     (hR : st.getVSpaceRoot? id = none) :
     retireCarvedObject st id = withObjectErased st id := by
   unfold retireCarvedObject withObjectErased
-  rw [if_pos hG, hR]
+  rw [ite_eq_left hG, hR]
 
 theorem retireCarvedObject_of_root {st : SystemState} {id : SeLe4n.ObjId}
     {r : VSpaceRoot} (hR : st.getVSpaceRoot? id = some r) :
     retireCarvedObject st id = withAsidReleased
       (withObjectErased (withAsidCleared st (releasedAsid st id r)) id) (releasedAsid st id r) := by
   unfold retireCarvedObject
-  simp only [hR, Option.isSome_some, Bool.or_true, Bool.true_or, if_true]
+  simp only [hR, Option.isSome_some, Bool.or_true, Bool.true_or, ite_true]
   generalize releasedAsid st id r = a
   rw [show withAsidCleared st a = { st with objects := (st.withAsidEntry a 0).objects } from
     SystemState.withAsidEntry_eq_objects st a 0]
   generalize (st.withAsidEntry a 0).objects = X
   cases st
   by_cases hA : a = SeLe4n.ASID.invalid
-  · simp only [withAsidReleased, SystemState.recordPhysicalWrite, withObjectErased, hA, if_true]
-  · simp only [withAsidReleased, SystemState.recordPhysicalWrite, withObjectErased, hA, if_false]
+  · simp only [withAsidReleased, SystemState.recordPhysicalWrite, withObjectErased, hA, ite_true]
+  · simp only [withAsidReleased, SystemState.recordPhysicalWrite, withObjectErased, hA, ite_false]
 
 @[csimp] theorem retireCarvedObject_eq_impl : @retireCarvedObject = @retireCarvedObjectImpl := by
   funext st id
@@ -290,7 +290,7 @@ theorem retireCarvedObject_of_root {st : SystemState} {id : SeLe4n.ObjId}
   | none =>
     rw [show st.getObjectType? id = none by simp [SystemState.getObjectType?, hO]]
     unfold retireCarvedObject
-    rw [if_neg]
+    rw [ite_eq_right]
     simp [SystemState.getFrame?, SystemState.getUntyped?, SystemState.getPageTable?,
       SystemState.getVSpaceRoot?, hO]
   | some o =>
@@ -306,7 +306,7 @@ theorem retireCarvedObject_of_root {st : SystemState} {id : SeLe4n.ObjId}
       exact retireCarvedObject_of_root hR
     | _ =>
       unfold retireCarvedObject
-      rw [if_neg (by rw [hG]; simp)]
+      rw [ite_eq_right (by rw [hG]; simp)]
       rfl
 
 /-- The retire's guard, read back: it fires exactly at a carved object. -/
@@ -413,7 +413,7 @@ theorem retireCarvedObject_frame (st : SystemState) (id : SeLe4n.ObjId)
   unfold retireCarvedObject
   by_cases hC : ((st.getFrame? id).isSome || (st.getUntyped? id).isSome ||
       (st.getVSpaceRoot? id).isSome || (st.getPageTable? id).isSome) = true
-  · rw [if_pos hC]
+  · rw [ite_eq_left hC]
     have hAt := (retireCarvedObject_guard_iff st id).mp hC
     -- the table erased: `st`'s, or the pool entry's write over it
     obtain ⟨W, hW, hWI, hWSize, hWK⟩ : ∃ W : SystemState, (match st.getVSpaceRoot? id with
@@ -444,7 +444,7 @@ theorem retireCarvedObject_frame (st : SystemState) (id : SeLe4n.ObjId)
       rcases hWK oid with e | hp
       · exact Or.inl (hE.trans e)
       · exact Or.inr (Or.inr (hp.of_eq hE))
-  · rw [if_neg hC]
+  · rw [ite_eq_right hC]
     refine ⟨hObjInv, hSize, rfl, fun _ => Or.inl rfl, ?_⟩
     rintro (h | hAt)
     · exact h
@@ -459,7 +459,7 @@ private theorem retireCarvedObject_objects_cases (st : SystemState) (id : SeLe4n
       (match st.getVSpaceRoot? id with
        | some root => st.withAsidEntry (releasedAsid st id root) 0
        | none => st).objects.erase id := by
-  unfold retireCarvedObject; rw [if_pos hC]
+  unfold retireCarvedObject; rw [ite_eq_left hC]
   cases st.getVSpaceRoot? id <;> rfl
 
 /-- **The retire leaves the pool table.** -/
@@ -491,7 +491,7 @@ theorem retireCarvedObject_objects_ne (st : SystemState) (id oid : SeLe4n.ObjId)
       rcases releasedEntryClear_objects hR oid with e | hp
       · exact .inl (hE.trans e)
       · exact .inr (hp.of_eq (by rw [retireCarvedObject_objects_cases st id hC, hR]; exact hE))
-  · left; unfold retireCarvedObject; rw [if_neg hC]
+  · left; unfold retireCarvedObject; rw [ite_eq_right hC]
 
 /-- **The retire keeps every root but the one it erases.** -/
 theorem retireCarvedObject_getVSpaceRoot?_ne (st : SystemState) (id oid : SeLe4n.ObjId)
@@ -555,7 +555,7 @@ theorem retireCarvedObject_asidPoolAt? (st : SystemState) (id : SeLe4n.ObjId)
       | none => rfl
       | some _ => rw [h] at hC; simp at hC
     rw [hR]
-    unfold retireCarvedObject; rw [if_neg hC]
+    unfold retireCarvedObject; rw [ite_eq_right hC]
 
 /-- **The retire's ASID bindings are the entry clear's.** -/
 theorem retireCarvedObject_asidLookup (st : SystemState) (id : SeLe4n.ObjId)

@@ -79,7 +79,7 @@ theorem stageDeliveredMessage_holdMessage (X : SystemState) (r : SeLe4n.ThreadId
       writeDeliveredFrameIfReady X r (Architecture.returnFrameOfMessage msg 0 0)
         (fun _ => X.mapTcbInPlace r (holdMessage msg)) := by
   unfold Architecture.stageDeliveredMessage writeDeliveredFrameIfReady
-  rw [SystemState.getTcb?_mapTcbInPlace, if_pos rfl]
+  rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_left rfl]
   cases hT : X.getTcb? r with
   | none => exact mapTcbInPlace_eq_self_of_getTcb?_none X r _ hT
   | some t =>

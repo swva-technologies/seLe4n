@@ -58,17 +58,17 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
       unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
     dsimp only
     by_cases h1 : (sc.boundThreadCode != 0) = true
-    · rw [if_pos h1, if_pos h1]; rfl
-    rw [if_neg h1, if_neg h1]
+    · rw [ite_eq_left h1, ite_eq_left h1]; rfl
+    rw [ite_eq_right h1, ite_eq_right h1]
     by_cases h0 : (scId.word == 0) = true
-    · rw [if_pos h0, if_pos h0]; rfl
-    rw [if_neg h0, if_neg h0]
+    · rw [ite_eq_left h0, ite_eq_left h0]; rfl
+    rw [ite_eq_right h0, ite_eq_right h0]
     by_cases h2 : (!outerCallerAcceptable st owner owner newOwner?) = true
-    · rw [if_pos h2, if_pos h2]; rfl
-    rw [if_neg h2, if_neg h2]
+    · rw [ite_eq_left h2, ite_eq_left h2]; rfl
+    rw [ite_eq_right h2, ite_eq_right h2]
     by_cases h3 : (!donationRecipientAcceptable st owner) = true
-    · rw [if_pos h3, if_pos h3]; rfl
-    rw [if_neg h3, if_neg h3]
+    · rw [ite_eq_left h3, ite_eq_left h3]; rfl
+    rw [ite_eq_right h3, ite_eq_right h3]
     cases hH : donationHeadOf? st scId sc with
     | error e => rfl
     | ok head? =>
@@ -79,14 +79,14 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
         (donationReturnSchedContext sc owner (head?.bind fun p => p.2.prev))) hO rfl
       cases head? with
       | none =>
-        simp only [storeDonationHeadPop_none, if_neg (by simp : ¬ (true = false))]
+        simp only [storeDonationHeadPop_none, ite_eq_right (by simp : ¬ (true = false))]
         split
         · next hL =>
           have := k1 owner; rw [hL] at this
-          rw [if_pos (by simpa using this.symm)]; rfl
+          rw [ite_eq_left (by simpa using this.symm)]; rfl
         next ct hL =>
         have e1 := k1 owner; rw [hL] at e1
-        rw [if_neg (by cases hq : lookupTcb st owner <;> simp_all)]
+        rw [ite_eq_right (by cases hq : lookupTcb st owner <;> simp_all)]
         rw [(storeObject_eq_storedState _ _ _)]; rfl
       | some hd =>
         obtain ⟨rid, r⟩ := hd
@@ -107,7 +107,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
-            rw [storedState_getElem?, if_neg]; exact hRO
+            rw [storedState_getElem?, ite_eq_right]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc owner
             ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
@@ -115,14 +115,14 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
         cases q with
         | none =>
           simp only [hP, storeReplyReHead_none]
-          rw [if_neg (by simp)]
+          rw [ite_eq_right (by simp)]
           split
           · next hL =>
             have := kA.lookupTcb owner; rw [hL] at this
-            rw [if_pos (by cases hq : lookupTcb st owner <;> simp_all)]; rfl
+            rw [ite_eq_left (by cases hq : lookupTcb st owner <;> simp_all)]; rfl
           next ct hL =>
           have e1 := kA.lookupTcb owner; rw [hL] at e1
-          rw [if_neg (by cases hq : lookupTcb st owner <;> simp_all)]
+          rw [ite_eq_right (by cases hq : lookupTcb st owner <;> simp_all)]
           rw [(storeObject_eq_storedState _ _ _)]; rfl
         | some p =>
           simp only [hP, storeReplyReHead_some]
@@ -133,22 +133,22 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
             next hPn =>
             cases hE
             have := kA.getReply? p; rw [hPn] at this
-            rw [if_pos (by cases hq : st.getReply? p <;> simp_all)]; rfl
+            rw [ite_eq_left (by cases hq : st.getReply? p <;> simp_all)]; rfl
           next st2 hE =>
           split at hE
           · next rp hPs =>
             rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have hp := kA.getReply? p; rw [hPs] at hp
-            rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
+            rw [ite_eq_right (by cases hq : st.getReply? p <;> simp_all)]
             have kX := (kindsAgree_storedState (o := .reply { rp with nextFrameCode := 0, headOfCode := scId.word }) (o0 := .reply rp)
               (getReply?_some_objects hPs) rfl).trans kA
             split
             · next hL =>
               have := kX.lookupTcb owner; rw [hL] at this
-              rw [if_pos (by cases hq : lookupTcb st owner <;> simp_all)]; rfl
+              rw [ite_eq_left (by cases hq : lookupTcb st owner <;> simp_all)]; rfl
             next ct hL =>
             have e1 := kX.lookupTcb owner; rw [hL] at e1
-            rw [if_neg (by cases hq : lookupTcb st owner <;> simp_all)]
+            rw [ite_eq_right (by cases hq : lookupTcb st owner <;> simp_all)]
             rw [(storeObject_eq_storedState _ _ _)]; rfl
           · cases hE
 
@@ -182,8 +182,8 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
       unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
     dsimp only
     by_cases h1 : (sc.boundThreadCode != 0) = true
-    · rw [if_pos h1, if_pos h1]; rfl
-    rw [if_neg h1, if_neg h1]
+    · rw [ite_eq_left h1, ite_eq_left h1]; rfl
+    rw [ite_eq_right h1, ite_eq_right h1]
     cases hH : donationHeadOf? st scId sc with
     | error e => rfl
     | ok head? =>
@@ -191,7 +191,7 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
       rw [(storeObject_eq_storedState _ _ _)]
       dsimp only
       cases head? with
-      | none => simp only [storeDonationHeadPop_none, if_neg (by simp : ¬ (true = false))]; rfl
+      | none => simp only [storeDonationHeadPop_none, ite_eq_right (by simp : ¬ (true = false))]; rfl
       | some hd =>
         obtain ⟨rid, r⟩ := hd
         have hR : st.getReply? rid = some r := by
@@ -211,23 +211,23 @@ theorem severUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.SchedC
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) (o0 := .reply r)
           (by
-            rw [storedState_getElem?, if_neg]; exact hRO
+            rw [storedState_getElem?, ite_eq_right]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationSeverSchedContext sc
             ((some ⟨rid, r⟩ : Option StackFrame).bind fun p => p.reply.prev))) hO rfl)
         obtain ⟨q, hP⟩ : ∃ q, r.prev = q := ⟨_, rfl⟩
         cases q with
-        | none => simp only [hP, storeReplyReHead_none]; rw [if_neg (by simp)]; rfl
+        | none => simp only [hP, storeReplyReHead_none]; rw [ite_eq_right (by simp)]; rfl
         | some p =>
           simp only [hP, storeReplyReHead_some]
           have hp := kA.getReply? p
           cases hq : SystemState.getReply? _ p with
           | none =>
             rw [hq] at hp
-            rw [if_pos (by cases hq0 : st.getReply? p <;> simp_all)]; rfl
+            rw [ite_eq_left (by cases hq0 : st.getReply? p <;> simp_all)]; rfl
           | some rp =>
             rw [hq] at hp
-            rw [if_neg (by cases hq0 : st.getReply? p <;> simp_all)]
+            rw [ite_eq_right (by cases hq0 : st.getReply? p <;> simp_all)]
             dsimp only
             rw [(storeObject_eq_storedState _ _ _)]; rfl
 
@@ -270,21 +270,21 @@ theorem applyReplyDonationOnCore_refusal (st : SystemState) (rid : SeLe4n.ReplyI
     | some scId =>
       dsimp only
       by_cases hA : donationRecipientAcceptable st tv.val = true
-      · rw [if_pos hA]
+      · rw [ite_eq_left hA]
         unfold returnUnheldSchedContextResolved
         cases hR : replyStackOuterCaller? st scId with
         | error e => rfl
         | ok n =>
           dsimp only
-          rw [if_pos hA, ← returnUnheldSchedContext_refusal]
+          rw [ite_eq_left hA, ← returnUnheldSchedContext_refusal]
           cases returnUnheldSchedContext st scId tv.val n <;> rfl
-      · rw [if_neg hA]
+      · rw [ite_eq_right hA]
         unfold severUnheldSchedContextResolved
         cases hR : replyStackOuterCaller? st scId with
         | error e => rfl
         | ok n =>
           dsimp only
-          rw [if_neg hA, ← severUnheldSchedContext_refusal st scId n]
+          rw [ite_eq_right hA, ← severUnheldSchedContext_refusal st scId n]
   | some p =>
     obtain ⟨scId, holder⟩ := p
     dsimp only
@@ -294,21 +294,21 @@ theorem applyReplyDonationOnCore_refusal (st : SystemState) (rid : SeLe4n.ReplyI
       have hvv : hv.val = holder := SeLe4n.ThreadId.toValid?_some_val_eq holder hv hV
       dsimp only
       by_cases hA : donationRecipientAcceptable st tv.val = true
-      · rw [if_pos hA]
+      · rw [ite_eq_left hA]
         unfold returnDonatedSchedContextResolved
         cases hR : replyStackOuterCaller? st scId with
         | error e => rfl
         | ok n =>
           dsimp only
-          rw [if_pos hA, ← returnDonatedSchedContext_refusal, hvv]
+          rw [ite_eq_left hA, ← returnDonatedSchedContext_refusal, hvv]
           cases returnDonatedSchedContext st holder scId tv.val n <;> rfl
-      · rw [if_neg hA]
+      · rw [ite_eq_right hA]
         unfold keepDonatedSchedContextResolved
         cases hR : replyStackOuterCaller? st scId with
         | error e => rfl
         | ok n =>
           dsimp only
-          rw [if_neg hA, ← keepDonatedSchedContext_refusal, hvv]
+          rw [ite_eq_right hA, ← keepDonatedSchedContext_refusal, hvv]
 
 /-! ## What the pop reads, kept across the reply's writes -/
 
@@ -410,7 +410,7 @@ theorem donationRecipientAcceptable (h : ReplyPopReadsKept s' s c rid) (t : SeLe
     SeLe4n.Kernel.donationRecipientAcceptable s' t = SeLe4n.Kernel.donationRecipientAcceptable s t := by
   unfold SeLe4n.Kernel.donationRecipientAcceptable lookupTcb
   by_cases hR : t.isReserved = true
-  · simp only [hR, if_true]
+  · simp only [hR, ite_true]
   · simp only [hR]
     have := h.binding t
     cases hx : s.getTcb? t with
@@ -419,7 +419,7 @@ theorem donationRecipientAcceptable (h : ReplyPopReadsKept s' s c rid) (t : SeLe
       obtain ⟨y, hy, _⟩ := h.tcb_some hx
       rw [hx, hy] at this
       simp only [Option.map_some, Option.some.injEq] at this
-      simp only [hy, Bool.false_eq_true, if_false, this]
+      simp only [hy, Bool.false_eq_true, ite_false, this]
 
 theorem heldPopOuter? (h : ReplyPopReadsKept s' s c rid) (holder : SeLe4n.ThreadId)
     (n : Option SeLe4n.ThreadId) :
@@ -458,11 +458,11 @@ theorem outerCallerAcceptable (h : ReplyPopReadsKept s' s c rid) (server owner :
     simp only [outerCallerAcceptableAfterReply]
     by_cases hoc : o = c
     · subst hoc
-      simp only [beq_self_eq_true, if_true, SeLe4n.Kernel.outerCallerAcceptable]
+      simp only [beq_self_eq_true, ite_true, SeLe4n.Kernel.outerCallerAcceptable]
       cases hq : s'.getTcb? o with
       | none => simp
       | some y => have hr := h.ready y hq; simp only [hr]; simp
-    · rw [if_neg (by simpa using hoc)]
+    · rw [ite_eq_right (by simpa using hoc)]
       simp only [SeLe4n.Kernel.outerCallerAcceptable]
       have hb := h.binding o
       have hi := h.ipc o hoc
@@ -539,8 +539,8 @@ theorem replyStackOuterCaller? (h : ReplyPopReadsKept s' s c rid)
                 obtain ⟨b', hb', hbn, _⟩ := h.reply_some hb
                 rw [hb']; dsimp only; rw [hbn]
                 by_cases hF : (b.next != some (.frame k)) = true
-                · rw [if_pos hF, if_pos hF]
-                · rw [if_neg hF, if_neg hF]
+                · rw [ite_eq_left hF, ite_eq_left hF]
+                · rw [ite_eq_right hF, ite_eq_right hF]
                   have hbe : b.next = some (.frame k) := by simpa using hF
                   have hNe : below ≠ rid := by
                     rintro rfl; exact hRid b hb k hbe

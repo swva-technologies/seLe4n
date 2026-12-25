@@ -302,7 +302,7 @@ specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
     · next waiter hW =>
       dsimp only
       by_cases hG : signalWakesInPlace st notificationId waiter = true
-      · rw [if_pos hG]
+      · rw [ite_eq_left hG]
         have h := notificationSignalOnCore_wake_inPlace_eq notificationId waiter st ntfn
           (ntfnSuccessor? st waiter) badge hN hG
         revert h
@@ -314,7 +314,7 @@ specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
           · next st'' h2 =>
             intro h
             rw [← Option.some.inj h]
-      · rw [if_neg hG]
+      · rw [ite_eq_right hG]
         have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
         have hLn : storeLeavesIndexAndTypes st notificationId
             (KernelObject.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))).objectType
@@ -742,7 +742,7 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
         · rfl
         · dsimp only
           by_cases hG : waitBlocksInPlace st notificationId waiter ntfn.waitTailCode = true
-          · rw [if_pos hG]
+          · rw [ite_eq_left hG]
             have h := notificationWaitOnCore_block_inPlace_eq notificationId waiter st ntfn tcb
               hN hLk hG
             revert h
@@ -757,7 +757,7 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
                 · next st'' h3 =>
                   intro h; cases h
                   rfl
-          · rw [if_neg hG, Notification.waitTail]; simp only [linkNtfnWaiter_ofLinkCode]
+          · rw [ite_eq_right hG, Notification.waitTail]; simp only [linkNtfnWaiter_ofLinkCode]
   · rfl
 
 -- ============================================================================
@@ -1757,7 +1757,7 @@ theorem notificationWaitOnCore_block_eq
   unfold notificationWaitOnCore
   have hObjN : st.getNotification? notificationId = some ntfn :=
     (SystemState.getNotification?_eq_some_iff st notificationId ntfn).mpr hObj
-  simp only [hObjN, hBadge, hLk, if_neg hNotWaiting, hStore, hTcb, hLink]
+  simp only [hObjN, hBadge, hLk, ite_eq_right hNotWaiting, hStore, hTcb, hLink]
 
 /-- WS-SM SM6.B.1 (`notificationWait_perCore_blocking`): on the block path the
 caller is **blocked on its own core** — removed from `executingCore`'s run queue

@@ -168,7 +168,7 @@ theorem replyStackOuterCaller?_ok_below {st : SystemState} {scId : SeLe4n.SchedC
     simp only [] at hRes
     have hBN : bR.next = some (.frame hr) := by
       by_cases e : (bR.next != some (.frame hr)) = true
-      · rw [if_pos e] at hRes; cases hRes
+      · rw [ite_eq_left e] at hRes; cases hRes
       · simpa using e
     rw [hBN] at hRes
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hRes
@@ -295,7 +295,7 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
     fun e => hNeOH (SeLe4n.ThreadId.toObjId_injective _ _ e)
   have hH3 := lookupTcb_some_objects _ _ _ hLh
   rw [storeObject_ok_objects hS3, ObjectStore.getElem?_insert',
-    if_neg (fun e => hOH (eq_of_beq e))] at hH3
+    ite_eq_right (fun e => hOH (eq_of_beq e))] at hH3
   have hHT : st.objects[holder.toObjId]? = some (.tcb ht) :=
     storeObject_tcb_back (fun _ h => by cases h) hS1 hH3
   obtain ⟨sc'', hSc'', hBT⟩ := returnDonatedSchedContext_ok_implies_sc_bound _ _ _ _ _ _ h
@@ -328,7 +328,7 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
       { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReplyCode := 0 }) } :
         SystemState) = S1
     have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
-      rw [← hS1, ObjectStore.getElem?_insert', if_neg (fun e => hx (eq_of_beq e))]
+      rw [← hS1, ObjectStore.getElem?_insert', ite_eq_right (fun e => hx (eq_of_beq e))]
     have hO1o : S1.objects[owner.toObjId]? = some (.tcb ot) := (hO1 _ hScOw).trans hOT
     have hO1g : S1.getTcb? owner = some ot := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO1o
     have hLk1 : lookupTcb S1 owner = some ot := by unfold lookupTcb; rw [hORes]; exact hO1g
@@ -343,7 +343,7 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
     generalize hT3 : ({ S1 with objects := S1.objects.insert owner.toObjId (.tcb
       { ot with scBindingScCode := scId.word, scBindingOwnerCode := 0 }) } : SystemState) = T3
     have hX : T3.objects[holder.toObjId]? = some (.tcb ht) := by
-      rw [← hT3, ObjectStore.getElem?_insert', if_neg (fun e => hOH (eq_of_beq e))]
+      rw [← hT3, ObjectStore.getElem?_insert', ite_eq_right (fun e => hOH (eq_of_beq e))]
       exact (hO1 _ hScH).trans hHT
     have hXT : T3.getTcb? holder = some ht := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hX
     have hLk3 : lookupTcb T3 holder = some ht := by unfold lookupTcb; rw [hHRes]; exact hXT
@@ -400,7 +400,7 @@ theorem returnDonatedSchedContextResolved_ok_stack {st s : SystemState}
     fun e => hNeOH (SeLe4n.ThreadId.toObjId_injective _ _ e)
   have hH3 := lookupTcb_some_objects _ _ _ hLh
   rw [storeObject_ok_objects hS3, ObjectStore.getElem?_insert',
-    if_neg (fun e => hOH (eq_of_beq e))] at hH3
+    ite_eq_right (fun e => hOH (eq_of_beq e))] at hH3
   have hHT : st.objects[holder.toObjId]? = some (.tcb ht) :=
     storeObject_tcb_back (fun _ h => by cases h) hS1 (storeDonationHeadPop_tcb_back hS2 hH3)
   obtain ⟨sc'', hSc'', hBT⟩ := returnDonatedSchedContext_ok_implies_sc_bound _ _ _ _ _ _ hK

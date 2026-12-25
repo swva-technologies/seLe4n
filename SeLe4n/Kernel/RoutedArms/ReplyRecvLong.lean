@@ -17,8 +17,8 @@ reply-receive of more than the inline words, as its own function, read and
 filled as the long reply's (`replyRecvLongRoutedArm`): slot 0 read, the
 reply-receive dispatched through its long arm in continuation form
 (`replyRecvRoutedArmK`, `replyRecvLongOperandArmThenTaintR`'s), every refusal
-told apart in the one decoder (`replyRecvRoutedRefusal`), on the state it is
-handed, its
+handed on as its words to the one decoder (`noCapRefusalWords`), on the state
+it is handed, its
 receive capability read after the reply where the reply answers and the entry
 refuses it (`replyRecvOperandCheckedKW`).  The
 replier's TCB is read here, off the state the arm is handed.
@@ -183,7 +183,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
       | some q =>
         obtain ⟨gate, rid, c, b, g⟩ := q
         dsimp only [replyRecvRefusedOnEntryThen]
-        rw [if_pos rfl]
+        rw [ite_eq_left rfl]
         exact replyRecvAfterReplyRoute_routedK ctx executingCore tid capWord tcb true length
           extraCaps label st gate rid c b g _ hT hR hIs (fun h => by cases h)
           (fun _ => ⟨hL4, hMax, by

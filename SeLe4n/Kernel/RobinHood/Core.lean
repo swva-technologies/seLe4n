@@ -448,8 +448,8 @@ def backshiftLoopImpl
     unfold backshiftLoopImpl
     dsimp only
     by_cases hEq : gapIdx % capacity = (gapIdx + 1) % capacity
-    · rw [if_pos hEq]
-    · rw [if_neg hEq]
+    · rw [ite_eq_left hEq]
+    · rw [ite_eq_right hEq]
       unfold backshiftLoop
       dsimp only
       cases hv : slots[(gapIdx + 1) % capacity] with
@@ -459,8 +459,8 @@ def backshiftLoopImpl
       | some e =>
         dsimp only
         by_cases hd : (e.dist == 0) = true
-        · rw [if_pos hd, if_pos hd, Array.set_set, ← hv, Array.set_getElem_self]
-        · rw [if_neg hd, if_neg hd, ih]
+        · rw [ite_eq_left hd, ite_eq_left hd, Array.set_set, ← hv, Array.set_getElem_self]
+        · rw [ite_eq_right hd, ite_eq_right hd, ih]
           simp only [RHEntry.shiftedBack]
           congr 1
           apply Array.ext
@@ -872,10 +872,10 @@ def RHTable.insertNoResizeImpl [BEq α] [Hashable α] [LawfulBEq α]
   simp only [modifySlotAt]
   by_cases h : findIdxLoop t.capacity (idealIndex k t.capacity t.hCapPos) k 0 t.slots
       t.capacity t.hSlotsLen t.hCapPos < t.capacity
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     simp only [insertLoop_of_findIdxLoop_lt _ _ k v 0 t.slots t.capacity t.hSlotsLen t.hCapPos h,
       Bool.false_eq_true, ↓reduceIte]
-  · rw [if_neg h, RHTable.insertAbsentCell_eq]
+  · rw [ite_eq_right h, RHTable.insertAbsentCell_eq]
 
 /-- WS-ZA ZA5.4: `findLoop` answers the slot `findIdxLoop` names, as an
 `Option`: `findIdxLoop`'s `capacity` is `findLoop`'s `none`. -/
@@ -901,7 +901,7 @@ theorem findLoop_eq_findIdxLoop [BEq α] [Hashable α] (capacity : Nat) (hCapPos
       · simp [hk, hi]
       · by_cases hd : e.dist < d
         · simp [hk, hd]
-        · simp only [hk, hd, if_false, Bool.false_eq_true]
+        · simp only [hk, hd, ite_false, Bool.false_eq_true]
           exact findLoop_eq_findIdxLoop capacity hCapPos fuel' _ k _ slots hLen
 
 /-- WS-ZA ZA5.4: `erase` at the slot `i` the probe found: the slot cleared, the
@@ -929,9 +929,9 @@ theorem RHTable.erase_eq_eraseAt [BEq α] [Hashable α] [LawfulBEq α] (t : RHTa
   rw [findLoop_eq_findIdxLoop]
   by_cases h : findIdxLoop t.capacity (idealIndex k t.capacity t.hCapPos) k 0 t.slots t.capacity
       t.hSlotsLen t.hCapPos < t.capacity
-  · rw [if_pos h, dif_pos h]
+  · rw [ite_eq_left h, dite_eq_left h]
     simp only [RHTable.eraseAt, Nat.mod_eq_of_lt h]
-  · rw [if_neg h, dif_neg h]
+  · rw [ite_eq_right h, dite_eq_right h]
 
 /-- `erase` as compiled: the probe's slot as a bare index (`findIdxLoop`), then
 `eraseAt` there, so no `Option` of the index is built (`RHTable.erase_eq_impl`). -/
@@ -1056,7 +1056,7 @@ theorem RHTable.insertNoResize_slots_of_findsKey [BEq α] [Hashable α] [LawfulB
   rw [RHTable.insertNoResize_eq_impl]
   unfold RHTable.insertNoResizeImpl modifySlotAt
   dsimp only
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- An insert at a found key leaves the size as it was. -/
 theorem RHTable.insertNoResize_size_of_findsKey [BEq α] [Hashable α] [LawfulBEq α]
@@ -1067,7 +1067,7 @@ theorem RHTable.insertNoResize_size_of_findsKey [BEq α] [Hashable α] [LawfulBE
   rw [RHTable.insertNoResize_eq_impl]
   unfold RHTable.insertNoResizeImpl
   dsimp only
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- N1-D3: `insertNoResize` increases size by at most 1. -/
 theorem RHTable.insertNoResize_size_le [BEq α] [Hashable α] [LawfulBEq α]

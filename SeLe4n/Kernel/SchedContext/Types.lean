@@ -286,7 +286,7 @@ theorem ofCodes_eq_head_iff (f h : UInt64) (sc : SeLe4n.SchedContextId) :
   by_cases hh : h = 0
   · subst hh
     by_cases hf : f = 0 <;> simp [hf]
-  · simp only [hh, if_false, Option.some.injEq, ReplyStackLink.head.injEq, ne_eq, not_false_eq_true,
+  · simp only [hh, ite_false, Option.some.injEq, ReplyStackLink.head.injEq, ne_eq, not_false_eq_true,
       and_true]
     constructor
     · intro e; rw [← e]
@@ -301,7 +301,7 @@ theorem ofCodes_eq_frame_iff (f h : UInt64) (r : SeLe4n.ReplyId) :
   · subst hh
     by_cases hf : f = 0
     · simp [hf]
-    · simp only [if_true, hf, if_false, Option.some.injEq, ReplyStackLink.frame.injEq, true_and,
+    · simp only [ite_true, hf, ite_false, Option.some.injEq, ReplyStackLink.frame.injEq, true_and,
         ne_eq, not_false_eq_true, and_true]
       constructor
       · intro e; rw [← e]
@@ -319,8 +319,8 @@ theorem word_ne_zero_of_ofCodes_head {f h : UInt64} {sc : SeLe4n.SchedContextId}
     (e : ofCodes f h = some (.head sc)) : sc.word ≠ 0 := by
   unfold ofCodes at e
   by_cases hh : h = 0
-  · rw [if_pos hh] at e; split at e <;> cases e
-  · rw [if_neg hh] at e; cases e; exact hh
+  · rw [ite_eq_left hh] at e; split at e <;> cases e
+  · rw [ite_eq_right hh] at e; cases e; exact hh
 
 end ReplyStackLink
 
@@ -881,7 +881,7 @@ theorem SchedContext.writeTail_tailSlot_lt (sc : SchedContext) (i j : Nat)
     simp only [List.length_cons] at hl
     simp only [SchedContext.writeTail]
     rw [ih _ (i + 1) (by omega) (by omega),
-      SchedContext.tailSlot_setTailSlot _ _ _ _ (by omega), if_neg (by omega)]
+      SchedContext.tailSlot_setTailSlot _ _ _ _ (by omega), ite_eq_right (by omega)]
 
 /-- WS-ZA ZA6.3: writing the slots from `i` on with `l` puts `l`'s `k`-th entry
 in slot `i + k`. -/
@@ -897,7 +897,7 @@ theorem SchedContext.writeTail_tailSlot (sc : SchedContext) (i : Nat)
     cases k with
     | zero =>
       rw [SchedContext.writeTail_tailSlot_lt _ _ _ _ (by omega) (by omega),
-        SchedContext.tailSlot_setTailSlot _ _ _ _ (by omega), if_pos (by omega)]
+        SchedContext.tailSlot_setTailSlot _ _ _ _ (by omega), ite_eq_left (by omega)]
       rfl
     | succ k =>
       rw [show i + (k + 1) = (i + 1) + k by omega, ih _ (i + 1) (by omega) k (by omega)]
@@ -967,7 +967,7 @@ every writer's do (`truncateReplenishments_length_le`). -/
     have hl : rest.length ≤ refillTailCapacity := by
       simp only [List.length_cons] at h; unfold refillTailCapacity; omega
     simp only [SchedContext.replenishments, SchedContext.withReplenishments, List.isEmpty_cons,
-      Bool.not_false, if_true, List.cons.injEq, true_and, List.tail_cons]
+      Bool.not_false, ite_true, List.cons.injEq, true_and, List.tail_cons]
     have hCount : (UInt64.ofNat rest.length).toNat = rest.length := by
       unfold refillTailCapacity maxReplenishments at hl
       rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
@@ -1218,7 +1218,7 @@ theorem ofCodes_eq_donated {sc owner : UInt64} {s : SchedContextId} {o : SeLe4n.
 /-- A binding read from codes runs on the context its nonzero word names. -/
 theorem scId?_ofCodes_of_ne_zero {sc : UInt64} (owner : UInt64) (h : sc ≠ 0) :
     (ofCodes sc owner).scId? = some ⟨sc⟩ := by
-  unfold ofCodes; rw [if_neg h]; split <;> rfl
+  unfold ofCodes; rw [ite_eq_right h]; split <;> rfl
 
 /-- A binding read from codes names context `s` exactly when its context word
 links `s`: context word `0` reads as unbound, so no binding read from codes
@@ -1259,7 +1259,7 @@ theorem scId?_ofCodes_word_ne_zero {sc owner : UInt64} {s : SchedContextId}
 the context word names a context: the one case the owner word is read in. -/
 theorem ownerCode_ofCodes_of_ne_zero {sc : UInt64} (owner : UInt64) (hs : sc ≠ 0) :
     (ofCodes sc owner).ownerCode = owner := by
-  unfold ofCodes; rw [if_neg hs]
+  unfold ofCodes; rw [ite_eq_right hs]
   split
   · next h => exact h.symm
   · rfl

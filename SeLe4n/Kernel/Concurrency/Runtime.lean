@@ -439,7 +439,7 @@ theorem switchToThreadHw_returns_baseio_uint64_marker
     (switchToThreadHw tid c : BaseIO UInt64) =
       Platform.FFI.ffiSwitchToThread (UInt64.ofNat tid.toNat) (UInt64.ofNat c.val) := by
   unfold switchToThreadHw
-  rw [if_pos ((word_lt_switchToThreadHwTidBound tid).mpr h),
+  rw [ite_eq_left ((word_lt_switchToThreadHwTidBound tid).mpr h),
     show UInt64.ofNat tid.toNat = tid.word from UInt64.ofNat_toNat]
 
 /-- **WS-SM SM5.B.7** (PR #805 review P2-2 fail-closed witness): a `ThreadId`
@@ -453,7 +453,7 @@ theorem switchToThreadHw_rejects_unencodable
     (h : ¬ tid.toNat < switchToThreadHwTidBound) :
     (switchToThreadHw tid c : BaseIO UInt64) = pure switchToThreadHwRejected := by
   unfold switchToThreadHw
-  rw [if_neg (fun h' => h ((word_lt_switchToThreadHwTidBound tid).mp h'))]
+  rw [ite_eq_right (fun h' => h ((word_lt_switchToThreadHwTidBound tid).mp h'))]
 
 /-- **WS-SM SM5.B.7** structural marker: `perCoreCurrentThreadHw` is a direct
 FFI pass-through. -/
@@ -572,12 +572,12 @@ built from a full-width word. -/
 core for, and the core it yields is the one the verified step used. -/
 @[simp] theorem coreIdOfUInt64?_eq_some (coreId : UInt64) (h : coreId.toNat < numCores) :
     coreIdOfUInt64? coreId = some ⟨coreId.toNat, h⟩ := by
-  unfold coreIdOfUInt64?; rw [dif_pos ((wordLtNat_iff _ _).mpr h)]
+  unfold coreIdOfUInt64?; rw [dite_eq_left ((wordLtNat_iff _ _).mpr h)]
 
 /-- **WS-RR RR7.26**: and refuses the rest. -/
 @[simp] theorem coreIdOfUInt64?_eq_none (coreId : UInt64) (h : ¬ coreId.toNat < numCores) :
     coreIdOfUInt64? coreId = none := by
-  unfold coreIdOfUInt64?; rw [dif_neg (fun h' => h ((wordLtNat_iff _ _).mp h'))]
+  unfold coreIdOfUInt64?; rw [dite_eq_right (fun h' => h ((wordLtNat_iff _ _).mp h'))]
 
 /-- **WS-BP BP7.3**: save the frame a per-core entry captured into the core its
 raw id names — nothing when the id names no core, exactly as the verified steps
@@ -878,8 +878,8 @@ private theorem dedupFold_mem (l : List (CoreId × SgiKind)) :
     simp only [List.foldl_cons] at hx
     rcases ih _ x hx with hStep | hTail
     · by_cases hc : (acc.any (fun a => a.1 == head.1)) = true
-      · rw [if_pos hc] at hStep; exact Or.inl hStep
-      · rw [if_neg hc] at hStep
+      · rw [ite_eq_left hc] at hStep; exact Or.inl hStep
+      · rw [ite_eq_right hc] at hStep
         rcases List.mem_append.mp hStep with hAcc | hHead
         · exact Or.inl hAcc
         · exact Or.inr (by rw [List.mem_singleton.mp hHead]; exact List.mem_cons_self)
@@ -908,8 +908,8 @@ private theorem dedupFold_nodup_cores (l : List (CoreId × SgiKind)) :
     simp only [List.foldl_cons]
     apply ih
     by_cases hc : (acc.any (fun a => a.1 == head.1)) = true
-    · rw [if_pos hc]; exact hacc
-    · rw [if_neg hc, List.map_append, List.nodup_append]
+    · rw [ite_eq_left hc]; exact hacc
+    · rw [ite_eq_right hc, List.map_append, List.nodup_append]
       refine ⟨hacc, by simp, ?_⟩
       intro a ha b hb
       simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb
@@ -949,7 +949,7 @@ private theorem dedupFold_of_nodup (l : List (CoreId × SgiKind)) :
       obtain ⟨a, ha, hEq⟩ := List.any_eq_true.mp hAny
       exact h.2.2 a.1 (List.mem_map_of_mem ha) head.1 (List.mem_cons_self ..)
         (beq_iff_eq.mp hEq)
-    rw [if_neg (by simp [hNo]), ih (acc ++ [head]) (by simpa using h)]
+    rw [ite_eq_right (by simp [hNo]), ih (acc ++ [head]) (by simpa using h)]
     simp
 
 /-- A list whose cores are distinct is its own dedup. -/
@@ -1026,7 +1026,7 @@ theorem stallChangedOver_eq (codes : SeLe4n.WordVec numCores) (execCore : CoreId
   | cons c cs ih =>
     simp only [stallChangedOver, List.filter_cons, ih]
     by_cases h : c = execCore
-    · simp only [h, ne_eq, not_true_eq_false, decide_false, if_false]
+    · simp only [h, ne_eq, not_true_eq_false, decide_false, ite_false]
       rfl
     · simp [h]
 
@@ -1315,8 +1315,8 @@ theorem perCoreStatsSelect_refused (s : PerCoreStatsSnapshot) (selector : UInt64
     (h : 4 < selector.toNat) : perCoreStatsSelect s selector = perCoreStatsRefused := by
   unfold perCoreStatsSelect
   have hne : ∀ k : UInt64, k.toNat ≤ 4 → selector ≠ k := fun k hk e => by subst e; omega
-  rw [if_neg (hne 0 (by decide)), if_neg (hne 1 (by decide)), if_neg (hne 2 (by decide)),
-    if_neg (hne 3 (by decide)), if_neg (hne 4 (by decide))]
+  rw [ite_eq_right (hne 0 (by decide)), ite_eq_right (hne 1 (by decide)), ite_eq_right (hne 2 (by decide)),
+    ite_eq_right (hne 3 (by decide)), ite_eq_right (hne 4 (by decide))]
 
 theorem perCoreStatsRefused_ne_zero : perCoreStatsRefused ≠ 0 := by decide
 

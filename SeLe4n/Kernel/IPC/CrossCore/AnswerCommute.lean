@@ -125,7 +125,7 @@ variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile
 theorem lookupTcb_answer_ne (Z : SystemState) (t : SeLe4n.ThreadId) (h : t ≠ r) :
     lookupTcb (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t = lookupTcb Z t := by
   unfold lookupTcb
-  rw [SystemState.getTcb?_mapTcbInPlace, if_neg (Ne.symm h)]
+  rw [SystemState.getTcb?_mapTcbInPlace, ite_eq_right (Ne.symm h)]
 
 theorem lookupTcb_answer (Z : SystemState) (t : SeLe4n.ThreadId) :
     lookupTcb (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t =
@@ -218,9 +218,9 @@ theorem popTail_answer (st1 : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TC
         | error e => rfl
         | ok st2 => exact hTail st2
       by_cases hrn : r = n
-      · rw [if_pos hrn, Option.map_some]
+      · rw [ite_eq_left hrn, Option.map_some]
         exact hStep _ rfl
-      · rw [if_neg hrn]
+      · rw [ite_eq_right hrn]
         exact hStep _ rfl
 
 /-- **The pop commutes with the answer** when the popped head is not the
@@ -291,8 +291,8 @@ theorem runRemoveOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.Threa
   unfold SystemState.runRemoveOnCore
   simp only [runLinkOn_ledger]
   by_cases h : (st.runLinkOn c t).queued
-  · simp only [h, if_true, runUnlinkLinks_ledger]; rfl
-  · simp only [h, if_false, Bool.false_eq_true]; rfl
+  · simp only [h, ite_true, runUnlinkLinks_ledger]; rfl
+  · simp only [h, ite_false, Bool.false_eq_true]; rfl
 
 theorem removeRunnableOnCore_ledger (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId) :
     removeRunnableOnCore (recordPhysicalWrites st ws) t c = recordPhysicalWrites (removeRunnableOnCore st t c) ws := by
@@ -329,8 +329,8 @@ theorem runEnqueueAdmitted_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   unfold SystemState.runEnqueueAdmitted
   simp only [runLinkOn_ledger]
   by_cases h : (st.runLinkOn c t).queued
-  · simp only [h, if_true]; rfl
-  · simp only [h, if_false, Bool.false_eq_true, runAppendOnCore_ledger]; rfl
+  · simp only [h, ite_true]; rfl
+  · simp only [h, ite_false, Bool.false_eq_true, runAppendOnCore_ledger]; rfl
 
 theorem enqueueRunnableOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     enqueueRunnableOnCore (recordPhysicalWrites st ws) c t =
@@ -346,8 +346,8 @@ theorem enqueueRunnableOnCore_ledger (st : SystemState) (c : CoreId) (t : SeLe4n
   | some tcb =>
     show (if wakeDeclines st c t then _ else _) = _
     by_cases h : wakeDeclines st c t
-    · simp only [h, if_true]
-    · simp only [h, if_false, Bool.false_eq_true, modifyObject_ledger, runEnqueueAdmitted_ledger]; rfl
+    · simp only [h, ite_true]
+    · simp only [h, ite_false, Bool.false_eq_true, modifyObject_ledger, runEnqueueAdmitted_ledger]; rfl
 
 theorem markKeyFlagsOver_ledger (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool)
     (cs : List CoreId) :

@@ -69,7 +69,7 @@ theorem endpointCallOnCore_ok_rendezvous_decompose
   simp only []
   rw [hHead]
   simp only []
-  rw [if_pos hLinks]
+  rw [ite_eq_left hLinks]
   cases hPop : endpointQueuePopHead endpointId true st with
   | error e => intro hOk; cases hOk
   | ok triple =>
@@ -415,8 +415,8 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
           simp only
           by_cases hLk : callRendezvousLinks st receiverTid payload = true
           rotate_left
-          · rw [if_neg hLk]; exact hWithCaps
-          rw [if_pos hLk]
+          · rw [ite_eq_right hLk]; exact hWithCaps
+          rw [ite_eq_left hLk]
           cases hCV : SeLe4n.ThreadId.toValid? caller with
           | none => simp only; exact hWithCaps
           | some callerV =>

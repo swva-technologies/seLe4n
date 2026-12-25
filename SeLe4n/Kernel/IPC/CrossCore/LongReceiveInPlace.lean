@@ -885,14 +885,14 @@ theorem receiveCallNoLinkTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n
         (X.getTcb? d0).map (callReceiverTcb msg) := by
       simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
       rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-        if_pos hd]
+        ite_eq_left hd]
     unfold rendezvousDequeuedCall
     rw [hL]
     cases X.getTcb? d0 <;> simp [callReceiverTcb]
   · have hL : lookupTcb (X.updateTcb receiver (callReceiverTcb msg)) d0 = X.getTcb? d0 := by
       simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
       rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-        if_neg hd]
+        ite_eq_right hd]
     unfold rendezvousDequeuedCall
     rw [hL, hXs]
     rfl
@@ -975,7 +975,7 @@ theorem receiveCallNoLinkTake_delivered_ok (st S1 : SystemState)
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_pos hd]
+            ite_eq_left hd]
         unfold rendezvousDequeuedCall
         rw [hL]
         cases X.getTcb? d0 <;> simp [callReceiverTcb]
@@ -983,7 +983,7 @@ theorem receiveCallNoLinkTake_delivered_ok (st S1 : SystemState)
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_neg hd]
+            ite_eq_right hd]
         unfold rendezvousDequeuedCall
         rw [hL, hXs]
         rfl
@@ -1117,7 +1117,7 @@ theorem receiveTakeLong_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_pos hd]
+            ite_eq_left hd]
         unfold rendezvousDequeuedCall
         rw [hL]
         cases W1.getTcb? d0 <;> simp [callReceiverTcb]
@@ -1125,7 +1125,7 @@ theorem receiveTakeLong_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_neg hd]
+            ite_eq_right hd]
         have h' : rendezvousDequeuedCall S0 d0 = rendezvousDequeuedCall W1 d0 := by
           unfold rendezvousDequeuedCall; rw [hL]
         rw [h', rendezvousDequeuedCall_of_objectsAgreeOffRunLinks hA d0]
@@ -1255,7 +1255,7 @@ theorem receiveCallNoLinkTakeLong_delivered_ok (st S1 : SystemState)
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_pos hd]
+            ite_eq_left hd]
         unfold rendezvousDequeuedCall
         rw [hL]
         cases X.getTcb? d0 <;> simp [callReceiverTcb]
@@ -1263,7 +1263,7 @@ theorem receiveCallNoLinkTakeLong_delivered_ok (st S1 : SystemState)
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_neg hd]
+            ite_eq_right hd]
         unfold rendezvousDequeuedCall
         rw [hL, hXs]
         rfl
@@ -1355,7 +1355,7 @@ theorem receiveFaultNoLinkTake_delivered_ok (st S1 : SystemState)
         sTcb = faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
       unfold blockedSenderMessage blockedSenderMessageOf
-      rw [if_pos hF, TCB.pendingFault]
+      rw [ite_eq_left hF, TCB.pendingFault]
       unfold ThreadFaultWords.decode
       rw [hf]
       rfl
@@ -1380,7 +1380,7 @@ theorem receiveFaultNoLinkTake_delivered_ok (st S1 : SystemState)
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_pos hd]
+            ite_eq_left hd]
         unfold rendezvousDequeuedCall
         rw [hL]
         cases X.getTcb? d0 <;> simp [callReceiverTcb]
@@ -1388,7 +1388,7 @@ theorem receiveFaultNoLinkTake_delivered_ok (st S1 : SystemState)
           rw [hS0]
           simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
           rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
-            if_neg hd]
+            ite_eq_right hd]
         unfold rendezvousDequeuedCall
         rw [hL, hXs]
         rfl

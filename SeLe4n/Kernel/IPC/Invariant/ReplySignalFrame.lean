@@ -287,12 +287,12 @@ theorem of_stageDeliveredMessage (st : SystemState) (tid : SeLe4n.ThreadId) (cap
   | none => exact hn
   | some tcb =>
     by_cases hReady : tcb.ipcState = .ready
-    · simp only [hReady, if_pos]
+    · simp only [hReady, ite_eq_left]
       cases tcb.pendingMessage with
       | none => exact hn
       | some msg =>
         exact notification_updateTcb st tid _ hObjInv oid n hn
-    · simp only [hReady, if_false]; exact hn
+    · simp only [hReady, ite_false]; exact hn
 
 /-- The fault reply's outcome: the restart frame installed, or the thread
 abandoned (descheduled and `.Inactive`). -/

@@ -383,7 +383,7 @@ theorem CdtChildReachable.spliceNode {cdt : CapDerivationTree} (hU : cdt.childre
       (x ≠ n → x ∈ (cdt.spliceNode n).childrenOf q) ∧
       (x = n → ∀ y ∈ cdt.childrenOf n, y ∈ (cdt.spliceNode n).childrenOf q) := by
     intro q x hq hx
-    rw [childrenOf_spliceNode hU hs, if_neg hq]
+    rw [childrenOf_spliceNode hU hs, ite_eq_right hq]
     exact ⟨fun hxn => mem_replaceSlot.mpr (.inl ⟨hx, hxn⟩),
       fun hxn y hy => mem_replaceSlot.mpr (.inr ⟨hxn ▸ hx, hy⟩)⟩
   suffices H : (b ≠ n → CdtChildReachable (cdt.spliceNode n) a b) ∧
@@ -415,7 +415,7 @@ theorem CdtChildReachable.moveNode {cdt : CapDerivationTree} {old new : SlotRef}
       unfold renameSlot; split
       · exact Ne.symm hon
       · assumption
-    rw [childrenOf_moveNode hnew hon, if_neg hqo, renameSlot_back hq]
+    rw [childrenOf_moveNode hnew hon, ite_eq_right hqo, renameSlot_back hq]
     exact List.mem_map_of_mem hx
   induction h with
   | child hc => exact .child (hch hc)
@@ -762,8 +762,8 @@ theorem splice (h : TreeShapeOver cdt cap present ut off) {n : SlotRef} {cdt' : 
       by simp [hrn']⟩)
     rw [← hS1 r hrn' hr]; exact hr
   · rw [CapDerivationTree.childrenOf_spliceNode hU hs] at hc
-    have hpn : p ≠ n := fun e => by rw [if_pos e] at hc; cases hc
-    rw [if_neg hpn] at hc
+    have hpn : p ≠ n := fun e => by rw [ite_eq_left e] at hc; cases hc
+    rw [ite_eq_right hpn] at hc
     have hp' : cap p ≠ none := by rw [← hS1 p hpn hp]; exact hp
     have hpO' : ¬ namesAt cap p o := fun e => hpO ((namesAt_of_eq (hS1 p hpn hp)).mpr e)
     have hr' := hN hr
@@ -784,7 +784,7 @@ theorem splice (h : TreeShapeOver cdt cap present ut off) {n : SlotRef} {cdt' : 
     have hrn' := hrnU hr
     have hch : (cdt.spliceNode n).childrenOf p =
         CapDerivationTree.replaceSlot n (cdt.childrenOf n) (cdt.childrenOf p) := by
-      rw [CapDerivationTree.childrenOf_spliceNode hU hs, if_neg hpn]
+      rw [CapDerivationTree.childrenOf_spliceNode hU hs, ite_eq_right hpn]
     obtain ⟨c, hc, hcu, hcr⟩ := h.chainFirst u p r (hUt hp) (hUt hr) (hBack hpr)
     by_cases hcn : c = n
     · rw [hcn] at hc hcu hcr
@@ -910,11 +910,11 @@ theorem addChild (h : TreeShapeOver cdt cap present ut (fun _ => False)) {src ds
   have hUe : ∀ {r u}, r ≠ dst → (untypedCapAt cap' ut r u ↔ untypedCapAt cap ut r u) :=
     fun hr => untypedCapAt_of_eq (hS _ hr)
   have hDstCh : dst ∈ (cdt.addEdge src dst op).childrenOf src := by
-    rw [CapDerivationTree.childrenOf_addEdge, if_pos rfl]; exact List.mem_cons_self ..
+    rw [CapDerivationTree.childrenOf_addEdge, ite_eq_left rfl]; exact List.mem_cons_self ..
   have hDstHead : ((cdt.addEdge src dst op).childrenOf src).head? = some dst := by
-    rw [CapDerivationTree.childrenOf_addEdge, if_pos rfl]; rfl
+    rw [CapDerivationTree.childrenOf_addEdge, ite_eq_left rfl]; rfl
   have hChNe : ∀ {q}, q ≠ src → (cdt.addEdge src dst op).childrenOf q = cdt.childrenOf q := by
-    intro q hq; rw [CapDerivationTree.childrenOf_addEdge, if_neg hq]
+    intro q hq; rw [CapDerivationTree.childrenOf_addEdge, ite_eq_right hq]
   have hBack : ∀ {a b}, CdtChildReachable (cdt.addEdge src dst op) a b →
       CdtChildReachable cdt a b ∨ ((a = src ∨ CdtChildReachable cdt a src) ∧ b = dst) :=
     fun r => r.of_addEdge hDst hsd
@@ -1207,8 +1207,8 @@ theorem move (h : TreeShapeOver cdt cap present ut (fun _ => False)) {old new : 
       exact ⟨r, (hPo.mem_iff r).mpr (h.inTree r (by rw [← hS r hro' e]; exact hr)),
         by simp [CapDerivationTree.renameSlot, hro']⟩
   · rw [CapDerivationTree.childrenOf_moveNode hNew hon] at hc
-    have hpo : p ≠ old := fun e => by rw [if_pos e] at hc; cases hc
-    rw [if_neg hpo] at hc
+    have hpo : p ≠ old := fun e => by rw [ite_eq_left e] at hc; cases hc
+    rw [ite_eq_right hpo] at hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hc
     have hxn : x ≠ new := fun e => hNew (e ▸ (CapDerivationTree.mentions_of_mem_childrenOf hx).2)
     have hcO' := (hN (hro hcO)).mp hcO
@@ -1232,7 +1232,7 @@ theorem move (h : TreeShapeOver cdt cap present ut (fun _ => False)) {old new : 
       (CapDerivationTree.mem_of_head?_eq_some hc)).2)
     have hco := CapDerivationTree.renameSlot_ne_old hon c
     refine ⟨CapDerivationTree.renameSlot old new c, ?_, ?_, ?_⟩
-    · rw [CapDerivationTree.childrenOf_moveNode hNew hon, if_neg hpo, List.head?_map, hc]; rfl
+    · rw [CapDerivationTree.childrenOf_moveNode hNew hon, ite_eq_right hpo, List.head?_map, hc]; rfl
     · rw [hUt hco, CapDerivationTree.renameSlot_back hcn]; exact hcu
     · rcases hcr with e | e
       · exact .inl (by rw [e, hForth r hro'])

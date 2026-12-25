@@ -335,8 +335,8 @@ theorem callerContextReady_of_transferFrame {s' s : SystemState} (h : transferFr
   rw [hB]
   generalize t.scBindingScCode = k at hC ⊢
   by_cases hk0 : k = 0
-  · rw [if_pos hk0] at hC; cases hC
-  · rw [if_neg hk0] at hC ⊢
+  · rw [ite_eq_left hk0] at hC; cases hC
+  · rw [ite_eq_right hk0] at hC ⊢
     simp only [h.getSchedContext?, Bool.and_eq_true] at hC ⊢
     obtain ⟨⟨a1, a2⟩, a3⟩ := hC
     refine ⟨⟨h.leaves a1, (h.2.2.1 _).trans a2⟩, ?_⟩
@@ -619,8 +619,8 @@ theorem callerContextReady_of_answerGuardFrame {c : SeLe4n.ThreadId} {s' s : Sys
   rw [hB]
   generalize t.scBindingScCode = k at hC ⊢
   by_cases hk0 : k = 0
-  · rw [if_pos hk0] at hC; cases hC
-  · rw [if_neg hk0] at hC ⊢
+  · rw [ite_eq_left hk0] at hC; cases hC
+  · rw [ite_eq_right hk0] at hC ⊢
     simp only [h.getSchedContext?, Bool.and_eq_true] at hC ⊢
     obtain ⟨⟨a1, a2⟩, a3⟩ := hC
     refine ⟨⟨hL a1, (h.1 _).trans a2⟩, ?_⟩
@@ -1073,10 +1073,10 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
   unfold CallAdmitsAt at hCA
   by_cases hLx : lends = arm.callLends
   case neg =>
-    rw [if_neg hLx] at hCA
+    rw [ite_eq_right hLx] at hCA
     exact arm.callTakeGuardOwn lends st c tid rid msg ct rp epId ep s sTcb hLx hAd hCA hT hRp hRid hE hS
       hSC hFr answer hTC
-  rw [if_pos hLx] at hCA
+  rw [ite_eq_left hLx] at hCA
   -- every lending arm, once its carry across the reply leg and pop is read
   have lend : ∀ {P : SystemState}, transferFrame S2 P →
       P.objects[epId]? = some (.endpoint ep) →
@@ -1337,7 +1337,7 @@ theorem replyFrameWord_regLayoutWord (layout : SeLe4n.SyscallRegisterLayout)
   split
   · next h => rw [replyInlineWord_regLayoutWord layout rf i hi,
       Architecture.regMessageWord_eq_regLayoutWord _ _ _ _ h]
-  · next h => unfold Architecture.regMessageWord; rw [dif_neg h]
+  · next h => unfold Architecture.regMessageWord; rw [dite_eq_right h]
 
 /-- `deliverReplyRecvCapsFrame` of the reply's four inline words, read on the
 pre-state, in place of the replier's register file. -/

@@ -86,11 +86,11 @@ def update (L : LockState) (k : LockKey) (f : RwLockState → RwLockState) : Loc
 
 @[simp] theorem update_self (L : LockState) (k : LockKey) (f : RwLockState → RwLockState) :
     L.update k f k = f (L k) := by
-  unfold update; rw [if_pos rfl]
+  unfold update; rw [ite_eq_left rfl]
 
 @[simp] theorem update_ne (L : LockState) {k k' : LockKey} (f : RwLockState → RwLockState)
     (h : k' ≠ k) : L.update k f k' = L k' := by
-  unfold update; rw [if_neg h]
+  unfold update; rw [ite_eq_right h]
 
 /-- Advance one key by one `RwLockOp` — the ghost's only primitive. -/
 def applyOp (L : LockState) (k : LockKey) (op : RwLockOp) : LockState :=

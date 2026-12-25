@@ -628,7 +628,7 @@ theorem timerTickBudgetOnCore_preserves_replenishmentPipelineOrderOnCore
             refine pipeline_frame_of_queue_timer_eq _ st' c' hQ
               (by rw [hM, replenishOnCore_machine]; rfl) ?_
             exact exhausted_pipeline st c c' scId sc hSc hInv hPipe
-          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hBud,
+          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hBud,
               Prod.mk.injEq] at hStep
             obtain ⟨hst, _⟩ := hStep; subst hst
             exact pipeline_frame_of_queue_timer_eq st _ c' rfl hM hPipe
@@ -646,7 +646,7 @@ theorem timerTickBudgetOnCore_preserves_replenishmentPipelineOrderOnCore
             refine pipeline_frame_of_queue_timer_eq _ st' c' hQ
               (by rw [hM, replenishOnCore_machine]; rfl) ?_
             exact exhausted_pipeline st c c' scId sc hSc hInv hPipe
-          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, if_neg hBud,
+          · simp only [timerTickBudgetOnCore, budgetExhaustOnCore, spendBudgetOnCore, SystemState.rewriteObject, hB, SystemState.getSchedContextWitnessed?_eq_some hSc, ite_eq_right hBud,
               Prod.mk.injEq] at hStep
             obtain ⟨hst, _⟩ := hStep; subst hst
             exact pipeline_frame_of_queue_timer_eq st _ c' rfl hM hPipe
@@ -739,7 +739,7 @@ private abbrev dueEntries (es : List (SchedContextId × UInt64)) (now : UInt64) 
 private theorem filter_drop_head (e0 : SchedContextId × UInt64) (es : List (SchedContextId × UInt64))
     (hx : e0.1 ∉ es.map Prod.fst) :
     ((e0 :: es).filter fun (p : SchedContextId × UInt64) => !(p.1 == e0.1)) = es := by
-  rw [List.filter_cons, if_neg (by simp)]
+  rw [List.filter_cons, ite_eq_right (by simp)]
   refine List.filter_eq_self.mpr fun e he => ?_
   have : e.1 ≠ e0.1 := fun h => hx (h ▸ List.mem_map_of_mem he)
   simpa using this
@@ -750,7 +750,7 @@ private theorem dueEntries_insertSorted (es : List (SchedContextId × UInt64)) (
     (dueEntries (ReplenishQueue.insertSorted es x t) now).length = (dueEntries es now).length := by
   rw [SystemState.insertSorted_eq_split]
   unfold dueEntries
-  rw [List.filter_append, List.filter_cons, if_neg (by simp; omega), ← List.filter_append,
+  rw [List.filter_append, List.filter_cons, ite_eq_right (by simp; omega), ← List.filter_append,
     List.takeWhile_append_dropWhile]
 
 /-- WS-ZA ZA6.3: **the drain empties its core of due refills** — run on a
@@ -823,7 +823,7 @@ theorem drainDueOnCore_establishes (c : CoreId) (now : UInt64) :
             (by unfold replenishQueueValidOnCore; rw [hQ1]; exact hV)
         · have hD' : (dueEntries es now).length ≤ f := by
             rw [hE] at hD; unfold dueEntries at hD
-            rw [List.filter_cons, if_pos (by simpa using hle), List.length_cons] at hD
+            rw [List.filter_cons, ite_eq_left (by simpa using hle), List.length_cons] at hD
             show (es.filter fun e => decide (e.2 ≤ now)).length ≤ f
             omega
           rw [SystemState.releasePlace_replenishQueueOnCore_self hfree

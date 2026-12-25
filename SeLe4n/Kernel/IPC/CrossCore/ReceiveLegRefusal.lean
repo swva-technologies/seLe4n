@@ -56,13 +56,13 @@ theorem receiveLeg_refusal (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thread
     have hDon := fun (sF : SystemState) (hF : handoffReadsKept sF st') =>
       endpointReceiveDualOnCore_donationRefusal endpointId receiver replyId c hD hF
     by_cases hN : (receiveRendezvousSender? st endpointId).isNone = true
-    · rw [if_pos hN]
+    · rw [ite_eq_left hN]
       dsimp only
       rw [← hDon _ (.refl _), ← applyReceiveRendezvousDonation_refusal _ _ _]
       cases applyReceiveRendezvousDonation st' receiver dq <;> rfl
     · obtain ⟨summary, st'', hT⟩ := receiveTransferCaps_ok (receiveCapRequest st endpointId)
         (some endpointId) (receiverCapTarget? st receiver) st'
-      rw [if_neg hN, hT]
+      rw [ite_eq_right hN, hT]
       dsimp only
       rw [← hDon _ (receiveTransferCaps_handoffReadsKept _ _ _ hT),
         ← applyReceiveRendezvousDonation_refusal _ _ _]

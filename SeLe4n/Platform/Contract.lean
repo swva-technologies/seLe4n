@@ -95,8 +95,8 @@ theorem indexPartitionedLabel_constantOn {b : Nat} {lo hi : SeLe4n.Kernel.Securi
       SeLe4n.Kernel.indexPartitionedLabel b lo hi base := by
   unfold SeLe4n.Kernel.indexPartitionedLabel
   rcases h with h | h
-  · rw [if_pos (by omega), if_pos (by omega)]
-  · rw [if_neg (by omega), if_neg (by omega)]
+  · rw [ite_eq_left (by omega), ite_eq_left (by omega)]
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- **WS-SX SX53.2: the pool slot a confined deployment's upper label's boot
 address space takes**, the first slot of the table's upper half. -/

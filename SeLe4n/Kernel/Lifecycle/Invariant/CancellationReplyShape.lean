@@ -740,7 +740,7 @@ theorem cancelledCallerDonation?_some_of_frame_head
     Lifecycle.Suspend.cancelledCallerDonation? st tid tcb = some (scId, holder) := by
   unfold Lifecycle.Suspend.cancelledCallerDonation?
   rw [hIpc, hRO]
-  simp only [hRec, if_true]
+  simp only [hRec, ite_true]
   exact replyFrameHeadHolder?_of_head st rid scId holder hHead (by rw [hSc]; simpa using hBound)
 
 /-- **WS-OD OD5.2 / WS-HP HP5.3: below the cut the reclaim declines, and that is

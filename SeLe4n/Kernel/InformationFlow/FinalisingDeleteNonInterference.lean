@@ -477,7 +477,7 @@ theorem donationOwnerFlowsToHolder (h : spaceRootWrite st s)
     · next hr =>
       obtain ⟨t0, h0, hE⟩ := h.tcb_back ((SystemState.getTcb?_eq_some_iff _ _ _).mp hl)
       have hl0 : lookupTcb st holder = some t0 := by
-        unfold lookupTcb; rw [if_neg hr]; exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr h0
+        unfold lookupTcb; rw [ite_eq_right hr]; exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr h0
       rw [hl0]
       have e : t.schedContextBinding = t0.schedContextBinding := by rw [hE]
       simp only at hD ⊢

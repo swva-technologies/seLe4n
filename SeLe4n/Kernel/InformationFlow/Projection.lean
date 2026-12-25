@@ -933,7 +933,7 @@ theorem projectAsidPools_makePool_hidden (ctx : LabelingContext) (observer : IfO
   by_cases hk : k = j
   · subst hk; rw [hFree]
     by_cases hj : k < asidPoolCount <;> simp [hj, hHid]
-  · simp only [if_neg (show ¬(k = j ∧ j < asidPoolCount) from fun e => hk e.1)]
+  · simp only [ite_eq_right (show ¬(k = j ∧ j < asidPoolCount) from fun e => hk e.1)]
 
 /-- **A step that keeps the pools keeps the free ids the observer sees.** -/
 theorem projectFreeIds_eq_of_idPools_eq (ctx : LabelingContext) (observer : IfObserver)

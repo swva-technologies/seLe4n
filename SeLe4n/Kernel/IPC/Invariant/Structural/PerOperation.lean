@@ -2273,7 +2273,7 @@ theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
               ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
               | error e => simp [hMsg] at hStep
               | ok st2 =>
@@ -2293,7 +2293,7 @@ theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
                     storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
                       _ st4 receiver .ready _ hObjInv3 hPend hInv3 trivial
                 | error _ => simp
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hMsg : storeTcbIpcStateAndMessage pair.2.2 pair.1 (.blockedOnReply endpointId) none with
             | error e => simp [hMsg] at hStep
             | ok st2 =>
@@ -2391,7 +2391,7 @@ theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
                   (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
@@ -2448,7 +2448,7 @@ theorem endpointCall_preserves_blockedThreadsPendingMessageConsistent
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok pair =>
@@ -2473,7 +2473,7 @@ theorem endpointCall_preserves_blockedThreadsPendingMessageConsistent
                   (ensureRunnable_preserves_blockedThreadsPendingMessageConsistent st1 pair.1
                     (storeTcbReceiveComplete_preserves_blockedThreadsPendingMessageConsistent
                       pair.2.2 st1 pair.1 _ hObjInvPop hMsg hInvPop)))
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Handshake path: popHead + storeTcbIpcStateAndMessage(.ready) + ensureRunnable
         -- + storeTcbIpcState(.blockedOnReply) + removeRunnable
         cases hPop : endpointQueuePopHead endpointId true st with

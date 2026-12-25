@@ -273,20 +273,20 @@ def zeroRange (m : GhostMemory) (lo n : Nat) : GhostMemory where
   rel a b := if lo ≤ a.toNat ∧ a.toNat < lo + n then b = 0 else m.rel a b
   total a := by
     by_cases h : lo ≤ a.toNat ∧ a.toNat < lo + n
-    · exact ⟨0, by simp only [h, and_self, if_true]⟩
-    · exact ⟨m.read a, by simp only [h, if_false]; exact read_rel m a⟩
+    · exact ⟨0, by simp only [h, and_self, ite_true]⟩
+    · exact ⟨m.read a, by simp only [h, ite_false]; exact read_rel m a⟩
   unique a b c hb hc := by
     by_cases h : lo ≤ a.toNat ∧ a.toNat < lo + n
-    · simp only [h, and_self, if_true] at hb hc; rw [hb, hc]
-    · simp only [h, if_false] at hb hc; exact m.unique a b c hb hc
+    · simp only [h, and_self, ite_true] at hb hc; rw [hb, hc]
+    · simp only [h, ite_false] at hb hc; exact m.unique a b c hb hc
 
 @[simp] theorem read_zeroRange (m : GhostMemory) (lo n : Nat) (a : PAddr) :
     (m.zeroRange lo n).read a = if lo ≤ a.toNat ∧ a.toNat < lo + n then 0 else m.read a := by
   apply (m.zeroRange lo n).unique a _ _ (read_rel _ a)
   show (if lo ≤ a.toNat ∧ a.toNat < lo + n then _ else _)
   by_cases h : lo ≤ a.toNat ∧ a.toNat < lo + n
-  · simp only [h, and_self, if_true]
-  · simp only [h, if_false]; exact read_rel m a
+  · simp only [h, and_self, ite_true]
+  · simp only [h, ite_false]; exact read_rel m a
 
 end GhostMemory
 
@@ -630,7 +630,7 @@ theorem ext {a b : RegisterFile}
   intro i hi
   by_cases hg : i < 31
   · have h := hgpr ⟨i⟩
-    simp only [gpr, hg, if_true, RegValue.mk.injEq] at h
+    simp only [gpr, hg, ite_true, RegValue.mk.injEq] at h
     exact h
   · have : i = 31 ∨ i = 32 ∨ i = 33 ∨ i = 34 := by
       unfold trapFrameWordCount at hi; omega
@@ -1507,7 +1507,7 @@ theorem irqMaskWordWith_bit_ne (w : UInt64) (n m : Nat) (b : Bool) (h : n % 64 �
 /-- **The set reads back what was written** at the line written. -/
 @[simp] theorem mem_set_self (s : InterruptLineSet) {n : Nat} (b : Bool) (hn : n < capacity) :
     (s.set n b).mem n = b := by
-  simp only [set, hn, if_true, mem, decide_true, Bool.true_and]
+  simp only [set, hn, ite_true, mem, decide_true, Bool.true_and]
   rcases irqWordOf_cases n with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;>
     simp only [setWord, word, irqMaskWordAt, irqMaskWordPast, h] <;> simp [irqMaskWordWith_bit]
 
@@ -1538,12 +1538,14 @@ theorem mem_set_ne (s : InterruptLineSet) {n m : Nat} (b : Bool) (h : n ≠ m) :
 
 /-- WS-ZA ZA6.32: the set rebuilt in a cell of its own.  The boot's sets are the
 shared initial constant, so the first line a `seL4_IRQControl_Get` issued after
-boot copied the set (one cell); `w0 ||| 0`, which the compiled kernel computes,
-makes the record built here the state's own (`fresh_eq`). -/
-@[noinline] def fresh (s : InterruptLineSet) : InterruptLineSet := { s with w0 := s.w0 ||| 0 }
+boot copied the set (one cell); a word passed through `opaqueWord` makes the
+record built here the state's own (`fresh_eq`).  A word the compiler can
+compute (`w0 ||| 0`) is folded back to the word, and the record to `s`. -/
+@[noinline] def fresh (s : InterruptLineSet) : InterruptLineSet :=
+  { s with w0 := SeLe4n.Model.opaqueWord s.w0 }
 
 theorem fresh_eq (s : InterruptLineSet) : s.fresh = s := by
-  cases s; simp [fresh]
+  cases s; simp [fresh, SeLe4n.Model.opaqueWord]
 
 end InterruptLineSet
 
@@ -1903,7 +1905,7 @@ theorem MachineState.releaseThreadOnCore_fpOwnerOnCore (ms : MachineState) (tid 
       · have : t ≠ tid := fun e => ht (e ▸ rfl)
         simp [ht, this, hO]
   · have hne : c ≠ d := fun e => hd e.symm
-    simp only [hd, false_and, if_false]
+    simp only [hd, false_and, ite_false]
     split
     · split
       · exact MachineState.fpOwnerOnCore_setFpOwnerOnCore_ne _ _ _ _ hne
@@ -1941,7 +1943,7 @@ theorem MachineState.releaseThreadOnCore_residentOnCore (ms : MachineState) (tid
     · have : ¬ ms1.residentOnCore d = some tid := fun h => hc (hRes.mp h)
       simp [hc, this]
   · have hne : c ≠ d := fun e => hd e.symm
-    simp only [hd, false_and, if_false]
+    simp only [hd, false_and, ite_false]
     split
     · exact MachineState.residentOnCore_setResidentOnCore_ne _ _ _ _ hne
     · rfl
@@ -2128,7 +2130,7 @@ theorem writeReg_eq_ofWords (rf : RegisterFile) (r : RegName) (v : UInt64) :
   unfold writeReg
   dsimp only
   by_cases h : n < 31
-  · simp only [h, if_true]
+  · simp only [h, ite_true]
     match n, h with
     | 0, _ => cases rf; rfl
     | 1, _ => cases rf; rfl
@@ -2162,7 +2164,7 @@ theorem writeReg_eq_ofWords (rf : RegisterFile) (r : RegName) (v : UInt64) :
     | 29, _ => cases rf; rfl
     | 30, _ => cases rf; rfl
     | n + 31, h => exact absurd h (by omega)
-  · simp only [h, if_false, and_false]
+  · simp only [h, ite_false, and_false]
     exact (RegisterFile.ofWords_word rf).symm
 
 /-- Word `i` after a register write. -/
@@ -2173,7 +2175,7 @@ theorem word_writeReg (rf : RegisterFile) (r : RegName) (v : UInt64) (i : Nat) :
   · exact RegisterFile.word_ofWords _ i hi
   · have hr : ¬ (i = r.val ∧ r.val < 31) := by
       unfold Kernel.Architecture.trapFrameWordCount at hi; omega
-    rw [RegisterFile.word_of_ge _ i hi, if_neg hr, RegisterFile.word_of_ge _ i hi]
+    rw [RegisterFile.word_of_ge _ i hi, ite_eq_right hr, RegisterFile.word_of_ge _ i hi]
 
 /-- Writing a register the value it already holds is the identity (WS-ZA). -/
 theorem writeReg_of_word_eq (rf : RegisterFile) (r : RegName) (v : UInt64)
@@ -2399,25 +2401,25 @@ theorem readMem_writeMem_ne (ms : MachineState) (addr addr' : PAddr) (value : UI
 theorem writeReg_preserves_pc (rf : RegisterFile) (r : RegName) (v : UInt64) :
     (writeReg rf r v).pc = rf.pc := by
   have h := word_writeReg rf r v 32
-  rw [if_neg (by omega)] at h
+  rw [ite_eq_right (by omega)] at h
   exact h
 
 theorem writeReg_preserves_sp (rf : RegisterFile) (r : RegName) (v : UInt64) :
     (writeReg rf r v).sp = rf.sp := by
   have h := word_writeReg rf r v 31
-  rw [if_neg (by omega)] at h
+  rw [ite_eq_right (by omega)] at h
   exact h
 
 theorem writeReg_preserves_pstate (rf : RegisterFile) (r : RegName) (v : UInt64) :
     (writeReg rf r v).pstate = rf.pstate := by
   have h := word_writeReg rf r v 33
-  rw [if_neg (by omega)] at h
+  rw [ite_eq_right (by omega)] at h
   exact h
 
 theorem writeReg_preserves_tpidr (rf : RegisterFile) (r : RegName) (v : UInt64) :
     (writeReg rf r v).tpidr = rf.tpidr := by
   have h := word_writeReg rf r v 34
-  rw [if_neg (by omega)] at h
+  rw [ite_eq_right (by omega)] at h
   exact h
 
 theorem writeMem_preserves_regs (ms : MachineState) (addr : PAddr) (value : UInt8) :
@@ -2495,7 +2497,7 @@ theorem zeroMemoryRange_establishes_memoryZeroed
     memoryZeroed (zeroMemoryRange ms base size) base size := by
   intro addr hGe hLt
   show GhostFn.read _ addr = 0
-  simp only [zeroMemoryRange, GhostMemory.read_zeroRange, hGe, hLt, and_self, if_true]
+  simp only [zeroMemoryRange, GhostMemory.read_zeroRange, hGe, hLt, and_self, ite_true]
 
 /-- S6-C: `zeroMemoryRange` does not modify memory outside the zeroed range. -/
 theorem zeroMemoryRange_frame
@@ -2503,7 +2505,7 @@ theorem zeroMemoryRange_frame
     (hOut : ¬(base.toNat ≤ addr.toNat ∧ addr.toNat < base.toNat + size)) :
     (zeroMemoryRange ms base size).memory addr = ms.memory addr := by
   show GhostFn.read _ addr = GhostFn.read _ addr
-  simp only [zeroMemoryRange, GhostMemory.read_zeroRange, hOut, if_false]
+  simp only [zeroMemoryRange, GhostMemory.read_zeroRange, hOut, ite_false]
 
 /-- S6-C: `zeroMemoryRange` preserves register state. -/
 theorem zeroMemoryRange_preserves_regs

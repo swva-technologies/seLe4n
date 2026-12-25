@@ -203,7 +203,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]
+        rw [ite_eq_left hc]
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
@@ -212,7 +212,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]
+        rw [ite_eq_left hc]
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
@@ -225,7 +225,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]
+        rw [ite_eq_left hc]
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
@@ -234,7 +234,7 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
       dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]
+        rw [ite_eq_left hc]
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
@@ -247,8 +247,8 @@ theorem slotRetireTarget_eq_final {st : SystemState} {cnode : SeLe4n.ObjId} {slo
   have hw := Capability.namedWord_of_namedObject hn
   unfold SystemState.slotFinalObject
   rw [hc]
-  simp only [hw, hf, if_true]
-  rw [if_neg (by simpa using hT)]
+  simp only [hw, hf, ite_true]
+  rw [ite_eq_right (by simpa using hT)]
 
 /-- A capability that is not the last to an object retires nothing. -/
 theorem slotRetireTarget_eq_zero_of_final {st : SystemState} {cnode : SeLe4n.ObjId}
@@ -282,28 +282,28 @@ theorem slotRetireTarget_kind {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
       rw [hTg] at hT; dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]; simp only [Bool.and_eq_true] at hc
+        rw [ite_eq_left hc]; simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, hc.2, .inl (by rw [hTg])⟩
       · exact absurd rfl hT
     | replyCap r =>
       rw [hTg] at hT; dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]; simp only [retirableAs_eq_true, Bool.and_eq_true] at hc
+        rw [ite_eq_left hc]; simp only [retirableAs_eq_true, Bool.and_eq_true] at hc
         exact ⟨c, rfl, hc.2, .inr (.inl (by exact hc.1.2))⟩
       · exact absurd rfl hT
     | asidPool p =>
       rw [hTg] at hT; dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]; simp only [retirableAs_eq_true, Bool.and_eq_true] at hc
+        rw [ite_eq_left hc]; simp only [retirableAs_eq_true, Bool.and_eq_true] at hc
         exact ⟨c, rfl, hc.2, .inr (.inr (.inr (.inl (by exact hc.1.2))))⟩
       · exact absurd rfl hT
     | irqHandler l =>
       rw [hTg] at hT; dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]; simp only [retirableIrqNode, Bool.and_eq_true] at hc
+        rw [ite_eq_left hc]; simp only [retirableIrqNode, Bool.and_eq_true] at hc
         exact ⟨c, rfl, hc.2, .inr (.inr (.inr (.inr (by exact hc.1.1))))⟩
       · exact absurd rfl hT
     | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
@@ -376,10 +376,10 @@ theorem threadSlotRetireTarget_eq (st : SystemState) (tcb : SeLe4n.ObjId) (slot 
       dsimp only
       by_cases h : (retirableAs st x (threadSlotKind slot) && st.capIsFinal tcb slot) = true
       · right
-        rw [if_pos h]
+        rw [ite_eq_left h]
         simp only [Bool.and_eq_true, retirableAs_eq_true] at h
-        rw [if_pos (by simp [h.1.1, h.2])]
-      · left; rw [if_neg h]
+        rw [ite_eq_left (by simp [h.1.1, h.2])]
+      · left; rw [ite_eq_right h]
     | _ => exact .inl rfl
 
 /-- A thread slot retires only an object of the slot's kind. -/
@@ -398,7 +398,7 @@ theorem threadSlotRetireTarget_kind {st : SystemState} {tcb : SeLe4n.ObjId} {slo
       rw [hTg] at hT; dsimp only at hT ⊢
       split at hT
       · next hc =>
-        rw [if_pos hc]; simp only [Bool.and_eq_true, retirableAs_eq_true] at hc
+        rw [ite_eq_left hc]; simp only [Bool.and_eq_true, retirableAs_eq_true] at hc
         exact hc.1.2
       · exact absurd rfl hT
     | _ => rw [hTg] at hT; exact absurd rfl hT
@@ -790,8 +790,8 @@ theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target na
   · rw [e]
     show Q (strandFinalPools (if leavesAsidPool st named then 0 else named) st.idPools)
     by_cases hP : leavesAsidPool st named = true
-    · rw [if_pos hP]; exact h0
-    rw [if_neg hP]
+    · rw [ite_eq_left hP]; exact h0
+    rw [ite_eq_right hP]
     unfold strandFinalPools
     split
     · exact h0
@@ -858,7 +858,7 @@ theorem asidReleaseRound_preserves_tlbInvalidationConsistent_perCore
   have he1 : e ∈ (Architecture.tlbOnCore (Architecture.tlbInvalidateOnCore
       { s with tlb := adapterFlushTlbByAsid s.tlb a } executingCore
       (Architecture.encodeAsidInvalidation a)) c).entries := by
-    unfold asidReleaseRound at he; rw [if_neg hI] at he; exact he
+    unfold asidReleaseRound at he; rw [ite_eq_right hI] at he; exact he
   by_cases hc : c = executingCore
   · subst hc
     simp only [Architecture.tlbInvalidateOnCore, Architecture.setTlbOnCore_tlbOnCore_self] at he1
@@ -907,7 +907,7 @@ theorem retireCarvedObject_resolveAsidRoot_ne (st : SystemState) (id : SeLe4n.Ob
       rw [(retireCarvedObject_frame st id hInv hSz).2.2.2.2 (.inr hC)]
     · right
       unfold retireCarvedObject
-      rw [if_neg (fun h => hC ((retireCarvedObject_guard_iff st id).mp h))]
+      rw [ite_eq_right (fun h => hC ((retireCarvedObject_guard_iff st id).mp h))]
   unfold Architecture.resolveAsidRoot
   rw [hA]
   cases hL : st.asidLookup b with
@@ -922,7 +922,7 @@ theorem retireCarvedObject_resolveAsidRoot_ne (st : SystemState) (id : SeLe4n.Ob
         | none => rfl
         | some root =>
           dsimp only
-          rw [if_neg (show ¬ root.asid = b from fun hEq => by
+          rw [ite_eq_right (show ¬ root.asid = b from fun hEq => by
             apply hb root hO
             rw [releasedAsid_of_lookup (hEq ▸ hL)]
             exact hEq.symm)]
@@ -1031,7 +1031,7 @@ theorem not_carvedAt_of_passive {st : SystemState} {x : SeLe4n.ObjId}
 theorem eraseRetiredObject_of_not (st : SystemState) (x : SeLe4n.ObjId)
     (h : ¬ erasableKernelObject st.objects[x]?) : eraseRetiredObject st x = st := by
   rw [eraseRetiredObject_eq]
-  rw [if_neg (fun h' => h ((erasableKindAt_iff st x).mp h'))]
+  rw [ite_eq_right (fun h' => h ((erasableKindAt_iff st x).mp h'))]
 
 /-- **The passive erase's frame**: the table keeps its invariant and headroom;
 the scheduler, the machine, the tree and the ASID table are unchanged; every
@@ -1056,7 +1056,7 @@ theorem eraseRetiredObject_frame (st : SystemState) (x : SeLe4n.ObjId)
           objectIndexSetGhost := st.objectIndexSetGhost.map (·.erase x)
           lifecycle := { objectTypesGhost := st.lifecycle.objectTypesGhost.map (·.erase x) }
           idPools := returnObjId st.idPools x } := by
-      rw [eraseRetiredObject_eq, if_pos ((erasableKindAt_iff st x).mpr hP)]
+      rw [eraseRetiredObject_eq, ite_eq_left ((erasableKindAt_iff st x).mpr hP)]
     rw [hE]
     refine ⟨ObjectStore.invExt_erase st.objects x hInv hSz,
       ObjectStore.erase_size_lt_capacity st.objects x hSz, rfl, rfl, rfl, rfl,
@@ -1239,7 +1239,7 @@ theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target named : UInt64
   rcases retireFinalObject_cases ec target named st with ⟨hT, e⟩ | ⟨-, hSz, -, hT, e⟩
   · rw [e, finalRetireCarves, hT]
     exact ⟨hInv, rfl, rfl, rfl, fun _ => .inl rfl⟩
-  · rw [e, finalRetireCarves, hT, if_pos rfl]
+  · rw [e, finalRetireCarves, hT, ite_eq_left rfl]
     obtain ⟨i0, room0, s0, m0, c0, a0, -, -⟩ :=
       eraseRetiredObject_frame (st.retireCarve ⟨target⟩) ⟨target⟩ hInv hSz
     obtain ⟨i, s, m, c, w⟩ := retireMemoryObject_frame ec ⟨target⟩ _ i0 room0
@@ -1585,7 +1585,7 @@ theorem eraseRetiredObject_self {st : SystemState} {x : SeLe4n.ObjId}
     (hP : erasableKernelObject st.objects[x]?) (hInv : st.objects.invExt) :
     (eraseRetiredObject st x).objects[x]? = none := by
   rw [eraseRetiredObject_eq]
-  rw [if_pos ((erasableKindAt_iff st x).mpr hP)]
+  rw [ite_eq_left ((erasableKindAt_iff st x).mpr hP)]
   exact ObjectStore.getElem?_erase_self st.objects x hInv
 
 /-- **After the passive erase no passive object stands at `x`.** -/
@@ -1967,7 +1967,7 @@ theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt6
   rcases retireFinalObject_cases ec target named st with ⟨hT, e⟩ | ⟨-, -, -, hT, e⟩
   · rw [e, finalRetireCarves, hT]
     exact ⟨rfl, rfl, rfl⟩
-  · rw [e, finalRetireCarves, hT, if_pos rfl]
+  · rw [e, finalRetireCarves, hT, ite_eq_left rfl]
     obtain ⟨c0, s0, m0⟩ := eraseRetiredObject_fields (st.retireCarve ⟨target⟩) ⟨target⟩
     obtain ⟨c1, s1, m1⟩ := retireMemoryObject_fields ec ⟨target⟩
       (eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩)
@@ -2368,7 +2368,7 @@ theorem retireFinalObject_runLinkOn (ec : Concurrency.CoreId) (target named : UI
         e | ⟨hn, -, -, hQ, -⟩
       · rw [e, hk]
       · rw [hn]
-        simp only [TCB.runLinkOn, if_neg (threadQuiescent_runLinkOn hQ c)]
+        simp only [TCB.runLinkOn, ite_eq_right (threadQuiescent_runLinkOn hQ c)]
     | _ =>
       cases hp : (retireFinalObject ec target named st).objects[t.toObjId]? with
       | none => rfl

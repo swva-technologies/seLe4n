@@ -27,7 +27,7 @@ seLe4n은 [GNU General Public License v3.0 이상](../../../LICENSE)에 따라 �
 
 ### 필수 조건
 
-- **Lean 4 툴체인** (v4.28.0) — `elan`을 통해 관리됩니다
+- **Lean 4 툴체인** (v4.37.1) — `elan`을 통해 관리됩니다
 - **Lake 빌드 시스템** (v0.18.6)
 - **Git** (버전 관리)
 - **ShellCheck** (셸 스크립트 린트용, 선택 사항)

@@ -241,8 +241,8 @@ theorem receiveTransferCaps_cnodeSlotsKept {req : Option (Capability × Array Se
     obtain ⟨root, addrs⟩ := r
     dsimp only at h
     by_cases hE : (resolveExtraCaps root addrs true st).isEmpty = true
-    · rw [if_pos hE] at h; cases h; exact .refl _
-    · rw [if_neg hE] at h
+    · rw [ite_eq_left hE] at h; cases h; exact .refl _
+    · rw [ite_eq_right hE] at h
       cases target? with
       | none => cases h; exact .refl _
       | some t =>
@@ -304,7 +304,7 @@ theorem replyRecvPopDonation_cnodeSlotsKept {rid : SeLe4n.ReplyId} {target : SeL
         rw [hV1, hV2] at h
         dsimp only at h
         by_cases hD : donationRecipientAcceptable st target = true
-        · rw [if_pos hD] at h
+        · rw [ite_eq_left hD] at h
           cases hRet : returnDonatedSchedContextResolved st holder oldScId target with
           | error e => rw [hRet] at h; cases h
           | ok s1 =>
@@ -313,7 +313,7 @@ theorem replyRecvPopDonation_cnodeSlotsKept {rid : SeLe4n.ReplyId} {target : SeL
             exact (CNodeSlotsKept.of_kindPreservingWrite
               (returnDonatedSchedContext_kindPreservingWrite hInv hR)).trans
               (settleReturnedContext_cnodeSlotsKept _ _ _)
-        · rw [if_neg hD] at h
+        · rw [ite_eq_right hD] at h
           cases hK : keepDonatedSchedContextResolved st holder oldScId with
           | error e => rw [hK] at h; cases h
           | ok s1 =>
@@ -461,7 +461,7 @@ theorem replyTransferOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
     CNodeSlotsKept st st' := by
   unfold replyTransferOnCoreChecked at h
   by_cases hF : threadHasPendingFault st callerTid = true
-  · rw [if_pos hF] at h
+  · rw [ite_eq_left hF] at h
     have k := faultReplyOnCore_cnodeSlotsKept (replier := replier) (faulted := callerTid)
       (mi := mi) (regs := regs) (executingCore := executingCore) hInv keep
     cases hR : faultReplyOnCore replier callerTid mi regs executingCore st keep with
@@ -470,10 +470,10 @@ theorem replyTransferOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
       cases res with
       | error _ => cases h
       | ok _ => cases h; exact k
-  · rw [if_neg hF] at h
+  · rw [ite_eq_right hF] at h
     unfold endpointReplyCrossCoreDispatchChecked at h
     by_cases hFl : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true
-    · rw [if_pos hFl] at h
+    · rw [ite_eq_left hFl] at h
       have k := endpointReplyCrossCoreDispatch_cnodeSlotsKept (replier := replier)
         (target := callerTid) (msg := msg) (executingCore := executingCore) hInv keep
       have hI := endpointReplyCrossCoreDispatch_preserves_objects_invExt replier callerTid msg
@@ -495,7 +495,7 @@ theorem replyTransferOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
               (CNodeSlotsKept.of_kindPreservingWrite
                 (Architecture.stageDeliveredMessage_kindPreservingWrite sX callerTid summary.capInfo
                   (receiveTransferCaps_objects_invExt hI hX)))
-    · rw [if_neg hFl] at h; cases h
+    · rw [ite_eq_right hFl] at h; cases h
 
 /-! ### The receive legs (WS-SX SX36.1)
 

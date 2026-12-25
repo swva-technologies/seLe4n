@@ -264,9 +264,9 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
       dsimp only at hNotR
       unfold Architecture.SyscallOutcome.ofRefusal at hNot hNotR
       by_cases hP : c.toDiscriminant = KernelError.preempted.toDiscriminant
-      · rw [if_pos hP] at hNotR
+      · rw [ite_eq_left hP] at hNotR
         exact hNotR rfl
-      · rw [if_neg hP] at hNot
+      · rw [ite_eq_right hP] at hNot
         exact hNot _ rfl
 
 /-- **The local scheduling point keeps the executing core's bank match**: it is
@@ -293,18 +293,18 @@ theorem dropReturnedContextCaller_preserves_contextMatchesCurrentOnCore {e : Cor
     contextMatchesCurrentOnCore (dropReturnedContextCaller returnable caller? post e) e := by
   unfold dropReturnedContextCaller
   by_cases hR : returnable = true
-  · rw [if_pos hR]
+  · rw [ite_eq_left hR]
     cases caller? with
     | none => exact h
     | some t =>
       dsimp only
       by_cases hC : post.scheduler.currentOnCore e = some t ∧ threadUnboundAt post t = true
-      · rw [if_pos hC]
+      · rw [ite_eq_left hC]
         apply contextMatchesCurrentOnCore_of_none
         rw [removeRunnableOnCore_scheduler]
         simp [hC.1]
-      · rw [if_neg hC]; exact h
-  · rw [if_neg hR]; exact h
+      · rw [ite_eq_right hC]; exact h
+  · rw [ite_eq_right hR]; exact h
 
 section
 /- As in `OffCoreContextMatches`: the composites read the bank match only

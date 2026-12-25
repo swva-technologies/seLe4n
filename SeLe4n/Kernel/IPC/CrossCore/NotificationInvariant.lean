@@ -416,7 +416,7 @@ theorem notificationWaitOnCore_post_agrees
                 have hPark : notificationWaitPark notificationId waiter st
                     = .ok (none, removeRunnable st2 waiter) := by
                   unfold notificationWaitPark SystemState.getObject?
-                  simp only [hObjRaw, hBadge, hLk, if_neg hIpcNe, hStore, hTcb]
+                  simp only [hObjRaw, hBadge, hLk, ite_eq_right hIpcNe, hStore, hTcb]
                 simp only [hPark, hTail, hL1]
 
 -- ============================================================================

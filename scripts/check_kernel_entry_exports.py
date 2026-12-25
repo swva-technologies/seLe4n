@@ -366,6 +366,13 @@ def extern_functions_in(text: str, where: str) -> list[tuple[str, list[str], str
     return found
 
 
+def is_arrow(view: str, at: int) -> bool:
+    """Whether the `>` at `at` ends a `->`: a function-pointer parameter
+    (`init: unsafe extern "C" fn() -> T`) carries one, and it closes no
+    bracket."""
+    return view[at] == ">" and at > 0 and view[at - 1] == "-"
+
+
 def rust_fn_signature(
     view: str, open_paren: int, item_end: int, where: str
 ) -> tuple[list[str], str | None]:
@@ -383,7 +390,7 @@ def rust_fn_signature(
         ch = view[at]
         if ch in "([<":
             depth += 1
-        elif ch in ")]>":
+        elif ch in ")]>" and not is_arrow(view, at):
             depth -= 1
             if depth == 0 and ch == ")":
                 close = at
@@ -397,7 +404,7 @@ def rust_fn_signature(
         ch = view[at]
         if ch in "([<":
             depth += 1
-        elif ch in ")]>" and at != close:
+        elif ch in ")]>" and at != close and not is_arrow(view, at):
             depth -= 1
         if (ch == "," and depth == 0) or at == close:
             piece = view[start:at].strip()
@@ -1354,6 +1361,14 @@ def self_test() -> int:
     )
     if signature_violations([(*f, "<agreeing>") for f in agreeing], proto, {"lean_tick", "lean_classify"}):
         failures.append("an agreeing declaration (with a path-qualified `LeanBaseIoUnit`) was refused")
+    # A function-pointer parameter carries `->`, whose `>` closes no bracket:
+    # read as one, it ended the parameter list inside the pointer's type.
+    pointer = extern_functions_in(
+        'extern "C" {\n    fn lean_once(loc: *mut u64, init: unsafe extern "C" fn() -> u64) -> u64;\n}\n',
+        "<pointer>",
+    )
+    if pointer != [("lean_once", ["*mutu64", 'unsafeextern"C"fn()->u64'], "u64")]:
+        failures.append(f"a function-pointer parameter was misread: {pointer}")
     for mutated, why in (
         # The BP4.1 defect: the export's value is dropped on the floor.
         ('extern "C" { fn lean_tick(core: u64); }', "a dropped return"),
@@ -2283,6 +2298,15 @@ def cross_archive_staleness() -> str | None:
     return archive_builder.archive_staleness()
 
 
+def builder_written_symbols() -> set[str]:
+    """The symbols the archive builder writes itself rather than compiling from
+    Lean: each library root's closed-term forcing function (`FORCE_ALL`).
+    Imported when called, not at module load: the builder imports this gate."""
+    import build_lean_aarch64_archive as archive_builder  # noqa: PLC0415
+
+    return set(archive_builder.FORCE_ALL.values())
+
+
 def checked_archives(require_cross: bool) -> list[tuple[str, tuple[Path, ...]]]:
     """The archives the reconciliation is decided on, per side: the host pair
     always, the cross pair when present -- and when `--require-cross` is
@@ -2391,6 +2415,12 @@ def main() -> int:
     # expected-unresolved entry is stale where any does; a shadowing host
     # stand-in is a defect in whichever archive carries it.
     per_archive = {label: archive_defined_symbols(path) for label, path in archives}
+    # The closed-term forcing functions are written by the archive builder into
+    # the cross archive's library roots; Lake's host archives never carry them,
+    # so the host side takes them from their one provider, the builder, and the
+    # cross side must still define them.
+    if "host" in per_archive:
+        per_archive["host"] = per_archive["host"] | builder_written_symbols()
     defined, defined_anywhere = combine_archive_definitions(per_archive)
     shadowed = sorted(lean_externs & defined_anywhere)
     missing, stale_undeclared, stale_defined, stale_exported = classify_link_requirements(

@@ -198,16 +198,16 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
   unfold abiEntryPlan at h
   unfold Platform.FFI.syscallDispatchFromAbi
   by_cases hCtx : isInsecureDefaultContext ctx
-  · rw [if_pos hCtx] at h; exact absurd h (by simp)
-  · rw [if_neg hCtx] at h
+  · rw [ite_eq_left hCtx] at h; exact absurd h (by simp)
+  · rw [ite_eq_right hCtx] at h
     cases hCur : st.scheduler.currentOnCore executingCore with
     | none => rw [hCur] at h; exact absurd h (by simp)
     | some tid' =>
       rw [hCur] at h
       simp only at h
       by_cases hI : isIdleThreadId tid' = true
-      · rw [if_pos hI] at h; exact absurd h (by simp)
-      rw [if_neg hI] at h
+      · rw [ite_eq_left hI] at h; exact absurd h (by simp)
+      rw [ite_eq_right hI] at h
       cases hRegs : lookupThreadRegisterContext tid'
           (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6) with
       | error e => rw [hRegs] at h; exact absurd h (by simp)
@@ -232,7 +232,7 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
           have hSched := Platform.FFI.writeFfiRegistersToTcb_scheduler st tid'
             syscallId x0 x1 x2 x3 x4 x5 x6
           simp only [syscallEntryChecked, hCtx, hSched, hCur, hI, hRegs, hDec,
-            Bool.false_eq_true, if_false]
+            Bool.false_eq_true, ite_false]
           rfl
 
 /-- **WS-LS LS2.3**: the plan, component by component — the caller is the
@@ -258,16 +258,16 @@ theorem abiEntryPlan_components (ctx : LabelingContext) (executingCore : CoreId)
         stSpilled = Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6 := by
   unfold abiEntryPlan at h
   by_cases hCtx : isInsecureDefaultContext ctx
-  · rw [if_pos hCtx] at h; exact absurd h (by simp)
-  · rw [if_neg hCtx] at h
+  · rw [ite_eq_left hCtx] at h; exact absurd h (by simp)
+  · rw [ite_eq_right hCtx] at h
     cases hCur : st.scheduler.currentOnCore executingCore with
     | none => rw [hCur] at h; exact absurd h (by simp)
     | some tid' =>
       rw [hCur] at h
       simp only at h
       by_cases hI : isIdleThreadId tid' = true
-      · rw [if_pos hI] at h; exact absurd h (by simp)
-      rw [if_neg hI] at h
+      · rw [ite_eq_left hI] at h; exact absurd h (by simp)
+      rw [ite_eq_right hI] at h
       cases hRegs : lookupThreadRegisterContext tid'
           (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6) with
       | error e => rw [hRegs] at h; exact absurd h (by simp)
@@ -499,7 +499,7 @@ theorem abiEntryFootprintId_eq_receive_iff (decoded : SyscallDecodeResult)
   unfold abiEntryFootprintId receivesWithoutReply
   by_cases h : decoded.syscallId = .replyRecv ∧ replyRecvSkipsReply decoded tid s = true
   · simp only [h, and_self, ↓reduceIte, or_true]
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     constructor
     · exact Or.inl
     · rintro (h' | h')
@@ -512,7 +512,7 @@ theorem abiEntryFootprintId_of_not_replyRecv (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) (h : decoded.syscallId ≠ .replyRecv) :
     abiEntryFootprintId decoded tid s = decoded.syscallId := by
   unfold abiEntryFootprintId
-  rw [if_neg (fun h' => h h'.1)]
+  rw [ite_eq_right (fun h' => h h'.1)]
 
 /-- **WS-RR RR7.12**: the operands the declared-footprint resolver takes, read
 off the capability the decode addresses.
@@ -778,7 +778,7 @@ theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (de
     (hT : ops.targetThread = some t) :
     t ≠ SeLe4n.ThreadId.sentinel := by
   unfold abiEntryLockOperands at h
-  rw [if_neg (by rw [hSid]; decide)] at h
+  rw [ite_eq_right (by rw [hSid]; decide)] at h
   split at h
   · exact absurd h (by simp)
   cases hGate : abiEntryGate decoded tid s with
@@ -919,7 +919,7 @@ theorem abiEntryLockOperands_gate_lookup {ctx : LabelingContext} (decoded : Sysc
       receiveGateRefuses decoded.syscallId tid s cap = false ∧
       receiveReplyFault? gate decoded s = none := by
   unfold abiEntryLockOperands at h
-  rw [if_neg hNotYield] at h
+  rw [ite_eq_right hNotYield] at h
   split at h
   · exact absurd h (by simp)
   cases hGate : abiEntryGate decoded tid s with
@@ -975,7 +975,7 @@ theorem abiEntryLockOperands_extraCaps {ctx : LabelingContext} (decoded : Syscal
     callerExtraCapsFault? s tid
       (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) = none := by
   unfold abiEntryLockOperands at h
-  rw [if_neg hNotYield] at h
+  rw [ite_eq_right hNotYield] at h
   split at h
   · exact absurd h (by simp)
   · next hX => simpa using hX
@@ -1007,7 +1007,7 @@ theorem abiEntryLockOperands_receive_busy {ctx : LabelingContext} (decoded : Sys
       rw [busyReplyHolder?_recvReplyLookup?_of_resolveRecvReplyId_ok tid hR] at hB
       cases hB
   unfold abiEntryLockOperands at h
-  rw [if_neg (by rcases hRecv with hS | ⟨hS, -⟩ <;> rw [hS] <;> decide)] at h
+  rw [ite_eq_right (by rcases hRecv with hS | ⟨hS, -⟩ <;> rw [hS] <;> decide)] at h
   split at h
   · exact absurd h (by simp)
   rw [hGate] at h
@@ -1032,9 +1032,9 @@ theorem abiEntryLockOperands_receive_busy {ctx : LabelingContext} (decoded : Sys
           (by simp only [callerReplyGate, callerCspaceRoot, SystemState.getObject?_eq_getElem, hO])
       unfold replyRecvSkipsReply at hX
       by_cases hXc : (callerExtraCapsFault? s tid decoded.msgInfo.extraCaps).isSome = true
-      · rw [if_pos hXc] at h
+      · rw [ite_eq_left hXc] at h
         exact hOps _ h
-      · rw [if_neg hXc, hGc] at h
+      · rw [ite_eq_right hXc, hGc] at h
         cases hR : resolveReplyRecvReply (callerReplyGate s tid decoded) decoded s with
         | error e => rw [hR] at hX; simp [hXc] at hX
         | ok r =>

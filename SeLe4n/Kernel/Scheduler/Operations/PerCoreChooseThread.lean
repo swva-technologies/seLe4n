@@ -178,9 +178,9 @@ theorem chooseThreadEffectiveOnCore_some_iff (st : SystemState) (c : CoreId)
       chooseThreadEffectiveOnCoreCode st c = tid.word ∧ tid.word ≠ 0 := by
   unfold chooseThreadEffectiveOnCore
   by_cases hk : chooseThreadEffectiveOnCoreCode st c = 0
-  · rw [if_pos hk, hk]
+  · rw [ite_eq_left hk, hk]
     exact ⟨fun h => (nomatch (Except.ok.inj h)), fun h => absurd h.1.symm h.2⟩
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
     constructor
     · intro h; cases h; exact ⟨rfl, hk⟩
     · intro h; rw [h.1]
@@ -248,7 +248,7 @@ theorem runLinkOn_dom_of_contains {st : SystemState} {c : CoreId} {y : SeLe4n.Th
   dsimp only at hQ ⊢
   unfold TCB.runLinkOn at hQ ⊢
   split at hQ
-  · rename_i h; rw [if_pos h]; rfl
+  · rename_i h; rw [ite_eq_left h]; rfl
   · exact absurd hQ Bool.false_ne_true
 
 /-- A queued thread's recorded priority is the queue's. -/
@@ -261,7 +261,7 @@ theorem runLinkOn_prio_of_match {st : SystemState} {c : CoreId} {y : SeLe4n.Thre
   have h2 := hR.priorityOf y
   rw [h1] at h2
   have hQ : (st.runLinkOn c y).queued = true := by rw [hR.contains]; exact hC
-  simp only [hQ, if_true] at h2
+  simp only [hQ, ite_true] at h2
   exact Option.some.inj h2
 
 /-- **Optimality.**  No thread queued on core `c` in its active domain has a
@@ -321,7 +321,7 @@ theorem chooseThreadEffectiveOnCore_none_cases
     unfold chooseThreadEffectiveOnCore at h
     by_cases hk : chooseThreadEffectiveOnCoreCode st c = 0
     · exact hk
-    · rw [if_neg hk] at h; cases h
+    · rw [ite_eq_right hk] at h; cases h
   have hS := hR.pick_spec (d := st.scheduler.activeDomainOnCore c)
   by_cases hP : (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c) = 0
   · refine .inl fun t ht tcb hT hD => ?_
@@ -340,12 +340,12 @@ theorem chooseThreadEffectiveOnCore_none_cases
       | true =>
         unfold chooseThreadEffectiveOnCoreCode at hK
         have hT' : st.getTcb? ⟨t.word⟩ = some tcb := hT
-        simp only [hw, if_neg hP, hT', hD', hB, and_self, if_true] at hK
+        simp only [hw, ite_eq_right hP, hT', hD', hB, and_self, ite_true] at hK
         exact absurd hK hP
     refine .inr ⟨t, hMem, ?_, hP, tcb, hT, hB⟩
     unfold unfundedHeadCodeOnCore
     have hT' : st.getTcb? ⟨t.word⟩ = some tcb := hT
-    simp only [hw, if_neg hP, hT', hB, Bool.false_eq_true, if_false]
+    simp only [hw, ite_eq_right hP, hT', hB, Bool.false_eq_true, ite_false]
 
 /-- Where the head of the queue holds budget, nothing is selected only where no
 thread of the active domain is queued. -/

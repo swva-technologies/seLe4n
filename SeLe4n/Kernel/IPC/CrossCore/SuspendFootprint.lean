@@ -234,7 +234,7 @@ theorem schedLockSet_suspendThreadOnCore_covers_parametric_runQueue (st : System
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ c).mpr ?_
   unfold suspendThreadOnCoreWriteSet
   rw [hTcb]
-  simp only [beq_iff_eq, hActive, if_false, List.mem_append, List.mem_cons,
+  simp only [beq_iff_eq, hActive, ite_false, List.mem_append, List.mem_cons,
     List.not_mem_nil, or_false]
   simp only [List.mem_cons, List.not_mem_nil, or_false,
     Option.toList_none, List.append_nil] at hp
@@ -307,8 +307,8 @@ theorem suspendThreadOnCore_replenishQueueOnCore_ne (st st' : SystemState)
     rw [hTcb] at h hne
     simp only at h hne
     by_cases hInact : (tcb.threadState == .Inactive) = true
-    · rw [if_pos hInact] at h; cases h; rfl
-    · rw [if_neg hInact] at h hne
+    · rw [ite_eq_left hInact] at h; cases h; rfl
+    · rw [ite_eq_right hInact] at h hne
       have hG2 : (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb).scheduler.replenishQueueOnCore c
           = st.scheduler.replenishQueueOnCore c := by
         unfold Lifecycle.Suspend.cancelIpcKeepingContexts

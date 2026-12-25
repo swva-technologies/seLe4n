@@ -570,8 +570,8 @@ theorem insertByCommitTime_perm (τ : KernelTransitionInstance) :
   | cons head rest ih =>
       rw [insertByCommitTime_cons]
       by_cases hle : τ.commitTime ≤ head.commitTime
-      · rw [if_pos hle]
-      · rw [if_neg hle]
+      · rw [ite_eq_left hle]
+      · rw [ite_eq_right hle]
         exact (List.Perm.cons head ih).trans (List.Perm.swap τ head rest)
 
 /-- WS-SM SM3.E.3: `commitSort l` is a permutation of `l` — the serialization
@@ -601,13 +601,13 @@ theorem insertByCommitTime_sorted (τ : KernelTransitionInstance) :
       intro hSorted
       rw [insertByCommitTime_cons]
       by_cases hle : τ.commitTime ≤ head.commitTime
-      · rw [if_pos hle]
+      · rw [ite_eq_left hle]
         refine List.pairwise_cons.mpr ⟨?_, hSorted⟩
         intro a ha
         rcases List.mem_cons.mp ha with rfl | haRest
         · exact hle
         · exact Nat.le_trans hle ((List.pairwise_cons.mp hSorted).1 a haRest)
-      · rw [if_neg hle]
+      · rw [ite_eq_right hle]
         have hRestSorted := (List.pairwise_cons.mp hSorted).2
         have hHeadRest := (List.pairwise_cons.mp hSorted).1
         refine List.pairwise_cons.mpr ⟨?_, ih hRestSorted⟩
@@ -659,8 +659,8 @@ theorem insertByCommitTime_commutingReorder (τ : KernelTransitionInstance) :
       intro hcomm
       rw [insertByCommitTime_cons]
       by_cases hle : τ.commitTime ≤ head.commitTime
-      · rw [if_pos hle]; exact CommutingReorder.refl _
-      · rw [if_neg hle]
+      · rw [ite_eq_left hle]; exact CommutingReorder.refl _
+      · rw [ite_eq_right hle]
         have hHeadSmall : head.commitTime < τ.commitTime := Nat.lt_of_not_le hle
         have hCommHead : τ.actionsCommute head :=
           hcomm head List.mem_cons_self hHeadSmall
@@ -1072,14 +1072,14 @@ theorem updateObjectAt_get? (s : SystemState) (oid k : SeLe4n.ObjId)
   unfold updateObjectAt
   by_cases hk : k = oid
   · subst hk
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     cases hg : s.objects[k]? with
     | none => simp [hg]
     | some o =>
         show (s.objects.insert k (f o))[k]? = (some o).map f
         rw [ObjectStore.getElem?_insert_self s.objects k (f o) hExt]
         rfl
-  · rw [if_neg hk]
+  · rw [ite_eq_right hk]
     cases hg : s.objects[oid]? with
     | none => rfl
     | some o =>
@@ -1292,8 +1292,8 @@ theorem updateObjectAt_actionObsCongr (oid : SeLe4n.ObjId)
   intro s₁ s₂ h1 h2 heq k
   rw [updateObjectAt_get? s₁ oid k f h1, updateObjectAt_get? s₂ oid k f h2]
   by_cases hk : k = oid
-  · rw [if_pos hk, if_pos hk, heq oid]
-  · rw [if_neg hk, if_neg hk]; exact heq k
+  · rw [ite_eq_left hk, ite_eq_left hk, heq oid]
+  · rw [ite_eq_right hk, ite_eq_right hk]; exact heq k
 
 /-- WS-SM SM3.E.5: an `updateObjectAt` action preserves `invExt`. -/
 theorem updateObjectAt_actionPreservesInvExt (oid : SeLe4n.ObjId)
@@ -1404,8 +1404,8 @@ theorem insertByCommitTime_obs (τ : KernelTransitionInstance)
   | head :: rest, hWB, hcomm, s, hExt => by
       rw [insertByCommitTime_cons]
       by_cases hle : τ.commitTime ≤ head.commitTime
-      · rw [if_pos hle]; exact objStoreEquiv_refl _
-      · rw [if_neg hle]
+      · rw [ite_eq_left hle]; exact objStoreEquiv_refl _
+      · rw [ite_eq_right hle]
         have hHeadWB := hWB head List.mem_cons_self
         have hRestWB : ∀ x ∈ rest, KernelTransitionInstance.wellBehavedObs x :=
           fun x hx => hWB x (List.mem_cons_of_mem _ hx)

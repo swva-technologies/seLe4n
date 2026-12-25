@@ -433,12 +433,12 @@ theorem retireFinalisedObject_framed_of_quiet (ec : CoreId) (target finalWord : 
     unfold finaliseFinalObject
     by_cases h0 : target = 0
     · simp [h0]
-    · simp only [h0, if_false]
+    · simp only [h0, ite_false]
       cases hT : st.getObjectType? (⟨target⟩ : SeLe4n.ObjId) with
       | none => simp
       | some k => rw [hT] at hK; cases k <;> simp_all [finalObjectWritesCores]
   unfold retireFinalisedObject
-  rw [if_neg (by simp [hIrq]), hFin]
+  rw [ite_eq_right (by simp [hIrq]), hFin]
   obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec target finalWord st
   exact ⟨hs, hm⟩
 
@@ -606,7 +606,7 @@ theorem copyThreadSpacesZombie_confinedToCores (ec : CoreId) (st st' : SystemSta
       split at hStep
       · next hA =>
         unfold copyThreadSpacesZombiePerform at hStep
-        rw [if_pos h0] at hStep
+        rw [ite_eq_left h0] at hStep
         rw [copyThreadSpaces_of_admitted hA]; exact hStep
       · exact hStep
     exact copyThreadSpaces_confinedToCores ec st st' vtid cnSrc vrSrc cnData fhSrc hInv hPlain
@@ -704,9 +704,9 @@ theorem lifecyclePreRetypeCleanup_confinedToCores
   | tcb tcb =>
     simp only [lifecyclePreRetypeCleanup] at hOk
     -- Round 39: the running-target rejection is vacuous on the `.ok` path.
-    rw [if_neg (by
+    rw [ite_eq_right (by
       intro hRun
-      rw [if_pos hRun] at hOk
+      rw [ite_eq_left hRun] at hOk
       exact absurd hOk (by simp))] at hOk
     cases hArm : cancelDonationArmOnCore st tcb.tid tcb with
     | error e => rw [hArm] at hOk; contradiction
@@ -716,8 +716,8 @@ theorem lifecyclePreRetypeCleanup_confinedToCores
       have hRO : tcb.replyObject.isSome = false := by
         cases hr : tcb.replyObject.isSome with
         | false => rfl
-        | true => rw [if_pos hr] at hOk; exact absurd hOk (by simp)
-      rw [if_neg (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
+        | true => rw [ite_eq_left hr] at hOk; exact absurd hOk (by simp)
+      rw [ite_eq_right (by simp only [hRO]; exact Bool.false_ne_true)] at hOk
       obtain rfl := Except.ok.inj hOk
       simp only [preRetypeCleanupWriteSetOf]
       -- The arm writes no observable slot; the sweep's write set at the arm's

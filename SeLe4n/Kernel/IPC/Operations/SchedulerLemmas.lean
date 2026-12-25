@@ -82,7 +82,7 @@ theorem ensureRunnable_mem_self
   · assumption
   · simp only [hTcbTyped]
     show (st.runEnqueueAdmitted bootCoreId tid tcb.priority).queuedOn bootCoreId tid = true
-    rw [SystemState.runEnqueueAdmitted_queuedOn, if_pos rfl, hTcbTyped]
+    rw [SystemState.runEnqueueAdmitted_queuedOn, ite_eq_left rfl, hTcbTyped]
     simp
 
 theorem ensureRunnable_mem_old
@@ -146,8 +146,8 @@ theorem ensureRunnable_inserts_at_effective_priority
   have hTcbTyped : st.getTcb? tid = some tcb :=
     (SystemState.getTcb?_eq_some_iff st tid tcb).mpr hTcb
   unfold ensureRunnable
-  rw [if_neg (by simp [hNotQ])]
-  simp only [hTcbTyped, hAdm, if_true, SchedulerState.markReschedulePendingOnCore_runQueueOnCore, SystemState.runEnqueueAdmitted_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
+  rw [ite_eq_right (by simp [hNotQ])]
+  simp only [hTcbTyped, hAdm, ite_true, SchedulerState.markReschedulePendingOnCore_runQueueOnCore, SystemState.runEnqueueAdmitted_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
 
 /-- WS-E3/H-09: If `storeTcbIpcState st tid ipc` succeeds and the post-state has a TCB
     at `tid.toObjId`, then that TCB has `ipcState = ipc`. Covers both the case where

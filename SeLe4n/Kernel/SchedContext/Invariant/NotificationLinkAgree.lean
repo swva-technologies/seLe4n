@@ -403,15 +403,15 @@ theorem unbindSchedContextNotification_preserves_notificationLinksAgree (st : Sy
   | some sc =>
     dsimp only []
     by_cases hC0 : sc.notificationCode = 0
-    · rw [if_pos hC0]; exact h
-    · rw [if_neg hC0]
+    · rw [ite_eq_left hC0]; exact h
+    · rw [ite_eq_right hC0]
       generalize hC : sc.notificationCode = k at hC0 ⊢
       have hSraw := (SystemState.getSchedContext?_eq_some_iff st s sc).mp hS
       have hk : (objNotificationLinkCodes st.objects[(⟨k⟩ : SeLe4n.ObjId)]?).1 =
           s.toObjId.val + 1 :=
         (h ⟨k⟩ s.toObjId).mpr (by
           rw [hSraw]; simp only [objNotificationLinkCodes, hC, SeLe4n.ObjId.ofLinkCode,
-            SeLe4n.ObjId.optCode]; rw [if_neg hC0])
+            SeLe4n.ObjId.optCode]; rw [ite_eq_right hC0])
       obtain ⟨ntfn, hNraw, hNc⟩ : ∃ ntfn, st.objects[(⟨k⟩ : SeLe4n.ObjId)]? =
           some (.notification ntfn) ∧ SeLe4n.SchedContextId.linkIs ntfn.schedContextCode s = true := by
         cases hO : st.objects[(⟨k⟩ : SeLe4n.ObjId)]? with

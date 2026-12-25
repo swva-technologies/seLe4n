@@ -234,11 +234,11 @@ theorem spaceSlotCap_removeSpaceCap (t : TCB) (s s' : SeLe4n.Slot) :
   rw [removeSpaceCap_spaceCells]
   by_cases he : s' = s
   · subst he
-    simp only [if_true]
+    simp only [ite_true]
     split
     · next hs => simp
     · rfl
-  · simp only [he, if_false]
+  · simp only [he, ite_false]
     split
     · next hs =>
       have hn : s.toNat ≠ s'.toNat := fun h => he (SeLe4n.Slot.ext h.symm)
@@ -274,7 +274,7 @@ theorem spaceSlotCap_insertSpaceCap (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 
   by_cases he : s' = s
   · subst he
     simp [hs]
-  · simp only [he, if_false]
+  · simp only [he, ite_false]
     split
     · next hs' =>
       have hn : s.toNat ≠ s'.toNat := fun h => he (SeLe4n.Slot.ext h.symm)
@@ -914,9 +914,9 @@ theorem slotCap_removeSlotCap (o : KernelObject) (s s' : SeLe4n.Slot) :
     show (cn.remove s).lookup s' = if s' = s then none else cn.lookup s'
     by_cases he : s' = s
     · subst he
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       exact CNode.lookup_remove_eq_none cn s' (CNode.slotsUnique_holds cn)
-    · rw [if_neg he]
+    · rw [ite_eq_right he]
       exact CNode.lookup_remove_ne cn s s' (Ne.symm he) (CNode.slotsUnique_holds cn)
   | tcb t => exact t.spaceSlotCap_removeSpaceCap s s'
   | _ => split <;> rfl
@@ -941,11 +941,11 @@ theorem removeSlotCap_cnode {o : KernelObject} {s : SeLe4n.Slot} {cn' : CNode}
 
 @[simp] theorem slotCap_removeSlotCap_self (o : KernelObject) (s : SeLe4n.Slot) :
     (o.removeSlotCap s).slotCap s = none := by
-  rw [slotCap_removeSlotCap, if_pos rfl]
+  rw [slotCap_removeSlotCap, ite_eq_left rfl]
 
 theorem slotCap_removeSlotCap_ne (o : KernelObject) {s s' : SeLe4n.Slot} (h : s' ≠ s) :
     (o.removeSlotCap s).slotCap s' = o.slotCap s' := by
-  rw [slotCap_removeSlotCap, if_neg h]
+  rw [slotCap_removeSlotCap, ite_eq_right h]
 
 /-- Emptying a slot writes no link word. -/
 @[simp] theorem linkWords_removeSlotCap (o : KernelObject) (s : SeLe4n.Slot) :

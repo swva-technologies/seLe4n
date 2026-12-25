@@ -462,7 +462,7 @@ theorem switchToThreadOnCore_runQueueSwitchStage {st st' : SystemState} {c : Con
       · rw [hS]
         by_cases hc : c' = c
         · subst hc; simp [SeLe4n.ThreadId.linkNorm_some _ hTid0]
-        · rw [if_neg hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
+        · rw [ite_eq_right hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
           unfold SchedulerState.currentOnCore
           rw [SystemState.runRemoveOnCore_current]
           exact preemptCurrentOnCore_currentOnCore st c tid c'
@@ -481,7 +481,7 @@ theorem switchToThreadOnCore_runQueueSwitchStage {st st' : SystemState} {c : Con
         · rw [hQ']
           by_cases hc : c' = c
           · simp [hc]
-          · rw [if_neg (fun e => hc e.2)]
+          · rw [ite_eq_right (fun e => hc e.2)]
             cases hq : (preemptCurrentOnCore st c tid).queuedOn c' tid
             · rfl
             · rcases preemptCurrentOnCore_queuedOn_imp hInv hq with hq0 | ⟨_, _, hne, _⟩
@@ -521,7 +521,7 @@ theorem dropCurrentOnCore_runQueueSwitchStage (st : SystemState) (c : Concurrenc
   · show (SchedulerState.setCurrentOnCore _ c none).currentOnCore c' = _
     by_cases hc : c' = c
     · subst hc; simp
-    · rw [if_neg hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
+    · rw [ite_eq_right hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
       exact preemptCurrentOnCore_currentOnCore st c _ c'
   · rcases preemptCurrentOnCore_queuedOn_imp hInv hq with hq0 | ⟨hc0, hcc, _, hI⟩
     · exact .inl hq0
@@ -592,7 +592,7 @@ theorem cutCancelledCallerHead_currentOnCore (st : SystemState) (tcb : TCB)
       rw [SystemState.updateSchedContext_scheduler, storeObject_scheduler_eq s s1 _ _ hS]
       exact h)
     (fun s _ _ _ _ h _ _ _ => by
-      dsimp only
+      dsimp -failIfUnchanged only
       rw [markKeyChangeFrom_currentOnCore, SystemState.updateTcb_scheduler]; exact h)
     st tcb rfl
 
@@ -1061,7 +1061,7 @@ theorem _root_.SeLe4n.Model.SystemState.runLinksAdmit_of_contains {st : SystemSt
     unfold TCB.runLinkOn at h
     by_cases hc : tcb.runCoreCode = c.val
     · simp [hc]
-    · rw [if_neg hc] at h; cases h
+    · rw [ite_eq_right hc] at h; cases h
 
 /-- The link half of a TCB rewritten through the witnessed lookup keeping its
 run-queue fields, whatever it writes to its state fields and affinity. -/
@@ -1390,7 +1390,7 @@ theorem dequeueRun_runQueueDispatchStage {st st' : SystemState} {c : Concurrency
     · rw [hQ']
       by_cases hc : c' = c
       · simp [hc]
-      · rw [if_neg (fun e => hc e.2)]
+      · rw [ite_eq_right (fun e => hc e.2)]
         cases hq : st.queuedOn c' tid
         · rfl
         · rcases hSel hRf with hq1 | hI
@@ -1443,7 +1443,7 @@ theorem dispatchIdleOnCore_runQueueDispatchStage (st : SystemState) (c : Concurr
       unfold dispatchIdleOnCore; dsimp only
       by_cases hc : c' = c
       · subst hc; simp
-      · rw [if_neg hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
+      · rw [ite_eq_right hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
         unfold SchedulerState.currentOnCore
         rw [restoreIncomingContextOnCore_scheduler, SystemState.runRemoveOnCore_current])
     (fun _ => .inr rfl)
@@ -1460,7 +1460,7 @@ theorem idleFallbackOnCore_runQueueDispatchStage (st : SystemState) (c : Concurr
   · refine vacateCurrent_runQueueDispatchStage rfl rfl rfl fun c' => ?_
     by_cases hc : c' = c
     · subst hc; simp
-    · rw [if_neg hc]
+    · rw [ite_eq_right hc]
       exact SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)
 
 /-- The drop-current reschedule: save, then the idle fallback or the dequeue,
@@ -1490,7 +1490,7 @@ theorem scheduleEffectiveOnCore_runQueueDispatchStage {st st' : SystemState}
         · by_cases hc : c' = c
           · subst hc
             simp [SeLe4n.ThreadId.linkNorm_some _ (chooseThreadEffectiveOnCore_some_ne_reserved _ _ _ hChoose)]
-          · rw [if_neg hc]
+          · rw [ite_eq_right hc]
             simp only [SchedulerState.clearReschedulePendingOnCore_currentOnCore]
             rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
             unfold SchedulerState.currentOnCore
@@ -1557,7 +1557,7 @@ theorem chargeBudget_tick_releaseKey (sc : SchedContext) (start now : UInt64)
     (h : sc.tickExhausts start = false) : (sc.chargeBudget start 1 now).releaseKey? = none := by
   have hp := SchedContext.chargeBudget_tick_pos sc start now h
   unfold SchedContext.releaseKey?
-  rw [if_neg (fun h' => Nat.ne_of_gt hp ((Budget.word_eq_zero_iff _).mp h'.1))]
+  rw [ite_eq_right (fun h' => Nat.ne_of_gt hp ((Budget.word_eq_zero_iff _).mp h'.1))]
 
 /-- WS-ZA ZA6.4: **core `c`'s current thread's context can be placed on `c`**:
 the context its binding names is bound and linked on `c`'s release queue or on

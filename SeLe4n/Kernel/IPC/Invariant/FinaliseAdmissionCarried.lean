@@ -554,7 +554,7 @@ theorem replyStackOuterCaller?_of_prev_none {st : SystemState} {s : SeLe4n.Sched
   rw [hGR]
   dsimp only
   rw [hN]
-  simp only [bne_self_eq_false, Bool.false_eq_true, if_false]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ite_false]
   rw [hP]
 
 -- ============================================================================
@@ -628,7 +628,7 @@ theorem finaliseReplyCallerCancel_carries (s : SystemState) (x : SeLe4n.ThreadId
   unfold finaliseReplyCallerCancel
   split at hA
   · rename_i r hR
-    rw [if_pos hA]
+    rw [ite_eq_left hA]
     have hC := ((Bool.and_eq_true _ _).mp hA).1
     have hG := ((Bool.and_eq_true _ _).mp hA).2
     obtain ⟨r1, t1, hR1, -, -, hG1, hNH1, -, hE⟩ := finaliseCutReplyCaller_eq hInv hR hC hX hG

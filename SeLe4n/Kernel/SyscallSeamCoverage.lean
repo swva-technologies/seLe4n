@@ -232,7 +232,7 @@ operand, carried as the promoted id's value, to the resolver's re-promotion. -/
 theorem validThreadId_val_toValid? (v : SeLe4n.ValidThreadId) :
     v.val.toValid? = some v := by
   unfold SeLe4n.ThreadId.toValid?
-  rw [dif_neg v.property]
+  rw [dite_eq_right v.property]
 
 /-- **The `.replyRecv` arm's composite is covered by the arm's footprint**: the
 composite's own footprint (`schedLockSet_replyRecvTransferOnCore_coversWrites`)
@@ -282,9 +282,9 @@ theorem replyRecvNothingReceived_confinedToCores (core : CoreId)
     obtain ⟨_, holder⟩ := p
     dsimp only
     by_cases hK : s.scheduler.currentOnCore core = some holder
-    · rw [descheduleKeepingCurrentOnCore_of_current s holder core hK, if_pos hK]
+    · rw [descheduleKeepingCurrentOnCore_of_current s holder core hK, ite_eq_left hK]
       exact observableSlotsConfinedToCores_refl _ _
-    rw [descheduleKeepingCurrentOnCore_of_not_current s holder core hK, if_neg hK]
+    rw [descheduleKeepingCurrentOnCore_of_not_current s holder core hK, ite_eq_right hK]
     exact descheduleAtPlacement_confinedToCores s holder
 
 theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
@@ -804,7 +804,7 @@ theorem schedLockSet_replyRecvArmOnCore_coversAnsweringRefused (ctx : LabelingCo
   unfold replyRecvAnsweringThenR
   dsimp only
   by_cases hSig : receiveCompletesSignal ctx st tid = true
-  · rw [if_pos hSig]
+  · rw [ite_eq_left hSig]
     unfold replyRecvCompletesSignalArmThenR
     cases hR : replyTransferOnCoreChecked ctx tid prevCaller
         (replyRecvReplyMessageInfo decoded.msgInfo.label
@@ -830,7 +830,7 @@ theorem schedLockSet_replyRecvArmOnCore_coversAnsweringRefused (ctx : LabelingCo
         exact ⟨hConf.runQueue d hd', hConf.current d hd', hConf.activeDomain d hd'⟩
       · exact replyTransferOnCore_replenishQueueOnCore_ne tid prevCaller _ _ _ replyGrant e st
           st1 d hObjInv (fun m => hd (List.mem_append_right _ (List.mem_append_left _ m))) hR
-  · rw [if_neg hSig]
+  · rw [ite_eq_right hSig]
     cases hY : replyRecvTransferThenR recvEp tid rid prevCaller decoded.msgInfo.label
         { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs
             decoded.msgInfo, badge := replyBadge } replyGrant e st with
@@ -1422,7 +1422,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     schedLockSetForSyscall_contains_objStore_write _ ops e st S hSched
   obtain ⟨hTcb, -, -, hGateEq⟩ := abiEntryGate_components decoded tid st tcb gate hGate
   unfold abiEntryLockOperands at hOps
-  rw [if_neg hY] at hOps
+  rw [ite_eq_right hY] at hOps
   split at hOps
   · exact absurd hOps (by simp)
   rw [hGate] at hOps
@@ -1654,7 +1654,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       rw [hT] at hDisp
       simp only at hDisp
       have hDisp := schedContextBindLabelGate_ok hDisp
-      simp only at hDisp
+      dsimp -failIfUnchanged only at hDisp
       rw [resolveSchedContextBindNotificationCode_eq_zero_of_thread hRes] at hDisp
       simp only at hDisp
       rw [hRes] at hDisp
@@ -2133,7 +2133,7 @@ theorem replyRecvAnswering_schedLockSet {ctx : LabelingContext} (decoded : Sysca
   have hSk : replyRecvSkipsReply decoded tid st = false := by
     simp [replyRecvSkipsReply, hXc, ← hGc, hRRR, hAw]
   unfold abiEntryLockOperands at hOps
-  rw [if_neg hY] at hOps
+  rw [ite_eq_right hY] at hOps
   split at hOps
   · exact absurd hOps (by simp)
   rw [hGate] at hOps
@@ -2547,7 +2547,7 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
     -- WS-SX SX7.2: a `Call` writes the error's fifth word to its IPC buffer;
     -- any other syscall writes nothing but the refusal record
     by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
-    · rw [if_pos hC] at hD
+    · rw [ite_eq_left hC] at hD
       rw [syscallDispatchCrossCoreStep_of_ok hD]
       dsimp only
       refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
@@ -2559,7 +2559,7 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
         (footprintCoversWrites_of_scheduler_eq U hTable
           (Platform.FFI.recordSyscallRefusal_scheduler_eq ctx e _ tid ke x0 _)))
         (syscallCommitTail_coversWrites U e _ _ _ _ hTable hRunE)
-    · rw [if_neg hC] at hD
+    · rw [ite_eq_right hC] at hD
       rw [syscallDispatchCrossCoreStep_of_ok hD]
       dsimp only
       refine footprintCoversWrites_trans U (footprintCoversWrites_trans U

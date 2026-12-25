@@ -262,14 +262,14 @@ theorem coverFrom_eq_le_coverReach (regions : List SeLe4n.MemoryRegion)
   | fuel + 1, cursor => by
     unfold coverFrom coverReach
     by_cases hLe : target ≤ cursor
-    · rw [if_pos hLe]
+    · rw [ite_eq_left hLe]
       split
       · exact (decide_eq_true hLe).symm
       · rename_i next hStep
         obtain ⟨_, _, _, _, hLt, hE⟩ := coverStep_attained kind cursor regions next hStep
         exact (decide_eq_true (Nat.le_trans hLe (Nat.le_trans (Nat.le_of_lt (hE ▸ hLt))
           (le_coverReach regions kind fuel next)))).symm
-    · rw [if_neg hLe]
+    · rw [ite_eq_right hLe]
       split
       · exact (decide_eq_false hLe).symm
       · exact coverFrom_eq_le_coverReach regions kind target fuel _

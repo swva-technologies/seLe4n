@@ -228,8 +228,8 @@ theorem unbindSchedContextNotification_shape (st : SystemState) (s : SeLe4n.Sche
     simp only []
     generalize sc.notificationCode = k
     by_cases hC : k = 0
-    · rw [if_pos hC]; exact Or.inl rfl
-    · rw [if_neg hC]
+    · rw [ite_eq_left hC]; exact Or.inl rfl
+    · rw [ite_eq_right hC]
       refine Or.inr ⟨sc, rfl, ?_⟩
       cases hN : notificationNamesSchedContext st ⟨k⟩ s with
       | false => exact Or.inl rfl

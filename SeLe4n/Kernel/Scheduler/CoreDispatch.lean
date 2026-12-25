@@ -616,10 +616,10 @@ theorem pokeReleasedResident_raises (st : SystemState) (c q : CoreId) (t : SeLe4
     rw [hq]; exact fun h => hqc (Fin.ext h)
   have hQ : (⟨tcb.runCoreCode, hlt⟩ : CoreId) = q := Fin.ext hq
   unfold pokeReleasedResident
-  rw [if_neg (by rintro (h | h) <;> first | exact ht h | exact hN h.symm)]
+  rw [ite_eq_right (by rintro (h | h) <;> first | exact ht h | exact hN h.symm)]
   rw [show (⟨t.word⟩ : SeLe4n.ThreadId) = t from rfl, hT]
   simp only
-  rw [dif_pos ⟨hlt, hne⟩, hQ]
+  rw [dite_eq_left ⟨hlt, hne⟩, hQ]
   simp [SystemState.markReschedulePendingOnCore]
 
 /-- The flags up in either word: an entry's own raised flags and the ones its
@@ -787,10 +787,10 @@ theorem deferResidentElsewhere_current_not_elsewhere (st : SystemState) (c : Cor
     rw [hC] at hCur; simp only at hCur
     cases hR : residentElsewhere st c t with
     | false =>
-      rw [hR] at hCur; simp only [Bool.false_eq_true, if_false] at hCur
+      rw [hR] at hCur; simp only [Bool.false_eq_true, ite_false] at hCur
       rw [hC] at hCur; cases hCur; exact hR
     | true =>
-      rw [hR] at hCur; simp only [if_true] at hCur
+      rw [hR] at hCur; simp only [ite_true] at hCur
       cases hS : switchToThreadOnCore (restoreIncomingContextOnCore st c t) c (idleThreadId c) with
       | ok st' =>
         rw [hS] at hCur; simp only at hCur
@@ -865,7 +865,7 @@ theorem scheduleLocalSuccessor_dispatches (pre post : SystemState) (execCore : C
       hSwitch]
   unfold localSuccessorNeeded at hNeeded
   unfold scheduleLocalSuccessor scheduleLocalSuccessorFrom
-  rw [if_pos hNeeded, hHandle]
+  rw [ite_eq_left hNeeded, hHandle]
   exact handleRescheduleSgiOnCore_switches_current post execCore tid _ hChosen hOutrank
     ⟨_, hSwitch⟩ hHandle
 
@@ -883,7 +883,7 @@ theorem scheduleLocalSuccessor_idle_of_no_candidate (pre post : SystemState) (ex
     rw [localSuccessorNeeded_post_none pre post execCore hNeeded]
   unfold localSuccessorNeeded at hNeeded
   unfold scheduleLocalSuccessor scheduleLocalSuccessorFrom handleRescheduleSgiOnCore
-  rw [if_pos hNeeded, hChosen]
+  rw [ite_eq_left hNeeded, hChosen]
   simp [hIn]
 
 /-- PR #831 review 4: on a single-core deployment the pre-state current scan
@@ -923,8 +923,8 @@ theorem crossCoreSgiBody_remote_deschedule (pre post : SystemState) (execCore : 
   unfold crossCoreSgiBody SystemState.getObject?
   rw [hPost]
   simp only [hPre, hFind]
-  rw [if_neg (by simp [hPostNotRq]), if_neg (by simpa using hRemote),
-      if_pos (by simp [hPostNotCur])]
+  rw [ite_eq_right (by simp [hPostNotRq]), ite_eq_right (by simpa using hRemote),
+      ite_eq_left (by simp [hPostNotCur])]
 
 /-- WS-SM SM6.E (the lowered-current rule, positive direction — PR #831
 review 2, re-keyed by review 4 on the pre-state running core): a thread that is
@@ -950,8 +950,8 @@ theorem crossCoreSgiBody_remote_deboost_current (pre post : SystemState)
   unfold crossCoreSgiBody SystemState.getObject?
   rw [hPost]
   simp only [hPre, hFind]
-  rw [if_neg (by simp [hPostNotRq]), if_neg (by simpa using hRemote),
-      if_neg (by simp [hPostCur]), if_pos (by simp [SeLe4n.Model.TCB.schedKey, hDrop])]
+  rw [ite_eq_right (by simp [hPostNotRq]), ite_eq_right (by simpa using hRemote),
+      ite_eq_right (by simp [hPostCur]), ite_eq_left (by simp [SeLe4n.Model.TCB.schedKey, hDrop])]
 
 -- ============================================================================
 -- WS-SM SM8.B — the context-restore obligation, as a tripwire

@@ -418,13 +418,13 @@ theorem performDetachWrites_of_live {st : SystemState} {root : VSpaceRoot} {inst
       detachIcacheBroadcast
         (tlbInvalidateAsidBroadcast (recordPhysicalWrites st (detachWrites st root inst table))
           root.asid) := by
-  unfold performDetachWrites; rw [if_pos h]
+  unfold performDetachWrites; rw [ite_eq_left h]
 
 theorem performDetachWrites_of_not_live {st : SystemState} {root : VSpaceRoot}
     {inst : PageTableInstall} {table : SeLe4n.ObjId} (h : rootAsidLive st inst.root root = false) :
     performDetachWrites st root inst table =
       detachIcacheBroadcast (recordPhysicalWrites st (detachWrites st root inst table)) := by
-  unfold performDetachWrites; rw [if_neg (by simp [h])]
+  unfold performDetachWrites; rw [ite_eq_right (by simp [h])]
 
 @[simp] theorem performDetachWrites_objects (st : SystemState) (root : VSpaceRoot)
     (inst : PageTableInstall) (table : SeLe4n.ObjId) :
@@ -836,7 +836,7 @@ theorem pageTableUnmap_ok_resolveAsidRoot_ne {tableId : SeLe4n.ObjId} {st st' : 
       dsimp only
       have hne : root.asid ≠ a := fun hEq =>
         ha (SystemState.asidHolds_of_asidLookup (hEq ▸ hL)) hEq.symm
-      rw [hAs, if_neg hne, if_neg hne]
+      rw [hAs, ite_eq_right hne, ite_eq_right hne]
     · by_cases h2 : oid = tableId
       · subst h2; rw [hTab', hTo]
       · rcases hOther oid h1 h2 with hE | ⟨t, ht, ht'⟩
@@ -942,7 +942,7 @@ theorem pageTableUnmap_preserves_tlbInvalidationConsistent_perCore {tableId : Se
 theorem detachIcacheBroadcast_lines (st : SystemState) (c : Concurrency.CoreId) :
     (icacheOnCore (detachIcacheBroadcast st) c).lines = [] := by
   show (icacheOnCore (icInvalidateBroadcast st icBroadcastReach .iallu) c).lines = []
-  rw [icInvalidateBroadcast_icacheOnCore, if_pos (icBroadcastReach_cover c),
+  rw [icInvalidateBroadcast_icacheOnCore, ite_eq_left (icBroadcastReach_cover c),
     applyICacheInvalidation_iallu]
 
 /-- **`seL4_ARM_PageTable_Unmap` keeps every core's instruction cache coherent**

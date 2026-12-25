@@ -417,7 +417,7 @@ theorem irqHandlerSetNotification_inPlace_delete {ec : Concurrency.CoreId} {line
   obtain ⟨⟨_, hD⟩, _⟩ := hP
   rw [cspaceDeleteSlotZombie_of_admitted (cspaceDeleteFinalisingAdmitted_of_cnodeInvoked hC)]
   unfold zombieDeleteRun
-  rw [if_pos hD]
+  rw [ite_eq_left hD]
   rfl
 
 /-- **After the plain delete of the node slot the copy's checks hold**
@@ -640,12 +640,12 @@ theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : Syste
       · simp
     rw [show (irqNodeAddr line).cnode = irqNodeId line from rfl,
       show (irqNodeAddr line).slot = irqNodeSlot from rfl,
-      if_pos hCls]
+      ite_eq_left hCls]
     unfold zombieDeleteSlot
-    rw [if_pos (cspaceDeleteFinalisingAdmitted_of_cnodeInvoked
+    rw [ite_eq_left (cspaceDeleteFinalisingAdmitted_of_cnodeInvoked
       (addr := ⟨irqNodeId line, irqNodeSlot⟩) hC)]
     unfold cspaceDeleteFinalisingPerformAt
-    rw [if_neg (show ¬ cspaceDeleteAdmitted ⟨irqNodeId line, irqNodeSlot⟩ st = true from hD)]
+    rw [ite_eq_right (show ¬ cspaceDeleteAdmitted ⟨irqNodeId line, irqNodeSlot⟩ st = true from hD)]
     unfold cspaceDeleteTeardownAt
     dsimp only
     have hNoPT : st.getPageTable? n = none := by

@@ -177,11 +177,11 @@ theorem endpointQueueEnqueue_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
           · cases hT
           · next hR => simpa using hR
         by_cases hS : tcb.ipcState ≠ .ready
-        · rw [if_pos hS, if_pos hS]
-        rw [if_neg hS, if_neg hS]
+        · rw [ite_eq_left hS, ite_eq_left hS]
+        rw [ite_eq_right hS, ite_eq_right hS]
         by_cases hL : (tcb.queuePPrev.isSome || tcb.queuePrev.isSome || tcb.queueNext.isSome) = true
-        · rw [if_pos hL, if_pos hL]
-        rw [if_neg hL, if_neg hL]
+        · rw [ite_eq_left hL, ite_eq_left hL]
+        rw [ite_eq_right hL, ite_eq_right hL]
         cases (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
         | none =>
           dsimp only
@@ -252,7 +252,7 @@ theorem linkCallerReply_refusal (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId
       unfold SystemState.getReply? at hR; split at hR <;> simp_all
     dsimp only
     by_cases hF : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hF, if_pos hF, (storeObject_eq_storedState _ _ _)]
+    · rw [ite_eq_left hF, ite_eq_left hF, (storeObject_eq_storedState _ _ _)]
       dsimp only
       rw [getTcb?_storedState_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) hO]
       cases st.getTcb? caller with
@@ -260,8 +260,8 @@ theorem linkCallerReply_refusal (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId
       | some tcb =>
         dsimp only
         by_cases hN : tcb.replyObject.isNone = true
-        · rw [if_pos hN, if_pos hN, (storeObject_eq_storedState _ _ _)]
-        · rw [if_neg hN, if_neg hN]
-    · rw [if_neg hF, if_neg hF]
+        · rw [ite_eq_left hN, ite_eq_left hN, (storeObject_eq_storedState _ _ _)]
+        · rw [ite_eq_right hN, ite_eq_right hN]
+    · rw [ite_eq_right hF, ite_eq_right hF]
 
 end SeLe4n.Kernel

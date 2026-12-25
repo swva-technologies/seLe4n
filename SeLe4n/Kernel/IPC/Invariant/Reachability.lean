@@ -654,7 +654,9 @@ theorem donationChainWitness_wellFormed :
       rw [donationChainWitness_lookup_cases]
       simp [hInnerNe, hOuterNe]
     · split at hR
-      · cases hR; simp [Reply.next, ReplyStackLink.ofCodes, witnessChainOuterReply] at hNext
+      · cases hR
+        simp [Reply.next, ReplyStackLink.ofCodes, witnessChainOuterReply] at hNext <;>
+          (revert hNext; by_cases hw : donationChainWitnessInner.word = 0 <;> simp [hw])
       · split at hR
         · cases hR
         · cases hR
@@ -946,7 +948,7 @@ theorem SystemState.runQueueRefined.neighbour_queued {st : SystemState} (h : st.
     (hz : u.runNextCode = LinkedQueue.code z ∨ u.runPrevCode = LinkedQueue.code z) :
     ∃ tz, st.getTcb? z = some tz ∧ tz.runCoreCode = c.val := by
   have hL : st.runLinkOn c K = u.runLink := by
-    unfold SystemState.runLinkOn; rw [hU]; dsimp only; unfold TCB.runLinkOn; rw [if_pos hc]
+    unfold SystemState.runLinkOn; rw [hU]; dsimp only; unfold TCB.runLinkOn; rw [ite_eq_left hc]
   refine (h c).tcb_of_contains ((h c).contains_of_neighbour ((h c).contains_of_runCoreCode hU hc) hz0 ?_)
   rw [hL]
   exact hz.symm.imp Eq.symm Eq.symm
@@ -1186,7 +1188,7 @@ theorem donationChainWitness_contextLendersLabelsEqual (ctx : LabelingContext)
       rw [contextStackHead_eq_obj, donationChainWitness_lookup_cases] at hH
       by_cases h3 : donationChainWitnessContext.toObjId = s.toObjId
       · exact (SeLe4n.SchedContextId.toObjId_injective _ _ h3).symm
-      · simp only [beq_iff_eq, h3, if_false] at hH
+      · simp only [beq_iff_eq, h3, ite_false] at hH
         split at hH <;> (try split at hH) <;> simp [objStackHead] at hH
     | lower _ _ ih => exact ih
   rw [contextLendersLabelsEqual_iff_views]

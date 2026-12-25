@@ -743,8 +743,8 @@ theorem replyRecvHolderDeschedule_confinedToCores (tid holder : SeLe4n.ThreadId)
       (replyRecvHolderDescheduleWriteSet tid holder st) := by
   unfold replyRecvHolderDeschedule replyRecvHolderDescheduleWriteSet
   by_cases h : holder = tid
-  · rw [if_pos h, if_pos h]; exact observableSlotsConfinedToCores_refl st []
-  · rw [if_neg h, if_neg h]
+  · rw [ite_eq_left h, ite_eq_left h]; exact observableSlotsConfinedToCores_refl st []
+  · rw [ite_eq_right h, ite_eq_right h]
     -- **One resolver, read by both.**  The transition and its footprint match
     -- because they are the same step, not two spellings that happen to agree.
     exact descheduleAtPlacement_confinedToCores st holder
@@ -790,7 +790,7 @@ theorem replyRecvPostReceiveDonation_confinedToCores
     simp only [] at hStep ⊢
     split
     · next hCall =>
-      simp only [hCall, if_true] at hStep
+      simp only [hCall, ite_true] at hStep
       cases hDon : applyRendezvousCallDonation (replyRecvHolderDeschedule tid holder st) tid
           nextThread with
       | error e => simp only [hDon] at hStep; exact absurd hStep (by simp)
@@ -802,7 +802,7 @@ theorem replyRecvPostReceiveDonation_confinedToCores
             (replyRecvHolderDeschedule_confinedToCores tid holder st)
             (applyRendezvousCallDonation_confinedToCores _ st2 _ _ hDon))
     · next hCall =>
-      simp only [hCall, Bool.false_eq_true, if_false] at hStep
+      simp only [hCall, Bool.false_eq_true, ite_false] at hStep
       rw [← hOkInj hStep]
       exact descheduleAtPlacement_confinedToCores st holder
 
@@ -1320,8 +1320,10 @@ head cut, then the teardown, both per-core silent. -/
 theorem cancelIpcKeepingContexts_confinedToCores (s : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) :
     observableSlotsConfinedToCores s (Lifecycle.Suspend.cancelIpcKeepingContexts s tid tcb) [] := by
-  simpa only [List.nil_append] using observableSlotsConfinedToCores.append
+  have h := observableSlotsConfinedToCores.append
     (cutCancelledCallerHead_confinedToCores s tcb) (cancelIpcBlocking_confinedToCores _ tid tcb)
+  simp only [List.nil_append] at h
+  exact h
 
 /-- WS-ZA ZA6.33: `tcbReleaseRemove` is per-core silent: the replenish queue is
 not one of the confined slots. -/
@@ -1410,7 +1412,7 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
       cases hStep
       exact observableSlotsConfinedToCores_refl st []
     · next hInact =>
-      rw [if_neg hInact] at hStep
+      rw [ite_eq_right hInact] at hStep
       have hCancel := cancelIpcKeepingContexts_confinedToCores st vtid.val tcb
       have hD : observableSlotsConfinedToCores
           (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb)

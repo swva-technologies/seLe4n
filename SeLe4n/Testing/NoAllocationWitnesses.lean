@@ -56,14 +56,20 @@ though its result is at most an argument. -/
 /-- A predicate that builds a pair. -/
 @[noinline] def allocatingPredicate (n : Nat) : Bool := pairConsumer (n, n)
 
-/-- A library search that applies the allocating predicate, whose closure the
-compiler builds once, at boot. -/
-@[noinline] def cachedPredicateWitness (xs : List Nat) : Bool := xs.any allocatingPredicate
+/-- A library search over a predicate it is handed: it applies the closure, and
+the compiler cannot specialise the search to a predicate it does not know. -/
+@[noinline] def anyWith (p : Nat → Bool) (xs : List Nat) : Bool := xs.any p
+
+/-- A search that hands `anyWith` the allocating predicate, whose closure the
+compiler builds once, at boot.  (Handed to `List.any` directly, Lean 4.37
+specialises the search to the predicate and the closure disappears.) -/
+@[noinline] def cachedPredicateWitness (xs : List Nat) : Bool := anyWith allocatingPredicate xs
 
 /-- A list lookup, which builds the `some` around the element it finds. -/
 @[noinline] def listReadWitness (xs : List Nat) (i : Nat) : Option Nat := xs[i]?
 
-/-- An array's last element, whose empty-array panic builds its report. -/
+/-- An array's last element, whose empty-array panic builds its report; the
+index is the size less one, a `Nat` subtraction. -/
 @[noinline] def lastWitness (xs : Array Nat) : Nat := xs.back!
 
 end SeLe4n.Testing.NoAllocationWitnesses

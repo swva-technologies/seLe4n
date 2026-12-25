@@ -578,7 +578,7 @@ theorem untypedRetypeObject_preserves_capabilityInvariantBundle
   have hneU : untypedId ≠ childId := fun e => by
     rw [e, SystemState.getUntyped?_eq_bind, hChild] at hUt0; cases hUt0
   have hEdge : dst ∈ (st2.cdt.addEdge src dst .retype).childrenOf src := by
-    rw [CapDerivationTree.childrenOf_addEdge, if_pos rfl]; exact List.mem_cons_self
+    rw [CapDerivationTree.childrenOf_addEdge, ite_eq_left rfl]; exact List.mem_cons_self
   refine capabilityInvariantBundle_recordCarve hBundle3 (src := src) ?_ ?_ ?_ hneU ?_
     (untypedStage_childId_notIrqNode _ _ _ _ _ _ _ hRt) ⟨dst, _, hDst3, hNamed⟩ ?_
   · rw [hUt3]; exact (SystemState.untypedCapAt_of_eq (hCap3 src hSrcNe)).mpr hSrcU1

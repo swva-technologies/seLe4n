@@ -71,17 +71,17 @@ ELAN_BINARY_VERSION="v4.2.1"
 ELAN_BINARY_SHA256_X86="4e717523217af592fa2d7b9c479410a31816c065d66ccbf0c2149337cfec0f5c"
 ELAN_BINARY_SHA256_ARM="bb78726ace6a912c7122a389018bcd69d9122ce04659800101392f7db380d3b3"
 
-# M-NEW-13: SHA-256 hashes for the Lean toolchain archives (v4.28.0).
+# M-NEW-13: SHA-256 hashes for the Lean toolchain archives (v4.37.1).
 # Update these when bumping TOOLCHAIN_TAG in lean-toolchain.
 # To regenerate:
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux.tar.zst" | sha256sum
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux_aarch64.tar.zst" | sha256sum
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux.zip" | sha256sum
-#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.28.0/lean-4.28.0-linux_aarch64.zip" | sha256sum
-LEAN_TOOLCHAIN_SHA256_ZST_X86="ceb3a3f844f7aebf63245e2b51c28d5b0ed38942c19f93cf3febd520302160bd"
-LEAN_TOOLCHAIN_SHA256_ZST_ARM="c865801261c747d4f15d08beca9abc20aca907904abbb284de25a37f4b4558bc"
-LEAN_TOOLCHAIN_SHA256_ZIP_X86="b02b74bb23e93e5b05f03f51ad06274814337d107718a02b6f89dc4db1387416"
-LEAN_TOOLCHAIN_SHA256_ZIP_ARM="c608141afb645c7faa3845cc5dc503890ae329a82359f9bf37358d1fab499f81"
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst" | sha256sum
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux_aarch64.tar.zst" | sha256sum
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.zip" | sha256sum
+#   curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux_aarch64.zip" | sha256sum
+LEAN_TOOLCHAIN_SHA256_ZST_X86="dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1"
+LEAN_TOOLCHAIN_SHA256_ZST_ARM="58a922df91f3ffb084639f0cacc2cf370716c520a41d26c2a4da7e22fc31078f"
+LEAN_TOOLCHAIN_SHA256_ZIP_X86="989267d989e6fa830df3106dc5fccddc97abf63e3ad9e19e697f47df62e5094c"
+LEAN_TOOLCHAIN_SHA256_ZIP_ARM="8cb24d17a0aeab2d3d81b2113e31775e5130a5b0da61afd6f1f1675371ca2f21"
 
 # -------- Parse toolchain spec early (needed by fast-path) --------
 if [ ! -f "${LEAN_TOOLCHAIN_FILE}" ]; then
@@ -113,6 +113,15 @@ fast_path_ready() {
   # Check 2: toolchain directory must exist with bin/lean.
   local tc_dir="${ELAN_HOME_DIR}/toolchains/${TOOLCHAIN_DIR_NAME}"
   [ -x "${tc_dir}/bin/lean" ] || return 1
+  # Check 2b: a direct symlink on PATH must name this toolchain, not the one
+  # an earlier install linked (lean-toolchain moved since).
+  local bin
+  for bin in lean lake; do
+    if [ -L "${ELAN_HOME_DIR}/bin/${bin}" ] \
+        && [ "$(readlink "${ELAN_HOME_DIR}/bin/${bin}")" != "${tc_dir}/bin/${bin}" ]; then
+      return 1
+    fi
+  done
   # Check 3: CRT startup files must be present (linker sanity).
   [ -f "${tc_dir}/lib/crti.o" ] || return 1
   # Check 4: the tier-4 emulator, unless test deps were explicitly skipped.
@@ -477,6 +486,21 @@ ENVEOF
 # This bypasses elan's internal HTTP client which may fail in proxied
 # environments (e.g. Claude Code web sessions behind an egress gateway).
 # Optimized to download elan and toolchain in parallel where possible.
+# Point the direct symlinks in elan's bin/ at toolchain directory $1.  A
+# symlink left by an earlier install (a restored ~/.elan cache, or a toolchain
+# move) names that install's toolchain, so it is replaced; only an elan proxy,
+# which is no symlink, is kept.
+link_toolchain_bins() {
+  local tc="$1" bin
+  mkdir -p "${ELAN_HOME_DIR}/bin"
+  for bin in lean lake leanc leanmake; do
+    if [ -x "${tc}/bin/${bin}" ] \
+        && { [ ! -e "${ELAN_HOME_DIR}/bin/${bin}" ] || [ -L "${ELAN_HOME_DIR}/bin/${bin}" ]; }; then
+      ln -sfn "${tc}/bin/${bin}" "${ELAN_HOME_DIR}/bin/${bin}"
+    fi
+  done
+}
+
 manual_curl_install() {
   log_elapsed "manual curl-based install starting"
 
@@ -589,11 +613,7 @@ SETTINGSEOF
 
   # --- Create direct symlinks so lean/lake/leanc are on PATH immediately ---
   # This makes the toolchain usable even if elan has issues.
-  for bin in lean lake leanc leanmake; do
-    if [ -x "${toolchain_dir}/bin/${bin}" ] && [ ! -e "${elan_bin_dir}/${bin}" ]; then
-      ln -sf "${toolchain_dir}/bin/${bin}" "${elan_bin_dir}/${bin}"
-    fi
-  done
+  link_toolchain_bins "${toolchain_dir}"
 
   # --- Register toolchain with elan via symlink ---
   # shellcheck disable=SC1090
@@ -668,6 +688,7 @@ if [ ! -x "${local_tc_dir}/bin/lean" ]; then
   fi
 else
   log_elapsed "Lean toolchain ${TOOLCHAIN} is already installed"
+  link_toolchain_bins "${local_tc_dir}"
 fi
 
 ensure_elan_env_file

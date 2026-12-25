@@ -436,8 +436,8 @@ theorem replyRecvTransferOnCoreS_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
   unfold replyRecvTransferOnCoreS replyRecvTransferOnCoreR
   dsimp only
   by_cases hA : replyRecvPopAdmits st rid prevCaller = true
-  · rw [if_pos hA, if_pos hA, endpointReplyRecvAnsweringBodyS_eq]
-  · rw [if_neg hA, if_neg hA]
+  · rw [ite_eq_left hA, ite_eq_left hA, endpointReplyRecvAnsweringBodyS_eq]
+  · rw [ite_eq_right hA, ite_eq_right hA]
 
 /-- **The reply-receive's rendezvous, written** (no specification step runs):
 where the pop is admitted, the reply step's checks on the entry state
@@ -475,7 +475,7 @@ theorem replyRecvRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
   rw [← replyRecvTransferOnCoreS_eq]
   unfold replyRecvRendezvousW replyRecvTransferOnCoreS
   by_cases hA : replyRecvPopAdmits st rid c = true
-  · rw [if_pos hA, if_pos hA]
+  · rw [ite_eq_left hA, ite_eq_left hA]
     unfold endpointReplyRecvAnsweringBodyS
     dsimp only
     have h := replyRecvAnsweringReplyLegR_stepK
@@ -491,7 +491,7 @@ theorem replyRecvRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     split
     · next e s hX => rw [hX]
     · next r s hX => rw [hX]
-  · rw [if_neg hA, if_neg hA]
+  · rw [ite_eq_right hA, ite_eq_right hA]
 
 /-- WS-ZA ZA6.34: **a reply-receive answering a caller whose context no
 thread holds, that may block in place**, read on the pre-state: the caller `c`
@@ -1238,7 +1238,7 @@ theorem replyRecvLongRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Thread
   rw [← replyRecvTransferOnCoreS_eq]
   unfold replyRecvLongRendezvousW replyRecvTransferOnCoreS
   by_cases hA : replyRecvPopAdmits st rid c = true
-  · rw [if_pos hA, if_pos hA]
+  · rw [ite_eq_left hA, ite_eq_left hA]
     unfold endpointReplyRecvAnsweringBodyS
     dsimp only
     have h := replyRecvAnsweringReplyLegR_stepKLong
@@ -1254,7 +1254,7 @@ theorem replyRecvLongRendezvousW_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Thread
     split
     · next e s hX => rw [hX]
     · next r s hX => rw [hX]
-  · rw [if_neg hA, if_neg hA]
+  · rw [ite_eq_right hA, ite_eq_right hA]
 
 /-- `replyRecvLongRendezvousW_eq` where the replier holds a TCB and every TCB
 it could hold asks for its routed count. -/

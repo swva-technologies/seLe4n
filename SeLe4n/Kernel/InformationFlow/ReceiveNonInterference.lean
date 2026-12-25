@@ -205,10 +205,10 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
         split at hStep
         · by_cases hLk :
               ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
-          · rw [if_pos hLk] at hStep
+          · rw [ite_eq_left hLk] at hStep
             by_cases hAlias : (sender == receiver) = true
-            · rw [if_pos hAlias] at hStep; cases hStep
-            rw [if_neg hAlias] at hStep
+            · rw [ite_eq_left hAlias] at hStep; cases hStep
+            rw [ite_eq_right hAlias] at hStep
             cases hIpc : storeTcbIpcStateAndMessage st1 sender
                 (.blockedOnReply endpointId) none with
             | error e => rw [hIpc] at hStep; cases hStep
@@ -242,7 +242,7 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
                     rw [storeTcbIpcStateAndMessage_preserves_projection ctx observer stLinked _
                         receiver .ready _ hReceiverObjHigh hObjInvLink hPend,
                         hProjLink, hProjIpc, hProjPop]
-          · rw [if_neg hLk] at hStep
+          · rw [ite_eq_right hLk] at hStep
             cases hIpc : storeTcbIpcStateAndMessage st1 sender .ready none with
             | error e => rw [hIpc] at hStep; cases hStep
             | ok st2 =>
@@ -403,8 +403,8 @@ theorem receiveTransferCaps_preserves_projection
     rw [hReq] at hStep
     dsimp only at hStep
     by_cases hE : (resolveExtraCaps root addrs true st).isEmpty = true
-    · rw [if_pos hE] at hStep; cases hStep; rfl
-    · rw [if_neg hE] at hStep
+    · rw [ite_eq_left hE] at hStep; cases hStep; rfl
+    · rw [ite_eq_right hE] at hStep
       cases hT : target? with
       | none => rw [hT] at hStep; cases hStep; rfl
       | some t =>

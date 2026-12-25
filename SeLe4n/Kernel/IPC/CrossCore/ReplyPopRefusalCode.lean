@@ -55,7 +55,7 @@ theorem replyStackOuterCaller?_at_head {st : SystemState} {rid : SeLe4n.ReplyId}
   unfold replyStackOuterCaller? donationHeadOf? popOuterRefusalCode popOuterCode
   rw [hSc]; dsimp only; rw [hSR]; dsimp only; rw [hRp]; dsimp only
   rw [hN]
-  simp only [bne_self_eq_false, Bool.false_eq_true, if_false]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ite_false]
   cases hP : rp.prev with
   | none => rfl
   | some b =>
@@ -85,11 +85,11 @@ theorem replyStackOuterCaller?_at_head {st : SystemState} {rid : SeLe4n.ReplyId}
       by_cases hc : (match bR.next with
             | some (.frame f) => f.word == rid.word
             | _ => false) = true
-      · simp only [hc, Bool.not_true, Bool.false_eq_true, if_false]
+      · simp only [hc, Bool.not_true, Bool.false_eq_true, ite_false]
         by_cases h0 : bR.callerCode = 0
         · simp [h0, Reply.caller, popRefusalOfCode]
         · have : (bR.callerCode == 0) = false := by simpa using h0
-          simp only [this, Bool.false_eq_true, if_false, if_true, Reply.caller]
+          simp only [this, Bool.false_eq_true, ite_false, ite_true, Reply.caller]
           cases h1 : SeLe4n.ThreadId.ofLinkCode bR.callerCode with
           | none => exact absurd ((SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp h1) h0
           | some o => rfl
@@ -107,7 +107,7 @@ theorem recipientAcceptableCode_eq (st : SystemState) (c : SeLe4n.ThreadId) :
     recipientAcceptableCode st c = donationRecipientAcceptable st c := by
   unfold recipientAcceptableCode donationRecipientAcceptable lookupTcb
   cases hr : c.isReserved
-  · simp only [Bool.false_or, Bool.false_eq_true, if_false]
+  · simp only [Bool.false_or, Bool.false_eq_true, ite_false]
     cases st.getTcb? c with
     | none => rfl
     | some t =>
@@ -146,12 +146,12 @@ theorem afterReplyAcceptableCode_eq (st : SystemState) (c server owner : SeLe4n.
   · have hS : SeLe4n.ThreadId.ofLinkCode o = some ⟨o⟩ := by
       unfold SeLe4n.ThreadId.ofLinkCode; simp [h0]
     rw [hS]
-    simp only [outerCallerAcceptableAfterReply, beq_iff_eq, h0, if_false]
+    simp only [outerCallerAcceptableAfterReply, beq_iff_eq, h0, ite_false]
     by_cases hc : o = c.word
     · have : (⟨o⟩ : SeLe4n.ThreadId) = c := by cases c; simp_all
       simp [hc]
     · have hne : (⟨o⟩ : SeLe4n.ThreadId) ≠ c := by cases c; simp_all
-      simp only [hc, if_false, hne]
+      simp only [hc, ite_false, hne]
       rw [outerCallerAcceptableCode_eq, hS]
 
 /-- **The pop's checks after its outer caller**, read off codes: the context
@@ -225,22 +225,22 @@ theorem replyPopCheckCode_unheld (hRp : st.getReply? rid = some rp)
   have hPres : ∀ b, rp.prev = some b → (st.getReply? b).isSome = true := by
     intro b hP; have := popPrevPresent_of_outer hK; rw [hP] at this; exact this
   unfold replyPopCheckCode
-  simp only [beq_self_eq_true, if_true, recipientAcceptableCode_eq, afterReplyAcceptableCode_eq,
+  simp only [beq_self_eq_true, ite_true, recipientAcceptableCode_eq, afterReplyAcceptableCode_eq,
     tcbAbsentCode_eq]
   cases hA : donationRecipientAcceptable st c
-  · simp only [Bool.false_eq_true, if_false]
+  · simp only [Bool.false_eq_true, ite_false]
     unfold severUnheldRefusal?
     rw [hSc]; dsimp only
-    simp only [hB, bne_self_eq_false, Bool.false_eq_true, if_false, hD]
+    simp only [hB, bne_self_eq_false, Bool.false_eq_true, ite_false, hD]
     obtain ⟨x, hP⟩ : ∃ x, rp.prev = x := ⟨_, rfl⟩
     simp only [hP]
     rcases x with _ | b
     · rfl
     · simp only [hPres b hP]; rfl
-  · simp only [if_true]
+  · simp only [ite_true]
     unfold returnUnheldRefusalPre?
     rw [hSc]; dsimp only
-    simp only [hB, bne_self_eq_false, Bool.false_eq_true, if_false, hD, hA, Bool.not_true]
+    simp only [hB, bne_self_eq_false, Bool.false_eq_true, ite_false, hD, hA, Bool.not_true]
     obtain ⟨x, hP⟩ : ∃ x, rp.prev = x := ⟨_, rfl⟩
     simp only [hP]
     rcases x with _ | b
@@ -276,14 +276,14 @@ theorem replyPopCheckCode_held {h : UInt64} (hRp : st.getReply? rid = some rp)
     unfold lookupTcb; rw [hR]; rfl
   have hh0 : (h == 0) = false := by simpa using h0
   unfold replyPopCheckCode
-  simp only [hh0, Bool.false_eq_true, if_false, recipientAcceptableCode_eq,
+  simp only [hh0, Bool.false_eq_true, ite_false, recipientAcceptableCode_eq,
     afterReplyAcceptableCode_eq, tcbAbsentCode_eq]
   cases hA : donationRecipientAcceptable st c
-  · simp only [Bool.false_eq_true, if_false]
+  · simp only [Bool.false_eq_true, ite_false]
     unfold keepDonatedRefusalPre?
     rw [hSc]; dsimp only
     have hEq : sc.boundThread.isEqSome ⟨h⟩ = true := by rw [hBT]; simp [Option.isEqSome]
-    simp only [hEq, Bool.not_true, Bool.false_eq_true, if_false, hD, hL, heldPopOuterCode_eq,
+    simp only [hEq, Bool.not_true, Bool.false_eq_true, ite_false, hD, hL, heldPopOuterCode_eq,
       scId?_isEqSome_eq_linkIs]
     obtain ⟨x, hP⟩ : ∃ x, rp.prev = x := ⟨_, rfl⟩
     obtain ⟨y, hT⟩ : ∃ y, st.getTcb? ⟨h⟩ = y := ⟨_, rfl⟩
@@ -294,10 +294,10 @@ theorem replyPopCheckCode_held {h : UInt64} (hRp : st.getReply? rid = some rp)
       | contradiction
       | (simp only [Option.some.injEq, reduceCtorEq] at *; subst_vars; contradiction)
       | (exfalso; rename_i heq h; cases heq <;> first | cases h | (rw [hPres _ hP] at h; cases h))
-  · simp only [if_true]
+  · simp only [ite_true]
     unfold returnDonatedRefusalPre?
     rw [hSc]; dsimp only
-    simp only [hBT, bne_self_eq_false, Bool.false_eq_true, if_false, hD, hA, Bool.not_true]
+    simp only [hBT, bne_self_eq_false, Bool.false_eq_true, ite_false, hD, hA, Bool.not_true]
     obtain ⟨x, hP⟩ : ∃ x, rp.prev = x := ⟨_, rfl⟩
     simp only [hP]
     rcases x with _ | b
@@ -381,10 +381,10 @@ theorem replyPopRefusalCode_eq (st : SystemState) (rid : SeLe4n.ReplyId) (c : Se
           rw [scReply_test_eq]
           by_cases hSR : sc.scReply = some rid
           · have hT : (sc.scReply == some rid) = true := by rw [hSR]; simp
-            rw [if_pos hT]
+            rw [ite_eq_left hT]
             have hC : replyFrameHeadContext? st rid = some s := by
               unfold replyFrameHeadContext?; rw [hRp]; dsimp only; rw [hN]; dsimp only
-              rw [hSc]; dsimp only; rw [if_pos hT]
+              rw [hSc]; dsimp only; rw [ite_eq_left hT]
             have hH : replyFrameHeadHolder? st rid =
                 (SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode).map (fun t => (s, t)) := by
               unfold replyFrameHeadHolder?; rw [hC]; dsimp only; rw [hSc]
@@ -397,10 +397,10 @@ theorem replyPopRefusalCode_eq (st : SystemState) (rid : SeLe4n.ReplyId) (c : Se
             by_cases hB : sc.boundThreadCode = 0
             · simp only [hB, SeLe4n.ThreadId.ofLinkCode_zero, Option.map_none, hO]
               by_cases hK : popOuterRefusalCode st rid rp = 0
-              · simp only [hK, beq_self_eq_true, if_true]
+              · simp only [hK, beq_self_eq_true, ite_true]
                 exact replyPopCheckCode_unheld hRp hN hSc hSR hK hB
               · have hK' : (popOuterRefusalCode st rid rp == 0) = false := by simpa using hK
-                simp only [hK', Bool.false_eq_true, if_false, hK]
+                simp only [hK', Bool.false_eq_true, ite_false, hK]
                 exact popRefusalOfCode_ne_zero hK
             · have hS : SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode =
                   some ⟨sc.boundThreadCode⟩ := by
@@ -410,15 +410,15 @@ theorem replyPopRefusalCode_eq (st : SystemState) (rid : SeLe4n.ReplyId) (c : Se
               obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hV
               simp only [hS, Option.map_some, hv, hO]
               by_cases hK : popOuterRefusalCode st rid rp = 0
-              · simp only [hK, beq_self_eq_true, if_true]
+              · simp only [hK, beq_self_eq_true, ite_true]
                 exact replyPopCheckCode_held hRp hN hSc hSR hK rfl hB
               · have hK' : (popOuterRefusalCode st rid rp == 0) = false := by simpa using hK
-                simp only [hK', Bool.false_eq_true, if_false, hK]
+                simp only [hK', Bool.false_eq_true, ite_false, hK]
                 exact popRefusalOfCode_ne_zero hK
           · have hF : (sc.scReply == some rid) = false := by simpa using hSR
             rw [hF]
             refine (hNone ?_).symm; unfold replyFrameHeadContext?; rw [hRp]; dsimp only
-            rw [hN]; dsimp only; rw [hSc]; dsimp only; rw [if_neg (by simp [hF])]
+            rw [hN]; dsimp only; rw [hSc]; dsimp only; rw [ite_eq_right (by simp [hF])]
 
 -- Its own compiled copy is never run (every caller inlines it), so it
 -- extracts no boot-time constants into the image.
@@ -484,6 +484,6 @@ theorem replyTransferOnCoreChecked_popRefused (ctx : LabelingContext)
       dsimp only
       rw [hD IpcMessage.empty (by simp [IpcMessage.empty, maxMessageRegisters]), hPF]
   · unfold endpointReplyCrossCoreDispatchChecked
-    rw [if_pos hFlow, hD msg hSz]
+    rw [ite_eq_left hFlow, hD msg hSz]
 
 end SeLe4n.Kernel

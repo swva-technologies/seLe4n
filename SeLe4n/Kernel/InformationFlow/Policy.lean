@@ -574,12 +574,12 @@ split test on words; `applyCold` for what neither addresses. -/
   unfold applyW applyWImpl applyCold
   dsimp only
   by_cases h : k.toUSize.toUInt64 = k ∧ k.toUSize < m.bytes.usize
-  · rw [dif_pos h]
+  · rw [dite_eq_left h]
     have hk := toNat_of_toUSize_roundtrip k h.1
     have hlt := usize_lt_size m.bytes _ h.2
     rw [hk] at hlt
     unfold apply
-    rw [if_pos hlt]
+    rw [ite_eq_left hlt]
     congr 1
     cases m with
     | mk b s mi ta =>
@@ -587,10 +587,10 @@ split test on words; `applyCold` for what neither addresses. -/
       | mk d =>
         simp only [ByteArray.size] at hlt
         simp [ByteArray.uget, ByteArray.get!, getElem!_def, hk, Array.getElem?_eq_getElem hlt]
-  · rw [dif_neg h]
+  · rw [dite_eq_right h]
     by_cases h' : m.bytes.size < 9223372036854775807 ∧ m.split < 9223372036854775807 ∧
         m.bytes.size.toUInt64 ≤ k
-    · rw [if_pos h']
+    · rw [ite_eq_left h']
       obtain ⟨hs, hsp, hle⟩ := h'
       have hs' : m.bytes.size < 2 ^ 64 := by omega
       have hsp' : m.split < 2 ^ 64 := by omega
@@ -598,14 +598,14 @@ split test on words; `applyCold` for what neither addresses. -/
         have := UInt64.le_iff_toNat_le.mp hle
         rwa [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hs'] at this
       unfold apply
-      rw [if_neg (by omega)]
+      rw [ite_eq_right (by omega)]
       congr 1
       have hc : (k < m.split.toUInt64) ↔ k.toNat < m.split := by
         rw [UInt64.lt_iff_toNat_lt, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hsp']
       by_cases h2 : k.toNat < m.split
-      · rw [if_pos h2, if_pos (hc.mpr h2)]
-      · rw [if_neg h2, if_neg (fun e => h2 (hc.mp e))]
-    · rw [if_neg h']
+      · rw [ite_eq_left h2, ite_eq_left (hc.mpr h2)]
+      · rw [ite_eq_right h2, ite_eq_right (fun e => h2 (hc.mp e))]
+    · rw [ite_eq_right h']
 
 /-- The same label at every index. -/
 def const (l : SecurityLabel) : LabelMap := ⟨ByteArray.empty, 0, l.code, l.code⟩
@@ -621,7 +621,7 @@ def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
 @[simp] theorem apply_const (l : SecurityLabel) (n : Nat) : (const l).apply n = l := by
   have hs : (const l).bytes.size = 0 := rfl
   unfold apply
-  rw [hs, if_neg (Nat.not_lt_zero n)]
+  rw [hs, ite_eq_right (Nat.not_lt_zero n)]
   split <;> exact SecurityLabel.ofCode_code l
 
 /-- `m` with the labels of the first `n` ids (or of its own table, if that is
@@ -637,10 +637,10 @@ theorem apply_threshold (b : Nat) (lower upper : SecurityLabel) (n : Nat) :
   have hm : (threshold b lower upper).mid = lower.code := rfl
   have ht : (threshold b lower upper).tail = upper.code := rfl
   unfold apply
-  rw [hs, if_neg (Nat.not_lt_zero n), hsp, hm, ht]
+  rw [hs, ite_eq_right (Nat.not_lt_zero n), hsp, hm, ht]
   by_cases h : n < b
-  · rw [if_pos h, if_pos h]; exact SecurityLabel.ofCode_code lower
-  · rw [if_neg h, if_neg h]; exact SecurityLabel.ofCode_code upper
+  · rw [ite_eq_left h, ite_eq_left h]; exact SecurityLabel.ofCode_code lower
+  · rw [ite_eq_right h, ite_eq_right h]; exact SecurityLabel.ofCode_code upper
 
 theorem apply_ofFn (n : Nat) (f : Nat → SecurityLabel) (k : Nat) :
     (ofFn n f).apply k = if k < n then f k else f n := by
@@ -648,11 +648,11 @@ theorem apply_ofFn (n : Nat) (f : Nat → SecurityLabel) (k : Nat) :
   unfold apply
   rw [hs]
   by_cases hk : k < n
-  · simp only [hk, if_true]
+  · simp only [hk, ite_true]
     have : (ofFn n f).bytes.get! k = (f k).code := by
       simp [ofFn, ByteArray.get!, hk]
     rw [this, SecurityLabel.ofCode_code]
-  · simp only [hk, if_false]
+  · simp only [hk, ite_false]
     split <;> exact SecurityLabel.ofCode_code (f n)
 
 /-- A map is `f` everywhere when `f` is constant from `n` on. -/
@@ -661,7 +661,7 @@ theorem apply_ofFn_of_tail (n : Nat) (f : Nat → SecurityLabel)
   rw [apply_ofFn]
   by_cases hk : k < n
   · simp [hk]
-  · simp only [hk, if_false]; exact (hTail k (Nat.le_of_not_lt hk)).symm
+  · simp only [hk, ite_false]; exact (hTail k (Nat.le_of_not_lt hk)).symm
 
 end LabelMap
 
@@ -774,7 +774,7 @@ def ofFn (n : Nat) (f : SeLe4n.ObjId → Option DomainFlowPolicy) : EndpointFlow
   have hs : noOverride.maskLo.size = 0 := rfl
   unfold maskAt
   rw [hs]
-  simp only [Nat.not_lt_zero, decide_false, Bool.false_and, Bool.false_eq_true, if_false]
+  simp only [Nat.not_lt_zero, decide_false, Bool.false_and, Bool.false_eq_true, ite_false]
   rfl
 
 @[simp] theorem endpointPolicy_noOverride (oid : SeLe4n.ObjId) :
@@ -1170,7 +1170,7 @@ theorem testLabelingContext_separates_no_real_threads
   simp only [SeLe4n.ThreadId.isReserved] at h₁ h₂
   rw [testLabelingContext_threadLabelOf, testLabelingContext_threadLabelOf]
   unfold SeLe4n.ThreadId.toNat
-  rw [if_neg (by simpa using h₁), if_neg (by simpa using h₂)]
+  rw [ite_eq_right (by simpa using h₁), ite_eq_right (by simpa using h₂)]
 
 /-- WS-RR RR5.4: the guard **decides** `LabelingContextValid.labelNonTriviality`.
 
@@ -1617,8 +1617,8 @@ def indexPartitionedDeploymentLabeling
           (Nat.le_trans (separationBoundary_le upperDomainBase) (by decide))
       simp only [SeLe4n.ThreadId.toNat, indexPartitionedLabel,
         SeLe4n.ThreadId.val_ofNat hLw, SeLe4n.ThreadId.val_ofNat (upperWitnessIndex_lt _),
-        if_pos hLowerBelow,
-        if_neg (Nat.not_lt.mpr (separationBoundary_le_upperWitnessIndex upperDomainBase))]
+        ite_eq_left hLowerBelow,
+        ite_eq_right (Nat.not_lt.mpr (separationBoundary_le_upperWitnessIndex upperDomainBase))]
       exact hLabels
     -- WS-RR RR8.8: the family's endpoint label and entity label are the *same*
     -- partition read at the same index, so the coherence flow is reflexive.
@@ -1680,7 +1680,7 @@ theorem indexPartitionedLabelingContext_threadLabel_below
     (indexPartitionedLabelingContext upperDomainBase lowerWitness lowerLabel upperLabel
         hLabels hLowerAdmissible hLowerBelow).threadLabelOf tid = lowerLabel := by
   simp only [indexPartitionedLabelingContext, deploymentLabelingContext_threadLabelOf,
-    indexPartitionedDeploymentLabeling, indexPartitionedLabel, if_pos h]
+    indexPartitionedDeploymentLabeling, indexPartitionedLabel, ite_eq_left h]
 
 /-- WS-RR RR5.1: the companion of the lemma above for the upper domain. -/
 theorem indexPartitionedLabelingContext_threadLabel_above
@@ -1693,7 +1693,7 @@ theorem indexPartitionedLabelingContext_threadLabel_above
         hLabels hLowerAdmissible hLowerBelow).threadLabelOf tid = upperLabel := by
   simp only [indexPartitionedLabelingContext, deploymentLabelingContext_threadLabelOf,
     indexPartitionedDeploymentLabeling, indexPartitionedLabel,
-    if_neg (Nat.not_lt.mpr h)]
+    ite_eq_right (Nat.not_lt.mpr h)]
 
 /-- WS-RR RR5.1: **the production labeling context** — two mutually isolated
     domains split at `upperDomainBase`.
@@ -2285,7 +2285,7 @@ the bit the two labels' codes pick, so the test builds no policy. -/
     EndpointFlowPolicy.endpointPolicy]
   by_cases h : ctx.endpointPolicy.maskAt endpointId == 0xFFFF
   · simp [h]
-  · simp only [h, Bool.false_eq_true, if_false, Bool.false_or]
+  · simp only [h, Bool.false_eq_true, ite_false, Bool.false_or]
     rcases srcLabel with ⟨c₁, i₁⟩
     rcases dstLabel with ⟨c₂, i₂⟩
     cases c₁ <;> cases i₁ <;> cases c₂ <;> cases i₂ <;> rfl

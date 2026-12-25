@@ -587,7 +587,7 @@ theorem longSendMessage_word (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4
     simp only [longSendMessage, Architecture.regMessageBody, Architecture.regMessageRegs]
     rw [Array.getElem?_append_left (by simp [hSize]; omega), Array.getElem?_extract]
     simp only [Array.size_map, hSize]
-    rw [if_pos (by simp only [maxMessageRegisters]; omega)]
+    rw [ite_eq_left (by simp only [maxMessageRegisters]; omega)]
     simp
   rw [hA]
 

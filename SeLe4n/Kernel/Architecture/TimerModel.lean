@@ -133,7 +133,7 @@ theorem hardwareTimerToModelTick_sub_le_duration (cfg : HardwareTimerConfig)
       ≤ cfg.hardwareDurationToModelTicks d := by
   by_cases h : cfg.countsPerTick = 0
   · simp [hardwareTimerToModelTick, hardwareDurationToModelTicks, h]
-  · simp only [hardwareTimerToModelTick, hardwareDurationToModelTicks, h, if_false]
+  · simp only [hardwareTimerToModelTick, hardwareDurationToModelTicks, h, ite_false]
     have hp : 0 < cfg.countsPerTick := Nat.pos_of_ne_zero h
     have hSplit : start
         = cfg.countsPerTick * (start / cfg.countsPerTick) + start % cfg.countsPerTick :=

@@ -109,14 +109,14 @@ Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
   funext st coreId
   unfold perCoreTimerTickStepWithClockAdvance perCoreTimerTickStepWithClockAdvanceImpl
   by_cases hc : coreId.toNat < numCores
-  · rw [dif_pos hc, perCoreTimerTickStep_valid_core st coreId hc]
+  · rw [dite_eq_left hc, perCoreTimerTickStep_valid_core st coreId hc]
     simp only [perCoreTimerTickPost_machine_timer, reschedulePendingSnapshot,
       tickMovesClock]
     by_cases hb : (⟨coreId.toNat, hc⟩ : CoreId) = bootCoreId
     · have hMax := timeAdd_one_bne st.machine.timer
       simp [hb, hMax]
     · simp [hb]
-  · rw [dif_neg hc, perCoreTimerTickStep_invalid_core st coreId hc]
+  · rw [dite_eq_right hc, perCoreTimerTickStep_invalid_core st coreId hc]
     simp
 
 end SeLe4n.Kernel

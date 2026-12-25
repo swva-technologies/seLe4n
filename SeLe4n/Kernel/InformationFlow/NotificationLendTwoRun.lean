@@ -102,15 +102,15 @@ theorem schedContextLinksErased_releaseOne (x : SchedContext) (τ : UInt64) :
     (schedContextLinksErased x).releaseOne τ = schedContextLinksErased (x.releaseOne τ) := by
   unfold SchedContext.releaseOne SchedContext.refillPop
   by_cases hc : x.budgetRemaining.word = 0 ∧ x.refillHeadPresent = true ∧ x.refillHeadEligibleAt ≤ τ
-  · rw [if_pos (show (schedContextLinksErased x).budgetRemaining.word = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
-      (schedContextLinksErased x).refillHeadEligibleAt ≤ τ from hc), if_pos hc]
+  · rw [ite_eq_left (show (schedContextLinksErased x).budgetRemaining.word = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
+      (schedContextLinksErased x).refillHeadEligibleAt ≤ τ from hc), ite_eq_left hc]
     by_cases hp : (x.refillHeadPresent && decide (0 < x.tailUsedWord)) = true
-    · rw [if_pos (show ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsedWord)) = true
-        from hp), if_pos hp]; rfl
-    · rw [if_neg (show ¬ ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsedWord)) = true
-        from hp), if_neg hp]; rfl
-  · rw [if_neg (show ¬ ((schedContextLinksErased x).budgetRemaining.word = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
-      (schedContextLinksErased x).refillHeadEligibleAt ≤ τ) from hc), if_neg hc]
+    · rw [ite_eq_left (show ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsedWord)) = true
+        from hp), ite_eq_left hp]; rfl
+    · rw [ite_eq_right (show ¬ ((schedContextLinksErased x).refillHeadPresent && decide (0 < (schedContextLinksErased x).tailUsedWord)) = true
+        from hp), ite_eq_right hp]; rfl
+  · rw [ite_eq_right (show ¬ ((schedContextLinksErased x).budgetRemaining.word = 0 ∧ (schedContextLinksErased x).refillHeadPresent = true ∧
+      (schedContextLinksErased x).refillHeadEligibleAt ≤ τ) from hc), ite_eq_right hc]
 
 /-- ...and so do the releases of a used-up head. -/
 theorem schedContextLinksErased_releaseReadyHead (x : SchedContext) (τ : UInt64) :
@@ -122,8 +122,8 @@ theorem schedContextLinksErased_releaseReadyHead (x : SchedContext) (τ : UInt64
   | succ n ih =>
     unfold SchedContext.releaseReadyHeadN
     by_cases hd : x.releaseDue τ = true
-    · rw [if_pos (show (schedContextLinksErased x).releaseDue τ = true from hd), if_pos hd, schedContextLinksErased_releaseOne, ih]
-    · rw [if_neg (show ¬ (schedContextLinksErased x).releaseDue τ = true from hd), if_neg hd]
+    · rw [ite_eq_left (show (schedContextLinksErased x).releaseDue τ = true from hd), ite_eq_left hd, schedContextLinksErased_releaseOne, ih]
+    · rw [ite_eq_right (show ¬ (schedContextLinksErased x).releaseDue τ = true from hd), ite_eq_right hd]
 
 /-- Two contexts projecting the same agree off the erased fields. -/
 theorem schedContextLinksErased_of_project {x y : SchedContext}
@@ -278,8 +278,8 @@ theorem current_eq_pair {s₁ s₂ : SystemState} (t : SeLe4n.ThreadId) (c : Cor
       rw [h₁, h₂] at e
       by_cases hu : u = t <;> by_cases hv : v = t
       · subst hu; subst hv; rfl
-      · subst hu; simp only [hT, if_true] at e; split at e <;> simp_all
-      · subst hv; simp only [hT, if_true] at e; split at e <;> simp_all
+      · subst hu; simp only [hT, ite_true] at e; split at e <;> simp_all
+      · subst hv; simp only [hT, ite_true] at e; split at e <;> simp_all
       · have a : (u == t) = false := beq_eq_false_iff_ne.mpr hu
         have b : (v == t) = false := beq_eq_false_iff_ne.mpr hv
         simp [a, b]
@@ -683,11 +683,11 @@ theorem notificationContext?_pair {s₁ s₂ : SystemState} {n : SeLe4n.ObjId}
       cases y <;> simp [KernelObject.objectType] at hTy
       rename_i m₂
       have hw := ntfn_word_of_project hk
-      rw [hc.2, scWordShown_word _ _ _ hc0, hCo, if_pos rfl] at hw
+      rw [hc.2, scWordShown_word _ _ _ hc0, hCo, ite_eq_left rfl] at hw
       have hW₂ : m₂.schedContextCode = c.word := by
         by_cases hs : scWordShown ctx observer m₂.schedContextCode = true
-        · rw [if_pos hs] at hw; exact hw.symm
-        · rw [if_neg hs] at hw; exact absurd hw hc0
+        · rw [ite_eq_left hs] at hw; exact hw.symm
+        · rw [ite_eq_right hs] at hw; exact absurd hw hc0
       rw [(SystemState.getNotification?_eq_some_iff _ _ _).mpr hO₂]
       simp only [Option.bind_some, Notification.schedContext, hW₂,
         SeLe4n.SchedContextId.ofLinkCode_word c hc0]

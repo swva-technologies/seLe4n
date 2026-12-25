@@ -1300,7 +1300,7 @@ theorem eq_of_cnodeVisibilityLe_of_slots_eq {cn₁ cn₂ : CNode}
       have e : cn₁.slots.get? (SeLe4n.Slot.ofNat i) = cn₂.slots.get? (SeLe4n.Slot.ofNat i) := by
         rw [hSlots]
       simpa only [CNode.slots_agree, slotArrayGet,
-        SeLe4n.Slot.toNat_ofNat (cn₁.lt_word_of_lt_cells hi₁), hi₁, hi₂, dif_pos] using e
+        SeLe4n.Slot.toNat_ofNat (cn₁.lt_word_of_lt_cells hi₁), hi₁, hi₂, dite_eq_left] using e
   exact CNode.ext_of_fields h.radixWidth hCells h.links
     hOcc hHead
 
@@ -1411,7 +1411,7 @@ theorem filter_sublist_filter_of_imp {α : Type} (l : List α) (p q : α → Boo
       | true => simpa [List.filter_cons, hp, hq] using ih.cons a
     | true =>
       have hq : q a = true := h a hp
-      simpa [List.filter_cons, hp, hq] using ih.cons₂ a
+      simpa [List.filter_cons, hp, hq] using ih.cons_cons a
 
 /-- Mutual implication between two `Option`s at every value is equality.  Kept
 private: it is the antisymmetry step for the partial components of
@@ -1608,7 +1608,7 @@ theorem onCore_label_monotone (ctx : LabelingContext) (c : CoreId) {L₁ L₂ : 
     intro oid obj₁ hGet
     simp only [onCore_objects, projectObjects, SystemState.getObject?] at hGet ⊢
     by_cases hObs : objectObservable ctx (IfObserver.ofLabel L₁) oid = true
-    · rw [if_pos hObs] at hGet
+    · rw [ite_eq_left hObs] at hGet
       cases hLook : s.objects[oid]? with
       | none => rw [hLook] at hGet; simp at hGet
       | some obj =>
@@ -1618,8 +1618,8 @@ theorem onCore_label_monotone (ctx : LabelingContext) (c : CoreId) {L₁ L₂ : 
         refine ⟨projectKernelObject ctx (IfObserver.ofLabel L₂) obj, ?_,
           projectKernelObject_visibilityLe_monotone ctx hFlow obj⟩
         -- `cases hLook :` already substituted `some obj` into the goal
-        rw [if_pos (objectObservable_monotone ctx hFlow oid hObs), Option.map_some]
-    · rw [if_neg hObs] at hGet; simp at hGet
+        rw [ite_eq_left (objectObservable_monotone ctx hFlow oid hObs), Option.map_some]
+    · rw [ite_eq_right hObs] at hGet; simp at hGet
   · -- runnable: the SAME core-c run queue under a widening filter, so the
     -- wider view is a sublist — order preserved, not merely a superset
     simp only [onCore_runnable, projectRunnableOnCore]
@@ -1691,7 +1691,7 @@ theorem onCore_label_monotone (ctx : LabelingContext) (c : CoreId) {L₁ L₂ : 
         cases hp : s.asidPools.poolAt? k with
         | none => rw [hp] at hObs; cases hObs
         | some oid => rw [hp] at hObs; exact objectObservable_monotone ctx hFlow oid hObs
-      exact (if_pos hObs2).trans hb
+      exact (ite_eq_left hObs2).trans hb
     · cases hb
 
 /-- SM8.A.5 (the `objects` component, exactly): off the CNode arm, an object
@@ -1712,7 +1712,7 @@ theorem onCore_objects_label_invariant_off_cnode (ctx : LabelingContext) (c : Co
   simp only [onCore_objects, projectObjects, SystemState.getObject?] at hSome ⊢
   by_cases hObs : objectObservable ctx (IfObserver.ofLabel L₁) oid = true
   · rw [objectObservable_monotone ctx hFlow oid hObs]
-    simp only [hObs, if_pos, hGet, Option.map_some]
+    simp only [hObs, ite_eq_left, hGet, Option.map_some]
     rw [projectKernelObject_observer_independent_off_cnode ctx (IfObserver.ofLabel L₂)
       (IfObserver.ofLabel L₁) obj hNotCNode]
   · simp [hObs] at hSome
@@ -1756,7 +1756,7 @@ theorem onCore_objects_cnode (ctx : LabelingContext) (c : CoreId) (L : SecurityL
       = some (.cnode (projectCNode ctx (IfObserver.ofLabel L) cn)) := by
   -- `projectObjects` reads through the kind-agnostic accessor, so it is
   -- unfolded here to meet the store-level hypothesis.
-  simp only [onCore_objects, projectObjects, SystemState.getObject?, hObs, if_true, hGet,
+  simp only [onCore_objects, projectObjects, SystemState.getObject?, hObs, ite_true, hGet,
     Option.map_some, projectKernelObject_cnode]
 
 /-- SM8.A.5 (object-content refinement, at the observable-state layer): a CNode

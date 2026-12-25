@@ -314,7 +314,7 @@ theorem resolveNodeWalk_stop {β : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
 theorem target_of_targetTag_zero {cap : Capability} (h : cap.targetTag = 0) :
     cap.target = .object ⟨cap.targetWord⟩ := by
   unfold Capability.target CapTarget.ofTagWords
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- A capability of any other tag names no object. -/
 theorem target_ne_object {cap : Capability} (h : cap.targetTag ≠ 0) (id : SeLe4n.ObjId) :
@@ -463,7 +463,7 @@ theorem resolveAddressBitsK_eq {α : Type} (cptr : SeLe4n.CPtr) (st : SystemStat
                   have hD : nodeDescends id guard gsz cptr nBits st =
                       nBits - gsz - cn.radixWidth.toUInt8 := by
                     simp only [nodeDescends, hC, hG, hL, hZ, hB, hLk, hN, ↓reduceIte]
-                  rw [hD, dif_neg hR]
+                  rw [hD, dite_eq_right hR]
                   simp only [hG', hE, hL', hB, hLk, hN, ↓reduceIte, ↓reduceDIte]
                   rw [hB] at hI
                   exact hI
@@ -625,7 +625,7 @@ theorem resolveAddressBits_zero_bits (nodeCap : Capability) (cptr : SeLe4n.CPtr)
     · split
       · exact ⟨_, rfl⟩
       · rename_i h1
-        rw [dif_pos (by omega)]
+        rw [dite_eq_left (by omega)]
         exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
@@ -645,7 +645,7 @@ theorem resolveAddressBits_guard_reject
   have hCN : st.getCNode? id = some cn := (SystemState.getCNode?_eq_some_iff st id cn).mpr hObj
   rw [resolveAddressBits, hTarget]
   simp only [hCN]
-  rw [if_pos (Or.inr hBadGuard)]
+  rw [ite_eq_left (Or.inr hBadGuard)]
 
 /-- **Guard correctness, match half**: a resolution that succeeds passed the
 first level's guard: the address's top `cnodeGuardSize` bits are the guard. -/
@@ -667,7 +667,7 @@ theorem resolveAddressBits_guard_match
       by_cases hG : nodeCap.cnodeGuardSize.toNat > nBits ∨
           cptr.guardWord (nBits - nodeCap.cnodeGuardSize.toNat) nodeCap.cnodeGuardSize.toNat ≠
             nodeCap.cnodeGuard
-      · rw [if_pos hG] at hOk; cases hOk
+      · rw [ite_eq_left hG] at hOk; cases hOk
       · exact ⟨by omega, Classical.byContradiction fun hne => hG (Or.inr hne)⟩
   | _ => simp [hT] at hOk
 
@@ -832,7 +832,7 @@ theorem lookupSlot_single_level_read {tcb : TCB} {st₁ st₂ : SystemState} {ro
     | object id =>
       have hId : tcb.cspaceRoot = id := by simp [TCB.cspaceRoot, TCB.spaceCellObject, h0, hT]
       rw [hId] at hCn hEq
-      simp only [hEq, hCn, dite_cond_eq_true (eq_true hW.symm)]
+      simp only [hEq, hCn, dite_eq_left_of_eq_true (eq_true hW.symm)]
       refine ⟨trivial, fun ref h => ?_⟩
       rw [hId]
       split at h
@@ -989,7 +989,7 @@ theorem lookupSlotForCNodeOp_ok_iff (isSource : Bool) (root : Capability) (cptr 
           constructor
           · intro h; exact ⟨by omega, h⟩
           · intro h; exact h.2
-        · rw [if_neg h0]
+        · rw [ite_eq_right h0]
           constructor
           · intro h; cases h
           · intro h; cases h.2; exact absurd rfl h0
@@ -1240,7 +1240,7 @@ theorem cspaceInsertSlot_ok_decompose
       simp only at hStep
       by_cases hAddr : cn.slotAddressable addr.slot = true
       · rw [hAddr] at hStep
-        simp only [Bool.not_true, Bool.false_eq_true, if_false] at hStep
+        simp only [Bool.not_true, Bool.false_eq_true, ite_false] at hStep
         cases hLk : cn.lookup addr.slot with
         | some _ => rw [hLk] at hStep; cases hStep
         | none =>
@@ -1248,7 +1248,7 @@ theorem cspaceInsertSlot_ok_decompose
             exact ⟨cn, rfl, hAddr, hLk, hStep⟩
       · simp only [Bool.not_eq_true] at hAddr
         rw [hAddr] at hStep
-        simp only [Bool.not_false, if_true] at hStep
+        simp only [Bool.not_false, ite_true] at hStep
         cases hStep
 
 /-- **WS-RR RR8.16** (`v0.35.201`): the guard is the refusal, stated so a caller
@@ -2069,7 +2069,7 @@ theorem cspaceDeleteSlotCore_eq_slotCleared {addr : CSpaceAddr} {st : SystemStat
     cspaceDeleteSlotCore addr st = .ok ((), slotCleared addr st) := by
   unfold cspaceDeleteSlotCore slotCleared SystemState.getObject?
   rw [hO]
-  simp only [hH, if_true]
+  simp only [hH, ite_true]
   cases o with
   | cnode cn =>
     rw [show st.getCNode? addr.cnode = some cn by simp [SystemState.getCNode?, hO]]
@@ -3069,7 +3069,7 @@ theorem cspaceMintWithCdt_of_admitted {src dst : CSpaceAddr} {rights : AccessRig
     simp only [hL, Capability.isNotNull, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨⟨⟨⟨hN, hR⟩, hK⟩, hC⟩, hU⟩, hD⟩ := h
     have hNN : parent.toNonNull? = some ⟨parent, hN⟩ := by
-      unfold Capability.toNonNull?; rw [dif_pos hN]
+      unfold Capability.toNonNull?; rw [dite_eq_left hN]
     have hM : mintDerivedCap ⟨parent, hN⟩ rights (capDataKind st parent) badge =
         .ok (mintedCap parent rights (capDataKind st parent) badge) := by
       rw [capDataRefusedAt_eq] at hK
@@ -3105,7 +3105,7 @@ theorem cspaceMintWithCdt_of_dataRefused {src dst : CSpaceAddr} {rights : Access
     simp only [hL, Capability.isNotNull, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨hN, hR⟩, hK⟩ := h
     have hNN : parent.toNonNull? = some ⟨parent, hN⟩ := by
-      unfold Capability.toNonNull?; rw [dif_pos hN]
+      unfold Capability.toNonNull?; rw [dite_eq_left hN]
     have hM : mintDerivedCap ⟨parent, hN⟩ rights (capDataKind st parent) badge =
         .error .illegalState := by
       rw [capDataRefusedAt_eq] at hK
@@ -3215,7 +3215,7 @@ theorem cspaceCopy_of_admitted {src dst : CSpaceAddr} {mask : AccessRightSet}
     simp only [hL, Capability.isNotNull, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨hN, hU⟩, hD⟩ := h
     have hNN : (cap.maskRights mask).toNonNull? = some ⟨cap.maskRights mask, hN⟩ := by
-      unfold Capability.toNonNull?; rw [dif_pos hN]
+      unfold Capability.toNonNull?; rw [dite_eq_left hN]
     simp only [hNN, cspaceInsertSlot_of_admitted hD, hU, Bool.false_eq_true, ↓reduceIte]
     rfl
 
@@ -3258,7 +3258,7 @@ theorem cspaceMove_of_admitted {src dst : CSpaceAddr} {st : SystemState}
       decide_eq_false_iff_not] at h
     obtain ⟨⟨hNe, hN⟩, hD⟩ := h
     have hNN : cap.toNonNull? = some ⟨cap, hN⟩ := by
-      unfold Capability.toNonNull?; rw [dif_pos hN]
+      unfold Capability.toNonNull?; rw [dite_eq_left hN]
     have hS : ∃ cnS, st.objects[src.cnode]? = some (.cnode cnS) := by
       unfold SystemState.lookupSlotCap at hL
       cases hC : SystemState.lookupCNode st src.cnode with
@@ -3319,8 +3319,8 @@ def cspaceMintAdmittedAt (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
 theorem mintDataWord_ofRegister (badge : SeLe4n.Badge) :
     (SeLe4n.Badge.ofOption (if badge.word = 0 then none else some badge)).word = badge.word := by
   by_cases h : badge.word = 0
-  · rw [if_pos h, h]; rfl
-  · rw [if_neg h]; rfl
+  · rw [ite_eq_left h, h]; rfl
+  · rw [ite_eq_right h]; rfl
 
 /-- `cspaceMintPerform` on slot `srcSlot` of `srcCNode` and slot `dstSlot` of
 `dstCNode`, with the badge as the register carries it (0 for no badge). -/

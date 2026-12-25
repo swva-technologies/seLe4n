@@ -311,14 +311,14 @@ def interruptEntryStepImpl (st : SystemState) (coreId intId : UInt64) :
     simp only
     by_cases h : intId < 320
     · have hn : intId.toNat < 320 := by rw [UInt64.lt_iff_toNat_lt] at h; simpa using h
-      rw [if_pos h, wordToNatSmall_eq (by omega)]
+      rw [ite_eq_left h, wordToNatSmall_eq (by omega)]
     · have hn : ¬ intId.toNat < 320 := by rw [UInt64.lt_iff_toNat_lt] at h; simpa using h
       have hd : Architecture.deviceInterruptLine st intId.toNat = false := by
         unfold Architecture.deviceInterruptLine Architecture.deviceInterruptLineUnder
           Architecture.modelInterruptLineCount
         simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
         exact Or.inr hn
-      rw [if_neg h, hd]
+      rw [ite_eq_right h, hd]
       rfl
 
 /-! ### The step's shape -/

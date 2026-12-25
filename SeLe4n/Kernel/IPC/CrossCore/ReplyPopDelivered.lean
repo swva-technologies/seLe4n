@@ -352,7 +352,7 @@ theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemStat
   unfold replyDispatchWritten performReplyPopDelivered
   rw [storeReplyLeg_eq_hold _ _ _ _]
   subst hMsg
-  dsimp only [cond_false]
+  dsimp only [Bool.cond_false]
   rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
     Architecture.regMessageFrameW_eq,
     stageDeliveredMessage_holdMessage _ _ _

@@ -191,13 +191,13 @@ theorem stageCallerReturnFor_destroyed (tid : SeLe4n.ThreadId) (post : SystemSta
     stageCallerReturnFor (some tid) post c o = post := by
   cases o with
   | returns f =>
-    simp only [stageCallerReturnFor, hC, if_false]
+    simp only [stageCallerReturnFor, hC, ite_false]
     exact SystemState.updateTcb_eq_self_of_none hT _
   | blocks => rfl
   | faulted => rfl
   | resumes => rfl
   | restarts =>
-    simp only [stageCallerReturnFor, hC, if_false, rewindCallerToSvc]
+    simp only [stageCallerReturnFor, hC, ite_false, rewindCallerToSvc]
     exact SystemState.updateTcb_eq_self_of_none hT _
 
 /-- WS-ZA ZA4: `stageCallerReturnFor` from the outcome's boundary words
@@ -295,7 +295,7 @@ theorem stageCallerReturn_stages (pre post : SystemState) (c : CoreId)
     (stageCallerReturn pre post c (.returns f)).getTcb? tid = some (tcb.withReturnFrame f) ∧
     (stageCallerReturn pre post c (.returns f)).machine.regsOnCore c =
       (post.machine.regsOnCore c).stageReturnFrame f := by
-  simp only [stageCallerReturn, stageCallerReturnFor, hPre, hPost, if_true]
+  simp only [stageCallerReturn, stageCallerReturnFor, hPre, hPost, ite_true]
   refine ⟨?_, ?_⟩
   · show (writeReturnFrameToTcb post tid f).getTcb? tid = _
     unfold writeReturnFrameToTcb
@@ -311,7 +311,7 @@ theorem stageCallerReturn_stages_switched_out (pre post : SystemState) (c : Core
     (hPost : post.scheduler.currentOnCore c ≠ some tid)
     (hTcb : post.getTcb? tid = some tcb) (hInv : post.objects.invExt) :
     (stageCallerReturn pre post c (.returns f)).getTcb? tid = some (tcb.withReturnFrame f) := by
-  simp only [stageCallerReturn, stageCallerReturnFor, hPre, hPost, if_false]
+  simp only [stageCallerReturn, stageCallerReturnFor, hPre, hPost, ite_false]
   unfold writeReturnFrameToTcb
   rw [SystemState.updateTcb_getTcb?_self post tid _ hInv, hTcb]; rfl
 

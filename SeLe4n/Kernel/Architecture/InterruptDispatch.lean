@@ -258,7 +258,7 @@ theorem interruptDispatchSequence_outOfRange (st : SystemState) (c : Concurrency
     interruptDispatchSequence st c rawIntId = .ok ((), st) := by
   have hNot : ¬(spuriousInterruptThreshold ≤ rawIntId) := Nat.not_le.mpr hInRange
   simp only [interruptDispatchSequence, acknowledgeInterrupt,
-             if_neg hNot, dif_neg hOutOfRange]
+             ite_eq_right hNot, dite_eq_right hOutOfRange]
 
 /-- AG3-D / AK3-L: End-of-interrupt preserves all non-machine state.
     Prior to AK3-L this was a literal no-op; now it filters

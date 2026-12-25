@@ -625,13 +625,13 @@ theorem retirePendingFaultForResume_pendingFault_none (st : SystemState)
       cases hR : st.machine.residentOnSomeCore tid with
       | true =>
           have hEq : retirePendingFaultForResume st tid = discardPendingFault st tid := by
-            simp only [retirePendingFaultForResume, hTcb, hF, hR, if_true]
+            simp only [retirePendingFaultForResume, hTcb, hF, hR, ite_true]
           rw [hEq, discardPendingFault_getTcb?_self st tid tcb hTcb hObjInv] at hT'
           cases hT'; rfl
       | false =>
           have hEq : retirePendingFaultForResume st tid
               = applyFaultRestart st tid (faultRestartFrameOfContext tf.context) := by
-            simp only [retirePendingFaultForResume, hTcb, hF, hR, Bool.false_eq_true, if_false]
+            simp only [retirePendingFaultForResume, hTcb, hF, hR, Bool.false_eq_true, ite_false]
           rw [hEq] at hT'
           exact applyFaultRestart_clears_pendingFault st tid _ tcb hTcb hObjInv tcb' hT'
 

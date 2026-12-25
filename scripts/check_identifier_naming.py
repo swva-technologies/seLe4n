@@ -1401,7 +1401,7 @@ def strip_asm(t: str) -> str:
 
 
 def strip_c_header(t: str) -> str:
-    """C headers (`rust/sele4n-hal/lean_include/lean/config.h`, WS-BP BP1) and
+    """C headers (`rust/sele4n-hal/lean_include/lean/mimalloc.h`, WS-BP BP1) and
     C sources (`rust/sele4n-lean-boundary/shim.c`, the boundary layout test's
     `lean.h` shim): `//` and `/* */`, and `"`-quoted strings -- the grammar the
     `.S` sources already have, since all three reach the compiler through cpp.

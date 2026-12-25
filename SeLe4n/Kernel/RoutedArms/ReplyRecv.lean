@@ -34,8 +34,8 @@ set_option maxHeartbeats 400000 in
 /-- **The reply-receive arm**: `replyRecvOperandCheckedKW` on the operand and
 the reply-receive's arm and taint step in continuation form
 (`replyRecvRoutedArmK`, `replyRecvOperandArmThenTaintR`'s) over the caller's
-message registers, its results reported, every refusal of the arm told apart
-in the one decoder (`replyRecvRoutedRefusal`); a refusal of the receive
+message registers, its results reported, every refusal of the arm handed on as
+its words to the one decoder (`noCapRefusalWords`); a refusal of the receive
 capability that writes nothing runs the after-reply route where the reply
 answers (`replyRecvAfterReplyRouted`).  The arm inlines the reply-receive's
 whole checked transition, whose compilation takes more than the default
@@ -167,7 +167,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
       | some q =>
         obtain ⟨gate, rid, c, b, g⟩ := q
         dsimp only [replyRecvRefusedOnEntryThen]
-        rw [if_pos rfl]
+        rw [ite_eq_left rfl]
         exact replyRecvAfterReplyRoute_routedK ctx executingCore tid capWord tcb false length
           extraCaps label st gate rid c b g _ hT hR hIs (fun _ => hRq) (fun h => by cases h)
           (fun h => by cases h)

@@ -1376,7 +1376,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                 by_cases hAns : replyRecvReplyAnswers ctx st tid prevCaller = true
                 case neg =>
                   -- WS-SX SX33: a refused reply runs the receive alone
-                  rw [if_neg hAns] at hStep
+                  rw [ite_eq_right hAns] at hStep
                   cases hAw : replyRecvCallerAwaitsReply st prevCaller
                   · exact receiveResolvedArm_cancelled_preserves_ipcInvariantFull ctx decoded tid
                       executingCore gate cap st st' epId hPack
@@ -1388,16 +1388,16 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                     cases hStep
                 have hRF : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf prevCaller) = true :=
                   ((Bool.and_eq_true _ _).mp hAns).1
-                rw [if_pos hAns] at hStep
+                rw [ite_eq_left hAns] at hStep
                 by_cases hSigR : receiveCompletesSignal ctx st tid = true
-                · rw [if_pos hSigR] at hStep
+                · rw [ite_eq_left hSigR] at hStep
                   obtain ⟨hFP, hRP, hB1⟩ :=
                     hPack.replyRecvSignalStage rid prevCaller replyBadge replyGrant epId hSy hTgt hRR
                   exact replyRecvCompletesSignalArm_preserves_ipcInvariantFull ctx tid prevCaller
                     _ _ replyGrant executingCore st st' hInv hObjInv hBudgets
                     (schedContextBindingPair_of_consistent hPack.capOnly.schedContextLinks.binding
                       hInv.donationOwnerValid) hRF hFP hRP hB1 hStep
-                rw [if_neg hSigR] at hStep
+                rw [ite_eq_right hSigR] at hStep
                 obtain ⟨hNoEdge1, hHolderDon1, hStackValid1, hUnheldB1,
                     hCleanupStack1, hReady1, hBudgets1, hRidFresh1, hRetStage⟩ :=
                   hPack.replyRecvStage rid prevCaller replyBadge replyGrant epId hSy hTgt hRR
@@ -1789,11 +1789,11 @@ private theorem witnessSt3_getTcb_unique (s : SeLe4n.ThreadId) (sTcb : TCB)
   unfold SystemState.getTcb? at h
   rw [witnessSt3_lookup] at h
   by_cases h1 : witnessScId.toObjId == s.toObjId
-  · rw [if_pos h1] at h; exact absurd h (by simp)
-  · rw [if_neg h1] at h
+  · rw [ite_eq_left h1] at h; exact absurd h (by simp)
+  · rw [ite_eq_right h1] at h
     by_cases h2 : witnessTid.toObjId == s.toObjId
-    · rw [if_pos h2] at h; exact (Option.some.inj h).symm
-    · rw [if_neg h2] at h; exact absurd h (by simp)
+    · rw [ite_eq_left h2] at h; exact (Option.some.inj h).symm
+    · rw [ite_eq_right h2] at h; exact absurd h (by simp)
 
 /-- WS-OD OD2.6: the bound-SchedContext witness store holds no Reply — the fact
 the chain conjunct's first two clauses are discharged from. -/
@@ -1952,13 +1952,13 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
   · unfold SystemState.releaseQueuedOn SystemState.getSchedContext?
     rw [witnessSt3_lookup]
     by_cases h1 : (witnessScId.toObjId == s.toObjId) = true
-    · rw [if_pos h1]
+    · rw [ite_eq_left h1]
       show (noReleaseCoreWord == coreWord c) = false
       simp
-    · rw [if_neg h1]
+    · rw [ite_eq_right h1]
       by_cases h2 : (witnessTid.toObjId == s.toObjId) = true
-      · rw [if_pos h2]
-      · rw [if_neg h2]
+      · rw [ite_eq_left h2]
+      · rw [ite_eq_right h2]
 
 private theorem witnessCapOnly :
     capabilityDispatchQuiescence witnessDecoded witnessCap witnessSt3 := by
@@ -2107,7 +2107,7 @@ private theorem witnessCapOnlySignal :
     injection hTgt with hObj
     subst hObj
     simp only [validateThreadIdArg, SeLe4n.ThreadId.toValid?] at hVal
-    rw [dif_neg (by decide)] at hVal
+    rw [dite_eq_right (by decide)] at hVal
     cases hVal
     exact witnessThreadQuiescent
 
@@ -2273,7 +2273,7 @@ private theorem witnessCapOnlyEndpointOf (decoded : SyscallDecodeResult) :
     injection hTgt with hObj
     subst hObj
     simp only [validateThreadIdArg, SeLe4n.ThreadId.toValid?] at hVal
-    rw [dif_neg (by decide)] at hVal
+    rw [dite_eq_right (by decide)] at hVal
     cases hVal
     constructor
     all_goals intro tcb hLk
@@ -2531,7 +2531,7 @@ private theorem witnessCapOnlyDeclassifySignal :
     injection hTgt with hObj
     subst hObj
     simp only [validateThreadIdArg, SeLe4n.ThreadId.toValid?] at hVal
-    rw [dif_neg (by decide)] at hVal
+    rw [dite_eq_right (by decide)] at hVal
     cases hVal
     exact witnessThreadQuiescent
 
@@ -2670,8 +2670,8 @@ private theorem witnessReachable4 : ipcReachable witnessSt4 := by
     unfold SystemState.getTcb? at h
     rw [witnessSt4_lookup] at h
     by_cases hk : (SeLe4n.ObjId.ofNat 3 : SeLe4n.ObjId) == t.toObjId
-    · rw [if_pos hk] at h; simp at h
-    · rw [if_neg hk] at h
+    · rw [ite_eq_left hk] at h; simp at h
+    · rw [ite_eq_right hk] at h
       rw [witnessSt3_getTcb_unique t tcb h]; rfl
 
 private theorem witnessSt4_getTcb :
@@ -2880,7 +2880,7 @@ private theorem witnessCapOnlySuspend :
     injection hTgt with hObj
     subst hObj
     simp only [validateThreadIdArg, SeLe4n.ThreadId.toValid?] at hVal
-    rw [dif_neg (by decide)] at hVal
+    rw [dite_eq_right (by decide)] at hVal
     cases hVal
     exact witnessThreadQuiescent
 

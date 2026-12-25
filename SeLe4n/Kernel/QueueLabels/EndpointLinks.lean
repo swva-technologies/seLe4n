@@ -123,10 +123,10 @@ theorem endpoint_entry_withQ {e : SeLe4n.ObjId} {ep : Endpoint} (isReceiveQ : Bo
     endpointQueueEntryLabelsAgree ctx e
       (.endpoint (if isReceiveQ then ep.withReceiveQ q else ep.withSendQ q)) := by
   cases isReceiveQ
-  · simp only [Bool.false_eq_true, if_false]
+  · simp only [Bool.false_eq_true, ite_false]
     exact ⟨by rw [Endpoint.sendQ_withSendQ_norm]; exact queueEndsLabelled_linkNorm hq,
       by simpa using hOld.2⟩
-  · simp only [if_true]
+  · simp only [ite_true]
     exact ⟨by simpa using hOld.1,
       by rw [Endpoint.receiveQ_withReceiveQ_norm]; exact queueEndsLabelled_linkNorm hq⟩
 

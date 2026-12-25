@@ -228,7 +228,7 @@ theorem unmapPage_leafFacts (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     simp only [VSpaceRoot.unmapPage, VSpaceRoot.mappingEpochs_withEpochs,
       VSpaceRoot.mappingEpochs_withMappings, SeLe4n.GhostMap.getElem?_eq_get?]
     rfl
-  exact ⟨fun w hw => ⟨by rw [hM, if_neg hw], by rw [hE, if_neg hw]⟩, by rw [hM, if_pos rfl]⟩
+  exact ⟨fun w hw => ⟨by rw [hM, ite_eq_right hw], by rw [hE, ite_eq_right hw]⟩, by rw [hM, ite_eq_left rfl]⟩
 
 /-- **An unmap's store and leaf write keep every table recorded and the
 agreement**: the root loses its translation at a page-aligned address and the
@@ -276,7 +276,7 @@ theorem vspaceMapPage_tableFactsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     rfl
   have hOther : ∀ w, w ≠ vaddr → root'.mappings[w]? = root.mappings[w]? ∧
       root'.mappingEpochs[w]? = root.mappingEpochs[w]? := fun w hw =>
-    ⟨by rw [hMs, if_neg hw], by
+    ⟨by rw [hMs, ite_eq_right hw], by
       rw [hEq]
       simp only [VSpaceRoot.mappingEpochs_withEpochs, VSpaceRoot.mappingEpochs_withMappings,
         SeLe4n.GhostMap.getElem?_eq_get?]
@@ -285,7 +285,7 @@ theorem vspaceMapPage_tableFactsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     refine Prod.ext ?_ (mappingEpochWord_of_none hEpV)
     show mappingDescriptorWord root' vaddr = _
     unfold mappingDescriptorWord VSpaceRoot.lookup
-    rw [hMs, if_pos rfl]
+    rw [hMs, ite_eq_left rfl]
   have hO0 := recordPhysicalWrites_objects st
     (descriptorStore? st rootId vaddr (userPageDescriptorValue paddr perms)).toList
   have hSW : storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr)
@@ -366,7 +366,7 @@ theorem tagFrameMapping_tableFactsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAdd
     simp only [VSpaceRoot.mappingEpochs_withEpochs, SeLe4n.GhostMap.getElem?_eq_get?]
     by_cases hw : vaddr = w
     · subst hw; simp
-    · rw [SeLe4n.GhostMap.get?_insert_ne _ _ hw, if_neg (fun hb => hw (eq_of_beq hb))]
+    · rw [SeLe4n.GhostMap.get?_insert_ne _ _ hw, ite_eq_right (fun hb => hw (eq_of_beq hb))]
   have hNe : ∀ w, w ≠ vaddr → (vaddr == w) = false := fun w hw =>
     Bool.eq_false_iff.mpr fun hb => hw (eq_of_beq hb).symm
   have hSW : storeThenWriteEntry rootId

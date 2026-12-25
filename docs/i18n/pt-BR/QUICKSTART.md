@@ -22,7 +22,7 @@ orientado a produção escrito em Lean 4 com provas verificadas por máquina
 
 O script de configuração instalará automaticamente:
 - **elan**: gerenciador de toolchains do Lean (similar ao rustup para Rust)
-- **Lean 4**: versão `v4.28.0` (especificada no `lean-toolchain`)
+- **Lean 4**: versão `v4.37.1` (especificada no `lean-toolchain`)
 - **Lake**: sistema de build do Lean (incluído com o Lean)
 
 ## Instalação passo a passo
@@ -201,7 +201,7 @@ lake build
 
 ### Erros de versão do toolchain
 
-O seLe4n requer exatamente a versão `v4.28.0` do Lean. Verifique sua versão:
+O seLe4n requer exatamente a versão `v4.37.1` do Lean. Verifique sua versão:
 ```bash
 lean --version
 ```

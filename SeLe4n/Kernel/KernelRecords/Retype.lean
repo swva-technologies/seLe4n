@@ -104,8 +104,8 @@ theorem SystemState.asidLookup_of_emptyPoolStored {st st' : SystemState} {k : Se
       | some p =>
         dsimp only
         by_cases hs : p.slot = a.poolSlot
-        · rw [if_pos hs]; exact hNew p hp a
-        · rw [if_neg hs]
+        · rw [ite_eq_left hs]; exact hNew p hp a
+        · rw [ite_eq_right hs]
     · rw [hP o ho]
 
 namespace RecordsStage

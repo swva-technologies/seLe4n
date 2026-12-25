@@ -237,19 +237,19 @@ theorem ofList?_pairs {pairs : List (LockKey × AccessMode)} {S : LockSet}
     (h : ofList? pairs = some S) : S.pairs = pairs := by
   unfold ofList? at h
   by_cases hN : (pairs.map (·.fst)).Nodup
-  · rw [dif_pos hN] at h
+  · rw [dite_eq_left hN] at h
     exact (Option.some.inj h) ▸ rfl
-  · rw [dif_neg hN] at h; exact absurd h (by simp)
+  · rw [dite_eq_right hN] at h; exact absurd h (by simp)
 
 /-- **PR #892 review round 2**: a duplicate-free list always yields a footprint. -/
 theorem ofList?_isSome_of_nodup {pairs : List (LockKey × AccessMode)}
     (h : (pairs.map (·.fst)).Nodup) : ofList? pairs = some ⟨pairs, h⟩ := by
-  unfold ofList?; rw [dif_pos h]
+  unfold ofList?; rw [dite_eq_left h]
 
 /-- **PR #892 review round 2**: a list with duplicate keys yields no footprint. -/
 theorem ofList?_none_of_dup {pairs : List (LockKey × AccessMode)}
     (h : ¬ (pairs.map (·.fst)).Nodup) : ofList? pairs = none := by
-  unfold ofList?; rw [dif_neg h]
+  unfold ofList?; rw [dite_eq_right h]
 
 /-- WS-SM SM3.B: membership in a `LockSet` reduces to membership in
 the underlying `pairs` list.  Signature follows the Lean 4

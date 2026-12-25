@@ -266,7 +266,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
   simp only [not_isEqSome_eq_bne]
   have hCall : rendezvousDequeuedCall sF sender = true := by
     unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI]
-  rw [if_pos hCall]
+  rw [ite_eq_left hCall]
   cases hSV : sender.toValid? with
   | none => rfl
   | some sV =>
@@ -301,8 +301,8 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
             | some sc =>
               dsimp only
               by_cases hb : (sc.boundThread != some sender) = true
-              · rw [if_pos hb, if_pos hb]; rfl
-              · rw [if_neg hb, if_neg hb, hS]
+              · rw [ite_eq_left hb, ite_eq_left hb]; rfl
+              · rw [ite_eq_right hb, ite_eq_right hb, hS]
                 dsimp only
                 have hPF : donationPushFrame? sF tS = .ok (rid, r) := by
                   obtain ⟨hp, hn, hc⟩ := hRf
@@ -321,8 +321,8 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
                 | some old =>
                   dsimp only
                   by_cases ho : (old == rid) = true
-                  · rw [if_pos ho, if_pos ho]; rfl
-                  · rw [if_neg ho, if_neg ho]
+                  · rw [ite_eq_left ho, ite_eq_left ho]; rfl
+                  · rw [ite_eq_right ho, ite_eq_right ho]
                     have hk := hRk old
                     have hne : (some old == some rid) = false := by simpa using ho
                     obtain ⟨q1, h1⟩ : ∃ q, st.getReply? old = q := ⟨_, rfl⟩
@@ -437,7 +437,7 @@ theorem receiveRendezvousDonationRefusal?_of_notReply {sF : SystemState}
       cases hI : t.ipcState with
       | blockedOnReply e => exact absurd hI (h t hT e)
       | _ => rfl
-  rw [if_neg (by simp [this])]
+  rw [ite_eq_right (by simp [this])]
 
 -- Its closed terms belong to the compiled reader it is inlined into, so the
 -- image holds none under this name.
@@ -669,7 +669,7 @@ theorem linkCallerReply_ok_eq {X Y : SystemState} {caller : SeLe4n.ThreadId}
     rw [hR] at h
     dsimp only at h
     by_cases hF : (r.isFree && !rid.isReserved) = true
-    · rw [if_pos hF, (storeObject_eq_storedState _ _ _)] at h
+    · rw [ite_eq_left hF, (storeObject_eq_storedState _ _ _)] at h
       dsimp only at h
       rw [getTcb?_storedState_nonTcb (fun _ e => by cases e) (fun _ e => by cases e) hO] at h
       cases hT : X.getTcb? caller with
@@ -678,12 +678,12 @@ theorem linkCallerReply_ok_eq {X Y : SystemState} {caller : SeLe4n.ThreadId}
         rw [hT] at h
         dsimp only at h
         by_cases hN : t.replyObject.isNone = true
-        · rw [if_pos hN, (storeObject_eq_storedState _ _ _)] at h
+        · rw [ite_eq_left hN, (storeObject_eq_storedState _ _ _)] at h
           cases h
           obtain ⟨hF1, hF2⟩ := (Bool.and_eq_true _ _).mp hF
           exact ⟨r, t, rfl, hF1, by simpa using hF2, rfl, rfl⟩
-        · rw [if_neg hN] at h; cases h
-    · rw [if_neg hF] at h; cases h
+        · rw [ite_eq_right hN] at h; cases h
+    · rw [ite_eq_right hF] at h; cases h
 
 /-- A reply read after storing that reply. -/
 theorem getReply?_storedState_self (s : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) :
@@ -854,7 +854,7 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
         case blockedOnCall epc =>
           simp only [hI] at h
           dsimp only [ipcStateIsCall]
-          rw [if_pos trivial] at h
+          rw [ite_eq_left trivial] at h
           simp only [Bool.true_and]
           split at h
           · next hG =>
@@ -880,13 +880,13 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
                     refine notReply_of_handoffReadsKept hF ?_
                     obtain ⟨u, -, rfl⟩ := storeTcbIpcStateAndMessage_ok_eq h3
                     exact notReply_storedState_self (by intro e h; simp at h)
-                  · rw [if_pos (by simpa using hNe)]
+                  · rw [ite_eq_left (by simpa using hNe)]
                     exact linkedHandoff_donationRefusal (T1 := TCB.setIpcState
                       { t1 with pendingMessage := none } (.blockedOnReply endpointId))
                       kPop hL hT1 ⟨_, TCB.ipcState_setIpcState _ _⟩ rfl hLk h3 hF hNe
                 · cases h
           · next hG =>
-            rw [if_neg (by simp only [Bool.not_eq_true] at hG; simp [hG])]
+            rw [ite_eq_right (by simp only [Bool.not_eq_true] at hG; simp [hG])]
             split at h
             · next st4 h4 =>
               simp only [Prod.mk.injEq, Except.ok.injEq] at h

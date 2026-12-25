@@ -576,13 +576,13 @@ theorem resumeAdmitted_retirePendingFault {st : SystemState}
         fun _ => rfl
       unfold Lifecycle.Suspend.resumeAdmitted
       cases hR : st.machine.residentOnSomeCore tid
-      · simp only [retirePendingFaultForResume, hT, hF, hR, Bool.false_eq_true, if_false,
+      · simp only [retirePendingFaultForResume, hT, hF, hR, Bool.false_eq_true, ite_false,
           applyFaultRestart]
         rw [updateTcb_getTcb?_self_of_findsKey _ hT h.2]
         simp only [TCB.withRestartFrame_threadState, hClear, Bool.not_false, Bool.true_or,
           Bool.and_true]
         exact h.1
-      · simp only [retirePendingFaultForResume, hT, hF, hR, if_true, discardPendingFault]
+      · simp only [retirePendingFaultForResume, hT, hF, hR, ite_true, discardPendingFault]
         rw [updateTcb_getTcb?_self_of_findsKey _ hT h.2]
         simp only [hClear, Bool.not_false, Bool.true_or, Bool.and_true]
         exact h.1
@@ -2162,13 +2162,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         unfold RefusalCarrying.ofCheckedThen
         by_cases hAd : (asidPoolAssignLabelAdmits ctx pool rootId &&
             Architecture.asidPoolAssignAdmitted pool rootId st) = true
-        · rw [if_pos hAd]
+        · rw [ite_eq_left hAd]
           simp only [Bool.and_eq_true] at hAd
           obtain ⟨root, hC⟩ := Architecture.asidPoolAssignChecks_of_admitted hAd.2
           simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate,
             asidPoolAssignFromCap, hX, hRs, hC, hAd.1, ↓reduceIte,
             Architecture.asidPoolAssign_of_admitted hAd.2]
-        rw [if_neg hAd]
+        rw [ite_eq_right hAd]
         cases hC : Architecture.asidPoolAssignChecks pool rootId st with
         | error e =>
           simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, asidPoolAssignLabelGate,
@@ -2521,12 +2521,12 @@ theorem dispatchConfigureByR_eq (layout : SyscallRegisterLayout) (regs : Registe
       | ok args =>
         dsimp only
         by_cases hCore : core < SeLe4n.Kernel.Concurrency.numCores
-        · simp only [dif_pos hCore]
+        · simp only [dite_eq_left hCore]
           rw [RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ (fun hA =>
             SchedContextOps.schedControlConfigure_of_admitted _ _ _ _ _ _ _ _ hA) (fun hA =>
             SchedContextOps.schedControlConfigure_of_refused _ _ _ _ _ _ _ _ hA)]
           rfl
-        · simp only [dif_neg hCore]
+        · simp only [dite_eq_right hCore]
   | _ => rfl
 
 /-- A configure's taint step leaves the state as its arm left it. -/
@@ -2915,14 +2915,14 @@ theorem dispatchMintByR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc :
         by_cases hRef : (securityFlowsTo (ctx.objectLabelOf sc) (ctx.objectLabelOf dc) &&
             cspaceMintDataRefused ⟨sc, ss⟩ (mintMaskedRights st ⟨sc, ss⟩ args.rights)
               args.badge.word st) = true
-        · rw [if_pos hRef]
+        · rw [ite_eq_left hRef]
           simp only [Bool.and_eq_true] at hRef
           have hR2 := hRef.2
           rw [← mintDataWord_ofRegister] at hR2
           simp only [RefusalCarrying.ofKernel, dispatchMintBy, hT, hD, cspaceMintChecked,
             hRef.1, ↓reduceIte, cnodeInvoked, cnodeInvoked_of_resolveCNodeOpSlots_ok hR hT, hR,
             Bool.not_true, Bool.false_eq_true, cspaceMintWithCdt_of_dataRefused hR2]
-        rw [if_neg hRef]
+        rw [ite_eq_right hRef]
         have hK : dispatchMintBy ctx tid xc layout regs w0 w1 cap st =
             cspaceMintChecked ctx ⟨sc, ss⟩ ⟨dc, ds⟩ (mintMaskedRights st ⟨sc, ss⟩ args.rights)
               (if args.badge.word = 0 then none else some args.badge) st := by

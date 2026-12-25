@@ -1769,7 +1769,7 @@ theorem runnableOnSomeCore_of_requeue (s : SystemState)
     runnableOnSomeCore (s.runRequeueOnCore c tid pr) tid = true := by
   rw [runnableOnSomeCore]
   refine List.any_eq_true.mpr ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, ?_⟩
-  rw [SystemState.runRequeueOnCore_queuedOn, if_pos rfl, hT]
+  rw [SystemState.runRequeueOnCore_queuedOn, ite_eq_left rfl, hT]
   simp
 
 /-- The placement arm's shape: a link enqueue on core `c`, carrying the home
@@ -2177,7 +2177,7 @@ theorem schedContextUnbind_runQueueStage_of_dequeued (vScId : SeLe4n.ValidObjId)
         refine schedContextUnbind_stage_close hSc rfl ?_ fun hI =>
           schedContextUnbind_storedView (by exact hI) _ _ _ _ _ _
         refine SystemState.RunQueueFrameStage.trans (st' := SystemState.updateTcb _ _ _) ?_
-          (SystemState.RunQueueStage.toFrame (schedContextUnbindQueueStage_runQueueStage _ _ _ _ _ (by simp only [SystemState.updateTcb_scheduler, SystemState.rewriteObject_scheduler] at hNC ⊢; exact hNC)
+          (SystemState.RunQueueStage.toFrame (schedContextUnbindQueueStage_runQueueStage _ _ _ _ _ (by simp only [SystemState.updateTcb_scheduler] at hNC ⊢; exact hNC)
             (fun hW => ?hRun) (fun hW => ?hHome)) _)
         refine SystemState.RunQueueFrameStage.trans (st' := SystemState.rewriteObject _ _ _ _) ?_
           (SystemState.RunQueueStage.toFrame (SystemState.RunQueueStage.updateTcb _ _
@@ -2262,8 +2262,8 @@ def yieldToRequeueImpl (st : SystemState) (home : Concurrency.CoreId) (t : SeLe4
   funext st home t p
   unfold yieldToRequeue yieldToRequeueImpl
   by_cases hs : st.scheduler.currentOnCore home = some t
-  · rw [if_pos hs, if_pos ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mp hs)]
-  · rw [if_neg hs, if_neg (fun h' => hs ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mpr h'))]
+  · rw [ite_eq_left hs, ite_eq_left ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mp hs)]
+  · rw [ite_eq_right hs, ite_eq_right (fun h' => hs ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mpr h'))]
 
 /-- **The linked branch's writes before its scheduling point**: the link, the
 target off core `c`'s queue, the caller off `c`'s slot, and the two head

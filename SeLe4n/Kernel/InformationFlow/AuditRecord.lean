@@ -780,9 +780,12 @@ the slot's event `e` replaced — the actor's two inside the slot's actor cell
 (`DeclassificationActor.overwrite`) and the snapshot's ten inside its words cell
 (`TaintWords.overwrite`) — so a slot the ring alone holds (`AuditRing.fresh`) is
 rewritten without building a record, an actor or a `TaintWords`.  The stamp is
-read back through `e`, so `e` stays live and its cell is the one written.  The
-result is the event of those fields whatever `e` held (`overwrite_eq`). -/
-@[inline] def _root_.SeLe4n.Kernel.DeclassificationEvent.overwrite (e : DeclassificationEvent)
+read back through `e`, so `e` stays live and its cell is the one written.  Out
+of line, so the cell is tested for reuse after the array has given up its
+reference (`recordEventSlots`): inlined, the test ran while the array still held
+the slot, and every record built a fresh event.  The result is the event of
+those fields whatever `e` held (`overwrite_eq`). -/
+@[noinline] def _root_.SeLe4n.Kernel.DeclassificationEvent.overwrite (e : DeclassificationEvent)
     (srcDomain dstDomain : SecurityDomain) (targetId : SeLe4n.ObjId) (stamp : UInt64)
     (c : Concurrency.CoreId) (subject : SeLe4n.ThreadId) (actorDomain : SecurityDomain)
     (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64) (wc : UInt64) (ws : Bool) : DeclassificationEvent :=
@@ -856,7 +859,7 @@ theorem recordEvent_eq (r : AuditRing)
     have hI : (r.slotWord r.lengthWord).toUInt16.toNat = slotOf (r.epoch + r.length) := by
       rw [UInt64.toNat_toUInt16, slotWord_toNat]
       exact Nat.mod_eq_of_lt (Nat.lt_trans (slotOf_lt _) (by decide))
-    rw [dif_pos h, dif_pos hL]
+    rw [dite_eq_left h, dite_eq_left hL]
     congr 1
     apply Vector.ext
     intro i hi
@@ -865,7 +868,7 @@ theorem recordEvent_eq (r : AuditRing)
     split <;> simp_all
   · have hL : ¬ r.length < maxDeclassificationAuditEntries :=
       fun hL => h (UInt64.lt_iff_toNat_lt.mpr hL)
-    rw [dif_neg h, dif_neg hL]
+    rw [dite_eq_right h, dite_eq_right hL]
 
 /-- WS-ZA ZA5.10: **drain `k` entries**: the epoch advances by `k` and the
 window loses its first `k` entries; the slots are not written.  A drain past the
@@ -941,11 +944,11 @@ theorem dropFrontW_eq (r : AuditRing) (k : UInt64) (hk : k.toNat ≤ r.length) :
   have hk' : k ≤ r.lengthWord := UInt64.le_iff_toNat_le.mpr hk
   unfold dropFrontW dropFront
   by_cases h : r.drainAdmitted k.toNat = true
-  · rw [dif_pos ⟨hk', hA.trans h⟩, dif_pos h]
+  · rw [dite_eq_left ⟨hk', hA.trans h⟩, dite_eq_left h]
     refine mk_congr ?_ ?_
     · rw [length, ← UInt64.toNat_sub_of_le _ _ hk', UInt64.ofNat_toNat]
     · rw [UInt64.ofNat_toNat]
-  · rw [dif_neg (fun h' => h (hA.symm.trans h'.2)), dif_neg h]
+  · rw [dite_eq_right (fun h' => h (hA.symm.trans h'.2)), dite_eq_right h]
 
 /-- WS-ZA ZA5.10: the ring's drain is the list trail's `drop`. -/
 @[simp] theorem toList_dropFront (r : AuditRing) (k : Nat) (h : r.drainAdmitted k = true) :

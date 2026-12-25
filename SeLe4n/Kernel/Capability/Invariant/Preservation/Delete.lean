@@ -69,7 +69,7 @@ theorem cspaceDeleteSlotCore_slotCapAt {st st' : SystemState} {addr : SlotRef}
   obtain ⟨o, hPre, -, hStore⟩ := cspaceDeleteSlotCore_ok hStep
   refine ⟨?_, fun r hr => SystemState.slotCapAt_storeObject_ne hObjInv hPre hStore
     (fun s' hs => KernelObject.slotCap_removeSlotCap_ne o hs) r hr⟩
-  rw [SystemState.slotCapAt_storeObject hObjInv hStore, if_pos rfl,
+  rw [SystemState.slotCapAt_storeObject hObjInv hStore, ite_eq_left rfl,
     KernelObject.slotCap_removeSlotCap_self]
 
 /-- Core preservation theorem for `cspaceDeleteSlotCore` (no CDT guard): the
@@ -283,7 +283,7 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
         · rfl
         · next hm =>
           rcases hr with hr | hr
-          · rw [if_neg hm] at hr; exact hSub r hr
+          · rw [ite_eq_right hm] at hr; exact hSub r hr
           · exact absurd hr hm) (fun _ h => h) fun r o h => .inl (hNm _ _ (fun _ => rfl) o ⟨r, h⟩),
       fun _ => rfl⟩
     (fun acc slot cap hLk h => by
@@ -308,16 +308,16 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
               have hNm : ¬ (spliceDeletedCdtNode acc ⟨cnodeId, slot⟩).cdt.mentions ⟨cnodeId, slot⟩ := by
                 rw [spliceDeletedCdtNode_cdt]
                 exact CapDerivationTree.spliceNode_not_mentions_self _ _ g3
-              simp only [if_neg hNm]
+              simp only [ite_eq_right hNm]
               rw [hA.slotCapAt, g9]; exact hGone slot cap hLk (Bool.eq_false_iff.mpr hK))
             (fun r _ hr => by
               by_cases hm' : (spliceDeletedCdtNode acc ⟨cnodeId, slot⟩).cdt.mentions r
               · have hm : acc.cdt.mentions r := by
                   rw [spliceDeletedCdtNode_cdt] at hm'
                   exact CapDerivationTree.spliceNode_mentions _ _ _ hm'
-                rw [if_pos hm', if_pos hm]
+                rw [ite_eq_left hm', ite_eq_left hm]
               · have hr := hr.resolve_right hm'
-                rw [if_neg hm'] at hr ⊢
+                rw [ite_eq_right hm'] at hr ⊢
                 rw [hA.slotCapAt] at hr ⊢
                 split
                 · rw [g9] at hr ⊢; exact hSub r hr
@@ -326,15 +326,15 @@ theorem detachRevokedSlots_preserves (st : SystemState) (cnodeId : SeLe4n.ObjId)
               (by rw [spliceDeletedCdtNode, SystemState.cdtSplice_irqSignalLines]) o hp)
             (fun r o h => .inl (hNm _ _ (fun x => (hA.slotCapAt x).trans (g9 x)) o (by
               by_cases hm : acc.cdt.mentions r
-              · exact ⟨r, (SystemState.namesAt_of_eq (by simp only [if_pos hm])).mp h⟩
+              · exact ⟨r, (SystemState.namesAt_of_eq (by simp only [ite_eq_left hm])).mp h⟩
               · have h' := (SystemState.namesAt_of_eq (cap := st.slotCapAt) (r := r)
-                  (by simp only [if_neg hm]; exact g9 r)).mp h
+                  (by simp only [ite_eq_right hm]; exact g9 r)).mp h
                 exact ⟨r, (SystemState.namesAt_of_eq
                   (hSub r (SystemState.namesAt_occupied h'))).mp h'⟩)))
             (fun hc => by
               have hm : acc.cdt.mentions ⟨cnodeId, slot⟩ :=
                 (CapDerivationTree.mentions_iff _ _).mpr (.inr (.inl hc))
-              simp only [if_pos hm]
+              simp only [ite_eq_left hm]
               rw [hOrig slot cap hLk (Bool.eq_false_iff.mpr hK)]; exact Option.some_ne_none _),
           fun r => (hA.slotCapAt r).trans (g9 r)⟩)
     (fun acc slot cap hL h c hL' hK => by
@@ -528,7 +528,7 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
               (fun r hr => by
                 rw [SystemState.slotCapAt_storeObject hObjInv hStore] at hr ⊢
                 by_cases hc : r.cnode = addr.cnode
-                · rw [if_pos hc] at hr ⊢
+                · rw [ite_eq_left hc] at hr ⊢
                   rw [SystemState.slotCapAt_eq_bind, hc, hPre]
                   cases hl : (preCn.revokeTargetLocal addr.slot parent.target).lookup r.slot with
                   | none => simp [KernelObject.slotCap, hl] at hr
@@ -536,10 +536,10 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
                     have := CNode.lookup_revokeTargetLocal_sub preCn addr.slot parent.target r.slot c
                       (CNode.slotsUnique_holds _) hl
                     simp only [Option.bind_some, KernelObject.slotCap, hl, this]
-                · rw [if_neg hc])
+                · rw [ite_eq_right hc])
               (fun s c hL _ => (SystemState.slotCapAt_of_object (r := ⟨addr.cnode, s⟩) hPre).trans hL)
               (fun s c hL hK => by
-                rw [SystemState.slotCapAt_storeObject hObjInv hStore, if_pos rfl]
+                rw [SystemState.slotCapAt_storeObject hObjInv hStore, ite_eq_left rfl]
                 exact CNode.lookup_revokeTargetLocal_of_not_keeps preCn addr.slot parent.target s c
                   (CNode.slotsUnique_holds _) hL hK)
               (fun r o ⟨c, hc, ho⟩ => by
@@ -554,7 +554,7 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
                         Bool.not_eq_false', beq_iff_eq] at hK
                       exact hK.2
                     refine ⟨addr, parent, ?_, by rw [← Capability.namedObject_of_target ht]; exact ho⟩
-                    rw [hRead, if_pos rfl]
+                    rw [hRead, ite_eq_left rfl]
                     exact CNode.lookup_revokeTargetLocal_of_keeps preCn addr.slot parent.target _ _
                       (CNode.slotsUnique_holds _)
                       ((SystemState.slotCapAt_of_object (r := addr) hPre).symm.trans
@@ -562,10 +562,10 @@ theorem cspaceRevoke_preserves_capabilityInvariantBundle
                           ((cspaceLookupSlot_ok_iff_lookupSlotCap st addr parent).mp hLookup2))) (by simp [CNode.revokeTargetLocalKeeps])
                   | true =>
                     refine ⟨r, c, ?_, ho⟩
-                    rw [hRead, if_pos hcn]
+                    rw [hRead, ite_eq_left hcn]
                     exact CNode.lookup_revokeTargetLocal_of_keeps preCn addr.slot parent.target _ _
                       (CNode.slotsUnique_holds _) hcR hK
-                · exact ⟨r, c, by rw [hRead, if_neg hcn]; exact hc, ho⟩)
+                · exact ⟨r, c, by rw [hRead, ite_eq_right hcn]; exact hc, ho⟩)
   exact ⟨cspaceLookupSound_holds st',
     hComp', hAcyclic', hDepth', hObjInv',
     cspaceRevoke_preserves_capTargetKindBacked st st' addr hRCPV hObjInv hStep, hLinks', hShape'⟩

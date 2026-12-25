@@ -127,8 +127,8 @@ theorem BootLinks.Sound.step {st₀ : SystemState} (hInv₀ : st₀.objects.invE
   | some cap =>
     simp only
     by_cases hr : r ∈ a.done
-    · rw [if_pos hr]; exact ⟨hR, hL, hM, hD, hW, hLast, hRoots, hEd, hRT, hDR, P, hP, hC⟩
-    rw [if_neg hr]
+    · rw [ite_eq_left hr]; exact ⟨hR, hL, hM, hD, hW, hLast, hRoots, hEd, hRT, hDR, P, hP, hC⟩
+    rw [ite_eq_right hr]
     have hrN : ¬ a.st.cdt.mentions r := fun e => hr ((hM r).mp e)
     have hrO : a.st.slotInObject r := SystemState.slotInObject_of_slotCapAt (by rw [hc]; simp)
     have hrD : st₀.slotCapAt r ≠ none := by rw [← hCap, hc]; simp
@@ -359,8 +359,8 @@ theorem bootLinkSlot_done (a : BootLinks) (r : SlotRef) :
   | some cap =>
     simp only
     by_cases hr : r ∈ a.done
-    · rw [if_pos hr]; exact ⟨fun _ h => h, fun _ => hr⟩
-    · rw [if_neg hr]
+    · rw [ite_eq_left hr]; exact ⟨fun _ h => h, fun _ => hr⟩
+    · rw [ite_eq_right hr]
       split
       · exact ⟨fun _ h => List.mem_cons_of_mem _ h, fun _ => List.mem_cons_self ..⟩
       · exact ⟨fun _ h => List.mem_cons_of_mem _ h, fun _ => List.mem_cons_self ..⟩
@@ -511,7 +511,7 @@ theorem tabledRange_fits (r : Nat × Nat) :
   · decide
 
 theorem tabledRange_of_le {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) : tabledRange r = r :=
-  if_pos h
+  ite_eq_left h
 
 /-- The pool of the range `r`, which ends below `2 ^ 32` (`bootIdPool`). -/
 def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32) : ObjIdPool :=

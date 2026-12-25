@@ -522,7 +522,7 @@ resolves. -/
 theorem callerExtraCapAddr?_zero (st : SystemState) (tid : SeLe4n.ThreadId) (i : Nat) :
     callerExtraCapAddr? st tid 0 i = none := by
   unfold callerExtraCapAddr?
-  rw [Nat.zero_min, if_neg (Nat.not_lt_zero i)]
+  rw [Nat.zero_min, ite_eq_right (Nat.not_lt_zero i)]
 
 /-- **Whether a caller's extra capabilities fail, in continuation form**
 (`callerExtraCapsFault?`, `callerExtraCapsFailK_eq`): `onFail` when one of the

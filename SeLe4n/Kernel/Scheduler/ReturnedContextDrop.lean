@@ -67,20 +67,20 @@ def descheduleKeepingCurrentOnCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId
       SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid = true := by
     exact SchedulerState.currentOnCore_eq_some_iff _ _ _
   by_cases h : st.scheduler.currentOnCore c = some tid
-  · rw [if_pos h, if_pos (hIff.mp h)]
-  · rw [if_neg h, if_neg (fun h' => h (hIff.mpr h'))]
+  · rw [ite_eq_left h, ite_eq_left (hIff.mp h)]
+  · rw [ite_eq_right h, ite_eq_right (fun h' => h (hIff.mpr h'))]
 
 /-- The holder-only deschedule leaves a holder that is current on `c` current. -/
 theorem descheduleKeepingCurrentOnCore_of_current (st : SystemState) (tid : SeLe4n.ThreadId)
     (c : CoreId) (h : st.scheduler.currentOnCore c = some tid) :
     descheduleKeepingCurrentOnCore st tid c = st := by
-  unfold descheduleKeepingCurrentOnCore; rw [if_pos h]
+  unfold descheduleKeepingCurrentOnCore; rw [ite_eq_left h]
 
 /-- Off the current slot, the holder-only deschedule is `descheduleAtPlacement`. -/
 theorem descheduleKeepingCurrentOnCore_of_not_current (st : SystemState) (tid : SeLe4n.ThreadId)
     (c : CoreId) (h : st.scheduler.currentOnCore c ≠ some tid) :
     descheduleKeepingCurrentOnCore st tid c = descheduleAtPlacement st tid := by
-  unfold descheduleKeepingCurrentOnCore; rw [if_neg h]
+  unfold descheduleKeepingCurrentOnCore; rw [ite_eq_right h]
 
 /-- **One deschedule, either outcome**: a property the identity and
 `descheduleAtPlacement` both carry, the holder-only deschedule carries.  Every
@@ -332,7 +332,7 @@ theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : UIn
 theorem dropReturnedContextCaller_of_not_returnable (caller? : Option SeLe4n.ThreadId)
     (post : SystemState) (c : CoreId) :
     dropReturnedContextCaller false caller? post c = post := by
-  unfold dropReturnedContextCaller; rw [if_neg Bool.false_ne_true]
+  unfold dropReturnedContextCaller; rw [ite_eq_right Bool.false_ne_true]
 
 /-- **One drop, either outcome**: a property the identity and the removal of a
 thread at core `c` both carry, the drop carries. -/
@@ -342,15 +342,15 @@ theorem dropReturnedContextCaller_induct (P : SystemState → SystemState → Pr
     P post (dropReturnedContextCaller returnable caller? post c) := by
   unfold dropReturnedContextCaller
   by_cases hR : returnable = true
-  · rw [if_pos hR]
+  · rw [ite_eq_left hR]
     cases caller? with
     | none => exact hId
     | some t =>
       dsimp only
       by_cases hC : post.scheduler.currentOnCore c = some t ∧ threadUnboundAt post t = true
-      · rw [if_pos hC]; exact hD t
-      · rw [if_neg hC]; exact hId
-  · rw [if_neg hR]; exact hId
+      · rw [ite_eq_left hC]; exact hD t
+      · rw [ite_eq_right hC]; exact hId
+  · rw [ite_eq_right hR]; exact hId
 
 /-- The drop keeps the run queues in agreement with the links. -/
 theorem dropReturnedContextCaller_runQueueStage (returnable : Bool)
@@ -376,14 +376,14 @@ theorem dropReturnedContextCaller_not_current_unbound (caller : SeLe4n.ThreadId)
         some caller ∧
       threadUnboundAt (dropReturnedContextCaller true (some caller) post c) caller = true) := by
   unfold dropReturnedContextCaller
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
   dsimp only
   by_cases hC : post.scheduler.currentOnCore c = some caller ∧ threadUnboundAt post caller = true
-  · rw [if_pos hC]
+  · rw [ite_eq_left hC]
     intro ⟨hCur, _⟩
     rw [removeRunnableOnCore_scheduler] at hCur
     simp [hC.1] at hCur
-  · rw [if_neg hC]; exact hC
+  · rw [ite_eq_right hC]; exact hC
 
 /-- **The drop vacates the slot it takes**, so the local successor rule
 (`CoreDispatch.localSuccessorNeededFrom`, keyed on a vacated slot) chooses
@@ -393,9 +393,9 @@ theorem dropReturnedContextCaller_currentOnCore_none (caller : SeLe4n.ThreadId)
     (hU : threadUnboundAt post caller = true) :
     (dropReturnedContextCaller true (some caller) post c).scheduler.currentOnCore c = none := by
   unfold dropReturnedContextCaller
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
   dsimp only
-  rw [if_pos ⟨hCur, hU⟩, removeRunnableOnCore_scheduler]
+  rw [ite_eq_left ⟨hCur, hU⟩, removeRunnableOnCore_scheduler]
   simp [hCur]
 
 end SeLe4n.Kernel

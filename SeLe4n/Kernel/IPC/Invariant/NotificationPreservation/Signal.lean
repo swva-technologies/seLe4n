@@ -389,7 +389,7 @@ theorem notificationWaitPark_preserves_schedulerInvariantBundle
                   | some x =>
                     by_cases hEq' : x = waiter
                     · subst hEq'; simp
-                    · rw [if_neg (show ¬(some x = some waiter) from fun h => hEq' (Option.some.inj h))]
+                    · rw [ite_eq_right (show ¬(some x = some waiter) from fun h => hEq' (Option.some.inj h))]
                       show x ∉ (removeRunnable st'' waiter).scheduler.runnable
                       have hNotMem : x ∉ st.scheduler.runnable := by
                         have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
@@ -402,7 +402,7 @@ theorem notificationWaitPark_preserves_schedulerInvariantBundle
                   | some x =>
                     by_cases hEq' : x = waiter
                     · subst hEq'; simp
-                    · rw [if_neg (show ¬(some x = some waiter) from fun h => hEq' (Option.some.inj h))]
+                    · rw [ite_eq_right (show ¬(some x = some waiter) from fun h => hEq' (Option.some.inj h))]
                       refine (removeRunnable_objectsAgreeOffRunLinks _ _).exists_tcb_iff.mpr ?_
                       show ∃ tcb, st''.objects[x.toObjId]? = some (.tcb tcb)
                       have hCTV' : ∃ tcb', st.objects[x.toObjId]? = some (.tcb tcb') := by

@@ -224,13 +224,13 @@ theorem returnDonatedSchedContext_stepCovers (e : CoreId) {st st' : SystemState}
       split
       · intro h; cases h
       cases outerCallerAcceptable st serverTid originalOwner newOwner? with
-      | false => simp only [Bool.not_false, if_true]; intro h; cases h
+      | false => simp only [Bool.not_false, ite_true]; intro h; cases h
       | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, if_false]
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       cases donationRecipientAcceptable st originalOwner with
-      | false => simp only [Bool.not_false, if_true]; intro h; cases h
+      | false => simp only [Bool.not_false, ite_true]; intro h; cases h
       | true =>
-      simp only [Bool.not_true, Bool.false_eq_true, if_false]
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
       cases donationHeadOf? st scId sc with
       | error _ => intro h; cases h
       | ok head? =>

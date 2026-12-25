@@ -1534,7 +1534,7 @@ private theorem returnDonatedSchedContext_ok_boundServer {st st' : SystemState}
     rw [hSc] at h
     refine ⟨sc, (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hSc, ?_⟩
     by_cases hB : (sc.boundThread != some serverTid) = true
-    · simp only [hB, if_true] at h; cases h
+    · simp only [hB, ite_true] at h; cases h
     · simpa using hB
 
 /-- The donation return preserves the projection when what it rewrites is out of
@@ -1618,7 +1618,7 @@ theorem returnDonatedSchedContext_preserves_projection
           unfold lookupTcb SystemState.getTcb? at hL1' ⊢
           split at hL1'
           · cases hL1'
-          · rw [if_neg (by assumption), hClientSt]
+          · rw [ite_eq_right (by assumption), hClientSt]
         have hU := (donationRecipientAcceptable_eq_of_some st originalOwner clientTcb hLk).symm.trans
           hRecip
         have hU' : clientTcb.schedContextBinding = .unbound := by
@@ -1840,7 +1840,7 @@ theorem receiveLoanReturnHidden_of_sameSchedContextBindings {ctx : LabelingConte
     unfold lookupTcb SystemState.getTcb? at hLk' ⊢
     split at hLk'
     · cases hLk'
-    · rw [if_neg (by assumption), hT]
+    · rw [ite_eq_right (by assumption), hT]
   exact hL t sc o hLk0 (hEq.trans hB)
 
 /-- U4-B: endpointReceiveDual at a non-observable endpoint preserves projection.
@@ -1918,7 +1918,7 @@ theorem endpointReceiveDual_preserves_projection
               ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
             case neg =>
               -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [if_neg hLk] at hStep
+              rw [ite_eq_right hLk] at hStep
               cases hIpc : storeTcbIpcStateAndMessage st1 sender .ready none with
               | error e => simp [hIpc] at hStep
               | ok st2 =>
@@ -1941,7 +1941,7 @@ theorem endpointReceiveDual_preserves_projection
                   rw [storeTcbIpcStateAndMessage_preserves_projection ctx observer
                       (st2.updateTcb sender (TCB.inactiveAfterCall true)) st3 receiver .ready _ hReceiverObjHigh hObjInvEns hPend,
                       hProjEns, hProjIpc, hProjPop]
-            rw [if_pos hLk] at hStep
+            rw [ite_eq_left hLk] at hStep
             cases hIpc : storeTcbIpcStateAndMessage st1 sender
                 (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
@@ -2110,7 +2110,7 @@ theorem endpointReceiveDual_preserves_projection
                   cases hb : st.replyStashValid replyId with
                   | false => simp [hb] at hStep
                   | true => rfl
-                rw [if_pos hValid] at hStep
+                rw [ite_eq_left hValid] at hStep
                 cases hStash : storeObject receiver.toObjId
                     (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
                     (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
@@ -2267,7 +2267,7 @@ theorem endpointCall_preserves_projection
         -- and leaves the caller `Inactive` (`callRendezvousLinks`).
         by_cases hLk : callRendezvousLinks st r payload = true
         case neg =>
-          rw [if_neg hLk] at hStep
+          rw [ite_eq_right hLk] at hStep
           cases hPop : endpointQueuePopHead endpointId true st with
           | error e => simp [hPop] at hStep
           | ok triple =>
@@ -2303,7 +2303,7 @@ theorem endpointCall_preserves_projection
                     (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _ hObjInv2)),
                   removeRunnable_preserves_projection ctx observer _ caller hCallerHigh,
                   ensureRunnable_preserves_projection ctx observer st2 receiver hRecvHigh, hProjTcb, hProjPop]
-        rw [if_pos hLk] at hStep
+        rw [ite_eq_left hLk] at hStep
         -- Path 1: Receiver waiting — PopHead + storeTcbIpcStateAndMessage(receiver) +
         -- ensureRunnable(receiver) + storeTcbIpcState(caller) + removeRunnable(caller)
         cases hPop : endpointQueuePopHead endpointId true st with
@@ -4338,7 +4338,7 @@ theorem threadSlotSet_keepsHidden (ctx : LabelingContext) (observer : IfObserver
   unfold threadSlotSet at hc
   dsimp only at hc
   rw [retireFinalObject_slotCapAt _ _ _ _ hI1, threadSlotCopied_slotCapAt hObjInv hT hs,
-    if_neg (fun h => absurd h.2 hne)] at hc
+    ite_eq_right (fun h => absurd h.2 hne)] at hc
   exact hHidB c o hc hn
 
 /-- WS-SX SX53.2 part 5: **a thread slot's set keeps another of its slots' root
@@ -4358,7 +4358,7 @@ theorem threadSlotSet_keepsRootPoolHidden (ctx : LabelingContext) (observer : If
   unfold threadSlotSet at hc'
   dsimp only at hc'
   rw [retireFinalObject_slotCapAt _ _ _ _ hI1, threadSlotCopied_slotCapAt hObjInv hT hs,
-    if_neg (fun h => absurd h.2 hne)] at hc'
+    ite_eq_right (fun h => absurd h.2 hne)] at hc'
   exact (hB c o hc' hn).of_root_back
     (fun r hr => threadSlotSet_vspaceRoot_back ec hObjInv hT slot srcCNode srcSlot rights data hr)
     (.trans (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data)

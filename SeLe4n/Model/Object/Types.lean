@@ -501,10 +501,10 @@ thread with no root), else the capability to `id` with those rights alone. -/
     TCB.spaceCellObject (TCB.spaceCellOf id rights) = id := by
   unfold TCB.spaceCellObject TCB.spaceCellOf
   by_cases h : id.isReserved
-  · simp only [h, if_true]
+  · simp only [h, ite_true]
     cases id with
     | mk v => simp only [SeLe4n.ObjId.isReserved, beq_iff_eq] at h; subst h; rfl
-  · simp only [h, Bool.false_eq_true, if_false, Capability.of_target]
+  · simp only [h, Bool.false_eq_true, ite_false, Capability.of_target]
 
 /-- The CSpace root slot naming CNode `id` with seL4's root-capability guard
 `guard` of `guardSize` bits (`cnodeGuard`, `cnodeGuardSize`): empty for the
@@ -519,10 +519,10 @@ is a zero guard of `64 - radix` bits, so a one-level root resolves a whole
     TCB.spaceCellObject (TCB.cspaceCellOf id guard guardSize) = id := by
   unfold TCB.spaceCellObject TCB.cspaceCellOf
   by_cases h : id.isReserved
-  · simp only [h, if_true]
+  · simp only [h, ite_true]
     cases id with
     | mk v => simp only [SeLe4n.ObjId.isReserved, beq_iff_eq] at h; subst h; rfl
-  · simp only [h, Bool.false_eq_true, if_false, Capability.withCNodeGuard_target,
+  · simp only [h, Bool.false_eq_true, ite_false, Capability.withCNodeGuard_target,
       Capability.of_target]
 
 /-- The four slots of a thread whose CSpace root is CNode `c`, named with
@@ -2854,16 +2854,16 @@ theorem mem_adopt {l xs : List UntypedChild} {x : SeLe4n.ObjId} {c : UntypedChil
   constructor
   · rintro ⟨ch, hch, hc⟩
     by_cases e : ch.objId = x
-    · rw [if_pos e] at hc
+    · rw [ite_eq_left e] at hc
       obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hc
       obtain ⟨hk, hn⟩ := List.mem_filter.mp hk
       exact .inr ⟨ch, hch, e, k, hk, by simpa using hn, rfl⟩
-    · rw [if_neg e, List.mem_singleton] at hc
+    · rw [ite_eq_right e, List.mem_singleton] at hc
       subst hc; exact .inl ⟨hch, e⟩
   · rintro (⟨hc, hn⟩ | ⟨ch, hch, e, k, hk, hn, rfl⟩)
-    · exact ⟨c, hc, by rw [if_neg hn]; exact List.mem_singleton_self c⟩
+    · exact ⟨c, hc, by rw [ite_eq_right hn]; exact List.mem_singleton_self c⟩
     · exact ⟨ch, hch, by
-        rw [if_pos e]
+        rw [ite_eq_left e]
         exact List.mem_map.mpr ⟨k, List.mem_filter.mpr ⟨hk, by simpa using hn⟩, rfl⟩⟩
 
 end UntypedChild
@@ -3204,7 +3204,7 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
   | 45 | 46 | 47 | 48 | 49 | 50 => rfl
-  | n + 51 => simp [ofNat?, encodingBound, retiredNumbers]
+  | n + 51 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -3304,7 +3304,7 @@ theorem isSome_ofWord? (w : UInt64) : (ofWord? w).isSome = wordNames w := by
   unfold ofWord? wordNames
   generalize (0 - w) = v
   by_cases h : v < 0x100000000
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     rcases Nat.lt_or_ge v.toNat 12 with hSmall | hSmall
     · have hv : v = UInt64.ofNat v.toNat := by simp
       rw [isSome_ofNumber?_small v.toNat hSmall, ← hv]
@@ -3314,7 +3314,7 @@ theorem isSome_ofWord? (w : UInt64) : (ofWord? w).isSome = wordNames w := by
       symm; simp only [Option.isSome_none, decide_eq_false_iff_not]
       have h1 : (1 : UInt64) ≤ v := by rw [UInt64.le_iff_toNat_le]; simp; omega
       rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub_of_le _ _ h1]; simp; omega
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     symm; simp only [Option.isSome_none, decide_eq_false_iff_not]
     rw [UInt64.lt_iff_toNat_lt] at h; simp at h
     have h1 : (1 : UInt64) ≤ v := by rw [UInt64.le_iff_toNat_le]; simp; omega
@@ -3774,7 +3774,7 @@ theorem encode_decode_roundtrip (mi : MessageInfo)
       = mi.capsUnwrapped := by omega
   have e4 : (mi.length + mi.extraCaps * 128 + mi.capsUnwrapped * 512 + mi.label * 4096) / 4096
       = mi.label := by omega
-  rw [e1, e2, e3, e4, Nat.min_eq_left hLen, if_pos hLabel]
+  rw [e1, e2, e3, e4, Nat.min_eq_left hLen, ite_eq_left hLabel]
 
 end MessageInfo
 
@@ -3860,23 +3860,24 @@ offset from the base against the count, with no `Nat` made of the id. -/
 
 @[csimp] theorem isIrqNodeObjId_eq_impl : @isIrqNodeObjId = @isIrqNodeObjIdImpl := by
   funext count oid
-  unfold isIrqNodeObjId isIrqNodeObjIdImpl irqNodeIdBase SeLe4n.ObjId.toNat
+  have hv : oid.toNat = oid.word.toNat := rfl
+  unfold isIrqNodeObjId isIrqNodeObjIdImpl irqNodeIdBase
   by_cases h : (0x7006 : UInt64) ≤ oid.word
-  · have hn : 0x7006 ≤ oid.word.toNat := by
-      rw [UInt64.le_iff_toNat_le] at h; simpa using h
-    have hs : (oid.word - 0x7006).toNat = oid.word.toNat - 0x7006 :=
-      UInt64.toNat_sub_of_le _ _ h
+  · have hn : 0x7006 ≤ oid.toNat := by
+      rw [hv]; rw [UInt64.le_iff_toNat_le] at h; simpa using h
+    have hs : (oid.word - 0x7006).toNat = oid.toNat - 0x7006 := by
+      rw [hv]; exact UInt64.toNat_sub_of_le _ _ h
     have hw := wordLtNat_iff (oid.word - 0x7006) count
     rw [hs] at hw
-    simp only [SeLe4n.ObjId.val, decide_eq_true hn, decide_eq_true h, Bool.true_and]
+    simp only [decide_eq_true hn, decide_eq_true h, Bool.true_and]
     cases hc : wordLtNat (oid.word - 0x7006) count
     · simp only [hc, Bool.false_eq_true, false_iff] at hw
       simp only [decide_eq_false_iff_not]; omega
     · simp only [hc, true_iff] at hw
       simp only [decide_eq_true_eq]; omega
-  · have hn : ¬ 0x7006 ≤ oid.word.toNat := by
-      rw [UInt64.le_iff_toNat_le] at h; simpa using h
-    simp only [SeLe4n.ObjId.val, decide_eq_false hn, decide_eq_false h, Bool.false_and]
+  · have hn : ¬ 0x7006 ≤ oid.toNat := by
+      rw [hv]; rw [UInt64.le_iff_toNat_le] at h; simpa using h
+    simp only [decide_eq_false hn, decide_eq_false h, Bool.false_and]
 
 /-- Distinct lines have distinct nodes (lines below `2^32`, as every board's
 are: `InterruptLineSet.capacity`). -/
@@ -3891,6 +3892,7 @@ theorem irqNodeId_injective {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32)
 /-- A line's node is in the reserved range of every board that has the line. -/
 theorem isIrqNodeObjId_irqNodeId {count line : Nat} (h : line < count) (hc : count ≤ 2 ^ 32) :
     isIrqNodeObjId count (irqNodeId line) = true := by
-  simp only [isIrqNodeObjId, irqNodeId, SeLe4n.ObjId.toNat, Bool.and_eq_true, decide_eq_true_eq]
-  rw [SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)]
+  unfold isIrqNodeObjId irqNodeId
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  rw [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)]
   omega

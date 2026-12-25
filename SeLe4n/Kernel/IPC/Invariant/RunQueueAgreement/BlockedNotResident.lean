@@ -319,7 +319,7 @@ theorem perCoreRescheduleEntryState_preserves_blockedNotResident (coreId : UInt6
       (saveCapturedTrapFrameAt_residentCode st coreId frame) ?_).2, .of_stateMono hM⟩
     show stepCovers _ _ (perCoreRescheduleStep _ coreId)
     unfold perCoreRescheduleStep
-    rw [dif_pos h]
+    rw [dite_eq_left h]
     split
     · rename_i st' h'
       exact handleRescheduleSgiOnCore_stepCovers _ _ st' hInvS h'
@@ -441,7 +441,7 @@ theorem switchDomainOnCore_stateMono {st st' : SystemState} {c : CoreId}
       show _ = if c' = c then _ else _
       by_cases hc : c' = c
       · subst hc; simp
-      · rw [if_neg hc]
+      · rw [ite_eq_right hc]
         simp only [SchedulerState.setDomainScheduleIndexOnCore_currentOnCore,
           SchedulerState.setDomainTimeRemainingOnCore_currentOnCore,
           SchedulerState.setActiveDomainOnCore_currentOnCore]
@@ -841,14 +841,14 @@ theorem faultEntryState_preserves_blockedNotResident (lctx : LabelingContext)
       (saveCapturedTrapFrameAt_residentCode st coreId (some frame)) ?_).2,
       (readyKeptExcept.of_stateMono hSM).trans ((?_ : readyKeptStage _ _ _) hInvS hRS)⟩
     · unfold faultEntryStep
-      rw [dif_pos h]
+      rw [dite_eq_left h]
       split
       · split
         · exact stepCovers_refl _ _
         · exact faultEntryDeliver_stepCovers lctx _ _ ectx w _ hInvS
       · exact stepCovers_refl _ _
     · unfold faultEntryStep
-      rw [dif_pos h]
+      rw [dite_eq_left h]
       split
       · split
         · exact .refl _
@@ -858,7 +858,7 @@ theorem faultEntryState_preserves_blockedNotResident (lctx : LabelingContext)
       · exact .refl _
   · intro hc
     unfold faultEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc)]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedTrapFrameAt_residentCode st coreId (some frame), .of_stateMono hSM⟩
 
 /-- WS-ZA ZA6.19: **the unknown-syscall entry keeps a thread blocked in IPC
@@ -896,12 +896,12 @@ theorem unknownSyscallEntryState_preserves_blockedNotResident (lctx : LabelingCo
       (saveCapturedSyscallFrameAt_residentCode st coreId (some frame)) ?_).2,
       (readyKeptExcept.of_stateMono hSM).trans ((?_ : readyKeptStage _ _ _) hInvS hRS)⟩
     · unfold unknownSyscallEntryStep
-      rw [dif_pos h]
+      rw [dite_eq_left h]
       split
       · exact faultEntryDeliver_stepCovers lctx _ _ (unknownSyscallContext ectx) w _ hInvS
       · exact stepCovers_refl _ _
     · unfold unknownSyscallEntryStep
-      rw [dif_pos h]
+      rw [dite_eq_left h]
       split
       · exact (faultEntryDeliver_readyKeptStage lctx _ _ (unknownSyscallContext ectx) w _ ES.endpointHeads
             fun _ h => (ES.dequeued.runnable h).activeAt).mono
@@ -909,7 +909,7 @@ theorem unknownSyscallEntryState_preserves_blockedNotResident (lctx : LabelingCo
       · exact .refl _
   · intro hc
     unfold unknownSyscallEntryStep
-    rw [dif_neg (not_lt_of_coreIdOfUInt64?_none hc)]
+    rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedSyscallFrameAt_residentCode st coreId (some frame), .of_stateMono hSM⟩
 
 end SeLe4n.Kernel

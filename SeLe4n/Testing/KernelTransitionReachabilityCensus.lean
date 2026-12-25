@@ -79,9 +79,11 @@ A *suffix*, in every case: `Foo.bar._flat_ctor`, `Foo._sizeOf_inst`,
 reached by the derived predicates -- and `_cstage1` / `_cstage2` have **0** members
 in this build, kept because their absence is a code-generation configuration fact
 rather than a design one: a release build that emits them must not turn this census
-red. -/
+red.  `_f` is the functional Lean 4.37 extracts from each structurally recursive
+definition (`Elab/PreDefinition/Structural/Main.lean`), named after it and
+unfolded by the kernel in its place. -/
 def reservedFinalComponents : List String :=
-  ["_cstage1", "_cstage2", "_flat_ctor", "_sunfold", "_unsafe_rec", "_sizeOf_inst"]
+  ["_cstage1", "_cstage2", "_flat_ctor", "_sunfold", "_unsafe_rec", "_sizeOf_inst", "_f"]
 
 /-- Does this name END in a component the compiler reserves?
 
@@ -582,7 +584,7 @@ where
         else
           -- What the compiler runs in `c`'s place is reached with it: its
           -- `@[csimp]` replacement and its `@[implemented_by]` target.
-          let compiled := ((Lean.Compiler.CSimp.ext.getState env).map.find? c).toList ++
+          let compiled := (((Lean.Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toList ++
             (Lean.Compiler.getImplementedBy? env c).toList
           match (env.find? c).bind (·.value? (allowOpaque := true)) with
           | none => go (compiled ++ rest) seen fuel'
@@ -756,7 +758,7 @@ private inductive CensusWitnessPropCarrier : Prop where
   | mk (carried : Model.SystemState)
 
 /-- ...and the producer that must NOT be in the domain. -/
-private def censusWitnessPropositionProducer (st : Model.SystemState) :
+private theorem censusWitnessPropositionProducer (st : Model.SystemState) :
     CensusWitnessPropCarrier :=
   .mk st
 

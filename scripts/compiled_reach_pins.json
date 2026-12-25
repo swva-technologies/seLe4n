@@ -9,19 +9,15 @@
   "SeLe4n.Erased.instInhabited",
   "SeLe4n.Irq.instToString",
   "SeLe4n.Kernel.Architecture.AccessPermission.ctorElim",
-  "SeLe4n.Kernel.Architecture.AccessPermission.ctorIdx",
   "SeLe4n.Kernel.Architecture.AccessPermission.isReadOnly",
   "SeLe4n.Kernel.Architecture.AccessPermission.ofNat",
   "SeLe4n.Kernel.Architecture.AccessPermission.roAll.elim",
   "SeLe4n.Kernel.Architecture.AccessPermission.roEL1.elim",
   "SeLe4n.Kernel.Architecture.AccessPermission.rwAll.elim",
   "SeLe4n.Kernel.Architecture.AccessPermission.rwEL1.elim",
-  "SeLe4n.Kernel.Architecture.AccessPermission.toCtorIdx",
   "SeLe4n.Kernel.Architecture.AdapterErrorKind.ctorElim",
-  "SeLe4n.Kernel.Architecture.AdapterErrorKind.ctorIdx",
   "SeLe4n.Kernel.Architecture.AdapterErrorKind.invalidContext.elim",
   "SeLe4n.Kernel.Architecture.AdapterErrorKind.ofNat",
-  "SeLe4n.Kernel.Architecture.AdapterErrorKind.toCtorIdx",
   "SeLe4n.Kernel.Architecture.AdapterErrorKind.unsupportedBinding.elim",
   "SeLe4n.Kernel.Architecture.ArchAssumption.bootObjectTyping.elim",
   "SeLe4n.Kernel.Architecture.ArchAssumption.ctorElim",
@@ -31,11 +27,9 @@
   "SeLe4n.Kernel.Architecture.ArchAssumption.memoryAccessSafety.elim",
   "SeLe4n.Kernel.Architecture.ArchAssumption.ofNat",
   "SeLe4n.Kernel.Architecture.ArchAssumption.singleCoreOperation.elim",
-  "SeLe4n.Kernel.Architecture.ArchAssumption.toCtorIdx",
   "SeLe4n.Kernel.Architecture.AtomicLocation.shootdownAckOf",
   "SeLe4n.Kernel.Architecture.AtomicLocation.shootdownRoundLockAt",
   "SeLe4n.Kernel.Architecture.BarrierKind.ctorElim",
-  "SeLe4n.Kernel.Architecture.BarrierKind.ctorIdx",
   "SeLe4n.Kernel.Architecture.BarrierKind.dcCvacDsbIsh.elim",
   "SeLe4n.Kernel.Architecture.BarrierKind.dsbIsh.elim",
   "SeLe4n.Kernel.Architecture.BarrierKind.dsbIshst.elim",
@@ -50,9 +44,7 @@
   "SeLe4n.Kernel.Architecture.CacheBarrierKind.dsb_ish.elim",
   "SeLe4n.Kernel.Architecture.CacheBarrierKind.isb.elim",
   "SeLe4n.Kernel.Architecture.CacheBarrierKind.ofNat",
-  "SeLe4n.Kernel.Architecture.CacheBarrierKind.toCtorIdx",
   "SeLe4n.Kernel.Architecture.CacheBarrierSequence.ctorElim",
-  "SeLe4n.Kernel.Architecture.CacheBarrierSequence.ctorIdx",
   "SeLe4n.Kernel.Architecture.CacheBarrierSequence.leaf.elim",
   "SeLe4n.Kernel.Architecture.CacheBarrierSequence.sequenced.elim",
   "SeLe4n.Kernel.Architecture.CacheLineState.clean.elim",
@@ -60,11 +52,9 @@
   "SeLe4n.Kernel.Architecture.CacheLineState.dirty.elim",
   "SeLe4n.Kernel.Architecture.CacheLineState.invalid.elim",
   "SeLe4n.Kernel.Architecture.CacheLineState.ofNat",
-  "SeLe4n.Kernel.Architecture.CacheLineState.toCtorIdx",
   "SeLe4n.Kernel.Architecture.DCacheMaintenance.cleanByVA.elim",
   "SeLe4n.Kernel.Architecture.DCacheMaintenance.cleanInvalidateByVA.elim",
   "SeLe4n.Kernel.Architecture.DCacheMaintenance.ctorElim",
-  "SeLe4n.Kernel.Architecture.DCacheMaintenance.ctorIdx",
   "SeLe4n.Kernel.Architecture.DCacheMaintenance.invalidateByVA.elim",
   "SeLe4n.Kernel.Architecture.DCacheMaintenance.isClean",
   "SeLe4n.Kernel.Architecture.FaultLabel.debugException",
@@ -72,16 +62,13 @@
   "SeLe4n.Kernel.Architecture.FaultLabel.timeout",
   "SeLe4n.Kernel.Architecture.FaultReplyOutcome.abandon.elim",
   "SeLe4n.Kernel.Architecture.FaultReplyOutcome.ctorElim",
-  "SeLe4n.Kernel.Architecture.FaultReplyOutcome.ctorIdx",
   "SeLe4n.Kernel.Architecture.FaultReplyOutcome.restart.elim",
   "SeLe4n.Kernel.Architecture.FpAccessOutcome.ctorElim",
-  "SeLe4n.Kernel.Architecture.FpAccessOutcome.ctorIdx",
   "SeLe4n.Kernel.Architecture.FpAccessOutcome.inert.elim",
   "SeLe4n.Kernel.Architecture.FpAccessOutcome.load.elim",
   "SeLe4n.Kernel.Architecture.FpAccessOutcome.retry.elim",
   "SeLe4n.Kernel.Architecture.ICacheInvalidation.cleanRangeIallu.elim",
   "SeLe4n.Kernel.Architecture.ICacheInvalidation.ctorElim",
-  "SeLe4n.Kernel.Architecture.ICacheInvalidation.ctorIdx",
   "SeLe4n.Kernel.Architecture.ICacheInvalidation.iallu.elim",
   "SeLe4n.Kernel.Architecture.ICacheInvalidation.invalidatesInstruction",
   "SeLe4n.Kernel.Architecture.ICacheInvalidation.ivauPage.elim",
@@ -92,30 +79,24 @@
   "SeLe4n.Kernel.Architecture.IpcBufferRead.IpcBufferReadError.ofNat",
   "SeLe4n.Kernel.Architecture.IpcBufferRead.IpcBufferReadError.overflowIndexOutOfRange.elim",
   "SeLe4n.Kernel.Architecture.IpcBufferRead.IpcBufferReadError.threadNotFound.elim",
-  "SeLe4n.Kernel.Architecture.IpcBufferRead.IpcBufferReadError.toCtorIdx",
   "SeLe4n.Kernel.Architecture.IpcBufferRead.instReprIpcBufferReadError",
   "SeLe4n.Kernel.Architecture.IpcBufferRead.instReprIpcBufferReadError.repr",
   "SeLe4n.Kernel.Architecture.KernelCodeWriteSite.bootImageLoad.elim",
   "SeLe4n.Kernel.Architecture.KernelCodeWriteSite.carveScrub.elim",
   "SeLe4n.Kernel.Architecture.KernelCodeWriteSite.ctorElim",
   "SeLe4n.Kernel.Architecture.KernelCodeWriteSite.ofNat",
-  "SeLe4n.Kernel.Architecture.KernelCodeWriteSite.toCtorIdx",
   "SeLe4n.Kernel.Architecture.PageTableDescriptor.block.elim",
   "SeLe4n.Kernel.Architecture.PageTableDescriptor.ctorElim",
-  "SeLe4n.Kernel.Architecture.PageTableDescriptor.ctorIdx",
   "SeLe4n.Kernel.Architecture.PageTableDescriptor.invalid.elim",
   "SeLe4n.Kernel.Architecture.PageTableDescriptor.page.elim",
   "SeLe4n.Kernel.Architecture.PageTableDescriptor.table.elim",
   "SeLe4n.Kernel.Architecture.PageTableLevel.ctorElim",
-  "SeLe4n.Kernel.Architecture.PageTableLevel.ctorIdx",
   "SeLe4n.Kernel.Architecture.PageTableLevel.l0.elim",
   "SeLe4n.Kernel.Architecture.PageTableLevel.l1.elim",
   "SeLe4n.Kernel.Architecture.PageTableLevel.l2.elim",
   "SeLe4n.Kernel.Architecture.PageTableLevel.l3.elim",
   "SeLe4n.Kernel.Architecture.PageTableLevel.ofNat",
-  "SeLe4n.Kernel.Architecture.PageTableLevel.toCtorIdx",
   "SeLe4n.Kernel.Architecture.PhysicalWrite.ctorElim",
-  "SeLe4n.Kernel.Architecture.PhysicalWrite.ctorIdx",
   "SeLe4n.Kernel.Architecture.PhysicalWrite.invalidateAsid.elim",
   "SeLe4n.Kernel.Architecture.PhysicalWrite.setInterruptMask.elim",
   "SeLe4n.Kernel.Architecture.PhysicalWrite.storeDescriptor.elim",
@@ -127,7 +108,6 @@
   "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.call.elim",
   "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.callLong.elim",
   "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.ctorElim",
-  "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.ctorIdx",
   "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.invoke.elim",
   "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.overflowOne.elim",
   "SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall.overflowed.elim",
@@ -154,7 +134,6 @@
   "SeLe4n.Kernel.Architecture.RestoreTarget.commitKind",
   "SeLe4n.Kernel.Architecture.RestoreTarget.context",
   "SeLe4n.Kernel.Architecture.RestoreTarget.ctorElim",
-  "SeLe4n.Kernel.Architecture.RestoreTarget.ctorIdx",
   "SeLe4n.Kernel.Architecture.RestoreTarget.idle.elim",
   "SeLe4n.Kernel.Architecture.RestoreTarget.none.elim",
   "SeLe4n.Kernel.Architecture.RestoreTarget.tableBase",
@@ -163,21 +142,17 @@
   "SeLe4n.Kernel.Architecture.ReturnShape.ctorElim",
   "SeLe4n.Kernel.Architecture.ReturnShape.message.elim",
   "SeLe4n.Kernel.Architecture.ReturnShape.ofNat",
-  "SeLe4n.Kernel.Architecture.ReturnShape.toCtorIdx",
   "SeLe4n.Kernel.Architecture.ReturnShape.unit.elim",
   "SeLe4n.Kernel.Architecture.ReturnShape.word.elim",
   "SeLe4n.Kernel.Architecture.Shareability.ctorElim",
-  "SeLe4n.Kernel.Architecture.Shareability.ctorIdx",
   "SeLe4n.Kernel.Architecture.Shareability.innerShareable.elim",
   "SeLe4n.Kernel.Architecture.Shareability.nonShareable.elim",
   "SeLe4n.Kernel.Architecture.Shareability.ofNat",
   "SeLe4n.Kernel.Architecture.Shareability.outerShareable.elim",
-  "SeLe4n.Kernel.Architecture.Shareability.toCtorIdx",
   "SeLe4n.Kernel.Architecture.ShootdownQueueLockId.instDecidableLt",
   "SeLe4n.Kernel.Architecture.ShootdownQueueLockId.instLE",
   "SeLe4n.Kernel.Architecture.ShootdownQueueLockId.instLT",
   "SeLe4n.Kernel.Architecture.ShootdownRoundLockId.ofNat",
-  "SeLe4n.Kernel.Architecture.ShootdownRoundLockId.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.ctorElim",
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.dataAbort.elim",
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.fpAccess.elim",
@@ -187,18 +162,12 @@
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.pcAlignment.elim",
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.spAlignment.elim",
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.svc.elim",
-  "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.unknownReason.elim",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.NotificationWaitArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.NotificationWaitArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.ResumeArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.ResumeArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.SchedContextUnbindArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.SchedContextUnbindArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.SuspendArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.SuspendArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.TcbUnbindNotificationArgs.ofNat",
-  "SeLe4n.Kernel.Architecture.SyscallArgDecode.TcbUnbindNotificationArgs.toCtorIdx",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeNotificationWaitArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqAsidControlMakePoolArgs",
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instDecidableEqAsidControlMakePoolArgs.decEq",
@@ -298,7 +267,6 @@
   "SeLe4n.Kernel.Architecture.SyscallArgDecode.instReprVSpaceUnifyInstructionArgs.repr",
   "SeLe4n.Kernel.Architecture.SyscallOutcome.blocks.elim",
   "SeLe4n.Kernel.Architecture.SyscallOutcome.ctorElim",
-  "SeLe4n.Kernel.Architecture.SyscallOutcome.ctorIdx",
   "SeLe4n.Kernel.Architecture.SyscallOutcome.faulted.elim",
   "SeLe4n.Kernel.Architecture.SyscallOutcome.restarts.elim",
   "SeLe4n.Kernel.Architecture.SyscallOutcome.resumes.elim",
@@ -306,12 +274,10 @@
   "SeLe4n.Kernel.Architecture.SyscallReturnFrame.ofRegs",
   "SeLe4n.Kernel.Architecture.TlbInvalidation.aside1.elim",
   "SeLe4n.Kernel.Architecture.TlbInvalidation.ctorElim",
-  "SeLe4n.Kernel.Architecture.TlbInvalidation.ctorIdx",
   "SeLe4n.Kernel.Architecture.TlbInvalidation.vae1.elim",
   "SeLe4n.Kernel.Architecture.TlbInvalidation.vale1.elim",
   "SeLe4n.Kernel.Architecture.TlbInvalidation.vmalle1.elim",
   "SeLe4n.Kernel.Architecture.TlbShootdownLockId.ctorElim",
-  "SeLe4n.Kernel.Architecture.TlbShootdownLockId.ctorIdx",
   "SeLe4n.Kernel.Architecture.TlbShootdownLockId.instDecidableLe",
   "SeLe4n.Kernel.Architecture.TlbShootdownLockId.instLE",
   "SeLe4n.Kernel.Architecture.TlbShootdownLockId.instLT",
@@ -390,7 +356,6 @@
   "SeLe4n.Kernel.Architecture.instInhabitedShootdownRoundLockId",
   "SeLe4n.Kernel.Architecture.instInhabitedShootdownRoundLockId.default",
   "SeLe4n.Kernel.Architecture.instInhabitedSyscallReturnFrame",
-  "SeLe4n.Kernel.Architecture.instInhabitedSyscallReturnFrame.default",
   "SeLe4n.Kernel.Architecture.instInhabitedTlbInvalidation",
   "SeLe4n.Kernel.Architecture.instInhabitedTlbInvalidation.default",
   "SeLe4n.Kernel.Architecture.instInhabitedTlbShootdownDescriptor",
@@ -486,7 +451,6 @@
   "SeLe4n.Kernel.AuditReadField.srcDomain.elim",
   "SeLe4n.Kernel.AuditReadField.targetObject.elim",
   "SeLe4n.Kernel.AuditReadField.timestamp.elim",
-  "SeLe4n.Kernel.AuditReadField.toCtorIdx",
   "SeLe4n.Kernel.AuditReadOp.basisByteCount.elim",
   "SeLe4n.Kernel.AuditReadOp.basisChunk.elim",
   "SeLe4n.Kernel.AuditReadOp.chainNamesArchived.elim",
@@ -510,20 +474,15 @@
   "SeLe4n.Kernel.CancelledMiddleCallerPolicy.reclaimToCancelledThread.elim",
   "SeLe4n.Kernel.CancelledMiddleCallerPolicy.severAtCut.elim",
   "SeLe4n.Kernel.CancelledMiddleCallerPolicy.spliceOutTheCut.elim",
-  "SeLe4n.Kernel.CancelledMiddleCallerPolicy.toCtorIdx",
   "SeLe4n.Kernel.CapDataKind.badged.elim",
   "SeLe4n.Kernel.CapDataKind.cnode.elim",
   "SeLe4n.Kernel.CapDataKind.ctorElim",
-  "SeLe4n.Kernel.CapDataKind.ctorIdx",
   "SeLe4n.Kernel.CapDataKind.other.elim",
-  "SeLe4n.Kernel.CarveRequest",
   "SeLe4n.Kernel.CarveRequest.asidPool.elim",
   "SeLe4n.Kernel.CarveRequest.cnode.elim",
   "SeLe4n.Kernel.CarveRequest.ctorElim",
-  "SeLe4n.Kernel.CarveRequest.ctorIdx",
   "SeLe4n.Kernel.CarveRequest.endpoint.elim",
   "SeLe4n.Kernel.CarveRequest.frame.elim",
-  "SeLe4n.Kernel.CarveRequest.match_on_same_ctor.het._@.SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped.1648716012._hygCtx._hyg.82",
   "SeLe4n.Kernel.CarveRequest.notification.elim",
   "SeLe4n.Kernel.CarveRequest.ofWords",
   "SeLe4n.Kernel.CarveRequest.pageTable.elim",
@@ -536,14 +495,12 @@
   "SeLe4n.Kernel.Concurrency.AccessMode.ctorElim",
   "SeLe4n.Kernel.Concurrency.AccessMode.ofNat",
   "SeLe4n.Kernel.Concurrency.AccessMode.read.elim",
-  "SeLe4n.Kernel.Concurrency.AccessMode.toCtorIdx",
   "SeLe4n.Kernel.Concurrency.AccessMode.write.elim",
   "SeLe4n.Kernel.Concurrency.AtomicLocation.nextTicketOf",
   "SeLe4n.Kernel.Concurrency.AtomicLocation.rwLockStateOf",
   "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.casAcquireRead.elim",
   "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.casAcquireWrite.elim",
   "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.ctorElim",
-  "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.ctorIdx",
   "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.fetchAndWrite.elim",
   "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.fetchSubRead.elim",
   "SeLe4n.Kernel.Concurrency.ConcreteRwLockOp.load.elim",
@@ -552,7 +509,6 @@
   "SeLe4n.Kernel.Concurrency.FairTrace.decidable",
   "SeLe4n.Kernel.Concurrency.LockId.mk'",
   "SeLe4n.Kernel.Concurrency.LockKey.ctorElim",
-  "SeLe4n.Kernel.Concurrency.LockKey.ctorIdx",
   "SeLe4n.Kernel.Concurrency.LockKey.instLE",
   "SeLe4n.Kernel.Concurrency.LockKey.instLT",
   "SeLe4n.Kernel.Concurrency.LockKey.objStore.elim",
@@ -573,7 +529,6 @@
   "SeLe4n.Kernel.Concurrency.LockKind.runQueue.elim",
   "SeLe4n.Kernel.Concurrency.LockKind.schedContext.elim",
   "SeLe4n.Kernel.Concurrency.LockKind.tcb.elim",
-  "SeLe4n.Kernel.Concurrency.LockKind.toCtorIdx",
   "SeLe4n.Kernel.Concurrency.LockKind.toFin",
   "SeLe4n.Kernel.Concurrency.LockKind.untyped.elim",
   "SeLe4n.Kernel.Concurrency.LockKind.vspaceRoot.elim",
@@ -596,10 +551,8 @@
   "SeLe4n.Kernel.Concurrency.MemoryOrder.relaxed.elim",
   "SeLe4n.Kernel.Concurrency.MemoryOrder.release.elim",
   "SeLe4n.Kernel.Concurrency.MemoryOrder.seqCst.elim",
-  "SeLe4n.Kernel.Concurrency.MemoryOrder.toCtorIdx",
   "SeLe4n.Kernel.Concurrency.MemoryTrace.eventPos",
   "SeLe4n.Kernel.Concurrency.QueueOwner.ctorElim",
-  "SeLe4n.Kernel.Concurrency.QueueOwner.ctorIdx",
   "SeLe4n.Kernel.Concurrency.QueueOwner.endpoint.elim",
   "SeLe4n.Kernel.Concurrency.QueueOwner.notification.elim",
   "SeLe4n.Kernel.Concurrency.RwLockExecution.countEffectiveReleases",
@@ -608,7 +561,6 @@
   "SeLe4n.Kernel.Concurrency.RwLockExecution.isEffectiveReleaseAt",
   "SeLe4n.Kernel.Concurrency.RwLockOp.cancel.elim",
   "SeLe4n.Kernel.Concurrency.RwLockOp.ctorElim",
-  "SeLe4n.Kernel.Concurrency.RwLockOp.ctorIdx",
   "SeLe4n.Kernel.Concurrency.RwLockOp.isCancel",
   "SeLe4n.Kernel.Concurrency.RwLockOp.releaseRead.elim",
   "SeLe4n.Kernel.Concurrency.RwLockOp.releaseWrite.elim",
@@ -624,12 +576,10 @@
   "SeLe4n.Kernel.Concurrency.SgiKind.reschedule.elim",
   "SeLe4n.Kernel.Concurrency.SgiKind.tlbShootdownAck.elim",
   "SeLe4n.Kernel.Concurrency.SgiKind.tlbShootdownReq.elim",
-  "SeLe4n.Kernel.Concurrency.SgiKind.toCtorIdx",
   "SeLe4n.Kernel.Concurrency.SharingDomain.ctorElim",
   "SeLe4n.Kernel.Concurrency.SharingDomain.inner.elim",
   "SeLe4n.Kernel.Concurrency.SharingDomain.ofNat",
   "SeLe4n.Kernel.Concurrency.SharingDomain.outer.elim",
-  "SeLe4n.Kernel.Concurrency.SharingDomain.toCtorIdx",
   "SeLe4n.Kernel.Concurrency.declaredFootprintSyscall",
   "SeLe4n.Kernel.Concurrency.elapsedBetween",
   "SeLe4n.Kernel.Concurrency.fairTraceBoundedProp.decidable",
@@ -711,18 +661,15 @@
   "SeLe4n.Kernel.Confidentiality.high.elim",
   "SeLe4n.Kernel.Confidentiality.low.elim",
   "SeLe4n.Kernel.Confidentiality.ofNat",
-  "SeLe4n.Kernel.Confidentiality.toCtorIdx",
   "SeLe4n.Kernel.ContentFlowClass.ctorElim",
   "SeLe4n.Kernel.ContentFlowClass.inert.elim",
   "SeLe4n.Kernel.ContentFlowClass.movesContent.elim",
   "SeLe4n.Kernel.ContentFlowClass.ofNat",
-  "SeLe4n.Kernel.ContentFlowClass.toCtorIdx",
   "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.ctorElim",
   "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.ofNat",
   "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.rescheduleSgi.elim",
   "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.suspendReschedule.elim",
   "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.timerPreemption.elim",
-  "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.toCtorIdx",
   "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.vacatedCoreSuccessor.elim",
   "SeLe4n.Kernel.CoreDispatch.instInhabitedContextSwitchSite",
   "SeLe4n.Kernel.CoreDispatch.instInhabitedContextSwitchSite.default",
@@ -730,7 +677,6 @@
   "SeLe4n.Kernel.CoreDispatch.instReprContextSwitchSite.repr",
   "SeLe4n.Kernel.CoreDispatch.settleResidencyAt",
   "SeLe4n.Kernel.DeclassificationBasis.ctorElim",
-  "SeLe4n.Kernel.DeclassificationBasis.ctorIdx",
   "SeLe4n.Kernel.DeclassificationBasis.integratorOverride.elim",
   "SeLe4n.Kernel.DeclassificationBasis.policyRule.elim",
   "SeLe4n.Kernel.DeclassificationTaint.instDecidableEq",
@@ -739,19 +685,15 @@
   "SeLe4n.Kernel.DeclassificationTaint.taintEquiv",
   "SeLe4n.Kernel.DeclassificationTaint.wordsAgree",
   "SeLe4n.Kernel.DeclassifiedHopAuthorization.ctorElim",
-  "SeLe4n.Kernel.DeclassifiedHopAuthorization.ctorIdx",
   "SeLe4n.Kernel.DeclassifiedHopAuthorization.declassified.elim",
   "SeLe4n.Kernel.DeclassifiedHopAuthorization.ofNat",
   "SeLe4n.Kernel.DeclassifiedHopAuthorization.ordinary.elim",
-  "SeLe4n.Kernel.DeclassifiedHopAuthorization.toCtorIdx",
   "SeLe4n.Kernel.DomainFlowPolicy.allowAll",
   "SeLe4n.Kernel.EnforcementClass.capabilityOnly.elim",
   "SeLe4n.Kernel.EnforcementClass.ctorElim",
-  "SeLe4n.Kernel.EnforcementClass.ctorIdx",
   "SeLe4n.Kernel.EnforcementClass.policyGated.elim",
   "SeLe4n.Kernel.EnforcementClass.readOnly.elim",
   "SeLe4n.Kernel.FaultDisposition.ctorElim",
-  "SeLe4n.Kernel.FaultDisposition.ctorIdx",
   "SeLe4n.Kernel.FaultDisposition.delivered.elim",
   "SeLe4n.Kernel.FaultDisposition.suspended.elim",
   "SeLe4n.Kernel.FinaliseFrame.updateTcb._auto_1",
@@ -774,7 +716,6 @@
   "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.threadSuspendCancelsBlocking.elim",
   "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.threadSuspendInactive.elim",
   "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.threadSuspendRunnable.elim",
-  "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.toCtorIdx",
   "SeLe4n.Kernel.FrozenOps.frozenBranchLiveLeg",
   "SeLe4n.Kernel.FrozenOps.frozenBranchLiveOperation",
   "SeLe4n.Kernel.FrozenOps.frozenBranchOperationFrontier",
@@ -790,7 +731,6 @@
   "SeLe4n.Kernel.FrozenOps.unitResultAgrees",
   "SeLe4n.Kernel.Integrity.ctorElim",
   "SeLe4n.Kernel.Integrity.ofNat",
-  "SeLe4n.Kernel.Integrity.toCtorIdx",
   "SeLe4n.Kernel.Integrity.trusted.elim",
   "SeLe4n.Kernel.Integrity.untrusted.elim",
   "SeLe4n.Kernel.KernelOperation.cspaceCopy.elim",
@@ -820,14 +760,12 @@
   "SeLe4n.Kernel.KernelOperation.storeTcbQueueLinksHigh.elim",
   "SeLe4n.Kernel.KernelOperation.syscallDecodeError.elim",
   "SeLe4n.Kernel.KernelOperation.syscallDispatchHigh.elim",
-  "SeLe4n.Kernel.KernelOperation.toCtorIdx",
   "SeLe4n.Kernel.KernelOperation.vspaceLookup.elim",
   "SeLe4n.Kernel.KernelOperation.vspaceMapPage.elim",
   "SeLe4n.Kernel.KernelOperation.vspaceUnmapPage.elim",
   "SeLe4n.Kernel.LabelingContext.asidPoolLabelOf",
   "SeLe4n.Kernel.LinkedQueue.lastCode",
   "SeLe4n.Kernel.Liveness.SchedulerStep.ctorElim",
-  "SeLe4n.Kernel.Liveness.SchedulerStep.ctorIdx",
   "SeLe4n.Kernel.Liveness.SchedulerStep.yield.elim",
   "SeLe4n.Kernel.Liveness.SchedulerStep.ipcTimeoutTick.elim",
   "SeLe4n.Kernel.Liveness.SchedulerStep.processReplenishmentsDue.elim",
@@ -839,7 +777,6 @@
   "SeLe4n.Kernel.Liveness.ThreadExitReason.budgetExhausted.elim",
   "SeLe4n.Kernel.Liveness.ThreadExitReason.completed.elim",
   "SeLe4n.Kernel.Liveness.ThreadExitReason.ctorElim",
-  "SeLe4n.Kernel.Liveness.ThreadExitReason.ctorIdx",
   "SeLe4n.Kernel.Liveness.ThreadExitReason.suspended.elim",
   "SeLe4n.Kernel.Liveness.WCRTHypotheses.toOnCore",
   "SeLe4n.Kernel.Liveness.bandExhaustionBound",
@@ -868,7 +805,6 @@
   "SeLe4n.Kernel.ReadableStructure.declassificationAuditTrail.elim",
   "SeLe4n.Kernel.ReadableStructure.declassificationRefusalLedger.elim",
   "SeLe4n.Kernel.ReadableStructure.ofNat",
-  "SeLe4n.Kernel.ReadableStructure.toCtorIdx",
   "SeLe4n.Kernel.RecordsEndpointFrame.of_objects_eq._auto_1",
   "SeLe4n.Kernel.RecordsFrame.congr._auto_1",
   "SeLe4n.Kernel.RecordsFrame.of_agreeOffReleaseLinks._auto_1",
@@ -878,7 +814,6 @@
   "SeLe4n.Kernel.RecordsFrame.of_objects_eq._auto_1",
   "SeLe4n.Kernel.RefillEvent.apply",
   "SeLe4n.Kernel.RefillEvent.ctorElim",
-  "SeLe4n.Kernel.RefillEvent.ctorIdx",
   "SeLe4n.Kernel.RefillEvent.finish",
   "SeLe4n.Kernel.RefillEvent.forfeit.elim",
   "SeLe4n.Kernel.RefillEvent.release.elim",
@@ -893,12 +828,10 @@
   "SeLe4n.Kernel.RefusalReadField.requestedTarget.elim",
   "SeLe4n.Kernel.RefusalReadField.subject.elim",
   "SeLe4n.Kernel.RefusalReadField.subjectDomain.elim",
-  "SeLe4n.Kernel.RefusalReadField.toCtorIdx",
   "SeLe4n.Kernel.RefusalSeamClass.ctorElim",
   "SeLe4n.Kernel.RefusalSeamClass.exempt.elim",
   "SeLe4n.Kernel.RefusalSeamClass.ofNat",
   "SeLe4n.Kernel.RefusalSeamClass.records.elim",
-  "SeLe4n.Kernel.RefusalSeamClass.toCtorIdx",
   "SeLe4n.Kernel.RefusalSlot.ofView",
   "SeLe4n.Kernel.ReleaseChain.firstCode",
   "SeLe4n.Kernel.ReleaseChain.lastCode",
@@ -908,14 +841,11 @@
   "SeLe4n.Kernel.ReplenishQueue.splitDue",
   "SeLe4n.Kernel.Reply.instInhabited",
   "SeLe4n.Kernel.ReplyRecvArm.ctorElim",
-  "SeLe4n.Kernel.ReplyRecvArm.ctorIdx",
   "SeLe4n.Kernel.ReplyRecvArm.donated.elim",
   "SeLe4n.Kernel.ReplyRecvArm.held.elim",
   "SeLe4n.Kernel.ReplyRecvArm.rendezvous.elim",
-  "SeLe4n.Kernel.ReplyRecvArm.toCtorIdx",
   "SeLe4n.Kernel.ReplyRecvArm.unheld.elim",
   "SeLe4n.Kernel.ReplyStackLink.ctorElim",
-  "SeLe4n.Kernel.ReplyStackLink.ctorIdx",
   "SeLe4n.Kernel.ReplyStackLink.frame.elim",
   "SeLe4n.Kernel.ReplyStackLink.head.elim",
   "SeLe4n.Kernel.RobinHood.RHTable.empty._auto_5",
@@ -948,7 +878,6 @@
   "SeLe4n.Kernel.SchedContext.writeTail",
   "SeLe4n.Kernel.SchedContextBinding.bound.elim",
   "SeLe4n.Kernel.SchedContextBinding.ctorElim",
-  "SeLe4n.Kernel.SchedContextBinding.ctorIdx",
   "SeLe4n.Kernel.SchedContextBinding.donated.elim",
   "SeLe4n.Kernel.SchedContextBinding.unbound.elim",
   "SeLe4n.Kernel.SchedLinkFrame.modifyTcb._auto_1",
@@ -957,16 +886,13 @@
   "SeLe4n.Kernel.SecurityDomain.instRepr",
   "SeLe4n.Kernel.SecurityDomain.instToString",
   "SeLe4n.Kernel.SendPayload.ctorElim",
-  "SeLe4n.Kernel.SendPayload.ctorIdx",
   "SeLe4n.Kernel.SendPayload.fault.elim",
   "SeLe4n.Kernel.SendPayload.frame.elim",
   "SeLe4n.Kernel.SignalDelivery.ctorElim",
-  "SeLe4n.Kernel.SignalDelivery.ctorIdx",
   "SeLe4n.Kernel.SignalDelivery.stored.elim",
   "SeLe4n.Kernel.SignalDelivery.toBound.elim",
   "SeLe4n.Kernel.SignalDelivery.toWaiter.elim",
   "SeLe4n.Kernel.SignalTaintCase.ctorElim",
-  "SeLe4n.Kernel.SignalTaintCase.ctorIdx",
   "SeLe4n.Kernel.SignalTaintCase.noObject.elim",
   "SeLe4n.Kernel.SignalTaintCase.stored.elim",
   "SeLe4n.Kernel.SignalTaintCase.toBound.elim",
@@ -992,7 +918,6 @@
   "SeLe4n.Kernel.StateField.scheduler.elim",
   "SeLe4n.Kernel.StateField.tlb.elim",
   "SeLe4n.Kernel.StateField.tlbShootdown.elim",
-  "SeLe4n.Kernel.StateField.toCtorIdx",
   "SeLe4n.Kernel.TaintMap.empty",
   "SeLe4n.Kernel.TcbRecordView.core",
   "SeLe4n.Kernel.ZombieClass.ctorElim",
@@ -1000,7 +925,6 @@
   "SeLe4n.Kernel.ZombieClass.leaf.elim",
   "SeLe4n.Kernel.ZombieClass.ofNat",
   "SeLe4n.Kernel.ZombieClass.thread.elim",
-  "SeLe4n.Kernel.ZombieClass.toCtorIdx",
   "SeLe4n.Kernel._aux_SeLe4n_Kernel_IPC_Invariant_RunQueueAgreement_Capability___macroRules_SeLe4n_Kernel_tacticRun_queue_stage_at__1",
   "SeLe4n.Kernel._aux_SeLe4n_Kernel_IPC_Invariant_RunQueueAgreement_Capability___macroRules_SeLe4n_Kernel_tacticRun_queue_stage_step_1",
   "SeLe4n.Kernel._aux_SeLe4n_Kernel_IPC_Invariant_RunQueueAgreement_Capability___macroRules_SeLe4n_Kernel_tacticRun_queue_stage_step_2",
@@ -1409,7 +1333,6 @@
   "SeLe4n.MemoryKind.ofNat",
   "SeLe4n.MemoryKind.ram.elim",
   "SeLe4n.MemoryKind.reserved.elim",
-  "SeLe4n.MemoryKind.toCtorIdx",
   "SeLe4n.MemoryRegion.instDecidableWellFormed",
   "SeLe4n.Model.AccessRight.ctorElim",
   "SeLe4n.Model.AccessRight.grant.elim",
@@ -1417,7 +1340,6 @@
   "SeLe4n.Model.AccessRight.ofNat",
   "SeLe4n.Model.AccessRight.read.elim",
   "SeLe4n.Model.AccessRight.retype.elim",
-  "SeLe4n.Model.AccessRight.toCtorIdx",
   "SeLe4n.Model.AccessRight.write.elim",
   "SeLe4n.Model.AccessRightSet.instDecidableMemAccessRight",
   "SeLe4n.Model.AccessRightSet.instMembershipAccessRight",
@@ -1431,21 +1353,18 @@
   "SeLe4n.Model.CapTarget.asidPool.elim",
   "SeLe4n.Model.CapTarget.auditTrail.elim",
   "SeLe4n.Model.CapTarget.ctorElim",
-  "SeLe4n.Model.CapTarget.ctorIdx",
   "SeLe4n.Model.CapTarget.irqControl.elim",
   "SeLe4n.Model.CapTarget.irqHandler.elim",
   "SeLe4n.Model.CapTarget.object.elim",
   "SeLe4n.Model.CapTarget.replyCap.elim",
   "SeLe4n.Model.CapTarget.schedControl.elim",
   "SeLe4n.Model.CapTransferResult.ctorElim",
-  "SeLe4n.Model.CapTransferResult.ctorIdx",
   "SeLe4n.Model.CapTransferResult.installed.elim",
   "SeLe4n.Model.CapTransferResult.unwrapped.elim",
   "SeLe4n.Model.CapType.asidControl.elim",
   "SeLe4n.Model.CapType.asidPool.elim",
   "SeLe4n.Model.CapType.auditTrail.elim",
   "SeLe4n.Model.CapType.ctorElim",
-  "SeLe4n.Model.CapType.ctorIdx",
   "SeLe4n.Model.CapType.irqControl.elim",
   "SeLe4n.Model.CapType.irqHandler.elim",
   "SeLe4n.Model.CapType.object.elim",
@@ -1453,16 +1372,13 @@
   "SeLe4n.Model.CapType.schedControl.elim",
   "SeLe4n.Model.DerivationOp.copy.elim",
   "SeLe4n.Model.DerivationOp.ctorElim",
-  "SeLe4n.Model.DerivationOp.ctorIdx",
   "SeLe4n.Model.DerivationOp.ipcTransfer.elim",
   "SeLe4n.Model.DerivationOp.mint.elim",
   "SeLe4n.Model.DerivationOp.ofNat",
   "SeLe4n.Model.DerivationOp.retype.elim",
-  "SeLe4n.Model.DerivationOp.toCtorIdx",
   "SeLe4n.Model.Endpoint.recordView",
   "SeLe4n.Model.Fault.capFault.elim",
   "SeLe4n.Model.Fault.ctorElim",
-  "SeLe4n.Model.Fault.ctorIdx",
   "SeLe4n.Model.Fault.unknownSyscall.elim",
   "SeLe4n.Model.Fault.userException.elim",
   "SeLe4n.Model.Fault.vmFault.elim",
@@ -1470,7 +1386,6 @@
   "SeLe4n.Model.FrozenKernelObject.asidPool.elim",
   "SeLe4n.Model.FrozenKernelObject.cnode.elim",
   "SeLe4n.Model.FrozenKernelObject.ctorElim",
-  "SeLe4n.Model.FrozenKernelObject.ctorIdx",
   "SeLe4n.Model.FrozenKernelObject.endpoint.elim",
   "SeLe4n.Model.FrozenKernelObject.frame.elim",
   "SeLe4n.Model.FrozenKernelObject.notification.elim",
@@ -1484,7 +1399,6 @@
   "SeLe4n.Model.IpcMessage.checkBounds",
   "SeLe4n.Model.IpcTimeoutResult.completed.elim",
   "SeLe4n.Model.IpcTimeoutResult.ctorElim",
-  "SeLe4n.Model.IpcTimeoutResult.ctorIdx",
   "SeLe4n.Model.IpcTimeoutResult.timedOut.elim",
   "SeLe4n.Model.KernelError.addressOutOfBounds.elim",
   "SeLe4n.Model.KernelError.alignmentError.elim",
@@ -1546,7 +1460,6 @@
   "SeLe4n.Model.KernelObject.asidPool.elim",
   "SeLe4n.Model.KernelObject.cnode.elim",
   "SeLe4n.Model.KernelObject.ctorElim",
-  "SeLe4n.Model.KernelObject.ctorIdx",
   "SeLe4n.Model.KernelObject.endpoint.elim",
   "SeLe4n.Model.KernelObject.frame.elim",
   "SeLe4n.Model.KernelObject.linkWords",
@@ -1579,20 +1492,16 @@
   "SeLe4n.Model.KernelObjectType.rewriteNeutral",
   "SeLe4n.Model.KernelObjectType.schedContext.elim",
   "SeLe4n.Model.KernelObjectType.tcb.elim",
-  "SeLe4n.Model.KernelObjectType.toCtorIdx",
   "SeLe4n.Model.KernelObjectType.untyped.elim",
   "SeLe4n.Model.KernelObjectType.vspaceRoot.elim",
   "SeLe4n.Model.LinkField.ctorElim",
-  "SeLe4n.Model.LinkField.ctorIdx",
   "SeLe4n.Model.LinkField.firstChild.elim",
   "SeLe4n.Model.LinkField.lastChild.elim",
   "SeLe4n.Model.LinkField.next.elim",
   "SeLe4n.Model.LinkField.ofNat",
   "SeLe4n.Model.LinkField.prev.elim",
-  "SeLe4n.Model.LinkField.toCtorIdx",
   "SeLe4n.Model.LinkView.set",
   "SeLe4n.Model.LookupFault.ctorElim",
-  "SeLe4n.Model.LookupFault.ctorIdx",
   "SeLe4n.Model.LookupFault.depthMismatch.elim",
   "SeLe4n.Model.LookupFault.guardMismatch.elim",
   "SeLe4n.Model.LookupFault.invalidRoot.elim",
@@ -1606,12 +1515,10 @@
   "SeLe4n.Model.NotificationState.ctorElim",
   "SeLe4n.Model.NotificationState.idle.elim",
   "SeLe4n.Model.NotificationState.ofNat",
-  "SeLe4n.Model.NotificationState.toCtorIdx",
   "SeLe4n.Model.NotificationState.waiting.elim",
   "SeLe4n.Model.ObjectStore.instInhabited",
   "SeLe4n.Model.PerCoreFlags.instInhabited",
   "SeLe4n.Model.QueuePPrev.ctorElim",
-  "SeLe4n.Model.QueuePPrev.ctorIdx",
   "SeLe4n.Model.QueuePPrev.endpointHead.elim",
   "SeLe4n.Model.QueuePPrev.tcbNext.elim",
   "SeLe4n.Model.QueuePPrevTag.ctorElim",
@@ -1619,7 +1526,6 @@
   "SeLe4n.Model.QueuePPrevTag.endpointHead.elim",
   "SeLe4n.Model.QueuePPrevTag.ofNat",
   "SeLe4n.Model.QueuePPrevTag.tcbNext.elim",
-  "SeLe4n.Model.QueuePPrevTag.toCtorIdx",
   "SeLe4n.Model.RefusalCarrying.ofKernelReporting",
   "SeLe4n.Model.RunQueueLink.withNextIfQueued",
   "SeLe4n.Model.RunQueueLink.withPrevIfQueued",
@@ -1627,7 +1533,6 @@
   "SeLe4n.Model.SchedPoint.block.elim",
   "SeLe4n.Model.SchedPoint.core",
   "SeLe4n.Model.SchedPoint.ctorElim",
-  "SeLe4n.Model.SchedPoint.ctorIdx",
   "SeLe4n.Model.SchedPoint.preempt.elim",
   "SeLe4n.Model.SchedulerState.releaseSlots",
   "SeLe4n.Model.SchedulerState.setRunQueueEndsOnCore",
@@ -1637,7 +1542,6 @@
   "SeLe4n.Model.SlotList.succIn",
   "SeLe4n.Model.Syscall.call.elim",
   "SeLe4n.Model.Syscall.ctorElim",
-  "SeLe4n.Model.Syscall.ctorIdx",
   "SeLe4n.Model.Syscall.nbRecv.elim",
   "SeLe4n.Model.Syscall.nbSend.elim",
   "SeLe4n.Model.Syscall.nbSendRecv.elim",
@@ -1647,7 +1551,6 @@
   "SeLe4n.Model.Syscall.recv.elim",
   "SeLe4n.Model.Syscall.replyRecv.elim",
   "SeLe4n.Model.Syscall.send.elim",
-  "SeLe4n.Model.Syscall.toCtorIdx",
   "SeLe4n.Model.Syscall.wait.elim",
   "SeLe4n.Model.Syscall.yield.elim",
   "SeLe4n.Model.SyscallId.asidControlMakePool.elim",
@@ -1693,7 +1596,6 @@
   "SeLe4n.Model.SyscallId.tcbSetSpace.elim",
   "SeLe4n.Model.SyscallId.tcbSuspend.elim",
   "SeLe4n.Model.SyscallId.tcbUnbindNotification.elim",
-  "SeLe4n.Model.SyscallId.toCtorIdx",
   "SeLe4n.Model.SyscallId.untypedRetype.elim",
   "SeLe4n.Model.SyscallId.vspaceMap.elim",
   "SeLe4n.Model.SyscallId.vspaceUnifyInstruction.elim",
@@ -1899,7 +1801,6 @@
   "SeLe4n.Model.ThreadIpcState.blockedOnReply.elim",
   "SeLe4n.Model.ThreadIpcState.blockedOnSend.elim",
   "SeLe4n.Model.ThreadIpcState.ctorElim",
-  "SeLe4n.Model.ThreadIpcState.ctorIdx",
   "SeLe4n.Model.ThreadIpcState.ready.elim",
   "SeLe4n.Model.ThreadState.BlockedCall.elim",
   "SeLe4n.Model.ThreadState.BlockedNotif.elim",
@@ -1912,16 +1813,13 @@
   "SeLe4n.Model.ThreadState.Running.elim",
   "SeLe4n.Model.ThreadState.ctorElim",
   "SeLe4n.Model.ThreadState.ofNat",
-  "SeLe4n.Model.ThreadState.toCtorIdx",
   "SeLe4n.Model.TreeField.ctorElim",
-  "SeLe4n.Model.TreeField.ctorIdx",
   "SeLe4n.Model.TreeField.firstChild.elim",
   "SeLe4n.Model.TreeField.lastChild.elim",
   "SeLe4n.Model.TreeField.next.elim",
   "SeLe4n.Model.TreeField.ofNat",
   "SeLe4n.Model.TreeField.parent.elim",
   "SeLe4n.Model.TreeField.prev.elim",
-  "SeLe4n.Model.TreeField.toCtorIdx",
   "SeLe4n.Model.VSpaceRoot.translationLevels",
   "SeLe4n.Model._aux_SeLe4n_Model_Object_Types___macroRules_SeLe4n_Model_tacticYield_code_kept_1",
   "SeLe4n.Model._aux_SeLe4n_Model_State___macroRules_SeLe4n_Model_tacticAsid_pools_kept_1",
@@ -2063,7 +1961,6 @@
   "SeLe4n.ObjectKind.ofNat",
   "SeLe4n.ObjectKind.schedContext.elim",
   "SeLe4n.ObjectKind.thread.elim",
-  "SeLe4n.ObjectKind.toCtorIdx",
   "SeLe4n.ObjectKind.unknown.elim",
   "SeLe4n.ObjectKind.untyped.elim",
   "SeLe4n.ObjectKind.vspaceRoot.elim",
@@ -2081,13 +1978,10 @@
   "SeLe4n.Platform.Boot.untypedWithoutExtent",
   "SeLe4n.Platform.DeviceTree.fromBoardConstants",
   "SeLe4n.Platform.DeviceTreeParseError.ctorElim",
-  "SeLe4n.Platform.DeviceTreeParseError.ctorIdx",
   "SeLe4n.Platform.DeviceTreeParseError.fuelExhausted.elim",
   "SeLe4n.Platform.DeviceTreeParseError.malformedBlob.elim",
-  "SeLe4n.Platform.DeviceTreeParseError.toCtorIdx",
   "SeLe4n.Platform.FFI.DeviceTreeBootRefusal.boardDoesNotMatchBinding.elim",
   "SeLe4n.Platform.FFI.DeviceTreeBootRefusal.ctorElim",
-  "SeLe4n.Platform.FFI.DeviceTreeBootRefusal.ctorIdx",
   "SeLe4n.Platform.FFI.DeviceTreeBootRefusal.unparseableBlob.elim",
   "SeLe4n.Platform.FFI.ffiCacheCleanPagetableRange",
   "SeLe4n.Platform.FFI.ffiDisableInterrupts",
@@ -2145,37 +2039,29 @@
   "SeLe4n.Platform.FFI.syscallReturnOutcomeFrame",
   "SeLe4n.Platform.PlatformBinding.bootCoreModelId",
   "SeLe4n.Platform.PlatformBinding.labelingConstant._autoParam",
-  "SeLe4n.Platform.QemuVirt.QemuVirtPlatform.toCtorIdx",
   "SeLe4n.Platform.QemuVirt.instReprQemuVirtPlatform",
   "SeLe4n.Platform.QemuVirt.instReprQemuVirtPlatform.repr",
   "SeLe4n.Platform.QemuVirt.qemuVirtPlatformConfigFor",
   "SeLe4n.Platform.RPi5.BCM2712Config.uncut",
   "SeLe4n.Platform.RPi5.BarrierKind.ctorElim",
-  "SeLe4n.Platform.RPi5.BarrierKind.ctorIdx",
   "SeLe4n.Platform.RPi5.BarrierKind.dmb_ish.elim",
   "SeLe4n.Platform.RPi5.BarrierKind.dsb_ish.elim",
   "SeLe4n.Platform.RPi5.BarrierKind.isb.elim",
   "SeLe4n.Platform.RPi5.BarrierKind.ofNat",
-  "SeLe4n.Platform.RPi5.BarrierKind.toCtorIdx",
   "SeLe4n.Platform.RPi5.MmioReadKind.ctorElim",
-  "SeLe4n.Platform.RPi5.MmioReadKind.ctorIdx",
   "SeLe4n.Platform.RPi5.MmioReadKind.fifo.elim",
   "SeLe4n.Platform.RPi5.MmioReadKind.ofNat",
   "SeLe4n.Platform.RPi5.MmioReadKind.ram.elim",
-  "SeLe4n.Platform.RPi5.MmioReadKind.toCtorIdx",
   "SeLe4n.Platform.RPi5.MmioReadKind.volatile.elim",
   "SeLe4n.Platform.RPi5.MmioReadKind.writeOneClear.elim",
   "SeLe4n.Platform.RPi5.MmioRegionDesc.contains",
   "SeLe4n.Platform.RPi5.MmioRegionDesc.endAddr",
   "SeLe4n.Platform.RPi5.MmioRegionDesc.instDecidableEq",
   "SeLe4n.Platform.RPi5.MmioWriteKind.ctorElim",
-  "SeLe4n.Platform.RPi5.MmioWriteKind.ctorIdx",
   "SeLe4n.Platform.RPi5.MmioWriteKind.normal.elim",
   "SeLe4n.Platform.RPi5.MmioWriteKind.ofNat",
   "SeLe4n.Platform.RPi5.MmioWriteKind.setOnly.elim",
-  "SeLe4n.Platform.RPi5.MmioWriteKind.toCtorIdx",
   "SeLe4n.Platform.RPi5.MmioWriteKind.writeOneClear.elim",
-  "SeLe4n.Platform.RPi5.RPi5Platform.toCtorIdx",
   "SeLe4n.Platform.RPi5.inMmioRegion",
   "SeLe4n.Platform.RPi5.instBEqBarrierKind",
   "SeLe4n.Platform.RPi5.instBEqBarrierKind.beq",
@@ -2218,9 +2104,6 @@
   "SeLe4n.Platform.RPi5.timerFrequencyHz",
   "SeLe4n.Platform.RPi5.timerPpiId",
   "SeLe4n.Platform.RootServerReservation.withoutMemory",
-  "SeLe4n.Platform.Sim.SimPlatform.toCtorIdx",
-  "SeLe4n.Platform.Sim.SimRestrictivePlatform.toCtorIdx",
-  "SeLe4n.Platform.Sim.SimSingleCorePlatform.toCtorIdx",
   "SeLe4n.Platform.Sim.instReprSimPlatform",
   "SeLe4n.Platform.Sim.instReprSimPlatform.repr",
   "SeLe4n.Platform.Sim.instReprSimRestrictivePlatform",
@@ -2259,7 +2142,6 @@
   "SeLe4n.ReplyId.instToString",
   "SeLe4n.SchedContextId.instToString",
   "SeLe4n.SystemRegisterIndex.ctorElim",
-  "SeLe4n.SystemRegisterIndex.ctorIdx",
   "SeLe4n.SystemRegisterIndex.elr_el1.elim",
   "SeLe4n.SystemRegisterIndex.esr_el1.elim",
   "SeLe4n.SystemRegisterIndex.far_el1.elim",
@@ -2268,7 +2150,6 @@
   "SeLe4n.SystemRegisterIndex.sctlr_el1.elim",
   "SeLe4n.SystemRegisterIndex.spsr_el1.elim",
   "SeLe4n.SystemRegisterIndex.tcr_el1.elim",
-  "SeLe4n.SystemRegisterIndex.toCtorIdx",
   "SeLe4n.SystemRegisterIndex.ttbr0_el1.elim",
   "SeLe4n.SystemRegisterIndex.ttbr1_el1.elim",
   "SeLe4n.SystemRegisterIndex.vbar_el1.elim",
@@ -2353,36 +2234,63 @@
   "_private.SeLe4n.Kernel.Architecture.TlbShootdownWait.0.SeLe4n.Kernel.Architecture.roundLockWitnessNext",
   "_private.SeLe4n.Kernel.Architecture.TlbShootdownWait.0.SeLe4n.Kernel.Architecture.roundLockWitnessRelease",
   "_private.SeLe4n.Kernel.Architecture.TlbShootdownWait.0.SeLe4n.Kernel.Architecture.roundLockWitnessTrace",
-  "_private.SeLe4n.Kernel.Concurrency.Locks.LockState.0.SeLe4n.Kernel.Concurrency.queueWaitDepth_unchanged_under_acquire_queued.match_1.splitter",
-  "_private.SeLe4n.Kernel.Concurrency.Locks.RwLock.0.SeLe4n.Kernel.Concurrency.queueWaitDepth_unchanged_under_acquire_queued.match_1.splitter",
   "_private.SeLe4n.Kernel.CrossSubsystem.0.SeLe4n.Kernel.collectQueueMembers",
-  "_private.SeLe4n.Kernel.CrossSubsystem.0.SeLe4n.Kernel.collectQueueMembers.match_1.splitter",
-  "_private.SeLe4n.Kernel.CrossSubsystem.0.SeLe4n.Kernel.collectQueueMembers.match_5.splitter",
   "_private.SeLe4n.Kernel.IPC.DualQueue.Core.0.SeLe4n.Kernel.BackLinksKept.insert_tcb_step._auto_1",
   "_private.SeLe4n.Kernel.IPC.Invariant.CancellationBundle.0.SeLe4n.Kernel.tableReferenceFrame_updateTcb_step._auto_1",
   "_private.SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership.0.SeLe4n.Kernel._aux_SeLe4n_Kernel_IPC_Invariant_Structural_DualQueueMembership___macroRules__private_SeLe4n_Kernel_IPC_Invariant_Structural_DualQueueMembership_0_SeLe4n_Kernel_tacticTransfer_off_run_links___1",
   "_private.SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership.0.SeLe4n.Kernel.tacticTransfer_off_run_links__",
   "_private.SeLe4n.Kernel.RadixTree.Invariant.0.SeLe4n.Kernel.RadixTree.collectEntries",
-  "_private.SeLe4n.Kernel.RadixTree.Invariant.0.SeLe4n.Kernel.RadixTree.collectEntries.match_1.splitter",
   "_private.SeLe4n.Kernel.RadixTree.Invariant.0.SeLe4n.Kernel.RadixTree.countSome",
-  "_private.SeLe4n.Kernel.RadixTree.Invariant.0.SeLe4n.Kernel.RadixTree.countSome.match_1.splitter",
-  "_private.SeLe4n.Kernel.RadixTree.Invariant.0.SeLe4n.Kernel.RadixTree.list_foldl_replicate_none_count.match_1.splitter",
-  "_private.SeLe4n.Kernel.RobinHood.Bridge.0.SeLe4n.Kernel.RobinHood.list_fold_insertNoResize_size_le.match_1.splitter",
   "_private.SeLe4n.Kernel.Scheduler.Operations.ReschedulePending.0.SeLe4n.Kernel.runQueueReading",
-  "_private.SeLe4n.Machine.0.SeLe4n.MachineConfig.noOverlapAux.match_1.splitter",
-  "_private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.listAllDistinct.match_1.splitter",
-  "_private.SeLe4n.Platform.Boot.0.SeLe4n.Platform.Boot.natKeysNoDup.go.match_1.splitter",
   "_private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicCpuRegion",
   "_private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicDistRegion",
   "_private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.uartRegion",
-  "instReprVector.repr",
-  "tacticAsid_bindings_kept"
+  "tacticAsid_bindings_kept",
+  "SeLe4n.Kernel.Architecture.CacheBarrierSequence.instDecidableCovers",
+  "SeLe4n.Kernel.Architecture.IpcBufferRead.instDecidableEqIpcBufferReadError",
+  "SeLe4n.Kernel.Architecture.instDecidableAckBounded",
+  "SeLe4n.Kernel.Architecture.instDecidableEqArchAssumption",
+  "SeLe4n.Kernel.Architecture.instDecidableEqCacheBarrierKind",
+  "SeLe4n.Kernel.Architecture.instDecidableEqCacheLineState",
+  "SeLe4n.Kernel.Architecture.instDecidableEqKernelCodeWriteSite",
+  "SeLe4n.Kernel.Architecture.instDecidableEqSynchronousExceptionClass",
+  "SeLe4n.Kernel.Architecture.instDecidablePendingBounded",
+  "SeLe4n.Kernel.CarveRequest.rights",
+  "SeLe4n.Kernel.Concurrency.LockSet.instDecidableEq",
+  "SeLe4n.Kernel.Concurrency.LockState.instDecidableHeld",
+  "SeLe4n.Kernel.Concurrency.instDecidableCancelFree._aux_1",
+  "SeLe4n.Kernel.Concurrency.instDecidableEqSharingDomain",
+  "SeLe4n.Kernel.CoreDispatch.instDecidableEqContextSwitchSite",
+  "SeLe4n.Kernel.FrozenOps.instDecidableEqFrozenOpBranch",
+  "SeLe4n.Kernel.ReplenishQueue.removeEntries",
+  "SeLe4n.Kernel.ReplenishQueue.removeImpl",
+  "SeLe4n.Kernel.RunQueue.contains",
+  "SeLe4n.Kernel.RunQueue.insert",
+  "SeLe4n.Kernel.RunQueue.insertHead",
+  "SeLe4n.Kernel.RunQueue.rekey",
+  "SeLe4n.Kernel.RunQueue.remove",
+  "SeLe4n.Kernel.RunQueue.toList",
+  "SeLe4n.Kernel.fieldsDisjoint",
+  "SeLe4n.Kernel.instDecidableAuditLogBounded",
+  "SeLe4n.Kernel.instDecidableEqCancelledMiddleCallerPolicy",
+  "SeLe4n.Kernel.instDecidableEqContentFlowClass",
+  "SeLe4n.Kernel.instDecidableEqKernelOperation",
+  "SeLe4n.Kernel.instDecidableEqReadableStructure",
+  "SeLe4n.Kernel.instDecidableEqRefusalSeamClass",
+  "SeLe4n.Model.instDecidableEqAccessRight",
+  "SeLe4n.Platform.QemuVirt.qemuVirtKernelDataBase",
+  "SeLe4n.Platform.QemuVirt.qemuVirtKernelStackBase",
+  "SeLe4n.Platform.QemuVirt.qemuVirtKernelTextBase",
+  "SeLe4n.Platform.RPi5.VSpaceBoot.kernelDataBase",
+  "SeLe4n.Platform.RPi5.VSpaceBoot.kernelStackBase",
+  "SeLe4n.Platform.RPi5.VSpaceBoot.kernelTextBase",
+  "SeLe4n.Platform.RPi5.VSpaceBoot.kernelTextSize",
+  "SeLe4n.Platform.memoryNodeReg?",
+  "SeLe4n.instInhabitedRegValue.default",
+  "Vector.Vector.repr",
+  "_private.SeLe4n.Platform.Sim.Contract.0.SeLe4n.Platform.Sim.simBootPerms"
  ],
  "classTwoOnly": [
-  {
-   "constant": "Array.Array.repr",
-   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
-  },
   {
    "constant": "Array.instDecidableEqImpl",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
@@ -2392,11 +2300,27 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "Array.mapFinIdxM.map",
+   "constant": "Array.repr",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
+   "constant": "Fin.foldl.loop",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
+   "constant": "List.all",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
+   "constant": "List.any",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
    "constant": "List.beq",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
+   "constant": "List.dropWhile",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
@@ -2412,6 +2336,10 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
+   "constant": "List.find?",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
    "constant": "List.findIdx.go",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
@@ -2424,7 +2352,7 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "List.foldr",
+   "constant": "List.foldrTR",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
@@ -2444,7 +2372,7 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "List.sum",
+   "constant": "List.sumTR",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
@@ -2457,10 +2385,6 @@
   },
   {
    "constant": "SeLe4n.FpContext.word",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.ArchAssumption.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2492,19 +2416,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.CacheBarrierKind.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.CacheBarrierSequence.instDecidableCovers",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.CacheBarrierSequence.leaves",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.CacheLineState.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2528,10 +2440,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.IpcBufferRead.IpcBufferReadError.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.IpcBufferRead.callerOverflowAddrs",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -2548,10 +2456,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.IpcBufferRead.instDecidableEqIpcBufferReadError",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.IpcBufferRead.overflowRuns",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -2564,10 +2468,6 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.KernelCodeWriteSite.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -2577,14 +2477,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.RestoreTarget.deliveredFrame?",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.ReturnShape.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.SynchronousExceptionClass.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2848,15 +2740,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableAckBounded",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.instDecidableAllAcked",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableEqArchAssumption",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2865,14 +2749,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.instDecidableEqBarrierKind.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableEqCacheBarrierKind",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableEqCacheLineState",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2896,19 +2772,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableEqKernelCodeWriteSite",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Architecture.instDecidableEqPhysicalWrite.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableEqReturnShape",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidableEqSynchronousExceptionClass",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2933,10 +2797,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.instDecidableEqTlbShootdownLockId.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.instDecidablePendingBounded",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3025,10 +2885,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.threadTranslationOperands",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.tlbBarrierBracketBitmask",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3144,14 +3000,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.AuditReadField.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.AuditReadOp.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.AuditReadOp.readsStructure",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3169,10 +3017,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.AuditRing.toList",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.CancelledMiddleCallerPolicy.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3197,10 +3041,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Concurrency.AccessMode.conflicts",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.AccessMode.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3240,23 +3080,11 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Concurrency.LockKind.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Concurrency.LockKind.level",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Concurrency.LockSet.containsKey",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Concurrency.LockSet.insertOrMerge",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.LockSet.instDecidableEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3288,7 +3116,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Concurrency.LockState.instDecidableHeld",
+   "constant": "SeLe4n.Kernel.Concurrency.LockState.instDecidableHeld._aux_1",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3301,10 +3129,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Concurrency.LockState.update",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.MemoryOrder.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3400,14 +3224,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Concurrency.SgiKind.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.SharingDomain.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Concurrency.acquireOrder",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3476,10 +3292,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.Concurrency.instDecidableEqMemoryOrder",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.Concurrency.instDecidableEqRwLockState.decEq",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3489,10 +3301,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Concurrency.instDecidableEqSgiKind",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Concurrency.instDecidableEqSharingDomain",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3660,14 +3468,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.ContentFlowClass.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.CoreDispatch.ContextSwitchSite.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.CoreDispatch.computeCrossCoreSgis",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3681,10 +3481,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.CoreDispatch.currentSlotChangeSgis",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.CoreDispatch.instDecidableEqContextSwitchSite",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -3781,10 +3577,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.all",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.ctorIdx",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
@@ -4244,15 +4036,7 @@
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
-   "constant": "SeLe4n.Kernel.FrozenOps.instDecidableEqFrozenOpBranch",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
    "constant": "SeLe4n.Kernel.KernelOperation.all",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.KernelOperation.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4336,10 +4120,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.ReadableStructure.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.ReadyWords.headAt",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4353,14 +4133,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.RefusalReadField.all",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RefusalReadField.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RefusalSeamClass.ctorIdx",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4486,10 +4258,6 @@
   {
    "constant": "SeLe4n.Kernel.SchedContextOps.schedContextUnbindNotificationObject",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.StateField.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "SeLe4n.Kernel.TaintMap.joinAt",
@@ -5080,10 +4848,6 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
-   "constant": "SeLe4n.Kernel.fieldsDisjoint",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.fpAccessEntryStep",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -5101,22 +4865,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.insertTag",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableAuditLogBounded",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableEqAuditReadField",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableEqCancelledMiddleCallerPolicy",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableEqContentFlowClass",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -5140,23 +4888,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.instDecidableEqKernelOperation",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableEqReadableStructure",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.instDecidableEqRefusalLedger.decEq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableEqRefusalReadField",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.instDecidableEqRefusalSeamClass",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6160,10 +5892,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.AccessRight.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.AccessRightSet.toList",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6288,10 +6016,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.KernelError.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.KernelError.erasePayload",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6332,10 +6056,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.MessageInfo.maxCapsUnwrapped",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.Notification.queueEnds",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6356,8 +6076,12 @@
    "reason": "a range's membership bytes over a caller's presence test, built for the test state builder's pool (`ObjIdPool.ofRange`); the boot fills its bytes by a closure-free loop (`bootMemberInto`)"
   },
   {
-   "constant": "SeLe4n.Model.ObjectStore.applyObjectUpdate",
+   "constant": "SeLe4n.Model.ObjectStore.applyCellUpdate",
    "reason": "kernel code a suite, the harness or a probe calls directly (through ObjectStore.mapValueAtImpl's unspecialised copy); KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.ObjectStore.applyObjectUpdate",
+   "reason": "kernel code a suite, the harness or a probe calls directly (through ObjectStore.mapValueAtImpl's unspecialised copy, by way of ObjectStore.applyCellUpdate's); KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "SeLe4n.Model.ObjectStore.mapValueAtImpl",
@@ -6377,10 +6101,6 @@
   },
   {
    "constant": "SeLe4n.Model.RefusalCarrying.ofKernel",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.SchedulerState.domainScheduleAllPositive",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6480,6 +6200,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Model.SystemState.storePageTableWith",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Model.SystemState.updateSchedContextImpl",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6565,10 +6289,6 @@
   },
   {
    "constant": "SeLe4n.Model.instBEqTlbEntry.beq",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.instDecidableEqAccessRight",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6824,10 +6544,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.ObjectKind.ctorIdx",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Platform.Boot.applyMachineConfigChecked",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6940,7 +6656,7 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Platform.RPi5.rpi5MemoryAccessAllowed_decidable",
+   "constant": "SeLe4n.Platform.RPi5.rpi5MemoryAccessAllowed_decidable._aux_1",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6996,6 +6712,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.VAddr.decToNatEqZero",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.WordArray.size",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7013,6 +6733,10 @@
   },
   {
    "constant": "SeLe4n.instDecidableEqInterruptLineSet.decEq",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.instDecidableEqMemoryKind",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7046,18 +6770,6 @@
   {
    "constant": "SeLe4n.instDecidableEqThreadId",
    "reason": "thread equality as a decision procedure, reached only from suites and the harness (the derived `BEq` instances of kernel records hand it on); kernel code compares the id words in line"
-  },
-  {
-   "constant": "SeLe4n.instInhabitedDomainId.default",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.instInhabitedObjId.default",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.instInhabitedRegValue.default",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "SeLe4n.instReprASID.repr",
@@ -7168,15 +6880,19 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
+   "constant": "_private.Init.Data.Array.Basic.0.Array.foldrMUnsafe.fold",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
    "constant": "_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map",
+   "constant": "_private.Init.Data.Array.Basic.0.Array.mapFinIdxMUnsafe.map",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop",
+   "constant": "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
@@ -7185,6 +6901,10 @@
   },
   {
    "constant": "_private.Init.Data.List.Impl.0.List.takeWhileTR.go",
+   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
+  },
+  {
+   "constant": "_private.Init.Data.Nat.Lemmas.0.Nat.allLTTR.loop",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {

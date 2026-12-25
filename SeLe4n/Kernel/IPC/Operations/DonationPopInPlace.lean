@@ -281,7 +281,7 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
         { ht with scBindingScCode := scId.word, scBindingOwnerCode := k }) := by
       rw [← hT3]
       show (T.objects.insert _ _)[_]? = _
-      rw [ObjectStore.getElem?_insert', if_pos (beq_self_eq_true _)]
+      rw [ObjectStore.getElem?_insert', ite_eq_left (beq_self_eq_true _)]
     have hXT := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hX
     have hLT3 : storeLeavesIndexAndTypes T3 owner.toObjId .tcb = true := by
       rw [← hT3]; exact storeLeavesIndexAndTypes_insert_inPlace_of_leaves hFTo (by simpa only [KernelObject.objectType] using hLTo) hLTo
@@ -666,11 +666,11 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
     | _ => intro e; rw [h4] at e; cases e
   obtain ⟨ep, hIpc⟩ := hIpc
   have hRO : t.replyObject = some ⟨t.replyObjectCode⟩ := by
-    unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode; rw [if_neg hRc]
+    unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode; rw [ite_eq_right hRc]
   have hDon : Lifecycle.Suspend.cancelledCallerDonation? st c t = some (scId, server) := by
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hIpc]
-    simp only [hRO, hRec, hHolder, if_true]
+    simp only [hRO, hRec, hHolder, ite_true]
   have hRet : Lifecycle.Suspend.returnDonationToCancelledCaller st c t =
       returnDonatedSchedContextInPlace st server c scId := by
     unfold Lifecycle.Suspend.returnDonationToCancelledCaller
@@ -689,7 +689,7 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
   unfold cancelIpcBlockingReclaimed descheduleUnboundHolder cancelIpcBlockingMigrated
     cancelUnboundHolder? cancelHeadReplyCallerInPlace
   rw [hDon]
-  simp only [hTorn, hA, if_true]
+  simp only [hTorn, hA, ite_true]
   generalize SchedContextOps.settleReturnedContext _ _ scId = post
   cases post.getTcb? server with
   | none => rfl

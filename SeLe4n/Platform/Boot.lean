@@ -5317,7 +5317,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_objectCountBounded
       rw [hBase] at h
       simp only [Except.bind] at h
       by_cases hAff : bootAffinitiesDeclared cores config
-      · simp only [hAff, if_true, if_pos hNd] at h
+      · simp only [hAff, ite_true, ite_eq_left hNd] at h
         obtain ⟨hWf, _, _⟩ := bootFromPlatformChecked_ok_shape config base hBase
         have hBudget := PlatformConfig.wellFormed_objectBudgetRespected config hWf
         unfold objectBudgetRespected at hBudget
@@ -5356,7 +5356,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_objectIndex_room
       rw [hBase] at h
       simp only [Except.bind] at h
       by_cases hAff : bootAffinitiesDeclared cores config
-      · simp only [hAff, if_true, if_pos hNd] at h
+      · simp only [hAff, ite_true, ite_eq_left hNd] at h
         obtain ⟨hWf, _, _⟩ := bootFromPlatformChecked_ok_shape config base hBase
         have hBudget := PlatformConfig.wellFormed_objectBudgetRespected config hWf
         unfold objectBudgetRespected at hBudget
@@ -8041,7 +8041,7 @@ theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPool
       unfold bootEntryBind
       split
       · rename_i r _
-        rw [if_neg (fun h => absurd h.2 (by have := asid_poolSlot_lt r.asid; omega))]
+        rw [ite_eq_right (fun h => absurd h.2 (by have := asid_poolSlot_lt r.asid; omega))]
       · rfl
     rw [this]; exact ih e0
 
@@ -8887,14 +8887,14 @@ private theorem two_le_length_filter_filterMap {β : Type} {p : β → Bool} :
       | succ j =>
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hi; subst hi
         simp only [List.getElem?_cons_succ] at hj
-        simp only [List.filterMap_cons, id, List.filter_cons, hx, if_true, List.length_cons]
+        simp only [List.filterMap_cons, id, List.filter_cons, hx, ite_true, List.length_cons]
         have := hpos hj hy; omega
     | succ i =>
       simp only [List.getElem?_cons_succ] at hi
       cases j with
       | zero =>
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hj; subst hj
-        simp only [List.filterMap_cons, id, List.filter_cons, hy, if_true, List.length_cons]
+        simp only [List.filterMap_cons, id, List.filter_cons, hy, ite_true, List.length_cons]
         have := hpos hi hx; omega
       | succ j =>
         simp only [List.getElem?_cons_succ] at hj

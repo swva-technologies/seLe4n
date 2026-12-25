@@ -73,7 +73,7 @@ theorem asidBindingsSub_of_freshStore {st st' : SystemState} {id : SeLe4n.ObjId}
   split at hL
   · cases hL
   rename_i hV
-  rw [if_neg hV]
+  rw [ite_eq_right hV]
   rw [hA] at hL
   cases hK : st.asidPools.poolAt? a.poolSlot with
   | none => rw [hK] at hL; cases hL
@@ -87,8 +87,8 @@ theorem asidBindingsSub_of_freshStore {st st' : SystemState} {id : SeLe4n.ObjId}
       | asidPool p =>
         dsimp only at hL
         by_cases hs : p.slot = a.poolSlot
-        · rw [if_pos hs] at hL; dsimp only at hL; rw [hEmpty p rfl a] at hL; cases hL
-        · rw [if_neg hs] at hL; cases hL
+        · rw [ite_eq_left hs] at hL; dsimp only at hL; rw [hEmpty p rfl a] at hL; cases hL
+        · rw [ite_eq_right hs] at hL; cases hL
       | _ => cases hL
     · rw [hNe oid hId] at hL; exact hL
 
@@ -320,7 +320,7 @@ theorem windowObjId_ne_of_free {st : SystemState} {U x : SeLe4n.ObjId} {count j 
         · subst hkj
           rw [hp] at hp'
           cases hp'
-          rw [if_pos hk] at hx
+          rw [ite_eq_left hk] at hx
           exact ObjIdPool.peek_not_mem_popN hm hy hx
         · have hR' := p'.inRange _ (ObjIdPool.peek_mem hy)
           rcases hPl.disjoint k j p' p hp' hp hkj with h | h <;> omega

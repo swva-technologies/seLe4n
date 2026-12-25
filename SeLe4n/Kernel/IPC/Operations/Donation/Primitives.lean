@@ -883,9 +883,9 @@ theorem returnDonatedSchedContext_ok_implies_sc_bound
     | schedContext sc =>
       simp only []
       cases hBne : (sc.boundThread != some serverTid) with
-      | true => simp only [if_true]; intro h; cases h
+      | true => simp only [ite_true]; intro h; cases h
       | false =>
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         intro _
         exact ⟨sc, by unfold SystemState.getSchedContext?; rw [hObj], by simpa using hBne⟩
     | _ => simp only []; intro h; cases h
