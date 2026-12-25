@@ -131,8 +131,6 @@ SeLe4n/                          Código-fonte principal do kernel
     Architecture/                VSpace, VSpaceBackend, Adapter
     InformationFlow/             Rótulos de segurança, projeção, não interferência
     RobinHood/                   Tabela hash Robin Hood verificada
-    RadixTree/                   Árvore radix para CNode (flat array)
-    FrozenOps/                   Operações sobre estado congelado (frozen)
     API.lean                     API pública unificada
   Platform/                      Contratos de plataforma (Sim, RPi5)
   Testing/                       Harness de testes, builder de estado

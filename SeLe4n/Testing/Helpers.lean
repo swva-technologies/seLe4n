@@ -104,12 +104,8 @@ accidental interference when suites are run independently.
   MainTraceHarness         1-40        threads: 1-5, objects: 6-40
   OperationChainSuite      200-962     chains use 200+, syscall chains 500+, svc lifecycle 960+
   NegativeStateSuite       6-99        overlaps MainTrace (runs independently)
-  FrozenOpsSuite           10-11       frozen kernel monad tests
-  FrozenStateSuite         1-7         FrozenMap/FrozenSet unit tests
-  FreezeProofSuite         1-20        freeze proof verification
-  TwoPhaseArchSuite        1-100       builder-to-freeze-to-execution pipeline
+  TwoPhaseArchSuite        1-100       builder-to-execution pipeline
   RobinHoodSuite           N/A         uses RHTable keys, not ObjId
-  RadixTreeSuite           N/A         uses CNodeRadix keys, not ObjId
   InformationFlowSuite     1-30        info flow policy checks
   TraceSequenceProbe       1-40        mirrors MainTraceHarness
   SmpSchedulerSuite        100-104     WS-SM SM5.K 4-thread/4-core scheduler fixture

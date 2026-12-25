@@ -1290,7 +1290,7 @@ instance : BEq SchedContext where
     a.releaseNextCode == b.releaseNextCode && a.releaseCoreCode == b.releaseCoreCode &&
     a.releaseAt == b.releaseAt &&
     -- WS-ZA ZA6.5: and the consumed time, so a charge that accumulates it
-    -- differently on the frozen surface is a disagreement.
+    -- differently is a disagreement.
     a.consumed == b.consumed &&
     -- WS-ZA ZA6.6: and the yield link, compared as its code.
     a.yieldFromCode == b.yieldFromCode &&

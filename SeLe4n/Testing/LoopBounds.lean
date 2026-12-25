@@ -95,7 +95,7 @@ def bounds : List (Bound × List String) := [
   -- one turn a message word or register
   (.turns ``Model.maxMessageRegisters, [
     "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0",
-    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsWith.spec_2",
+    "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_1",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlotW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",

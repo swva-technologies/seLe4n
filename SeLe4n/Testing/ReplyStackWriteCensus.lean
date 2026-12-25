@@ -21,18 +21,6 @@ import SeLe4n.Kernel.Lifecycle.Invariant.CancellationReplyShape
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
 import SeLe4n.Kernel.IPC.Invariant.FaultPreservation
 import SeLe4n.Kernel.IPC.Invariant.SeverInPlace
--- The frozen execution surface.  Until `v0.35.60` neither root reached it -- it
--- was built by its own `lean_exe` target (`tests.FrozenOpsSuite`) and was in
--- neither staged allowlist -- which is why this census had to be widened by hand
--- at `v0.35.12`, after a defect had already shipped through the hole; it is in
--- `SeLe4n.lean` now, so the import below is the root's rather than this file's
--- alone.  `FrozenKernelObject.reply` carries the **live**
--- `SeLe4n.Kernel.Reply` — links and all — and `Model.freeze` copies a live
--- state's Reply objects verbatim, so a frozen state taken mid-call-chain holds
--- a real reply stack and a frozen transition can falsify the chain exactly as a
--- live one can.  Without this import the census's claim held for every module
--- except the one that had the defect.
-import SeLe4n.Kernel.FrozenOps.Operations
 
 /-!
 # WS-RM RM5.3 — every reply-stack write names a chain result
@@ -138,16 +126,6 @@ def chainWritePrimitives : List Name :=
   , `SeLe4n.Kernel.severReplyFrameBelowStores
   , `SeLe4n.Kernel.cutReplyFrameOut
   , `SeLe4n.Kernel.cutReplyFrameOutOrSelf
-    -- ...and the frozen surface's counterparts, which write the same field of
-    -- the same `SeLe4n.Kernel.Reply` record in `FrozenSystemState.objects`.
-    -- **WS-HP HP8.1** renamed these for the operation they became: the frozen
-    -- removal cuts the frame out in three stores, so the store step is a third entry
-    -- beside the two it composes, exactly as the live `cutReplyFrameStores`
-    -- is.
-  , `SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameStores
-  , `SeLe4n.Kernel.FrozenOps.frozenSeverReplyFrameBelowStores
-  , `SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameOut
-  , `SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameOutOrSelf
     -- The push: the new head's two links, and the old head's `next`.
   , `SeLe4n.Kernel.storeDonationFramePush
     -- The pop: the head's two links, the frame below re-headed, and the pair.
@@ -167,18 +145,16 @@ def chainRecordConstructors : List Name :=
 
 /-- The **table-level** writes: the only way a built record becomes state.
 
-`SystemState.objects` is an `ObjectStore` and `FrozenSystemState.objects` a
-`FrozenMap`, so every store in the tree — named helper or open-coded record
-update — ends at one of these two.  They are the derivable half of the store
+`SystemState.objects` is an `ObjectStore`, so every store in the tree — named
+helper or open-coded record update — ends at its insert.  They are the derivable half of the store
 question, where a helper's *name* is not. -/
 def objectStorePrimitives : List Name :=
-  [ `SeLe4n.Model.ObjectStore.insert
-  , `SeLe4n.Model.FrozenMap.set ]
+  [ `SeLe4n.Model.ObjectStore.insert ]
 
 /-- The project helpers that wrap them.
 
 **A pin, not an enumeration** (PR #895 review round 7).  This list used to be
-the whole answer, and it named the FROZEN primitive (`FrozenMap.set`) while
+the whole answer, and it named the retired frozen stack's primitive while
 omitting the LIVE one: a definition writing
 `{ st with objects := st.objects.insert rid.toObjId (.reply r) }` — which is how
 `Lifecycle/Suspend.lean` writes a consumed Reply — stored a chain-bearing record
@@ -210,28 +186,7 @@ def objectStoreHelpers : List Name :=
   , `SeLe4n.Model.SystemState.rewriteObject
   , `SeLe4n.Model.SystemState.updateTcb
   , `SeLe4n.Model.SystemState.updateSchedContext
-  , `SeLe4n.Model.SystemState.withObjectStored
-    -- The frozen surface's own store.  It lands a built record in
-    -- `FrozenSystemState.objects`, which is where the frozen chain lives, so a
-    -- derivation that knows only the live spellings sees a frozen writer build
-    -- a `Reply` and store it nowhere.
-  , `SeLe4n.Kernel.FrozenOps.frozenStoreObject
-    -- ...and the two the frozen write migration (`v0.35.97`) put *under* it:
-    -- `frozenWithObjectStored` is the surface's one raw `FrozenMap.set` and
-    -- `frozenStoreObject` is now its `FrozenKernel` wrapper, with
-    -- `frozenRewriteObject` the total in-place form.  Pinning them is not
-    -- optional bookkeeping: the frontier reaches **one hop**, so the moment a
-    -- frozen writer's store became `frozenWithObjectStored` rather than a
-    -- direct `FrozenMap.set`, every such writer sat two hops out and dropped
-    -- from the candidate set -- which this census reported at once, as
-    -- `frozenTimerTickBudget`'s chain-neutral entry reading stale.
-    --
-    -- **Deleting that entry is the fail-open direction**, and this list's own
-    -- history says so: `v0.35.64` met the identical report for `suspendThread`
-    -- and deleted it, so a writer setting `scReply` through the unpinned helper
-    -- would have been invisible.  The helper gets pinned; the entry stays.
-  , `SeLe4n.Kernel.FrozenOps.frozenWithObjectStored
-  , `SeLe4n.Kernel.FrozenOps.frozenRewriteObject ]
+  , `SeLe4n.Model.SystemState.withObjectStored ]
 
 /-- The stores a built record has to reach to become state. -/
 def objectStoreSpellings : List Name :=
@@ -262,18 +217,6 @@ def chainNeutralConstructors : List (Name × String) :=
     -- the assignment list, so the stored record carries the value it read.
   , (`SeLe4n.Kernel.SchedContextOps.schedContextConfigure,
       "rebuilds a SchedContext for its CBS parameters; `scReply` is untouched by the update")
-    -- The frozen surface's counterparts of the two shapes above.  Each is the
-    -- frozen twin of a live definition already exempt for the same reason, so
-    -- these are not a new judgement — they are the existing one applied to the
-    -- surface this census could not see before `v0.35.12`.
-  , (`SeLe4n.Kernel.FrozenOps.frozenLinkCallerReply,
-      "writes `Reply.caller` only, gated on `Reply.isFree` — no link in either direction; the frozen twin of `Model.linkReply`, and reading the same guard since `v0.35.12` (it read `caller` alone, so a frame still on a live stack was linkable here while the live kernel refuses it)")
-  , (`SeLe4n.Kernel.FrozenOps.frozenLinkServerStashedReply,
-      "the frozen twin of `linkServerStashedReply`: `frozenLinkCallerReply` plus the server TCB's `pendingReceiveReplyCode`; no chain field")
-  , (`SeLe4n.Kernel.FrozenOps.frozenSchedContextConfigure,
-      "rebuilds a SchedContext for its CBS parameters; `scReply` is not in the assignment list, so the stored record carries the value it read")
-  , (`SeLe4n.Kernel.FrozenOps.frozenSchedContextBind,
-      "`{ sc with boundThread := some _ }`; `scReply` is untouched by the update")
     -- WS-ZA ZA5.4 part 25: the finalisation's unstack-step predicate.  A
     -- `Prop` over the two writes `schedContextUnbindReply` makes (it states
     -- what a predicate survives across them), so it stores nothing: the write
@@ -291,8 +234,6 @@ def chainNeutralConstructors : List (Name × String) :=
       "the in-place form of `recordReplyStasher` (`@[csimp]`): `{ r with stasherCode := _ }` through `storeReplyWith`; no chain field")
   , (`SeLe4n.Kernel.storeReceiveBlock,
       "the register-path receive block: the endpoint enqueue, the receiver's block, and the Reply's `{ r with stasherCode := _ }` (`storeReplyStasher`); no chain field")
-  , (`SeLe4n.Kernel.FrozenOps.frozenSchedContextUnbind,
-      "`{ sc with boundThread := none, isActive := false }`; `scReply` is untouched by the update, and the stack the context heads is let go through `frozenSchedContextUnbindReply`, registered below")
     -- WS-ZA ZA6.6: the yield link (seL4-MCS's `tcbYieldTo` / `scYieldFrom`).
     -- Each writes a context through `SchedContext.yieldCleared`
     -- (`{ sc with yieldFromCode := 0 }`) or `SchedContext.updateConsumed`
@@ -308,25 +249,6 @@ def chainNeutralConstructors : List (Name × String) :=
     -- `cur->tcbYieldTo = sc; sc->scYieldFrom = cur`).
   , (`SeLe4n.Kernel.setYieldLink,
       "`{ sc with yieldFromCode := _ }` on the context, then the caller's `yieldToCode`; `scReply` is untouched")
-  , (`SeLe4n.Kernel.FrozenOps.frozenSuspendThread,
-      "the frozen twin of the suspend's `cancelYieldTo`: `{ sc with yieldFromCode := 0 }` on the context the thread yielded to, then the thread's own record; `scReply` is untouched (WS-ZA ZA6.33: the suspend ends no reservation)")
-    -- `v0.35.99`: `frozenSetPriority` LEFT this list, and that is the
-    -- reconciliation working rather than an exemption going missing.  Its
-    -- `{ sc with priority := _ }` moved into the shared `frozenWriteBasePriority`
-    -- when the two spellings of "write a thread's base priority" were collapsed
-    -- onto one writer, so it now neither stores directly nor constructs directly
-    -- and is outside both disjuncts of the frontier.  A chain write added back
-    -- to its own body puts it back in the candidate set on the day it is written.
-    -- WS-SX SX6.4: `frozenWriteBasePriority`, `frozenSetMCPriority`,
-    -- `updatePrioritySource`, `setMCPriorityOp` and `setMCPriorityOnCore` left
-    -- it the same way: a context carries no priority, so the priority writers
-    -- build no SchedContext record at all.
-  , (`SeLe4n.Kernel.FrozenOps.frozenTimerTickBudget,
-      "rebuilds a SchedContext for its budget accounting; `scReply` is untouched")
-  , (`SeLe4n.Kernel.FrozenOps.frozenResumeContext,
-      "stores the context `SchedContext.refillUnblockCheck` returns (its head's start and its merged refills); `scReply` is untouched")
-  , (`SeLe4n.Kernel.FrozenOps.frozenResumeThread,
-      "a blocked thread's suspend through `frozenSuspendThread` (neutral, above), then the resumed thread's own record, then its context's refill-unblock check through `frozenResumeContext`; no chain field in any")
   , (`SeLe4n.Kernel.spendBudgetOnCore,
       "rebuilds a SchedContext for its budget accounting (`SchedContext.chargeBudget`); `scReply` is untouched")
     -- ---------------------------------------------------------------------
@@ -461,11 +383,7 @@ def chainNeutralConstructors : List (Name × String) :=
   , (`SeLe4n.Kernel.bindNotificationSchedLink,
       "`{ sc with notificationCode := _ }` on the context, then the notification's `schedContextCode`; `scReply` is untouched")
   , (`SeLe4n.Kernel.unbindSchedContextNotification,
-      "`{ c with notificationCode := 0 }` on the context, then the notification's `schedContextCode`; `scReply` is untouched")
-  , (`SeLe4n.Kernel.FrozenOps.frozenSchedContextBindNotification,
-      "frozen `{ sc with notificationCode := _ }` on the context, then the notification's `schedContextCode`; `scReply` is untouched")
-  , (`SeLe4n.Kernel.FrozenOps.frozenUnbindSchedContextNotification,
-      "frozen `{ sc with notificationCode := 0 }` on the context, then the notification's `schedContextCode`; `scReply` is untouched") ]
+      "`{ c with notificationCode := 0 }` on the context, then the notification's `schedContextCode`; `scReply` is untouched") ]
 
 /-- Where the derived frontier and the primitive list disagree.
 
@@ -680,7 +598,7 @@ inductive ChainDiscipline where
   lenders on a context's stack (`lendingLabelsEqual`).  Each named theorem must
   mention the site and conclude a lender predicate (`lenderPredicates`), so a
   new site cannot join the registry without saying whether it frames, shrinks
-  or admits a push onto a context's stack.  A half-step or a frozen mirror
+  or admits a push onto a context's stack.  A half-step or a mirror
   inherits the lender results of the stating entry it resolves to, exactly as
   it inherits that entry's chain results. -/
   | states (results : List Name) (lenders : List Name)
@@ -688,18 +606,10 @@ inductive ChainDiscipline where
   broken by construction.  The composite named here is what re-establishes it,
   and it must be registered `states` and must run this half-step. -/
   | halfStep (composite : Name)
-  /-- The site is on the **frozen execution surface**, which has no chain
-  invariant of its own to state: `donationChainWellFormed` is a predicate on
-  `SystemState`, and `FrozenSystemState.objects` is a `FrozenMap`.
-
-  Requiring a `donationChain…` result of a frozen site would therefore demand a
-  theorem that cannot be written, and accepting no record at all would be the
-  silence this census exists to refuse.  What carries the chain here is the
-  frozen surface's own reason for existing: it performs the **same removal** as
-  its live counterpart, and the differential suite exercises the agreement.  So
-  the entry names that counterpart, which must itself be registered `states` —
-  a frozen writer with no live twin is a frozen transition the live kernel never
-  performs, and that is a finding rather than an exemption. -/
+  /-- The site is a compiled or refusal-carrying form of a live writer, proven
+  equal to it (an `_eq`, `@[csimp]` or `*R_eq` theorem): it performs the
+  **same writes**, so the entry names that writer, which must itself resolve to
+  an entry that states its chain result. -/
   | mirrors (live : Name)
   deriving Inhabited
 
@@ -852,73 +762,6 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.storeFaultReplyLeg,
       .states [`SeLe4n.Kernel.storeFaultReplyLeg_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.storeFaultReplyLeg_preserves_lendingLabelsEqual])
-    -- ---------------------------------------------------------------------
-    -- The frozen execution surface.
-    --
-    -- These were invisible to this census until `v0.35.12`: `FrozenOps` was
-    -- reached by neither root, so the closure it claims held for every module
-    -- except one that writes the live `Reply` record.  The root cause -- a
-    -- subsystem outside every derived domain -- closed at `v0.35.60`.  And the gap was not
-    -- theoretical — `frozenEndpointReply` cleared a caller's Reply bare, which
-    -- is WS-RM's own defect, surviving on the surface nothing was looking at.
-    --
-    -- **WS-HP HP8**: the three cut entries below are the two the sever had
-    -- plus its store step, and each `mirrors` the live counterpart of the same
-    -- shape.  The store step is registered rather than folded into the removal
-    -- for the reason the live one is: it performs the writes with none of the
-    -- removal's resolution or validation, so a transition reaching for it
-    -- directly is a site.  It mirrors `cutReplyFrameStores`, which is itself
-    -- a `.halfStep` of the live removal — so the chain from here terminates in a
-    -- stating entry two hops out rather than one, which the registry's own
-    -- closure check follows.
-  , (`SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameStores,
-      .mirrors `SeLe4n.Kernel.cutReplyFrameStores)
-  , (`SeLe4n.Kernel.FrozenOps.frozenSeverReplyFrameBelowStores,
-      .mirrors `SeLe4n.Kernel.severReplyFrameBelowStores)
-  , (`SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameOut,
-      .mirrors `SeLe4n.Kernel.cutReplyFrameOut)
-  , (`SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameOutOrSelf,
-      .mirrors `SeLe4n.Kernel.cutReplyFrameOutOrSelf)
-    -- The frozen reply, which runs the removal before the consume in the order
-    -- the live one does.  `FO-031` is the differential scenario that exercises
-    -- the agreement.
-  , (`SeLe4n.Kernel.FrozenOps.frozenEndpointReply,
-      .mirrors `SeLe4n.Kernel.removeCallerReplyFrame)
-    -- **The frozen donation pop** (PR #895 review round 13).  `Reply.consumed`
-    -- keeps a stack head's links *because the pop that follows clears them*,
-    -- and this surface had no pop -- so a frozen state captured mid-chain left
-    -- the answered Reply failing `Reply.isFree` for good: never relinkable,
-    -- never retypeable.  These two are the frozen counterparts of the live
-    -- pop's stores, and `frozenEndpointReplyWithDonationReturn` is the mirror
-    -- of the whole `.reply` operation rather than of its reply leg alone.
-  , (`SeLe4n.Kernel.FrozenOps.frozenStoreDonationHeadPop,
-      .mirrors `SeLe4n.Kernel.storeDonationHeadPop)
-  , (`SeLe4n.Kernel.FrozenOps.frozenReturnDonatedSchedContext,
-      .mirrors `SeLe4n.Kernel.returnDonatedSchedContext)
-    -- WS-ZA ZA6.34: the frozen unheld pop and its sever.
-  , (`SeLe4n.Kernel.FrozenOps.frozenReturnUnheldSchedContext,
-      .mirrors `SeLe4n.Kernel.returnUnheldSchedContext)
-  , (`SeLe4n.Kernel.FrozenOps.frozenSeverUnheldSchedContext,
-      .mirrors `SeLe4n.Kernel.severUnheldSchedContext)
-    -- WS-SX SX8: the frozen held pop.
-  , (`SeLe4n.Kernel.FrozenOps.frozenKeepDonatedSchedContext,
-      .mirrors `SeLe4n.Kernel.keepDonatedSchedContext)
-    -- WS-SX SX4: the frozen suspend's cancel of a reply-blocked thread, each
-    -- step the frozen form of the live suspend's (`cancelIpcKeepingContexts`):
-    -- the head frame cut off the context it heads, the thread's frame cut out
-    -- of its stack, and the caller's reply link consumed.  `FO-063` and
-    -- `FO-064` run each against the live suspend, whole state.
-  , (`SeLe4n.Kernel.FrozenOps.frozenCutHeadFrameKeepingContext,
-      .mirrors `SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext)
-  , (`SeLe4n.Kernel.FrozenOps.frozenCutThreadReplyFrameOut,
-      .mirrors `SeLe4n.Kernel.cutThreadReplyFrameOut)
-  , (`SeLe4n.Kernel.FrozenOps.frozenConsumeCallerReplyLink,
-      .mirrors `SeLe4n.Model.SystemState.consumeCallerReplyLink)
-    -- WS-SX SX8.3 (D22): the frozen `SchedContext_Unbind`'s let-go of the
-    -- stack the context heads (seL4's `schedContext_unbindReply`).  `FO-SX8.3`
-    -- runs it against the live unbind, whole state.
-  , (`SeLe4n.Kernel.FrozenOps.frozenSchedContextUnbindReply,
-      .mirrors `SeLe4n.Kernel.schedContextUnbindReply)
     -- The cut itself, its total fold, and the thread-keyed wrapper the
     -- cancellation path runs.
     -- **WS-HP HP6.3**: the composed store step is a *half-step* of the operation
@@ -1129,8 +972,8 @@ where
       | none => false
       | some (_, .states _ _) => true
       | some (_, .halfStep next) => go next fuel'
-        -- A chain that ends at a `mirrors` entry follows through to the live
-        -- twin, so a frozen half-step is covered exactly when that twin is.
+        -- A chain that ends at a `mirrors` entry follows through to the writer
+        -- it mirrors, so a half-step is covered exactly when that writer is.
       | some (_, .mirrors live) => go live fuel'
 
 /-- Why a registry entry does not hold up; `[]` when it does. -/
@@ -1155,8 +998,8 @@ def disciplineViolations (env : Environment) (registry : List (Name × ChainDisc
             it — the record names a composite that does not complete this write"])
   | .mirrors live =>
       -- The live twin must exist, must itself state a chain result, and must not
-      -- be the site itself: a frozen entry pointing at a frozen entry would be
-      -- the record carrying its own weight.
+      -- be the site itself: an entry mirroring itself would be the record
+      -- carrying its own weight.
       (if (env.find? live).isSome then [] else
         [s!"`{site}` is recorded as mirroring `{live}`, which is not a declaration of \
             this environment"]) ++
@@ -1164,7 +1007,7 @@ def disciplineViolations (env : Environment) (registry : List (Name × ChainDisc
         [s!"`{site}` is recorded as mirroring itself"] else []) ++
       (if halfStepResolves registry live then [] else
         [s!"`{site}` is recorded as mirroring `{live}`, which states no chain result — a \
-            frozen writer whose live twin is itself uncovered is covered by nothing"])
+            writer mirroring one that is itself uncovered is covered by nothing"])
 
 /-- Where the derived set of write sites and the registry disagree; `[]` when
 they are the same set.
@@ -1293,10 +1136,6 @@ inductive LenderRecord where
   /-- Its lender results: each mentions the writer and concludes a lender
   predicate (`lenderResultViolations`). -/
   | results (names : List Name)
-  /-- A frozen-surface writer: `lendingLabelsEqual` is a predicate on
-  `SystemState`, so the frozen twin names the live writer it performs, which
-  must carry results of its own. -/
-  | mirrors (live : Name)
   deriving Inhabited
 
 /-- The lender records of the chain-neutral writers that link a lender field. -/
@@ -1324,11 +1163,7 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
   , (`SeLe4n.Kernel.endpointCall,
       .results [`SeLe4n.Kernel.endpointCall_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointCallOnCore,
-      .results [`SeLe4n.Kernel.endpointCallOnCore_preserves_lendingLabelsEqual])
-  , (`SeLe4n.Kernel.FrozenOps.frozenLinkCallerReply,
-      .mirrors `SeLe4n.Model.SystemState.linkCallerReply)
-  , (`SeLe4n.Kernel.FrozenOps.frozenLinkServerStashedReply,
-      .mirrors `SeLe4n.Model.SystemState.linkServerStashedReplyCore) ]
+      .results [`SeLe4n.Kernel.endpointCallOnCore_preserves_lendingLabelsEqual]) ]
 
 /-- Where the derived lender writers and the records disagree; `[]` when they
 are the same set and every record holds up.  `linkers` is derived; both
@@ -1351,12 +1186,6 @@ def lenderRecordViolations (env : Environment) (linkers : List Name)
     match r with
     | .results [] => [s!"`{n}` is recorded with no lender result"]
     | .results rs => rs.flatMap (lenderResultViolations env n)
-    | .mirrors live =>
-      (if live == n then [s!"`{n}` is recorded as mirroring itself"] else []) ++
-      (match records.find? (fun (m, _) => m == live) with
-       | some (_, .results (_ :: _)) => []
-       | _ => [s!"`{n}` is recorded as mirroring `{live}`, which carries no lender result of \
-           its own — a frozen writer whose live twin is uncovered is covered by nothing"])
 
 /-! ## Witnesses
 
@@ -1543,7 +1372,7 @@ run_cmd Command.liftTermElabM do
       primitive, so it no longer stands for the shape the primitive list cannot see"
   -- ...and the same write reaching the table with no helper at all, which is the
   -- spelling the store half could not see until the LIVE primitive joined the
-  -- frozen one.  Both directions, for the same reason.
+  -- list.  Both directions, for the same reason.
   if usesDirectly env chainWritePrimitives ``censusWitnessRawTableWrite then
     throwError "reply-stack write census: the RAW TABLE WRITE witness calls a chain-write \
       primitive, so it no longer stands for the shape the primitive list cannot see"
@@ -1706,8 +1535,8 @@ run_cmd Command.liftTermElabM do
   if (lenderFieldWriter env stopAt {} ``censusWitnessStasherOnly).1.isSome then
     throwError "reply-stack write census: a reply object rebuilt with every lender field read \
       back is seen to write one"
-  -- ...and the records: a linker with no record, a stale record, an empty one, a
-  -- self-mirror and a mirror of an uncovered writer are each refused.
+  -- ...and the records: a linker with no record, a stale record, an empty one and
+  -- a result about another writer are each refused.
   if (lenderRecordViolations env [`a] []).isEmpty then
     throwError "reply-stack write census: a lender writer with no lender record was accepted"
   if (lenderRecordViolations env []
@@ -1721,10 +1550,6 @@ run_cmd Command.liftTermElabM do
       [(`SeLe4n.Kernel.storeCallRendezvous, .results
         [`SeLe4n.Kernel.endpointCall_preserves_lendingLabelsEqual])]).isEmpty then
     throwError "reply-stack write census: a lender result about another writer was accepted"
-  if (lenderRecordViolations env [`a] [(`a, .mirrors `a)]).isEmpty then
-    throwError "reply-stack write census: a lender record mirroring itself was accepted"
-  if (lenderRecordViolations env [`a, `b] [(`a, .mirrors `b), (`b, .mirrors `a)]).isEmpty then
-    throwError "reply-stack write census: a mirror of a writer with no lender result was accepted"
   unless (lenderRecordViolations env [`SeLe4n.Kernel.storeCallRendezvous]
       [(`SeLe4n.Kernel.storeCallRendezvous, .results
         [`SeLe4n.Kernel.storeCallRendezvous_preserves_lendingLabelsEqual])]).isEmpty do
@@ -1803,8 +1628,8 @@ run_cmd Command.liftTermElabM do
   let summary := s!"reply-stack write census: {recorded.length} write sites \
 ({derived.length} reached through a chain-write primitive, \
 {recorded.length - derived.length} found only by the record-constructing frontier), \
-{stating.length} of them stating their own chain and lender results, {mirroring.length} on the \
-frozen surface mirroring a live site that does; the remaining {halfSteps.length} are \
+{stating.length} of them stating their own chain and lender results, {mirroring.length} \
+mirroring a writer that does; the remaining {halfSteps.length} are \
 half-steps of a composite that does\n      frontier: {chainWriteFrontier}"
   unless (summary.splitOn chainWriteFrontier).length > 1 do
     throwError "reply-stack write census: the summary does not carry \

@@ -1053,17 +1053,6 @@ theorem RHTable.insertNoResize_slots_of_findsKey [BEq α] [Hashable α] [LawfulB
   dsimp only
   rw [ite_eq_left h]
 
-/-- An insert at a found key leaves the size as it was. -/
-theorem RHTable.insertNoResize_size_of_findsKey [BEq α] [Hashable α] [LawfulBEq α]
-    {t : RHTable α β} {k : α} (v : β) (h : t.findsKey k = true) :
-    (t.insertNoResize k v).size = t.size := by
-  unfold RHTable.findsKey at h
-  rw [decide_eq_true_eq] at h
-  rw [RHTable.insertNoResize_eq_impl]
-  unfold RHTable.insertNoResizeImpl
-  dsimp only
-  rw [ite_eq_left h]
-
 /-- N1-D3: `insertNoResize` increases size by at most 1. -/
 theorem RHTable.insertNoResize_size_le [BEq α] [Hashable α] [LawfulBEq α]
     (t : RHTable α β) (k : α) (v : β) :

@@ -11,8 +11,6 @@ import SeLe4n.Prelude
 import SeLe4n.Machine
 import SeLe4n.Model.Object
 import SeLe4n.Model.State
-import SeLe4n.Model.FrozenState
-import SeLe4n.Model.FreezeProofs
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.InvariantChecks
@@ -28,10 +26,6 @@ import SeLe4n.Kernel.Architecture.Assumptions
 Runtime regression checks for the kernel model's type, kind, null,
 and invariant discipline:
 
-- `freezeMap` key order: `freezeMap_keys_ascending` witness across multiple
-  source-table shapes.
-- `apiInvariantBundle` full coverage: `apiInvariantBundle_frozenDirectFull` covers all
-  30 conjuncts at freeze time (smoke test on default state).
 - Bounds-checked memory access: `MachineState.addrInRange` + checked memory ops
   fail closed on out-of-range addresses; succeed on in-range RAM.
 - `MessageInfo.mkChecked` validation: `MessageInfo.mkChecked` rejects every bound-violating
@@ -41,8 +35,6 @@ and invariant discipline:
 - `KindedObjId` disjointness: `KindedObjId` disjointness across the 8 non-unknown
   kinds — no numeric aliasing.
 - `TCB.ext` extensionality: `TCB.ext` establishes equality on constructed pairs.
-- `FrozenMap.wellFormed`: `freezeMap_wellFormed` theorem + runtime
-  `FrozenMap.wellFormed` check on freeze of the default state.
 - `Capability.requireNotNull`: `Capability.isNull` + `requireNotNull` gate helper.
 - VSpace frame uniqueness: F-M10 `noPhysicalFrameCollision` holds on empty
   VSpace (the F-M09 CDT node counter is gone: the slot is the derivation node).
@@ -60,52 +52,6 @@ private def tag : String := "model-integrity"
 
 private def expect (label : String) (cond : Bool) : IO Unit :=
   expectCond tag label cond
-
--- ============================================================================
--- freezeMap key order
--- ============================================================================
-
-/-- freezeMap of an empty RHTable yields a map with no entries whose keys
-ascend by word. -/
-def freezeMap_empty_keys_ascending : IO Unit := do
-  let rt : SeLe4n.Kernel.RobinHood.RHTable ObjId Nat :=
-    SeLe4n.Kernel.RobinHood.RHTable.empty 16 (by omega)
-  let fm := Model.freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  let wf := Model.freezeMap_keys_ascending SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  -- The witness is a Prop — presence at compile-time is the check
-  let _ : SeLe4n.KeyWordsAscending fm.word fm.keys.toList := wf
-  expect "freezeMap empty keys ascending" (fm.data.size = 0)
-
-/-- freezeMap of a singleton table still has ascending keys. -/
-def freezeMap_singleton_keys_ascending : IO Unit := do
-  let rt : SeLe4n.Kernel.RobinHood.RHTable ObjId Nat :=
-    (SeLe4n.Kernel.RobinHood.RHTable.empty 16 (by omega)).insert ⟨42⟩ 7
-  let fm := Model.freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  let wf := Model.freezeMap_keys_ascending SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  let _ : SeLe4n.KeyWordsAscending fm.word fm.keys.toList := wf
-  expect "freezeMap singleton keys ascending" (fm.data.size == 1)
-
--- ============================================================================
--- apiInvariantBundle full coverage
--- ============================================================================
-
-/-- The 30-conjunct `Full` variant definitionally implies the
-objectsOnly variant. The presence of the term at compile time witnesses
-that the implication is a valid proof. -/
-def apiInvariantBundle_full_implies_objectsOnly : IO Unit := do
-  let _ := @Model.apiInvariantBundle_frozenDirectFull_implies_objectsOnly
-  expect "Full→ObjectsOnly implication" true
-
-/-- `freeze_preserves_direct_invariants_full` produces a
-`Full`-level witness for the boot's empty intermediate state — proving the
-30-conjunct predicate is realizable at freeze time. -/
-def freeze_preserves_full_invariants_default : IO Unit := do
-  let ist : Model.IntermediateState := Model.mkEmptyIntermediateState ()
-  let hInv : SeLe4n.Kernel.apiInvariantBundle ist.state :=
-    SeLe4n.Platform.Boot.emptyBoot_proofLayerInvariantBundle
-  let _ :=
-    Model.freeze_preserves_direct_invariants_full ist hInv
-  expect "freeze_preserves_full on default" true
 
 -- ============================================================================
 -- Bounds-checked memory access
@@ -233,28 +179,6 @@ this def would fail to elaborate. -/
 def tcb_ext_reflexive : IO Unit := do
   let _ := @TCB.ext
   expect "TCB.ext exists" true
-
--- ============================================================================
--- FrozenMap.wellFormed preservation
--- ============================================================================
-
-/-- `freezeMap_wellFormed` holds for an empty RHTable. -/
-def frozenMap_empty_wellFormed : IO Unit := do
-  let rt : SeLe4n.Kernel.RobinHood.RHTable ObjId Nat :=
-    SeLe4n.Kernel.RobinHood.RHTable.empty 16 (by omega)
-  let fm := Model.freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  let _ : fm.wellFormed :=
-    Model.freezeMap_wellFormed SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  expect "freezeMap_wellFormed empty" true
-
-/-- `freezeMap_wellFormed` holds for a non-empty RHTable. -/
-def frozenMap_nonempty_wellFormed : IO Unit := do
-  let rt : SeLe4n.Kernel.RobinHood.RHTable ObjId Nat :=
-    ((SeLe4n.Kernel.RobinHood.RHTable.empty 16 (by omega)).insert ⟨1⟩ 0).insert ⟨2⟩ 1
-  let fm := Model.freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  let _ : fm.wellFormed :=
-    Model.freezeMap_wellFormed SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
-  expect "freezeMap_wellFormed nonempty" true
 
 -- ============================================================================
 -- Capability null-cap discipline
@@ -2022,12 +1946,6 @@ end SeLe4n.Testing.ModelIntegritySuite
 
 open SeLe4n.Testing.ModelIntegritySuite in
 def main : IO Unit := do
-  -- freezeMap key order
-  freezeMap_empty_keys_ascending
-  freezeMap_singleton_keys_ascending
-  -- apiInvariantBundle full coverage
-  apiInvariantBundle_full_implies_objectsOnly
-  freeze_preserves_full_invariants_default
   -- Bounds-checked memory access
   addrInRange_empty_map_rejects
   writeMemChecked_out_of_range_none
@@ -2050,9 +1968,6 @@ def main : IO Unit := do
   objectKind_variants_pairwise_distinct
   -- TCB.ext
   tcb_ext_reflexive
-  -- FrozenMap.wellFormed
-  frozenMap_empty_wellFormed
-  frozenMap_nonempty_wellFormed
   -- Capability null-cap discipline
   capability_canonical_null
   capability_nonnull_cap

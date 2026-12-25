@@ -448,7 +448,7 @@ set_option compiler.extract_closed false in
 refused `objectNotFound` for an absent context and `illegalState` (seL4's
 `IllegalOperation`) when the context is not bound to that notification;
 otherwise both ends of the link are cleared (`unbindSchedContextNotification`). -/
-def schedContextUnbindNotificationObject (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.ObjId) :
+noncomputable def schedContextUnbindNotificationObject (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.ObjId) :
     Kernel Unit := fun st =>
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => .error .objectNotFound

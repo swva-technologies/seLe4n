@@ -60,10 +60,4 @@ theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformCo
     qemuVirtPlatformConfigFromDtb_deployment_ok dtb config h,
     bootAndInitialiseQemuVirtOrHalt_qemuVirtPlatformConfigFor]
 
-/-- ...and the state it installs satisfies the proof-layer invariant bundle. -/
-theorem kernelMain_installs_invariantBundle :
-    SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
-      (Platform.Boot.drainBootPhysicalWrites qemuVirtDeploymentBootState).state :=
-  qemuVirtDeploymentBootState_invariantBridge.1
-
 end SeLe4n.Platform.QemuVirt

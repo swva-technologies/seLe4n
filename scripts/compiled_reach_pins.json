@@ -46,15 +46,6 @@
   "SeLe4n.Kernel.Concurrency.releaseBudgetCycles",
   "SeLe4n.Kernel.Confidentiality.ofNat",
   "SeLe4n.Kernel.DomainFlowPolicy.allowAll",
-  "SeLe4n.Kernel.FrozenOps.frozenBranchLiveLeg",
-  "SeLe4n.Kernel.FrozenOps.frozenBranchLiveOperation",
-  "SeLe4n.Kernel.FrozenOps.frozenBranchOperationFrontier",
-  "SeLe4n.Kernel.FrozenOps.frozenBranchOperationUncheckedReason",
-  "SeLe4n.Kernel.FrozenOps.frozenBranchUncheckedReason",
-  "SeLe4n.Kernel.FrozenOps.frozenCspaceLookupSlot",
-  "SeLe4n.Kernel.FrozenOps.frozenLookupCNode",
-  "SeLe4n.Kernel.FrozenOps.frozenOpUncheckedReason",
-  "SeLe4n.Kernel.FrozenOps.unitResultAgrees",
   "SeLe4n.Kernel.Integrity.ofNat",
   "SeLe4n.Kernel.LinkedQueue.lastCode",
   "SeLe4n.Kernel.Liveness.WCRTHypotheses.toOnCore",
@@ -121,7 +112,6 @@
   "SeLe4n.Model.AccessRightSet.instDecidableMemAccessRight",
   "SeLe4n.Model.CNode.setFreeIndex",
   "SeLe4n.Model.CapDerivationTree.insertAfter",
-  "SeLe4n.Model.FrozenSystemState.getCNode?",
   "SeLe4n.Model.KernelObject.linkWords",
   "SeLe4n.Model.KernelObject.tcbSlots",
   "SeLe4n.Model.KernelObject.untyped?",
@@ -344,10 +334,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsWith",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -1395,498 +1381,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.all",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.FrozenOpBranch.syscall",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenApplyReplyDonation",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenBindPlacesParkedThread",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenBlockedSenderMessage",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenBranchDifferentiallyChecked",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenBranchOperationChecked",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCNodeSlotsAgree",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCancelIpcBlocking",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCapNamesInstalledPageTable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenChooseThread",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenConfigureResumeBound",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenConsumeCallerReplyLink",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCspaceDelete",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCspaceLookup",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCspaceMint",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCutFrameBelow?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCutHeadFrameKeepingContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameOut",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameOutOrSelf",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCutReplyFrameStores",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenCutThreadReplyFrameOut",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenDetermineTargetCore",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenDonationHeadOf?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenDonationRecipientAcceptable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenEndpointCall",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenEndpointReceive",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenEndpointReply",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenEndpointReplyWithDonationReturn",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenEndpointSend",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenEnsureRunnable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenHandleYield",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenKeepDonatedSchedContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenKeepDonatedSchedContextResolved",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenLinkCallerReply",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenLinkServerStashedReply",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenLookupObject",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenLookupTcb",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenMapSchedContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenMapTcbAt",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenNotificationSignal",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenNotificationWait",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenObjectAgrees",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenOpCoverage",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenOpDifferentiallyChecked",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenOuterCallerAcceptable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenPageTableInstallLive",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenPopUnheldReplyHead",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenPurgeReplenishment",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenQueuePushTail",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenQueuePushTailObjects",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenQueueRemove",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenQueuedAnywhere",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRebucketRunnable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseEntriesOn",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseInsertOn",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseLinkIn",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleasePlace",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleasePredBefore",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseRemoveOn",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseResnapshot",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseSetPrev",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseUnlinkOn",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReleaseWalk",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRemoveFromBlockingEndpoint",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRemoveFromNotificationWaitQueue",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRemoveRunnable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReplyFrameHeadContext?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReplyFrameHeadHolder?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReplyFrameOnLiveStack",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReplyStackOuterCaller?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRequeueNtfnWaiter",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRestoreIncomingContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenResumeContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenResumeThread",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReturnDonatedSchedContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReturnDonatedSchedContextResolved",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenReturnUnheldSchedContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRewriteObject",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingInsertLinks",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingLeaderFix",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingRemoveLeader",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingRemoveLink",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingRemoveLinks",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingSpliceLeader",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingSpliceMain",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRingWalk",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenRunAgrees",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSaveOutgoingContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSchedContextBind",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSchedContextBindNotification",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSchedContextConfigure",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSchedContextUnbind",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSchedContextUnbindReply",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSchedule",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSendPayloadMessage",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSenderDecode",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSetCurrentThread",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSetMCPriority",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSetPriority",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSeverReplyFrameBelowStores",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSeverUnheldSchedContext",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStateAgrees",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreDonationHeadPop",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreEndpoint",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreEndpointChecked",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreNotification",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreNotificationChecked",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreObject",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreTcb",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreTcbChecked",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreTcbIpcState",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenStoreTcbIpcStateAndMessage",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenSuspendThread",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenTimerTick",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenTimerTickBudget",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenUnbindSchedContextNotification",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenVspaceLookup",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenWalkTable",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenWithObjectStored",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenWriteBasePriority",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenWriteTcbBoundPlaced",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenWriteTcbRebucketed",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
    "constant": "SeLe4n.Kernel.KernelOperation.all",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -1928,42 +1422,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.MemoryDomainOwnership.regionOwner",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.empty",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.erase",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.fanout",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.fold",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.insert",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.lookup",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.ofCNodeCells",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.size",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RadixTree.CNodeRadix.toList",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2015,63 +1473,11 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.insert",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.insertAbsentCell",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.insertNoResizeImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.resize",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.RHTable.toList",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.RobinHood.backshiftLoop",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "SeLe4n.Kernel.RobinHood.backshiftLoopImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.findIdxLoop",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.getEntryLoop",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.idealIndexImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.insertCellLoop",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RobinHood.insertPlacesLoop",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RunQueue.byPriorityTableOf",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RunQueue.membershipTableOf",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.RunQueue.threadPriorityTableOf",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2084,10 +1490,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.RunQueueLink.none",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Kernel.SchedContext.withoutRelease",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -2104,10 +1506,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.SchedContextOps.schedContextConfigure",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.SchedContextOps.schedContextUnbindNotificationObject",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
@@ -2911,10 +2309,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.notificationSignalBound",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Kernel.notificationSignalBoundWriteSet",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3315,10 +2709,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.schedContextBindNotification",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
    "constant": "SeLe4n.Kernel.schedContextBindWriteSet",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3703,14 +3093,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.Builder.markRunnable",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.Builder.withTaint",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.CNode.empty",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3761,62 +3143,6 @@
   {
    "constant": "SeLe4n.Model.FrameObject.instDecidableWellFormed",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenKernelObject.objectType",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenMap.fold",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.asidLookup",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.asidPoolAt?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.declassificationTaint",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getEndpoint?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getNotification?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getObject?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getPageTable?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getReply?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getSchedContext?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getTcb?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.getVSpaceRoot?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "SeLe4n.Model.FrozenSystemState.taintWordsAt",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
    "constant": "SeLe4n.Model.ICacheLine.toTranslation",
@@ -3971,14 +3297,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Model.SystemState.readyPlace",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.SystemState.readyQueueWalk",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.SystemState.releaseEntriesOn",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -3992,10 +3310,6 @@
   },
   {
    "constant": "SeLe4n.Model.SystemState.runLinkOn",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.SystemState.runQueueWalk",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -4043,14 +3357,6 @@
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
-   "constant": "SeLe4n.Model.bootRunQueueOrder",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.bootRunQueuePrio",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
    "constant": "SeLe4n.Model.decodeLink",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4061,30 +3367,6 @@
   {
    "constant": "SeLe4n.Model.dualQueueRemovalGuard",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Model.freeze",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.freezeCNode",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.freezeMap",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.freezeObject",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.freezeScheduler",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.freezeVSpaceRoot",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "SeLe4n.Model.instBEqTlbEntry.beq",
@@ -4197,14 +3479,6 @@
   {
    "constant": "SeLe4n.Model.queueTailPairAgrees",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Model.queueUnlinkPredecessorImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.queueUnlinkSuccessorImpl",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "SeLe4n.Model.setCurrentThread",
@@ -4435,10 +3709,6 @@
    "reason": "thread equality as a decision procedure, reached only from suites and the harness (the derived `BEq` instances of kernel records hand it on); kernel code compares the id words in line"
   },
   {
-   "constant": "SeLe4n.lowerBoundIndex",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
    "constant": "SeLe4n.ramRegionsContain",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4475,10 +3745,6 @@
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
   {
-   "constant": "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold",
-   "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
-  },
-  {
    "constant": "_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
   },
@@ -4501,30 +3767,6 @@
   {
    "constant": "_private.Init.Data.Nat.Lemmas.0.Nat.allLTTR.loop",
    "reason": "a library function specialised into kernel code that only a suite, the harness or a probe calls; KERNEL_IMAGE_PLAN.md moves the caller out of the image"
-  },
-  {
-   "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenBoundDeliveryTarget?",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenMapTaintWords",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenQueuePopHead",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenReadOverflowWord",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenTaintClear",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenTaintFlow",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
    "constant": "_private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go",

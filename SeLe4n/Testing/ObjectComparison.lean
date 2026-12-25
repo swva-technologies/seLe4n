@@ -612,8 +612,4 @@ deriving instance Inhabited for SeLe4n.Kernel.Concurrency.PerCoreStatsSnapshot
 
 deriving instance Inhabited for SeLe4n.Kernel.CoreDispatch.ContextSwitchSite
 
-deriving instance DecidableEq for SeLe4n.Kernel.FrozenOps.FrozenOpBranch
-
-deriving instance Inhabited for SeLe4n.Kernel.FrozenOps.FrozenOpBranch
-
 end SeLe4n.Testing

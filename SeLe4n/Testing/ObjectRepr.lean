@@ -746,24 +746,6 @@ deriving instance Repr for SeLe4n.Kernel.SyscallGate
 
 end SeLe4n.Testing
 
-namespace SeLe4n.Kernel.RadixTree
-
-instance : Repr CNodeRadix where
-  reprPrec r _ :=
-    f!"CNodeRadix(radix={r.radixWidth}, slots={r.slots.size})"
-
-end SeLe4n.Kernel.RadixTree
-
-namespace SeLe4n.Model
-
-/-- `Repr FrozenVSpaceRoot`: the ASID and the table page (its entries are 8 KiB
-of words, and the ghost views have no runtime value to show). -/
-instance : Repr FrozenVSpaceRoot where
-  reprPrec v _ :=
-    s!"⟨asid := {reprStr v.asid}, tableBase := {reprStr v.tableBase}⟩"
-
-end SeLe4n.Model
-
 namespace SeLe4n.Testing
 
 deriving instance Repr for SeLe4n.Platform.Boot.RequiredMmioWindow
@@ -809,7 +791,5 @@ deriving instance Repr for SeLe4n.Kernel.Concurrency.PerCoreStatsSnapshot
 deriving instance Repr for SeLe4n.Kernel.CoreDispatch.ContextSwitchSite
 
 deriving instance Repr for SeLe4n.Kernel.Architecture.TlbShootdownLockId
-
-deriving instance Repr for SeLe4n.Kernel.FrozenOps.FrozenOpBranch
 
 end SeLe4n.Testing

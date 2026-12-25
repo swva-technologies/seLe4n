@@ -594,13 +594,6 @@ theorem runEnqueueAdmitted_objects_invExtK (st : SystemState) (c : CoreId) (t : 
   · exact hK
   · exact runAppendLinks_objects_invExtK _ _ _ _ hK
 
-theorem runEnqueueOnCore_objects_invExtK (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (hK : st.objects.invExtK) :
-    (st.runEnqueueOnCore c t p).objects.invExtK := by
-  unfold runEnqueueOnCore; split
-  · exact runEnqueueAdmitted_objects_invExtK st c t p hK
-  · exact hK
-
 theorem runUnlinkLinks_objectsAgreeOffRunLinks (st : SystemState) (t : SeLe4n.ThreadId)
     (pv nx : UInt64) :
     objectsAgreeOffRunLinks (st.runUnlinkLinks t pv nx) st := by
@@ -1167,20 +1160,6 @@ theorem objectsAgreeOffRunLinks.withObjectStored {a b : SystemState}
 @[simp] theorem _root_.SeLe4n.Model.KernelObject.objectType_withoutRunLinks (o : KernelObject) :
     o.withoutRunLinks.objectType = o.objectType := by
   cases o <;> rfl
-
-/-- The lifecycle's kind table is untouched and every object keeps its kind, so
-the metadata stays consistent with the store. -/
-theorem onlyObjectsSchedulerDiffer.objectTypeMetadataConsistent {a b : SystemState}
-    (h : onlyObjectsSchedulerDiffer b a) (hA : objectsAgreeOffRunLinks b a)
-    (hC : SystemState.objectTypeMetadataConsistent a) :
-    SystemState.objectTypeMetadataConsistent b := by
-  intro oid
-  have hL : b.lifecycle = a.lifecycle := by rw [h.eq]
-  have e := congrArg (Option.map KernelObject.objectType) (hA oid)
-  simp only [Option.map_map, Function.comp_def, KernelObject.objectType_withoutRunLinks] at e
-  unfold lookupObjectTypeMeta at *
-  rw [hL, e]
-  exact hC oid
 
 end SeLe4n.Model.SystemState
 

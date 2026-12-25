@@ -143,7 +143,7 @@ variable {n : Nat}
 noncomputable def view (a : CapArray n) : Array (Option Capability) :=
   ⟨capsOfBytes n a.words.bytes.data.toList⟩
 
-/-- `view` as compiled, for the boot checks, the frozen image and the suites,
+/-- `view` as compiled, for the boot checks and the suites,
 which walk a whole CNode off the syscall path. -/
 def viewImpl (a : CapArray n) : Array (Option Capability) :=
   Array.ofFn (n := n) fun i => capAt a.words i

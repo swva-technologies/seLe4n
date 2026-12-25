@@ -45,8 +45,7 @@ structure TCB where
       threads; set to `.Ready` when enqueued, `.Running` when dispatched. -/
   threadState : ThreadState := .Inactive
   /-- M-04/WS-E6: Remaining time-slice ticks before preemption. Reset to the
-      scheduler's own `configDefaultTimeSlice` on expiry, by the live and the
-      frozen tick alike. Default value matches seL4's CONFIG_TIMER_TICK_MS-based
+      scheduler's own `configDefaultTimeSlice` on expiry. Default value matches seL4's CONFIG_TIMER_TICK_MS-based
       quantum. -/
   timeSlice : Nat := 5
   /-- WS-E4/M-01 intrusive queue linkage, stored as a scalar code
@@ -1704,15 +1703,10 @@ is the queue's own end or a link read from the removed thread. -/
 registered rather than closed.
 
 The guard is a predicate over `(IntrusiveQueue, ThreadId, TCB, QueuePPrev)` —
-model types, with no kernel dependency — and `SeLe4n/Kernel/FrozenOps/Core.lean`
-imports only `Model.FrozenState` and `Model.FreezeProofs`, deliberately, the
-frozen surface being a thin layer over the model.  So while the guard sat in the
-IPC layer the frozen mirror **could not carry it**, and `frozenQueueRemove`
-refused only `queuePPrev.isNone` where `endpointQueueRemoveDual` refuses a
-pairing violation, a position violation and a tail disagreement: the mirror
-**succeeded where the kernel refuses**, which is the direction that matters on a
-differential surface — `frozenRunAgrees` then reports agreement on states the
-kernel never reaches and says nothing about the three it declines.
+model types, with no kernel dependency — so it sits with the model, where any
+layer over the model can carry it.  (While it sat in the IPC layer, the retired
+frozen copy of the kernel could not import it, and its queue removal refused
+less than `endpointQueueRemoveDual` does.)
 
 What stays in the kernel is what genuinely needs the store: the *discharges*
 (`dualQueueRemovalGuardHolds`, `…_of_dualQueueSystemInvariant`,

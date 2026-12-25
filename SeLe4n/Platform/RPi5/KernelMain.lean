@@ -97,6 +97,6 @@ theorem kernelMain_installs_invariantBundle (config : Platform.Boot.PlatformConf
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
       (Platform.Boot.drainBootPhysicalWrites
         (rpi5DeploymentBootStateAt (rpi5VariantFor config.machineConfig))).state :=
-  (rpi5DeploymentBootStateAt_invariantBridge _ (rpi5VariantFor_admissible _)).1
+  rpi5DeploymentBootStateAt_invariantBridge _ (rpi5VariantFor_admissible _)
 
 end SeLe4n.Platform.RPi5

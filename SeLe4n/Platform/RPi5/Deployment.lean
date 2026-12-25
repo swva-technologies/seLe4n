@@ -1409,16 +1409,14 @@ theorem bootAndInitialiseRPi5OrHalt_rpi5PlatformConfigFor (board : SeLe4n.Machin
   exact bootAndInitialiseRPi5OrHalt_of_ok (bootAndInitialiseRPi5_rpi5PlatformConfigFor board)
 
 /-- **WS-BP BP3.5**: the state the hardware boot installs for this deployment
-    satisfies the proof-layer invariant bundle, and its freeze the frozen one —
+    satisfies the proof-layer invariant bundle —
     `bootToRuntime_invariantBridge_installed` at the binding's declared cores — on
     every variant.  Stated of the state `bootAndInitialiseRPi5OrHalt` installs,
     its physical-write ledger drained (WS-SX SX5.3, D15)
     (`bootAndInitialiseRPi5OrHalt_rpi5PlatformConfigFor`), not of a model of it. -/
 theorem rpi5DeploymentBootStateAt_invariantBridge (v : BCM2712Config) (hv : v.Admissible) :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
-      (drainBootPhysicalWrites (rpi5DeploymentBootStateAt v)).state ∧
-    SeLe4n.Model.apiInvariantBundle_frozen
-      (SeLe4n.Model.freeze (drainBootPhysicalWrites (rpi5DeploymentBootStateAt v))) :=
+      (drainBootPhysicalWrites (rpi5DeploymentBootStateAt v)).state :=
   bootToRuntime_invariantBridge_installed _ PlatformBinding.declaredCores_nodup _ _
     (rpi5BoundPlatformConfigAt_boot v hv)
 

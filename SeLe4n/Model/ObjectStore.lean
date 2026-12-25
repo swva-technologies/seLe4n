@@ -1563,21 +1563,6 @@ theorem mem_toList_keys_iff (s : ObjectStore) (_hExt : s.invExt) (k : SeLe4n.Obj
 theorem toList_length (s : ObjectStore) (hExt : s.invExt) : s.toList.length = s.size := by
   rw [toList_eq_entries_reverse, List.length_reverse]; exact hExt.symm
 
-/-- A stored object is listed with its id. -/
-theorem toList_contains_of_getElem? (s : ObjectStore) (k : SeLe4n.ObjId)
-    (v : KernelObject) (_hExt : s.invExt) (h : s[k]? = some v) : (k, v) ∈ s.toList := by
-  rw [toList_eq_entries_reverse, List.mem_reverse]; exact mem_entries.2 h
-
-/-- An id the store does not hold is listed with no object. -/
-theorem toList_absent_of_getElem?_none (s : ObjectStore) (k : SeLe4n.ObjId)
-    (_hExt : s.invExt) (h : s[k]? = none) (v : KernelObject) : (k, v) ∉ s.toList := by
-  rw [toList_eq_entries_reverse, List.mem_reverse, mem_entries, h]; simp
-
-/-- No two listed entries share an id. -/
-theorem toList_pairwise_keys_ne (s : ObjectStore) (hExt : s.invExt) :
-    s.toList.Pairwise (fun a b => a.1 ≠ b.1) :=
-  List.pairwise_map.mp (s.toList_keys_nodup hExt)
-
 /-- There are as many ids as the store holds objects. -/
 theorem keys_length (s : ObjectStore) (hInv : s.invExt) : s.keys.length = s.size := by
   rw [← entries_length_eq_keys]; exact hInv.symm

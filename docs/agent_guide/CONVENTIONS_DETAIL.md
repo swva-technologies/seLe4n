@@ -445,14 +445,11 @@
   `READ` reads both spellings now, and the self-test's decisive case keeps the
   read and changes only how it is written.
 
-  Three things new code must respect.  (1) **The frozen surface is in scope, and
-  always was.**  `FrozenKernelObject.reply` carries the live
-  `SeLe4n.Kernel.Reply` and `Model.freeze` copies a live state's records
-  verbatim, so a frozen transition discriminating a variant at the call site is
-  the defect this census is named for — it had twenty-nine such reads, now zero,
-  routed through a frozen accessor family (`Model/FrozenState.lean`) that mirrors
-  the live one and which `FrozenOps.frozenLookup*` is stated over rather than
-  beside.  (2) **Where a site distinguishes "wrong kind" from "absent" the typed
+  Three things new code must respect.  (1) **Every surface that holds kernel
+  records is in scope.**  The frozen copy of the kernel (deleted at
+  `v0.37.197`) once had twenty-nine such reads, driven to zero through an
+  accessor family of its own; a second surface, if one is ever added, starts at
+  zero the same way.  (2) **Where a site distinguishes "wrong kind" from "absent" the typed
   accessor is the wrong tool**: it answers `none` to both, so collapsing the two
   would change an error code.  Those sites read `getObject?` and keep their arms
   — no raw table read, and the distinction that *is* the semantics survives.  (3)
@@ -2190,6 +2187,9 @@
   is inside a theorem statement.  So the duplication is an **interim**, the
   differential is the evidence that would license ending it, and every
   divergence found is a *deferred kernel defect* rather than a model one.
+  **Resolved at `v0.37.197`**: the owner chose to delete the frozen stack
+  rather than keep the interim, so this cause has no artefact left; WS-FZ will
+  seal the one live state instead of mirroring it.
   Calling it a second implementation *kept so the live one can be compared
   against it* names the interim method and not the purpose, which reads the
   severity down; the register row says so since `v0.35.102`, and C.1 row 14 —

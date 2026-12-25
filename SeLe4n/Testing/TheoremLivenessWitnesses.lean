@@ -41,8 +41,6 @@ and anchor roots, and requires each verdict the name states:
   live through that `example`'s elaborated term alone;
 * `libraryExampleWitness`: the same, used by an `example` of this library
   module, so live through a library `example`'s elaborated term alone.
-
-`SeLe4n.Testing.TheoremLivenessFrozenWitness` holds the frozen-stack witness.
 -/
 
 namespace SeLe4n.Testing.TheoremLivenessWitnesses

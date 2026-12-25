@@ -10,8 +10,6 @@
 import SeLe4n
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Kernel.SchedContext.PriorityManagement
-import SeLe4n.Kernel.FrozenOps
-import SeLe4n.Model.FrozenState
 import SeLe4n.Kernel.SchedContext.Types
 import SeLe4n.Testing.BootCoreOps
 
@@ -20,7 +18,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId
   LockKey)
 open SeLe4n.Kernel
 open SeLe4n.Kernel.SchedContext.PriorityManagement
-open SeLe4n.Kernel.FrozenOps
 open SeLe4n.Kernel.RobinHood
 
 namespace SeLe4n.Testing.PriorityManagementSuite
@@ -288,64 +285,6 @@ private def pm012_selfSetPriority : IO Unit := do
       expect "self priority updated to 80" (tcb.priority == ⟨80⟩)
     | _ => throw <| IO.userError "TCB not found"
   | .error e => throw <| IO.userError s!"self setPriority should succeed, got {repr e}"
-
--- ============================================================================
--- D2-M7: Frozen operation tests
--- ============================================================================
-
-/-- Helper: construct a minimal empty FrozenSystemState. -/
-private def emptyFrozenState : FrozenSystemState :=
-  SeLe4n.Testing.emptyFrozenSystemState
-
-private def mkFrozenState (objs : List (ObjId × FrozenKernelObject))
-    : FrozenSystemState :=
-  SeLe4n.Testing.frozenStateOf objs
-
-/-- PM-013: Frozen setPriority succeeds within MCP. -/
-private def pm013_frozenSetPriority : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let targetTid : SeLe4n.ThreadId := ⟨2⟩
-  let fst := mkFrozenState [
-    (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 100))),
-    (⟨2⟩, .tcb (mkTcb 2 (prio := 30)))
-  ]
-  match frozenSetPriority callerTid targetTid ⟨80⟩ fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? targetTid.toObjId with
-    | some (.tcb tcb) =>
-      expect "frozen priority updated to 80" (tcb.priority == ⟨80⟩)
-    | _ => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen setPriority should succeed, got {repr e}"
-
-/-- PM-014: Frozen setPriority above MCP fails. -/
-private def pm014_frozenSetPriorityAboveMCP : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let targetTid : SeLe4n.ThreadId := ⟨2⟩
-  let fst := mkFrozenState [
-    (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 100))),
-    (⟨2⟩, .tcb (mkTcb 2 (prio := 30)))
-  ]
-  match frozenSetPriority callerTid targetTid ⟨101⟩ fst with
-  | .ok _ => throw <| IO.userError "frozen setPriority above MCP should fail"
-  | .error e =>
-    expect "frozen error is illegalAuthority" (e == .illegalAuthority)
-
-/-- PM-015: Frozen setMCPriority succeeds and caps priority. -/
-private def pm015_frozenSetMCPriority : IO Unit := do
-  let callerTid : SeLe4n.ThreadId := ⟨1⟩
-  let targetTid : SeLe4n.ThreadId := ⟨2⟩
-  let fst := mkFrozenState [
-    (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
-    (⟨2⟩, .tcb (mkTcb 2 (prio := 80) (mcp := 150)))
-  ]
-  match frozenSetMCPriority callerTid targetTid ⟨50⟩ fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? targetTid.toObjId with
-    | some (.tcb tcb) =>
-      expect "frozen MCP set to 50" (tcb.maxControlledPriority == ⟨50⟩)
-      expect "frozen priority capped to 50" (tcb.priority == ⟨50⟩)
-    | _ => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen setMCPriority should succeed, got {repr e}"
 
 -- =============================================================================
 -- AK2-B's propagation, retired by WS-SX SX6.4: bind and configure write no
@@ -623,38 +562,10 @@ private def pm_od_04_setMCPriorityCapOnDoneeSparesTheDonor : IO Unit := do
         (sc' == odDonatedSc scId ⟨2⟩)
     | _ => throw <| IO.userError "donated SchedContext not found after setMCPriority"
 
-/-- WS-OD: the frozen mirror answers the same question the same way.
-`frozenSetPriority` is `updatePrioritySource`'s second implementation, and one
-question answered in two places is how this class of defect survives a fix. -/
-private def pm_od_05_frozenSetPriorityOnDoneeSparesTheDonor : IO Unit := do
-  let scId : SeLe4n.SchedContextId := ⟨50⟩
-  let fst := mkFrozenState [
-    (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
-    (⟨2⟩, .tcb (mkTcb 2 (prio := odDoneePriority)
-                  (binding := .donated scId ⟨3⟩))),
-    (scId.toObjId, .schedContext (odDonatedSc scId ⟨2⟩))
-  ]
-  match frozenSetPriority ⟨1⟩ ⟨2⟩ ⟨80⟩ fst with
-  | .error e => throw <| IO.userError s!"frozen setPriority on a donee should succeed, got {repr e}"
-  | .ok ((), fst') =>
-    match fst'.objects.get? (⟨2⟩ : SeLe4n.ThreadId).toObjId with
-    | some (.tcb donee') =>
-      expect "frozen: the donee's OWN priority is updated to 80"
-        (donee'.priority == ⟨80⟩)
-    | _ => throw <| IO.userError "frozen donee TCB not found"
-    match fst'.objects.get? scId.toObjId with
-    | some (.schedContext sc') =>
-      expect "frozen: the donor's reservation is untouched"
-        (sc' == odDonatedSc scId ⟨2⟩)
-    | _ => throw <| IO.userError "frozen donated SchedContext not found"
-
-/-- **`v0.35.99`: the frozen surface writes the same home as the live one, and
-the differential is what says so.**  `v0.35.98` fixed the live writer and left `frozenSetPriority`
-writing the reservation alone, so the *same* operation produced divergent states
-— reported on PR #897.  This drives the live and frozen demotes on corresponding
-fixtures and compares both fields, which is the only assertion that could have
-caught it: each surface's own per-object checks passed throughout. -/
-private def pm_frozenBasePriorityAgreesWithTheLiveWrite : IO Unit := do
+/-- **`v0.35.99`: the demote of a bound thread writes the thread, not the
+context**: the thread's own priority is the base priority, and the reservation
+it is bound to is left as it was. -/
+private def pm_basePriorityWriteLeavesTheContext : IO Unit := do
   let callerTid : SeLe4n.ThreadId := ⟨1⟩
   let targetTid : SeLe4n.ThreadId := ⟨2⟩
   let scId : SeLe4n.SchedContextId := ⟨50⟩
@@ -665,104 +576,53 @@ private def pm_frozenBasePriorityAgreesWithTheLiveWrite : IO Unit := do
     (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
     (targetTid.toObjId, .tcb (mkTcb 2 (prio := 50) (binding := .bound scId))),
     (scId.toObjId, .schedContext sc) ]
-  let frozenSt := mkFrozenState [
-    (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
-    (targetTid.toObjId, .tcb (mkTcb 2 (prio := 50) (binding := .bound scId))),
-    (scId.toObjId, .schedContext sc) ]
   match bootSetPriority liveSt ⟨callerTid, by decide⟩ ⟨targetTid, by decide⟩ ⟨10⟩ with
-  | .error e => throw <| IO.userError s!"live setPriority should succeed, got {repr e}"
+  | .error e => throw <| IO.userError s!"setPriority should succeed, got {repr e}"
   | .ok liveAfter =>
-    match frozenSetPriority callerTid targetTid ⟨10⟩ frozenSt with
-    | .error e => throw <| IO.userError s!"frozen setPriority should succeed, got {repr e}"
-    | .ok ((), frozenAfter) =>
-      let liveTcbPrio := (liveAfter.getTcb? targetTid).map (·.priority)
-      let frozenTcbPrio := (frozenLookupTcb frozenAfter targetTid).map (·.priority)
-      expect "live demote writes the thread" (liveTcbPrio == some ⟨10⟩)
-      expect "frozen demote writes the thread — the half that once diverged"
-        (frozenTcbPrio == some ⟨10⟩)
-      expect "...and neither surface writes the context"
-        ((liveAfter.getSchedContext? scId) == some sc &&
-          (frozenAfter.getSchedContext? scId) == some sc)
+    expect "the demote writes the thread"
+      ((liveAfter.getTcb? targetTid).map (·.priority) == some ⟨10⟩)
+    expect "...and not the context" ((liveAfter.getSchedContext? scId) == some sc)
 
-/-- **`v0.35.101`: and the write RE-BUCKETS, which neither witness above could
-see.**  Reported on PR #897.
-
-`v0.35.99` closed the field half and left the queue: the frozen run queue is
-keyed by `TCB.priority`, so a write moves a queued thread's bucket, and
-`frozenWriteBasePriority` wrote the field and stopped.  `frozenChooseThread` folds
-`byPriority`, so the frozen kernel went on ordering the thread by the band the
-write had just removed -- and a later `frozenEnsureRunnable`, which appends when
-the thread is absent from the bucket for its *new* priority, would have left it in
-**two**.  The live `setPriorityOnCore` composes `migrateRunQueueBucketOnCore` onto
-`updatePrioritySource` for precisely this reason.
-
-**Why the two witnesses above are structurally blind to it, and the fixture defect
-that made them so.**  `mkState`'s `runnable` defaults to `[]` while
-`frozenStateOf` queues **every** `.ready` TCB at its own priority -- so those
-fixtures do not correspond: the frozen side queues threads the live side does not,
-and the live `migrateRunQueueBucketOnCore` is therefore the identity on them.  Comparing
-buckets there would have compared a populated frozen queue against an empty live
-one and failed for the wrong reason.  This one passes `runnable := [targetTid]` so
-both surfaces queue the target, and the control below asserts that correspondence
-before anything is measured -- because a bucket comparison whose two sides start
-out different measures the fixture. -/
-private def pm_frozenBasePriorityRebucketsLikeTheLiveWrite : IO Unit := do
+/-- **`v0.35.101`: and the write RE-BUCKETS.**  The run queue is keyed by the
+thread's priority, so a write moves a queued thread's bucket:
+`setPriorityOnCore` composes `migrateRunQueueBucketOnCore` onto
+`updatePrioritySource` for precisely this reason.  The caller is priority 50 as
+well, so bucket 50 has a second member: a re-bucket that dropped the whole
+bucket rather than the one thread would pass against a singleton and fail here. -/
+private def pm_basePriorityRebuckets : IO Unit := do
   let callerTid : SeLe4n.ThreadId := ⟨1⟩
   let targetTid : SeLe4n.ThreadId := ⟨2⟩
   let scId : SeLe4n.SchedContextId := ⟨50⟩
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
       boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
-  -- The caller is priority 50 as well, so bucket 50 has a second member: a
-  -- re-bucket that dropped the whole bucket rather than the one thread would
-  -- pass against a singleton and fail here.
   let objs : List (ObjId × KernelObject) := [
     (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
     (targetTid.toObjId, .tcb (mkTcb 2 (prio := 50) (binding := .bound scId))),
     (scId.toObjId, .schedContext sc) ]
   let liveSt := mkState objs (runnable := [callerTid, targetTid])
-  let frozenSt := mkFrozenState [
-    (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
-    (targetTid.toObjId, .tcb (mkTcb 2 (prio := 50) (binding := .bound scId))),
-    (scId.toObjId, .schedContext sc) ]
-  -- The live bucket read through the TCB run-queue links: the queue walk filtered
+  -- The bucket read through the TCB run-queue links: the queue walk filtered
   -- to the threads linked at band `p` (the ghost `atPriority` is proof-only).
   let liveBucket (st : SystemState) (p : Nat) : List SeLe4n.ThreadId :=
     (st.runQueueWalk bootCoreId).filter
       (fun t => st.queuedPriorityOn bootCoreId t == some (SeLe4n.Priority.ofNat p))
-  let frozenBucket (st : FrozenSystemState) (p : Nat) : List SeLe4n.ThreadId :=
-    (st.scheduler.byPriority.get? (.ofNat p)).getD []
-  expect "control: both surfaces start with the target queued at 50"
-    (liveBucket liveSt 50 == [callerTid, targetTid]
-      && frozenBucket frozenSt 50 == [callerTid, targetTid])
+  expect "control: the target starts queued at 50 beside the caller"
+    (liveBucket liveSt 50 == [callerTid, targetTid])
   match bootSetPriority liveSt ⟨callerTid, by decide⟩ ⟨targetTid, by decide⟩ ⟨10⟩ with
-  | .error e => throw <| IO.userError s!"live setPriority should succeed, got {repr e}"
+  | .error e => throw <| IO.userError s!"setPriority should succeed, got {repr e}"
   | .ok liveAfter =>
-    match frozenSetPriority callerTid targetTid ⟨10⟩ frozenSt with
-    | .error e => throw <| IO.userError s!"frozen setPriority should succeed, got {repr e}"
-    | .ok ((), frozenAfter) =>
-      expect "control: the live demote moves the target to bucket 10"
-        (liveBucket liveAfter 10 == [targetTid] && liveBucket liveAfter 50 == [callerTid])
-      expect "PAYOFF: ...and so does the frozen demote -- the half that diverged"
-        (frozenBucket frozenAfter 10 == [targetTid])
-      expect "PAYOFF: ...leaving the caller alone in bucket 50"
-        (frozenBucket frozenAfter 50 == [callerTid])
-      expect "...so the two surfaces agree on both buckets"
-        (frozenBucket frozenAfter 10 == liveBucket liveAfter 10
-          && frozenBucket frozenAfter 50 == liveBucket liveAfter 50)
+    expect "the demote moves the target to bucket 10"
+      (liveBucket liveAfter 10 == [targetTid])
+    expect "...leaving the caller alone in bucket 50"
+      (liveBucket liveAfter 50 == [callerTid])
 
 /-- **`v0.35.101`: the MC-priority ceiling re-buckets too**, because it caps
-through the same shared writer.  Swept rather than reported, as the `v0.35.99`
-ceiling divergence was: a fix applied to one of two callers of a shared helper
-leaves the class open, and here the helper is the fix, so the sibling is covered
-by construction -- which is the point of this witness rather than an argument
-against having it. -/
-private def pm_frozenCeilingRebucketsLikeTheLiveWrite : IO Unit := do
+through the same shared writer. -/
+private def pm_ceilingRebuckets : IO Unit := do
   let callerTid : SeLe4n.ThreadId := ⟨1⟩
   let targetTid : SeLe4n.ThreadId := ⟨2⟩
   let scId : SeLe4n.SchedContextId := ⟨50⟩
-  -- The reservation carries the live band (80) and the TCB's own field agrees,
-  -- so the thread is queued at 80 and the ceiling at 20 must move it.
+  -- The thread is queued at 80, so the ceiling at 20 must move it.
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
       boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
@@ -771,29 +631,15 @@ private def pm_frozenCeilingRebucketsLikeTheLiveWrite : IO Unit := do
     (targetTid.toObjId, .tcb (mkTcb 2 (prio := 80) (binding := .bound scId))),
     (scId.toObjId, .schedContext sc) ]
   let liveSt := mkState objs (runnable := [targetTid])
-  let frozenSt := mkFrozenState [
-    (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
-    (targetTid.toObjId, .tcb (mkTcb 2 (prio := 80) (binding := .bound scId))),
-    (scId.toObjId, .schedContext sc) ]
-  -- The live bucket read through the TCB run-queue links: the queue walk filtered
-  -- to the threads linked at band `p` (the ghost `atPriority` is proof-only).
   let liveBucket (st : SystemState) (p : Nat) : List SeLe4n.ThreadId :=
     (st.runQueueWalk bootCoreId).filter
       (fun t => st.queuedPriorityOn bootCoreId t == some (SeLe4n.Priority.ofNat p))
-  let frozenBucket (st : FrozenSystemState) (p : Nat) : List SeLe4n.ThreadId :=
-    (st.scheduler.byPriority.get? (.ofNat p)).getD []
-  expect "control: both surfaces start with the target queued at 80"
-    (liveBucket liveSt 80 == [targetTid] && frozenBucket frozenSt 80 == [targetTid])
+  expect "control: the target starts queued at 80" (liveBucket liveSt 80 == [targetTid])
   match bootSetMCPriority liveSt ⟨callerTid, by decide⟩ ⟨targetTid, by decide⟩ ⟨20⟩ with
-  | .error e => throw <| IO.userError s!"live setMCPriority should succeed, got {repr e}"
+  | .error e => throw <| IO.userError s!"setMCPriority should succeed, got {repr e}"
   | .ok liveAfter =>
-    match frozenSetMCPriority callerTid targetTid ⟨20⟩ frozenSt with
-    | .error e => throw <| IO.userError s!"frozen setMCPriority should succeed, got {repr e}"
-    | .ok ((), frozenAfter) =>
-      expect "control: the live cap moves the target to bucket 20"
-        (liveBucket liveAfter 20 == [targetTid] && liveBucket liveAfter 80 == [])
-      expect "PAYOFF: ...and so does the frozen cap"
-        (frozenBucket frozenAfter 20 == [targetTid] && frozenBucket frozenAfter 80 == [])
+    expect "the cap moves the target to bucket 20"
+      (liveBucket liveAfter 20 == [targetTid] && liveBucket liveAfter 80 == [])
 
 -- ============================================================================
 -- A bound thread's base priority lives on the thread (`v0.35.98`, WS-SX SX6.4)
@@ -984,10 +830,6 @@ def main : IO Unit := do
   pm011_mcpTransitivity
   IO.println "--- D2-M6: Self-priority ---"
   pm012_selfSetPriority
-  IO.println "--- D2-M7: Frozen operations ---"
-  pm013_frozenSetPriority
-  pm014_frozenSetPriorityAboveMCP
-  pm015_frozenSetMCPriority
   IO.println "--- bind and configure write no thread priority or domain ---"
   pm_bindKeepsThreadPriorityAndDomain
   pm_configureWritesContextAlone
@@ -1001,14 +843,13 @@ def main : IO Unit := do
   pm_od_02_donatedReadsPreferTheTcb
   pm_od_03_setPriorityOnDoneeSparesTheDonor
   pm_od_04_setMCPriorityCapOnDoneeSparesTheDonor
-  pm_od_05_frozenSetPriorityOnDoneeSparesTheDonor
   IO.println "--- `v0.35.136`: the two `bound*Consistent` pairs are writer facts ---"
   IO.println "--- `v0.35.98`: the bound thread's base priority has two homes ---"
   pm_basePrioritySurvivesBlockAndWake
-  IO.println "--- `v0.35.99`: the frozen mirror writes both homes too ---"
-  pm_frozenBasePriorityAgreesWithTheLiveWrite
-  pm_frozenBasePriorityRebucketsLikeTheLiveWrite
-  pm_frozenCeilingRebucketsLikeTheLiveWrite
+  IO.println "--- `v0.35.99`: the base-priority write and its re-bucket ---"
+  pm_basePriorityWriteLeavesTheContext
+  pm_basePriorityRebuckets
+  pm_ceilingRebuckets
   IO.println "--- `v0.35.167`: the priority arms' resolved scheduler footprint ---"
   pm_fp_01_priorityFootprintNamesHomeAndExecutingCores
   IO.println "--- WS-SX SX6.4: the priority authority is extra capability 0 ---"

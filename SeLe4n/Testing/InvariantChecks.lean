@@ -9,6 +9,7 @@
 
 import SeLe4n.Testing.ObjectRepr
 import SeLe4n
+import SeLe4n.Kernel.Scheduler.ReadyQueueWalk
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (bootCoreId)

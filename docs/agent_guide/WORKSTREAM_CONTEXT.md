@@ -350,7 +350,8 @@ constraints for new code:** a scheduling-context unbind that ends a context's
 use runs `schedContextUnbindReply` last, as seL4's `schedContext_unbindReply`;
 UnbindObject on a thread does not, as seL4 does not; a reply-stack writer
 registers in `SeLe4n/Testing/ReplyStackWriteCensus.lean` with its chain and
-lender results, and a frozen one as the `.mirrors` of its live twin; a new
+lender results, and a compiled form as the `.mirrors` of the writer it is
+proven equal to; a new
 writer of a context's stack head, a reply's `prev` or a reply's `caller`
 proves `lendingLabelsEqual` across itself as a labelled step (`LendersStep`,
 SX16 at `v0.37.45`), a pop discharging its owner's label at its own pre-state,
@@ -528,7 +529,7 @@ the whole arm (one more object cost the long arm a third of its compile time).
 
 SX45 (`v0.37.75`) resumes a thread stopped by a Call that links no reply at
 its `SVC`, as seL4-MCS's `sendIPC` and `receiveIPC` leave its restart PC: every
-writer of that caller (spec, per-core, in-place, frozen) writes
+writer of that caller (spec, per-core, in-place) writes
 `TCB.inactiveAfterCall`, which moves the program counter to the restart PC
 (`TCB.restartPc`) for a system call and keeps it for a fault sender, whose
 restart PC is the fault record's (`SendPayload.rewindsCaller`). **Standing
@@ -609,19 +610,18 @@ state goes before the write it would follow; SX39's gate refuses a new hold.
 
 ### WS-FZ The frozen execute phase — PLANNED (registered v0.37.68; opens after WS-CB, the owner's decision D2, 2026-11-28)
 
-The build → freeze → execute architecture never ran its execute phase:
-`Model.freeze` has no compiled caller, `kernelStateRef` holds a `SystemState`,
-and `SeLe4n/Kernel/FrozenOps/` is a hand-written second implementation of 23
-live transitions over a representation the live state has since overtaken.
-WS-FZ makes `FrozenSystemState` the runtime type, a `SystemState` carrying
+The build → freeze → execute architecture never ran its execute phase. The
+old frozen copy (a second representation and a hand-written second
+implementation of 23 live transitions, with the radix tree) was deleted at
+`v0.37.197`, ahead of the workstream, on the owner's decision of 2026-12-25;
+`kernelStateRef` holds a `SystemState`. WS-FZ makes `FrozenSystemState` the runtime type, a `SystemState` carrying
 WS-PK's invariant pack: FZ1 proves every committing export's step preserves
-the pack, FZ2 compiles `freeze`, installs its result and retires the second
-representation and implementation with each export's generated C unchanged,
+the pack, FZ2 compiles `freeze` and installs its result with each export's generated C
+unchanged,
 and FZ3 gates that no builder operation is reachable after boot. Plan:
 [`FROZEN_EXECUTE_PHASE_PLAN.md`](../planning/FROZEN_EXECUTE_PHASE_PLAN.md).
-**Standing constraints for new code until it lands:** no new frozen operation
-and no new frozen representation; a new kernel transition is written once,
-over `SystemState`.
+**Standing constraint for new code:** no frozen operation and no second
+representation; a kernel transition is written once, over `SystemState`.
 
 ### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196)
 

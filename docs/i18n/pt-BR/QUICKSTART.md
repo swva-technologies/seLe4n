@@ -131,8 +131,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace, decodificação de registradores
 │   ├── InformationFlow/         Segurança de fluxo de informação
 │   ├── RobinHood/               Tabela hash Robin Hood verificada
-│   ├── RadixTree/               Árvore radix (flat array) para CNode
-│   ├── FrozenOps/               Operações sobre estado congelado
 │   ├── API.lean                 API pública unificada
 │   └── CrossSubsystem.lean      Invariantes cross-subsystem
 ├── Platform/                    Contratos de plataforma

@@ -3103,12 +3103,9 @@ theorem ofCodes_donationReturnBinding (scId : SeLe4n.SchedContextId)
 `donationReturnBinding`'s counterpart on the other side of the pop's first write.
 The pop rewrites a *pair* — the reservation and the recipient's binding — and
 until `v0.35.100` only the binding had a name, so the reservation's record was
-spelled as a literal at **eighteen** sites across four files -- eight here, eight
-in `IPC/Invariant/DonationPreservation.lean`, and one each in
-`IPC/Invariant/Defs.lean` and `FrozenOps/Core.lean` -- and a field added to it was
-eighteen edits.  It is one definition now, which is what makes the next field a
-single edit rather than a sweep, and what lets the frozen mirror store the **same**
-record rather than a second copy of its shape.
+spelled as a literal at **eighteen** sites across four files, and a field added
+to it was eighteen edits.  It is one definition now, which is what makes the
+next field a single edit rather than a sweep.
 
 Two of those files no longer name it at all.  The pop's two chain-preservation
 lemmas (`donationHeadPop_preserves_donationChainWellFormed{,_of_except}`) are
@@ -7752,8 +7749,7 @@ def returnDonatedSchedContext
     | .ok head? =>
       -- **WS-RR RR8**: the reservation's record is `donationReturnSchedContext`,
       -- whose docstring carries what each of its two fields is for, and why the
-      -- priority mirror is not a third.  The frozen mirror stores the *same* definition, so the two
-      -- surfaces cannot disagree about what a return writes here.
+      -- priority mirror is not a third.
       let sc' := donationReturnSchedContext sc originalOwner
         (head?.bind (fun p => p.2.prev))
       match storeObject scId.toObjId (.schedContext sc') st with

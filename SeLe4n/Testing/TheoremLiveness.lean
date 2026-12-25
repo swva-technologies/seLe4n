@@ -12,8 +12,8 @@ import Lean
 
 The analysis behind the theorem-liveness gate (`tests/TheoremLivenessGate.lean`,
 WS-SX SX46, D74).  A hand-written theorem is **live** when a root reaches it
-along the reference graph, and the gate fails on any other theorem outside the
-frozen stack that the pin file does not name.
+along the reference graph, and the gate fails on any other theorem that the pin
+file does not name.
 
 * **The graph** is read from the built environment: each constant names what
   `Expr.getUsedConstants` finds in its type and value, and what a definition
@@ -34,7 +34,7 @@ frozen stack that the pin file does not name.
   elaborated terms name, and the declarations whose source lines a positive
   Tier 0–3 anchor matches.
 * **The population** is every theorem a package library module declares with a
-  source range, outside the frozen stack's modules, that is neither an
+  source range that is neither an
   instance, a `@[csimp]` lemma nor a structure projection.
 -/
 
@@ -555,11 +555,9 @@ names (Lean's `Expr` equality ignores binder names and annotations) and
 universe-parameter names (the parameters are renamed by position) state the
 same proposition: each one implies the other by `example : T := @other`, so
 one of them is a copy that adds no claim (WS-SX SX50, D74).  The check runs
-over the classifiable theorems outside the census modules, the frozen stack
-included: a copy inside the frozen stack, or of a frozen-stack theorem, is kept
-(the frozen stack is not dead code, WS-FZ) only while the exemption file names
-it with its reason, and so is a copy outside it that a row of the plan is to
-restate (WS-SX SX52, D78). -/
+over the classifiable theorems outside the census modules: a copy is kept only
+while the exemption file names it with its reason, as one a row of the plan is
+to restate (WS-SX SX52, D78). -/
 
 /-- A theorem's type with its universe parameters renamed `u0`, `u1`, ... by
 position. -/
@@ -588,11 +586,9 @@ def duplicateGroups (env : Environment) (thms : Array Name) : Array (Array Name)
 
 /-- The failures the duplicate groups give.  A member the exemption file
 names (`name<TAB>reason`) is set aside; a group that still has two members is
-a copy to delete, its referrers repointed to the kept theorem.  An unnamed
-frozen-stack member of a group needs an exemption with its reason, and is
-reported as that alone rather than also counted as a copy; an exemption that
-names no member of a group is stale (the exemptions only shrink). -/
-def duplicateFailures (groups : Array (Array Name)) (frozen : Name → Bool)
+a copy to delete, its referrers repointed to the kept theorem; an exemption
+that names no member of a group is stale (the exemptions only shrink). -/
+def duplicateFailures (groups : Array (Array Name))
     (exempt : Array (String × String)) : Array String := Id.run do
   let named : Std.HashSet String := exempt.foldl (fun s p => s.insert p.1) {}
   let mut used : Std.HashSet String := {}
@@ -601,10 +597,6 @@ def duplicateFailures (groups : Array (Array Name)) (frozen : Name → Bool)
     let mut rest := #[]
     for n in g do
       if named.contains (toString n) then used := used.insert (toString n); continue
-      if frozen n then
-        out := out.push s!"UNEXEMPTED FROZEN DUPLICATE {n}: its type equals {g.filter (· != n)}; \
-          exempt it with its reason, or delete the copy"
-        continue
       rest := rest.push n
     for c in rest[1:] do
       out := out.push s!"DUPLICATE THEOREM {c}: its type equals {rest[0]!}'s up to bound and \

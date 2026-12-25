@@ -10,8 +10,6 @@
 import SeLe4n
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Kernel.Lifecycle.Suspend
-import SeLe4n.Kernel.FrozenOps
-import SeLe4n.Model.FrozenState
 import SeLe4n.Kernel.SchedContext.Types
 import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
@@ -19,7 +17,6 @@ import SeLe4n.Kernel.Scheduler.ActivateThread
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Lifecycle.Suspend
-open SeLe4n.Kernel.FrozenOps
 open SeLe4n.Kernel.RobinHood
 
 namespace SeLe4n.Testing.SuspendResumeSuite
@@ -176,54 +173,6 @@ private def sr008_suspendResumeRoundtrip : IO Unit := do
   | .error e => throw <| IO.userError s!"suspend failed: {repr e}"
 
 -- ============================================================================
--- D1-Q3: Frozen operation tests
--- ============================================================================
-
-/-- Helper: construct a minimal empty FrozenSystemState. -/
-private def emptyFrozenState : FrozenSystemState :=
-  SeLe4n.Testing.emptyFrozenSystemState
-
-private def mkFrozenState (objs : List (ObjId × FrozenKernelObject))
-    : FrozenSystemState :=
-  SeLe4n.Testing.frozenStateOf objs
-
-/-- SR-009: Frozen suspend — Ready thread becomes Inactive. -/
-private def sr009_frozenSuspend : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let fst := mkFrozenState [(⟨1⟩, .tcb (mkTcb 1 .Ready))]
-  match frozenSuspendThread tid fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? tid.toObjId with
-    | some (.tcb tcb) =>
-      expect "frozen thread is Inactive" (tcb.threadState == .Inactive)
-    | _ => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen suspend should succeed, got {repr e}"
-
-/-- SR-010: Frozen resume — Inactive thread is set to restart. -/
-private def sr010_frozenResume : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let fst := mkFrozenState [(⟨1⟩, .tcb (mkTcb 1 .Inactive))]
-  match frozenResumeThread tid fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? tid.toObjId with
-    | some (.tcb tcb) =>
-      expect "frozen thread is set to restart" (tcb.threadState == .Restart)
-    | _ => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen resume should succeed, got {repr e}"
-
-/-- SR-011: Frozen suspend of an Inactive thread succeeds and leaves the state
-as it was, as the live suspend does. -/
-private def sr011_frozenSuspendInactive : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let fst := mkFrozenState [(⟨1⟩, .tcb (mkTcb 1 .Inactive))]
-  match frozenSuspendThread tid fst with
-  | .ok ((), fst') =>
-    match frozenLookupTcb fst' tid with
-    | some tcb => expect "frozen thread stays Inactive" (tcb.threadState == .Inactive)
-    | none => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen suspend of Inactive should succeed, got {repr e}"
-
--- ============================================================================
 -- D1-Q4: IPC blocked state tests
 -- ============================================================================
 
@@ -359,38 +308,24 @@ private def sr019_resumeEndpoint : IO Unit := do
     expect "error is invalidArgument" (e == (.invalidArgument 0))
 
 -- ============================================================================
--- D1-Q7: Additional frozen operation tests
+-- D1-Q7: restart and suspend of a blocked thread
 -- ============================================================================
 
-/-- SR-020: Frozen resume of a Ready thread leaves it as it is, as seL4's
-`restart` does. -/
-private def sr020_frozenResumeReady : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let fst := mkFrozenState [(⟨1⟩, .tcb (mkTcb 1 .Ready))]
-  match frozenResumeThread tid fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? tid.toObjId with
-    | some (.tcb tcb) =>
-      expect "frozen not-stopped thread keeps its state" (tcb.threadState == .Ready)
-    | _ => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen restart of a running thread should succeed, got {repr e}"
-
-/-- SR-020b: Frozen resume of a thread blocked in an IPC cancels the IPC and
-restarts the thread. -/
-private def frozenRestartOfBlockedReceiverCancelsIpc : IO Unit := do
+/-- SR-020b: resume of a thread blocked on a receive cancels the IPC and
+restarts the thread (the receive-side counterpart of the sender case above). -/
+private def restartOfBlockedReceiverCancelsIpc : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let epId : SeLe4n.ObjId := ⟨10⟩
   let tcb := (TCB.setIpcState { mkTcb 1 .Ready with
     threadState := .BlockedRecv } (.blockedOnReceive epId))
-  let fst := mkFrozenState [(⟨1⟩, .tcb tcb)]
-  match frozenResumeThread tid fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? tid.toObjId with
+  match bootResumeThread (mkState [(⟨1⟩, .tcb tcb)]) ⟨tid, by decide⟩ with
+  | .ok st' =>
+    match st'.objects[tid.toObjId]? with
     | some (.tcb tcb') =>
-      expect "frozen blocked thread is restarted" (tcb'.threadState == .Restart)
-      expect "frozen blocked thread's IPC is cancelled" (tcb'.ipcState == .ready)
-    | _ => throw <| IO.userError "frozen TCB not found"
-  | .error e => throw <| IO.userError s!"frozen restart of a blocked thread should succeed, got {repr e}"
+      expect "blocked receiver is restarted" (tcb'.threadState == .Restart)
+      expect "blocked receiver's IPC is cancelled" (tcb'.ipcState == .ready)
+    | _ => throw <| IO.userError "TCB not found"
+  | .error e => throw <| IO.userError s!"restart of a blocked receiver should succeed, got {repr e}"
 
 /-- A thread blocked on a receive at endpoint 10, its saved program counter
 four bytes past the `SVC` it trapped on (`0x1000`), as `lel_syscall` leaves it. -/
@@ -400,39 +335,31 @@ private def blockedReceiverAtSvc : TCB :=
     threadState := .BlockedRecv
     registerContext := { t.registerContext with pc := 0x1004 } } (.blockedOnReceive ⟨10⟩)
 
-/-- SR-020c (WS-SX SX4, seL4's `restart`): **a frozen resume of a blocked thread
+/-- SR-020c (WS-SX SX4, seL4's `restart`): **a resume of a blocked thread
 resumes it at its `SVC`**: the cancel through the suspend moves its saved
-program counter to its restart PC (`TCB.restartPc`), so it re-issues the call,
-as the live `restartThreadOnCore` does. -/
-private def frozenRestartOfBlockedThreadResumesAtSvc : IO Unit := do
+program counter to its restart PC (`TCB.restartPc`), so it re-issues the call. -/
+private def restartOfBlockedThreadResumesAtSvc : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let tcb := blockedReceiverAtSvc
   expect "SR-020c the fixture's restart PC is its SVC" (tcb.restartPc == 0x1000)
-  match frozenResumeThread tid (mkFrozenState [(⟨1⟩, .tcb tcb)]) with
-  | .ok ((), fst') =>
-    match fst'.objects.get? tid.toObjId with
+  match bootResumeThread (mkState [(⟨1⟩, .tcb tcb)]) ⟨tid, by decide⟩ with
+  | .ok st' =>
+    match st'.objects[tid.toObjId]? with
     | some (.tcb tcb') =>
-      expect "SR-020c the frozen blocked thread is restarted" (tcb'.threadState == .Restart)
+      expect "SR-020c the blocked thread is restarted" (tcb'.threadState == .Restart)
       expect "SR-020c and resumes at its SVC" (tcb'.registerContext.pc == 0x1000)
-    | _ => throw <| IO.userError "SR-020c frozen TCB not found"
-  | .error e => throw <| IO.userError s!"SR-020c frozen restart should succeed, got {repr e}"
+    | _ => throw <| IO.userError "SR-020c TCB not found"
+  | .error e => throw <| IO.userError s!"SR-020c restart should succeed, got {repr e}"
 
-/-- SR-020d (WS-SX SX4, seL4's `suspend`): **the frozen suspend's program
-counter is the live suspend's**: a blocked thread is left `Inactive` at its
-restart PC on both, and a thread not blocked keeps its program counter on both. -/
-private def frozenSuspendPcAgreesWithLive : IO Unit := do
+/-- SR-020d (WS-SX SX4, seL4's `suspend`): **the suspend's program counter**: a
+blocked thread is left `Inactive` at its restart PC, and a thread not blocked
+keeps its program counter. -/
+private def suspendLeavesRestartPc : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let ready := let t := mkTcb 1 .Ready
     { t with registerContext := { t.registerContext with pc := 0x2004 } }
   for (label, tcb, pc) in [("blocked", blockedReceiverAtSvc, (0x1000 : UInt64)),
                            ("ready", ready, 0x2004)] do
-    let frozenPc? : Option UInt64 :=
-      match frozenSuspendThread tid (mkFrozenState [(⟨1⟩, .tcb tcb)]) with
-      | .ok ((), fst') =>
-        match fst'.objects.get? tid.toObjId with
-        | some (.tcb t') => if t'.threadState == .Inactive then some t'.registerContext.pc else none
-        | _ => none
-      | .error _ => none
     let livePc? : Option UInt64 :=
       match bootSuspendThread (mkState [(⟨1⟩, .tcb tcb)]) ⟨tid, by decide⟩ with
       | .ok st' =>
@@ -440,24 +367,7 @@ private def frozenSuspendPcAgreesWithLive : IO Unit := do
         | some (.tcb t') => if t'.threadState == .Inactive then some t'.registerContext.pc else none
         | _ => none
       | .error _ => none
-    expect s!"SR-020d {label}: the frozen suspend leaves it Inactive at {pc}" (frozenPc? == some pc)
-    expect s!"SR-020d {label}: as the live suspend does" (livePc? == some pc)
-
-/-- SR-021: Frozen suspend-resume roundtrip. -/
-private def sr021_frozenRoundtrip : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let fst := mkFrozenState [(⟨1⟩, .tcb (mkTcb 1 .Ready))]
-  match frozenSuspendThread tid fst with
-  | .ok ((), fst') =>
-    match frozenResumeThread tid fst' with
-    | .ok ((), fst'') =>
-      match fst''.objects.get? tid.toObjId with
-      | some (.tcb tcb) =>
-        expect "frozen roundtrip thread is set to restart" (tcb.threadState == .Restart)
-      | _ => throw <| IO.userError "frozen TCB not found"
-    | .error e => throw <| IO.userError s!"frozen resume failed: {repr e}"
-  | .error e => throw <| IO.userError s!"frozen suspend failed: {repr e}"
-
+    expect s!"SR-020d {label}: the suspend leaves it Inactive at {pc}" (livePc? == some pc)
 -- ============================================================================
 -- R5.A (DEEP-SUSP-02): the donation arm split into two named arms
 -- ============================================================================
@@ -612,73 +522,6 @@ private def sr031_resumeLowerPriorityKeepsCurrent : IO Unit := do
 
 
 -- ============================================================================
--- `v0.35.134`: the frozen resume mirrors the live resume's scheduling steps
--- ============================================================================
---
--- The frozen twins of SR-030 and SR-031 (the preemption test), and of the
--- restore's field clear.
-
-/-- The **retired** frozen restore: `ipcState := .ready` and nothing else, which
-is what `frozenResumeThread` cleared until `v0.35.134`.  It lives here and
-nowhere else -- the code is deleted, the evidence is kept -- and it is computed
-beside the live clear so SR-032 is known to discriminate rather than merely to
-pass. -/
-private def retiredFrozenResumeClear (tcb : TCB) : TCB :=
-  (tcb.setIpcState .ready)
-
-/-- SR-032: the frozen resume clears **every** field `TCB.restoredToReady`
-clears, not `ipcState` alone.  The stashed receive Reply is the one that matters
-beyond hygiene: left set, `replyIsStashed` keeps that Reply permanently in use. -/
-private def sr032_frozenResumeClearsEveryRestoredField : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let stale := (TCB.setIpcState { mkTcb 1 .Inactive with
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.linkCode (some ⟨4⟩),
-    queuePPrevTag := .endpointHead,
-    pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some ⟨7⟩) } (.blockedOnSend ⟨50⟩))
-  -- The retired clear leaves four of the five fields set, so the assertions
-  -- below are known to separate the two readings.
-  let retired := retiredFrozenResumeClear stale
-  expect "the retired frozen clear leaves the queue links set"
-    (retired.queuePrev.isSome && retired.queueNext.isSome && retired.queuePPrev.isSome)
-  expect "the retired frozen clear leaves the stashed Reply set"
-    retired.pendingReceiveReply.isSome
-  let fst := mkFrozenState [(⟨1⟩, .tcb stale)]
-  match frozenResumeThread tid fst with
-  | .ok ((), fst') =>
-    match fst'.getTcb? tid with
-    | some tcb' =>
-      expect "frozen resume: ipcState is ready" (tcb'.ipcState == .ready)
-      expect "frozen resume: queuePrev cleared" tcb'.queuePrev.isNone
-      expect "frozen resume: queueNext cleared" tcb'.queueNext.isNone
-      expect "frozen resume: queuePPrev cleared" tcb'.queuePPrev.isNone
-      expect "frozen resume: stashed receive Reply relinquished"
-        tcb'.pendingReceiveReply.isNone
-      expect "frozen resume: threadState is Restart" (tcb'.threadState == .Restart)
-    | _ => throw <| IO.userError "frozen TCB not found after resume"
-  | .error e => throw <| IO.userError s!"frozen resume should succeed, got {repr e}"
-
-/-- SR-034: the frozen resume's preemption test, the frozen twin of SR-030 and
-SR-031: a resumed thread of higher priority than the current one clears
-`current` (the live resume reschedules), and one of lower priority keeps it. -/
-private def sr034_frozenResumePreemptsOnPriority : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let curTid : SeLe4n.ThreadId := ⟨3⟩
-  let stateWith (resumedPrio currentPrio : Nat) : FrozenSystemState :=
-    let st0 := mkFrozenState
-      [(⟨1⟩, .tcb (mkTcb 1 .Inactive resumedPrio)), (⟨3⟩, .tcb (mkTcb 3 .Ready currentPrio))]
-    { st0 with scheduler := { st0.scheduler with current := some curTid } }
-  match frozenResumeThread tid (stateWith 90 50) with
-  | .ok ((), st') =>
-    expect "(a) frozen resume clears current, as the live resume reschedules"
-      st'.scheduler.current.isNone
-  | .error e => throw <| IO.userError s!"frozen resume (a) failed: {repr e}"
-  match frozenResumeThread tid (stateWith 10 50) with
-  | .ok ((), st') =>
-    expect "(b) frozen resume keeps a current thread of higher priority"
-      (st'.scheduler.current == some curTid)
-  | .error e => throw <| IO.userError s!"frozen resume (b) failed: {repr e}"
-
--- ============================================================================
 -- `v0.35.167` (WS-RR RR8.12 Cut C3b-i): the live `.tcbResume` arm's resolved
 -- scheduler-domain footprint
 -- ============================================================================
@@ -749,23 +592,6 @@ private def sr036_suspendCancelsYieldTo : IO Unit := do
     | _, _ => throw <| IO.userError "SR-036 objects not found after suspend"
   | .error e => throw <| IO.userError s!"SR-036 suspend should succeed, got {repr e}"
 
-/-- SR-037: the frozen suspend mirrors the live one's yield cancel. -/
-private def sr037_frozenSuspendCancelsYieldTo : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let sc : SeLe4n.Kernel.SchedContext := {
-    scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, yieldFromCode := 1 }
-  let fst := mkFrozenState [(⟨1⟩, .tcb { mkTcb 1 .Ready with yieldToCode := 50 }),
-    (⟨50⟩, .schedContext sc)]
-  match frozenSuspendThread tid fst with
-  | .ok ((), fst') =>
-    match fst'.objects.get? tid.toObjId, fst'.objects.get? (⟨50⟩ : ObjId) with
-    | some (.tcb tcb), some (.schedContext sc') =>
-      expect "SR-037 frozen suspend clears the thread's yield-to link" (tcb.yieldToCode == 0)
-      expect "SR-037 ...and the context's yield-from link" (sc'.yieldFromCode == 0)
-    | _, _ => throw <| IO.userError "SR-037 frozen objects not found"
-  | .error e => throw <| IO.userError s!"SR-037 frozen suspend should succeed, got {repr e}"
-
 /-- A yielder (thread 1) linked to context 50, which has consumed 7 units. -/
 private def yieldLinkedState : SystemState :=
   let sc : SeLe4n.Kernel.SchedContext := {
@@ -801,12 +627,10 @@ private def sr039_threadFinaliseCancelsYield : IO Unit := do
       (sc.yieldFromCode == 0 && sc.consumed == 7)
   | _, _ => throw <| IO.userError "SR-039 objects not found after the finalise"
 
-/-- SR-040 (WS-ZA ZA6.6, the frozen suspend mirrors the live one): a thread
-bound to context 50 and yielded to context 60, suspended live and frozen from
-the same objects.  Both keep the bound context (WS-ZA ZA6.33: seL4-MCS's
-`suspend` unbinds nothing), cancel both ends of the yield link, and agree field
-for field. -/
-private def sr040_liveFrozenSuspendAgree : IO Unit := do
+/-- SR-040 (WS-ZA ZA6.6): a thread bound to context 50 and yielded to context
+60, suspended.  The suspend keeps the bound context (WS-ZA ZA6.33: seL4-MCS's
+`suspend` unbinds nothing) and cancels both ends of the yield link. -/
+private def sr040_suspendKeepsBindingCancelsYield : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let scBound : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
@@ -820,32 +644,21 @@ private def sr040_liveFrozenSuspendAgree : IO Unit := do
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound (SeLe4n.SchedContextId.ofNat 50)),
     scBindingOwnerCode := 0, yieldToCode := 60 }
   let st := mkState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext scBound), (⟨60⟩, .schedContext scYield)]
-  let fst := mkFrozenState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext scBound),
-    (⟨60⟩, .schedContext scYield)]
-  match bootSuspendThread st ⟨tid, by decide⟩, frozenSuspendThread tid fst with
-  | .ok st', .ok ((), fst') =>
+  match bootSuspendThread st ⟨tid, by decide⟩ with
+  | .ok st' =>
     match st'.objects[(⟨1⟩ : ObjId)]?, st'.objects[(⟨50⟩ : ObjId)]?,
-        st'.objects[(⟨60⟩ : ObjId)]?, fst'.objects.get? (⟨1⟩ : ObjId),
-        fst'.objects.get? (⟨50⟩ : ObjId), fst'.objects.get? (⟨60⟩ : ObjId) with
-    | some (.tcb t), some (.schedContext b), some (.schedContext y),
-        some (.tcb ft), some (.schedContext fb), some (.schedContext fy) =>
+        st'.objects[(⟨60⟩ : ObjId)]? with
+    | some (.tcb t), some (.schedContext b), some (.schedContext y) =>
       expect "SR-040 the live suspend keeps the bound context"
         (b.boundThreadCode == SeLe4n.ThreadId.linkCode (some tid) && b.isActive &&
           t.scBindingScCode == SeLe4n.Kernel.SchedContextBinding.scCode
             (.bound (SeLe4n.SchedContextId.ofNat 50)) && t.scBindingOwnerCode == 0)
-      expect "SR-040 the frozen suspend keeps it the same way"
-        (fb.boundThreadCode == b.boundThreadCode && fb.isActive == b.isActive &&
-          ft.scBindingScCode == t.scBindingScCode &&
-          ft.scBindingOwnerCode == t.scBindingOwnerCode)
-      expect "SR-040 both cancel the yield link at both ends"
-        (t.yieldToCode == 0 && y.yieldFromCode == 0 &&
-          ft.yieldToCode == t.yieldToCode && fy.yieldFromCode == y.yieldFromCode)
-      expect "SR-040 both leave the thread Inactive and ready"
-        (t.threadState == .Inactive && ft.threadState == t.threadState &&
-          ft.ipcState == t.ipcState)
-    | _, _, _, _, _, _ => throw <| IO.userError "SR-040 objects not found after the suspends"
-  | .error e, _ => throw <| IO.userError s!"SR-040 live suspend should succeed, got {repr e}"
-  | _, .error e => throw <| IO.userError s!"SR-040 frozen suspend should succeed, got {repr e}"
+      expect "SR-040 the suspend cancels the yield link at both ends"
+        (t.yieldToCode == 0 && y.yieldFromCode == 0)
+      expect "SR-040 the suspend leaves the thread Inactive and ready"
+        (t.threadState == .Inactive && t.ipcState == .ready)
+    | _, _, _ => throw <| IO.userError "SR-040 objects not found after the suspend"
+  | .error e => throw <| IO.userError s!"SR-040 suspend should succeed, got {repr e}"
 
 /-- `st` with thread `tid`'s saved syscall-number register (`x7`) holding `w`:
 the word the thread trapped with, which seL4's `isCall` reads. -/
@@ -1406,22 +1219,6 @@ private def sr055_exhaustedContextRoundTrip : IO Unit := do
       expect "SR-055 and stays off the run queue until the refill is due"
         (!st2.queuedOn core tid)
 
-/-- SR-056 (WS-ZA ZA6.33): **the frozen round trip of a thread on a used-up
-context** mirrors the live one: the suspend takes the thread out of its bucket,
-and the resume leaves it set to restart and in no bucket. -/
-private def sr056_frozenExhaustedContextRoundTrip : IO Unit := do
-  let tid : SeLe4n.ThreadId := ⟨1⟩
-  let (tcb, sc) := exhaustedBoundParts .Ready
-  match frozenSuspendThread tid (mkFrozenState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext sc)]) with
-  | .error e => throw <| IO.userError s!"SR-056 frozen suspend should succeed, got {repr e}"
-  | .ok ((), fst1) =>
-    match frozenResumeThread tid fst1 with
-    | .error e => throw <| IO.userError s!"SR-056 frozen resume should succeed, got {repr e}"
-    | .ok ((), fst') =>
-      expect "SR-056 the frozen thread is set to restart"
-        ((fst'.getTcb? tid).any (·.threadState == .Restart))
-      expect "SR-056 and in no bucket" (!frozenQueuedAnywhere fst' tid)
-
 end SeLe4n.Testing.SuspendResumeSuite
 
 open SeLe4n.Testing.SuspendResumeSuite in
@@ -1439,10 +1236,6 @@ def main : IO Unit := do
   restartOfBlockedSenderCancelsIpc
   sr007_resumeMissing
   sr008_suspendResumeRoundtrip
-  IO.println "--- D1-Q3: Frozen Operations ---"
-  sr009_frozenSuspend
-  sr010_frozenResume
-  sr011_frozenSuspendInactive
   IO.println "--- D1-Q4: IPC Blocked States ---"
   sr012_suspendBlockedOnSend
   sr013_suspendBlockedOnReceive
@@ -1454,12 +1247,10 @@ def main : IO Unit := do
   IO.println "--- D1-Q6: Wrong-Object-Type Negatives ---"
   sr018_suspendEndpoint
   sr019_resumeEndpoint
-  IO.println "--- D1-Q7: Additional Frozen Operations ---"
-  sr020_frozenResumeReady
-  frozenRestartOfBlockedReceiverCancelsIpc
-  frozenRestartOfBlockedThreadResumesAtSvc
-  frozenSuspendPcAgreesWithLive
-  sr021_frozenRoundtrip
+  IO.println "--- D1-Q7: restart and suspend of a blocked thread ---"
+  restartOfBlockedReceiverCancelsIpc
+  restartOfBlockedThreadResumesAtSvc
+  suspendLeavesRestartPc
   IO.println "--- R5.A: cancelDonationArmOnCore split ---"
   sr022_cancelBoundDonationClearsBinding
   sr023_cancelBoundDonationRejectsDonated
@@ -1471,17 +1262,13 @@ def main : IO Unit := do
   IO.println "--- PR #811: resumeThreadOnCore preemption re-enqueues the caller ---"
   sr030_resumeHigherPriorityReenqueuesCaller
   sr031_resumeLowerPriorityKeepsCurrent
-  IO.println "--- v0.35.134: the frozen resume mirrors the live resume ---"
-  sr032_frozenResumeClearsEveryRestoredField
-  sr034_frozenResumePreemptsOnPriority
   IO.println "--- v0.35.167: the .tcbResume arm's resolved scheduler footprint ---"
   sr035_resumeFootprintNamesHomeAndExecutingCores
   IO.println "--- ZA6.6: suspend cancels the yield link ---"
   sr036_suspendCancelsYieldTo
-  sr037_frozenSuspendCancelsYieldTo
   sr038_contextFinaliseCompletesYield
   sr039_threadFinaliseCancelsYield
-  sr040_liveFrozenSuspendAgree
+  sr040_suspendKeepsBindingCancelsYield
   sr041_activationCompletesCurrentYield
   sr042_activationWithoutPendingYieldIsIdentity
   sr043_remoteYielderCompletesOnItsCore
@@ -1502,5 +1289,4 @@ def main : IO Unit := do
   sr054_yieldToReturnsNow
   IO.println "--- ZA6.33: the resume resumes the context ---"
   sr055_exhaustedContextRoundTrip
-  sr056_frozenExhaustedContextRoundTrip
-  IO.println "=== All D1 suspend/resume tests passed (56 tests) ==="
+  IO.println "=== All D1 suspend/resume tests passed (48 tests) ==="

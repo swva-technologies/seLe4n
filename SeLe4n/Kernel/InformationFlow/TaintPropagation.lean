@@ -1591,24 +1591,6 @@ theorem _root_.SeLe4n.Model.SystemState.mapObjectAt_objectsAgreeOffTaint (s : Sy
     · simp only [Option.map_map, Function.comp_def, hf]
     · rfl
 
-/-- Erasing an object's taint words keeps its kind. -/
-@[simp] theorem _root_.SeLe4n.Model.KernelObject.objectType_eraseTaint (o : KernelObject) :
-    o.eraseTaint.objectType = o.objectType := by
-  cases o <;> rfl
-
-/-- WS-ZA ZA5.12: a store equal off its taint words, under the same lifecycle
-metadata, keeps the metadata consistent with the store: no taint write changes
-an object's kind. -/
-theorem _root_.SeLe4n.Model.SystemState.objectsAgreeOffTaint.objectTypeMetadataConsistent
-    {st st' : SystemState} (h : st.objectsAgreeOffTaint st') (hL : st'.lifecycle = st.lifecycle)
-    (hC : st.objectTypeMetadataConsistent) : st'.objectTypeMetadataConsistent := by
-  intro oid
-  have e := congrArg (Option.map KernelObject.objectType) (h oid)
-  simp only [Option.map_map, Function.comp_def, KernelObject.objectType_eraseTaint] at e
-  unfold SystemState.lookupObjectTypeMeta at *
-  rw [hL, e]
-  exact hC oid
-
 @[simp] theorem _root_.SeLe4n.Model.SystemState.mapObjectAt_size (s : SystemState)
     (k : SeLe4n.ObjId) (f : KernelObject → KernelObject) :
     (s.mapObjectAt k f).objects.size = s.objects.size :=

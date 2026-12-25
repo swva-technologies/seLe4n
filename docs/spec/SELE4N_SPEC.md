@@ -727,7 +727,7 @@ account, because `rpi5VariantFor` always names a member of the family: the
 hardware boot installs this deployment and never halts on it.
 
 **The bundle (BP3.5):** the state this boot installs satisfies the proof-layer
-invariant bundle, and its freeze the frozen one —
+invariant bundle —
 `rpi5DeploymentBootStateAt_invariantBridge`, an instance of
 `bootToRuntime_invariantBridge_installed`, which covers every configuration the
 checked boot accepts, on the drained state the entry installs (§6.2.20).  §8.14.2 has the argument and the CNode-check gap it
@@ -3393,24 +3393,21 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    the read, `s.objects[k]?` and `s.objects.get? k`, which the
    `GetElem?` instance makes one operation; it counted the bracket
    alone before, and forty executable reads were in the method form.
-   The frozen execution surface is in scope on the same footing and is
-   also at zero, through the accessor family in
-   `SeLe4n/Model/FrozenState.lean`.  Since v0.35.76 the same classifier
+   Since v0.35.76 the same classifier
    also counts raw object-table *writes*: `STORE_WRITE_CODE` is the
    executable population, **zero** and enforced as zero from its first
    measurement, with the bodies that write raw by design (`storeObject`,
-   `rewriteObject`, `Builder.createObject`, `updateObjectAt`,
-   `frozenWithObjectStored` and the reply-stack write census's planted
+   `rewriteObject`, `Builder.createObject`, `updateObjectAt` and the reply-stack write census's planted
    witness) registered as `WRITE_PRIMITIVE_BODIES` and reconciled in
    both directions, and `STORE_WRITE_SPEC` the diagnostic.
 
    Since v0.35.97 both patterns are built from **one classification**.
    `WRITE` had named `set` in its qualified branch and not in its method
-   branch, so `st.objects.set k v` — the frozen surface's ordinary
+   branch, so `st.objects.set k v` — the then frozen copy's ordinary
    store — walked around the enforced zero, and thirty-one executable
    raw writes sat behind it; the finding is v0.35.12's *a spelling is
    not a read*, one branch down.  `_TABLE_OPS` now classifies every
-   operation of `RHTable` and `FrozenMap` as `read` / `write` / `sweep`
+   operation of `RHTable` and `ObjectStore` as `read` / `write` / `sweep`
    / `other` and all three patterns are one alternation over it, with
    two reconciliations run in every mode: the operation set is derived
    from those two types' own sources and fails in both directions, and
@@ -3733,15 +3730,9 @@ seL4's `suspend` (`suspendThreadOnCore_of_inactive`): its IPC is cancelled
 already, and it sits in no run or release queue and names no yield link.
 The compiled `.tcbSuspend` admits such a target, and `suspendPerform` returns
 the state it was handed, so that entry allocates nothing either.
-The frozen suspend cancels a blocked thread through the same record step as
-the live one (`TCB.restoredToRestart`), so `frozenResumeThread` resumes a
-blocked thread at its `SVC`, as `restartThreadOnCore` does.  It cancels the
-blocking itself in every arm too (`frozenCancelIpcBlocking`, the frozen
-`cancelIpcKeepingContexts`): the endpoint queue at any position, the
-notification wait queue, and the reply arm's head cut, frame cut, link consume
-and reply-waiter unlink, then the server's boost revert.  Like the live cancel
-it never refuses.  The `.tcbSuspend` branches of the frozen agreement registry
-compare it whole against `suspendThreadOnCore`.
+Restarting a blocked thread cancels its IPC and resumes it at its `SVC`
+(`TCB.restoredToRestart`, `restartThreadOnCore`); `tests/SuspendResumeSuite.lean`
+drives both through the boot-core entries.
 
 **WS-RR RR4 (v0.34.44) — a fault is delivered, never returned.**  Before RR4
 the abort and alignment arms of the Rust trap handler wrote an *error frame*
@@ -5386,8 +5377,6 @@ The Lean model bridges abstract `Nat` semantics to 64-bit hardware:
 - **CDT access control**: `CapDerivationTree` constructor is `private`; external
   code starts from `CapDerivationTree.empty` and changes the tree only through its
   operations (T2-B/C/H-2; the index maps and their witness went with ZA5.3 part 4).
-- **Frozen TLB**: `FrozenSystemState.tlb` field preserves TLB state across freeze;
-  `freeze_preserves_tlb` correctness theorem (T2-D/E/F/M-NEW-1).
 - **storeObject preservation**: Bundled `storeObject_preserves_allTablesInvExtK`
   theorem composing 16+ component proofs (T2-G/M-NEW-2). Uses `invExtK` kernel-level
   invariant bundle (V3-B) — eliminates separate `hSize`/`hCapGe4` threading.
@@ -6594,42 +6583,12 @@ hardware TLB consistency:
 - **API dispatch**: `dispatchWithCapChecked` routes VSpace syscalls through the
   `WithFlush` variants exclusively.
 
-### 8.8 Frozen IPC Queue Semantics
-Frozen kernel operations now support blocking IPC paths with proper queue
-management:
-
-- **`frozenQueuePushTail`**: Appends a thread to a frozen endpoint queue with
-  dual-queue invariant precondition checks (head/tail link integrity).
-  Integrated into `frozenEndpointSend`, `frozenEndpointReceive`, and
-  `frozenEndpointCall`.
-- **7 preservation theorems** prove that enqueue operations maintain all frozen
-  state invariants via `frozenQueuePushTail_only_modifies_objects`.
-- **Neighbour resolution mirrors the live primitives** (PR #897 review,
-  `v0.35.146`).  Each of these primitives resolves the thread it is *about*
-  through `frozenLookupTcb` — which refuses a reserved id exactly as the live
-  `lookupTcb` does — and read the queue's **tail** (`frozenQueuePushTailObjects`)
-  and its **predecessor** and **successor** (`frozenQueueRemove`) with the bare
-  store read, so a queue whose neighbour sits at `ThreadId.sentinel` was
-  accepted here and refused `.objectNotFound` by `endpointQueueEnqueue` /
-  `endpointQueueRemoveDual`.  All three now read through `frozenLookupTcb`.
-- **`frozenQueuePopHead` promotes its successor.**  The live
-  `endpointQueuePopHead` writes the new head's `queuePrev := none` and
-  `queuePPrev := some .endpointHead`; this mirror wrote nothing, so the thread
-  the pop *made* the head went on naming the popped one — failing
-  `intrusiveQueueWellFormed`'s P2 and, through `dualQueueRemovalEnabled`'s
-  `queuePPrevHeadPositionAgrees` factor, making every later
-  `frozenQueueRemove` of it `.illegalState`.  One ordinary
-  `frozenEndpointSend` rendezvous into a two-deep receive queue produced it.
-  The promotion reads through `frozenLookupTcb` and runs in the live order
-  (endpoint, successor, then the head's own clear).  `FO-049` is the four-half
-  witness, each half mutation-verified against the fix it is about.
-- **Commutativity**: `FrozenMap` set/get? roundtrip proofs ensure lookup
-  consistency after frozen state mutations.
-- **Verified CNode radix tree**: the frozen phase consumes the
-  `SeLe4n/Kernel/RadixTree/` subsystem (flat-array radix tree with its own
-  invariant suite, production-imported via `Model/FrozenState.lean`) for
-  O(1) frozen CNode slot addressing, alongside the Robin Hood tables that
-  back the live stores.
+### 8.8 Frozen IPC Queue Semantics (retired)
+The frozen copy of the kernel's operations, its sorted-key maps and the CNode
+radix tree were deleted at `v0.37.197`, ahead of WS-FZ, on the owner's decision
+of 2026-12-25 (`docs/planning/FROZEN_EXECUTE_PHASE_PLAN.md`). The kernel runs
+one implementation over `SystemState`; WS-FZ's switch will seal that state, not
+mirror it.
 
 ### 8.9 Object Well-Formedness Validation
 Every kernel object has a decidable well-formedness predicate:
@@ -6773,8 +6732,7 @@ Every kernel object has a decidable well-formedness predicate:
   walks the array (`CNode.allSlots`, `CNode.occupiedSlots`,
   `KernelObject.slotCaps`, the boot CNode check), a CNode holds at most
   `slotCount` capabilities (`CNode.slotCountBounded_holds`, counted over the
-  array), and the frozen radix tree is the array itself (`freezeCNodeSlots`,
-  since `v0.37.134`), so the freeze checks no keys.
+  array).
 - **Capability pointers are machine words** (`v0.36.95`, WS-ZA ZA4.8).
   `CPtr` holds a `UInt64`.  The entry decodes the capability register as its
   word (`decodeCapPtr_readReg`), and every CSpace resolver takes a level's
@@ -6860,9 +6818,7 @@ Every kernel object has a decidable well-formedness predicate:
   the key, the decode of the words a thread or a notification holds there,
   empty at every other key; every reader and propagation theorem is stated
   over it, and `SystemState.taintStored` is its definition at a key, so the
-  agreement ZA5.11 held is true by construction.  The frozen state reads its
-  frozen store the same way (`freeze_preserves_declassificationTaint`), and the
-  checked boot installs only clean words
+  agreement ZA5.11 held is true by construction.  The checked boot installs only clean words
   (`bootFromPlatformChecked_ok_declassificationTaint`).  Joins are word to
   word (`TaintWords.join`), compiled as flat scalar code proven equal to the
   list form (`@[csimp] join_eq_flat`), each slot write out of line with the
@@ -7139,9 +7095,7 @@ Every kernel object has a decidable well-formedness predicate:
     message's extra capability 0, MR0 the budget, MR1 the period, MR2 the extra
     refills, MR3 the badge and MR4 the flags; the kernel range-checks the first
     three (`decodeSchedContextConfigureArgsChecked`, `.rangeError`) and stores
-    the badge and flags as given.  The frozen configure mirrors the resume tail
-    (`frozenConfigureResumeBound`), so a parked bound thread it places is one
-    `frozenChooseThread` can select.
+    the badge and flags as given.
   - **Refills.**  The charge is seL4-MCS's: `refillBudgetCheck`
     (`refill_budget_check`), `scheduleUsed` merging into the tail refill at
     capacity, so no budget is dropped (`schedule_used`), and
@@ -7220,8 +7174,7 @@ Every kernel object has a decidable well-formedness predicate:
     which adds the time run, `now - start`, as seL4-MCS's `chargeBudget` adds
     its `consumed` (`chargeBudget_consumed`).  The timer tick, per-core and
     single-core, and its exhausting charge add the unit they ran
-    (`chargeBudget_tick_consumed`), and so does the frozen tick, through the
-    same function.  The yield's whole-head charge starts at `now` and adds
+    (`chargeBudget_tick_consumed`).  The yield's whole-head charge starts at `now` and adds
     nothing (`chargeBudget_forfeit_consumed`): seL4-MCS's `handleYield` keeps
     `scConsumed` at the time actually run, and this kernel charges every unit
     at the tick that ends it.  A configure keeps the count; a boot context
@@ -8022,12 +7975,7 @@ Every kernel object has a decidable well-formedness predicate:
   the slot conjunction (`CNode.allSlots`), the boot CNode check
   (`bootSafeCnodeCheck`) and the slot-count bound (`CNode.slotCountBounded`,
   now `occupiedCount ≤ slotCount`) each walk `CNode.cells`, as seL4 walks a
-  CNode's `cte_t` array, and none reads the ghost slot map whole.  The frozen
-  CNode's radix tree is the slot array as it stands (`freezeCNodeSlots`), so
-  `buildCNodeRadix`, the fold that rebuilt it from the hash table, and its
-  configuration record are deleted; a slot reads the same capability from the
-  live and the frozen CNode (`lookup_freeze_cnode_slots_some`,
-  `lookup_freeze_cnode_slots_none`) with no uniqueness premise.
+  CNode's `cte_t` array, and none reads the ghost slot map whole.
 - **A CNode's slot map is read from its slot array** (`v0.37.135`, SX53.3
   part 3.7.4.5).  `CNode` keeps no ghost table: `CNode.slots` is
   `fun s => slotArrayGet cn.cells s`, so no CNode write carries an agreement
@@ -8036,16 +7984,6 @@ Every kernel object has a decidable well-formedness predicate:
   width dropped).  `UniqueSlotMap` and the Robin Hood table's `filter` are
   deleted; `CNode.slotsUnique` states that every occupied slot lies within
   the slot array, and holds for every CNode (`slotsUnique_holds`).
-- **A frozen map is a sorted key array** (`v0.37.136`, SX53.3 part
-  3.7.4.6).  `FrozenMap` holds its keys in an array sorted by an injective
-  word (`word`, passed by the builder: `ObjId.val`, `Priority.val`,
-  `ThreadId.val`, `VAddr.val`) and its values beside them; `get?`, `set`,
-  `contains` and `insert` find a key by the binary search the interface
-  registry compiles (`SeLe4n.lowerBoundIndex`), and an absent key is inserted
-  where the search stops, so the keys stay ascending (`ascending_insertAt`).
-  No frozen map carries a Robin Hood index: `freezeMap` inserts a table's
-  entries in turn, and the freeze lemmas read that fold
-  (`freezeMap_get?_eq`, `freezeMap_data_size`, `freezeMap_keys_ascending`).
 - **The object store has an interface** (`v0.37.139`, SX53.3 part
   3.7.4.7).  `SystemState.objects` has the type `ObjectStore`
   (`Model/ObjectStore.lean`): a lookup `objects[oid]?`, a write
@@ -8442,8 +8380,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   maps the same frame's page again (seL4's `unmapPage` paddr comparison).  A
   CNode holding a recording capability is refused an in-place retype
   (`CNode.holdsFrameMappingRecord`), the boot refuses a configured record
-  (`bootSafeCapCheck`), and the frozen delete refuses what it cannot
-  finalise.  `lockSet_cspaceDelete` names the unmapped VSpace root and
+  (`bootSafeCapCheck`).  `lockSet_cspaceDelete` names the unmapped VSpace root and
   `lockSet_vspaceMap` the frame capability's CNode and the frame.  Since
   `v0.36.150` every live mapping is recorded
   (`SystemState.liveMappingsRecorded`, `Model/MappingRecords.lean`, the 18th
@@ -9892,8 +9829,7 @@ edge list is `Erased` (`CapDerivationTree.edgesGhost`); its reads (`edges`,
 reads the tree only through the slot links.  At run time the tree is one word,
 `edgeBound`, an upper bound on its edge count (`edges_length_le`): adding an
 edge or moving a slot raises it by one, a splice or removal keeps it, and it
-fuels the link walks, the revoke loops and the spec's descendant walk.  The
-frozen state carries the same tree.  The runtime invariant checks read the tree
+fuels the link walks, the revoke loops and the spec's descendant walk.  The runtime invariant checks read the tree
 through the links (`cdtLinksConsistentCheck`: every link is answered by its
 partner).  The capability bundle has seven conjuncts: the slot-count bound is a
 theorem of every CNode since part 1 (`CNode.slotCountBounded_holds`), so it
@@ -10029,11 +9965,6 @@ It writes no content-tracked field: since `v0.36.92` the walk no longer
 rewrites parked messages, so the Tier-1 reach gate needs no
 `CONTENT_WRITE_EXEMPT` entry for it.
 
-**Frozen surface.**  No mirror: the traversal's per-node step ends in
-`cdt.removeNode`, a *key removal* from the derivation tree, and the frozen CDT
-is four `FrozenMap`s with no `erase` — the same reason the two service
-operations give.
-
 **Witness.**  `tests/SyscallDispatchSuite.lean` SD-059 drives the live dispatch
 on a state whose derivation lives in a **second** CNode, computing the retired
 local-only reading beside it (spelled in the suite and nowhere else), so the
@@ -10149,8 +10080,8 @@ re-arms it, so the parked thread waits for its manager — the WS-CB residual in
 2 error-exclusivity theorems (`decodeSchedContextConfigureArgs_error_iff`,
 `decodeSchedContextUnbindArgs_error_iff`); the bind's thread is extra capability 0
 (`schedContextBindArgsOf`, WS-SX SX6.4), read from no message word.
-4 frozen SchedContext operations (`frozenSchedContextConfigure`,
-`frozenSchedContextBind`, `frozenSchedContextUnbind`, `frozenTimerTickBudget`).
+(The four frozen SchedContext operations this cut added went with the frozen
+stack at `v0.37.197`.)
 
 **PR #897 review (`v0.35.96`): the frozen bind and unbind mirror the live guards
 and the live clears.**  `frozenSchedContextBind` refuses, in the live order and

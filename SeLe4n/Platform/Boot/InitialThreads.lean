@@ -37,7 +37,7 @@ Three things it establishes, each over the stage rather than one config:
   (absent, not `.Inactive`, already queued, a zero time slice) refuses the boot, and a thread named twice is refused at its second
   occurrence;
 * **the bundle** — the started state is of boot shape
-  (`bootStartShape`), so the proof-layer bundle and the frozen bundle hold of
+  (`bootStartShape`), so the proof-layer bundle holds of
   it by the same argument as the idle boot's, and of the drained state every
   boot entry installs (`bootToRuntime_invariantBridge_installed`);
 * **the classification** — the full thread-state classification survives every
@@ -1284,17 +1284,14 @@ theorem bootFromPlatformCheckedStartedFor_untypedMemoryInvariant
 /-- **WS-SX SX5.3 (D15): the end-to-end bridge for the state the boot entry
 installs** — the started boot's state with the physical writes it owes
 performed and its ledger drained (`drainBootPhysicalWrites`,
-`Platform.FFI.bootAndInitialiseFromPlatformOn`): the bundle, and the frozen
-bundle of its freeze. -/
+`Platform.FFI.bootAndInitialiseFromPlatformOn`) satisfies the bundle. -/
 theorem bootToRuntime_invariantBridge_installed
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (hNodup : cores.Nodup)
     (config : PlatformConfig) (ist : IntermediateState)
     (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
-    Architecture.proofLayerInvariantBundle (drainBootPhysicalWrites ist).state ∧
-    SeLe4n.Model.apiInvariantBundle_frozen (SeLe4n.Model.freeze (drainBootPhysicalWrites ist)) :=
-  let hBundle := proofLayerInvariantBundle_drainBootPhysicalWrites ist
+    Architecture.proofLayerInvariantBundle (drainBootPhysicalWrites ist).state :=
+  proofLayerInvariantBundle_drainBootPhysicalWrites ist
     (bootFromPlatformCheckedStartedFor_proofLayerInvariantBundle cores hNodup config ist h)
-  ⟨hBundle, SeLe4n.Model.freeze_preserves_invariants _ hBundle⟩
 
 /-- **WS-BP BP7.11**: the started boot dispatches nothing — every core's current
 slot is still `none`, so each core's first scheduling point is what selects. -/

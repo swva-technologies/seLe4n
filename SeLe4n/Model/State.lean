@@ -1492,10 +1492,7 @@ structure SystemState where
       `removeFromAllEndpointQueues` and `removeFromNotificationWaitQueue`
       (Lifecycle/Operations.lean). Both are order-independent — they apply
       the same idempotent per-object transformation regardless of iteration
-      order. The `freeze` function in FrozenState.lean uses `objects.toList`
-      to snapshot the object store, but the resulting `FrozenMap` is keyed
-      by `ObjId` with O(1) lookup, so insertion order does not affect
-      semantics. No order-dependent iteration patterns exist. -/
+      order. No order-dependent iteration patterns exist. -/
   objects : ObjectStore
   /-- L-05/WS-E6: Index of the object IDs in the store, as ghost state
       (`SystemState.objectIndex`).  `storeObject` prepends a new ID and never

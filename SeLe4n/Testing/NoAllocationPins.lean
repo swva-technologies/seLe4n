@@ -179,7 +179,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_0", 1),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedTargetsFrom.spec_0", 1),
   ("fresh", "List.mapM.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_0", 2),
-  ("fresh", "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsWith.spec_2", 1),
+  ("fresh", "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords.spec_1", 1),
   ("fresh", "List.mapTR.loop._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.ICacheInvalidation.ivauPageOver", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.ICacheInvalidation.unifyPageOver", 1),

@@ -1123,8 +1123,7 @@ observations has a second channel that fixing `N` does nothing about.
 
 Nothing in the kernel writes this field: `SchedulerState` has a
 `setDomainScheduleIndexOnCore` but **no** `setDomainSchedule`, and the only
-assignments in the tree are the boot builder and the freeze copy (which is
-`rfl`).  So the premise holds by construction today, and a Tier-3 negative anchor
+assignment in the tree is the boot builder.  So the premise holds by construction today, and a Tier-3 negative anchor
 keeps it that way; introducing a reconfiguration syscall would break that anchor
 and must come with this bound restated. -/
 def schedulingCapacityComparable (quantumBound : Nat) (s₁ s₂ : SystemState) (c : CoreId) :

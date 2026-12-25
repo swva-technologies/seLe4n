@@ -168,8 +168,6 @@ SeLe4n/
 │   ├── State.lean               # حالة النظام (SystemState) مع مخازن HashMap
 │   ├── IntermediateState.lean   # حالة مرحلة البناء (builder-phase) مع شهود الثوابت
 │   ├── Builder.lean             # عمليات البناء المحافظة على الثوابت
-│   ├── FrozenState.lean         # FrozenMap, FrozenSet, FrozenSystemState
-│   └── FreezeProofs.lean        # براهين صحة التجميد (freeze correctness)
 ├── Kernel/
 │   ├── API.lean                 # واجهة النواة العامة الموحدة
 │   ├── Scheduler/               # جدولة RunQueue ذات الأولوية المقسّمة، EDF
@@ -180,8 +178,6 @@ SeLe4n/
 │   ├── Architecture/            # VSpace, VSpaceBackend, فك ترميز السجلات
 │   ├── InformationFlow/         # تسميات أمنية ثنائية البعد، مبرهنات عدم التداخل (NI)
 │   ├── RobinHood/               # جدول تجزئة Robin Hood محقق
-│   ├── RadixTree/               # شجرة جذرية (radix tree) CNode بمصفوفة مسطحة
-│   ├── FrozenOps/               # عمليات النواة المجمّدة (frozen kernel operations)
 │   └── CrossSubsystem.lean      # ثوابت عبر الأنظمة الفرعية
 ├── Platform/
 │   ├── Contract.lean            # فئة نمطية PlatformBinding (typeclass)

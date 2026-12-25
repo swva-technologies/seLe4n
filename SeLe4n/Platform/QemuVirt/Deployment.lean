@@ -609,13 +609,10 @@ theorem bootAndInitialiseQemuVirtOrHalt_qemuVirtPlatformConfigFor (board : SeLe4
   exact bootAndInitialiseQemuVirtOrHalt_of_ok (bootAndInitialiseQemuVirt_qemuVirtPlatformConfigFor board)
 
 /-- The installed state — the boot's, its physical-write ledger drained
-    (WS-SX SX5.3, D15) — satisfies the proof-layer invariant bundle, and its
-    freeze the frozen one. -/
+    (WS-SX SX5.3, D15) — satisfies the proof-layer invariant bundle. -/
 theorem qemuVirtDeploymentBootState_invariantBridge :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
-      (drainBootPhysicalWrites qemuVirtDeploymentBootState).state ∧
-    SeLe4n.Model.apiInvariantBundle_frozen
-      (SeLe4n.Model.freeze (drainBootPhysicalWrites qemuVirtDeploymentBootState)) :=
+      (drainBootPhysicalWrites qemuVirtDeploymentBootState).state :=
   bootToRuntime_invariantBridge_installed _ PlatformBinding.declaredCores_nodup _ _
     qemuVirtBoundPlatformConfig_boot
 

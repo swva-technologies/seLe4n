@@ -12,8 +12,8 @@ import SeLe4n.Kernel.Scheduler.RunQueueThreadLinks
 /-!
 # A core's ready queues, read out in order
 
-The kernel never walks a ready queue: it reads one head.  The frozen snapshot
-(`Model/FrozenState.lean`) and the test harness do, so this file reads a core's
+The kernel never walks a ready queue: it reads one head.  The information-flow
+projection and the test harness do, so this file reads a core's
 queues out along the threads' links, domain by domain and highest priority
 first, and proves what the reading holds: exactly the queued threads, each
 queue's in its queue order.
@@ -51,27 +51,6 @@ theorem keys_length_le_capacity (s : ObjectStore) : s.keys.length ≤ s.capacity
   rw [List.length_range]
   exact Nat.le_of_eq s.hCap
 
-/-- A key's own class survives a reading that groups a list by key. -/
-theorem filter_flatMap_classes {α : Type} (l : List α) (key : α → Nat) (k : Nat) :
-    ∀ B : List Nat, B.Nodup →
-      (B.flatMap fun b => l.filter (fun x => key x == b)).filter (fun x => key x == k) =
-        if k ∈ B then l.filter (fun x => key x == k) else []
-  | [], _ => rfl
-  | b :: B, hN => by
-    obtain ⟨hb, hB⟩ := List.nodup_cons.mp hN
-    rw [List.flatMap_cons, List.filter_append, filter_flatMap_classes l key k B hB,
-      List.filter_filter]
-    by_cases e : k = b
-    · subst e
-      rw [ite_eq_right hb, ite_eq_left (List.mem_cons_self ..), List.append_nil]
-      exact List.filter_congr fun x _ => by simp
-    · have h0 : l.filter (fun x => key x == k && key x == b) = [] :=
-        List.filter_eq_nil_iff.mpr fun x _ => by
-          simp only [Bool.and_eq_true, beq_iff_eq, not_and]
-          exact fun e1 e2 => e (e1.symm.trans e2)
-      rw [h0, List.nil_append]
-      simp only [List.mem_cons, e, false_or]
-
 section Reading
 
 variable {st : SystemState} {c : CoreId}
@@ -98,11 +77,6 @@ theorem readingOrder_filter (st : SystemState) (c : CoreId) (l : List SeLe4n.Thr
   congr 1
   funext t
   exact Bool.and_comm _ _
-
-theorem placeOf_lt (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
-    placeOf st c t < 4096 := by
-  have h1 : (st.runLinkOn c t).dom.val < 16 := (st.runLinkOn c t).dom.val_lt
-  unfold placeOf readyPlace; omega
 
 theorem placeOf_eq_iff (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) {d p : Nat}
     (hp : p < 256) :
@@ -146,25 +120,6 @@ theorem runQueueWalk_eq (h : st.runQueueRefinedOnCore c) :
   dsimp only
   rw [List.flatMap_def, List.flatMap_def]
   exact congrArg _ (List.map_congr_left fun i hi => readyQueueWalk_eq h (List.mem_range.mp hi))
-
-/-- **The reading holds exactly the queued threads.** -/
-theorem mem_runQueueWalk (h : st.runQueueRefinedOnCore c) (t : SeLe4n.ThreadId) :
-    t ∈ st.runQueueWalk c ↔ t ∈ st.scheduler.runQueueOnCore c := by
-  rw [runQueueWalk_eq h, readingOrder, List.mem_flatMap, ← mem_toList_iff_mem]
-  constructor
-  · rintro ⟨i, -, hi⟩; exact (List.mem_filter.mp hi).1
-  · exact fun ht => ⟨placeOf st c t, List.mem_range.mpr (placeOf_lt st c t),
-      List.mem_filter.mpr ⟨ht, beq_self_eq_true _⟩⟩
-
-/-- **Each queue is read in its queue order.** -/
-theorem runQueueWalk_filter_bucket (h : st.runQueueRefinedOnCore c) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) :
-    (st.runQueueWalk c).filter (inBucket (st.runLinkOn c) d p) =
-      (st.scheduler.runQueueOnCore c).toList.filter (inBucket (st.runLinkOn c) d p) := by
-  have e : inBucket (st.runLinkOn c) d p = fun t => placeOf st c t == readyPlace d p := by
-    funext t; rw [Bool.eq_iff_iff, ← placeOf_eq_iff st c t hp, beq_iff_eq]
-  rw [e, runQueueWalk_eq h, readingOrder, filter_flatMap_classes _ _ _ _ List.nodup_range,
-    ite_eq_left (List.mem_range.mpr (by unfold readyPlace; omega))]
 
 end Reading
 

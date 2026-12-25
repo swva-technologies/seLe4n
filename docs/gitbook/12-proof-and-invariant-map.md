@@ -375,8 +375,7 @@ and `.replyRecv`'s pop moved
 rather than listed: `ReplyStackWriteCensus` (Tier 1) collects every definition
 that writes reply-stack data from the elaborated environment and requires each to
 name a chain result, or to be recorded as a half-step of the composite that does,
-or — on the frozen execution surface, which has no chain predicate of its own —
-as mirroring a live site that states one — with the primitive list it starts from
+or as a compiled form mirroring a writer that states one — with the primitive list it starts from
 held to the code by a second, independent derivation, since `storeObject` takes a
 whole object and a record update can rewrite a stack link without naming any
 helper.  The frozen surface joined at `v0.35.12`: it was then reached by neither
@@ -599,7 +598,7 @@ The service dependency graph and its two conjuncts were removed at `v0.36.145`,
 the service registry's two conjuncts with the registry at `v0.37.187`,
 and the blocking graph's acyclicity with priority inheritance at `v0.37.186`.
 
-### 3.6 Data structures — `RobinHood/`, `RadixTree/`
+### 3.6 Data structures — `RobinHood/`
 
 The object store is an **array indexed by object id** (`ObjectStore`), so a
 lookup or a write touches one cell. `ObjectStore.invExt` is its well-formedness
@@ -612,9 +611,6 @@ Each address space's mappings are a verified **Robin Hood hash table**.
 `RHTable.invExt` bundles well-formedness, distance correctness, key uniqueness
 and probe-chain dominance. Lookup soundness, insertion preservation and resize
 correctness are proven, so the O(1) claim is a theorem rather than a benchmark.
-
-The CNode radix tree is a verified flat-array structure with the same
-treatment.
 
 ### 3.7 Architecture — `SeLe4n/Kernel/Architecture/`
 
@@ -833,8 +829,8 @@ platform rather than with the lock.
 > retired (discriminant 57 reserved).  The specification is
 > [`SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md).
 
-> **The frozen execute phase clears the same fields** (`v0.35.134`): the resume's
-> field clear is `TCB.restoredToReady`, called by both surfaces.  Canonical:
+> **One field clear for a resumed thread** (`v0.35.134`): the resume's field
+> clear is `TCB.restoredToReady`.  Canonical:
 > [`SELE4N_SPEC.md`](../spec/SELE4N_SPEC.md) §R5.D.
 
 ### The kernel records

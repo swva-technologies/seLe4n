@@ -73,19 +73,12 @@ import lean_code_view  # noqa: E402  (needs the path above)
 # zero that one spelling walks around is worse than no zero at all, because the
 # number reads like a measurement.
 #
-# The frozen surface is in scope for the same reason it was never out of it: the
-# claim is about *executable code discriminating a kernel object's variant at
-# the call site*, `FrozenSystemState.objects` holds the live `Reply`, `TCB` and
-# `SchedContext` records verbatim, and the hazard is identical.  It has its own
-# accessor family now (`Model/FrozenState.lean`), so both tables answer the
-# same question the same way.
-#
 # **Both branches are built from one classification** (PR #897 review).  Each
 # pattern below has a *method* branch and a *qualified* branch, and until this cut
 # they enumerated their operations independently: `WRITE`'s qualified branch named
-# `set` and its method branch did not, so `st.objects.set k v` -- the frozen
-# surface's ordinary store spelling -- was invisible to an **enforced zero**, and
-# 31 executable raw writes across 22 frozen declarations walked around it.  That is
+# `set` and its method branch did not, so `st.objects.set k v` -- the retired
+# frozen copy's ordinary store spelling -- was invisible to an **enforced zero**,
+# and 31 executable raw writes walked around it.  That is
 # *keep the tables symmetric* (PR #895 review round 11) at the level of a regex's
 # two alternations, and the remedy is round 9's: not a third telling but a
 # mechanism, so the two branches read `_TABLE_OPS` and cannot name different sets.
@@ -127,7 +120,6 @@ _TABLE_OPS = {
     "insertAbsentCell": "write",
     "eraseAt": "write",
     "eraseImpl": "write",
-    "set": "write",
     "fold": "sweep",
     "toList": "sweep",
     # What a walk sees of the object store through a view, slot by slot; the
@@ -160,7 +152,6 @@ _TABLE_OPS = {
     "grow": "other",
     "invExt": "other",
     "invExtK": "other",
-    "wellFormed": "other",
     "size": "other",
     # `RHTable`'s remaining structure fields.  Projections, so they yield no
     # object; classified because the reconciliation's domain includes fields --
@@ -170,14 +161,7 @@ _TABLE_OPS = {
     "capacity": "other",
     "hCapGe4": "other",
     "hSlotsLen": "other",
-    # ...and `FrozenMap`'s: the key word, its injectivity, the sorted keys and
-    # their order, the values and the two arrays' equal length.
-    "data": "other",
-    "word": "other",
-    "word_inj": "other",
     "keys": "other",
-    "size_eq": "other",
-    "ascending": "other",
     # `ObjectStore`'s other fields beside `slots`: the occupied-slot count, the
     # capacity word and the proof that the array has that many slots.
     # Projections, so they yield no object.
@@ -334,7 +318,7 @@ def _qualified_branch(kinds: tuple[str, ...]) -> str:
     `_DECL_GAP`, which reaches a wrapped call's continuation line and stops at
     the next column-0 line.
     """
-    return (rf"\b(?:RHTable|FrozenMap|ObjectStore)\.{_op_alternation(kinds)}{_NAME_END}"
+    return (rf"\b(?:RHTable|ObjectStore)\.{_op_alternation(kinds)}{_NAME_END}"
             rf"{_DECL_GAP}\.objects\b")
 
 
@@ -346,7 +330,7 @@ READ = re.compile(_table_access(
 
 # A raw WRITE of an object table, in either spelling (`v0.35.76`): the method
 # form `st.objects.insert k v` / `st.objects.erase k` and the qualified call
-# `RHTable.insert st.objects k v` / `FrozenMap.set st.objects k v`.  Both, for
+# `RHTable.insert st.objects k v` / `ObjectStore.insert st.objects k v`.  Both, for
 # the reason `READ` gives: a census that a rename walks around asserts nothing.
 # The population it measures is the one the raw-write migration
 # (`v0.35.64`..`v0.35.75`) drove to the five store primitives — every other
@@ -431,7 +415,7 @@ def _indirect_access(kinds: tuple[str, ...], receiver: str,
     method = rf"(?<![\w'.]){r}{_RECV_CLOSE}\.{alt}"
     if extra_method:
         method = rf"(?:{method}|{extra_method})"
-    qualified = (rf"\b(?:RHTable|FrozenMap|ObjectStore)\.{alt}\s+{_RECV_OPEN}{r}"
+    qualified = (rf"\b(?:RHTable|ObjectStore)\.{alt}\s+{_RECV_OPEN}{r}"
                  rf"{_RECV_CLOSE}(?![\w'.])")
     return rf"{method}|{qualified}"
 
@@ -463,12 +447,11 @@ _TABLE_SOURCES = {
     # operation added to it is a named failure here, as one added to either
     # table is.
     "ObjectStore": ("SeLe4n/Model/ObjectStore.lean",),
-    "FrozenMap": ("SeLe4n/Model/FrozenState.lean",),
 }
 
-#: Every line-initial declaration named `RHTable.x` / `FrozenMap.x`, whatever its
+#: Every line-initial declaration named `RHTable.x` / `ObjectStore.x`, whatever its
 #: KIND: optional attributes, then any run of visibility and definition modifiers,
-#: then the keyword, then the name.  `@[inline] def FrozenMap.bar`,
+#: then the keyword, then the name.  `@[inline] def ObjectStore.bar`,
 #: `protected def RHTable.foo`, `theorem RHTable.insert_eq`, `opaque
 #: RHTable.rawSet` -- all matched, and `_TABLE_OP_KINDS` decides which of them
 #: DEFINE an operation a call site can key through.
@@ -489,7 +472,7 @@ _TABLE_DECL = re.compile(
     r"^(?:@\[[^\]]*\]\s*)?"
     r"(?:(?:private|protected|partial|unsafe|noncomputable|scoped|local)\s+)*"
     r"(?P<kw>[A-Za-z_][A-Za-z_0-9]*)\s+"
-    r"(?P<ns>RHTable|FrozenMap|ObjectStore)\.(?P<op>[A-Za-z0-9_?'!]+)", re.MULTILINE)
+    r"(?P<ns>RHTable|ObjectStore)\.(?P<op>[A-Za-z0-9_?'!]+)", re.MULTILINE)
 
 #: A declaration of one of these kinds, named for a table in the table's own
 #: source, DEFINES an operation a call site can key a table access through.
@@ -503,7 +486,7 @@ _TABLE_OP_KINDS = frozenset({"def", "abbrev", "opaque", "instance"})
 
 #: ...and the kinds that define something no call site can key THROUGH: a
 #: proposition, or a type.  `structure RHTable.WF : Prop` is the live member; the
-#: 49 `theorem RHTable.*` / `FrozenMap.*` are the bulk.
+#: `theorem RHTable.*` are the bulk.
 #:
 #: Named rather than omitted, because **omission is what produced the defect
 #: above**.  With both sets explicit, a keyword in NEITHER is a gate defect that
@@ -515,10 +498,10 @@ _TABLE_NON_OP_KINDS = frozenset({
 })
 
 #: ...and the structure's own fields, which are operations too as far as a call
-#: site is concerned: `RHTable.size` is a FIELD and `FrozenMap.size` is a `def`,
+#: site is concerned: `RHTable.size` is a FIELD and `ObjectStore.size` may be a `def`,
 #: which is exactly the asymmetry a field-blind derivation would hide.
 _TABLE_STRUCT = re.compile(
-    r"^structure\s+(?P<ns>RHTable|FrozenMap|ObjectStore)(?![.\w])[^\n]*\bwhere\s*$", re.MULTILINE)
+    r"^structure\s+(?P<ns>RHTable|ObjectStore)(?![.\w])[^\n]*\bwhere\s*$", re.MULTILINE)
 _STRUCT_FIELD = re.compile(r"^\s{2}(?P<name>[A-Za-z0-9_?'!]+)\s*:")
 
 
@@ -553,7 +536,7 @@ def _namespaced_table_declarations(text: str):
     else, and an anonymous instance names nothing, so neither is yielded.
     """
     stack: list[str] = []
-    tables = ("RHTable", "FrozenMap", "ObjectStore")
+    tables = ("RHTable", "ObjectStore")
     for line in text.splitlines():
         if not line or line[0].isspace():
             continue
@@ -750,8 +733,6 @@ _TABLE_TYPE_SPELLINGS = (
     ("QUALIFIED TABLE",
      "(objs : SeLe4n.Kernel.RobinHood.RHTable ObjId KernelObject)"),
     ("QUALIFIED VALUE", "(objs : RHTable ObjId SeLe4n.Model.KernelObject)"),
-    ("FROZEN SHORT", "(fm : FrozenMap)"),
-    ("FROZEN QUALIFIED", "(fm : SeLe4n.Model.FrozenMap)"),
     ("STORE SHORT", "(objs : ObjectStore)"),
     ("STORE QUALIFIED", "(objs : SeLe4n.Model.ObjectStore)"),
 )
@@ -761,7 +742,7 @@ _TABLE_TYPE_SPELLINGS = (
 #: shapes: a predicate named after the table, and the same table at another key.
 _NOT_TABLE_TYPE_SPELLINGS = (
     ("A PREDICATE NAMED AFTER THE TABLE",
-     "(h : SeLe4n.Model.FrozenMapWellFormed t)"),
+     "(h : SeLe4n.Model.ObjectStoreWellFormed t)"),
     ("THE SAME TABLE AT ANOTHER KEY",
      "(x : SeLe4n.Model.RHTable ThreadId KernelObject)"),
 )
@@ -771,7 +752,7 @@ def branch_symmetry_violations() -> list[str]:
     """Every classified operation is recognised in every spelling of its access.
 
     The defect this is the mechanism for: `WRITE` named `set` in its qualified
-    branch and not in its method branch, so the tree's ordinary frozen store
+    branch and not in its method branch, so the retired frozen copy's store
     spelling was invisible to an enforced zero.  Asserting the symmetry directly
     is what makes a future widening reach both branches by construction --
     stating the rule a fourth time is what had already failed.
@@ -1672,8 +1653,7 @@ def classify(path: Path, aliases: frozenset = frozenset(), unparsed=None,
 # **Per declaration, not per file.**  An earlier cut skipped
 # `SeLe4n/Model/State.lean` whole, which is a 4800-line module that is not only
 # accessors, so a raw read added anywhere in it was invisible.  And it could not
-# express the frozen family at all, whose accessors share `FrozenOps/Core.lean`
-# with twenty-nine transitions that are not accessors.
+# express an accessor family that shares a file with transitions.
 #
 # Reconciled in BOTH directions by `accessor_registry_violations`: an entry that
 # no longer reads raw is a **stale exemption**, and a stale exemption reads like
@@ -1707,14 +1687,6 @@ ACCESSOR_BODIES = {
     for d in ("storeKeepsKind", "storeObjectImpl", "updateTcbImpl",
               "storeCNodeWith", "storeTcbWith", "storeVSpaceRootWith", "storeFrameWith", "storeReplyWith",
               "storePageTableWith", "storeIsFresh")
-} | {
-    # The frozen object store -- `FrozenSystemState.objects`, which holds the
-    # live `TCB` / `Reply` / `SchedContext` records verbatim.
-    ("SeLe4n/Model/FrozenState.lean", "FrozenSystemState." + d):
-        "frozen object-store accessor"
-    for d in ("getObject?", "getTcb?", "getEndpoint?", "getNotification?",
-              "getCNode?", "getVSpaceRoot?", "getSchedContext?", "getReply?",
-              "getPageTable?", "asidPoolAt?")
 } | {
     # The serializability model's store primitive: it reads the store
     # generically and writes it back, applying `f` to whatever is stored.
@@ -1754,8 +1726,6 @@ WRITE_PRIMITIVE_BODIES = {
         "the boot-time population, capacity-bounded by `PlatformConfig`",
     ("SeLe4n/Kernel/Concurrency/Locks/Serializability.lean", "updateObjectAt"):
         "serializability-model read-modify-write; kind-agnostic, so not a rewrite",
-    ("SeLe4n/Kernel/FrozenOps/Core.lean", "frozenWithObjectStored"):
-        "the frozen surface's one store, over `FrozenMap.set`",
     ("SeLe4n/Kernel/Lifecycle/Operations/CarvedObjectErase.lean", "retireCarvedObject"):
         "the one object-store erase: a frame, an untyped, a page table or a root, with its index and metadata rows",
     ("SeLe4n/Kernel/Lifecycle/Operations/CarvedObjectErase.lean", "withObjectErased"):
@@ -1800,7 +1770,6 @@ WRITE_PRIMITIVE_BODIES = {
 OBJECTS_FIELD_OWNERS = {
     # The two kernel-state tables this census is actually about.
     "SystemState": ("ObjectStore", True),
-    "FrozenSystemState": ("FrozenMap", True),
     # Function-valued: `v.objects oid` is application, so no `[…]?` or `.get?`
     # spelling reaches them.  Registered anyway, because recording them is what
     # makes their becoming indexable visible.
@@ -1943,29 +1912,27 @@ def census(view: Path, pattern=READ, registry: dict = ACCESSOR_BODIES):
 #: identifiers, at one of its qualifications.  That is an enumeration standing in
 #: for a derivation, and it left `SeLe4n.Kernel.RobinHood.RHTable ObjId
 #: KernelObject`, `RHTable ObjId SeLe4n.Model.KernelObject` and
-#: `SeLe4n.Model.FrozenMap` binding no receiver at all -- so an `objs.insert k o`
+#: the retired frozen table binding no receiver at all -- so an `objs.insert k o`
 #: under such a binder was in neither the direct nor the indirect census and could
 #: leave an enforced zero green (PR #897's review, `v0.35.153`).
 _QUALIFIER = r"(?:[A-Za-z_][\w']*\.)*"
 
 #: The object-table type, in either spelling.  ONE definition, so a bracketed
 #: binder and an unbracketed ascription cannot disagree about what a table is.
-#: The trailing lookahead is what keeps `FrozenMapWellFormed` from reading as a
-#: qualified `FrozenMap`, and it does that job for every qualification too.
+#: The trailing lookahead is what keeps `ObjectStoreWellFormed` from reading as a
+#: qualified `ObjectStore`, and it does that job for every qualification too.
 _TABLE_TYPE = (rf"(?:{_QUALIFIER}RHTable\s+{_QUALIFIER}ObjId\s+"
-               rf"{_QUALIFIER}KernelObject|{_QUALIFIER}FrozenMap|{_QUALIFIER}ObjectStore)"
+               rf"{_QUALIFIER}KernelObject|{_QUALIFIER}ObjectStore)"
                r"(?![\w'.])")
 
 #: A BRACKETED binder of object-table type: `(objs : RHTable ObjId KernelObject)`,
-#: `{fm : FrozenMap}`, `⦃t : FrozenMap⦄`.  One binder may bind several names
+#: `{t : ObjectStore}`, `⦃t : ObjectStore⦄`.  One binder may bind several names
 #: (`(a b : RHTable ...)`), so the name group is split rather than captured singly.
 TABLE_BINDER = re.compile(
     r"[(\{⦃]\s*(?P<names>[\w'][\w' ]*?)\s*:\s*" + _TABLE_TYPE)
 
-#: ...and the UNBRACKETED ascription, `let objs : FrozenMap ... := ...` / `fun objs
-#: : RHTable ... => ...`, which the bracketed form cannot see.  Live in the tree
-#: once (`Model.freeze`'s `frozenObjects`, which *constructs* a table and keys into
-#: nothing), so it costs the baseline nothing and makes a keyed access added to it
+#: ...and the UNBRACKETED ascription, `let objs : ObjectStore := ...` / `fun objs
+#: : RHTable ... => ...`, which the bracketed form cannot see.  It makes a keyed access added to it
 #: a Tier 0 failure rather than a silent exclusion.
 TABLE_ASCRIPTION = re.compile(
     r"\b(?:let|have|fun)\s+(?P<name>[\w']+)\s*:\s*" + _TABLE_TYPE)
@@ -2008,7 +1975,7 @@ def table_receivers(signature: str, body: str) -> dict:
     """
     names: dict = {}
     text = signature + "\n" + body
-    if ("RHTable" not in text and "FrozenMap" not in text and "ObjectStore" not in text
+    if ("RHTable" not in text and "ObjectStore" not in text
             and ".objects" not in text):
         # Every pattern below spells one of these four literally (`_TABLE_TYPE`
         # names the table types, and a binding aliases a table only from the
@@ -2040,7 +2007,7 @@ def table_primitive_declarations() -> set:
     """`(file, declaration)` for every operation of either object table.
 
     **Derived from `_TABLE_SOURCES`, never listed.**  A declaration named
-    `RHTable.insert` or `FrozenMap.set`, in the table's own source, *is* the table
+    `RHTable.insert` or `ObjectStore.insert`, in the table's own source, *is* the table
     operation: its parameter is the table because it is the primitive, so counting
     it as an indirection would report the definition of the thing being measured.
     Deriving it means a primitive added tomorrow is exempt on the day it is
@@ -2196,7 +2163,6 @@ INDIRECT_BASELINE = {
 #: primitive that stops keying into its own table is reported.  Derived on one side
 #: and pinned on the other, the shape `WRITE_PRIMITIVE_BODIES` already has.
 INDIRECT_PRIMITIVES = {
-    ("SeLe4n/Model/FrozenState.lean", "FrozenMap.insert"): 1,
     # The object store's own operations, written inside `namespace ObjectStore`,
     # each keying into the store it is handed.
     ("SeLe4n/Model/ObjectStore.lean", "entries"): 1,
@@ -2397,15 +2363,6 @@ def step (st : SystemState) (tid : ThreadId) : SystemState :=
 def both (st st' : SystemState) : Bool :=
   st.objects[a]? == st'.objects.get? a
 """, {("f.lean", "both"): 2}, {}),
-    # The frozen table is the same question: the records it holds are the live
-    # `TCB` / `Reply` / `SchedContext`, so a frozen transition discriminating a
-    # variant at the call site is the defect this census is named for.
-    "frozen_method_form_read": ("""
-def frozenStep (st : FrozenSystemState) (tid : ThreadId) : FrozenSystemState :=
-  match st.objects.get? tid.toObjId with
-  | some (.tcb t) => st
-  | _ => st
-""", {("f.lean", "frozenStep"): 1}, {}),
     # A `where` EQUATION body is a body: the declaration carries no `:=` at all,
     # and reading only `:=` as the terminator put every read of it in the
     # signature bucket -- which is SPEC, which is diagnostic, so a raw
@@ -2717,31 +2674,6 @@ theorem frame (st : SystemState) (k : ObjId) (o : KernelObject) :
 def step (st : SystemState) (k : ObjId) (o : KernelObject) : SystemState :=
   { st with objects := RHTable.insert st.objects k o }
 """, {("f.lean", "step"): 1}, {}),
-    # The frozen table's `set`, on a frozen state.
-    "frozen_write": ("""
-def frozenStep (st : FrozenSystemState) (k : ObjId) (o : FrozenKernelObject) :
-    FrozenSystemState :=
-  { st with objects := FrozenMap.set st.objects k o }
-""", {("f.lean", "frozenStep"): 1}, {}),
-    # **The decisive case for this branch** (`v0.35.97`): the SAME write, in the
-    # METHOD spelling.  `WRITE` named `set` in its qualified branch and not in
-    # its method branch, so `st.objects.set k o` -- the frozen surface's
-    # ordinary store -- was invisible to an enforced zero while
-    # `FrozenMap.set st.objects k o` above was seen.  The mutation that decides
-    # this keeps the write and changes only how it is written, which is why the
-    # two fixtures are token-preserving with respect to each other.
-    "frozen_write_method_form": ("""
-def frozenStepMethod (st : FrozenSystemState) (k : ObjId) (o : FrozenKernelObject) :
-    Option FrozenSystemState :=
-  (st.objects.set k o).map (fun m => { st with objects := m })
-""", {("f.lean", "frozenStepMethod"): 1}, {}),
-    # ...and `insert` in the method spelling, which is how the one frozen
-    # transition that escaped the `set`-only branch actually spelled its write.
-    "frozen_insert_method_form": ("""
-def frozenRewrite (st : FrozenSystemState) (k : ObjId) (o : FrozenKernelObject) :
-    FrozenSystemState :=
-  { st with objects := st.objects.insert k o }
-""", {("f.lean", "frozenRewrite"): 1}, {}),
     # An erase is a write too.
     "erase_write": ("""
 def drop (st : SystemState) (k : ObjId) : SystemState :=
@@ -2878,12 +2810,6 @@ def step (st : SystemState) (k : ObjId) (o : KernelObject) : SystemState :=
   let objs := st.objects
   { st with objects := RHTable.insert objs k o }
 """, {("SeLe4n/f.lean", "step", "alias", "write"): 1}, {}),
-    # THE FROZEN TABLE, as a parameter.  `FrozenMap.set` is the frozen store's
-    # ordinary write, and the frozen surface is production (`v0.35.60`).
-    "frozen_param_write": ("""
-def frozenPatch (fm : FrozenMap) (k : ObjId) (o : FrozenKernelObject) : FrozenMap :=
-  fm.set k o
-""", {("SeLe4n/f.lean", "frozenPatch", "param", "write"): 1}, {}),
     # A LAMBDA BINDER of table type, which sits in the BODY.  Token-preserving
     # against `param_write`: the same write, the table bound by a `fun` rather than
     # by the declaration's own signature.
@@ -2893,8 +2819,8 @@ def apply (st : SystemState) (k : ObjId) (o : KernelObject) : SystemState :=
   { st with objects := f st.objects }
 """, {("SeLe4n/f.lean", "apply", "param", "write"): 1}, {}),
     # ...and the UNBRACKETED ascription, which the bracketed binder cannot see.
-    # Live in the tree once (`Model.freeze`'s `frozenObjects`), keying into
-    # nothing -- so this is the arm that must be planted to be shown to work.
+    # Nothing in the tree uses one, so this is the arm that must be planted to be
+    # shown to work.
     "ascribed_binding_write": ("""
 def build (st : SystemState) (k : ObjId) (o : KernelObject) : SystemState :=
   let t : RHTable SeLe4n.ObjId KernelObject := RHTable.empty 16
@@ -3050,7 +2976,7 @@ def self_test() -> int:
          lambda b, p: p.clear(), True),
         ("a STALE primitive exemption fails",
          lambda b, p: p.__setitem__(
-             ("SeLe4n/Model/FrozenState.lean", "FrozenMap.ghost"), 1), True),
+             ("SeLe4n/Model/ObjectStore.lean", "ObjectStore.ghost"), 1), True),
     ]:
         try:
             if mutate is not None:
@@ -3085,7 +3011,7 @@ def self_test() -> int:
         root.mkdir(parents=True)
         (root / "s.lean").write_text(
             "structure SystemState where\n  objects : RHTable K V\n\n"
-            "structure FrozenSystemState where\n  objects : FrozenMap K V\n")
+            "structure BootState where\n  objects : ObjectStore\n")
         for case, extra, expect in [
             ("a new owner is reported", "", False),
             ("an UNREGISTERED owner fails",
@@ -3097,12 +3023,12 @@ def self_test() -> int:
             if case.startswith("a registered owner whose type"):
                 (root / "s.lean").write_text(
                     "structure SystemState where\n  objects : List V\n\n"
-                    "structure FrozenSystemState where\n  objects : FrozenMap K V\n")
+                    "structure BootState where\n  objects : ObjectStore\n")
             known = dict(OBJECTS_FIELD_OWNERS)
             try:
                 globals()["OBJECTS_FIELD_OWNERS"] = {
                     "SystemState": ("RHTable", True),
-                    "FrozenSystemState": ("FrozenMap", True),
+                    "BootState": ("ObjectStore", True),
                 }
                 drifted = bool(objects_owner_violations(Path(td)))
             finally:
@@ -3124,7 +3050,7 @@ def self_test() -> int:
     for case, mutate, expect_unclassified, expect_asymmetric in [
         ("the live classification reconciles both ways", None, False, False),
         ("an UNCLASSIFIED table operation fails",
-         lambda d: d.pop("set", None), True, False),
+         lambda d: d.pop("insert", None), True, False),
         # A stale entry trips BOTH: it names no table operation, and the
         # compiled pattern -- built from the real classification -- does not
         # recognise it either.  Expecting only the first would be asserting
@@ -3153,7 +3079,7 @@ def self_test() -> int:
     saved_write = globals()["WRITE"]
     try:
         globals()["WRITE"] = re.compile(
-            r"\b(?:RHTable|FrozenMap)\." + _op_alternation(("write",))
+            r"\b(?:RHTable)\." + _op_alternation(("write",))
             + r"\s+[\w'.]*\.objects\b")
         asymmetric = bool(branch_symmetry_violations())
     finally:
@@ -3196,27 +3122,27 @@ def self_test() -> int:
         ("a qualified receiver that admits no NESTED parenthesis is reported",
          "WRITE",
          re.compile(rf"{_method_branch(('write',))}"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('write',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('write',))}"
                     rf"\s+{_RECV_OPEN}(?:\([^()\n]*\)|[\w'.]*)\.objects\b"),
          "DOUBLY PARENTHESISED receiver"),
         ("...and the same mutation loses a nested APPLICATION receiver",
          "WRITE",
          re.compile(rf"{_method_branch(('write',))}"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('write',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('write',))}"
                     rf"\s+{_RECV_OPEN}(?:\([^()\n]*\)|[\w'.]*)\.objects\b"),
          "NESTED APPLICATION receiver"),
         # The opening run: `RHTable.insert (st.objects) k v` becomes invisible.
         ("a receiver whose OPENING bracket is not admitted is reported",
          "WRITE",
          re.compile(rf"{_method_branch(('write',))}"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('write',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('write',))}"
                     rf"\s+(?:\([^()\n]*\)|[\w'.]*)\.objects\b"),
          "PARENTHESISED PROJECTION, QUALIFIED"),
         # The parenthesised APPLICATION head, which `[\w'.]*` cannot span.
         ("a parenthesised projection HEAD that is not admitted is reported",
          "WRITE",
          re.compile(rf"{_method_branch(('write',))}"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('write',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('write',))}"
                     rf"\s+{_RECV_OPEN}[\w'.]*\.objects\b"),
          "PARENTHESISED APPLICATION receiver"),
         # `v0.35.153`: the operation NAME's end.  Lean admits `?` in an
@@ -3227,7 +3153,7 @@ def self_test() -> int:
         ("an operation-name boundary that assumes a WORD character is reported",
          "READ",
          re.compile(rf"{_method_branch(('read',))}|\.objects{_RECV_CLOSE}\["
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('read',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('read',))}"
                     rf"\b[^\n]*?\.objects\b"),
          "`get?` is classified `read`"),
         # The SUBSCRIPT is notation rather than a named operation, so it is
@@ -3238,7 +3164,7 @@ def self_test() -> int:
          "READ",
          re.compile(rf"(?:\.objects{_RECV_CLOSE}\.{_op_alternation(('read',))}"
                     rf"|\.objects(?:\s*\))+\[)"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('read',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('read',))}"
                     rf"\s+{_RECV_OPEN}(?:\([^()\n]*\)|[\w'.]*)\.objects\b"),
          "the SUBSCRIPT read"),
         # ...and here it is REFUSED, which is the pre-`v0.35.151` state and the
@@ -3247,7 +3173,7 @@ def self_test() -> int:
          "READ",
          re.compile(rf"(?:\.objects{_RECV_CLOSE}\.{_op_alternation(('read',))}"
                     rf"|\.objects\[)"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('read',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('read',))}"
                     rf"\s+{_RECV_OPEN}(?:\([^()\n]*\)|[\w'.]*)\.objects\b"),
          "the PARENTHESISED SUBSCRIPT read"),
         # ...and the other direction: a closing run that admits TRAILING
@@ -3258,7 +3184,7 @@ def self_test() -> int:
          "READ",
          re.compile(rf"(?:\.objects(?:\s*\))*\s*\.{_op_alternation(('read',))}"
                     rf"|\.objects(?:\s*\))*\s*\[)"
-                    rf"|\b(?:RHTable|FrozenMap)\.{_op_alternation(('read',))}"
+                    rf"|\b(?:RHTable)\.{_op_alternation(('read',))}"
                     rf"\s+{_RECV_OPEN}(?:\([^()\n]*\)|[\w'.]*)\.objects\b"),
          "application to a list literal"),
         # `v0.35.153`: the TYPE axis, which decides the indirect census's whole
@@ -3274,7 +3200,7 @@ def self_test() -> int:
         ("a table type that admits ONE qualification spelling is reported",
          "TABLE_BINDER",
          re.compile(r"[(\{⦃]\s*(?P<names>[\w'][\w' ]*?)\s*:\s*"
-                    r"(?:RHTable\s+(?:SeLe4n\.)?ObjId\s+KernelObject|FrozenMap)"
+                    r"(?:RHTable\s+(?:SeLe4n\.)?ObjId\s+KernelObject|ObjectStore)"
                     r"(?![\w'.])"),
          "QUALIFIED TABLE object-table type"),
         # ...and the other direction, which is what keeps the qualifier from
@@ -3284,7 +3210,7 @@ def self_test() -> int:
          "TABLE_BINDER",
          re.compile(r"[(\{⦃]\s*(?P<names>[\w'][\w' ]*?)\s*:\s*"
                     + _QUALIFIER + r"RHTable\s+" + _QUALIFIER + r"ObjId\s+"
-                    + _QUALIFIER + r"KernelObject|" + _QUALIFIER + r"FrozenMap"),
+                    + _QUALIFIER + r"KernelObject|" + _QUALIFIER + r"ObjectStore"),
          "A PREDICATE NAMED AFTER THE TABLE"),
     ]:
         saved = globals()[kind]
@@ -3313,7 +3239,7 @@ def self_test() -> int:
          "opaque RHTable.rawSet : RHTable a b -> RHTable a b\n",
          {"rawSet"}, set()),
         ("...and so is one behind attributes and modifiers",
-         "@[inline] private noncomputable opaque FrozenMap.rawPut : Nat\n",
+         "@[inline] private noncomputable opaque ObjectStore.rawPut : Nat\n",
          {"rawPut"}, set()),
         ("a `theorem` ABOUT a table is not an operation",
          "theorem RHTable.insert_eq : True := trivial\n",
@@ -3498,7 +3424,7 @@ def main() -> int:
         print("STORE_READ_SCOPE=recognised spellings only "
               "(subscript, method, qualified call); a floor, not a proof of absence")
         print("STORE_WRITE_SCOPE=recognised spellings only "
-              "(method insert/erase/set, qualified RHTable/FrozenMap call); "
+              "(method insert/erase, qualified RHTable/ObjectStore call); "
               "a floor, not a proof of absence")
         # The whole-table traversals, reported and NOT enforced: a fold or a
         # `toList` is outside the keyed population both zeros are about, and a

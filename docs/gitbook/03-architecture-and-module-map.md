@@ -101,8 +101,7 @@ inventory was written:
   error; a not-ready core that takes an EL0 abort halts
   (`halt_abort_before_lean_ready`) rather than returning a frame into the
   faulting instruction.
-- `SeLe4n/Kernel/FrozenOps/` — the frozen operations, covering the
-  syscalls `frozenOpCoverage` lists (pinned by `frozenOpCoverage_count`); `SeLe4n/Kernel/CrossSubsystem.lean` +
+- `SeLe4n/Kernel/CrossSubsystem.lean` +
   `CrossSubsystemPerCore*.lean` — cross-subsystem invariants.
 - `SeLe4n/Platform/` — `FFI.lean` (66 `@[extern]` declarations counted on the comment-free code view, the Lean ↔
   Rust bridge), `DeviceTree.lean` (FDT parsing), `Boot.lean`,
@@ -168,16 +167,6 @@ inventory was written:
   `get_after_insert_eq/ne` and `get_after_erase_eq/ne` (their bridge copies
   were deleted in WS-SX SX50). ~358 LoC in
   Bridge.lean + ~247 LoC additions to Lookup.lean. Zero sorry/axiom.
-- `SeLe4n/Kernel/RadixTree/` — verified flat radix tree for CNode slots (WS-Q4, v0.17.10):
-  - `Core.lean` — `extractBits` bit extraction helper, `CNodeRadix` structure
-    with fixed-size `Array (Option Capability)`, O(1) lookup/insert/erase via
-    direct array indexing (zero hashing), fold/toList/size operations.
-  - `Invariant.lean` — 12+ correctness proofs: `lookup_insert_self/ne`,
-    `lookup_erase_self/ne`, `lookup_empty`, `insert_idempotent`, WF preservation,
-    guard/radix parameter invariance, `size_empty`, `fanout_eq_slots_size`.
-  - `Bridge.lean` — `freezeCNodeSlots`: a CNode's slot array read as its
-    frozen radix tree (`CNodeRadix.ofCNodeCells`), parameter preservation theorems.
-  - Re-export hub: `SeLe4n/Kernel/RadixTree.lean`.
 - `SeLe4n/Kernel/SchedContext/` — scheduling context subsystem (WS-Z, v0.23.0–v0.23.20):
   - `Types.lean` — `SchedContextId`, `Budget`, `Period`, `Bandwidth`, `ReplenishmentEntry`, `SchedContext`, `SchedContextBinding` (unbound/bound/donated), BEq instances.
   - `Budget.lean` — seL4-MCS's refill operations: `refillBudgetCheck`, `releaseReadyHead`, `refillUnblockCheck`, `refillNew`, `refillUpdate`.
@@ -315,11 +304,7 @@ inventory was written:
   - `SeLe4n/Kernel/RobinHood.lean` — Re-export hub.
   - `tests/RobinHoodSuite.lean` — 12 standalone + 6 integration tests. **N5 COMPLETED** (v0.17.5).
   - See [WS-N workstream plan](../dev_history/audits/AUDIT_v0.17.0_IPC_CAPABILITY_WORKSTREAM_PLAN.md) for full architecture and 122-subtask breakdown.
-- **WS-Q4 modules** (v0.17.10, **Q4 COMPLETED**):
-  - `SeLe4n/Kernel/RadixTree/Core.lean` — `extractBits` bit extraction, `CNodeRadix` flat radix array type, O(1) lookup/insert/erase, fold/toList/size. ~164 LoC.
-  - `SeLe4n/Kernel/RadixTree/Invariant.lean` — 12+ correctness proofs: lookup roundtrip, WF preservation, parameter invariance. ~203 LoC.
-  - `SeLe4n/Kernel/RadixTree/Bridge.lean` — `freezeCNodeSlots` (a CNode's slot array as its frozen radix tree), parameter preservation.
-  - `SeLe4n/Kernel/RadixTree.lean` — Re-export hub.
+- **WS-Q4 modules** (v0.17.10): the CNode radix tree, deleted at `v0.37.197` with the frozen stack it served.
 - **WS-M audit** (v0.16.13–v0.17.0, **PORTFOLIO COMPLETE**): end-to-end audit identified 14 findings across Operations (740 LoC), Defs (741 LoC), Authority (634 LoC), and Preservation (1,383 LoC). Phase 1 (WS-M1, v0.16.14): proof strengthening — `resolveCapAddress_guard_match`, `cdtMintCompleteness`, `addEdge_preserves_edgeWellFounded_fresh`, `cspaceRevokeCdt_swallowed_error_consistent`. Phase 2 (WS-M2, v0.16.15): performance optimization — M2-A fused revoke (`revokeAndClearRefsState` single-pass), M2-B CDT `parentMap` index for O(1) `parentOf` lookup, M2-C reply lemma extraction and new field preservation lemmas for NI proofs; `parentMapConsistent` runtime check; findings M-P01/P02/P03/P05 resolved. Phase 3 (WS-M3, v0.16.17): IPC capability transfer completed — `CapTransferResult`/`CapTransferSummary` types, `ipcTransferSingleCap`/`ipcUnwrapCaps` operations with preservation proofs, `endpointSendDualWithCaps`/`endpointReceiveDualWithCaps`/`endpointCallWithCaps` wrappers, `decodeExtraCapAddrs`/`resolveExtraCaps` API wiring, `DerivationOp.ipcTransfer` CDT variant, IPC invariant preservation proofs for all wrappers, `ipcUnwrapCaps_preserves_capabilityInvariantBundle_noGrant`, 4 test scenarios (basic, no-grant, full-CNode, badge+cap combined). Resolves M-D01/M-T03 (L-T03). Phase 4 (WS-M4, v0.16.18): test coverage expansion — 8 new test scenarios addressing M-T01/M-T02. Phase 5 (WS-M5, v0.16.19–v0.17.0): streaming BFS optimization — `processRevokeNode` shared helper (DRY), `streamingRevokeBFS`/`cspaceRevokeCdtStreaming` operations, `processRevokeNode_preserves_capabilityInvariantBundle` shared proof, 4 test scenarios; resolves M-P04. See [workstream plan](../dev_history/audits/AUDIT_v0.16.13_CAPABILITY_SUBSYSTEM_WORKSTREAM_PLAN.md).
 
 ### IPC subsystem

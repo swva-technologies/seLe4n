@@ -10,12 +10,10 @@
 import SeLe4n.Prelude
 import SeLe4n.Model.Object
 import SeLe4n.Model.State
-import SeLe4n.Model.FrozenState
 import SeLe4n.Kernel.SchedContext.PriorityManagement
-import SeLe4n.Kernel.RadixTree.Bridge
-import SeLe4n.Kernel.FrozenOps.Core
-import SeLe4n.Kernel.FrozenOps.Operations
+import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.StateBuilder
 
 /-!
 # AN11-E.1 (TST-M01) — AK8 sub-item coverage
@@ -36,9 +34,12 @@ runtime-observable surface:
 
 | Sub-task | What this suite verifies                                            |
 | -------- | ------------------------------------------------------------------- |
-| AK8-G    | `frozenStoreTcbChecked`/Endpoint/Notification reject cross-variant |
-| AK8-H    | `frozenSchedContextUnbind` transactional (TCB lookup before SC mut) |
-| AK8-I    | a frozen CNode is its slot array; a phantom key never enters        |
+| AK8-G    | `storeObjectKindChecked` rejects a write of another object kind     |
+| AK8-H    | `schedContextUnbind` clears both sides of the binding               |
+| AK8-I    | a CNode is its slot array; a phantom key never enters               |
+
+AK8-G, AK8-H and AK8-I were first written against the frozen copy of the
+kernel, which has since been deleted; they now drive the live operations.
 
 AK8-C (caller-rights obligation block at `resolveCapAddress`),
 AK8-J (`RHTable.BEq` lawful-instance documentation), and the AK8-K LOW
@@ -58,158 +59,60 @@ open SeLe4n.Testing
 namespace SeLe4n.Testing.Ak8Coverage
 
 -- ============================================================================
--- AK8-G (DS-M01) — frozenStore*Checked variants reject cross-variant
+-- AK8-G (DS-M01) — a kind-checked store rejects a write of another kind
 -- ============================================================================
 
-/-- Helper: a minimal empty FrozenSystemState (mirrors `tests/FrozenOpsSuite.lean`'s
-private `emptyFrozenState`).  `FrozenSystemState` does not derive `Inhabited`,
-so each field is initialised explicitly. -/
-private def emptyFrozenState : FrozenSystemState :=
-  { objects := freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext)
-      (SeLe4n.Kernel.RobinHood.RHTable.empty 16)
-    asidPools := AsidPoolTable.empty
-    cdt := .empty
-    scheduler :=
-      { byPriority := freezeMap SeLe4n.Priority.val (fun _ _ => SeLe4n.Priority.ext)
-          (SeLe4n.Kernel.RobinHood.RHTable.empty 16)
-        threadPriority := freezeMap SeLe4n.ThreadId.val (fun _ _ => SeLe4n.ThreadId.ext)
-          (SeLe4n.Kernel.RobinHood.RHTable.empty 16)
-        membership := freezeMap SeLe4n.ThreadId.val (fun _ _ => SeLe4n.ThreadId.ext)
-          (SeLe4n.Kernel.RobinHood.RHTable.empty 16)
-        current := none
-        activeDomain := ⟨0⟩
-        domainTimeRemaining := 5
-        domainSchedule := []
-        domainScheduleIndex := 0
-        configDefaultTimeSlice := 5
-        replenishQueue := { entries := [], size := 0 } }
-    objectTypesGhost := SeLe4n.Erased.mk ∅
-    machine := default
-    objectIndexGhost := SeLe4n.Erased.mk []
-    objectIndexSetGhost := SeLe4n.Erased.mk ∅
-    tlb := TlbState.empty
-    perCoreTlb := SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores TlbState.empty
-    declassificationAuditLog := []
-    -- WS-SM SM9.A.1a: nothing drained, so the audit epoch is zero and the
-    -- (empty) trail's timestamps are its indices.
-    declassificationAuditEpoch := 0
-    -- WS-SM SM9.B.5: nothing has been refused, so the refusal ledger is the
-    -- empty ring.  A required frozen field (no default), so a silent drop is
-    -- a compile error here rather than a snapshot reporting a system in
-    -- which no declassification was ever attempted.
-    declassificationRefusals := SeLe4n.Kernel.RefusalLedger.initial
-    -- WS-SM SM7.D.1: the per-core instruction caches are a required frozen
-    -- field (no default), so a silent drop is a compile error here.
-    perCoreICache :=
-      SeLe4n.GhostVector.replicate SeLe4n.Kernel.Concurrency.numCores ICacheState.empty
-    -- WS-SM SM7.D.1: the instruction-cache emission ledger is likewise a
-    -- required frozen field; it is always `none` at a syscall boundary.
-    pendingIcacheMaintenance := []
-    physicalWrites := .empty }
+/-- A state holding `objs` and nothing else. -/
+private def stateWith (objs : List (ObjId × KernelObject)) : SystemState :=
+  ({ objects := objs } : SeLe4n.Testing.BootstrapBuilder).buildChecked
 
-/-- Helper: build a minimal FrozenSystemState containing the given objects.
-`FrozenMap.set` REQUIRES the key to already exist (frozen maps have a
-fixed key set), so we construct the underlying `RHTable` with all entries
-first and then `freezeMap` once. -/
-private def mkFrozenStateWith (entries : List (ObjId × FrozenKernelObject))
-    : FrozenSystemState :=
-  let rt := entries.foldl (fun acc (k, v) => acc.insert k v)
-              (SeLe4n.Kernel.RobinHood.RHTable.empty 16)
-  { emptyFrozenState with objects := freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt }
+/-- A thread with no binding, for the store tests. -/
+private def plainTcb (tid : ThreadId) : TCB :=
+  { tid := tid
+    priority := ⟨5⟩
+    domain := ⟨0⟩
+    spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
+    ipcBuffer := SeLe4n.VAddr.ofNat 0 }
 
 /-- AK8-G success: writing a TCB at a slot already holding a TCB succeeds. -/
 def test_AK8_G_storeTcbChecked_same_kind_ok : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 50
-  let tcb : TCB :=
-    { tid := tid
-      priority := ⟨5⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0 }
-  let st := mkFrozenStateWith [(tid.toObjId, (.tcb tcb))]
-  match SeLe4n.Kernel.FrozenOps.frozenStoreTcbChecked tid tcb st with
+  let st := stateWith [(tid.toObjId, .tcb (plainTcb tid))]
+  match storeObjectKindChecked tid.toObjId (.tcb (plainTcb tid)) st with
   | .ok _ => return true
   | .error _ => return false
 
-/-- AK8-G failure: writing a TCB at a slot holding an Endpoint is rejected
-(the underlying `frozenLookupTcb` returns `none` for non-TCB variants). -/
+/-- AK8-G failure: writing a TCB at a slot holding an Endpoint is rejected. -/
 def test_AK8_G_storeTcbChecked_cross_variant_rejected : IO Bool := do
   let tid : ThreadId := ThreadId.ofNat 51
-  let ep : Endpoint := {}
-  let st := mkFrozenStateWith [(tid.toObjId, (.endpoint ep))]
-  let tcb : TCB :=
-    { tid := tid
-      priority := ⟨5⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0 }
-  match SeLe4n.Kernel.FrozenOps.frozenStoreTcbChecked tid tcb st with
+  let st := stateWith [(tid.toObjId, .endpoint {})]
+  match storeObjectKindChecked tid.toObjId (.tcb (plainTcb tid)) st with
   | .ok _ => return false
-  | .error e => return e == KernelError.objectNotFound
+  | .error e => return e == KernelError.invalidObjectType
 
-/-- AK8-G failure: `frozenStoreEndpointChecked` rejects writing to a slot
-holding a Notification. -/
+/-- AK8-G failure: writing an Endpoint at a slot holding a Notification is
+rejected. -/
 def test_AK8_G_storeEndpointChecked_cross_variant_rejected : IO Bool := do
   let id : ObjId := ObjId.ofNat 52
-  let n : Notification := { state := .idle }
-  let st := mkFrozenStateWith [(id, (.notification n))]
-  let ep : Endpoint := {}
-  match SeLe4n.Kernel.FrozenOps.frozenStoreEndpointChecked id ep st with
+  let st := stateWith [(id, .notification { state := .idle })]
+  match storeObjectKindChecked id (.endpoint {}) st with
   | .ok _ => return false
-  | .error e => return e == KernelError.objectNotFound
+  | .error e => return e == KernelError.invalidObjectType
 
-/-- AK8-G failure: `frozenStoreNotificationChecked` rejects writing to a
-slot holding a TCB. -/
+/-- AK8-G failure: writing a Notification at a slot holding a TCB is rejected. -/
 def test_AK8_G_storeNotificationChecked_cross_variant_rejected : IO Bool := do
   let id : ObjId := ObjId.ofNat 53
-  let tcb : TCB :=
-    { tid := ThreadId.ofNat 53
-      priority := ⟨5⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0 }
-  let st := mkFrozenStateWith [(id, (.tcb tcb))]
-  let n : Notification := { state := .idle }
-  match SeLe4n.Kernel.FrozenOps.frozenStoreNotificationChecked id n st with
+  let st := stateWith [(id, .tcb (plainTcb (ThreadId.ofNat 53)))]
+  match storeObjectKindChecked id (.notification { state := .idle }) st with
   | .ok _ => return false
-  | .error e => return e == KernelError.objectNotFound
+  | .error e => return e == KernelError.invalidObjectType
 
 -- ============================================================================
--- AK8-H (DS-M02) — frozenSchedContextUnbind transactional discipline
+-- AK8-H (DS-M02) — unbinding a scheduling context clears both sides
 -- ============================================================================
 
-/-- AK8-H failure: when the SC's `boundThread` is `some tid` but the TCB
-does NOT exist in the store, `frozenSchedContextUnbind` returns
-`.error .objectNotFound` and (per the transactional discipline) does NOT
-mutate the SC.  The pre-AK8-H implementation would have written
-`boundThread := none` and *then* discovered the missing TCB. -/
-def test_AK8_H_unbind_missing_tcb_no_partial_mutation : IO Bool := do
-  let scId : ObjId := ObjId.ofNat 60
-  let danglingTid : ThreadId := ThreadId.ofNat 9999
-  let sc : Kernel.SchedContext :=
-    { scId := SchedContextId.ofObjId scId
-      budget := ⟨100⟩, period := ⟨1000⟩
-      budgetRemaining := ⟨100⟩
-      boundThreadCode := SeLe4n.ThreadId.linkCode (some danglingTid)
-      isActive := true
-      refillTailCount := 0 }
-  let st := mkFrozenStateWith [(scId, (.schedContext sc))]
-  match SeLe4n.Kernel.FrozenOps.frozenSchedContextUnbind scId st with
-  | .ok _ => return false
-  | .error e =>
-      if e ≠ KernelError.objectNotFound then return false
-      else
-        -- Crucial transactional check: the SC must be UNCHANGED after
-        -- the failed unbind.  If we read back the SC and find boundThread
-        -- = none and isActive = false, the implementation has leaked a
-        -- partial mutation.
-        match st.objects.get? scId with
-        | some (.schedContext sc') =>
-            return sc'.boundThread == some danglingTid && sc'.isActive == true
-        | _ => return false
-
-/-- AK8-H success: when both the SC and bound TCB are present, unbind
-succeeds and clears both `boundThread` and the TCB's binding. -/
+/-- AK8-H: when both the context and its bound thread are present, the unbind
+succeeds and clears both the context's `boundThread` and the thread's binding. -/
 def test_AK8_H_unbind_happy_path : IO Bool := do
   let scId : ObjId := ObjId.ofNat 61
   let tid : ThreadId := ThreadId.ofNat 70
@@ -221,18 +124,13 @@ def test_AK8_H_unbind_happy_path : IO Bool := do
       isActive := true
       refillTailCount := 0 }
   let tcb : TCB :=
-    { tid := tid
-      priority := ⟨5⟩
-      domain := ⟨0⟩
-      spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0))
-      ipcBuffer := SeLe4n.VAddr.ofNat 0
-      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound (SchedContextId.ofObjId scId)), scBindingOwnerCode := 0 }
-  let st1 := mkFrozenStateWith
-    [ (scId, .schedContext sc)
-    , (tid.toObjId, .tcb tcb) ]
-  match SeLe4n.Kernel.FrozenOps.frozenSchedContextUnbind scId st1 with
+    { plainTcb tid with
+      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode
+        (.bound (SchedContextId.ofObjId scId)), scBindingOwnerCode := 0 }
+  let st := stateWith [(scId, .schedContext sc), (tid.toObjId, .tcb tcb)]
+  match SeLe4n.Kernel.SchedContextOps.schedContextUnbind ⟨scId, by decide⟩ st with
   | .ok ((), st') =>
-      match st'.objects.get? scId, st'.objects.get? tid.toObjId with
+      match st'.objects[scId]?, st'.objects[tid.toObjId]? with
       | some (.schedContext sc'), some (.tcb tcb') =>
           return sc'.boundThread == none && sc'.isActive == false
                  && tcb'.schedContextBinding == .unbound
@@ -240,33 +138,30 @@ def test_AK8_H_unbind_happy_path : IO Bool := do
   | .error _ => return false
 
 -- ============================================================================
--- AK8-I (DS-M03) — a frozen CNode is its slot array; phantom keys never enter
+-- AK8-I (DS-M03) — a CNode is its slot array; phantom keys never enter
 -- ============================================================================
 
-/-- AK8-I: a frozen CNode answers each slot as the CNode does.  WS-ZA ZA5.3:
-the freeze is the CNode's slot array, so there is no phantom-key failure to
-check for. -/
-def test_frozen_cnode_reads_its_slots : IO Bool := do
+/-- AK8-I: a CNode answers each slot from its slot array. -/
+def test_cnode_reads_its_slots : IO Bool := do
   let cap : Capability :=
     (Capability.of (.object (ObjId.ofNat 100)) AccessRightSet.empty)
   let cn : CNode :=
     CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, cap), (SeLe4n.Slot.ofNat 5, cap)]
   -- 2^4 = 16; both keys (0, 5) are within range.
-  let frozen := SeLe4n.Kernel.RadixTree.freezeCNodeSlots cn
-  return frozen.lookup (SeLe4n.Slot.ofNat 5) == some cap &&
-    frozen.lookup (SeLe4n.Slot.ofNat 1) == none
+  return cn.lookup (SeLe4n.Slot.ofNat 5) == some cap &&
+    cn.lookup (SeLe4n.Slot.ofNat 1) == none
 
 /-- AK8-I phantom key: a key at or past `2 ^ radixWidth` cannot enter a CNode.
 WS-ZA ZA5.3: the slot array has no entry there (`CNode.slots_agree`), so the
-insert leaves the CNode unchanged: the lookup misses, and the frozen CNode
-holds nothing at slot 0, where slot 8's radix index would land. -/
+insert leaves the CNode unchanged: the lookup misses at slot 8, and slot 0,
+where slot 8's index would land modulo the width, stays empty. -/
 def test_phantom_key_insert_is_dropped : IO Bool := do
   let cap : Capability :=
     (Capability.of (.object (ObjId.ofNat 100)) AccessRightSet.empty)
   -- 2^2 = 4; key 8 is a phantom (out of radix range).
   let cn : CNode := CNode.ofList 2 [(SeLe4n.Slot.ofNat 8, cap)]
   return (cn.lookup (SeLe4n.Slot.ofNat 8)).isNone &&
-    ((SeLe4n.Kernel.RadixTree.freezeCNodeSlots cn).lookup (SeLe4n.Slot.ofNat 0)).isNone
+    (cn.lookup (SeLe4n.Slot.ofNat 0)).isNone
 
 -- ============================================================================
 -- Suite runner
@@ -284,12 +179,10 @@ def ak8Tests : List (String × IO Bool) :=
        test_AK8_G_storeEndpointChecked_cross_variant_rejected)
   , ("AK8-G.4 storeNotificationChecked cross-variant rejected",
        test_AK8_G_storeNotificationChecked_cross_variant_rejected)
-  , ("AK8-H.1 unbind missing TCB -> no partial mutation",
-       test_AK8_H_unbind_missing_tcb_no_partial_mutation)
-  , ("AK8-H.2 unbind happy path clears both sides",
+  , ("AK8-H.1 unbind clears both sides",
        test_AK8_H_unbind_happy_path)
-  , ("AK8-I.1 frozen CNode reads its slots",
-       test_frozen_cnode_reads_its_slots)
+  , ("AK8-I.1 CNode reads its slots",
+       test_cnode_reads_its_slots)
   , ("AK8-I.2 phantom-key insert dropped",
        test_phantom_key_insert_is_dropped) ]
 

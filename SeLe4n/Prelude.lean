@@ -1874,18 +1874,6 @@ theorem HashSet_contains_insert_self {α : Type} [BEq α] [Hashable α] [LawfulB
 -- ============================================================================
 
 open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Combined insert lookup characterization.
-    Provides `if k == a then some v else t.get? a` for insert lookups. -/
-theorem RHTable_getElem?_insert {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (v : β) (hExt : t.invExt) (a : α) :
-    (t.insert k v).get? a = if k == a then some v else t.get? a := by
-  by_cases h : (k == a) = true
-  · simp only [h, ite_true]
-    have hka : a = k := (eq_of_beq h).symm; subst hka
-    exact Kernel.RobinHood.RHTable.get_after_insert_eq t a v hExt
-  · simp only [show (k == a) = false from Bool.eq_false_iff.mpr h]
-    exact Kernel.RobinHood.RHTable.get_after_insert_ne t k a v h hExt
-
 open SeLe4n.Kernel.RobinHood in
 /-- Q2-A: Membership is equivalent to `get?` returning `some`. -/
 theorem RHTable_contains_iff_get_some {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]

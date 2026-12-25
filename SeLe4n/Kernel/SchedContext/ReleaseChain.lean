@@ -243,22 +243,6 @@ def walk (nx : SchedContextId → UInt64) : Nat → UInt64 → List SchedContext
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: walk nx f (nx (decode h))
 
-theorem Chain.walk_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : List SchedContextId}
-    (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) {f : Nat} (hf : l.length ≤ f) :
-    walk nx f h = l := by
-  induction l generalizing h f with
-  | nil =>
-    cases f with
-    | zero => rfl
-    | succ f => simp [walk, show h = 0 from hc]
-  | cons x r ih =>
-    cases f with
-    | zero => simp at hf
-    | succ f =>
-      obtain ⟨rfl, hr⟩ := hc
-      simp only [walk, code_ne_zero (h0 x (List.mem_cons_self ..)), ite_false, decode_code]
-      rw [ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf)]
-
 /-- The code of the member after which a context released at `t` is placed:
 the last member, read from `h`, released no later than `t` (`p` when there is
 none) — the place `ReplenishQueue.insertSorted` puts the entry. -/

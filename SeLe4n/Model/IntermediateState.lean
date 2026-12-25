@@ -25,8 +25,8 @@ of `Builder.*` calls, each of which preserves all four invariant witnesses.
 
 `IntermediateState` is a **wrapper**, not a new state type. All kernel
 operations continue to work on `SystemState`; the builder wrappers simply carry
-the proofs forward. This avoids duplicating kernel transition logic and ensures
-that the frozen execution phase (Q5) can extract the inner `SystemState`.
+the proofs forward. This avoids duplicating kernel transition logic, and boot
+installs the inner `SystemState`.
 -/
 
 namespace SeLe4n.Model

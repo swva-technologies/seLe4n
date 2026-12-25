@@ -69,7 +69,7 @@ import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
-import SeLe4n.Model.FreezeProofs
+import SeLe4n.Model.TableToList
 import SeLe4n.Kernel.Concurrency.LockSet
 import SeLe4n.Kernel.Concurrency.Locks.LockSet2PL
 import SeLe4n.Kernel.Concurrency.Locks.LockSet
@@ -1726,10 +1726,10 @@ section FfiDeclarations
 #check @SeLe4n.Platform.FFI.ffiRwLockCancelCount
 end FfiDeclarations
 
-/-! ## `FreezeProofs` -/
-section FreezeProofs
+/-! ## `TableToList` -/
+section TableToList
 #check @SeLe4n.Model.get_some_of_toList_contains
-end FreezeProofs
+end TableToList
 
 /-! ## `LockSet` -/
 section LockSet

@@ -125,8 +125,6 @@ seLe4n/
 │   │   ├── Service/           # सेवा समन्वय (service orchestration)
 │   │   ├── InformationFlow/   # सूचना प्रवाह नियंत्रण (information flow control)
 │   │   ├── RobinHood/         # Robin Hood हैश टेबल (सत्यापित)
-│   │   ├── RadixTree/         # रेडिक्स ट्री (CNode फ्लैट ऐरे)
-│   │   ├── FrozenOps/         # फ्रोज़न कर्नेल संचालन (frozen kernel operations)
 │   │   ├── Architecture/      # VSpace, रजिस्टर डिकोड
 │   │   ├── CrossSubsystem.lean # क्रॉस-उपप्रणाली अपरिवर्तनीय
 │   │   └── API.lean           # एकीकृत सार्वजनिक API

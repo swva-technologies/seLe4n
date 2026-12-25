@@ -71,22 +71,6 @@ name = "robin_hood_suite"
 root = "tests.RobinHoodSuite"
 
 [[lean_exe]]
-name = "radix_tree_suite"
-root = "tests.RadixTreeSuite"
-
-[[lean_exe]]
-name = "frozen_state_suite"
-root = "tests.FrozenStateSuite"
-
-[[lean_exe]]
-name = "freeze_proof_suite"
-root = "tests.FreezeProofSuite"
-
-[[lean_exe]]
-name = "frozen_ops_suite"
-root = "tests.FrozenOpsSuite"
-
-[[lean_exe]]
 name = "two_phase_arch_suite"
 root = "tests.TwoPhaseArchSuite"
 

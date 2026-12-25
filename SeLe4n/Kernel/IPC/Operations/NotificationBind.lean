@@ -541,7 +541,7 @@ badge register and mark it `.ready` (`storeTcbSignalBoundWoken`, seL4's
 `sendSignal`), then make it runnable.  Otherwise fall
 through to the unchanged single-core `notificationSignal` (so every existing
 `notificationSignal` proof carries over verbatim). -/
-def notificationSignalBound (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) :
+noncomputable def notificationSignalBound (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) :
     Kernel Unit :=
   fun st =>
     match boundDeliveryTarget? st notificationId with
