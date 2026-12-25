@@ -2,8 +2,7 @@
 
 The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the
 testing tools that read the compiler, the HAL's runtime and the archive
-builder. The compiled kernel still makes no heap allocation per syscall, and
-every pin shrinks: the no-allocation pin goes from 794 to 731 sites, the
+builder. Every pin shrinks: the no-allocation pin goes from 794 to 731 sites, the
 state-hold pin from 286 holds to 123, the compiled-reach pin from 2,377
 unreached constants to 2,289 and from 1,209 suite-only ones to 1,160, and the
 hardware images' survivor pin from 1,881 constants to 980. The
@@ -56,6 +55,10 @@ registered ExpandResetReuse double-release (Lean ≤ 4.30) is closed with it.
 - The runtime entries 4.37 renamed or added are ported (`st_ref_put`,
   `copy_sarray_nonlinear`, the `*_once_cold` family, soft-float libcalls).
 - `setup_lean_env.sh` pins the v4.37.1 archives' SHA-256 digests.
+- The survivor pin's 15 new rows are renames (`Array.repr`, `Vector.repr`,
+  `_aux_1` copies of decision procedures) and nullary constants 4.37 keeps as
+  static data (`errorLabelBase`, `maxLabel`, the boards' IPC buffer
+  addresses), against 916 rows gone.
 
 ## v0.37.189 — Kernel words stay words outside IPC (WS-SX SX53.3)
 
