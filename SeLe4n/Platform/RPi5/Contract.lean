@@ -73,7 +73,6 @@ namespace SeLe4n.Platform.RPi5
 
 /-- Marker type for the Raspberry Pi 5 platform. -/
 structure RPi5Platform where
-  deriving Repr
 
 /-- **WS-RC R3 (DEEP-BOOT-01)**: Reserved ObjId for the canonical RPi5
     boot VSpaceRoot.  Production boot configs (and the trace harness

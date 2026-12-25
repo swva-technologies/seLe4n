@@ -305,7 +305,7 @@ structure RefusalSlot where
   receiverNamed : Bool
   /-- The receiver, when `receiverNamed`. -/
   receiver : SeLe4n.ThreadId
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace RefusalSlot
 
@@ -437,7 +437,6 @@ structure RefusalLedger where
       generation — and unlike that generation it is needed even for a single
       slot, because the ring's writes are what move a slot's content. -/
   version : Nat
-  deriving Repr, DecidableEq
 
 namespace RefusalLedger
 
@@ -470,8 +469,6 @@ def initial : RefusalLedger :=
     nextSlot := ⟨0, refusalRingSize_pos⟩
     droppedCount := ⟨0, by omega⟩
     version := 0 }
-
-instance : Inhabited RefusalLedger := ⟨initial⟩
 
 /-- WS-SM SM9.B.2: every boot slot is empty. -/
 @[simp] theorem initial_recent_get (i : Fin refusalRingSize) :
@@ -861,7 +858,7 @@ inductive RefusalSeamClass where
       recording every one of them would swamp a ring sized for policy
       exceptions and hand any subject a cheap way to evict evidence. -/
   | exempt
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- WS-SM SM9.B.9: **the classification**, total over `SyscallId` with no
 wildcard.

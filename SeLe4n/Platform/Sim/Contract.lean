@@ -134,7 +134,6 @@ def simBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
 
 /-- Marker type for the simulation platform. -/
 structure SimPlatform where
-  deriving Repr
 
 /-- Simulation machine configuration: idealized 64-bit ARM64 parameters.
     U8-A/U-L16: Memory map uses the shared `simSubstantiveMemoryMap` definition
@@ -220,7 +219,6 @@ instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimPlatform where
 
 /-- S5-D: Marker type for the simulation restrictive (substantive) platform. -/
 structure SimRestrictivePlatform where
-  deriving Repr
 
 /-- S5-D: Simulation restrictive platform binding with substantive contracts.
 
@@ -265,7 +263,6 @@ instance simRestrictivePlatformBinding :
 /-- **WS-SM SM4.A.5**: Marker type for the single-core simulation
     platform. -/
 structure SimSingleCorePlatform where
-  deriving Repr
 
 /-- **WS-SM SM4.A.5**: Single-core simulation platform binding
     (`coreCount := 1`).

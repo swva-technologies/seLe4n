@@ -27,7 +27,7 @@ open Kernel.Concurrency (numCores CoreId bootCoreId)
     between register indices and other Nat-typed fields. -/
 structure RegName where
   val : Nat
-  deriving DecidableEq, Repr, Hashable, Inhabited
+  deriving DecidableEq, Hashable
 
 namespace RegName
 
@@ -36,9 +36,6 @@ namespace RegName
 
 /-- Projection helper for migration ergonomics. -/
 @[inline] def toNat (r : RegName) : Nat := r.val
-
-instance : ToString RegName where
-  toString r := toString r.toNat
 
 /-- R7-B/L-02: ARM64 GPR count — 31 general-purpose registers (x0–x30) plus
     the zero register (xzr), totaling 32 GPR indices.
@@ -74,7 +71,7 @@ end RegName
 structure RegValue where
   /-- The register's machine word. -/
   word : UInt64
-  deriving DecidableEq, Repr, Hashable, Inhabited
+  deriving DecidableEq, Hashable
 
 namespace RegValue
 
@@ -116,9 +113,6 @@ theorem valid_of_uint64 (x : UInt64) : RegValue.valid ⟨x⟩ :=
 /-- A register value read from a 32-bit word is valid. -/
 theorem valid_of_uint32 (x : UInt32) : RegValue.valid ⟨x.toUInt64⟩ :=
   UInt64.toNat_lt_size _
-
-instance : ToString RegValue where
-  toString r := toString r.toNat
 
 /-- Extensionality theorem for RegValue: a word is determined by its value. -/
 theorem ext {a b : RegValue} (h : a.val = b.val) : a = b := by
@@ -303,7 +297,7 @@ inductive MemoryKind where
   | ram
   | device
   | reserved
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- H3-prep: A contiguous physical memory region with a declared kind.
 
@@ -316,7 +310,7 @@ structure MemoryRegion where
   base : PAddr
   size : Nat
   kind : MemoryKind
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace MemoryRegion
 
@@ -659,11 +653,6 @@ theorem beq_trans {a b c : RegisterFile} (hab : (a == b) = true) (hbc : (b == c)
 
 end RegisterFile
 
-/-- `RegisterFile`'s trace form: the program counter and stack pointer, as the
-trace harness has always printed it. -/
-instance : Repr RegisterFile where
-  reprPrec rf _ := s!"RegisterFile(pc={rf.pc.toNat}, sp={rf.sp.toNat})"
-
 
 -- ============================================================================
 -- AG3-G (H3-ARCH-06): System Register Model
@@ -696,7 +685,6 @@ structure SystemRegisterFile where
   mair_el1 : UInt64 := 0
   /-- VBAR_EL1: Vector Base Address Register (exception vector table base) -/
   vbar_el1 : UInt64 := 0
-  deriving Repr, DecidableEq
 
 instance : Inhabited SystemRegisterFile where
   default := {}
@@ -859,7 +847,7 @@ structure FpContext where
   fpcr : UInt64
   /-- `FPSR` (word 65). -/
   fpsr : UInt64
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- **WS-BP BP7.9**: the words an `FpContext` occupies on the wire. -/
 def fpContextWordCount : Nat := 66
@@ -1417,7 +1405,7 @@ structure InterruptLineSet where
   w2 : UInt64 := 0
   w3 : UInt64 := 0
   w4 : UInt64 := 0
-  deriving Repr, DecidableEq, Inhabited
+  deriving Inhabited
 
 namespace InterruptLineSet
 
@@ -2537,7 +2525,6 @@ theorem zeroMemoryRange_zero_size_memory
 inductive SystemRegisterIndex where
   | elr_el1 | esr_el1 | spsr_el1 | far_el1
   | sctlr_el1 | tcr_el1 | ttbr0_el1 | ttbr1_el1 | mair_el1 | vbar_el1
-  deriving Repr, DecidableEq
 
 /-- AG3-G: Read a system register by index. -/
 def readSystemRegister (ms : MachineState) (idx : SystemRegisterIndex) : UInt64 :=
@@ -2691,7 +2678,6 @@ structure MachineConfig where
       Lean kernel is entered.  The default is empty: a configuration that
       configures no address space needs none. -/
   bootTablePool : List SeLe4n.PAddr := []
-  deriving Repr
 
 /-- AH2-E: Default machine configuration for use as a `PlatformConfig` default.
     These values represent the abstract model's defaults (not any specific
@@ -2852,7 +2838,6 @@ structure SyscallRegisterLayout where
   msgRegs       : Array RegName
   replyReg      : RegName
   syscallNumReg : RegName
-  deriving Repr, DecidableEq
 
 /-- Default ARM64 syscall register layout following the seL4 convention:
     - x0: capability pointer (destination cap address)

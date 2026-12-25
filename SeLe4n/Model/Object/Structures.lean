@@ -27,7 +27,7 @@ structure PagePermissions where
   execute : Bool := false
   user : Bool := false
   cacheable : Bool := true
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 instance : BEq PagePermissions where
   beq a b := a.read == b.read && a.write == b.write && a.execute == b.execute &&
@@ -40,10 +40,6 @@ instance : LawfulBEq PagePermissions where
   rfl {a} := by
     simp only [BEq.beq]
     cases a; simp
-
-instance : Hashable PagePermissions where
-  hash p := mixHash (hash p.read) (mixHash (hash p.write) (mixHash (hash p.execute)
-            (mixHash (hash p.user) (hash p.cacheable))))
 
 /-- T6-A/M-NEW-6: Explicit read-only permissions — least-privilege default for VSpace map
 operations. Callers must explicitly request write or execute permissions.
@@ -542,7 +538,7 @@ structure FrameObject where
   writeMode : Bool := false
   /-- WS-SX SX43 (D72): the execute half of the frame's mode (`writeMode`). -/
   executeMode : Bool := false
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace FrameObject
 
@@ -2124,7 +2120,6 @@ inductive DerivationOp where
   carve — seL4's `Untyped_Retype`, whose new capabilities are CDT children of
   the untyped's.  Revoking the untyped capability therefore reaches them. -/
   | retype
-  deriving Repr, DecidableEq
 
 -- The tree's nodes are slot addresses (`SlotRef`, in `Model/Object/Types.lean`):
 -- since WS-ZA ZA5.3 part 2 a slot is its own derivation node, as seL4's
@@ -2139,7 +2134,6 @@ structure CapDerivationEdge where
   parent : SlotRef
   child : SlotRef
   op : DerivationOp
-  deriving Repr, DecidableEq
 
 namespace CapDerivationEdge
 
@@ -3749,7 +3743,8 @@ end CapDerivationTree
 
 /-- WS-G5: `DecidableEq` removed from `KernelObject` because `CNode.slots` is
 `RHTable Slot Capability` which does not have a `DecidableEq` instance.
-`Repr` is retained for trace output. `BEq` is provided manually via entry-wise
+Its `Repr` lives in the testing module `SeLe4n.Testing.ObjectRepr`, with
+every kernel type's (WS-KI KI2). `BEq` is provided manually via entry-wise
 comparison for runtime test assertions.
 
 **AK7-K (F-L10 / LOW):** The missing `DecidableEq KernelObject` is by
@@ -3812,7 +3807,7 @@ inductive KernelObjectType where
   | frame
   | pageTable
   | asidPool
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace KernelObjectType
 

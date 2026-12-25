@@ -51,8 +51,8 @@ enforcement, and scheduling.
 |-----------|-------|
 | **Package version** | `0.37.193` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 727,636 across 793 Lean files |
-| **Test LoC** | 91,794 across 71 Lean test suites |
+| **Production LoC** | 728,575 across 794 Lean files |
+| **Test LoC** | 91,801 across 71 Lean test suites |
 | **Proved declarations** | 27,710 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
@@ -328,8 +328,8 @@ carries its own, in Rust (`rust/sele4n-hal/src/lean_runtime/`), over the heap of
 §6.2.4.  Its object layouts are byte-identical to `lean.h`'s.
 
 - **Its surface is derived.**  The archive lane links `libsele4n.a` with
-  `--gc-sections`, rooted at the library initializer
-  (`initialize_seLe4n_SeLe4n`) and every production `@[export]`; each symbol
+  `--gc-sections`, rooted at the constant initializer
+  (`lean_initialize_live_constants`, §6.2.6) and every production `@[export]`; each symbol
   that link leaves undefined must be a global function of the HAL's rlib or of
   `compiler_builtins`.  At v0.36.2 that is 145 symbols, 118 of them the
   runtime's (144 until BP4.6's `ffi_extend_boot_ram_map`).  The 111 upstream functions it omits are unreachable by that link,
@@ -360,11 +360,21 @@ carries its own, in Rust (`rust/sele4n-hal/src/lean_runtime/`), over the heap of
 
 ### 6.2.6 Entering the Lean kernel (WS-BP BP2.3/BP2.4, v0.36.2)
 
-Every Lean module compiles to an initializer that evaluates its top-level
-constants and runs its imports' initializers; the library root's,
-`initialize_seLe4n_SeLe4n`, initializes the whole kernel.  The primary calls it
-once with `builtin = 1`, before any Lean code runs, in
-`rust/sele4n-hal/src/lean_entry.rs`.
+Every Lean module compiles to an initializer that evaluates every top-level
+constant of the module and runs its imports' initializers, whether or not
+kernel code reads the result.  The image calls none of them (WS-KI KI1,
+v0.37.191).  The archive builder (`scripts/build_lean_aarch64_archive.py`)
+reads each generated initializer into its imports and one group of statements
+per constant, appends a function per constant that runs its group verbatim,
+and finds the constants whose global the `--gc-sections` link from the
+kernel's roots keeps; since a live constant's own initialization may read
+others, the roots grow by each live constant's function until the set is
+stable.  The root module's object then defines `lean_initialize_live_constants`
+(`lean_initialize_live_constants_exerciser` on an exerciser image), which runs
+exactly those constants' initializations in the order Lean's initializers
+would.  At v0.37.191 the Raspberry Pi 5 image initializes 65 of the 1,496
+constants the kernel's closure declares.  The primary calls it once, before
+any Lean code runs, in `rust/sele4n-hal/src/lean_entry.rs`.
 
 - **The order is a type.**  `lean_kernel_main` is reachable only through
   `enter_lean_kernel`, which consumes a `LeanLibraryInitialised` token that only
@@ -372,9 +382,8 @@ once with `builtin = 1`, before any Lean code runs, in
   neither `Clone` nor `Copy`, so entering the kernel uninitialised, or twice
   from one initialization, does not compile.
 - **One initialization.**  A guard set *before* the initializer runs refuses a
-  second call.  The generated initializer marks itself done before it calls
-  anything, so a retry after a failure would report success without redoing
-  what failed.
+  second call.  The constant initializer keeps no flag of its own, so a second
+  call would assign every live constant again over objects marked persistent.
 - **Success is exactly an `IO` `ok`.**  A heap constructor of tag 0 is success;
   tag 1 is an error; a scalar or any other tag is malformed and refused.  The
   result's reference is released on every path, and the error is not read,
@@ -383,15 +392,18 @@ once with `builtin = 1`, before any Lean code runs, in
   calls `gic::halt_all()`.  This is the barrier every boot-fatal refusal uses.
   Since BP4.2 the initializer runs before any secondary is released (§6.2.9),
   so the system-wide halt costs nothing extra here.
-- **Not called.**  Upstream's `lean_initialize_runtime_module` and
-  `lean_io_mark_end_initialization` set up per-thread heaps, a task manager and
-  an initialization flag.  The kernel's runtime has none of these, and the
-  reachable link names neither function.
+- **Not called.**  No module initializer, so no
+  `lean_initialize_runtime_module`; and upstream's
+  `lean_io_mark_end_initialization`, which sets an initialization flag the
+  kernel's runtime does not have.  The reachable link names neither.
 - **Checked.**  `build.rs`'s readiness derivation treats a HAL-declared
-  `initialize_…` symbol as Lean code, so the call is registered in
+  `lean_…` symbol as Lean code, so the call is registered in
   `LEAN_UPCALLS_OUTSIDE_THE_GATE` with its reason.
-  `scripts/check_kernel_entry_exports.py` requires both archives to define the
-  initializer.
+  `scripts/check_kernel_entry_exports.py` requires the cross archive to define
+  the initializer, and the compiled-reach gate refuses a HAL declaration of
+  any module initializer.  The builder refuses an initializer statement of a
+  shape it does not know, and the gc link's report must name every constant
+  function it does not keep, so a misread report can only initialize more.
 
 ### 6.2.7 The boot map (WS-BP BP2.6, v0.36.2)
 
@@ -1617,11 +1629,11 @@ internal; nothing a thread writes names one.
     each such entry with its reason. A specification an `@[csimp]` theorem
     replaces and nothing compiled reaches is `noncomputable`. Every
     `extern "C"` symbol the HAL declares and its assembly does not define
-    is a reached declaration's, an image module's initializer or a test
-    library's root, or the gate fails. The linked images' symbols outside
-    the roots' call graph are pinned per board
-    (`scripts/kernel_image_survivors.json`), both ways, and an image that
-    leaves a reference undefined is refused. WS-KI empties both pins.
+    is a reached declaration's or a test library's root, or the gate fails;
+    a module initializer is neither. The linked images carry no symbol
+    outside the roots' call graph (`scripts/check_kernel_image_survivors.py`,
+    since WS-KI KI1), and an image that leaves a reference undefined is
+    refused. WS-KI empties the compiled-reach pins.
   - A Call that links no reply delivers its message and leaves the caller
     `Inactive` (`sendIPC`, `receiveIPC`). This happens when no reply object
     waits, or when the sender holds neither Grant nor GrantReply. It runs in

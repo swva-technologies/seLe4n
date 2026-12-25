@@ -300,7 +300,7 @@ inductive SmpRetirementStatus where
       retirement is gated on WS-SM SM5 (the per-core scheduler) or
       SM6 (cross-core IPC).  Tracked here for completeness. -/
   | perCoreBracketGated
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM4.E.5: record schema for the retirement of an SMP-latent
 assumption.  Parallels `SmpLatentAssumption`; `smpRetiredInventory` mirrors

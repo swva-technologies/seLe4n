@@ -78,7 +78,7 @@ inductive DeadlockCategory where
   | boundedWait
   /-- §7/§7b grounding + model↔kernel bridge. -/
   | grounding
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM3.D: a theorem entry in the SM3.D inventory. -/
 structure DeadlockTheorem where
@@ -96,7 +96,6 @@ structure DeadlockTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : DeadlockCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited DeadlockTheorem :=

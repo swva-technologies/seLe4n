@@ -125,7 +125,7 @@ inductive SmpCompletionPhase where
   | declassification
   /-- SM10 — release closure: the boot path, documentation, tests, the v1.0.0 tag. -/
   | releaseClosure
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- Every phase, in execution order. -/
 def SmpCompletionPhase.all : List SmpCompletionPhase :=
@@ -157,7 +157,7 @@ inductive PhaseInventoryKind where
   /-- The phase has no machine-checked theorem inventory yet.  A registered
       gap, not an estimate: see the debt row in `docs/REGISTERED_DEBT.md`. -/
   | unregistered
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- One phase's registered theorem inventories.
 
@@ -186,7 +186,7 @@ structure PhaseTheoremEntry where
       against the environment by the census at the end of this module, which
       fails elaboration on drift; zero for every non-theorem kind. -/
   theoremCount : Nat
-  deriving Repr, Inhabited
+  deriving Inhabited
 
 /-- The manifest: exactly one entry per SMP completion phase.
 

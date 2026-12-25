@@ -283,13 +283,13 @@ qemu_build_image() {
             record_failure "BUILD" "the ${label} ${QEMU_BOARD} image defines symbols of ${LEAN_EXERCISER_ARCHIVE}, which only the exerciser image links"
             finalize_report
         fi
-        # WS-SX SX40: the Lean kernel's compiled code outside its roots' call
-        # graph that this image carries is the pinned list, both ways, and
-        # nothing the HAL references is left undefined.
+        # WS-SX SX40, WS-KI KI1: this image carries none of the Lean kernel's
+        # compiled code outside its roots' call graph, and nothing the HAL
+        # references is left undefined.
         if [[ "${lean}" -eq 1 && "${exercisers}" -ne 1 && "${probe}" -ne 1 ]] \
             && ! python3 "${REPO_ROOT}/scripts/check_kernel_image_survivors.py" \
                 --platform "${QEMU_BOARD}" "${KERNEL_BIN}"; then
-            record_failure "BUILD" "the ${label} ${QEMU_BOARD} image's survivors outside the Lean kernel's roots differ from scripts/kernel_image_survivors.json, or it leaves a reference undefined"
+            record_failure "BUILD" "the ${label} ${QEMU_BOARD} image carries Lean code outside the kernel's roots' call graph, or it leaves a reference undefined"
             finalize_report
         fi
     elif [[ "${KERNEL_BIN}" == "${KERNEL_BIN_DEFAULT}" ]]; then

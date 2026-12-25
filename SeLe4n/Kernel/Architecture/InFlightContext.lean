@@ -106,7 +106,6 @@ structure InFlightContext where
   pstate : UInt64
   /-- `TPIDR_EL0` (word 34). -/
   tpidr : UInt64
-  deriving DecidableEq, Inhabited
 
 namespace InFlightContext
 

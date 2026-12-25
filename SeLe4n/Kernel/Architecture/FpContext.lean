@@ -132,7 +132,6 @@ inductive FpAccessOutcome where
   | retry
   /-- No user thread runs here: nothing to do. -/
   | inert
-  deriving Inhabited, DecidableEq
 
 /-- **WS-BP BP7.9: EC `0x07` from EL0 on core `c`.**
 

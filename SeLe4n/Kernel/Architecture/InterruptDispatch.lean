@@ -84,7 +84,7 @@ def spuriousInterruptThreshold : Nat := 1020
 inductive AckError where
   | spurious                       -- INTID ≥ 1020 — skip EOI per GIC spec
   | outOfRange (rawIntId : Nat)    -- INTID ∈ [320, 1020) — emit EOI, no dispatch
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- AK3-C (A-H02 / HIGH): Acknowledge an interrupt by reading the interrupt
     ID. Models reading GICC_IAR. Now returns `Except AckError InterruptId`

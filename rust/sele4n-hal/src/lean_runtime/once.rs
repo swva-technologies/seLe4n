@@ -122,17 +122,6 @@ pub unsafe fn scalar_once_cold<T: Copy>(
 mod exports {
     use super::*;
 
-    /// `lean_initialize_runtime_module`, which every generated module
-    /// initializer calls first.  Upstream sets up the runtime's own modules;
-    /// the kernel's runtime has nothing to set up.  Called after the seal it
-    /// is a module initializer running after boot, and halts.
-    #[no_mangle]
-    pub extern "C" fn lean_initialize_runtime_module() {
-        if sealed() {
-            fatal("a module initializer ran after boot");
-        }
-    }
-
     /// `lean_obj_once_cold`.
     ///
     /// # Safety

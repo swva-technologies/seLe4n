@@ -65,7 +65,6 @@ structure Reply where
   `pendingReceiveReplyWellFormed`'s third clause: every stash is recorded here.
   A carved Reply starts at `0`. -/
   stasherCode : UInt64                         := 0
-deriving Repr
 
 namespace Reply
 

@@ -11,6 +11,7 @@ import SeLe4n.Kernel.Architecture.RegisterDecode
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.Architecture.SyscallSelect
 import SeLe4n.Kernel.InformationFlow.RefusalRecord
+import SeLe4n.Testing.ObjectRepr
 
 /-!
 # Every routed syscall arm has a measured exerciser scenario

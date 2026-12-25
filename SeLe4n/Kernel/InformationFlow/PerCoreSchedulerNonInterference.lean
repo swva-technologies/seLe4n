@@ -2336,7 +2336,7 @@ inductive PerCoreSchedulerOperation where
   | residencyDefer
   | interruptEntry
   | domainSwitch
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Every per-core scheduler step, once. -/
 def PerCoreSchedulerOperation.all : List PerCoreSchedulerOperation :=

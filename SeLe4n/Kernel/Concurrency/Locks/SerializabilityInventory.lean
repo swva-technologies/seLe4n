@@ -77,7 +77,7 @@ inductive SerializabilityCategory where
   /-- Observational serializability covering write/write on distinct objects
       (SM3.E.3/E.5 up to `objStoreEquiv`, §10). -/
   | observational
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM3.E: a theorem entry in the SM3.E inventory. -/
 structure SerializabilityTheorem where
@@ -95,7 +95,6 @@ structure SerializabilityTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : SerializabilityCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited SerializabilityTheorem :=

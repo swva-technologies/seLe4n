@@ -134,7 +134,6 @@ inductive SchedPoint where
   /-- A block: `c`'s current thread is no longer runnable and holds `c`'s slot
   until the dispatch. -/
   | block (c : CoreId)
-  deriving DecidableEq
 
 /-- The core a scheduling point is open on. -/
 def SchedPoint.core : SchedPoint → CoreId

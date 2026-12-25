@@ -62,7 +62,7 @@ inductive PerCoreInvariantSuiteCategory where
   FULLY CLOSED per-core timer-tick capstone that discharges the budget
   obligations internally (no `hBudget*`). -/
   | budgetClosure
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.I: a theorem entry in the suite inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -84,7 +84,6 @@ structure PerCoreInvariantSuiteTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : PerCoreInvariantSuiteCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited PerCoreInvariantSuiteTheorem :=

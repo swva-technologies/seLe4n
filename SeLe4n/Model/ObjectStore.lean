@@ -567,8 +567,6 @@ def emptyFresh (cap : Nat) (h : 4 ≤ cap) : ObjectStore := empty cap h
 /-- The empty store (sixteen slots). -/
 instance : EmptyCollection ObjectStore := ⟨empty 16 (by decide)⟩
 
-instance : Inhabited ObjectStore := ⟨{}⟩
-
 end ObjectStore
 
 namespace ObjectStore
