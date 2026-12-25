@@ -60,7 +60,7 @@ inductive LockSetCategory where
   | acquireSort
   /-- AccessMode algebra + LockSet structural helpers. -/
   | algebra
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM3.B: a theorem entry in the LockSet inventory.
 
@@ -87,7 +87,6 @@ structure LockSetTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : LockSetCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited LockSetTheorem :=

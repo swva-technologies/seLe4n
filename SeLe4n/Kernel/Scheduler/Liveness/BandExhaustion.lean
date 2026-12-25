@@ -28,7 +28,6 @@ inductive ThreadExitReason where
   | blockedOnIpc
   | suspended
   | completed
-  deriving Repr
 
 /-- D5-I: Predicate asserting a thread will eventually exit the run queue.
 This is the liveness hypothesis required for priority-band exhaustion.

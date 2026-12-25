@@ -2300,11 +2300,12 @@ def cross_archive_staleness() -> str | None:
 
 def builder_written_symbols() -> set[str]:
     """The symbols the archive builder writes itself rather than compiling from
-    Lean: each library root's closed-term forcing function (`FORCE_ALL`).
-    Imported when called, not at module load: the builder imports this gate."""
+    Lean: each library root's closed-term forcing function (`FORCE_ALL`) and
+    its constant initializer (`INIT_ALL`, WS-KI KI1).  Imported when called,
+    not at module load: the builder imports this gate."""
     import build_lean_aarch64_archive as archive_builder  # noqa: PLC0415
 
-    return set(archive_builder.FORCE_ALL.values())
+    return set(archive_builder.FORCE_ALL.values()) | set(archive_builder.INIT_ALL.values())
 
 
 def checked_archives(require_cross: bool) -> list[tuple[str, tuple[Path, ...]]]:

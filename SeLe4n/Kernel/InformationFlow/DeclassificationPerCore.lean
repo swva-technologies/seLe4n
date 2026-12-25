@@ -2394,7 +2394,7 @@ structure DeclassificationRequest where
   core : CoreId
   /-- The object being declassified into. -/
   targetId : SeLe4n.ObjId
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM8.C: a **run** — the live declassification, folded over a list of
 requests, stopping at the first refusal.
@@ -2610,7 +2610,7 @@ inductive DeclassificationRuleId where
   /-- WS-SM SM8.C.9: the live declassification writes **only** the audit trail —
   it authorizes and records, and moves no data. -/
   | liveDeclassificationWritesOnlyTheTrail
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- WS-SM SM8.C.6: the enumeration.  `mem_all` and `all_nodup` make it complete
 and repeat-free, so the count theorems mean what they say. -/

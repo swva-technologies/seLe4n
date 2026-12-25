@@ -97,7 +97,7 @@ FFI round-trip is closed by AN9-F (SVC FFI wiring, DEF-R-HAL-L14).
 structure BumpAllocator where
   nextPage : PAddr
   endPage  : PAddr
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Allocate a single 4KiB page from the bump allocator.
     Returns `none` if the allocator is exhausted. -/
@@ -280,7 +280,7 @@ noncomputable def ARMv8VSpace.mapPage (vs : ARMv8VSpace) (va : VAddr) (pa : PAdd
 inductive VSpaceWalkError where
   | shadowUnmapFailed  : VSpaceWalkError
   | walkFailedAtLevel  : PageTableLevel → VSpaceWalkError
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Unmap a virtual address. Updates both hardware page table and shadow.
     AI2-B (M-14): Returns `Except VSpaceWalkError` to surface HW walk failures

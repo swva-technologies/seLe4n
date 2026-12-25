@@ -127,7 +127,7 @@ structure PerCoreObserver where
   core : CoreId
   /-- The observer's security clearance. -/
   clearance : SecurityLabel
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- The label half of a per-core observer, as the `IfObserver` the
 label-filtered (core-independent) projections consume. -/
@@ -591,7 +591,7 @@ structure PerCoreObservableSlice where
   /-- Whether the observer sees core `c`'s register bank at all — `true`
       exactly when core `c`'s current thread is observable. -/
   registersObservable : Bool
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- The decidable slice of an observable state. -/
 def ObservableState.perCoreSlice (v : ObservableState) : PerCoreObservableSlice :=

@@ -219,7 +219,6 @@ structure FaultDeliveryResult where
       rescheduling is the trap path's business — exactly the posture the
       `.call` chain takes for its blocked caller. -/
   sgi : Option (CoreId × SgiKind) := none
-  deriving Repr, DecidableEq, Inhabited
 
 /-- WS-RR RR4.11/RR4.12 (**fault delivery**): send a thread's fault to its
 handler from the core it faulted on, or fail closed.

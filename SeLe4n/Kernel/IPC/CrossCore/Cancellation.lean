@@ -2112,7 +2112,6 @@ at a cut head the context, its holder and the frame below) are the cancellation
 footprint's members, over which this one is built. -/
 structure SuspendDonationCancelMembers where
   scId? : Option SeLe4n.SchedContextId := none
-  deriving Repr, DecidableEq
 
 /-- The context member, read off the victim's binding on the pre-state.  The
 IPC cancel writes no binding of the victim's (a cut head rebinds the holder,

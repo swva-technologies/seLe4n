@@ -191,7 +191,6 @@ inductive EnforcementClass where
   | policyGated (name : String)
   | capabilityOnly (name : String)
   | readOnly (name : String)
-  deriving Repr
 
 /-- WS-E5/M-07/Q1-D/U5-B/U5-C/V2-B/C/Z8-M/D1/D2: Canonical enforcement boundary
 classification table.

@@ -58,7 +58,7 @@ structure HardwareTimerConfig where
   /-- Current comparator value (CNTP_CVAL_EL0). When the hardware counter
       reaches this value, a timer interrupt fires. -/
   comparatorValue : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace HardwareTimerConfig
 
@@ -250,7 +250,7 @@ structure TimerInterruptBinding where
   config : HardwareTimerConfig
   /-- Number of tick interrupts processed so far. -/
   tickCount : Nat := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace TimerInterruptBinding
 

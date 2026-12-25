@@ -1,16 +1,17 @@
 //! WS-BP BP2.3/BP2.4: the primary's entry into the Lean kernel.
 //!
-//! Lean compiles each module to an initializer that has to run before any
-//! definition from that module is used: it evaluates the module's top-level
-//! constants, runs its `initialize` blocks and calls the initializers of
-//! everything the module imports.  The library root's initializer,
-//! `initialize_seLe4n_SeLe4n`, therefore initializes the whole kernel.  The
-//! exerciser images (either board) call their own library root's initializer
-//! instead, which imports `SeLe4n` and so runs the kernel's first.
-//! Upstream's `lean_initialize_runtime_module` and
-//! `lean_io_mark_end_initialization` are not called: they set up per-thread
-//! heaps, the task manager and an "initialization finished" flag that the
-//! kernel's runtime does not have, and the reachable link does not name them.
+//! Lean compiles each module to an initializer that evaluates every
+//! top-level constant of the module, runs its `initialize` blocks and calls
+//! the initializers of everything it imports, whether or not kernel code reads
+//! the result.  The image calls none of them (WS-KI KI1).  The archive builder
+//! writes one function per image instead, `lean_initialize_live_constants`
+//! (`lean_initialize_live_constants_exerciser` on an exerciser image, either
+//! board), which runs, in the order Lean's initializers would, exactly the
+//! initializations of the constants that reachable kernel code reads, each one
+//! the generator's own statements (`scripts/build_lean_aarch64_archive.py`,
+//! `settle_initialization`).  Upstream's `lean_io_mark_end_initialization` is
+//! not called: it sets an "initialization finished" flag that the kernel's
+//! runtime does not have, and the reachable link does not name it.
 //!
 //! **The order is enforced by a type, not by a scanner.**  `lean_kernel_main`
 //! is reached only through [`enter_lean_kernel`], which takes a
@@ -99,15 +100,16 @@ impl SecondaryReleasePermit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InitialisationRefused {
     /// The guard was already set: this is a second initialization.  The
-    /// generated initializer is idempotent (it answers `ok` on a second call),
-    /// so without this refusal a second call would be granted a second token.
+    /// builder's constant initializer keeps no flag of its own (a second call
+    /// would assign every live constant again and answer `ok`), so without this
+    /// refusal a second call would be granted a second token.
     AlreadyRan,
     /// The initializer returned `IO` error.  The error object is released
     /// without being read, because reading it would mean calling back into
     /// Lean, and the runtime never does that.
     Error,
     /// The initializer returned a scalar, or a constructor whose tag is neither
-    /// `ok` (0) nor `error` (1).  No generated initializer does that, so it is
+    /// `ok` (0) nor `error` (1).  The builder's initializer never does that, so it is
     /// refused as a malformed result rather than read as success.
     Malformed {
         /// The tag found, or `None` for a scalar.
@@ -118,10 +120,10 @@ pub enum InitialisationRefused {
 /// Run `initializer` once under `guard` and classify its result.
 ///
 /// The guard is set before the initializer runs, so a second call is refused
-/// whether the first one succeeded or not.  A failed initialization cannot be
-/// retried: Lean's generated initializer sets its own "already initialized"
-/// flag before it calls anything, so a second attempt would answer `ok`
-/// without running the part that failed.
+/// whether the first one succeeded or not.  A failed initialization is not
+/// retried: the constants it assigned before the failing `[init]` action
+/// stay assigned and marked persistent, so a second attempt would assign them
+/// again over objects nothing releases.
 ///
 /// # Safety
 ///
@@ -186,23 +188,23 @@ pub fn initialise_lean_library() -> LeanLibraryInitialised {
     extern "C" {
         /// # Safety
         ///
-        /// Lean's generated initializer for the library root, `SeLe4n`.  It
-        /// must run on the primary before any Lean definition is used, with
-        /// `builtin = 1` because this is the image the kernel boots, not a
-        /// plugin loaded into a running environment.  It returns an `IO` result
-        /// whose one reference the caller owns.
+        /// The kernel image's constant initializer, which the archive builder
+        /// writes into the library root's object: every constant the kernel's
+        /// reachable code reads, initialized in Lean's own order.  It must run
+        /// once, on the primary, before any Lean definition is used.  It
+        /// returns an `IO` result whose one reference the caller owns.
         #[cfg(not(feature = "smp_exercisers"))]
-        fn initialize_seLe4n_SeLe4n(builtin: u8) -> lean_runtime::LeanIoResult;
+        fn lean_initialize_live_constants() -> lean_runtime::LeanIoResult;
         /// # Safety
         ///
-        /// WS-ZA ZA5.13, WS-RB RB3: the initializer of the exerciser's own
-        /// library root, `SeLe4n.Platform.Exerciser`, on an exerciser image
-        /// (either board), under the same contract.  That module imports
-        /// `SeLe4n`, so its initializer runs the kernel's first and then the
-        /// exerciser's.  It is a symbol of `libsele4n_exerciser.a`, which only
-        /// an exerciser image links; the shipped images do not carry it.
+        /// WS-ZA ZA5.13, WS-RB RB3: an exerciser image's constant initializer
+        /// (either board), under the same contract.  It initializes every
+        /// constant that image's reachable code reads, the kernel's and the
+        /// exerciser's, so it runs in place of the kernel's.  It is a symbol of
+        /// `libsele4n_exerciser.a`, which only an exerciser image links; the
+        /// shipped images do not carry it.
         #[cfg(feature = "smp_exercisers")]
-        fn initialize_seLe4n_SeLe4n_Platform_Exerciser(builtin: u8) -> lean_runtime::LeanIoResult;
+        fn lean_initialize_live_constants_exerciser() -> lean_runtime::LeanIoResult;
         /// # Safety
         ///
         /// Builds every closed term the kernel's archive reads on first use
@@ -222,11 +224,11 @@ pub fn initialise_lean_library() -> LeanLibraryInitialised {
         // `initialise_with`'s guard refuses a second call before it gets here,
         // and nothing else in the image calls this symbol.
         #[cfg(not(feature = "smp_exercisers"))]
-        let result = unsafe { initialize_seLe4n_SeLe4n(1) };
+        let result = unsafe { lean_initialize_live_constants() };
         // SAFETY: as above — the exerciser image's library root, under the
         // same contract.
         #[cfg(feature = "smp_exercisers")]
-        let result = unsafe { initialize_seLe4n_SeLe4n_Platform_Exerciser(1) };
+        let result = unsafe { lean_initialize_live_constants_exerciser() };
         result.into_obj()
     };
     // SAFETY: the initializer returns an `IO` result whose one reference is

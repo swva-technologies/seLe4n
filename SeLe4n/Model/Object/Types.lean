@@ -1610,7 +1610,6 @@ The endpoint stores only queue boundaries. -/
 structure IntrusiveQueue where
   head : Option SeLe4n.ThreadId := none
   tail : Option SeLe4n.ThreadId := none
-  deriving Repr, DecidableEq
 
 /-- A queue's ends as they read back once stored as link words
 (`SeLe4n.ThreadId.linkNorm`): the reserved id reads as none. -/
@@ -2084,7 +2083,7 @@ structure Endpoint where
   recvHeadCode : UInt64 := 0
   /-- The receive queue's tail, as a scalar code. -/
   recvTailCode : UInt64 := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- The send queue's boundaries, read from their codes.  The endpoint keeps
 the four ends as scalar fields of its own (WS-ZA ZA4.7), so a write of one
@@ -2257,7 +2256,7 @@ inductive NotificationState where
   | idle
   | waiting
   | active
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- Minimal notification object model for WS-B6.
 
@@ -2340,7 +2339,7 @@ structure Notification where
       (`maybeReturnSchedContext`), so a passive server bound to the
       notification runs on the context exactly while it handles a signal. -/
   schedContextCode : UInt64 := 0
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- The scheduling context bound to the notification, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
@@ -2729,7 +2728,7 @@ structure UntypedObject where
   /-- Whether this untyped covers device memory (MMIO). Device untypeds
       cannot back TCBs, CNodes, or other kernel objects. -/
   isDevice : Bool := false
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 namespace UntypedObject
 
@@ -2944,7 +2943,7 @@ inductive SyscallId where
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
                            -- 4 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace SyscallId
 
@@ -3068,54 +3067,6 @@ def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 50 => some .asidControlMakePool
   | _  => none
 
-instance : ToString SyscallId where
-  toString
-    | .send            => "send"
-    | .receive         => "receive"
-    | .call            => "call"
-    | .reply           => "reply"
-    | .cspaceMint      => "cspaceMint"
-    | .cspaceCopy      => "cspaceCopy"
-    | .cspaceMove      => "cspaceMove"
-    | .cspaceDelete    => "cspaceDelete"
-    | .vspaceMap       => "vspaceMap"
-    | .vspaceUnmap     => "vspaceUnmap"
-    | .notificationSignal => "notificationSignal"
-    | .notificationWait   => "notificationWait"
-    | .replyRecv          => "replyRecv"
-    | .schedContextConfigure => "schedContextConfigure"
-    | .schedContextBind      => "schedContextBind"
-    | .schedContextUnbind    => "schedContextUnbind"
-    | .tcbSuspend            => "tcbSuspend"
-    | .tcbResume             => "tcbResume"
-    | .tcbSetPriority        => "tcbSetPriority"
-    | .tcbSetMCPriority      => "tcbSetMCPriority"
-    | .tcbSetIPCBuffer       => "tcbSetIPCBuffer"
-    | .tcbSetAffinity        => "tcbSetAffinity"
-    | .tcbBindNotification   => "tcbBindNotification"
-    | .tcbUnbindNotification => "tcbUnbindNotification"
-    | .mintReplyCap          => "mintReplyCap"
-    | .vspaceUnifyInstruction => "vspaceUnifyInstruction"
-    | .declassify            => "declassify"
-    | .auditRead             => "auditRead"
-    | .auditDrain            => "auditDrain"
-    | .declassifySignal      => "declassifySignal"
-    | .cspaceRevoke          => "cspaceRevoke"
-    | .untypedRetype         => "untypedRetype"
-    | .tcbSetSpace           => "tcbSetSpace"
-    | .pageTableMap          => "pageTableMap"
-    | .pageTableUnmap        => "pageTableUnmap"
-    | .yield                 => "yield"
-    | .schedContextConsumed  => "schedContextConsumed"
-    | .schedContextYieldTo   => "schedContextYieldTo"
-    | .irqHandlerAck         => "irqHandlerAck"
-    | .irqControlGet         => "irqControlGet"
-    | .irqHandlerSetNotification => "irqHandlerSetNotification"
-    | .irqHandlerClear       => "irqHandlerClear"
-    | .schedContextUnbindObject => "schedContextUnbindObject"
-    | .asidPoolAssign        => "asidPoolAssign"
-    | .asidControlMakePool   => "asidControlMakePool"
-
 /-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
     boundary completeness witness to ensure every syscall is classified. The
     `all_length` theorem provides a compile-time check that this list stays in
@@ -3217,7 +3168,7 @@ inductive Syscall where
   | wait
   | nbWait
   | yield
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq
 
 namespace Syscall
 
@@ -3581,7 +3532,7 @@ structure MessageInfo where
   extraCaps : Nat
   label     : Nat
   capsUnwrapped : Nat := 0
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 namespace MessageInfo
 
@@ -3692,10 +3643,6 @@ theorem mkChecked_wellFormed {length extraCaps label : Nat} {mi : MessageInfo}
   else
     none
 
-instance : ToString MessageInfo where
-  toString mi :=
-    s!"MessageInfo(len={mi.length}, caps={mi.extraCaps}, unwrapped={mi.capsUnwrapped}, label={mi.label})"
-
 /-- `decode`'s fields as arithmetic on the word. -/
 theorem decode_fields (w : Nat) :
     w &&& 0x7F = w % 128 ∧ (w >>> 7) &&& 0x3 = w / 128 % 4 ∧
@@ -3801,7 +3748,6 @@ structure SyscallDecodeResult where
       `replyRegister` (x6 on ARM64, `SyscallRegisterLayout.replyReg`): the
       reply capability a receive passes and a reply-receive replies through. -/
   replyCPtr    : SeLe4n.CPtr := SeLe4n.CPtr.sentinel
-  deriving Repr, DecidableEq
 
 /-! ### The interrupt nodes' reserved ids
 

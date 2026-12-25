@@ -400,7 +400,7 @@ inductive CovertChannelSeverity where
   | low
   | medium
   | high
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- SM8.B.8: an **accepted** covert channel — one the model does not close, is
 not going to close before v1.0.0, and therefore has to name.
@@ -434,7 +434,7 @@ structure CovertChannel where
   modelVisible : Bool
   /-- Whether SMP gives the channel one instance per core. -/
   perCoreInstance : Bool
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- CC-1 (V6-L): the domain-scheduling state passes through the projection
 unfiltered.  Witnessed by `acceptedCovertChannel_scheduling` (two clearances see
@@ -1407,7 +1407,7 @@ inductive CovertChannelId where
   | icacheResidency
   | auditOccupancy
   | heapAdmission
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 def CovertChannelId.all : List CovertChannelId :=
   [.schedulingState, .machineTimer, .tcbMetadata, .objectStoreMetadata, .lockContention,

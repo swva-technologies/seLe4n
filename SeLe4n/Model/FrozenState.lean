@@ -497,12 +497,6 @@ structure FrozenVSpaceRoot where
   mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
     SeLe4n.Erased.mk {}
 
-/-- `Repr FrozenVSpaceRoot`: the ASID and the table page (its entries are 8 KiB
-of words, and the ghost views have no runtime value to show). -/
-instance : Repr FrozenVSpaceRoot where
-  reprPrec v _ :=
-    s!"⟨asid := {reprStr v.asid}, tableBase := {reprStr v.tableBase}⟩"
-
 /-- The frozen root's translation view, proof-only. -/
 @[reducible] noncomputable def FrozenVSpaceRoot.mappings (v : FrozenVSpaceRoot) :
     SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) :=

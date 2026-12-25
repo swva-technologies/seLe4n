@@ -2774,7 +2774,7 @@ inductive UncoveredLockDomain where
   between an obligation a later cut must discharge and one it can forget: the
   completeness theorem below now fails until this entry is removed. -/
   | taintWordsPerKeyCommit
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- SM8.D.5: the domains this bracket does **not** cover, and the workstream that
 owns composing them.
@@ -3139,7 +3139,7 @@ inductive FineLockClaimId where
   | failClosedUnderFineLocks
   /-- SM8.D.3 — CC-5's inventory entry is backed by the bound, not by prose. -/
   | contentionChannelRegistered
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 def FineLockClaimId.all : List FineLockClaimId :=
   [ .lockStateInvisible, .readerMultiplicityHidden, .writerExclusionHidden

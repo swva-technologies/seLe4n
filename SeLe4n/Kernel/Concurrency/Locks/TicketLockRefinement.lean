@@ -153,7 +153,7 @@ structure TicketLockConcrete where
   nextTicket : UInt64
   /-- The `serving` counter's current value. -/
   serving    : UInt64
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- **WS-SM SM2.D**: the unheld concrete state — both counters at
     zero.  Matches `TicketLock::new` in Rust. -/
@@ -300,7 +300,7 @@ inductive ConcreteTicketLockOp where
   | sev (core : CoreId)
   /-- `cpu::wfe_bounded(..)` — park between spin iterations. -/
   | wfeWait (core : CoreId)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- **WS-RR RR6.12**: the effect of one atomic access on the two
 counters.

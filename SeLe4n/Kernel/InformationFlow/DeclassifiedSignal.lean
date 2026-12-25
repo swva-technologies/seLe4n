@@ -445,7 +445,6 @@ inductive DeclassifiedHopAuthorization where
   | ordinary
   /-- The base policy denies it and the declassification policy authorizes it. -/
   | declassified
-  deriving Repr, DecidableEq, Inhabited
 
 /-- WS-SM SM9.C.1: **one hop's gate.**
 
@@ -551,7 +550,6 @@ structure DeclassifiedHopRecord where
   dstDomain : SecurityDomain
   /-- The object that receives it: the notification the capability names. -/
   target : SeLe4n.ObjId
-  deriving Repr, DecidableEq
 
 /-- WS-SM SM9.C.1: the record a hop owes — `[]` for an ordinary flow, one entry
 for a downgrade. -/

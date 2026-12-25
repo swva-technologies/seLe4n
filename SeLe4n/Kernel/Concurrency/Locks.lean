@@ -54,7 +54,7 @@ trace harness. -/
 inductive BklState where
   | unheld
   | held (owner : CoreId)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM0.I: BKL ownership predicate — does core `c` currently
 hold the BKL? -/
