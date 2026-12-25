@@ -187,6 +187,10 @@ structure Classified where
   (`isMarkedMeta`), such as a tactic's syntax and macro rules or an autoParam
   binder's tactic script.  The elaborator runs it; no kernel entry can. -/
   compileTime : Array Name := #[]
+  /-- the eliminators Lean generates for every inductive type (`T.ctorElim`,
+  `T.ctor.elim`), read from its own marking (`isAuxRecursor`): Lean compiles
+  them whether or not any code uses them -/
+  eliminators : Array Name := #[]
   /-- compile-time code the kernel image's roots reach, which the gate refuses -/
   compileTimeReached : Array Name := #[]
   /-- reached only from class (2), with the constant each was compiled from -/
@@ -218,6 +222,7 @@ def classify (env : Environment) (decls : Array Compiled) (imageRoots : Array Na
     c := { c with outside := c.outside.push u }
     if isInlineCopy env b then c := { c with inlineCopies := c.inlineCopies.push n }
     else if isMarkedMeta env b then c := { c with compileTime := c.compileTime.push n }
+    else if isAuxRecursor env b then c := { c with eliminators := c.eliminators.push n }
     else if r2.contains n then c := { c with classTwoOnly := c.classTwoOnly.push (n, b) }
     else if named.contains b then c := { c with derived := c.derived.push n }
     else c := { c with unreached := c.unreached.push (n, b) }

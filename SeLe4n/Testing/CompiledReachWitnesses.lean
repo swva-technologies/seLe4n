@@ -52,6 +52,14 @@ def classTwoRoot (n : Nat) : Nat := classTwoHelper n + 1
 /-- Reached by nothing: the class the gate refuses unless pinned. -/
 def unreachedDef (n : Nat) : Nat := n * 5 + 3
 
+/-- A generated eliminator: Lean compiles `Shape.ctorElim` and
+`Shape.line.elim` for this type whether or not any code uses them. -/
+inductive Shape where
+  /-- one constructor -/
+  | dot
+  /-- another -/
+  | line
+
 /-- Compile-time code: a tactic's syntax, which Lean marks `meta`. -/
 syntax (name := compileTimeSyntax) "compiled_reach_witness_tactic" : tactic
 

@@ -11,7 +11,7 @@ code outside its roots' call graph (D69, D70; WS-KI KI1).
 declaration of the kernel image's modules, the C symbols it defines (its
 function or constant variable, and its `_init_` initializer), the declaration,
 the Lean constant it was compiled from and its class: `reached` from the
-kernel image's roots, or outside them (`inline`, `derived`, `compileTime`, `class2`,
+kernel image's roots, or outside them (`inline`, `derived`, `compileTime`, `eliminator`, `class2`,
 `unreached`); and each module's initializer (`initializer`).  This script
 reads the linked ELF's own symbol table with `llvm-nm` (the real tool, never a
 parse of the image by hand), maps every defined symbol back through that file,
@@ -39,7 +39,7 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-OUTSIDE = ("inline", "derived", "compileTime", "class2", "unreached")
+OUTSIDE = ("inline", "derived", "compileTime", "eliminator", "class2", "unreached")
 SKIP_EXIT = 77
 sys.path.insert(0, str(REPO / "scripts"))
 
