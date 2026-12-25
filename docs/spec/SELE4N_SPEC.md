@@ -8034,8 +8034,10 @@ Every kernel object has a decidable well-formedness predicate:
   retype's heap charge counts the grown array where its insert does not fit
   (`storeInsertGrowHeapBytes`, over a window `storeWindowGrowHeapBytes`).
   `invExt` keeps its name as the store's well-formedness (its count is the
-  number of stored objects).  The Robin Hood table remains only as the per-root
-  mapping maps, which 3.8 retires.
+  number of stored objects).  The Robin Hood table remained only as the per-root
+  mapping maps, which 3.8 retired; the library itself (`SeLe4n/Kernel/RobinHood/`,
+  its list bridge and its suite) is deleted at `v0.37.198`, no kernel state
+  holding one.
 - **The allocation sites a kernel entry can reach are pinned** (`v0.37.146`,
   SX53.3 part 3.7.5).  `SeLe4n.Testing.NoAllocationCensus`, built by Tier 1,
   walks the compiled IR the C is printed from, from every `@[export]` of the

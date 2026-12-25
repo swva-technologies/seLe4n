@@ -124,9 +124,9 @@ seLe4n uses `Std.HashMap` and `Std.HashSet` for all kernel hot paths. This is a 
 |----------------|------|--------|
 | Object store | Array indexed by ID | `ObjectStore`, an array indexed by object id, one cell per id (SX53.3 part 3.7.4.13; a verified Robin Hood table from WS-Q2 until then) |
 | CNode slots | Array indexed by slot | Fixed slot array `CNode.caps` (`2 ^ radixWidth` slots of eight machine words, as seL4's `cte_t` array); the proof-side slot array (`CNode.cells`) and slot map are read from it (SX53.3 part 3.7.4.5; formerly the WS-RC R4.A `UniqueSlotMap` over the WS-N4 `RHTable`) |
-| VSpace mappings | Page table tree | `RHTable VAddr (PAddr × PagePermissions)` with W^X enforcement (WS-Q2) |
+| VSpace mappings | Page table tree | The address space's translation tables, walked and written in place (SX53.3 part 3.8; a verified Robin Hood table from WS-Q2 until then), with W^X enforcement |
 | Run queue | Linked list | Per-core doubly linked list with a list per priority, links in the TCBs (as seL4) and the ends per core, written in place; dequeue-on-dispatch (WS-H12b, WS-Q2, WS-ZA ZA4.5) |
-| CDT children | Linked list through the slots (`cte_t`) | `RHTable SlotRef (List SlotRef)` keyed by slot (WS-Q2, WS-ZA ZA5.3) |
+| CDT children | Linked list through the slots (`cte_t`) | Parent, first-child and sibling links in each slot, as seL4's mapping database (WS-ZA ZA5.3) |
 
 HashMap key uniqueness is structural (guaranteed by the data structure), so properties like `slotsUnique` become trivially true. This eliminated entire classes of proof obligations during the WS-G migration.
 
@@ -359,19 +359,14 @@ seLe4n defines coverage as **obligation coverage**: every transition, error path
 
 Tier 3 is the key innovation: it checks that named theorems and definitions still exist after refactors. If you rename `scheduleEffectiveOnCore_preserves_replenishmentPipelineOrderOnCore`, Tier 3 fails.
 
-## 10. Robin Hood hashing design (WS-N)
+## 10. Robin Hood hashing design (WS-N), retired
 
-seLe4n's VSpace mappings are backed by a formally verified Robin Hood hash table (`RHTable`), which replaced the stdlib `Std.HashMap` at v0.17.0; the table once also backed the CNode slots and the object store, which are now flat arrays (SX53.3 parts 3.7.4.4–3.7.4.5 and 3.7.4.13). The design has four pillars:
-
-**Single-representation architecture.** The table is a single `Array (Option (RHEntry α β))` — one flat array with optional entries. Each `RHEntry` stores `key`, `value`, and `dist` (probe distance from ideal slot). There are no separate bucket lists, overflow chains, or pointer structures. This makes the table's memory layout fully transparent to Lean's type-checker and eliminates aliasing concerns.
-
-**Fuel-bounded recursion.** Every loop (`insertLoop`, `getLoop`, `findLoop`, `backshiftLoop`, `resizeLoop`) takes an explicit `fuel : Nat` parameter that decrements on each recursive call. When fuel reaches zero the function terminates with a safe default. This avoids the `partial` keyword entirely — all functions are total, which is required for use in theorem statements. The initial fuel is set to `capacity`, which is always sufficient for a well-formed table.
-
-**Cluster ordering (probe-chain dominance).** The Robin Hood invariant says: for any occupied slot at index `i` with probe distance `d`, the entry at `i-1` (if occupied) must have probe distance `≥ d-1`. This is captured by the `probeChainDominant` predicate in `Invariant/Defs.lean`. During insert, if a new entry's probe distance exceeds the resident entry's distance, they are swapped — this is the "Robin Hood" displacement that gives the algorithm its name. The result is bounded worst-case probe lengths and more uniform access times than standard linear probing.
-
-**Bounds-checked array access.** All array operations go through `getElem` with proof-carrying indices (`h : i < arr.size`). Out-of-bounds access is statically impossible. The `distCorrect` invariant ensures every entry's recorded `dist` field matches its actual displacement from the ideal slot, and `noDupKeys` ensures no two entries share the same key.
-
-The invariant bundle (`invExt`) composes four properties: `WF` (well-formedness: capacity > 0, array size = capacity), `distCorrect`, `noDupKeys`, and `probeChainDominant`. Every mutating operation (`insert`, `erase`, `resize`) preserves `invExt`, and functional correctness theorems (`get_after_insert`, `get_after_erase`, `absent_after_erase`) build on it. The bridge layer (`Bridge.lean`) provides `BEq`, `Inhabited`, `Hashable` instances and adapter lemmas for use in kernel CNode operations.
+From `v0.17.0` a formally verified Robin Hood hash table (`RHTable`) backed the
+CNode slots, the object store and the VSpace mappings in turn, replacing the
+stdlib `Std.HashMap`.  Each of those became the structure seL4 uses — a flat
+slot array, an array indexed by object id, the translation tables — and the
+library, its proofs and its suite were deleted at `v0.37.198`, once no kernel
+state held one.
 
 ## 11. Architecture & hardware preparation (R7, v0.18.6)
 

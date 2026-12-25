@@ -60,10 +60,10 @@ module compiles:
 source ~/.elan/env && lake build <Module.Path>
 ```
 
-For example, after editing `SeLe4n/Kernel/RobinHood/Bridge.lean`:
+For example, after editing `SeLe4n/Model/ObjectStore.lean`:
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
 **`lake build` (default target) is NOT sufficient.** The default target only
