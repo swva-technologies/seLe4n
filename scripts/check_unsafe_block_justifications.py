@@ -2857,7 +2857,8 @@ def main(argv: list[str]) -> int:
     print(f"      scope: the forms in UNSAFE_KNOWN_FORMS ({len(UNSAFE_KNOWN_FORMS)} of them); "
           f"an `unsafe` matching none of them fails this gate rather than being skipped.")
     # **And this gate is no longer the authority for most of what it counts.**
-    # `sele4n-hal` and `sele4n-abi` deny `clippy::undocumented_unsafe_blocks` and
+    # `sele4n-hal`, `sele4n-lean-runtime` and `sele4n-abi` deny
+    # `clippy::undocumented_unsafe_blocks` and
     # `clippy::missing_safety_doc` at their crate roots, so an unjustified block
     # and an undocumented public `unsafe fn` are refused by rustc's own parser
     # and by rustdoc's own markdown renderer -- in the host lane and, for the
@@ -2867,7 +2868,7 @@ def main(argv: list[str]) -> int:
     # cannot reach.  Saying which is which is the point: a number that implies an
     # authority it does not have is the defect this whole file keeps recording.
     print("      authority: rustc (`clippy::undocumented_unsafe_blocks`) and rustdoc "
-          "(`clippy::missing_safety_doc`), denied at the `sele4n-hal` / `sele4n-abi` "
+          "(`clippy::missing_safety_doc`), denied at the `sele4n-hal` / `sele4n-lean-runtime` / `sele4n-abi` "
           "crate roots and run with `-D warnings` on both the host and "
           "`aarch64-unknown-none-softfloat` lanes.")
     print("      heading verdict: a CANONICAL SPELLING — the heading's content must "

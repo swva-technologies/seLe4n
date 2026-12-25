@@ -93,6 +93,10 @@ SKIP_EXIT = 77
 REPO = Path(__file__).resolve().parent.parent
 LEAN_ROOT = REPO / "SeLe4n"
 HAL_SRC = REPO / "rust" / "sele4n-hal" / "src"
+# The Lean runtime the HAL links (WS-VZ VZ1.1 moved it out of `HAL_SRC` into a
+# crate of its own): its `#[no_mangle]` definitions are called by the generated
+# C as much as the HAL's are, so the provided-signature check reads both.
+RUNTIME_SRC = REPO / "rust" / "sele4n-lean-runtime" / "src"
 BUILD_RS = REPO / "rust" / "sele4n-hal" / "build.rs"
 # The assembled HAL archive a cross build leaves behind (`cc::Build::compile`).
 ASM_ARCHIVE_GLOB = "rust/target/aarch64-unknown-none-softfloat/*/build/sele4n-hal-*/out/libsele4n_hal_asm.a"
@@ -672,8 +676,10 @@ def extern_definitions_in(text: str, where: str) -> list[tuple[str, list[str], s
 
 
 def hal_extern_definitions() -> list[tuple[str, list[str], str | None, str]]:
+    """Every `#[no_mangle]` definition the kernel image links: the HAL's and its
+    Lean runtime's."""
     found: list[tuple[str, list[str], str | None, str]] = []
-    for path in sorted(HAL_SRC.rglob("*.rs")):
+    for path in [*sorted(HAL_SRC.rglob("*.rs")), *sorted(RUNTIME_SRC.rglob("*.rs"))]:
         where = str(path.relative_to(REPO))
         found.extend(
             (symbol, params, ret, where)

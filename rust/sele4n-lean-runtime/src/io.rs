@@ -138,7 +138,7 @@ pub unsafe fn option_get_or_block(opt: Obj) -> Obj {
     }
 }
 
-#[cfg(feature = "hw_target")]
+#[cfg(feature = "exports")]
 mod exports {
     use super::*;
 
@@ -190,10 +190,7 @@ mod exports {
     /// `lean_get_githash`.
     #[no_mangle]
     pub extern "C" fn lean_get_githash(_unit: Obj) -> Obj {
-        crate::lean_runtime::string::from_bytes_unchecked(
-            LEAN_GITHASH.as_bytes(),
-            LEAN_GITHASH.len(),
-        )
+        crate::string::from_bytes_unchecked(LEAN_GITHASH.as_bytes(), LEAN_GITHASH.len())
     }
 
     /// `lean_io_get_random_bytes`.
@@ -203,7 +200,7 @@ mod exports {
     }
 
     fn no_file_system(what: &[u8]) -> Obj {
-        crate::lean_runtime::io_result_mk_error(unsupported_operation(ENOSYS, what))
+        crate::io_result_mk_error(unsupported_operation(ENOSYS, what))
     }
 
     /// `lean_io_create_tempfile`: fails, the kernel image has no file system.

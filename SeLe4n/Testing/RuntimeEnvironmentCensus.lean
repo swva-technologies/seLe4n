@@ -18,7 +18,7 @@ import SeLe4n.Platform.Staged
 /-!
 # WS-BP BP2.2 — no kernel entry reaches what the kernel's runtime does not provide
 
-The kernel links its own Lean runtime (`rust/sele4n-hal/src/lean_runtime/`).
+The kernel links its own Lean runtime (`rust/sele4n-lean-runtime/src/`).
 For a handful of upstream primitives it has no faithful answer, because the
 answer comes from an operating system or a C library the kernel does not have:
 

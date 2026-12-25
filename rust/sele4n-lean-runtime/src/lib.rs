@@ -1,4 +1,9 @@
-//! WS-BP BP2.2: the kernel's own Lean runtime.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! # sele4n-lean-runtime — the Lean runtime for freestanding images
+//!
+//! WS-BP BP2.2 wrote it as a module of the kernel's HAL; WS-VZ VZ1.1 made it
+//! this crate, so a user program that links Lean-compiled C (Odo's monitor
+//! cores) links the same runtime the kernel does.
 //!
 //! Lean compiles every module to C that calls into a runtime for everything the
 //! language needs beneath the program's logic: allocating, freeing and
@@ -8,6 +13,14 @@
 //! system — which a freestanding kernel image cannot link.  This module is the
 //! kernel's implementation of the part the kernel's Lean objects reach, in Rust,
 //! so the image contains Lean-generated C and Rust and nothing else.
+//!
+//! **What the runtime takes from the program it is linked into** is named in
+//! [`Platform`]: the allocator, a diagnostic line and the halt.  The program
+//! installs one with [`lean_runtime_platform!`] (the kernel's is the HAL's
+//! `lean_platform`); nothing else here depends on what program it is in.  The
+//! C entry points are compiled only under the `exports` feature, which an image
+//! that links Lean-compiled C turns on (the HAL's `hw_target` does), so a host
+//! build never defines a symbol upstream's `libleanshared` also defines.
 //!
 //! **What "the part the kernel reaches" is, is measured, not chosen.**  The Lean
 //! archive lane links `libsele4n.a` rooted at the library initializer and every
@@ -31,8 +44,8 @@
 //! multi-threaded (`m_rc < 0`): nothing here marks one, the kernel's Lean code
 //! runs one core at a time under the kernel-entry lock, and every path that
 //! would meet one halts.  "Under the kernel-entry lock" is checked, not stated:
-//! `build.rs` derives every HAL call into Lean and refuses one outside a
-//! `crate::kernel_entry::with_kernel_entry` bracket unless
+//! the HAL's `build.rs` derives every HAL call into Lean and refuses one outside
+//! a `kernel_entry::with_kernel_entry` bracket unless
 //! `LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK` records why — the boot install and the
 //! library initializer, which run before any other core can, and the exception
 //! classifier, which runs with IRQs masked and reaches no shared object that is
@@ -46,13 +59,23 @@
 //! compiled object read and write these structures directly, so they are a
 //! contract with the C compiler rather than a choice of this module.
 
-mod mem;
+#![no_std]
+// Every `unsafe` block carries a `// SAFETY:` comment and every `unsafe fn` a
+// `# Safety` section, enforced by rustc and clippy as in the HAL (whose crate
+// root says why the lints, not a scanner, own this); an `unsafe fn`'s body is
+// no implicit unsafe context.
+#![deny(unsafe_op_in_unsafe_fn)]
+#![deny(clippy::undocumented_unsafe_blocks)]
+#![deny(clippy::missing_safety_doc)]
+#![allow(unsafe_code)]
 
-/// Successful allocations in this test thread's heap so far — the monotone
-/// counter a check that an operation allocates nothing reads (an object
-/// allocated and freed inside the operation still advances it).
+mod mem;
+mod platform;
+
+pub use platform::Platform;
+
 #[cfg(test)]
-pub use mem::allocations;
+mod test_platform;
 
 pub mod apply;
 pub mod array;
@@ -303,41 +326,21 @@ pub fn box_int(n: i32) -> Obj {
 // The fail-closed end
 // ==========================================================================
 
-/// Writes a diagnostic line.  The boot UART on the image; nothing on the host,
-/// where the test harness reports the panic `fatal` raises instead.
+/// Writes a diagnostic line through the installed [`Platform`]: the boot UART
+/// on the kernel image, nothing in a host test, where the harness reports the
+/// panic `fatal` raises instead.
 pub fn diagnostic(prefix: &str, message: &[u8]) {
-    #[cfg(feature = "hw_target")]
-    {
-        let text = core::str::from_utf8(message).unwrap_or("<non-UTF-8 message>");
-        crate::kprintln!("[lean_runtime] {}{}", prefix, text);
-    }
-    #[cfg(not(feature = "hw_target"))]
-    {
-        let _ = (prefix, message);
-    }
+    platform::diagnostic(prefix, message);
 }
 
-/// Parks the core after naming why.  Every contract violation, exhausted heap
-/// and fail-closed operation in this runtime ends here: the Lean program has no
+/// Stops after naming why.  Every contract violation, exhausted heap and
+/// fail-closed operation in this runtime ends here: the Lean program has no
 /// recovery path for any of them, and continuing would compute with a value
-/// the program's own semantics does not describe.
+/// the program's own semantics does not describe.  How it stops is the
+/// installed [`Platform`]'s: the kernel halts the system.
 pub fn fatal(reason: &str) -> ! {
     diagnostic("FATAL: ", reason.as_bytes());
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        panic!("lean_runtime fatal: {reason}");
-    }
-    #[cfg(target_arch = "aarch64")]
-    {
-        // The v0.36.2 audit: the SYSTEM halts, as at every other boot-fatal
-        // refusal (the initializer, the Phase-7 topology check, the
-        // shootdown timeout).  A runtime contract violation is reached only
-        // after the kernel is installed, when other PEs may be serving it;
-        // parking this PE alone left them running EL0 threads until each
-        // wedged on the kernel-entry lock this PE still holds and halted
-        // with the lock's diagnostic rather than this one's.
-        crate::gic::halt_all()
-    }
+    platform::halt(reason)
 }
 
 // ==========================================================================

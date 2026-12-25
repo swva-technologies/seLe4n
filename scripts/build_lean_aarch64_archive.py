@@ -146,7 +146,7 @@ RUST_TARGET = "aarch64-unknown-none-softfloat"
 PROVIDERS = (
     ("allocator", "the small-object calls lean.h makes under LEAN_MIMALLOC -- the HAL's lean_heap defines them (BP2.1)"),
     ("hal", "declared @[extern] by a production kernel module -- the HAL's object code defines it"),
-    ("runtime", "defined by the kernel's own Lean runtime -- the HAL's lean_runtime module (BP2.2)"),
+    ("runtime", "defined by the kernel's own Lean runtime -- the sele4n-lean-runtime crate the HAL links (BP2.2, VZ1.1)"),
     ("compiler-builtins", f"defined by Rust's compiler_builtins for {RUST_TARGET} (linked at BP5)"),
     ("unreachable", "an upstream runtime function, stdlib @[extern] or library call lean.h's inline code "
                     "lowers to, which the kernel's runtime does not define; "
@@ -1246,7 +1246,7 @@ def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream
                         header_calls: frozenset[str] = frozenset()) -> dict[str, list[str]]:
     """Attribute each unresolved symbol to its provider, or `Refused`.
 
-    `kernel_runtime` is the HAL's global functions; `builtins` compiler_builtins'
+    `kernel_runtime` is the Lean runtime crate's global functions; `builtins` compiler_builtins'
     symbols with their binding; `header_calls` the library calls lean.h's
     inline code lowers to (`header_libcalls`), which no provider defines and
     so must be unreachable like any other upstream function.  Three duplicates are refused, because at the
@@ -1382,7 +1382,7 @@ def reachable_unresolved(roots: list[str], extra: list[tuple[Path, list[str], Pa
     return found
 
 
-RUNTIME_ENVIRONMENT = REPO / "rust/sele4n-hal/src/lean_runtime/io.rs"
+RUNTIME_ENVIRONMENT = REPO / "rust/sele4n-lean-runtime/src/io.rs"
 GITHASH_CONSTANT = re.compile(r'^pub const LEAN_GITHASH: &str = "([0-9a-f]+)";$', re.MULTILINE)
 
 
@@ -1527,24 +1527,34 @@ def rust_target_builtins() -> Path:
     return found[0]
 
 
-def hal_rlib() -> Path:
-    """The HAL built for the target, release, with its hardware exports: the
-    rlib path cargo's own `compiler-artifact` message names, never a glob over
-    `target/`, so a stale rlib from another profile or target cannot answer."""
+#: The crates whose object code provides the archive's symbols, by cargo target
+#: name: the HAL (the allocator and the kernel's `@[extern]`s) and the Lean
+#: runtime it links (WS-VZ VZ1.1 made it a crate of its own).
+HAL_CRATE = "sele4n_hal"
+RUNTIME_CRATE = "sele4n_lean_runtime"
+
+
+def kernel_rlibs() -> dict[str, Path]:
+    """The HAL and its Lean runtime built for the target, release, with their
+    hardware exports: each rlib path cargo's own `compiler-artifact` message
+    names, never a glob over `target/`, so a stale rlib from another profile or
+    target cannot answer.  One rlib per crate, or `Refused`."""
     out = run(["cargo", "build", "--release", "--target", RUST_TARGET, "-p", "sele4n-hal",
                "--features", "hw_target", "--message-format=json-render-diagnostics"],
               cwd=REPO / "rust").stdout
-    rlibs = []
+    rlibs: dict[str, list[str]] = {HAL_CRATE: [], RUNTIME_CRATE: []}
     for line in out.splitlines():
         try:
             msg = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if msg.get("reason") == "compiler-artifact" and msg.get("target", {}).get("name") == "sele4n_hal":
-            rlibs += [f for f in msg.get("filenames", []) if f.endswith(".rlib")]
-    if len(rlibs) != 1:
-        raise Refused(f"expected one sele4n_hal rlib for {RUST_TARGET}, cargo reported {rlibs}")
-    return Path(rlibs[0])
+        name = msg.get("target", {}).get("name")
+        if msg.get("reason") == "compiler-artifact" and name in rlibs:
+            rlibs[name] += [f for f in msg.get("filenames", []) if f.endswith(".rlib")]
+    for name, found in rlibs.items():
+        if len(found) != 1:
+            raise Refused(f"expected one {name} rlib for {RUST_TARGET}, cargo reported {found}")
+    return {name: Path(found[0]) for name, found in rlibs.items()}
 
 
 def global_text(output: str) -> set[str]:
@@ -1559,16 +1569,22 @@ def global_text(output: str) -> set[str]:
     return names
 
 
-def check_hal_providers(classes: dict[str, list[str]], hal_text: set[str]) -> None:
-    """The `allocator`, `hal` and `runtime` classes name the HAL as provider;
-    hold that to the HAL's object code.  Every symbol in those classes, and the
-    whole small-object API whether or not this archive calls each member,
-    must be a global function of the HAL's rlib."""
-    wanted = set(classes["allocator"]) | set(classes["hal"]) | set(classes["runtime"]) | ALLOCATOR_API
+def check_hal_providers(classes: dict[str, list[str]], hal_text: set[str],
+                        runtime_text: set[str]) -> None:
+    """The `allocator` and `hal` classes name the HAL as provider, and the
+    `runtime` class the Lean runtime crate; hold each to that crate's object
+    code.  Every symbol in the HAL's classes, and the whole small-object API
+    whether or not this archive calls each member, must be a global function
+    of the HAL's rlib, and every `runtime` symbol one of the runtime's."""
+    wanted = set(classes["allocator"]) | set(classes["hal"]) | ALLOCATOR_API
     missing = sorted(wanted - hal_text)
     if missing:
         raise Refused(f"{len(missing)} symbol(s) attributed to the HAL that its object code does "
                       f"not define as a function: {missing[:12]}")
+    missing = sorted(set(classes["runtime"]) - runtime_text)
+    if missing:
+        raise Refused(f"{len(missing)} symbol(s) attributed to the Lean runtime that its object "
+                      f"code does not define as a function: {missing[:12]}")
 
 
 def extern_symbols(paths: list[Path]) -> set[str]:
@@ -1755,13 +1771,15 @@ def build(jobs: int) -> int:
         cell_forces[module_initializer(path.read_text())] = {force_cell_name(c) for _, c in once_cells(path.read_text())}
     check_stdlib_fidelity(units, host, stdlib_inits, cell_forces)
     prefix = Path(tc["prefix"])
-    rlib = hal_rlib()
-    hal_text = global_text(run([fp_gate.rust_llvm_tool("llvm-nm"), "-g", "-P", str(rlib)]).stdout)
+    rlibs = kernel_rlibs()
+    hal_text = global_text(run([fp_gate.rust_llvm_tool("llvm-nm"), "-g", "-P", str(rlibs[HAL_CRATE])]).stdout)
+    runtime_text = global_text(
+        run([fp_gate.rust_llvm_tool("llvm-nm"), "-g", "-P", str(rlibs[RUNTIME_CRATE])]).stdout)
     builtins_path = rust_target_builtins()
     nm_tool = fp_gate.rust_llvm_tool("llvm-nm")
     classes = classify_unresolved(
         unresolved,
-        kernel_runtime=hal_text,
+        kernel_runtime=runtime_text,
         upstream_runtime=defined_symbols(prefix / "lib/lean/libleanrt.a"),
         builtins=nm(builtins_path),
         builtins_weak=weak_definitions(run([nm_tool, "-g", "-P", str(builtins_path)]).stdout),
@@ -1776,7 +1794,7 @@ def build(jobs: int) -> int:
           f"{len(unresolved)} unresolved, every one attributed ("
           + ", ".join(f"{len(v)} {k}" for k, v in classes.items())
           + f") -> {UNRESOLVED_REPORT.relative_to(REPO)}")
-    check_hal_providers(classes, hal_text)
+    check_hal_providers(classes, hal_text, runtime_text)
     check_image_link_paths(HAL_BUILD_SCRIPT.read_text())
     initializer = unit_initializers({u: d for u, d in units.items()
                                      if member_module(u) == ROOT_MODULE})
@@ -1813,9 +1831,9 @@ def build(jobs: int) -> int:
           f"its image's link adds its force function and {len(ex_roots) - 2} export(s) and needs {len(ex_reachable)} "
           f"symbol(s), every one provided; roots -> {EXERCISER_ROOTS_SCRIPT.relative_to(REPO)}")
     check_runtime_githash(RUNTIME_ENVIRONMENT.read_text(), tc["githash"])
-    print(f"[7/8] providers: the HAL's {RUST_TARGET} object code defines every allocator, hal and "
-          f"runtime symbol ({len(classes['allocator'])} + {len(classes['hal'])} + "
-          f"{len(classes['runtime'])}); the link rooted at the initializer, the force function and {len(roots) - 2} "
+    print(f"[7/8] providers: the HAL's {RUST_TARGET} object code defines every allocator and hal "
+          f"symbol ({len(classes['allocator'])} + {len(classes['hal'])}) and the Lean runtime's every "
+          f"runtime symbol ({len(classes['runtime'])}); the link rooted at the initializer, the force function and {len(roots) - 2} "
           f"kernel export(s) needs {len(reachable)} symbol(s), every one provided; "
           f"the runtime's githash is the toolchain's; roots -> {ROOTS_SCRIPT.relative_to(REPO)}, "
           f"the file the kernel image links")
@@ -2230,16 +2248,22 @@ def self_test() -> int:
     expect("only global text symbols are providers", global_text(nm_out) ==
            {"lean_alloc_small_object_core", "mi_free", "ffi_x"})
     provided = global_text(nm_out)
-    called = {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": []}
-    expect("a HAL that defines its classes passes", not _refused(check_hal_providers, called, provided))
-    for label, classes, text in [
-        ("a hal symbol the HAL does not define", {**called, "hal": ["ffi_x", "ffi_y"]}, provided),
-        ("a hal symbol the HAL defines only as data", {**called, "hal": ["ffi_data"]}, provided),
-        ("an allocator call the HAL does not define", called, provided - {"lean_alloc_small_object_core"}),
-        ("an allocator entry no object calls but the runtime will", called, provided - {"mi_free"}),
-        ("a runtime symbol the HAL does not define", {**called, "runtime": ["lean_apply_1"]}, provided),
+    runtime = {"lean_apply_1"}
+    called = {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": ["lean_apply_1"]}
+    expect("a HAL and a runtime that define their classes pass",
+           not _refused(check_hal_providers, called, provided, runtime))
+    for label, classes, text, rt in [
+        ("a hal symbol the HAL does not define", {**called, "hal": ["ffi_x", "ffi_y"]}, provided, runtime),
+        ("a hal symbol the HAL defines only as data", {**called, "hal": ["ffi_data"]}, provided, runtime),
+        ("an allocator call the HAL does not define", called, provided - {"lean_alloc_small_object_core"},
+         runtime),
+        ("an allocator entry no object calls but the runtime will", called, provided - {"mi_free"}, runtime),
+        ("a runtime symbol the runtime does not define", {**called, "runtime": ["lean_apply_2"]}, provided,
+         runtime),
+        ("a runtime symbol only the HAL defines", {**called, "runtime": ["ffi_x"]}, provided, runtime),
+        ("a hal symbol only the runtime defines", {**called, "hal": ["lean_apply_1"]}, provided, runtime),
     ]:
-        expect(f"providers refused: {label}", _refused(check_hal_providers, classes, text))
+        expect(f"providers refused: {label}", _refused(check_hal_providers, classes, text, rt))
 
     roots = ["initialize_seLe4n_SeLe4n", "lean_kernel_main", "lean_per_core_timer_tick"]
     expect("the roots script round-trips", parse_roots_script(render_roots_script(roots)) == roots)

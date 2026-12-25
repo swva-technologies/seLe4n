@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.190` (`lakefile.toml`) |
+| **Package version** | `0.37.194` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 727,193 across 793 Lean files |
 | **Test LoC** | 91,789 across 71 Lean test suites |
@@ -324,14 +324,22 @@ places, by an allocator in the HAL (`rust/sele4n-hal/src/lean_heap.rs`).
 
 The compiled Lean code calls into Lean's runtime.  Upstream's (`libleanrt`) is
 C++ over the standard library, threads and an operating system; the kernel
-carries its own, in Rust (`rust/sele4n-hal/src/lean_runtime/`), over the heap of
-§6.2.4.  Its object layouts are byte-identical to `lean.h`'s.
+carries its own, in Rust (`rust/sele4n-lean-runtime/src/`), over the heap of
+§6.2.4.  Its object layouts are byte-identical to `lean.h`'s.  Since WS-VZ VZ1.1
+(v0.37.194) it is a crate of its own, `sele4n-lean-runtime`, which a user
+program that links Lean-compiled C links too: what it takes from the program it
+is in (the allocator, a diagnostic line, the halt) is its `Platform` trait,
+installed once with `lean_runtime_platform!` (the kernel's is the HAL's
+`lean_platform`: the heap of §6.2.4, the boot UART and the system halt), and
+its C entry points compile only under its `exports` feature, which the HAL's
+`hw_target` turns on.
 
 - **Its surface is derived.**  The archive lane links `libsele4n.a` with
   `--gc-sections`, rooted at the library initializer
   (`initialize_seLe4n_SeLe4n`) and every production `@[export]`; each symbol
-  that link leaves undefined must be a global function of the HAL's rlib or of
-  `compiler_builtins`.  At v0.36.2 that is 145 symbols, 118 of them the
+  that link leaves undefined must be a global function of the HAL's rlib (the
+  allocator and the kernel's `@[extern]`s), of the runtime crate's (the
+  runtime's symbols) or of `compiler_builtins`.  At v0.36.2 that is 145 symbols, 118 of them the
   runtime's (144 until BP4.6's `ffi_extend_boot_ram_map`).  The 111 upstream functions it omits are unreachable by that link,
   so the image link (BP5.2) uses `--gc-sections` over the same roots.
 - **Three kinds of symbol.**  *Faithful* ones are ported from `lean4` at the
@@ -346,7 +354,7 @@ carries its own, in Rust (`rust/sele4n-hal/src/lean_runtime/`), over the heap of
 - **Checked against upstream.**  `tests/LeanRuntimeConformanceSuite.lean`
   computes 9 215 results on upstream's runtime and holds
   `tests/fixtures/lean_runtime_conformance.expected` to them;
-  `lean_runtime::conformance` recomputes every line with the kernel's runtime,
+  the runtime crate's `conformance` tests recompute every line with the kernel's runtime,
   on exclusive and shared arguments, checks each result canonical, and ends
   leak-free.
 - **What the environmental answers rest on is proved.**
@@ -13211,7 +13219,7 @@ header identifying the project license.
 
 The final kernel binary contains **no third-party Rust crates**. Every
 crate in the runtime dependency tree (`sele4n-types`, `sele4n-abi`,
-`sele4n-sys`, `sele4n-hal`) is `#![no_std]` and authored entirely within
+`sele4n-sys`, `sele4n-lean-runtime`, `sele4n-hal`) is `#![no_std]` and authored entirely within
 this repository. Hardware access in the HAL uses `core::ptr::read_volatile`
 and `core::ptr::write_volatile` directly rather than any third-party MMIO
 crate (e.g., the deprecated `mmio` crate or the newer `safe-mmio`). This

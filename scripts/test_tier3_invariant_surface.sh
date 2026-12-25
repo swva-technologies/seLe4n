@@ -5916,7 +5916,7 @@ run_check "INVARIANT" rg -n '^  \.forallE .dtb \(mkConst ..ByteArray\) \(mkApp \
 # takes, and an unreadable pointer is handed over empty for Lean to refuse.
 run_check "INVARIANT" rg -n '^        fn lean_kernel_main\(dtb: Obj\) -> lean_runtime::LeanBaseIoUnit;$' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n '^    lean_runtime::array::byte_array_of\(blob\.unwrap_or\(&\[\]\)\)$' rust/sele4n-hal/src/lean_entry.rs
-run_check "INVARIANT" rg -n '^pub fn byte_array_of\(bytes: &\[u8\]\) -> Obj \{$' rust/sele4n-hal/src/lean_runtime/array.rs
+run_check "INVARIANT" rg -n '^pub fn byte_array_of\(bytes: &\[u8\]\) -> Obj \{$' rust/sele4n-lean-runtime/src/array.rs
 run_check "INVARIANT" rg -U -n '^  for spec in bootEntries do\n    match bootEntryDeclarations env spec\.symbol with' SeLe4n/Testing/BootEntryContract.lean
 run_check "INVARIANT" rg -U -n '^    \| \[\] =>\n        throwError "boot-entry contract: no declaration exports' SeLe4n/Testing/BootEntryContract.lean
 run_negative_check "INVARIANT" rg -n 'logInfo m!"boot-entry contract: no declaration exports' SeLe4n/Testing/BootEntryContract.lean
@@ -5937,13 +5937,13 @@ run_check "INVARIANT" rg -U -n '^pub fn enter_lean_kernel\(\n    initialised: Le
 # `lean_box(0)` (`LeanBaseIoUnit`), which the discharge accepts and nothing
 # else; every seam checks it; and the link gate holds each declaration to the C
 # the Lean compiler generated, with the spelling decided per symbol.
-run_check "INVARIANT" rg -U -n '^#\[must_use = "a Lean initializer.s .IO. result owns a heap object[^\n]*\n[^\n]*\n#\[repr\(transparent\)\]\n#\[derive\(Debug\)\]\npub struct LeanIoResult\(Obj\);$' rust/sele4n-hal/src/lean_runtime/mod.rs
-run_check "INVARIANT" rg -U -n '^#\[repr\(transparent\)\]\n#\[derive\(Debug\)\]\npub struct LeanBaseIoUnit\(Obj\);$' rust/sele4n-hal/src/lean_runtime/mod.rs
-run_check "INVARIANT" rg -n '^pub unsafe fn discharge_base_io\(res: LeanBaseIoUnit, symbol: &str\) \{$' rust/sele4n-hal/src/lean_runtime/mod.rs
-run_check "INVARIANT" bash -lc "rg -U -n '^pub unsafe fn discharge_base_io\(res: LeanBaseIoUnit, symbol: &str\) \{\n    let o = res\.into_obj\(\);\n    if is_scalar\(o\) && unbox\(o\) == 0 \{\n        return;\n    \}' rust/sele4n-hal/src/lean_runtime/mod.rs"
+run_check "INVARIANT" rg -U -n '^#\[must_use = "a Lean initializer.s .IO. result owns a heap object[^\n]*\n[^\n]*\n#\[repr\(transparent\)\]\n#\[derive\(Debug\)\]\npub struct LeanIoResult\(Obj\);$' rust/sele4n-lean-runtime/src/lib.rs
+run_check "INVARIANT" rg -U -n '^#\[repr\(transparent\)\]\n#\[derive\(Debug\)\]\npub struct LeanBaseIoUnit\(Obj\);$' rust/sele4n-lean-runtime/src/lib.rs
+run_check "INVARIANT" rg -n '^pub unsafe fn discharge_base_io\(res: LeanBaseIoUnit, symbol: &str\) \{$' rust/sele4n-lean-runtime/src/lib.rs
+run_check "INVARIANT" bash -lc "rg -U -n '^pub unsafe fn discharge_base_io\(res: LeanBaseIoUnit, symbol: &str\) \{\n    let o = res\.into_obj\(\);\n    if is_scalar\(o\) && unbox\(o\) == 0 \{\n        return;\n    \}' rust/sele4n-lean-runtime/src/lib.rs"
 # NEGATIVE: the retired reading -- the discharge must not classify an export's
 # value as an `IO` result constructor.
-run_negative_check "INVARIANT" bash -lc "rg -U -n '^pub unsafe fn discharge_base_io[^\n]*\n([ \t][^\n]*\n|\n)*[^\n]*consume_io_result' rust/sele4n-hal/src/lean_runtime/mod.rs"
+run_negative_check "INVARIANT" bash -lc "rg -U -n '^pub unsafe fn discharge_base_io[^\n]*\n([ \t][^\n]*\n|\n)*[^\n]*consume_io_result' rust/sele4n-lean-runtime/src/lib.rs"
 run_check "INVARIANT" rg -n 'fn lean_per_core_timer_tick\(core_id: u64\) -> crate::lean_runtime::LeanBaseIoUnit;' rust/sele4n-hal/src/timer.rs
 run_check "INVARIANT" rg -n 'fn lean_secondary_kernel_main\(core_id: u64\) -> crate::lean_runtime::LeanBaseIoUnit;' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n 'fn lean_per_core_reschedule\(core_id: u64\) -> crate::lean_runtime::LeanBaseIoUnit;' rust/sele4n-hal/src/trap.rs
@@ -5959,7 +5959,7 @@ run_negative_check "INVARIANT" rg -n '^RETURN_TYPE_OVERRIDES' scripts/check_kern
 # The post-BP4.5 ABI audit's second half: every HAL definition the generated C
 # calls returns what the compiler declared -- a `BaseIO Unit` binding returns
 # `lean_box(0)` -- and the gate checks the HAL-PROVIDED direction too.
-run_check "INVARIANT" rg -n '^pub fn base_io_unit\(\) -> Obj \{$' rust/sele4n-hal/src/lean_runtime/mod.rs
+run_check "INVARIANT" rg -n '^pub fn base_io_unit\(\) -> Obj \{$' rust/sele4n-lean-runtime/src/lib.rs
 run_check "INVARIANT" rg -U -n '^pub extern "C" fn cache_ic_iallu\(\) -> crate::lean_runtime::Obj \{\n    crate::cache::ic_iallu\(\);\n    crate::lean_runtime::base_io_unit\(\)\n\}$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^    provided_mismatches = provided_signature_violations\(hal_definitions, extern_prototypes\)$' scripts/check_kernel_entry_exports.py
 run_check "INVARIANT" rg -n '^def exportResultViolation \(n : Name\) \(ty : Expr\) : MetaM \(Option String\) :=$' SeLe4n/Testing/ExportCommitDisciplineCensus.lean

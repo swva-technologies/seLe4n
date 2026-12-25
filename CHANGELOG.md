@@ -1,3 +1,60 @@
+## v0.37.194 — The Lean runtime becomes its own crate (WS-VZ VZ1.1)
+
+The kernel's Rust Lean runtime leaves the HAL and becomes the workspace crate
+`sele4n-lean-runtime`, so a user program that links Lean-compiled C (Odo's
+monitor cores, Odo X6) links the same runtime the kernel does. The kernel's
+behaviour does not change: the runtime's code moves file for file, and only
+its three ties to the HAL are cut.
+
+### The crate
+
+- `rust/sele4n-lean-runtime/` holds what was `rust/sele4n-hal/src/lean_runtime/`
+  (`mod.rs` is now `lib.rs`). It has no dependencies, is `no_std` without
+  `alloc`, and denies the same unsafe-documentation lints as the HAL.
+- What it takes from the program it is linked into is its `Platform` trait:
+  the allocator (`alloc`, `free`, `usable_size`), a diagnostic line and the
+  halt. The program installs one type with `lean_runtime_platform!`, which
+  defines the five link-time symbols the runtime calls, so a program with no
+  platform, or two, fails to link. The calls are direct calls to fixed
+  symbols, never through a pointer set at boot.
+- Its C entry points (`lean_nat_big_add`, `lean_mk_string`, ...) compile only
+  under its `exports` feature. The HAL's `hw_target` turns it on; a host build
+  defines none of them.
+- Its own tests install a private host heap per test thread
+  (`test_platform.rs`), so `cargo test -p sele4n-lean-runtime` links the crate
+  without the HAL: 43 tests, the 9,215-line conformance fixture among them.
+
+### The HAL
+
+- `rust/sele4n-hal/src/lean_platform.rs` is the kernel's platform: the kernel
+  heap (`lean_heap`), the boot UART and the system halt (`gic::halt_all`), as
+  the runtime used them before. A HAL test build keeps a private heap per test
+  thread, as the runtime's own test backend did.
+- The HAL names the crate `lean_runtime` (`pub use sele4n_lean_runtime as
+  lean_runtime`), so every `crate::lean_runtime::…` path in it is unchanged.
+
+### Gates
+
+- The archive builder takes the runtime's symbols from the runtime crate's
+  rlib and the allocator and `@[extern]` symbols from the HAL's
+  (`kernel_rlibs`, `check_hal_providers`), each class held to the crate that
+  provides it; four new self-test cases break each attribution.
+- `check_kernel_entry_exports.py` holds the runtime's `#[no_mangle]`
+  definitions to the C the Lean compiler calls them with, as it did while they
+  were HAL code.
+- The cross lane's clippy names the runtime beside the HAL, so its
+  `aarch64` code is still linted; the unsafe-justification scanner covers its
+  five `extern "Rust"` declarations.
+- `Cargo.lock` carries six `sele4n-*` crates (`scripts/version_locations.sh`).
+
+### Documentation
+
+README (and its eleven translations), `docs/DEVELOPMENT.md`,
+`docs/spec/SELE4N_SPEC.md` §6.2.5 and §12.1, `docs/CLAIM_EVIDENCE_INDEX.md`,
+`docs/REGISTERED_DEBT.md` (the WS-VZ row's early obligation discharged),
+`docs/agent_guide/WORKSTREAM_CONTEXT.md` and
+`docs/planning/HYPERVISOR_SUPPORT_PLAN.md` (VZ1.1 and Odo X6 landed).
+
 ## v0.37.190 — The kernel moves to Lean 4.37.1 (WS-SX SX53.3 part 3.9.6)
 
 The toolchain moves from Lean v4.28.0 to v4.37.1 in one cut: the proofs, the
