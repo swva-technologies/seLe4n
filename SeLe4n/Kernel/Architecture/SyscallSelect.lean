@@ -206,6 +206,27 @@ capability.  `none` when the lookup fails or the slot is empty. -/
 `seL4_MessageInfo_t`), read as a number below `2 ^ 52`. -/
 @[inline] def msgInfoWordLabel (w : UInt64) : Nat := (w >>> 12).toNat
 
+/-- The label a message-info word carries, read through a narrow word: a
+label of `256` or more names no operation (`SyscallId.ofLabel?_ge`), so every
+such label reads as `256` (`ofLabel?_labelOfWordSmall`). -/
+@[inline] def labelOfWordSmall (w : UInt64) : Nat :=
+  if (w >>> 12) < 256 then wordToNatSmall (w >>> 12) else 256
+
+/-- No operation's label is `256` or more. -/
+theorem SyscallId.ofLabel?_ge {n : Nat} (h : 256 ≤ n) : SyscallId.ofLabel? n = none := by
+  unfold SyscallId.ofLabel?
+  split <;> first | rfl | omega
+
+theorem ofLabel?_labelOfWordSmall (w : UInt64) :
+    SyscallId.ofLabel? (labelOfWordSmall w) = SyscallId.ofLabel? (msgInfoWordLabel w) := by
+  unfold labelOfWordSmall msgInfoWordLabel
+  split
+  · next h =>
+    rw [wordToNatSmall_eq (Nat.lt_trans (UInt64.lt_iff_toNat_lt.mp h) (by decide))]
+  · next h =>
+    have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp h)
+    rw [SyscallId.ofLabel?_ge (Nat.le_refl _), SyscallId.ofLabel?_ge (by simpa using this)]
+
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **The operation the trapped registers select** for the thread `tcb`
@@ -348,7 +369,7 @@ message-info word (`x1`), the thread's CSpace read on `st`.  No `Option`, no
 `Except`, no `CapType` is built.  The compiled selection
 (`selectedOperationCodeK`) reads its words from a register file; the entry's
 capture reads them from the trapped frame before it is saved. -/
-def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord capWord infoWord : UInt64) :
+noncomputable def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord capWord infoWord : UInt64) :
     Nat :=
   match Syscall.ofWord? sysWord with
   | none => SyscallId.encodingBound
@@ -372,6 +393,60 @@ def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord capWord infoWor
           | .irqHandler _ => selectionCodeImpl sys (some .irqHandler) label
           | .asidControl _ => selectionCodeImpl sys (some .asidControl) label
           | .asidPool _ => selectionCodeImpl sys (some .asidPool) label)
+
+/-- A selection reads its label only through `SyscallId.ofLabel?`. -/
+theorem selectionCodeImpl_congr_label (sys : Syscall) (ty : Option CapType) {a b : Nat}
+    (h : SyscallId.ofLabel? a = SyscallId.ofLabel? b) :
+    selectionCodeImpl sys ty a = selectionCodeImpl sys ty b := by
+  unfold selectionCodeImpl invocationCode labelCode
+  cases sys <;> simp only [h]
+
+theorem selectionCodeOfKind_congr_label (sys : Syscall) (k : KernelObjectType) {a b : Nat}
+    (h : SyscallId.ofLabel? a = SyscallId.ofLabel? b) :
+    selectionCodeOfKind sys k a = selectionCodeOfKind sys k b := by
+  unfold selectionCodeOfKind invocationCodeOfKind labelCodeOfKind
+  cases sys <;> simp only [h]
+
+/-- `operationCodeOfWords` with the label read through `labelOfWordSmall`, so
+no full-width word becomes a `Nat` (`operationCodeOfWords_eq_impl`). -/
+def operationCodeOfWordsImpl (st : SystemState) (tcb : TCB) (sysWord capWord infoWord : UInt64) :
+    Nat :=
+  match Syscall.ofWord? sysWord with
+  | none => SyscallId.encodingBound
+  | some sys =>
+    let label := labelOfWordSmall infoWord
+    lookupSlotK tcb (SeLe4n.CPtr.ofWord capWord) st
+      (fun _ _ _ _ => selectionCodeImpl sys none label)
+      (fun cnode slot =>
+        match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
+        | none => selectionCodeImpl sys none label
+        | some cap =>
+          match cap.target with
+          | .object id =>
+            match st.getObject? id with
+            | some o => selectionCodeOfKind sys o.objectType label
+            | none => selectionCodeImpl sys (some (.object none)) label
+          | .replyCap _ => selectionCodeImpl sys (some .replyCap) label
+          | .auditTrail _ => selectionCodeImpl sys (some .auditTrail) label
+          | .schedControl _ => selectionCodeImpl sys (some .schedControl) label
+          | .irqControl _ => selectionCodeImpl sys (some .irqControl) label
+          | .irqHandler _ => selectionCodeImpl sys (some .irqHandler) label
+          | .asidControl _ => selectionCodeImpl sys (some .asidControl) label
+          | .asidPool _ => selectionCodeImpl sys (some .asidPool) label)
+
+@[csimp] theorem operationCodeOfWords_eq_impl : @operationCodeOfWords = @operationCodeOfWordsImpl := by
+  funext st tcb sysWord capWord infoWord
+  unfold operationCodeOfWords operationCodeOfWordsImpl
+  have hL := ofLabel?_labelOfWordSmall infoWord
+  split
+  · rfl
+  · dsimp only
+    congr 1
+    all_goals repeat (apply funext; intro)
+    all_goals repeat' split
+    all_goals first
+      | exact (selectionCodeImpl_congr_label _ _ hL).symm
+      | exact (selectionCodeOfKind_congr_label _ _ hL).symm
 
 /-- **`selectedOperationCode` as compiled** (`selectedOperationCode_eq_k`):
 `operationCodeOfWords` on the register file's three words. -/

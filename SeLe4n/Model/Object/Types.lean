@@ -3275,9 +3275,10 @@ negated, narrowed (exact for every word `ofWord?` names a syscall by). -/
 @[inline] def numberOfWord (w : UInt64) : UInt32 := (0 - w).toUInt32
 
 /-- The syscall a register word names: the word negated, read as a number
-only below `2 ^ 32`, so a full-width word builds no heap number. -/
+only below `2 ^ 32` and through its low 32 bits, so a full-width word builds
+no heap number. -/
 @[inline] def ofWord? (w : UInt64) : Option Syscall :=
-  if (0 - w) < 0x100000000 then ofNumber? (0 - w).toNat else none
+  if (0 - w) < 0x100000000 then ofNumber? (0 - w).toUInt32.toNat else none
 
 theorem ofNumber?_number (s : Syscall) : ofNumber? s.number = some s := by
   cases s <;> rfl
@@ -3305,6 +3306,10 @@ theorem isSome_ofWord? (w : UInt64) : (ofWord? w).isSome = wordNames w := by
   generalize (0 - w) = v
   by_cases h : v < 0x100000000
   · rw [ite_eq_left h]
+    have hv32 : v.toUInt32.toNat = v.toNat := by
+      rw [UInt64.toNat_toUInt32]
+      exact Nat.mod_eq_of_lt (by simpa [UInt64.lt_iff_toNat_lt] using h)
+    rw [hv32]
     rcases Nat.lt_or_ge v.toNat 12 with hSmall | hSmall
     · have hv : v = UInt64.ofNat v.toNat := by simp
       rw [isSome_ofNumber?_small v.toNat hSmall, ← hv]
