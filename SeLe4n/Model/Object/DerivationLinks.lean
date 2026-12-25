@@ -35,7 +35,12 @@ child's previous link name the parent.  No slot but those two names its parent,
 so no step has to rewrite every child of a slot to give them another. -/
 inductive LinkField where
   | lastChild | firstChild | next | prev
-  deriving DecidableEq
+
+/-- `LinkField`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq LinkField :=
+  decEqVia LinkField.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- A reading of every slot's links. -/
 abbrev LinkView := SlotRef → LinkField → Option SlotRef
@@ -43,7 +48,7 @@ abbrev LinkView := SlotRef → LinkField → Option SlotRef
 namespace LinkView
 
 /-- `L` with link `f` of slot `r` replaced by `v`. -/
-def set (L : LinkView) (r : SlotRef) (f : LinkField) (v : Option SlotRef) : LinkView :=
+noncomputable def set (L : LinkView) (r : SlotRef) (f : LinkField) (v : Option SlotRef) : LinkView :=
   fun r' f' => if r' = r ∧ f' = f then v else L r' f'
 
 @[simp] theorem set_same (L : LinkView) (r : SlotRef) (f : LinkField) (v : Option SlotRef) :
@@ -900,7 +905,12 @@ end CapDerivationTree
 children, and its neighbours among its siblings. -/
 inductive TreeField where
   | parent | firstChild | lastChild | next | prev
-  deriving DecidableEq
+
+/-- `TreeField`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq TreeField :=
+  decEqVia TreeField.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- A reading of every slot's place in the tree. -/
 abbrev TreeView := SlotRef → TreeField → Option SlotRef

@@ -941,7 +941,12 @@ inductive ReadableStructure where
       (`refusalLedger_requires_full_dominance`) and no hidden write can move
       what such a reader sees. -/
   | declassificationRefusalLedger
-  deriving DecidableEq
+
+/-- `ReadableStructure`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq ReadableStructure :=
+  decEqVia ReadableStructure.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 namespace ReadableStructure
 

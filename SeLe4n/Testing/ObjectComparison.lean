@@ -20,6 +20,61 @@ in the order of the modules that declare their types.
 
 open SeLe4n SeLe4n.Model SeLe4n.Kernel
 
+namespace SeLe4n.Testing
+
+/-! The kernel's own equality and default of these types are proof-only
+(`noncomputable`, WS-KI KI2); the suites run comparisons and defaults over
+them, so they get computable ones here, which instance resolution prefers as
+the later declarations. -/
+
+/-- A register name compared by its number, for the suites. -/
+instance : DecidableEq SeLe4n.RegName := fun a b =>
+  decidable_of_iff (a.val = b.val) ⟨fun h => by cases a; cases b; cases h; rfl, fun h => h ▸ rfl⟩
+
+deriving instance DecidableEq for SeLe4n.Model.PagePermissions
+
+/-- The zero address, as the kernel's proof-only default. -/
+instance : Inhabited SeLe4n.PAddr := ⟨SeLe4n.PAddr.ofWord 0⟩
+
+deriving instance DecidableEq for SeLe4n.Kernel.ReadableStructure,
+  SeLe4n.Kernel.CoreDispatch.ContextSwitchSite, SeLe4n.Model.Syscall,
+  SeLe4n.Model.LinkField, SeLe4n.Model.TreeField, SeLe4n.Kernel.RefusalSeamClass,
+  SeLe4n.Kernel.Architecture.PageTableLevel, SeLe4n.Kernel.Architecture.CacheBarrierKind,
+  SeLe4n.Kernel.Architecture.KernelCodeWriteSite, SeLe4n.Kernel.KernelOperation,
+  SeLe4n.Platform.RPi5.BCM2712Config, SeLe4n.Irq
+
+deriving instance Inhabited for SeLe4n.Kernel.Concurrency.RwLockState, SeLe4n.ReplyId,
+  SeLe4n.SchedContextId, SeLe4n.InterruptLineSet, SeLe4n.Model.SyscallId,
+  SeLe4n.Kernel.Architecture.TlbInvalidation,
+  SeLe4n.Kernel.Architecture.TlbShootdownDescriptor,
+  SeLe4n.Kernel.Architecture.SyscallReturnFrame
+
+/-- The null capability pointer, as the kernel's proof-only default. -/
+instance : Inhabited SeLe4n.CPtr := ⟨SeLe4n.CPtr.ofNat 0⟩
+
+/-- The empty reply object, as the kernel's proof-only default. -/
+instance : Inhabited SeLe4n.Kernel.Reply := ⟨SeLe4n.Kernel.Reply.empty SeLe4n.ReplyId.sentinel⟩
+
+/-- Taints compared as the compiled kernel compares them. -/
+instance : DecidableEq SeLe4n.Kernel.DeclassificationTaint :=
+  SeLe4n.Kernel.DeclassificationTaint.decEqImpl
+
+/-- A register name hashed by its number, for the suites. -/
+instance : Hashable SeLe4n.RegName := ⟨fun r => hash r.val⟩
+
+/-- A register value hashed by its word, for the suites. -/
+instance : Hashable SeLe4n.RegValue := ⟨fun r => hash r.word⟩
+
+/-- Faults compared by the suites' decidable equality. -/
+instance : BEq SeLe4n.Model.Fault := instBEqOfDecidableEq
+
+/-- Whether a sequence covers a kind, for the suites. -/
+instance (s : SeLe4n.Kernel.Architecture.CacheBarrierSequence)
+    (k : SeLe4n.Kernel.Architecture.CacheBarrierKind) : Decidable (s.covers k) :=
+  inferInstanceAs (Decidable (k ∈ s.leaves))
+
+end SeLe4n.Testing
+
 namespace SeLe4n.Kernel.RobinHood
 
 instance [BEq α] [Hashable α] : Inhabited (RHTable α β) where

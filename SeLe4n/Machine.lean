@@ -27,7 +27,14 @@ open Kernel.Concurrency (numCores CoreId bootCoreId)
     between register indices and other Nat-typed fields. -/
 structure RegName where
   val : Nat
-  deriving DecidableEq, Hashable
+
+/-- `RegName`'s equality and hash, for proofs only: no kernel code compares or
+hashes a register name, so neither compiles (WS-KI KI2). -/
+noncomputable instance : DecidableEq RegName :=
+  decEqVia RegName.val fun a b h => by cases a; cases b; cases h; rfl
+
+@[inherit_doc instDecidableEqRegName]
+noncomputable instance : Hashable RegName := ⟨fun r => hash r.val⟩
 
 namespace RegName
 
@@ -71,7 +78,11 @@ end RegName
 structure RegValue where
   /-- The register's machine word. -/
   word : UInt64
-  deriving DecidableEq, Hashable
+  deriving DecidableEq
+
+/-- `RegValue`'s hash, for proofs only: no kernel code hashes a register value,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Hashable RegValue := ⟨fun r => hash r.word⟩
 
 namespace RegValue
 
@@ -1403,7 +1414,10 @@ structure InterruptLineSet where
   w2 : UInt64 := 0
   w3 : UInt64 := 0
   w4 : UInt64 := 0
-  deriving Inhabited
+
+/-- `InterruptLineSet`'s default, for proofs only: no kernel code asks for one, so it
+compiles to nothing (WS-KI KI2). -/
+noncomputable instance : Inhabited InterruptLineSet := ⟨by first | (constructor <;> exact default) | constructor⟩
 
 namespace InterruptLineSet
 

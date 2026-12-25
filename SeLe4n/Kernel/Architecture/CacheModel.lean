@@ -358,7 +358,12 @@ inductive CacheBarrierKind where
   | dsb_ish  : CacheBarrierKind
   | isb      : CacheBarrierKind
   | dmb_ish  : CacheBarrierKind
-  deriving DecidableEq
+
+/-- `CacheBarrierKind`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq CacheBarrierKind :=
+  decEqVia CacheBarrierKind.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- AK3-G (A-M04 / MEDIUM): Abstract predicate asserting that the cache
     state was reached via a correctly-ordered D→I pipeline sequence:

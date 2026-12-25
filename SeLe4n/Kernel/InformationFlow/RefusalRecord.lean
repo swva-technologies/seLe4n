@@ -858,7 +858,12 @@ inductive RefusalSeamClass where
       recording every one of them would swamp a ring sized for policy
       exceptions and hand any subject a cheap way to evict evidence. -/
   | exempt
-  deriving DecidableEq
+
+/-- `RefusalSeamClass`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq RefusalSeamClass :=
+  decEqVia RefusalSeamClass.ctorIdx fun a b h => by
+    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- WS-SM SM9.B.9: **the classification**, total over `SyscallId` with no
 wildcard.

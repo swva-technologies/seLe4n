@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Testing.ObjectRepr
 import SeLe4n.Kernel.Architecture.CacheModel
 import SeLe4n.Kernel.Architecture.PerCoreCacheModel
 import SeLe4n.Kernel.Lifecycle.Operations.RetypeWrappers

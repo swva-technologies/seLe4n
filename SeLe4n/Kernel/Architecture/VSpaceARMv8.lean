@@ -280,7 +280,9 @@ noncomputable def ARMv8VSpace.mapPage (vs : ARMv8VSpace) (va : VAddr) (pa : PAdd
 inductive VSpaceWalkError where
   | shadowUnmapFailed  : VSpaceWalkError
   | walkFailedAtLevel  : PageTableLevel → VSpaceWalkError
-  deriving DecidableEq
+
+-- Proof-only, as `PageTableLevel`'s equality is (WS-KI KI2).
+deriving noncomputable instance DecidableEq for VSpaceWalkError
 
 /-- Unmap a virtual address. Updates both hardware page table and shadow.
     AI2-B (M-14): Returns `Except VSpaceWalkError` to surface HW walk failures

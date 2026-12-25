@@ -259,8 +259,10 @@ namespace DeclassificationTaint
 
 /-- WS-SM SM9.D.1: two taints are equal exactly when their data fields are —
 the proof field is irrelevant, definitionally.  Written by hand rather than
-derived because `deriving DecidableEq` has no instance for a `Prop` field. -/
-instance : DecidableEq DeclassificationTaint := fun a b =>
+derived because `deriving DecidableEq` has no instance for a `Prop` field.
+Compiled code runs `decEqImpl` in its place (`instDecidableEq_eq_impl`), so
+this one compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq DeclassificationTaint := fun a b =>
   if h : a.saturated = b.saturated ∧ a.tags = b.tags then
     .isTrue (by
       obtain ⟨hs, ht⟩ := h

@@ -2354,7 +2354,9 @@ and the per-core scheduler steps. -/
 inductive PerCoreOperation where
   | kernel (op : KernelOperation)
   | scheduler (op : PerCoreSchedulerOperation)
-  deriving DecidableEq
+
+-- Proof-only, as `KernelOperation`'s equality is (WS-KI KI2).
+deriving noncomputable instance DecidableEq for PerCoreOperation
 
 def PerCoreOperation.all : List PerCoreOperation :=
   KernelOperation.all.map .kernel ++ PerCoreSchedulerOperation.all.map .scheduler

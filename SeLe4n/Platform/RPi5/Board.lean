@@ -194,7 +194,11 @@ structure BCM2712Config where
   /-- **WS-BP BP7.10**: one past the RAM the deployment declares in the first
       gigabyte, `[rpi5RamOrigin, lowRamTop)`. -/
   lowRamTop : Nat := rpi5FirstGigabyteTop
-  deriving DecidableEq
+
+/-- `BCM2712Config`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq BCM2712Config :=
+  decEqVia (fun c => (c.ramSize, c.lowRamTop)) fun a b h => by cases a; cases b; cases h; rfl
 
 /-- V4-D: Default BCM2712 configuration (4 GB model). -/
 def bcm2712DefaultConfig : BCM2712Config := {}

@@ -27,7 +27,13 @@ structure PagePermissions where
   execute : Bool := false
   user : Bool := false
   cacheable : Bool := true
-  deriving DecidableEq, Inhabited
+  deriving Inhabited
+
+/-- `PagePermissions`'s equality, for proofs only: no kernel code compares two of them,
+so it compiles to nothing (WS-KI KI2). -/
+noncomputable instance : DecidableEq PagePermissions :=
+  decEqVia (fun p => (p.read, p.write, p.execute, p.user, p.cacheable)) fun a b h => by
+    cases a; cases b; cases h; rfl
 
 instance : BEq PagePermissions where
   beq a b := a.read == b.read && a.write == b.write && a.execute == b.execute &&

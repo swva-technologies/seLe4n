@@ -76,8 +76,10 @@ inductive Fault where
   deriving DecidableEq
 
 /-- WS-RR RR4.2: `BEq` derived from the decidable equality, so the two agree
-by construction rather than by a second hand-written traversal. -/
-instance : BEq Fault := instBEqOfDecidableEq
+by construction rather than by a second hand-written traversal.  For proofs
+only: no kernel code compares two faults with it, so it compiles to nothing
+(WS-KI KI2). -/
+noncomputable instance : BEq Fault := instBEqOfDecidableEq
 
 /-- WS-RR RR4.2: and the agreement, as an instance — `f == g` reflects
 `f = g`, which is what lets a `==` guard in executable code stand in for a
