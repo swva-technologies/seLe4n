@@ -710,7 +710,7 @@ def fpAccessEntryStep (st : SystemState) (coreId : UInt64) (live : Option FpCont
 /-- **WS-BP BP7.9**: what the HAL does with the switch's outcome — load the
 answered context and lift the trap, or nothing (the restore then leaves the trap
 armed). -/
-def applyFpAccessOutcome : Architecture.FpAccessOutcome → BaseIO Unit
+noncomputable def applyFpAccessOutcome : Architecture.FpAccessOutcome → BaseIO Unit
   | .load ctx => Platform.FFI.loadFpContext ctx
   | .retry => pure ()
   | .inert => pure ()

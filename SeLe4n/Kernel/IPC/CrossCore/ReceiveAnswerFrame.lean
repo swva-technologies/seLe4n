@@ -24,10 +24,10 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
 /-- What the stage reads off the answered thread: its IPC state and its message. -/
-def tcbAnswerReads (t : TCB) : ThreadIpcState × Option IpcMessage := (t.ipcState, t.pendingMessage)
+noncomputable def tcbAnswerReads (t : TCB) : ThreadIpcState × Option IpcMessage := (t.ipcState, t.pendingMessage)
 
 /-- The answered thread's IPC state and message, read off an object. -/
-def answerReadsOf : Option KernelObject → Option (ThreadIpcState × Option IpcMessage)
+noncomputable def answerReadsOf : Option KernelObject → Option (ThreadIpcState × Option IpcMessage)
   | some (.tcb t) => some (tcbAnswerReads t)
   | _ => none
 

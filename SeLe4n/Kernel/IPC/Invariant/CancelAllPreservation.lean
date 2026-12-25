@@ -155,7 +155,7 @@ theorem endpointWaiterCancellable_blocked {st : SystemState} {endpointId : SeLe4
 
 /-- The receive completion with no message, the first of the two stores a
 cancelled waiter's TCB write is read as. -/
-@[reducible] def endedWaiterTcb (x : TCB) : TCB :=
+@[reducible] noncomputable def endedWaiterTcb (x : TCB) : TCB :=
   TCB.setIpcState { x with pendingMessage := none, pendingReceiveReplyCode := 0 } .ready
 
 /-- **A detached waiter whose IPC is ended closes the bundle**: a thread `t`,

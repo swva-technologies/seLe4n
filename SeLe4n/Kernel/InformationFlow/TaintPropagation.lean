@@ -471,7 +471,7 @@ theorem declassifyPlanOperand?_some {st : SystemState} {tid : SeLe4n.ThreadId}
 /-- WS-SX SX6.7: **the capability a signal's plan reads** — the invoked
 notification capability of a `.notificationSignal`, extra capability 0 of a
 `.declassifySignal` (`declassifyPlanOperand?`). -/
-def signalPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def signalPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : Option Capability :=
   if decoded.syscallId = .declassifySignal then
     declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
@@ -1184,7 +1184,7 @@ def syscallTaintPlan (st : SystemState) (tid : SeLe4n.ThreadId)
 server to the caller its reply answers (`replyRecvReplyLegEdges`), nothing
 cleared, bypassed or originated.  The flow a reply-receive whose reply was
 delivered carries, whatever its receive leg then did. -/
-def replyRecvReplyLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvReplyLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : TaintPlan :=
   { edges := replyRecvReplyLegEdges st tid decoded }
 
@@ -1192,7 +1192,7 @@ def replyRecvReplyLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
 receiver from its bound notification and from the head sender of the endpoint
 it receives on (`receiverTaintEdges`), read on the state the receive runs on,
 nothing cleared, bypassed or originated. -/
-def replyRecvReceiveLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvReceiveLegPlan (st : SystemState) (tid : SeLe4n.ThreadId)
     (epId : SeLe4n.ObjId) : TaintPlan :=
   { edges := receiverTaintEdges st tid epId }
 
@@ -1590,24 +1590,6 @@ theorem _root_.SeLe4n.Model.SystemState.mapObjectAt_objectsAgreeOffTaint (s : Sy
     split
     · simp only [Option.map_map, Function.comp_def, hf]
     · rfl
-
-/-- Erasing an object's taint words keeps its kind. -/
-@[simp] theorem _root_.SeLe4n.Model.KernelObject.objectType_eraseTaint (o : KernelObject) :
-    o.eraseTaint.objectType = o.objectType := by
-  cases o <;> rfl
-
-/-- WS-ZA ZA5.12: a store equal off its taint words, under the same lifecycle
-metadata, keeps the metadata consistent with the store: no taint write changes
-an object's kind. -/
-theorem _root_.SeLe4n.Model.SystemState.objectsAgreeOffTaint.objectTypeMetadataConsistent
-    {st st' : SystemState} (h : st.objectsAgreeOffTaint st') (hL : st'.lifecycle = st.lifecycle)
-    (hC : st.objectTypeMetadataConsistent) : st'.objectTypeMetadataConsistent := by
-  intro oid
-  have e := congrArg (Option.map KernelObject.objectType) (h oid)
-  simp only [Option.map_map, Function.comp_def, KernelObject.objectType_eraseTaint] at e
-  unfold SystemState.lookupObjectTypeMeta at *
-  rw [hL, e]
-  exact hC oid
 
 @[simp] theorem _root_.SeLe4n.Model.SystemState.mapObjectAt_size (s : SystemState)
     (k : SeLe4n.ObjId) (f : KernelObject → KernelObject) :

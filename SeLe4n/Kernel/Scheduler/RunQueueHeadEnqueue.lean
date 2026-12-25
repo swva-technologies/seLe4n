@@ -243,7 +243,7 @@ theorem runEnqueueHeadOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : 
   replace h := h.eq; rw [h]
 
 /-- Core `c`'s ends once `t` is head-enqueued there at `p`. -/
-def runEnqueueHeadEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
+noncomputable def runEnqueueHeadEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : RunQueueEnds :=
   if (st.runLinkOn c t).queued then st.scheduler.runQueueEndsOnCore c
   else (st.scheduler.runQueueEndsOnCore c).prepend (st.runDomainOf t) p t

@@ -302,7 +302,7 @@ theorem sweptQueue_wellFormed
 
 /-- **WS-RR RR7.22 (residual)**: the TCB `restoreToReadyStaging` installs, named
 so proofs can quantify over it. -/
-def restoredTcb (tcb : TCB) (restart : Bool) : TCB :=
+noncomputable def restoredTcb (tcb : TCB) (restart : Bool) : TCB :=
   if restart then tcb.restoredToRestart else tcb.restoredToReady
 
 /-- The restore *is* that store — the lookup-then-write reading of the in-place
@@ -439,7 +439,7 @@ Parameterised by the staged frame so the plain restore (`resumeThreadOnCore`'s
 spelling) and the cancellation restore (set to restart) are one subject; the
 queue shape does not depend on which frame is staged, and saying so once is what
 keeps the two spellings from acquiring two answers. -/
-def sweptAndRestored (st : SystemState) (v : SeLe4n.ThreadId)
+noncomputable def sweptAndRestored (st : SystemState) (v : SeLe4n.ThreadId)
     (restart : Bool) : SystemState :=
   Lifecycle.Suspend.restoreToReadyStaging (removeFromAllEndpointQueues st v) v restart
 

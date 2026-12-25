@@ -68,7 +68,7 @@ context's own release link names (WS-ZA ZA6.3), read at the state the purge runs
 on — the context's binding cleared, which moves no link.  An unheld context is
 placed on no queue, so nothing else is written.  The suspend pipeline's G3 reads
 it at its post-revert state. -/
-def cancelDonationArmReplenishCores (st : SystemState) (_tid : SeLe4n.ThreadId)
+noncomputable def cancelDonationArmReplenishCores (st : SystemState) (_tid : SeLe4n.ThreadId)
     (tcb : TCB) : List CoreId :=
   match tcb.schedContextBinding with
   | .unbound => []
@@ -84,7 +84,7 @@ thread's binding is cleared when that thread resolves, at the pre-state when it
 does not.  It swept every core on the second arm while the purge had no core to
 read.  A context bound to nothing has no binding to release, hence the empty
 list. -/
-def releaseSchedContextBindingReplenishCores (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def releaseSchedContextBindingReplenishCores (st : SystemState) (scId : SeLe4n.SchedContextId)
     (sc : SchedContext) : List CoreId :=
   match sc.boundThread with
   | none => []
@@ -214,7 +214,7 @@ def preRetypeCleanupWriteSetOf (st : SystemState) (currentObj : KernelObject) :
 /-- **`v0.35.169`: the cores the pre-retype cleanup moves a RESERVATION on**, as
 a function of the object being destroyed — the TCB arm's donation cores, the
 SchedContext arm's release cores, and nothing for any other kind. -/
-def preRetypeCleanupReplenishCoresOf (st : SystemState) (target : SeLe4n.ObjId)
+noncomputable def preRetypeCleanupReplenishCoresOf (st : SystemState) (target : SeLe4n.ObjId)
     (currentObj : KernelObject) : List CoreId :=
   match currentObj with
   | .tcb tcb => cancelDonationArmReplenishCores st tcb.tid tcb

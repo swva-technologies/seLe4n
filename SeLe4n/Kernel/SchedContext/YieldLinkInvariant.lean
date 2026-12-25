@@ -25,7 +25,7 @@ open SeLe4n.Model
 
 /-- WS-ZA ZA6.6: the yield codes a slot holds: a thread's yield-to code first,
 a context's yield-from code second, `0` for every other end. -/
-def objYieldCodes : Option KernelObject → UInt64 × UInt64
+noncomputable def objYieldCodes : Option KernelObject → UInt64 × UInt64
   | some (.tcb t) => (t.yieldToCode, 0)
   | some (.schedContext sc) => (0, sc.yieldFromCode)
   | _ => (0, 0)

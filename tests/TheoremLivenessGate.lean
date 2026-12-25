@@ -8,13 +8,12 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 import Lean
 import SeLe4n.Testing.TheoremLiveness
 import SeLe4n.Testing.TheoremLivenessWitnesses
-import SeLe4n.Testing.TheoremLivenessFrozenWitness
 open Lean SeLe4n.Testing.TheoremLiveness
 
 /-!
 # The theorem-liveness gate
 
-Every hand-written theorem of the kernel library outside the frozen stack is
+Every hand-written theorem of the kernel library is
 reached from a root along the reference graph the built environment records
 (`SeLe4n.Testing.TheoremLiveness`), or is named in the pin file
 (`scripts/theorem_liveness_pins.txt`) with its reason; the two are compared
@@ -37,8 +36,8 @@ source lines, the unrooted theorems, those live only through an anchor (a
 matched line or a snippet module's name), and each exact copy of another classified theorem (its type
 equal up to bound and universe names) beside the theorem it copies.  The
 gate fails on each such copy the duplicate-exemption file
-(`--duplicate-exemptions`) does not name with its reason, and on a
-frozen-stack copy it does not name (`duplicateFailures`, WS-SX SX50).
+(`--duplicate-exemptions`) does not name with its reason (`duplicateFailures`,
+WS-SX SX50).
 
 `scanModule` runs in a process of its own per module (`--scan M`, this
 executable), several at once: first every module whose `example`s can root
@@ -54,16 +53,10 @@ confirm is dropped, so a verdict never rests on the `.ilean`'s collapse of a
 local into one of the module's constants.
 -/
 
-/-- The frozen stack's modules (WS-FZ keeps them): a module under one of these is
-outside the population. -/
-def frozenPrefixes : Array Name :=
-  #[`SeLe4n.Kernel.FrozenOps, `SeLe4n.Model.FrozenState, `SeLe4n.Model.FreezeProofs]
-
 /-- The census modules: every constant of one is a root. -/
 def censusPrefix : Name := `SeLe4n.Testing
 
 def witnessModule : Name := `SeLe4n.Testing.TheoremLivenessWitnesses
-def frozenWitnessModule : Name := `SeLe4n.Testing.TheoremLivenessFrozenWitness
 
 -- The gate's own test-module witness: this `#check` is the only thing that
 -- names `testRootedWitness`, and it leaves no constant, only an `.ilean` use.
@@ -101,10 +94,8 @@ def runWitnesses (env : Environment) (csimp : NameHashSet) (consts : Array (Name
     (fwd : Std.HashMap Name (Array Name)) (testNames exampleNames snippetNames : Array Name)
     (spans : Std.HashMap String (Array (Nat × Nat))) : CoreM (Array String) := do
   let W := witnessModule
-  let mine := consts.filter fun (n, _) =>
-    moduleOf env n == some W || moduleOf env n == some frozenWitnessModule
-  let frozen := (· == frozenWitnessModule)
-  let pop ← population env csimp mine fun m => !frozen m
+  let mine := consts.filter fun (n, _) => moduleOf env n == some W
+  let pop ← population env csimp mine fun _ => true
   let ownRoots := constantRoots env csimp mine ++ testNames ++ (← implicitSimpRoots pop)
   let codeRoots := ownRoots ++ exampleNames
   let v := classify env fwd pop (codeRoots ++ (← anchoredAmong env spans pop) ++ snippetNames)
@@ -138,9 +129,6 @@ def runWitnesses (env : Environment) (csimp : NameHashSet) (consts : Array (Name
   let named : Std.HashSet (Name × Name) := ({} : Std.HashSet (Name × Name)).insert (w "a", w "b")
   unless confirmed #[(w "a", w "b"), (w "a", w "c")] named == #[(w "a", w "b")] do
     out := out.push "confirmed kept a candidate the source does not name, or dropped one it names"
-  let fz := frozenWitnessModule ++ `frozenWitness
-  unless ← classifiable env csimp fz do out := out.push "frozenWitness is not classifiable"
-  if pop.contains fz || v.unrooted.contains fz then out := out.push "frozenWitness was not excluded by its module"
   -- the pins compared both ways
   let r := reconcile #[w "a", w "b"] #[(toString (w "a"), "kept"), (toString (w "c"), "kept")]
   unless r.size == 2 && (r[0]!.startsWith "UNROOTED THEOREM") && (r[1]!.startsWith "STALE PIN") do
@@ -163,19 +151,15 @@ def runWitnesses (env : Environment) (csimp : NameHashSet) (consts : Array (Name
   let dg := duplicateGroups env #[w "dupWitnessLeft", w "dupWitnessRight", w "dupWitnessNear"]
   unless dg == #[#[w "dupWitnessLeft", w "dupWitnessRight"]] do
     out := out.push s!"duplicate witness: {dg}"
-  -- a frozen-stack copy is set aside only by its exemption, and the exemptions only shrink
-  let fz (n : Name) : Bool := n == w "a"
-  let r := duplicateFailures #[#[w "a", w "b"], #[w "c", w "d"]] fz
+  -- a copy is set aside only by its exemption, and the exemptions only shrink
+  let r := duplicateFailures #[#[w "a", w "b"], #[w "c", w "d"]]
     #[(toString (w "a"), "kept"), (toString (w "e"), "kept")]
   unless r.size == 2 && r[0]!.startsWith s!"DUPLICATE THEOREM {w "d"}:" &&
       r[1]!.startsWith s!"STALE DUPLICATE EXEMPTION {w "e"}:" do
     out := out.push s!"duplicate exemption witness: {r}"
-  let r := duplicateFailures #[#[w "a", w "b"]] fz #[]
-  unless r.size == 1 && r[0]!.startsWith s!"UNEXEMPTED FROZEN DUPLICATE {w "a"}:" do
-    out := out.push s!"unexempted frozen duplicate witness: {r}"
-  -- an exemption sets aside the member it names outside the frozen stack too,
-  -- and only that member: a third copy in the group is still reported
-  let r := duplicateFailures #[#[w "c", w "d", w "e"]] fz #[(toString (w "d"), "kept")]
+  -- an exemption sets aside only the member it names: a third copy in the group
+  -- is still reported
+  let r := duplicateFailures #[#[w "c", w "d", w "e"]] #[(toString (w "d"), "kept")]
   unless r.size == 1 && r[0]!.startsWith s!"DUPLICATE THEOREM {w "e"}:" do
     out := out.push s!"exempted live duplicate witness: {r}"
   return out
@@ -284,16 +268,12 @@ unsafe def main (args : List String) : IO UInt32 := do
   let mut snippetNames := #[]
   for t in snippets do snippetNames := snippetNames ++ (← testModuleNames env index t)
   if snippetNames.isEmpty then failures := failures.push "the snippet modules name nothing"
-  for p in frozenPrefixes do
-    unless env.header.moduleNames.any (p.isPrefixOf ·) do
-      failures := failures.push s!"frozen-stack prefix {p} matches no module"
-  let frozen (m : Name) : Bool := frozenPrefixes.any (·.isPrefixOf m)
   let census (m : Name) : Bool := censusPrefix.isPrefixOf m || m == `Main
   let print := args.contains "--print"
   let pins ← IO.ofExcept (readPins (← IO.FS.readFile pinsF))
   let exempt ← IO.ofExcept (readPins (← IO.FS.readFile dupExemptF))
   let act : CoreM (Array String × Array Name × Verdict × Array Name × Array String) := do
-    let pop ← population env csimp consts fun m => m.getRoot == `SeLe4n && !census m && !frozen m
+    let pop ← population env csimp consts fun m => m.getRoot == `SeLe4n && !census m
     let censusRoots := consts.filterMap fun (n, _) =>
       if (moduleOf env n).map census |>.getD false then some (owner env n) else none
     let anchored := (← anchoredAmong env spans pop) ++ snippetNames ++ snippetExamples
@@ -324,11 +304,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     -- the anchor-only rule: kept only as a claim, a closed statement or a
     -- security-relevant result, or as what one of those names
     let ws := ws ++ anchorOnlyUnkept env fwd v.unrooted anchorOnly pins
-    -- exact copies, over the population and the frozen stack (WS-SX SX50)
-    let dupPop ← population env csimp consts fun m => m.getRoot == `SeLe4n && !census m
-    let groups := duplicateGroups env dupPop
-    let ws := ws ++ duplicateFailures groups
-      (fun n => (moduleOf env n).map frozen |>.getD false) exempt
+    -- exact copies, over the population (WS-SX SX50)
+    let groups := duplicateGroups env pop
+    let ws := ws ++ duplicateFailures groups exempt
     let mut report := #[]
     if print then
       let row (tag : String) (n : Name) (extra : String) : CoreM String := do

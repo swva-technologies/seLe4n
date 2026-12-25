@@ -56,7 +56,7 @@ def installIrqNodes (n : Nat) (ist : IntermediateState) : IntermediateState :=
 
 /-- **No object holds one of the first `n` lines' node ids**: what the install
 needs to only add (`installIrqNodes_objects_cases`). -/
-def irqNodesFresh (n : Nat) (st : SystemState) : Bool :=
+noncomputable def irqNodesFresh (n : Nat) (st : SystemState) : Bool :=
   decide (n ≤ InterruptLineSet.capacity) && (List.range n).all fun l => (st.getObject? (irqNodeId l)).isNone
 
 -- ============================================================================

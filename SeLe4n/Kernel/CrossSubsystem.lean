@@ -64,7 +64,7 @@ open SeLe4n.Model
 
     Takes the objects table directly (not SystemState) to ensure the predicate
     is independent of non-object state fields (machine, scheduler, etc.). -/
-private def collectQueueMembers
+private noncomputable def collectQueueMembers
     (objects : SeLe4n.Model.ObjectStore)
     (start : Option SeLe4n.ThreadId)
     (fuel : Nat) : Option (List SeLe4n.ThreadId) :=
@@ -1109,7 +1109,7 @@ and **nothing else** — no index, no kind table, no ASID table — which is the
 whole point of the primitive, so its list is the one field rather than
 `storeObject_modifiedFields`.  Consumed by the three theorems below, one per
 spelling of the rewrite. -/
-def rewriteObject_modifiedFields : List StateField :=
+noncomputable def rewriteObject_modifiedFields : List StateField :=
   [.objects]
 
 theorem rewriteObject_preservesFieldsOutside

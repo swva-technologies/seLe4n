@@ -920,7 +920,7 @@ theorem handleTlbShootdownReqOnCore_idempotent (st : SystemState)
 
 /-- **WS-SM SM7.F.3**: the drain half of the catch-up's per-target step,
 keyed on this commit's round window `(lo, hi]`. -/
-def tlbShootdownDrainOnCoreInWindow (st : SystemState) (c : CoreId)
+noncomputable def tlbShootdownDrainOnCoreInWindow (st : SystemState) (c : CoreId)
     (lo hi : Nat) : SystemState × List TlbShootdownDescriptor :=
   let (drained, sd') := drainShootdownsInWindow st.tlbShootdown c lo hi
   ({ st with tlbShootdown := sd' }, drained)
@@ -929,7 +929,7 @@ def tlbShootdownDrainOnCoreInWindow (st : SystemState) (c : CoreId)
 step — drain this commit's own descriptors, retire them on the TLB view,
 acknowledge.  Identical in shape to `handleTlbShootdownReqOnCore`; the
 only difference is which descriptors the drain claims. -/
-def handleTlbShootdownReqOnCoreInWindow (st : SystemState) (c : CoreId)
+noncomputable def handleTlbShootdownReqOnCoreInWindow (st : SystemState) (c : CoreId)
     (lo hi : Nat) : SystemState :=
   let (st', drained) := tlbShootdownDrainOnCoreInWindow st c lo hi
   -- **PR #854 review**: the window handler acknowledges `hi` — the round it
@@ -2164,7 +2164,7 @@ theorem vspaceMapPageCheckedWithShootdownFromState_remap_posts
 
 /-- **WS-SM SM7.B.9**: **production entry point** — per-page TLB flush
 with shootdown round. -/
-def tlbFlushByPageWithShootdown (executingCore : CoreId)
+noncomputable def tlbFlushByPageWithShootdown (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match tlbFlushByPage asid vaddr st with
@@ -2475,7 +2475,7 @@ Equal to the state (`SystemState.with_shootdownAsidOpsSpare`). -/
 descriptor this commit's window left on a changed core carries the operand of
 the first one — one round, one operand — the deduplicated list is that operand
 alone; otherwise the specification's list is built. -/
-def shootdownPostedOpsOfOne (changed : List CoreId) (lo : Nat) (post : SystemState) :
+noncomputable def shootdownPostedOpsOfOne (changed : List CoreId) (lo : Nat) (post : SystemState) :
     List TlbInvalidation :=
   match changed with
   | [] => []

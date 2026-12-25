@@ -240,7 +240,7 @@ holder and `target` both promotable to valid threads; a frame heading an unheld
 context pops as `unheldPopCommits` admits; a frame heading nothing pops
 nothing.  It is the whole refusal surface of `replyRecvPopDonation`
 (`replyRecvPopDonation_ok_iff_commits`). -/
-def replyRecvPopCommits (st : SystemState) (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
+noncomputable def replyRecvPopCommits (st : SystemState) (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
     Bool :=
   match replyFrameHeadHolder? st rid with
   | some (scId, holder) =>

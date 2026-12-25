@@ -9,7 +9,6 @@
 
 import SeLe4n.Model.Builder
 import SeLe4n.Model.Object.Unshare
-import SeLe4n.Model.FreezeProofs
 import SeLe4n.Kernel.API
 -- WS-SM SM5.E: idle-thread identities (`idleThreadId` etc.) moved upstream so
 -- the per-core dispatcher can reference them; the boot installers below consume
@@ -3398,7 +3397,7 @@ issues. Production boot paths should still use `bootFromPlatformChecked`.
 
 **Warning categories**:
 - Duplicate object IDs: "duplicate object ID: {n} (last-wins)" -/
-def bootFromPlatformWithWarnings (config : PlatformConfig)
+noncomputable def bootFromPlatformWithWarnings (config : PlatformConfig)
     : IntermediateState × List String :=
   let objWarnings := if objectIdsUnique config.initialObjects then []
     else config.initialObjects.foldl (fun (acc : List Nat × List String) entry =>
@@ -3424,19 +3423,11 @@ theorem bootFromPlatformWithWarnings_wellFormed_no_warnings (config : PlatformCo
 /-! ### U6-G: Boot-to-Runtime Invariant Bridge
 
 The invariant bridge connects boot-time validity (`bootFromPlatform_valid`)
-to runtime invariants (`proofLayerInvariantBundle`) through the freeze
-transformation. Three intermediate composition lemmas:
-
-1. **Boot→Intermediate**: `bootFromPlatform_valid` establishes 3 structural
-   invariants. The empty-config case establishes the full runtime bundle:
-   the boot's empty state is of linked boot shape
-   (`emptyBoot_bootLinkedShape`, after `proofLayerInvariantBundle_of_bootLinkedShape`).
-
-2. **Intermediate→Frozen**: `freeze_preserves_invariants` transfers the
-   API invariant bundle across freeze (existential witness).
-
-3. **Frozen→Runtime**: `apiInvariantBundle_frozenDirect` provides a
-   non-existential frozen invariant suitable for FrozenOps.
+to runtime invariants (`proofLayerInvariantBundle`) on the state the boot
+installs.  `bootFromPlatform_valid` establishes 3 structural invariants. The
+empty-config case establishes the full runtime bundle: the boot's empty state
+is of linked boot shape (`emptyBoot_bootLinkedShape`, after
+`proofLayerInvariantBundle_of_bootLinkedShape`).
 
 The end-to-end bridge for the empty config is fully proved. For general
 configs, the gap is that the builder operation (`createObject`)
@@ -4511,12 +4502,12 @@ def bootAffinitiesDeclared
 /-- **WS-BP BP7.10**: an untyped with its physical extent forgotten — every
     other field (the device flag)
     kept. -/
-def untypedWithoutExtent (ut : UntypedObject) : UntypedObject :=
+noncomputable def untypedWithoutExtent (ut : UntypedObject) : UntypedObject :=
   { ut with regionBase := SeLe4n.PAddr.ofNat 0, regionSizeWord := 0 }
 
 /-- **WS-BP BP7.10**: a kernel object with its untyped extent forgotten, and
     every other object unchanged. -/
-def objectWithoutUntypedExtent : KernelObject → KernelObject
+noncomputable def objectWithoutUntypedExtent : KernelObject → KernelObject
   | .untyped ut => .untyped (untypedWithoutExtent ut)
   | obj => obj
 
@@ -4529,7 +4520,7 @@ theorem objectWithoutUntypedExtent_eq_vspaceRoot {obj : KernelObject} {vs : VSpa
   cases obj <;> first | exact h | cases h
 
 /-- **WS-BP BP7.10**: a boot entry with its untyped extent forgotten. -/
-def ObjectEntry.withoutUntypedExtent (e : ObjectEntry) : ObjectEntry where
+noncomputable def ObjectEntry.withoutUntypedExtent (e : ObjectEntry) : ObjectEntry where
   id := e.id
   obj := objectWithoutUntypedExtent e.obj
   hSlots := fun cn h => e.hSlots cn (objectWithoutUntypedExtent_eq_cnode h)
@@ -4551,7 +4542,7 @@ other gate on every account exactly when it passes them on one — which is how
 the RPi5 deployment's gates, decided by evaluation on the five RAM variants,
 hold at every first-gigabyte top the firmware may report (WS-BP BP7.10,
 `rpi5BoundPlatformConfigAt_withoutExtents`). -/
-def PlatformConfig.withoutExtents (c : PlatformConfig) : PlatformConfig :=
+noncomputable def PlatformConfig.withoutExtents (c : PlatformConfig) : PlatformConfig :=
   { c with
     initialObjects := c.initialObjects.map ObjectEntry.withoutUntypedExtent
     machineConfig := { c.machineConfig with memoryMap := [] }
@@ -9335,31 +9326,20 @@ theorem emptyBoot_proofLayerInvariantBundle :
         obtain ⟨e, he, -⟩ := bootFromPlatform_objects_of_config _ x o hc
         cases he)
 
-/-- U6-G Step 3: Freeze preserves the API invariant bundle.
-    If the builder-phase state satisfies `apiInvariantBundle`, then the
-    frozen state satisfies `apiInvariantBundle_frozen`. -/
-theorem emptyBoot_freeze_preserves :
-    SeLe4n.Model.apiInvariantBundle_frozen
-      (SeLe4n.Model.freeze
-        (bootFromPlatform { initialObjects := [] })) :=
-  SeLe4n.Model.freeze_preserves_invariants _ emptyBoot_proofLayerInvariantBundle
+/-- U6-G End-to-end bridge (empty config): booting from empty config produces
+    a state, the one the kernel runs on, satisfying the full runtime bundle.
 
-/-- U6-G End-to-end bridge (empty config): booting from empty config, then
-    freezing, produces a frozen state satisfying the API invariant bundle.
-
-    This is the base-case bridge theorem. It composes:
-    1. `bootFromPlatform_empty_state` (boot produces the boot's empty state)
-    2. `emptyBoot_proofLayerInvariantBundle` (that state satisfies the full bundle)
-    3. `freeze_preserves_invariants` (freeze transfers the bundle)
+    This is the base-case bridge theorem. It composes
+    `bootFromPlatform_empty_state` (boot produces the boot's empty state) and
+    `emptyBoot_proofLayerInvariantBundle` (that state satisfies the full bundle).
 
     For general configs, the bridge requires extending builder operations
     to preserve all 12 components of `proofLayerInvariantBundle` (not just
     the 3 structural invariants). V4-A extends this to general configs. -/
 theorem bootToRuntime_invariantBridge_empty :
     let ist := bootFromPlatform { initialObjects := [] }
-    SeLe4n.Kernel.Architecture.proofLayerInvariantBundle ist.state ∧
-    SeLe4n.Model.apiInvariantBundle_frozen (SeLe4n.Model.freeze ist) :=
-  ⟨emptyBoot_proofLayerInvariantBundle, emptyBoot_freeze_preserves⟩
+    SeLe4n.Kernel.Architecture.proofLayerInvariantBundle ist.state :=
+  emptyBoot_proofLayerInvariantBundle
 
 /-- WS-ZA ZA6.8: a state of linked boot shape keeps no linked thread current or
 resident. -/

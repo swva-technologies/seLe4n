@@ -42,7 +42,7 @@ the ones `TCB.withoutRunLinks` erases. -/
   (t.ipcBadge, t.ipcBadged, t.ipcCanGrant, t.ipcFaultSend, t.ipcCanGrantReply)
 
 /-- A thread's send-capability words; none for any other object. -/
-def KernelObject.sendCapWords : KernelObject → Option (UInt64 × Bool × Bool × Bool × Bool)
+noncomputable def KernelObject.sendCapWords : KernelObject → Option (UInt64 × Bool × Bool × Bool × Bool)
   | .tcb t => some t.sendCapWords
   | _ => none
 

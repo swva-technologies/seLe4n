@@ -20,7 +20,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- Whether a refusal is a capability lookup's (`failedLookup`). -/
-def isFailedLookupError : KernelError → Bool
+noncomputable def isFailedLookupError : KernelError → Bool
   | .failedLookup _ _ => true
   | _ => false
 

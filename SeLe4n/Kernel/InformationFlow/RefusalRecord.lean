@@ -59,7 +59,7 @@ where the trail's takes `hBounded`.
 The two counters are `Fin`, not `Nat`, for the same reason and applied
 consistently: "saturating" as a convention of `recordRefusal` would leave every
 *other* way of building the structure unconstrained — an arbitrary
-`SystemState` or `FrozenSystemState` literal, a test fixture, a future boot
+`SystemState` literal, a test fixture, a future boot
 path — free to carry an out-of-range count with nothing rejecting it.  With
 `Fin (maxRefusalCount + 1)` the saturation is the type's, and `recordRefusal`
 *cannot* overflow it.
@@ -333,7 +333,7 @@ def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
     receiver := r.refusedReceiver.getD ⟨0⟩ }
 
 /-- The slot holding `o`: the refusal, or vacant. -/
-def ofView : Option DeclassificationRefusal → RefusalSlot
+noncomputable def ofView : Option DeclassificationRefusal → RefusalSlot
   | some r => ofRefusal r
   | none => vacant
 

@@ -899,7 +899,7 @@ theorem capTransferK_eq_cells {α : Type} (st : SystemState) (ep : SeLe4n.ObjId)
 
 /-- The request a sender's frame makes once it decodes (`senderFrameCapRequest`
 past its decode), for `count` extra capabilities. -/
-def frameCapRequestOf (st : SystemState) (stcb : TCB) (count : Nat) :
+noncomputable def frameCapRequestOf (st : SystemState) (stcb : TCB) (count : Nat) :
     Option (Capability × Array SeLe4n.CPtr) :=
   let addrs := senderExtraCapAddrs st stcb count
   if addrs.isEmpty then none else

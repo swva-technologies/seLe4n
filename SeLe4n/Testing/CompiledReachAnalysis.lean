@@ -191,6 +191,11 @@ structure Classified where
   `T.ctor.elim`), read from its own marking (`isAuxRecursor`): Lean compiles
   them whether or not any code uses them -/
   eliminators : Array Name := #[]
+  /-- the adapters Lean generates for a foreign function (`f._boxed` of an
+  `@[extern]` constant `f`, which Lean marks `isExtern`): the foreign function
+  itself is the HAL's, and Lean emits the adapter whether or not any code
+  calls `f` -/
+  externAdapters : Array Name := #[]
   /-- compile-time code the kernel image's roots reach, which the gate refuses -/
   compileTimeReached : Array Name := #[]
   /-- reached only from class (2), with the constant each was compiled from -/
@@ -223,6 +228,7 @@ def classify (env : Environment) (decls : Array Compiled) (imageRoots : Array Na
     if isInlineCopy env b then c := { c with inlineCopies := c.inlineCopies.push n }
     else if isMarkedMeta env b then c := { c with compileTime := c.compileTime.push n }
     else if isAuxRecursor env b then c := { c with eliminators := c.eliminators.push n }
+    else if isExtern env b then c := { c with externAdapters := c.externAdapters.push n }
     else if r2.contains n then c := { c with classTwoOnly := c.classTwoOnly.push (n, b) }
     else if named.contains b then c := { c with derived := c.derived.push n }
     else c := { c with unreached := c.unreached.push (n, b) }

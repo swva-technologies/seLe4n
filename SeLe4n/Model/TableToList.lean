@@ -13,8 +13,7 @@ import SeLe4n.Kernel.RobinHood.Bridge
 # A table's entry list and its lookups
 
 `RHTable.toList` lists exactly the entries `get?` finds, each key once.  The
-freeze proofs read these facts (Q6-A), and since WS-UC UC2 so do the walks the
-kernel makes over the object table in place of the retired object index: a
+walks the kernel makes over the object table in place of the retired object index: a
 walk's result is stated over the entries, and the entries are the stored
 objects whatever order the table's slots hold them in.
 -/

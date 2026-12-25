@@ -94,7 +94,7 @@ restore resumed; the bank is left alone, since no thread is current on `c`.
 syscall — the syscall entry passes the frame rewound to the `SVC`
 (`restartAtSvc`), so the thread re-issues the syscall its remote deschedule
 interrupted rather than resuming past it with its arguments as a result. -/
-def saveVacatedFrameOnCore (st : SystemState) (c : CoreId) (rf saved : SeLe4n.RegisterFile) :
+noncomputable def saveVacatedFrameOnCore (st : SystemState) (c : CoreId) (rf saved : SeLe4n.RegisterFile) :
     SystemState :=
   if trapFromEl0 rf then
     match st.scheduler.currentOnCore c, st.machine.residentOnCore c with

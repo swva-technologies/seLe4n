@@ -348,10 +348,10 @@ noncomputable def decodeSyscallArgsFromState (opCode : Nat)
 
 /-- WS-ZA ZA4.7: **the same two-stage decode, with the overflow read
 supplied.**  The reader is the only state the decode consults, so a surface that keeps
-the IPC buffer elsewhere (the frozen store) decodes a saved frame through this
-with its own reader, and `decodeSyscallArgsFromState_eq_with` pins the live
+the IPC buffer elsewhere decodes a saved frame through this with its own
+reader, and `decodeSyscallArgsFromState_eq_with` pins the live
 decode to it. -/
-def decodeSyscallArgsWith (opCode : Nat) (readOverflow : Nat → Except KernelError UInt64)
+noncomputable def decodeSyscallArgsWith (opCode : Nat) (readOverflow : Nat → Except KernelError UInt64)
     (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (regCount : Nat := 32) : Except KernelError SyscallDecodeResult := do
   let base ← decodeSyscallArgs opCode layout regs regCount

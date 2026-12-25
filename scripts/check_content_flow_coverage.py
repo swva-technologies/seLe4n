@@ -179,39 +179,6 @@ DECLARED_TAINT_WRITERS = {
     "SeLe4n.Kernel.receiveLegRefusalTaintStep",
 }
 
-# **`v0.35.60`: the FROZEN propagation surface, as mirrors.**
-#
-# A frozen object carries the **same taint words** as a live one, so the frozen
-# mirror's propagation primitives name the same API and check (C) reports them.
-# They are not part of the live surface — they rewrite frozen objects, never a
-# live `SystemState`'s — so folding them into `DECLARED_TAINT_WRITERS` would
-# dilute the live one-writer fact into "one live writer and some others".
-#
-# They are declared as **mirrors** instead, each naming the live counterpart it
-# reproduces — the shape `ReplyStackWriteCensus`'s `.mirrors` constructor already
-# uses for exactly this question, and `frozenBranchLiveOperation` for its own.  A
-# counterpart named in a comment is a claim nothing reconciles, so the map is
-# reconciled in **both** directions: a key the probe no longer reports is stale,
-# and a value outside `DECLARED_TAINT_WRITERS` names a live surface that does not
-# exist.
-#
-# Surfaced by promoting `SeLe4n/Kernel/FrozenOps/` into the library root at
-# `v0.35.60`.  Before that it was in neither root and in no staged allowlist, so
-# it sat outside this gate's derived domain along with five of the six Tier 1
-# censuses — which is why `DECLARED_TAINT_CONSUMERS`'s own note below records a
-# "frozen/live taint-layer mismatch" that survived until a differential scenario
-# could start from a tagged state.  This is that gap given a declaration.
-# WS-ZA ZA5.12: the table is gone, and the frozen join and clear
-# (`frozenTaintFlow`, `frozenTaintClear`) write the words only through the one
-# frozen slot write, which writes a thread's or a notification's words exactly as
-# the live object-level write does (`KernelObject.withTaintWords` over the two
-# field writers).  So the slot write is the one mirror, and the join and clear
-# above it name no member of the API.
-DECLARED_FROZEN_TAINT_WRITERS = {
-    "private@SeLe4n.Kernel.FrozenOps.frozenMapTaintWords":
-        "SeLe4n.Model.TCB.withTaintWords",
-}
-
 # The two content channels, as (structure, field) pairs.  Named because they are
 # the *subject* the gate is about; the gate then checks that the domain it
 # quantifies over — every live arm — is exhaustive of what it polices.
@@ -306,20 +273,6 @@ DECLARED_TAINT_CONSUMERS = {
     "SeLe4n.Kernel.replyRecvOperandArmThenTaintKE",
     "SeLe4n.Kernel.replyRecvRoutedArmK",
     "SeLe4n.Kernel.transferringOperandArmThenTaintR",
-    # PR #873 round 16: the builder's provenance seed.  The one-writer rule
-    # governs the **propagation** surface -- within a running system only
-    # `applySyscallTaint` moves provenance -- and a builder-phase constructor is
-    # the other side of that boundary, as `Builder.createObject` writes
-    # `objects` without being an object-store transition.
-    #
-    # It is here because provenance has exactly one genesis: origination by a
-    # recording syscall.  Propagation moves what already exists, so from a state
-    # where every tag is empty no propagation step is observable at all — which
-    # is why the frozen/live taint-layer mismatch survived until a differential
-    # scenario could start from a tagged state.  Without a seed the propagation
-    # surface is untestable, and an untestable surface is how this branch's
-    # divergences kept reaching review.
-    "SeLe4n.Model.Builder.withTaint",
     # WS-ZA ZA5.12: the two views off taint.  `KernelObject.eraseTaint` is the
     # object with its words carved clean, the term every "agrees off taint"
     # relation compares (`SystemState.objectsAgreeOffTaint`), and the observer
@@ -531,9 +484,7 @@ SELF_TEST_BODY_MATCHER = "cfPlantedBodyOwnedMatcher"
 # Definitions that build a `SystemState` from nothing rather than rewrite one.
 # See `cfStateConstructors` in the probe for why this is a named list.  (C3)
 # sweeps `declassificationAudit` with the same detector, so a construction of the
-# state supplies the trail and is named here.  WS-ZA ZA5.12: the builder's
-# provenance seed (`Builder.withTaint`) left this list -- it writes words into an
-# object at a key (`SystemState.mapObjectAt`) and builds no state.  The staleness
+# state supplies the trail and is named here.  The staleness
 # check below fails if a name here stops matching a real definition, so this
 # list cannot rot into a set of excuses for code that no longer exists.
 STATE_CONSTRUCTORS = ["SeLe4n.Model.instInhabitedSystemState"]
@@ -1960,46 +1911,11 @@ def main() -> int:
     # only ever be wrong is not a filter; it is a hole with a comment.
     unexpected = sorted(w for w in writers
                         if w not in DECLARED_TAINT_WRITERS
-                        and w not in DECLARED_TAINT_CONSUMERS
-                        and w not in DECLARED_FROZEN_TAINT_WRITERS)
+                        and w not in DECLARED_TAINT_CONSUMERS)
     if unexpected:
         failures.append(
             "  constants outside the declared propagation surface name the taint-writing "
             "API:\n      " + "\n      ".join(unexpected[:12]))
-
-    # `v0.35.60`: the frozen mirrors are reconciled in BOTH directions.  A key the
-    # probe no longer reports is a stale exemption reading exactly like coverage;
-    # a value outside the live surface names a counterpart that does not exist.
-    stale_frozen = sorted(k for k in DECLARED_FROZEN_TAINT_WRITERS if k not in writers)
-    if stale_frozen:
-        failures.append(
-            "  declared frozen taint mirrors that no longer name the taint-writing API "
-            "(stale — delete them, or the exemption reads as coverage):\n      "
-            + "\n      ".join(stale_frozen))
-    unknown_counterpart = sorted(
-        f"{k} -> {v}" for k, v in DECLARED_FROZEN_TAINT_WRITERS.items()
-        if v not in DECLARED_TAINT_WRITERS)
-    if unknown_counterpart:
-        failures.append(
-            "  declared frozen taint mirrors naming a live counterpart outside "
-            "`DECLARED_TAINT_WRITERS`:\n      " + "\n      ".join(unknown_counterpart))
-    # ...and the RELATION, which neither of the two above asks (PR #897 review).  A
-    # key is reported for naming *some* member of the taint API and a value is
-    # accepted for being *some* member of the live surface, so exchanging two
-    # mirrors' bodies -- `frozenTaintFlow` clearing and `frozenTaintClear`
-    # joining -- keeps both memberships true and inverts what every frozen content
-    # move does to provenance.  *A presence check is not a relation check*: the
-    # declared counterpart must be among the edges the mirror itself carries.
-    misdirected = sorted(
-        f"{k} -> {v} (it names: "
-        + (", ".join(sorted(taint_edges.get(k, set()))) or "nothing") + ")"
-        for k, v in DECLARED_FROZEN_TAINT_WRITERS.items()
-        if k in writers and v not in taint_edges.get(k, set()))
-    if misdirected:
-        failures.append(
-            "  declared frozen taint mirrors whose recorded live counterpart is not an "
-            "API the mirror actually names (the edge is the relation; two memberships "
-            "are not):\n      " + "\n      ".join(misdirected))
 
     # (C2) one field writer per structure.  Check (C) sees only constants that
     # NAME the taint API; a definition writing a thread's or a notification's

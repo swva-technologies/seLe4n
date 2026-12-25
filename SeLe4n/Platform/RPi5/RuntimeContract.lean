@@ -215,7 +215,7 @@ def rpi5RuntimeContractRestrictive : RuntimeBoundaryContract :=
 
     **Usage**: The MMIO adapter (`MmioAdapter.lean`) validates addresses against
     this predicate before performing device register reads/writes. -/
-def mmioAccessAllowed (_st : SeLe4n.Model.SystemState) (addr : SeLe4n.PAddr) : Bool :=
+noncomputable def mmioAccessAllowed (_st : SeLe4n.Model.SystemState) (addr : SeLe4n.PAddr) : Bool :=
   rpi5MachineConfig.memoryMap.any fun region =>
     region.kind == .device && region.contains addr
 

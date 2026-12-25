@@ -996,7 +996,7 @@ def storeTcbIpcStateImpl (st : SystemState) (tid : SeLe4n.ThreadId) (ipcState : 
 /-- WS-L1/L1-C: Variant of `storeTcbIpcState` that accepts a pre-looked-up
 TCB, bypassing the internal `lookupTcb`. Use when the caller has already
 validated the TCB and no intervening operation has modified it. -/
-def storeTcbIpcState_fromTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbIpcState_fromTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (ipcState : ThreadIpcState) : Except KernelError SystemState :=
   match storeObject tid.toObjId (.tcb (tcb.setIpcState ipcState)) st with
   | .error e => .error e
@@ -1013,7 +1013,7 @@ theorem storeTcbIpcState_fromTcb_eq
 
 /-- WS-F1: Store a pending IPC message in a thread's TCB.
 Used during IPC send to stage the message for transfer. -/
-def storeTcbPendingMessage (st : SystemState) (tid : SeLe4n.ThreadId) (msg : Option IpcMessage) : Except KernelError SystemState :=
+noncomputable def storeTcbPendingMessage (st : SystemState) (tid : SeLe4n.ThreadId) (msg : Option IpcMessage) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => { tcb with pendingMessage := msg })
 
 /-- WS-F1: Combined store of IPC state and pending message in a single TCB update.
@@ -3103,12 +3103,9 @@ theorem ofCodes_donationReturnBinding (scId : SeLe4n.SchedContextId)
 `donationReturnBinding`'s counterpart on the other side of the pop's first write.
 The pop rewrites a *pair* — the reservation and the recipient's binding — and
 until `v0.35.100` only the binding had a name, so the reservation's record was
-spelled as a literal at **eighteen** sites across four files -- eight here, eight
-in `IPC/Invariant/DonationPreservation.lean`, and one each in
-`IPC/Invariant/Defs.lean` and `FrozenOps/Core.lean` -- and a field added to it was
-eighteen edits.  It is one definition now, which is what makes the next field a
-single edit rather than a sweep, and what lets the frozen mirror store the **same**
-record rather than a second copy of its shape.
+spelled as a literal at **eighteen** sites across four files, and a field added
+to it was eighteen edits.  It is one definition now, which is what makes the
+next field a single edit rather than a sweep.
 
 Two of those files no longer name it at all.  The pop's two chain-preservation
 lemmas (`donationHeadPop_preserves_donationChainWellFormed{,_of_except}`) are
@@ -3223,7 +3220,7 @@ import the SchedContext module.  Its `.head` arm
 is `replyFrameHeadContext?`'s own reciprocity test (defined further down, where the
 reply-stack resolvers live; `replyFrameOnLiveStack_of_head` beside it is the tie),
 and its `.frame` arm is the reciprocity `cutFrameBelow?` checks before it writes. -/
-def replyFrameOnLiveStack (st : SystemState) (tcb : TCB) : Bool :=
+noncomputable def replyFrameOnLiveStack (st : SystemState) (tcb : TCB) : Bool :=
   match tcb.replyObject with
   | none => false
   | some rid =>
@@ -4114,7 +4111,7 @@ component is that frame, written; the second is its caller, read, answered only
 when the link validates exactly as `replyStackOuterCaller?` validates it on the
 post-first-pop state, where the frame below the original head has become the
 head.  Both are `none` below depth 3. -/
-def replyStackSecondBelowHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
+noncomputable def replyStackSecondBelowHead? (st : SystemState) (scId : SeLe4n.SchedContextId) :
     Option SeLe4n.ReplyId × Option SeLe4n.ThreadId :=
   match (replyStackBelowHead? st scId).1 with
   | none => (none, none)
@@ -7752,8 +7749,7 @@ def returnDonatedSchedContext
     | .ok head? =>
       -- **WS-RR RR8**: the reservation's record is `donationReturnSchedContext`,
       -- whose docstring carries what each of its two fields is for, and why the
-      -- priority mirror is not a third.  The frozen mirror stores the *same* definition, so the two
-      -- surfaces cannot disagree about what a return writes here.
+      -- priority mirror is not a third.
       let sc' := donationReturnSchedContext sc originalOwner
         (head?.bind (fun p => p.2.prev))
       match storeObject scId.toObjId (.schedContext sc') st with

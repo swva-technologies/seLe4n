@@ -2772,7 +2772,7 @@ slot.
 answer to "what is a scheduler-domain footprint over these core sets" — an
 empty run set here, because a donation moves replenishments and touches no run
 queue.  Its `_pairwise_le` and `_write_only` come with it. -/
-def applyCallDonationOnCoreLockSet (donorHome doneeHome : CoreId) :
+noncomputable def applyCallDonationOnCoreLockSet (donorHome doneeHome : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores [] [donorHome, doneeHome]
 

@@ -390,11 +390,7 @@
  },
  "h12": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6,
-  "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2,
   "SeLe4n/Kernel/RobinHood/Invariant/Preservation.lean": 15
- },
- "h13": {
-  "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2
  },
  "h14": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6
@@ -425,9 +421,6 @@
  },
  "h21": {
   "SeLe4n/Kernel/Architecture/Invariant.lean": 6
- },
- "hSm1": {
-  "SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean": 2
  },
  "pm_ak2f_01_replenishFifoOnTie": {
   "tests/PriorityManagementSuite.lean": 2
@@ -475,9 +468,6 @@
   "tests/Ak8CoverageSuite.lean": 2
  },
  "test_AK8_H_unbind_happy_path": {
-  "tests/Ak8CoverageSuite.lean": 2
- },
- "test_AK8_H_unbind_missing_tcb_no_partial_mutation": {
   "tests/Ak8CoverageSuite.lean": 2
  },
  "vaddrAC4": {

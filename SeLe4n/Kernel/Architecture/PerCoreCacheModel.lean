@@ -317,7 +317,7 @@ authorised the fetch goes away — and
 `icFetchOnCore_preserves_icacheCoherent_perCore` states the environment's
 side of the contract (a fetch only happens through a live executable
 mapping). -/
-def icFetchOnCore (st : SystemState) (c : CoreId) (l : ICacheLine) :
+noncomputable def icFetchOnCore (st : SystemState) (c : CoreId) (l : ICacheLine) :
     SystemState :=
   setIcacheOnCore st c (.ofLines (l :: (icacheOnCore st c).lines))
 
@@ -346,7 +346,7 @@ theorem icFetchOnCore_frame (st : SystemState) (c : CoreId) (l : ICacheLine) :
 /-- **WS-SM SM7.D.1**: `IC IALLU` (or a PE-local `IC IVAU`) — retires the
 operand on core `c`'s view **only**.  Under SMP this reaches exactly one PE;
 `icInvalidateBroadcast` is the variant that reaches the domain. -/
-def icInvalidateOnCore (st : SystemState) (c : CoreId)
+noncomputable def icInvalidateOnCore (st : SystemState) (c : CoreId)
     (op : ICacheInvalidation) : SystemState :=
   setIcacheOnCore st c (applyICacheInvalidation (icacheOnCore st c) op)
 
@@ -794,7 +794,7 @@ structure PoUCleanObligation where
 /-- Is this operation a *clean* (as opposed to invalidate-only)?  A code-write
 site needs its bytes pushed out, so an `invalidateByVA` does not discharge the
 obligation — it would drop them. -/
-def DCacheMaintenance.isClean : DCacheMaintenance → Bool
+noncomputable def DCacheMaintenance.isClean : DCacheMaintenance → Bool
   | .cleanByVA _          => true
   | .cleanInvalidateByVA _ => true
   | .invalidateByVA _     => false
@@ -802,7 +802,7 @@ def DCacheMaintenance.isClean : DCacheMaintenance → Bool
 /-- Does this operand actually drop instruction lines?  Every constructor does —
 stated as a function so the obligation names the property rather than assuming
 it, and so a future non-invalidating operand cannot silently satisfy it. -/
-def ICacheInvalidation.invalidatesInstruction : ICacheInvalidation → Bool
+noncomputable def ICacheInvalidation.invalidatesInstruction : ICacheInvalidation → Bool
   | .iallu              => true
   | .ivauPage _         => true
   | .unifyPage _        => true
@@ -816,7 +816,7 @@ the placeholder `0`: an extent belongs to an individual write, not to the site.
 The concrete extent appears where the write does; for `.carveScrub` that is
 the zeroed page, whose operand is tied back to this obligation by
 `zeroPage_discharges_obligation` through `dischargesPoUClean`. -/
-def kernelCodeWriteObligation : KernelCodeWriteSite → PoUCleanObligation
+noncomputable def kernelCodeWriteObligation : KernelCodeWriteSite → PoUCleanObligation
   | .bootImageLoad =>
       { cleanToPoU := .cleanByVA (SeLe4n.PAddr.ofNat 0)
         invalidate := .iallu
@@ -2031,7 +2031,7 @@ mapping to already be executable would make the operation useless in exactly
 the case it exists for.  Authority is enforced at the syscall boundary instead
 (`.vspaceUnifyInstruction` requires the `.write` right — you may publish code
 you were able to write). -/
-def unifyTargetPaddr (st : SystemState) (asid : SeLe4n.ASID)
+noncomputable def unifyTargetPaddr (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Option SeLe4n.PAddr :=
   (resolveAsidRoot st asid).bind fun rr =>
     (leafTranslationAt? st rr.1 vaddr).map (fun lk => lk.1)

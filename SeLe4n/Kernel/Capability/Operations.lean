@@ -1635,7 +1635,7 @@ theorem mintDerivedCap_preserves_non_null
 `.ok` result through `Capability.toNonNull?` using
 `mintDerivedCap_preserves_non_null`. Callers that do not need to destructure
 the raw `Capability` should prefer this variant. -/
-def mintDerivedCapNonNull (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
+noncomputable def mintDerivedCapNonNull (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
     (badge : Option SeLe4n.Badge := parent.val.badge) : Except KernelError NonNullCap :=
   match hMint : mintDerivedCap parent rights kind badge with
   | .error e => .error e
@@ -3966,10 +3966,10 @@ an added or removed right breaks — and
 `faultHandlerCapAuthorized_depends_only_on_faultHandlerRights`, the support
 relation: two capabilities that agree on the inventory's rights get the same
 verdict, so no right outside the inventory is consulted. -/
-def faultHandlerRequiredRights : List (List AccessRight) := [[.write], [.grant, .grantReply]]
+noncomputable def faultHandlerRequiredRights : List (List AccessRight) := [[.write], [.grant, .grantReply]]
 
 /-- WS-RR RR4.8: the rights the predicate consults — the clauses, flattened. -/
-def faultHandlerRights : List AccessRight := faultHandlerRequiredRights.flatten
+noncomputable def faultHandlerRights : List AccessRight := faultHandlerRequiredRights.flatten
 
 /-- The inventory, as the list a reader expects; a clause edit changes it. -/
 theorem faultHandlerRights_eq : faultHandlerRights = [.write, .grant, .grantReply] := rfl

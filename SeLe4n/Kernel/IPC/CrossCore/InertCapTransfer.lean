@@ -58,7 +58,7 @@ transfer nothing?**  The receiver takes no capability, or it names no receive
 slot and the first address does not name a capability the transfer unwraps (it
 fails to resolve, names an empty slot, or names a capability to another
 object). -/
-def capTransferInert (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def capTransferInert (st : SystemState) (endpointId : SeLe4n.ObjId)
     (target? : Option (TCB × Option CSpaceAddr))
     (req : Option (Capability × Array SeLe4n.CPtr)) : Bool :=
   match req with

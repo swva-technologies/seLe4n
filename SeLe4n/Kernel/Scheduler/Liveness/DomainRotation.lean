@@ -27,7 +27,7 @@ def maxDomainLength : List DomainScheduleEntry → Nat
   | e :: rest => Nat.max (DomainScheduleEntry.length e) (maxDomainLength rest)
 
 /-- D5-J: Total ticks for one full rotation (recursive). -/
-def domainRotationTotal : List DomainScheduleEntry → Nat
+noncomputable def domainRotationTotal : List DomainScheduleEntry → Nat
   | [] => 0
   | e :: rest => DomainScheduleEntry.length e + domainRotationTotal rest
 

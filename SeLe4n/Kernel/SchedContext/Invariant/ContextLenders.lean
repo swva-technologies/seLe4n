@@ -258,17 +258,17 @@ slot by slot off the object store (`contextStackLinksShrink_of_slot`), so a
 removal composed of stores carries it store by store. -/
 
 /-- A slot's stack head: the head of the context the slot holds. -/
-def objStackHead : Option KernelObject → Option SeLe4n.ReplyId
+noncomputable def objStackHead : Option KernelObject → Option SeLe4n.ReplyId
   | some (.schedContext sc) => sc.scReply
   | _ => none
 
 /-- A slot's link down a stack: the `prev` of the reply object the slot holds. -/
-def objStackPrev : Option KernelObject → Option SeLe4n.ReplyId
+noncomputable def objStackPrev : Option KernelObject → Option SeLe4n.ReplyId
   | some (.reply r) => r.prev
   | _ => none
 
 /-- A slot's caller: the caller of the reply object the slot holds. -/
-def objStackCaller : Option KernelObject → Option SeLe4n.ThreadId
+noncomputable def objStackCaller : Option KernelObject → Option SeLe4n.ThreadId
   | some (.reply r) => r.caller
   | _ => none
 

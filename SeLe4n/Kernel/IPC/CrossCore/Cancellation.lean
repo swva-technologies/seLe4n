@@ -1413,7 +1413,7 @@ touches — the head it clears, the frame below it re-heads, and that frame's
 caller it validates — resolved from the victim's own `.donated` binding through
 the stack resolvers the pop reads.  `(none, none, none)` on every other binding:
 the bound arm pops nothing. -/
-def cancelDonationPopMembers? (st : SystemState) (tcb : TCB) :
+noncomputable def cancelDonationPopMembers? (st : SystemState) (tcb : TCB) :
     Option SeLe4n.ReplyId × Option SeLe4n.ReplyId × Option SeLe4n.ThreadId :=
   match tcb.schedContextBinding with
   | .donated scId _ =>
@@ -2591,7 +2591,7 @@ wake's footprint names the thread's home core's run-queue lock and the
 deschedule's names its placed core's, which need not coincide, so the table
 lock is the one member the dual operations are guaranteed to share.  Wider
 than the operation's own reads, and in the direction this project rates safe. -/
-def descheduleThreadLockSet (placed : Option CoreId) :
+noncomputable def descheduleThreadLockSet (placed : Option CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   (LockKey.objStore, .write) ::
     (match placed with
@@ -2864,7 +2864,7 @@ theorem cancelIpcBlockingOnCoreLockSet_covers_settle
 discipline) and the purge core's replenish-queue **write** lock: the core the
 context's own release link names (`SchedContextOps.purgeReplenishCores`), which
 the purge edits and no other. -/
-def cancelBoundDonationOnCoreLockSet (purgeCore : CoreId) :
+noncomputable def cancelBoundDonationOnCoreLockSet (purgeCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .write)
   , (LockKey.replenishQueue purgeCore, .write) ]
@@ -3486,7 +3486,7 @@ end Lifecycle.Suspend
 /-- WS-SM SM6.E: the cancellation's decisive business observable — the
 victim's `ipcState` (the field the teardown transitions and the wake/suspend
 race would corrupt). -/
-def cancellationVictimIpcStateObserver (victim : SeLe4n.ThreadId) :=
+noncomputable def cancellationVictimIpcStateObserver (victim : SeLe4n.ThreadId) :=
   threadIpcStateObserver victim
 
 /-- WS-SM SM6.E (observational atomicity, plan §5.3 for the cancellation;

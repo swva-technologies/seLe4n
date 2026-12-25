@@ -53,7 +53,7 @@ open SeLe4n.Kernel.RobinHood
 /-- **WS-BP BP7.11**: the TCB a started thread is stored as — `.Ready`, and
 `ipcState := .ready` because that is what the enqueue writes (a configured
 thread already carries it, `bootSafeTcbCheck`). -/
-def startedThread (tcb : TCB) : TCB :=
+noncomputable def startedThread (tcb : TCB) : TCB :=
   (TCB.setIpcState { tcb with threadState := .Ready } .ready)
 
 /-- **WS-BP BP7.11**: may the boot start `tid`?  It is a stored thread, still
@@ -108,7 +108,7 @@ thread is queued on no core and its run-queue links admit its home core
 (`runEnqueueAdmits`); otherwise the enqueue declines and the start writes only
 the flag.  `startFresh_of_startable` derives it for a startable thread from the
 link agreement. -/
-def startFresh (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def startFresh (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   !runnableOnSomeCore st tid && st.runEnqueueAdmits (determineTargetCore st tid) tid
 
 /-- The flag write keeps both halves of `startFresh`: it moves no queue and no

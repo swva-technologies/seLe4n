@@ -142,8 +142,6 @@ seLe4n/
 │   │   ├── Architecture/      # VSpace、RegisterDecode
 │   │   ├── InformationFlow/   # セキュリティラベルと非干渉性証明
 │   │   ├── RobinHood/         # 検証済み Robin Hood ハッシュテーブル
-│   │   ├── RadixTree/         # CNode 基数木
-│   │   ├── FrozenOps/         # 凍結カーネル操作
 │   │   └── API.lean           # 統合公開 API
 │   ├── Platform/              # プラットフォーム抽象化
 │   │   ├── Contract.lean      # PlatformBinding 型クラス

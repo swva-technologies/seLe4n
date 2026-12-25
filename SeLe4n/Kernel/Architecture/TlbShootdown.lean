@@ -1892,7 +1892,7 @@ theorem foldl_setAckedGen_roundGeneration (l : List CoreId) (g : Nat) :
 
 /-- **WS-SM SM7.F.3**: the cores a masked round opens
 born-acknowledged — every core that is not a target. -/
-def bornAcknowledged (targets : List CoreId) : List CoreId :=
+noncomputable def bornAcknowledged (targets : List CoreId) : List CoreId :=
   allCores.filter (fun c => decide (c ∉ targets))
 
 /-- **WS-SM SM7.F.3**: membership in the born-acknowledged set is
@@ -2642,7 +2642,7 @@ structure ShootdownQueueLockId where
 namespace ShootdownQueueLockId
 
 instance : LE ShootdownQueueLockId := ⟨fun a b => a.core.val ≤ b.core.val⟩
-instance : LT ShootdownQueueLockId := ⟨fun a b => a.core.val < b.core.val⟩
+noncomputable instance : LT ShootdownQueueLockId := ⟨fun a b => a.core.val < b.core.val⟩
 
 instance (a b : ShootdownQueueLockId) : Decidable (a ≤ b) :=
   inferInstanceAs (Decidable (a.core.val ≤ b.core.val))

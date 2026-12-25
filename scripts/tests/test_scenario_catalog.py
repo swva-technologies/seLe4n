@@ -595,10 +595,11 @@ class TestTreeState(unittest.TestCase):
                     sc.fragment_names_scenario(scenario_id, fragment),
                     f"{manifest.path}: {scenario_id} -> {fragment!r}")
                 rows += 1
-        # 19 rows: the same 19 whose fragments were ALL stale at `v0.35.109`.
+        # 14 rows: the 19 whose fragments were ALL stale at `v0.35.109`, less
+        # the five two-phase rows that exercised the deleted frozen stack.
         # A minimum rather than an equality, so a row added later needs no edit
         # here and losing the population entirely still fails.
-        self.assertGreaterEqual(rows, 19)
+        self.assertGreaterEqual(rows, 14)
 
     def test_no_trace_fixture_is_classified_as_a_manifest(self) -> None:
         manifests, _ = sc.discover_manifests(FIXTURES)

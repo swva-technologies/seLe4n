@@ -23,7 +23,7 @@ open SeLe4n.Kernel
 
 /-- A thread with what the yield operations write cleared: its yield-to code and
 the three return registers `setConsumed` writes. -/
-@[reducible] def TCB.withoutYieldWrites (t : TCB) : TCB :=
+@[reducible] noncomputable def TCB.withoutYieldWrites (t : TCB) : TCB :=
   let rf := { t.registerContext with x0 := 0, x1 := 0, x2 := 0 }
   { t with yieldToCode := 0, registerContext := rf }
 
@@ -31,7 +31,7 @@ the three return registers `setConsumed` writes. -/
 code and the three return registers `setConsumed` writes (`x0`-`x2`), a
 context's yield-from code and its consumed count; every other object as it
 is. -/
-def KernelObject.withoutYield : KernelObject → KernelObject
+noncomputable def KernelObject.withoutYield : KernelObject → KernelObject
   | .tcb t => .tcb t.withoutYieldWrites
   | .schedContext sc => .schedContext { sc with yieldFromCode := 0, consumed := 0 }
   | o => o

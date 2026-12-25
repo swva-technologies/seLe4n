@@ -372,7 +372,7 @@ fallback **on purpose**: a sixth operation must be classified by whoever
 adds it, not silently answered `false` by a catch-all.  Several results
 below are conditional on `isCancel = false`, and a new operation
 wrongly admitted into that class would weaken them invisibly. -/
-def RwLockOp.isCancel : RwLockOp → Bool
+noncomputable def RwLockOp.isCancel : RwLockOp → Bool
   | .tryAcquireRead  _ => false
   | .releaseRead     _ => false
   | .tryAcquireWrite _ => false
@@ -820,7 +820,7 @@ theorem RwLockState.promoteWaitersOnWriterRelease_of_headIsReader (s : RwLockSta
 /-- The reader run a withdrawal admits: the contiguous read requests at the
 head of the queue once the withdrawer is gone, and nothing when the withdrawal
 does not promote. -/
-def RwLockState.cancelRun (s : RwLockState) (c : CoreId) : List CoreId :=
+noncomputable def RwLockState.cancelRun (s : RwLockState) (c : CoreId) : List CoreId :=
   if s.cancelPromotes c then
     ((s.withdraw c).waiters.takeWhile (fun w => w.2 = AccessMode.read)).map Prod.fst
   else []
@@ -2856,7 +2856,7 @@ It lived in `InformationFlow/FineLockFlow`, where the CC-5 bound that consumes i
 lives, with a note that the execution datatype "has no such notion".  It has one
 now (`RwLockExecution.stepCost`), so the vocabulary belongs beside the datatype
 that carries it, where every consumer of an execution can reach it. -/
-def elapsedBetween (cost : Nat → Nat) (a b : Nat) : Nat :=
+noncomputable def elapsedBetween (cost : Nat → Nat) (a b : Nat) : Nat :=
   ((List.range (b - a)).map (fun i => cost (a + i))).sum
 
 /-- **WS-SM SM8.D.3** (**the step bound reads as a time bound only under a cost ceiling**).
@@ -2918,7 +2918,7 @@ The execution's own cost model, applied to its own interval — which is what
 `elapsedBetween` could not say before `stepCost` existed, since it had to take
 the cost function as an argument and no caller was obliged to supply the
 execution's. -/
-def RwLockExecution.elapsed (e : RwLockExecution) (a b : Nat) : Nat :=
+noncomputable def RwLockExecution.elapsed (e : RwLockExecution) (a b : Nat) : Nat :=
   elapsedBetween e.stepCost a b
 
 /-- **WS-LC LC5.2**: the deployment hypothesis that turns a step count into a
@@ -2977,7 +2977,7 @@ def RwLockExecution.stateAt (e : RwLockExecution) (k : Nat) : RwLockState :=
   (e.ops.take k).foldl RwLockState.applyOp e.initial
 
 /-- **WS-SM SM2.C-defer D-1.1**: the final state of an execution. -/
-def RwLockExecution.finalState (e : RwLockExecution) : RwLockState :=
+noncomputable def RwLockExecution.finalState (e : RwLockExecution) : RwLockState :=
   e.stateAt e.ops.length
 
 /-- Witness: `stateAt 0` is the initial state. -/
@@ -3065,7 +3065,7 @@ being the other's `simp` normal form. -/
 def RwLockExecution.cancelFree (e : RwLockExecution) : Prop :=
   ∀ op ∈ e.ops, op.isCancel = false
 
-instance (e : RwLockExecution) : Decidable e.cancelFree :=
+noncomputable instance (e : RwLockExecution) : Decidable e.cancelFree :=
   inferInstanceAs (Decidable (∀ op ∈ e.ops, op.isCancel = false))
 
 /-- A cancel-free trace has no withdrawal in any window, for any core. -/
@@ -3330,7 +3330,7 @@ def RwLockState.isEffectiveRelease (s : RwLockState) (op : RwLockOp) : Prop :=
 /-- **WS-SM SM2.C-defer D-2.4 (decidability)**: `isEffectiveRelease` is
 decidable for any `(s, op)` since membership/equality on the abstract
 state's fields are decidable. -/
-instance RwLockState.decidableIsEffectiveRelease
+noncomputable instance RwLockState.decidableIsEffectiveRelease
     (s : RwLockState) (op : RwLockOp) : Decidable (s.isEffectiveRelease op) := by
   unfold RwLockState.isEffectiveRelease
   cases op <;> exact inferInstance
@@ -3339,7 +3339,7 @@ instance RwLockState.decidableIsEffectiveRelease
 position `pos`, is the corresponding operation an effective release?
 
 Returns `false` if `pos ≥ e.ops.length` (out-of-range). -/
-def RwLockExecution.isEffectiveReleaseAt (e : RwLockExecution) (pos : Nat) : Bool :=
+noncomputable def RwLockExecution.isEffectiveReleaseAt (e : RwLockExecution) (pos : Nat) : Bool :=
   if h : pos < e.ops.length then
     decide ((e.stateAt pos).isEffectiveRelease (e.ops[pos]'h))
   else
@@ -3351,7 +3351,7 @@ in an execution between trace positions `k₁` (inclusive) and `k₂`
 
 Defined via `List.countP` so the structural upper bound (window size)
 follows directly from `List.countP_le_length`. -/
-def RwLockExecution.countEffectiveReleases (e : RwLockExecution) (k₁ k₂ : Nat) : Nat :=
+noncomputable def RwLockExecution.countEffectiveReleases (e : RwLockExecution) (k₁ k₂ : Nat) : Nat :=
   ((List.range (k₂ - k₁)).map (k₁ + ·)).countP e.isEffectiveReleaseAt
 
 /-- **WS-SM SM2.C-defer D-2.5 (witness)**: count of effective releases is
@@ -7013,7 +7013,7 @@ def fairTraceReaderBody (e : RwLockExecution) (maxDelay : Nat)
     c ∈ (e.stateAt k_rel).readers ∧
     c ∉ (e.stateAt (k_rel + 1)).readers
 
-instance fairTraceReaderBody.decidable
+noncomputable instance fairTraceReaderBody.decidable
     (e : RwLockExecution) (maxDelay k_acq : Nat) (c : CoreId) :
     Decidable (fairTraceReaderBody e maxDelay k_acq c) := by
   unfold fairTraceReaderBody; exact inferInstance
@@ -7030,7 +7030,7 @@ def fairTraceWriterBody (e : RwLockExecution) (maxDelay : Nat)
     (e.stateAt k_rel).writerHeld = some c ∧
     (e.stateAt (k_rel + 1)).writerHeld ≠ some c
 
-instance fairTraceWriterBody.decidable
+noncomputable instance fairTraceWriterBody.decidable
     (e : RwLockExecution) (maxDelay k_acq : Nat) (c : CoreId) :
     Decidable (fairTraceWriterBody e maxDelay k_acq c) := by
   unfold fairTraceWriterBody; exact inferInstance
@@ -7056,7 +7056,7 @@ def fairTraceBoundedProp (e : RwLockExecution) (maxDelay : Nat) : Prop :=
   (∀ k_acq, k_acq ≤ e.ops.length + 1 → ∀ c : CoreId,
     fairTraceWriterBody e maxDelay k_acq c)
 
-instance fairTraceBoundedProp.decidable (e : RwLockExecution) (maxDelay : Nat) :
+noncomputable instance fairTraceBoundedProp.decidable (e : RwLockExecution) (maxDelay : Nat) :
     Decidable (fairTraceBoundedProp e maxDelay) := by
   unfold fairTraceBoundedProp
   exact inferInstance
@@ -7136,7 +7136,7 @@ The decision procedure walks the bounded form via
 Worst-case complexity: `O((ops.length + 1) × numCores × (maxDelay + 1) × stateOps)`
 where `stateOps` is the cost of `stateAt`.  Suitable for `decide`
 discharge in acceptance-gate test fixtures and runtime introspection. -/
-instance FairTrace.decidable
+noncomputable instance FairTrace.decidable
     (e : RwLockExecution) (maxDelay : Nat) : Decidable (FairTrace e maxDelay) :=
   decidable_of_iff _ (fairTrace_iff_bounded e maxDelay).symm
 

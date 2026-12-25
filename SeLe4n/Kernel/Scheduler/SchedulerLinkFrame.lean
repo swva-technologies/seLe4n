@@ -31,7 +31,7 @@ open SeLe4n.Kernel (SchedContext)
 
 /-- An object with every scheduler link cleared: a thread's run-queue fields
 and a context's release-queue fields. -/
-def KernelObject.withoutSchedulerLinks (o : KernelObject) : KernelObject :=
+noncomputable def KernelObject.withoutSchedulerLinks (o : KernelObject) : KernelObject :=
   o.withoutRunLinks.withoutRelease
 
 @[simp] theorem KernelObject.withoutSchedulerLinks_tcb (t : TCB) :

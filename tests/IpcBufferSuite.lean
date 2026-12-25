@@ -10,12 +10,10 @@
 import SeLe4n
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Kernel.Architecture.IpcBufferValidation
-import SeLe4n.Kernel.FrozenOps
 
 open SeLe4n.Model
 open SeLe4n.Kernel
 open SeLe4n.Kernel.Architecture.IpcBufferValidation
-open SeLe4n.Kernel.FrozenOps
 
 /-! # IPC buffer configuration (`seL4_TCB_SetIPCBuffer`)
 
@@ -168,7 +166,7 @@ private def ib009_missingThread : IO Unit :=
     (· == .objectNotFound)
 
 -- ============================================================================
--- Field preservation and the frozen phase
+-- Field preservation
 -- ============================================================================
 
 /-- IB-010: the set keeps every other field of the thread. -/
@@ -187,11 +185,6 @@ private def ib010_fieldPreservation : IO Unit := do
     | none => throw <| IO.userError "TCB not found"
   | _, _ => throw <| IO.userError "the set must succeed"
 
-/-- IB-011: the frozen phase has no buffer set: it would write the derivation
-tree, which the frozen phase does not model. -/
-private def ib011_noFrozenSet : IO Unit :=
-  expect "tcbSetIPCBuffer has no frozen operation" (frozenOpCoverage .tcbSetIPCBuffer == false)
-
 end SeLe4n.Testing.IpcBufferSuite
 
 open SeLe4n.Testing.IpcBufferSuite in
@@ -207,5 +200,4 @@ def main : IO Unit := do
   ib008_misaligned
   ib009_missingThread
   ib010_fieldPreservation
-  ib011_noFrozenSet
-  IO.println "=== All IPC buffer tests passed (11 tests) ==="
+  IO.println "=== All IPC buffer tests passed (10 tests) ==="

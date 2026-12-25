@@ -489,7 +489,7 @@ theorem linkSlotWord_eq_linkWords (o : KernelObject) (s : SeLe4n.Slot) (f : Link
 
 /-- The object with every derivation link cleared (a CNode's, a thread's); any
 other object as it is. -/
-def withoutLinks (o : KernelObject) : KernelObject :=
+noncomputable def withoutLinks (o : KernelObject) : KernelObject :=
   match o with
   | .cnode cn => .cnode cn.withoutLinks
   | .tcb t => .tcb t.withoutLinks

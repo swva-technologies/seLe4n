@@ -660,7 +660,7 @@ theorem ext {v w : WordVec n} (h : ∀ i : Fin n, v.get i = w.get i) : v = w := 
     · exact get_set_ne _ _ _ _ h
 
 /-- The words, each read through `f`, as a vector (a proof view). -/
-def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.ofFn fun i => f (v.get i)
+noncomputable def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.ofFn fun i => f (v.get i)
 
 @[simp] theorem get_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Fin n) :
     (v.map f).get i = f (v.get i) := by

@@ -697,7 +697,7 @@ def settleResidencyOnCoreImpl (st : SystemState) (c : CoreId) : SystemState :=
 
 /-- `settleResidencyOnCore` for a per-core entry's raw core id — nothing when the
 id names no core, as the verified steps commit nothing for such an id. -/
-def settleResidencyAt (st : SystemState) (coreId : UInt64) : SystemState :=
+noncomputable def settleResidencyAt (st : SystemState) (coreId : UInt64) : SystemState :=
   match Concurrency.coreIdOfUInt64? coreId with
   | some c => settleResidencyOnCore st c
   | none => st

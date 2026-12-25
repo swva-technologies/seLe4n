@@ -155,8 +155,6 @@ seLe4n/
 │   │   ├── Service/           # Оркестрація сервісів
 │   │   ├── InformationFlow/   # Інформаційні потоки (N-доменна модель)
 │   │   ├── RobinHood/         # Верифікована хеш-таблиця Robin Hood
-│   │   ├── RadixTree/         # Верифіковане radix-дерево для CNode
-│   │   ├── FrozenOps/         # Операції над замороженим станом
 │   │   ├── Architecture/      # VSpace, декодування регістрів
 │   │   └── API.lean           # Публічний API ядра
 │   ├── Platform/              # Абстракція платформи

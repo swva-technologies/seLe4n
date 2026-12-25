@@ -218,7 +218,7 @@ theorem insertLoop_preserves_len [BEq α] [Hashable α]
     - Empty slot → key absent
     - Resident dist < search dist → key absent (Robin Hood property)
     - Key match → return value -/
-def getLoop [BEq α] [Hashable α]
+noncomputable def getLoop [BEq α] [Hashable α]
     (fuel : Nat) (idx : Nat) (k : α) (d : Nat)
     (slots : Array (Option (RHEntry α β)))
     (capacity : Nat) (hLen : slots.size = capacity)
@@ -1053,17 +1053,6 @@ theorem RHTable.insertNoResize_slots_of_findsKey [BEq α] [Hashable α] [LawfulB
   dsimp only
   rw [ite_eq_left h]
 
-/-- An insert at a found key leaves the size as it was. -/
-theorem RHTable.insertNoResize_size_of_findsKey [BEq α] [Hashable α] [LawfulBEq α]
-    {t : RHTable α β} {k : α} (v : β) (h : t.findsKey k = true) :
-    (t.insertNoResize k v).size = t.size := by
-  unfold RHTable.findsKey at h
-  rw [decide_eq_true_eq] at h
-  rw [RHTable.insertNoResize_eq_impl]
-  unfold RHTable.insertNoResizeImpl
-  dsimp only
-  rw [ite_eq_left h]
-
 /-- N1-D3: `insertNoResize` increases size by at most 1. -/
 theorem RHTable.insertNoResize_size_le [BEq α] [Hashable α] [LawfulBEq α]
     (t : RHTable α β) (k : α) (v : β) :
@@ -1076,12 +1065,12 @@ theorem RHTable.insertNoResize_size_le [BEq α] [Hashable α] [LawfulBEq α]
 -- N1-G (continued): Instances
 -- ============================================================================
 
-instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
+noncomputable instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
     Membership κ (RHTable κ ν) where
   mem t k := t.contains k = true
 
 /-- GetElem instance for proof-bounded access (required by GetElem?). -/
-instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
+noncomputable instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
     GetElem (RHTable κ ν) κ ν (fun t k => (t.get? k).isSome) where
   getElem t k h := (t.get? k).get h
 
@@ -1089,7 +1078,7 @@ instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
 V7-C: `LawfulBEq` is an explicit API-level requirement — all kernel
 identifier types (`ObjId`, `ThreadId`, `Priority`, `Slot`, etc.) satisfy
 `LawfulBEq` via their `Nat`-based `BEq` instances. -/
-instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
+noncomputable instance {κ : Type} {ν : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] :
     GetElem? (RHTable κ ν) κ ν (fun t k => (t.get? k).isSome) where
   getElem? t k := t.get? k
   getElem! t k := (t.get? k).getD default

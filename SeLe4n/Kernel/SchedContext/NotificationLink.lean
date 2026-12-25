@@ -77,7 +77,7 @@ when the context is already bound to a notification or the notification to a
 context, and when the notification's id is the reserved `0` (the link word
 stores the id, `0` for none, so the reserved id is never linked); otherwise both
 ends are linked (`bindNotificationSchedLink`). -/
-def schedContextBindNotification (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.ObjId) :
+noncomputable def schedContextBindNotification (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.ObjId) :
     Kernel Unit :=
   fun st =>
     match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with

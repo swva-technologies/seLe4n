@@ -205,7 +205,7 @@ table lock whatever `ObjId` it carried — the table has one lock, so here it
 is one key.  This
 is what LS1.2 retired `canonicalSchedLockOfObject` into: the canonical form
 made a constructor, which is what lets a key have exactly one spelling. -/
-def ofLockId (l : LockId) : LockKey :=
+noncomputable def ofLockId (l : LockId) : LockKey :=
   if l.kind = LockKind.objStore then .objStore else .object l
 
 @[simp] theorem ofLockId_objStore (oid : SeLe4n.ObjId) :

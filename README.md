@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.196-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -156,11 +156,11 @@ pointers into it.
 
 | Attribute | Value |
 |-----------|-------|
-| **Version** | `0.37.196` |
+| **Version** | `0.37.197` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 731,632 across 802 files |
-| **Test Lean LoC** | 91,928 across 71 test suites |
-| **Proved declarations** | 27,930 theorem/lemma declarations (zero sorry/axiom) |
+| **Production Lean LoC** | 721,823 across 786 files |
+| **Test Lean LoC** | 86,469 across 67 test suites |
+| **Proved declarations** | 27,699 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), `sele4n-lean-runtime` (the Lean runtime the kernel and user programs link), and the host test `sele4n-lean-boundary` |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt` |
@@ -288,8 +288,6 @@ SeLe4n/
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
-│   ├── RadixTree/               CNode radix view and its bridge to the slot array
-│   ├── FrozenOps/               Frozen-state operations + commutativity proofs
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

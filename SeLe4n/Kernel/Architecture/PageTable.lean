@@ -156,7 +156,7 @@ def outputAddrMask : UInt64 := 0x0000FFFFFFFFF000
 def tableAddrMask : UInt64 := 0x0000FFFFFFFFF000
 
 /-- Encode a page table descriptor to its UInt64 hardware representation. -/
-def descriptorToUInt64 (desc : PageTableDescriptor) : UInt64 :=
+noncomputable def descriptorToUInt64 (desc : PageTableDescriptor) : UInt64 :=
   match desc with
   | .invalid => 0
   | .table nextAddr =>
@@ -174,14 +174,14 @@ def descriptorToUInt64 (desc : PageTableDescriptor) : UInt64 :=
 -- ============================================================================
 
 /-- Decode shareability from 2-bit SH field value. -/
-def decodeShareability (bits : UInt64) : Shareability :=
+noncomputable def decodeShareability (bits : UInt64) : Shareability :=
   match bits.toNat with
   | 2 => .outerShareable
   | 3 => .innerShareable
   | _ => .nonShareable
 
 /-- Decode access permission from 2-bit AP field value. -/
-def decodeAccessPermission (bits : UInt64) : AccessPermission :=
+noncomputable def decodeAccessPermission (bits : UInt64) : AccessPermission :=
   match bits.toNat with
   | 1 => .rwAll
   | 2 => .roEL1
@@ -189,7 +189,7 @@ def decodeAccessPermission (bits : UInt64) : AccessPermission :=
   | _ => .rwEL1
 
 /-- Extract page attributes from a descriptor UInt64. -/
-def decodePageAttributes (raw : UInt64) : PageAttributes :=
+noncomputable def decodePageAttributes (raw : UInt64) : PageAttributes :=
   { attrIndex  := ⟨((raw >>> 2) &&& 0x7).toNat % 8, Nat.mod_lt _ (by omega)⟩
     ap         := decodeAccessPermission ((raw >>> 6) &&& 0x3)
     sh         := decodeShareability ((raw >>> 8) &&& 0x3)
@@ -202,7 +202,7 @@ def decodePageAttributes (raw : UInt64) : PageAttributes :=
 /-- Decode a UInt64 to a page table descriptor.
     Requires the level to distinguish block vs table vs page at bits [1:0] = 0b11.
     Per ARM ARM D8.3: bit[0] = 0 means invalid (covers both 0b00 and 0b10). -/
-def uint64ToDescriptor (raw : UInt64) (level : PageTableLevel) : PageTableDescriptor :=
+noncomputable def uint64ToDescriptor (raw : UInt64) (level : PageTableLevel) : PageTableDescriptor :=
   let typeBits := raw &&& 0b11
   if typeBits == 0 || typeBits == 0b10 then
     -- ARM ARM D8.3: bit[0] = 0 → invalid entry (fault)
@@ -228,14 +228,14 @@ def uint64ToDescriptor (raw : UInt64) (level : PageTableLevel) : PageTableDescri
 -- ============================================================================
 
 /-- An access permission is read-only (no write access). -/
-def AccessPermission.isReadOnly (ap : AccessPermission) : Bool :=
+noncomputable def AccessPermission.isReadOnly (ap : AccessPermission) : Bool :=
   match ap with
   | .roEL1 | .roAll => true
   | _ => false
 
 /-- Convert hardware page attributes to the abstract `PagePermissions` model.
     This bridges the ARMv8 descriptor format to the existing kernel model. -/
-def toPagePermissions (attrs : PageAttributes) : PagePermissions :=
+noncomputable def toPagePermissions (attrs : PageAttributes) : PagePermissions :=
   let w := match attrs.ap with
            | .rwEL1 | .rwAll => true
            | .roEL1 | .roAll => false
@@ -481,7 +481,7 @@ theorem pageTableWalkPerms_wx_bridge (mem : Memory) (ttbr : PAddr) (va : VAddr)
     these four levels — no fuel parameter is needed because the walk is
     statically bounded by the architecture. This constant anchors that
     bound for callers and proofs wanting a named depth ceiling. -/
-def maxPageTableLevel : Nat := 4
+noncomputable def maxPageTableLevel : Nat := 4
 
 /-- AN6-D.3 (ARCH-M02): A successful `pageTableWalk` consumes between
     2 and 4 `readDescriptor` calls:

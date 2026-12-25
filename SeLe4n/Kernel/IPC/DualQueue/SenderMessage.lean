@@ -168,9 +168,8 @@ its saved frame.
 The extra capabilities are not part of this read: the receive that takes the
 message resolves them (`blockedSenderCapRequest`) and installs them in one
 step, as the send that meets a waiting receiver does, so no capability is in
-flight between syscalls.  The decode is an argument so the live store
-(`blockedSenderMessage`) and the frozen one read the message through this one
-definition. -/
+flight between syscalls.  The decode is an argument so each reader
+(`blockedSenderMessage`) reads the message through this one definition. -/
 @[inline] def blockedSenderMessageOf (tcb : TCB)
     (decode : Except KernelError SyscallDecodeResult) : IpcMessage :=
   if tcb.ipcFaultSend then

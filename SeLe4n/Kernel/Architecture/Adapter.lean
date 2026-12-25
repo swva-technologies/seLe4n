@@ -184,7 +184,7 @@ def contextSwitchState (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile
     current word stores the id itself, 0 = none, as seL4 stores NULL), so a
     switch to it is refused as an invalid context before the contract is
     consulted: no switch can name a thread the current word cannot hold. -/
-def adapterContextSwitch
+noncomputable def adapterContextSwitch
     (contract : RuntimeBoundaryContract)
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) : Kernel Unit :=
   fun st =>

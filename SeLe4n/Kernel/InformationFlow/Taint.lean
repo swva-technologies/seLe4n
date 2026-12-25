@@ -772,7 +772,7 @@ theorem join_saturated_covers_all {a b : DeclassificationTaint}
 /-- WS-SM SM9.D.1: **mutual coverage** — the equivalence the semilattice laws
 are stated up to.  Two taints that cover each other agree on every identity
 (`taintEquiv_contains`), which is all any consumer reads. -/
-def taintEquiv (a b : DeclassificationTaint) : Bool := covers a b && covers b a
+noncomputable def taintEquiv (a b : DeclassificationTaint) : Bool := covers a b && covers b a
 
 /-- WS-SM SM9.D.1: equivalent taints agree on every identity. -/
 theorem taintEquiv_contains {a b : DeclassificationTaint} (h : taintEquiv a b = true)
@@ -1062,7 +1062,7 @@ theorem toWords_injective {a b : DeclassificationTaint} (h : a.toWords = b.toWor
 /-- WS-ZA ZA5.11: **do these words hold this taint?**  Compared word by word
 against the tag list, building nothing, so a writer can tell an unchanged object
 from a changed one without decoding it (`wordsAgree_iff`). -/
-def wordsAgree (T : DeclassificationTaint) (w : TaintWords) : Bool :=
+noncomputable def wordsAgree (T : DeclassificationTaint) (w : TaintWords) : Bool :=
   w == T.toWords
 
 theorem wordsAgree_iff (T : DeclassificationTaint) (w : TaintWords) :
@@ -1105,7 +1105,7 @@ abbrev TaintMap := SeLe4n.ObjId → DeclassificationTaint
 namespace TaintMap
 
 /-- No object carries provenance. -/
-def empty : TaintMap := fun _ => DeclassificationTaint.empty
+noncomputable def empty : TaintMap := fun _ => DeclassificationTaint.empty
 
 /-- Replace one object's provenance. -/
 def set (tbl : TaintMap) (oid : SeLe4n.ObjId) (T : DeclassificationTaint) : TaintMap :=

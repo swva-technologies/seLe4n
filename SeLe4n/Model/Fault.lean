@@ -184,7 +184,7 @@ namespace FaultContext
 
 /-- WS-RR RR4.4: the size of the `x0`-`x7` window a fault context carries —
 seL4's `n_syscallMessage` argument range. -/
-def gprWindow : Nat := 8
+noncomputable def gprWindow : Nat := 8
 
 /-- WS-RR RR4.4: total read of the `x0`-`x7` window — an index past it reads as
 zero, so the encoded message length is a function of the fault kind alone. -/

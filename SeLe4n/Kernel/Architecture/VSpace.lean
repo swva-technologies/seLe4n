@@ -260,7 +260,7 @@ def physicalAddressBound : Nat := 2^48
     default model bound but are invalid on hardware (the binding declared 44 until the
     v0.36.2 audit, admitting [2^40, 2^44) the PE answers with an Address size fault).
     This function provides the platform bound. -/
-def physicalAddressBoundForConfig (config : MachineConfig) : Nat :=
+noncomputable def physicalAddressBoundForConfig (config : MachineConfig) : Nat :=
   2^config.physicalAddressWidth
 
 /-- U2-D: Well-formedness: platform PA width must not exceed a page descriptor's
@@ -592,7 +592,7 @@ def vspaceUnmapPageWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kerne
 set_option compiler.extract_closed false in
 /-- R7-A.3/M-17/S6-A: **Production entry point** — address-bounds-checked map with TLB flush.
 This is the recommended entry point for user-space-initiated VSpace map operations. -/
-def vspaceMapPageCheckedWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
+noncomputable def vspaceMapPageCheckedWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr) (perms : PagePermissions := PagePermissions.readOnly) : Kernel Unit :=
   fun st =>
     if !vaddr.isCanonical then .error .addressOutOfBounds
@@ -695,7 +695,7 @@ theorem checkedMapWrappers_reject_unaligned
     specific (ASID, VAddr) pair. On ARM64 this corresponds to
     `TLBI VAE1, <asid, vaddr>`. Most efficient targeted flush.
     Delegates to `Model.adapterFlushTlbByVAddr`. -/
-def tlbFlushByPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
+noncomputable def tlbFlushByPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st => .ok ((), { st with tlb := adapterFlushTlbByVAddr st.tlb asid vaddr })
 
 /-- T6-L: Per-page flush does not affect the non-TLB state. -/

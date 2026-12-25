@@ -414,25 +414,25 @@ committed state by its own function, proven to be that part of
 /-- The `ffiRestoreCommit` kind a target installs: `0` a thread with its
 FP/SIMD trap armed, `2` with it lifted, `1` the wait loop, and `3` nothing to
 install (`RestoreTarget.none`). -/
-def RestoreTarget.commitKind : RestoreTarget → UInt32
+noncomputable def RestoreTarget.commitKind : RestoreTarget → UInt32
   | .user _ _ _ fpLive => if fpLive then 2 else 0
   | .idle => 1
   | .none => 3
 
 /-- The context a target installs; the wait loop and the empty target install
 none, and read as the zero file. -/
-def RestoreTarget.context : RestoreTarget → SeLe4n.RegisterFile
+noncomputable def RestoreTarget.context : RestoreTarget → SeLe4n.RegisterFile
   | .user ctx _ _ _ => ctx
   | _ => default
 
 /-- The `TTBR0_EL1` table operand a target installs (`0`, the kernel's own,
 for the wait loop). -/
-def RestoreTarget.tableBase : RestoreTarget → UInt64
+noncomputable def RestoreTarget.tableBase : RestoreTarget → UInt64
   | .user _ tableBase _ _ => tableBase
   | _ => 0
 
 /-- The ASID operand a target installs (`0`, the kernel's, for the wait loop). -/
-def RestoreTarget.asid : RestoreTarget → UInt64
+noncomputable def RestoreTarget.asid : RestoreTarget → UInt64
   | .user _ _ asid _ => asid
   | _ => 0
 

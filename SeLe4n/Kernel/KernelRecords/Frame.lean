@@ -64,7 +64,7 @@ structure TcbRecordView where
   queueNext : UInt64
 
 /-- A TCB's record view. -/
-def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
+noncomputable def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
   ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.waitPrevCode, t.waitNextCode,
     t.runLeadPrevCode, t.runLeadNextCode, t.queuePrevCode, t.queueNextCode⟩
 
@@ -95,7 +95,7 @@ ends the endpoint queue's link labels read). -/
 abbrev EndpointRecordView := UInt64 × UInt64 × UInt64 × UInt64
 
 /-- An endpoint's record view. -/
-def _root_.SeLe4n.Model.Endpoint.recordView (e : Endpoint) : EndpointRecordView :=
+noncomputable def _root_.SeLe4n.Model.Endpoint.recordView (e : Endpoint) : EndpointRecordView :=
   (e.sendHeadCode, e.sendTailCode, e.recvHeadCode, e.recvTailCode)
 
 /-- What the carried records read of one object slot, by its kind. -/
@@ -148,7 +148,7 @@ theorem asidPoolAt?_of_views {st st' : SystemState}
     | some y => cases x <;> cases y <;> simp [recordViewOf]
 
 /-- The address-space half of a record view. -/
-def recordRootView? : RecordView → Option RootView
+noncomputable def recordRootView? : RecordView → Option RootView
   | .inr (.inl r) => some r
   | _ => none
 
@@ -390,14 +390,14 @@ end RecordsFrame
 
 /-- A TCB's record view without its notification-queue and endpoint-queue
 links. -/
-def TcbRecordView.core (v : TcbRecordView) : TcbRecordView :=
+noncomputable def TcbRecordView.core (v : TcbRecordView) : TcbRecordView :=
   { v with
     waitPrev := 0, waitNext := 0, runLeadPrev := 0, runLeadNext := 0
     queuePrev := 0, queueNext := 0 }
 
 /-- A record view without the queues: a TCB's without its links, a
 notification's and an endpoint's erased. -/
-def recordCoreView : RecordView → RecordView
+noncomputable def recordCoreView : RecordView → RecordView
   | .inl v => .inl v.core
   | .inr (.inl r) => .inr (.inl r)
   | .inr (.inr (.inl _)) => .inr (.inr (.inl (0, 0)))

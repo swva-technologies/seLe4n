@@ -157,7 +157,7 @@ theorem LockKind.level_bounded :
 /-- WS-SM SM0.I: lift a kind to a `Fin 12` index.  Bundles `level`
 with its `level_bounded` witness so consumers obtain a structurally
 in-range index. -/
-def LockKind.toFin (k : LockKind) : Fin 12 := ⟨k.level, k.level_bounded⟩
+noncomputable def LockKind.toFin (k : LockKind) : Fin 12 := ⟨k.level, k.level_bounded⟩
 
 /-- WS-SM SM0.I: `toFin` agrees with `level` on the underlying value. -/
 theorem LockKind.toFin_val (k : LockKind) : k.toFin.val = k.level := rfl

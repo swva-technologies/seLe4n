@@ -687,8 +687,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_ipcInvariantFull
 -- `tests/SmpCrossCoreReplySuite.lean` computes the retired binding-driven reading
 -- beside the live one on the agreeing shape and on the orphan head, with the
 -- retired spelling private to that suite -- the pattern
--- `tests/SmpCancellationSuite.lean` §3.20 set at HP5.5 and `FrozenOpsSuite`'s
--- `FO-042` set for the frozen surface.
+-- `tests/SmpCancellationSuite.lean` §3.20 set at HP5.5.
 
 -- ============================================================================
 -- §6  WS-RM (`v0.35.6`) — the composite payoff: the chain across the dispatch
@@ -731,8 +730,7 @@ theorem endpointReplyCrossCoreDispatch_preserves_ipcInvariantFull
 -- `tests/SmpCrossCoreReplySuite.lean` computes the retired binding-driven reading
 -- beside the live one on the agreeing shape and on the orphan head, with the
 -- retired spelling private to that suite -- the pattern
--- `tests/SmpCancellationSuite.lean` §3.20 set at HP5.5 and `FrozenOpsSuite`'s
--- `FO-042` set for the frozen surface.
+-- `tests/SmpCancellationSuite.lean` §3.20 set at HP5.5.
 
 /-! **WS-HP HP6.2 (`v0.35.44`): the coverage stand-in is gone.**
 

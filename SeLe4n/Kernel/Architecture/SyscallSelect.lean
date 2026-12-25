@@ -280,7 +280,7 @@ the selection written over codes, an object's kind passed as the kind
 
 /-- **The code `Syscall.selectOperation` answers**: the selected operation's
 code, `SyscallId.encodingBound` when it selects none. -/
-def selectionCode (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
+noncomputable def selectionCode (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
   match sys.selectOperation ty label with
   | some op => op.toNat
   | none => SyscallId.encodingBound

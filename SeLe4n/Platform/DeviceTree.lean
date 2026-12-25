@@ -123,7 +123,7 @@ def DeviceTree.validate (dt : DeviceTree) : Bool :=
     This is the current path — all values come from compile-time constants
     in `RPi5/Board.lean`. The result can be validated at compile time via
     `decide` on `DeviceTree.validate`. -/
-def DeviceTree.fromBoardConstants
+noncomputable def DeviceTree.fromBoardConstants
     (name : String)
     (config : MachineConfig)
     (peripherals : List DeviceEntry)
@@ -367,7 +367,7 @@ def fdtWholeEntryCount (bytes : ByteArray) (entryBytes : Nat) : Option Nat :=
 
     **Fuel parameter**: Limits iteration to prevent infinite loops on
     malformed inputs. Set to `regBytes.size / 16` for well-formed data. -/
-def extractMemoryRegions (regBytes : ByteArray) (fuel : Nat := regBytes.size / 16)
+noncomputable def extractMemoryRegions (regBytes : ByteArray) (fuel : Nat := regBytes.size / 16)
     : List FdtMemoryRegion :=
   go regBytes 0 fuel []
 where
@@ -1294,7 +1294,7 @@ memory node — the raw-bytes search `findMemoryRegPropertyChecked` answers.
 Derived from `memoryNodesWithCells`, so the search API and the boot path cannot
 disagree about *which* nodes are the machine's RAM; they differ only in how many
 of them each needs. -/
-def memoryNodeReg? (root : FdtNode) : Option ByteArray :=
+noncomputable def memoryNodeReg? (root : FdtNode) : Option ByteArray :=
   (memoryNodesWithCells root).findSome? (fun entry => entry.1.findProperty "reg")
 
 /-- **WS-BP BP0.1**: one past the largest address a 64-bit extent may reach.
@@ -1474,7 +1474,7 @@ def subtractReservations (regions : List FdtMemoryRegion)
     structure block is at most `sizeDtStruct` bytes and every token is at
     least 4 bytes (FDT_BEGIN_NODE, FDT_END_NODE, FDT_PROP, FDT_NOP, FDT_END
     all consume ≥ 4 bytes per iteration). Callers may override. -/
-def findMemoryRegPropertyChecked (blob : ByteArray) (hdr : FdtHeader)
+noncomputable def findMemoryRegPropertyChecked (blob : ByteArray) (hdr : FdtHeader)
     (fuel : Nat := hdr.sizeDtStruct.toNat / 4) :
     Except DeviceTreeParseError FdtSearchResult :=
   match parseFdtNodes blob hdr fuel with

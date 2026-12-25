@@ -2111,7 +2111,7 @@ name rather than enumerating its steps. The per-step helpers remain public
 because proof-chain callers (preservation theorems, cross-subsystem
 bridge lemmas) reason about each step individually; the wrapper is a
 **pure alias** for documentation consolidation. -/
-def lifecycleCleanupPipeline (st : SystemState) (target : SeLe4n.ObjId)
+noncomputable def lifecycleCleanupPipeline (st : SystemState) (target : SeLe4n.ObjId)
     (currentObj newObj : KernelObject) : Except KernelError SystemState :=
   lifecyclePreRetypeCleanup st target currentObj newObj
 
@@ -2379,7 +2379,7 @@ open SeLe4n.Kernel.RobinHood
 /-- **WS-RR RR7.22 (residual)**: one neighbour patch of the mid-queue splice,
 named — the guarded "rewrite this thread's links if it exists" step that
 `spliceOutMidQueueNode` performs twice. -/
-def queueNeighbourPatch (objs : ObjectStore)
+noncomputable def queueNeighbourPatch (objs : ObjectStore)
     (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB) : ObjectStore :=
   match nid? with
   | none => objs
@@ -2973,7 +2973,7 @@ thread — the PR #831 write-set-honesty guard — and installs the two
 `removeThreadFromQueue` results when it does.  Both queue rewrites read the
 **spliced** pre-state, not the accumulator, so the value installed at a key does
 not depend on the fold's iteration order. -/
-def endpointSweepBody (stSpliced : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def endpointSweepBody (stSpliced : SystemState) (tid : SeLe4n.ThreadId)
     (acc : SystemState) (oid : SeLe4n.ObjId) (obj : KernelObject) : SystemState :=
   match obj with
   | .endpoint _ =>

@@ -458,7 +458,7 @@ def syscallIdToEnforcementName : SyscallId → String
 
 /-- AC4-D: Check whether every SyscallId maps to an operation name present in
     the enforcement boundary list. Returns `true` iff every syscall is covered. -/
-def enforcementBoundaryComplete : Bool :=
+noncomputable def enforcementBoundaryComplete : Bool :=
   SyscallId.all.all (fun sid =>
     let name := syscallIdToEnforcementName sid
     enforcementBoundary.any (fun ec =>

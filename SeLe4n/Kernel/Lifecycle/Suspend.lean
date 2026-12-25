@@ -88,10 +88,7 @@ def restoreToReadyStaging (st : SystemState) (tid : SeLe4n.ThreadId)
   -- resolves to no TCB.
   st.updateTcb tid fun tcb' =>
     -- **`TCB.restoredToReady` (`Model/Object/Types.lean`) is the field clear**,
-    -- named where the record is so the frozen resume calls the same one instead
-    -- of carrying its own list of fields (`v0.35.134`); it was spelled inline
-    -- here, so `frozenResumeThread` cleared `ipcState` alone and left the three
-    -- queue links and the stashed Reply set.  The PR #822 review's
+    -- named where the record is (`v0.35.134`).  The PR #822 review's
     -- `pendingReceiveReply` clear is a member of it: cancelling or restoring a
     -- (server-first) receive also relinquishes its stashed reply object, else
     -- `replyIsStashed` keeps the Reply permanently in-use and later lifecycle

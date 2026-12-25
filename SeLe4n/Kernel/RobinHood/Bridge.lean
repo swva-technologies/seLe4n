@@ -28,12 +28,6 @@ Every theorem here is machine-checked with no admitted goals or postulated axiom
 LOW-tier audit findings for the data-structures subsystem addressed in
 Phase AK8-K:
 
-- **DS-L1 (`extractBits` public offset):** documented. `extractBits` is a
-  pure bit-manipulation helper exposed as `public` because it is used in
-  both `RadixTree/Core.lean` and `Kernel/Capability/Operations.lean`
-  (CSpace resolution). The function is pure — no state-carrying
-  invariants — so its publicity is a maintenance concern only, not a
-  safety concern. Future renames should coordinate the two consumers.
 - **DS-L2 (`insertNoResize` fuel silent failure):** addressed. See
   `RHTable.insertNoResize` — on fuel exhaustion the function now records
   via return type (returns the original table unmodified; callers must
@@ -69,10 +63,6 @@ Phase AK8-K:
   the backing array as needed via `insert`. For large lists this incurs
   O(log n) resize cost. Callers constructing at boot time pay the cost
   once and thereafter operate on stable-capacity tables.
-- **DS-L9 (FrozenOps hardcoded priority/domain):** documented. The
-  `FrozenSchedulerState` defaults (`priority = 0`, `domain = 0`) match
-  seL4's reset values for unconfigured schedulers. Extracting to named
-  constants is cosmetic hygiene — tracked as post-1.0 work.
 - **DS-L10 (`typedIdDisjointness` trivial):** coordinated with AK7-E/F.
   The `typedIdDisjointness` predicate in `CrossSubsystem.lean` is
   structurally trivial at the Lean level (distinct constructors of
@@ -147,26 +137,6 @@ theorem RHTable_BEq_requires_lawfulBEq_of_value : True := trivial
 -- N3-B5: getElem?_empty
 -- ============================================================================
 
-/-- N3-B5: Looking up any key in an empty table returns `none`. -/
-theorem RHTable.getElem?_empty [BEq α] [Hashable α] [LawfulBEq α]
-    (cap : Nat) (hCapGe4 : 4 ≤ cap) (k : α) :
-    (RHTable.empty cap hCapGe4 : RHTable α β).get? k = none := by
-  have hPos : 0 < cap := by omega
-  unfold RHTable.get?
-  suffices h : ∀ fuel idx d, getLoop fuel idx k d
-      (RHTable.empty cap hCapGe4 : RHTable α β).slots cap
-      (by simp [RHTable.empty, Array.size]) hPos = none from h _ _ _
-  intro fuel
-  induction fuel with
-  | zero => intro _ _; simp [getLoop]
-  | succ n ih =>
-    intro idx d
-    unfold getLoop; simp only []
-    have hSlot : (RHTable.empty cap hCapGe4 : RHTable α β).slots[idx % cap]'(by
-        simp [RHTable.empty, Array.size]; exact Nat.mod_lt _ hPos) = none := by
-      simp [RHTable.empty]
-    rw [hSlot]
-
 -- ============================================================================
 -- N3-B6: size_erase_le
 -- ============================================================================
@@ -203,23 +173,6 @@ private theorem list_fold_insertNoResize_size_le [BEq α] [Hashable α] [LawfulB
 -- ============================================================================
 -- N3 helper: resize_size_le
 -- ============================================================================
-
-/-- Resizing a well-formed table does not increase its size. -/
-private theorem resize_size_le [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (hwf : t.WF) :
-    t.resize.size ≤ t.size := by
-  show (t.slots.foldl (fun acc slot =>
-      match slot with
-      | none => acc
-      | some e => acc.insertNoResize e.key e.value)
-    (RHTable.empty (t.capacity * 2) (by have := t.hCapGe4; omega)) : RHTable α β).size ≤ t.size
-  rw [← Array.foldl_toList]
-  have h := list_fold_insertNoResize_size_le t.slots.toList
-    (RHTable.empty (t.capacity * 2) (by have := t.hCapGe4; omega) : RHTable α β)
-  have hEmpty : (RHTable.empty (t.capacity * 2) (by have := t.hCapGe4; omega)
-      : RHTable α β).size = 0 := by simp [RHTable.empty]
-  rw [hEmpty, Nat.zero_add] at h
-  rw [hwf.sizeCount]; unfold countOccupied; exact h
 
 -- ============================================================================
 -- N3-B8: mem_iff_isSome_getElem?
@@ -269,45 +222,6 @@ def RHTable.ofList [BEq α] [Hashable α] [LawfulBEq α]
 -- ============================================================================
 -- N4 bridge: insert preserves size < capacity
 -- ============================================================================
-
-/-- After `insert`, `size < capacity`. The resize at 75% load ensures this.
-    Requires `capacity ≥ 4` (satisfied by all CNode tables, which start at 16).
-    For capacities 1-3, the 75% load factor doesn't prevent new inserts from
-    reaching capacity. -/
-theorem RHTable.insert_size_lt_capacity [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (v : β)
-    (hExt : t.invExt) (hSizeLt : t.size < t.capacity)
-    (hCapGe4 : 4 ≤ t.capacity) :
-    (t.insert k v).size < (t.insert k v).capacity := by
-  unfold RHTable.insert
-  split
-  · -- Resize branch: capacity doubles, re-insert all entries
-    have hResizeCap : t.resize.capacity = t.capacity * 2 := t.resize_fold_capacity
-    have hResizeSize : t.resize.size ≤ t.size := resize_size_le t hExt.1
-    have hInsSize := RHTable.insertNoResize_size_le t.resize k v
-    have hInsCap : (t.resize.insertNoResize k v).capacity = t.resize.capacity :=
-      RHTable.insertNoResize_capacity t.resize k v
-    rw [hInsCap, hResizeCap]
-    calc (t.resize.insertNoResize k v).size
-        ≤ t.resize.size + 1 := hInsSize
-      _ ≤ t.size + 1 := Nat.add_le_add_right hResizeSize 1
-      _ < t.capacity * 2 := by omega
-  · -- No resize branch: the key is found (rewritten in place, the size kept),
-    -- or size * 4 < capacity * 3, with capacity ≥ 4
-    rename_i hNR
-    by_cases hF : t.findsKey k = true
-    · rw [RHTable.insertNoResize_size_of_findsKey v hF, RHTable.insertNoResize_capacity]
-      exact hSizeLt
-    have hNoResize : ¬ t.size * 4 ≥ t.capacity * 3 := fun hL =>
-      hNR (by simp [RHTable.resizeDue, hF]; omega)
-    have hLt : t.size * 4 < t.capacity * 3 := Nat.lt_of_not_le hNoResize
-    have hInsSize := RHTable.insertNoResize_size_le t k v
-    have hInsCap : (t.insertNoResize k v).capacity = t.capacity :=
-      RHTable.insertNoResize_capacity t k v
-    calc (t.insertNoResize k v).size
-        ≤ t.size + 1 := hInsSize
-      _ < t.capacity := by omega
-      _ = (t.insertNoResize k v).capacity := hInsCap.symm
 
 -- ============================================================================
 -- N4 bridge: erase preserves size < capacity
@@ -481,34 +395,9 @@ theorem RHTable.mk_invExtK [BEq α] [Hashable α] [LawfulBEq α] {t : RHTable α
 -- V3-B Phase 1: empty_invExtK
 -- ============================================================================
 
-/-- The empty table satisfies `invExtK` when `4 ≤ cap`. -/
-theorem RHTable.empty_invExtK [BEq α] [Hashable α] [LawfulBEq α]
-    (cap : Nat) (hCapGe4 : 4 ≤ cap) :
-    (RHTable.empty cap hCapGe4 : RHTable α β).invExtK :=
-  ⟨RHTable.empty_invExt cap hCapGe4,
-   by simp [RHTable.empty]; omega,
-   by simp [RHTable.empty]; exact hCapGe4⟩
-
 -- ============================================================================
 -- V3-B Phase 1: insert_preserves_invExtK
 -- ============================================================================
-
-/-- Insert preserves capacity ≥ 4 (insert either keeps capacity or doubles it). -/
-private theorem RHTable.insert_capacity_ge4 [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (v : β) (hCap : 4 ≤ t.capacity) :
-    4 ≤ (t.insert k v).capacity := by
-  unfold RHTable.insert; split
-  · rw [RHTable.insertNoResize_capacity, t.resize_fold_capacity]; omega
-  · rw [RHTable.insertNoResize_capacity]; exact hCap
-
-/-- Insert preserves `invExtK`. Composes `insert_preserves_invExt`,
-    `insert_size_lt_capacity`, and capacity preservation. -/
-theorem RHTable.insert_preserves_invExtK [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (v : β) (hK : t.invExtK) :
-    (t.insert k v).invExtK :=
-  ⟨t.insert_preserves_invExt k v hK.1,
-   t.insert_size_lt_capacity k v hK.1 hK.2.1 hK.2.2,
-   t.insert_capacity_ge4 k v hK.2.2⟩
 
 -- ============================================================================
 -- X5-B (H-9): CNode capacity enforcement documentation

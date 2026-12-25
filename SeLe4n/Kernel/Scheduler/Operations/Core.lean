@@ -259,7 +259,7 @@ def timeoutBlockedThreadStep (execCore : CoreId)
 /-- The threads an exhausted context's timeout pass visits: the one thread the
 context is bound to (`SchedContext.boundThread`, seL4's `sc->scTcb`), which a
 donation moves to the server running on it, or none. -/
-def schedContextTimeoutThreads (st : SystemState) (scId : SeLe4n.SchedContextId) :
+noncomputable def schedContextTimeoutThreads (st : SystemState) (scId : SeLe4n.SchedContextId) :
     List SeLe4n.ThreadId :=
   match st.getSchedContext? scId with
   | some sc => sc.boundThread.toList

@@ -875,7 +875,7 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
 
 /-- Helper: a `SyscallDecodeResult` stub with given message registers.
     Used exclusively for round-trip proof statements. -/
-private def stubDecoded (regs : Array RegValue) : SyscallDecodeResult :=
+private noncomputable def stubDecoded (regs : Array RegValue) : SyscallDecodeResult :=
   { capAddr := CPtr.ofNat 0
     msgInfo := { length := regs.size, extraCaps := 0, label := 0 }
     syscallId := .send

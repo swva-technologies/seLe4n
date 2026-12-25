@@ -727,14 +727,14 @@ noncomputable def projectRunnable (ctx : LabelingContext) (observer : IfObserver
   st.scheduler.runnable.filter (threadObservable ctx observer)
 
 /-- Project current thread to observer-visible identity. -/
-def projectCurrent (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
+noncomputable def projectCurrent (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
     Option SeLe4n.ThreadId :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | some tid => if threadObservable ctx observer tid then some tid else none
   | none => none
 
 /-- WS-F3: Project active scheduling domain (always visible — scheduling transparency). -/
-def projectActiveDomain (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
+noncomputable def projectActiveDomain (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
     SeLe4n.DomainId :=
   (st.scheduler.activeDomainOnCore bootCoreId)
 
@@ -812,7 +812,7 @@ theorem projectObjectIndexByTable_eq (ctx : LabelingContext) (observer : IfObser
   simp only [List.mem_filter, ObjectStore.mem_toList_keys_iff _ hInv, hA.index]
 
 /-- WS-H8/A-36: Project domain time remaining (scheduling transparency — always visible). -/
-def projectDomainTimeRemaining (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
+noncomputable def projectDomainTimeRemaining (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
     Nat :=
   (st.scheduler.domainTimeRemainingOnCore bootCoreId)
 
@@ -822,7 +822,7 @@ def projectDomainSchedule (_ctx : LabelingContext) (_observer : IfObserver) (st 
   st.scheduler.domainSchedule
 
 /-- WS-H8/A-36: Project domain schedule index (scheduling transparency — always visible). -/
-def projectDomainScheduleIndex (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
+noncomputable def projectDomainScheduleIndex (_ctx : LabelingContext) (_observer : IfObserver) (st : SystemState) :
     Nat :=
   (st.scheduler.domainScheduleIndexOnCore bootCoreId)
 
@@ -836,7 +836,7 @@ register file is guaranteed to equal `currentThread.registerContext` when
 a thread is dispatched. The projection reads `st.machine.regs` which is
 synchronized with the current TCB's `registerContext` by the inline
 context switch in `schedule`. -/
-def projectMachineRegs (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
+noncomputable def projectMachineRegs (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
     Option RegisterFile :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | some tid => if threadObservable ctx observer tid then some st.machine.regs else none

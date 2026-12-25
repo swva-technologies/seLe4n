@@ -358,7 +358,7 @@ theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation
 /-- **The objects the stage stores** over the store `old`: the four new objects
     at the reservation's ids, the address space, root CNode and thread rewritten,
     and `old` everywhere else. -/
-def rootServerObjects (r : RootServerReservation) (t : TCB) (cn : CNode) (vs : VSpaceRoot)
+noncomputable def rootServerObjects (r : RootServerReservation) (t : TCB) (cn : CNode) (vs : VSpaceRoot)
     (old : SeLe4n.ObjId → Option KernelObject) (k : SeLe4n.ObjId) : Option KernelObject :=
   if k = r.objId 0 then some (.frame (rootServerFrame r))
   else if k = r.objId 1 then some (.pageTable (rootServerTable r t.vspaceRoot 1))

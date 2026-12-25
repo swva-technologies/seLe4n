@@ -1444,8 +1444,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.unknownSyscallEntryStep
   , `SeLe4n.Kernel.withOutgoingContextChecked
   , `SeLe4n.Kernel.withObjects
-  , `SeLe4n.Model.Builder.markRunnable
-  , `SeLe4n.Model.Builder.withTaint
   -- Its reporting twin, whose refusal reports the state the receive's busy
   -- reply cancel committed (`endpointReceiveCheckedArmR`,
   -- `dispatchOperandCheckedR`): a specification form the compiled arms are

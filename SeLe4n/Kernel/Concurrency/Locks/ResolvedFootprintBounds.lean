@@ -169,7 +169,7 @@ theorem lockSet_endpointReplyRecvOnCore_size_le (st : SystemState)
 -- reading beside the live one on both the agreeing shape and the orphan head,
 -- with the retired spelling private to that suite.  That is the pattern
 -- `tests/SmpCancellationSuite.lean` §3.20 set for the cancellation side at
--- HP5.5 and `FrozenOpsSuite`'s `FO-042` set for the frozen surface: the retired
+-- HP5.5: the retired
 -- reading lives in the test that refutes it, and nowhere else.
 
 /-- **WS-RM (`v0.35.6`): what a `.replyRecv` declares with no hypothesis at all —

@@ -124,7 +124,7 @@ theorem removeRunnableOnCore_keepsFinds (st : SystemState) (tid : SeLe4n.ThreadI
   · rfl
 
 /-- The SchedContext a call donates, read off the two bindings alone. -/
-def donationOfBindings : Option SchedContextBinding → Option SchedContextBinding →
+noncomputable def donationOfBindings : Option SchedContextBinding → Option SchedContextBinding →
     Option SeLe4n.SchedContextId
   | some .unbound, some b => b.scId?
   | _, _ => none

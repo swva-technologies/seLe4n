@@ -45,7 +45,7 @@ variable {α : Type}
 attached to each refusal: `ofKernel` when `report` is the identity
 (`ofKernelReporting_id`).  The receive commits its busy reply's cancel before
 the refusals that follow it, and those report the cancelled state. -/
-def RefusalCarrying.ofKernelReporting (report : SystemState → SystemState) (k : Kernel α) :
+noncomputable def RefusalCarrying.ofKernelReporting (report : SystemState → SystemState) (k : Kernel α) :
     RefusalCarrying α :=
   fun st =>
     match k st with
@@ -617,7 +617,7 @@ theorem notificationSignalCheckedArmR_eq (ctx : LabelingContext)
 /-- The signal's taint plan (`syscallTaintPlan`) from its operand, resolved
 once by the caller instead of once per plan field
 (`syscallTaintPlan_eq_signalTaintPlanOf`). -/
-def signalTaintPlanOf (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def signalTaintPlanOf (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (operand : Option Capability) : TaintPlan :=
   match operand with
   | some cap =>

@@ -171,7 +171,7 @@ theorem budget_available_when_positive
 -- ============================================================================
 
 /-- D5-C helper: Extract effective priority for a thread ID from system state. -/
-def resolveEffectivePriority (st : SystemState) (tid : ThreadId)
+noncomputable def resolveEffectivePriority (st : SystemState) (tid : ThreadId)
     : Option (Priority × DomainId) :=
   match st.getTcb? tid with
   | some tcb => some tcb.schedKey

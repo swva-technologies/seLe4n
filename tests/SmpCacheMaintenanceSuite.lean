@@ -103,7 +103,6 @@ open SeLe4n.Kernel.Concurrency
 #check @clearIcacheMaintenance_frame
 #check @clearIcacheMaintenance_preserves_icacheCoherent_perCore
 #check @clearIcacheMaintenance_preserves_tlbInvalidationConsistent_perCore
-#check @SeLe4n.Model.freeze_preserves_pendingIcacheMaintenance
 #check @SeLe4n.Kernel.OffSchedulerAgrees.pendingIcacheMaintenance
 #check @SeLe4n.Platform.Boot.bootFromPlatform_pendingIcacheMaintenance_eq
 #check @SeLe4n.Kernel.pendingIcacheMaintenance_write_preserves_projection
@@ -277,9 +276,7 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Kernel.carveZeroFrame_discharges_carveScrub_obligation
 #check @SeLe4n.Kernel.Architecture.zeroPage_discharges_obligation
 
--- SM7.D carriage: freeze, congruence, boot, information flow, FFI seam:
-#check @SeLe4n.Model.FrozenSystemState.perCoreICache
-#check @SeLe4n.Model.freeze_preserves_perCoreICache
+-- SM7.D carriage: congruence, boot, information flow, FFI seam:
 #check @SeLe4n.Model.storeObject_perCoreICache_eq
 #check @SeLe4n.Kernel.OffSchedulerAgrees.perCoreICache
 #check @SeLe4n.Platform.Boot.bootFromPlatform_perCoreICache_eq

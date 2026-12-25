@@ -3185,7 +3185,7 @@ open SeLe4n.Kernel.RobinHood in
 The single removal writes exactly this field, and naming the update keeps the
 four branch equations readable — a nested record-update literal inside a
 theorem statement does not parse. -/
-def withObjects (st : SystemState) (objs : ObjectStore) :
+noncomputable def withObjects (st : SystemState) (objs : ObjectStore) :
     SystemState :=
   { st with objects := objs }
 
@@ -3792,7 +3792,7 @@ Naming that increment is what lets the abort **reuse**
 conjuncts across the eight modules that family is spread over: of the four
 fields, `timeoutBudget` is the only one any bundle conjunct reads, and this
 update sets it to `none`. -/
-def timeoutStagedTcb (tcb : TCB) : TCB :=
+noncomputable def timeoutStagedTcb (tcb : TCB) : TCB :=
   { tcb.setPendingFault none with
     timeoutBudget := none
     timedOut := true

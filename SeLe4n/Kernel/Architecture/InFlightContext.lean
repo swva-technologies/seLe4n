@@ -132,7 +132,7 @@ theorem snapshotInto_eq (c : InFlightContext) (rf : SeLe4n.RegisterFile) :
   · rfl
 
 /-- Word `i` of the context, in the register file's layout. -/
-def word (c : InFlightContext) (i : Nat) : UInt64 :=
+noncomputable def word (c : InFlightContext) (i : Nat) : UInt64 :=
   c.snapshot.word i
 
 /-- The snapshot holds the context's words. -/

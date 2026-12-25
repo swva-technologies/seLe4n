@@ -1,3 +1,55 @@
+## v0.37.197 — The duplicate frozen stack is deleted; specifications only proofs name stop compiling (WS-KI KI4, WS-FZ FZ2 retirement)
+
+Measured against main at `v0.37.196`, the compiled-reach pins go from 548
+constants reached by nothing to 182, and from 1,087 reached only from the
+suites to 897.  Kernel-reached code is unchanged at 3,699 declarations.
+
+### The frozen stack is deleted (Adam's card "Delete it now")
+
+`FrozenOps/`, `Model/FrozenState.lean`, `Model/FreezeProofs.lean`,
+`RadixTree/` and `Model/SortedSearch.lean` are deleted, with the frozen,
+freeze-proof, frozen-op and radix-tree suites and the frozen liveness witness.
+This brings forward the retirement half of WS-FZ FZ2; the workstream's goal
+(the kernel runs on a sealed runtime state) stays.
+
+- The boot and deployment bridges (`bootToRuntime_invariantBridge_installed`,
+  `…_empty`, the QEMU and RPi5 deployment bridges) now state the live
+  proof-layer bundle alone.  The QEMU `kernelMain_installs_invariantBundle` had
+  become the same statement as its deployment bridge and is deleted; the bridge
+  takes its census entry.
+- Coverage the frozen copies gave of live behaviour moves to the compiled
+  operations: suspend/resume, priority management, AK8 G/H/I
+  (`storeObjectKindChecked`, `schedContextUnbind`, `CNode.ofList`), and a new
+  SMP information-flow check that a tagged signaller's declassifying signal
+  carries its taint to the cross-core waiter through `dispatchOperationFromAbi`
+  (the frozen differential `differentialTaintedSignalAgrees` covered it before).
+- Five specifications whose only compiled callers were frozen
+  (`schedContextBindNotification`, `decodeSyscallArgsWith`,
+  `schedContextUnbindNotificationObject`, `notificationSignalBound`,
+  `SchedContext.withoutRelease`) are `noncomputable`.
+- 31 helper lemmas only frozen proofs used are deleted (D76: rewrites, frames
+  and table-step lemmas, none stating a kernel guarantee), with the run-queue
+  snapshot tables and the two builder steps only frozen suites called.
+- Gates follow: the Tier 3 anchors on deleted files, the store census's frozen
+  table sources, the content-flow gate's frozen taint writers, the liveness
+  gate's frozen exemptions and the reply-stack write census's frozen entries
+  are removed.  `ReadyQueueWalk` reached production only through the frozen
+  snapshot and is now staged with the per-core projection that composes it.
+- Plans and registers: the WS-FZ plan, the four frozen debt rows, the
+  frozen-twin rows of the hierarchical CBS plan, the specification and the
+  claim index are updated.
+
+### Specifications only proofs name stop compiling (KI4 step 1)
+
+301 definitions that no compiled root reaches and that only proofs name are
+marked `noncomputable`, so the archive no longer compiles them (unreached
+548 → 240).  Tier 3 anchors that spelled `^def` for them accept the marking.
+
+### Foreign-function adapters get their own reach-gate class
+
+The boxed adapters Lean generates for `@[extern]` declarations are classified
+by the attribute rather than pinned (84 adapters; unreached 240 → 192).
+
 ## v0.37.196 — Instances only proofs use are proof-only; the reach gate classifies Lean's compile-time code and generated eliminators (WS-KI KI2 part 2, KI3, KI4 start)
 
 Measured against main at `v0.37.195`, the compiled-reach pins go from 1,669

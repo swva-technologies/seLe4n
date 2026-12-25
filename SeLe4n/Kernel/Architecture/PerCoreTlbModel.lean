@@ -1129,7 +1129,7 @@ theorem handleTlbShootdownReqOnCorePerCore_preserves_tlbInvalidationConsistent_p
 /-- **WS-SM SM7.C** (the initiator's local step, per-core): the SM7.B
 initiator local invalidation (step 3) lifted to also retire the operand on
 the *initiator's own* `perCoreTlb` view. -/
-def tlbShootdownLocalPerCore (st : SystemState) (initiator : CoreId)
+noncomputable def tlbShootdownLocalPerCore (st : SystemState) (initiator : CoreId)
     (op : TlbInvalidation) : SystemState :=
   setTlbOnCore (tlbShootdownLocal st op) initiator
     (applyTlbInvalidation (tlbOnCore st initiator) op)
@@ -1324,7 +1324,7 @@ with the initiator's local step and every target's handler evolving
 `perCoreTlb` per-core.  This is the round the live `completeShootdownRounds`
 seam runs; its `tlb`/`tlbShootdown` effect equals `shootdownRound`'s (the
 bridge), and its `perCoreTlb` effect equals `shootdownRoundViews`. -/
-def shootdownRoundPerCore (st : SystemState) (initiator : CoreId)
+noncomputable def shootdownRoundPerCore (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (op : TlbInvalidation) : Option SystemState :=
   match tlbShootdownBroadcast st initiator targets op with
   | none => none

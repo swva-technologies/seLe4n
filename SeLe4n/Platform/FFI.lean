@@ -2293,7 +2293,7 @@ If the target object is not a TCB (or the lookup fails) the function
 returns `0` — `syscallEntryChecked` should never produce a `.ok`
 result with such a state, so the `0` arm is a totality witness, not
 a behavioural shortcut. -/
-def readReturnValue (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
+noncomputable def readReturnValue (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
   match st.getTcb? tid with
   | some tcb =>
       -- The register's machine word (WS-SX SX1.3: a `RegValue` is a
@@ -2380,7 +2380,7 @@ outcome composition (PR #887 review round 5). -/
 the id, applied to the staged registers (`.unit` discards them, §3.3).  Named so
 the reductions below and their callers read one expression rather than three
 copies of it. -/
-def syscallReturnOutcomeFrame (syscallId : UInt32) (st : SystemState)
+noncomputable def syscallReturnOutcomeFrame (syscallId : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) : Architecture.SyscallReturnFrame :=
   Architecture.frameForShape
     (((SyscallId.ofNat? syscallId.toNat).map Architecture.syscallReturnShape).getD .unit)
@@ -4996,7 +4996,7 @@ opaque ffiKernelHeapFreeBytes : BaseIO UInt64
 opaque ffiCaptureUserWords : UInt64 → UInt64 → UInt64 → BaseIO Unit
 
 /-- **WS-BP BP7.2**: typed wrapper over `ffiApplyPhysicalWrite`. -/
-def physicalWriteApply (w : SeLe4n.Kernel.Architecture.PhysicalWrite) : BaseIO Unit :=
+noncomputable def physicalWriteApply (w : SeLe4n.Kernel.Architecture.PhysicalWrite) : BaseIO Unit :=
   ffiApplyPhysicalWrite w.tag w.addr w.value
 
 /-- **WS-BP BP7.2** (the physical-write seam): perform the physical-memory writes
@@ -5021,7 +5021,7 @@ space.
 **WS-BP BP7.8**: every entry whose commit can record a write drains the
 ledger through this one function — the syscall seam and, since a fault
 message carries thirteen words, both fault seams. -/
-def performPhysicalWrites (owed : List Architecture.PhysicalWrite) : BaseIO Unit :=
+noncomputable def performPhysicalWrites (owed : List Architecture.PhysicalWrite) : BaseIO Unit :=
   owed.forM physicalWriteApply
 
 /-- **WS-BP BP7.2**: a commit that recorded no physical write performs none. -/

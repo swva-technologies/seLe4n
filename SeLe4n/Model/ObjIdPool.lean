@@ -1018,7 +1018,7 @@ theorem strandObjId_free (pools : Array ObjIdPool) (x : SeLe4n.ObjId) (k : Nat) 
 
 /-- **WS-SX SX53.1 part 3 (D87): how many ids the pools hold free**, all ranges
 together: the objects a retype can still add. -/
-def idPoolsFreeCount (pools : Array ObjIdPool) : Nat :=
+noncomputable def idPoolsFreeCount (pools : Array ObjIdPool) : Nat :=
   (pools.toList.map fun p => p.free.size).sum
 
 /-- A sum over a list with one entry rewritten moves by that entry's change. -/

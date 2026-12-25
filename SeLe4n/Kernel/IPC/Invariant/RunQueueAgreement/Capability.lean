@@ -930,7 +930,7 @@ theorem cutCancelledCallerHead_runQueueStage (st : SystemState) (tcb : TCB) :
 /-- An object with its notification-link word cleared: a context's
 notification code and a notification's context code; every other object as it
 is. -/
-def _root_.SeLe4n.Model.KernelObject.withoutNotificationLinks : KernelObject → KernelObject
+noncomputable def _root_.SeLe4n.Model.KernelObject.withoutNotificationLinks : KernelObject → KernelObject
   | .schedContext sc => .schedContext { sc with notificationCode := 0 }
   | .notification n => .notification { n with schedContextCode := 0 }
   | o => o

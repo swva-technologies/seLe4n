@@ -41,7 +41,7 @@ the thread bound to it — with every other field erased.  WS-ZA ZA6.33: the
 bound thread is kept whole rather than as a bit, because the refill rule
 exempts a context whose holder is suspended (`releaseNoRefillStranded`), so it
 reads which thread that is. -/
-def SchedContext.refillView (sc : SchedContext) : SchedContext :=
+noncomputable def SchedContext.refillView (sc : SchedContext) : SchedContext :=
   { scId := ⟨0⟩
     budget := sc.budget
     period := sc.period
@@ -125,7 +125,7 @@ theorem SchedContext.chargeBudget_refillView (sc : SchedContext) (start usage no
 suspended — nothing for a suspended thread, a fixed marker for any other.  The
 marker's identifier is `1`, and every context's refill view has identifier `0`,
 so a thread's view is never a context's (`tcbRefillView_ne_refillView`). -/
-def tcbRefillView (t : TCB) : Option SchedContext :=
+noncomputable def tcbRefillView (t : TCB) : Option SchedContext :=
   if t.threadState = .Inactive then none else some (SchedContext.empty ⟨1⟩)
 
 /-- A thread's view is never a context's. -/
@@ -146,7 +146,7 @@ theorem tcbRefillView_isSome (t : TCB) :
 
 /-- A slot's refill view: a context's, a thread's (`tcbRefillView`), none for
 any other object or an empty slot. -/
-def objRefillView : Option KernelObject → Option SchedContext
+noncomputable def objRefillView : Option KernelObject → Option SchedContext
   | some (.schedContext sc) => some sc.refillView
   | some (.tcb t) => tcbRefillView t
   | _ => none
@@ -679,7 +679,7 @@ theorem refillsSoundExcept_close {S : SeLe4n.SchedContextId → Prop} {s : SeLe4
 /-- WS-ZA ZA6.33: a context's refills without its holder — its refill view
 with the bound thread erased.  A rebinding (the donation, the return) keeps
 it. -/
-def _root_.SeLe4n.Kernel.SchedContext.refillsView (sc : SchedContext) : SchedContext :=
+noncomputable def _root_.SeLe4n.Kernel.SchedContext.refillsView (sc : SchedContext) : SchedContext :=
   { sc.refillView with boundThreadCode := 0 }
 
 theorem _root_.SeLe4n.Kernel.schedContextWellFormed_of_refillsView {a b : SchedContext}

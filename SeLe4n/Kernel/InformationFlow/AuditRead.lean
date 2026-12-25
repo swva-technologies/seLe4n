@@ -397,7 +397,7 @@ theorem incomparableDowngrade_hidden_from_source_reader :
 
 /-- WS-SM SM9.A.1: the entry a reader's index `i` names, `none` past the end of
 its own view.  Deliberately indexes the **view**, never the trail. -/
-def auditVisibleEntry? (ctx : GenericLabelingContext) (reader : SecurityDomain)
+noncomputable def auditVisibleEntry? (ctx : GenericLabelingContext) (reader : SecurityDomain)
     (log : DeclassificationAuditLog) (i : Nat) : Option DeclassificationEvent :=
   (auditLogVisibleTo ctx reader log)[i]?
 
@@ -990,7 +990,7 @@ inductive AuditReadField where
 namespace AuditReadField
 
 /-- WS-SM SM9.A.2: the enumeration. -/
-def all : List AuditReadField :=
+noncomputable def all : List AuditReadField :=
   [.srcDomain, .dstDomain, .targetObject, .timestamp, .actorSubject, .actorDomain]
 
 /-- WS-SM SM9.A.2: every field is enumerated. -/
@@ -3180,7 +3180,7 @@ theorem refusalLedger_gate_is_configuration_derived (ctx : GenericLabelingContex
 
 /-- WS-SM SM9.B.10: a minimal refusal record at a chosen domain, used to exhibit
 concrete ledgers in the negatives below. -/
-def refusalWitnessRecord (d : SecurityDomain) : DeclassificationRefusal :=
+noncomputable def refusalWitnessRecord (d : SecurityDomain) : DeclassificationRefusal :=
   { originatingCore := bootCoreId
     subject := ⟨0⟩
     subjectDomain := d
@@ -3192,7 +3192,7 @@ def refusalWitnessRecord (d : SecurityDomain) : DeclassificationRefusal :=
 /-- WS-SM SM9.B.10: a ledger whose ring is all-low except for one high-domain
 record sitting exactly where the next write lands — the state one further
 refusal turns into "every surviving row is visible to a low reader". -/
-def refusalEvictionWitness : RefusalLedger :=
+noncomputable def refusalEvictionWitness : RefusalLedger :=
   { attemptCount := ⟨5, by decide⟩
     slots :=
       (Vector.replicate refusalRingSize (RefusalSlot.ofRefusal (refusalWitnessRecord ⟨0⟩))).set 0

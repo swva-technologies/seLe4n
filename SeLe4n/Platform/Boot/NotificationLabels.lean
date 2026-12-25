@@ -37,7 +37,7 @@ open SeLe4n.Kernel.RobinHood
 /-- **An object no notification label check can refuse**: a notification with
 no bound thread and an empty queue, a thread blocked on no notification and
 carrying no notification-ring links, or any other kind of object. -/
-def notificationInertObject : KernelObject → Bool
+noncomputable def notificationInertObject : KernelObject → Bool
   | .notification n => n.boundTCBCode == 0 && n.waitHeadCode == 0
   | .tcb t =>
       (match t.ipcState with

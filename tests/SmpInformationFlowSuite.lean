@@ -906,7 +906,6 @@ set_option maxRecDepth 8192
 #check @SeLe4n.Model.default_declassificationAuditLog
 #check @SeLe4n.Model.default_auditLogBounded
 #check @SeLe4n.Model.storeObject_declassificationAuditLog_eq
-#check @SeLe4n.Model.freeze_preserves_declassificationAuditLog
 #check @OffSchedulerAgrees.declassificationAuditLog
 #check @maxDeclassificationAuditEntries
 #check @auditLogBounded
@@ -1583,8 +1582,6 @@ set_option maxRecDepth 8192
 #check @default_declassificationRefusals
 #check @default_declassificationRefusals_counters
 #check @storeObject_declassificationRefusals_eq
-#check @FrozenSystemState.declassificationRefusals
-#check @freeze_preserves_declassificationRefusals
 #check @OffSchedulerAgrees.declassificationRefusals
 #check @Platform.Boot.applyMachineConfig_declassificationRefusals_eq
 #check @Platform.Boot.bootFromPlatform_declassificationRefusals_eq
@@ -1918,8 +1915,6 @@ link is the unsafe direction. -/
 #check @SystemState.declassificationTaint
 #check @SystemState.default_declassificationTaint
 #check @SystemState.taintStored
-#check @FrozenSystemState.declassificationTaint
-#check @freeze_preserves_declassificationTaint
 #check @SeLe4n.Kernel.OffSchedulerAgrees.declassificationTaint
 #check @SeLe4n.Platform.Boot.applyMachineConfig_declassificationTaint_eq
 #check @SeLe4n.Platform.Boot.bootFromPlatformChecked_ok_declassificationTaint
@@ -11333,6 +11328,22 @@ private def admittedSignalDispatchOutcome :
     (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64) 0x5C 0 0 0 0 0 0 0 0
     seamBoundaryState
 
+/-- §13.2 fixture — the admitting state with the signalling thread carrying a
+provenance tag, written into its taint words.  The frozen copy's differential
+was the only test that ran a signal from a tagged actor; this drives the
+compiled boundary instead. -/
+private def taggedSeamState : SystemState :=
+  seamBoundaryState.mapObjectAt highCurrent.toObjId
+    (·.withTaintWords (SeLe4n.Kernel.DeclassificationTaint.singleton 7).toWords)
+
+/-- §13.2 fixture — the admitted signal, from the tagged signaller. -/
+private def taggedSignalDispatchOutcome :
+    Except KernelError (Architecture.SyscallOutcome × SystemState) :=
+  SeLe4n.Testing.dispatchOperationFromAbi signalSeamLabeling c1
+    SyscallId.declassifySignal 2
+    (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64) 0x5C 0 0 0 0 0 0 0 0
+    taggedSeamState
+
 /-- §13.2 fixture — the denied `.declassify` at the SAME state: the deny-all
 control deployment refuses every downgrade, and the audit-trail capability at
 slot 2 is invoked with extra capability 0 at slot 3, which resolves to the public
@@ -11399,6 +11410,17 @@ private def runDeclassifyingSeamBoundaryChecks : IO Unit := do
                    = seamBoundaryState.declassificationAuditLog.length + 1) &&
          decide (committed.declassificationRefusals.nextSlot
                    = seamBoundaryState.declassificationRefusals.nextSlot)
+     | .error _ => false)
+  assertBool "tagged control: the signalling thread really carries provenance"
+    (!(taggedSeamState.declassificationTaint highCurrent.toObjId
+        == SeLe4n.Kernel.DeclassificationTaint.empty))
+  assertBool "tagged: the waiter inherits the signaller's tag through the compiled signal"
+    (match taggedSignalDispatchOutcome with
+     | .ok (_, c) => (c.declassificationTaint crossCoreWaiter.toObjId).contains 7
+     | .error _ => false)
+  assertBool "tagged control: the untagged signal delivers no such tag, so the step moved it"
+    (match admittedSignalDispatchOutcome with
+     | .ok (_, c) => !((c.declassificationTaint crossCoreWaiter.toObjId).contains 7)
      | .error _ => false)
   assertBool "the seam's classification admits exactly the two declassifying syscalls"
     (decide (refusalSeamClass .declassify = .records) &&
