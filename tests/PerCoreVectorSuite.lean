@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Testing.ObjectRepr
 import SeLe4n.Prelude
 import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Platform.RPi5.Contract

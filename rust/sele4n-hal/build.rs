@@ -2468,21 +2468,21 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
     (
         "src/lean_entry.rs",
         "initialise_lean_library",
-        "initialize_seLe4n_SeLe4n",
+        "lean_initialize_live_constants",
         1,
-        "the Lean library initializer: it must run before any Lean definition \
-         is used, which is before the boot core can be marked ready",
+        "the kernel's constant initializer: it must run before any Lean \
+         definition is used, which is before the boot core can be marked ready",
     ),
-    // WS-ZA ZA5.13: an exerciser image's library initializer, in place of
-    // the root's — the image calls exactly one of the two, by `cfg`.
+    // WS-ZA ZA5.13: an exerciser image's constant initializer, in place of
+    // the kernel's — the image calls exactly one of the two, by `cfg`.
     (
         "src/lean_entry.rs",
         "initialise_lean_library",
-        "initialize_seLe4n_SeLe4n_Platform_Exerciser",
+        "lean_initialize_live_constants_exerciser",
         1,
-        "an exerciser image's library initializer, `initialize_seLe4n_SeLe4n` \
-         on that image: it initializes the kernel and then the exerciser, under \
-         the same guard, before any Lean definition is used",
+        "an exerciser image's constant initializer, `lean_initialize_live_constants` \
+         on that image: it initializes the constants the kernel and the exerciser \
+         read, under the same guard, before any Lean definition is used",
     ),
     // Lean 4.37: the closed terms built on first use are forced straight
     // after the initializer, still before the boot core can be marked ready.
@@ -2555,17 +2555,17 @@ const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = 
     (
         "src/lean_entry.rs",
         "initialise_lean_library",
-        "initialize_seLe4n_SeLe4n",
+        "lean_initialize_live_constants",
         1,
-        "the library initializer: it runs before the install, on the boot core \
+        "the constant initializer: it runs before the install, on the boot core \
          alone, with IRQs masked",
     ),
     (
         "src/lean_entry.rs",
         "initialise_lean_library",
-        "initialize_seLe4n_SeLe4n_Platform_Exerciser",
+        "lean_initialize_live_constants_exerciser",
         1,
-        "an exerciser image's library initializer, under the same ordering",
+        "an exerciser image's constant initializer, under the same ordering",
     ),
     (
         "src/lean_entry.rs",

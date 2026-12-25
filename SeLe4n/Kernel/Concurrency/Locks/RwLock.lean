@@ -364,7 +364,6 @@ inductive RwLockOp where
   | releaseWrite    (core : CoreId)
   /-- `core` withdraws its queued acquisition request (if it has one). -/
   | cancel          (core : CoreId)
-  deriving Repr, DecidableEq
 
 /-- Is this operation a withdrawal?
 
@@ -5075,7 +5074,6 @@ inductive ConcreteRwLockOp where
   | sev             (core : CoreId)
   /-- `wfe_bounded` park (no state change). -/
   | wfeWait         (core : CoreId)
-  deriving Repr, DecidableEq
 
 /-- **WS-SM SM2.C-defer D-4.1**: apply a single concrete operation to the
 bit-packed state.

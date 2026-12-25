@@ -72,7 +72,6 @@ open SeLe4n.Model
 inductive CacheBarrierSequence where
   | leaf (k : CacheBarrierKind) : CacheBarrierSequence
   | sequenced (pre : CacheBarrierSequence) (post : CacheBarrierSequence)
-  deriving Repr
 
 namespace CacheBarrierSequence
 

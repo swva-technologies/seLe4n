@@ -56,8 +56,6 @@ theorem ext {α : Sort u} {a b : Erased α} (h : a.out = b.out) : a = b := by
 @[simp] theorem out_map {α : Sort u} {β : Sort v} (f : α → β) (a : Erased α) :
     (a.map f).out = f a.out := out_mk _
 
-instance {α : Sort u} [Inhabited α] : Inhabited (Erased α) := ⟨mk default⟩
-
 end Erased
 
 end SeLe4n

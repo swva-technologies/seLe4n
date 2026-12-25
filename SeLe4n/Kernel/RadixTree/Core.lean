@@ -71,10 +71,6 @@ structure CNodeRadix where
   slots      : Array (Option Capability)
   hSlotSize  : slots.size = 2 ^ radixWidth
 
-instance : Repr CNodeRadix where
-  reprPrec r _ :=
-    f!"CNodeRadix(radix={r.radixWidth}, slots={r.slots.size})"
-
 -- ============================================================================
 -- Q4-B1: Construction
 -- ============================================================================

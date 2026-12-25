@@ -333,7 +333,6 @@ right barrier without per-call branches. -/
 inductive SharingDomain where
   | inner    -- Inner-shareable (single cluster)
   | outer    -- Outer-shareable (multi-cluster / device-coherent)
-  deriving DecidableEq, Repr, Inhabited
 
 /-- WS-SM SM0.F: select the data-synchronisation `BarrierKind` for a
 given sharing domain.  Used by lock primitives and TLB shootdown

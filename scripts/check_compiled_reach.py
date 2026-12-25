@@ -22,11 +22,13 @@ initializer and the class-(2) libraries' own roots.  Every `extern "C"` the
 HAL declares that its own assembly does not define
 (`check_kernel_entry_exports.py`'s derivation, from the Rust and assembly
 sources) is then required to be a symbol of a declaration the kernel image's
-roots reach, a kernel-image module's initializer (the boot path calls
-`initialize_seLe4n_SeLe4n`, which runs each module's), or a class-(2)
-library's own root (an exerciser or probe image's entry, linked from its own
-archive); anything else fails, so an export the HAL names cannot leave the
-kernel image's roots unnoticed.  An `@[extern]` declaration the Rust or C side
+roots reach, or a class-(2) library's own root (an exerciser or probe image's
+entry, linked from its own archive); anything else fails, so an export the HAL
+names cannot leave the kernel image's roots unnoticed.  A module initializer
+fails too: the image initializes only the constants its code reads (WS-KI
+KI1), so a HAL call into one would bring every constant of every module back.  The functions the archive builder writes itself
+(each library root's constant initializer and closed-term forcing function)
+are no Lean declaration and are not asked about.  An `@[extern]` declaration the Rust or C side
 implements is reached where a reached body calls it (the call graph keeps
 every callee).
 """
@@ -83,8 +85,9 @@ def rust_needs_failures(symbols_file):
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import check_kernel_entry_exports as kee
     asm, _ = kee.hal_asm_providers()
-    # The archive builder writes the closed-term forcing functions itself:
-    # they are no Lean declaration, so no kernel-image class can hold them.
+    # The archive builder writes the constant initializers and the closed-term
+    # forcing functions itself: they are no Lean declaration, so no
+    # kernel-image class can hold them.
     need = sorted(kee.hal_extern_declarations() - asm - kee.builder_written_symbols())
     if not need:
         return ["no HAL extern declaration derived (a failed derivation is not an empty one)"], 0
@@ -94,12 +97,12 @@ def rust_needs_failures(symbols_file):
             cells = line.rstrip("\n").split("\t")
             if len(cells) == 4:
                 cls.setdefault(cells[0], cells[3])
-    ok = {"reached", "initializer", "classTwoRoot"}
+    ok = {"reached", "classTwoRoot"}
     out = []
     for s in need:
         k = cls.get(s)
         if k is None:
-            out.append(f"the HAL declares `{s}`, which no kernel-image declaration, initializer or class-(2) root defines")
+            out.append(f"the HAL declares `{s}`, which no kernel-image declaration or class-(2) root defines")
         elif k not in ok:
             out.append(f"the HAL declares `{s}`, a kernel-image declaration its roots do not reach ({k})")
     return out, len(need)
@@ -122,7 +125,7 @@ def main(argv):
     for f in failures:
         print(f"FAIL: {f}", file=sys.stderr)
     if not failures:
-        print(f"compiled-reach gate: the {needed} symbols the HAL needs from the Lean kernel are its roots, reached from them, initializers or class-(2) roots")
+        print(f"compiled-reach gate: the {needed} symbols the HAL needs from the Lean kernel are its roots, reached from them, or class-(2) roots")
     return 1 if failures else rc
 
 

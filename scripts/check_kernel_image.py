@@ -34,7 +34,7 @@ same questions, and the ones only a real link can answer, of the image itself
      and the kernel's reserved extent the Lean side states;
   7. with `--lean-kernel ROOTS` (BP5.2), the image carries the Lean kernel:
      `ROOTS` is the linker script `build_lean_aarch64_archive.py` writes and
-     the image link reads, it names the library initializer first and the
+     the image link reads, it names the constant initializer first and the
      boot entry `lean_kernel_main` among the production `@[export]`s, and
      every root it names is defined in the image's text.  A root the image
      does not define is a kernel the link did not carry, whatever the HAL
@@ -90,7 +90,9 @@ REQUIRED_SECTIONS = (".text.boot", ".text.vectors", ".text")
 TEXT_SYMBOLS = ("rust_boot_main", "secondary_entry", "rust_secondary_main")
 # What the Lean kernel's roots must include: the HAL enters the kernel here.
 LEAN_BOOT_ENTRY = "lean_kernel_main"
-LEAN_INITIALIZER_PREFIX = "initialize_"
+# What the Lean kernel's roots begin with: the constant initializer the archive
+# builder writes, which the HAL calls before any Lean definition is used (WS-KI KI1).
+LEAN_INITIALIZER = "lean_initialize_live_constants"
 
 
 class GateFailure(Exception):
@@ -256,9 +258,9 @@ def check_image(image: Image, script: Script, table: dict[str, int], undefined: 
     text_end = table.get("__text_end")
     text_symbols = list(TEXT_SYMBOLS)
     if lean_roots is not None:
-        if not lean_roots or not lean_roots[0].startswith(LEAN_INITIALIZER_PREFIX):
-            problems.append(f"the Lean kernel's roots do not begin with the library "
-                            f"initializer: {lean_roots[:3]}")
+        if not lean_roots or lean_roots[0] != LEAN_INITIALIZER:
+            problems.append(f"the Lean kernel's roots do not begin with the constant "
+                            f"initializer `{LEAN_INITIALIZER}`: {lean_roots[:3]}")
         if LEAN_BOOT_ENTRY not in lean_roots:
             problems.append(f"the Lean kernel's roots do not name the boot entry "
                             f"`{LEAN_BOOT_ENTRY}`: {lean_roots}")
@@ -353,8 +355,8 @@ def self_test() -> int:
          {**_TABLE, "__lean_heap_end": _TABLE["__lean_heap_end"] - 4096}, [],
          "not LEAN_HEAP_SIZE"),
     ]
-    roots = ["initialize_seLe4n_SeLe4n", "lean_kernel_main", "lean_per_core_timer_tick"]
-    kernel = {**_TABLE, "initialize_seLe4n_SeLe4n": 0x80b00, "lean_kernel_main": 0x80c00,
+    roots = ["lean_initialize_live_constants", "lean_kernel_main", "lean_per_core_timer_tick"]
+    kernel = {**_TABLE, "lean_initialize_live_constants": 0x80b00, "lean_kernel_main": 0x80c00,
               "lean_per_core_timer_tick": 0x80d00}
     lean_cases = [
         ("the Lean kernel's roots, all text", kernel, roots, None),
@@ -365,7 +367,9 @@ def self_test() -> int:
          roots, "lean_kernel_main"),
         ("roots that lost the boot entry", kernel, [roots[0], roots[2]], "boot entry"),
         ("roots whose first is not the initializer", kernel, roots[1:] + roots[:1],
-         "library initializer"),
+         "constant initializer"),
+        ("roots led by a module initializer", {**kernel, "initialize_seLe4n_SeLe4n": 0x80b00},
+         ["initialize_seLe4n_SeLe4n"] + roots[1:], "constant initializer"),
     ]
     # The exclusion: a table that holds one symbol of the excluded archive —
     # beside every symbol the image needs — fails; the same table against an

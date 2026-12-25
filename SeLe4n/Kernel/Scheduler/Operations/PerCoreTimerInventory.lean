@@ -61,7 +61,7 @@ inductive PerCoreTimerCategory where
   | preservation
   /-- SM5.D.8 decidable witnesses + SM5.D.1 export seam. -/
   | decidability
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.D: a theorem entry in the SM5.D inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -82,7 +82,6 @@ structure PerCoreTimerTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : PerCoreTimerCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited PerCoreTimerTheorem :=

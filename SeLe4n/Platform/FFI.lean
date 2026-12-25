@@ -1728,7 +1728,6 @@ inductive DeviceTreeBootRefusal where
   /-- The blob parsed, but the board it describes does not have the RAM and
       MMIO the platform binding declares. -/
   | boardDoesNotMatchBinding
-  deriving Repr
 
 /-- **WS-RR RR7.27**: the pure half of the DTB-driven RPi5 boot — parse the
 blob, check the board against the binding, and produce the configuration the

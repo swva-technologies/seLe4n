@@ -1297,7 +1297,7 @@ inductive KernelOperation where
   | endpointCallWithDonationHigh
   | endpointReplyWithReversionHigh
   | handleInterrupt  -- AG5-F: Interrupt dispatch (timer + device)
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- U4-E: the operation taxonomy, enumerated.
 

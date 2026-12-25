@@ -157,7 +157,8 @@ two modes declared in the same lock-set" by construction —
 constructors that would violate the invariant either reject or
 merge modes via `AccessMode.lub`.
 
-`Repr` is derived for trace output; `DecidableEq` is derived for
+Its `Repr`, for trace output, lives in `SeLe4n.Testing.ObjectRepr`
+(WS-KI KI2); `DecidableEq` is derived for
 runtime test assertions and `decide`-based example discharge.
 
 The mathlib-free design encodes the key-uniqueness invariant as a
@@ -172,31 +173,6 @@ structure LockSet where
   hUniqueKeys : (pairs.map (·.fst)).Nodup
 
 namespace LockSet
-
-instance : Repr LockSet where
-  reprPrec s n := reprPrec s.pairs n
-
-/-- WS-SM SM3.B: structural equality on `LockSet` reduces to equality
-on the `pairs` field.
-
-The well-formedness witness `hUniqueKeys` is a `Nodup` proof, which
-is propositionally unique (proof irrelevance for Props), so two
-`LockSet`s with the same `pairs` are definitionally equal at the
-structure level.
-
-Audit-pass-1 cleanup: removed a no-op `simp only at h` that was a
-leftover from an earlier proof attempt — the `obtain` destructuring
-reduces `s₁.pairs` and `s₂.pairs` to `p₁` and `p₂` automatically,
-so `h` is already `p₁ = p₂` after destructuring. -/
-instance : DecidableEq LockSet := fun s₁ s₂ =>
-  if h : s₁.pairs = s₂.pairs then
-    .isTrue (by
-      obtain ⟨p₁, h₁⟩ := s₁
-      obtain ⟨p₂, _h₂⟩ := s₂
-      subst h
-      rfl)
-  else
-    .isFalse (fun heq => h (heq ▸ rfl))
 
 /-- WS-SM SM3.B: the empty `LockSet` — a transition with no locks (rare).
 

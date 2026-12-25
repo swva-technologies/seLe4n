@@ -194,7 +194,7 @@ structure BCM2712Config where
   /-- **WS-BP BP7.10**: one past the RAM the deployment declares in the first
       gigabyte, `[rpi5RamOrigin, lowRamTop)`. -/
   lowRamTop : Nat := rpi5FirstGigabyteTop
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- V4-D: Default BCM2712 configuration (4 GB model). -/
 def bcm2712DefaultConfig : BCM2712Config := {}

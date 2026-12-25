@@ -5947,7 +5947,7 @@ run_negative_check "INVARIANT" bash -lc "rg -U -n '^pub unsafe fn discharge_base
 run_check "INVARIANT" rg -n 'fn lean_per_core_timer_tick\(core_id: u64\) -> crate::lean_runtime::LeanBaseIoUnit;' rust/sele4n-hal/src/timer.rs
 run_check "INVARIANT" rg -n 'fn lean_secondary_kernel_main\(core_id: u64\) -> crate::lean_runtime::LeanBaseIoUnit;' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n 'fn lean_per_core_reschedule\(core_id: u64\) -> crate::lean_runtime::LeanBaseIoUnit;' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n '^        fn initialize_seLe4n_SeLe4n\(builtin: u8\) -> lean_runtime::LeanIoResult;$' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -n '^        fn lean_initialize_live_constants\(\) -> lean_runtime::LeanIoResult;$' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n 'unsafe \{ crate::lean_runtime::discharge_base_io\(res, "lean_per_core_timer_tick"\) \};' rust/sele4n-hal/src/timer.rs
 run_check "INVARIANT" rg -n 'unsafe \{ crate::lean_runtime::discharge_base_io\(res, "lean_per_core_reschedule"\) \};' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n 'unsafe \{ crate::lean_runtime::discharge_base_io\(res, "lean_handle_fault"\) \};' rust/sele4n-hal/src/trap.rs
@@ -9821,7 +9821,7 @@ run_check "INVARIANT" rg -n '^import SeLe4n$' SeLe4n/Platform/Exerciser/Deployme
 run_check "INVARIANT" rg -n '^import SeLe4n\.Platform\.RPi5\.Exerciser$' SeLe4n/Platform/Exerciser.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Platform\.QemuVirt\.Exerciser$' SeLe4n/Platform/Exerciser.lean
 run_check "INVARIANT" rg -U -n '^    if EXERCISER_ROOT_MODULE in closure:\n        problems\.append' scripts/build_lean_aarch64_archive.py
-run_check "INVARIANT" rg -n -F -- 'let result = unsafe { initialize_seLe4n_SeLe4n_Platform_Exerciser(1) };' rust/sele4n-hal/src/lean_entry.rs
+run_check "INVARIANT" rg -n -F -- 'let result = unsafe { lean_initialize_live_constants_exerciser() };' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -U -n '^        if \[\[ "\$\{lean\}" -eq 1 && "\$\{exercisers\}" -ne 1 \]\] \\\n            && ! python3 "\$\{REPO_ROOT\}/scripts/check_kernel_image\.py" --exclusion-only \\\n                --excludes "\$\{LEAN_EXERCISER_ARCHIVE\}" "\$\{KERNEL_BIN\}"; then$' scripts/qemu_boot_lib.sh
 run_check "INVARIANT" rg -n '^theorem qemuVirt_shippedLabeling_denies\b' SeLe4n/Platform/QemuVirt/Exerciser.lean
 run_check "INVARIANT" rg -n '^theorem rpi5_shippedLabeling_denies\b' SeLe4n/Platform/RPi5/Exerciser.lean

@@ -36,7 +36,6 @@ a scheduling context is allowed to consume per period. The compiled kernel
 computes on the word; `val` is the proof view. -/
 structure Budget where
   word : UInt64
-deriving DecidableEq, Repr
 
 namespace Budget
 
@@ -73,7 +72,6 @@ well-formedness.  The CBS algorithm replenishes a SchedContext's budget every
 view. -/
 structure Period where
   word : UInt64
-deriving DecidableEq, Repr
 
 namespace Period
 
@@ -190,7 +188,6 @@ the `amount` is added back to the SchedContext's `budgetRemaining`. -/
 structure ReplenishmentEntry where
   amount : Budget
   eligibleAt : UInt64
-deriving DecidableEq, Repr
 
 namespace ReplenishmentEntry
 
@@ -458,7 +455,6 @@ structure SchedContext where
       `ntfnSchedContext`).  A plain number in the context's own slot, as
       `yieldFromCode` holds the yield link.  Outside the refill view. -/
   notificationCode : UInt64 := 0
-deriving Repr
 
 /-- WS-ZA ZA5.2: the thread this context is bound to, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
@@ -1051,7 +1047,7 @@ inductive SchedContextBinding where
   | unbound
   | bound (scId : SeLe4n.SchedContextId)
   | donated (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
-deriving Repr, DecidableEq
+deriving DecidableEq
 
 namespace SchedContextBinding
 
@@ -1265,9 +1261,6 @@ theorem ownerCode_ofCodes_of_ne_zero {sc : UInt64} (owner : UInt64) (hs : sc ≠
   · rfl
 
 end SchedContextBinding
-
-instance : Inhabited SchedContextBinding where
-  default := .unbound
 
 instance : BEq SchedContextBinding where
   beq

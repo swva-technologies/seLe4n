@@ -73,12 +73,7 @@ inductive Fault where
       (lookupFailure : LookupFault)
   | unknownSyscall (syscallNumber : UInt64)
   | userException (number : UInt64) (code : UInt64)
-  deriving Repr, DecidableEq
-
-/-- WS-RR RR4.2: the default fault is the null VM fault — a fault value is
-never `default` on any kernel path, but `Inhabited` lets `Fault` sit inside
-`getD`-style total readers. -/
-instance : Inhabited Fault := ⟨.vmFault 0 0 false⟩
+  deriving DecidableEq
 
 /-- WS-RR RR4.2: `BEq` derived from the decidable equality, so the two agree
 by construction rather than by a second hand-written traversal. -/
@@ -181,7 +176,7 @@ structure FaultContext where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq
 
 namespace FaultContext
 
@@ -277,7 +272,6 @@ structure FaultRegisterWindow where
   sp : UInt64 := 0
   /-- `x30`, the link register. -/
   lr : UInt64 := 0
-  deriving Repr, DecidableEq, Inhabited
 
 namespace FaultRegisterWindow
 
@@ -412,7 +406,6 @@ structure ThreadFault where
   fault : Fault
   /-- The register context the fault was taken in — what to restart from. -/
   context : FaultContext
-  deriving Repr, DecidableEq, Inhabited
 
 namespace LookupFault
 
@@ -623,9 +616,7 @@ structure ThreadFaultWords where
   x5 : UInt64 := 0
   x6 : UInt64 := 0
   x7 : UInt64 := 0
-  deriving Repr, DecidableEq
-
-instance : Inhabited ThreadFaultWords := ⟨{}⟩
+  deriving DecidableEq
 
 /-- The code of a fault's constructor, as `ThreadFaultWords.kind` stores it. -/
 @[inline] def Fault.kindCode : Fault → Nat

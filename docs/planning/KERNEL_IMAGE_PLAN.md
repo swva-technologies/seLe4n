@@ -1,36 +1,56 @@
 # WS-KI — the kernel image holds only kernel code
 
-**Status:** planned (registered at `v0.37.70`, D70 of
-[`SEL4_ABI_FIDELITY_PLAN.md`](SEL4_ABI_FIDELITY_PLAN.md)). Scheduled right
-after WS-SX (the owner's placement, 2026-11-29): the queue is WS-SX, WS-KI,
-WS-PK, WS-CK, WS-CB, then WS-FZ.
+**Status:** active (registered at `v0.37.70`, D70 of
+[`SEL4_ABI_FIDELITY_PLAN.md`](SEL4_ABI_FIDELITY_PLAN.md)). It opened on
+2026-12-25 beside the wait-queue replacement, by the owner's choice; the queue
+order is otherwise WS-SX, WS-KI, WS-PK, WS-CK, WS-CB, WS-FZ, WS-ET, WS-VZ. KI1
+landed at `v0.37.191`.
 
 ## Why
 
 SX40 measured the whole kernel image, not only the code its roots reach.
 `libsele4n.a` compiles every module the `SeLe4n` library imports, proofs,
-invariants and test helpers among them, and each module's initializer
-initialises every constant it holds, so every compiled constant survives the
-`--gc-sections` link. SX40 pins what it found, shrink-only: the compiled IR
-declarations no kernel-image root reaches, the kernel code only `Main`, the
-suites or the probes reach (each with its reason), and the declarations
-outside the roots' call graph that survive as symbols of the two linked
-images. WS-KI removes them. Every row shrinks those pins, and none may grow
-them.
+invariants and test helpers among them. Three pins record what it found, and
+each may only shrink:
+
+- `scripts/compiled_reach_pins.json` `unreached`: compiled IR declarations that
+  no root reaches;
+- `scripts/compiled_reach_pins.json` `classTwoOnly`: kernel code that only
+  `Main`, the suites or the probes reach, each entry with its reason;
+- `scripts/kernel_image_survivors.json`: declarations outside the roots' call
+  graph that survive as symbols of the two linked images.
+
+WS-KI empties them. Every row shrinks them, and none may grow them.
+
+## Measured before KI1 (main `7658450c`, Lean 4.37.1, 2026-12-25)
+
+| Pin | Entries | What they are |
+|---|---|---|
+| `unreached` | 2,289 | 659 constructor eliminators (`T.c.elim`, `T.ctorElim`); 308 `Repr`; 295 `_auto` autoParam syntax; 184 `DecidableEq`; 134 `Inhabited`; 117 tactic and macro declarations; 52 `ofNat`; 540 other definitions |
+| `classTwoOnly` | 1,161 | 859 kernel functions a suite, the harness or a probe calls; 135 the frozen stack; 116 replaced specifications; 51 library functions specialised for those callers |
+| survivors | 980 per board | 295 `_auto`; 123 `Repr`; 107 `Inhabited`; 44 tactic declarations; 411 constants whose value the compiler had already inlined |
+
+Only 321 of the `unreached` entries are in proof or invariant modules; 1,967
+are in code modules. Moving proofs behind an import boundary, the first row of
+the original plan, would have removed little, so the rows were reordered by
+what removes the most.
+
+Every survivor was there for one reason: the boot called Lean's module
+initializers, and they assign every top-level constant of every module and
+reference each one, so the `--gc-sections` link kept them all. A test link of
+the archive without the initializer among its roots kept 5.53 MB of Lean text
+instead of 6.50 MB.
 
 ## Rows (numbered in execution order)
 
 | Row | Content | Acceptance |
 |---|---|---|
-| KI1 | The archive compiles only the modules the kernel image's roots reach: no proof, `Invariant` or test module is linked into the image. Proof modules move behind an import boundary the kernel modules do not cross. | The compiled-reach gate's unreached pin and the survivor pin lose every entry of a proof, invariant or test module; the archive shrinks. |
-| KI2 | No `deriving Repr`/`ToString` on kernel types: the instances the harness and the suites need are test-only instances in testing modules. | No `Repr`/`ToString` instance of a kernel type survives in either image; the pins shrink by those entries. |
-| KI3 | Tactic syntax, macros and `_auto` constants out of the image's imports: a module the image links imports no tactic or `autoParam` machinery it does not run. | No `_auto_N` constant and no syntax declaration survives in either image. |
-| KI4 | Initializer work only for reached constants: a module's initializer initialises only constants the kernel image's roots reach (the rest are made `noncomputable` or moved out). | Every symbol of the two images is in the roots' call graph; the survivor pin is empty. |
+| KI1 | **LANDED at `v0.37.191`.** The image initializes only the constants its code reads. The archive builder reads each generated initializer into its imports and its per-constant groups, appends one function per constant running its group verbatim, finds the constants whose global the gc link from the kernel's roots keeps (a fixpoint, since a live constant's own initialization reads others), and writes one initializer per image that runs exactly those in Lean's order. The HAL calls it in place of `initialize_seLe4n_SeLe4n`; no module initializer is reachable, and the compiled-reach gate refuses a HAL call into one. Objects compile with `-mno-global-merge`, so each global has a section of its own. | The survivor pin is empty on both boards. |
+| KI2 | **Part 1 LANDED at `v0.37.191`**: every `Repr` and `ToString` of a kernel type, and the 168 comparison and default instances no kernel code or proof names, are in `SeLe4n.Testing.ObjectRepr` and `SeLe4n.Testing.ObjectComparison` (pins: `unreached` 2,289 → 1,676, `classTwoOnly` 1,161 → 1,081). Part 2 decides the 35 instances proofs or specifications name. No derived `Repr`, `ToString`, `BEq`, `Hashable`, `DecidableEq` or `Inhabited` instance on a kernel type that kernel code does not use. The harness's and the suites' instances move into testing modules; where kernel code compares values it uses a field-comparing instance. | No such instance of a kernel type is in `unreached`; the pin shrinks by those entries. |
+| KI3 | No autoParam binder and no tactic or macro declaration in a module the archive compiles. A declaration's autoParam binder becomes an explicit hypothesis its callers discharge; a proof-only tactic moves to a module the kernel's code does not import. | No `_auto` constant and no syntax, macro or tactic declaration is in `unreached`. |
+| KI4 | The rest of `unreached` and `classTwoOnly`. A definition no proof, specification or compiled root names is deleted ([`CLAUDE.md`](../../CLAUDE.md)'s retired-code rule); one a proof or specification names is made `noncomputable`; kernel code only a suite calls is driven through the compiled arm instead, or moved into a testing module. The constructor eliminators Lean 4.37 compiles for every inductive with more than one constructor are decided at the row's start, from a measurement. | Both lists of `compiled_reach_pins.json` are empty except the frozen stack's entries, which WS-FZ retires. |
 
-KI2 has started early. At `v0.37.117`, WS-SX SX53.3 part 3.1 moved the
-`Repr` of `KernelObject`, `VSpaceRoot`, `PageTableObject`, `TableEntries` and
-the spare cells into `SeLe4n/Testing/ObjectRepr.lean`, and dropped those types'
-rows from both pins. KI2 owns every other kernel type's instances.
+Each row is measured and refreshed immediately before its work starts.
 
 ## Standing constraints
 
@@ -38,3 +58,5 @@ rows from both pins. KI2 owns every other kernel type's instances.
   and its completion workstream (WS-FZ); WS-KI does not delete it.
 - A definition named by a proof or another specification is live: it is made
   `noncomputable` where no compiled root reaches its code, not deleted.
+- A theorem stating a kernel guarantee is not dead code, whatever names it
+  (D76).

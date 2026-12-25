@@ -76,7 +76,7 @@ structure DeploymentSchedulingConfig where
       100 % (1000 per-mille). Canonical deployments keep a safety margin
       below 1000 to leave kernel-overhead headroom. -/
   admissibleUtilisation : Nat
-  deriving Repr, DecidableEq
+  deriving DecidableEq
 
 /-- AN5-E.1: Decidable well-formedness of a deployment scheduling config.
 All four positivity conditions plus the utilisation ceiling. -/

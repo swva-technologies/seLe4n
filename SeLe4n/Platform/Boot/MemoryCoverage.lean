@@ -391,6 +391,5 @@ structure RequiredMmioWindow where
   region : SeLe4n.MemoryRegion
   /-- Any one of these `compatible` strings identifies the device. -/
   compatible : List String
-  deriving Repr
 
 end SeLe4n.Platform.Boot

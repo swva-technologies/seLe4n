@@ -6,6 +6,7 @@
 -- under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 import SeLe4n.Kernel.Architecture.SyscallArgDecode
+import SeLe4n.Testing.ObjectRepr
 
 /-!
 The object kinds an untyped retype can name, as the retype's own decode

@@ -623,22 +623,29 @@ and FZ3 gates that no builder operation is reachable after boot. Plan:
 and no new frozen representation; a new kernel transition is written once,
 over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — PLANNED (registered v0.37.70; opens right after WS-SX, before WS-PK, D70)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
-`SeLe4n` library imports, and each module's initializer initialises every
-constant it holds, so proofs' helpers, `Repr`/`ToString` instances, tactic
-syntax and `_auto` constants are compiled into the image and survive the
-`--gc-sections` link. SX40 pins them shrink-only (the compiled-reach gate's
-pins in `scripts/compiled_reach_pins.json`, the linked images' survivors in
-`scripts/kernel_image_survivors.json`). WS-KI removes them: KI1 compiles only
-the modules the image's roots reach, KI2 moves `Repr`/`ToString` of kernel
-types to testing modules, KI3 takes tactic syntax and `_auto` constants out of
-the image's imports, and KI4 limits initializer work to reached constants.
-Plan: [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
-**Standing constraints for new code until it lands:** a new compiled
-declaration of the kernel image is reached from its roots or is on a pin with
-its reason; the pins only shrink; and nothing the HAL names is excluded.
+`SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
+`_auto` constants are compiled into the archive. The compiled-reach gate pins
+them shrink-only (`scripts/compiled_reach_pins.json`). KI1 stopped the boot
+calling Lean's module initializers, which had kept every constant of every
+module in the image: the archive builder's `lean_initialize_live_constants`
+initializes only the constants kernel code reads, and the linked images carry
+nothing outside the roots' call graph (the survivor pin is retired). KI2
+moves derived instances of kernel types off the kernel's modules (its first
+part, at v0.37.191, moved every `Repr`/`ToString` and the comparison and
+default instances nothing kernel-side names to `SeLe4n.Testing.ObjectRepr` and
+`SeLe4n.Testing.ObjectComparison`; a new kernel type adds such instances
+there, never in a kernel module), KI3 removes
+autoParam binders and tactic declarations from them, and KI4 clears the rest
+of both compiled-reach lists. Plan:
+[`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
+**Standing constraints for new code:** a new compiled declaration of the
+kernel image is reached from its roots or is on a pin with its reason; the
+pins only shrink; nothing the HAL names is excluded; the HAL calls no module
+initializer, and a constant kernel code reads is initialized by the builder's
+initializer, never by hand.
 
 ### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-FZ and before WS-VZ, the owner's placement, 2026-12-24)
 
@@ -1084,9 +1091,9 @@ table B, owned by BP3.2.
 Upstream's `libleanrt` is C++ over the standard library, threads and an OS; the
 kernel provides the part its Lean objects reach.  Seven things new code must
 respect.  (1) **The surface is derived**: the archive lane links `libsele4n.a`
-with `--gc-sections` rooted at the library initializer — `initialize_seLe4n_SeLe4n`,
-package-prefixed; an earlier probe rooted at `initialize_SeLe4n` measured 62
-because the root was silently absent — and every production `@[export]`, and
+with `--gc-sections` rooted at the constant initializer the builder writes —
+`lean_initialize_live_constants`, which since WS-KI KI1 (`v0.37.191`) replaced
+the library initializer `initialize_seLe4n_SeLe4n` — and every production `@[export]`, and
 every symbol that link leaves undefined must be a global function of the HAL's
 rlib or `compiler_builtins`' (the builder prints how many).  The upstream
 functions the runtime omits are *unreachable* by that link, so the image link
@@ -6128,8 +6135,9 @@ code may assume:
   asks — the condition parsers, the classifier, the SVC arm and the
   site-table's `gate_call_offset`), since a same-scope helper of that name
   satisfied every other readiness question while being a different predicate, and the **two** upcalls that run
-  ungated — the Lean library initializer `initialize_seLe4n_SeLe4n`, which must
-  run before any Lean definition is used, and the primary's `lean_kernel_main`
+  ungated — the constant initializer `lean_initialize_live_constants` (the
+  library initializer until WS-KI KI1), which must run before any Lean
+  definition is used, and the primary's `lean_kernel_main`
   boot install, which writes the state every gated seam reads and so precedes
   every core's readiness — are `LEAN_UPCALLS_OUTSIDE_THE_GATE`, each with its occurrence count
   and reason, reconciled in both directions

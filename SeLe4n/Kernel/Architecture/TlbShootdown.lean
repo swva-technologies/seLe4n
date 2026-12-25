@@ -239,7 +239,7 @@ structure TlbShootdownDescriptor where
   op : TlbInvalidation
   initiator : CoreId
   generation : Nat
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Inhabited
 
 -- ============================================================================
 -- SM7.A.6 — Pending-queue capacity bound
@@ -344,8 +344,6 @@ generation of `0`, so every core reads as acknowledged (no round has
 been opened to be waited on).  Witnessed quiescent by
 `initial_shootdownQuiescent` and bounded by `initial_pendingBounded`. -/
 def initial : TlbShootdownState := {}
-
-instance : Inhabited TlbShootdownState := ⟨initial⟩
 
 /-! ### Per-core accessors (path-a)
 
@@ -2605,7 +2603,7 @@ model's pending queues: posting precedes the lock and the catch-up
 drain follows it, so a queue can hold several rounds' descriptors —
 which is why the drain is window-restricted (SM7.F.3). -/
 structure ShootdownRoundLockId where
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq
 
 /-- **WS-SM SM7.A audit**: the round lock is unique — the type has one
 value, so a lock-set can never name two distinct round locks. -/
@@ -2635,7 +2633,7 @@ to each other's cores WOULD deadlock without it (A holding queue 1
 wanting queue 2 against B holding queue 2 wanting queue 1). -/
 structure ShootdownQueueLockId where
   core : CoreId
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 namespace ShootdownQueueLockId
 

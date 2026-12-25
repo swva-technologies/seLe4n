@@ -35,7 +35,6 @@ open SeLe4n.Platform.RPi5.VSpaceBoot
 
 /-- Marker type for the QEMU `virt` platform. -/
 structure QemuVirtPlatform where
-  deriving Repr
 
 /-- The kernel's text base in the model boot root: `_start`, at the RAM base
     plus the Image header's `text_offset` (`0x8_0000`), where QEMU loads the

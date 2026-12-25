@@ -77,7 +77,7 @@ inductive PerCoreDomainCategory where
   /-- SM5.G.3 live-transition invariant preservation (`switchDomainOnCore` /
   `scheduleDomainOnCore`) + the `scheduleEffectiveOnCore` domain frames. -/
   | livePreservation
-  deriving Repr, DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited
 
 /-- WS-SM SM5.G: a theorem entry in the SM5.G inventory.  Records a description and
 the fully-qualified name as packed keys (`SeLe4n.PackedString`, read back
@@ -99,7 +99,6 @@ structure PerCoreDomainTheorem where
   identifierKey_wf  : isWellFormedPacked identifierKey = true := by decide +kernel
   _elabCheck  : Unit
   category    : PerCoreDomainCategory
-  deriving Repr
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
 instance : Inhabited PerCoreDomainTheorem :=
