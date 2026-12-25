@@ -163,20 +163,28 @@ MIMALLOC_SYMBOL = re.compile(r"^_?mi_")
 # file-static cell, a file-static once token and an `_init_` function, and
 # reads it through `lean_<kind>_once(&cell, &token, _init_cell)`.  The kernel
 # runtime's `lean_*_once_cold` builds a cell only while the boot forces them;
-# after that it halts.  So the builder compiles every module with a force
-# function appended that reads every cell the module declares, and the root
-# module's object adds one function calling them all, which the boot calls
-# after the library initializer and before any kernel entry.
+# after that it halts.  So the builder compiles every module with one force
+# function per cell appended (`lean_force_once__<cell>`), finds the cells whose
+# initializer the gc link from the kernel's roots keeps -- the cells some
+# reachable code reads (`live_cells`) -- and the root module's object adds one
+# function forcing exactly those, which the boot calls after the library
+# initializer and before any kernel entry.  A cell no reachable code reads is
+# never built: forcing every declared cell would run standard-library code the
+# kernel never calls (a `Task`, a process API) at boot, and make the runtime
+# provide it.
 ONCE_TOKEN = re.compile(r"^static lean_once_cell_t (\w+)_once = LEAN_ONCE_CELL_INITIALIZER;$", re.MULTILINE)
 ONCE_KINDS = {"lean_object*": "obj", "uint8_t": "uint8", "uint16_t": "uint16", "uint32_t": "uint32",
               "uint64_t": "uint64", "size_t": "usize", "float": "float32", "double": "float"}
 ONCE_CALL = re.compile(r"\blean_(\w+)_once\((.*?)\)")
 MODULE_INITIALIZER = re.compile(r"^LEAN_EXPORT lean_object\* (initialize_\w+)\(uint8_t builtin\) \{$",
                                 re.MULTILINE)
-# The functions the root modules' objects define, which force every cell of
-# their archive.  The HAL calls them (`lean_entry.rs`).
+# The functions the root modules' objects define, which force every live cell
+# of their archive.  The HAL calls them (`lean_entry.rs`).
 FORCE_ALL = {"SeLe4n": "lean_force_once_cells",
              "SeLe4n.Platform.Exerciser": "lean_force_once_cells_exerciser"}
+FORCE_CELL_PREFIX = "lean_force_once__"
+GC_REMOVED = re.compile(r"^removing unused section .*\((?P<member>[^()]+)\.o\):\((?P<section>[^()]+)\)$",
+                        re.MULTILINE)
 
 # Diagnostics Lean's C generator produces by construction, each with the only
 # shape an instance may have.  Every other diagnostic fails the compile
@@ -537,22 +545,23 @@ def module_initializer(text: str) -> str:
     return found[0]
 
 
-def force_name(initializer: str) -> str:
-    """The force function of the module whose initializer is `initializer`."""
-    return "lean_force_once_" + initializer.removeprefix("initialize_")
+def force_cell_name(cell: str) -> str:
+    """The function that forces one once cell.  Cell names are the
+    generator's mangled declaration names, so they are unique across the
+    archive; the archive's duplicate-definition check holds that."""
+    return FORCE_CELL_PREFIX + cell
 
 
 def force_wrapper(source: Path, text: str, wrapper: Path,
                   aggregate: tuple[str, list[str]] | None = None) -> str:
     """The C compiled for a module: its generated file verbatim, under a `#line`
-    that keeps every diagnostic at its place in that file, then a function that
-    reads every once cell it declares, then -- in a root module -- the function
-    that calls every module's."""
+    that keeps every diagnostic at its place in that file, then one function
+    per once cell that reads it, then -- in a root module -- the function that
+    calls the force functions of the live cells."""
     body = text if text.endswith("\n") else text + "\n"
-    tail = [f"LEAN_EXPORT void {force_name(module_initializer(text))}(void) {{"]
-    tail += [f"    (void)lean_{kind}_once(&{name}, &{name}_once, _init_{name});"
-             for kind, name in once_cells(text)]
-    tail.append("}")
+    tail = [f"LEAN_EXPORT void {force_cell_name(name)}(void) {{ "
+            f"(void)lean_{kind}_once(&{name}, &{name}_once, _init_{name}); }}"
+            for kind, name in once_cells(text)]
     if aggregate is not None:
         symbol, forces = aggregate
         tail += [f"void {f}(void);" for f in forces]
@@ -562,9 +571,59 @@ def force_wrapper(source: Path, text: str, wrapper: Path,
     return head + body + resume + "\n".join(tail) + "\n"
 
 
-def forces_of(sources: list[tuple[str, Path]]) -> list[str]:
-    """The force function of every module in `sources`, in their order."""
-    return [force_name(module_initializer(path.read_text())) for _, path in sources]
+def force_live_cells(cells: list[tuple[str, str]], links: list[tuple[list[str], Path]], root_module: str,
+                     root_source: Path, tc: dict[str, str], flags: list[str], modules: list[str],
+                     archive: Path, already: set[tuple[str, str]] = frozenset()) -> list[tuple[str, str]]:
+    """Find the live cells (`live_cells`) over `links` -- (reader roots,
+    archive) pairs, the first root of the first naming the entry -- then
+    recompile `root_module` with the function forcing those not in `already`
+    (`FORCE_ALL`) and rebuild `archive` with it.  Returns the live cells."""
+    with tempfile.TemporaryDirectory() as tmp:
+        scripts = []
+        for i, (roots, _) in enumerate(links):
+            script = Path(tmp) / f"roots{i}.ld"
+            script.write_text(render_roots_script(roots))
+            scripts.append(script)
+        live = live_cells(cells, scripts, [a for _, a in links], links[0][0][0])
+    forced = [force_cell_name(cell) for module, cell in live if (module, cell) not in already]
+    compile_one((root_module, root_source), tc, flags, {root_module: (FORCE_ALL[root_module], forced)})
+    build_archive(modules, tc, archive)
+    return live
+
+
+def cells_of(sources: list[tuple[str, Path]]) -> list[tuple[str, str]]:
+    """(module, cell) for every once cell of every module in `sources`, in
+    their order and each module's declaration order."""
+    return [(module, name) for module, path in sources for _, name in once_cells(path.read_text())]
+
+
+def live_cells(cells: list[tuple[str, str]], roots_scripts: list[Path], archives: list[Path],
+               entry: str) -> list[tuple[str, str]]:
+    """The cells some code the roots reach reads: those whose `_init_`
+    function's section the `--gc-sections` link keeps.
+
+    The link is the reachable link's, without any force function among its
+    roots, so a cell is kept only through a reader.  Every cell's own force
+    function must be reported removed -- which proves this reading of the
+    linker's report sees that module's sections -- and a cell whose
+    initializer is not reported removed is live: a misread report can only
+    force a cell more, never leave a read cell unbuilt."""
+    lld = fp_gate.rust_llvm_tool("rust-lld")
+    argv = [lld, "-flavor", "gnu", "--gc-sections", "--print-gc-sections", "-e", entry,
+            "--unresolved-symbols=ignore-all", "-o", os.devnull,
+            *[str(p) for pair in zip(roots_scripts, archives) for p in pair]]
+    return live_from_gc_report(cells, run(argv).stdout)
+
+
+def live_from_gc_report(cells: list[tuple[str, str]], report: str) -> list[tuple[str, str]]:
+    """`live_cells`' reading of one `--print-gc-sections` report."""
+    removed = {(m.group("member"), m.group("section")) for m in GC_REMOVED.finditer(report)}
+    unseen = [f"{module}: {cell}" for module, cell in cells
+              if (module, f".text.{force_cell_name(cell)}") not in removed]
+    if unseen:
+        raise Refused(f"the gc link kept or never reported {len(unseen)} cell force function(s), "
+                      f"so its report cannot be read: {unseen[:4]}")
+    return [(module, cell) for module, cell in cells if (module, f".text._init_{cell}") not in removed]
 
 
 def object_path(module: str) -> Path:
@@ -1149,12 +1208,15 @@ def check_archive_symbols(units: Symbols, module_count: int) -> set[str]:
     return unresolved
 
 
-def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> None:
+def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str],
+                          forces: dict[str, set[str]] | None = None) -> None:
     """Each regenerated stdlib module defines exactly what the toolchain's object
-    does, and its force function.
+    does, and the force function of each of its once cells.
 
     `stdlib` is the set of initializers the closure's stdlib modules own; each
-    is matched to the toolchain's host object defining the same initializer."""
+    is matched to the toolchain's host object defining the same initializer.
+    `forces` maps an initializer to its module's cell force functions."""
+    forces = forces or {}
     host_owner = unit_initializers(host)
     our_owner = unit_initializers(ours)
     problems: list[str] = []
@@ -1163,9 +1225,10 @@ def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str]) -> Non
             problems.append(f"{init}: the toolchain's libraries define no such module")
             continue
         mine = set(ours[our_owner[init]][0])
-        if force_name(init) not in mine:
-            problems.append(f"{init}: no {force_name(init)}")
-        mine.discard(force_name(init))
+        missing = sorted(forces.get(init, set()) - mine)
+        if missing:
+            problems.append(f"{init}: no {missing[:4]}")
+        mine -= forces.get(init, set())
         theirs = host[host_owner[init]][0]
         if mine != theirs:
             problems.append(f"{init}: +{sorted(mine - theirs)[:4]} -{sorted(theirs - mine)[:4]}")
@@ -1661,9 +1724,14 @@ def build(jobs: int) -> int:
     flags = compile_flags(tc)
     prepare_objects(object_cache_stamp(tc, flags, header_digests()))
     sources = [(m, package_c(m)) for m in package] + [(m, stdlib_c(m, tc)) for m in stdlib]
-    aggregates = {ROOT_MODULE: (FORCE_ALL[ROOT_MODULE], forces_of(sources))}
-    parallel(lambda item: compile_one(item, tc, flags, aggregates), sources, jobs)
+    exports = sorted(set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
+                                   for m in package)))
+    reader_roots = [module_initializer(package_c(ROOT_MODULE).read_text())] + exports
+    parallel(lambda item: compile_one(item, tc, flags), sources, jobs)
     build_archive(package + stdlib, tc)
+    cells = cells_of(sources)
+    live = force_live_cells(cells, [(reader_roots, ARCHIVE)], ROOT_MODULE, package_c(ROOT_MODULE), tc, flags,
+                            package + stdlib, ARCHIVE)
     census = diagnostic_census(package + stdlib)
     dropped = check_dropped_values(package + stdlib, dict(sources), tc, flags, [ROOT_MODULE])
     print(f"[5/8] compiled {len(sources)} modules and archived {ARCHIVE.relative_to(REPO)}; "
@@ -1679,7 +1747,10 @@ def build(jobs: int) -> int:
                     if module_family(member_module(unit), STDLIB_PREFIXES)}
     if len(stdlib_inits) != len(stdlib):
         raise Refused(f"{len(stdlib_inits)} stdlib initializers for {len(stdlib)} stdlib modules")
-    check_stdlib_fidelity(units, host, stdlib_inits)
+    cell_forces: dict[str, set[str]] = {}
+    for module, path in sources:
+        cell_forces[module_initializer(path.read_text())] = {force_cell_name(c) for _, c in once_cells(path.read_text())}
+    check_stdlib_fidelity(units, host, stdlib_inits, cell_forces)
     prefix = Path(tc["prefix"])
     rlib = hal_rlib()
     hal_text = global_text(run([fp_gate.rust_llvm_tool("llvm-nm"), "-g", "-P", str(rlib)]).stdout)
@@ -1706,18 +1777,24 @@ def build(jobs: int) -> int:
     check_image_link_paths(HAL_BUILD_SCRIPT.read_text())
     initializer = unit_initializers({u: d for u, d in units.items()
                                      if member_module(u) == ROOT_MODULE})
-    roots = sorted(initializer) + [FORCE_ALL[ROOT_MODULE]] + sorted(
-        set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
-                      for m in package)))
+    if sorted(initializer) != reader_roots[:1]:
+        raise Refused(f"the root object's initializer {sorted(initializer)} is not its C's {reader_roots[:1]}")
+    roots = sorted(initializer) + [FORCE_ALL[ROOT_MODULE]] + exports
     reachable = reachable_unresolved(roots)
     check_reachable_provided(reachable, classes)
     # WS-ZA ZA5.13: the exerciser's archive and roots, linked by its image alone.
     ex_package = exerciser_modules(closure, staged_modules())
     build_package_c(ex_package)
     ex_sources = [(m, package_c(m)) for m in ex_package]
-    ex_aggregates = {EXERCISER_ROOT_MODULE: (FORCE_ALL[EXERCISER_ROOT_MODULE], forces_of(ex_sources))}
-    parallel(lambda item: compile_one(item, tc, flags, ex_aggregates), ex_sources, jobs)
+    parallel(lambda item: compile_one(item, tc, flags), ex_sources, jobs)
     build_archive(ex_package, tc, EXERCISER_ARCHIVE)
+    ex_exports = sorted(set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
+                                      for m in ex_package)))
+    ex_reader_roots = [module_initializer(package_c(EXERCISER_ROOT_MODULE).read_text())] + ex_exports
+    ex_live = force_live_cells(cells + cells_of(ex_sources),
+                               [(reader_roots, ARCHIVE), (ex_reader_roots, EXERCISER_ARCHIVE)],
+                               EXERCISER_ROOT_MODULE, package_c(EXERCISER_ROOT_MODULE), tc, flags,
+                               ex_package, EXERCISER_ARCHIVE, already=set(live))
     diagnostic_census(ex_package)
     check_dropped_values(ex_package, {m: package_c(m) for m in ex_package}, tc, flags,
                          [ROOT_MODULE, EXERCISER_ROOT_MODULE])
@@ -1725,9 +1802,7 @@ def build(jobs: int) -> int:
     check_exerciser_symbols(units, ex_units, len(ex_package))
     ex_initializer = unit_initializers({u: d for u, d in ex_units.items()
                                         if member_module(u) == EXERCISER_ROOT_MODULE})
-    ex_roots = sorted(ex_initializer) + [FORCE_ALL[EXERCISER_ROOT_MODULE]] + sorted(
-        set().union(*(entry_gate.lean_exports_in((REPO / (m.replace(".", "/") + ".lean")).read_text())
-                      for m in ex_package)))
+    ex_roots = sorted(ex_initializer) + [FORCE_ALL[EXERCISER_ROOT_MODULE]] + ex_exports
     ex_reachable = reachable_unresolved(roots, [(EXERCISER_ROOTS_SCRIPT, ex_roots, EXERCISER_ARCHIVE)])
     check_reachable_provided(ex_reachable, classes)
     print(f"      exerciser: {len(ex_package)} module(s) beyond the kernel's closure "
@@ -1946,22 +2021,42 @@ def self_test() -> int:
     ]:
         expect(f"archive refused: {label}", _refused(check_archive_symbols, units, count))
 
-    ours = _units(I=(["initialize_I", "l_x", "lean_force_once_I"], []),
-                  S=(["initialize_S", "l_y", "lean_force_once_S"], []))
+    ours = _units(I=(["initialize_I", "l_x", "lean_force_once__c0"], []),
+                  S=(["initialize_S", "l_y"], []))
+    forces = {"initialize_I": {"lean_force_once__c0"}, "initialize_S": set()}
     host = {"libInit.a[I.o]": ({"initialize_I", "l_x"}, set()),
             "libStd.a[S.o]": ({"initialize_S", "l_y"}, set()),
             "libStd.a[T.o]": ({"initialize_T"}, set())}
-    expect("matching stdlib passes", not _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"}))
-    expect("a stdlib module without its force function refused",
-           _refused(check_stdlib_fidelity, _units(I=(["initialize_I", "l_x"], []),
-                                                  S=(["initialize_S", "l_y", "lean_force_once_S"], [])),
-                    host, {"initialize_I", "initialize_S"}))
+    gc = ("removing unused section x/libk.a(M.o):(.text.lean_force_once__a)\n"
+          "removing unused section x/libk.a(M.o):(.text.lean_force_once__b)\n"
+          "removing unused section x/libk.a(M.o):(.text._init_b)\n")
+    expect("a cell whose initializer the gc link kept is live, a removed one is not",
+           live_from_gc_report([("M", "a"), ("M", "b")], gc) == [("M", "a")])
+    expect("a cell whose force function the report never names refused",
+           _refused(live_from_gc_report, [("M", "a"), ("N", "a")], gc))
+    expect("a cell of another member is not read off this member's removal",
+           _refused(live_from_gc_report, [("M", "a"), ("M2", "b")], gc))
+    wrapped = force_wrapper(Path("/s.c"), "static lean_once_cell_t l_c_once = LEAN_ONCE_CELL_INITIALIZER;\n"
+                            "static lean_object* l_c;\nstatic lean_object* _init_l_c(void){\n",
+                            Path("/w.c"), ("lean_force_once_cells", ["lean_force_once__l_c"]))
+    expect("each cell gets its own force function, and the aggregate calls the live ones",
+           "LEAN_EXPORT void lean_force_once__l_c(void) { (void)lean_obj_once(&l_c, &l_c_once, _init_l_c); }"
+           in wrapped and "    lean_force_once__l_c();" in wrapped)
+    expect("matching stdlib passes",
+           not _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"}, forces))
+    expect("a stdlib module without a cell's force function refused",
+           _refused(check_stdlib_fidelity, _units(I=(["initialize_I", "l_x"], []), S=(["initialize_S", "l_y"], [])),
+                    host, {"initialize_I", "initialize_S"}, forces))
+    expect("a force function for no cell is drift",
+           _refused(check_stdlib_fidelity, ours, host, {"initialize_I", "initialize_S"},
+                    {"initialize_I": set(), "initialize_S": set()}))
     drift = dict(host)
     drift["libStd.a[S.o]"] = ({"initialize_S", "l_y", "l_z"}, set())
-    expect("stdlib drift refused", _refused(check_stdlib_fidelity, ours, drift, {"initialize_I", "initialize_S"}))
+    expect("stdlib drift refused",
+           _refused(check_stdlib_fidelity, ours, drift, {"initialize_I", "initialize_S"}, forces))
     expect("a stdlib module the toolchain lacks refused",
            _refused(check_stdlib_fidelity, ours, {k: v for k, v in host.items() if "I.o" not in k},
-                    {"initialize_I", "initialize_S"}))
+                    {"initialize_I", "initialize_S"}, forces))
 
     counts, other = classify_diagnostics(
         "a.c:1:2: warning: variable 'v___x_14_' set but not used [-Wunused-but-set-variable]\n"
