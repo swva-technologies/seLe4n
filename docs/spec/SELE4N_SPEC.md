@@ -2047,11 +2047,20 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      for any wf state.  Pigeonhole-style: pending cores plus
      optional holder form a Nodup CoreId list ≤ numCores; INV-T8
      gives the structural bound.
-   * `ticketLock_release_acquire_pairing` — bridges to SM2.A
-     `MemoryModel`.  Given matching events on the `serving`
-     location with matching value + positional ordering, the
-     events `synchronizesWith` per the abstract memory model.
-     Companion `_happensBefore` lifts to happens-before.
+   * `ticketLock_release_happensBefore_next_admission`
+     (`Locks/TicketLockAdmission.lean`, WS-SX SX55.3) — the
+     ordering stated over the lock's operations: in an execution,
+     the release that frees the lock and the admission of the next
+     holder are a release store and an acquire load on the
+     instance's `serving` location in the execution's derived
+     trace, and the store happens before the load.  It replaced
+     the event-level `ticketLock_release_acquire_pairing`, whose
+     events were hypotheses rather than the lock's transitions.
+   * `ticketLock_admission` /
+     `ticketLock_admitted_within_cycle_budget` (WS-SX SX55.1) —
+     under a fair trace, a core holding ticket `t` is admitted
+     within `t - serving` releases, and within the sum of those
+     critical sections' cycle costs.
    * `ticketLock_reachability` — every state reachable from
      `unheld` via kernel transitions is wf.  Uses a
      `KernelStep` inductive (3 constructors: `acquire` /
@@ -2159,13 +2168,20 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      it is one theorem for readers and writers (a writer-specific
      bound would require runtime critical-section duration
      hypotheses outside the spec's scope).
-   * `rwLock_release_acquire_pairing_read` — one theorem for both
-     modes, which use the one packed lock word; bridge to SM2.A
-     `MemoryModel`.  Given matching events on the
-     `rwLockStateOf base` location with matching value +
-     positional ordering, the events `synchronizesWith` per the
-     abstract memory model.  Companion `_happensBefore_read`
-     lifts to happens-before.
+   * `rwLock_release_happensBefore_next_admission`
+     (`Locks/RwLockOrdering.lean`, WS-SX SX55.3) — one theorem for
+     both modes, which use the one packed lock word: in an
+     execution, a reader leaving the lock and a later admission
+     with no release between are a release store and an acquire
+     load on `rwLockStateOf base` in the execution's derived
+     trace, and the store happens before the load.  It replaced
+     the event-level `rwLock_release_acquire_pairing_read`.
+     `LockBridge.lean` §2b places every ticket lock and RwLock
+     handle at its own memory locations
+     (`ticketLock_locations_disjoint`,
+     `rwLock_location_injective`,
+     `ticketLock_rwLock_locations_disjoint`, SX55.4), so the
+     ordering of one instance says nothing about another's.
    * `rwLock_wf_invariant` — wf preserved by every kernel-facing
      transition (`tryAcquireRead`, `releaseRead`,
      `tryAcquireWrite`, `releaseWrite`, `cancel`).  Aggregates
@@ -2637,8 +2653,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
 
    **SM2.D.7 lockPrimitives aggregator** (MODULE
    `SeLe4n/Kernel/Concurrency/LockPrimitives.lean`):
-   typed `LockPrimitiveTheorem` list aggregating **25** SM2
-   theorems (1 memory-model + 6 TicketLock + 14 RwLock + 4
+   typed `LockPrimitiveTheorem` list aggregating **31** SM2
+   theorems (1 memory-model + 9 TicketLock + 17 RwLock + 4
    refinement) with size + per-category count + NoDup witnesses.
    The four refinement entries are one per lock kind — TicketLock,
    the CAS-retry RwLock, the deployed `QueuedRwLock` — plus the
@@ -2664,9 +2680,12 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    entries were the reader theorems under a second name (RwLock 14),
    and the memory-model category is the one partial-order entry,
    which states irreflexivity, transitivity and antisymmetry
-   together.
+   together.  WS-SX SX55 took it to 31: the ticket lock's
+   admission bound and its two cycle-budget forms, and the RwLock
+   reader's three cycle-denominated admission bounds, with the two
+   ordering theorems in the pairing lemmas' places.
    Cross-language symmetry: the
-   Rust-side `LOCK_THEOREM_COUNT = 25` constant in
+   Rust-side `LOCK_THEOREM_COUNT = 31` constant in
    `lock_bridge.rs` is enforced equal via
    `scripts/check_lock_ffi_symmetry.sh` (wired into Tier 0
    hygiene).
