@@ -105,7 +105,7 @@ instance decLeAux (a b : TlbShootdownLockId) :
   cases a <;> cases b <;> simp only [TlbShootdownLockId.le] <;> infer_instance
 
 noncomputable instance : LE TlbShootdownLockId := ⟨TlbShootdownLockId.le⟩
-instance : LT TlbShootdownLockId := ⟨TlbShootdownLockId.lt⟩
+noncomputable instance : LT TlbShootdownLockId := ⟨TlbShootdownLockId.lt⟩
 
 instance (a b : TlbShootdownLockId) : Decidable (a ≤ b) := decLeAux a b
 instance (a b : TlbShootdownLockId) : Decidable (a < b) :=

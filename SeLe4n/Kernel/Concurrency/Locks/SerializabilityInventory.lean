@@ -116,7 +116,7 @@ macro_rules
       let identKey := packedStringLit ident.getId.toString
       `(({ descriptionKey := nat_lit $descKey,
            identifierKey := nat_lit $identKey,
-           _elabCheck := (let _ := @$ident; ()),
+           _elabCheck := (() : (fun _ => Unit) @$ident),
            category := $cat
          } : SerializabilityTheorem))
 

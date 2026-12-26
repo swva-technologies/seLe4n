@@ -102,10 +102,10 @@ spécifique compile :
 source ~/.elan/env && lake build <Chemin.Du.Module>
 ```
 
-Par exemple, si vous avez modifié `SeLe4n/Kernel/RobinHood/Bridge.lean` :
+Par exemple, si vous avez modifié `SeLe4n/Model/ObjectStore.lean` :
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
 **`lake build` (cible par défaut) ne suffit pas.** La cible par défaut ne

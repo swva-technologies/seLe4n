@@ -22,7 +22,7 @@ specification's pop wherever the reply's pop refuses nothing
 -/
 
 namespace SeLe4n.Kernel
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- The code reads the returned holder: nonzero exactly where something is
 handed back, and then the holder's id. -/

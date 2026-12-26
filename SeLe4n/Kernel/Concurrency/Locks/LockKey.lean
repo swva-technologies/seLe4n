@@ -100,8 +100,8 @@ def objId? : LockKey → Option SeLe4n.ObjId
 instance decLe (a b : LockKey) : Decidable (LockKey.le a b) := by
   cases a <;> cases b <;> simp only [LockKey.le] <;> infer_instance
 
-instance : LE LockKey := ⟨LockKey.le⟩
-instance : LT LockKey := ⟨fun a b => a ≤ b ∧ a ≠ b⟩
+noncomputable instance : LE LockKey := ⟨LockKey.le⟩
+noncomputable instance : LT LockKey := ⟨fun a b => a ≤ b ∧ a ≠ b⟩
 instance (a b : LockKey) : Decidable (a ≤ b) := decLe a b
 instance (a b : LockKey) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a ≤ b ∧ a ≠ b))

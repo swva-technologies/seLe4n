@@ -1224,7 +1224,7 @@ def CarveRequest.size : CarveRequest → Nat
 
 /-- The rights of the capability a request hands back (`CarveRequest.capability_eq`),
 so the capability is written into its slot as fields.  WS-ZA ZA5.4. -/
-def CarveRequest.rights : CarveRequest → AccessRightSet
+noncomputable def CarveRequest.rights : CarveRequest → AccessRightSet
   | .frame => AccessRightSet.ofList [.read, .write, .grant]
   | .untyped _ => AccessRightSet.ofList [.read, .write, .retype]
   | .vspaceRoot => AccessRightSet.ofList [.read, .write]

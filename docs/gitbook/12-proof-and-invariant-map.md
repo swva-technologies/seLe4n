@@ -598,7 +598,7 @@ The service dependency graph and its two conjuncts were removed at `v0.36.145`,
 the service registry's two conjuncts with the registry at `v0.37.187`,
 and the blocking graph's acyclicity with priority inheritance at `v0.37.186`.
 
-### 3.6 Data structures — `RobinHood/`
+### 3.6 Data structures — `Model/ObjectStore.lean`
 
 The object store is an **array indexed by object id** (`ObjectStore`), so a
 lookup or a write touches one cell. `ObjectStore.invExt` is its well-formedness
@@ -607,10 +607,9 @@ states it with room to spare. Every id the object index holds is below
 `maxObjects` (`SystemState.objectIndexBounded`), so no deployed insert grows the
 array (`SystemState.objects_insert_eq_insertNoResize`).
 
-Each address space's mappings are a verified **Robin Hood hash table**.
-`RHTable.invExt` bundles well-formedness, distance correctness, key uniqueness
-and probe-chain dominance. Lookup soundness, insertion preservation and resize
-correctness are proven, so the O(1) claim is a theorem rather than a benchmark.
+Each address space's mappings live in its translation tables, which the kernel
+walks and writes in place (§3.7). The verified Robin Hood hash table that once
+held them is deleted at `v0.37.198`, no kernel state holding one.
 
 ### 3.7 Architecture — `SeLe4n/Kernel/Architecture/`
 

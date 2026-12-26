@@ -25,7 +25,7 @@ No message is built and none is held.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **Whether a call meeting the receiver `rt` links no reply**: the payload may
 not link one (`SendPayload.canLinkReply`, the capability's `Grant ||

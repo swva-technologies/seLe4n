@@ -9,7 +9,6 @@
 
 import SeLe4n.Model.State
 import SeLe4n.Model.TableReferences
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 import SeLe4n.Kernel.Scheduler.IdleThread
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
 import SeLe4n.Kernel.SchedContext.RefillState
@@ -144,7 +143,6 @@ end SeLe4n.Model
 
 namespace SeLe4n.Model.SystemState
 open SeLe4n.Kernel
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.LinkedQueue
 open SeLe4n.Kernel.Concurrency (CoreId)
 
@@ -2708,11 +2706,11 @@ theorem RunQueueLinkFrame.trans {P : SeLe4n.SchedContextId → Prop} {st st' st'
       h2.notificationLinks h' r' (h1.notificationLinks h r n),
     fun h r => let ⟨h', r'⟩ := h1.links h r; (h2.live h' r').trans (h1.live h r)⟩
 
-instance {st st' : SystemState} : CoeFun (RunQueueLinkStage st st')
+noncomputable instance {st st' : SystemState} : CoeFun (RunQueueLinkStage st st')
     (fun _ => st.objects.invExt → st.runQueueRefined →
       st'.objects.invExt ∧ st'.runQueueRefined) := ⟨RunQueueLinkStage.links⟩
 
-instance {P : SeLe4n.SchedContextId → Prop} {st st' : SystemState} :
+noncomputable instance {P : SeLe4n.SchedContextId → Prop} {st st' : SystemState} :
     CoeFun (RunQueueLinkFrame P st st')
     (fun _ => st.objects.invExt → st.runQueueRefined →
       st'.objects.invExt ∧ st'.runQueueRefined) := ⟨RunQueueLinkFrame.links⟩

@@ -7,7 +7,6 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n.Kernel.Architecture.TableWalk
-import SeLe4n.Kernel.RobinHood.Invariant.Preservation
 
 /-!
 # The write of one table entry

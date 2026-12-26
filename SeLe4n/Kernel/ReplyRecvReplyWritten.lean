@@ -19,7 +19,7 @@ delivery form with the reply-receive's pop (`recv := true`).
 -/
 
 namespace SeLe4n.Kernel
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- The entry refusal reads nothing where the pop's refusal code reads
 nothing. -/

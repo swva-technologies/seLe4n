@@ -505,7 +505,7 @@ theorem get_of_allZero {a : WordArray} (h : a.allZero = true) (i : Nat) : a.get 
   simp [Array.mem_replicate] at hx
   simp [hx.2]
 
-instance : Inhabited WordArray := ⟨⟨ByteArray.empty⟩⟩
+noncomputable instance : Inhabited WordArray := ⟨⟨ByteArray.empty⟩⟩
 
 /-- A thread's default link words read zero. -/
 @[simp] theorem allZero_zerosW_spaceLinks : (zerosW 256 256).allZero = true := by

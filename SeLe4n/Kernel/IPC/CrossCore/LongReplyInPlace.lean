@@ -24,7 +24,7 @@ was (`ipcBufferReadsAgree_storeReplyLegReady`).
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture.RegisterDecode
 open Architecture.SyscallArgDecode
 

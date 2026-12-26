@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.37.197"
+version = "0.37.198"
 defaultTargets = ["sele4n"]
 
 # Every Lean warning is an error, in every library, test and executable target:
@@ -65,10 +65,6 @@ root = "tests.NegativeStateSuite"
 [[lean_exe]]
 name = "information_flow_suite"
 root = "tests.InformationFlowSuite"
-
-[[lean_exe]]
-name = "robin_hood_suite"
-root = "tests.RobinHoodSuite"
 
 [[lean_exe]]
 name = "two_phase_arch_suite"

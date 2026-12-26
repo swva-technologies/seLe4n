@@ -1853,7 +1853,7 @@ most at the budget (`refill_window_bound`). -/
   min r.amount.val (x - r.eligibleAt.toNat)
 
 /-- The units of the refills `P` released before `x`. -/
-def refillsTokens (x : Nat) : List ReplenishmentEntry → Nat
+noncomputable def refillsTokens (x : Nat) : List ReplenishmentEntry → Nat
   | [] => 0
   | r :: rs => refillTokens x r + refillsTokens x rs
 
@@ -1865,7 +1865,7 @@ theorem refillsTokens_append (x : Nat) (l₁ l₂ : List ReplenishmentEntry) :
 
 /-- The context's units released before `x`: its head's, from `periodStart`,
 and every pending refill's. -/
-def SchedContext.tokensBefore (sc : SchedContext) (x : Nat) : Nat :=
+noncomputable def SchedContext.tokensBefore (sc : SchedContext) (x : Nat) : Nat :=
   min sc.budgetRemaining.val (x - sc.periodStart.toNat) + refillsTokens x sc.replenishments
 
 /-- Every unit is a unit of the total. -/
@@ -2212,33 +2212,33 @@ inductive RefillEvent where
   | release (t : UInt64)
 
 /-- When the event starts. -/
-def RefillEvent.start : RefillEvent → UInt64
+noncomputable def RefillEvent.start : RefillEvent → UInt64
   | .run τ => τ
   | .forfeit t => t
   | .release t => t
 
 /-- When the event ends: a run takes one unit. -/
-def RefillEvent.finish : RefillEvent → UInt64
+noncomputable def RefillEvent.finish : RefillEvent → UInt64
   | .run τ => timeAdd τ 1
   | .forfeit t => t
   | .release t => t
 
 /-- The context after the event. -/
-def RefillEvent.apply (sc : SchedContext) : RefillEvent → SchedContext
+noncomputable def RefillEvent.apply (sc : SchedContext) : RefillEvent → SchedContext
   | .run τ => sc.chargeBudget τ 1 (timeAdd τ 1)
   | .forfeit t => sc.chargeBudget t sc.budget.word t
   | .release t => sc.releaseReadyHead t
 
 /-- The units the event runs in the window `[w, w + period)`: one for a run
 of a context holding budget that starts inside it. -/
-def RefillEvent.runIn (sc : SchedContext) (w : Nat) : RefillEvent → Nat
+noncomputable def RefillEvent.runIn (sc : SchedContext) (w : Nat) : RefillEvent → Nat
   | .run τ => if 0 < sc.budgetRemaining.val ∧ w ≤ τ.toNat ∧ τ.toNat < w + sc.period.val then 1
     else 0
   | .forfeit _ => 0
   | .release _ => 0
 
 /-- The units a sequence of events runs in the window `[w, w + period)`. -/
-def refillWindowRuns (w : Nat) : SchedContext → List RefillEvent → Nat
+noncomputable def refillWindowRuns (w : Nat) : SchedContext → List RefillEvent → Nat
   | _, [] => 0
   | sc, e :: es => e.runIn sc w + refillWindowRuns w (e.apply sc) es
 

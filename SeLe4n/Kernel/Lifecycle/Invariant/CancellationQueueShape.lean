@@ -59,7 +59,6 @@ them from a reachability witness for the queue it is cancelling out of.
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
-open SeLe4n.Kernel.RobinHood
 
 -- ============================================================================
 -- §1  The coherence hypothesis

@@ -31,7 +31,7 @@ every CNode the transfer writes keeps its kind, so it is written in place.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-! ### The frame with the transfer's report -/
 

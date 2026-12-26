@@ -68,7 +68,6 @@ namespace SeLe4n.Platform.Boot
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (bootCoreId)
 open SeLe4n.Model.Builder
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel
 
 /-- Q3-C: An initial object entry for platform boot: an ObjId and the kernel

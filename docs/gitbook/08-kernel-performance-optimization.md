@@ -10,7 +10,9 @@ Every invariant proof was re-verified — zero `sorry`, zero `axiom`.
 > `Std.HashMap`/`Std.HashSet` end-states shown in the tables below were
 > themselves migrated to the *verified* Robin Hood structures
 > (`RHTable`/`RHSet`) in WS-Q2 (v0.17.8), preserving the O(1) complexity
-> this portfolio established; (2) the WS-G9 fast-projection artifacts
+> this portfolio established, and those in turn gave way to seL4's own
+> structures (arrays, translation tables, links through the TCBs and slots),
+> the library being deleted at `v0.37.198`; (2) the WS-G9 fast-projection artifacts
 > (`computeObservableSet`, `projectStateFast`, `projectStateFast_eq`,
 > §§5–6 below) were removed in W3-D — `projectState` is the single
 > projection path today.

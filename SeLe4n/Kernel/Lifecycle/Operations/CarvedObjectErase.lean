@@ -133,7 +133,6 @@ writes compute nothing and the table erase is the whole of the compiled work. -/
       lifecycle := { objectTypesGhost := st.lifecycle.objectTypesGhost.map (·.erase id) }
       idPools := returnObjId st.idPools id }
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-UC UC2: **the erase keeps the bookkeeping in agreement**: the key leaves
 the object table, the index, the index set and the type table together. -/
 theorem withObjectErased_preserves_bookkeepingAgrees {p : SeLe4n.ObjId → Prop}

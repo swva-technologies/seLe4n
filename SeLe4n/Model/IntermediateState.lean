@@ -31,7 +31,6 @@ installs the inner `SystemState`.
 
 namespace SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood
 
 /-- Q3-A: Per-object slot invariant: every object in the object store that
 holds capability slots — a CNode, a thread — has a well-formed slot store

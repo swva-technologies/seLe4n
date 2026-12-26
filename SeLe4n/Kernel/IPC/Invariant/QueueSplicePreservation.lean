@@ -47,7 +47,7 @@ open SeLe4n.Model
 -- ============================================================================
 
 /-- WS-RR RR7.22: the queue an endpoint carries on the side the splice acts on. -/
-def spliceQueue (isReceiveQ : Bool) (ep : Endpoint) : IntrusiveQueue :=
+noncomputable def spliceQueue (isReceiveQ : Bool) (ep : Endpoint) : IntrusiveQueue :=
   if isReceiveQ then ep.receiveQ else ep.sendQ
 
 @[simp] theorem spliceQueue_head_ne_reserved (isReceiveQ : Bool) (ep : Endpoint) :
@@ -60,7 +60,7 @@ def spliceQueue (isReceiveQ : Bool) (ep : Endpoint) : IntrusiveQueue :=
 
 /-- WS-RR RR7.22: the endpoint that results from installing `q` on the spliced
 side, leaving the other side untouched. -/
-def spliceEndpoint (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) : Endpoint :=
+noncomputable def spliceEndpoint (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) : Endpoint :=
   if isReceiveQ then (ep.withReceiveQ q) else (ep.withSendQ q)
 
 /-- The spliced side of `spliceEndpoint` is the queue it was given. -/
@@ -3158,7 +3158,6 @@ theorem storeTcbQueueLinks_agrees_insert {st st' : SystemState}
   subst hStep
   rfl
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: one insert's lookup, as a conditional — the shape a chain of
 inserts is normalised to when the two removals are compared key by key. -/
 theorem objects_insert_lookup {t : ObjectStore}
@@ -3171,7 +3170,6 @@ theorem objects_insert_lookup {t : ObjectStore}
   · rw [ite_eq_right hx]
     exact ObjectStore.getElem?_insert_ne t v hx hExt
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: `invExt` survives an insert, so a chain of them can be read
 one step at a time. -/
 theorem objects_insert_invExt {t : ObjectStore}
@@ -3179,7 +3177,6 @@ theorem objects_insert_invExt {t : ObjectStore}
     (t.insert k v).invExt :=
   ObjectStore.invExt_insert t k v hExt
 
-open SeLe4n.Kernel.RobinHood in
 /-- WS-OD OD1.3: `st` with its object store replaced.
 
 The single removal writes exactly this field, and naming the update keeps the

@@ -17,7 +17,7 @@ reply object is present or not; the reply arm routes to
 -/
 
 namespace SeLe4n.Kernel
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- **A fault reply, answered**: the reply leg with no message
 (`storeFaultReplyLeg`), the written pop, then the fault answer. -/

@@ -18,7 +18,6 @@ import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
-import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 
 /-!

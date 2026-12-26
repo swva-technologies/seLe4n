@@ -29,7 +29,7 @@ them are retired (WS-SX SX27); the composed take is the one Call take.
 -/
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture.RegisterDecode
 
 section PopKeeps

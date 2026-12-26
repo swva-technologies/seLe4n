@@ -33,7 +33,7 @@ the transfer reads every slot and every word where the reply found it.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 open Architecture.RegisterDecode
 
 /-! ## The return keeps every read -/

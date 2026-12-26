@@ -65,9 +65,9 @@ módulo específico compila:
 source ~/.elan/env && lake build <Caminho.Do.Modulo>
 ```
 
-Por exemplo, se você modificou `SeLe4n/Kernel/RobinHood/Bridge.lean`:
+Por exemplo, se você modificou `SeLe4n/Model/ObjectStore.lean`:
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
 **`lake build` (alvo padrão) NÃO é suficiente.** O alvo padrão compila apenas
@@ -130,7 +130,6 @@ SeLe4n/                          Código-fonte principal do kernel
     Service/                     Orquestração de serviços
     Architecture/                VSpace, VSpaceBackend, Adapter
     InformationFlow/             Rótulos de segurança, projeção, não interferência
-    RobinHood/                   Tabela hash Robin Hood verificada
     API.lean                     API pública unificada
   Platform/                      Contratos de plataforma (Sim, RPi5)
   Testing/                       Harness de testes, builder de estado

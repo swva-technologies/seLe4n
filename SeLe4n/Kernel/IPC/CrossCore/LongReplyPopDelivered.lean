@@ -27,7 +27,7 @@ nothing.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture.RegisterDecode
 
 /-- The written dispatch of a fault reply keeps every buffer read. -/

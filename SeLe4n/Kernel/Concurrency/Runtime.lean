@@ -794,7 +794,7 @@ def sendSgiToCore (target : CoreId) (k : SgiKind) : BaseIO Unit :=
 /-- **WS-SM SM5.C.4**: emit a cross-core `.reschedule` SGI to `target` — the
     poke a remote wake sends so the target core re-runs its scheduler
     (`handleRescheduleSgiOnCore`). -/
-def sendRescheduleSgi (target : CoreId) : BaseIO Unit :=
+noncomputable def sendRescheduleSgi (target : CoreId) : BaseIO Unit :=
   sendSgiToCore target SgiKind.reschedule
 
 /-- **WS-SM SM5.C.4**: emit the optional SGI a `wakeThread` returned.  `none`
@@ -802,7 +802,7 @@ def sendRescheduleSgi (target : CoreId) : BaseIO Unit :=
     (target, kind)` (a remote wake) emits the SGI.  This is the runtime side of
     the SM5.C.2 `wakeThread` decision: the pure `wakeThread` computes *whether*
     and *what* to emit, `emitWakeSgi` performs the FFI emission. -/
-def emitWakeSgi (sgi : Option (CoreId × SgiKind)) : BaseIO Unit :=
+noncomputable def emitWakeSgi (sgi : Option (CoreId × SgiKind)) : BaseIO Unit :=
   match sgi with
   | none => pure ()
   | some (target, k) => sendSgiToCore target k

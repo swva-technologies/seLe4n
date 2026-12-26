@@ -5136,7 +5136,7 @@ opaque ffiInstallTranslation : UInt64 → UInt64 → BaseIO Unit
 /-- **WS-BP BP7.2**: install the translation a thread runs under — its own
     address space, or the kernel's (`Architecture.threadTranslationOperands`).
     The context restore (BP7.6) calls it for the thread it resumes. -/
-def installThreadTranslation (st : SystemState) (tid : SeLe4n.ThreadId) : BaseIO Unit :=
+noncomputable def installThreadTranslation (st : SystemState) (tid : SeLe4n.ThreadId) : BaseIO Unit :=
   let ops := SeLe4n.Kernel.Architecture.threadTranslationOperands st tid
   ffiInstallTranslation ops.1 ops.2
 

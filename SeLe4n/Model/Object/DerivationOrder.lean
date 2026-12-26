@@ -147,7 +147,7 @@ end ForestOrder
 
 /-- **Insert `c` right after `p`**, at `p`'s first occurrence; a list without
 `p` is unchanged. -/
-def insertAfter (p c : SlotRef) : List SlotRef → List SlotRef
+noncomputable def insertAfter (p c : SlotRef) : List SlotRef → List SlotRef
   | [] => []
   | x :: l => if x = p then x :: c :: l else x :: insertAfter p c l
 

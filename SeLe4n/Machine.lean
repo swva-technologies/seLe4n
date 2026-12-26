@@ -47,7 +47,7 @@ namespace RegName
 /-- R7-B/L-02: ARM64 GPR count — 31 general-purpose registers (x0–x30) plus
     the zero register (xzr), totaling 32 GPR indices.
     PC and SP are separate `RegisterFile` fields, not GPR indices. -/
-def arm64GPRCount : Nat := 32
+@[inline] def arm64GPRCount : Nat := 32
 
 /-- R7-B/L-02: A register index is valid if it falls within the ARM64 GPR range.
     This predicate is a refinement — `RegName` wraps unbounded `Nat` for proof
@@ -384,10 +384,10 @@ def Kernel.Architecture.trapFrameWordCount : Nat := 35
 noncomputable def Kernel.Architecture.trapFrameSpWord : Nat := 31
 
 /-- The index of `SPSR_EL1` (the processor state the thread resumes with). -/
-def Kernel.Architecture.trapFramePstateWord : Nat := 33
+@[inline] def Kernel.Architecture.trapFramePstateWord : Nat := 33
 
 /-- The index of `TPIDR_EL0` (the thread pointer the thread resumes with). -/
-def Kernel.Architecture.trapFrameTpidrWord : Nat := 34
+@[inline] def Kernel.Architecture.trapFrameTpidrWord : Nat := 34
 
 /-- **A thread's register context**: the thirty-five 64-bit words the HAL saves
 on a trap and restores on return, in the trap frame's order — `x0`–`x30`, then
@@ -861,7 +861,7 @@ structure FpContext where
   deriving DecidableEq
 
 /-- **WS-BP BP7.9**: the words an `FpContext` occupies on the wire. -/
-def fpContextWordCount : Nat := 66
+@[inline] def fpContextWordCount : Nat := 66
 
 namespace FpContext
 

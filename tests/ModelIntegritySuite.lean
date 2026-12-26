@@ -459,8 +459,6 @@ def cnode_slotsUnique_holds_witness : IO Unit := do
 def r4_close_out_named_theorems_reachable : IO Unit := do
   let _ : ∀ (cn : CNode), cn.slotsUnique :=
     @SeLe4n.Model.CNode.slotsUnique_holds
-  let _ : True := @SeLe4n.Kernel.RobinHood.RHTable_BEq_requires_lawfulBEq_of_value
-  let _ : True := @SeLe4n.Kernel.RobinHood.RHTable_BEq_requires_lawfulBEq_of_value
   expect "WS-RC R4 close-out P1: plan-named theorems reachable" true
 
 /-- WS-RC R4 close-out B1: ScrubToken structural-opacity security pin.

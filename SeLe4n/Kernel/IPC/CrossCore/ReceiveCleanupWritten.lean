@@ -23,7 +23,7 @@ wherever the specification succeeds.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-- A store writes its object at its key, whatever it finds there. -/
 theorem storeObject_ok_objects {st s : SystemState} {id : SeLe4n.ObjId} {o : KernelObject}

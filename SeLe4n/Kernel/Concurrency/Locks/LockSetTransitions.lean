@@ -1498,7 +1498,7 @@ map's record write holds it.
 table, so the set declares for **write** the table the root's level-3 slot
 names for the recorded address (`Architecture.leafTableAt?`), when the root
 holds one; a root with none has no leaf entry to write. -/
-def lockSet_vspaceUnmap (callerTid : ThreadId)
+noncomputable def lockSet_vspaceUnmap (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (vspaceRootObjId : ObjId)
     (frameCnodeObjId frameObjId : ObjId) (leafTableObjId : Option ObjId) : LockSet :=
   lockSetExtendOpt
@@ -1520,7 +1520,7 @@ state effect is on `perCoreICache` and the emission ledger, neither of which is
 a per-object lock subject.  This is the one VSpace syscall whose footprint is
 read-only on the address space, which is also why it can safely run
 concurrently with another subject's unify of a different page. -/
-def lockSet_vspaceUnifyInstruction (callerTid : ThreadId)
+noncomputable def lockSet_vspaceUnifyInstruction (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (vspaceRootObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -1701,7 +1701,7 @@ State-level lock **read** (PR #870 round 7): the query inspects the shared
 trail and epoch — and, since WS-SM SM9.B.10, the refusal ledger, which the
 seam read-modify-writes on every recorded refusal — so a concurrent drain's or
 refusal's write must exclude against it. -/
-def lockSet_auditRead (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
+noncomputable def lockSet_auditRead (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .write),
      (cnodeLock cnodeRootObjId, .read),
@@ -1718,7 +1718,7 @@ read-modify-writes `declassificationAuditLog` and
 `.declassify` appends would silently discard the appended record
 (`lockSet_auditDrain_stateLevel_write_mem` ties the member to the footprint
 by name). -/
-def lockSet_auditDrain (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
+noncomputable def lockSet_auditDrain (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .write),
      (cnodeLock cnodeRootObjId, .read),
@@ -3692,7 +3692,7 @@ theorem lockSet_refusalSeam_writer_declares_stateLevel_write
 
 The SchedContext mutates (its budget, period and refills); its bound TCB (if
 any) is placed on or taken off its run queue by the resume tail. -/
-def lockSet_schedContextConfigure (callerTid : ThreadId)
+noncomputable def lockSet_schedContextConfigure (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (scid : SchedContextId)
     (boundTcbTid : Option ThreadId)
     (queueOwner : Option QueueOwner) : LockSet :=
@@ -3706,7 +3706,7 @@ def lockSet_schedContextConfigure (callerTid : ThreadId)
     (queueOwnerMember queueOwner)
 
 /-- WS-SM SM3.B.3: `lockSet` for `schedContextBind`. -/
-def lockSet_schedContextBind (callerTid : ThreadId)
+noncomputable def lockSet_schedContextBind (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (scid : SchedContextId)
     (targetTcbTid : ThreadId)
     (queueOwner : Option QueueOwner) : LockSet :=
@@ -3729,7 +3729,7 @@ def lockSet_schedContextBind (callerTid : ThreadId)
 **WS-OD OD3.5**: with `stateLevelLock`, for the reason given at
 `lockSet_schedContextBind` — the unbind's `scThreadIndexRemove` writes the same
 `RHTable`. -/
-def lockSet_schedContextUnbind (callerTid : ThreadId)
+noncomputable def lockSet_schedContextUnbind (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (scid : SchedContextId)
     (targetTcbTid : ThreadId)
     (queueOwner : Option QueueOwner) : LockSet :=
@@ -3747,7 +3747,7 @@ capability 0 names.  A thread (`.inl`) is the thread unbind's footprint, the
 unbind's own less nothing it writes — it is `schedContextUnbind`'s thread half;
 a notification (`.inr`) writes the invoked SchedContext and the notification
 and reads the caller and its CSpace root. -/
-def lockSet_schedContextUnbindObject (callerTid : ThreadId)
+noncomputable def lockSet_schedContextUnbindObject (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (scid : SchedContextId)
     (object : Sum ThreadId ObjId)
     (queueOwner : Option QueueOwner) : LockSet :=
@@ -3765,7 +3765,7 @@ def lockSet_schedContextUnbindObject (callerTid : ThreadId)
 the invoked SchedContext (its consumed time is reset) and the caller's TCB (the
 reading lands in its saved registers); the CSpace root is read for the
 capability resolution. -/
-def lockSet_schedContextConsumed (callerTid : ThreadId) (cnodeRootObjId : ObjId)
+noncomputable def lockSet_schedContextConsumed (callerTid : ThreadId) (cnodeRootObjId : ObjId)
     (scid : SchedContextId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .write),
@@ -3781,7 +3781,7 @@ completion hands its consumed time (`yielder`, read from the context's
 yield-from code: absent when it records none); the CSpace root is read for the
 capability resolution.  The queue neighbours' links and the queues themselves
 are the scheduler domain's (`schedLockSet_schedContextYieldToOnCore`). -/
-def lockSet_schedContextYieldTo (callerTid : ThreadId) (cnodeRootObjId : ObjId)
+noncomputable def lockSet_schedContextYieldTo (callerTid : ThreadId) (cnodeRootObjId : ObjId)
     (scid : SchedContextId) (targetTcbTid : ThreadId) (yielder : Option ThreadId) : LockSet :=
   lockSetExtendOpt
     (lockSetOfList
@@ -3796,7 +3796,7 @@ object: it unmasks a line at the interrupt controller, machine state, and
 records the controller's write in the entry's ledger.  The caller's TCB is
 written (its return is staged in its saved registers) and the CSpace root is
 read for the capability resolution. -/
-def lockSet_irqHandlerAck (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
+noncomputable def lockSet_irqHandlerAck (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .write),
      (cnodeLock cnodeRootObjId, .read)]
@@ -3805,7 +3805,7 @@ def lockSet_irqHandlerAck (callerTid : ThreadId) (cnodeRootObjId : ObjId) : Lock
 destination CNode's slot and the derivation tree (`stateLevelLock`), as a
 reply-capability mint does; the caller's TCB is written (its return is staged)
 and the CSpace root read.  The line's state and mask are no object. -/
-def lockSet_irqControlGet (callerTid : ThreadId) (cnodeRootObjId dstCnodeObjId : ObjId) :
+noncomputable def lockSet_irqControlGet (callerTid : ThreadId) (cnodeRootObjId dstCnodeObjId : ObjId) :
     LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .write),
@@ -3817,7 +3817,7 @@ def lockSet_irqControlGet (callerTid : ThreadId) (cnodeRootObjId dstCnodeObjId :
 caller and its CSpace root (extra capability 0's lookup), writes the VSpace
 root it gives an ASID, and writes the ASID table, a state-level table as the
 interrupt line's state is. -/
-def lockSet_asidPoolAssign (callerTid : ThreadId) (cnodeRootObjId rootObjId : ObjId) :
+noncomputable def lockSet_asidPoolAssign (callerTid : ThreadId) (cnodeRootObjId rootObjId : ObjId) :
     LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -3831,7 +3831,7 @@ the untyped it makes the pool from; it writes the untyped capability's CNode
 (the free index set to the region's size), the destination CNode (the pool
 capability's insert), and the derivation tree and the ASID table, state-level
 tables (`stateLevelLock`). -/
-def lockSet_asidControlMakePool (callerTid : ThreadId)
+noncomputable def lockSet_asidControlMakePool (callerTid : ThreadId)
     (cnodeRootObjId parentCnodeObjId untypedObjId dstCnodeObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -3845,7 +3845,7 @@ def lockSet_asidControlMakePool (callerTid : ThreadId)
 slot is emptied by the finalising delete (`cspaceDelete`'s footprint, the
 unmapped root among it) and the notification capability copied there from
 the source CNode (`cspaceCopy`'s, which may set the source full). -/
-def lockSet_irqHandlerSetNotification (callerTid : ThreadId)
+noncomputable def lockSet_irqHandlerSetNotification (callerTid : ThreadId)
     (cnodeRootObjId srcCnodeObjId nodeObjId : ObjId)
     (unmappedRootObjId : Option ObjId := none) : LockSet :=
   lockSetExtendOpt
@@ -3859,7 +3859,7 @@ def lockSet_irqHandlerSetNotification (callerTid : ThreadId)
 
 /-- WS-ZA ZA6.32: `lockSet` for `irqHandlerClear`: the line's node slot emptied
 by the finalising delete (`cspaceDelete`'s footprint). -/
-def lockSet_irqHandlerClear (callerTid : ThreadId) (cnodeRootObjId nodeObjId : ObjId)
+noncomputable def lockSet_irqHandlerClear (callerTid : ThreadId) (cnodeRootObjId nodeObjId : ObjId)
     (unmappedRootObjId : Option ObjId := none) : LockSet :=
   lockSetExtendOpt
     (lockSetOfList
@@ -3914,7 +3914,7 @@ def lockSet_tcbUnbindNotification (callerTid : ThreadId) (cnodeRootObjId : ObjId
 Target TCB (write — state transition to `.Ready`).  The scheduler
 state (run queue) mutates implicitly through the TCB's `objects`
 write at SM3.B; SM4 will lift the scheduler to per-core state. -/
-def lockSet_tcbResume (callerTid : ThreadId)
+noncomputable def lockSet_tcbResume (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (queueOwner : Option QueueOwner) : LockSet :=
   lockSetExtendOpt
@@ -4112,7 +4112,7 @@ pre-resolves each capability's `.object` target the way `resolveSetSpace` does;
 object.  The capability walks name the caller's root and nothing below it, which
 WS-RR RR7.41 proved is the complete CNode footprint of every resolution the live
 seam admits. -/
-def lockSet_tcbSetSpace (callerTid : ThreadId)
+noncomputable def lockSet_tcbSetSpace (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (newCnodeObjId : Option ObjId) (newVSpaceRootObjId : Option ObjId)
     (handlerEndpointObjId : Option ObjId)
@@ -4139,7 +4139,7 @@ its `page` lock) and the address space it installs in (the new slot, under its
 table capability it was invoked through and the root capability MR0 names.  The
 root is `none` when that lookup fails, since the operation then refuses before
 writing it. -/
-def lockSet_pageTableMap (callerTid : ThreadId)
+noncomputable def lockSet_pageTableMap (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (tableObjId : ObjId) (rootObjId : Option ObjId) : LockSet :=
   lockSetExtendOpt
     (lockSetOfList
@@ -4152,7 +4152,7 @@ def lockSet_pageTableMap (callerTid : ThreadId)
 objects, with the root read off the table's own install record rather than off a
 capability: `none` for a table installed nowhere, which the operation leaves as
 it is. -/
-def lockSet_pageTableUnmap (callerTid : ThreadId)
+noncomputable def lockSet_pageTableUnmap (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (tableObjId : ObjId) (rootObjId : Option ObjId) : LockSet :=
   lockSetExtendOpt
     (lockSetOfList

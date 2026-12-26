@@ -16,7 +16,7 @@ caller and the reply object it consumed read as the pop leaves them.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section UnheldPopWrites
 

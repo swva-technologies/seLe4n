@@ -144,7 +144,6 @@ SeLe4n/Kernel/Lifecycle/         Cycle de vie des objets (retype)
 SeLe4n/Kernel/Service/           Orchestration de services
 SeLe4n/Kernel/Architecture/      VSpace, hypothèses architecturales
 SeLe4n/Kernel/InformationFlow/   Étiquettes de sécurité, non-interférence
-SeLe4n/Kernel/RobinHood/         Table de hachage Robin Hood vérifiée
 SeLe4n/Kernel/API.lean           Interface publique du noyau
 SeLe4n/Platform/                 Contrats de plateforme (Sim, RPi5)
 SeLe4n/Testing/                  Harnais de test, constructeur d'état

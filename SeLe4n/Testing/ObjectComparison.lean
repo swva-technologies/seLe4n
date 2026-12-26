@@ -75,34 +75,6 @@ instance (s : SeLe4n.Kernel.Architecture.CacheBarrierSequence)
 
 end SeLe4n.Testing
 
-namespace SeLe4n.Kernel.RobinHood
-
-instance [BEq α] [Hashable α] : Inhabited (RHTable α β) where
-  default := RHTable.empty minPracticalRHCapacity (by decide)
-
-/-- Two RHTables are equal if they have the same size and every entry in each
-    table exists with the same value in the other. The reverse fold ensures
-    symmetry: `(a == b) = (b == a)` for well-formed tables with unique keys.
-
-    **AK8-J (WS-AK / DS-M04):** `LawfulBEq (RHTable α β)` is NOT provided as
-    an instance. Proofs requiring lawful entry-wise equality must supply
-    `[LawfulBEq β]` at the call site and establish the `LawfulBEq` proof
-    inline (or import an ad-hoc witness from a deployment-specific module).
-    See the file-level docstring above for the full contract. -/
-instance [BEq α] [Hashable α] [LawfulBEq α] [BEq β] : BEq (RHTable α β) where
-  beq a b :=
-    a.size == b.size &&
-    a.fold (init := true) (fun acc k v =>
-      acc && match b.get? k with
-        | some v' => v == v'
-        | none => false) &&
-    b.fold (init := true) (fun acc k v =>
-      acc && match a.get? k with
-        | some v' => v == v'
-        | none => false)
-
-end SeLe4n.Kernel.RobinHood
-
 namespace SeLe4n.Testing
 
 deriving instance Inhabited for SeLe4n.Irq

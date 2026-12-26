@@ -12,7 +12,6 @@ import SeLe4n.Kernel.Scheduler.CoreDispatch
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
-import SeLe4n.Kernel.RobinHood.Bridge
 
 /-!
 # The reschedule flags cover the commit diff

@@ -30,7 +30,7 @@ object, no message and no table (`receiveCallDonatingTake_delivered`).
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 open Architecture.RegisterDecode
 
 /-- **A receive taking a queued caller and donated its context writes only its

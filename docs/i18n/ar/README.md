@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.197-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -95,8 +95,8 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
   (`scripts/test_qemu_heap_allocations_per_syscall.sh`) كل مدخل على الصورة المُقلعة
   وتفشل عند أي قيمة أخرى
 - **بنى البيانات** — مخزن الكائنات مصفوفة مفهرسة بمعرّف الكائن (`ObjectStore`)،
-  فالبحث أو الكتابة يلمس خانة واحدة؛ وتعيينات كل فضاء عناوين جدول تجزئة Robin Hood
-  مُتحقَّق منه (`RHTable`، مع `distCorrect` و`noDupKeys` و`probeChainDominant`)؛ وعقدة CNode
+  فالبحث أو الكتابة يلمس خانة واحدة؛ وتعيينات كل فضاء عناوين
+  تقع في جداول الترجمة الخاصة به، التي تمشي عليها النواة وتكتبها في مكانها؛ وعقدة CNode
   مصفوفة مسطّحة من `2^radix` خانة كما في seL4؛ وطوابير التشغيل وطوابير نقاط النهاية
   والإشعارات ومنتظرو الردود مربوطة عبر كتل TCB، ولكلٍّ منها طابور مجرد شبحي مُبرهَن
   توافقه مع الروابط
@@ -133,11 +133,11 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 
 | السمة | القيمة |
 |-------|--------|
-| **الإصدار** | `0.37.197` |
+| **الإصدار** | `0.37.198` |
 | **سلسلة أدوات Lean** | `v4.37.1` |
-| **أسطر Lean الإنتاجية** | 721,823 عبر 786 ملفًا |
-| **أسطر Lean للاختبارات** | 86,469 عبر 67 مجموعة اختبار |
-| **الإعلانات المُبرهَنة** | 27,699 إعلانًا theorem/lemma (صفر sorry/axiom) |
+| **أسطر Lean الإنتاجية** | 715,924 عبر 778 ملفًا |
+| **أسطر Lean للاختبارات** | 86,156 عبر 66 مجموعة اختبار |
+| **الإعلانات المُبرهَنة** | 27,545 إعلانًا theorem/lemma (صفر sorry/axiom) |
 | **حزم Rust** | `sele4n-types` و`sele4n-abi` و`sele4n-sys` (أغلفة فضاء المستخدم) و`sele4n-hal` (طبقة عتاد النواة) و`sele4n-lean-runtime` (بيئة تشغيل Lean التي تربطها النواة وبرامج المستخدم)، واختبار المضيف `sele4n-lean-boundary` |
 | **العتاد المستهدف** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **مسارات الإقلاع** | كل مسار QEMU يُقلع أولًا صورة Raspberry Pi 5 على الآلة `raspi5b` من [rpi5_machine](https://github.com/hatter6822/rpi5_machine)، ثم صورة `virt` على آلة `virt` في QEMU |
@@ -251,7 +251,6 @@ SeLe4n/
 │   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
-│   ├── RobinHood/               Verified Robin Hood hash table (RHTable), for VSpace mappings
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
 ├── Platform/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts

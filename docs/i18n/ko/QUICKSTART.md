@@ -139,8 +139,8 @@ lake build SeLe4n.Kernel.Scheduler.Operations
 # IPC 모듈 빌드
 lake build SeLe4n.Kernel.IPC.Operations
 
-# Robin Hood 해시 테이블 빌드
-lake build SeLe4n.Kernel.RobinHood.Core
+# 객체 저장소 빌드
+lake build SeLe4n.Model.ObjectStore
 
 # 능력(Capability) 불변량 빌드
 lake build SeLe4n.Kernel.Capability.Invariant

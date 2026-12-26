@@ -234,7 +234,7 @@ comes second. -/
 def Mem (S : LockSet) (p : LockKey × AccessMode) : Prop :=
   p ∈ S.pairs
 
-instance : Membership (LockKey × AccessMode) LockSet := ⟨Mem⟩
+noncomputable instance : Membership (LockKey × AccessMode) LockSet := ⟨Mem⟩
 
 @[simp] theorem mem_def (p : LockKey × AccessMode) (S : LockSet) :
     p ∈ S ↔ p ∈ S.pairs := Iff.rfl

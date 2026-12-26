@@ -53,7 +53,6 @@ thread's slot — are proven beside them (`Kernel/MappingRecordPreservation.lean
 
 namespace SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood
 
 namespace SystemState
 

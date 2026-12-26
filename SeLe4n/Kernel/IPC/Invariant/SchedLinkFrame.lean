@@ -62,20 +62,20 @@ structure schedContextLinkInvariant (st : SystemState) : Prop where
 
 /-- **What the budget and affinity invariants read of an object**: a thread's
 timeout budget and core affinity; nothing of any other kind. -/
-def tcbSchedAuxOf : Option KernelObject → Option (Option SeLe4n.SchedContextId × Option CoreId)
+noncomputable def tcbSchedAuxOf : Option KernelObject → Option (Option SeLe4n.SchedContextId × Option CoreId)
   | some (.tcb t) => some (t.timeoutBudget, t.cpuAffinity)
   | _ => none
 
 /-- **What the binding invariants read of an object**: a thread's binding
 codes, a scheduling context's bound-thread code. -/
-def schedBindingLinksOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕ UInt64)
+noncomputable def schedBindingLinksOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕ UInt64)
   | some (.tcb t) => some (.inl (t.scBindingScCode, t.scBindingOwnerCode))
   | some (.schedContext sc) => some (.inr sc.boundThreadCode)
   | _ => none
 
 /-- **What the release-queue agreement reads of an object**: a context's
 release fields; nothing of any other kind. -/
-def schedReleaseOf : Option KernelObject → Option (UInt64 × UInt64 × UInt64 × UInt64)
+noncomputable def schedReleaseOf : Option KernelObject → Option (UInt64 × UInt64 × UInt64 × UInt64)
   | some (.schedContext sc) => some (sc.releaseNextCode, sc.releaseCoreCode, sc.releaseAt, sc.releasePrevCode)
   | _ => none
 

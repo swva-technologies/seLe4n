@@ -124,7 +124,6 @@ seLe4n/
 │   │   ├── Lifecycle/         # ऑब्जेक्ट जीवनचक्र (object lifecycle)
 │   │   ├── Service/           # सेवा समन्वय (service orchestration)
 │   │   ├── InformationFlow/   # सूचना प्रवाह नियंत्रण (information flow control)
-│   │   ├── RobinHood/         # Robin Hood हैश टेबल (सत्यापित)
 │   │   ├── Architecture/      # VSpace, रजिस्टर डिकोड
 │   │   ├── CrossSubsystem.lean # क्रॉस-उपप्रणाली अपरिवर्तनीय
 │   │   └── API.lean           # एकीकृत सार्वजनिक API

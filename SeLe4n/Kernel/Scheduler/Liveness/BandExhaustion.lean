@@ -93,7 +93,7 @@ theorem higherBandExhausted_when_no_higher
 /-- D5-I: The count of higher-or-equal priority threads is a natural bound
 on the number of preemption cycles before the target thread is selected.
 Each such thread consumes at most `B + P` ticks (budget + replenishment period). -/
-def bandExhaustionBound (threadCount : Nat) (maxBudget : Nat) (maxPeriod : Nat) : Nat :=
+noncomputable def bandExhaustionBound (threadCount : Nat) (maxBudget : Nat) (maxPeriod : Nat) : Nat :=
   threadCount * (maxBudget + maxPeriod)
 
 /-- D5-I: Band exhaustion bound is monotone in thread count. -/

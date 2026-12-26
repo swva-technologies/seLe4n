@@ -27,7 +27,7 @@ nothing after it (`receiveTransferCaps_keepsBindings`).  The in-place call
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-! ## The transfer keeps every thread's binding -/
 

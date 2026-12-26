@@ -32,7 +32,6 @@ open SeLe4n.Model
     (vaddr : SeLe4n.VAddr) : List Architecture.PhysicalWrite :=
   (Architecture.descriptorStore? st rootId vaddr 0).toList
 
-open SeLe4n.Kernel.RobinHood in
 /-- The ASID bindings naming `rootId` for `asid`, and the root there carrying
 `asid`, resolve `asid` to that root. -/
 theorem resolveAsidRoot_of_holds {st : SystemState} {asid : SeLe4n.ASID}
@@ -44,7 +43,6 @@ theorem resolveAsidRoot_of_holds {st : SystemState} {asid : SeLe4n.ASID}
   rw [ite_eq_right hV, SystemState.asidLookup_of_asidHolds hH]
   simp only [SystemState.getVSpaceRoot?, hR, hA, ↓reduceIte]
 
-open SeLe4n.Kernel.RobinHood in
 /-- A root written in its slot leaves every page table where it was. -/
 theorem storeVSpaceRootWith_getPageTable? {st : SystemState} {rootId : SeLe4n.ObjId}
     {root : VSpaceRoot} (hR : st.objects[rootId]? = some (.vspaceRoot root))
@@ -139,7 +137,6 @@ def vspaceUnmapAdmittedAt (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4
    | none => false) &&
   st.asidHolds asid rootId
 
-open SeLe4n.Kernel.RobinHood in
 /-- **WS-ZA ZA5.4: an admitted unmap is its writes.** -/
 theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurrency.CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (rootId : SeLe4n.ObjId) (st : SystemState)

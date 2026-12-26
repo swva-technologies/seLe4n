@@ -64,13 +64,13 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # + Tier 4：夜间确�
 source ~/.elan/env && lake build <Module.Path>
 ```
 
-例如，如果修改了 `SeLe4n/Kernel/RobinHood/Bridge.lean`：
+例如，如果修改了 `SeLe4n/Model/ObjectStore.lean`：
 
 ```bash
-lake build SeLe4n.Kernel.RobinHood.Bridge
+lake build SeLe4n.Model.ObjectStore
 ```
 
-**`lake build`（默认目标）是不够的。** 默认目标只会构建从 `Main.lean` 和测试可执行文件可达的模块。尚未被主内核导入的模块（如集成前的 `RobinHood`）即使存在证明错误，`lake build` 也会静默通过。
+**`lake build`（默认目标）是不够的。** 默认目标只会构建从 `Main.lean` 和测试可执行文件可达的模块。尚未被主内核导入的模块即使存在证明错误，`lake build` 也会静默通过。
 
 ## 获取帮助
 

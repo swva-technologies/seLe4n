@@ -28,7 +28,7 @@ the proof is the specification's steps read one at a time.
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood
+open SeLe4n.Model
 
 /-- **The end code a removal leaves at one queue boundary**: `endCode`, unless it
 names the removed thread `tid` (`ThreadId.linkIs`), and then `replacement`

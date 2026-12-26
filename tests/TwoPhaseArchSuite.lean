@@ -38,7 +38,6 @@ the kernel, which has been deleted; the live operations they exercised are
 covered by the subsystem suites.
 -/
 
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Kernel.Concurrency (bootCoreId)
 open SeLe4n.Model
 open SeLe4n.Model.Builder

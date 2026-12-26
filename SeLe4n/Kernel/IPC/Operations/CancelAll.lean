@@ -154,7 +154,7 @@ fault-suspended thread does (`retirePendingFaultForResume`). -/
 (`next` its successor): the head popped (`storePopHead`), its IPC ended and the
 thread set to restart (`cancelledEndpointWaiterTcb`), and the thread woken on its
 own core.  Out of line, so each update is specialised in. -/
-@[noinline] def storeEndpointWaiterRestarted (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeEndpointWaiterRestarted (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) : SystemState :=
   wakeCancelledWaiter
     ((storePopHead st endpointId isReceiveQ t next).updateTcb t cancelledEndpointWaiterTcb) t
@@ -162,7 +162,7 @@ own core.  Out of line, so each update is specialised in. -/
 /-- **Cancel the head `t` of one of an endpoint's queues that carries a fault**:
 the head popped and the thread left `Inactive` with its fault
 (`faultedEndpointWaiterTcb`), not woken.  Out of line, as the restart is. -/
-@[noinline] def storeEndpointWaiterFaulted (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeEndpointWaiterFaulted (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) : SystemState :=
   (storePopHead st endpointId isReceiveQ t next).updateTcb t faultedEndpointWaiterTcb
 
@@ -170,7 +170,7 @@ the head popped and the thread left `Inactive` with its fault
 successor), as seL4-MCS's `removeAndRestartEPQueuedThread`: a waiter with no
 fault restarts and is woken (`storeEndpointWaiterRestarted`), one that carries a
 fault (`faulted`) is left `Inactive` with it (`storeEndpointWaiterFaulted`). -/
-@[inline] def storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[inline] noncomputable def storeEndpointWaiterCancelled (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (faulted : Bool) :
     SystemState :=
   if faulted then storeEndpointWaiterFaulted st endpointId isReceiveQ t next

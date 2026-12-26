@@ -77,7 +77,7 @@ lake build
 ```bash
 lake build SeLe4n.Kernel.Scheduler.Operations
 lake build SeLe4n.Kernel.IPC.Invariant
-lake build SeLe4n.Kernel.RobinHood.Core
+lake build SeLe4n.Model.ObjectStore
 ```
 
 Формат имени модуля: путь к файлу с заменой `/` на `.` и без расширения `.lean`.
@@ -146,7 +146,6 @@ seLe4n/
 │   │   ├── Lifecycle/         # Жизненный цикл объектов
 │   │   ├── Service/           # Оркестрация сервисов
 │   │   ├── InformationFlow/   # Информационные потоки (N-доменная модель)
-│   │   ├── RobinHood/         # Верифицированная хеш-таблица Robin Hood
 │   │   ├── Architecture/      # VSpace, декодирование регистров
 │   │   └── API.lean           # Публичный API ядра
 │   ├── Platform/              # Абстракция платформы

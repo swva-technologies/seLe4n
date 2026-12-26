@@ -61,7 +61,7 @@ end SeLe4n.Model
 
 namespace SeLe4n.Model.SystemState
 
-open SeLe4n.Kernel SeLe4n.Kernel.RobinHood
+open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- `st'` holds `st`'s send-capability words at every key. -/
@@ -134,7 +134,7 @@ end SeLe4n.Model.SystemState
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-! ### The reply leg keeps every sender's message words -/
 
@@ -484,7 +484,7 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 /-! ## The long delivery past another thread's write -/
 
@@ -538,13 +538,13 @@ end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 end SeLe4n.Kernel
 
 namespace SeLe4n.Kernel
 
-open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
+open SeLe4n.Model SeLe4n.Kernel.Concurrency
 
 section UnlinkedTakeGuard
 
