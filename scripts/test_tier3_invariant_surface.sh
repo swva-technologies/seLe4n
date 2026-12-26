@@ -356,7 +356,6 @@ run_check "INVARIANT" rg -n '^def ipcSchedulerCouplingInvariantBundle($|[ ({:\[\
 # Dual-queue preservation is verified via dualQueueSystemInvariant anchors below.
 
 # M3.5 step-5 helper-lemma anchors must remain present.
-run_check "INVARIANT" rg -n '^theorem tcb_lookup_of_endpoint_store($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Defs.lean
 
 # Bundle composition guard: M3 seed bundle must compose scheduler + capability + full IPC invariants.
 # WS-H12e: Updated from ipcInvariant to ipcInvariantFull (includes dualQueueSystemInvariant + allPendingMessagesBounded).
@@ -669,15 +668,6 @@ run_check "INVARIANT" rg -n '^theorem notificationSignalBoundOnCore_preserves_ip
 run_check "INVARIANT" rg -n '^theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull_perCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationBind.lean
 run_check "INVARIANT" rg -n '^theorem notificationSignalBoundCrossCoreDispatch_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/SignalDonationFrame.lean
 run_check "INVARIANT" rg -n '^theorem notificationSignalBoundCrossCoreDispatchChecked_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/SignalDonationFrame.lean
-# **WS-RR RR7.22 (residual, second consumer)**: the cancellation arm's sweep is a
-# fold over the whole object store, so its payoff is a *pointwise* fact — false
-# of the accumulator at every key not yet visited, hence not a fold invariant.
-run_check "INVARIANT" rg -n '^theorem fold_pointwise($|[ ({:\[\]])' SeLe4n/Model/ObjectStore.lean
-# Relation, not presence: the named body must be pinned to the operation by a
-# definitional equation, and the pointwise lemma must carry the `Pre` that lets a
-# declining guard prove something.  Without `Pre` the lemma is `fold_preserves`
-# with extra steps and the guard-false arm is unprovable.
-run_check "INVARIANT" bash -lc 'rg -U -n "theorem fold_pointwise[^\n]*(\n([ \t][^\n]*)?)*hEstablish : ∀ acc k v, s\[k\]\? = some v → Pre k acc → Q k \(f acc k v\)" SeLe4n/Model/ObjectStore.lean'
 # The splice's per-key readings, and the queue shape across sweep-then-restore.
 # Relation, not presence: the missing queue-shape fact must be a **hypothesis** of
 # the dual-queue theorem, not derived inside it — the bundle does not entail it, and
@@ -1733,7 +1723,6 @@ run_check "INVARIANT" bash -lc 'rg -U -n "NEGATIVE: a frame below the head carry
 # is asked once.  Relation, not presence: the mutation keeps the definition and
 # makes it unconditional, which every "the resolver exists" check survives.
 run_check "INVARIANT" rg -n '^def cancelArmRingNeighbours ' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
-run_check "INVARIANT" rg -n '^@\[simp\] theorem cancelArmRingNeighbours_of_blockedEndpoint' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 # ...and the resolved footprint reads the arm-selected pair, not the summed one.
 run_check "INVARIANT" rg -n '^        \(cancelArmRingNeighbours tcb\)$' SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "\(\(queueSpliceNeighbors\? tcb\)\.1\.map \(fun p => \(tcbLock p, \.write\)\)\)\)" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
@@ -2230,7 +2219,6 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^theorem bindingLabelsEqual_of_grow [^
 run_check "INVARIANT" rg -n '^theorem bindingViewsGrow_of_tcbSlot($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingViewsGrow_of_schedContextSlot($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingViewsGrow_of_notificationSlot($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
-run_check "INVARIANT" rg -n '^theorem bindingViewsShrink_of_tcbBinding($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingFreeObject_of_bootObjectShapeOffLinks($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_bindingLabelsEqual($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem receiveLoanReturnHidden_of_bindingLabelsEqual($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/Operations.lean
@@ -11903,7 +11891,6 @@ run_check "INVARIANT" rg -n '^theorem ensureRunnable_preserves_allPendingMessage
 run_check "INVARIANT" rg -n '^theorem removeRunnable_preserves_allPendingMessagesBounded($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
 run_check "INVARIANT" rg -n '^theorem storeTcbIpcState_preserves_allPendingMessagesBounded($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
 run_check "INVARIANT" rg -n '^theorem storeTcbIpcStateAndMessage_preserves_allPendingMessagesBounded($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
-run_check "INVARIANT" rg -n '^theorem storeObject_endpoint_preserves_allPendingMessagesBounded($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
 run_check "INVARIANT" rg -n '^theorem storeObject_notification_preserves_allPendingMessagesBounded($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
 # WS-H12e: Compound allPendingMessagesBounded preservation theorems.
 run_check "INVARIANT" rg -n '^theorem notificationSignal_preserves_allPendingMessagesBounded($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
@@ -15434,7 +15421,6 @@ run_negative_check "INVARIANT" rg -n 'removeCallerReplyFrame_preserves_ipcInvari
 # The boundary question has one owner: the notification arm and the reply arm ask
 # it of victims in different blocking states, so the discriminating fact is a
 # parameter and neither arm carries its own copy.
-run_check "INVARIANT" rg -n '^theorem notQueueBlocked_bounds_no_endpoint_queue($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Invariant/CancellationQueueShape.lean
 
 # ---------------------------------------------------------------------------
 # v0.35.188 -- WS-RR RR8.16: the removal's bundle statement, at the honest

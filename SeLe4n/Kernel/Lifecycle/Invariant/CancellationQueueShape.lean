@@ -258,26 +258,6 @@ theorem restoreToReadyStaging_preserves_ipcInvariantFull (s : SystemState)
       cases restart <;> rfl
     · rw [restoreToReadyStaging_objects_ne s v restart k hInv hk]
 
-/-- **A thread that is not blocked on an endpoint heads no endpoint ring**: a
-ring's head is blocked on that ring's own endpoint
-(`queueHeadBlockedConsistent`), and a thread has one IPC state. -/
-theorem notQueueBlocked_bounds_no_endpoint_queue
-    (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
-    (hLookup : lookupTcb st v = some tcbV)
-    (hNotRecv : ∀ ep, tcbV.ipcState ≠ .blockedOnReceive ep)
-    (hNotSend : ∀ ep, tcbV.ipcState ≠ .blockedOnSend ep)
-    (hNotCall : ∀ ep, tcbV.ipcState ≠ .blockedOnCall ep)
-    (hHead : queueHeadBlockedConsistent st)
-    (epId : SeLe4n.ObjId) (ep : Endpoint) (hEp : st.objects[epId]? = some (.endpoint ep)) :
-    ep.sendHead ≠ some v ∧ ep.recvHead ≠ some v := by
-  have hVObj : st.objects[v.toObjId]? = some (.tcb tcbV) :=
-    lookupTcb_some_objects st v tcbV hLookup
-  refine ⟨fun hx => ?_, fun hx => ?_⟩
-  · rcases (hHead epId ep v tcbV hEp hVObj).2 hx with h | h
-    · exact hNotSend epId h
-    · exact hNotCall epId h
-  · exact hNotRecv epId ((hHead epId ep v tcbV hEp hVObj).1 hx)
-
 -- ============================================================================
 -- §2  The dequeue's frames
 -- ============================================================================

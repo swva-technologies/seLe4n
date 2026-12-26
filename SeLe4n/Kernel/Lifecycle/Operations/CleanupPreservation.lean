@@ -186,19 +186,6 @@ def epUnlinkSlotRel (o o' : Option KernelObject) : Prop :=
   (∃ e c, o = some (.endpoint e) ∧ o' = some (.endpoint { e with waitHeadCode := c })) ∨
   (∃ t t', o = some (.tcb t) ∧ o' = some (.tcb t') ∧ tcbNtfnLinkRewrite t' t)
 
-theorem epUnlinkSlotRel.trans {a b c : Option KernelObject}
-    (h1 : epUnlinkSlotRel a b) (h2 : epUnlinkSlotRel b c) : epUnlinkSlotRel a c := by
-  rcases h1 with rfl | ⟨e, w, rfl, rfl⟩ | ⟨t, t', rfl, rfl, hR⟩
-  · exact h2
-  · rcases h2 with rfl | ⟨m, w', hm, rfl⟩ | ⟨u, u', hu, _, _⟩
-    · exact Or.inr (Or.inl ⟨e, w, rfl, rfl⟩)
-    · cases hm; exact Or.inr (Or.inl ⟨e, w', rfl, rfl⟩)
-    · cases hu
-  · rcases h2 with rfl | ⟨m, w', hm, _⟩ | ⟨u, u', hu, rfl, hR2⟩
-    · exact Or.inr (Or.inr ⟨t, t', rfl, rfl, hR⟩)
-    · cases hm
-    · cases hu; exact Or.inr (Or.inr ⟨t, u', rfl, rfl, hR2.trans hR⟩)
-
 /-- The endpoint dequeue's reach from `st`: the table stays well formed and
 every slot is related to its pre-state reading. -/
 def epUnlinkReach (st s : SystemState) : Prop :=
@@ -206,10 +193,6 @@ def epUnlinkReach (st s : SystemState) : Prop :=
 
 theorem epUnlinkReach.refl {st : SystemState} (hInv : st.objects.invExt) : epUnlinkReach st st :=
   ⟨hInv, fun _ => Or.inl rfl⟩
-
-theorem epUnlinkReach.trans {st s s' : SystemState} (h1 : epUnlinkReach st s)
-    (h2 : epUnlinkReach s s') : epUnlinkReach st s' :=
-  ⟨h2.1, fun k => (h1.2 k).trans (h2.2 k)⟩
 
 /-- **WS-WQ: the endpoint dequeue in one statement.**  It rewrites ring links
 (`WaitRing.removeLinks`) and the endpoint's word; every other slot is
@@ -292,16 +275,6 @@ theorem epUnlinkReach.tcb_backward {st s : SystemState} (h : epUnlinkReach st s)
   · exact ⟨t', e ▸ hPost, tcbNtfnLinkRewrite.refl t'⟩
   · rw [hPost] at he'; cases he'
   · rw [hPost] at ht'; cases ht'; exact ⟨t, ht, hR⟩
-
-/-- An endpoint after the dequeue was an endpoint before it, with at most its
-word rewritten. -/
-theorem epUnlinkReach.endpoint_backward {st s : SystemState} (h : epUnlinkReach st s)
-    {k : SeLe4n.ObjId} {ep : Endpoint} (hPost : s.objects[k]? = some (.endpoint ep)) :
-    ∃ ep0, st.objects[k]? = some (.endpoint ep0) ∧ ep.receiversWait = ep0.receiversWait := by
-  rcases h.2 k with e | ⟨e0, c, he, he'⟩ | ⟨_, _, _, ht', _⟩
-  · exact ⟨ep, e ▸ hPost, rfl⟩
-  · rw [hPost] at he'; cases he'; exact ⟨e0, he, rfl⟩
-  · rw [hPost] at ht'; cases ht'
 
 /-- A slot holding neither an endpoint nor a TCB is untouched. -/
 theorem epUnlinkReach.other_slot {st s : SystemState} (h : epUnlinkReach st s)
@@ -953,15 +926,6 @@ theorem ipcInvariant_insert_tcb
     (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
     ipcInvariant { st with objects := st.objects.insert nid (.tcb t) } :=
   ipcInvariant_insert_no_notification st nid (.tcb t) hInv
-    (fun _ h => KernelObject.noConfusion h) hIpc
-
-/-- WS-SM SM6.E: `.endpoint`-insert instance of
-`ipcInvariant_insert_no_notification`. -/
-theorem ipcInvariant_insert_endpoint
-    (st : SystemState) (nid : SeLe4n.ObjId) (e : Endpoint)
-    (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
-    ipcInvariant { st with objects := st.objects.insert nid (.endpoint e) } :=
-  ipcInvariant_insert_no_notification st nid (.endpoint e) hInv
     (fun _ h => KernelObject.noConfusion h) hIpc
 
 /-- WS-SM SM6.E: the notification unlink preserves `ipcInvariant` — its one

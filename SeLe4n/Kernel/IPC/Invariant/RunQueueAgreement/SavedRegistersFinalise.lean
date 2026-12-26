@@ -246,18 +246,6 @@ namespace savedRegsKeptExcept
 
 variable {W : SeLe4n.ThreadId → Prop}
 
-/-- An endpoint rewritten in its slot. -/
-theorem modifyEndpoint (st : SystemState) (k : SeLe4n.ObjId) (f : KernelObject → KernelObject)
-    (hInv : st.objects.invExt) (hE : ∀ ep, ∃ ep', f (.endpoint ep) = .endpoint ep')
-    (hO : ∀ o, (∀ ep, o ≠ .endpoint ep) → f o = o) :
-    savedRegsKeptExcept W st (st.modifyObject k f) :=
-  modifyObject st k f hInv (fun x => ⟨x, hO _ (fun _ h => by cases h), rfl⟩) (fun o ho x hx => by
-    by_cases he : ∃ ep, o = .endpoint ep
-    · obtain ⟨ep, rfl⟩ := he
-      obtain ⟨ep', h'⟩ := hE ep
-      rw [h'] at hx; cases hx
-    · rw [hO o (fun ep h => he ⟨ep, h⟩)] at hx; exact ho x hx)
-
 /-- A notification rewritten in its slot. -/
 theorem modifyNotification (st : SystemState) (k : SeLe4n.ObjId) (g : Notification → Notification)
     (hInv : st.objects.invExt) :

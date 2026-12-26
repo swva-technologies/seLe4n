@@ -113,13 +113,6 @@ theorem notification_back_eq (h : objectsAgreeOffTaint st st') {k : SeLe4n.ObjId
     (o' := .notification n') (congrArg KernelObject.notification e)
   exact (KernelObject.notification.inj this).symm
 
-/-- A notification of the first state is one of the second with words written. -/
-theorem notification_fwd_eq (h : objectsAgreeOffTaint st st') {k : SeLe4n.ObjId}
-    {n : Notification} (h1 : st.objects[k]? = some (.notification n)) :
-    ∃ w, st'.objects[k]? = some (.notification (n.withTaintWords w)) := by
-  obtain ⟨n', w, h2, rfl⟩ := notification_back_eq h.symm h1
-  exact ⟨n'.taintWords, by rw [h2]; rfl⟩
-
 /-! ### The accessors -/
 
 /-- A thread read of the second state is one of the first with words written. -/

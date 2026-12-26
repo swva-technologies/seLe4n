@@ -210,20 +210,6 @@ theorem storeTcbPendingMessage_preserves_badgeWellFormed
     badgeWellFormed st' :=
   modifyTcb_preserves_badgeWellFormed st st' tid _ hInv hObjInv hStep
 
-/-- U4-K: Storing an endpoint preserves `badgeWellFormed`.
-Endpoints are neither notifications nor CNodes. -/
-theorem storeObject_endpoint_preserves_badgeWellFormed
-    (st st' : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hInv : badgeWellFormed st)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok ((), st')) :
-    badgeWellFormed st' := by
-  obtain ⟨hNtfn, hCap⟩ := hInv
-  exact ⟨storeObject_nonNotification_preserves_notificationBadgesWellFormed
-           st st' oid _ hNtfn hObjInv hStore (fun ntfn h => by cases h),
-         storeObject_preserves_capabilityBadgesWellFormed
-           st st' oid _ hCap hObjInv hStore (fun _ _ h => by simp [KernelObject.slotCap] at h)⟩
-
 /-- WS-F5/D1d: `notificationSignal` preserves `badgeWellFormed`.
 Wake path: stores `hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero`. Merge path: stores `Badge.bor` or
 `Badge.ofNatMasked` — both word-bounded. -/

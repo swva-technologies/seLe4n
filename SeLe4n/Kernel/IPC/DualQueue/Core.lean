@@ -304,12 +304,6 @@ theorem non_tcb_backward {st st' : SystemState} {e : SeLe4n.ObjId} (w : Endpoint
   · rw [← h]; exact hO
   · rw [h2] at hO; cases hO; exact absurd rfl (hT t')
 
-theorem endpoint_backward_ne {st st' : SystemState} {e : SeLe4n.ObjId}
-    (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) {k : SeLe4n.ObjId} (hk : k ≠ e)
-    {ep : Endpoint} (h : st'.objects[k]? = some (.endpoint ep)) :
-    st.objects[k]? = some (.endpoint ep) :=
-  w.non_tcb_backward hInv hk h fun _ h => by cases h
-
 theorem endpoint_forward {st st' : SystemState} {e : SeLe4n.ObjId}
     (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) {k : SeLe4n.ObjId}
     {ep : Endpoint} (h : st.objects[k]? = some (.endpoint ep)) :

@@ -149,18 +149,6 @@ theorem receiveTransferCaps_handoffReadsKept
           _ _ _ _ _ _ _
           (fun _ _ _ _ _ _ hT h => h.ipcTransferSingleCap _ _ _ hT) h hK
 
-/-- A thread write that keeps what the hand-off reads of a thread keeps what it
-reads. -/
-theorem modifyTcb_handoffReadsKept {s s' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hF : ∀ t, handoffView (.tcb (f t)) = handoffView (.tcb t)) (h : modifyTcb s tid f = .ok s') :
-    handoffReadsKept s' s := by
-  cases hT : lookupTcb s tid with
-  | none => unfold modifyTcb at h; rw [hT] at h; cases h
-  | some t =>
-    rw [modifyTcb_eq_stored _ hT] at h
-    cases h
-    exact handoffReadsKept_storedState (o0 := .tcb t) (lookupTcb_some_objects _ _ _ hT) (hF t)
-
 /-- **A ring link rewrite keeps what the hand-off reads**: a thread's ring
 links are nothing the hand-off reads. -/
 theorem handoffReadsKept_of_linkRewrite {st st' : SystemState}

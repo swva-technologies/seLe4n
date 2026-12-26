@@ -2060,12 +2060,6 @@ than by absent-lookup vacuity. -/
 private def witnessCapTcbObject : Capability :=
   (Capability.of (.object witnessTid.toObjId) default)
 
-private theorem witnessSt3_getNotification_tcbSlot :
-    witnessSt3.getNotification? witnessTid.toObjId = none := by
-  unfold SystemState.getNotification?
-  rw [witnessSt3_lookup]
-  simp [show (witnessScId.toObjId == witnessTid.toObjId) = false from by decide]
-
 /-- The witness thread's IPC fields are quiescent -- proven of the *present*
 thread, every field read off the stored TCB. -/
 private theorem witnessThreadQuiescent :
@@ -2469,49 +2463,6 @@ private def witnessGateDeclassifySignal : SyscallGate :=
   { callerId := witnessTid, cspaceRootCap := none,
     capAddr := SeLe4n.CPtr.ofNat 0,
     requiredRight := syscallRequiredRight .declassifySignal }
-
-private theorem witnessCapOnlyDeclassifySignal :
-    capabilityDispatchQuiescence witnessDecodedDeclassifySignal
-      witnessCapTcbObject witnessSt3 := by
-  refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, witnessCapOnly.replyStacksSettleOnWaitingDonors,
-    witnessCapOnly.lentContextsHeadedByLender⟩
-  · intro objId _ hTgt vtid hVal
-    injection hTgt with hObj
-    subst hObj
-    simp only [validateThreadIdArg, SeLe4n.ThreadId.toValid?] at hVal
-    rw [dite_eq_right (by decide)] at hVal
-    cases hVal
-    exact witnessThreadQuiescent
-
-private theorem syscallDispatchQuiescence_inhabited_declassifySignal :
-    syscallDispatchQuiescence witnessDecodedDeclassifySignal witnessTid Concurrency.bootCoreId
-      witnessGateDeclassifySignal witnessCapTcbObject witnessSt3 := by
-  refine ⟨witnessReachable3, witnessCapOnlyDeclassifySignal,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro args hSy hDec
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro epId hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro epId hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro epId hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro epId replyIdOpt hSy
-    simp [witnessDecodedDeclassifySignal, receivesWithoutReply] at hSy
-  · intro rid r callerTid hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro rid prevCaller replyBadge replyGrant epId hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro rid prevCaller replyBadge replyGrant epId hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro rid r callerTid hSy hTgt hR hCaller
-    simp [witnessDecodedDeclassifySignal] at hSy
-  · intro hSy
-    simp [witnessDecodedDeclassifySignal, receivesWithoutReply] at hSy
-  · intro hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
 
 /-- A fresh reply object at slot `⟨3⟩`: the reply arm's object-lookup premise
 fires against a real stored reply.  Its `caller` is `none` -- the retype

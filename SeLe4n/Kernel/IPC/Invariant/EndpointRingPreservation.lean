@@ -353,13 +353,6 @@ theorem ofTcbWrite {st st' : SystemState} {tid : SeLe4n.ThreadId} {t0 t1 : TCB}
     · subst e; rw [hT1] at hx; cases hx; exact ⟨t0, hT0, hK⟩
     · exact ⟨tx, by rw [← hO j e]; exact hx, .refl tx⟩
 
-/-- A thread modified by a function keeping what the rings read of it. -/
-theorem modifyTcbKeeping {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (hM : modifyTcb st tid f = .ok st')
-    (hK : ∀ x, tcbNtfnFieldsKept (f x) x) : NtfnFrame st st' := by
-  obtain ⟨t0, -, hT0, hT1, hO⟩ := modifyTcb_objects hInv hM
-  exact ofTcbWrite hT0 hT1 hO (hK t0)
-
 /-- A thread updated by a function keeping what the rings read of it. -/
 theorem updateTcbKeeping {st : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
     (hInv : st.objects.invExt) (hK : ∀ x, tcbNtfnFieldsKept (f x) x) :

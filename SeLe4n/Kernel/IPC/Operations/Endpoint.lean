@@ -1296,16 +1296,6 @@ theorem ntfnLinksRewritten.field_bwd {α : Type} {st s : SystemState}
   obtain ⟨t, ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_bwd hT
   exact ⟨t, ht, hf t np nn lp ln⟩
 
-/-- ...read forwards. -/
-theorem ntfnLinksRewritten.field_fwd {α : Type} {st s : SystemState}
-    (h : ntfnLinksRewritten st s) (f : TCB → α)
-    (hf : ∀ (t : TCB) np nn lp ln,
-      f { t with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
-    {k : SeLe4n.ObjId} {t : TCB} (hT : st.objects[k]? = some (.tcb t)) :
-    ∃ t', s.objects[k]? = some (.tcb t') ∧ f t' = f t := by
-  obtain ⟨t', ht, ⟨np, nn, lp, ln, rfl⟩⟩ := h.tcb_fwd hT
-  exact ⟨_, ht, hf t np nn lp ln⟩
-
 /-- A notification-link rewrite is a `kindPreservingWrite`: each key holds
 what it held, or a thread with only its two notification links rewritten. -/
 theorem ntfnLinksRewritten.kindPreserving {st s : SystemState} (h : ntfnLinksRewritten st s)
@@ -10460,15 +10450,6 @@ theorem tcb_queue_backward (h : donationPopFrame st st') (tid : SeLe4n.ObjId) (t
       tcb.ipcState = tcb'.ipcState ∧ tcb.pendingMessage = tcb'.pendingMessage := by
   obtain ⟨tcb, hPre, _, _, rfl⟩ := h.tcbBack tid tcb' hTcb'
   exact ⟨tcb, hPre, rfl, rfl, rfl, rfl⟩
-
-/-- And forward. -/
-theorem tcb_queue_forward (h : donationPopFrame st st') (tid : SeLe4n.ObjId) (tcb : TCB)
-    (hTcb : st.objects[tid]? = some (.tcb tcb)) :
-    ∃ tcb', st'.objects[tid]? = some (.tcb tcb') ∧
-      tcb'.waitNext = tcb.waitNext ∧ tcb'.waitPrev = tcb.waitPrev ∧
-      tcb'.ipcState = tcb.ipcState ∧ tcb'.pendingMessage = tcb.pendingMessage := by
-  obtain ⟨tcb', hPost, _, _, rfl⟩ := h.tcbFwd tid tcb hTcb
-  exact ⟨_, hPost, rfl, rfl, rfl, rfl⟩
 
 /-- **A pop frame moves no thread's view that ignores its binding codes.** -/
 theorem getTcb?_map_eq {β : Type} (h : donationPopFrame st st') (p : TCB → β)

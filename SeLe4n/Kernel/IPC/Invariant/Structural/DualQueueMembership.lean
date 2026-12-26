@@ -2777,33 +2777,6 @@ theorem storeTcbIpcState_nonBlocked_preserves_blockedOnReplyHasReplyObject
       exact absurd hb (by simpa using hNotBlocked ep)
 
 open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-/-- IPC de-threading D2: storing an **endpoint** object frames the third clause — no TCB
-is written, so the keystone `hNew` is vacuous (`.endpoint ≠ .tcb`). Covers the endpoint
-store inside `endpointQueuePopHead` / `endpointQueueEnqueue`. -/
-theorem storeObject_endpoint_preserves_blockedOnReplyHasReplyObject
-    (st st' : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hInv : blockedOnReplyHasReplyObject st)
-    (hStep : storeObject oid (.endpoint ep) st = .ok ((), st')) :
-    blockedOnReplyHasReplyObject st' :=
-  storeObject_preserves_blockedOnReplyHasReplyObject st st' oid (.endpoint ep) hObjInv hInv
-    (fun _ _ ho _ => by cases ho) hStep
-
-open SeLe4n.Model.SystemState in
-/-- IPC de-threading D2: `pair`-shaped endpoint-store frame, mirroring
-`storeObject_preserves_objects_invExt'` so it threads the success branch of
-`endpointQueuePopHead` (which keeps the `pair : Unit × SystemState` intact). -/
-theorem storeObject_endpoint_preserves_blockedOnReplyHasReplyObject'
-    (st : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint) (pair : Unit × SystemState)
-    (hObjInv : st.objects.invExt)
-    (hInv : blockedOnReplyHasReplyObject st)
-    (hStore : storeObject oid (.endpoint ep) st = .ok pair) :
-    blockedOnReplyHasReplyObject pair.2 := by
-  obtain ⟨⟨⟩, st'⟩ := pair
-  exact storeObject_endpoint_preserves_blockedOnReplyHasReplyObject st st' oid ep hObjInv hInv hStore
-
-open SeLe4n.Model.SystemState in
 /-- IPC de-threading D2: `endpointQueuePopHead` frames the third clause. The dequeue is
 one endpoint store (no TCB written — `.endpoint` helper) followed by one or two
 `storeTcbQueueLinks` (queue-link frame: `ipcState`/`replyObject` untouched). Navigation
@@ -3708,29 +3681,6 @@ theorem storeObject_reply_caller_replyLinkageFrame
     · refine ⟨tcb, ?_, rfl, fun ep hb => ⟨ep, hb⟩⟩
       rw [storeObject_objects_ne st st' rid.toObjId tid.toObjId _ hEq hObjInv hStore]
       exact hTcb
-
-open SeLe4n.Model.SystemState in
-/-- WS-RR RR3.7: an endpoint store frames the reply linkage. -/
-theorem storeObject_endpoint_replyLinkageFrame
-    (st st' : SystemState) (oid : SeLe4n.ObjId) (ep0 ep : Endpoint)
-    (hOrig : st.objects[oid]? = some (.endpoint ep0))
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok ((), st')) :
-    replyLinkageFrame st st' :=
-  storeObject_nonTcbNonReply_replyLinkageFrame st st' oid (.endpoint ep) (.endpoint ep0) hOrig
-    (fun _ => by simp) (fun _ => by simp) (fun _ => by simp) (fun _ => by simp) hObjInv hStore
-
-open SeLe4n.Model.SystemState in
-/-- WS-RR RR3.7: the `pair`-shaped endpoint-store frame, so it threads the
-success branch of `endpointQueuePopHead` / `endpointQueueEnqueue`. -/
-theorem storeObject_endpoint_replyLinkageFrame'
-    (st : SystemState) (oid : SeLe4n.ObjId) (ep0 ep : Endpoint) (pair : Unit × SystemState)
-    (hOrig : st.objects[oid]? = some (.endpoint ep0))
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok pair) :
-    replyLinkageFrame st pair.2 := by
-  obtain ⟨⟨⟩, st'⟩ := pair
-  exact storeObject_endpoint_replyLinkageFrame st st' oid ep0 ep hOrig hObjInv hStore
 
 open SeLe4n.Model.SystemState in
 /-- WS-RR RR3.7: a notification store frames the reply linkage. -/
@@ -4664,19 +4614,6 @@ theorem storeTcbSignalBoundWoken_sameSchedContextBindings
         (lookupTcb_some_objects st tid tcb hL) rfl hObjInv hSO
 
 open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-/-- D6: `pair`-shaped endpoint-store frame for `sameSchedContextBindings` (the endpoint is a
-non-TCB object, so every TCB binding is framed). -/
-theorem storeObject_endpoint_sameSchedContextBindings'
-    (st : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint) (pair : Unit × SystemState)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok pair) :
-    sameSchedContextBindings st pair.2 := by
-  obtain ⟨⟨⟩, st'⟩ := pair
-  exact storeObject_nonTcb_sameSchedContextBindings st st' oid (.endpoint ep)
-    (fun _ => by simp) hObjInv hStore
-
-open SeLe4n.Model.SystemState in
 /-- D5: a `storeObject` rewriting a TCB whose `timeoutBudget` is preserved (`hBudgetEq`) frames
 `timeoutBudgetFrame` — the rewritten slot pulls back to the pre-state TCB with the same budget,
 every other slot is untouched. (Every IPC TCB store satisfies `hBudgetEq` by `rfl`: none writes
@@ -4754,18 +4691,6 @@ theorem storeTcbSignalBoundWoken_timeoutBudgetFrame
       exact storeObject_modifiedTcb_timeoutBudgetFrame st st'' tid.toObjId tcb
         (TCB.signalBoundWoken badge tcb)
         (lookupTcb_some_objects st tid tcb hL) rfl hObjInv hSO
-
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-/-- D5: `pair`-shaped endpoint-store frame for `timeoutBudgetFrame`. -/
-theorem storeObject_endpoint_timeoutBudgetFrame'
-    (st : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint) (pair : Unit × SystemState)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok pair) :
-    timeoutBudgetFrame st pair.2 := by
-  obtain ⟨⟨⟩, st'⟩ := pair
-  exact storeObject_nonTcb_timeoutBudgetFrame st st' oid (.endpoint ep)
-    (fun _ => by simp) hObjInv hStore
 
 -- ============================================================================
 -- D6: `donationOwnerFrame` store-op family (the forward SchedContext/owner half)
@@ -5016,22 +4941,6 @@ theorem storeObject_modifiedTcbPreservingOwner_donationOwnerFrame
     · exact ⟨ownerTcb,
         by rw [storeObject_objects_ne st st' id owner.toObjId _ h hObjInv hStore]; exact hOwner,
         hU, hR⟩
-
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-/-- D6: pair-shaped endpoint-store frame for `donationOwnerFrame`. The store overwrites the
-endpoint at `oid` (old slot a `.endpoint`, kind-disjoint from a SchedContext and a TCB), so it
-disturbs neither witness. -/
-theorem storeObject_endpoint_donationOwnerFrame'
-    (st : SystemState) (oid : SeLe4n.ObjId) (epOld : Endpoint) (obj : KernelObject)
-    (pair : Unit × SystemState)
-    (hOld : st.objects[oid]? = some (.endpoint epOld))
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid obj st = .ok pair) :
-    donationOwnerFrame st pair.2 := by
-  obtain ⟨⟨⟩, st'⟩ := pair
-  exact storeObject_oldNonScNonTcb_donationOwnerFrame st st' oid obj
-    (fun sc => by rw [hOld]; simp) (fun t => by rw [hOld]; simp) hObjInv hStore
 
 -- ============================================================================
 -- D5 `blockedThreadTimeoutConsistent` store-op frame family
@@ -10222,23 +10131,6 @@ theorem storeTcbIpcState_notReceiving_preserves_pendingReceiveReplyWellFormed
   exact absurd hBlk (hPreNotRecv tcb hTcb ep)
 
 open SeLe4n.Model.SystemState in
-/-- D3: storing `.endpoint ep` at a slot that **previously held an endpoint**
-(`hOldEp`) frames `pendingReceiveReplyWellFormed` (an endpoint is neither a TCB
-nor a Reply, and the old slot was not a Reply either). -/
-theorem storeObject_endpoint_preserves_pendingReceiveReplyWellFormed'
-    (st : SystemState) (oid : SeLe4n.ObjId) (ep oldEp : Endpoint) (pair : Unit × SystemState)
-    (hObjInv : st.objects.invExt)
-    (hOldEp : st.objects[oid]? = some (.endpoint oldEp))
-    (hInv : pendingReceiveReplyWellFormed st)
-    (hStore : storeObject oid (.endpoint ep) st = .ok pair) :
-    pendingReceiveReplyWellFormed pair.2 := by
-  obtain ⟨⟨⟩, st'⟩ := pair
-  exact storeObject_nonTcbReply_preserves_pendingReceiveReplyWellFormed st st' oid (.endpoint ep)
-    (fun t => by simp)
-    (fun r h => by rw [hOldEp] at h; simp at h)
-    hObjInv hInv hStore
-
-open SeLe4n.Model.SystemState in
 /-- D3: `endpointQueuePopHead` frames `pendingReceiveReplyWellFormed` (an endpoint
 store, then queue-link writes — neither touches `pendingReceiveReply`/`ipcState`
 or a Reply's `caller`). -/
@@ -10990,60 +10882,6 @@ theorem notificationSignal_preserves_pendingReceiveReplyWellFormed
           (fun r => by rw [hObj]; simp) hObjInv hInv hStep
   · contradiction
   · contradiction
-
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-/-- IPC de-threading D4 Slice 2b: `linkReply` preserves endpoints backward (the only write is the
-Reply-object store at `rid.toObjId`, never an endpoint). -/
-theorem linkReply_endpoint_backward
-    (st st' : SystemState) (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId)
-    (oid : SeLe4n.ObjId) (e : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStep : SystemState.linkReply rid caller st = .ok ((), st'))
-    (hEp : st'.objects[oid]? = some (.endpoint e)) :
-    st.objects[oid]? = some (.endpoint e) := by
-  unfold SystemState.linkReply at hStep
-  cases hGet : st.getReply? rid with
-  | none => simp [hGet] at hStep
-  | some r =>
-    simp only [hGet] at hStep
-    split at hStep
-    · by_cases hEq : oid = rid.toObjId
-      · subst hEq; rw [storeObject_objects_eq st st' rid.toObjId _ hObjInv hStep] at hEp; simp at hEp
-      · rw [storeObject_objects_ne st st' rid.toObjId oid _ hEq hObjInv hStep] at hEp; exact hEp
-    · simp at hStep
-
-open SeLe4n.Model.SystemState in
-/-- IPC de-threading D4 Slice 2b: `linkCallerReply` preserves endpoints backward (`linkReply` Reply
-store + the caller `replyObject` TCB store — neither writes an endpoint). Used to transport the
-receiver-not-tail fact through the `endpointReceiveDual` Call-rendezvous reply-linking. -/
-theorem linkCallerReply_endpoint_backward
-    (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (oid : SeLe4n.ObjId) (e : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStep : SystemState.linkCallerReply caller rid st = .ok ((), st'))
-    (hEp : st'.objects[oid]? = some (.endpoint e)) :
-    st.objects[oid]? = some (.endpoint e) := by
-  unfold SystemState.linkCallerReply at hStep
-  cases hLink : SystemState.linkReply rid caller st with
-  | error e' => simp [hLink] at hStep
-  | ok p =>
-    obtain ⟨⟨⟩, st1⟩ := p
-    have hObjInv1 := SystemState.linkReply_preserves_objects_invExt st st1 rid caller hObjInv hLink
-    simp only [hLink] at hStep
-    cases hT : st1.getTcb? caller with
-    | none => simp [hT] at hStep
-    | some tcb =>
-      simp only [hT] at hStep
-      split at hStep
-      · have hEp1 : st1.objects[oid]? = some (.endpoint e) := by
-          by_cases hEq : oid = caller.toObjId
-          · subst hEq; rw [storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep] at hEp; simp at hEp
-          · rw [storeObject_objects_ne st1 st' caller.toObjId oid _ hEq hObjInv1 hStep] at hEp; exact hEp
-        exact linkReply_endpoint_backward st st1 rid caller oid e hObjInv hLink hEp1
-      · simp at hStep
 
 open SeLe4n.Model.SystemState in
 open SeLe4n.Model.SystemState in

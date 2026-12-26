@@ -30,16 +30,6 @@ theorem endpointQueuePopHead_machine_eq
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, _headTcb, st')) :
     st'.machine = st.machine := (endpointQueuePopHead_ringWrite hStep).machine_eq
 
-theorem endpointQueuePopHead_endpoint_backward_ne
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st st' : SystemState)
-    (tid : SeLe4n.ThreadId) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hNe : oid ≠ endpointId)
-    (hObjInv : st.objects.invExt)
-    (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, _headTcb, st'))
-    (hEp : st'.objects[oid]? = some (.endpoint ep)) :
-    st.objects[oid]? = some (.endpoint ep) :=
-  (endpointQueuePopHead_ringWrite hStep).endpoint_backward_ne hObjInv hNe hEp
-
 theorem endpointQueuePopHead_endpoint_forward
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st st' : SystemState)
     (tid : SeLe4n.ThreadId) (headTcb : TCB) (oid : SeLe4n.ObjId) (ep : Endpoint)
@@ -112,16 +102,6 @@ theorem endpointQueueEnqueue_machine_eq
     (tid : SeLe4n.ThreadId) (st st' : SystemState)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
     st'.machine = st.machine := (endpointQueueEnqueue_ringWrite hStep).machine_eq
-
-theorem endpointQueueEnqueue_endpoint_backward_ne
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (enqueueTid : SeLe4n.ThreadId) (st st' : SystemState)
-    (oid : SeLe4n.ObjId) (ep : Endpoint) (hNe : oid ≠ endpointId)
-    (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueEnqueue endpointId isReceiveQ enqueueTid st = .ok st')
-    (hEp : st'.objects[oid]? = some (.endpoint ep)) :
-    st.objects[oid]? = some (.endpoint ep) :=
-  (endpointQueueEnqueue_ringWrite hStep).endpoint_backward_ne hObjInv hNe hEp
 
 theorem endpointQueueEnqueue_endpoint_forward
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
@@ -257,16 +237,6 @@ theorem endpointQueueRemoveStep_tcb_forward
     (hTcb : st.objects[oid]? = some (.tcb tcb)) :
     ∃ tcb', st'.objects[oid]? = some (.tcb tcb') :=
   (endpointQueueRemoveStep_ringWrite hStep).tcb_forward hObjInv hTcb
-
-theorem endpointQueueRemoveStep_endpoint_backward_ne
-    (st st' : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hNe : oid ≠ endpointId)
-    (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
-    (hEp : st'.objects[oid]? = some (.endpoint ep)) :
-    st.objects[oid]? = some (.endpoint ep) :=
-  (endpointQueueRemoveStep_ringWrite hStep).endpoint_backward_ne hObjInv hNe hEp
 
 theorem endpointQueueRemoveStep_notification_backward
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
@@ -423,15 +393,6 @@ def endpointQueueStructureNeighbours
       | some t => t.ringNeighbours
       | none => {}
   | none => joining
-
-/-- **WS-OD OD3.11**: on the rendezvous branch the neighbours are the popped
-thread's ring links. -/
-@[simp] theorem endpointQueueStructureNeighbours_rendezvous (st : SystemState)
-    (h : SeLe4n.ThreadId) (tcb : TCB) (joining : RingNeighbours)
-    (hTcb : st.getTcb? h = some tcb) :
-    endpointQueueStructureNeighbours st (some h) joining = tcb.ringNeighbours := by
-  unfold endpointQueueStructureNeighbours
-  simp only [hTcb]
 
 /-- **WS-OD OD3.11**: on the blocking branch they are the ones the caller's
 join relinks. -/
@@ -949,36 +910,6 @@ noncomputable def endpointReplyRecv
 -- ============================================================================
 -- WS-WQ: what a removal writes at the endpoint
 -- ============================================================================
-
-/-- WS-WQ: the removal writes the endpoint's word as the ring's removal says
-(`WaitRing.removeHead`), keeping the side that waits. -/
-theorem endpointQueueRemoveStep_writes_removeHead
-    (st st' : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint)
-    (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
-    st'.objects[endpointId]? = some (.endpoint { ep with waitHeadCode :=
-      (WaitRing.removeHead st.objects (ep.headCodeOf isReceiveQ) tid.word) }) := by
-  unfold endpointQueueRemoveStep endpointQueueRemove at hStep
-  revert hStep
-  simp only [SystemState.getObject?, hObj]
-  cases lookupTcb st tid with
-  | none => intro h; cases h
-  | some tcb =>
-    simp only []
-    split
-    · intro h; cases h
-    cases hS : storeObject endpointId _ st with
-    | error e => intro h; cases h
-    | ok p =>
-      obtain ⟨⟨⟩, st1⟩ := p
-      intro h; cases h
-      dsimp only
-      have hEq := storeObject_objects_eq st _ endpointId _ hObjInv hS
-      rw [(WaitRing.LinkRewrite.removeLinks st1.objects _ _).non_tcb
-        (fun t h => by rw [hEq] at h; cases h)]
-      exact hEq
 
 -- ============================================================================
 -- WS-WQ: an enqueue onto an empty ring

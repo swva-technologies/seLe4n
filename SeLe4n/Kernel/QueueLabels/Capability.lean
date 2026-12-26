@@ -202,11 +202,6 @@ theorem _root_.SeLe4n.Kernel.EndpointHeadLabelsKept.of_vspaceObjectOnlyWrite {st
     (h : vspaceObjectOnlyWrite st st') : EndpointHeadLabelsKept st st' :=
   EndpointQueueLabelsKept.linked (EndpointQueueLabelsKept.of_vspaceObjectOnlyWrite h)
 
-/-- A write of VSpace roots and ASID pools alone, under labelled links. -/
-theorem _root_.SeLe4n.Kernel.EndpointHeadLabelsKept.of_addressSpaceOnlyWrite {st st' : SystemState}
-    (h : addressSpaceOnlyWrite st st') : EndpointHeadLabelsKept st st' :=
-  EndpointQueueLabelsKept.linked (EndpointQueueLabelsKept.of_addressSpaceOnlyWrite h)
-
 /-- **The unbind** writes a binding code and a notification. -/
 theorem unbindNotification {st st' : SystemState} {tcbId : SeLe4n.ThreadId}
     (hInv : st.objects.invExt)

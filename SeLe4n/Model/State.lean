@@ -3122,15 +3122,6 @@ store's own definition. -/
     (ty : KernelObjectType) : Bool :=
   ty != .vspaceRoot && storeKeepsKind st id ty
 
-/-- WS-UC UC2: a store check that passes names the kind already stored. -/
-theorem storeLeavesIndexAndTypes_kind {st : SystemState} {id : SeLe4n.ObjId}
-    {ty : KernelObjectType} {o : KernelObject} (h : storeLeavesIndexAndTypes st id ty = true)
-    (ho : st.objects[id]? = some o) : o.objectType = ty := by
-  unfold storeLeavesIndexAndTypes storeKeepsKind at h
-  rw [ho] at h
-  simp only [Bool.and_eq_true, beq_iff_eq] at h
-  exact h.2
-
 /-- WS-ZA ZA5.4: **the store names a new object**: `id` is not in the object
 table — the store a retype makes for the object it carves.  WS-UC UC2: it reads
 the object table alone. -/
@@ -7923,10 +7914,6 @@ theorem rewriteObject_objectIndex (st : SystemState) (id : SeLe4n.ObjId) (new : 
 theorem rewriteObject_objectIndexSet (st : SystemState) (id : SeLe4n.ObjId)
     (new : KernelObject) (h : st.rewriteAdmissible id new) :
     (st.rewriteObject id new h).objectIndexSet = st.objectIndexSet := rfl
-
-theorem rewriteObject_asidPools (st : SystemState) (id : SeLe4n.ObjId) (new : KernelObject)
-    (h : st.rewriteAdmissible id new) :
-    (st.rewriteObject id new h).asidPools = st.asidPools := rfl
 
 -- The table after the rewrite.
 

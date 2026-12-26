@@ -613,32 +613,6 @@ theorem storeTcbPendingMessage_preserves_allPendingMessagesBounded
               rwa [storeObject_objects_ne st pair.2 tid.toObjId t.toObjId _ hEq hObjInv hStore] at hObj
             exact hInv t tcb' m hObjPre hPend
 
-/-- WS-H12e: storeObject for endpoint preserves allPendingMessagesBounded.
-Endpoints don't carry pending messages, so the TCB predicate is unaffected. -/
-theorem storeObject_endpoint_preserves_pendingMessagesSatisfy
-    {P : IpcMessage → Prop}
-    (st st' : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok ((), st'))
-    (hInv : pendingMessagesSatisfy P st) :
-    pendingMessagesSatisfy P st' := by
-  intro t tcb msg hObj hMsg
-  by_cases hEq : t.toObjId = oid
-  · rw [hEq, storeObject_objects_eq st st' oid _ hObjInv hStore] at hObj; cases hObj
-  · have hObjPre : st.objects[t.toObjId]? = some (.tcb tcb) := by
-      rwa [storeObject_objects_ne st st' oid t.toObjId _ hEq hObjInv hStore] at hObj
-    exact hInv t tcb msg hObjPre hMsg
-
-/-- WS-H12e: storeObject for endpoint preserves allPendingMessagesBounded — the
-boundedness instance of the generic in-flight transport above. -/
-theorem storeObject_endpoint_preserves_allPendingMessagesBounded
-    (st st' : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok ((), st'))
-    (hInv : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' :=
-  storeObject_endpoint_preserves_pendingMessagesSatisfy st st' oid ep hObjInv hStore hInv
-
 /-- WS-H12e: storeObject for notification preserves allPendingMessagesBounded.
 Notifications are not TCBs, so no TCB's pendingMessage is affected. -/
 theorem storeObject_notification_preserves_allPendingMessagesBounded

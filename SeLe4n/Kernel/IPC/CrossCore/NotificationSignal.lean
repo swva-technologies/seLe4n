@@ -709,16 +709,6 @@ def notificationSignalBoundRing (st : SystemState) (notificationId : SeLe4n.ObjI
       | none => {}
   | none => {}
 
-/-- **WS-OD OD3.10**: a signal with no bound-delivery target unlinks no thread
-from an endpoint.  The gate is the *same* resolver the footprint's other two
-optionals key on, so "this arm unlinks" is one fact rather than two that can
-drift. -/
-@[simp] theorem notificationSignalBoundRing_of_no_target (st : SystemState)
-    (notificationId : SeLe4n.ObjId)
-    (hNone : boundDeliveryTarget? st notificationId = none) :
-    notificationSignalBoundRing st notificationId = {} := by
-  unfold notificationSignalBoundRing; rw [hNone]
-
 /-- **WS-OD OD3.10, WS-WQ**: on the delivery path the neighbours are the bound
 TCB's own ring links -- exactly the TCBs `endpointQueueRemoveStep` relinks. -/
 theorem notificationSignalBoundRing_of_target (st : SystemState)

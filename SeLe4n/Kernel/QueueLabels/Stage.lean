@@ -217,18 +217,6 @@ namespace EndpointQueueLabelsGrowAt
 
 variable {w : SeLe4n.ThreadId} {e : SeLe4n.ObjId}
 
-theorem trans_kept {a b c : SystemState} (h₁ : EndpointQueueLabelsGrowAt w e a b)
-    (h₂ : EndpointQueueLabelsKept b c) : EndpointQueueLabelsGrowAt w e a c :=
-  fun ctx hL H => h₂ ctx (h₁ ctx hL H)
-
-theorem kept_trans {a b c : SystemState} (h₁ : EndpointQueueLabelsKept a b)
-    (h₂ : EndpointQueueLabelsGrowAt w e b c) : EndpointQueueLabelsGrowAt w e a c :=
-  fun ctx hL H => h₂ ctx hL (h₁ ctx H)
-
-theorem trans {a b c : SystemState} (h₁ : EndpointQueueLabelsGrowAt w e a b)
-    (h₂ : EndpointQueueLabelsGrowAt w e b c) : EndpointQueueLabelsGrowAt w e a c :=
-  fun ctx hL H => h₂ ctx hL (h₁ ctx hL H)
-
 end EndpointQueueLabelsGrowAt
 
 /-- A step that binds nothing new keeps the bindings labelled. -/
@@ -451,13 +439,6 @@ theorem growAt {st st' : SystemState} (h : EndpointHeadLabelsKept st st') (w : S
 
 theorem of_objects_eq {st st' : SystemState} (h : st'.objects = st.objects) :
     EndpointHeadLabelsKept st st' := (EndpointQueueLabelsKept.of_objects_eq h).linked
-
-/-- A kept step keeps the first-waiter labels under any gate. -/
-theorem gated {st st' : SystemState} (h : EndpointHeadLabelsKept st st') (w : SeLe4n.ThreadId)
-    (n : SeLe4n.ObjId) : EndpointHeadLabelsGatedAt w n st st' := fun ctx _ hL H => h ctx hL H
-
-theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : EndpointHeadLabelsKept st st' :=
-  (EndpointQueueLabelsKept.of_frame F).linked
 
 end EndpointHeadLabelsKept
 

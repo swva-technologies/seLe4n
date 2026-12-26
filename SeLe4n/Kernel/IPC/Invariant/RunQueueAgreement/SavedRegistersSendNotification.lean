@@ -122,15 +122,6 @@ theorem of_storeObject_after {st s s' : SystemState} {oid : SeLe4n.ObjId} {obj :
   hF.trans ⟨.storeObject_notTcb hF.2 (hF.noTcb hPre) h hObj,
     storeObject_preserves_objects_invExt _ _ _ _ hF.2 h⟩
 
-/-- An endpoint stored over the slot of an endpoint at `st`. -/
-theorem of_storeObject_endpoint {st s : SystemState} {oid : SeLe4n.ObjId} {ep ep' : Endpoint}
-    {pair : Unit × SystemState} (hObj : st.objects[oid]? = some (.endpoint ep))
-    (hF : savedRegsUnwritten st s) (h : storeObject oid (.endpoint ep') s = .ok pair) :
-    savedRegsUnwritten st pair.2 := by
-  obtain ⟨⟨⟩, s'⟩ := pair
-  exact of_storeObject_after (fun x hx => by rw [hObj] at hx; cases hx) (fun x hx => by cases hx)
-    hF h
-
 /-- A notification stored over the slot of a notification at `st`. -/
 theorem of_storeObject_notification {st s s' : SystemState} {oid : SeLe4n.ObjId}
     {n : Notification} {obj : Notification} (hN : st.getNotification? oid = some n)

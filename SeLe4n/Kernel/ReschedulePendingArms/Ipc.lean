@@ -152,14 +152,6 @@ theorem linkNtfnWaiter_keyFrame {st : SystemState} (waiter : SeLe4n.ThreadId)
     capabilityKeyFrame st (linkNtfnWaiter st waiter headCode) :=
   .of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st waiter headCode hInv)
 
-/-- A store over a slot no key reads, of an object no key reads. -/
-theorem storeObject_endpoint_keyFrame {st : SystemState} {oid : SeLe4n.ObjId}
-    {ep ep' : Endpoint} (hInv : st.objects.invExt)
-    (hPre : st.objects[oid]? = some (.endpoint ep))
-    {pair : Unit × SystemState}
-    (h : storeObject oid (.endpoint ep') st = .ok pair) : capabilityKeyFrame st pair.2 :=
-  storeObject_inert_keyFrame hInv h (by rw [hPre]; rfl) rfl
-
 /-- WS-WQ: an endpoint ring write moves no key input: it rewrites an endpoint,
 which feeds no key, and ring links, which are no key input. -/
 theorem capabilityKeyFrame.of_endpointRingWrite {st st' : SystemState} {e : SeLe4n.ObjId}
@@ -1172,14 +1164,6 @@ theorem replyTransferOnCoreChecked_stepCovers (e : CoreId) {ctx : LabelingContex
 theorem capabilityKeyFrame_refl {st : SystemState} (hInv : st.objects.invExt) :
     capabilityKeyFrame st st :=
   capabilityKeyFrame_of_objects_scheduler_eq hInv rfl rfl
-
-/-- An endpoint store over a slot that held an endpoint at the start. -/
-theorem keyFrame_storeObject_endpoint {st s : SystemState} {oid : SeLe4n.ObjId}
-    {ep ep' : Endpoint} {pair : Unit × SystemState}
-    (hObj : st.objects[oid]? = some (.endpoint ep)) (hF : capabilityKeyFrame st s)
-    (h : storeObject oid (.endpoint ep') s = .ok pair) : capabilityKeyFrame st pair.2 := by
-  obtain ⟨⟨⟩, s'⟩ := pair
-  exact hF.trans (storeObject_inert_keyFrame hF.2.2 h (by rw [hF.1 oid, hObj]; rfl) rfl)
 
 /-- Removing a thread from an endpoint ring is an endpoint ring write. -/
 theorem endpointQueueRemoveStep_keyFrame {st st' : SystemState} {endpointId : SeLe4n.ObjId}

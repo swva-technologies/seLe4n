@@ -2328,49 +2328,6 @@ theorem storeObject_tcb_preserves_schedulerInvariantStructuralRegNodup_smp
       rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
       simpa only [SystemState.getTcb?] using htcb
 
-/-- WS-SM SM5.I.8 (IPC wait-ring atom): a *conditional* TCB link-patch — insert
-`.tcb (f o)` at `k` only when `k` already holds a TCB `o` — has a clean get?
-characterisation: every slot is unchanged, except the patched TCB key whose value
-becomes `.tcb (f o)`.  The patch is self-guarding (it never touches a non-TCB
-slot), so it preserves `invExt` and the object kind everywhere.  This is the
-building block for `endpointQueueRemove`'s ≤4 conditional inserts. -/
-theorem condTcbPatch_get? (objs objs' : ObjectStore)
-    (hInv : objs.invExt) (k? : Option SeLe4n.ThreadId) (f : TCB → TCB)
-    (hNew : objs' = (match k? with
-      | none => objs
-      | some k => match objs.get? k.toObjId with
-        | some (.tcb o) => objs.insert k.toObjId (.tcb (f o))
-        | _ => objs)) :
-    objs'.invExt ∧ ∀ (a : SeLe4n.ObjId) (obj0 : KernelObject), objs[a]? = some obj0 →
-      ∃ obj1, objs'[a]? = some obj1 ∧
-        (obj1 = obj0 ∨ ∃ ot, obj0 = .tcb ot ∧ obj1 = .tcb (f ot)) := by
-  cases k? with
-  | none => subst hNew; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-  | some k =>
-    cases hk : objs.get? k.toObjId with
-    | none => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-    | some o =>
-      cases o with
-      | tcb ot =>
-        simp only [hNew, hk]
-        refine ⟨ObjectStore.invExt_insert objs k.toObjId (.tcb (f ot)) hInv, ?_⟩
-        intro a obj0 ha
-        rw [ObjectStore.getElem?_insert objs k.toObjId (.tcb (f ot)) hInv a]
-        split
-        · rename_i hak
-          have hka : k.toObjId = a := eq_of_beq hak
-          have hk' : objs[k.toObjId]? = some (.tcb ot) := hk
-          rw [← hka, hk'] at ha
-          have hobj0 : obj0 = .tcb ot := (Option.some.injEq _ _).mp ha.symm
-          exact ⟨.tcb (f ot), rfl, Or.inr ⟨ot, hobj0, rfl⟩⟩
-        · exact ⟨obj0, ha, Or.inl rfl⟩
-      | endpoint _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | notification _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | cnode _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | vspaceRoot _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | untyped _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-
 -- ── §8.3c  endpointQueueRemove → timeoutThread → timeoutBlockedThreads
 --           base-safety preservation (the IPC dequeue feeding the budget tick) ──
 

@@ -892,24 +892,6 @@ theorem size_le_18 (L : List (LockKey × AccessMode))
     (Nat.add_le_add_right (size_le_17 L o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ o₁₀ o₁₁ o₁₂ o₁₃ o₁₄ o₁₅ o₁₆ o₁₇) 1) ?_
   omega
 
-/-- **WS-HP HP3.1**: nineteen optionals -- `lockSet_replyRecv`'s full arity once
-the frame **below** the answered caller's reply object joins the frame above it.
-`4 + 19 = 23`, which was the footprint `maxLockSetSize` was measured against at
-HP3.5.  HP10.6 added an origin member above it, and WS-SX SX12 (D31) deleted
-that member, so nineteen is again the full arity.  It is not the ceiling: a
-ceiling figure in a docstring is a live claim, and an earlier one here said "now"
-for eighty-three cuts -- reported on PR #897 against the sibling headline in
-`PerCoreWcrt.lean`, which had the same shape.  Read the constant. -/
-theorem size_le_19 (L : List (LockKey × AccessMode))
-    (o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ o₁₀ o₁₁ o₁₂ o₁₃ o₁₄ o₁₅ o₁₆ o₁₇ o₁₈ o₁₉ :
-      Option (LockKey × AccessMode)) :
-    (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetOfList L) o₁) o₂) o₃) o₄) o₅) o₆) o₇) o₈) o₉) o₁₀) o₁₁) o₁₂) o₁₃) o₁₄) o₁₅) o₁₆) o₁₇) o₁₈) o₁₉).size
-      ≤ L.length + 19 := by
-  refine Nat.le_trans (lockSetExtendOpt_size_le _ _) ?_
-  refine Nat.le_trans
-    (Nat.add_le_add_right (size_le_18 L o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ o₁₀ o₁₁ o₁₂ o₁₃ o₁₄ o₁₅ o₁₆ o₁₇ o₁₈) 1) ?_
-  omega
-
 /-- WS-OD OD3.7: six optional extensions over an **arbitrary** `LockSet`, not
 over a `lockSetOfList`.  The `size_le_k` family above all bottom out in a literal
 base list, which cannot express "the base is whatever this merge left" — the

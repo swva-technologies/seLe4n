@@ -145,18 +145,6 @@ theorem replyReadsKept.kinds {s' s : SystemState} (h : replyReadsKept s' s) : ki
       simp only [Option.map_some, Option.some.injEq] at hx ⊢
       cases o' <;> cases o <;> first | rfl | (simp only [replyLinkView] at hx; cases hx)
 
-/-- A thread write that keeps the thread's reply link keeps what the link reads. -/
-theorem modifyTcb_replyReadsKept {s s' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hF : ∀ t, (f t).replyObject = t.replyObject) (h : modifyTcb s tid f = .ok s') :
-    replyReadsKept s' s := by
-  cases hT : lookupTcb s tid with
-  | none => unfold modifyTcb at h; rw [hT] at h; cases h
-  | some t =>
-    rw [modifyTcb_eq_stored _ hT] at h
-    cases h
-    exact replyReadsKept_storedState (o0 := .tcb t) (lookupTcb_some_objects _ _ _ hT)
-      (by simp only [replyLinkView, hF])
-
 /-- WS-WQ: a rewrite of ring links keeps what the reply link reads: it touches
 only the four ring links of thread records. -/
 theorem replyReadsKept_linkRewrite {s : SystemState} {o : ObjectStore}

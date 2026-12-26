@@ -1327,19 +1327,6 @@ namespace Endpoint
 @[inline] def headCodeOf (e : Endpoint) (isReceiveQ : Bool) : UInt64 :=
   if e.receiversWait == isReceiveQ then e.waitHeadCode else 0
 
-@[simp] theorem waitHead_ne_reserved (e : Endpoint) : e.waitHead ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
-@[simp] theorem sendHead_ne_reserved (e : Endpoint) : e.sendHead ≠ some ⟨0⟩ := by
-  unfold sendHead; split
-  · simp
-  · exact waitHead_ne_reserved e
-
-@[simp] theorem recvHead_ne_reserved (e : Endpoint) : e.recvHead ≠ some ⟨0⟩ := by
-  unfold recvHead; split
-  · exact waitHead_ne_reserved e
-  · simp
-
 @[simp] theorem waitHead_default : (({} : Endpoint)).waitHead = none := rfl
 @[simp] theorem sendHead_default : (({} : Endpoint)).sendHead = none := rfl
 @[simp] theorem recvHead_default : (({} : Endpoint)).recvHead = none := rfl
@@ -1370,11 +1357,6 @@ theorem headOf_some {e : Endpoint} {isReceiveQ : Bool} {hd : SeLe4n.ThreadId}
 theorem headOf_of_code {e : Endpoint} {isReceiveQ : Bool}
     (hr : e.receiversWait = isReceiveQ) :
     e.headOf isReceiveQ = SeLe4n.ThreadId.ofLinkCode e.waitHeadCode := by
-  rw [headOf_eq]; simp [headCodeOf, hr]
-
-/-- The side that does not wait has no first waiter. -/
-theorem headOf_of_ne {e : Endpoint} {isReceiveQ : Bool}
-    (hr : e.receiversWait ≠ isReceiveQ) : e.headOf isReceiveQ = none := by
   rw [headOf_eq]; simp [headCodeOf, hr]
 
 end Endpoint

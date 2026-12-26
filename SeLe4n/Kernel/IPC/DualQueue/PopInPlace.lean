@@ -59,9 +59,6 @@ a ring that empties names no waiter whatever the bit says. -/
 @[inline] def tcbOffQueue (t : TCB) : TCB :=
   { t with waitNextCode := 0, waitPrevCode := 0, runLeadNextCode := 0, runLeadPrevCode := 0 }
 
-theorem tcbOffQueue_linkRewrite (t : TCB) : tcbNtfnLinkRewrite (tcbOffQueue t) t :=
-  ⟨_, _, _, _, rfl⟩
-
 /-- WS-WQ: the removal leaves the removed thread's record as it was, its four
 ring links `0`: the splice rewrites at most its links, and the clear zeroes
 them. -/

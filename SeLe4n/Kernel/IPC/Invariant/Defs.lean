@@ -19,16 +19,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 -- Generic store/lookup transport lemmas
 -- ============================================================================
 
-theorem tcb_lookup_of_endpoint_store
-    (st st' : SystemState) (endpointId tid : SeLe4n.ObjId) (tcb : TCB) (ep' : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject endpointId (.endpoint ep') st = .ok ((), st'))
-    (hObj : st'.objects[tid]? = some (.tcb tcb)) :
-    st.objects[tid]? = some (.tcb tcb) := by
-  by_cases hEq : tid = endpointId
-  · rw [hEq, storeObject_objects_eq st st' endpointId (.endpoint ep') hObjInv hStore] at hObj; cases hObj
-  · rw [storeObject_objects_ne st st' endpointId tid (.endpoint ep') hEq hObjInv hStore] at hObj; exact hObj
-
 theorem runnable_membership_of_endpoint_store
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (ep' : Endpoint)
     (hStore : storeObject endpointId (.endpoint ep') st = .ok ((), st'))
@@ -586,11 +576,6 @@ theorem _root_.SeLe4n.Model.ThreadIpcState.isRingHolder_of_fits {s : ThreadIpcSt
     {obj : KernelObject} (h : s.ringHolderFits obj) : obj.isRingHolder := by
   cases s <;> cases obj <;> simp_all [ThreadIpcState.ringHolderFits, KernelObject.isRingHolder]
 
-/-- A waiting state is waiting on something. -/
-theorem _root_.SeLe4n.Model.ThreadIpcState.ringWait?_isSome_of_fits {s : ThreadIpcState}
-    {obj : KernelObject} (h : s.ringHolderFits obj) : s.ringWait?.isSome := by
-  cases s <;> cases obj <;> simp_all [ThreadIpcState.ringHolderFits, ThreadIpcState.ringWait?]
-
 /-- WS-WQ: **the ring whose first waiter is the word `h` holds `q`, exactly the
 threads waiting on `oid`.**  The object table read from `h` as the ring's state
 (`WaitRing.view`) carries `q` (`WaitRing.Inv`: distinct nonzero threads linked
@@ -840,22 +825,6 @@ theorem waitRingsConsistent.link_waits {st : SystemState}
   · exact e ▸ hm.1
   · exact e ▸ hm.2
 
-/-- **A notification waiter's neighbours wait on the same notification.** -/
-theorem waitRingsConsistent.link_blocked {st : SystemState}
-    (h : waitRingsConsistent st) {k : SeLe4n.ObjId} {u : TCB} {oid : SeLe4n.ObjId}
-    (hU : st.objects[k]? = some (.tcb u)) (hB : u.ipcState = .blockedOnNotification oid)
-    {v : WaitRing.Word} (hv : u.waitNextCode = v ∨ u.waitPrevCode = v) :
-    ∃ tv, st.objects[WaitRing.keyOf v]? = some (.tcb tv) ∧
-      tv.ipcState = .blockedOnNotification oid := by
-  have hW : u.ipcState.ringWait? = some oid := by rw [hB]; rfl
-  obtain ⟨obj, hO, hF⟩ := h.holder (tid := SeLe4n.ThreadId.ofObjId k) hU hW
-  rw [hB] at hF
-  cases obj with
-  | notification n =>
-    obtain ⟨tv, hTv, hWv⟩ := h.link_waits hU hW hv
-    exact ⟨tv, hTv, h.ntfnWaiter hO hTv hWv⟩
-  | _ => exact absurd hF (by simp [ThreadIpcState.ringHolderFits])
-
 /-- WS-G7: Bridge lemma: under `waitRingsConsistent`, a thread whose ipcState
 is NOT `.blockedOnNotification oid` is not that notification's first waiter. -/
 theorem not_mem_queueEnds_of_ipcState_ne
@@ -1063,15 +1032,6 @@ momentarily false while reciprocity holds. -/
 def replyCallerLinkage (st : SystemState) : Prop :=
   replyCallerLinkageReciprocal st ∧ blockedOnReplyHasReplyObject st
 
-/-- WS-SM SM6.D (PR #822 review): `replyCallerLinkage` reads only `st.objects`, so
-any transition that leaves the object store unchanged frames it.  Used by the
-non-IPC transitions (timer tick, register/context writes) and the default state. -/
-theorem replyCallerLinkage_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : replyCallerLinkage st) :
-    replyCallerLinkage st' := by
-  unfold replyCallerLinkage replyCallerLinkageReciprocal blockedOnReplyHasReplyObject at h ⊢
-  rw [hObjs]; exact h
-
 /-- WS-SM SM6.D (#7.4 / IPC de-threading D2, **consumer**): the safety property the
 strengthened `replyCallerLinkage` *delivers* — **every `.blockedOnReply` caller is
 answerable**.  Combining the third clause (`blockedOnReply ⇒ replyObject`) with the
@@ -1161,16 +1121,6 @@ def pendingReceiveReplyWellFormed (st : SystemState) : Prop :=
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (rid : SeLe4n.ReplyId),
     st.getTcb? tid = some tcb → tcb.pendingReceiveReply = some rid →
     ∃ r, st.getReply? rid = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid = true)
-
-/-- WS-SM SM6.D (PR #822 review): `pendingReceiveReplyWellFormed` reads only the
-object store (through the typed `getTcb?` / `getReply?` accessors), so any transition
-that leaves the object store unchanged frames it (timer tick, register/context
-writes, the default state). -/
-theorem pendingReceiveReplyWellFormed_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
-  unfold pendingReceiveReplyWellFormed SystemState.getTcb? SystemState.getReply? at h ⊢
-  rw [hObjs]; exact h
 
 /-- WS-ZA ZA4.5: the stash reads TCBs' IPC state and stash field and Reply
 objects, none of which a run-queue write touches. -/
@@ -2397,14 +2347,6 @@ theorem donationOwnerUnique_of_no_donations
     donationOwnerUnique st := by
   intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 _ hB1 _
   exact absurd hB1 (hNone tid1 tcb1 scId1 owner h1)
-
-/-- IPC de-threading D6: an object-store-preserving step frames `donationOwnerUnique`. -/
-theorem donationOwnerUnique_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : donationOwnerUnique st) :
-    donationOwnerUnique st' := by
-  intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
-  rw [hObjs] at h1 h2
-  exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
 
 -- ============================================================================
 -- Z7-H: Passive server idle invariant

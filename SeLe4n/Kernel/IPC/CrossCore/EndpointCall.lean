@@ -158,25 +158,6 @@ def sendSideQueueStructureNeighbours (st : SystemState) (endpointId : SeLe4n.Obj
   endpointQueueStructureNeighbours st (endpointCallReceiver? st endpointId)
     (endpointJoinNeighbours st endpointId caller)
 
-/-- **WS-OD OD3.11**: with a receiver waiting, the neighbours are that
-receiver's ring links -- the threads the pop relinks. -/
-theorem sendSideQueueStructureNeighbours_rendezvous (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (caller receiver : SeLe4n.ThreadId) (tcb : TCB)
-    (hRecv : endpointCallReceiver? st endpointId = some receiver)
-    (hTcb : st.getTcb? receiver = some tcb) :
-    sendSideQueueStructureNeighbours st endpointId caller = tcb.ringNeighbours := by
-  unfold sendSideQueueStructureNeighbours
-  rw [hRecv]
-  exact endpointQueueStructureNeighbours_rendezvous st receiver tcb _ hTcb
-
-/-- **WS-OD OD3.11**: with none, they are the ones the caller's park relinks. -/
-theorem sendSideQueueStructureNeighbours_block (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
-    (hNone : endpointCallReceiver? st endpointId = none) :
-    sendSideQueueStructureNeighbours st endpointId caller
-      = endpointJoinNeighbours st endpointId caller := by
-  unfold sendSideQueueStructureNeighbours; rw [hNone]; rfl
-
 /-- WS-SM SM6.A.5: the SchedContext the caller would donate on this call — the
 context it *effectively holds*, bound or donated, if any.  Only an `.unbound`
 caller donates nothing, so the SC write lock is in the footprint exactly when the
@@ -1590,18 +1571,6 @@ theorem storeObject_tcb_getSchedContext?_eq (st st' : SystemState)
     (fun _ h => by
       rw [(SystemState.getTcb?_eq_some_iff st tid tcb).mp hPre] at h
       exact KernelObject.noConfusion (Option.some.inj h))
-    (fun _ h => KernelObject.noConfusion h) hObjInv hStore scId
-
-/-- `v0.35.161`: storing an endpoint over an endpoint frames every SchedContext
-resolution. -/
-theorem storeObject_endpoint_getSchedContext?_eq (st st' : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep ep' : Endpoint) (scId : SeLe4n.SchedContextId)
-    (hPre : st.objects[endpointId]? = some (.endpoint ep))
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject endpointId (.endpoint ep') st = .ok ((), st')) :
-    st'.getSchedContext? scId = st.getSchedContext? scId :=
-  storeObject_getSchedContext?_eq_of_nonSchedContext st st' endpointId (.endpoint ep')
-    (fun _ h => by rw [hPre] at h; exact KernelObject.noConfusion (Option.some.inj h))
     (fun _ h => KernelObject.noConfusion h) hObjInv hStore scId
 
 /-- `v0.35.161`: storing a Reply over a Reply frames every SchedContext resolution. -/

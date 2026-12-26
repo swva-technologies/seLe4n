@@ -1297,16 +1297,6 @@ theorem roots_iff {st st' : SystemState} (h : finaliseWrite st st') (oid : SeLe4
   have hN : ¬ finaliseWritable (.vspaceRoot r) := fun hw => hw.not_vspaceRoot rfl
   exact ⟨fun hO => h.keeps' hO hN, fun hO => h.keeps hO hN⟩
 
-/-- WS-SX SX53.2 part 8: **the finalisation writes no ASID pool**: it writes
-threads, endpoints, notifications and contexts, each over its like. -/
-theorem asidPoolAt? {st st' : SystemState} (h : finaliseWrite st st') (oid : SeLe4n.ObjId) :
-    st'.asidPoolAt? oid = st.asidPoolAt? oid := by
-  rcases h oid with e | ⟨pre, post, hp, hq, ht, -, -, hw⟩
-  · unfold SystemState.asidPoolAt?; rw [e]
-  · have hK : pre.objectType ≠ .asidPool := by
-      rcases hw with h | h | h | h <;> rw [h] <;> decide
-    rw [SystemState.asidPoolAt?_of_kind hp hK, SystemState.asidPoolAt?_of_kind hq (ht ▸ hK)]
-
 /-- **A write that keeps the kinds and every object it may not write is a
 finalisation write.** -/
 theorem of_kind_keeps {st st' : SystemState} (hK : kindPreservingWrite st st')

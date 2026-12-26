@@ -355,44 +355,6 @@ theorem keepDonatedSchedContextResolved_stepCovers (e : CoreId) {st st' : System
   keepDonatedSchedContextResolved_lift (P := fun s => stepCovers e st s ∧ s.objects.invExt) h
     (fun _ _ hP => keepDonatedSchedContext_stepCovers e hInv hP)
 
-/-- **Slot refinement up to the key fields is equal key inputs**: every TCB
-survives with its key fields and every scheduling context with its budget, and
-neither kind appears where it was not. -/
-theorem keyInputsEq_of_slots {pre post : SystemState}
-    (hTf : ∀ (a : SeLe4n.ObjId) (t : TCB), pre.objects[a]? = some (.tcb t) →
-      ∃ t', post.objects[a]? = some (.tcb t') ∧ tcbKeyCore t' = tcbKeyCore t)
-    (hTb : ∀ (a : SeLe4n.ObjId) (t' : TCB), post.objects[a]? = some (.tcb t') →
-      ∃ t, pre.objects[a]? = some (.tcb t))
-    (hSf : ∀ (a : SeLe4n.ObjId) (sc : SchedContext), pre.objects[a]? = some (.schedContext sc) →
-      ∃ sc', post.objects[a]? = some (.schedContext sc') ∧
-        sc'.budgetRemaining = sc.budgetRemaining)
-    (hSb : ∀ (a : SeLe4n.ObjId) (sc' : SchedContext), post.objects[a]? = some (.schedContext sc') →
-      ∃ sc, pre.objects[a]? = some (.schedContext sc)) :
-    keyInputsEq pre post := by
-  intro oid
-  have hPost : (∀ t, pre.objects[oid]? ≠ some (.tcb t)) →
-      (∀ sc, pre.objects[oid]? ≠ some (.schedContext sc)) →
-      keyInputsOf post.objects[oid]? = none := by
-    intro hNT hNS
-    cases hq : post.objects[oid]? with
-    | none => rfl
-    | some oq =>
-      cases oq with
-      | tcb t' => obtain ⟨t, h⟩ := hTb oid t' hq; exact absurd h (hNT t)
-      | schedContext sc' => obtain ⟨sc, h⟩ := hSb oid sc' hq; exact absurd h (hNS sc)
-      | _ => rfl
-  cases hp : pre.objects[oid]? with
-  | none => exact hPost (fun _ h => by rw [hp] at h; cases h) (fun _ h => by rw [hp] at h; cases h)
-  | some op =>
-    cases op with
-    | tcb t =>
-      obtain ⟨t', hq, hk⟩ := hTf oid t hp
-      rw [hq]; simp only [tcbKeyCore, tcbKeyFields, Prod.mk.injEq] at hk; simp only [keyInputsOf, hk]
-    | schedContext sc =>
-      obtain ⟨sc', hq, hb⟩ := hSf oid sc hp
-      rw [hq]; simp only [keyInputsOf, hb]
-    | _ => exact hPost (fun _ h => by rw [hp] at h; cases h) (fun _ h => by rw [hp] at h; cases h)
-
 /-! ### The teardown's object-only steps -/
 
 /-- The restore clears IPC fields and stages a frame: no key field. -/

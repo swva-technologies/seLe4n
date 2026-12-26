@@ -525,14 +525,6 @@ theorem lockSet_cancelIpcBlocking_noDonation_size_le (victimTid : SeLe4n.ThreadI
   simp only [List.length_cons, List.length_nil]
   omega
 
-/-- Two extensions over a set -- the resolved cancellation footprint's outer
-layers (the arm-selected neighbours). -/
-private theorem size_le_2_over (S : LockSet) (o₁ o₂ : Option (LockKey × AccessMode)) :
-    (lockSetExtendOpt (lockSetExtendOpt S o₁) o₂).size ≤ S.size + 2 := by
-  have h1 := lockSetExtendOpt_size_le S o₁
-  have h2 := lockSetExtendOpt_size_le (lockSetExtendOpt S o₁) o₂
-  omega
-
 /-- WS-OD (`v0.35.4`), WS-HP HP3.1, WS-WQ: **the resolved cancellation footprint
 on a victim owed no donation is at most ten** — the victim, its own blocked
 object, its consumed reply and the two frames the removal re-links (the one

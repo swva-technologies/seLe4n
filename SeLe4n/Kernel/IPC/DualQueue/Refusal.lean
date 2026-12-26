@@ -51,12 +51,6 @@ theorem lookupTcb_storeObject_nonTcb {st st' : SystemState} {id : SeLe4n.ObjId}
     cases o <;> cases o0 <;> first | rfl | exact absurd rfl (hO _) | exact absurd rfl (hO0 _)
   · simp only [beq_iff_eq, hE, ↓reduceIte]
 
-/-- A thread lookup after storing an endpoint over an endpoint is the lookup before. -/
-theorem lookupTcb_storedState_endpoint {st : SystemState} {id : SeLe4n.ObjId} {e0 : Endpoint}
-    (h0 : st.objects[id]? = some (.endpoint e0)) (e : Endpoint) (n : SeLe4n.ThreadId) :
-    lookupTcb (storedState id (.endpoint e) st) n = lookupTcb st n :=
-  lookupTcb_storeObject_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) h0 (storeObject_eq_storedState _ _ _) n
-
 /-- A TCB write on a thread is the store of the written TCB. -/
 theorem modifyTcb_eq_stored {s : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
     (f : TCB → TCB) (h : lookupTcb s tid = some t) :

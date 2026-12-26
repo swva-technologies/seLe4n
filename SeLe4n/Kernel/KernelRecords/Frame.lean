@@ -461,9 +461,6 @@ theorem RecordsFrame.core {st st' : SystemState} (F : RecordsFrame st st') :
 
 namespace RecordsCoreFrame
 
-theorem refl {st : SystemState} (hInv : st.objects.invExt) : RecordsCoreFrame st st :=
-  ⟨fun _ => rfl, rfl, hInv, rfl⟩
-
 theorem trans {a b c : SystemState} (h₁ : RecordsCoreFrame a b) (h₂ : RecordsCoreFrame b c) :
     RecordsCoreFrame a c :=
   ⟨fun k => (h₂.views k).trans (h₁.views k), h₂.asid.trans h₁.asid, h₂.invExt,

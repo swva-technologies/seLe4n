@@ -158,11 +158,6 @@ theorem insertLinks_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4
       · split <;> rfl
     · split <;> rfl
 
-theorem insertByPriority_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId)
-    (h t : Word) :
-    insertByPriority (o.mapValueAt k F) h t = (insertByPriority o h t).mapValueAt k F := by
-  unfold insertByPriority; rw [insertPoint_mapValueAt hB, insertLinks_mapValueAt hB]
-
 theorem removeLeaderO_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId)
     (t : Word) : removeLeaderO (o.mapValueAt k F) t = (removeLeaderO o t).mapValueAt k F := by
   unfold removeLeaderO

@@ -48,12 +48,6 @@ theorem modifyTcb {st st' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TC
   exact SchedLinkFrame.storeObject hInv hS (by rw [hPre]; simp [tcbSchedAuxOf, h3, h4])
     (by rw [hPre]; simp [schedBindingLinksOf, h1, h2]) (by rw [hPre]; rfl)
 
-/-- An endpoint stored over an endpoint. -/
-theorem storeObject_endpoint {st st' : SystemState} {k : SeLe4n.ObjId} {ep ep' : Endpoint}
-    (hInv : st.objects.invExt) (hPre : st.objects[k]? = some (.endpoint ep))
-    (hS : SeLe4n.Model.storeObject k (.endpoint ep') st = .ok ((), st')) : SchedLinkFrame st st' :=
-  SchedLinkFrame.storeObject hInv hS (by rw [hPre]; rfl) (by rw [hPre]; rfl) (by rw [hPre]; rfl)
-
 /-- A notification stored over a notification. -/
 theorem storeObject_notification {st st' : SystemState} {k : SeLe4n.ObjId} {n n' : Notification}
     (hInv : st.objects.invExt) (hPre : st.objects[k]? = some (.notification n))

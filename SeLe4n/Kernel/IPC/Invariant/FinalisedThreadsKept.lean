@@ -430,12 +430,6 @@ theorem threadHoldsShrink.suspendStep (s : SystemState) (t : SeLe4n.ThreadId) :
 -- §4  The endpoint cancel: the thread and its queue neighbours
 -- ============================================================================
 
-/-- A thread a TCB of `s` names is named. -/
-theorem threadNamedAt.of_tcb {s : SystemState} {t y : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) y.word = true) :
-    threadNamedAt s y :=
-  ⟨t.toObjId, .tcb tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT, h⟩
-
 /-- The ring side a removal names is the endpoint's ring word: the removal
 checked the side has a waiter. -/
 theorem headCodeOf_of_queueRemoveInPlace {st : SystemState} {e : SeLe4n.ObjId} {q : Bool}

@@ -517,16 +517,6 @@ theorem ipcUnwrapCaps_preserves_ntfn_objects (caps : Array TransferCap)
   ipcUnwrapCaps_preserves_nonCNode _ _ _ _ _ _ _ oid (by intro _ e; cases e) (by intro _ e; cases e) hNtfn
     hObjInv h
 
-theorem ipcUnwrapCaps_preserves_ep_objects (caps : Array TransferCap)
-    (endpointId : Option SeLe4n.ObjId) (rtcb : TCB) (slot? : Option CSpaceAddr)
-    (st st' : SystemState) (summary : CapTransferSummary) (oid : SeLe4n.ObjId)
-    (ep : Endpoint) (hEp : st.objects[oid]? = some (.endpoint ep))
-    (hObjInv : st.objects.invExt)
-    (h : ipcUnwrapCaps caps endpointId rtcb slot? st = .ok (summary, st')) :
-    st'.objects[oid]? = some (.endpoint ep) :=
-  ipcUnwrapCaps_preserves_nonCNode _ _ _ _ _ _ _ oid (by intro _ e; cases e) (by intro _ e; cases e) hEp
-    hObjInv h
-
 theorem ipcUnwrapCaps_preserves_schedContext_objects (caps : Array TransferCap)
     (endpointId : Option SeLe4n.ObjId) (rtcb : TCB) (slot? : Option CSpaceAddr)
     (st st' : SystemState) (summary : CapTransferSummary) (oid : SeLe4n.ObjId)

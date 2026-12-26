@@ -126,30 +126,6 @@ def ipcStateFrame (st st' : SystemState) : Prop :=
     st'.objects[t.toObjId]? = some (.tcb tcb') →
     ∃ tcb, st.objects[t.toObjId]? = some (.tcb tcb) ∧ tcb.ipcState = tcb'.ipcState
 
-theorem ipcStateFrame.refl (st : SystemState) : ipcStateFrame st st :=
-  fun _ tcb' h => ⟨tcb', h, rfl⟩
-
-theorem ipcStateFrame.trans {st st' st'' : SystemState}
-    (h1 : ipcStateFrame st st') (h2 : ipcStateFrame st' st'') : ipcStateFrame st st'' := by
-  intro t tcb'' h
-  obtain ⟨tcb', h', hEq'⟩ := h2 t tcb'' h
-  obtain ⟨tcb, hPre, hEq⟩ := h1 t tcb' h'
-  exact ⟨tcb, hPre, hEq.trans hEq'⟩
-
-/-- WS-RR RR7.22: an endpoint write is not a TCB write, so it frames every
-thread's `ipcState`. -/
-theorem storeObject_endpoint_ipcStateFrame
-    (st st' : SystemState) (oid : SeLe4n.ObjId) (ep : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject oid (.endpoint ep) st = .ok ((), st')) :
-    ipcStateFrame st st' := by
-  intro t tcb' hTcb'
-  by_cases hEq : t.toObjId = oid
-  · rw [hEq, storeObject_objects_eq st st' oid (.endpoint ep) hObjInv hStore] at hTcb'
-    exact absurd (Option.some.inj hTcb') (by simp)
-  · rw [storeObject_objects_ne st st' oid t.toObjId (.endpoint ep) hEq hObjInv hStore] at hTcb'
-    exact ⟨tcb', hTcb', rfl⟩
-
 /-- WS-WQ: an endpoint ring write frames every thread's `ipcState`. -/
 theorem EndpointRingWrite.ipcStateFrame {st st' : SystemState} {e : SeLe4n.ObjId}
     (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt) :
@@ -218,19 +194,6 @@ theorem endpointQueueRemoveStep_kindPreservingWrite : kindPreservingWrite st st'
 theorem endpointQueueRemoveStep_donationOwnerFrame : donationOwnerFrame st st' :=
   (endpointQueueRemoveStep_ringWrite hStep).donationOwnerFrame hObjInv
 
-/-- The removal frames every thread's timeout budget. -/
-theorem endpointQueueRemoveStep_timeoutBudgetFrame : timeoutBudgetFrame st st' :=
-  (endpointQueueRemoveStep_ringWrite hStep).timeoutBudgetFrame hObjInv
-
-/-- The removal creates, destroys and rewrites no Reply object, and moves no
-thread's reply link. -/
-theorem endpointQueueRemoveStep_replyLinkageFrame : replyLinkageFrame st st' :=
-  (endpointQueueRemoveStep_ringWrite hStep).replyLinkageFrame hObjInv
-
-/-- The removal frames every thread's `ipcState`. -/
-theorem endpointQueueRemoveStep_ipcStateFrame : ipcStateFrame st st' :=
-  (endpointQueueRemoveStep_ringWrite hStep).ipcStateFrame hObjInv
-
 /-- The removal keeps `blockedThreadTimeoutConsistent` outright. -/
 theorem endpointQueueRemoveStep_preserves_blockedThreadTimeoutConsistent
     (hInv : blockedThreadTimeoutConsistent st) : blockedThreadTimeoutConsistent st' :=
@@ -243,12 +206,6 @@ theorem endpointQueueRemoveStep_preserves_donationOwnerValid
     (endpointQueueRemoveStep_sameSchedContextBindings st st' endpointId isReceiveQ tid hObjInv hStep)
     (endpointQueueRemoveStep_donationOwnerFrame st st' endpointId isReceiveQ tid hObjInv hStep)
     hInv
-
-/-- **The removal carries the whole IPC bundle**, with no hypothesis about the
-removed thread's neighbours: the ring closes the gap in place. -/
-theorem endpointQueueRemoveStep_preserves_ipcInvariantFull
-    (hInv : ipcInvariantFull st) : ipcInvariantFull st' :=
-  (endpointQueueRemoveStep_ringWrite hStep).ipcInvariantFull hObjInv hInv
 
 end Removal
 

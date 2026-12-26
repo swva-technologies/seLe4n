@@ -100,22 +100,6 @@ def SameTaintWords (a b : ObjectStore) : Prop :=
 
 namespace SameTaintWords
 
-theorem refl (a : ObjectStore) : SameTaintWords a a := fun _ => rfl
-
-theorem trans {a b c : ObjectStore} (h1 : SameTaintWords a b)
-    (h2 : SameTaintWords b c) : SameTaintWords a c := fun k => (h2 k).trans (h1 k)
-
-/-- A thread written over a thread with the same taint words. -/
-theorem insert_tcb {a : ObjectStore} {k : SeLe4n.ObjId} {t t' : TCB}
-    (hInv : a.invExt) (hAt : a[k]? = some (.tcb t))
-    (hW : t'.taintWords = t.taintWords := by taint_words_kept) :
-    SameTaintWords a (a.insert k (.tcb t')) := fun j => by
-  by_cases hj : k = j
-  · subst hj
-    rw [ObjectStore.getElem?_insert_self a _ _ hInv, hAt]
-    simp only [objTableBackLinks_some, KernelObject.tableBackLinks, hW]
-  · rw [ObjectStore.getElem?_insert_ne a _ (Ne.symm hj) hInv]
-
 /-- An object written over one holding the same taint words. -/
 theorem insert {a : ObjectStore} {k : SeLe4n.ObjId} {o : KernelObject}
     (hInv : a.invExt) (hW : o.tableBackLinks = objTableBackLinks a[k]?) :

@@ -755,12 +755,6 @@ def cancelArmRingNeighbours (tcb : TCB) : RingNeighbours :=
     cancelArmRingNeighbours tcb = tcb.ringNeighbours := by
   unfold cancelArmRingNeighbours; rw [h]; rfl
 
-/-- WS-WQ: on the endpoint arm, the victim's ring neighbours. -/
-@[simp] theorem cancelArmRingNeighbours_of_blockedEndpoint (tcb : TCB)
-    (ep : SeLe4n.ObjId) (h : cancelBlockedEndpoint? tcb = some ep) :
-    cancelArmRingNeighbours tcb = tcb.ringNeighbours := by
-  unfold cancelArmRingNeighbours; rw [h]; simp
-
 /-- WS-WQ: off both unlinking arms, nothing. -/
 @[simp] theorem cancelArmRingNeighbours_of_none (tcb : TCB)
     (hN : cancelBlockedNotification? tcb = none) (hE : cancelBlockedEndpoint? tcb = none) :
@@ -1309,19 +1303,6 @@ theorem lockSet_cancelIpcBlockingOnCore_replyArm_eq (st : SystemState)
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
   simp only [hE, hN, cancelArmRingNeighbours_of_none tcb hN hE, lockSetExtendRing_empty]
-
-/-- **WS-OD OD3.5, WS-WQ**: …and the endpoint arm declares every ring neighbour
-its unlink writes: the victim's two waiter links and its two run-leader links. -/
-theorem lockSet_cancelIpcBlockingOnCore_endpointArm_ring_write_mem (st : SystemState)
-    (victimTid : SeLe4n.ThreadId) (tcb : TCB) (ep : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
-    (hT : st.getTcb? victimTid = some tcb)
-    (hE : cancelBlockedEndpoint? tcb = some ep)
-    (ht : tcb.ringNeighbours.Names t) :
-    (tcbLock t, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
-  unfold lockSet_cancelIpcBlockingOnCore
-  rw [hT]
-  simp only [cancelArmRingNeighbours_of_blockedEndpoint tcb ep hE]
-  exact lockSetExtendRing_covers _ _ _ ht
 
 /-- WS-WQ: the notification arm declares every ring neighbour its unlink
 writes: the victim's two waiter links and its two run-leader links. -/

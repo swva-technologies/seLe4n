@@ -73,16 +73,6 @@ theorem updateTcb {st : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
     rw [SystemState.updateTcb_eq_of_some hT]
     exact insert hInv H (hSelf x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT))
 
-/-- **The checked TCB write.** -/
-theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.modifyTcb st t f = .ok st')
-    (H : endpointQueueLabelsAgree ctx st)
-    (hSelf : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
-      endpointQueueEntryLabelsAgree ctx t.toObjId (.tcb (f x))) :
-    endpointQueueLabelsAgree ctx st' := by
-  obtain ⟨tcb, hL, hSt⟩ := modifyTcb_ok_decompose h
-  exact storeObject hInv hSt H (hSelf tcb (lookupTcb_some_objects st t tcb hL))
-
 /-- **An endpoint's share, its first waiter labelled.** -/
 theorem endpoint_entry {e : SeLe4n.ObjId} {ep : Endpoint}
     (h : ∀ t, ep.waitHead = some t → ctx.threadLabelOf t = ctx.endpointLabelOf e) :
@@ -234,29 +224,9 @@ theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.T
       (endpointQueueLabelsAgree.storeObject hInv hS HQ (endpoint_entry fun u hu => ?_))
     exact removeHead_label HN (headCode HQ hE isRecv) hu
 
-/-- The removal as a kernel step. -/
-theorem endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveStep eid isRecv tid st = .ok ((), st')) :
-    EndpointHeadLabelsKept st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at hStep
-  cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st with
-  | error e => rw [hR] at hStep; cases hStep
-  | ok s => rw [hR] at hStep; cases hStep; exact endpointQueueRemove hInv hR
-
 end EndpointHeadLabelsKept
 
 namespace NtfnLabelsKept
-
-/-- The removal as a kernel step. -/
-theorem endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveStep eid isRecv tid st = .ok ((), st')) :
-    NtfnLabelsKept st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at hStep
-  cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st with
-  | error e => rw [hR] at hStep; cases hStep
-  | ok s => rw [hR] at hStep; cases hStep; exact endpointQueueRemove hInv hR
 
 end NtfnLabelsKept
 

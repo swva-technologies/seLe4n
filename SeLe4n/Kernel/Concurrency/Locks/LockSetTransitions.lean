@@ -5067,39 +5067,6 @@ theorem lockSet_consistent_base_plus_seventeen_opts
     (lockSet_consistent_base_plus_sixteen_opts base opt₁ opt₂ opt₃ opt₄ opt₅ opt₆ opt₇ opt₈ opt₉ opt₁₀ opt₁₁ opt₁₂ opt₁₃ opt₁₄ opt₁₅ opt₁₆ permitted hBase
       hOpt₁ hOpt₂ hOpt₃ hOpt₄ hOpt₅ hOpt₆ hOpt₇ hOpt₈ hOpt₉ hOpt₁₀ hOpt₁₁ hOpt₁₂ hOpt₁₃ hOpt₁₄ hOpt₁₅ hOpt₁₆) hOpt₁₇
 
-/-- **WS-RM (`v0.35.6`)**: eighteen optionals — generated one step at a time from
-the predecessor, exactly as the family already was.  `lockSet_replyRecv` reaches
-eighteen once the frame above the answered caller's reply object is declared. -/
-theorem lockSet_consistent_base_plus_eighteen_opts
-    (base : List (LockKey × AccessMode))
-    (opt₁ opt₂ opt₃ opt₄ opt₅ opt₆ opt₇ opt₈ opt₉ opt₁₀ opt₁₁ opt₁₂ opt₁₃ opt₁₄ opt₁₅ opt₁₆ opt₁₇
-      opt₁₈ : Option (LockKey × AccessMode))
-    (permitted : List LockKind)
-    (hBase : ∀ p ∈ base, p.fst.kind ∈ permitted)
-    (hOpt₁ : ∀ pp, opt₁ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₂ : ∀ pp, opt₂ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₃ : ∀ pp, opt₃ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₄ : ∀ pp, opt₄ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₅ : ∀ pp, opt₅ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₆ : ∀ pp, opt₆ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₇ : ∀ pp, opt₇ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₈ : ∀ pp, opt₈ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₉ : ∀ pp, opt₉ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₀ : ∀ pp, opt₁₀ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₁ : ∀ pp, opt₁₁ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₂ : ∀ pp, opt₁₂ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₃ : ∀ pp, opt₁₃ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₄ : ∀ pp, opt₁₄ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₅ : ∀ pp, opt₁₅ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₆ : ∀ pp, opt₁₆ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₇ : ∀ pp, opt₁₇ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₈ : ∀ pp, opt₁₈ = some pp → pp.fst.kind ∈ permitted) :
-    ∀ p ∈ (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetOfList base) opt₁) opt₂) opt₃) opt₄) opt₅) opt₆) opt₇) opt₈) opt₉) opt₁₀) opt₁₁) opt₁₂) opt₁₃) opt₁₄) opt₁₅) opt₁₆) opt₁₇) opt₁₈).pairs,
-      p.fst.kind ∈ permitted :=
-  lockSet_consistent_extendOpt _ _ _
-    (lockSet_consistent_base_plus_seventeen_opts base opt₁ opt₂ opt₃ opt₄ opt₅ opt₆ opt₇ opt₈ opt₉ opt₁₀ opt₁₁ opt₁₂ opt₁₃ opt₁₄ opt₁₅ opt₁₆ opt₁₇ permitted hBase
-      hOpt₁ hOpt₂ hOpt₃ hOpt₄ hOpt₅ hOpt₆ hOpt₇ hOpt₈ hOpt₉ hOpt₁₀ hOpt₁₁ hOpt₁₂ hOpt₁₃ hOpt₁₄ hOpt₁₅ hOpt₁₆ hOpt₁₇) hOpt₁₈
-
 -- ============================================================================
 -- SM3.B.4 — lockSet_consistent per-transition theorems
 -- ============================================================================
