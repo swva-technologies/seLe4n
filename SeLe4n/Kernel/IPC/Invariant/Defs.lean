@@ -637,13 +637,9 @@ def waitRingsConsistent (st : SystemState) : Prop :=
 /-- **Every stored thread's code fits a ring link** (`WaitRing.Fits`): what a
 ring insertion needs of the thread it links in, whose code it stores in a
 neighbour's 32-bit link.  The bookkeeping bounds every stored id
-(`tcbCodesFit_of_bookkeeping`). -/
+(`SystemState.bookkeepingAgreesBut.word_lt_two_pow_32`). -/
 def tcbCodesFit (st : SystemState) : Prop :=
   ∀ (k : SeLe4n.ObjId) (t : TCB), st.objects[k]? = some (.tcb t) → WaitRing.Fits k.word
-
-/-- The bookkeeping's id bound makes every stored thread's code fit. -/
-theorem tcbCodesFit_of_bookkeeping {st : SystemState} (h : st.bookkeepingAgrees) :
-    tcbCodesFit st := fun _ _ hk => h.word_lt_two_pow_32 hk
 
 /-- The ring a ring holder holds. -/
 theorem waitRingsConsistent.holderRing {st : SystemState} (h : waitRingsConsistent st)
