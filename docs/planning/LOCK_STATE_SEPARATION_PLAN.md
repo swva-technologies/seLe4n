@@ -1,6 +1,6 @@
 # WS-LS — Lock state separated from kernel state
 
-> **Where this stands (2026-12-26, `v0.37.202`).** Left: LS3.2–LS3.4. LS3.3 deletes `LockKind.objStore` and changes the IPC cross-core footprints, so the three rows land as one PR after WS-WQ's shared queue links (default of the 2026-12-26 placement card). Every other row has landed.
+> **Where this stands (2026-12-26, `v0.37.202`).** Left: LS3.2–LS3.4. LS3.3 deletes `LockKind.objStore` and changes the IPC cross-core footprints, so the three rows land as one PR after WS-WQ's shared queue links (the owner's placement, 2026-12-26). Every other row has landed.
 
 > **Workstream**: WS-LS (the lock words leave the kernel state; the bracket
 > becomes a ghost the compiled kernel never runs)

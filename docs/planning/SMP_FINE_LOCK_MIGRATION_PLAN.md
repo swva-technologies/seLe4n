@@ -1,6 +1,6 @@
 # SMP Fine-Lock Migration & Commit-Partitioning Plan
 
-> **Where this stands (2026-12-26, `v0.37.202`).** Left: Track D (commit partitioning, 4 PRs), unstarted. It runs after WS-CB and before WS-ET, so WS-ET's per-lock bound is proved against the final commit model (default of the 2026-12-26 placement card). Its counts and line citations are from `v0.36.205` and are re-measured when Track D starts.
+> **Where this stands (2026-12-26, `v0.37.202`).** Left: Track D (commit partitioning, 4 PRs), unstarted. It runs after WS-CB and before WS-ET, so WS-ET's per-lock bound is proved against the final commit model (the owner's placement, 2026-12-26). Its counts and line citations are from `v0.36.205` and are re-measured when Track D starts.
 
 > **Status**: **PARTIAL — 9 of 13 PRs landed** (WS-RR RR7.19, `v0.34.70`;
 > the header read "2 of 12" and "Tracks B, C and D are entirely unstarted"
