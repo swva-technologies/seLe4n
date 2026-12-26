@@ -1,3 +1,34 @@
+## v0.37.206 — Zero-target pins, first batch: arrays bounded in their types, words for the refusal ledger, the IRQ line check and the boot id check
+
+Pins only shrink here and gain no rows: the no-allocation census goes from 634
+sites to 599, the state-hold gate from 121 holds to 116, and the compiled-reach
+test-only list from 912 entries to 902.
+
+**Arrays fit the address space by type.** `WordArray` carries
+`bytes.size < USize.size`, as do capability arrays, label tables
+(`LabelMap.size_lt`, its split now a `UInt64`) and endpoint flow policies
+(`EndpointFlowPolicy.size_lt`, `size_eq`).  A read by id word either finds its
+cell or is past the table, so the cold `Nat` paths are deleted
+(`getRecCold`/`setRecCold`, `LabelMap.applyCold`,
+`EndpointFlowPolicy.maskAtCold`).  `cnodeRadixFor` caps a radix where the slots
+would not fit: 57 on a 64-bit machine, as before (`cnodeRadixFor_of_numBits`),
+and 25 on a 32-bit one (`cnodeRadixFor_of_le`).
+
+**The refusal ledger on words.** The slot successor is a byte, the counters
+saturate on 16-bit words, and the version is a 64-bit word saturating at
+`2^64 - 1` (`refusalVersionSucc_toNat`).  The theorems that read a version
+through the status word, which carries it in 59 bits, hold below `2^59`.
+
+**The derivation tree's edge bound is ghost** (`edgeBoundGhost`); the runtime
+check that the bound covers the slot links is removed, since the bound is a
+theorem of every tree (`CapDerivationTree.edges_length_le`).  The smoke trace's
+post-dispatch check count goes from 41 to 40.
+
+**Words elsewhere.** The IRQ control line check compares words
+(`irqControlLineRefusal_eq_impl`); per-core stats are read in place; the boot
+duplicate-id check scans id words (`objectIdWordsDistinct`) instead of building
+a hash set.
+
 ## v0.37.205 — Lock admission bounds, lock ordering over operations, and the code map's call resolution matching Lean's (WS-SX SX55, SX57)
 
 **SX55.1–SX55.2: admission bounds.** The ticket lock gains an execution model
