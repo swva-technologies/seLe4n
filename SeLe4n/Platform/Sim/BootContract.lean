@@ -56,7 +56,7 @@ open SeLe4n.Model
     These predicates replace the prior vacuously-true (`True`) contract and
     validate real properties of the initial state, catching configuration
     errors that would otherwise go undetected during simulation. -/
-def simBootContract : BootBoundaryContract :=
+noncomputable def simBootContract : BootBoundaryContract :=
   {
     objectTypeMetadataConsistent :=
       (default : SystemState).objects.size = 0
@@ -101,7 +101,7 @@ theorem simBootContract_objectType_holds :
     for it has been issued (`seL4_IRQControl_Get`), which puts the line in the
     IRQSignal state (`st.irqSignalLines`).
     Unsupported IRQ lines (INTID ≥ 320) have no mapping requirement. -/
-def simInterruptContract : InterruptBoundaryContract :=
+noncomputable def simInterruptContract : InterruptBoundaryContract :=
   {
     irqLineSupported := fun irq => irq.toNat < simMaxIrqId
     irqHandlerMapped := fun st irq =>

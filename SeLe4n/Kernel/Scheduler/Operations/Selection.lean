@@ -153,7 +153,7 @@ dropped. Under `currentThreadValid` (part of `schedulerInvariantBundle`), this
 branch is unreachable: the invariant guarantees the current thread resolves to
 a valid TCB. The `saveOutgoingContextChecked` variant below provides an explicit
 success indicator for callers that need to detect this (unreachable) failure. -/
-def saveOutgoingContext (st : SystemState) : SystemState :=
+noncomputable def saveOutgoingContext (st : SystemState) : SystemState :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => st
   | some outTid =>
@@ -167,7 +167,7 @@ def saveOutgoingContext (st : SystemState) : SystemState :=
     Under `currentThreadValid`, the `false` branch is unreachable. This variant
     exists for defense-in-depth: callers at API boundaries can assert on the
     success flag to surface invariant violations early. -/
-def saveOutgoingContextChecked (st : SystemState) : SystemState × Bool :=
+noncomputable def saveOutgoingContextChecked (st : SystemState) : SystemState × Bool :=
   match (st.scheduler.currentOnCore bootCoreId) with
   | none => (st, true)
   | some outTid =>
@@ -1627,7 +1627,7 @@ def descheduleAtPlacement (st : SystemState) (tid : SeLe4n.ThreadId) : SystemSta
 /-- The cores `descheduleAtPlacement` may write, read off the SAME resolver the
 step itself uses — so a footprint and its transition cannot name different
 cores, which is the divergence round 10's cut introduced. -/
-def descheduleAtPlacementCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
+noncomputable def descheduleAtPlacementCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
   match placedCoreOf? st tid with
   | some c => [c]
   | none => []

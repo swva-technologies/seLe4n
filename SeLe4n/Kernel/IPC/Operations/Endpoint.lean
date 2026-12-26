@@ -556,7 +556,7 @@ be reused by rewriting through this equality. -/
     on wake paths (notification signal, endpoint
     rendezvous, reply wake). Matches the yield/timer/switch convention
     established in AI3-A. -/
-def ensureRunnable (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def ensureRunnable (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   -- WS-ZA ZA4.5: the thread's own run-queue links say whether it is queued on
   -- the boot core (seL4's `tcbQueued`); the abstract queue is ghost state.
   if st.queuedOn bootCoreId tid then
@@ -6776,7 +6776,7 @@ expression the reply footprints' context members read: the pop writes that
 context, its stack head and the frame below whether or not a thread holds it
 (`popUnheldReplyHead` where none does), so a member keyed on the holder's answer
 would leave the unheld pop's writes undeclared. -/
-def answeredFrameHeadContextId? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredFrameHeadContextId? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   (answeredReplyObject? st target).bind (replyFrameHeadContext? st)
 
@@ -9394,7 +9394,7 @@ for backward compatibility with the existing frame-lemma infrastructure in
 codebase's error-propagation policy (AJ1-A / AI4-A). Under `ipcInvariantFull`
 the `.error` branch is unreachable — see
 `cleanupPreReceiveDonationChecked_never_errors_under_ipcInvariantFull`. -/
-def cleanupPreReceiveDonation (st : SystemState) (receiver : SeLe4n.ThreadId) : SystemState :=
+noncomputable def cleanupPreReceiveDonation (st : SystemState) (receiver : SeLe4n.ThreadId) : SystemState :=
   match lookupTcb st receiver with
   | none => st
   | some recvTcb =>
@@ -10901,7 +10901,7 @@ defined as `blockedThreadsPendingMessageConsistent` in IPC/Invariant/Defs.lean
 with preservation theorems in IPC/Invariant/WaitingThreadHelpers.lean
 (helper extraction in WS-AC Phase AC1-A). The safety argument is now both
 structural (entry path analysis above) AND formally verified. -/
-def notificationSignal (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) : Kernel Unit :=
+noncomputable def notificationSignal (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) : Kernel Unit :=
   fun st =>
     match st.getObject? notificationId with
     | some (.notification ntfn) =>
@@ -10961,7 +10961,7 @@ higher and ahead of every lower one (seL4 MCS's `tcbEPAppend` of an ordered
 queue), linked through its own TCB.  It leads the queue when the queue was empty
 or its first waiter is below the waiter's priority, which the park reads
 without the walk. -/
-def notificationWaitPark
+noncomputable def notificationWaitPark
     (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : Kernel (Option SeLe4n.Badge) :=
   fun st =>
@@ -11116,7 +11116,7 @@ consumes a pending badge, or records the queue's first waiter once the waiter
 has joined and blocks it.  A waiter that blocked is then linked into the ring
 whose first waiter was read from the notification before the park
 (`notificationWaitHeadCode`). -/
-def notificationWait
+noncomputable def notificationWait
     (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : Kernel (Option SeLe4n.Badge) :=
   fun st =>

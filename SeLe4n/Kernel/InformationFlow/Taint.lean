@@ -275,7 +275,7 @@ noncomputable instance : DecidableEq DeclassificationTaint := fun a b =>
 
 /-- WS-ZA ZA2.2: equality of two tag lists, element by element, with no
 equality instance passed (`tagsBeq_iff`). -/
-def tagsBeq : List Nat → List Nat → Bool
+noncomputable def tagsBeq : List Nat → List Nat → Bool
   | [], [] => true
   | a :: as, b :: bs => a == b && tagsBeq as bs
   | _, _ => false
@@ -289,7 +289,7 @@ theorem tagsBeq_iff : ∀ (as bs : List Nat), tagsBeq as bs = true ↔ as = bs
 /-- WS-ZA ZA2.2: the equality decision as compiled — the tag lists compared by
 `tagsBeq`, so no `Nat` equality closure is built per comparison.  Equal to the
 instance because `Decidable` is a subsingleton (`instDecidableEq_eq_impl`). -/
-def decEqImpl : DecidableEq DeclassificationTaint := fun a b =>
+noncomputable def decEqImpl : DecidableEq DeclassificationTaint := fun a b =>
   decidable_of_iff (a.saturated = b.saturated ∧ tagsBeq a.tags b.tags = true) (by
     rw [tagsBeq_iff]
     constructor
@@ -584,7 +584,7 @@ Sound as an implication about `contains` (`covers_sound`), which is the
 direction every consumer needs.  Not stated as `∀ t, b.contains t → a.contains t`
 because that quantifier ranges over an unbounded `Nat` and is not decidable in
 the shape a checker can run. -/
-def covers (a b : DeclassificationTaint) : Bool :=
+noncomputable def covers (a b : DeclassificationTaint) : Bool :=
   (!b.saturated || a.saturated) && b.tags.all (fun t => a.contains t)
 
 /-- WS-SM SM9.D.1: **`covers` is sound** — it really does imply containment at
@@ -725,7 +725,7 @@ identity at or above `2^64` saturates instead, WS-ZA ZA5.11, `insert`.) -/
 /-- WS-SM SM9.D.1: the taint accumulated from a list of identities — used by the
 propagation planners and by the fixtures, so the two build a taint the same
 way. -/
-def ofList (l : List Nat) : DeclassificationTaint :=
+noncomputable def ofList (l : List Nat) : DeclassificationTaint :=
   l.foldl (fun acc t => acc.insert t) empty
 
 /-- WS-SM SM9.D.1: `ofList` records every identity it is given. -/
@@ -1122,7 +1122,7 @@ transport owes, and the only operation here that removes a causal link.  A
 framed transport would hand its stale tags to the next unrelated content it
 carries — a false positive with nothing to do with saturation, which is why
 `staleTaint_is_not_saturation` keeps the two apart. -/
-def clearAt (tbl : TaintMap) (oid : SeLe4n.ObjId) : TaintMap :=
+noncomputable def clearAt (tbl : TaintMap) (oid : SeLe4n.ObjId) : TaintMap :=
   tbl.set oid DeclassificationTaint.empty
 
 @[simp] theorem empty_apply (oid : SeLe4n.ObjId) : empty oid = DeclassificationTaint.empty := rfl

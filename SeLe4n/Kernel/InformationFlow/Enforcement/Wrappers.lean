@@ -51,7 +51,7 @@ the source CNode's security domain to the destination CNode's security domain
 before delegating to `cspaceMintWithCdt` for CDT-tracked derivation.
 
 Returns `flowDenied` when `securityFlowsTo srcLabel dstLabel = false`. -/
-def cspaceMintChecked
+noncomputable def cspaceMintChecked
     (ctx : LabelingContext)
     (src dst : CSpaceAddr)
     (rights : AccessRightSet)
@@ -575,7 +575,7 @@ A high-domain thread signaling a low-domain notification leaks one bit of
 information; the wrapper gates on `securityFlowsTo` to prevent this.
 
 Returns `flowDenied` when `securityFlowsTo signalerLabel notificationLabel = false`. -/
-def notificationSignalChecked
+noncomputable def notificationSignalChecked
     (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId)
     (signaler : SeLe4n.ThreadId)
@@ -598,7 +598,7 @@ Cross-domain capability copy could transfer authority from a restricted domain
 to an unrestricted domain; the wrapper gates on `securityFlowsTo`.
 
 Returns `flowDenied` when `securityFlowsTo srcLabel dstLabel = false`. -/
-def cspaceCopyChecked
+noncomputable def cspaceCopyChecked
     (ctx : LabelingContext)
     (src dst : CSpaceAddr) (mask : AccessRightSet) : Kernel Unit :=
   fun st =>
@@ -616,7 +616,7 @@ flow from the source CNode's domain to the destination CNode's domain before
 delegating to `cspaceMove`.
 
 Returns `flowDenied` when `securityFlowsTo srcLabel dstLabel = false`. -/
-def cspaceMoveChecked
+noncomputable def cspaceMoveChecked
     (ctx : LabelingContext)
     (src dst : CSpaceAddr) : Kernel Unit :=
   fun st =>
@@ -724,7 +724,7 @@ gates on the two-way `notificationFlowGate`.
 
 Returns `flowDenied` unless the notification's and the waiter's labels flow
 both ways. -/
-def notificationWaitChecked
+noncomputable def notificationWaitChecked
     (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : Kernel (Option SeLe4n.Badge) :=
@@ -747,7 +747,7 @@ when it is blocked receiving — so a later lower `Signal`'s effect on the
 notification would depend on a higher thread's state.  The capabilities the
 caller holds do not admit a flow its label does not.  Refused `flowDenied`
 before any write. -/
-def bindNotificationChecked (ctx : LabelingContext) (notificationId : SeLe4n.ObjId)
+noncomputable def bindNotificationChecked (ctx : LabelingContext) (notificationId : SeLe4n.ObjId)
     (tcbId : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     if notificationFlowGate ctx notificationId tcbId then

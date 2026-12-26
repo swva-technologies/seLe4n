@@ -114,6 +114,7 @@ import SeLe4n.Kernel.Scheduler.Invariant.PerCoreInvariantSuiteInventory
 import SeLe4n.Platform.Boot
 import SeLe4n.Kernel.QueueLabels.Entry
 import SeLe4n.Testing.TheoremLivenessWitnesses
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # The Tier 3 Lean surface checks

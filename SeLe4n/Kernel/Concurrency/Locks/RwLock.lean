@@ -305,7 +305,7 @@ proofs.  The explicit name `RwLockState.decidableWf` avoids the
 auto-generated `instDecidableWf` colliding with TicketLock's anonymous
 `Decidable wf` instance when both modules are imported into the same
 build unit (e.g., `Platform.Staged`). -/
-instance RwLockState.decidableWf (s : RwLockState) : Decidable s.wf := by
+noncomputable instance RwLockState.decidableWf (s : RwLockState) : Decidable s.wf := by
   unfold RwLockState.wf
   exact inferInstance
 
@@ -2636,7 +2636,7 @@ def encodeRwLock (writerHeld : Bool) (readerCount : Nat) : RwLockEncoded :=
 reader-count).  Decoding is total but only inverse to encode when the
 reader count is below `writerBit` (which is always true in practice for
 our `numCores` ≤ 4). -/
-def decodeRwLock (e : RwLockEncoded) : Bool × Nat :=
+noncomputable def decodeRwLock (e : RwLockEncoded) : Bool × Nat :=
   if e ≥ writerBit then (true, e - writerBit) else (false, e)
 
 -- ============================================================================
@@ -3219,7 +3219,7 @@ Sum bounds the number of effective releases that must occur before
 **Tight bound** (closes audit finding M-1): for a wf state with `c`
 queued as a writer, `writerWaitDepth s c ≤ numCores - 1`.  See
 `writerWaitDepth_bounded` below. -/
-def writerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
+noncomputable def writerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
   let queueDepth := s.waiters.idxOf (c, AccessMode.write)
   let readerDepth := s.readers.length
   let writerDepth := if s.writerHeld.isSome then 1 else 0
@@ -3907,7 +3907,7 @@ def RwLockExecution.waiterAt (e : RwLockExecution) (k : Nat)
   (core, mode) ∈ (e.stateAt k).waiters
 
 /-- `waiterAt` is decidable. -/
-instance RwLockExecution.decidableWaiterAt (e : RwLockExecution) (k : Nat)
+noncomputable instance RwLockExecution.decidableWaiterAt (e : RwLockExecution) (k : Nat)
     (core : CoreId) (mode : AccessMode) :
     Decidable (e.waiterAt k core mode) := by
   unfold RwLockExecution.waiterAt
@@ -3966,7 +3966,7 @@ Strict-transition formulation: returns `none` for waiters present in
 Combined with the `e.initial = unheld` precondition that D-1.9 adopts,
 `enqueueStep` is well-defined for every waiter that appears in any
 reachable state. -/
-def RwLockExecution.enqueueStep (e : RwLockExecution)
+noncomputable def RwLockExecution.enqueueStep (e : RwLockExecution)
     (core : CoreId) (mode : AccessMode) : Option Nat :=
   (List.range (e.ops.length + 1)).find? fun k =>
     decide (k ≥ 1) &&
@@ -3976,7 +3976,7 @@ def RwLockExecution.enqueueStep (e : RwLockExecution)
 /-- **WS-SM SM2.C-defer D-1.4**: the step at which `core` is admitted as
 a holder — the smallest `k ≥ 1` such that `holderAt k core` AND
 `¬ holderAt (k-1) core`.  Same transition-edge rationale as `enqueueStep`. -/
-def RwLockExecution.admissionStep (e : RwLockExecution) (core : CoreId) : Option Nat :=
+noncomputable def RwLockExecution.admissionStep (e : RwLockExecution) (core : CoreId) : Option Nat :=
   (List.range (e.ops.length + 1)).find? fun k =>
     decide (k ≥ 1) &&
     decide (e.holderAt k core) &&
@@ -7814,7 +7814,7 @@ theorem RwLockExecution.queued_not_holder (e : RwLockExecution) (c : CoreId)
 
 /-- **WS-SM SM2.C-defer D-3.9**: the wait depth of a core queued at an
 arbitrary access mode.  `writerWaitDepth` is the `.write` instance. -/
-def queueWaitDepth (s : RwLockState) (c : CoreId) (m : AccessMode) : Nat :=
+noncomputable def queueWaitDepth (s : RwLockState) (c : CoreId) (m : AccessMode) : Nat :=
   s.waiters.idxOf (c, m) + s.readers.length + (if s.writerHeld.isSome then 1 else 0)
 
 @[simp] theorem queueWaitDepth_write (s : RwLockState) (c : CoreId) :
@@ -7822,7 +7822,7 @@ def queueWaitDepth (s : RwLockState) (c : CoreId) (m : AccessMode) : Nat :=
 
 /-- **WS-SM SM2.C-defer D-3.9**: the reader instance, named so the SM8.D
 statements about a blocked reader read as such. -/
-def readerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
+noncomputable def readerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
   queueWaitDepth s c AccessMode.read
 
 @[simp] theorem readerWaitDepth_simp (s : RwLockState) (c : CoreId) :
@@ -9249,7 +9249,7 @@ def RwLockState.coreHolds (s : RwLockState) (c : CoreId)
   | .write => s.writerHeld = some c
 
 /-- WS-SM SM3.C.4: `RwLockState.coreHolds` is decidable. -/
-instance RwLockState.coreHolds_decidable (s : RwLockState) (c : CoreId)
+noncomputable instance RwLockState.coreHolds_decidable (s : RwLockState) (c : CoreId)
     (mode : AccessMode) : Decidable (s.coreHolds c mode) := by
   unfold RwLockState.coreHolds
   cases mode <;> exact inferInstance

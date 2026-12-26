@@ -180,7 +180,7 @@ in `Invariant.lean`; the index is pointers only so this file has no
     repointed this arm: it previously named the boot-core-only
     `bootFromPlatform_singleCore_witness`, which SM4.E.1 retired once
     SM4.B made `SchedulerState.current` a per-core `Vector`. -/
-def archAssumptionConsumer : ArchAssumption → Lean.Name
+noncomputable def archAssumptionConsumer : ArchAssumption → Lean.Name
   | .deterministicTimerProgress =>
       `SeLe4n.Kernel.Architecture.deterministicTimerProgress_consumed_by_advanceTimer
   | .deterministicRegisterContext =>

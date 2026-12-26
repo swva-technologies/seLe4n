@@ -373,7 +373,7 @@ is `childIds i` — the `i`-th id the kernel draws from the untyped's id range
 (`windowObjId`, WS-SX SX53.1) — under the kind it will hold
 (`carvedObjectLock`), for each `i` below the count clamped to seL4's fan-out
 limit (`retypeFanOutLimit`). -/
-def carvedChildLocks (childKind : KernelObjectType) (childIds : Nat → ObjId) (count : Nat) :
+noncomputable def carvedChildLocks (childKind : KernelObjectType) (childIds : Nat → ObjId) (count : Nat) :
     List (LockKey × AccessMode) :=
   (List.range (min count retypeFanOutLimit)).map fun i =>
     (carvedObjectLock childKind (childIds i), .write)
@@ -612,7 +612,7 @@ passive receiver (its old head, `donationOldHeadReplyId`) and the *pop* a
 (`cleanupPreReceiveDonationChecked`: the five `preReturn*` members).  The two
 never fire on the same arm -- a rendezvous means a sender was queued -- and the
 summed footprint is `3 + 11 = 14`, inside the ceiling. -/
-def lockSet_endpointReceive (callerTid : ThreadId)
+noncomputable def lockSet_endpointReceive (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (endpointObjId : ObjId)
     (senderTid : Option ThreadId)
     (replyId : Option ReplyId := none)
@@ -896,7 +896,7 @@ perform and omitting one it does.
 The declaration remains the union over all argument values, so a caller may
 legitimately pass a thread that coincides with `callerTid` or `replyTargetTid`;
 `insertOrMerge` lubs the modes and the cardinality does not move. -/
-def lockSet_endpointReply (callerTid : ThreadId)
+noncomputable def lockSet_endpointReply (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (replyTargetTid : ThreadId)
     (donatedScId : Option SchedContextId)
     (donatedScHolderTid : Option ThreadId)
@@ -1292,7 +1292,7 @@ footprints while rewriting one tree — the later commit loses the earlier one's
 edge.  `stateLevelLock` is the declared subject for `SystemState`-level
 auxiliary structures (SM3.A.10), and it is unconditional here because these
 operations always write the CDT when they succeed. -/
-def lockSet_cspaceMint (callerTid : ThreadId)
+noncomputable def lockSet_cspaceMint (callerTid : ThreadId)
     (srcCnodeObjId dstCnodeObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
@@ -1361,7 +1361,7 @@ of the root it is installed in (`finaliseDestroyedCapabilities`), writing that
 root — its table slots, and the mappings beneath the table — and nothing else:
 the tables it takes out keep a stale record rather than being written.  A
 capability is a frame's or a table's, never both, so the member stays one. -/
-def lockSet_cspaceDelete (callerTid : ThreadId)
+noncomputable def lockSet_cspaceDelete (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetCnodeObjId : ObjId)
     (unmappedRootObjId : Option ObjId := none) : LockSet :=
   lockSetExtendOpt
@@ -1398,7 +1398,7 @@ names each child's key: child `i` is `childIds i` (`carvedChildLocks`).  The cou
 is at most `retypeBaseLocks + retypeFanOutLimit = maxLockSetSize` members
 whatever the operand; the window check refuses a larger count before anything
 is locked. -/
-def lockSet_untypedRetype (callerTid : ThreadId)
+noncomputable def lockSet_untypedRetype (callerTid : ThreadId)
     (cnodeRootObjId authCnodeObjId untypedObjId : ObjId) (childIds : Nat → ObjId)
     (dstCnodeObjId : ObjId) (childKind : KernelObjectType) (count : Nat) : LockSet :=
   lockSetOfList
@@ -1454,7 +1454,7 @@ lock a page table's own install takes (`lockSet_pageTableMap`).  The map's arm
 refuses a root with no leaf table for the address before any write
 (`asidTranslationReady`), so the member is always resolved where the arm writes
 (`vspaceMapOrRemapFromFrameCap_leafTable`). -/
-def lockSet_vspaceMap (callerTid : ThreadId)
+noncomputable def lockSet_vspaceMap (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (vspaceRootObjId : ObjId)
     (frameCnodeObjId frameObjId leafTableObjId : ObjId) : LockSet :=
   lockSetOfList
@@ -1578,7 +1578,7 @@ the syscall return `.objectNotFound`, and a target destroyed concurrently
 leaves an audit entry naming an id that no longer resolves — a fidelity
 artefact, not an authority one, since the authority came from the
 capability. -/
-def lockSet_declassify (callerTid : ThreadId) (cnodeRootObjId : ObjId)
+noncomputable def lockSet_declassify (callerTid : ThreadId) (cnodeRootObjId : ObjId)
     (targetLock : Option LockKey := none) : LockSet :=
   lockSetExtendOpt
     (lockSetOfList
@@ -1616,7 +1616,7 @@ The caller TCB stays **read**: the syscall is `.unit`-shaped
 there is no `writeReturnFrameToTcb` staging write at the committed dispatch —
 the badge this transition moves is delivered to the *receiver*, not returned
 to the signaller. -/
-def lockSet_declassifySignal (callerTid : ThreadId)
+noncomputable def lockSet_declassifySignal (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
     (waiterTid : Option ThreadId)
     (boundEndpoint : Option ObjId := none)
@@ -3948,7 +3948,7 @@ owner is then that notification (write); `leaving` names the four ring
 neighbours the removal relinks and `joining` the ones the re-insertion relinks
 (`reprioritiseRings`, `PriorityControlFootprint.lean`); both are empty for any
 other target.  The same holds for `lockSet_tcbSetMCPriority`. -/
-def lockSet_tcbSetPriority (callerTid authorityTid : ThreadId)
+noncomputable def lockSet_tcbSetPriority (callerTid authorityTid : ThreadId)
     (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
     (boundSchedContextId : Option SchedContextId)
     (queueOwner : Option QueueOwner) (leaving joining : RingNeighbours) : LockSet :=

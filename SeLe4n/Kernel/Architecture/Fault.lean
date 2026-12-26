@@ -157,7 +157,7 @@ def classifySynchronousExceptionOfEsr (esr : UInt64) : SynchronousExceptionClass
 /-- AG3-C: Classify a synchronous exception from its context — the `ESR_EL1`
     classification (`classifySynchronousExceptionOfEsr`) of the context's
     `esr`, by definition. -/
-def classifySynchronousException (ectx : ExceptionContext) : SynchronousExceptionClass :=
+noncomputable def classifySynchronousException (ectx : ExceptionContext) : SynchronousExceptionClass :=
   classifySynchronousExceptionOfEsr ectx.esr
 
 /-- Review round (PR #887): the two current-EL abort syndromes classify as a
@@ -194,7 +194,7 @@ The VM-fault payload comes from `ectx.far` / `ectx.esr`, which is the reason
 this function takes the whole `ExceptionContext` rather than the nullary
 `SynchronousExceptionClass`: a class-to-fault map has no address to report and
 could only invent one. -/
-def faultOfExceptionContext (ectx : ExceptionContext) : Option Fault :=
+noncomputable def faultOfExceptionContext (ectx : ExceptionContext) : Option Fault :=
   match classifySynchronousException ectx with
   | .svc          => none
   | .kernelAbort  => none
@@ -290,7 +290,7 @@ theorem faultOfExceptionContext_abort_prefetch_distinguishes
 delivery transition uses.  A missing TCB yields the syndrome words alone; the
 caller has already failed closed on the lookup before it gets here, so the
 arm exists for totality, not as a path. -/
-def faultContextOfThread (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def faultContextOfThread (st : SystemState) (tid : SeLe4n.ThreadId)
     (faultIP spsr : UInt64) : FaultContext :=
   match st.getTcb? tid with
   | some tcb => FaultContext.ofRegisterFile tcb.registerContext faultIP spsr
@@ -508,7 +508,7 @@ be exactly the tag's layout length, and the register array must actually hold
 that many words.  A `capFault` additionally requires its lookup failure to be
 one `encodeFault` writes: a type word seL4 defines, the length its fields
 take, and each field word the one its fault re-encodes to. -/
-def decodeFault (mi : MessageInfo) (regs : Array SeLe4n.RegValue) : Option Fault :=
+noncomputable def decodeFault (mi : MessageInfo) (regs : Array SeLe4n.RegValue) : Option Fault :=
   if regs.size < mi.length then none
   else if mi.label = FaultLabel.vmFault ∧ mi.length = 4 then
     some (.vmFault (wordAt regs 1) (wordAt regs 3) (decodeFlag (wordAt regs 2)))
@@ -635,7 +635,7 @@ the outcome abandons it.  Named because it is the quantity every statement
 about "where does the thread go next" is really about — including RR4.19's,
 where the answer for an abandoned thread being `none` *is* the progress
 property. -/
-def restartPC? : FaultReplyOutcome → Option UInt64
+noncomputable def restartPC? : FaultReplyOutcome → Option UInt64
   | .restart f => some f.pc
   | .abandon   => none
 

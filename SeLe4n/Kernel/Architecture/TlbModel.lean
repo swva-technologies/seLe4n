@@ -329,7 +329,7 @@ noncomputable def adapterFlushTlbByAsidHw (st : SystemState) (asid : ASID) : Sys
 
 /-- AG6-F: Hardware-backed per-VAddr TLB flush.
     Models the effect of `TLBI VAE1, Xt` (flush by VA at EL1). -/
-def adapterFlushTlbByVAddrHw (st : SystemState) (asid : ASID) (vaddr : VAddr) : SystemState :=
+noncomputable def adapterFlushTlbByVAddrHw (st : SystemState) (asid : ASID) (vaddr : VAddr) : SystemState :=
   { st with tlb := adapterFlushTlbByVAddr st.tlb asid vaddr }
 
 /-- AG6-F: Hardware full flush equals abstract flush at model level. -/
@@ -475,7 +475,7 @@ def tlbBarrierBracketBitmask : Nat :=
     primitives emit the bracket atomically), but the proof layer
     needs the transition so a future operation that violates the
     discipline is provably caught by `tlbBarrierComplete`. -/
-def markTlbDirty (st : SystemState) : SystemState :=
+noncomputable def markTlbDirty (st : SystemState) : SystemState :=
   { st with machine := { st.machine with
       tlbBarrierEmitted := false
       lastTlbBarrierKind := 0 } }
@@ -484,7 +484,7 @@ def markTlbDirty (st : SystemState) : SystemState :=
     full `dsb ish | isb` bracket bitmask and sets the boolean
     witness `true`.  This is the post-state of every successful
     `adapterFlushTlb*Hw` call. -/
-def markTlbBarriered (st : SystemState) : SystemState :=
+noncomputable def markTlbBarriered (st : SystemState) : SystemState :=
   { st with machine := { st.machine with
       tlbBarrierEmitted := true
       lastTlbBarrierKind := tlbBarrierBracketBitmask } }

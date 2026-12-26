@@ -923,7 +923,7 @@ Callers obtaining the token via `lifecyclePreRetypeCleanupWithToken` can
 feed the third component directly without re-deriving the cleanup
 witness; the structural opacity of `ScrubToken` ensures the token's
 provenance is auditable. -/
-def mkRetypeTarget (st : SystemState) (target : SeLe4n.ObjId)
+noncomputable def mkRetypeTarget (st : SystemState) (target : SeLe4n.ObjId)
     (hTypeMeta : ∀ obj, st.objects[target]? = some obj →
       SystemState.lookupObjectTypeMeta st target = some obj.objectType)
     (hNoStaleRefs : ∀ tcb, st.objects[target]? = some (.tcb tcb) →

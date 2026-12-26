@@ -1795,7 +1795,7 @@ set_option compiler.extract_closed false in
 /-- **The finalising delete as compiled**: refused where the address names no
 object that holds slots, as the core delete refuses it; otherwise its writes
 (`cspaceDeleteFinalisingPerformAt`), so no list or page record is built. -/
-def cspaceDeleteSlotFinalisingCells (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
+noncomputable def cspaceDeleteSlotFinalisingCells (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
     Kernel Unit :=
   fun st =>
     if cspaceDeleteFinalisingAdmitted addr st then

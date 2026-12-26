@@ -470,7 +470,7 @@ noncomputable def rpi5PlatformConfigFor (board : SeLe4n.MachineConfig) : Platfor
 /-- **WS-BP BP4.4**: the configuration the hardware boot checks on a board whose
     account selects variant `v` — `bindPlatformConfig` at the RPi5 binding
     (`bindPlatformConfig_rpi5PlatformConfigFor`). -/
-def rpi5BoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
+noncomputable def rpi5BoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
   { initialObjects := rpi5InitialObjectsFor v
     machineConfig := rpi5MachineConfigForVariant v
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5Platform)

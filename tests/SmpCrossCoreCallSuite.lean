@@ -21,6 +21,7 @@ import SeLe4n.Kernel.IPC.Invariant.DispatchPayoff
 import SeLe4n.Kernel.SyscallDispatchEntry
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM6.A — Cross-core endpoint call test suite

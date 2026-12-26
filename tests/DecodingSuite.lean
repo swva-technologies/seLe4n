@@ -14,6 +14,7 @@ import SeLe4n.Kernel.Architecture.IpcBufferRead
 import SeLe4n.Kernel.API
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-! # T-03/AC6-A: Dedicated Decoding Suite
 

@@ -17,6 +17,7 @@ import SeLe4n.Platform.FFI
 import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.HardwareCaches
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM7.D — Cache maintenance broadcast suite

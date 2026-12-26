@@ -206,7 +206,7 @@ Rust atomic operations. -/
 
 /-- **WS-SM SM2.A.2**: concrete location ID for a TicketLock's
 `serving` field. -/
-def AtomicLocation.servingOf (base : Nat) : AtomicLocation :=
+noncomputable def AtomicLocation.servingOf (base : Nat) : AtomicLocation :=
   ⟨base + 1⟩
 
 /-- **WS-SM SM2.A.2**: concrete location ID for an RwLock's packed

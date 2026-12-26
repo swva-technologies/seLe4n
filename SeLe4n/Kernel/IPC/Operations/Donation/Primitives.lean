@@ -64,7 +64,7 @@ deleted it) construct
 `ThreadId.toValid?` with `.error .invalidArgument` rejection; under
 the AL7 dispatch-gate (`validateThreadIdArg`) the rejection is
 structurally unreachable but provides defense-in-depth. -/
-def applyCallDonation
+noncomputable def applyCallDonation
     (st : SystemState)
     (callerVtid : SeLe4n.ValidThreadId) (receiverVtid : SeLe4n.ValidThreadId)
     : Except KernelError SystemState :=

@@ -366,7 +366,7 @@ def domainTimeRemainingOnCore (s : SchedulerState) (c : CoreId) : Nat :=
 def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   s.domainScheduleIndex.get c
 /-- Per-core diagnostic timeout-error log of `s` on core `c`. -/
-def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
+noncomputable def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
     List TimeoutError :=
   s.lastTimeoutErrors.get c
 /-- Is a scheduling point owed on core `c` (the reschedule-SGI accumulator)? -/
@@ -2332,7 +2332,7 @@ instance : Inhabited SystemState where
 positive length before installing the schedule. Returns `.error` on invalid
 input to prevent `switchDomainOnCore` from setting `domainTimeRemaining` to 0.
 Use this instead of directly setting `scheduler.domainSchedule`. -/
-def setDomainScheduleChecked (st : SystemState) (schedule : List DomainScheduleEntry) :
+noncomputable def setDomainScheduleChecked (st : SystemState) (schedule : List DomainScheduleEntry) :
     Except String SystemState :=
   if SchedulerState.domainScheduleAllPositive schedule then
     .ok { st with scheduler := { st.scheduler with domainSchedule := schedule } }
@@ -2616,7 +2616,7 @@ abbrev RefusalCarrying (α : Type) :=
 /-- WS-ZA ZA1.3: the specification of a refusal-carrying computation — `k`,
 with the state it was handed attached to each refusal.  Compiled, it keeps
 that state alive across `k`; a faster form proven equal to it does not. -/
-def RefusalCarrying.ofKernel (k : Kernel α) : RefusalCarrying α :=
+noncomputable def RefusalCarrying.ofKernel (k : Kernel α) : RefusalCarrying α :=
   fun st =>
     match k st with
     | .error e => .error (e, st)
@@ -3361,7 +3361,7 @@ is structural: if a bug or malicious write bypasses the wrapper and
 performs a cross-variant overwrite, the next proof obligation that
 unfolds through `lifecycleObjectTypeLockstep` fails to close, rather
 than the cross-variant write silently escaping detection. -/
-def storeObjectKindChecked (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
+noncomputable def storeObjectKindChecked (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
   fun st =>
     match st.objects[id]? with
     | none => storeObject id obj st
@@ -5191,7 +5191,7 @@ The reserved reply id 0 is refused too: a stored link of 0 reads back as no
 link (`ReplyId.ofLinkCode`), so a caller linked to it would be left
 `.blockedOnReply` with no reply object.  No reply capability names it
 (`lookupReplyCap`), so the refusal never fires on a decoded syscall. -/
-def linkReply (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def linkReply (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match st.getReply? rid with
     | some r =>
@@ -5299,7 +5299,7 @@ Fails with `.objectNotFound` if the caller TCB is absent.  Composed after
 `endpointCall` by the `.call` dispatch (Phase C-wire); the `replyCallerLinkage`
 invariant (Phase D) reads exactly this pair of links.  Standalone prep —
 unreferenced by any live path this slice, so the trace fixture is unchanged. -/
-def linkCallerReply (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Kernel Unit :=
+noncomputable def linkCallerReply (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Kernel Unit :=
   fun st =>
     match linkReply rid caller st with
     | .error e => .error e
@@ -5410,7 +5410,7 @@ any wake path that does not eager-clear the stash, so a ready server never keeps
 Reply permanently in use.  (Model-level object-store query; lives here — alongside
 `getReply?` and the reply-link helpers — so the `endpointReceiveDual` primitive can
 reject an already-stashed `rid` without an IPC→Lifecycle import cycle.) -/
-def replyIsStashed (st : SystemState) (rid : SeLe4n.ReplyId) : Bool :=
+noncomputable def replyIsStashed (st : SystemState) (rid : SeLe4n.ReplyId) : Bool :=
   st.objects.fold (init := false) fun acc _oid obj =>
     acc || match obj with
       | .tcb t =>

@@ -36,7 +36,7 @@ def purgeReplenishment (st : SystemState) (scId : SchedContextId) : SystemState 
 /-- WS-ZA ZA6.3: the cores whose replenish queue the purge of `scId` writes —
 the one its own link names, or none — read from the context alone, so a
 footprint locks the queue the purge edits and no other. -/
-def purgeReplenishCores (st : SystemState) (scId : SchedContextId) :
+noncomputable def purgeReplenishCores (st : SystemState) (scId : SchedContextId) :
     List SeLe4n.Kernel.Concurrency.CoreId :=
   match st.releaseCoreOf scId with
   | some d => [d]

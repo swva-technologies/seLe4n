@@ -55,7 +55,7 @@ bound.
 SM8.B.2's resolver, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.169` with the retype
 write set that reads it. -/
-def threadOccupiedCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
+noncomputable def threadOccupiedCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
   Concurrency.allCores.filter (threadOccupiesCore st tid)
 
 /-- **`v0.35.169`: the cores the destroy path's donation arm moves a RESERVATION
@@ -205,7 +205,7 @@ is empty.  **A SchedContext target is not an exception**: its release writes a
 replenish queue, which is not one of the six slots
 `observableSlotsConfinedToCores` covers, and which
 `preRetypeCleanupReplenishCoresOf` declares instead. -/
-def preRetypeCleanupWriteSetOf (st : SystemState) (currentObj : KernelObject) :
+noncomputable def preRetypeCleanupWriteSetOf (st : SystemState) (currentObj : KernelObject) :
     List CoreId :=
   match currentObj with
   | .tcb tcb => threadOccupiedCores st tcb.tid

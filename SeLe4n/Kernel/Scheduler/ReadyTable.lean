@@ -43,7 +43,7 @@ theorem toNat_bucketW {d p : Nat} (hd : d < 16) (hp : p < 256) :
 @[reducible] noncomputable def tailAt (a : WordArray) (d p : Nat) : UInt64 := a.get ((d * 256 + p) * 2 + 1)
 
 /-- Bitmap word `i` of domain `d`: a bit for each of the priorities `64 i … 64 i + 63`. -/
-@[reducible] def mapAt (a : WordArray) (d i : Nat) : UInt64 := a.get (8192 + d * 4 + i)
+@[reducible] noncomputable def mapAt (a : WordArray) (d i : Nat) : UInt64 := a.get (8192 + d * 4 + i)
 
 /-- Priority `p`'s bit in domain `d`'s bitmap. -/
 noncomputable def bitAt (a : WordArray) (d p : Nat) : Bool := (mapAt a d (p / 64)).toNat.testBit (p % 64)
@@ -117,7 +117,7 @@ noncomputable def tailOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
 
 /-- The highest priority with a thread queued in domain `d`, `256` when no thread
 is: the top bit of the domain's highest nonzero bitmap word. -/
-def topOf (e : RunQueueEnds) (d : Nat) : Nat :=
+noncomputable def topOf (e : RunQueueEnds) (d : Nat) : Nat :=
   if d < 16 then
     if mapAt e.arr d 3 ≠ 0 then 192 + (mapAt e.arr d 3).log2.toNat
     else if mapAt e.arr d 2 ≠ 0 then 128 + (mapAt e.arr d 2).log2.toNat

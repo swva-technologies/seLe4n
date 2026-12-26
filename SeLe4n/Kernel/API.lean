@@ -179,7 +179,7 @@ surfaces `schedulerInvariantViolation` before any scheduler write.  WS-ZA ZA4.5:
 taking the operation as a parameter lets the suites run the guard in front of the
 live per-core operations, since the single-core ones it guards here write the run
 queue only through its proof-only ghost. -/
-def withOutgoingContextChecked (op : Kernel Unit) : Kernel Unit :=
+noncomputable def withOutgoingContextChecked (op : Kernel Unit) : Kernel Unit :=
   fun st =>
     let (stSaved, ok) := saveOutgoingContextChecked st
     if ok then
@@ -561,7 +561,7 @@ Written in the shape `lookupReplyCap` checks a reply capability with.  On the co
 gate checks the same type first (`syscallTargetAccepted`), so the target is
 checked before the right for the audit pair as for every syscall, with
 `dispatchSyscallChecked_type_before_rights` the composed witness. -/
-def extractAuditAuthority (cap : Capability) : Except KernelError Unit :=
+noncomputable def extractAuditAuthority (cap : Capability) : Except KernelError Unit :=
   match cap.target with
   | .auditTrail _ => .ok ()
   | _ => .error (.invalidCapability 0)
@@ -1712,7 +1712,7 @@ Every check precedes every write.  The dispatchers hand `xf` in already read on
 the state the gate runs on (`callerExtraCapsFault?`), `none` for a syscall that
 receives on its capability, which looks no extra capability up (seL4's
 `handleRecv`). -/
-def syscallInvokeTyped (sid : SyscallId) (gate : SyscallGate)
+noncomputable def syscallInvokeTyped (sid : SyscallId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
     (op : Capability → Kernel α) : Kernel α :=
   fun st =>
@@ -2914,7 +2914,7 @@ handed in; nothing is written.
 scheduler-domain operand builder (`abiEntryLockOperands`) both read this
 definition, so the context the footprint declares and the context the transition
 configures are one reading of one extra-capability address. -/
-def resolveSchedControlConfigureTarget (callerTid : SeLe4n.ThreadId) (core : Nat)
+noncomputable def resolveSchedControlConfigureTarget (callerTid : SeLe4n.ThreadId) (core : Nat)
     (scCPtr : SeLe4n.CPtr) (len : Nat) (st : SystemState) :
     Except KernelError SeLe4n.ValidObjId :=
   if len < truncationMinimum .schedContextConfigure then .error .truncatedMessage else
@@ -3061,7 +3061,7 @@ holds (any other target is `.invalidCapability`, the answer an empty slot
 gives).  The reserved-idle refusal is the chokepoint's own
 (`syscallResolveCap_ok_not_reserved`).  `resolveVSpaceMapFrame_ok_authorised`
 is the fact the arm rests on. -/
-def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
+noncomputable def resolveVSpaceMapFrame (callerTid : SeLe4n.ThreadId) (args : VSpaceMapArgs)
     (st : SystemState) : Except KernelError (CSpaceAddr × Capability × FrameObject) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
@@ -3729,7 +3729,7 @@ looked up as the dispatch prologue's `lookupExtraCaps` looks it up — a failed
 walk is `seL4_FailedLookup`, an empty slot `invalidRoot`), then
 `lookupSlotForCNodeOp` on it by `index` and `depth`, seL4's order and answers.
 No right is required of the root: seL4's `lookupTargetSlot` checks none. -/
-def resolveIssuingSlotsAt (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
+noncomputable def resolveIssuingSlotsAt (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
     (depth : Nat) (st : SystemState) : Except KernelError (CSpaceAddr × CSpaceAddr) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
@@ -3810,7 +3810,7 @@ that is not a CNode capability — an empty root slot or target slot included �
 left, seL4's answer; the walk's own refusals are its own.  No right is required
 of either: seL4's lookup checks none.  The CNode is handed on with its slot
 count. -/
-def retypeDestinationCNode (rootCap? : Option Capability) (index : SeLe4n.CPtr)
+noncomputable def retypeDestinationCNode (rootCap? : Option Capability) (index : SeLe4n.CPtr)
     (depth : Nat) (st : SystemState) : Except KernelError (SeLe4n.ObjId × Nat) :=
   let nodeCap? : Except KernelError (Option Capability) :=
     if depth = 0 then .ok rootCap? else
@@ -3857,7 +3857,7 @@ extra capability 0 (`rootAddr`, looked up as the dispatch prologue's
 the one the root, index and depth name (`retypeDestinationCNode`), and the slot
 the window's offset in it once the window is in range (`retypeWindowRefusal`).
 The slot's emptiness is the carve's own check (`cspaceDstRefusal`). -/
-def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
+noncomputable def resolveRetypeSlots (callerTid : SeLe4n.ThreadId) (srcAddr rootAddr index : SeLe4n.CPtr)
     (depth offset count : Nat) (st : SystemState) : Except KernelError (CSpaceAddr × CSpaceAddr) :=
   match st.getTcb? callerTid with
   | none => .error .objectNotFound
@@ -4011,7 +4011,7 @@ domain and the core itself, as seL4's `createObject` takes `ksCurDomain` and
 `getCurrentCPUIndex`.  A VSpace root is carved unassigned (WS-SX SX53.2 part
 4), as seL4 carves one; `ARM_ASIDPool_Assign` gives it an ASID.  Anything else
 is `.invalidArgument`. -/
-def carveRequestOf? (st : SystemState) (executingCore : Concurrency.CoreId)
+noncomputable def carveRequestOf? (st : SystemState) (executingCore : Concurrency.CoreId)
     (newType : KernelObjectType) (sizeBits : Nat) : Except KernelError CarveRequest :=
   match newType with
   | .frame => if sizeBits = 0 then .ok .frame else .error (.invalidArgument 0)
@@ -4920,7 +4920,7 @@ either half runs), as `performPageInvocationMap` writes the slot its decode
 found.  Named so the arm and every theorem
 about it read one definition: `vspaceMapFromFrameCap_ok` is the decomposition
 each consumer takes instead of re-splitting four matches. -/
-def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+noncomputable def vspaceMapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (args : VSpaceMapArgs) : Kernel Unit :=
   fun st =>
     match resolveVSpaceMapFrame tid args st with

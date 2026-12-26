@@ -24,6 +24,7 @@ import SeLe4n.Platform.FFI
 import SeLe4n.Platform.QemuVirt.KernelMain
 import SeLe4n.Platform.QemuVirt.Exerciser
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-! # AK9 Platform Regression Suite — Phase AK9 audit remediation
 

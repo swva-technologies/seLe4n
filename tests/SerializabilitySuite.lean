@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Concurrency.LockSet
 import SeLe4n.Kernel.Concurrency.Locks.Serializability
 import SeLe4n.Kernel.Concurrency.Locks.SerializabilityInventory
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM3.E — Serializability regression suite

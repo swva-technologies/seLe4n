@@ -900,7 +900,7 @@ def switchToThreadOnCoreSucceeds (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Prop :=
   ∃ st', switchToThreadOnCore st c tid = .ok st'
 
-instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
+noncomputable instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     Decidable (switchToThreadOnCoreSucceeds st c tid) :=
   match h : switchToThreadOnCore st c tid with
   | .ok st' => .isTrue ⟨st', h⟩
@@ -912,7 +912,7 @@ def switchToThreadOnCoreRejectsRemote (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Prop :=
   switchToThreadOnCore st c tid = .error .threadOnDifferentCore
 
-instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
+noncomputable instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     Decidable (switchToThreadOnCoreRejectsRemote st c tid) :=
   match h : switchToThreadOnCore st c tid with
   | .ok _ => .isFalse (by simp [switchToThreadOnCoreRejectsRemote, h])

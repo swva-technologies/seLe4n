@@ -126,7 +126,7 @@ the store.  The object-store **table** write lock is the *sound* discipline.
 The cross-domain order is `wakeThreadLockSet_object_before_runQueue`; the runtime
 `withLockSet` acquisition (in the ascending order certified by
 `wakeThreadLockSet_pairwise_le`) is SM5.C's dispatch-loop / SM5.D work. -/
-def wakeThreadLockSet (target : CoreId) :
+noncomputable def wakeThreadLockSet (target : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .write)
   , (LockKey.runQueue target, .write) ]
@@ -1407,7 +1407,7 @@ CPU interface.  Because `.reschedule` is the lowest INTID
 table treats as a fixed hardware constant — there is no software path that can
 starve the SGI).  Computed as the count of kernel SGI kinds strictly
 higher-priority (lower INTID) than `.reschedule`. -/
-def sgiDeliveryLatencyBound : Nat :=
+noncomputable def sgiDeliveryLatencyBound : Nat :=
   (SgiKind.all.filter (fun k => k.toIntid.val < SgiKind.reschedule.toIntid.val)).length
 
 /-- WS-SM SM5.C.11: the kernel-SGI service-slot latency bound for `.reschedule`

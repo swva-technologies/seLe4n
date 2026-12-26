@@ -181,7 +181,7 @@ would only make the existing proofs' reductions longer.  Only a TCB can be
 running, so every other object kind is admitted outright
 (`retypeRunningTargetRejected_tcb` is the one reduction consumers need; the
 non-TCB arms reduce by `rfl`). -/
-def retypeRunningTargetRejected (st : SystemState) (currentObj : KernelObject) : Bool :=
+noncomputable def retypeRunningTargetRejected (st : SystemState) (currentObj : KernelObject) : Bool :=
   match currentObj with
   | .tcb tcb => threadHeldOnSomeCore st tcb.tid
   | _ => false

@@ -594,7 +594,7 @@ inductive DCacheMaintenance where
 
 /-- **WS-SM SM7.D.2**: the effect of one data-cache maintenance operation on
 one PE's view, routed to the AG8-B single-core operations. -/
-def applyDCacheMaintenance (cs : CacheState) : DCacheMaintenance → CacheState
+noncomputable def applyDCacheMaintenance (cs : CacheState) : DCacheMaintenance → CacheState
   | .cleanByVA p           => dcClean cs p
   | .invalidateByVA p      => dcInvalidate cs p
   | .cleanInvalidateByVA p => dcCleanInvalidate cs p
@@ -617,7 +617,7 @@ the same copy, so a by-VA maintenance operation that completes to the PoC has
 taken effect for every one of them.  Contrast `icInvalidateBroadcast`, which
 *does* take a reach, because instruction caches are not coherent and the
 broadcast variant of the instruction must be selected explicitly. -/
-def dcMaintenanceAllCores (views : DCacheViews) (op : DCacheMaintenance) :
+noncomputable def dcMaintenanceAllCores (views : DCacheViews) (op : DCacheMaintenance) :
     DCacheViews :=
   views.map (fun cs => applyDCacheMaintenance cs op)
 
@@ -748,7 +748,7 @@ noncomputable instance : DecidableEq KernelCodeWriteSite :=
     cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- **WS-SM SM7.D.2**: the enumeration of kernel code-write sites. -/
-def kernelCodeWriteSites : List KernelCodeWriteSite :=
+noncomputable def kernelCodeWriteSites : List KernelCodeWriteSite :=
   [.bootImageLoad, .carveScrub]
 
 /-- **WS-SM SM7.D.2** (the tripwire): every constructor is listed.  Adding a
@@ -859,7 +859,7 @@ every line of the written extent to the Point of Unification *and* drop the
 stale instruction lines, in that order.  By construction `iallu` does **not**
 qualify (`ICacheInvalidation.iallu_not_covers_cleanRangeIallu`), which is
 precisely the defect this predicate exists to detect. -/
-def dischargesPoUClean (op : ICacheInvalidation) (base : SeLe4n.PAddr)
+noncomputable def dischargesPoUClean (op : ICacheInvalidation) (base : SeLe4n.PAddr)
     (size : Nat) : Bool :=
   op.covers (.cleanRangeIallu base size)
 
@@ -894,7 +894,7 @@ The HAL emits this operand in the boot seam, in
 boot core's first scheduling point can dispatch a thread.  The HAL passes the
 typed `CleanRangeIallu` operand directly, whose op tag is `3`
 (`icMaintenanceBroadcast_cleanRangeIallu_encoding`). -/
-def bootImageIcacheOp (base : SeLe4n.PAddr) (size : Nat) : ICacheInvalidation :=
+noncomputable def bootImageIcacheOp (base : SeLe4n.PAddr) (size : Nat) : ICacheInvalidation :=
   .cleanRangeIallu base size
 
 /-- **WS-BP BP4.5** (the obligation discharged): the boot's operand discharges
@@ -940,7 +940,7 @@ memory the site writes can be fetched as instructions?
   is the link, and `carveZeroFrame_discharges_carveScrub_obligation` ties the
   carve's recorded write to it.  Carried by the write rather than recorded
   beside it, so the clean follows the zero it cleans by construction. -/
-def kernelCodeWriteEmitted : KernelCodeWriteSite → Bool
+noncomputable def kernelCodeWriteEmitted : KernelCodeWriteSite → Bool
   | .bootImageLoad => true
   | .carveScrub    => true
 
@@ -980,7 +980,7 @@ inductive CoherentAgent where
 
 /-- **WS-SM SM7.D.3**: the modelled coherent agents — exactly the platform's
 PEs. -/
-def modeledCoherentAgents : List CoherentAgent := allCores.map .core
+noncomputable def modeledCoherentAgents : List CoherentAgent := allCores.map .core
 
 /-- **WS-SM SM7.D.3**: every core is a modelled agent. -/
 theorem mem_modeledCoherentAgents (c : CoreId) :
@@ -1506,7 +1506,7 @@ Errors propagate unchanged: a failed transition changed nothing, so it owes no
 maintenance.  This is the instruction-side analogue of SM7.B.9's
 `withShootdownRound`, minus the round — `IC IALLUIS` / `IC IVAU` complete in
 the issuing instruction, with no queue and no acknowledgment. -/
-def withIcacheBroadcast (mkOp : SystemState → Option ICacheInvalidation)
+noncomputable def withIcacheBroadcast (mkOp : SystemState → Option ICacheInvalidation)
     (k : Kernel Unit) : Kernel Unit :=
   fun st =>
     let op? := mkOp st
@@ -1762,7 +1762,7 @@ instruction cache is tagged by physical address.
 
 Trace-safe: `perCoreICache ∉ projectState`, and the broadcast frames every
 field the syscall's round diff-recovery reads. -/
-def vspaceUnmapPageWithShootdownAndIcacheBroadcast (executingCore : CoreId)
+noncomputable def vspaceUnmapPageWithShootdownAndIcacheBroadcast (executingCore : CoreId)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   withIcacheBroadcast (fun st => unmapIcacheOperand st asid vaddr)
     (vspaceUnmapPageWithShootdownPerCore executingCore asid vaddr)
@@ -2069,7 +2069,7 @@ lines from a previous incarnation of the same physical page; and it is recorded
 in the emission ledger so the runtime emits the full unify sequence rather than
 a bare invalidate.  The page tables are not modified — this is a pure cache
 operation. -/
-def vspaceUnifyInstructionPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
+noncomputable def vspaceUnifyInstructionPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Kernel Unit :=
   fun st =>
     match resolveAsidRoot st asid with

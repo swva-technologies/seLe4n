@@ -830,7 +830,7 @@ Boot is the 0-anchored instance (`default_declassificationTrailWellFormed`), and
 the two writers preserve it: recording stamps `epoch + length` and leaves the
 epoch alone; draining removes `d` entries and advances the epoch by exactly `d`
 (`auditTimestampsFrom_append` / `auditTimestampsFrom_drop` are the two halves). -/
-def declassificationTrailWellFormed (st : SystemState) : Bool :=
+noncomputable def declassificationTrailWellFormed (st : SystemState) : Bool :=
   auditTimestampsFrom st.declassificationAuditEpoch st.declassificationAuditLog
 
 /-- WS-SM SM9.A.1a: at boot the epoch is `0` and the trail is empty, so the

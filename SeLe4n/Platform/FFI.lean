@@ -985,7 +985,7 @@ WS-RA RA.A.5: the 55-arm table moved to the canonical
 (`Kernel/Architecture/SyscallReturn.lean`), which also carries the inverse
 `ofDiscriminant?` and the round-trip proofs; this function is its `UInt32`
 instance so the discriminant table exists exactly once. -/
-def KernelError.toUInt32 (e : KernelError) : UInt32 :=
+noncomputable def KernelError.toUInt32 (e : KernelError) : UInt32 :=
   (SeLe4n.Model.KernelError.toDiscriminant e).toUInt32
 
 /-- WS-RA RA.A.5: the instance relationship, pinned — this `UInt32` map
@@ -1093,7 +1093,7 @@ def getKernelState : BaseIO SystemState :=
 
 /-- WS-RC R2.A.2: Apply a state-transforming function to the current
     kernel state. -/
-def updateKernelState (f : SystemState → SystemState) : BaseIO Unit :=
+noncomputable def updateKernelState (f : SystemState → SystemState) : BaseIO Unit :=
   kernelStateRef.modify f
 
 /-- The word `retypedObjectIdWord` answers when there is no carved object to
@@ -2341,7 +2341,7 @@ no frame, nothing is staged into their saved context, and the core resumes
 whichever thread the committed state runs on it, or the idle loop
 (`Architecture.restoreTargetOnCore`).  An unresolvable syscall id fails closed
 to the unit frame. -/
-def syscallReturnOutcome (syscallId : UInt32) (st : SystemState)
+noncomputable def syscallReturnOutcome (syscallId : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) : Architecture.SyscallOutcome :=
   let withheld :=
     match st.getTcb? tid with
@@ -2540,7 +2540,7 @@ has no frame (`.blocks`).  Every other syscall replies to a `Call` or receives, 
 outcome is the operation's shape (`syscallReturnOutcome`): a `Call` to an
 invocation with no value writes `x0` and `x1` alone (`frameForShape_unit`,
 seL4's `replyFromKernel_success_empty`), a receive what it staged. -/
-def syscallSuccessOutcome (syscallNum opCode : UInt32) (st : SystemState)
+noncomputable def syscallSuccessOutcome (syscallNum opCode : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) : Architecture.SyscallOutcome :=
   if Syscall.numberReturnsNothing syscallNum then
     match syscallReturnOutcome opCode st tid with
@@ -4823,7 +4823,7 @@ Equal to the specification through `syscallDispatchFromAbiWords_eq`. -/
     another core still held its unsaved registers.  What remains is this
     reference path, exercised by `tests/SyscallDispatchSuite.lean`
     (SD-020..SD-023).  New code must not call it. -/
-def suspendThreadInner (tid : UInt64) : BaseIO UInt32 := do
+noncomputable def suspendThreadInner (tid : UInt64) : BaseIO UInt32 := do
   let st ← getKernelState
   let threadId := (⟨tid⟩ : SeLe4n.ThreadId)
   match threadId.toValid? with

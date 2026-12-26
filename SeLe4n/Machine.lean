@@ -2200,7 +2200,7 @@ theorem writeReg_of_ge (rf : RegisterFile) (r : RegName) (v : UInt64) (h : ¬ r.
 noncomputable def readMem (ms : MachineState) (addr : PAddr) : UInt8 :=
   ms.memory addr
 
-def writeMem (ms : MachineState) (addr : PAddr) (value : UInt8) : MachineState :=
+noncomputable def writeMem (ms : MachineState) (addr : PAddr) (value : UInt8) : MachineState :=
   { ms with memory := fun a => if a = addr then value else ms.memory a }
 
 -- ============================================================================
@@ -2260,7 +2260,7 @@ noncomputable def readMemChecked (ms : MachineState) (addr : PAddr) : Option UIn
 
 /-- AK7-C (F-M01): Bounds-checked memory write. Returns `some ms'` when the
     write is permitted by `addrInRange`, `none` otherwise. -/
-def writeMemChecked (ms : MachineState) (addr : PAddr) (value : UInt8) :
+noncomputable def writeMemChecked (ms : MachineState) (addr : PAddr) (value : UInt8) :
     Option MachineState :=
   if ms.addrInRange addr then some (writeMem ms addr value) else none
 

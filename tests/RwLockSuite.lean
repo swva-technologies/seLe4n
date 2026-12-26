@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.C.21 (tests) — RwLock test suite

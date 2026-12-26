@@ -13,6 +13,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreDispatch
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.E — Per-core idle thread test suite

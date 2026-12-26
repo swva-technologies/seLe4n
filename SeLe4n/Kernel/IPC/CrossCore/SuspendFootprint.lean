@@ -128,7 +128,7 @@ The IPC cancel (`cancelIpcKeepingContexts`: objects and the key hook's flags),
 `clearPendingState`, the `.Inactive` store, the release removal (a replenish
 queue, which no observable slot is) and the yield-link cancel are per-core
 silent and contribute nothing. -/
-def suspendThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def suspendThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List CoreId :=
   match st.getTcb? vtid.val with
   | none => []
@@ -144,7 +144,7 @@ the release removal's purge core (`releaseRemoveThreadCores`), read at the state
 that removal runs on — the spine re-run to G6, exactly as the transition runs
 it.  seL4's `suspend` neither unbinds the victim's context nor returns a loan,
 so this is the only replenish queue it writes. -/
-def suspendThreadReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def suspendThreadReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     : List CoreId :=
   match st.getTcb? vtid.val with
   | none => []
@@ -159,7 +159,7 @@ def suspendThreadReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId)
 
 /-- **`v0.35.170`: the live `.tcbSuspend` arm's scheduler-domain footprint**,
 every core read off the state the transition reads it from. -/
-def schedLockSet_suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def schedLockSet_suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (suspendThreadOnCoreWriteSet st vtid executingCore)
     (suspendThreadReplenishCores st vtid)

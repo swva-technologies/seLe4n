@@ -42,7 +42,7 @@ stashed it and still waits (`Reply.stasherCode`, `replyStashedAt`). -/
 /-- The thread the reply a receive names is busy with (`busyReplyHolderCode`),
 if it names one: the thread whose IPC the receive cancels, read off the state
 the receive is handed. -/
-def busyReplyHolder? (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def busyReplyHolder? (st : SystemState) (tid : SeLe4n.ThreadId)
     (replyId? : Option SeLe4n.ReplyId) : Option SeLe4n.ThreadId :=
   match replyId? with
   | none => none

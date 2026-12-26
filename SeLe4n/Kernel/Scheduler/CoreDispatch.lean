@@ -151,7 +151,7 @@ that is true whether the outgoing thread was descheduled, lowered, or
 destroyed.  The executing core is excluded by construction, so a single-core
 build (where it is the only core) emits nothing — the same inertness the object
 rules maintain. -/
-def currentSlotChangeSgis (pre post : SystemState) (execCore : CoreId) :
+noncomputable def currentSlotChangeSgis (pre post : SystemState) (execCore : CoreId) :
     List (CoreId × SgiKind) :=
   (SeLe4n.Kernel.Concurrency.allCores.filter (fun c =>
       (c != execCore) && (post.scheduler.currentOnCore c != pre.scheduler.currentOnCore c))).map
@@ -161,7 +161,7 @@ def currentSlotChangeSgis (pre post : SystemState) (execCore : CoreId) :
 table (the object index they walked is a ghost).  What they warrant does not
 depend on the table's order: `mem_objectRuleSgis` names each one by the object
 that warrants it. -/
-def objectRuleSgis (pre post : SystemState) (execCore : CoreId) : List (CoreId × SgiKind) :=
+noncomputable def objectRuleSgis (pre post : SystemState) (execCore : CoreId) : List (CoreId × SgiKind) :=
   post.objects.fold [] fun acc oid _ =>
     (crossCoreSgiBody pre post execCore oid).elim acc (· :: acc)
 
@@ -189,7 +189,7 @@ transition `pre → post` warrants, derived from the state diff — one per *rem
 (`TCB.schedKey`) changed,
 coalesced by target core.  This is the dispatch for the generic syscall path, which
 returns only a post-state. -/
-def computeCrossCoreSgis (pre post : SystemState) (execCore : CoreId) : List (CoreId × SgiKind) :=
+noncomputable def computeCrossCoreSgis (pre post : SystemState) (execCore : CoreId) : List (CoreId × SgiKind) :=
   SeLe4n.Kernel.Concurrency.dedupCrossCoreSgis
     (objectRuleSgis pre post execCore ++ currentSlotChangeSgis pre post execCore)
 
@@ -258,7 +258,7 @@ capture before the transition consumes the pre-state (KSC-1). -/
   caller?.isSome && (post.scheduler.currentOnCore execCore).isNone
 
 /-- `localSuccessorNeededFrom` with the caller read off the pre-state. -/
-def localSuccessorNeeded (pre post : SystemState) (execCore : CoreId) : Bool :=
+noncomputable def localSuccessorNeeded (pre post : SystemState) (execCore : CoreId) : Bool :=
   localSuccessorNeededFrom (pre.scheduler.currentOnCore execCore) post execCore
 
 /-- WS-SM SM8.B (PR #861 review round 17): **run the executing core's scheduler
@@ -313,7 +313,7 @@ theorem handleRescheduleSgiOnCore_total (st : SystemState) (c : CoreId) :
   · rfl
 
 /-- `scheduleLocalSuccessorFrom` with the caller read off the pre-state. -/
-def scheduleLocalSuccessor (pre post : SystemState) (execCore : CoreId) : SystemState :=
+noncomputable def scheduleLocalSuccessor (pre post : SystemState) (execCore : CoreId) : SystemState :=
   scheduleLocalSuccessorFrom (pre.scheduler.currentOnCore execCore) post execCore
 
 /-- WS-SM SM8.B: the rule is **inert unless the executing core was vacated** —
@@ -985,7 +985,7 @@ noncomputable instance : DecidableEq ContextSwitchSite :=
     cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 /-- WS-SM SM8.B: the enumeration. -/
-def contextSwitchSites : List ContextSwitchSite :=
+noncomputable def contextSwitchSites : List ContextSwitchSite :=
   [.timerPreemption, .rescheduleSgi, .suspendReschedule, .vacatedCoreSuccessor]
 
 /-- WS-SM SM8.B (the tripwire): every constructor is listed.  A new site that

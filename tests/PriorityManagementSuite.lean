@@ -12,6 +12,7 @@ import SeLe4n.Testing.StateBuilder
 import SeLe4n.Kernel.SchedContext.PriorityManagement
 import SeLe4n.Kernel.SchedContext.Types
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (bootCoreId

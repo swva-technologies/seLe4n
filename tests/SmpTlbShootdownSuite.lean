@@ -27,6 +27,7 @@ import SeLe4n.Model.State
 import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.HardwareCaches
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM7.A + SM7.B — TLB shootdown descriptor, state + protocol suite

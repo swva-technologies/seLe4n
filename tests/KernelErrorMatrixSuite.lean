@@ -30,6 +30,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # AN11-A — KernelError variant cross-syscall coverage matrix (H-20)

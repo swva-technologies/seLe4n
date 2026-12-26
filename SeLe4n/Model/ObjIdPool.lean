@@ -520,7 +520,7 @@ theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32)
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
-def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4n.ObjId → Bool) :
+noncomputable def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4n.ObjId → Bool) :
     ObjIdPool :=
   ofRangeWith base size fits present _ _ rfl rfl
 

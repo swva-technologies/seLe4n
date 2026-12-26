@@ -498,7 +498,11 @@ domain always names a row of a core's ready-queue table. -/
 structure DomainId where
   /-- The domain's place among the kernel's domains. -/
   index : Fin numDomains
-deriving DecidableEq, Inhabited
+deriving DecidableEq
+
+/-- `DomainId`'s default, domain 0, for proofs: no kernel code asks for one, so it
+compiles to nothing. -/
+noncomputable instance : Inhabited DomainId := ⟨⟨⟨0, by decide⟩⟩⟩
 
 /-- The domain's number. -/
 @[inline] def DomainId.val (d : DomainId) : Nat := d.index.val

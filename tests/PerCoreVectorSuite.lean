@@ -12,6 +12,7 @@ import SeLe4n.Prelude
 import SeLe4n.Kernel.Concurrency.Types
 import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Platform.Sim.Contract
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM4.A — Per-core `Vector` bootstrap test suite

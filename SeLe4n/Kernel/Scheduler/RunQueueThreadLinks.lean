@@ -381,7 +381,7 @@ theorem queuedOn_eq_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
 /-- WS-ZA ZA4.5: the priority thread `t` is queued at on core `c`, read from
 its TCB; `none` when it is not queued there.  Under the link agreement it is the
 queue's `priorityOf` (`runQueueRefinedOnCore.queuedPriorityOn`). -/
-def queuedPriorityOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
+noncomputable def queuedPriorityOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     Option SeLe4n.Priority :=
   if (st.runLinkOn c t).queued then some (st.runLinkOn c t).prio else none
 

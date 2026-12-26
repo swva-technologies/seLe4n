@@ -185,7 +185,7 @@ def empty : LockSet :=
 @[simp] theorem empty_pairs : empty.pairs = [] := rfl
 
 /-- WS-SM SM3.B: singleton `LockSet` — a transition holding exactly one lock. -/
-def singleton (l : LockKey) (m : AccessMode) : LockSet :=
+noncomputable def singleton (l : LockKey) (m : AccessMode) : LockSet :=
   { pairs := [(l, m)],
     hUniqueKeys := by
       simp only [List.map_cons, List.map_nil]

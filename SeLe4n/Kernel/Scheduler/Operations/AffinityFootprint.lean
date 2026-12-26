@@ -42,7 +42,7 @@ function of the *argument* (`setThreadCpuAffinity_determineTargetCore_eq`).
 
 SM8.B.2's write set, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.167`. -/
-def setThreadCpuAffinityWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def setThreadCpuAffinityWriteSet (st : SystemState) (tid : SeLe4n.ThreadId)
     (affinity : Option CoreId) : List CoreId :=
   [determineTargetCore st tid, affinity.getD Concurrency.bootCoreId]
 
@@ -60,7 +60,7 @@ is the guard read here, off the **same** TCB the transition reads it off, on the
 Empty where the thread holds no reservation, which
 `setThreadCpuAffinityWithMigration_replenishQueueOnCore_of_no_context` is the
 exactness half of. -/
-def setThreadCpuAffinityReplenishCores (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def setThreadCpuAffinityReplenishCores (st : SystemState) (tid : SeLe4n.ThreadId)
     (affinity : Option CoreId) : List CoreId :=
   match (st.getTcb? tid).bind (fun tcb => tcb.schedContextBinding.scId?) with
   | some _ => [determineTargetCore st tid, affinity.getD Concurrency.bootCoreId]
@@ -134,7 +134,7 @@ theorem setThreadCpuAffinityWithMigration_replenishQueueOnCore_ne (st st' : Syst
         vacateForAffinityChange_replenishQueueOnCore]
 
 /-- **`v0.35.167`: the live `.tcbSetAffinity` arm's scheduler-domain footprint.** -/
-def schedLockSet_setThreadCpuAffinityOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def schedLockSet_setThreadCpuAffinityOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
     (affinity : Option CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (setThreadCpuAffinityWriteSet st tid affinity)
     (setThreadCpuAffinityReplenishCores st tid affinity)

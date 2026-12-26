@@ -127,7 +127,7 @@ def set (a : WordArray) (i : Nat) (v : UInt64) : WordArray :=
     (v >>> 48).toUInt8).set! (8 * i + 7) (v >>> 56).toUInt8)⟩
 
 /-- The number of whole words. -/
-def size (a : WordArray) : Nat := a.bytes.size / 8
+noncomputable def size (a : WordArray) : Nat := a.bytes.size / 8
 
 @[simp] theorem bytes_size_set (a : WordArray) (i : Nat) (v : UInt64) :
     (a.set i v).bytes.size = a.bytes.size := by

@@ -356,7 +356,7 @@ def applyMachineConfig (ist : IntermediateState) (config : MachineConfig) :
 
     Returns `.error` with a descriptive message on failure. Successful
     calls agree with `applyMachineConfig` (same state construction). -/
-def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig) :
+noncomputable def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig) :
     Except String IntermediateState :=
   if !config.wellFormed then
     .error "applyMachineConfig: MachineConfig fails well-formedness (AK9-F / P-M05)"
@@ -723,7 +723,7 @@ def bootFromPlatform (config : PlatformConfig) : IntermediateState :=
     The pre-interrupts boot continues to be available via `bootFromPlatform`
     for contexts (negative-state tests, boot-invariant bridge proofs) that
     specifically need the reset-state `interruptsEnabled = false`. -/
-def bootFromPlatformWithInterrupts (config : PlatformConfig) : IntermediateState :=
+noncomputable def bootFromPlatformWithInterrupts (config : PlatformConfig) : IntermediateState :=
   bootEnableInterruptsOp (bootFromPlatform config)
 
 /-- AK9-G: Full HAL-parity boot produces an IntermediateState with interrupts
@@ -3864,7 +3864,7 @@ theorem installIdleThread_objects_ne (ist : IntermediateState)
        broken.  SM5, when wiring idle through any `wellFormed`-checked path,
        either installs valid idle roots or formalises an explicit idle-thread
        exemption in `KernelObject.wellFormed`. -/
-def bootFromPlatformWithIdleThreads (config : PlatformConfig) : IntermediateState :=
+noncomputable def bootFromPlatformWithIdleThreads (config : PlatformConfig) : IntermediateState :=
   SeLe4n.Kernel.Concurrency.allCores.foldl installIdleThread (bootFromPlatform config)
 
 /-- **WS-SM SM4.G**: folding `installIdleThread` over a list of cores all

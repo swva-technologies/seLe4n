@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Concurrency.LockBridge
 import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Platform.FFI
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.D.3 — Lock-bridge RAII combinator regression suite

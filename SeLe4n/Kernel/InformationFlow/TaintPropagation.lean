@@ -254,7 +254,7 @@ on any arm that reaches a writer of `SystemState.declassificationAuditLog` while
 this returns `false`.  That is what makes it safe for `applySyscallTaint` to skip
 the trail diff on the other 32 arms — the skip is licensed by a checked
 reachability fact, not by this list being remembered. -/
-def syscallRecordsDeclassification : SyscallId → Bool
+noncomputable def syscallRecordsDeclassification : SyscallId → Bool
   -- WS-SM SM8.C.9: the declassification authority — `declassifyObjectFromCore`
   -- appends the hop it authorized.
   | .declassify => true
@@ -306,7 +306,7 @@ message and a delivered badge, the badge being both of its physical fields (a
 zero badge differs from no badge only in `hasPendingBadge`).  Anything else an arm writes is out of scope by
 this definition — which is what makes `.cspaceMint`'s `.inert` classification a
 scope statement rather than the (false, for that arm) self-loop claim. -/
-def contentTrackedFields : List (String × String) :=
+noncomputable def contentTrackedFields : List (String × String) :=
   [("TCB", "pendingMessage"), ("Notification", "hasPendingBadge"),
    ("Notification", "pendingWord")]
 
@@ -422,7 +422,7 @@ structure TaintPlan where
 
 Inert *and* non-originating: an arm that records a downgrade is not inert in the
 sense that matters here, whatever its content-flow class. -/
-def TaintPlan.inert : TaintPlan := {}
+noncomputable def TaintPlan.inert : TaintPlan := {}
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -529,7 +529,7 @@ none.
 a CNode holds no tracked content — see the out-of-scope note above for why a
 root carrier both falsified `staleTaint_is_not_saturation` and was redundant with
 the edges declared where content actually flows. -/
-def senderTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
+noncomputable def senderTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     : List TaintFlowEdge :=
   match (st.getEndpoint? epId).bind (·.recvHead) with
   | some receiver => [{ sink := receiver.toObjId, source := tid.toObjId }]
@@ -574,7 +574,7 @@ flow to the receiver admits the completion: the plan is read without the
 labelling, and a declared edge the arm does not take only adds provenance, the
 direction this module may err in.  The notification is not cleared for the same
 reason (a clear the arm did not earn would drop provenance). -/
-def boundSignalTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) : List TaintFlowEdge :=
+noncomputable def boundSignalTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) : List TaintFlowEdge :=
   let k := boundSignalTaintCode st tid
   if k = 0 then [] else [{ sink := tid.toObjId, source := ⟨k⟩ }]
 
@@ -610,7 +610,7 @@ CSpace root feeds the consuming subject — hand an unrelated later downgrade an
 forbids.  A future decision to track capability provenance at slot granularity
 has to delete `senderTaintEdges_content_only`, and it would restore the sinks on
 **both** orderings at once, which is now possible because both orderings transfer. -/
-def receiverTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) :
+noncomputable def receiverTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) :
     List TaintFlowEdge :=
   boundSignalTaintEdges st tid ++
   match (st.getEndpoint? epId).bind (·.sendHead) with
@@ -621,7 +621,7 @@ def receiverTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n
 
 The reply message travels from the replying server to the caller the reply
 object records, which is the thread the arm resolves through `reply.caller`. -/
-def replyTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
+noncomputable def replyTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     List TaintFlowEdge :=
   match (st.getReply? rid).bind (·.caller) with
   | some caller => [{ sink := caller.toObjId, source := tid.toObjId }]
@@ -650,7 +650,7 @@ safe direction), exactly as `syscallOperandCap?` itself declines to gate.
 WS-SX SX6.1: a message naming an extra capability that does not look up skips
 the reply leg (seL4-MCS `handleInvocation` with `isBlocking = false`), so it
 declares no edge: no content reaches the caller. -/
-def replyRecvReplyLegEdges (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvReplyLegEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List TaintFlowEdge :=
   if (callerExtraCapsFault? st tid decoded.msgInfo.extraCaps).isSome then []
   else
@@ -752,7 +752,7 @@ flows to the receiver (`{receiver, tid}`) and the notification is cleared
 (`applySyscallTaint`) and is empty for an ordinary signal, whose `nid` holds
 nothing.  With no waiter the badge is stored, so the signaller's content joins
 onto the notification — where it stays until a `.notificationWait` consumes it. -/
-def signalTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) :
+noncomputable def signalTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) :
     List TaintFlowEdge :=
   match signalDelivery st nid with
   | .stored => [{ sink := nid, source := tid.toObjId }]
@@ -774,7 +774,7 @@ The wait reads the notification's stored-badge taint, then the notification is
 object holds nothing afterwards and its taint must not outlive the content — the
 content-derived model, which the clear (running after the flow has read `pre`)
 supplies without disturbing what the waiter received. -/
-def waitTaintEdges (tid : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) : List TaintFlowEdge :=
+noncomputable def waitTaintEdges (tid : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) : List TaintFlowEdge :=
   [{ sink := tid.toObjId, source := nid }]
 
 /-- **The edges a syscall declares whatever its receive operand resolves to**:
@@ -784,7 +784,7 @@ syscall.  The reply runs before the receive capability is read (seL4's
 does not depend on the receive operand: a receive capability refused on entry
 whose reply still answers runs the reply (the after-reply route), and its
 content must carry its provenance to the caller there too. -/
-def replyRecvOperandFreeEdges (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvOperandFreeEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List TaintFlowEdge :=
   if decoded.syscallId = .replyRecv then replyRecvReplyLegEdges st tid decoded else []
 
@@ -804,7 +804,7 @@ is: a syscall added tomorrow fails to elaborate here too, so a ninth
 be a missed chain, the one direction this module must never err in.  Only the
 per-arm *shape* fallbacks stay wildcards, since they are the wrong-capability
 refusals described above, sound for every present and future target shape. -/
-def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List TaintFlowEdge :=
   match syscallOperandCap? st tid decoded.capAddr with
   | none => replyRecvOperandFreeEdges st tid decoded
@@ -904,7 +904,7 @@ finding.  On the bound path the badge goes straight into the bound thread's
 against it must not be originated onto it.  It is not *cleared* either — a badge
 already stored there keeps its content and its provenance — which is why this is
 a separate list rather than more entries in `cleared`. -/
-def signalBypassedNotification (st : SystemState) (nid : SeLe4n.ObjId) :
+noncomputable def signalBypassedNotification (st : SystemState) (nid : SeLe4n.ObjId) :
     List SeLe4n.ObjId :=
   match signalDelivery st nid with
   | .toBound _ => [nid]
@@ -970,7 +970,7 @@ forgetting.
 
 Bypassed, not cleared: an object that *is* holding content keeps both the content
 and its provenance, exactly as on the bound-signal path above. -/
-def declassifyBypassedTarget (st : SystemState) (targetId : SeLe4n.ObjId) :
+noncomputable def declassifyBypassedTarget (st : SystemState) (targetId : SeLe4n.ObjId) :
     List SeLe4n.ObjId :=
   if declassifyTargetHoldsContent st targetId then [] else [targetId]
 
@@ -1014,7 +1014,7 @@ Separate from `contentFlowBypassed` rather than an arm of it, because that
 function is about what a *content-moving* delivery reached and `.declassify`
 moves nothing — folding them would make "inert arms bypass nothing" unprovable
 for the twenty-nine arms where it is still exactly true. -/
-def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List SeLe4n.ObjId :=
   -- Total on `SyscallId` with no wildcard, like the three content-flow
   -- planners: a second bare-downgrade syscall added tomorrow must decide its
@@ -1049,7 +1049,7 @@ nothing here — the fact `syscallTaintPlan_eq_inert` rests on. -/
   cases hSid : decoded.syscallId <;> simp_all
 
 /-- WS-SM SM9.D.10: the objects a content-moving syscall's delivery bypassed. -/
-def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List SeLe4n.ObjId :=
   match syscallOperandCap? st tid decoded.capAddr with
   | none => []
@@ -1160,7 +1160,7 @@ def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.7: **the plan a syscall runs**, from its classification. -/
-def syscallTaintPlan (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def syscallTaintPlan (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : TaintPlan :=
   -- Set from its own classifier, not from the content-flow class: `.declassify`
   -- is `.inert` and records, so folding the two would silence exactly the arm
@@ -1257,12 +1257,12 @@ the tie that lets a consumer read either one. -/
 
 /-- WS-SM SM9.D.8: apply the declared flows, reading every source from the
 **pre**-state table so the update is simultaneous rather than order-dependent. -/
-def applyTaintFlow (pre : TaintMap) (edges : List TaintFlowEdge) (tbl : TaintMap) :
+noncomputable def applyTaintFlow (pre : TaintMap) (edges : List TaintFlowEdge) (tbl : TaintMap) :
     TaintMap :=
   edges.foldl (fun t e => t.joinAt e.sink (pre e.source)) tbl
 
 /-- WS-SM SM9.D.12: forget the provenance of every destroyed object. -/
-def applyTaintClears (cleared : List SeLe4n.ObjId) (tbl : TaintMap) : TaintMap :=
+noncomputable def applyTaintClears (cleared : List SeLe4n.ObjId) (tbl : TaintMap) : TaintMap :=
   cleared.foldl (fun t o => t.clearAt o) tbl
 
 /-- WS-SM SM9.D.13a: **the events this syscall recorded**, recovered from the
@@ -1290,7 +1290,7 @@ noncomputable def recordedSince (preEpoch preLength : Nat) (post : SystemState) 
 read off the ring's slots — the post-state's window from `preLength` on,
 without building the trail.  `recordedSince` as compiled
 (`recordedSince_eq_ring`). -/
-def recordedSinceOfRing (preEpoch preLength : Nat) (post : SystemState) :
+noncomputable def recordedSinceOfRing (preEpoch preLength : Nat) (post : SystemState) :
     List DeclassificationEvent :=
   if preEpoch = post.declassificationAudit.epoch then
     post.declassificationAudit.entriesFrom preLength
@@ -1303,7 +1303,7 @@ def recordedSinceOfRing (preEpoch preLength : Nat) (post : SystemState) :
 
 /-- WS-SM SM9.D.13a: the events a commit from `pre` to `post` recorded — the
 diff since `pre`'s epoch and trail length (`recordedSince`). -/
-def newlyRecordedEvents (pre post : SystemState) : List DeclassificationEvent :=
+noncomputable def newlyRecordedEvents (pre post : SystemState) : List DeclassificationEvent :=
   recordedSince pre.declassificationAuditEpoch pre.declassificationAudit.length post
 
 /-- WS-SM SM9.D.13a: **on a pure append the diff IS the appended suffix.**
@@ -1401,7 +1401,7 @@ dropped as a pair, per event, rather than filtered afterwards by key: the
 afterwards-filter cannot tell which event a `(subject, t)` pair came from, which
 is how round 7 removed the target half and left the actor half naming an
 identity its subject never released. -/
-def originationTags (noRelease : List SeLe4n.ObjId)
+noncomputable def originationTags (noRelease : List SeLe4n.ObjId)
     (events : List DeclassificationEvent) : List (SeLe4n.ObjId × Nat) :=
   events.flatMap fun e =>
     if noRelease.contains e.targetObject then []
@@ -1441,7 +1441,7 @@ skipped here only when it demonstrably has nothing to contribute.  For an arm th
 *does* record, nothing changes: the tags are still recovered from the trail's own
 diff, so what a downgrade originates is still the record it wrote, and a new
 declassifying syscall still originates the day it lands. -/
-def planOriginationTags (plan : TaintPlan) (pre post : SystemState) :
+noncomputable def planOriginationTags (plan : TaintPlan) (pre post : SystemState) :
     List (SeLe4n.ObjId × Nat) :=
   if plan.originates then originationTags plan.noRelease (newlyRecordedEvents pre post) else []
 
@@ -1549,7 +1549,7 @@ theorem liveTaintEdges_mem_or_no_content (post : SystemState) {edges : List Tain
 origination-seeded pre-state taint), then clears, then origination — the flows and
 the originations on the keys the committed state holds as a thread or a
 notification (the guard). -/
-def taintStepTable (plan : TaintPlan) (origins : List (SeLe4n.ObjId × Nat))
+noncomputable def taintStepTable (plan : TaintPlan) (origins : List (SeLe4n.ObjId × Nat))
     (preTaint : TaintMap) (post : SystemState) : TaintMap :=
   applyOrigination (liveOriginationTags plan post origins)
     (applyTaintClears plan.cleared
@@ -1896,7 +1896,7 @@ words in the order the plan lists their edges (`receiveTaintStep_eq`). -/
 (the cleared and bypassed keys left out), each a join or a clear of the words
 of its key.  The flows' sources are read from `preTaint`, the pre-state's
 taint seeded with this commit's originations. -/
-def applyTaintStep (plan : TaintPlan) (origins : List (SeLe4n.ObjId × Nat))
+noncomputable def applyTaintStep (plan : TaintPlan) (origins : List (SeLe4n.ObjId × Nat))
     (preTaint : TaintMap) (post : SystemState) : SystemState :=
   let seed := applyOrigination origins preTaint
   let s₁ := plan.edges.foldl (fun s e => joinTaintAt s e.sink (seed e.source).toWords) post
@@ -2265,7 +2265,7 @@ reason:
   above keeps the full tag list, which is what carries the fresh event to the
   receiver that actually took the badge.  `taintWriteKeys` is unaffected, since
   it unions the cleared list in anyway. -/
-def applySyscallTaint (plan : TaintPlan) (pre post : SystemState) : SystemState :=
+noncomputable def applySyscallTaint (plan : TaintPlan) (pre post : SystemState) : SystemState :=
   -- Bound once, and taken only when the plan says the syscall could have
   -- appended.  `newlyRecordedEvents` is `post.log.drop pre.log.length`, so each
   -- evaluation is two O(n) walks with n bounded only at the SM9.A 256-entry
@@ -3211,7 +3211,7 @@ The sink of every declared edge — the object content reaches.  Sources are
 *read*, so they are not in the write set (a read lock on the source suffices,
 which is what `lockSet_notificationSignal`'s `.read` on the signaller's TCB
 already is). -/
-def taintFlowSinks (plan : TaintPlan) : List SeLe4n.ObjId :=
+noncomputable def taintFlowSinks (plan : TaintPlan) : List SeLe4n.ObjId :=
   plan.edges.map (·.sink)
 
 /-- WS-SM SM9.D.17: **the objects an origination tags.**
@@ -3235,12 +3235,12 @@ So `lockSet_declassify` holds the actor TCB in **write** mode and carries the
 resolved target's own lock, and `lockSet_declassifySignal` inherits the
 notification write from the signal it wraps.
 `lockSet_declassify_originationKeys_write_mem` is the checkable form. -/
-def taintOriginationKeys (plan : TaintPlan) (pre post : SystemState) : List SeLe4n.ObjId :=
+noncomputable def taintOriginationKeys (plan : TaintPlan) (pre post : SystemState) : List SeLe4n.ObjId :=
   (planOriginationTags plan pre post).map (·.fst)
 
 /-- WS-SM SM9.D.17: **the full write set** — flow sinks, cleared ids, and
 origination targets. -/
-def taintWriteKeys (plan : TaintPlan) (pre post : SystemState) : List SeLe4n.ObjId :=
+noncomputable def taintWriteKeys (plan : TaintPlan) (pre post : SystemState) : List SeLe4n.ObjId :=
   taintFlowSinks plan ++ plan.cleared ++ taintOriginationKeys plan pre post
 
 /-- WS-SM SM9.D.17: an origination writes nothing when the commit appended no

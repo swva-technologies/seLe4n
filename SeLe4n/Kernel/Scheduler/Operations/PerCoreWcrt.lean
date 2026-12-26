@@ -362,7 +362,7 @@ scheduler tick is `cyclesPerTick`, a lock critical section is `tCs` cycles); the
 sum is the algebraic upper bound on the total time from a thread becoming runnable
 to its syscall completing — the scheduling delay plus the in-kernel lock-wait.  R5
 bounded only the first summand; SM5.J adds the second. -/
-def WCRT_smp (D L_max N B P : Nat) (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
+noncomputable def WCRT_smp (D L_max N B P : Nat) (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
   Liveness.wcrtBound D L_max N B P + WCRT_lockSet lockSet tCs
 
 /-- SM5.J.2: the combined bound splits into the R5 scheduling-latency term and the
@@ -544,7 +544,7 @@ processor cycles, with `cyclesPerTick` cycles per tick and `tCs` already in cycl
 makes the sum genuinely commensurate: `cyclesPerTick · wcrtBound + WCRT_lockSet`.
 `WCRT_smp` is the `cyclesPerTick = 1` special case (operands pre-scaled to a shared
 base). -/
-def WCRT_smp_cycles (cyclesPerTick D L_max N B P : Nat)
+noncomputable def WCRT_smp_cycles (cyclesPerTick D L_max N B P : Nat)
     (lockSet : List (LockKey × AccessMode)) (tCs : Nat) : Nat :=
   cyclesPerTick * Liveness.wcrtBound D L_max N B P + WCRT_lockSet lockSet tCs
 

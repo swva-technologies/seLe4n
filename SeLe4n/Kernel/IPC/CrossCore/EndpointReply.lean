@@ -1365,7 +1365,7 @@ disagree about which frame is answered or which frame sits above it.
 frame — the shape a *delegated* reply capability answering a middle caller
 creates.  On every reply of the nested Call pattern it is `none` and the splice
 is the identity. -/
-def answeredReplyFrameAbove? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredReplyFrameAbove? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.ReplyId :=
   ((st.getTcb? target).bind (·.replyObject)).bind (replyFrameAbove? st)
 
@@ -1398,7 +1398,7 @@ splice and the member live.
 
 Composed exactly as the frame-above member is, so the footprint and the splice
 read one answer to "which frame sits below the cut". -/
-def answeredReplyFrameBelow? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredReplyFrameBelow? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.ReplyId :=
   (answeredReplyObject? st target).bind (replyFrameBelow? st)
 
@@ -1513,7 +1513,7 @@ when the replier's frame asks to transfer capabilities.  The footprint does not
 see the reply capability's grant right, so the member is declared whenever the
 frame asks, granted or not: a superset of what the transfer writes, never a
 subset. -/
-def replyInstallCNode? (st : SystemState) (replier target : SeLe4n.ThreadId) :
+noncomputable def replyInstallCNode? (st : SystemState) (replier target : SeLe4n.ThreadId) :
     Option SeLe4n.ObjId :=
   if (replyCapRequest st replier true).isSome then (receiverCapSlot? st target).map (·.cnode)
   else none
@@ -1526,7 +1526,7 @@ so no per-object lock covers them, and `stateLevelLock` is their declared
 subject, as on the send, call and receive installs.  Read off the same
 resolver as the CNode member, so the two members agree on whether the reply
 installs. -/
-def replyInstallCdtLock? (st : SystemState) (replier target : SeLe4n.ThreadId) :
+noncomputable def replyInstallCdtLock? (st : SystemState) (replier target : SeLe4n.ThreadId) :
     Option (LockKey × AccessMode) :=
   (replyInstallCNode? st replier target).map (fun _ => (stateLevelLock, AccessMode.write))
 
@@ -1554,7 +1554,7 @@ frame above; `applyReplyDonationOnCore` writes the SchedContext, the **holder**
 (`sc.boundThread`, set `.unbound`) and the answered caller again (the rebind).  So
 the holder takes `donatedScHolderTid`, with the recipient needing no member
 because it *is* `target`. -/
-def lockSet_endpointReplyOnCore (st : SystemState) (replier : SeLe4n.ThreadId)
+noncomputable def lockSet_endpointReplyOnCore (st : SystemState) (replier : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (target : SeLe4n.ThreadId) : LockSet :=
   -- WS-SM SM6.D: the reply consumes the first-class Reply object the caller
   -- (`target`) is blocked on — `target.replyObject` (its forward C-link, set by
@@ -1803,7 +1803,7 @@ Keyed on `receiveRendezvousLinkedCaller?`: seL4 donates through `reply_push`, wh
 runs only where the receive links the caller to the reply, so a `Call` whose cap
 grants no reply, or a receive with no reply object, donates nothing and declares
 no SchedContext lock. -/
-def receiveRendezvousDonatedSc? (st : SystemState) (endpointObjId : SeLe4n.ObjId)
+noncomputable def receiveRendezvousDonatedSc? (st : SystemState) (endpointObjId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) : Option SeLe4n.SchedContextId :=
   (receiveRendezvousLinkedCaller? st endpointObjId suppliesReply).bind fun sender =>
     callDonationSchedContext? st sender receiver
@@ -1901,7 +1901,7 @@ theorem receivePreReturn?_of_no_sender (st : SystemState) (endpointObjId : SeLe4
 /-- WS-OD (`v0.35.4`): the head, the frame below it and the outer caller the
 pre-receive return reaches, derived from `receivePreReturn?`'s context -- the
 pop's own three stack objects, in the modes the pop takes them. -/
-def receivePreReturnStack? (st : SystemState) (endpointObjId : SeLe4n.ObjId)
+noncomputable def receivePreReturnStack? (st : SystemState) (endpointObjId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) :
     Option SeLe4n.ReplyId × Option SeLe4n.ReplyId × Option SeLe4n.ThreadId :=
   match (receivePreReturn? st endpointObjId receiver).map (·.1) with
@@ -1928,7 +1928,7 @@ CNode, read from the pre-state through the expression the transfer itself reads
 `getReceiveSlots`), when the dequeued sender asks to transfer capabilities
 (`receiveInstallsCaps`).  The slot may lie in any CNode the receiver's CSpace
 reaches, so it is declared on its own rather than as the receiver's root. -/
-def receiveInstallCNode? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveInstallCNode? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) : Option SeLe4n.ObjId :=
   if receiveInstallsCaps st endpointId then (receiverCapSlot? st receiver).map (·.cnode)
   else none
@@ -2109,7 +2109,7 @@ by `RecvArgs.replyCPtr` in the caller's own message registers and resolved
 against the caller's CSpace by `resolveRecvReplyId`.  It is a decoded operand,
 not a fact about the endpoint, so reading it from `st` here would be inventing a
 second resolution beside the dispatcher's. -/
-def lockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def lockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (replyId : Option SeLe4n.ReplyId := none) : LockSet :=
   -- The CNode of the receiver's receive slot, which the install writes
@@ -3852,7 +3852,7 @@ Relocated for the reason `endpointSendWriteSet`'s docstring gives: the
 scheduler-domain footprint below is production and
 `InformationFlow/NonInterferenceCrossCore.lean`, where this was declared, is
 staged and imports `Kernel.API`. -/
-def endpointReceiveDualWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointReceiveDualWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (executingCore : CoreId) : List CoreId :=
   match st.getEndpoint? endpointId with
   | some ep =>

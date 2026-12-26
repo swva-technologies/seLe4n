@@ -21,6 +21,7 @@ import SeLe4n.Testing.StateBuilder
 -- the boundary that calls it, which is where a refused declassification's
 -- attributed record is written.
 import SeLe4n.Platform.FFI
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM8.A / SM8.B / SM8.C / SM8.D — per-core observable state, non-interference, declassification audit and fine-lock information flow

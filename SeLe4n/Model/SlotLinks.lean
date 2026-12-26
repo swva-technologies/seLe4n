@@ -1891,7 +1891,7 @@ theorem linkHasChild_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)
 breadth-first walk with each node's children read off its links
 (`linkChildrenOf`).  Equal to the tree's under the links' agreement
 (`linkDescendantsOf_eq`). -/
-def linkDescendantsOf (st : SystemState) (root : SlotRef) : List SlotRef :=
+noncomputable def linkDescendantsOf (st : SystemState) (root : SlotRef) : List SlotRef :=
   go st.cdt.edgeBound [root] {} []
 where
   go : Nat → List SlotRef → Std.HashSet SlotRef → List SlotRef → List SlotRef

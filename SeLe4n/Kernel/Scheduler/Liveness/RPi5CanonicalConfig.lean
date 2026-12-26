@@ -111,7 +111,7 @@ noncomputable instance (c : DeploymentSchedulingConfig) : Decidable c.wellFormed
 * `configDefaultTimeSlice = 1000` — 1 ms timer-tick quantum default.
 * `admissibleUtilisation = 750` — 75 % hard admission ceiling, leaves
   25 % headroom for kernel overhead / interrupt service. -/
-def rpi5CanonicalConfig : DeploymentSchedulingConfig :=
+noncomputable def rpi5CanonicalConfig : DeploymentSchedulingConfig :=
   { timerFrequencyHz := 54_000_000
     cbsPeriodTicks := 10_000
     maxPriorityBands := 256

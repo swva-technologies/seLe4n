@@ -1448,7 +1448,7 @@ def timerTickBudgetOnCorePreempts (st : SystemState) (c : CoreId) (tid : SeLe4n.
     (tcb : TCB) (hTcb : st.getTcb? tid = some tcb) : Prop :=
   (timerTickBudgetOnCore st c tid tcb hTcb).2 = true
 
-instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) :
     Decidable (timerTickBudgetOnCorePreempts st c tid tcb hTcb) := by
   unfold timerTickBudgetOnCorePreempts; infer_instance

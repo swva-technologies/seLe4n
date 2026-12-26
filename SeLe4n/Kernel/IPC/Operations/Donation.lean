@@ -375,7 +375,7 @@ Self-migration — a shared home core, and in particular every single-core
 configuration — is a definitional no-op
 (`migrateSchedContextReplenishment_noop`), so this is exactly the single-core
 donation there (`applyCallDonationOnCore_eq_of_sharedHome`). -/
-def applyCallDonationOnCore
+noncomputable def applyCallDonationOnCore
     (st : SystemState)
     (callerVtid receiverVtid : SeLe4n.ValidThreadId)
     (donorHome doneeHome : CoreId) : Except KernelError SystemState :=

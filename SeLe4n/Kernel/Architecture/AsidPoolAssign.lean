@@ -385,7 +385,7 @@ set_option compiler.extract_closed false in
 handed (`withAsidBound`), then the root's ASID written in its slot
 (`storeVSpaceRootWith`, a `modifyObject`), so neither the pool table, the pool's
 array, the object table nor the root is copied. -/
-def asidPoolAssignImpl (pool : SeLe4n.ObjId) (rootId : SeLe4n.ObjId) : Kernel Unit := fun st =>
+noncomputable def asidPoolAssignImpl (pool : SeLe4n.ObjId) (rootId : SeLe4n.ObjId) : Kernel Unit := fun st =>
   match asidPoolAssignChecks pool rootId st with
   | .error e => .error e
   | .ok (_, a) =>

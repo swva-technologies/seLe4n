@@ -91,7 +91,7 @@ so a footprint keyed on the home core would be false there.
 **WS-ZA ZA6.4**: and the bound thread's home core, where the configure places
 the context's fresh refill (seL4-MCS's `postpone` of a context whose refill is
 not yet released), so the segment is the purge's core and the placement's. -/
-def schedContextConfigureReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedContextConfigureReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId) :
     List CoreId :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId scObjId) with
   | some sc => SchedContextOps.purgeReplenishCores st (SeLe4n.SchedContextId.ofObjId scObjId) ++
@@ -124,7 +124,7 @@ argument here, so this reads it directly.
 
 SM8.B.2's write set, moved here from the staged non-interference module at
 `v0.35.168`. -/
-def schedContextBindWriteSet (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
+noncomputable def schedContextBindWriteSet (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
   [determineTargetCore st tid]
 
 /-- **`v0.35.168`: the live `.schedContextBind` arm's scheduler-domain
@@ -138,7 +138,7 @@ is placed on its home core rather than left off every queue with a reservation
 it cannot spend.  This docstring said that closing the divergence "widens the run
 segment"; it did not, because the segment is the **home core** either way — the
 placement inserts on exactly the core the re-bucket already wrote. -/
-def schedLockSet_schedContextBindOnCore (st : SystemState) (tid : SeLe4n.ThreadId) :
+noncomputable def schedLockSet_schedContextBindOnCore (st : SystemState) (tid : SeLe4n.ThreadId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (schedContextBindWriteSet st tid) (schedContextBindWriteSet st tid)
 
@@ -174,7 +174,7 @@ because the operation reads both.
 
 SM8.B.2's write set, moved here from the staged non-interference module at
 `v0.35.168`. -/
-def schedContextUnbindWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedContextUnbindWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId) :
     List CoreId :=
   match SchedContextOps.schedContextBoundThread? st scObjId with
   | some tid => determineTargetCore st tid :: (runningCoreOf? st tid).toList
@@ -189,7 +189,7 @@ and the segment is that one core (or none, for a context on no queue).  It was
 every core on the gone-TCB arm while the purge had no core to read and swept
 them all.  Read on the pre-state: the stages before the purge move no release
 link (`schedContextUnbind_replenishQueueOnCore_ne_of_tcb`). -/
-def schedContextUnbindReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedContextUnbindReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId) :
     List CoreId :=
   match SchedContextOps.schedContextBoundThread? st scObjId with
   | some _ => SchedContextOps.purgeReplenishCores st (SeLe4n.SchedContextId.ofObjId scObjId)
@@ -197,7 +197,7 @@ def schedContextUnbindReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId)
 
 /-- **`v0.35.168`: the live `.schedContextUnbind` arm's scheduler-domain
 footprint.** -/
-def schedLockSet_schedContextUnbindOnCore (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedLockSet_schedContextUnbindOnCore (st : SystemState) (scObjId : SeLe4n.ObjId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (schedContextUnbindWriteSet st scObjId)
     (schedContextUnbindReplenishCores st scObjId)

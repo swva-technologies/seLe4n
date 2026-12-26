@@ -376,12 +376,12 @@ def wellFormed (p : DomainFlowPolicy) : Prop :=
   p.isReflexive ∧ p.isTransitive
 
 /-- Trivial policy: all flows allowed (flat lattice). -/
-def allowAll : DomainFlowPolicy :=
+noncomputable def allowAll : DomainFlowPolicy :=
   { canFlow := fun _ _ => true }
 
 /-- Strict linear policy for `n` domains: domain `a` can flow to domain `b`
 iff `a.id ≤ b.id`. This creates a total order 0 ≤ 1 ≤ ... ≤ n-1. -/
-def linearOrder : DomainFlowPolicy :=
+noncomputable def linearOrder : DomainFlowPolicy :=
   { canFlow := fun src dst => decide (src.id ≤ dst.id) }
 
 end DomainFlowPolicy
@@ -615,7 +615,7 @@ def threshold (b : Nat) (lower upper : SecurityLabel) : LabelMap :=
   ⟨ByteArray.empty, b, lower.code, upper.code⟩
 
 /-- `f` below `n`, and `f n` at every index from `n` on. -/
-def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
+noncomputable def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
   ⟨⟨(Array.range n).map (fun i => (f i).code)⟩, 0, (f n).code, (f n).code⟩
 
 @[simp] theorem apply_const (l : SecurityLabel) (n : Nat) : (const l).apply n = l := by
@@ -627,7 +627,7 @@ def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
 /-- `m` with the labels of the first `n` ids (or of its own table, if that is
 longer) read off `f`; past them, `m`'s own.  A harness overrides a few ids of a
 context this way, `f` answering `m.apply` at every id it does not override. -/
-def overlay (m : LabelMap) (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
+noncomputable def overlay (m : LabelMap) (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
   { m with bytes := ⟨(Array.range (max n m.bytes.size)).map fun i => (f i).code⟩ }
 
 theorem apply_threshold (b : Nat) (lower upper : SecurityLabel) (n : Nat) :
@@ -676,7 +676,7 @@ def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
   simp [legacyMaskAllows]
 
 /-- A domain relation's mask over the four legacy domains. -/
-def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
+noncomputable def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
   (List.range 16).foldl
     (fun m k => if r (.ofNat (k / 4)) (.ofNat (k % 4)) then m ||| ((1 : UInt64) <<< k.toUInt64) else m) 0
 
@@ -754,18 +754,18 @@ def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option Domain
   if m == 0xFFFF then none else some ⟨legacyMaskAllows m⟩
 
 /-- No endpoint carries an override. -/
-def noOverride : EndpointFlowPolicy := {}
+noncomputable def noOverride : EndpointFlowPolicy := {}
 
 /-- The mask of an optional override (`0xFFFF` for none). -/
-def maskOf : Option DomainFlowPolicy → UInt64
+noncomputable def maskOf : Option DomainFlowPolicy → UInt64
   | none => 0xFFFF
   | some q => legacyMaskOf q.canFlow
 
 /-- Every endpoint carries the same override. -/
-def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy := { maskTail := maskOf q }
+noncomputable def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy := { maskTail := maskOf q }
 
 /-- `f` for each endpoint below `n`, and `f ⟨n⟩` for every endpoint from `n` on. -/
-def ofFn (n : Nat) (f : SeLe4n.ObjId → Option DomainFlowPolicy) : EndpointFlowPolicy :=
+noncomputable def ofFn (n : Nat) (f : SeLe4n.ObjId → Option DomainFlowPolicy) : EndpointFlowPolicy :=
   { maskLo := ⟨(Array.range n).map (fun i => (maskOf (f (SeLe4n.ObjId.ofNat i))).toUInt8)⟩
     maskHi := ⟨(Array.range n).map (fun i => ((maskOf (f (SeLe4n.ObjId.ofNat i))) >>> 8).toUInt8)⟩
     maskTail := maskOf (f (SeLe4n.ObjId.ofNat n)) }
@@ -1136,7 +1136,7 @@ theorem defaultLabelingContext_separates_no_threads
     exercised under a genuinely separated deployment labeling is
     `harnessLabelingContext`; a two-domain production labeling is
     `confinedLabelingContext`. -/
-def testLabelingContext : LabelingContext :=
+noncomputable def testLabelingContext : LabelingContext :=
   {
     objectLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
     threadLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
@@ -1647,7 +1647,7 @@ theorem indexPartitionedDeploymentLabeling_separatedThreads
     inherits that constructor's validity and admission unconditionally.  The
     two members the tree uses are `confinedLabelingContext` (production) and
     `harnessLabelingContext` (the simulation harness and the fixtures). -/
-def indexPartitionedLabelingContext (upperDomainBase lowerWitness : Nat)
+noncomputable def indexPartitionedLabelingContext (upperDomainBase lowerWitness : Nat)
     (lowerLabel upperLabel : SecurityLabel) (hLabels : lowerLabel ≠ upperLabel)
     (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
@@ -1729,7 +1729,7 @@ theorem indexPartitionedLabelingContext_threadLabel_above
     the `DeploymentLabeling` source and both facts are theorems of every
     binding (`PlatformBinding.labeling_admitted`,
     `PlatformBinding.labeling_valid`) rather than proofs it demands. -/
-def confinedLabelingContext (upperDomainBase lowerWitness : Nat)
+noncomputable def confinedLabelingContext (upperDomainBase lowerWitness : Nat)
     (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) : LabelingContext :=
   indexPartitionedLabelingContext upperDomainBase lowerWitness
@@ -1848,7 +1848,7 @@ theorem harnessLowerWitnessIndex_below_boundary :
     a demonstration of cross-domain denial: the information-flow suites build
     their own separated labelings for that, and `confinedLabelingContext` is the
     production shape. -/
-def harnessLabelingContext : LabelingContext :=
+noncomputable def harnessLabelingContext : LabelingContext :=
   indexPartitionedLabelingContext harnessSeparationBoundary harnessLowerWitnessIndex
     SecurityLabel.publicLabel SecurityLabel.kernelTrusted (by decide)
     harnessLowerWitnessIndex_admissible harnessLowerWitnessIndex_below_boundary
@@ -1871,7 +1871,7 @@ def simSeparationBoundary : Nat := 0xFF00
 /-- WS-SX SX53.3 part 3.7.4.13: the simulation bindings' labeling source —
     the harness labeling's labels and lower witness, at
     `simSeparationBoundary`. -/
-def simDeploymentLabeling : DeploymentLabeling :=
+noncomputable def simDeploymentLabeling : DeploymentLabeling :=
   indexPartitionedDeploymentLabeling simSeparationBoundary harnessLowerWitnessIndex
     SecurityLabel.publicLabel SecurityLabel.kernelTrusted (by decide)
     harnessLowerWitnessIndex_admissible (by decide)
@@ -1896,7 +1896,7 @@ theorem harnessLabelingContext_separatedThreads :
     above it, so the labeling meets the same obligation a deployment does.
 
     `harnessLabelingContext` is the `publicLabel` member of this family. -/
-def uniformFixtureLabelingContext (insideLabel outsideLabel : SecurityLabel)
+noncomputable def uniformFixtureLabelingContext (insideLabel outsideLabel : SecurityLabel)
     (hLabels : insideLabel ≠ outsideLabel) : LabelingContext :=
   indexPartitionedLabelingContext harnessSeparationBoundary harnessLowerWitnessIndex
     insideLabel outsideLabel hLabels

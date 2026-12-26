@@ -81,7 +81,7 @@ def PagePermissions.ofNat (n : Nat) : PagePermissions :=
 
 /-- WS-K-D: Encode `PagePermissions` as a `Nat` bitfield.
 Companion to `ofNat` for round-trip proofs. -/
-def PagePermissions.toNat (p : PagePermissions) : Nat :=
+noncomputable def PagePermissions.toNat (p : PagePermissions) : Nat :=
   (if p.read then 1 else 0) |||
   (if p.write then 2 else 0) |||
   (if p.execute then 4 else 0) |||
@@ -552,7 +552,7 @@ descriptor can name, and the one every carve that creates a frame produces. -/
 def wellFormed (f : FrameObject) : Prop :=
   f.base.toNat % SeLe4n.pageBytes = 0
 
-instance (f : FrameObject) : Decidable f.wellFormed :=
+noncomputable instance (f : FrameObject) : Decidable f.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
 
 /-- **WS-SX SX43 (D72): the frame's mode refuses a mapping granting the right
@@ -730,7 +730,7 @@ and the one every carve produces. -/
 def wellFormed (p : PageTableObject) : Prop :=
   p.base.toNat % SeLe4n.pageBytes = 0
 
-instance (p : PageTableObject) : Decidable p.wellFormed :=
+noncomputable instance (p : PageTableObject) : Decidable p.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
 
 end PageTableObject
@@ -759,7 +759,7 @@ theorem VSpaceRoot.beq_refl (a : VSpaceRoot) : (a == a) = true := by
 namespace CNode
 
 
-def empty : CNode :=
+noncomputable def empty : CNode :=
   ofSlots 0 []
 
 /-- Construct an empty CNode of radix `rw` (`2 ^ rw` slots). -/
@@ -4009,7 +4009,7 @@ The match has **no** wildcard: a kernel object that starts carrying its own id
 must be classified here, rather than silently answering `true`.  The six that
 carry none answer `true` because the question does not arise for them, which is
 a different fact from "not checked". -/
-def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
+noncomputable def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
   match obj with
   | .tcb t => t.tid.toObjId == key
   | .schedContext sc => sc.scId.toObjId == key
@@ -4025,7 +4025,7 @@ def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
 
 set_option compiler.extract_closed false in
 /-- T5-C: `wellFormed` is decidable for all object kinds, enabling runtime validation. -/
-instance (obj : KernelObject)
+noncomputable instance (obj : KernelObject)
     (objects : SeLe4n.ObjId → Option KernelObject) :
     Decidable (obj.wellFormed objects) := by
   unfold wellFormed
