@@ -86,7 +86,7 @@ Each fact is stated once, here, and the rows cite it by its letter.
   frozen snapshot that F5 also listed are deleted (`v0.37.197`, `v0.37.198`).
   What is left is any reuse a later change adds, which UC11's lifetime
   evidence and UC5's backstop catch.
-- **F6. User pages are zeroed at their carve.** The carve zeroes a frame
+- **F6. User pages are zeroed at their carve (until UC8).** The carve zeroes a frame
   (`PhysicalWrite.zeroPage` → `apply_physical_write`,
   `rust/sele4n-hal/src/user_translation.rs:354`). A RAM frame maps only as
   Normal write-back (`frameMappingAdmissible`, `SeLe4n/Kernel/API.lean:4814`).
@@ -245,18 +245,30 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 - **Acceptance.** About 35 census sites (the words above) leave the pin; the
   carve pins are unchanged; the new negative case refuses.
 
-### UC8 — The reset clears the region, preemptibly
+### UC8 — Clearing as seL4 does it: at the reset, preemptibly
 
-- **Work.** A carve from index 0 (the reset, F4) clears the untyped's region a
-  fixed chunk at a time, with a preemption point between chunks, as seL4's
-  `resetUntypedCap` does, through the physical-write ledger. The carve that
-  follows takes cells already zero. A frame's zeroing at its carve stays (F6,
-  seL4's `clearMemory`).
+- **Work** (taken from WS-VZ's VZ3.20, which the hypervisor plan now marks
+  done here).
+  - A carve from index 0 (the reset, F4) clears the untyped's region below its
+    free index a fixed chunk at a time, with a preemption point after each, as
+    seL4's `resetUntypedCap` does, through the physical-write ledger; the
+    backstop (`region::admit_page_zero`) is asked before each chunk.
+  - The boot hands out untypeds marked fully used, so their first retype
+    clears them (seL4 `src/kernel/boot.c`).
+  - A carve no longer zeroes a frame, page table or VSpace root
+    (`CarveRequest.scrubAt`, `RetypePerform.lean`); a frame's creation only
+    cleans the cache, as seL4's does. F6 is restated: every byte a new object
+    or frame covers is zero because its range was cleared at a reset.
+  - The preemption follows WS-ET's contract, so WS-ET's ET4 covers this walk.
+- **Proofs.** `frameCleared_before_capability`: every byte a new object or
+  frame covers is zero when its capability is created.
 - **Boundary.** A reset over the largest untyped stops at its first preemption
   point and finishes on restart; a restarted reset resumes at its saved chunk.
   The chunk is held by `SeLe4n.Testing.LoopBounds` (a bounded row, not owed).
+  The longest stretch with interrupts masked is one chunk.
 - **Acceptance.** A new reading for a preempted reset and its restart, each
-  0; every other reading unchanged.
+  0; a frame carve after a reset writes no zero; every other reading
+  unchanged.
 
 ### UC9 — Carve the kernel kinds into their range (D8)
 
@@ -351,13 +363,13 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 ### UC12 — Lifetime evidence per kind (D2), and closure
 
 - **Work.** One QEMU scenario per kind: carve; delete and revoke (every cell
-  freed, the range's live count 0); reset the untyped; carve a frame over the
-  same bytes (the zero passes). A leaked-cell hook (an exerciser-only build)
-  keeps one cell alive past its delete.
+  freed, the range's live count 0); reset the untyped (its clear passes the
+  backstop); carve a frame over the same bytes. A leaked-cell hook (an
+  exerciser-only build) keeps one cell alive past its delete.
 - **Boundary.** With the hook, the leaked cell's range reads live count 1 and
-  the zero halts (UC5's backstop).
+  the reset's clear halts (UC5's backstop).
 - **Acceptance.** Each kind reads live count 0 after its delete, and its reset
-  and zero pass; the hook run halts at the zero with the range named.
+  passes; the hook run halts at the reset's clear with the range named.
 - **Closure duty.** The full documentation sweep against WS-UC's final tree
   (spec, GitBook chapters on untyped memory, retype and the heap, README
   metrics, `docs/DEVELOPMENT.md`, `docs/CLAIM_EVIDENCE_INDEX.md`, the debt
@@ -404,4 +416,4 @@ at any time: `WordArray.get`, `set`, `getRec`, `setRec` (24), `ObjIdPool.popN`,
 |-----------|------|------|
 | The retype's size check | `decodeUntypedInvocation` (`src/object/untyped.c`): it aligns the free index to the object size, then answers `seL4_NotEnoughMemory` when `(untypedFreeBytes >> objectSize) < nodeWindow` | UC7, UC11 |
 | The reset | `resetUntypedCap` (`src/object/untyped.c`): when `ensureNoChildren` succeeds, it clears the region a chunk at a time with a preemption point between, and sets the free index to 0. Bytes freed earlier return only here | F4, UC5, UC8, UC12 |
-| No user mapping covers untyped memory that holds objects | The retype carves only the free region (l4v's `pspace_no_overlap` and `valid_untyped`), and a non-device frame is cleared when it is retyped (`clearMemory`). So no frame capability names bytes that hold a live object | F6, UC5 (zero-page guard), UC12 |
+| No user mapping covers untyped memory that holds objects | The retype carves only the free region (l4v's `pspace_no_overlap` and `valid_untyped`), and an untyped's memory is cleared at its reset, so a frame carved from it is already zero and its creation only cleans the cache (re-read against seL4's `createObject` at UC8's start). So no frame capability names bytes that hold a live object | F6, UC5 (the backstop), UC8, UC12 |
