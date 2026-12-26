@@ -92,10 +92,10 @@ theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n
     · rw [ite_eq_right (by omega), ite_eq_right hc, ite_eq_right hi]
 
 /-- The stack with room for `n` ids holding those of `a`, from the bottom. -/
-def stackOf (n : Nat) (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) : WordVec n :=
+def stackOf (n : Nat) (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) : WordVec n :=
   WordVec.ofFn (fun i => (a.getD i.val ⟨0⟩).word) h
 
-theorem stackIds_stackOf {n : Nat} (h : n ≤ 2 ^ 60) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
+theorem stackIds_stackOf {n : Nat} (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
     stackIds (stackOf n h a) a.size = a := by
   apply Array.ext_getElem?
   intro i
@@ -490,15 +490,15 @@ theorem rangeMember_agrees {base size : Nat} {present : SeLe4n.ObjId → Bool}
 /-- **The pool of the range `[base, base + size)`**, its stack and its bytes
 handed in, each equal to the range's ids that `present` does not hold
 (`rangeFreeIds`, `rangeMember`): what lets a builder compute them in loops. -/
-def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4n.ObjId → Bool)
-    (free : Array SeLe4n.ObjId) (member : ByteArray)
+def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+    (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) : ObjIdPool where
   base := base
   size := size
   count := free.size
   fits := fits
-  stack := stackOf size (by omega) free
+  stack := stackOf size hw free
   member := member
   inRange x hx := rangeFreeIds_inRange (by
     rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)] at hx
@@ -511,18 +511,18 @@ def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4
     rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
     subst hF hM; rw [rangeMember_agrees h1 h2, List.toList_toArray]
 
-theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32)
+theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) :
-    (ofRangeWith base size fits present free member hF hM).free = free :=
+    (ofRangeWith base size fits hw present free member hF hM).free = free :=
   stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
-def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (present : SeLe4n.ObjId → Bool) :
-    ObjIdPool :=
-  ofRangeWith base size fits present _ _ rfl rfl
+def ofRange (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+    (present : SeLe4n.ObjId → Bool) : ObjIdPool :=
+  ofRangeWith base size fits hw present _ _ rfl rfl
 
 private theorem peek_injective_aux {p : ObjIdPool} {i j : Nat} {x : SeLe4n.ObjId}
     (hI : i < p.free.size) (hJ : j < p.free.size)
@@ -699,6 +699,19 @@ every body that still reads `poolIndexOf?` runs the closure-free walk
 @[csimp] theorem poolIndexOf?_eq_code : @poolIndexOf? = @poolIndexOfCode := by
   funext pools id; exact poolIndexOf?_eq_word pools id
 
+/-- **A bound on every id a window carved out of `untypedId` draws**: the end
+of the range of the pool that holds the untyped's id, and at least `1`, past
+the sentinel (id 0) a window reads beyond the pool's free ids
+(`windowObjId_lt_windowIdBound`).  It bounds every child id below `2 ^ 32`
+(`windowIdBound_lt_two_pow_32`), the width a ring link stores.  Proofs read it;
+nothing compiled does. -/
+noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
+  match poolIndexOf? pools untypedId with
+  | none => 1
+  | some k => match pools[k]? with
+    | none => 1
+    | some p => max 1 (p.base + p.size)
+
 /-- **The id object `i` of a window carved out of the untyped `untypedId`
 draws**: entry `i` below the top of the pool whose range holds the untyped's
 id, or `none` when no range holds it or the pool has fewer than `i + 1` free
@@ -805,6 +818,25 @@ theorem windowObjId_injective {pools : Array ObjIdPool} {untypedId : SeLe4n.ObjI
   drawnObjId?_injective (drawnObjId?_eq_windowObjId hi)
     ((drawnObjId?_eq_windowObjId hj).trans (congrArg some h.symm))
 
+/-- **Every id a window draws is below `windowIdBound`**: a draw is a free id
+of the pool, inside its range (`ObjIdPool.inRange`); past the pool's free ids
+the window reads the sentinel, id 0. -/
+theorem windowObjId_lt_windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId)
+    (i : Nat) : (windowObjId pools untypedId i).toNat < windowIdBound pools untypedId := by
+  have h0 : SeLe4n.ObjId.sentinel.toNat = 0 := rfl
+  unfold windowObjId drawnObjId? windowIdBound
+  split
+  · simp only [Option.getD_none, h0]; omega
+  · split
+    · simp only [Option.getD_none, h0]; omega
+    · next p _ =>
+      cases hy : p.peek i with
+      | none => simp only [Option.getD_none, h0]; omega
+      | some y =>
+        have hR := p.inRange y (ObjIdPool.peek_mem hy)
+        simp only [Option.getD_some]
+        omega
+
 -- ============================================================================
 -- The compiled forms: closure-free and `Option`-free
 -- ============================================================================
@@ -840,6 +872,17 @@ the top read in place, the sentinel past either end (`windowObjId_eq_code`). -/
   by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
   · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
+
+/-- WS-WQ WQ3.2: **every window id bound fits a 32-bit code**: a pool's range
+ends below `2^32` (`ObjIdPool.fits`). -/
+theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) :
+    windowIdBound pools untypedId < 2 ^ 32 := by
+  unfold windowIdBound
+  split
+  · decide
+  · split
+    · decide
+    · next p _ => have := p.fits; omega
 
 /-- **`drawObjIds` as compiled.** -/
 @[noinline] def drawObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :

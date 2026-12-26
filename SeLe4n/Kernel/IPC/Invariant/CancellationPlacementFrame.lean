@@ -80,7 +80,7 @@ no thread and drops none. -/
 theorem endpointQueueRemove_map_frame {α : Type} (f : TCB → α)
     (hLinkFree : ∀ (t : TCB) np nn lp ln,
       f { t with
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+        waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
     {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (hInv : st.objects.invExt)

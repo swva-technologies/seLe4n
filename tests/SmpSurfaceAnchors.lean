@@ -113,6 +113,11 @@ and then exactly one of `ffiRwLockCompleteRead`, `ffiRwLockCompleteWrite` or
 #check @SeLe4n.Kernel.Concurrency.RwLockHandle.isValid
 #check @SeLe4n.Kernel.Concurrency.mkRwLockHandle
 #check @SeLe4n.Kernel.Concurrency.mkRwLockHandle_raw_toNat
+#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.locations
+#check @SeLe4n.Kernel.Concurrency.RwLockHandle.location
+#check @SeLe4n.Kernel.Concurrency.ticketLock_locations_disjoint
+#check @SeLe4n.Kernel.Concurrency.rwLock_location_injective
+#check @SeLe4n.Kernel.Concurrency.ticketLock_rwLock_locations_disjoint
 
 -- Inhabited instances (audit-pass-5).
 #check (default : SeLe4n.Kernel.Concurrency.TicketLockHandle)
@@ -650,7 +655,7 @@ example : 0 < SeLe4n.Kernel.Concurrency.staticRwLockPoolSize := by decide
 
 /-! ## Aggregator structure (SM2.D.7) -/
 
-example : SeLe4n.Kernel.Concurrency.lockPrimitives.length = 25 := by decide
+example : SeLe4n.Kernel.Concurrency.lockPrimitives.length = 31 := by decide
 
 example :
     (SeLe4n.Kernel.Concurrency.lockPrimitives.filter
@@ -659,12 +664,12 @@ example :
 
 example :
     (SeLe4n.Kernel.Concurrency.lockPrimitives.filter
-      (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.ticketLock)).length = 6 := by
+      (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.ticketLock)).length = 9 := by
   decide
 
 example :
     (SeLe4n.Kernel.Concurrency.lockPrimitives.filter
-      (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.rwLock)).length = 14 := by
+      (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.rwLock)).length = 17 := by
   decide
 
 example :
@@ -768,22 +773,22 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
 
   IO.println "--- §3 Aggregator size + per-category counts ---"
   assertBool "the lock inventory has its full entry count"
-    (decide (SeLe4n.Kernel.Concurrency.lockPrimitives.length = 25))
+    (decide (SeLe4n.Kernel.Concurrency.lockPrimitives.length = 31))
   assertBool "memory-model count = 1"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
           SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.memoryModel)).length = 1))
-  assertBool "TicketLock count = 6"
+  assertBool "TicketLock count = 9"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
-          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.ticketLock)).length = 6))
+          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.ticketLock)).length = 9))
   assertBool "the RwLock category has its full count"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
-          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.rwLock)).length = 14))
+          SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.rwLock)).length = 17))
   assertBool "refinement count = 4"
     (decide
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter

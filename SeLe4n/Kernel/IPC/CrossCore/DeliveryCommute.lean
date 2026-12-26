@@ -194,9 +194,11 @@ theorem runAppendLinks_answer (st : SystemState) (c : CoreId) (t : SeLe4n.Thread
     (p : SeLe4n.Priority) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runAppendLinks c t p =
       (st.runAppendLinks c t p).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
-  unfold SystemState.runAppendLinks
+  unfold SystemState.runAppendLinks SystemState.runSpliceLinks
   simp only [SystemState.mapTcbInPlace_scheduler, runDomainOf_answer]
-  rw [SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
+  rw [SystemState.ringLastOf_mapTcbInPlace _ _ (TCB.withAnswerSlots ρ μ π κ) (fun _ => rfl),
+    SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
+    SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
     SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
   all_goals intros; rfl
 

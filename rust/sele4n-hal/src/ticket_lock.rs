@@ -163,7 +163,7 @@ impl TicketLock {
     /// pairs with the `Release` ordering on the prior holder's
     /// `serving.fetch_add(1, Release)` in `release()`.  This
     /// `synchronizesWith` edge (per the Lean spec's
-    /// `ticketLock_release_acquire_pairing`) propagates the prior
+    /// `ticketLock_release_happensBefore_next_admission`) propagates the prior
     /// holder's writes to the new holder before any critical-section
     /// code runs.
     ///

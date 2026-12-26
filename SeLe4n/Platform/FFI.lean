@@ -1144,7 +1144,12 @@ def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 
     -- a `Nat` would be a heap number.  The core id is tested on its word, and
     -- the offset is read as the retype reads its window offset
     -- (`windowWordOf`): one at or past `2 ^ 52` names no slot of any CNode.
-    pure (retypedObjectIdWord st ⟨coreId.toNat, (wordLtNat_iff _ _).mp h⟩
+    -- The core id is read through its low 32 bits (`wordToNatSmall`), which
+    -- make no heap number: it is below `numCores`.
+    have hc := (wordLtNat_iff _ _).mp h
+    pure (retypedObjectIdWord st ⟨wordToNatSmall coreId, by
+        rw [wordToNatSmall_eq (by unfold SeLe4n.Kernel.Concurrency.numCores at hc; omega)]
+        exact hc⟩
       (SeLe4n.CPtr.ofWord untyped) (SeLe4n.CPtr.ofWord root)
       (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset))
   else pure retypedObjectIdRefused

@@ -510,12 +510,21 @@ theorem tabledRange_fits (r : Nat × Nat) :
   · next h => exact Nat.lt_of_le_of_lt h (by decide)
   · decide
 
+/-- A tabled range's stack of ids fits the address space. -/
+theorem tabledRange_words (r : Nat × Nat) : 8 * (tabledRange r).2 < USize.size := by
+  apply SeLe4n.WordVec.fits_of_le
+  unfold tabledRange
+  split
+  · next h => exact Nat.le_trans (by omega) (Nat.le_trans h (by decide))
+  · decide
+
 theorem tabledRange_of_le {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) : tabledRange r = r :=
   ite_eq_left h
 
 /-- The pool of the range `r`, which ends below `2 ^ 32` (`bootIdPool`). -/
-def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32) : ObjIdPool :=
-  ObjIdPool.ofRangeWith r.1 r.2 hF (bootIdTaken st)
+def bootRangePool (st : SystemState) (r : Nat × Nat) (hF : r.1 + r.2 < 2 ^ 32)
+    (hw : 8 * r.2 < USize.size) : ObjIdPool :=
+  ObjIdPool.ofRangeWith r.1 r.2 hF hw (bootIdTaken st)
     (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2))
     (bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2))
     (by rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
@@ -537,7 +546,7 @@ range, each built by a loop into storage the size of the range, so every id
 the range holds can later be returned to the stack in place
 (`ObjIdPool.push`). -/
 def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
-  bootRangePool st (tabledRange r) (tabledRange_fits r)
+  bootRangePool st (tabledRange r) (tabledRange_fits r) (tabledRange_words r)
 
 theorem bootIdPool_base {st : SystemState} {r : Nat × Nat} (h : r.1 + r.2 ≤ maxObjects) :
     (bootIdPool st r).base = r.1 := by

@@ -426,8 +426,8 @@ theorem storeNotificationBlockedCancelled_preserves_waitRingsConsistent
   · rw [hO3 _ (Ne.symm hnt), hG2, ite_eq_left rfl, hO1, hN1]; rfl
   · refine ⟨_, updateTcb_objects_self_of_tcb _ hI2 hT2, ?_, ?_, ?_⟩
     · simp [TCB.restoredToRestart, ThreadIpcState.ringWait?]
-    · simpa [TCB.restoredToRestart] using hPv0
-    · simpa [TCB.restoredToRestart] using hNx0
+    · simpa [TCB.restoredToRestart, TCB.waitPrevCode] using hPv0
+    · simpa [TCB.restoredToRestart, TCB.waitNextCode] using hNx0
   · intro x hx hxt
     rw [hO3 _ (Ne.symm hxt), hG2, ite_eq_right (Ne.symm hx), hO1]; rfl
 
@@ -839,6 +839,12 @@ namespace NtfnFrame
 
 theorem refl (st : SystemState) : NtfnFrame st st :=
   ⟨fun _ _ _ => Iff.rfl, fun _ ty hy => ⟨ty, hy, .refl ty⟩, fun _ tx hx => ⟨tx, hx, .refl tx⟩⟩
+
+/-- A frame stores a thread only at a key that held one, so the codes still fit. -/
+theorem tcbCodesFit {st st' : SystemState} (F : NtfnFrame st st') (h : _root_.SeLe4n.Kernel.tcbCodesFit st) :
+    _root_.SeLe4n.Kernel.tcbCodesFit st' := fun k _ hk => by
+  obtain ⟨ty, hy, -⟩ := F.bwd k _ hk
+  exact h k ty hy
 
 theorem trans {a b c : SystemState} (h₁ : NtfnFrame a b) (h₂ : NtfnFrame b c) : NtfnFrame a c :=
   ⟨fun k o hH => (h₂.holder k o hH).trans (h₁.holder k o hH),

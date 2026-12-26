@@ -1,5 +1,7 @@
 # Unfinished SMP Work — pre-SM10 completeness audit of `docs/planning/`
 
+> **Where this stands (2026-12-26, `v0.37.202`).** Of the three open residuals, §2's is now closed: no arm takes `hTeardownProj` any more (WS-SX SX24, `v0.37.53`). WS-SL's stands (`Scheduler/Liveness/TraceModel.lean` reads `bootCoreId` at 30 sites) and is owned by WS-SL after v1.0. The register is archived with SM10.
+
 > **Status**: OPEN — the register of what is *not* finished in WS-SM.
 > **Audited cut**: `v0.34.2` (HEAD `1d44001`).
 > **Re-read at `v0.35.89`** (WS-RR RR8.13): every one of the **26** findings now

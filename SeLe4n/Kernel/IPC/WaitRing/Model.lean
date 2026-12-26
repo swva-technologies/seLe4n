@@ -718,28 +718,6 @@ theorem remove_footprint {s : St} {q : List Word} {t x : Word} (hi : Inv s q) (h
     refine ⟨?_, ?_, hfix.1, hfix.2, trivial⟩ <;> (repeat' split) <;> simp_all
 
 
-/-- **Remove's write set**: a removal rewrites the links of the leaving thread,
-its two ring neighbours and its two run-leader neighbours, and of no other key.
-No invariant is needed: this is what the code writes. -/
-theorem remove_writes {s : St} {t x : Word} (hxt : x ≠ t) (hxn : x ≠ s.nx t)
-    (hxp : x ≠ s.pv t) (hxgn : x ≠ s.gn t) (hxgp : x ≠ s.gp t) :
-    (remove s t).nx x = s.nx x ∧ (remove s t).pv x = s.pv x ∧
-      (remove s t).gn x = s.gn x ∧ (remove s t).gp x = s.gp x := by
-  unfold remove
-  split
-  · exact ⟨rfl, rfl, rfl, rfl⟩
-  · have hfix : (leaderFix s t).gn x = s.gn x ∧ (leaderFix s t).gp x = s.gp x := by
-      unfold leaderFix
-      split
-      · split
-        · simp only [removeLeader, spliceLeader, upd]
-          constructor <;> (repeat' split) <;> grind
-        · simp only [removeLeader, upd]
-          constructor <;> (repeat' split) <;> grind
-      · exact ⟨rfl, rfl⟩
-    simp only [removeLink, upd, leaderFix_nx, leaderFix_pv]
-    refine ⟨?_, ?_, hfix.1, hfix.2⟩ <;> (repeat' split) <;> grind
-
 /-- **Insert's footprint**: every key outside the queue other than the newcomer
 keeps its links. -/
 theorem insert_footprint {s : St} {q : List Word} {t x : Word} (hi : Inv s q)
