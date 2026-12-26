@@ -540,7 +540,7 @@ states, so the store's result is never built. -/
 st.objects.capacity`): `storeObjectImpl`'s branches, each writing the object
 table without growing it (a present id through `storeObjectPresent`), so a
 carve, which holds the slot from its admission
-(`CarveRequest.heapAdmitted_room`), reaches no growing write
+(`CarveRequest.heapAdmitted`'s `fits`), reaches no growing write
 (`storedState_eq_room`). -/
 @[inline] def storedStateRoom (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
     (_h : id.val < st.objects.capacity) : SystemState :=
@@ -1481,16 +1481,6 @@ lets the carve write the store without growing it
 def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
     Bool :=
   decide (req.heapBytes ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
-
-/-- An admitted carve's child id has a slot of the object store. -/
-theorem CarveRequest.heapAdmitted_room {st : SystemState} {req : CarveRequest}
-    {childId : SeLe4n.ObjId} (h : req.heapAdmitted st childId = true) :
-    childId.val < st.objects.capacity := by
-  unfold CarveRequest.heapAdmitted at h
-  simp only [Bool.and_eq_true] at h
-  have := h.2
-  unfold SeLe4n.Model.ObjectStore.fits at this
-  simpa [SeLe4n.Model.ObjectStore.capacity] using this
 
 /-- WS-ZA ZA5.4: **every refusal of `untypedRetypeObject`**, read from the state
 it is handed: the kernel heap's capacity for what the carve makes

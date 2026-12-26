@@ -1821,7 +1821,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
       SeLe4n.Model.four_le_bootTableCapacity) (fun t k v => t.insert k v)
   -- Pad the store with notifications at identifiers far from the carve's and
   -- inside the boot-sized array, to one short of capacity.
-  let pad := SeLe4n.Model.maxObjects - 1 - presized.toList.length
+  let pad := SeLe4n.Model.maxObjects - 1 - base.objectIds.length
   let padded : SystemState := { base with
     objects := (List.range pad).foldl
       (fun t (i : Nat) => t.insert (.ofNat (0x1_0000 + i)) (.notification { state := .idle })) presized }
@@ -1838,7 +1838,8 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   expectCond "capacity" "the boundary insert does not grow the store"
     (padded.objects.fits ⟨155⟩ &&
       boundary.capacity == SeLe4n.Model.bootTableCapacity &&
-      boundary.capacity == noResize.capacity && boundary.toList.length == noResize.toList.length)
+      boundary.capacity == noResize.capacity && (boundary[(⟨155⟩ : SeLe4n.ObjId)]?).isSome &&
+      (noResize[(⟨155⟩ : SeLe4n.ObjId)]?).isSome)
   match SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 1) .notification 1
       (withNextObjId padded 155) with
   | .error e => throw <| IO.userError s!"capacity: the carve at maxObjects - 1 failed: {repr e}"

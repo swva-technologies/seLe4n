@@ -1207,21 +1207,6 @@ theorem insert_eq_insertNoResize_of_getElem? {s : ObjectStore} {id : SeLe4n.ObjI
     s.insert id obj = s.insertNoResize id obj := by
   rw [insert_eq_mapValueAt_of_findsKey obj (findsKey_of_getElem? h), insertNoResize_of_some h]
 
-/-- A write to a present id does not grow the store. -/
-theorem insert_eq_insertNoResize_of_findsKey {s : ObjectStore} {id : SeLe4n.ObjId}
-    (h : s.findsKey id = true) (obj : KernelObject) :
-    s.insert id obj = s.insertNoResize id obj := by
-  obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 (findsKey_iff.1 h)
-  exact insert_eq_insertNoResize_of_getElem? hv obj
-
-/-- **A write that does not fit** (`fits`) has its id at or past the capacity. -/
-theorem capacity_le_of_fits_eq_false {s : ObjectStore} {id : SeLe4n.ObjId}
-    (h : s.fits id = false) : s.capacity ≤ id.val := by
-  unfold fits at h
-  simp only [decide_eq_false_iff_not] at h
-  unfold capacity
-  omega
-
 /-- A write adds at most one object to the count. -/
 theorem size_insert_le (s : ObjectStore) (id : SeLe4n.ObjId) (obj : KernelObject)
     (_hExt : s.invExt) : (s.insert id obj).size ≤ s.size + 1 := by

@@ -3177,7 +3177,7 @@ writes the object table; the index, index set and type table are ghosts
 `objects` (`storeLeavesIndexAndTypes`), only `objects` is written: one record
 update over an exclusively owned state, so the object table is written in place.
 WS-UC UC6: a store over a present id writes through `insertNoResize`, which
-never grows the store (`ObjectStore.insert_eq_insertNoResize_of_findsKey`).
+never grows the store (`ObjectStore.insert_eq_insertNoResize_of_getElem?`).
 A store of a new object
 writes one table at a time (`storeFresh`).  Otherwise it runs the
 specification's body, spelled out because this definition replaces
@@ -3235,7 +3235,7 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
 itself, for a caller that read the object it rewrites.  Its compiled form
 (`storeObjectPresentImpl`) has no arm for a new id, so it never grows the
 object table. -/
-def storeObjectPresent (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+noncomputable def storeObjectPresent (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
     (_h : (st.objects[id]?).isSome = true) : Except KernelError (Unit × SystemState) :=
   storeObject id obj st
 
@@ -6758,10 +6758,6 @@ theorem isSome_of_getReply? {st : SystemState} {rid : SeLe4n.ReplyId} {r : SeLe4
     (h : st.getReply? rid = some r) : (st.objects[rid.toObjId]?).isSome = true := by
   rw [(getReply?_eq_some_iff st rid r).mp h]; rfl
 
-theorem isSome_of_getEndpoint? {st : SystemState} {id : SeLe4n.ObjId} {ep : Endpoint}
-    (h : st.getEndpoint? id = some ep) : (st.objects[id]?).isSome = true := by
-  rw [(getEndpoint?_eq_some_iff st id ep).mp h]; rfl
-
 theorem isSome_of_getNotification? {st : SystemState} {id : SeLe4n.ObjId} {n : Notification}
     (h : st.getNotification? id = some n) : (st.objects[id]?).isSome = true := by
   rw [(getNotification?_eq_some_iff st id n).mp h]; rfl
@@ -8754,11 +8750,6 @@ theorem withAsidEntry_eq_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt6
 
 @[simp] theorem withAsidEntry_objects_capacity (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     (withAsidEntry st a w).objects.capacity = st.objects.capacity := by
-  rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
-  simp [storeAsidPoolWith]
-
-@[simp] theorem withAsidEntry_objects_size (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
-    (withAsidEntry st a w).objects.size = st.objects.size := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
   simp [storeAsidPoolWith]
 
