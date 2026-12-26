@@ -17,6 +17,7 @@ import SeLe4n.Platform.FFI
 import SeLe4n.Model.State
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.HardwareCaches
+import SeLe4n.Testing.RecordDecisions
 
 /-!
 # WS-SM SM7.D — Cache maintenance broadcast suite
@@ -579,7 +580,7 @@ private def runLiveUnmapChecks : IO Unit := do
       assertBool "the post-state also satisfies the 13th conjunct (per-core TLB)"
         (Board.sound stPost)
       assertBool "the unmap still posts its cross-core TLB shootdown round"
-        (!(shootdownQuiescent stPost.tlbShootdown))
+        (!(lanesEmpty stPost.st))
     -- A NON-executable mapping owes nothing: the seam is provably inert.
     match vspaceMapPageWithFlush asid5 vaddrOther paddrOther .readOnly stMapped with
     | .error _ => assertBool "the scenario maps a read-only page" false
@@ -766,7 +767,7 @@ private def runLedgerChecks : IO Unit := do
         assertBool "a NON-executable unmap records NOTHING (no spurious full flush)"
           (owedOps stROPost.pendingIcacheMaintenance == [])
         assertBool "the non-executable unmap still posts its TLB shootdown round"
-          (!(shootdownQuiescent stROPost.tlbShootdown))
+          (!(lanesEmpty stROPost))
 
 -- ----------------------------------------------------------------------------
 -- §3.11  SM7.D.2 — the data-side dual: the clean-to-PoU obligation tripwire.
@@ -868,7 +869,7 @@ private def runUnifyInstructionChecks : IO Unit := do
         (owedOps post.pendingIcacheMaintenance == owedOps stAll.st.pendingIcacheMaintenance)
       assertBool "unify modifies no page table (pure cache operation)"
         (post.objectIds == stAll.st.objectIds &&
-         stPost.tlbShootdown == stAll.tlbShootdown)
+         stPost.st.tlbShootdown.lanes == stAll.st.tlbShootdown.lanes)
       assertBool "the post-state satisfies the 14th conjunct"
         (Board.coherent stPost)
       assertBool "the post-state satisfies the 13th conjunct"

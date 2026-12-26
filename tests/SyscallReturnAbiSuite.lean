@@ -1851,7 +1851,7 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
         SyscallId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
         0 0 0 0 (syncSenderOverflow st1 sevenRegisters)
       assertBool "12 SEAM: the step hands the runtime the three user-word stores"
-        (SeLe4n.Testing.ledgerWrites r.2.2.2.2.2.2.1 == [.storeUserWord (SeLe4n.PAddr.ofNat rxOverflowPA) 0x55,
+        (SeLe4n.Testing.ledgerWrites r.2.2.2.1 == [.storeUserWord (SeLe4n.PAddr.ofNat rxOverflowPA) 0x55,
                              .storeUserWord (SeLe4n.PAddr.ofNat (rxOverflowPA + 8)) 0x66,
                              .storeUserWord (SeLe4n.PAddr.ofNat (rxOverflowPA + 16)) 0x77])
       assertBool "12 SEAM: ...and the state it commits owes no physical write"
