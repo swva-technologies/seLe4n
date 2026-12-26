@@ -353,7 +353,7 @@ theorem shootdown_wait_loop_terminates
 /-- **WS-SM SM7.B.6**: the fuel-bounded acquire-poll, from poll index
 `i` — returns the first index at which `allAcked` holds, or `none`
 after `fuel` polls (the timeout verdict). -/
-def waitAllAckedFrom (states : Nat → TlbShootdownState) :
+noncomputable def waitAllAckedFrom (states : Nat → TlbShootdownState) :
     Nat → Nat → Option Nat
   | _, 0 => none
   | i, fuel + 1 =>
@@ -364,7 +364,7 @@ def waitAllAckedFrom (states : Nat → TlbShootdownState) :
 `fuel` snapshots for `allAcked` (the model of
 `shootdown.rs::wait_all_acked_bounded`'s spin; one snapshot per
 iteration). -/
-def waitAllAckedBounded (fuel : Nat)
+noncomputable def waitAllAckedBounded (fuel : Nat)
     (states : Nat → TlbShootdownState) : Option Nat :=
   waitAllAckedFrom states 0 fuel
 

@@ -180,25 +180,46 @@ def pushOwed (l : List TlbInvalidation) (op : TlbInvalidation) : List TlbInvalid
   if l.length < laneSlots then l ++ [op] else [.vmalle1]
 
 /-- Write invalidation `op` into slot `i` of a lane. -/
+@[inline] def setSlotWords (L : ShootdownLanes) (t c : CoreId) (i : Nat) (hi : i < laneSlots)
+    (h v : UInt64) : ShootdownLanes :=
+  (L.setWord t c (1 + 2 * i) h (slotHead_lt hi)).setWord t c (2 + 2 * i) v (slotAddr_lt hi)
+
+/-- Write `op`'s two words into slot `i` of a lane. -/
 @[inline] def setSlot (L : ShootdownLanes) (t c : CoreId) (i : Nat) (hi : i < laneSlots)
     (op : TlbInvalidation) : ShootdownLanes :=
-  (L.setWord t c (1 + 2 * i) op.headWord (slotHead_lt hi)).setWord t c (2 + 2 * i) op.toVaddr
-    (slotAddr_lt hi)
+  L.setSlotWords t c i hi op.headWord op.toVaddr
 
-/-- **Post `op` from initiator `c` to target `t`**, in place: into the next free
-slot, or, when the lane is full, as a full flush in its first slot. -/
-@[inline] def enqueue (L : ShootdownLanes) (t c : CoreId) (op : TlbInvalidation) : ShootdownLanes :=
+/-- **Post the invalidation whose slot words are `h` and `v`** from initiator `c`
+to target `t`, in place: into the next free slot, or, when the lane is full, as a
+full flush in its first slot.  The posting loops take the words once, before
+the loop, so no invalidation value crosses it. -/
+@[inline] def enqueueWords (L : ShootdownLanes) (t c : CoreId) (h v : UInt64) : ShootdownLanes :=
   let n := L.count t c
-  if h : n < 4 then
-    (L.setSlot t c n.toNat (show n.toNat < laneSlots from UInt64.lt_iff_toNat_lt.mp h) op).setWord t c 0
-      (n + 1) (by decide)
+  if hn : n < 4 then
+    (L.setSlotWords t c n.toNat (show n.toNat < laneSlots from UInt64.lt_iff_toNat_lt.mp hn)
+      h v).setWord t c 0 (n + 1) (by decide)
   else
     (L.setSlot t c 0 (by decide) .vmalle1).setWord t c 0 1 (by decide)
+
+/-- **Post `op` from initiator `c` to target `t`** (`enqueueWords` on `op`'s
+slot words). -/
+@[inline] def enqueue (L : ShootdownLanes) (t c : CoreId) (op : TlbInvalidation) : ShootdownLanes :=
+  L.enqueueWords t c op.headWord op.toVaddr
 
 /-- **Empty the lane** of target `t` and initiator `c`: the initiator saw its
 round complete. -/
 @[inline] def clear (L : ShootdownLanes) (t c : CoreId) : ShootdownLanes :=
   L.setWord t c 0 0 (by decide)
+
+/-- Every lane empty: the boot value. -/
+def empty : ShootdownLanes := ⟨WordVec.zero laneTableWords (WordVec.fits_of_le (by decide))⟩
+
+theorem word_empty (t c : CoreId) (k : Nat) (hk : k < laneWords) : empty.word t c k hk = 0 := by
+  unfold empty word; exact WordVec.get_zero _ (WordVec.fits_of_le (by decide)) _
+
+/-- At boot no lane owes anything. -/
+@[simp] theorem view_empty (t c : CoreId) : empty.view t c = [] := by
+  unfold view count; rw [word_empty]; rfl
 
 /-- A lane's view reads that lane's words alone. -/
 theorem view_congr {L L' : ShootdownLanes} {t c : CoreId}
@@ -207,25 +228,35 @@ theorem view_congr {L L' : ShootdownLanes} {t c : CoreId}
   unfold view count slotOp
   simp only [h]
 
+theorem word_setSlotWords (L : ShootdownLanes) (t c t' c' : CoreId) (i : Nat) (hi : i < laneSlots)
+    (h v : UInt64) (k : Nat) (hk : k < laneWords) :
+    (L.setSlotWords t c i hi h v).word t' c' k hk =
+      if t' = t ∧ c' = c ∧ k = 1 + 2 * i then h
+      else if t' = t ∧ c' = c ∧ k = 2 + 2 * i then v
+      else L.word t' c' k hk := by
+  unfold setSlotWords
+  rw [word_setWord, word_setWord]
+  by_cases h1 : t' = t ∧ c' = c ∧ k = 2 + 2 * i
+  · simp [h1]
+  · simp only [h1, ite_false]
+
 theorem word_setSlot (L : ShootdownLanes) (t c t' c' : CoreId) (i : Nat) (hi : i < laneSlots)
     (op : TlbInvalidation) (k : Nat) (hk : k < laneWords) :
     (L.setSlot t c i hi op).word t' c' k hk =
       if t' = t ∧ c' = c ∧ k = 1 + 2 * i then op.headWord
       else if t' = t ∧ c' = c ∧ k = 2 + 2 * i then op.toVaddr
-      else L.word t' c' k hk := by
-  unfold setSlot
-  rw [word_setWord, word_setWord]
-  by_cases h1 : t' = t ∧ c' = c ∧ k = 2 + 2 * i
-  · simp [h1]
-  · simp only [h1, ite_false]
+      else L.word t' c' k hk :=
+  word_setSlotWords L t c t' c' i hi _ _ k hk
 
 /-- Posting to one lane leaves every other lane's words as they were. -/
 theorem word_enqueue_of_ne (L : ShootdownLanes) {t c t' c' : CoreId} (op : TlbInvalidation)
     (hne : ¬(t' = t ∧ c' = c)) (k : Nat) (hk : k < laneWords) :
     (L.enqueue t c op).word t' c' k hk = L.word t' c' k hk := by
   have h' : ∀ k', ¬(t' = t ∧ c' = c ∧ k = k') := fun _ h => hne ⟨h.1, h.2.1⟩
-  unfold enqueue; dsimp only
-  split <;> (rw [word_setWord, word_setSlot]; simp only [h', ite_false])
+  unfold enqueue enqueueWords; dsimp only
+  split
+  · rw [word_setWord, word_setSlotWords]; simp only [h', ite_false]
+  · rw [word_setWord, word_setSlot]; simp only [h', ite_false]
 
 /-- Emptying one lane leaves every other lane's words as they were. -/
 theorem word_clear_of_ne (L : ShootdownLanes) {t c t' c' : CoreId}
@@ -264,7 +295,7 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
   split
   · rename_i h; obtain ⟨rfl, rfl⟩ := h
     unfold pushOwed; rw [length_view]
-    unfold enqueue; dsimp only
+    unfold enqueue enqueueWords; dsimp only
     split
     · rename_i hn
       have hn' : (L.count t' c').toNat < 4 := UInt64.lt_iff_toNat_lt.mp hn
@@ -272,8 +303,8 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
         rw [UInt64.toNat_add]; simp; omega
       simp only [show min (L.count t' c').toNat laneSlots < laneSlots by unfold laneSlots; omega, ite_true]
       unfold view
-      have hcount : ((L.setSlot t' c' (L.count t' c').toNat
-          (show (L.count t' c').toNat < laneSlots from hn') op).setWord t' c' 0
+      have hcount : ((L.setSlotWords t' c' (L.count t' c').toNat
+          (show (L.count t' c').toNat < laneSlots from hn') op.headWord op.toVaddr).setWord t' c' 0
           (L.count t' c' + 1) (by decide)).count t' c' = L.count t' c' + 1 := by
         unfold count; rw [word_setWord]; simp
       rw [hcount, hc, take_finRange_add_one (show (L.count t' c').toNat < laneSlots from hn'),
@@ -283,7 +314,7 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
         intro x hx
         have := lt_of_mem_take_finRange hx
         unfold slotOp
-        rw [word_setWord, word_setWord, word_setSlot, word_setSlot]
+        rw [word_setWord, word_setWord, word_setSlotWords, word_setSlotWords]
         have e1 : ¬(1 + 2 * x.val = 0) := by omega
         have e2 : ¬(2 + 2 * x.val = 0) := by omega
         have e3 : ¬(1 + 2 * x.val = 1 + 2 * (L.count t' c').toNat) := by omega
@@ -293,7 +324,7 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
         simp only [e1, e2, e3, e4, e5, e6, and_false, ite_false]
       · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true]
         unfold slotOp
-        rw [word_setWord, word_setWord, word_setSlot, word_setSlot]
+        rw [word_setWord, word_setWord, word_setSlotWords, word_setSlotWords]
         simp only [true_and]
         have e4 : ¬(1 + 2 * (L.count t' c').toNat = 2 + 2 * (L.count t' c').toNat) := by omega
         simp only [show ¬(1 + 2 * (L.count t' c').toNat = 0) by omega,
@@ -318,6 +349,132 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
         ite_false, ite_true]
       exact TlbInvalidation.ofWords_encode _
   · rename_i h; exact view_congr (word_enqueue_of_ne L op h)
+
+/-- **Empty every lane of target `t`**: the target serviced everything
+queued for it. -/
+def clearTarget (L : ShootdownLanes) (t : CoreId) : ShootdownLanes :=
+  (List.finRange numCores).foldl (fun L c => L.clear t c) L
+
+private theorem view_foldl_clear (t t' c' : CoreId) :
+    ∀ (cs : List CoreId) (L : ShootdownLanes),
+      (cs.foldl (fun L c => L.clear t c) L).view t' c' =
+        if t' = t ∧ c' ∈ cs then [] else L.view t' c'
+  | [], L => by simp
+  | c :: cs, L => by
+    rw [List.foldl_cons, view_foldl_clear t t' c' cs, view_clear]
+    by_cases h1 : t' = t <;> by_cases h2 : c' = c <;> simp [h1, h2]
+
+/-- A target's lanes all empty after `clearTarget`; the others are as they
+were. -/
+theorem view_clearTarget (L : ShootdownLanes) (t t' c' : CoreId) :
+    (L.clearTarget t).view t' c' = if t' = t then [] else L.view t' c' := by
+  unfold clearTarget
+  rw [view_foldl_clear]
+  simp [List.mem_finRange]
+
+/-- A lane that owes nothing has a zero count. -/
+theorem count_eq_zero_of_view_nil {L : ShootdownLanes} {t c : CoreId} (h : L.view t c = []) :
+    L.count t c = 0 := by
+  have := congrArg List.length h
+  rw [length_view] at this
+  have h0 : (L.count t c).toNat = 0 := by
+    unfold laneSlots at this; simp only [List.length_nil] at this; omega
+  exact UInt64.toNat_inj.mp (by simpa using h0)
+
+/-- Emptying a lane that owes nothing changes no word. -/
+theorem clear_of_view_nil {L : ShootdownLanes} {t c : CoreId} (h : L.view t c = []) :
+    L.clear t c = L := by
+  have h0 := count_eq_zero_of_view_nil h
+  unfold count word at h0
+  unfold clear setWord
+  cases L with
+  | mk w =>
+    congr 1
+    dsimp only at h0 ⊢
+    have := WordVec.set_get_self w ⟨laneBase t c + 0, laneBase_add_lt t c (by decide)⟩
+    rw [h0] at this
+    exact this
+
+/-- Two lane tables with the same words are equal. -/
+theorem ext {L L' : ShootdownLanes}
+    (h : ∀ t c k (hk : k < laneWords), L.word t c k hk = L'.word t c k hk) : L = L' := by
+  cases L with | mk w => cases L' with | mk w' =>
+  congr 1
+  apply WordVec.ext
+  intro ⟨i, hi⟩
+  have hw : 0 < laneWords := by unfold laneWords; omega
+  have hn : numCores = 4 := rfl
+  let k := i % laneWords
+  let j := i / laneWords
+  have hj : j < numCores * numCores := by
+    unfold laneTableWords at hi
+    exact Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hi)
+  let t : CoreId := ⟨j / numCores, by rw [hn] at hj ⊢; omega⟩
+  let c : CoreId := ⟨j % numCores, Nat.mod_lt _ (by rw [hn]; decide)⟩
+  have hk : k < laneWords := Nat.mod_lt _ hw
+  have hidx : laneBase t c + k = i := by
+    unfold laneBase
+    show (j / numCores * numCores + j % numCores) * laneWords + i % laneWords = i
+    rw [Nat.mul_comm (j / numCores), Nat.div_add_mod, Nat.mul_comm]
+    exact Nat.div_add_mod i laneWords
+  have := h t c k hk
+  unfold word at this
+  simp only [hidx] at this
+  exact this
+
+theorem word_clear (L : ShootdownLanes) (t c t' c' : CoreId) (k : Nat) (hk : k < laneWords) :
+    (L.clear t c).word t' c' k hk = if t' = t ∧ c' = c ∧ k = 0 then 0 else L.word t' c' k hk := by
+  unfold clear; rw [word_setWord]
+
+private theorem word_foldl_clear (t t' c' : CoreId) (k : Nat) (hk : k < laneWords) :
+    ∀ (cs : List CoreId) (L : ShootdownLanes),
+      (cs.foldl (fun L c => L.clear t c) L).word t' c' k hk =
+        if t' = t ∧ c' ∈ cs ∧ k = 0 then 0 else L.word t' c' k hk
+  | [], L => by simp
+  | c :: cs, L => by
+    rw [List.foldl_cons, word_foldl_clear t t' c' k hk cs, word_clear]
+    by_cases h1 : t' = t <;> by_cases h2 : c' = c <;> by_cases h3 : k = 0 <;> simp [h1, h2, h3]
+
+theorem word_clearTarget (L : ShootdownLanes) (t t' c' : CoreId) (k : Nat) (hk : k < laneWords) :
+    (L.clearTarget t).word t' c' k hk = if t' = t ∧ k = 0 then 0 else L.word t' c' k hk := by
+  unfold clearTarget; rw [word_foldl_clear]; simp [List.mem_finRange]
+
+/-- Emptying two targets' lanes in either order leaves the same words. -/
+theorem clearTarget_comm (L : ShootdownLanes) (t₁ t₂ : CoreId) :
+    (L.clearTarget t₁).clearTarget t₂ = (L.clearTarget t₂).clearTarget t₁ := by
+  apply ext; intro t c k hk
+  simp only [word_clearTarget]
+  by_cases h1 : t = t₁ <;> by_cases h2 : t = t₂ <;> by_cases h3 : k = 0 <;> simp [h1, h2, h3]
+
+/-- Emptying two lanes in either order leaves the same words. -/
+theorem clear_comm (L : ShootdownLanes) (t₁ c₁ t₂ c₂ : CoreId) :
+    (L.clear t₁ c₁).clear t₂ c₂ = (L.clear t₂ c₂).clear t₁ c₁ := by
+  apply ext; intro t c k hk
+  simp only [word_clear]
+  by_cases h1 : t = t₁ ∧ c = c₁ ∧ k = 0 <;> by_cases h2 : t = t₂ ∧ c = c₂ ∧ k = 0 <;> simp [h1, h2]
+
+/-- Emptying a target's lanes twice is emptying them once. -/
+theorem clearTarget_idem (L : ShootdownLanes) (t : CoreId) :
+    (L.clearTarget t).clearTarget t = L.clearTarget t := by
+  apply ext; intro t' c k hk
+  simp only [word_clearTarget]
+  by_cases h1 : t' = t <;> by_cases h3 : k = 0 <;> simp [h1, h3]
+
+/-- Emptying a lane twice is emptying it once. -/
+theorem clear_idem (L : ShootdownLanes) (t c : CoreId) :
+    (L.clear t c).clear t c = L.clear t c := by
+  apply ext; intro t' c' k hk
+  simp only [word_clear]
+  by_cases h1 : t' = t ∧ c' = c ∧ k = 0 <;> simp [h1]
+
+/-- **Empty initiator `c`'s lanes on the targets `ts`**: what a catch-up writes. -/
+@[inline] def clearFrom (L : ShootdownLanes) (ts : List CoreId) (c : CoreId) : ShootdownLanes :=
+  ts.foldl (fun L t => L.clear t c) L
+
+@[simp] theorem clearFrom_nil (L : ShootdownLanes) (c : CoreId) : L.clearFrom [] c = L := rfl
+
+theorem clearFrom_cons (L : ShootdownLanes) (t : CoreId) (ts : List CoreId) (c : CoreId) :
+    L.clearFrom (t :: ts) c = (L.clear t c).clearFrom ts c := rfl
 
 end ShootdownLanes
 
