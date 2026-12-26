@@ -313,7 +313,7 @@ structure TCB where
 
 /-! ### The wait-queue links as words
 
-WS-WQ WQ3.3: each wait-queue link is stored as a 32-bit thread code, so a
+WS-WQ WQ3.2: each wait-queue link is stored as a 32-bit thread code, so a
 prev/next pair fills one 8-byte slot of the TCB record.  The kernel reads a
 link as the 64-bit word every queue routine works in: the code widened.  A
 code is a thread id, and every thread id is below `maxObjects` (`2^16`), well

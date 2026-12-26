@@ -60,7 +60,7 @@ noncomputable def view (o : ObjectStore) (h : Word) : St where
 def Live (o : ObjectStore) (k : Word) : Prop := k ≠ 0 ∧ ∃ x, o[keyOf k]? = some (.tcb x)
 
 /-- A word that fits a 32-bit link code: every word a ring writes into a link
-(WS-WQ WQ3.3), which stores it narrowed. -/
+(WS-WQ WQ3.2), which stores it narrowed. -/
 def Fits (v : Word) : Prop := v.toNat < 2 ^ 32
 
 theorem fits_zero : Fits 0 := by unfold Fits; decide
@@ -527,7 +527,7 @@ successor there (or `n` itself, when `t` leads alone) become `n`'s.  The model's
 `removeLeader (spliceLeader s n t) t` (`removeLeader_spliceLeader_eq`), written
 so that every word it stores is a link the store already holds: it never
 stores `t`'s own word, so a 32-bit link reads back what was written without
-any bound on `t` (WS-WQ WQ3.3). -/
+any bound on `t` (WS-WQ WQ3.2). -/
 @[inline] def replaceLeaderO (o : ObjectStore) (t n : Word) : ObjectStore :=
   let g := tcbWordAt o TCB.runLeadPrevCode t
   let m := if g = t then n else tcbWordAt o TCB.runLeadNextCode t

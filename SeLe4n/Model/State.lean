@@ -7370,7 +7370,7 @@ theorem SystemState.bookkeepingAgreesBut.word_ne_zero {p : SeLe4n.ObjId → Prop
   intro e
   simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, e] at hp
 
-/-- WS-WQ WQ3.3: **an object of a bookkept state sits at an id that fits a
+/-- WS-WQ WQ3.2: **an object of a bookkept state sits at an id that fits a
 32-bit link code**: its id is indexed, every indexed id is below `maxObjects`,
 and `maxObjects` is `2^16`.  What lets a ring write a thread's own word into a
 neighbour's 32-bit link and read it back unchanged. -/

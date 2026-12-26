@@ -583,7 +583,7 @@ in a ring through `waitPrev` / `waitNext`, in base-priority order and first
 come first served among equals, the first of each priority run linked in the
 ring of run leaders), and a thread is in `q` exactly when it is a TCB waiting
 on `oid` (`ThreadIpcState.ringWait?`).  Every member's word fits a 32-bit
-link code (WS-WQ WQ3.3), so a neighbour's link reads back the member it names. -/
+link code (WS-WQ WQ3.2), so a neighbour's link reads back the member it names. -/
 structure waitRing (st : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
     (q : List WaitRing.Word) : Prop where
   /-- The table read from `h` carries `q`. -/

@@ -588,7 +588,7 @@ the child's capability is derived (`SystemState.recordCarve`). -/
   setCapFreeIndex (storedState childId newObj st) authority (idx + size)
 
 /-- WS-SX SX53.1 part 5: **a carve's child id is fresh at `st`**: it names no
-object, no interrupt node and not the null id, and (WS-WQ WQ3.3) its word fits
+object, no interrupt node and not the null id, and (WS-WQ WQ3.2) its word fits
 the 32-bit thread code a ring link stores, as every id an id pool draws does
 (`windowIdBound_lt_two_pow_32`).  The window proves it of every carve it makes from its
 refusal and the store's bookkeeping (`RetypeWindowFrame.carveIdFresh`); the
