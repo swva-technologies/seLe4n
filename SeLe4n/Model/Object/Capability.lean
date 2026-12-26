@@ -186,7 +186,7 @@ theorem maskBy_full (a : AccessRightSet) : a.maskBy full = a := ext_word a.word_
 noncomputable instance : Membership AccessRight AccessRightSet where
   mem s r := AccessRightSet.mem s r = true
 
-instance (r : AccessRight) (s : AccessRightSet) : Decidable (r ∈ s) :=
+noncomputable instance (r : AccessRight) (s : AccessRightSet) : Decidable (r ∈ s) :=
   inferInstanceAs (Decidable (AccessRightSet.mem s r = true))
 
 /-- WS-F5/D2a: Subset test — O(1) bitwise check. `a ⊆ b` iff every bit in `a`
@@ -1386,7 +1386,6 @@ inductive ThreadIpcState where
   | blockedOnNotification (notification : SeLe4n.ObjId)
   | blockedOnReply (endpoint : SeLe4n.ObjId)
   | blockedOnCall (endpoint : SeLe4n.ObjId)
-  deriving DecidableEq
 
 namespace ThreadIpcState
 
@@ -1409,6 +1408,12 @@ theorem beqW_iff (a b : ThreadIpcState) : beqW a b = true ↔ a = b := by
 @[inline] def decEqInline (a b : ThreadIpcState) : Decidable (a = b) :=
   if h : beqW a b = true then isTrue ((beqW_iff a b).mp h)
   else isFalse (fun e => h ((beqW_iff a b).mpr e))
+
+/-- Equality of IPC states, decided by `beqW`.  Proofs reduce it; compiled code
+runs `decEqInline` in its place (`instDecidableEq_eq_inline`), so the instance
+itself is never compiled. -/
+noncomputable instance instDecidableEqThreadIpcState : DecidableEq ThreadIpcState :=
+  decEqInline
 
 @[csimp] theorem instDecidableEq_eq_inline :
     @instDecidableEqThreadIpcState = @decEqInline := by

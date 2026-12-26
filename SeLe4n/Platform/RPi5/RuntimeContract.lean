@@ -220,7 +220,7 @@ noncomputable def mmioAccessAllowed (_st : SeLe4n.Model.SystemState) (addr : SeL
     region.kind == .device && region.contains addr
 
 /-- T6-F: MMIO access decidability. -/
-instance mmioAccessAllowed_decidable (st : SeLe4n.Model.SystemState) (addr : SeLe4n.PAddr) :
+noncomputable instance mmioAccessAllowed_decidable (st : SeLe4n.Model.SystemState) (addr : SeLe4n.PAddr) :
     Decidable (mmioAccessAllowed st addr = true) := by
   simp only [mmioAccessAllowed, rpi5MachineConfig, rpi5MemoryMap]
   infer_instance

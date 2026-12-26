@@ -370,7 +370,7 @@ def chooseThreadEffectiveOnCoreSelects (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Prop :=
   chooseThreadEffectiveOnCore st c = .ok (some tid)
 
-instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
+noncomputable instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     Decidable (chooseThreadEffectiveOnCoreSelects st c tid) :=
   match h : chooseThreadEffectiveOnCore st c with
   | .ok (some t) =>
@@ -383,7 +383,7 @@ instance (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
 def chooseThreadEffectiveOnCoreIdleFallback (st : SystemState) (c : CoreId) : Prop :=
   chooseThreadEffectiveOnCore st c = .ok none
 
-instance (st : SystemState) (c : CoreId) :
+noncomputable instance (st : SystemState) (c : CoreId) :
     Decidable (chooseThreadEffectiveOnCoreIdleFallback st c) :=
   match h : chooseThreadEffectiveOnCore st c with
   | .ok none => .isTrue (by simp [chooseThreadEffectiveOnCoreIdleFallback, h])
