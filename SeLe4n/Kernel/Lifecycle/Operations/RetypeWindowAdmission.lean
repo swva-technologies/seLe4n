@@ -806,16 +806,14 @@ theorem untypedRetypeWindowRefusal_none_drawable {st : SystemState} {src dst : C
     | _ => rw [hT] at h; simp at h
 
 /-- WS-UC UC6: **every id a window draws has a slot of the object store** on a
-state whose bookkeeping agrees: it is below `maxObjects`
+state whose bookkeeping agrees: it is below the table's object capacity
 (`idPoolsPlaced.windowObjId_lt`), and the store is at least boot-sized
-(`SystemState.tablesPresized`), past `maxObjects`. -/
+(`SystemState.tablesPresized`), past that capacity. -/
 theorem windowObjId_room {st : SystemState} (hB : st.bookkeepingAgrees) {U : SeLe4n.ObjId}
     (m : Nat) : (windowObjId st.idPools U m).toNat < st.objects.capacity := by
-  have h1 := hB.poolsPlaced.windowObjId_lt U m
-  have h2 := hB.toUnbounded.presized.objectsBootSized
-  unfold SeLe4n.Model.bootTableCapacity at h2
-  unfold SeLe4n.Model.maxObjects at h1
-  omega
+  exact Nat.lt_of_lt_of_le
+    (SeLe4n.Model.lt_bootTableCapacity_of_lt_objectCapacity (hB.poolsPlaced.windowObjId_lt U m))
+    hB.toUnbounded.presized.objectsBootSized
 
 /-- **What an admitted window's checks say, at the state it was handed**: the
 untyped the invoked capability names, the checks every carve shares at the ids

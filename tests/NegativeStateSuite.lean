@@ -1669,7 +1669,7 @@ def runWSH15PlatformChecks : IO Unit := do
   -- H15-PLAT-06: RPi5 boot contract — objectTypeMetadata verified by theorem
   -- `rpi5BootContract_objectType_holds` is a proof that the predicate holds.
   -- We verify the equivalent computational check: default objects HashMap is empty.
-  if ({} : SeLe4n.Model.ObjectStore).size == 0 then
+  if ({} : SeLe4n.Model.ObjectStore).toList.isEmpty then
     IO.println "positive check passed [H15 rpi5BootContract objectTypeMetadata]"
   else
     throw <| IO.userError "H15 rpi5BootContract objectTypeMetadataConsistent should hold"
@@ -1682,8 +1682,8 @@ modelled heap cannot hold (`MachineState.kernelHeapFreeBytes` below
 write and after every other check, answered in the state it was handed; the
 same carve at exactly its need,
 and on the default capacity (the whole arena), succeeds; a CNode's need
-grows with its slots; and a child id past the object store's capacity needs
-the grown array.  The refusal's payload is the issuing untyped's own bytes
+grows with its slots; and a child id with no slot of the object store is not
+admitted.  The refusal's payload is the issuing untyped's own bytes
 left (seL4's `memoryLeft`), never the heap's free bytes: the heap is shared by
 every security label, so its count must not reach a caller
 (`runRetypeHeapPayloadChecks`). -/
@@ -1704,7 +1704,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       |>.buildChecked)
   let carve (st : SystemState) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) .notification st
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨155⟩
+  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
   let low := roomy.withKernelHeapFreeBytes 4096
   expectCond "heap" "the default capacity is the whole arena"
     (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes)
@@ -1735,13 +1735,14 @@ def runRetypeHeapCapacityChecks : IO Unit := do
      | .ok _ => true
      | .error _ => false)
   expectCond "heap" "a CNode's need grows with its slots"
-    (SeLe4n.Kernel.CarveRequest.heapBytes roomy (.cnode 4 (by decide)) ⟨155⟩ <
-      SeLe4n.Kernel.CarveRequest.heapBytes roomy (.cnode 8 (by decide)) ⟨155⟩)
-  -- A child id far past the store's capacity grows the array to the id, and its
-  -- need says so: more than a write at the next free id asks.
-  expectCond "heap" "a child id past the store's capacity needs the grown array"
-    (SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨155⟩ <
-      SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification (.ofNat (4 * roomy.objects.capacity)))
+    (SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 4 (by decide)) <
+      SeLe4n.Kernel.CarveRequest.heapBytes (.cnode 8 (by decide)))
+  -- WS-UC UC6: a child id with no slot of the object store is not admitted,
+  -- since no kernel path grows the store; the next free id is.
+  expectCond "heap" "a child id past the store's capacity is not admitted"
+    (SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification ⟨155⟩ &&
+      !SeLe4n.Kernel.CarveRequest.heapAdmitted roomy .notification
+        (.ofNat (4 * roomy.objects.capacity)))
 
 /-- A heap refusal's payload is the issuing untyped's own bytes left (seL4's
 `memoryLeft`) and does not read the kernel heap's free bytes: after one carve
@@ -1772,7 +1773,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
   let carveAt (free : Nat) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨156⟩ (slotAt 2) .notification
       (carved.withKernelHeapFreeBytes free)
-  let need := SeLe4n.Kernel.CarveRequest.heapBytes carved .notification ⟨156⟩
+  let need := SeLe4n.Kernel.CarveRequest.heapBytes .notification
   expectErr "heap refusal at 4096 free bytes" (carveAt 4096) (.untypedRegionExhausted left)
   expectErr "heap refusal one byte short" (carveAt (need - 1)) (.untypedRegionExhausted left)
   expectErr "heap refusal with no free bytes" (carveAt 0) (.untypedRegionExhausted left)
@@ -1820,7 +1821,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
       SeLe4n.Model.four_le_bootTableCapacity) (fun t k v => t.insert k v)
   -- Pad the store with notifications at identifiers far from the carve's and
   -- inside the boot-sized array, to one short of capacity.
-  let pad := SeLe4n.Model.maxObjects - 1 - presized.size
+  let pad := SeLe4n.Model.maxObjects - 1 - presized.toList.length
   let padded : SystemState := { base with
     objects := (List.range pad).foldl
       (fun t (i : Nat) => t.insert (.ofNat (0x1_0000 + i)) (.notification { state := .idle })) presized }
@@ -1837,7 +1838,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   expectCond "capacity" "the boundary insert does not grow the store"
     (padded.objects.fits ⟨155⟩ &&
       boundary.capacity == SeLe4n.Model.bootTableCapacity &&
-      boundary.capacity == noResize.capacity && boundary.size == noResize.size)
+      boundary.capacity == noResize.capacity && boundary.toList.length == noResize.toList.length)
   match SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 1) .notification 1
       (withNextObjId padded 155) with
   | .error e => throw <| IO.userError s!"capacity: the carve at maxObjects - 1 failed: {repr e}"

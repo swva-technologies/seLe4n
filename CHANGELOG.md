@@ -1,3 +1,35 @@
+## v0.37.207 — No kernel path grows the object store
+
+WS-UC UC6. The no-allocation census no longer finds `ObjectStore.grow` or
+`grownCapacity` on any path from a kernel entry. The allocation pin falls
+634 → 604 (bignum 351 → 328, fresh 242 → 235).
+
+- The store's object count is a ghost (`ObjectStore.countGhost`), and
+  `ObjectStore.fits` asks only that the id have a slot. The insert lemmas
+  that equate `insert` with `insertNoResize` take a present id or a slot,
+  with no size premise, and the erase lemmas lose their size premises.
+- A retype is admitted only for a child id the table holds a slot for
+  (`fits`, part of `CarveRequest.heapAdmitted`), so its store is the in-place
+  write (`storedState_eq_room`, `untypedRetypeAdmittedCode_room`,
+  `windowObjId_room`). The store-growth heap terms
+  `storeInsertGrowHeapBytes` and `storeWindowGrowHeapBytes` are deleted,
+  with `windowIdBound` and its compiled form.
+- The final-delete retire no longer reads table headroom: every
+  `size < capacity` premise and room output on the erase chain is gone.
+- `storeObjectPresent` is `storeObject` for a caller that read the object it
+  rewrites. Its compiled form has no new-id arm. The thread, donation,
+  reply-stack, notification-wait, unheld-context sever, page-teardown,
+  endpoint queue-remove and timeout-abort stores write through it, and
+  `rewriteObject` compiles to `insertNoResize`.
+- Census rows: `ObjectStore.grow` (fresh 2, bignum 2), `grownCapacity`
+  (bignum 2), the store-growth heap terms, `ObjectStore.erase`/`eraseCold`/
+  `insert`/`insertNoResizeCold`/`insertNoResizeImpl` bignum and the MakePool
+  bignum rows go. `storeObjectImpl`'s fresh 6 becomes
+  `storeObjectPresentImpl`'s fresh 2: the same single result cell per call,
+  which the donation path's callers reuse.
+
+Refs: docs/planning/UNTYPED_BACKED_CELLS_PLAN.md
+
 ## v0.37.202 — The compiled-reach gate reads the test executables; nothing in the kernel image is reached by nothing
 
 WS-KI KI4 step 3. The `unreached` list of `scripts/compiled_reach_pins.json`

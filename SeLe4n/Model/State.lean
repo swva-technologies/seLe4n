@@ -2737,6 +2737,12 @@ theorem RefusalCarrying.ofCheckedExact_eq (admitted : Bool)
     id it draws. -/
 def maxObjects : Nat := 65536
 
+/-- WS-UC UC6: every id below the object table's capacity has a slot of a
+boot-sized store (`bootTableCapacity` is twice it). -/
+theorem lt_bootTableCapacity_of_lt_objectCapacity {n : Nat} (h : n < maxObjects) :
+    n < bootTableCapacity := by
+  unfold maxObjects at h; unfold bootTableCapacity; omega
+
 /-- S4-A: the object count is bounded by `maxObjects`.  It holds for any
     reachable state.  WS-UC UC2: stated over the object table; the ghost index
     has the same length on every reachable state
