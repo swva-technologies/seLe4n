@@ -267,6 +267,56 @@ fold's closed form uses. -/
 @[simp] theorem refusalSlotSucc_val (i : Fin refusalRingSize) :
     (refusalSlotSucc i).val = (i.val + 1) % refusalRingSize := rfl
 
+/-- `refusalSlotSucc` as compiled: the slot counted on a byte and masked to the
+ring, so no number is made (`refusalSlotSucc_eq_impl`). -/
+def refusalSlotSuccImpl (i : Fin refusalRingSize) : Fin refusalRingSize :=
+  ⟨((i.val.toUInt8 + 1) &&& 31).toNat, by
+    have : ((i.val.toUInt8 + 1) &&& 31).toNat ≤ 31 := by
+      rw [UInt8.toNat_and]; exact Nat.and_le_right
+    unfold refusalRingSize; omega⟩
+
+@[csimp] theorem refusalSlotSucc_eq_impl : @refusalSlotSucc = @refusalSlotSuccImpl := by
+  funext i
+  apply Fin.ext
+  have hi : i.val < 32 := i.isLt
+  have h8 : i.val.toUInt8.toNat = i.val := by
+    rw [Nat.toUInt8_eq, UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  show (i.val + 1) % refusalRingSize = ((i.val.toUInt8 + 1) &&& 31).toNat
+  rw [UInt8.toNat_and, UInt8.toNat_add, h8, show (31 : UInt8).toNat = 2 ^ 5 - 1 from rfl,
+    Nat.and_two_pow_sub_one_eq_mod, UInt8.toNat_one, Nat.mod_eq_of_lt (by omega : i.val + 1 < 2 ^ 8)]
+  rfl
+
+/-- The saturating successor of a ledger counter, whose ceiling is
+`maxRefusalCount` (`saturatingSucc` at that ceiling); compiled as
+`refusalCountSuccImpl`. -/
+abbrev refusalCountSucc (i : Fin (maxRefusalCount + 1)) : Fin (maxRefusalCount + 1) :=
+  saturatingSucc i
+
+/-- `refusalCountSucc` as compiled: the counter, below `2 ^ 16`, counted on a
+16-bit word, so no number is made (`refusalCountSucc_eq_impl`). -/
+def refusalCountSuccImpl (i : Fin (maxRefusalCount + 1)) : Fin (maxRefusalCount + 1) :=
+  if h : i.val < maxRefusalCount then
+    ⟨(i.val.toUInt16 + 1).toNat, by
+      have : (i.val.toUInt16 + 1).toNat < 2 ^ 16 := UInt16.toNat_lt _
+      unfold maxRefusalCount; omega⟩
+  else i
+
+@[csimp] theorem refusalCountSucc_eq_impl : @refusalCountSucc = @refusalCountSuccImpl := by
+  funext i
+  apply Fin.ext
+  have hi : i.val < 65536 := i.isLt
+  unfold refusalCountSucc refusalCountSuccImpl saturatingSucc
+  by_cases h : i.val < maxRefusalCount
+  · rw [dite_eq_left h]
+    have hWord : i.val.toUInt16.toNat = i.val := by
+      rw [Nat.toUInt16_eq, UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    show min (i.val + 1) maxRefusalCount = (i.val.toUInt16 + 1).toNat
+    rw [UInt16.toNat_add, hWord, UInt16.toNat_one]
+    unfold maxRefusalCount at h ⊢; rw [Nat.mod_eq_of_lt (by omega)]; omega
+  · rw [dite_eq_right h]
+    show min (i.val + 1) maxRefusalCount = i.val
+    omega
+
 -- ============================================================================
 -- §3  SM9.B.2 — the ledger
 -- ============================================================================
@@ -499,11 +549,11 @@ Eviction is counted: overwriting an occupied slot advances `droppedCount`, so a
 monitor reading a nonzero drop count knows records are missing rather than
 believing it has seen everything. -/
 def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLedger :=
-  { attemptCount := saturatingSucc L.attemptCount
+  { attemptCount := refusalCountSucc L.attemptCount
     slots := L.slots.set L.nextSlot.val (RefusalSlot.ofRefusal r) L.nextSlot.isLt
     nextSlot := refusalSlotSucc L.nextSlot
     droppedCount :=
-      if (L.slots.get L.nextSlot).occupied then saturatingSucc L.droppedCount
+      if (L.slots.get L.nextSlot).occupied then refusalCountSucc L.droppedCount
       else L.droppedCount
     version := L.version + 1 }
 
@@ -526,10 +576,10 @@ written without building a record, a slot or an `Option`.  It is
     (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId)
     (d : Nat) (w0 w1 w2 w3 w4 : UInt64) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) : RefusalLedger :=
-  let attempts := saturatingSucc L.attemptCount
+  let attempts := refusalCountSucc L.attemptCount
   let next := L.nextSlot
   let dropped :=
-    if (L.slots.get L.nextSlot).occupied then saturatingSucc L.droppedCount
+    if (L.slots.get L.nextSlot).occupied then refusalCountSucc L.droppedCount
     else L.droppedCount
   let version := L.version + 1
   { attemptCount := attempts

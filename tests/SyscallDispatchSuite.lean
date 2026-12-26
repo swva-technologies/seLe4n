@@ -11,6 +11,7 @@ import SeLe4n.Testing.DispatchEntryCalls
 import SeLe4n
 import SeLe4n.Platform.FFI
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Testing.Helpers
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.InformationFlow.Policy
@@ -1696,7 +1697,7 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
       let srcRef : SeLe4n.Model.SlotRef := { cnode := cnId, slot := SeLe4n.Slot.ofNat 1 }
       let dstRef : SeLe4n.Model.SlotRef := { cnode := cnId, slot := SeLe4n.Slot.ofNat 2 }
       expect "sd058_mint_records_a_derivation_edge"
-        ((stMinted.linkChildrenOf srcRef).contains dstRef)
+        ((linkedChildren stMinted srcRef).contains dstRef)
         "the mint must record `src → dst` in the derivation tree"
       match SeLe4n.Kernel.cspaceRevokeCdtFinalising bootCoreId src stMinted with
       | .error e =>

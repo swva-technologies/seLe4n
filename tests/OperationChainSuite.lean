@@ -1655,7 +1655,7 @@ private def revokeLeavesIndependentSibling : IO Unit := do
         expect s!"independent-sibling: the sibling-sourced transfer still lands after {name}"
           (slotFilled stAfter receiverCNode recvSlot0)
         expect s!"independent-sibling: and hangs a child edge under the sibling's node after {name}"
-          (!(stAfter.linkChildrenOf siblingNode).isEmpty)
+          (!(linkedChildren stAfter siblingNode).isEmpty)
         assertInvariants s!"independent-sibling: {name} revoked nothing it did not derive" stAfter
 
   -- THE RETIRED READING, computed beside it: the local same-target sweep.
@@ -1677,7 +1677,7 @@ private def revokeLeavesIndependentSibling : IO Unit := do
       expect "independent-sibling: a parked transfer whose source slot was emptied installs nothing"
         (!(slotFilled stAfter receiverCNode recvSlot0))
       expect "independent-sibling: and hangs no child edge under the stranded node"
-        ((stAfter.linkChildrenOf siblingNode).isEmpty)
+        ((linkedChildren stAfter siblingNode).isEmpty)
       assertInvariants "independent-sibling: the emptied source declined the install" stAfter
 
 /-- SCN-IPC-CAP-TRANSFER-GRANT-STAMPED (PR #873 round 13): the endpoint's grant
@@ -1968,7 +1968,7 @@ private def chain15RevokeDeepChain : IO Unit := do
   expect "chain15: root slot still present" rootCapOpt.isSome
 
   -- Verify: the root keeps no derived children
-  expect "chain15: root has no children left" (stFinal.linkChildrenOf rootSlot).isEmpty
+  expect "chain15: root has no children left" (linkedChildren stFinal rootSlot).isEmpty
 
   -- Verify: CDT nodes detached for all descendants
   for i in List.range 15 do
@@ -2172,7 +2172,7 @@ private def revokeFinalisingTakesPlainLoop : IO Unit := do
   expect "plain revoke: the root keeps its capability"
     (SystemState.lookupSlotCap stRevoked rootSlot).isSome
   expect "plain revoke: the root is left with no children"
-    (stRevoked.linkDescendantsOf rootSlot).isEmpty
+    (linkedDescendants stRevoked rootSlot).isEmpty
   assertInvariants "plain revoke: invariants after the loop" stRevoked
 
   -- The plain delete: a leaf holding a capability that finalises nothing.
@@ -2186,7 +2186,7 @@ private def revokeFinalisingTakesPlainLoop : IO Unit := do
       (SystemState.lookupSlotCap stDeleted slotC).isSome)
   expect "plain delete: the step equals the plain perform"
     ((SystemState.lookupSlotCap (SeLe4n.Kernel.cspaceDeletePerform slotB st3) slotB).isNone &&
-      (stDeleted.linkDescendantsOf slotA).isEmpty)
+      (linkedDescendants stDeleted slotA).isEmpty)
   assertInvariants "plain delete: invariants after the step" stDeleted
 
 /-- R3-A.3: Badge delivery test — verifies that notificationSignal delivers
@@ -2291,7 +2291,7 @@ private def chain23CdtDeepCascadeWithMidDelete : IO Unit := do
   -- Great-grandchild (slot 3) should be removed
   expect "chain23: great-grandchild removed after revoke"
     ((SeLe4n.Model.SystemState.lookupSlotCap st4 slot3).isNone)
-  expect "chain23: child keeps no children after revoke" (st4.linkChildrenOf slot1).isEmpty
+  expect "chain23: child keeps no children after revoke" (linkedChildren st4 slot1).isEmpty
   assertInvariants "chain23: deep CDT cascade" st4
   -- === Root-level revocation test (spec requirement) ===
   -- Clear slot1 (still occupied after revoke kept source cap), then re-mint full tree
@@ -2312,7 +2312,7 @@ private def chain23CdtDeepCascadeWithMidDelete : IO Unit := do
     ((SeLe4n.Model.SystemState.lookupSlotCap st8 slot2).isNone)
   expect "chain23: great-grandchild removed after root revoke"
     ((SeLe4n.Model.SystemState.lookupSlotCap st8 slot3).isNone)
-  expect "chain23: root keeps no children after revoke" (st8.linkChildrenOf slot0).isEmpty
+  expect "chain23: root keeps no children after revoke" (linkedChildren st8 slot0).isEmpty
   -- === Mid-tree delete test (spec requirement) ===
   -- Rebuild tree again, then delete the grandchild CNode object
   let (_, st9) ← expectOkSt "chain23: rebuild child for delete test"

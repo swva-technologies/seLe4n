@@ -1858,7 +1858,7 @@ theorem cdtSplice_agree {st : SystemState} (hInv : st.objects.invExt)
 `p`'s first-child link and the next links after it up to the one that names `p`
 again, at most the tree's edge count of them.  Equal to the tree's `childrenOf` under the links' agreement
 (`linkChildrenOf_eq`). -/
-def linkChildrenOf (st : SystemState) (p : SlotRef) : List SlotRef :=
+noncomputable def linkChildrenOf (st : SystemState) (p : SlotRef) : List SlotRef :=
   st.slotLinkAt.walk p st.cdt.edgeBound (st.slotLinkAt p .firstChild)
 
 theorem linkChildrenOf_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)
@@ -1891,7 +1891,7 @@ theorem linkHasChild_eq {st : SystemState} (h : LinksAgree st.slotLinkAt st.cdt)
 breadth-first walk with each node's children read off its links
 (`linkChildrenOf`).  Equal to the tree's under the links' agreement
 (`linkDescendantsOf_eq`). -/
-def linkDescendantsOf (st : SystemState) (root : SlotRef) : List SlotRef :=
+noncomputable def linkDescendantsOf (st : SystemState) (root : SlotRef) : List SlotRef :=
   go st.cdt.edgeBound [root] {} []
 where
   go : Nat → List SlotRef → Std.HashSet SlotRef → List SlotRef → List SlotRef
