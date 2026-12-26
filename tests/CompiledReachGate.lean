@@ -97,7 +97,8 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   let listedNames := src.decls.map (·.name)
   let want := #[`witnessRoot, `reachedHelper, `applyTwice, `inlined, `weightAdd, `compileTimeCaller, `compileTimeHelper].map (W ++ ·)
   unless src.failures.isEmpty && listedNames.size == want.size && want.all listedNames.contains &&
-      src.decls.all (fun d => d.module == W && 0 < d.startLine && d.startLine ≤ d.endLine) &&
+      src.decls.all (fun d => d.module == W && 0 < d.startLine && d.startLine ≤ d.endLine &&
+        d.inlined == (#[`inlined, `weightAdd].map (W ++ ·)).contains d.name) &&
       0 < src.reached do
     out := out.push s!"witness source listing: {listedNames} ({src.failures}), expected {want}"
   -- compile-time code a kernel root reaches is refused, not exempt

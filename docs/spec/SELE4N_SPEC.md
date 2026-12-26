@@ -51,8 +51,8 @@ enforcement, and scheduling.
 |-----------|-------|
 | **Package version** | `0.37.200` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 671,779 across 778 Lean files |
-| **Test LoC** | 85,422 across 66 Lean test suites |
+| **Production LoC** | 671,786 across 778 Lean files |
+| **Test LoC** | 85,423 across 66 Lean test suites |
 | **Proved declarations** | 26,662 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
@@ -1043,7 +1043,9 @@ The kernel is one bare-metal binary, `sele4n-kernel`
   many of those lie outside the package, and every production source
   declaration they reach or whose body the compiler inlined into what they
   reach (the compiled-reach gate's reachability and its before-optimisation
-  derivation, compiler copies folded back to the declaration written), once, with its 1-based,
+  derivation, compiler copies folded back to the declaration written), once,
+  an entry the compiler only inlined marked `inlined` and counted in
+  `inlined_declarations` (those can run slightly high), with its 1-based,
   inclusive lines from Lean's `DeclarationRanges`.  The report refuses an
   entry with no range, a module outside production Lean, or a range outside
   its module's file.

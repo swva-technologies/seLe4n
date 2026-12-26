@@ -75,6 +75,11 @@ structure SourceDecl where
   startLine : Nat
   /-- the last line of the declaration -/
   endLine : Nat
+  /-- listed only because the compiler inlined its body into reached code: no
+  reached IR declaration folds to it.  The before-optimisation derivation can
+  name a definition whose inlined copy the optimiser then dropped, so these
+  entries may run slightly high -/
+  inlined : Bool
 
 /-- The compiled source listing of a reached set. -/
 structure CompiledSource where
@@ -146,7 +151,7 @@ def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet
           {om}, outside the listed modules"
         continue
       decls := decls.push { name := o, module := om, startLine := r.range.pos.line,
-                            endLine := r.range.endPos.line }
+                            endLine := r.range.endPos.line, inlined := false }
   -- the definitions whose bodies the compiler inlined into the reached code
   for c in inlined.toArray.qsort Name.lt do
     unless bodyBearingName env c do continue
@@ -170,7 +175,7 @@ def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet
         continue
       seen := seen.insert o
       decls := decls.push { name := o, module := om, startLine := r.range.pos.line,
-                            endLine := r.range.endPos.line }
+                            endLine := r.range.endPos.line, inlined := true }
   let sorted := decls.qsort fun a b =>
     a.module.lt b.module || (a.module == b.module &&
       (a.startLine < b.startLine || (a.startLine == b.startLine && a.name.lt b.name)))
@@ -183,8 +188,10 @@ def CompiledSource.toJson (c : CompiledSource) : Json :=
     ("roots", Json.arr (c.roots.map fun n => Json.str n.toString)),
     ("reached_ir_declarations", Json.num c.reached),
     ("stdlib_reached_declarations", Json.num c.outsidePackage),
+    ("inlined_declarations", Json.num (c.decls.filter (·.inlined)).size),
     ("declarations", Json.arr (c.decls.map fun d => Json.mkObj [
       ("name", Json.str d.name.toString), ("module", Json.str d.module.toString),
-      ("start_line", Json.num d.startLine), ("end_line", Json.num d.endLine)]))]
+      ("start_line", Json.num d.startLine), ("end_line", Json.num d.endLine),
+      ("inlined", Json.bool d.inlined)]))]
 
 end SeLe4n.Testing.CompiledSourceListing

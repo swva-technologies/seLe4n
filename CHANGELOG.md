@@ -14,7 +14,11 @@ source the image carries, and the codebase map on `main` describes `main`.
   declaration of production Lean (`SeLe4n.*` less `SeLe4n.Testing.*`) whose
   compiled code the roots reach, or whose body the compiler inlined into that
   code (the definitions the reached code names before optimisation, the
-  gate's own derivation for its compiler-derived class), once, with its dotted module and 1-based,
+  gate's own derivation for its compiler-derived class), once,
+  each marked `inlined` when no reached IR declaration folds to it (counted
+  in `inlined_declarations`; such entries can run slightly high, since the
+  derivation can name a definition whose inlined copy the optimiser dropped),
+  with its dotted module and 1-based,
   inclusive `start_line`/`end_line` from Lean's `DeclarationRanges`.
 - The reachability is the compiled-reach gate's own: its new `--source FILE`
   option lists `imageReach` through `SeLe4n/Testing/CompiledSourceListing.lean`,
@@ -42,6 +46,8 @@ source the image carries, and the codebase map on `main` describes `main`.
   workflow, which could only open a pull request (GitHub refuses that to
   Actions in this repository), is deleted with its `contents: write` and
   `pull-requests: write` token.
+  `CLAUDE.md`'s rule that gates read no `docs/` file now names its two data
+  exceptions, the version sites and this generated map.
 - `scripts/website_link_manifest.txt` loses the empty `# Robin Hood` heading
   #1262 left; every remaining entry exists.
 - Shell lint: twelve pipelines ended in `grep -q`/`-m1` under `pipefail`, where

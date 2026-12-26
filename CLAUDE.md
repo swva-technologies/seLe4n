@@ -258,7 +258,12 @@ these rules are what keeps them honest):
 
 - **Gates and tests check code, not documentation or comment prose.** No
   gate, test or anchor reads a `.md` file, `docs/`, README or i18n text, or a
-  comment or docstring; documentation is kept accurate by review.
+  comment or docstring; documentation is kept accurate by review.  Two
+  exceptions read files under `docs/` as data, never as prose:
+  `check_version_sync.sh` holds the version sites equal, and Tier 0
+  regenerates the generated `docs/codebase_map.json` and refuses a committed
+  copy that differs (its digest covers the raw Lean sources, comments
+  included).
 - **Gates read code, prose reads prose.** No comment or docstring may decide
   whether a check passes. Source-scanning gates match against the code view
   (`scripts/lean_code_view.py --overlay`, `scripts/rust_code_view.py`);

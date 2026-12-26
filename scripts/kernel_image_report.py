@@ -33,7 +33,12 @@ board.  This report makes those numbers part of every run:
     reachability starts from, how many IR declarations they reach and how
     many of those lie outside the seLe4n package, and every production
     source declaration they reach, once, as its module and the 1-based,
-    inclusive lines Lean recorded for it.  Each entry is checked against the
+    inclusive lines Lean recorded for it.  An entry marked `inlined` (counted
+    in `inlined_declarations`) is a definition no reached IR declaration folds
+    to, listed because the compiler inlined its body into reached code: the
+    before-optimisation derivation can also name a definition whose inlined
+    copy the optimiser dropped, so those entries may run slightly high, and a
+    consumer wanting only surviving compiled code drops them.  Each entry is checked against the
     tree: a module outside production Lean (`SeLe4n.*` less
     `SeLe4n.Testing.*`), a file that does not exist, a range that is empty or
     runs past the file's end, or a declaration listed twice is refused, so a
@@ -80,8 +85,9 @@ class ReportRefused(Exception):
 
 
 _SHA = re.compile(r"[0-9a-f]{40}")
-_SOURCE_KEYS = ("roots", "reached_ir_declarations", "stdlib_reached_declarations", "declarations")
-_DECL_KEYS = ("name", "module", "start_line", "end_line")
+_SOURCE_KEYS = ("roots", "reached_ir_declarations", "stdlib_reached_declarations",
+                "inlined_declarations", "declarations")
+_DECL_KEYS = ("name", "module", "start_line", "end_line", "inlined")
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -143,7 +149,9 @@ def compiled_source(src: object, repo: Path) -> dict:
     for d in decls:
         if not isinstance(d, dict) or sorted(d) != sorted(_DECL_KEYS):
             raise ReportRefused(f"declaration entry {d!r} does not carry exactly {list(_DECL_KEYS)}")
-        name, module, start, end = (d[k] for k in _DECL_KEYS)
+        name, module, start, end, inlined = (d[k] for k in _DECL_KEYS)
+        if type(inlined) is not bool:
+            raise ReportRefused(f"{name} ({module}) carries inlined = {inlined!r}, not a boolean")
         if not isinstance(name, str) or not name or not isinstance(module, str):
             raise ReportRefused(f"declaration entry {d!r} names no declaration or module")
         if type(start) is not int or type(end) is not int:
@@ -162,8 +170,13 @@ def compiled_source(src: object, repo: Path) -> dict:
         if not 1 <= start <= end <= lines[module]:
             raise ReportRefused(f"{name} ({module}) spans lines {start}-{end}, outside its file's "
                                 f"1-{lines[module]}")
+    inlined_count = _count(src, "inlined_declarations")
+    if inlined_count != sum(1 for d in decls if d["inlined"]):
+        raise ReportRefused(f"inlined_declarations is {inlined_count}, but "
+                            f"{sum(1 for d in decls if d['inlined'])} entries are marked inlined")
     return {"roots": roots, "reached_ir_declarations": reached,
-            "stdlib_reached_declarations": outside, "declarations": decls}
+            "stdlib_reached_declarations": outside, "inlined_declarations": inlined_count,
+            "declarations": decls}
 
 
 def _mib(n: int) -> str:
@@ -236,7 +249,9 @@ def render(m: dict) -> str:
         f"Lean compiled into the image: {len(src['declarations'])} source declarations of "
         f"{modules} production modules, reached from {len(src['roots'])} roots "
         f"({src['reached_ir_declarations']} IR declarations reached, "
-        f"{src['stdlib_reached_declarations']} of them outside the seLe4n package).",
+        f"{src['stdlib_reached_declarations']} of them outside the seLe4n package); "
+        f"{src['inlined_declarations']} of the declarations are listed only because their "
+        f"bodies were inlined into reached code, a count that can run slightly high.",
         "",
         "| section | start | end | size | kind |",
         "|---|---:|---:|---:|---|",
@@ -274,13 +289,16 @@ def self_test() -> int:
     (tmp_repo / "SeLe4n" / "Testing").mkdir()
     (tmp_repo / "SeLe4n" / "Testing" / "Probe.lean").write_text("x\n" * 10)
 
-    def decl(name="SeLe4n.entry", module="SeLe4n.Kernel.Entry", start=2, end=5) -> dict:
-        return {"name": name, "module": module, "start_line": start, "end_line": end}
+    def decl(name="SeLe4n.entry", module="SeLe4n.Kernel.Entry", start=2, end=5,
+             inlined=False) -> dict:
+        return {"name": name, "module": module, "start_line": start, "end_line": end,
+                "inlined": inlined}
 
     def listing(decls=None, **over) -> dict:
         src = {"roots": ["SeLe4n.entry"], "reached_ir_declarations": 40,
-               "stdlib_reached_declarations": 30,
-               "declarations": [decl(), decl("SeLe4n.helper", start=6, end=10)] if decls is None else decls}
+               "stdlib_reached_declarations": 30, "inlined_declarations": 1,
+               "declarations": [decl(), decl("SeLe4n.helper", start=6, end=10, inlined=True)]
+               if decls is None else decls}
         src.update(over)
         return src
 
@@ -326,7 +344,11 @@ def self_test() -> int:
         ("a testing-framework module", listing([decl(module="SeLe4n.Testing.Probe")]),
          "outside production Lean"),
         ("a module outside the package", listing([decl(module="Std.Data")]), "outside production Lean"),
-        ("a declaration listed twice", listing([decl(), decl(start=6, end=7)]), "listed twice"),
+        ("a declaration listed twice", listing([decl(), decl(start=6, end=7, inlined=True)]),
+         "listed twice"),
+        ("an inlined count that disagrees with the entries", listing(inlined_declarations=2),
+         "entries are marked inlined"),
+        ("an inlined mark that is not a boolean", listing([decl(inlined="yes")]), "not a boolean"),
         ("an empty listing", listing([]), "lists no declarations"),
         ("a listing with no roots", listing(roots=[]), "names no roots"),
         ("more outside the package than reached", listing(stdlib_reached_declarations=41),
