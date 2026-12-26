@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.202-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -152,10 +152,10 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.201` |
+| **バージョン** | `0.37.202` |
 | **Lean ツールチェーン** | `v4.37.1` |
-| **本番 Lean コード行数** | 778 ファイルにわたる 671,792 行 |
-| **テスト Lean コード行数** | 66 テストスイートにわたる 85,423 行 |
+| **本番 Lean コード行数** | 778 ファイルにわたる 671,819 行 |
+| **テスト Lean コード行数** | 66 テストスイートにわたる 85,458 行 |
 | **証明済み宣言数** | 26,662 件の定理/補題宣言（sorry/axiom ゼロ） |
 | **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、`sele4n-lean-runtime`（カーネルとユーザープログラムがリンクする Lean ランタイム）、およびホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
