@@ -306,12 +306,12 @@ MACHINERY_PINS = {
     ("SeLe4n/Model/Object/Types.lean", "macro"): 2,
     # WS-SX SX21: the `tcb_ntfn_kept` tactic, which discharges "this thread
     # write keeps its notification labels' share" (`TcbNtfnKept`); a tactic
-    # macro mints no declaration.  WS-SX SX24: and the `tcb_endpoint_links_kept`
-    # tactic, its endpoint-queue links' counterpart (`TcbEndpointLinksKept`).
+    # macro mints no declaration.  (WS-WQ WQ2.1 retired its endpoint-queue
+    # links' counterpart, `tcb_endpoint_links_kept`, with the dual queue.)
     # WS-SX SX53.2 part 7: the `asid_bindings_kept` tactic moved to
     # `Model/MappingRecords.lean` (pinned below), beside the
     # `SystemState.asidBindingsSub` relation it discharges.
-    ("SeLe4n/Kernel/QueueLabels/Stage.lean", "macro"): 2,
+    ("SeLe4n/Kernel/QueueLabels/Stage.lean", "macro"): 1,
     # WS-SX SX53.2 part 8: one more `asid_view_kept` rule, for the thread
     # writes `updateTcb` and `mapTcbInPlace`, which write no pool object.
     ("SeLe4n/Kernel/QueueLabels/Stage.lean", "macro_rules"): 1,

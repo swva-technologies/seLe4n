@@ -149,7 +149,7 @@ theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {
     unfold SchedContext.PriorityManagement.updatePrioritySource
     exact updateTcb _ t _ hInv
   have F1 := F0.andThen fun _ =>
-    of_ntfnUnlinkReach (SchedContext.PriorityManagement.reprioritiseThread_reach st t tcb p hInv)
+    of_ringRewriteReach (SchedContext.PriorityManagement.reprioritiseThread_reach st t tcb p hInv)
   have F2 := F1.andThen fun h => (show LendersFrame _
       (SchedContext.PriorityManagement.migrateRunQueueBucketOnCore _ t p (determineTargetCore st t)) by
     unfold SchedContext.PriorityManagement.migrateRunQueueBucketOnCore

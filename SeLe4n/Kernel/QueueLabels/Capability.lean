@@ -411,54 +411,118 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
           (EndpointQueueLabelsKept.linkNtfnWaiter _ _ _)
     · exact EndpointQueueLabelsKept.refl _
 
-namespace QueueLabelsFrame
+/-- WS-WQ: **an endpoint waiter put back on its ring** by its priority: a
+growth at the waiter and its endpoint, as the block that first queued it. -/
+theorem QueueLabelsGrowFrame.requeueEpWaiter (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    QueueLabelsGrowFrame tid e st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  cases hE : st.getEndpoint? e with
+  | none =>
+    have h0 : SchedContext.PriorityManagement.requeueEpWaiter st tid e = st := by
+      unfold SchedContext.PriorityManagement.requeueEpWaiter
+      rw [SystemState.getEndpointWitnessed?_eq_none hE]
+    rw [h0]; exact QueueLabelsGrowFrame.refl hInv
+  | some ep =>
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    have F := RecordsCoreFrame.of_endpointRingWrite
+      (SchedContext.PriorityManagement.requeueEpWaiter_ringWrite st tid e hE') hInv
+    have hL : ∀ ctx : LabelingContext, ctx.threadLabelOf tid = ctx.endpointLabelOf e →
+        notificationLabelsAgree ctx st → endpointQueueLabelsAgree ctx st →
+        notificationLabelsAgree ctx (SchedContext.PriorityManagement.requeueEpWaiter st tid e) ∧
+          endpointQueueLabelsAgree ctx (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+      intro ctx hW HN HQ
+      have hh : ∀ u, SeLe4n.ThreadId.ofLinkCode ep.waitHeadCode = some u →
+          ctx.threadLabelOf u = ctx.endpointLabelOf e := HQ _ _ hE'
+      unfold SchedContext.PriorityManagement.requeueEpWaiter
+      rw [SystemState.getEndpointWitnessed?_eq_some hE]
+      dsimp only
+      refine ⟨notificationLabelsAgree.linkNtfnWaiter (notificationLabelsAgree.insert hInv HN trivial)
+        fun h0 => (hh ⟨ep.waitHeadCode⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, h0])).trans hW.symm, ?_⟩
+      refine EndpointQueueLabelsKept.of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _) ctx
+        (endpointQueueLabelsAgree.insert hInv HQ fun u hu => ?_)
+      change SeLe4n.ThreadId.ofLinkCode (WaitRing.headAfterInsert st.objects ep.waitHeadCode tid.word)
+        = some u at hu
+      unfold WaitRing.headAfterInsert at hu
+      split at hu
+      · simp only [SeLe4n.ThreadId.ofLinkCode] at hu
+        split at hu
+        · cases hu
+        · cases hu; exact hW
+      · exact hh u hu
+    exact ⟨(EndpointWaitersShrink.of_coreFrame F).growAt tid e,
+      fun ctx hW HQ HN => (hL ctx hW HN HQ).1, fun ctx hW HN HQ => (hL ctx hW HN HQ).2, F.invExt,
+      F.bindingsSub⟩
 
-/-- WS-WQ: **the priority write, a notification waiter's re-sort included**:
-the waiter leaves its ring, takes its priority and rejoins under the gate its
-own wait passed. -/
+namespace QueueLabelsStage
+
+variable {ctx : LabelingContext}
+
+/-- WS-WQ: **the priority write, a waiter's re-sort included**: the waiter
+leaves its ring, takes its priority and rejoins under the label its own wait
+carries: a notification's gate, or the endpoint's label, which every endpoint
+waiter has (`endpointWaitersLabelsEqual`). -/
 theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
-    QueueLabelsFrame st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+    (p : SeLe4n.Priority) (hInv : st.objects.invExt) (hR : tid.isReserved = false) :
+    QueueLabelsStage ctx st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  have epArm : ∀ (t : TCB) (e : SeLe4n.ObjId), st.getTcb? tid = some t →
+      ipcWaitsOnEndpoint t.ipcState e →
+      QueueLabelsStage ctx st (SchedContext.PriorityManagement.requeueEpWaiter
+        (SchedContext.PriorityManagement.updatePrioritySource
+          (SeLe4n.Kernel.removeFromBlockingEndpoint st tid e) tid tcb p) tid e) := by
+    intro t e hT hB H
+    have F1 := QueueLabelsFrame.removeFromBlockingEndpoint st tid e hInv
+    have F2 := F1.trans
+      (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
+    have G := QueueLabelsGrowFrame.requeueEpWaiter _ tid e F2.invExt
+    have hL : ctx.threadLabelOf tid = ctx.endpointLabelOf e :=
+      H.1.label (lookupTcb_of_objects_of_not_reserved st tid t
+        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by simp [hR])) hB
+    exact G.stage hL (F2.stage H)
   unfold SchedContext.PriorityManagement.reprioritiseThread
   split
   · next t hT =>
     split
     · next n hB =>
       have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv
-      have F2 := F1.trans (of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
+      have F2 := F1.trans
+        (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
       have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
-      have hG : ∀ ctx, notificationLabelsAgree ctx st →
-          notificationFlowGate ctx n tid = true := fun ctx H =>
-        (H _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB
-      exact ⟨F2.shrink.trans G.shrink, fun ctx H => G.ntfn ctx (hG ctx H) (F2.ntfn ctx H),
-        fun ctx H HQ => G.endpointQueue ctx (hG ctx H) (F2.ntfn ctx H) (F2.endpointQueue ctx H HQ),
-        G.invExt, F2.asid.trans G.asid⟩
-    · exact of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)
-  · exact of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)
+      intro H
+      have hG : notificationFlowGate ctx n tid = true :=
+        (H.2.1 _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB
+      exact G.stage hG (F2.stage H)
+    · next e hB => exact epArm t e hT (by rw [hB]; exact .inl rfl)
+    · next e hB => exact epArm t e hT (by rw [hB]; exact .inr (.inr rfl))
+    · next e hB => exact epArm t e hT (by rw [hB]; exact .inr (.inl rfl))
+    · exact (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)).stage
+  · exact (QueueLabelsFrame.of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)).stage
 
 /-- The priority ops' shared effect: the re-sorting write, then frames. -/
 theorem applyPriorityChangeOnCore {st st' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     {p : SeLe4n.Priority} {ec : CoreId} {b : Bool} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hR : t.isReserved = false)
     (h : SchedContext.PriorityManagement.applyPriorityChangeOnCore st t tcb p ec b =
-      .ok (st', sgi?)) : QueueLabelsFrame st st' := by
+      .ok (st', sgi?)) : QueueLabelsStage ctx st st' := by
   unfold SchedContext.PriorityManagement.applyPriorityChangeOnCore at h
-  have F1 := reprioritiseThread st t tcb p hInv
-  have R2 := RecordsFrame.migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) F1.invExt
+  have F1 := reprioritiseThread (ctx := ctx) st t tcb p hInv hR
+  have hI1 :=
+    SchedContext.PriorityManagement.reprioritiseThread_preserves_objects_invExt st t tcb p hInv
+  have R2 := RecordsFrame.migrateRunQueueBucketOnCore _ t p (determineTargetCore st t) hI1
   have R3 := R2.trans (RecordsFrame.markKeyChangeFor _ t tcb.schedKey R2.invExt)
-  exact F1.trans (of_frame (R3.trans (RecordsFrame.priorityRescheduleOnCore R3.invExt h)))
+  exact F1.trans
+    (QueueLabelsStage.of_frame (R3.trans (RecordsFrame.priorityRescheduleOnCore R3.invExt h)))
 
 theorem setPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.ValidThreadId}
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.setPriorityOnCore st vCaller vTarget p ec =
-      .ok (st', sgi?)) : QueueLabelsFrame st st' := by
+      .ok (st', sgi?)) : QueueLabelsStage ctx st st' := by
   unfold SchedContext.PriorityManagement.setPriorityOnCore at h
   split at h
   · split at h
     · cases h
     · split at h
-      · exact applyPriorityChangeOnCore hInv h
+      · exact applyPriorityChangeOnCore hInv (ValidThreadId.isReserved_false vTarget) h
       · cases h
   · cases h
 
@@ -466,7 +530,7 @@ theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.Val
     {p : SeLe4n.Priority} {ec : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
     (hInv : st.objects.invExt)
     (h : SchedContext.PriorityManagement.setMCPriorityOnCore st vCaller vTarget p ec =
-      .ok (st', sgi?)) : QueueLabelsFrame st st' := by
+      .ok (st', sgi?)) : QueueLabelsStage ctx st st' := by
   unfold SchedContext.PriorityManagement.setMCPriorityOnCore at h
   split at h
   · split at h
@@ -478,10 +542,15 @@ theorem setMCPriorityOnCore {st st' : SystemState} {vCaller vTarget : SeLe4n.Val
           (SystemState.rewriteAdmissible_tcb hTarget _) hInv
           (by rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTarget]; rfl)
         split at h
-        · exact (of_frame hS).trans (applyPriorityChangeOnCore hS.invExt h)
-        · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact of_frame hS
+        · exact (QueueLabelsStage.of_frame hS).trans
+            (applyPriorityChangeOnCore hS.invExt (ValidThreadId.isReserved_false vTarget) h)
+        · rw [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact QueueLabelsStage.of_frame hS
       · cases h
   · cases h
+
+end QueueLabelsStage
+
+namespace QueueLabelsFrame
 
 theorem of_tcb_back {st st' : SystemState}
     (h : ∀ (k : SeLe4n.ObjId) (t : TCB), st'.objects[k]? = some (.tcb t) →
@@ -877,6 +946,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hNB : ∀ o, decoded.syscallId = .tcbBindNotification → cap.target ≠ .object o)
     (hNA : ∀ pool, decoded.syscallId = .asidPoolAssign → cap.target ≠ .asidPool pool)
+    (hNP : decoded.syscallId ≠ .tcbSetPriority) (hNM : decoded.syscallId ≠ .tcbSetMCPriority)
     (hInv : st.objects.invExt) (hReady : st.retypeReady) (hStep : k st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
   unfold dispatchCapabilityOnly at hArm
@@ -1179,60 +1249,8 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
               cases hStep
               exact QueueLabelsFrame.restartThreadOnCore hInv hRes
     all_goals try cases hStep
-  case tcbSetPriority =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case object objId =>
-      try dsimp only [] at hStep
-      cases hDec : decodeSetPriorityArgs decoded with
-      | error e => simp only [hDec] at hStep; cases hStep
-      | ok args =>
-          simp only [hDec] at hStep
-          cases hValC : resolvePriorityAuthority st tid
-              (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) with
-          | error e => simp only [hValC] at hStep; cases hStep
-          | ok vCallerTid =>
-              simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-              | error e => simp only [hValT] at hStep; cases hStep
-              | ok vTargetTid =>
-                  simp only [hValT] at hStep
-                  cases hSet : SchedContext.PriorityManagement.setPriorityOnCore st
-                      vCallerTid vTargetTid (Priority.ofNat args.newPriority)
-                      executingCore with
-                  | error e => simp only [hSet] at hStep; cases hStep
-                  | ok pair =>
-                      obtain ⟨stU, sgiU⟩ := pair
-                      simp only [hSet] at hStep
-                      cases hStep
-                      exact QueueLabelsFrame.setPriorityOnCore hInv hSet
-    all_goals try cases hStep
-  case tcbSetMCPriority =>
-    cases hTgt : cap.target <;> simp only [hTgt] at hStep
-    case object objId =>
-      try dsimp only [] at hStep
-      cases hDec : decodeSetMCPriorityArgs decoded with
-      | error e => simp only [hDec] at hStep; cases hStep
-      | ok args =>
-          simp only [hDec] at hStep
-          cases hValC : resolvePriorityAuthority st tid
-              (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) with
-          | error e => simp only [hValC] at hStep; cases hStep
-          | ok vCallerTid =>
-              simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
-              | error e => simp only [hValT] at hStep; cases hStep
-              | ok vTargetTid =>
-                  simp only [hValT] at hStep
-                  cases hSet : SchedContext.PriorityManagement.setMCPriorityOnCore st
-                      vCallerTid vTargetTid (Priority.ofNat args.newMCP)
-                      executingCore with
-                  | error e => simp only [hSet] at hStep; cases hStep
-                  | ok pair =>
-                      obtain ⟨stU, sgiU⟩ := pair
-                      simp only [hSet] at hStep
-                      cases hStep
-                      exact QueueLabelsFrame.setMCPriorityOnCore hInv hSet
-    all_goals try cases hStep
+  case tcbSetPriority => exact absurd hSy hNP
+  case tcbSetMCPriority => exact absurd hSy hNM
   case tcbSetIPCBuffer =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -1330,6 +1348,71 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
   case asidPoolAssign =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case asidPool pool => exact absurd hTgt (hNA pool hSy)
+    all_goals try cases hStep
+
+/-- WS-WQ: **the priority arms keep the queue labels**: a waiter's re-sort
+rejoins its ring under the label its wait carries, which the stage's own
+pre-state supplies (`QueueLabelsStage.reprioritiseThread`). -/
+theorem dispatchCapabilityOnly_priority_queueLabelsStage (ctx : LabelingContext)
+    (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
+    (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
+    (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
+    (hP : decoded.syscallId = .tcbSetPriority ∨ decoded.syscallId = .tcbSetMCPriority)
+    (hInv : st.objects.invExt) (hStep : k st = .ok ((), st')) :
+    QueueLabelsStage ctx st st' := by
+  unfold dispatchCapabilityOnly at hArm
+  rcases hP with hSy | hSy <;> simp only [hSy] at hArm <;> cases hArm
+  · cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hDec : decodeSetPriorityArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hValC : resolvePriorityAuthority st tid
+              (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) with
+          | error e => simp only [hValC] at hStep; cases hStep
+          | ok vCallerTid =>
+              simp only [hValC] at hStep
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+              | error e => simp only [hValT] at hStep; cases hStep
+              | ok vTargetTid =>
+                  simp only [hValT] at hStep
+                  cases hSet : SchedContext.PriorityManagement.setPriorityOnCore st
+                      vCallerTid vTargetTid (Priority.ofNat args.newPriority)
+                      executingCore with
+                  | error e => simp only [hSet] at hStep; cases hStep
+                  | ok pair =>
+                      obtain ⟨stU, sgiU⟩ := pair
+                      simp only [hSet] at hStep
+                      cases hStep
+                      exact QueueLabelsStage.setPriorityOnCore hInv hSet
+    all_goals try cases hStep
+  · cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hDec : decodeSetMCPriorityArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hValC : resolvePriorityAuthority st tid
+              (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) with
+          | error e => simp only [hValC] at hStep; cases hStep
+          | ok vCallerTid =>
+              simp only [hValC] at hStep
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+              | error e => simp only [hValT] at hStep; cases hStep
+              | ok vTargetTid =>
+                  simp only [hValT] at hStep
+                  cases hSet : SchedContext.PriorityManagement.setMCPriorityOnCore st
+                      vCallerTid vTargetTid (Priority.ofNat args.newMCP)
+                      executingCore with
+                  | error e => simp only [hSet] at hStep; cases hStep
+                  | ok pair =>
+                      obtain ⟨stU, sgiU⟩ := pair
+                      simp only [hSet] at hStep
+                      cases hStep
+                      exact QueueLabelsStage.setMCPriorityOnCore hInv hSet
     all_goals try cases hStep
 
 end SeLe4n.Kernel

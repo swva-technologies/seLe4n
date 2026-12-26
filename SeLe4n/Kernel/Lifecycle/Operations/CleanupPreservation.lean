@@ -598,6 +598,93 @@ theorem removeFromNotificationWaitQueue_preserves_objects_invExt
     (removeFromNotificationWaitQueue st tid).objects.invExt :=
   (removeFromNotificationWaitQueue_reach st tid hInv).1
 
+/-! ### WS-WQ: one ring holder's word and ring links rewritten
+
+A priority change re-sorts a waiter on whichever ring it waits on, a
+notification's or an endpoint's (seL4-MCS's `reorderNTFN` / `reorderEP`), so
+its reach is stated over both kinds of ring holder at once. -/
+
+/-- What a ring write may do to one slot of the object table: nothing, a
+notification rewritten with its pending badge, bound thread and context kept
+and its well-formedness carried, an endpoint whose word alone is rewritten, or
+a TCB whose ring links alone are rewritten. -/
+def ringRewriteSlotRel (o o' : Option KernelObject) : Prop :=
+  o' = o ∨
+  (∃ n n', o = some (.notification n) ∧ o' = some (.notification n') ∧
+    n'.pendingBadge = n.pendingBadge ∧ n'.boundTCB = n.boundTCB ∧
+    (notificationQueueWellFormed n → notificationQueueWellFormed n') ∧
+    n'.schedContextCode = n.schedContextCode) ∨
+  (∃ e c, o = some (.endpoint e) ∧ o' = some (.endpoint { e with waitHeadCode := c })) ∨
+  (∃ t t', o = some (.tcb t) ∧ o' = some (.tcb t') ∧ tcbNtfnLinkRewrite t' t)
+
+theorem ringRewriteSlotRel.trans {a b c : Option KernelObject}
+    (h1 : ringRewriteSlotRel a b) (h2 : ringRewriteSlotRel b c) : ringRewriteSlotRel a c := by
+  rcases h1 with rfl | ⟨n, n', rfl, rfl, hB, hT, hW, hS⟩ | ⟨e, w, rfl, rfl⟩ | ⟨t, t', rfl, rfl, hR⟩
+  · exact h2
+  · rcases h2 with rfl | ⟨m, m', hm, rfl, hB2, hT2, hW2, hS2⟩ | ⟨_, _, hu, _⟩ | ⟨_, _, hu, _, _⟩
+    · exact Or.inr (Or.inl ⟨n, n', rfl, rfl, hB, hT, hW, hS⟩)
+    · cases hm
+      exact Or.inr (Or.inl ⟨n, m', rfl, rfl, hB2.trans hB, hT2.trans hT, hW2 ∘ hW,
+        hS2.trans hS⟩)
+    · cases hu
+    · cases hu
+  · rcases h2 with rfl | ⟨_, _, hu, _⟩ | ⟨m, w', hm, rfl⟩ | ⟨_, _, hu, _, _⟩
+    · exact Or.inr (Or.inr (Or.inl ⟨e, w, rfl, rfl⟩))
+    · cases hu
+    · cases hm; exact Or.inr (Or.inr (Or.inl ⟨e, w', rfl, rfl⟩))
+    · cases hu
+  · rcases h2 with rfl | ⟨_, _, hu, _⟩ | ⟨_, _, hu, _⟩ | ⟨u, u', hu, rfl, hR2⟩
+    · exact Or.inr (Or.inr (Or.inr ⟨t, t', rfl, rfl, hR⟩))
+    · cases hu
+    · cases hu
+    · cases hu; exact Or.inr (Or.inr (Or.inr ⟨t, u', rfl, rfl, hR2.trans hR⟩))
+
+/-- A ring write's reach from `st`: the table stays well formed and every slot
+is related to its pre-state reading. -/
+def ringRewriteReach (st s : SystemState) : Prop :=
+  s.objects.invExt ∧ ∀ k : SeLe4n.ObjId, ringRewriteSlotRel (st.objects[k]?) (s.objects[k]?)
+
+theorem ringRewriteReach.refl {st : SystemState} (hInv : st.objects.invExt) :
+    ringRewriteReach st st :=
+  ⟨hInv, fun _ => Or.inl rfl⟩
+
+theorem ringRewriteReach.trans {st s s' : SystemState} (h1 : ringRewriteReach st s)
+    (h2 : ringRewriteReach s s') : ringRewriteReach st s' :=
+  ⟨h2.1, fun k => (h1.2 k).trans (h2.2 k)⟩
+
+/-- A notification unlink is a ring write. -/
+theorem ntfnUnlinkReach.toRing {st s : SystemState} (h : ntfnUnlinkReach st s) :
+    ringRewriteReach st s :=
+  ⟨h.1, fun k => by
+    rcases h.2 k with e | hn | ht
+    · exact Or.inl e
+    · exact Or.inr (Or.inl hn)
+    · exact Or.inr (Or.inr (Or.inr ht))⟩
+
+/-- An endpoint unlink is a ring write. -/
+theorem epUnlinkReach.toRing {st s : SystemState} (h : epUnlinkReach st s) :
+    ringRewriteReach st s :=
+  ⟨h.1, fun k => by
+    rcases h.2 k with e | he | ht
+    · exact Or.inl e
+    · exact Or.inr (Or.inr (Or.inl he))
+    · exact Or.inr (Or.inr (Or.inr ht))⟩
+
+/-- One slot of a ring write keeps its binding words. -/
+theorem ringRewriteSlotRel.objBindingWords {o o' : Option KernelObject}
+    (h : ringRewriteSlotRel o o') : objBindingWords o' = objBindingWords o := by
+  rcases h with rfl | ⟨n, n', rfl, rfl, -, -, -, hS⟩ | ⟨e, c, rfl, rfl⟩ |
+    ⟨t, t', rfl, rfl, np, nn, lp, ln, rfl⟩
+  · rfl
+  · show (0, 0, 0, n'.schedContextCode) = (0, 0, 0, n.schedContextCode); rw [hS]
+  · rfl
+  · rfl
+
+/-- A ring write's reach keeps every slot's binding words. -/
+theorem ringRewriteReach.objBindingWords {st s : SystemState} (h : ringRewriteReach st s)
+    (x : SeLe4n.ObjId) : objBindingWords s.objects[x]? = objBindingWords st.objects[x]? :=
+  (h.2 x).objBindingWords
+
 /-- WS-ZA ZA4.4, WS-WQ: the unlink writes the notification the victim waits
 on, the victim itself (its wait links cleared), its two ring neighbours and its
 two run-leader neighbours, and no other slot. -/
@@ -632,6 +719,36 @@ theorem removeFromNotificationWaitQueue_objects_off (st : SystemState)
       · exact hne _ (hLinks _ (by simp))
     · rfl
   | _ => rfl
+
+/-- WS-WQ: the endpoint unlink writes the endpoint, the leaving thread (its
+wait links cleared), its two ring neighbours and its two run-leader
+neighbours, and no other slot. -/
+theorem removeFromBlockingEndpoint_objects_off (st : SystemState)
+    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (tcb : TCB)
+    (hT : st.getTcb? tid = some tcb) (h0 : tid.word ≠ 0) (k : SeLe4n.ObjId)
+    (hE : e ≠ k) (hV : tid.toObjId ≠ k)
+    (hLinks : ∀ w ∈ [tcb.waitPrevCode, tcb.waitNextCode, tcb.runLeadPrevCode,
+      tcb.runLeadNextCode], (⟨w⟩ : SeLe4n.ObjId) ≠ k) :
+    (removeFromBlockingEndpoint st tid e).objects[k]? = st.objects[k]? := by
+  have hObj := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
+  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt st.objects f tid.word = f tcb := by
+    intro f; unfold WaitRing.tcbWordAt; rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hObj]
+  have hne : ∀ w, (⟨w⟩ : SeLe4n.ObjId) ≠ k → k.word ≠ w :=
+    fun w h e => h (by cases k; cases e; rfl)
+  unfold removeFromBlockingEndpoint
+  split
+  · dsimp only
+    rw [SystemState.rewriteObject_objects_ne _ e k _ _ hE
+      ((WaitRing.LinkRewrite.removeLinks _ _ _).1 hInv)]
+    show (WaitRing.removeLinks st.objects _ tid.word)[WaitRing.keyOf k.word]? =
+      st.objects[WaitRing.keyOf k.word]?
+    refine WaitRing.removeLinks_get_off ⟨h0, tcb, hObj⟩
+      (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw]
+    · exact hne _ (hLinks _ (by simp))
+    · exact hne _ (hLinks _ (by simp))
+    · exact hne _ (hLinks _ (by simp))
+    · exact hne _ (hLinks _ (by simp))
+  · rfl
 
 -- ============================================================================
 -- WS-SM SM6.E: per-key lookup characterisation of the cleanup sweeps

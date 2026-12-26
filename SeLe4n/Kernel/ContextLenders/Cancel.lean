@@ -61,25 +61,24 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
          · rw [ht, ht', hR]; rfl)⟩)
     (removeFromNotificationWaitQueue_preserves_objects_invExt st t hInv)
 
-/-- WS-WQ: a step that moves ring links and notification queue words alone
-(`ntfnUnlinkReach`) writes no reply, no context and no binding word. -/
-theorem of_ntfnUnlinkReach {st s : SystemState} (R : ntfnUnlinkReach st s) : LendersFrame st s :=
+/-- WS-WQ: a step that moves ring links and ring holders' queue words alone
+(`ringRewriteReach`) writes no reply, no context and no binding word. -/
+theorem of_ringRewriteReach {st s : SystemState} (R : ringRewriteReach st s) : LendersFrame st s :=
   have keep : ∀ (x : SeLe4n.ObjId) (o : KernelObject), (∀ n, o ≠ .notification n) →
-      (∀ t, o ≠ .tcb t) → s.objects[x]? = some o → st.objects[x]? = some o :=
-    fun x o hn ht h => by
-      rcases R.2 x with e | ⟨n, n', -, hn', -⟩ | ⟨t1, t2, -, ht', -⟩
+      (∀ e, o ≠ .endpoint e) → (∀ t, o ≠ .tcb t) → s.objects[x]? = some o →
+      st.objects[x]? = some o :=
+    fun x o hn he ht h => by
+      rcases R.2 x with e | ⟨n, n', -, hn', -⟩ | ⟨ep, c, -, he'⟩ | ⟨t1, t2, -, ht', -⟩
       · rw [← e]; exact h
       · rw [hn'] at h; exact absurd (Option.some.inj h).symm (hn n')
+      · rw [he'] at h; exact absurd (Option.some.inj h).symm (he _)
       · rw [ht'] at h; exact absurd (Option.some.inj h).symm (ht t2)
   of_shrink (chainObjectsKept.linksShrink
-      ⟨fun x r h => keep x _ (fun _ e => by cases e) (fun _ e => by cases e) h,
-       fun x sc h => keep x _ (fun _ e => by cases e) (fun _ e => by cases e) h,
-       bindingViewsShrink_of_objects fun x => .of_eq (by
-         rcases R.2 x with
-           h | ⟨n, n', hn, hn', -, -, -, hS⟩ | ⟨t1, t2, ht, ht', np, nn, lp, ln, hR⟩
-         · rw [h]
-         · rw [hn, hn']; simp only [objBindingWords, hS]
-         · rw [ht, ht', hR]; rfl)⟩)
+      ⟨fun x r h => keep x _ (fun _ e => by cases e) (fun _ e => by cases e)
+        (fun _ e => by cases e) h,
+       fun x sc h => keep x _ (fun _ e => by cases e) (fun _ e => by cases e)
+        (fun _ e => by cases e) h,
+       bindingViewsShrink_of_objects fun x => .of_eq (R.objBindingWords x)⟩)
     R.1
 
 theorem restoreToReadyCancelled (st : SystemState) (t : SeLe4n.ThreadId)

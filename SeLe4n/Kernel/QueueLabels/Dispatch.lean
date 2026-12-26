@@ -264,8 +264,12 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
       unfold dispatchCapabilityOnly at hC
       simp only [hSy, hT, Option.some.injEq] at hC
       rw [← hC]
+    by_cases hP : decoded.syscallId = .tcbSetPriority ∨ decoded.syscallId = .tcbSetMCPriority
+    · exact dispatchCapabilityOnly_priority_queueLabelsStage ctx decoded cap tid executingCore k st
+        st' hC hP hInv (dispatchCapabilityOnlyChecked_ok hC h)
     · exact (dispatchCapabilityOnly_queueLabelsFrame decoded cap tid executingCore k st st' hC
-        (fun o hSy hT => hB ⟨hSy, o, hT⟩) (fun slot hSy hT => hAs ⟨hSy, slot, hT⟩) hInv hReady
+        (fun o hSy hT => hB ⟨hSy, o, hT⟩) (fun slot hSy hT => hAs ⟨hSy, slot, hT⟩)
+        (fun h => hP (.inl h)) (fun h => hP (.inr h)) hInv hReady
         (dispatchCapabilityOnlyChecked_ok hC h)).stage
   | none =>
   rw [hC] at h

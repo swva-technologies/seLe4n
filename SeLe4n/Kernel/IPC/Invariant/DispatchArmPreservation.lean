@@ -681,6 +681,21 @@ theorem requeueNtfnWaiter_preserves_ipcInvariantFull (st : SystemState)
         rfl (fun _ => notificationQueueWellFormed_rejoined _ _ (by simpa using hP))
   · exact hInv
 
+/-- WS-WQ: the endpoint re-queue keeps the IPC bundle: it is an endpoint ring
+write, or writes nothing. -/
+theorem requeueEpWaiter_preserves_ipcInvariantFull (st : SystemState)
+    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) :
+    ipcInvariantFull (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  cases hE : st.getEndpoint? e with
+  | some ep =>
+    exact (SchedContext.PriorityManagement.requeueEpWaiter_ringWrite st tid e
+      ((SystemState.getEndpoint?_eq_some_iff st e ep).mp hE)).ipcInvariantFull hObjInv hInv
+  | none =>
+    unfold SchedContext.PriorityManagement.requeueEpWaiter
+    rw [SystemState.getEndpointWitnessed?_eq_none hE]
+    exact hInv
+
 /-- WS-WQ: the notification unlink keeps the IPC bundle: link-only writes, then
 the notification's first waiter and the state it derives. -/
 theorem removeFromNotificationWaitQueue_preserves_ipcInvariantFull (st : SystemState)
@@ -713,6 +728,15 @@ theorem reprioritiseThread_preserves_ipcInvariantFull
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hPre : st.objects[tid.toObjId]? = some (.tcb tcb)) :
     ipcInvariantFull (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) := by
+  have epArm : ∀ e, ipcInvariantFull (SchedContext.PriorityManagement.requeueEpWaiter
+      (SchedContext.PriorityManagement.updatePrioritySource (removeFromBlockingEndpoint st tid e)
+        tid tcb p) tid e) := fun e => by
+    have hI1 := removeFromBlockingEndpoint_preserves_objects_invExt st tid e hObjInv
+    obtain ⟨t1, hT1, -⟩ := (removeFromBlockingEndpoint_reach st tid e hObjInv).tcb_forward hPre
+    exact requeueEpWaiter_preserves_ipcInvariantFull _ tid e
+      (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt _ _ _ _ hI1)
+      (updatePrioritySource_preserves_ipcInvariantFull _ tid t1 p hI1
+        (removeFromBlockingEndpoint_preserves_ipcInvariantFull st tid e hObjInv hInv) hT1)
   unfold SchedContext.PriorityManagement.reprioritiseThread
   split
   · split
@@ -725,6 +749,9 @@ theorem reprioritiseThread_preserves_ipcInvariantFull
           (removeFromNotificationWaitQueue_preserves_ipcInvariantFull st tid hObjInv hInv) hT1
       exact requeueNtfnWaiter_preserves_ipcInvariantFull _ tid _
         (SchedContext.PriorityManagement.updatePrioritySource_preserves_objects_invExt _ _ _ _ hI1) h2
+    · exact epArm _
+    · exact epArm _
+    · exact epArm _
     · exact updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre
   · exact updatePrioritySource_preserves_ipcInvariantFull st tid tcb p hObjInv hInv hPre
 

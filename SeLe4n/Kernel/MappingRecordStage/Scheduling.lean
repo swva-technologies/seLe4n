@@ -480,6 +480,20 @@ theorem requeueNtfnWaiter_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId
         (linkRewrite_mappingStage _ (WaitRing.LinkRewrite.insertLinks _ _ _ _))
   · exact MappingStage.refl _
 
+/-- WS-WQ: the endpoint re-queue keeps every mapping fact: the endpoint
+rewritten in place, then link-only writes. -/
+theorem requeueEpWaiter_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    MappingStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  unfold SchedContext.PriorityManagement.requeueEpWaiter
+  split
+  · rename_i ep hEp _
+    have hRaw := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hEp
+    exact (MappingStage.rewriteObject _ _ _ (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)
+        (fun old hOld => by rw [hRaw] at hOld; cases hOld; rfl)).trans
+      (linkRewrite_mappingStage _ (WaitRing.LinkRewrite.insertLinks _ _ _ _))
+  · exact MappingStage.refl _
+
 /-- The priority's source write: the thread's priority, in place. -/
 theorem updatePrioritySource_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (p : SeLe4n.Priority) :
@@ -497,6 +511,12 @@ theorem reprioritiseThread_mappingStage (st : SystemState) (tid : SeLe4n.ThreadI
     · exact ((removeFromNotificationWaitQueue_mappingStage st tid).trans
         (updatePrioritySource_mappingStage _ tid tcb p)).trans
         (requeueNtfnWaiter_mappingStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_mappingStage st tid _).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans (requeueEpWaiter_mappingStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_mappingStage st tid _).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans (requeueEpWaiter_mappingStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_mappingStage st tid _).trans
+        (updatePrioritySource_mappingStage _ tid tcb p)).trans (requeueEpWaiter_mappingStage _ tid _)
     · exact updatePrioritySource_mappingStage st tid tcb p
   · exact updatePrioritySource_mappingStage st tid tcb p
 

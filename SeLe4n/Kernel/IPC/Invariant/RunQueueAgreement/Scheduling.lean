@@ -1012,6 +1012,44 @@ theorem removeFromNotificationWaitQueue_runQueueStage (st : SystemState) (tid : 
     · exact RunQueueStage.of_eq rfl
   · exact RunQueueStage.of_eq rfl
 
+/-- WS-WQ: an endpoint rewritten over an endpoint keeps the run-queue
+agreement: no run-queue fact reads an endpoint. -/
+theorem rewriteEndpointOver_runQueueStage {st : SystemState} {k : SeLe4n.ObjId}
+    {e e' : Endpoint} (hOld : st.objects[k]? = some (.endpoint e))
+    (hA : st.rewriteAdmissible k (.endpoint e')) :
+    RunQueueStage st (st.rewriteObject k (.endpoint e') hA) :=
+  RunQueueStage.insert rfl rfl rfl (fun c => by rw [hOld]; rfl)
+    (by rw [hOld]; exact SystemState.objStateMono_nonTcb rfl rfl)
+    (hR := fun c => by rw [hOld]; rfl) (hV := by rw [hOld]; rfl) (hY := by rw [hOld]; rfl)
+    (hN := by rw [hOld]; rfl)
+
+/-- WS-WQ: the endpoint unlink keeps the run-queue agreement: ring links, then
+the endpoint's word. -/
+theorem removeFromBlockingEndpoint_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) : RunQueueStage st (removeFromBlockingEndpoint st tid e) := by
+  unfold removeFromBlockingEndpoint
+  split
+  · next ep hE _ =>
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
+    exact (runQueueStage_of_ntfnLinksRewritten fun hInv =>
+        (ntfnLinksRewritten.refl hInv).ofLinkRewrite hL).trans
+      (rewriteEndpointOver_runQueueStage (e := ep)
+        (by rw [hL.non_tcb fun x h => by rw [hE'] at h; cases h]; exact hE') _)
+  · exact RunQueueStage.of_eq rfl
+
+/-- WS-WQ: the endpoint re-queue keeps the run-queue agreement. -/
+theorem requeueEpWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    RunQueueStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
+  unfold SchedContext.PriorityManagement.requeueEpWaiter
+  split
+  · next ep hE _ =>
+    exact (rewriteEndpointOver_runQueueStage (e := ep)
+      ((SystemState.getEndpoint?_eq_some_iff st e ep).mp hE) _).trans
+      (linkNtfnWaiter_runQueueStage rfl)
+  · exact RunQueueStage.of_eq rfl
+
 /-- WS-WQ: the re-queue keeps the run-queue agreement. -/
 theorem requeueNtfnWaiter_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (n : SeLe4n.ObjId) :
@@ -1041,6 +1079,15 @@ theorem reprioritiseThread_runQueueStage (st : SystemState) (tid : SeLe4n.Thread
     · exact ((removeFromNotificationWaitQueue_runQueueStage st tid).trans
         (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
         (requeueNtfnWaiter_runQueueStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueEpWaiter_runQueueStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueEpWaiter_runQueueStage _ tid _)
+    · exact ((removeFromBlockingEndpoint_runQueueStage st tid _).trans
+        (SchedContext.PriorityManagement.updatePrioritySource_runQueueStage _ tid tcb p)).trans
+        (requeueEpWaiter_runQueueStage _ tid _)
     · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
   · exact SchedContext.PriorityManagement.updatePrioritySource_runQueueStage st tid tcb p
 
