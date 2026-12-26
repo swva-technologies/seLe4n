@@ -1,4 +1,4 @@
-## vVERSION_TBD — Tests run proof-only specifications through generated copies
+## v0.37.208 — Tests run proof-only specifications through generated copies
 
 The compiled-reach test-only list goes from 902 entries to 158, and no pin
 gains a row.  Kernel reach is unchanged and the main trace matches its

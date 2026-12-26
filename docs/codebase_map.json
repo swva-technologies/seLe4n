@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "ki4-step4",
-      "commit_sha": "415a0971e1591dcc2a5f3f48daa219677245b5f6",
-      "tree_sha": "d5949dbd87648ec5114c572c8a4da4e5768cb83d",
-      "committed_at_utc": "2026-12-26T20:56:02+00:00"
+      "commit_sha": "71b82aed594d3d9c49cba217f9af3bcc426f9bb7",
+      "tree_sha": "e7686d7c02f8b242ece82022dc290b68b2a510f0",
+      "committed_at_utc": "2026-12-26T21:19:22+00:00"
     }
   },
   "source_sync": {
@@ -24,7 +24,7 @@
     "declaration_count": 40627
   },
   "readme_sync": {
-    "version": "0.37.206",
+    "version": "0.37.208",
     "lean_toolchain": "v4.37.1",
     "production_files": 783,
     "production_loc": 674743,
