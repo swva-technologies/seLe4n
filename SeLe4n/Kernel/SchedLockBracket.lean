@@ -549,6 +549,7 @@ application and the record is never built at runtime. -/
   inv := fun _ => True
   covers := by
     intro st S _ hS
+    simp only [SeLe4n.GhostFn.read_ofFn] at hS
     by_cases h : coreId.toNat < numCores
     · rw [declaredLockSetForTimerTick_resolves coreId st h] at hS
       rw [← Option.some.inj hS]
@@ -566,6 +567,7 @@ Inlined like the timer tick's (WS-ZA ZA6.1). -/
   inv := fun _ => True
   covers := by
     intro st S _ hS
+    simp only [SeLe4n.GhostFn.read_ofFn] at hS
     by_cases h : coreId.toNat < numCores
     · rw [declaredLockSetForReschedule_resolves coreId st h] at hS
       rw [← Option.some.inj hS]
@@ -595,9 +597,9 @@ theorem timerTickBracket_runGhost_locks (coreId : UInt64) (c : CoreId)
         ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
           timerTickOnCoreCompleteLockSet_keys_nodup _⟩ s.locks := by
   rw [BracketSpec.runGhost_locks]
-  show Concurrency.LockState.bracketDeclared c (declaredLockSetForTimerTick coreId s.kernel)
+  show Concurrency.LockState.bracketDeclared c ((SeLe4n.GhostFn.ofFn (declaredLockSetForTimerTick coreId)).read s.kernel)
     s.locks = _
-  rw [declaredLockSetForTimerTick_resolves coreId s.kernel h,
+  rw [SeLe4n.GhostFn.read_ofFn, declaredLockSetForTimerTick_resolves coreId s.kernel h,
     Concurrency.LockState.bracketDeclared_some]
 
 /-- **WS-LS LS2.2**: an out-of-range core id declares nothing, so the proven
@@ -607,9 +609,9 @@ theorem timerTickBracket_runGhost_locks_invalid_core (coreId : UInt64) (c : Core
     (s : Concurrency.LockedSystemState) (h : ¬ coreId.toNat < numCores) :
     ((timerTickBracket coreId).runGhost c s).2.locks = s.locks := by
   rw [BracketSpec.runGhost_locks]
-  show Concurrency.LockState.bracketDeclared c (declaredLockSetForTimerTick coreId s.kernel)
+  show Concurrency.LockState.bracketDeclared c ((SeLe4n.GhostFn.ofFn (declaredLockSetForTimerTick coreId)).read s.kernel)
     s.locks = _
-  rw [declaredLockSetForTimerTick_invalid_core coreId s.kernel h,
+  rw [SeLe4n.GhostFn.read_ofFn, declaredLockSetForTimerTick_invalid_core coreId s.kernel h,
     Concurrency.LockState.bracketDeclared_none]
 
 end SeLe4n.Kernel

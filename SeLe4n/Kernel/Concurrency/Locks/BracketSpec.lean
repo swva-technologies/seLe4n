@@ -338,8 +338,10 @@ coverage holds only on invariant pre-states is what the syscall seam is — the
 invariant is the one every transition of the kernel preserves
 (`proofLayerInvariantBundle`), so a seam that starts from it ends in it. -/
 structure BracketSpec (α : Type) where
-  /-- The footprint the entry declares for a pre-state, if any. -/
-  declared : SystemState → Option LockSet
+  /-- The footprint the entry declares for a pre-state, if any.  Proof-only
+  (`GhostFn`): the executed bracket is the step alone, so no compiled code
+  builds or reads a footprint. -/
+  declared : SeLe4n.GhostFn SystemState (Option LockSet)
   /-- The transition. -/
   step     : SystemState → α × SystemState
   /-- The pre-state invariant the coverage obligation assumes. -/
@@ -361,7 +363,7 @@ this path to be written; exclusion is the HAL's (Track D), under the guard
 /-- The proven bracket: the same step beside the ghost table, which advances
 by the bracket's lock trace (`LockState.bracketDeclared`).  The trace sits in
 the `locks` field alone, so the kernel projection is the step by `rfl`. -/
-def runGhost (b : BracketSpec α) (c : CoreId) (s : LockedSystemState) :
+noncomputable def runGhost (b : BracketSpec α) (c : CoreId) (s : LockedSystemState) :
     α × LockedSystemState :=
   let (v, k) := b.step s.kernel
   (v, ⟨k, LockState.bracketDeclared c (b.declared s.kernel) s.locks⟩)

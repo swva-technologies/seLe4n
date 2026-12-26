@@ -227,7 +227,8 @@ application and the record is never built at runtime. -/
   declared := declaredLockSetForInterrupt coreId intId
   step := fun s => ((), interruptEntryStep s coreId intId)
   inv := fun s => s.objects.invExt
-  covers := fun st S hInv hS => interruptEntryStep_coversWrites coreId intId st S hInv hS
+  covers := fun st S hInv hS => interruptEntryStep_coversWrites coreId intId st S hInv
+    (by simpa only [SeLe4n.GhostFn.read_ofFn] using hS)
 
 /-- What the entry executes is the step: `rfl`, because `BracketSpec.run` is
 the step. -/
