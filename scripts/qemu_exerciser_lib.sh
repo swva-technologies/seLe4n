@@ -901,6 +901,7 @@ for driver in drivers:
             "queued-sender-caps-sender-sends", "queued-sender-caps-sender-wakes-root",
             "queued-sender-caps-suspend-partner", "queued-sender-caps-suspend-sender",
             "queued-sender-delete", "queued-sender-partner-calls", "queued-sender-reply-recv",
+            "queued-sender-requeue-priority",
             "queued-sender-resume-partner", "queued-sender-resume-sender",
             "queued-sender-root-receives", "queued-sender-root-waits",
             "queued-sender-sender-sends", "queued-sender-sender-wakes-root",
