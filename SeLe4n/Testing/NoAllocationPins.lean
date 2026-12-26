@@ -123,8 +123,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.untypedRetypePerformCode._redArg", 1),
   ("bignum", "SeLe4n.Kernel.untypedRetypeWindowCode", 12),
   ("bignum", "SeLe4n.Kernel.vspaceUnmapWritesAt", 1),
-  ("bignum", "SeLe4n.Model.ObjIdPool.popN", 2),
-  ("bignum", "SeLe4n.Model.ObjIdPool.push", 1),
   ("bignum", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.timerTickOnCore.spec_1.spec_2.spec_4.spec_7", 1),
   ("bignum", "SeLe4n.Model.ObjectStore.slotIndex", 1),
   ("bignum", "SeLe4n.Model.SystemState.popEntryReport", 1),

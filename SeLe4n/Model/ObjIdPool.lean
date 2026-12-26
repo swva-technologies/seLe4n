@@ -149,16 +149,18 @@ every id of the range, so neither a draw nor a return allocates. -/
 structure ObjIdPool where
   base : Nat
   size : Nat
-  count : Nat
+  /-- The free ids' count, a word (WS-UC UC7): a range holds fewer than
+  `2 ^ 32` ids, so a draw and a return count down and up without a number. -/
+  countW : UInt32
   /-- The range ends below `2 ^ 32`, so an id's offset in it is an index. -/
   fits : base + size < 2 ^ 32
   stack : WordVec size
   member : ByteArray
-  inRange : ∀ x ∈ (stackIds stack count).toList, base ≤ x.toNat ∧ x.toNat < base + size
-  nodup : (stackIds stack count).toList.Nodup
+  inRange : ∀ x ∈ (stackIds stack countW.toNat).toList, base ≤ x.toNat ∧ x.toNat < base + size
+  nodup : (stackIds stack countW.toNat).toList.Nodup
   memberSize : member.data.size = size
   memberAgrees : ∀ x : SeLe4n.ObjId, base ≤ x.toNat → x.toNat < base + size →
-    (member.data[x.toNat - base]? = some 1 ↔ x ∈ (stackIds stack count).toList)
+    (member.data[x.toNat - base]? = some 1 ↔ x ∈ (stackIds stack countW.toNat).toList)
   /-- Whether an object of the range outlived its last capability: its
   finalisation left it in use, so no capability names it and none ever will.
   An untyped of the range is not reset once it is set, as the object may lie in
@@ -166,6 +168,11 @@ structure ObjIdPool where
   stranded : Bool := false
 
 namespace ObjIdPool
+
+/-- The number of free ids (`countW` as a number). -/
+@[inline] def count (p : ObjIdPool) : Nat := p.countW.toNat
+
+theorem count_def (p : ObjIdPool) : p.count = p.countW.toNat := rfl
 
 /-- The free ids, the top last (a proof view of the stack's words). -/
 def free (p : ObjIdPool) : Array SeLe4n.ObjId := stackIds p.stack p.count
@@ -278,29 +285,49 @@ theorem top_range (p : ObjIdPool) (h : p.count ≠ 0) :
   obtain ⟨hl, e⟩ := p.top_facts h
   rw [← e]; exact p.inRange _ (List.getLast_mem hl)
 
+/-- A non-empty pool's count less one, on words. -/
+theorem countW_pred_toNat (p : ObjIdPool) (h : p.count ≠ 0) :
+    (p.countW - 1).toNat = p.count - 1 := by
+  have h1 : (1 : UInt32) ≤ p.countW := UInt32.le_iff_toNat_le.mpr (by
+    show 1 ≤ p.countW.toNat; unfold count at h; omega)
+  rw [UInt32.toNat_sub_of_le _ _ h1]; rfl
+
+/-- A pool with room's count plus one, on words: a range holds fewer than
+`2 ^ 32` ids. -/
+theorem countW_succ_toNat (p : ObjIdPool) (h : p.count < p.size) :
+    (p.countW + 1).toNat = p.count + 1 := by
+  have hF := p.fits
+  have h' : p.countW.toNat < p.size := h
+  rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+  rfl
+
 /-- **Draw the top id**: the pool without it, its byte cleared in place; an
 empty pool as it was. -/
 @[inline] def pop (p : ObjIdPool) : ObjIdPool :=
   if h : p.count = 0 then p
   else
+    have hP := p.countW_pred_toNat h
     { base := p.base
       size := p.size
-      count := p.count - 1
+      countW := p.countW - 1
       fits := p.fits
       stack := p.stack
-      member := setMember p.member p.base p.size (stackId p.stack (p.count - 1)) 0 p.fits
-        p.memberSize (p.top_range h).1 (p.top_range h).2
+      member := setMember p.member p.base p.size (stackId p.stack (p.countW - 1).toNat) 0 p.fits
+        p.memberSize (hP ▸ (p.top_range h).1) (hP ▸ (p.top_range h).2)
       inRange := fun x hx => p.inRange x (by
+        rw [hP] at hx
         rw [stackIds_pred, Array.toList_pop] at hx; exact (List.dropLast_sublist _).subset hx)
       nodup := by
-        rw [stackIds_pred, Array.toList_pop]
+        rw [hP, stackIds_pred, Array.toList_pop]
         exact List.Nodup.sublist (List.dropLast_sublist _) p.nodup
       memberSize := by
         rw [setMember_eq, data_set!, Array.size_setIfInBounds]; exact p.memberSize
       memberAgrees := fun x h1 h2 => by
         obtain ⟨hl, hT⟩ := p.top_facts h
         have hTop := p.top_range h
-        rw [setMember_eq, data_set!, stackIds_pred, Array.toList_pop,
+        rw [setMember_eq, data_set!]
+        simp only [hP]
+        rw [stackIds_pred, Array.toList_pop,
           Array.getElem?_setIfInBounds]
         rw [mem_dropLast_iff (l := (stackIds p.stack p.count).toList) hl p.nodup,
           show (stackIds p.stack p.count).toList.getLast hl = _ from hT]
@@ -324,7 +351,9 @@ empty pool as it was. -/
   · next h =>
     have : p.free = #[] := Array.eq_empty_of_size_eq_zero (by rw [free_size, h])
     rw [this]; rfl
-  · exact stackIds_pred _ _
+  · next h =>
+    show stackIds p.stack (p.countW - 1).toNat = _
+    rw [p.countW_pred_toNat h]; exact stackIds_pred _ _
 
 /-- **`x` can be returned to the pool**: its range holds it and its byte says it
 is not free. -/
@@ -379,19 +408,20 @@ pool it is handed is its own parameter, taken out of the pools array
     have h := of_decide_eq_true hp
     have hN := not_mem_of_pushable h.1 h.2.1 h.2.2
     have hC := p.count_lt_of_not_mem h.1 h.2.1 hN
+    have hS := p.countW_succ_toNat hC
     { base := p.base
       size := p.size
-      count := p.count + 1
+      countW := p.countW + 1
       fits := p.fits
       stack := p.stack.set p.count x.word hC
       member := setMember p.member p.base p.size x 1 p.fits p.memberSize h.1 h.2.1
       inRange := fun y hy => by
-        rw [stackIds_set, Array.toList_push] at hy
+        rw [hS, stackIds_set, Array.toList_push] at hy
         rcases List.mem_append.mp hy with hy | hy
         · exact p.inRange y hy
         · rw [List.mem_singleton.mp hy]; exact ⟨h.1, h.2.1⟩
       nodup := by
-        rw [stackIds_set, Array.toList_push]
+        rw [hS, stackIds_set, Array.toList_push]
         refine List.nodup_append.mpr ⟨p.nodup, by simp, ?_⟩
         intro a ha b hb e
         rw [List.mem_singleton.mp hb] at e
@@ -400,7 +430,7 @@ pool it is handed is its own parameter, taken out of the pools array
       memberSize := by
         rw [setMember_eq, data_set!, Array.size_setIfInBounds]; exact p.memberSize
       memberAgrees := fun y h1 h2 => by
-        rw [setMember_eq, data_set!, Array.getElem?_setIfInBounds, stackIds_set,
+        rw [hS, setMember_eq, data_set!, Array.getElem?_setIfInBounds, stackIds_set,
           Array.toList_push, List.mem_append, List.mem_singleton]
         split
         · next hj =>
@@ -411,7 +441,7 @@ pool it is handed is its own parameter, taken out of the pools array
         · next hj =>
           have hy : y ≠ x := fun e => hj (by rw [e])
           rw [p.memberAgrees y h1 h2]
-          simp [hy]
+          simp [hy, count_def]
       stranded := p.stranded }
   else p
 
@@ -420,7 +450,11 @@ theorem push_free (p : ObjIdPool) (x : SeLe4n.ObjId) :
     (p.push x).free = if p.pushable x then p.free.push x else p.free := by
   unfold push
   split
-  · exact stackIds_set _ _ _ _
+  · next hp =>
+    have h := of_decide_eq_true hp
+    have hC := p.count_lt_of_not_mem h.1 h.2.1 (not_mem_of_pushable h.1 h.2.1 h.2.2)
+    show stackIds (p.stack.set p.count x.word hC) (p.countW + 1).toNat = p.free.push x
+    rw [p.countW_succ_toNat hC]; exact stackIds_set _ _ _ _
   · rfl
 
 /-- Draw the top `n` ids. -/
@@ -487,6 +521,14 @@ theorem rangeMember_agrees {base size : Nat} {present : SeLe4n.ObjId → Bool}
   · rintro ⟨-, hp⟩
     cases hq : present x <;> simp_all
 
+/-- A range's free ids number fewer than `2 ^ 32`, so their count is its word. -/
+theorem toUInt32_size_toNat {base size : Nat} {present : SeLe4n.ObjId → Bool}
+    {free : Array SeLe4n.ObjId} (fits : base + size < 2 ^ 32)
+    (hF : free = (rangeFreeIds base size present).toArray) :
+    free.size.toUInt32.toNat = free.size := by
+  have hL : free.size ≤ size := by subst hF; simpa using rangeFreeIds_length_le _ _ _
+  rw [Nat.toUInt32_eq, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
 /-- **The pool of the range `[base, base + size)`**, its stack and its bytes
 handed in, each equal to the range's ids that `present` does not hold
 (`rangeFreeIds`, `rangeMember`): what lets a builder compute them in loops. -/
@@ -496,27 +538,32 @@ def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size <
     (hM : member = rangeMember base size present) : ObjIdPool where
   base := base
   size := size
-  count := free.size
+  countW := free.size.toUInt32
   fits := fits
   stack := stackOf size hw free
   member := member
   inRange x hx := rangeFreeIds_inRange (by
+    rw [toUInt32_size_toNat fits hF] at hx
     rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)] at hx
     subst hF; simpa using hx)
   nodup := by
-    rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
+    rw [toUInt32_size_toNat fits hF,
+      stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
     subst hF; simpa using rangeFreeIds_nodup base size present
   memberSize := by subst hM; simp [rangeMember]
   memberAgrees x h1 h2 := by
-    rw [stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
+    rw [toUInt32_size_toNat fits hF,
+      stackIds_stackOf _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)]
     subst hF hM; rw [rangeMember_agrees h1 h2, List.toList_toArray]
 
 theorem ofRangeWith_free (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) :
-    (ofRangeWith base size fits hw present free member hF hM).free = free :=
-  stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
+    (ofRangeWith base size fits hw present free member hF hM).free = free := by
+  show stackIds _ free.size.toUInt32.toNat = _
+  rw [toUInt32_size_toNat fits hF]
+  exact stackIds_stackOf (n := size) _ _ (by subst hF; simpa using rangeFreeIds_length_le _ _ _)
 
 /-- **The boot's pool of the range `[base, base + size)`**: every id of it the
 boot's objects (`present`) do not hold, free, the lowest on top. -/
@@ -616,6 +663,72 @@ theorem peek_not_mem_popN {p : ObjIdPool} {n i : Nat} {x : SeLe4n.ObjId} (hi : i
 @[simp] theorem popN_stranded (p : ObjIdPool) : ∀ n, (p.popN n).stranded = p.stranded
   | 0 => rfl
   | n + 1 => (popN_stranded p.pop n).trans (pop_stranded p)
+
+/-- An empty pool pops to itself. -/
+theorem pop_of_count_eq_zero {p : ObjIdPool} (h : p.count = 0) : p.pop = p := by
+  unfold pop; rw [dite_eq_left h]
+
+/-- A pop takes one from the count. -/
+theorem pop_count (p : ObjIdPool) : p.pop.count = p.count - 1 := by
+  unfold pop
+  split
+  · next h => rw [h]
+  · next h => exact p.countW_pred_toNat h
+
+/-- Popping an empty pool any number of times leaves it as it was. -/
+theorem popN_of_count_eq_zero {p : ObjIdPool} (h : p.count = 0) : ∀ n, p.popN n = p
+  | 0 => rfl
+  | n + 1 => by
+    show p.pop.popN n = p
+    rw [pop_of_count_eq_zero h]; exact popN_of_count_eq_zero h n
+
+/-- **A draw of more ids than are free draws them all.** -/
+theorem popN_eq_min (p : ObjIdPool) : ∀ n, p.popN n = p.popN (min n p.count)
+  | 0 => by simp
+  | n + 1 => by
+    by_cases h : p.count = 0
+    · rw [popN_of_count_eq_zero h, popN_of_count_eq_zero h]
+    · have hm : min (n + 1) p.count = min n p.pop.count + 1 := by rw [pop_count]; omega
+      rw [hm]
+      show p.pop.popN n = p.pop.popN (min n p.pop.count)
+      exact popN_eq_min p.pop n
+
+/-- **`popN` counted by a word** (WS-UC UC7): the draw counts down a word, so it
+makes no number. -/
+def popNW (p : ObjIdPool) (n : UInt32) : ObjIdPool :=
+  if h : n = 0 then p else popNW p.pop (n - 1)
+  termination_by n.toNat
+  decreasing_by
+    have : n.toNat ≠ 0 := fun e => h (UInt32.toNat_inj.mp (by simpa using e))
+    rw [UInt32.toNat_sub_of_le _ _ (UInt32.le_iff_toNat_le.mpr (by simp; omega))]; simp; omega
+
+theorem popNW_eq (p : ObjIdPool) (n : UInt32) : p.popNW n = p.popN n.toNat := by
+  induction h : n.toNat generalizing p n with
+  | zero =>
+    have : n = 0 := UInt32.toNat_inj.mp (by simpa using h)
+    subst this; unfold popNW; simp; rfl
+  | succ k ih =>
+    have hn : n ≠ 0 := fun e => by subst e; simp at h
+    rw [popNW, dite_eq_right hn]
+    have h1 : (n - 1).toNat = k := by
+      rw [UInt32.toNat_sub_of_le _ _ (UInt32.le_iff_toNat_le.mpr (by simp; omega))]; simp; omega
+    rw [ih p.pop (n - 1) h1]; rfl
+
+/-- **`popN` as compiled**: at most the free ids are drawn, so the count fits
+the pool's word. -/
+@[inline] def popNImpl (p : ObjIdPool) (n : Nat) : ObjIdPool :=
+  if n ≤ p.count then p.popNW (UInt32.ofNat n) else p.popNW p.countW
+
+@[csimp] theorem popN_eq_impl : @popN = @popNImpl := by
+  funext p n
+  unfold popNImpl
+  rw [popN_eq_min]
+  split
+  · next h =>
+    rw [popNW_eq, Nat.min_eq_left h, UInt32.toNat_ofNat', Nat.mod_eq_of_lt]
+    have := p.countW.toNat_lt; unfold count at h; omega
+  · next h =>
+    rw [popNW_eq, Nat.min_eq_right (by omega)]; rfl
 
 @[simp] theorem push_stranded (p : ObjIdPool) (x : SeLe4n.ObjId) :
     (p.push x).stranded = p.stranded := by
