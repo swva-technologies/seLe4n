@@ -230,6 +230,11 @@ def readX (h : X) : Nat := h.n
 
 def shadow (x : X) : Nat := (fun (x : Y) => x.n) ⟨1⟩ + x.n
 
+def alias : Nat :=
+  let X := Y
+  let x : X := ⟨1⟩
+  x.n
+
 def 𝒜 : Nat := 2
 
 def wide : Nat := 𝒜 + 𝒜.succ
@@ -292,6 +297,10 @@ def self_test() -> int:
                         for full, _, _, sites in decls if full == "Fix.shadow" for site in sites]
         expect(not any(col > 40 for _, col, _ in shadow_sites),
                "a field access on a shadowed binder was resolved by a type it may not have")
+        alias_sites = [site for m, decls in by_module.items() if m == "Fix.B"
+                       for full, _, _, sites in decls if full == "Fix.alias" for site in sites]
+        expect(not any(n == "Fix.X" for _, _, n in alias_sites),
+               "a type written as a local alias was resolved to the global type it shadows")
         wide = [(ln, col) for m, decls in by_module.items() if m == "Fix.B"
                 for full, _, _, sites in decls if full == "Fix.wide" for ln, col, _ in sites]
         index = read_index(build / "Fix" / "B.ilean", FIXTURES["Fix.B"])
@@ -322,6 +331,9 @@ def self_test() -> int:
         shadowed = planted("Fix.B", "Fix.shadow", lambda sites: sites + [(15, 57, "Fix.Y")])
         expect(bool(compare(shadowed, build, kinds, FIXTURES)["bad"]),
                "the outer binder's field recorded as the shadowing binder's type passed")
+        aliased = planted("Fix.B", "Fix.alias", lambda sites: sites + [(20, 4, "Fix.X")])
+        expect(bool(compare(aliased, build, kinds, FIXTURES)["bad"]),
+               "a field of a local type alias recorded as the global type passed")
     for f in failures:
         print(f"FAIL: {f}")
     if not failures:

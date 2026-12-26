@@ -883,6 +883,8 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
     def type_at(m: int) -> Decl | None:
         """The declaration a type written from token `m` has as its head."""
         if m < end and toks[m].kind == "id":
+            if toks[m].text.split(".", 1)[0] in bound:
+                return None        # a local value standing for a type: not resolved here
             ty, rest = corpus.resolve(toks[m].text, ctx, opens)
             if ty is not None and not rest:
                 return ty
