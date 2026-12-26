@@ -10175,7 +10175,7 @@ def donationReturnWritesKind : KernelObject → Prop
   | .tcb _ => True
   | _ => False
 
-instance (o : KernelObject) : Decidable (donationReturnWritesKind o) := by
+noncomputable instance (o : KernelObject) : Decidable (donationReturnWritesKind o) := by
   cases o <;> unfold donationReturnWritesKind <;> infer_instance
 
 @[simp] theorem donationReturnWritesKind_notification (n : Notification) :

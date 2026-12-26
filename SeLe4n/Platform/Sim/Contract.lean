@@ -71,7 +71,7 @@ def simBootVSpaceRootObjId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 1
 /-- **WS-RC R3**: Minimal page-permissions used by the simulation boot
     VSpaceRoot — a read-only, non-executable, kernel-only entry.
     Non-cacheable to keep the simulation hardware-agnostic. -/
-private def simBootPerms : PagePermissions :=
+private noncomputable def simBootPerms : PagePermissions :=
   { read := true, write := false, execute := false, user := false, cacheable := false }
 
 /-- **WS-RC R3**: Simulation boot VSpaceRoot — a minimal VSpaceRoot at

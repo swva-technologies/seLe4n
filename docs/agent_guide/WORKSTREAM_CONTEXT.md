@@ -623,7 +623,7 @@ and FZ3 gates that no builder operation is reachable after boot. Plan:
 **Standing constraint for new code:** no frozen operation and no second
 representation; a kernel transition is written once, over `SystemState`.
 
-### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198)
+### WS-KI The kernel image holds only kernel code — ACTIVE (registered v0.37.70; opened 2026-12-25; KI1 landed v0.37.191; KI2 and KI3 landed v0.37.196; KI4 step 1 and the frozen stack's deletion v0.37.197; KI4 step 2 and the Robin Hood library's deletion v0.37.198; KI4 step 3 v0.37.202)
 
 SX40 measured the whole kernel image: `libsele4n.a` compiles every module the
 `SeLe4n` library imports, so proofs' helpers, instances, tactic syntax and
@@ -645,7 +645,10 @@ macro rules), and KI4's first step exempted the eliminators Lean generates for
 every inductive (`isAuxRecursor`); its second step did the same for the
 enumeration decoders the `DecidableEq` derivation compiles (`T.ofNat`, read
 from the theorem `T.ofNat_ctorIdx` beside it); all are refused in reached code
-and in the image. KI4 clears the rest of both compiled-reach lists. Plan:
+and in the image. Its third step (v0.37.202) emptied the `unreached` list: the
+gate reads each test executable before optimisation, so kernel code a suite
+runs only through inlining is on the suite-only list. KI4 clears that list
+next, by pointing the suites at the compiled arms. Plan:
 [`KERNEL_IMAGE_PLAN.md`](../planning/KERNEL_IMAGE_PLAN.md).
 **Standing constraints for new code:** a new compiled declaration of the
 kernel image is reached from its roots or is on a pin with its reason; the

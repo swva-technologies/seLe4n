@@ -57,6 +57,10 @@ def classTwoHelper (n : Nat) : Nat := n * 3 + 2
 /-- The class-(2) root the gate names. -/
 def classTwoRoot (n : Nat) : Nat := classTwoHelper n + 1
 
+/-- Named only by a test executable's code before optimisation (the witness
+passes it as such): kernel code reached only from class (2). -/
+def exeInlinedHelper (n : Nat) : Nat := n * 7 + 1
+
 /-- Reached by nothing: the class the gate refuses unless pinned. -/
 def unreachedDef (n : Nat) : Nat := n * 5 + 3
 

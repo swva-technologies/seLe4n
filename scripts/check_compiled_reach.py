@@ -118,8 +118,21 @@ def main(argv):
         if "--symbols" in argv:
             symbols = os.path.abspath(argv[argv.index("--symbols") + 1])
             argv = [a for i, a in enumerate(argv) if a != "--symbols" and (i == 0 or argv[i - 1] != "--symbols")]
+        # What each test executable's code names before optimisation, read in
+        # that executable's own environment (no one environment can import
+        # them all: each declares `main`).  A failed read fails the gate.
+        exe_named = os.path.join(tmp, "exe_named.txt")
+        with open(exe_named, "w") as out:
+            for m in exes:
+                r = subprocess.run(["lake", "env", ".lake/build/bin/compiled_reach_gate", "--exe-named", m],
+                                   cwd=ROOT, check=False, capture_output=True, text=True)
+                if r.returncode != 0 or not r.stdout.strip():
+                    print(f"FAIL: {m}: test-executable names not read ({r.stderr.strip()})", file=sys.stderr)
+                    return 1
+                out.write(r.stdout)
         gate = ["lake", "env", ".lake/build/bin/compiled_reach_gate",
-                "--exe", *exes, "--lib", *libs, "--pins", PINS, *argv, "--symbols", symbols]
+                "--exe", *exes, "--lib", *libs, "--pins", PINS, *argv, "--symbols", symbols,
+                "--exe-named-file", exe_named]
         rc = subprocess.run(gate, cwd=ROOT, check=False).returncode
         failures, needed = rust_needs_failures(symbols)
     for f in failures:

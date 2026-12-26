@@ -23,7 +23,7 @@ def main : IO Unit := do
   for n in List.range 256 do
     let decoded : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 0,
-        msgInfo := { (default : MessageInfo) with length := truncationMinimum .untypedRetype },
+        msgInfo := { length := truncationMinimum .untypedRetype, extraCaps := 0, label := 0 },
         syscallId := .untypedRetype,
         msgRegs := #[SeLe4n.RegValue.ofNat n, ⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨1⟩, ⟨0⟩] }
     match decodeUntypedRetypeArgs decoded with

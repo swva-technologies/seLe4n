@@ -142,8 +142,8 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 |------|-----|
 | **버전** | `0.37.203` |
 | **Lean 툴체인** | `v4.37.1` |
-| **프로덕션 Lean LoC** | 779개 파일, 672,397줄 |
-| **테스트 Lean LoC** | 66개 테스트 스위트, 85,423줄 |
+| **프로덕션 Lean LoC** | 779개 파일, 672,424줄 |
+| **테스트 Lean LoC** | 66개 테스트 스위트, 85,458줄 |
 | **증명된 선언** | 26,686개 theorem/lemma 선언 (sorry/axiom 제로) |
 | **Rust 크레이트** | `sele4n-types`, `sele4n-abi`, `sele4n-sys`(사용자 공간 래퍼), `sele4n-hal`(커널의 하드웨어 계층), `sele4n-lean-runtime`(커널과 사용자 프로그램이 링크하는 Lean 런타임), 호스트 테스트 `sele4n-lean-boundary` |
 | **대상 하드웨어** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |

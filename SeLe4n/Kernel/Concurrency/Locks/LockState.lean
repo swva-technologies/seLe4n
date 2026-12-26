@@ -125,7 +125,7 @@ instance (L : LockState) (c : CoreId) (k : LockKey) (m : AccessMode) : Decidable
 def queued (L : LockState) (c : CoreId) (k : LockKey) : Prop :=
   c ∈ (L k).waiters.map Prod.fst
 
-instance (L : LockState) (c : CoreId) (k : LockKey) : Decidable (L.queued c k) :=
+noncomputable instance (L : LockState) (c : CoreId) (k : LockKey) : Decidable (L.queued c k) :=
   inferInstanceAs (Decidable (c ∈ (L k).waiters.map Prod.fst))
 
 /-- Core `c` holds every member of a footprint at its declared mode — the

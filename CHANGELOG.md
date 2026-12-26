@@ -41,6 +41,34 @@ link pair (WQ3.3) and the closure (WQ3.4) follow in their own PR.
 - A thread's carve is 16 bytes smaller (1,856 bytes, was 1,872); the QEMU
   heap gate's carve table says so, and every other entry still reads 0
   allocations.
+## v0.37.202 — The compiled-reach gate reads the test executables; nothing in the kernel image is reached by nothing
+
+WS-KI KI4 step 3. The `unreached` list of `scripts/compiled_reach_pins.json`
+is empty (46 → 0).
+
+- A suite can run kernel code that its compiled form no longer names: the
+  compiler inlines a small definition, a decision instance or a closed
+  constant into it. No one environment can import the test executables
+  together (each declares `main`), so `scripts/check_compiled_reach.py` runs
+  the gate once per executable with the new `--exe-named M`, in that module's
+  environment alone, and passes what the executable's code names before
+  optimisation (`--exe-named-file`, refused when missing or empty). A
+  declaration otherwise reached by nothing that a suite names this way is
+  kernel code reached only from class (2). The witness `exeInlinedHelper`
+  holds it; turning the check off fails it. 29 entries move to the
+  suite-only list.
+- The other 17 were specifications only proofs name: eleven decision
+  instances, contracts and permissions become `noncomputable`, and the
+  derived equality of `ThreadIpcState` and `DeploymentSchedulingConfig` and
+  `MessageInfo`'s default become hand-written `noncomputable` instances.
+  `ThreadIpcState`'s equality still compiles through its `@[csimp]` form
+  (`instDecidableEq_eq_inline`). Seven decoded-syscall witnesses in
+  `DispatchPayoff` that use the default become `noncomputable` with it.
+- Measured for step 4: each of the 912 entries left on the suite-only list
+  is called by a suite, the harness or a probe, so none can become
+  `noncomputable` until its callers change. Kernel-reached code is
+  unchanged.
+
 ## v0.37.201 — The image report lists the Lean compiled into the image; the codebase map stays current
 
 The website quotes the kernel's size from the image built at the commit it
