@@ -544,7 +544,7 @@ theorem alignUpNat_of_mod_eq_zero {n a : Nat} (h : n % a = 0) : alignUpNat n a =
 theorem CarveRequest.size_mod_carveAlignment (req : CarveRequest) :
     req.size % carveAlignment req.objectType req.size = 0 := by
   cases req <;> simp [carveAlignment, requiresPageAlignment, requiresSizeAlignment,
-    CarveRequest.size, CarveRequest.objectType, SeLe4n.pageBytes]
+    CarveRequest.size, CarveRequest.objectType, SeLe4n.pageBytes, objectTypeAllocSize]
 
 /-- A boundary is never 0 for an object of some bytes. -/
 theorem carveAlignment_pos (ty : KernelObjectType) {size : Nat} (h : 0 < size) :

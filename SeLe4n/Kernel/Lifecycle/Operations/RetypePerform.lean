@@ -225,20 +225,20 @@ theorem CarveRequest.ofWords_words (dom0 : SeLe4n.DomainId)
 no closed constant of them reaches the image. -/
 @[inline] def CarveRequest.sizeW (k n : Nat) : Nat :=
   match k with
-  | 0 => 4096 | 1 => 2 ^ n | 2 => 4096 | 3 => 4096
-  | 4 => 2048 | 5 => 16 | 6 => 64
+  | 0 => 4096 | 1 => 2 ^ n | 2 => 16384 | 3 => 16384
+  | 4 => 2048 | 5 => 512 | 6 => 512
   | 7 => 2 ^ (min n maxCSpaceDepth + cnodeSlotBits)
-  | 8 => 32 | 10 => 4096 | _ => 2 ^ n
+  | 8 => 512 | 10 => 8192 | _ => 2 ^ n
 
 /-- `CarveRequest.sizeW` as a word: a shift for the sized kinds, so no power
 is formed.  It is the size wherever the size is below the word's width
 (`CarveRequest.sizeWordW_toNat`), which every admitted carve's is. -/
 @[inline] def CarveRequest.sizeWordW (k n : Nat) : UInt64 :=
   match k with
-  | 0 => 4096 | 1 => 1 <<< UInt64.ofNat n | 2 => 4096 | 3 => 4096
-  | 4 => 2048 | 5 => 16 | 6 => 64
-  | 7 => 1 <<< (UInt64.ofNat (min n maxCSpaceDepth) + 5)
-  | 8 => 32 | 10 => 4096 | _ => 1 <<< UInt64.ofNat n
+  | 0 => 4096 | 1 => 1 <<< UInt64.ofNat n | 2 => 16384 | 3 => 16384
+  | 4 => 2048 | 5 => 512 | 6 => 512
+  | 7 => 1 <<< (UInt64.ofNat (min n maxCSpaceDepth) + 8)
+  | 8 => 512 | 10 => 8192 | _ => 1 <<< UInt64.ofNat n
 
 theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2 ^ 64) :
     (CarveRequest.sizeWordW k n).toNat = CarveRequest.sizeW k n := by
@@ -256,10 +256,10 @@ theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2
   | 1 => exact hpow n h
   | 9 => exact hpow n h
   | 7 =>
-    have hw : UInt64.ofNat (min n maxCSpaceDepth) + 5 =
+    have hw : UInt64.ofNat (min n maxCSpaceDepth) + 8 =
         UInt64.ofNat (min n maxCSpaceDepth + cnodeSlotBits) := by
       rw [UInt64.ofNat_add]; rfl
-    show ((1 : UInt64) <<< (UInt64.ofNat (min n maxCSpaceDepth) + 5)).toNat = _
+    show ((1 : UInt64) <<< (UInt64.ofNat (min n maxCSpaceDepth) + 8)).toNat = _
     rw [hw]; exact hpow _ h
   | _ + 11 => exact hpow n h
 
