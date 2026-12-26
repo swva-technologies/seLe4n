@@ -158,8 +158,8 @@ pointers into it.
 |-----------|-------|
 | **Version** | `0.37.206` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 673,816 across 781 files |
-| **Test Lean LoC** | 85,483 across 66 test suites |
+| **Production Lean LoC** | 674,743 across 783 files |
+| **Test Lean LoC** | 85,546 across 66 test suites |
 | **Proved declarations** | 26,748 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), `sele4n-lean-runtime` (the Lean runtime the kernel and user programs link), and the host test `sele4n-lean-boundary` |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |

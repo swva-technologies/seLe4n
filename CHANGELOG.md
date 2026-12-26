@@ -1,3 +1,38 @@
+## vVERSION_TBD — Tests run proof-only specifications through generated copies
+
+The compiled-reach test-only list goes from 902 entries to 158, and no pin
+gains a row.  Kernel reach is unchanged and the main trace matches its
+fixture.
+
+**Generated test copies** (WS-KI KI4 step 4; the owner chose this over
+rewriting the suites).  `SeLe4n.Testing.SpecCopies` imports every kernel
+module and runs `test_copy_all` (`SeLe4n.Testing.SpecCopy`).  For each
+`SeLe4n` definition with no compiled form (it is `noncomputable`, and no
+compiled `@[csimp]` or `@[implemented_by]` stands in for it) the command adds
+an `unsafe` copy built from the definition's unfolding equation, a safe
+`TestCopy` constant `implemented_by` that copy, and an `rfl` `@[csimp]`
+equation from the definition to it.  The suites, the harness, the probes and
+`Main` import it; no kernel module does, so the kernel image is unchanged and
+tests still run the specification itself.  The copies are derived from the
+environment, so there is no list to keep.  A definition whose body reads a
+ghost value cannot be copied, and the command leaves it out.
+
+**About 1,080 definitions are `noncomputable`**: specifications and helpers
+that only proofs and tests use, the instances only proofs name (equality on
+the lock-state record is now a hand-written `decEqVia` instance), and the
+computable definitions outside the kernel image's modules that had kept them
+compiled.  `@[inline]` kernel helpers that tests used are among them.
+
+**Gates.**  The dethreading grammar accepts the `test_copy_all` command; the
+declaration-kind askers list `SpecCopy`'s four reads of a definition's kind;
+the content-flow coverage reads a `noncomputable def` header as it reads a
+`def` header; the Tier 3 anchors name the headers the marks changed; and the
+no-allocation and loop-bound pins follow two specialisations Lean renamed.
+
+**Left for step 5** (`KERNEL_IMAGE_PLAN.md`): most of the 158 are the lock sets
+and brackets the compiled entries build and then discard (the brackets are
+ghost), and derived equality on kernel types.
+
 ## v0.37.206 — Zero-target pins, first batch: arrays bounded in their types, words for the refusal ledger, the IRQ line check and the boot id check
 
 Pins only shrink here and gain no rows: the no-allocation census goes from 634
