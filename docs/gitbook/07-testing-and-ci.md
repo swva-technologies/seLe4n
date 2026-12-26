@@ -25,7 +25,7 @@ What each version changed is in [`CHANGELOG.md`](../../CHANGELOG.md).
   - **mandatory determinism validation** (WS-I1/R-02): `scripts/test_tier2_determinism.sh` runs trace twice and diffs output, failing on any divergence,
   - malformed/negative and IF-M1 runtime suites (`lake exe negative_state_suite`, `lake exe information_flow_suite`) run under `scripts/test_tier2_negative.sh`,
   - fixture lines are bracket-prefixed (`[PREFIX-NNN] expected_trace_fragment`; the parser also accepts an optional pipe-delimited `scenario_id | risk_class | fragment` form) for audit traceability (WS-I1/R-03), with the subsystem mapping in `scenario_registry.yaml`,
-  - all trace output lines (195 fixture lines at v0.37.201) tagged with scenario IDs across 15+ prefix families (ENT, CAT, SST, LEP, CIC, IMT, IMB, DDT, ICS, BME, STD, UMT, SGT, RCF, ITR, PTY, …),
+  - all trace output lines (195 fixture lines at v0.37.203) tagged with scenario IDs across 15+ prefix families (ENT, CAT, SST, LEP, CIC, IMT, IMB, DDT, ICS, BME, STD, UMT, SGT, RCF, ITR, PTY, …),
   - 38 inter-transition invariant assertions (WS-I1/R-01, V8-C) check invariant families after every major transition group including post-mutation checks,
   - fixtures include WS-A4 scale scenarios for deep CNode radix, large runnable queues, multi-endpoint IPC, depth-5 service dependencies, and boundary memory addresses.
   - WS-B11 scenario metadata is maintained in `tests/scenarios/scenario_catalog.json` and validated by `scripts/scenario_catalog.py` in smoke/nightly gates.

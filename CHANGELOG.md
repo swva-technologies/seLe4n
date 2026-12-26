@@ -1,3 +1,46 @@
+## v0.37.203 — Ready queues close into rings; ring links pack into 32-bit codes (WS-WQ WQ3.1–WQ3.2)
+
+The fourth and fifth rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`).
+Each ready bucket becomes a ring, as the wait queues are, and each ring link
+pair is stored in one word as two 32-bit thread codes. The shared run/wait
+link pair (WQ3.3) and the closure (WQ3.4) follow in their own PR.
+
+### Ready buckets as rings (WQ3.1)
+
+- A core's ready table keeps one head word per (domain, priority) bucket; the
+  last thread is the head's predecessor. The 4,096 tail words per core go
+  (32 KiB a core).
+- A back enqueue and a front enqueue make the same link writes
+  (`runSpliceLinks` / `runAppendLinks`) and differ only in the head word
+  (`RunQueueEnds.append` / `.prepend`); a removal unlinks in constant time.
+- `RunQueue.Layout` is restated over rings (`Scheduler/ReadyRing.lean`:
+  `IsRing`, splice and unlink lemmas, `ringWalk`), and enqueue, head enqueue
+  and dequeue agreement are re-proved over it. The linear-queue model
+  (`IsQueue`, `Linked`, `walk`) and `runPrependLinks` are deleted.
+
+### Ring links as 32-bit codes (WQ3.2)
+
+- The four ring links of a thread (`waitPrevWord`, `waitNextWord`,
+  `runLeadPrevWord`, `runLeadNextWord`) are `UInt32`, so each prev/next pair
+  shares one 8-byte word. `TCB.waitPrevCode` and its siblings widen on read,
+  writes narrow, and `TCB.waitWord_roundTrip` recovers every word below 2^32.
+  The kernel can address at most 2^32 objects (the maintainer's choice,
+  2026-12-25); the store's bookkeeping already holds every id below
+  `maxObjects` (2^16).
+- The fit is carried where a ring write needs it, not re-derived:
+  - `notificationEntryLabelsAgree` records that every stored thread key and
+    every notification and endpoint head fits 32 bits
+    (`notificationLabelsAgree.fits_tcb` / `fits_ntfnHead` / `fits_epHead`),
+    and the boot's coherence check verifies it (`WaitRing.fitsB`);
+  - a carve's fresh child id fits, because every id pool's range ends below
+    2^32 (`carveIdFresh`, `windowIdBound_lt_two_pow_32`);
+  - the endpoint ring preservation theorems take `tcbCodesFit`, which the
+    bookkeeping gives (`tcbCodesFit_of_bookkeeping`).
+- The ring store lemmas take the fit of what they write (`WaitRing.Fits`);
+  a removal needs none, because it never writes the leaving thread's code.
+- A thread's carve is 16 bytes smaller (1,856 bytes, was 1,872); the QEMU
+  heap gate's carve table says so, and every other entry still reads 0
+  allocations.
 ## v0.37.201 — The image report lists the Lean compiled into the image; the codebase map stays current
 
 The website quotes the kernel's size from the image built at the commit it
