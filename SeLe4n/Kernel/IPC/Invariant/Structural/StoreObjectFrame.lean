@@ -22,10 +22,7 @@ content, and proof; only the file boundary has moved.  The parent
 `import SeLe4n.Kernel.IPC.Invariant.Structural` consumers continue
 to typecheck without modification.
 
-Contains the per-operation preservation of `dualQueueSystemInvariant`
-for the compound IPC entry points (`endpointSendDual`,
-`endpointReceiveDual`, `endpointCall`, the `endpointQueueEnqueue` /
-`endpointQueuePopHead` pair), plus the `contextMatchesCurrent`
+Contains the `contextMatchesCurrent`
 preservation cluster and the `allPendingMessagesBounded` frame lemma
 family (U4-K / WS-H12e).
 -/
@@ -64,11 +61,9 @@ theorem slotCap_back_of_storeObject {st st' : SystemState} {k : SeLe4n.ObjId}
 -- folded `endpointReceiveDual` now performs.  `linkCallerReply` writes a
 -- `.reply` (via `linkReply`) then a caller `.tcb` (only `replyObject`); the
 -- stash writes a receiver `.tcb` (only `pendingReceiveReply`).  None of these
--- fields is read by `dualQueueSystemInvariant`, `badgeWellFormed`, or
--- `allPendingMessagesBounded`, so each store frames (preserves) those conjuncts.
--- The `.reply`-store frame lemma `storeObject_reply_preserves_dualQueueSystemInvariant`
--- (and the badge / pending-message generic store frames) live in QueueNextTransport
--- and NotificationPreservation, imported above.
+-- fields is read by `badgeWellFormed` or `allPendingMessagesBounded`, so each
+-- store frames (preserves) those conjuncts.  The badge / pending-message generic
+-- store frames live in NotificationPreservation, imported above.
 -- ============================================================================
 
 /-- WS-SM SM6.D (#7.1 fold): `linkCallerReply` preserves `badgeWellFormed`.
@@ -1129,10 +1124,6 @@ theorem endpointReply_preserves_allPendingMessagesBounded
                     hObjInvMid hMid hRm
 
 -- ============================================================================
--- R3-B: Notification operation dualQueueSystemInvariant preservation
--- ============================================================================
-
--- ============================================================================
 -- R3-B: Endpoint operation badgeWellFormed preservation
 -- Endpoint operations only modify TCB and endpoint objects (never notifications
 -- or CNodes), so badge well-formedness is preserved by construction.
@@ -1148,7 +1139,6 @@ theorem endpointReply_preserves_badgeWellFormed
     (hObjInv : st.objects.invExt)
     (hStep : endpointReply replier target msg st = .ok ((), st')) :
     badgeWellFormed st' := by
-  -- Mirror the structure of endpointReply_preserves_dualQueueSystemInvariant
   unfold endpointReply at hStep
   simp only [show ¬(maxMessageRegisters < msg.registers.size) from by
     intro h; simp [h] at hStep, ↓reduceIte] at hStep

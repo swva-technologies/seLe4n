@@ -378,7 +378,7 @@ theorem signalBoundK_eq (k : SystemState → SystemState) (notificationId : SeLe
       | none =>
           simp only [SystemState.getObject?, hE]
           unfold notificationSignalBoundOnCore
-          simp only [hB, endpointQueueRemoveDual, endpointQueueRemove, SystemState.getObject?, hE, Except.map]
+          simp only [hB, endpointQueueRemoveStep, endpointQueueRemove, SystemState.getObject?, hE, Except.map]
       | some o =>
           cases o with
           | endpoint ep =>
@@ -389,7 +389,7 @@ theorem signalBoundK_eq (k : SystemState → SystemState) (notificationId : SeLe
           | _ =>
               simp only [SystemState.getObject?, hE]
               unfold notificationSignalBoundOnCore
-              simp only [hB, endpointQueueRemoveDual, endpointQueueRemove, SystemState.getObject?, hE, Except.map]
+              simp only [hB, endpointQueueRemoveStep, endpointQueueRemove, SystemState.getObject?, hE, Except.map]
 
 /-- **The compiled checked signal's general arm**: the flow gates, then the
 bound or unbound signal with the woken thread's donation handed in as the

@@ -39,20 +39,20 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 -- ============================================================================
--- §0  `endpointQueueRemoveDual` preserves object-store integrity
+-- §0  `endpointQueueRemoveStep` preserves object-store integrity
 -- ============================================================================
 
-/-- WS-SM SM6.B: `endpointQueueRemoveDual` preserves `objects.invExt` — an
+/-- WS-SM SM6.B: `endpointQueueRemoveStep` preserves `objects.invExt` — an
 endpoint store and ring link writes (`EndpointRingWrite`).  The structural
 lemma the bound-delivery path (which dequeues the bound TCB from its endpoint)
 needs. -/
-theorem endpointQueueRemoveDual_preserves_objects_invExt
+theorem endpointQueueRemoveStep_preserves_objects_invExt
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     st'.objects.invExt :=
-  ((endpointQueueRemoveDual_ringWrite hStep).objects hObjInv).1
+  ((endpointQueueRemoveStep_ringWrite hStep).objects hObjInv).1
 
 -- ============================================================================
 -- §1  Bind / unbind operations
@@ -417,7 +417,7 @@ theorem boundDeliveryTarget?_some (st : SystemState) (notificationId : SeLe4n.Ob
 
 /-- WS-SM SM6.B: the canonical notification signal.  When `boundDeliveryTarget?`
 applies, deliver the badge directly to the bound TCB — dequeue it from its
-endpoint receive queue (`endpointQueueRemoveDual`), write the badge into its
+endpoint receive queue (`endpointQueueRemoveStep`), write the badge into its
 badge register and mark it `.ready` (`storeTcbSignalBoundWoken`, seL4's
 `sendSignal`), then make it runnable.  Otherwise fall
 through to the unchanged single-core `notificationSignal` (so every existing
@@ -427,7 +427,7 @@ noncomputable def notificationSignalBound (notificationId : SeLe4n.ObjId) (badge
   fun st =>
     match boundDeliveryTarget? st notificationId with
     | some (t, epId) =>
-        match endpointQueueRemoveDual epId true t st with
+        match endpointQueueRemoveStep epId true t st with
         | .error e => .error e
         | .ok ((), st1) =>
             -- IPC de-threading D3 (Finding F-1): the bound TCB was

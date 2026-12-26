@@ -3957,7 +3957,7 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                   | endpoint ep => exact absurd rfl (hNotEp ep)
                   | _ =>
                     simp only [SystemState.getObject?] at hO
-                    simp only [endpointQueueRemoveDual, endpointQueueRemove, SystemState.getObject?, hO,
+                    simp only [endpointQueueRemoveStep, endpointQueueRemove, SystemState.getObject?, hO,
                       Except.map]
                 rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
                   signaler ntfn hT hCur hN hR' _ _ hS]
@@ -3968,7 +3968,7 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                   rw [hBT]
                   dsimp only
                   simp only [SystemState.getObject?] at hO
-                  simp only [endpointQueueRemoveDual, endpointQueueRemove, SystemState.getObject?, hO,
+                  simp only [endpointQueueRemoveStep, endpointQueueRemove, SystemState.getObject?, hO,
                     Except.map]
                 rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
                   signaler ntfn hT hCur hN hR' _ _ hS]

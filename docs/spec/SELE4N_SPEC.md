@@ -84,7 +84,7 @@ security model while introducing improvements that the Lean 4 proof framework en
 | Area | seL4 | seLe4n Improvement |
 |------|------|-------------------|
 | **CDT representation** | Mutable doubly-linked list | Node-stable CDT with O(1) slot transfer via pointer/backpointer fixup |
-| **IPC queuing** | Intrusive linked list | Dual-queue model (`sendQ`/`receiveQ`) with O(1) arbitrary removal; `blockedOnCall` state for call/reply semantics; reply-target scoping for confused-deputy prevention; formal `dualQueueSystemInvariant` with doubly-linked integrity (WS-H5) and back-pointer agreement — `queuePPrev` against `queuePrev`, which is what makes the O(1) removal's own precondition discharged rather than assumed (`dualQueueRemovalGuardHolds`, WS-RR RR8.3).  That pairing is *pointwise*, so it cannot reach a queue's **head**, whose `queuePrev = none` is legitimate; the head's back-pointer is therefore a clause of the **queue's** own boundary (`intrusiveQueueWellFormed`'s P2, `v0.35.106`), preserved through a fifth bundle conjunct that a thread heads at most one endpoint queue (`endpointQueueHeadDisjoint`) — itself a consequence of `queueHeadBlockedConsistent` rather than a new assumption (`queueHeadExclusive`), so a removal's `queuePPrev` hypothesis is now discharged for **any** member of a well-formed queue, head included (`dualQueueRemovalGuardHolds_of_member`).  Both the pairing and the head-disjointness conjunct are **checked at runtime** as well as proved (`queuePPrevAgreesWithPrevChecks`, `endpointQueueHeadDisjointChecks`); the second arrived a cut later than its conjunct, and until `v0.35.108` no check in `stateInvariantChecksFor` was cross-endpoint at all, so a state the bundle refuses — two endpoints sharing one singleton head — passed the whole harness surface; all three removals write one definition of what unlinking does — `queueUnlinkPredecessor` / `queueUnlinkSuccessor` to the neighbours (WS-OD OD3.9) and `queueRemoveBoundary` to the queue's own head and tail (WS-RR RR8.4), the latter reading `q.tail = some tid` rather than inferring tail-ness from the removed thread's `queueNext`, with the two readings' agreement checked by the removal's guard.  The removal's whole store-free precondition is one **model**-level predicate over an `IntrusiveQueue` and a `TCB` (`dualQueueRemovalEnabled`, `Model/Object/Types.lean`), so the frozen execution mirror — which imports no kernel module — refuses exactly what the live removal refuses rather than a subset of it (`v0.35.59`); its *discharges* stay in the kernel layer, where the invariants that entail them are |
+| **IPC queuing** | Intrusive circular queue per endpoint and notification, ordered by priority (seL4 MCS `tcbAppend`, `reorderEP`/`reorderNTFN`) | The same shape (`v0.37.194` notifications, `v0.37.199` endpoints, WS-WQ): one word per object, a ring through one shared thread link pair, base priority with first-come ties; seL4 MCS walks the whole queue to insert, seLe4n walks only the first waiter of each priority run, at most 256 steps (`WaitRing.insertPoint`), and proves a per-priority bounded wait (`WaitRing.waits_served_within`, `endpoint_waits_served_within`); every transition keeps the rings (`waitRingsConsistent`), and a thread off every ring holds no links; `blockedOnCall` state for call/reply semantics; reply-target scoping for confused-deputy prevention |
 | **Information flow** | Binary high/low partition | Parameterized N-domain labels with per-endpoint flow policies |
 | **Scheduling** | Priority-based round-robin | Priority + EDF scheduling with dequeue-on-dispatch semantics, per-TCB register context with inline context switch, and domain-aware partitioning; the per-core run queue links through TCB fields as seL4's does, with the abstract queue kept as an erased ghost and proven to agree with the links on every reachable state (`runQueueRefined`) |
 | **Revocation** | Silent error swallowing | seL4's `cteRevoke` loop (`cspaceRevokeCdtFinalising`, `v0.36.111`): the source's first CDT child is deleted and finalised until it has none, each delete admitted by a check read before its writes, so a revoke never refuses after it has written (§8.10) |
@@ -6656,7 +6656,9 @@ Every kernel object has a decidable well-formedness predicate:
   `withSendQ`, `withReceiveQ` and `ofQueues`.  The register fast paths take a
   message's length rather than its `MessageInfo` record
   (`regMessageBody_eq_extract`), which is built only on the general reply
-  path.
+  path.  Since `v0.37.199` (WS-WQ WQ2.1) an endpoint holds one code instead
+  of four, `waitHeadCode`, and a side bit, `receiversWait`: its waiters are
+  one priority-ordered ring, as a notification's.
 - **A thread's IPC state is two scalar codes** (`v0.36.88`, WS-ZA ZA4.7).  A
   TCB holds `ipcObjectCode` and `ipcStateCode`, a bijection with
   `ThreadIpcState` (`ThreadIpcState.ofCodes`); `TCB.ipcState` is the derived
@@ -9452,7 +9454,7 @@ may write, `none` otherwise.  All three hand that answer to the one
 transfer, `receiveTransferCaps`, so the three paths cannot disagree about
 a receiver: a receiver with no IPC buffer, or a dequeued peer whose TCB is
 missing (a structural fault excluded on the normal IPC path by
-`intrusiveQueueWellFormed` + `tcbQueueLinkIntegrity`), takes no
+`waitRingsConsistent`), takes no
 capability on every path, as seL4's `doNormalTransfer` transfers none to a
 receiver without a buffer.  The bare rendezvous refuses a missing TCB
 before any transfer runs, so the error a domain observes is the bare
@@ -9540,7 +9542,13 @@ type-level structural promotion:
   (`reprioritiseThread`, seL4-MCS's `reorderNTFN`).  A thread off every
   ring holds no links, so a thread is linked into at most one place;
   `notificationWaiterConsistent` (the IPC invariants below) states the
-  ring's consistency and every transition preserves it.  A wait refuses a
+  ring's consistency and every transition preserves it.  Since `v0.37.199`
+  (WS-WQ WQ2.1) an endpoint's waiters are a ring of the same shape through
+  the same links: the endpoint holds `waitHeadCode` and the side bit
+  `receiversWait`, a blocking send, call or receive inserts by priority, a
+  rendezvous pops the head, a cancel removes, and a priority change re-sorts
+  (`requeueEpWaiter`, seL4-MCS's `reorderEP`); `waitRingsConsistent` covers
+  both kinds of ring.  A wait refuses a
   thread already blocked on the notification (`.alreadyWaiting`) before it
   writes.
 * **R4.D (DEEP-CAP-02)** — `cspaceMutate` null-cap rejection.  Two
@@ -13033,6 +13041,9 @@ queues (the link store, the dual queue's pop, append and removal, the
 timeout's removal and the cancel's in-place pop) are endpoint-queue frames
 (`RecordsEndpointFrame`): core frames that keep every notification-queue read,
 so notification label coherence crosses them with no new proof.
+Since `v0.37.199` (WS-WQ WQ2.1) those reads are the endpoint's ring word and
+side bit and a thread's four wait-ring links, shared with the notification
+rings.
 Since SX24 (`v0.37.53`, D46, D47) every entry carries those links' labels
 beside the waiters' and the notifications': an endpoint's send and receive
 queues end at threads of its label, and a thread's two endpoint-queue links

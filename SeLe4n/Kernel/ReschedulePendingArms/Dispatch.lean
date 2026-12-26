@@ -1944,7 +1944,7 @@ theorem replyRecvCompletesSignalArm_stepCovers (e : CoreId) {ctx : LabelingConte
       (replyTransferOnCoreChecked_bindingPair hInv hP hR).1 hW)
 
 /-- A receive run on its busy-reply-cancelled state covers: the cancel, the
-dual-queue receive, the rendezvous hand-off and the two stagings.  The
+wait-ring receive, the rendezvous hand-off and the two stagings.  The
 `.receive` arm, and the `.replyRecv` arm whose reply is skipped. -/
 theorem receiveResolvedArm_cancelled_stepCovers (e : CoreId) {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {gate : SyscallGate}

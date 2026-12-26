@@ -17,7 +17,7 @@ import SeLe4n.Model.ObjectSlots
 
 Decomposed into:
 - **Types**: Core data type definitions (Capability, IpcMessage,
-  TCB, IntrusiveQueue, Endpoint, Notification, CNode basics, UntypedObject).
+  TCB, Endpoint, Notification, CNode basics, UntypedObject).
 - **Structures**: Complex kernel object structures (PagePermissions, VSpaceRoot
   with lookup/map/unmap and overlap invariants, CNode with resolve/insert/remove
   and slot-uniqueness/count-bound proofs, KernelObject sum type).

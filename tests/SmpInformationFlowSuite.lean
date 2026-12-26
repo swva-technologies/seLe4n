@@ -435,10 +435,10 @@ set_option maxRecDepth 8192
 #check @endpointCallCrossCoreDispatch_crossCoreNonInterference
 -- The three live arms the fourth review round found uncovered.
 #check @linkCallerReply_confinedToCores
-#check @endpointQueueRemoveDual_confinedToCores
+#check @endpointQueueRemoveStep_confinedToCores
 #check @storeTcbReceiveComplete_confinedToCores
 #check @cleanupPreReceiveDonationChecked_confinedToCores
-#check @endpointQueueRemoveDual_determineTargetCore_eq
+#check @endpointQueueRemoveStep_determineTargetCore_eq
 #check @storeTcbReceiveComplete_determineTargetCore_eq
 #check @endpointReceiveDualWriteSet
 #check @endpointReceiveDualOnCore_confinedToCores
@@ -1678,7 +1678,7 @@ set_option maxRecDepth 8192
 #check @storeTcbReceiveComplete_declassificationAuditLog_eq
 #check @enqueueRunnableOnCore_declassificationAuditLog_eq
 #check @wakeThread_declassificationAuditLog_eq
-#check @endpointQueueRemoveDual_declassificationAuditLog_eq
+#check @endpointQueueRemoveStep_declassificationAuditLog_eq
 #check @notificationSignalOnCore_declassificationAuditLog_eq
 #check @notificationSignalBoundOnCore_declassificationAuditLog_eq
 #check @notificationSignalOnCore_error_state
@@ -1792,7 +1792,7 @@ set_option maxRecDepth 8192
 -- (`lockSet_declassifySignal_size_le` lives in `Locks/Deadlock.lean`, which
 -- this suite does not import; `LockSetSuite` anchors it.)
 #check @Concurrency.LockSet.mem_insertOrMerge_write_self
-#check @endpointQueueRemoveDual_frame
+#check @endpointQueueRemoveStep_frame
 
 -- SM9.C.1 (audit cut) — the failed hop reaches the monitor, and the two
 -- enforcement families gain the thirteenth policy-gated entry's members.

@@ -43,7 +43,7 @@ inductive NonInterferenceStep
   preservation internally. The three queue hypotheses capture the security
   property that all threads interacting through a non-observable endpoint
   are themselves non-observable:
-  - `hRecvQueueHeadHigh`: receiveQ head threads are non-observable
+  - `hRecvQueueHeadHigh`: receive side head threads are non-observable
   - `hRecvRingHigh`: the ring neighbours of the receive side's first waiter
     have non-observable TCBs (the pop relinks them)
   - `hSendJoinHigh`: the ring neighbours a blocking sender joins beside have

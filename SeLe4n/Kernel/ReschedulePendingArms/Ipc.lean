@@ -135,7 +135,7 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (removeCallerReplyFrame_machine_eq _ _ _ _ (by assumption)).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (endpointQueueRemoveDual_machine_eq _ _ _ _ _ (by assumption)).trans ?_; machine_chain))
+  (with_reducible refine (endpointQueueRemoveStep_machine_eq _ _ _ _ _ (by assumption)).trans ?_; machine_chain))
 
 /-- A rewrite of notification ring links alone moves no key input: links are
 no key input. -/
@@ -1182,11 +1182,11 @@ theorem keyFrame_storeObject_endpoint {st s : SystemState} {oid : SeLe4n.ObjId}
   exact hF.trans (storeObject_inert_keyFrame hF.2.2 h (by rw [hF.1 oid, hObj]; rfl) rfl)
 
 /-- Removing a thread from an endpoint ring is an endpoint ring write. -/
-theorem endpointQueueRemoveDual_keyFrame {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+theorem endpointQueueRemoveStep_keyFrame {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     capabilityKeyFrame st st' :=
-  .of_endpointRingWrite (endpointQueueRemoveDual_ringWrite hStep) hInv
+  .of_endpointRingWrite (endpointQueueRemoveStep_ringWrite hStep) hInv
 
 /-- A store over a slot that fed no key at the start, of an object that feeds
 none, after a key-preserving prefix. -/
@@ -1272,7 +1272,7 @@ theorem notificationSignalBoundOnCore_stepCovers (e : CoreId) {notificationId : 
   · split
     · exact ⟨stepCovers_refl e st, hInv⟩
     · rename_i st1 hR
-      have hF1 := endpointQueueRemoveDual_keyFrame hInv hR
+      have hF1 := endpointQueueRemoveStep_keyFrame hInv hR
       split
       · exact ⟨stepCovers_refl e st, hInv⟩
       · rename_i st2 hT

@@ -512,7 +512,7 @@ edge names a CSpace root". -/
 /-- WS-SM SM9.D.8: **a sender's edges** — `.send` and `.call`.
 
 The message leaves the sender.  On a rendezvous it reaches the receiver the
-transition wakes (`receiveQ.head` at the pre-state, exactly the thread the arms
+transition wakes (the ring's head at the pre-state, exactly the thread the arms
 compute as `wokenReceiver?`); on a blocking send it stays in the sender's own
 `pendingMessage`, whose provenance is already the sender's taint, so there is
 nothing to propagate at send time.
@@ -580,7 +580,7 @@ def boundSignalTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) : List Tain
 
 /-- WS-SM SM9.D.8: **a receiver's edges** — `.receive` and `.replyRecv`.
 
-Content reaches the receiver directly from the blocked sender at `sendQ.head` —
+Content reaches the receiver directly from the blocked sender at the ring's head —
 the thread the arms compute as `wokenSender?` — whether that sender parked in an
 earlier syscall or arrives in this rendezvous.  The endpoint is **not** a source:
 it holds no content of its own (`senderTaintEdges`), and the head-sender edge is
@@ -2746,7 +2746,7 @@ private theorem mem_movesContent_edges {st : SystemState} {tid : SeLe4n.ThreadId
 /-- WS-SM SM9.D.8 (**send / call → rendezvous receiver**): when a receiver is
 already queued, the sender's provenance reaches it directly.
 
-`receiveQ.head` is the thread the arms themselves compute as `wokenReceiver?`,
+the ring's head is the thread the arms themselves compute as `wokenReceiver?`,
 so the object the plan tags is the object the delivery wakes. -/
 theorem taintPropagation_send_to_receiver (st post : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (cap : Capability) (epId : SeLe4n.ObjId)
@@ -2769,7 +2769,7 @@ theorem taintPropagation_send_to_receiver (st post : SystemState) (tid : SeLe4n.
   rw [hCleared]; rcases hSid with h | h <;> simp [contentFlowClears, hCap, h]
 
 /-- WS-SM SM9.D.8 (**receive / replyRecv ← sender**): a receiver picks up the
-provenance of the blocked sender at `sendQ.head` directly — whether that sender
+provenance of the blocked sender at the ring's head directly — whether that sender
 parked in an earlier syscall or arrives in this rendezvous.  The content-derived
 model: there is no endpoint proxy to read, and the head-sender edge is exact
 where a proxy would over-approximate to every queued sender. -/

@@ -115,7 +115,7 @@ open SeLe4n.Testing
 #check @endpointCallOnCore_preserves_ipcInvariant
 #check @enqueueRunnableOnCore_objectsAgreeOffRunLinks_of_ready
 
--- SM6.A.1 full IPC-invariant-bundle preservation (dual-queue + bounds + badges
+-- SM6.A.1 full IPC-invariant-bundle preservation (wait-ring + bounds + badges
 -- derived; the lookup-only congruences that carry them):
 #check @endpointCallOnCore_preserves_allPendingMessagesBounded
 #check @endpointCallOnCore_preserves_badgeWellFormed

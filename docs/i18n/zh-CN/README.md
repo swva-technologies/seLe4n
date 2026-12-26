@@ -214,7 +214,7 @@ seLe4n 由分层契约组成，每层都有可执行的转换和经机器检查�
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

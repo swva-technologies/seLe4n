@@ -36,11 +36,11 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st head) :=
   of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
-theorem endpointQueueRemoveDual {st st' : SystemState} {e : SeLe4n.ObjId} {isRecv : Bool}
+theorem endpointQueueRemoveStep {st st' : SystemState} {e : SeLe4n.ObjId} {isRecv : Bool}
     {t : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.endpointQueueRemoveDual e isRecv t st = .ok ((), st')) :
+    (h : _root_.SeLe4n.Kernel.endpointQueueRemoveStep e isRecv t st = .ok ((), st')) :
     chainObjectsKept st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveDual at h
+  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at h
   cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove e isRecv t st with
   | error _ => rw [hR] at h; cases h
   | ok r =>
@@ -60,8 +60,8 @@ theorem notificationSignalBoundOnCore (n : SeLe4n.ObjId) (badge : SeLe4n.Badge) 
     split
     · exact refl _
     · rename_i st1 hR
-      have K1 := endpointQueueRemoveDual hInv hR
-      have I1 := endpointQueueRemoveDual_preserves_objects_invExt _ _ _ _ _ hInv hR
+      have K1 := endpointQueueRemoveStep hInv hR
+      have I1 := endpointQueueRemoveStep_preserves_objects_invExt _ _ _ _ _ hInv hR
       split
       · exact refl _
       · rename_i st2 hW

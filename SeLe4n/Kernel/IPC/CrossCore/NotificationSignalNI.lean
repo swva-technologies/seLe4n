@@ -319,7 +319,7 @@ theorem notificationWaitOnCore_block_path_NI_smp
 --
 -- The missing engine is the endpoint **splice**.  Every other write on this
 -- path already has its projection lemma — the receive-complete store, the
--- cross-core wake — but `endpointQueueRemoveDual` had none, and it is what
+-- cross-core wake — but `endpointQueueRemoveStep` had none, and it is what
 -- dequeues the bound TCB from its endpoint.
 
 -- WS-RR RR8.8: `endpointSpliceHigh` moved to
@@ -333,16 +333,16 @@ theorem notificationWaitOnCore_block_path_NI_smp
 /-- **WS-RR RR7.22, WS-WQ**: an endpoint ring removal confined to high objects
 is invisible, and leaves the object store's external invariant intact: the
 kernel step over `endpointQueueRemove_preserves_projection_and_invExt`. -/
-theorem endpointQueueRemoveDual_preserves_projection_and_invExt
+theorem endpointQueueRemoveStep_preserves_projection_and_invExt
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st
       ∧ st'.objects.invExt := by
-  unfold endpointQueueRemoveDual at hStep
+  unfold endpointQueueRemoveStep at hStep
   cases h : endpointQueueRemove endpointId isReceiveQ tid st with
   | error e => rw [h] at hStep; cases hStep
   | ok s =>
@@ -354,15 +354,15 @@ theorem endpointQueueRemoveDual_preserves_projection_and_invExt
 
 /-- **WS-RR RR7.22**: the projection half on its own — the name the SM6 plan
 and the register both cite. -/
-theorem endpointQueueRemoveDual_preserves_projection
+theorem endpointQueueRemoveStep_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st :=
-  (endpointQueueRemoveDual_preserves_projection_and_invExt ctx observer st st'
+  (endpointQueueRemoveStep_preserves_projection_and_invExt ctx observer st st'
     endpointId isReceiveQ tid hHigh hObjInv hStep).1
 
 /-- **WS-RR RR7.22 — `notificationSignalBound_perCore_NI`, the theorem the live
@@ -375,7 +375,7 @@ every object it writes is high: the endpoint it splices the bound TCB out of,
 that TCB, and the TCB's two queue neighbours.
 
 Three writes, three existing lemmas, and the one this row had to build.  The
-splice (`endpointQueueRemoveDual_preserves_projection_and_invExt`) is the piece
+splice (`endpointQueueRemoveStep_preserves_projection_and_invExt`) is the piece
 that did not exist, which is why this arm had no NI theorem while the waiter
 path (§3) and the unbound fall-through (§2) both did.
 
@@ -387,7 +387,7 @@ theorem notificationSignalBoundOnCore_bound_path_NI
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
     (st st1 st2 : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hRemove : endpointQueueRemoveDual epId true t st = .ok ((), st1))
+    (hRemove : endpointQueueRemoveStep epId true t st = .ok ((), st1))
     (hRecv : storeTcbSignalBoundWoken st1 t badge = .ok st2)
     (hSplice : endpointSpliceHigh ctx observer st epId t)
     (hObjInv : st.objects.invExt)
@@ -397,7 +397,7 @@ theorem notificationSignalBoundOnCore_bound_path_NI
         (notificationSignalBoundOnCore notificationId badge executingCore st).1
       = projectState ctx observer st := by
   obtain ⟨eSplice, iSplice⟩ :=
-    endpointQueueRemoveDual_preserves_projection_and_invExt ctx observer st st1
+    endpointQueueRemoveStep_preserves_projection_and_invExt ctx observer st st1
       epId true t hSplice hObjInv hRemove
   have iRecv : st2.objects.invExt :=
     storeTcbSignalBoundWoken_preserves_objects_invExt st1 st2 t _ iSplice hRecv
@@ -416,18 +416,18 @@ theorem notificationSignalBoundOnCore_bound_path_NI
 /-- **WS-RR RR7.22**: the per-core form of the splice's projection lemma.  The
 splice writes only the object store, so the scheduler slots and every core's
 register bank are framed and the per-core congruence applies on every core. -/
-theorem endpointQueueRemoveDual_preserves_projectionOnCore
+theorem endpointQueueRemoveStep_preserves_projectionOnCore
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (c : CoreId)
     (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c := by
-  have hSched := endpointQueueRemoveDual_scheduler_eq st st' endpointId isReceiveQ tid hStep
-  have hMach := endpointQueueRemoveDual_machine_eq st st' endpointId isReceiveQ tid hStep
+  have hSched := endpointQueueRemoveStep_scheduler_eq st st' endpointId isReceiveQ tid hStep
+  have hMach := endpointQueueRemoveStep_machine_eq st st' endpointId isReceiveQ tid hStep
   exact projectStateOnCore_congr ctx observer
-    (endpointQueueRemoveDual_preserves_projection ctx observer st st' endpointId
+    (endpointQueueRemoveStep_preserves_projection ctx observer st st' endpointId
       isReceiveQ tid hHigh hObjInv hStep)
     (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched])
     (by rw [hMach])
@@ -477,7 +477,7 @@ theorem notificationSignalBoundOnCore_bound_path_NI_smp
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
     (st st1 st2 : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hRemove : endpointQueueRemoveDual epId true t st = .ok ((), st1))
+    (hRemove : endpointQueueRemoveStep epId true t st = .ok ((), st1))
     (hRecv : storeTcbSignalBoundWoken st1 t badge = .ok st2)
     (hSplice : endpointSpliceHigh ctx observer st epId t)
     (hObjInv : st.objects.invExt)
@@ -487,7 +487,7 @@ theorem notificationSignalBoundOnCore_bound_path_NI_smp
       (notificationSignalBoundOnCore notificationId badge executingCore st).1 st := by
   intro c
   have iSplice : st1.objects.invExt :=
-    (endpointQueueRemoveDual_preserves_projection_and_invExt ctx observer st st1
+    (endpointQueueRemoveStep_preserves_projection_and_invExt ctx observer st st1
       epId true t hSplice hObjInv hRemove).2
   have iRecv : st2.objects.invExt :=
     storeTcbSignalBoundWoken_preserves_objects_invExt st1 st2 t _ iSplice hRecv
@@ -501,7 +501,7 @@ theorem notificationSignalBoundOnCore_bound_path_NI_smp
         hBoundHigh hBoundObjHigh iRecv,
       storeTcbSignalBoundWoken_preserves_projectionOnCore ctx observer st1 st2 t _ c
         hBoundObjHigh iSplice hRecv,
-      endpointQueueRemoveDual_preserves_projectionOnCore ctx observer st st1 epId true t c
+      endpointQueueRemoveStep_preserves_projectionOnCore ctx observer st st1 epId true t c
         hSplice hObjInv hRemove]
 
 -- ============================================================================
@@ -543,7 +543,7 @@ theorem notificationSignalBoundOnCore_lowEquivalent (ctx : LabelingContext)
   | some p =>
     obtain ⟨t, epId⟩ := p
     obtain ⟨hSp, hTh, hTo⟩ := h.bound t epId hT
-    cases hR : endpointQueueRemoveDual epId true t st with
+    cases hR : endpointQueueRemoveStep epId true t st with
     | error e =>
       have hE : (notificationSignalBoundOnCore notificationId badge executingCore st).1 = st := by
         simp [notificationSignalBoundOnCore, hT, hR]

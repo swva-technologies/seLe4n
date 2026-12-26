@@ -2328,7 +2328,7 @@ theorem storeObject_tcb_preserves_schedulerInvariantStructuralRegNodup_smp
       rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
       simpa only [SystemState.getTcb?] using htcb
 
-/-- WS-SM SM5.I.8 (IPC dual-queue atom): a *conditional* TCB link-patch — insert
+/-- WS-SM SM5.I.8 (IPC wait-ring atom): a *conditional* TCB link-patch — insert
 `.tcb (f o)` at `k` only when `k` already holds a TCB `o` — has a clean get?
 characterisation: every slot is unchanged, except the patched TCB key whose value
 becomes `.tcb (f o)`.  The patch is self-guarding (it never touches a non-TCB

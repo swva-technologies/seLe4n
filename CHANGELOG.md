@@ -1,3 +1,88 @@
+## v0.37.199 — Endpoints wait on one priority ring (WS-WQ WQ2.1)
+
+The third row of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). An endpoint
+held two intrusive queues, send and receive, each a head and a tail, linked
+through a thread's `queuePrev`/`queuePPrev`/`queueNext`. It now holds one
+word and a side bit, as seL4 MCS: its senders or its receivers wait on one
+circular ring through the same thread link pair the notifications use,
+ordered by base priority and first-come within a priority.
+
+### Endpoints on the ring
+
+- `Endpoint` is `{ waitHeadCode, receiversWait }`. A send, call or receive
+  that blocks inserts at its priority's place, walking only the run leaders
+  (at most 256 steps); a rendezvous pops the head; a cancel, a timeout, a
+  suspend or a finalisation removes the thread from anywhere in the ring
+  (`WaitRing.removeLinks`). The removal as a kernel step is
+  `endpointQueueRemoveStep` (was `endpointQueueRemoveDual`).
+- The dual queue is deleted: `IntrusiveQueue`, the thread's
+  `queuePrev`/`queuePPrev`/`queueNext` links, the endpoint's four end codes and
+  every proof about them, with `Invariant/QueueMembership.lean`,
+  `QueueNextBlocking.lean`, `QueueNoDup.lean` and
+  `Structural/QueueNextTransport.lean`. `waitRingsConsistent` states the
+  endpoint rings beside the notification rings, and `ipcInvariantFull` drops
+  from twenty conjuncts to twelve: `dualQueueSystemInvariant`,
+  `endpointQueueNoDup`, `ipcStateQueueMembershipConsistent`,
+  `queueNextBlockingConsistent`, `endpointQueueTailBlockedConsistent`,
+  `queueNextTargetBlocked` and `endpointQueueLinksOnlyBlocked` are gone, and
+  `queueHeadBlockedConsistent` is a consequence of the rings
+  (`waitRingsConsistent.queueHeadBlockedConsistent`).
+- A priority change re-sorts an endpoint waiter (`reprioritiseThread`,
+  seL4-MCS's `reorderEP`): it leaves the ring, takes the priority and rejoins
+  by it (`requeueEpWaiter`, compiled through an out-of-line writes function
+  joined by `@[csimp]`, so the ring is read before the store is written).
+- Every proof family the queue fed is re-proved on the ring: finalisation,
+  cancellation, kernel records, step cover, queue labels, run-queue
+  agreement, context lenders, syscall readiness, slot confinement and the
+  lock footprints, which name the ring neighbours a pop, a join or a re-sort
+  relinks. Non-interference for receive, call, send, reply-receive, the
+  finalising delete, cross-core cancel and the re-sort is stated over those
+  neighbours (every named neighbour high); `storeTcbQueueLinksHigh` is
+  retired.
+
+### Ring preservation and bounded wait
+
+- Send, receive, call, reply-receive, the capability-transfer forms and the
+  per-core send, receive and call keep every wait ring
+  (`EndpointRingPreservation.lean`). The reply-receive pack no longer assumes
+  the rings at the state its receive leg runs on: the reply leg
+  (`endpointReplyOnCore_preserves_waitRingsConsistent`), the donation pop and
+  the answer (`replyRecvAnswerState_waitRingsConsistent`) are proved to keep
+  them.
+- Endpoint bounded wait: a block, a cancel and a rendezvous are steps of the
+  ring's history (`WaitRing.waits_insertLinks`, `waits_removeLinks`,
+  `waits_popHead`), so an endpoint waiter is served within its position plus
+  the higher-priority arrivals after it (`endpoint_waits_served_within`).
+  All are registered kernel guarantees.
+
+### Tests
+
+- The suites, the trace harness and its fixtures run on rings (trace output:
+  two lines changed, the dual-queue-only checks). The runtime checks walk the
+  endpoint rings.
+- The QEMU heap gate gains a scenario that changes a queued sender's
+  priority (`queued-sender-requeue-priority`); it reads 0 allocations.
+- Tier 3 anchors follow the ring (274 repointed or deleted).
+
+### Allocation and carves
+
+- The enqueue rewrites the endpoint's side out of line
+  (`Endpoint.withSide`), so neither field update builds a fresh endpoint
+  record. Every kernel entry reads 0 allocations.
+- An endpoint's carve is 56 bytes (was 72) and a thread's 1872 (was 1896):
+  the four end codes and the three queue links are gone.
+
+### Pins
+
+- The compiled-reach pin drops the seventeen retired dual-queue helpers and
+  lists the ring footprint resolvers and the endpoint removal that only
+  suites, the harness or a probe call (eight rows). The ring's join point
+  (`storeSendRendezvous`) and the record view's head reader
+  (`KernelObject.ringHeadCode`) are proof-only and `noncomputable`.
+- The store-read baseline is re-anchored for the deleted proofs, and the
+  IPC de-threading gate's macro pin follows the retired
+  `tcb_endpoint_links_kept` tactic (2 → 1).
+
 ## v0.37.198 — The Robin Hood hash table library is deleted (WS-KI KI4)
 
 Adam's 2026-12-09 decision ("no hash tables in the kernel") is finished: no

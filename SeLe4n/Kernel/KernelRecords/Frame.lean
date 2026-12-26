@@ -655,11 +655,11 @@ theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.T
   of_endpointRingWrite (endpointQueueRemove_ringWrite hStep) hInv
 
 /-- The endpoint ring's removal, as a kernel step. -/
-theorem endpointQueueRemoveDual {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
+theorem endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
     {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual eid isRecv tid st = .ok ((), st')) :
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveStep eid isRecv tid st = .ok ((), st')) :
     RecordsCoreFrame st st' :=
-  of_endpointRingWrite (endpointQueueRemoveDual_ringWrite hStep) hInv
+  of_endpointRingWrite (endpointQueueRemoveStep_ringWrite hStep) hInv
 
 end RecordsCoreFrame
 

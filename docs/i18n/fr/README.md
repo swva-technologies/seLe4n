@@ -250,7 +250,7 @@ exécutables et des preuves de préservation d'invariants vérifiées par machin
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │

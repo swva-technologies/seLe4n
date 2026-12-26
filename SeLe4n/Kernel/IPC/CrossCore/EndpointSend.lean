@@ -122,7 +122,7 @@ woken receiver. -/
 /-- WS-ZA ZA4.7, WS-WQ: the send rendezvous's writes, each in its slot: the
 ring's first receiver popped (`storePopHead`), then handed the message.
 Compiled as its own function so each update is specialised in. -/
-@[noinline] def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (msg : IpcMessage) : SystemState :=
   (storePopHead st endpointId head).updateTcb head (receiveCompleteTcb msg)
 

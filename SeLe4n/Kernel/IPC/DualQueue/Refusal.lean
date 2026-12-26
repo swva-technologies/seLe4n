@@ -8,7 +8,7 @@ import SeLe4n.Model.StoredState
 /-!
 # An endpoint queue operation's refusal, read before it writes
 
-WS-SX SX53.3 (checks-first): the refusal each dual-queue primitive answers,
+WS-SX SX53.3 (checks-first): the refusal each wait-ring primitive answers,
 read off the state it is handed, before any write.  A transition built from
 these steps decides whether it refuses before its first write, and the write
 that follows cannot fail, so no entry state is kept alive across it and no

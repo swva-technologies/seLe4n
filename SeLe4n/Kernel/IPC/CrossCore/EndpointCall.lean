@@ -1182,7 +1182,7 @@ theorem endpointCallOnCore_atomic_under_lockSet
 -- **Relocated to production at `v0.35.104`** from
 -- `InformationFlow/NonInterferenceCrossCore.lean`, which is staged and imports
 -- `Kernel.API`.  These eight facts are about **production** primitives -- the
--- object store, the IPC stores, the dual-queue removals -- and the question they
+-- object store, the IPC stores, the wait-ring removals -- and the question they
 -- answer is *is this step a migration?*, which every production scheduler
 -- footprint has to ask before it may name a core at the pre-state.  Living in a
 -- staged module made that answer unreachable from the asker, which is this
@@ -1297,15 +1297,15 @@ theorem storeTcbIpcStateAndMessage_fromTcb_determineTargetCore_eq (st st' : Syst
     exact storeObject_tcb_determineTargetCore_eq st st1 tid tcb
       (TCB.setIpcState { tcb with pendingMessage := msg } ipc) x hOld rfl hObjInv hStore
 
-/-- SM8.B.2: `endpointQueueRemoveDual` is not a migration — the mid-queue splice
+/-- SM8.B.2: `endpointQueueRemoveStep` is not a migration — the mid-queue splice
 rewrites the endpoint, the removed thread's links and its neighbours', never an
 affinity. Composed from the two directions of the transition's own TCB
 transport: backward gives affinity agreement where the post-state has a TCB,
 forward rules out a TCB appearing or vanishing. -/
-theorem endpointQueueRemoveDual_determineTargetCore_eq (st st' : SystemState)
+theorem endpointQueueRemoveStep_determineTargetCore_eq (st st' : SystemState)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid x : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     determineTargetCore st' x = determineTargetCore st x := by
   refine determineTargetCore_congr st st' x ?_
   cases hPost : st'.getTcb? x with
@@ -1314,13 +1314,13 @@ theorem endpointQueueRemoveDual_determineTargetCore_eq (st st' : SystemState)
     | none => simp
     | some tcb =>
       -- A TCB cannot vanish: the forward transport produces one at the same key.
-      obtain ⟨tcb', hTcb'⟩ := endpointQueueRemoveDual_tcb_forward st st' endpointId
+      obtain ⟨tcb', hTcb'⟩ := endpointQueueRemoveStep_tcb_forward st st' endpointId
         isReceiveQ tid x.toObjId tcb hObjInv hStep
         ((SystemState.getTcb?_eq_some_iff st x tcb).mp hPre)
       rw [(SystemState.getTcb?_eq_some_iff st' x tcb').mpr hTcb'] at hPost
       exact absurd hPost (by simp)
   | some tcb' =>
-    obtain ⟨tcb, hPreRaw, hAff⟩ := endpointQueueRemoveDual_tcb_cpuAffinity_backward st st'
+    obtain ⟨tcb, hPreRaw, hAff⟩ := endpointQueueRemoveStep_tcb_cpuAffinity_backward st st'
       endpointId isReceiveQ tid x tcb' hObjInv hStep
       ((SystemState.getTcb?_eq_some_iff st' x tcb').mp hPost)
     rw [(SystemState.getTcb?_eq_some_iff st x tcb).mpr hPreRaw]

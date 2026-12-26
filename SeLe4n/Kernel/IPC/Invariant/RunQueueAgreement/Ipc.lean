@@ -26,7 +26,7 @@ macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_ (storeTcbQueueLinks_runQueueStage (by with_reducible assumption)))
 
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
-  refine RunQueueStage.trans ?_ (endpointQueueRemoveDual_runQueueStage (by with_reducible assumption)))
+  refine RunQueueStage.trans ?_ (endpointQueueRemoveStep_runQueueStage (by with_reducible assumption)))
 
 /-- A notification stored over a notification. -/
 theorem storeObject_notificationOver_runQueueStage {st st' : SystemState} {k : SeLe4n.ObjId}
@@ -73,7 +73,7 @@ macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
   exact notificationHeadsWakeable.head (by assumption) (by assumption) (by assumption))
 macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
   refine SystemState.currentNowhere.of_scheduler_eq
-    (endpointQueueRemoveDual_scheduler_eq _ _ _ _ _ (by with_reducible assumption)) ?_)
+    (endpointQueueRemoveStep_scheduler_eq _ _ _ _ _ (by with_reducible assumption)) ?_)
 macro_rules | `(tactic| run_queue_current_nowhere_step) => `(tactic|
   exact blockedCurrentNowhere.boundTarget (by assumption) (by assumption))
 
@@ -131,7 +131,7 @@ theorem notificationSignalBoundOnCore_runQueueStage (notificationId : SeLe4n.Obj
   all_goals first
     | exact RunQueueStage.refl _
     | exact notificationSignalOnCore_runQueueStage _ _ _ _ hHeads
-    | (refine ((endpointQueueRemoveDual_runQueueStage (by assumption)).trans
+    | (refine ((endpointQueueRemoveStep_runQueueStage (by assumption)).trans
          (storeTcbSignalBoundWoken_runQueueStage (by assumption))).then_wake _ ?_
          (boundTarget_blockedAt (by assumption))
        run_queue_current_nowhere; done)

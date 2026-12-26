@@ -58,8 +58,8 @@ def notificationInvariant (ntfn : Notification) : Prop :=
 
 /-- WS-H12c: IPC invariant — all notifications satisfy notification queue
 well-formedness. The former `endpointInvariant` conjunct (vacuous `True`
-since WS-H12a) has been removed; meaningful dual-queue structural checking
-lives in `dualQueueSystemInvariant`. -/
+since WS-H12a) has been removed; the endpoint and notification queues' shape
+lives in `waitRingsConsistent` (WS-WQ). -/
 def ipcInvariant (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (ntfn : Notification), st.objects[oid]? = some (KernelObject.notification ntfn) → notificationInvariant ntfn
 
@@ -367,12 +367,11 @@ def blockedThreadsPendingMessageConsistent (st : SystemState) : Prop :=
     | .blockedOnCall _ => tcb.pendingMessage = none
     | _ => True
 
-/-- Full IPC invariant including system-level dual-queue structural
-well-formedness, TCB link integrity, message payload bounds, and badge
-well-formedness.
-WS-H12c: Dual-queue well-formedness is enforced at the system level via
-`dualQueueSystemInvariant` (per-endpoint `dualQueueEndpointWellFormed` +
-system-wide `tcbQueueLinkIntegrity`).
+/-- Full IPC invariant: message payload bounds, badge well-formedness and the
+blocked-thread, reply and donation coherence below.  The wait queues' shape is
+not a conjunct: every endpoint and notification queue is a priority ring
+(WS-WQ), stated by `waitRingsConsistent` and carried beside the bundle in
+`ipcReachable`.
 WS-H12d: `allPendingMessagesBounded` ensures every pending message stored in
 a TCB satisfies `maxMessageRegisters`/`maxExtraCaps` bounds.
 WS-F5/D1d: `badgeWellFormed` ensures all badges in notifications and
@@ -380,14 +379,10 @@ capabilities are word-bounded.
 V3-G6: `blockedThreadsPendingMessageConsistent` ties `pendingMessage` to the
 blocking state in both directions -- a thread parked to collect holds nothing, a
 thread parked to deliver holds what it is delivering.
-V3-K: `endpointQueueNoDup` ensures no self-loops and send/receive queue head
-disjointness.
-V3-J: `ipcStateQueueMembershipConsistent` ensures every blocked thread is
-reachable from its endpoint's queue head.
 
 Note: The actual definition of `ipcInvariantFull` is placed after the
-V3-K and V3-J predicate definitions to ensure forward reference resolution. -/
--- Forward reference: see `ipcInvariantFull` below (after V3-K/V3-J definitions)
+predicate definitions it composes. -/
+-- Forward reference: see `ipcInvariantFull` below
 
 -- ============================================================================
 -- Scheduler-IPC coherence contract predicates (M3.5)
@@ -567,7 +562,7 @@ def _root_.SeLe4n.Model.ThreadIpcState.ringHolderFits : ThreadIpcState → Kerne
   | _, _ => False
 
 /-- WS-WQ: the first-waiter word of a ring holder (`0` for any other object). -/
-def _root_.SeLe4n.Model.KernelObject.ringHeadCode : KernelObject → UInt64
+noncomputable def _root_.SeLe4n.Model.KernelObject.ringHeadCode : KernelObject → UInt64
   | .notification n => n.waitHeadCode
   | .endpoint e => e.waitHeadCode
   | _ => 0
@@ -1763,9 +1758,8 @@ directly append `∀ tid ∈ queue, st.objectIndex.contains tid.toObjId` —
 the object-index reachability property is captured by the orthogonal
 `objectIndexSetComplete` invariant (`SeLe4n.Model.State.objectIndexSetComplete`,
 `∀ oid, st.objects[oid]? ≠ none → st.objectIndexSet.contains oid = true`),
-composed with the stronger reachability predicate
-`ipcStateQueueMembershipConsistent` (defined just below) which walks the
-queueNext chain from each endpoint's queue head.  At every call site
+composed with the wait rings (`waitRingsConsistent`), which place every
+blocked thread on its endpoint's ring.  At every call site
 where queue-member object-index reachability is needed, callers thread
 these independent invariants; this separation is intentional (Option B
 of the plan) because the invariants are preserved by disjoint means:
@@ -4958,22 +4952,18 @@ def ipcInvariantCore (st : SystemState) : Prop :=
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st
 
-/-- WS-SM SM6.D (PR #822 review): the full IPC invariant — **twenty conjuncts**:
-the 13 structural conjuncts (`ipcInvariantCore`) **plus** the bidirectional
-`replyCallerLinkage` (14th) tying every `TCB.replyObject` to a reciprocating
+/-- WS-SM SM6.D (PR #822 review): the full IPC invariant — **twelve conjuncts**:
+the eight structural conjuncts (`ipcInvariantCore`) **plus** the bidirectional
+`replyCallerLinkage` tying every `TCB.replyObject` to a reciprocating
 `Reply.caller`, **plus** the `pendingReceiveReplyWellFormed` server-first stash
-conjunct (15th, PR #822 review 6J9Kjg/6J9Kp6) tying every
+conjunct (PR #822 review 6J9Kjg/6J9Kp6) tying every
 `TCB.pendingReceiveReply` to a still-`.blockedOnReceive` server holding a free
-existing Reply, **plus** the reply-object hardening trio added during the
-SM6.D deep audits (`donationOwnerUnique` 16th,
-`endpointQueueTailBlockedConsistent` 17th, `queueNextTargetBlocked` 18th),
-**plus** notification binding reciprocity (`notificationBindingReciprocal`,
-19th), which lets a final delete read a thread's or a notification's own
-binding code instead of scanning the object table for the other end, **plus**
-the endpoint-queue link discipline (`endpointQueueLinksOnlyBlocked`, 20th): a
-thread with a queue successor is blocked on an endpoint, so an endpoint whose
-own queues are empty has no thread blocked on it
-(`endpointQueues_empty_noneBlocked`).
+existing Reply, **plus** `donationOwnerUnique`, **plus** notification binding
+reciprocity (`notificationBindingReciprocal`), which lets a final delete read a
+thread's or a notification's own binding code instead of scanning the object
+table for the other end.  The endpoint queue conjuncts the dual queue needed
+are gone (WS-WQ WQ2.1): the wait rings (`waitRingsConsistent`, carried beside
+this bundle) say what they said.
 The core is split out so the reply-store building blocks (`storeObject_reply` /
 `storeObject_tcb_replyObject`) — whose *intermediate* state legitimately breaks the
 reciprocal link — can be sequenced through the core before `linkCallerReply` /
@@ -4998,20 +4988,15 @@ This is the pointwise reading of "the object store is unchanged", and it is
 weaker than `st'.objects = st.objects`: the store's capacity records how far
 it has grown, which no lookup reads, so two runs that write the same objects to
 the same keys agree here whatever their growth.  It is the relation between this
-tree's two endpoint-queue removals (`endpointQueueRemove_agrees_with_dual`), whose
-head branches write the endpoint a different number of times in a different
-order.
+tree's endpoint-queue writes, which can write the endpoint a different number
+of times in a different order.
 
-Nothing in `ipcInvariantFull` can tell the two apart: every one of its twenty
+Nothing in `ipcInvariantFull` can tell the two apart: every one of its
 conjuncts reads the store through `getElem?` and nothing else, so no frame of
 the bundle names the scheduler.
 
-The family below is the pointwise counterpart of the `_of_objects_eq` frames.
-Four of those (`endpointQueueNoDup`, `ipcStateQueueMembershipConsistent`,
-`queueNextBlockingConsistent`, `queueNextTargetBlocked`) already took a
-pointwise hypothesis under the equality name; the rest took the equality.  A
-`_of_storeAgrees` wrapper exists for all twenty so a caller need not know which
-was which. -/
+The family below is the pointwise counterpart of the `_of_objects_eq` frames;
+a `_of_storeAgrees` wrapper exists for every conjunct. -/
 def objectStoreAgrees (st st' : SystemState) : Prop :=
   ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]?
 

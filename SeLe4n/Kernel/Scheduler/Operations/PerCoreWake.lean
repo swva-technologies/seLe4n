@@ -1708,10 +1708,9 @@ theorem enqueueRunnableOnCore_preserves_queueCurrentConsistentOnCore_self
 -- discharge the SM4.D per-core IPC↔scheduler coherence conjuncts.
 --
 -- (Caller obligation, documented not proved here: the *structural* IPC side —
--- removing `tid` from any endpoint `sendQ`/`receiveQ` or notification
--- wait queue it was blocked on — is the caller's job.  The
--- `queueHeadBlockedConsistent` / `ipcStateQueueMembershipConsistent` /
--- `waitRingsConsistent` invariants (IPC/Invariant/Defs.lean) require an
+-- removing `tid` from any endpoint or notification wait ring it was blocked
+-- on — is the caller's job.  The `waitRingsConsistent` invariant
+-- (IPC/Invariant/Defs.lean) requires an
 -- endpoint/notification-queue member to carry a matching `blockedOn*` ipcState;
 -- since `enqueueRunnableOnCore` sets `ipcState := .ready`, the IPC operation that
 -- calls the wake must have *already dequeued* `tid` from those IPC structures

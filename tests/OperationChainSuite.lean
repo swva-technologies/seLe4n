@@ -630,7 +630,7 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
   let stRecv := { stDeq with scheduler := stDeq.scheduler.setCurrentOnCore bootCoreId (some ⟨301⟩) }
   let stFinal ← match syscallEntryOnBoot stRecv with
   | .ok (_, stAfterRecv) =>
-      -- After receive, endpoint sendQ should be empty (sender was dequeued)
+      -- After receive, endpoint send side should be empty (sender was dequeued)
       match stAfterRecv.objects[epId]? with
       | some (.endpoint ep) =>
           expect "chain10 endpoint empty after receive" ep.sendHead.isNone

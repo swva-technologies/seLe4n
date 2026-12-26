@@ -1280,7 +1280,7 @@ theorem lockSetForSyscall_notificationSignal_covers_boundDelivery
 /-- **WS-OD OD3.10, WS-WQ**: and the ring neighbours the dequeue relinks.
 
 The pair above is the *principals* of the bound delivery; this is its
-*structure*.  `endpointQueueRemoveDual` writes the removed thread's ring
+*structure*.  `endpointQueueRemoveStep` writes the removed thread's ring
 neighbours (its two wait links and its two run-leader links), so a
 `.notificationSignal` on one core and a `.tcbSuspend` of a queue-mate on another
 cannot both write one TCB without contending for its lock. -/

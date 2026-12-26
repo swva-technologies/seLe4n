@@ -228,11 +228,11 @@ theorem endpointQueueEnqueue_savedRegsUnwritten {endpointId : SeLe4n.ObjId} {isR
 
 /-- Removing a thread from an endpoint ring rewrites the endpoint and ring links
 only. -/
-theorem endpointQueueRemoveDual_savedRegsUnwritten {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+theorem endpointQueueRemoveStep_savedRegsUnwritten {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     savedRegsUnwritten st st' := by
-  unfold endpointQueueRemoveDual at hStep
+  unfold endpointQueueRemoveStep at hStep
   cases hR : endpointQueueRemove endpointId isReceiveQ tid st with
   | error e => rw [hR] at hStep; cases hStep
   | ok s =>
@@ -396,7 +396,7 @@ theorem notificationSignalBoundOnCore_savedRegsKept (notificationId : SeLe4n.Obj
     split
     · exact ⟨.refl _, hInv⟩
     · rename_i st1 hR
-      have h1 := endpointQueueRemoveDual_savedRegsUnwritten hInv hR
+      have h1 := endpointQueueRemoveStep_savedRegsUnwritten hInv hR
       split
       · exact ⟨.refl _, hInv⟩
       · rename_i st2 hT

@@ -250,7 +250,7 @@ private def runStressTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit 
       let regsMatch := stCtxSched.machine.regs == ctxRegFile
       IO.println s!"[SST-032] context switch regs match incoming: {regsMatch}"
 
-  -- WS-G7: multi-endpoint test migrated to dual-queue operations
+  -- WS-G7: multi-endpoint test migrated to wait-ring operations
   let stMultiEndpoint : SystemState :=
     st1.withObjectStored demoEndpoint (.endpoint {})
         |>.withObjectStored ⟨31⟩ (.endpoint {})
@@ -283,7 +283,7 @@ private def runLifecycleAndEndpointTrace (counter : IO.Ref Nat) (st1 : SystemSta
       | .error err => IO.println s!"[LEP-010] sibling mint error: {reprStr err}"
       | .ok (_, st3) =>
           IO.println "[LEP-011] created sibling cap with the same target"
-          -- WS-G7: handshake + send-queue test using dual-queue operations
+          -- WS-G7: handshake + send-queue test using wait-ring operations
           -- Use st3, where both TCBs (1, 12) exist
           match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none st3 with
               | .error err => IO.println s!"[LEP-022] endpoint await-receive error: {reprStr err}"
@@ -349,9 +349,9 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
       | .error err => IO.println s!"[CIC-004] cspaceCopy lookup error: {reprStr err}"
       | .ok (copiedCap, _) =>
           IO.println s!"[CIC-005] cspaceCopy target matches: {copiedCap.target == testCap.target}"
-  -- M-01: Dual-queue endpoint send/receive
+  -- M-01: Wait-ring endpoint send/receive
   let dualEpId : SeLe4n.ObjId := demoEndpoint
-  -- Set up fresh state with idle endpoint for dual-queue test
+  -- Set up fresh state with idle endpoint for wait-ring test
   let dualEp : KernelObject := .endpoint (({} : Endpoint))
   let stDual : SystemState := st1.withObjectStored dualEpId dualEp
   match SeLe4n.Testing.ipcSendKernel .send dualEpId ⟨1⟩ (.frame none false true) stDual with
@@ -361,7 +361,7 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
       | some ep =>
           IO.println s!"[CIC-007] dual-queue sender blocked on sendQ non-empty: {ep.sendHead.isSome}"
       | none => IO.println "[CIC-008] dual-queue endpoint missing after send"
-  -- V8-C: Post-mutation invariant checks on cspaceCopy and dual-queue send
+  -- V8-C: Post-mutation invariant checks on cspaceCopy and wait-ring send
   match SeLe4n.Kernel.cspaceCopy rootSlot copyDst .full st1 with
   | .ok (_, stCopyMut) => checkInvariants counter "post-cspaceCopy-mutated" stCopyMut
   | .error _ => pure ()
@@ -467,14 +467,14 @@ private def runSchedulerTimingDomainTrace (counter : IO.Ref Nat) (st1 : SystemSt
 -- WS-F1: IPC message transfer verification trace scenarios
 -- ============================================================================
 
-/-- WS-F1 test: dual-queue message transfer, rendezvous, call/reply roundtrip. -/
+/-- WS-F1 test: wait-ring message transfer, rendezvous, call/reply roundtrip. -/
 private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
   -- F1-01: Send with payload → receiver dequeues → message in receiver TCB
   let epId : SeLe4n.ObjId := demoEndpoint
   let senderId : SeLe4n.ThreadId := ⟨1⟩
   let receiverId : SeLe4n.ThreadId := ⟨12⟩
   let testMsg : IpcMessage := { registers := #[⟨42⟩, ⟨7⟩], badge := some (Badge.ofNatMasked 123) }
-  -- Fresh endpoint for dual-queue test
+  -- Fresh endpoint for wait-ring test
   let ep0 : KernelObject := .endpoint (({} : Endpoint))
   let st0 : SystemState := st1.withObjectStored epId ep0
   -- Sender sends (no receiver queued → sender blocks with message)
@@ -583,7 +583,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
   let stH1 : SystemState :=
     st1.withObjectStored epId ep3
         |>.withObjectStored h1ReplyId.toObjId h1Reply
-  -- No receiver queued → caller enqueues on sendQ with blockedOnCall
+  -- No receiver queued → caller enqueues on send side with blockedOnCall
   let h1CallMsg : IpcMessage := { registers := #[⟨77⟩], badge := none }
   match SeLe4n.Testing.ipcSendKernel .call epId callerId (.frame h1CallMsg.badge false true) (SeLe4n.Testing.withSenderFrame stH1 callerId h1CallMsg) with
   | .error err => IO.println s!"[IMT-015] H1-01 call error: {reprStr err}"
@@ -1540,7 +1540,7 @@ private def runCheckedPipelineTrace (counter : IO.Ref Nat) (_st1 : SystemState) 
   match syscallEntryCompiled ctx SeLe4n.Kernel.Concurrency.bootCoreId stPipe with
   | .error e => IO.println s!"[PIP-004] A4 syscallEntryChecked error: {reprStr e}"
   | .ok (_, stChecked) =>
-    -- Verify the send succeeded: endpoint should have a sender in sendQ
+    -- Verify the send succeeded: endpoint should have a sender in send side
     match stChecked.getEndpoint? pipeEp with
     | some ep =>
       let hasSender := ep.sendHead.isSome
@@ -1637,7 +1637,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
   let stFresh : SystemState := st1.withObjectStored epId ep
       |>.withObjectStored ⟨13⟩ callerB
       |>.withObjectStored replyAId.toObjId (.reply { replyId := replyAId })
-  -- Step 1: Caller A calls endpoint (no receiver yet → enqueues on sendQ)
+  -- Step 1: Caller A calls endpoint (no receiver yet → enqueues on send side)
   let callMsgA : IpcMessage := { registers := #[⟨50⟩, ⟨60⟩], badge := some (Badge.ofNatMasked 789) }
   match SeLe4n.Testing.ipcSendKernel .call epId callerAId (.frame callMsgA.badge false true)
       (SeLe4n.Testing.withSenderFrame stFresh callerAId callMsgA) with
@@ -1656,7 +1656,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
             | none => "missing"
           IO.println s!"[RRC-001] replyRecv caller state after receive: {callerState}"
           -- Step 3 (L4-A2): Caller B calls the same endpoint while A awaits reply
-          -- B enqueues on sendQ with blockedOnCall
+          -- B enqueues on send side with blockedOnCall
           let callMsgB : IpcMessage := { registers := #[⟨70⟩, ⟨80⟩, ⟨90⟩], badge := some (Badge.ofNatMasked 456) }
           match SeLe4n.Testing.ipcSendKernel .call epId callerBId (.frame callMsgB.badge false true)
               (SeLe4n.Testing.withSenderFrame stRecvd callerBId callMsgB) with
@@ -1664,7 +1664,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
           | .ok (_, stCalledB) =>
               -- Step 4: Server uses endpointReplyRecv to reply to A AND receive B's message
               -- This exercises the rendezvous-after-reply path: reply delivers to A,
-              -- then receive immediately dequeues B from sendQ
+              -- then receive immediately dequeues B from send side
               let replyMsg : IpcMessage := { registers := #[⟨100⟩, ⟨200⟩, ⟨300⟩], badge := none }
               match SeLe4n.Testing.replyRecvAsCurrent epId serverId replyAId replyMsg false bootCoreId stCalledB with
               | .error err =>
@@ -1737,7 +1737,7 @@ private def runEndpointLifecycleTrace (counter : IO.Ref Nat) (st1 : SystemState)
       |>.withLifecycleObjectType ⟨12⟩ .tcb
       |>.withLifecycleObjectType ⟨20⟩ .vspaceRoot
     ).buildChecked
-  -- B1: Block both senders on the endpoint's sendQ
+  -- B1: Block both senders on the endpoint's send side
   let msg1 : IpcMessage := { registers := #[⟨10⟩, ⟨20⟩], badge := none }
   match SeLe4n.Testing.ipcSendKernel .send lcEpId lcSender1 (.frame msg1.badge false true) (SeLe4n.Testing.withSenderFrame stBase lcSender1 msg1) with
   | .error err => IO.println s!"[ELC-001] lifecycle sender1 block error: {reprStr err}"
@@ -2098,7 +2098,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     let succAlone := match stRm.getTcb? tid2 with
       | some t => t.waitPrev == some tid2 && t.waitNext == some tid2
       | none => false
-    let succDequeues := match SeLe4n.Kernel.endpointQueueRemoveDual epId false tid2 stRm with
+    let succDequeues := match SeLe4n.Kernel.endpointQueueRemoveStep epId false tid2 stRm with
       | .ok _ => true
       | .error _ => false
     IO.println s!"[SCO-020a] successor ring alone={succAlone} dual_dequeue_ok={succDequeues}"
@@ -2400,7 +2400,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       IO.println s!"[SCO-032] endpointQueueRemove mid: head=tid1:{headOk} tail=tid3:{tailOk} tid1.next=tid3:{t1NextOk} tid3.prev=tid1:{t3PrevOk}"
     | none => IO.println s!"[SCO-032] endpointQueueRemove mid: endpoint not found"
 
-  -- SCO-033: endpointQueueRemove — removal from receiveQ (not just sendQ)
+  -- SCO-033: endpointQueueRemove — removal from receive side (not just send side)
   let epRecv : Endpoint := ({ waitHeadCode := tid1.word, receiversWait := true } : Endpoint)
   let tcb1Recv : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,

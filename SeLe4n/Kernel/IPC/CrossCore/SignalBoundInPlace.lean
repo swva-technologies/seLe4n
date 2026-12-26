@@ -19,7 +19,7 @@ thread is blocked receiving on an endpoint, hands the badge to that thread
 (seL4's `sendSignal`, the `ThreadState_BlockedOnReceive` case of a bound
 TCB: `cancelIPC`, then `setThreadState Running` with the badge in its
 `badgeRegister`).  The specification's form (`notificationSignalBoundOnCore`)
-takes the thread off the endpoint's receive queue (`endpointQueueRemoveDual`),
+takes the thread off the endpoint's receive queue (`endpointQueueRemoveStep`),
 makes it ready with the badge in its badge register and no message held
 (`storeTcbSignalBoundWoken`), and wakes it.  Here the removal is the in-place
 removal (`storeQueueRemove`, `queueRemove_written`) and the wake a write of the

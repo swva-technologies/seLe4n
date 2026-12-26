@@ -930,11 +930,11 @@ theorem of_endpointRingWrite {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     · rw [h1, h0]; rfl
 
 /-- An endpoint-queue removal: the endpoint's word and ring links. -/
-theorem endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+theorem endpointQueueRemoveStep {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : SeLe4n.Kernel.endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (h : SeLe4n.Kernel.endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     ntfnContextsAgree st st' :=
-  of_endpointRingWrite hInv (endpointQueueRemoveDual_ringWrite h)
+  of_endpointRingWrite hInv (endpointQueueRemoveStep_ringWrite h)
 
 end ntfnContextsAgree
 
@@ -1124,8 +1124,8 @@ theorem notificationSignalBoundOnCore_ntfnContextsAgree (n : SeLe4n.ObjId) (badg
   · split
     · exact .refl st
     · rename_i st1 hR
-      have F1 := ntfnContextsAgree.endpointQueueRemoveDual hInv hR
-      have I1 := endpointQueueRemoveDual_preserves_objects_invExt _ _ _ _ _ hInv hR
+      have F1 := ntfnContextsAgree.endpointQueueRemoveStep hInv hR
+      have I1 := endpointQueueRemoveStep_preserves_objects_invExt _ _ _ _ _ hInv hR
       split
       · exact .refl st
       · rename_i st2 hT

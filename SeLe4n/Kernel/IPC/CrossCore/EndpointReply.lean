@@ -1789,7 +1789,7 @@ same question ("what would this thread donate"), applied to the thread the
 receive leg will dequeue — `receiveRendezvousSender?`, which is the resolver
 `receiveInstallsCaps` and the `newSenderTid` member beside it already use, so
 "which thread does this receive dequeue" is answered once for the whole
-receiving family rather than by a second `sendQ.head` read that can drift from
+receiving family rather than by a second ring-head read that can drift from
 it.  Reading the head from the pre-state over-approximates in the safe
 direction: the head may turn out to be a plain sender that donates nothing, and
 a declared-but-unwritten lock costs contention, never soundness.
@@ -3843,7 +3843,7 @@ theorem endpointReplyCrossCoreDispatchLockSet_covers_donation
 cross-core endpoint receive may write** — the woken sender's home core on a
 rendezvous, the receiver's own core when it blocks.
 
-Read from the pre-state through the same `sendQ.head` the transition resolves,
+Read from the pre-state through the same ring head the transition resolves,
 so the declared set and the transition name the same sender. The two arms are
 genuinely exclusive: a receive that rendezvouses does not block, and a receive
 that blocks wakes nobody.

@@ -399,7 +399,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.endpointQueueEnqueue_then_popHead_succeeds,
   ``SeLe4n.Kernel.endpointQueueLabelsAgree.updateTcb,
   ``SeLe4n.Kernel.endpointQueuePopHead_preserves_ipcStateQueueConsistent,
-  ``SeLe4n.Kernel.endpointQueueRemoveDual_preserves_schedulerInvariantBundle,
+  ``SeLe4n.Kernel.endpointQueueRemoveStep_preserves_schedulerInvariantBundle,
   ``SeLe4n.Kernel.endpointQueueRemove_cdt_eq,
   ``SeLe4n.Kernel.endpointQueueRemove_lifecycle_eq,
   ``SeLe4n.Kernel.endpointQueueRemove_tableBackLinks,

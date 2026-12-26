@@ -693,7 +693,7 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
 /-- **WS-OD OD3.10, WS-WQ**: the ring neighbours the bound delivery relinks.
 
 On the bound-delivery path, the bound TCB's neighbours on its endpoint's ring
-(`TCB.ringNeighbours`), whose links `endpointQueueRemoveDual` closes over it.
+(`TCB.ringNeighbours`), whose links `endpointQueueRemoveStep` closes over it.
 Derived from `boundDeliveryTarget?` -- the resolver the arm's endpoint and bound
 TCB members already come from -- so the footprint and the transition cannot
 disagree about *whether* this signal unlinks.
@@ -720,7 +720,7 @@ drift. -/
   unfold notificationSignalBoundRing; rw [hNone]
 
 /-- **WS-OD OD3.10, WS-WQ**: on the delivery path the neighbours are the bound
-TCB's own ring links -- exactly the TCBs `endpointQueueRemoveDual` relinks. -/
+TCB's own ring links -- exactly the TCBs `endpointQueueRemoveStep` relinks. -/
 theorem notificationSignalBoundRing_of_target (st : SystemState)
     (notificationId : SeLe4n.ObjId) (boundTcb : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     (tcb : TCB)
@@ -734,7 +734,7 @@ on state `st` acquires.  **Bound-aware** (PR #822 review): the live
 `.notificationSignal` dispatch routes through `notificationSignalBoundOnCore`,
 which on the bound-delivery path (`boundDeliveryTarget? st = some (boundTcb, epId)`
 — a bound TCB `.blockedOnReceive` while the notification's waiter list is empty)
-**dequeues that TCB from its endpoint** (`endpointQueueRemoveDual`) and **writes it**
+**dequeues that TCB from its endpoint** (`endpointQueueRemoveStep`) and **writes it**
 (badge + `.ready`).  So the canonical footprint extends the base waiter footprint —
 signaller (read), CNode (read), notification (write) — with the **endpoint write**
 and **bound-TCB write** locks on that path; otherwise the live bound signal would
@@ -1287,7 +1287,7 @@ theorem lockSet_notificationSignal_bound_tcb_write_mem
 
 /-- WS-SM SM6.B/SM6.D (PR #822 Codex review): the bound-delivery **endpoint write
 lock** — under which `notificationSignalBoundOnCore` dequeues the bound TCB from its
-endpoint (`endpointQueueRemoveDual`, an endpoint-queue mutation) — is a declared
+endpoint (`endpointQueueRemoveStep`, an endpoint-queue mutation) — is a declared
 member of the canonical `notificationSignal` footprint once the bound endpoint + TCB
 are resolved. -/
 theorem lockSet_notificationSignal_bound_endpoint_write_mem
@@ -1309,7 +1309,7 @@ theorem lockSet_notificationSignal_bound_endpoint_write_mem
 /-- **WS-OD OD3.10, WS-WQ**: the ring neighbours the bound delivery relinks are
 declared members of the resolved footprint, in **write** mode.
 
-`endpointQueueRemoveDual` -- the dequeue the bound path runs -- closes the bound
+`endpointQueueRemoveStep` -- the dequeue the bound path runs -- closes the bound
 TCB's endpoint ring over it, writing the TCBs its ring links name, and a footprint
 without them let a `.notificationSignal` on one core and a `.tcbSuspend` of a
 ring-mate on another hold provably disjoint footprints while both writing the same

@@ -23,8 +23,7 @@ content, and proof; only the file boundary has moved. The parent
 `import SeLe4n.Kernel.IPC.Invariant.Structural` consumers continue
 to typecheck without modification.
 
-Contains the final per-operation preservation cluster: the M3-E4
-WithCaps `dualQueueSystemInvariant` preservation family, the
+Contains the final per-operation preservation cluster: the
 notification-moved stub comments, and the V3-G / V3-G4 per-operation
 preservation witnesses for `endpointSendDual` / `endpointReceiveDual` /
 `endpointCall` / `endpointReply`.
@@ -204,7 +203,7 @@ theorem ipcUnwrapCaps_preserves_badgeWellFormed
     hStep hInv hObjInv).1
 
 -- ============================================================================
--- M3-E4: dualQueueSystemInvariant preservation for WithCaps wrappers
+-- WithCaps wrappers
 -- ============================================================================
 
 /-- WS-RR RR2.14: the capability transfer preserves

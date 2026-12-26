@@ -133,7 +133,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
     split
     · exact refl hInv
     · rename_i st1 hRm
-      have F1 := RecordsCoreFrame.endpointQueueRemoveDual hInv hRm
+      have F1 := RecordsCoreFrame.endpointQueueRemoveStep hInv hRm
       split
       · exact refl hInv
       · rename_i st2 hC

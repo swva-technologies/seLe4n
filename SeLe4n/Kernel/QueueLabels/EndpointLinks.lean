@@ -235,11 +235,11 @@ theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.T
     exact removeHead_label HN (headCode HQ hE isRecv) hu
 
 /-- The removal as a kernel step. -/
-theorem endpointQueueRemoveDual {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
+theorem endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
     {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual eid isRecv tid st = .ok ((), st')) :
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveStep eid isRecv tid st = .ok ((), st')) :
     EndpointHeadLabelsKept st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveDual at hStep
+  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at hStep
   cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st with
   | error e => rw [hR] at hStep; cases hStep
   | ok s => rw [hR] at hStep; cases hStep; exact endpointQueueRemove hInv hR
@@ -249,11 +249,11 @@ end EndpointHeadLabelsKept
 namespace NtfnLabelsKept
 
 /-- The removal as a kernel step. -/
-theorem endpointQueueRemoveDual {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
+theorem endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
     {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual eid isRecv tid st = .ok ((), st')) :
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveStep eid isRecv tid st = .ok ((), st')) :
     NtfnLabelsKept st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveDual at hStep
+  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at hStep
   cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st with
   | error e => rw [hR] at hStep; cases hStep
   | ok s => rw [hR] at hStep; cases hStep; exact endpointQueueRemove hInv hR
@@ -327,11 +327,11 @@ theorem QueueLabelsFrame.endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool
     (EndpointHeadLabelsKept.endpointQueueRemove hInv hStep)
 
 /-- The removal as a kernel step. -/
-theorem QueueLabelsFrame.endpointQueueRemoveDual {eid : SeLe4n.ObjId} {isRecv : Bool}
+theorem QueueLabelsFrame.endpointQueueRemoveStep {eid : SeLe4n.ObjId} {isRecv : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual eid isRecv tid st = .ok ((), st')) :
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveStep eid isRecv tid st = .ok ((), st')) :
     QueueLabelsFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveDual at hStep
+  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at hStep
   cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st with
   | error e => rw [hR] at hStep; cases hStep
   | ok s => rw [hR] at hStep; cases hStep; exact endpointQueueRemove hInv hR

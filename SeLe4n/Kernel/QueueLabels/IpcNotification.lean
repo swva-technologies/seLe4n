@@ -144,7 +144,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
     split
     · exact refl hInv
     · rename_i st1 hRm
-      have F1 := QueueLabelsFrame.endpointQueueRemoveDual hInv hRm
+      have F1 := QueueLabelsFrame.endpointQueueRemoveStep hInv hRm
       split
       · exact refl hInv
       · rename_i st2 hC
@@ -152,7 +152,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
         obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hC
         have F3 := RecordsFrame.wakeThread st2 t c S2.invExt (fun y hy => by
           rw [hx] at hy; cases hy; simp [TCB.signalBoundWoken])
-        exact (QueueLabelsFrame.endpointQueueRemoveDual hInv hRm).trans (S2.trans (of_frame F3))
+        exact (QueueLabelsFrame.endpointQueueRemoveStep hInv hRm).trans (S2.trans (of_frame F3))
   · exact notificationSignalOnCore hInv
 
 theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}

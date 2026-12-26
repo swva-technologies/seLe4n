@@ -261,7 +261,7 @@ root or a cap-lookup target). -/
 /-- **WS-RR RR7.38**: the object whose wait queue a thread is linked into.
 
 A thread blocked on an endpoint or a notification sits in that object's queue,
-threaded by its own `queuePrev` / `queueNext`.  Splicing it out — which
+threaded by its own `waitPrev` / `waitNext`.  Splicing it out — which
 `tcbSuspend` and the cancellation paths do — writes its *neighbours'* link
 fields, TCBs the splice holds no `tcbLock` for.  Those writes are authorized by
 the queue owner's write lock
@@ -1224,7 +1224,7 @@ def lockSet_notificationSignal (callerTid : ThreadId)
     -- **WS-OD OD3.10, WS-WQ**: the ring neighbours whose links the signal
     -- closes over the thread it takes off a ring (`TCB.ringNeighbours`): the
     -- woken first waiter's on the notification, or on the bound-delivery path
-    -- the bound TCB's on its endpoint (`endpointQueueRemoveDual`).  A footprint
+    -- the bound TCB's on its endpoint (`endpointQueueRemoveStep`).  A footprint
     -- without them let a `.notificationSignal` on one core and a `.tcbSuspend`
     -- of a ring-mate on another hold disjoint footprints while both writing it.
     -- Defaulted, so a signal that takes no thread off a ring reduces
@@ -1232,7 +1232,7 @@ def lockSet_notificationSignal (callerTid : ThreadId)
     (ring : RingNeighbours := {}) : LockSet :=
   -- WS-SM SM6.B/SM6.D (PR #822 Codex review): a notification bound to a TCB
   -- blocked on receive takes the bound-delivery path (`notificationSignalBoundOnCore`):
-  -- it dequeues the bound TCB from its endpoint (`endpointQueueRemoveDual` — an
+  -- it dequeues the bound TCB from its endpoint (`endpointQueueRemoveStep` — an
   -- endpoint **write**) and writes the bound TCB (`.ready` + badge — a TCB
   -- **write**).  These two state-dependent writes are folded in as outermost
   -- optionals so the canonical `.notificationSignal` footprint upper-bounds the

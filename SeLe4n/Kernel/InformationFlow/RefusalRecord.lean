@@ -49,7 +49,7 @@ elaborates *silently*.
 mounted field needs one, whatever it holds: `proofLayerInvariantBundle` does not
 transport across a field write by `rfl`, because three conjuncts fail `isDefEq`
 outright for reasons that are structural rather than about proof budget — a
-`match` stuck on a symbolic `Nat` (`dualQueueSystemInvariant`)
+`match` stuck on a symbolic `Nat` (`dualQueueSystemInvariant`, since retired)
 and an `inductive` family parameterised by the state (`serviceNontrivialPath`),
 the v0.32.151 diagnosis.  So the ledger has the same five-lemma block its peers
 have (`Architecture.proofLayerInvariantBundle_setDeclassificationRefusals`), and

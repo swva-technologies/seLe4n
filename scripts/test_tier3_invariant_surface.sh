@@ -433,19 +433,19 @@ run_check "INVARIANT" rg -n '^noncomputable def endpointReply($|[ ({:\[\]])' SeL
 run_check "INVARIANT" rg -n '^noncomputable def endpointReplyRecv($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
 run_check "INVARIANT" rg -n '^def endpointQueuePopHead($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Core.lean
 run_check "INVARIANT" rg -n '^def endpointQueueEnqueue($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Core.lean
-run_check "INVARIANT" rg -n '^def endpointQueueRemoveDual($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Core.lean
+run_check "INVARIANT" rg -n '^def endpointQueueRemoveStep($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Core.lean
 run_check "INVARIANT" rg -n '^theorem endpointQueuePopHead_scheduler_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
 run_check "INVARIANT" rg -n '^theorem endpointQueueEnqueue_scheduler_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_scheduler_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_tcb_ipcState_backward($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_scheduler_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_tcb_ipcState_backward($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
 
 # WS-F1 dual-queue preservation theorem anchors (all three invariant families).
 run_check "INVARIANT" rg -n '^theorem endpointSendDual_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
 run_check "INVARIANT" rg -n '^theorem endpointSendDual_preserves_ipcSchedulerContractPredicates($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/EndpointPreservation.lean
 run_check "INVARIANT" rg -n '^theorem endpointReceiveDual_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
 run_check "INVARIANT" rg -n '^theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/EndpointPreservation.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_preserves_ipcInvariant($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/EndpointPreservation.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/EndpointPreservation.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_preserves_ipcInvariant($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/EndpointPreservation.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_preserves_ipcSchedulerContractPredicates($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/EndpointPreservation.lean
 run_check "INVARIANT" rg -n '^theorem endpointCall_preserves_ipcInvariant($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CallReplyRecv/
 run_check "INVARIANT" rg -n '^theorem endpointCall_preserves_ipcSchedulerContractPredicates($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/CallReplyRecv/
 run_check "INVARIANT" rg -n '^theorem endpointReply_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Structural/
@@ -635,9 +635,9 @@ run_check "INVARIANT" rg -n '^theorem notificationWaitOnCore_preserves_ipcInvari
 # this positive would otherwise have contradicted the negative that pins the
 # single owner, which `check_anchor_consistency.py` refused.
 run_check "INVARIANT" rg -n '^def endpointSpliceHigh($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/Operations.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_preserves_projection_and_invExt($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_preserves_projection\b' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_preserves_projectionOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_preserves_projection_and_invExt($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_preserves_projection\b' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_preserves_projectionOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
 run_check "INVARIANT" rg -n '^theorem storeTcbReceiveComplete_preserves_projectionOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
 run_check "INVARIANT" rg -n '^theorem notificationSignalBoundOnCore_bound_path_NI\b' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
 run_check "INVARIANT" rg -n '^theorem notificationSignalBoundOnCore_bound_path_NI_smp($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/NotificationSignalNI.lean
@@ -944,7 +944,7 @@ run_check "INVARIANT" rg -n '^theorem lockSetForSyscall_call_covers_queueNeighbo
 # re-derives the branch from the queue instead of from the arm's own resolver.
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "def sendSideQueueStructureNeighbor\?[^\n]*(\n([ \t][^\n]*)?)*receiveQ\.head" SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean'
 # WS-OD OD3.10: the bound-notification delivery declares the two TCBs its
-# dequeue relinks.  `endpointQueueRemoveDual` writes the removed thread's
+# dequeue relinks.  `endpointQueueRemoveStep` writes the removed thread's
 # predecessor and successor, and `lockSet_notificationSignal` named neither -- so
 # a `.notificationSignal` on one core and a `.tcbSuspend` of a queue-mate on
 # another had provably disjoint footprints while both writing the same TCB.
@@ -992,7 +992,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "with queuePrevCode := (tcb|tc
 # The named accessors, so the next conjunct does not shift every projection path.
 # A pin on a DEFINITION is a presence check, so the accessor is pinned at its
 # READ: the bundle form of the discharge is what consumes it, and that form is the
-# shape `endpointQueueRemoveDual`'s callers hold.
+# shape `endpointQueueRemoveStep`'s callers hold.
 # The dual removal's precondition is a NAMED definition the transition reads, so
 # the theorem that discharges it cannot describe a different condition.  It was
 # an anonymous `let` until RR8.3, which is why no caller could state it.  It lives
@@ -1117,7 +1117,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "def removeThreadFromQueue[^\n
 # store-free precondition, by calling the definition the live removal calls.
 #
 # RR8.4 unified what a removal *writes* and found the mirror refusing one of four
-# things `endpointQueueRemoveDual` refuses, so it **succeeded where the kernel
+# things `endpointQueueRemoveStep` refuses, so it **succeeded where the kernel
 # refuses** -- the direction that matters on a differential surface, since
 # `frozenRunAgrees` compares outcomes and a mirror more permissive than its subject
 # reports agreement on states the kernel never reaches.  The first attempt at the
@@ -8055,8 +8055,8 @@ run_check "INVARIANT" rg -n '^  runLiveCrossCoreArmChecks' tests/SmpInformationF
 # The home-core frames those confinement proofs rest on: a dequeue and a badge
 # store must be proven non-migrations, or the write sets could not name a
 # pre-state home core at all.
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_tcb_cpuAffinity_backward($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_determineTargetCore_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_tcb_cpuAffinity_backward($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_determineTargetCore_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
 run_check "INVARIANT" rg -n '^theorem storeTcbReceiveComplete_determineTargetCore_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
 
 # PR #861 review round 4 (P2): every covert-channel entry is tied to a projection
@@ -12694,12 +12694,12 @@ run_check "INVARIANT" rg -n '^theorem notificationSignalBoundOnCore_replenishQue
 # Measured before moving: all eight had ZERO consumers outside that module.
 run_check "INVARIANT" rg -n '^theorem storeObject_tcb_determineTargetCore_eq \(' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
 run_check "INVARIANT" rg -n '^theorem endpointQueuePopHead_determineTargetCore_eq \(' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
-run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveDual_determineTargetCore_eq \(' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
+run_check "INVARIANT" rg -n '^theorem endpointQueueRemoveStep_determineTargetCore_eq \(' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
 run_check "INVARIANT" rg -n '^theorem storeTcbReceiveComplete_determineTargetCore_eq \(' SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean
 # ...and does not come back to the staged module.  Mutation-tested by declaring
 # one of them there again: the tombstone left in its place is a COMMENT, which
 # the code view strips, so a clean tree is silent and a re-declaration fires.
-run_negative_check "INVARIANT" rg -n '^theorem storeObject_tcb_determineTargetCore_eq|^theorem endpointQueuePopHead_determineTargetCore_eq|^theorem endpointQueueRemoveDual_determineTargetCore_eq|^theorem storeTcbReceiveComplete_determineTargetCore_eq|^theorem storeTcbQueueLinks_determineTargetCore_eq' SeLe4n/Kernel/InformationFlow/
+run_negative_check "INVARIANT" rg -n '^theorem storeObject_tcb_determineTargetCore_eq|^theorem endpointQueuePopHead_determineTargetCore_eq|^theorem endpointQueueRemoveStep_determineTargetCore_eq|^theorem storeTcbReceiveComplete_determineTargetCore_eq|^theorem storeTcbQueueLinks_determineTargetCore_eq' SeLe4n/Kernel/InformationFlow/
 # The five the same cut ADDS, completing the family over every primitive the
 # receive leg composes.  The `.reply` store was the missing fourth member of the
 # `storeObject_*` group (TCB / endpoint / SchedContext / **Reply**) -- an
@@ -15532,7 +15532,7 @@ run_negative_check "INVARIANT" rg -n '^(noncomputable )?def endpointSpliceHigh' 
 # WS-RR RR8.8 (`v0.35.193`) -- the SINGLE removal's projection lemma, which is
 # what closes the reduction.  `v0.35.84` proved the labelling layer and stopped
 # at `endpointSpliceHigh`, because `abortPendingIpcOnEndpoint` runs
-# `endpointQueueRemove` and only `endpointQueueRemoveDual` had such a lemma.
+# `endpointQueueRemove` and only `endpointQueueRemoveStep` had such a lemma.
 # The patch's hypothesis is quantified over the RESOLUTION, not over a supplied
 # thread: a caller that knows the removed node has no predecessor discharges it
 # by `simp` instead of inventing one, which is what keeps an under-stated
@@ -16086,7 +16086,7 @@ run_check "INVARIANT" bash -lc 'rg -n "record_failure .TRACE. .Missing expected 
 # `tcbQueueLinkIntegrity` -- which forbids a *dangling* `queuePrev` (one whose
 # target does not point back) and says nothing about `queuePPrev`.  So a queued
 # interior node carrying no back-pointer satisfied every conjunct of
-# `dualQueueSystemInvariant` while `endpointQueueRemoveDual` -- whose guard takes
+# `dualQueueSystemInvariant` while `endpointQueueRemoveStep` -- whose guard takes
 # a `QueuePPrev`, not an `Option` -- refused it outright and could never dequeue
 # it.  That is WS-OD OD1.1 and OD3.9's stranding class at the one spot RR8.3's
 # own pairing left open; reported on PR #897.
@@ -16103,7 +16103,7 @@ run_negative_check "INVARIANT" rg -n '\| none => True' SeLe4n/Model/Object/Types
 # RR8.3 closed *present but wrong* and `v0.35.99` closed *absent on an interior
 # node*; both left the **head**, whose `queuePrev = none` is legitimate, so the
 # pointwise pairing could not reach it and a one-thread queue whose member carried
-# `(none, none, none)` satisfied the whole bundle while `endpointQueueRemoveDual`
+# `(none, none, none)` satisfied the whole bundle while `endpointQueueRemoveStep`
 # refused it with `.endpointQueueEmpty`.  `intrusiveQueueWellFormedB` -- the check
 # every harness state is asserted against -- had required the back-pointer since it
 # was written, so the PROVED artefact was the weaker one.  Reported on PR #897.

@@ -218,12 +218,11 @@ invariant in the representation when you can.
 
 ### 3.3 IPC — `SeLe4n/Kernel/IPC/Invariant/`
 
-`ipcInvariantFull` is the kernel's largest bundle — **twenty conjuncts**:
+`ipcInvariantFull` is the kernel's largest bundle — **twelve conjuncts**, with the queues' shape carried beside it (`waitRingsConsistent`, a part of `ipcReachable`; since WS-WQ WQ2.1 every endpoint and notification queue is one priority ring):
 
 | Group | Conjuncts |
 |-------|-----------|
 | Notification and message well-formedness | `ipcInvariant`, `allPendingMessagesBounded`, `badgeWellFormed` |
-| Queue structure | `dualQueueSystemInvariant`, `endpointQueueNoDup`, `ipcStateQueueMembershipConsistent`, `queueNextBlockingConsistent`, `queueHeadBlockedConsistent`, `endpointQueueTailBlockedConsistent`, `queueNextTargetBlocked`, `endpointQueueLinksOnlyBlocked` |
 | Blocked-thread coherence | `blockedThreadsPendingMessageConsistent`, `blockedThreadTimeoutConsistent`, `pendingReceiveReplyWellFormed` |
 | Reply and notification linkage | `replyCallerLinkage`, `notificationBindingReciprocal` |
 | SchedContext donation | `donationChainAcyclic`, `donationOwnerValid`, `donationOwnerUnique`, `donationBudgetTransfer` |

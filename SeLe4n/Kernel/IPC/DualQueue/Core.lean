@@ -133,7 +133,7 @@ def endpointQueueRemove
   | none => .error .objectNotFound
 
 /-- The removal as a kernel step (the cancellation and rendezvous paths). -/
-def endpointQueueRemoveDual
+def endpointQueueRemoveStep
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) : Kernel Unit :=
@@ -515,11 +515,11 @@ theorem endpointQueueRemove_ringWrite {endpointId : SeLe4n.ObjId} {isReceiveQ : 
           exact EndpointRingWrite.of_store hO hS (WaitRing.LinkRewrite.removeLinks _ _ _)
     | _ => cases hStep
 
-theorem endpointQueueRemoveDual_ringWrite {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
+theorem endpointQueueRemoveStep_ringWrite {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     EndpointRingWrite st st' endpointId := by
-  unfold endpointQueueRemoveDual at hStep
+  unfold endpointQueueRemoveStep at hStep
   cases h : endpointQueueRemove endpointId isReceiveQ tid st with
   | error e => rw [h] at hStep; cases hStep
   | ok s => rw [h] at hStep; cases hStep; exact endpointQueueRemove_ringWrite h

@@ -77,7 +77,7 @@ but not included in the top-level composed bundle.
 WS-H12e: Cross-subsystem invariant reconciliation — uses `schedulerInvariantBundleFull`
 (which now includes `contextMatchesCurrent`) instead of the bare `schedulerInvariantBundle`,
 and `coreIpcInvariantBundle` now subsumes `ipcInvariantFull` (including
-`dualQueueSystemInvariant` and `allPendingMessagesBounded`). The
+`allPendingMessagesBounded`). The
 `ipcSchedulerCouplingInvariantBundle` now includes `contextMatchesCurrent` and
 `currentThreadDequeueCoherent`.
 
@@ -806,13 +806,8 @@ private theorem advanceTimerState_preserves_ipcInvariantFull
 `perCoreTlb`, and thirteen of them transport **definitionally**: a structure
 update to a field a predicate does not project is invisible to that predicate.
 
-One atomic predicate blocks the last, `dualQueueSystemInvariant`: its
-queue-chain acyclicity recurses on a fuel that stays a symbolic `Nat`, so
-`isDefEq` never reaches the field projections inside the body and compares two
-unreduced applications whose state arguments differ.  It is bridged by the
-congruence the codebase already carries
-(`dualQueueSystemInvariant_of_readViewAgreement`), so the carriage below is
-composition rather than new proof.
+The IPC bundle reads only the object store, so it crosses by its
+object-equality frame (`ipcInvariantFull_of_objects_eq`).
 
 The remaining conjunct, `tlbInvalidationConsistent_perCore`, genuinely reads
 the field, so it is supplied by the caller: this is a **carriage** lemma, not
@@ -820,7 +815,7 @@ an `iff`.  A `perCoreTlb` write can of course break that conjunct — proving it
 still holds is the writer's obligation, and the point of this lemma is that it
 is the writer's *only* obligation. -/
 
-/-- The nineteen-conjunct IPC bundle transports across a `perCoreTlb` write. -/
+/-- The IPC bundle transports across a `perCoreTlb` write. -/
 private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
     {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : ipcInvariantFull st) :
     ipcInvariantFull { st with perCoreTlb := t } :=
@@ -847,9 +842,7 @@ private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemSt
 /-! ### WS-SM SM8.C.8 — `proofLayerInvariantBundle` carriage across an audit-trail write
 
 The same five-lemma shape as the `perCoreTlb` layer above, and for the same
-reason: every conjunct but `dualQueueSystemInvariant`, which recurses on a fuel
-that stays symbolic, transports definitionally, and that one has its own
-congruence. -/
+reason: every conjunct transports, none reading the field written. -/
 
 private theorem ipcInvariantFull_setDeclassificationAuditLog {st : SystemState}
     {trail : SeLe4n.Kernel.AuditRing} (h : ipcInvariantFull st) :

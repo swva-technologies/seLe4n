@@ -189,7 +189,7 @@ def stepOp (op : ProbeOp) (tid : SeLe4n.ThreadId) (st : SystemState) : StepOutco
     | some (.tcb tcb) => tcb.ipcState != .ready
     | _ => false
   match op with
-  -- WS-G7: migrated to dual-queue operations
+  -- WS-G7: migrated to wait-ring operations
   | .send =>
       if threadBlocked == true then .expectedFailure .endpointStateMismatch
       else match SeLe4n.Testing.ipcSendKernelUnder SeLe4n.Kernel.harnessLabelingContext .send probeEndpointId tid (.frame none false true) st with

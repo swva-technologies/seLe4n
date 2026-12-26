@@ -31,11 +31,10 @@ ZA4.5) — every object-store **lookup** agrees off those links
 (`objectsAgreeOffRunLinks`; see the §5 congruences).
 
 The cross-core operation differs from the single-core `endpointCall` only in the
-scheduler placement of the woken receiver / blocked caller.  Fourteen of the
-fifteen `ipcInvariantFull` conjuncts (and `ipcInvariant`) are **lookup-only**
-predicates — they read the state solely through `objects[·]?` — so the wake and
-the per-core deschedule cannot disturb them, and this file derives them
-(`ipcInvariant`, `dualQueueSystemInvariant`, `allPendingMessagesBounded`,
+scheduler placement of the woken receiver / blocked caller.  The
+`ipcInvariantFull` conjuncts are **lookup-only** predicates — they read the
+state solely through `objects[·]?` — so the wake and the per-core deschedule
+cannot disturb them (`ipcInvariant`, `allPendingMessagesBounded` and
 `badgeWellFormed` are proved here; the rest are lookup-only by the same
 congruence).  No conjunct reads the scheduler, so the wake and the per-core
 deschedule transport the whole bundle by agreement off the run links, and the
@@ -591,7 +590,7 @@ bundle's threaded `hRCLRecip'`.
 
 Blocking branch: a pure linkage frame (the caller becomes `.blockedOnCall`, never
 linked).  Rendezvous branch: a frame up to the link — pop, ready the receiver (the
-`receiveQ` head, hence `.blockedOnReceive` and so unlinked), wake it on its home
+the receive side head, hence `.blockedOnReceive` and so unlinked), wake it on its home
 core (invisible off run-queue links on a `.ready` thread), block the caller `.blockedOnReply`
 (unlinked by `hCallerNotReply`) — then `linkServerStashedReply` creates exactly one
 reciprocal edge, its `.blockedOnReply` obligation *derived* from the store that
@@ -728,7 +727,7 @@ theorem endpointCallOnCore_preserves_replyCallerLinkageReciprocal
 
 open SeLe4n.Model.SystemState in
 /-- D6 (per-core): `endpointCallOnCore` frames the SchedContext/owner side forward (cross-core
-mirror of `endpointCall_donationOwnerFrame`).  The rendezvous receiver is the receiveQ **head**
+mirror of `endpointCall_donationOwnerFrame`).  The rendezvous receiver is the receive side **head**
 (`.blockedOnReceive` via `hQHBC`) and the caller is running (`hCallerNotReply`); `wakeThread`
 (woken thread `.ready`) and `removeRunnableOnCore` leave the object map unchanged. -/
 theorem endpointCallOnCore_donationOwnerFrame
@@ -881,29 +880,24 @@ theorem endpointCallOnCore_withLockSet_preserves_objects_invExt
     (fun s' h => endpointCallOnCore_preserves_objects_invExt endpointId caller payload executingCore s' h)
 
 -- ============================================================================
--- §5  Lookup-congruence for the dual-queue structural invariant
+-- §5  Lookup-congruence for the IPC bundle
 -- ============================================================================
 
-/-! `dualQueueSystemInvariant` and its sub-predicates read the system state
+/-! The `ipcInvariantFull` conjuncts read the system state
 *only* through `objects[·]?` lookups — never the scheduler, machine, or
 per-core state.  Hence any two states whose object lookups agree pointwise
 satisfy them interchangeably.  These congruences are what let the cross-core
 wake (invisible off run-queue links on a `.ready` thread) and `removeRunnableOnCore`
-(object-store frame) carry the dual-queue invariant for free: neither touches
+(object-store frame) carry the bundle for free: neither touches
 an object lookup, so neither can disturb a lookup-only predicate.  (Distinct
 from the existing `*_of_objects_eq` family, which needs *structural* object
 equality; the cross-core wake's proof delivers pointwise lookup equality, which
 is all a lookup-only predicate needs.)
 
-The congruence lemmas themselves (`QueueNextPath_of_getElem_eq` …
-`dualQueueSystemInvariant_of_readViewAgreement`, and the full per-conjunct family
-covering all twenty-one `ipcInvariantFull` conjuncts) live in the **production**
+The congruence lemmas themselves (the per-conjunct family covering every
+`ipcInvariantFull` conjunct) live in the **production**
 module `SeLe4n.Kernel.IPC.Invariant.LookupCongruence`; this staged file
 consumes them via import. -/
-
--- ============================================================================
--- §6  SM6.A.1 — `dualQueueSystemInvariant` preservation
--- ============================================================================
 
 -- ============================================================================
 -- WS-SM SM6.D / IPC de-threading D8: cross-core RECEIVE bundle establishers.

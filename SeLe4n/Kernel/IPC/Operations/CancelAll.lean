@@ -427,7 +427,7 @@ under which the removal is `storeQueueRemove`, `queueRemove_inPlace`). -/
 
 /-- **Cancel the thread `tid`, blocked on an endpoint, off its ring** (seL4's
 `cancelIPC` → `blockedCancelIPC` → `tcbEPDequeue`): removed from wherever it waits
-(`storeQueueRemove`, the specification's `endpointQueueRemoveDual` by
+(`storeQueueRemove`, the specification's `endpointQueueRemoveStep` by
 `queueRemove_inPlace`), its IPC ended as a cancelled waiter's is
 (`cancelledEndpointWaiterTcb`: `.ready`, no message, no stashed reply, the
 thread set to restart), each write in its slot.  It wakes nothing: the

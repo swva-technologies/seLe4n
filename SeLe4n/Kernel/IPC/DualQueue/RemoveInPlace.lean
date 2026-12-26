@@ -9,7 +9,7 @@ import SeLe4n.Kernel.IPC.DualQueue.Transport
 # A waiter removed from anywhere in an endpoint ring, in place
 
 WS-ZA ZA5.4 part 24, WS-WQ: the removal of an arbitrary waiter from an endpoint's
-ring (`endpointQueueRemoveDual`, the removal the cancellation paths use), written
+ring (`endpointQueueRemoveStep`, the removal the cancellation paths use), written
 as one rewrite of each object it touches where that object stands
 (`storeQueueRemove`), and proven equal to the specification's removal whenever
 the endpoint's store stays in its slot (`queueRemoveInPlace`,
@@ -119,14 +119,14 @@ theorem queueRemove_store (st : SystemState) (endpointId : SeLe4n.ObjId) (isRece
     unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hE]; rfl)
 
 /-- **The removal of a waiter from an endpoint ring, in place**: under
-`queueRemoveInPlace` the specification's removal (`endpointQueueRemoveDual`)
+`queueRemoveInPlace` the specification's removal (`endpointQueueRemoveStep`)
 succeeds with `storeQueueRemove`'s state, which keeps the removal's frame. -/
 theorem queueRemove_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
     (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hG : queueRemoveInPlace st endpointId isReceiveQ tid ep tcb = true) :
-    endpointQueueRemoveDual endpointId isReceiveQ tid st =
+    endpointQueueRemoveStep endpointId isReceiveQ tid st =
         .ok ((), storeQueueRemove st endpointId isReceiveQ tid ep) ∧
       QueueRemoveFrame st (storeQueueRemove st endpointId isReceiveQ tid ep) endpointId tid
         tcb := by
@@ -148,7 +148,7 @@ theorem queueRemove_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
     rintro (h | h)
     · exact hH h
     · exact hN h
-  unfold endpointQueueRemoveDual endpointQueueRemove storeQueueRemove
+  unfold endpointQueueRemoveStep endpointQueueRemove storeQueueRemove
   simp only [SystemState.getObject?, hE, hLook, hCond, ↓reduceIte]
   rw [queueRemove_store st endpointId isReceiveQ tid ep hE, hS1]
   refine ⟨rfl, ?_⟩
@@ -162,7 +162,7 @@ theorem queueRemove_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
         · exact Or.inl (e.trans (hG1 x hEx))
         · exact Or.inr ⟨t, t', (hG1 x hEx) ▸ h1, h2, r⟩ }
 
-/-- **The refusal the specification's removal answers** (`endpointQueueRemoveDual`),
+/-- **The refusal the specification's removal answers** (`endpointQueueRemoveStep`),
 as a code read off the entry state, 0 when there is none: 1 `objectNotFound`
 (the thread unresolvable), 2 `endpointQueueEmpty` (no waiter on the side named,
 or the thread on no ring).  A code, so a refusal builds no `Option` cell. -/
@@ -183,11 +183,11 @@ theorem queueRemove_written (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
     (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
     (hT : st.getTcb? tid = some tcb) :
-    endpointQueueRemoveDual endpointId isReceiveQ tid st =
+    endpointQueueRemoveStep endpointId isReceiveQ tid st =
       if queueRemoveRefusal isReceiveQ tid ep tcb = 0 then
         .ok ((), storeQueueRemove st endpointId isReceiveQ tid ep)
       else .error (queueRemoveRefusalError (queueRemoveRefusal isReceiveQ tid ep tcb)) := by
-  unfold endpointQueueRemoveDual endpointQueueRemove queueRemoveRefusal storeQueueRemove
+  unfold endpointQueueRemoveStep endpointQueueRemove queueRemoveRefusal storeQueueRemove
   simp only [SystemState.getObject?, hE]
   by_cases hR : tid.isReserved = true
   · simp only [lookupTcb, hR, ↓reduceIte]; rfl

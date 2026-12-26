@@ -511,8 +511,8 @@ This operation:
    `affinityAdmitsCore` gate) — stranding the timed-out thread.
 
 The `isReceiveQ` parameter indicates which queue the thread is blocked on:
-- `true`: thread was in `blockedOnReceive` on the endpoint's receiveQ
-- `false`: thread was in `blockedOnSend`/`blockedOnCall` on the endpoint's sendQ
+- `true`: thread was in `blockedOnReceive` on the endpoint's receive side
+- `false`: thread was in `blockedOnSend`/`blockedOnCall` on the endpoint's send side
 
 **Precondition (AUD-Z6-2):** The caller must ensure `tid` refers to a thread
 in a blocking IPC state (`blockedOnSend`, `blockedOnReceive`, `blockedOnCall`,

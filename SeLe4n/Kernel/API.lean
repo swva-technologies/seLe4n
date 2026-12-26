@@ -1019,8 +1019,7 @@ single TCB differing only in `pendingReceiveReply := none`, and:
   they are vacuous.  Clearing a stash can only discharge obligations, never
   create one, which is precisely why the clear was introduced (a woken server
   leaving `.blockedOnReceive` with a live stash violates the conjunct);
-* the donation trio's binding half is framed, and the tail/queue-target
-  conjuncts are framed by the unchanged `ipcState` / `queueNext`.
+* the donation trio's binding half is framed.
 
 Unconditional in the post-state: nothing here is threaded. -/
 theorem clearWokenReceiverStash_preserves_ipcInvariantFull

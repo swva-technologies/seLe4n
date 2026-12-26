@@ -1702,9 +1702,9 @@ theorem receiveLoanReturnHidden_of_sameSchedContextBindings {ctx : LabelingConte
 /-- U4-B: endpointReceiveDual at a non-observable endpoint preserves projection.
 
     Two paths:
-    * Path 1 (sender waiting): PopHead from sendQ → storeTcbIpcStateAndMessage (sender) →
+    * Path 1 (sender waiting): PopHead from send side → storeTcbIpcStateAndMessage (sender) →
       [ensureRunnable if send-path] → storeTcbPendingMessage (receiver)
-    * Path 2 (no sender): Enqueue receiver on receiveQ → storeTcbIpcState → removeRunnable -/
+    * Path 2 (no sender): Enqueue receiver on receive side → storeTcbIpcState → removeRunnable -/
 theorem endpointReceiveDual_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
@@ -2070,9 +2070,9 @@ theorem endpointReply_preserves_lowEquivalent
 /-- U4-C: endpointCall at a non-observable endpoint preserves projection.
 
     Two paths:
-    * Path 1 (receiver waiting on receiveQ): PopHead → storeTcbIpcStateAndMessage (receiver) →
+    * Path 1 (receiver waiting on receive side): PopHead → storeTcbIpcStateAndMessage (receiver) →
       ensureRunnable (receiver) → storeTcbIpcState (caller to blockedOnReply) → removeRunnable (caller)
-    * Path 2 (no receiver): Enqueue caller on sendQ → storeTcbIpcStateAndMessage (caller) →
+    * Path 2 (no receiver): Enqueue caller on send side → storeTcbIpcStateAndMessage (caller) →
       removeRunnable (caller) -/
 theorem endpointCall_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)

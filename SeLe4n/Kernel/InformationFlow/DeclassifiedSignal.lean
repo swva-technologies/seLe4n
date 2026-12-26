@@ -138,12 +138,12 @@ object store and the scheduler, and neither is the trail. -/
   exact enqueueRunnableOnCore_declassificationAuditLog_eq st _ tid
 
 /-- WS-SM SM9.C.1: the queue-dequeue leaves the trail alone — an endpoint ring
-write changes the object table alone (`endpointQueueRemoveDual_ringWrite`). -/
-theorem endpointQueueRemoveDual_declassificationAuditLog_eq (st st' : SystemState)
+write changes the object table alone (`endpointQueueRemoveStep_ringWrite`). -/
+theorem endpointQueueRemoveStep_declassificationAuditLog_eq (st st' : SystemState)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     st'.declassificationAuditLog = st.declassificationAuditLog := by
-  rw [(endpointQueueRemoveDual_ringWrite hStep).rest]
+  rw [(endpointQueueRemoveStep_ringWrite hStep).rest]
 
 /-- WS-SM SM9.C.1: **the cross-core signal leaves the audit trail alone.**
 
@@ -197,7 +197,7 @@ theorem notificationSignalBoundOnCore_declassificationAuditLog_eq
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only []
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => rfl
     | ok u =>
       obtain ⟨_, st1⟩ := u
@@ -208,7 +208,7 @@ theorem notificationSignalBoundOnCore_declassificationAuditLog_eq
         simp only []
         rw [wakeThread_declassificationAuditLog_eq st2 t executingCore,
           storeTcbSignalBoundWoken_declassificationAuditLog_eq st1 st2 t _ hStore,
-          endpointQueueRemoveDual_declassificationAuditLog_eq st st1 epId true t hRemove]
+          endpointQueueRemoveStep_declassificationAuditLog_eq st st1 epId true t hRemove]
 
 
 /-- WS-SM SM9.C.1: a failed cross-core signal returns the **pre-state** — every
@@ -252,7 +252,7 @@ theorem notificationSignalBoundOnCore_error_state (notificationId : SeLe4n.ObjId
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only [hTarget] at h ⊢
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e' => rfl
     | ok u =>
       simp only [hRemove] at h ⊢
@@ -315,7 +315,7 @@ theorem notificationSignalBoundOnCore_currentOnCore_eq (notificationId : SeLe4n.
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only []
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => rfl
     | ok u =>
       obtain ⟨_, st1⟩ := u
@@ -328,7 +328,7 @@ theorem notificationSignalBoundOnCore_currentOnCore_eq (notificationId : SeLe4n.
         unfold wakeThread
         rw [enqueueRunnableOnCore_currentOnCore st2 _ t c,
           storeTcbSignalBoundWoken_scheduler_eq st1 st2 t _ hStore,
-          endpointQueueRemoveDual_scheduler_eq st st1 epId true t hRemove]
+          endpointQueueRemoveStep_scheduler_eq st st1 epId true t hRemove]
 
 -- ============================================================================
 -- §1  WS-SM SM9.C.1 — the resolved destination

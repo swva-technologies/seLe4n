@@ -707,11 +707,11 @@ theorem storeEndpointWaiterCancelled_runQueueEntryStage (st : SystemState)
 
 /-- The guarded removal of a thread from an endpoint's ring: the endpoint's word
 stored, then the thread's ring links rewritten. -/
-theorem endpointQueueRemoveDual_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
+theorem endpointQueueRemoveStep_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState}
-    (h : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (h : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     RunQueueStage st st' := by
-  unfold endpointQueueRemoveDual endpointQueueRemove SystemState.getObject? at h
+  unfold endpointQueueRemoveStep endpointQueueRemove SystemState.getObject? at h
   split at h
   · rename_i ep hEp
     split at h
@@ -731,7 +731,7 @@ theorem endpointQueueRemoveDual_runQueueStage {endpointId : SeLe4n.ObjId} {isRec
   · cases h
 
 /-- **A thread's endpoint cancel is a stage**: the removal
-(`endpointQueueRemoveDual_runQueueStage`, through `queueRemove_inPlace`), then
+(`endpointQueueRemoveStep_runQueueStage`, through `queueRemove_inPlace`), then
 the thread's TCB rewritten with its run-queue links and its activity kept and its
 IPC state made `.ready`. -/
 theorem storeEndpointBlockedCancelled_runQueueStage (st : SystemState) (e : SeLe4n.ObjId)
@@ -748,7 +748,7 @@ theorem storeEndpointBlockedCancelled_runQueueStage (st : SystemState) (e : SeLe
       { x with pendingMessage := none, pendingReceiveReplyCode := 0 } .ready,
       fun h => (TCB.restartState_ne_inactive_iff x).2 h, rfl⟩
   unfold storeEndpointBlockedCancelled
-  exact (endpointQueueRemoveDual_runQueueStage hRem).trans
+  exact (endpointQueueRemoveStep_runQueueStage hRem).trans
     (RunQueueStage.updateTcb _ t (f := cancelledEndpointWaiterTcb) (fun _ _ => rfl) hM
       (hA := fun x h => (TCB.restartState_ne_inactive_iff x).1 h))
 

@@ -199,27 +199,27 @@ theorem endpointQueueEnqueue_preserves_reply
   (endpointQueueEnqueue_ringWrite hStep).reply_forward hObjInv hReply
 
 -- ============================================================================
--- WS-F1: Transport lemmas for endpointQueueRemoveDual
+-- WS-F1: Transport lemmas for endpointQueueRemoveStep
 -- ============================================================================
 
-theorem endpointQueueRemoveDual_scheduler_eq
+theorem endpointQueueRemoveStep_scheduler_eq
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
-    st'.scheduler = st.scheduler := (endpointQueueRemoveDual_ringWrite hStep).scheduler_eq
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
+    st'.scheduler = st.scheduler := (endpointQueueRemoveStep_ringWrite hStep).scheduler_eq
 
 /-- A view of the state that an endpoint store and a ring link rewrite both
 keep is kept by the removal. -/
-theorem endpointQueueRemoveDual_frame {α : Type} (f : SystemState → α)
+theorem endpointQueueRemoveStep_frame {α : Type} (f : SystemState → α)
     (hStoreF : ∀ (s s' : SystemState) (oid : SeLe4n.ObjId) (obj : KernelObject),
       storeObject oid obj s = .ok ((), s') → f s' = f s)
     (hLinksF : ∀ (s : SystemState) (o : ObjectStore),
       WaitRing.LinkRewrite s.objects o → f { s with objects := o } = f s)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     f st' = f st := by
-  unfold endpointQueueRemoveDual endpointQueueRemove at hStep
+  unfold endpointQueueRemoveStep endpointQueueRemove at hStep
   revert hStep
   cases hO : st.getObject? endpointId with
   | none => intro h; cases h
@@ -242,69 +242,69 @@ theorem endpointQueueRemoveDual_frame {α : Type} (f : SystemState → α)
             (hStoreF _ _ _ _ hS)
     | _ => intro h; cases h
 
-theorem endpointQueueRemoveDual_machine_eq
+theorem endpointQueueRemoveStep_machine_eq
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
-    st'.machine = st.machine := (endpointQueueRemoveDual_ringWrite hStep).machine_eq
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
+    st'.machine = st.machine := (endpointQueueRemoveStep_ringWrite hStep).machine_eq
 
-/-- WS-F1: Forward TCB transport for endpointQueueRemoveDual. -/
-theorem endpointQueueRemoveDual_tcb_forward
+/-- WS-F1: Forward TCB transport for endpointQueueRemoveStep. -/
+theorem endpointQueueRemoveStep_tcb_forward
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isSendQ : Bool) (tid : SeLe4n.ThreadId) (oid : SeLe4n.ObjId) (tcb : TCB)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isSendQ tid st = .ok ((), st'))
+    (hStep : endpointQueueRemoveStep endpointId isSendQ tid st = .ok ((), st'))
     (hTcb : st.objects[oid]? = some (.tcb tcb)) :
     ∃ tcb', st'.objects[oid]? = some (.tcb tcb') :=
-  (endpointQueueRemoveDual_ringWrite hStep).tcb_forward hObjInv hTcb
+  (endpointQueueRemoveStep_ringWrite hStep).tcb_forward hObjInv hTcb
 
-theorem endpointQueueRemoveDual_endpoint_backward_ne
+theorem endpointQueueRemoveStep_endpoint_backward_ne
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (oid : SeLe4n.ObjId) (ep : Endpoint)
     (hNe : oid ≠ endpointId)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
     (hEp : st'.objects[oid]? = some (.endpoint ep)) :
     st.objects[oid]? = some (.endpoint ep) :=
-  (endpointQueueRemoveDual_ringWrite hStep).endpoint_backward_ne hObjInv hNe hEp
+  (endpointQueueRemoveStep_ringWrite hStep).endpoint_backward_ne hObjInv hNe hEp
 
-theorem endpointQueueRemoveDual_notification_backward
+theorem endpointQueueRemoveStep_notification_backward
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (oid : SeLe4n.ObjId) (ntfn : Notification)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
     (hNtfn : st'.objects[oid]? = some (.notification ntfn)) :
     st.objects[oid]? = some (.notification ntfn) :=
-  (endpointQueueRemoveDual_ringWrite hStep).notification_backward hObjInv hNtfn
+  (endpointQueueRemoveStep_ringWrite hStep).notification_backward hObjInv hNtfn
 
-theorem endpointQueueRemoveDual_tcb_ipcState_backward
+theorem endpointQueueRemoveStep_tcb_ipcState_backward
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (anyTid : SeLe4n.ThreadId) (tcb' : TCB)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
     (hTcb' : st'.objects[anyTid.toObjId]? = some (.tcb tcb')) :
     ∃ tcb, st.objects[anyTid.toObjId]? = some (.tcb tcb) ∧ tcb.ipcState = tcb'.ipcState :=
-  (endpointQueueRemoveDual_ringWrite hStep).tcb_field_backward hObjInv TCB.ipcState
+  (endpointQueueRemoveStep_ringWrite hStep).tcb_field_backward hObjInv TCB.ipcState
     (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) hTcb'
 
-theorem endpointQueueRemoveDual_tcb_cpuAffinity_backward
+theorem endpointQueueRemoveStep_tcb_cpuAffinity_backward
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (anyTid : SeLe4n.ThreadId) (tcb' : TCB)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
     (hTcb' : st'.objects[anyTid.toObjId]? = some (.tcb tcb')) :
     ∃ tcb, st.objects[anyTid.toObjId]? = some (.tcb tcb) ∧ tcb.cpuAffinity = tcb'.cpuAffinity :=
-  (endpointQueueRemoveDual_ringWrite hStep).tcb_field_backward hObjInv TCB.cpuAffinity
+  (endpointQueueRemoveStep_ringWrite hStep).tcb_field_backward hObjInv TCB.cpuAffinity
     (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) hTcb'
 
-/-- WS-F1/WS-E4/M-01: Send to endpoint using intrusive dual-queue semantics
+/-- WS-F1/WS-E4/M-01: Send to endpoint using wait-ring semantics
 with IPC message transfer.
 
 Sender checks the intrusive receive queue first. If a receiver is waiting,
 rendezvous: deliver the sender's message to the receiver's TCB and unblock the
-receiver. Otherwise, enqueue the sender in the intrusive sendQ, record what its
+receiver. Otherwise, enqueue the sender in the send side of the ring, record what its
 capability contributed, and block.
 
 **WS-ZA ZA4.7: the send is handed only what its capability contributes**
@@ -381,7 +381,7 @@ Read from the endpoint's send queue at the *pre*-state, which is exactly what
 receive's rendezvous classification, not an approximation of it.
 
 **Why it has to be a function.**  `endpointSendDualWithCaps` has always had this
-gate on its own side (`hasReceiver`, read from `receiveQ.head` before the send)
+gate on its own side (`hasReceiver`, read from the ring's head before the send)
 and the receive side never did, because the receive-side unwrap had no live
 caller to expose it.  Once PR #873 wired `.receive` and `.replyRecv` through the
 WithCaps receive, the missing gate became a capability-duplication defect: the
@@ -523,13 +523,13 @@ the state-level lock, whenever this is `true`, because only then can
 def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
   (receiveCapRequest st endpointId).isSome
 
-/-- WS-F1/WS-E4/M-01: Receive from endpoint using intrusive dual-queue semantics
+/-- WS-F1/WS-E4/M-01: Receive from endpoint using wait-ring semantics
 with IPC message transfer.
 
-Checks intrusive sendQ first. If a sender is waiting, dequeue it, extract
+Checks send side of the ring first. If a sender is waiting, dequeue it, extract
 the pending message from the sender's TCB, deliver it into the receiver's
 TCB (pendingMessage), clear the sender's pending message, and unblock sender.
-Otherwise, enqueue receiver in intrusive receiveQ and block.
+Otherwise, enqueue receiver in receive side of the ring and block.
 
 WS-H1/C-01: When the dequeued sender is in `blockedOnCall` state, the sender
 transitions to `blockedOnReply` (not `.ready`), preserving the Call contract.
@@ -870,8 +870,8 @@ noncomputable def endpointReply (_replier : SeLe4n.ThreadId) (target : SeLe4n.Th
 
 /-- WS-H12a: endpointReplyRecv now uses endpointReceiveDual instead of legacy
 endpointAwaitReceive. After completing the reply, the receiver enters the
-dual-queue receive path: if a sender is already waiting, an immediate
-rendezvous occurs; otherwise the receiver enqueues on receiveQ.
+wait-ring receive path: if a sender is already waiting, an immediate
+rendezvous occurs; otherwise the receiver enqueues on receive side.
 
 WS-SM SM6.D (PR #827 review #3 fold): the reply leg consumes the answered
 caller↔Reply link atomically (see `endpointReply`), so the prior Reply object is
@@ -917,7 +917,7 @@ noncomputable def endpointReplyRecv
                     | none => .ok ((), st'')) with
                 | .error e => .error e
                 | .ok ((), st3) =>
-                    -- WS-H12a: Full dual-queue receive path after reply
+                    -- WS-H12a: Full wait-ring receive path after reply
                     -- WS-SM SM6.D (#7.1 fold): the receive leg threads the
                     -- server-supplied reply object for the next caller.
                     match endpointReceiveDual endpointId receiver replyId st3 with
@@ -952,15 +952,15 @@ noncomputable def endpointReplyRecv
 
 /-- WS-WQ: the removal writes the endpoint's word as the ring's removal says
 (`WaitRing.removeHead`), keeping the side that waits. -/
-theorem endpointQueueRemoveDual_writes_removeHead
+theorem endpointQueueRemoveStep_writes_removeHead
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     st'.objects[endpointId]? = some (.endpoint { ep with waitHeadCode :=
       (WaitRing.removeHead st.objects (ep.headCodeOf isReceiveQ) tid.word) }) := by
-  unfold endpointQueueRemoveDual endpointQueueRemove at hStep
+  unfold endpointQueueRemoveStep endpointQueueRemove at hStep
   revert hStep
   simp only [SystemState.getObject?, hObj]
   cases lookupTcb st tid with

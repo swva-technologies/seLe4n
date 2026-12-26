@@ -489,7 +489,7 @@ SeLe4n/Machine.lean              Machine state primitives
 SeLe4n/Model/                    Object types, kernel/system state, builder, freeze
 SeLe4n/Kernel/Scheduler/         Scheduler transitions, ready queues, liveness
 SeLe4n/Kernel/Capability/        CSpace/capability ops + invariants
-SeLe4n/Kernel/IPC/               Endpoint/notification IPC, dual-queue, capability transfer
+SeLe4n/Kernel/IPC/               Endpoint/notification IPC, wait rings, capability transfer
 SeLe4n/Kernel/Lifecycle/         Thread suspend/resume, retype, cleanup
 SeLe4n/Kernel/Service/           Service orchestration + policy
 SeLe4n/Kernel/Architecture/      ARM64 page tables, exceptions, interrupts, TLB/cache,

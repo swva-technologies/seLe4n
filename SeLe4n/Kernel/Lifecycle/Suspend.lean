@@ -62,8 +62,9 @@ the same TCB shape:
 
   * `ipcState := .ready` (no longer blocked on an endpoint, notification,
     or reply slot)
-  * `queuePrev`, `queueNext`, `queuePPrev` all `none` (no stale intrusive
-    queue links pointing at a freed slot)
+  * the wait-ring links are left alone: the removal that took the thread off
+    its ring already cleared them (`WaitRing.removeLinks`), so no stale link
+    points at a freed slot
 
 Only modifies the `objects` field. Idempotent on a TCB whose IPC fields
 are already cleared (record-update of `none ← none` is a no-op).

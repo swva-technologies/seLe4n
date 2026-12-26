@@ -13,7 +13,7 @@ import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-! # IPC Dual-Queue WithCaps Wrappers (M-D01 / WS-M3)
 
-Wrapper operations that compose the dual-queue IPC operations with the
+Wrapper operations that compose the wait-ring IPC operations with the
 capability transfer of a rendezvous (seL4's `transferCaps`).
 
 The transfer only occurs when a rendezvous happens.  When the sender is

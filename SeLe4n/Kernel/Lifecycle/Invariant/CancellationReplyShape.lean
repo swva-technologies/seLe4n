@@ -544,10 +544,9 @@ theorem consumeReplyLink_other_tcb_eq (st : SystemState) (tid : SeLe4n.ThreadId)
 the reclaim is inert.
 
 This is what licenses the arm-selected cancellation footprint
-(`cancelArmSpliceNeighbors?`) to stop declaring the victim's `queuePrev` /
-`queueNext` TCB write locks on the reply arm.  A `.blockedOnReply` victim is on
-no endpoint queue, so the arm runs no `spliceOutMidQueueNode` and relinks
-nothing; here that is *checked* rather than read off the definition, by showing
+(`cancelArmRingNeighbours`) to stop declaring the victim's ring neighbours'
+TCB write locks on the reply arm.  A `.blockedOnReply` victim is on no wait
+ring, so the arm runs no ring removal and relinks nothing; here that is *checked* rather than read off the definition, by showing
 every TCB but the victim's survives verbatim.
 
 Confined to `cancelledCallerDonation? = none`, and the general form is
@@ -593,8 +592,7 @@ the holder and the cancelled caller (`v0.36.136` retired the OD1.4 abort prefix,
 whose splice also rewrote the holder's two queue neighbours).  Both are declared
 members of `lockSet_cancelIpcBlockingOnCore` (the donation holder, the victim),
 which is what licenses the arm-selected footprint to declare no *victim* splice
-neighbour on this arm: the victim's own `queuePrev` / `queueNext` are stale links
-to threads this arm never touches. -/
+neighbour on this arm: the victim, off every ring, holds no ring links. -/
 theorem cancelIpcBlocking_replyArm_tcb_frame (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (ep : SeLe4n.ObjId)
     (scId : SeLe4n.SchedContextId)
@@ -2178,9 +2176,8 @@ one link with no bundle result at all, so the arm could not be composed.
 It is **not** a third answer to a question the other two cancellation arms
 already answer.  Those prove their *composites* — `sweptAndRestored`,
 `purgedAndRestored` — and neither composite is separable: on the endpoint arm the
-field clear is what repairs the swept thread's own dangling links
-(`sweptAndRestored_tcbQueueLinkIntegrity` holds over the composite and not over
-the sweep), and on the notification arm the purge leaves the victim
+restore is what returns the swept thread to `.ready` after the ring removal,
+and on the notification arm the purge leaves the victim
 `.blockedOnNotification` with its waiter entry gone until the restore makes it
 `.ready`.  The reply arm's four steps *are* separable, because nothing before the
 restore needs the restore to repair it, so the restore's own contribution is

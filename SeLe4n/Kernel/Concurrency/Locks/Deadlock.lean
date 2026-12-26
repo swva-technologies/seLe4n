@@ -1416,7 +1416,7 @@ theorem lockSet_replyRecv_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
 -- footprint the transition really declares.
 --
 -- **WS-OD OD3.10**: and at the splice-neighbour arity, for the same reason one
--- more time.  The bound-delivery path's `endpointQueueRemoveDual` relinks the
+-- more time.  The bound-delivery path's `endpointQueueRemoveStep` relinks the
 -- bound TCB's two queue neighbours, so the shape the transition declares is
 -- `3 + 5 = 8` -- still inside the constant (13 since WS-OD OD3.7), so nothing
 -- about the constant changes.

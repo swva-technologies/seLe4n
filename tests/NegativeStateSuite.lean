@@ -334,7 +334,7 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
   else
     throw <| IO.userError "revoke should delete both children, keep the source and leave it childless"
 
-/-- F-03 fix chain: dual-queue receive on non-endpoint/missing-object, vspace lookup
+/-- F-03 fix chain: wait-ring receive on non-endpoint/missing-object, vspace lookup
     missing asid, vspace map+lookup roundtrip + duplicate conflict, notification
     wait #1 + signal wake, badge accumulation, notification wait #2.
     Extracted from `runNegativeChecks` (Phase 1; was lines 463-565).
@@ -642,7 +642,7 @@ private def runEndpointWaitRingNegativeChecks : IO Unit := do
   let stDetached ← expectOkVal "endpoint ring detached thread claiming links"
     (corruptThreadRingLinks baseState (t 7) (some (t 7)) (some (t 7)))
   expectErr "endpoint ring removal from an empty ring is refused"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (t 7) stDetached)
+    (SeLe4n.Kernel.endpointQueueRemoveStep endpointId false (t 7) stDetached)
     .endpointQueueEmpty
 
   -- The runtime ring check refuses each shape no live operation writes.
@@ -1222,7 +1222,7 @@ private def runAuditCoverageChecks : IO Unit := do
     .replyCapInvalid
 
   -- POS-REPLYRECV: Set up a valid blockedOnReply scenario via endpointCall, then replyRecv
-  -- First, enqueue receiver in the dual-queue receiveQ (not legacy waitingReceiver).
+  -- First, enqueue receiver in the wait-ring receive side (not legacy waitingReceiver).
   -- WS-SM SM6.D (#7.3 fold): the server (TID 8) supplies a Reply object on its
   -- server-first Recv; the later Call rendezvous links the caller (TID 7) to it.
   let rrReplyId : SeLe4n.ReplyId := ⟨9101⟩
@@ -2573,7 +2573,7 @@ def runWSL4BlockedThreadChecks : IO Unit := do
       |>.withRunnable [⟨7⟩, ⟨8⟩]
     ).buildChecked
 
-  -- Block thread 7 on send (no receiver → enqueues on sendQ)
+  -- Block thread 7 on send (no receiver → enqueues on send side)
   let (_, stSendBlocked) ← expectOkSt "setup: send blocks thread 7"
     (SeLe4n.Testing.ipcSendKernel .send epId tid7 (.frame none false true) blockedState)
 

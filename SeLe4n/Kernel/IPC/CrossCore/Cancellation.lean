@@ -110,7 +110,7 @@ and the *semantic* write footprint is the declared single endpoint /
 notification write lock.  The intrusive-queue link patches
 (`spliceOutMidQueueNode`) rewrite the victim's queue *neighbours*' link
 fields; queue-link fields of queued TCBs are guarded by the queue-owning
-endpoint's write lock (the established `endpointQueueRemoveDual` discipline,
+endpoint's write lock (the established `endpointQueueRemoveStep` discipline,
 cf. SM6.B's bound-delivery footprint), so they ride the declared endpoint
 lock.  This is the same rationale under which the parametric
 `lockSet_tcbSuspend` footprint (SM3.B.3, audit-pass-3; retired at WS-OD
@@ -783,7 +783,7 @@ def cancelDonatedOwner? (tcb : TCB) : Option SeLe4n.ThreadId :=
   | _ => none
 
 /-- WS-SM SM6.E.1 (plan §3.1): the `cancelIpcBlocking` lock-set — victim TCB
-(write: IPC-field clear), the blocked-on endpoint (write: dual-queue dequeue
+(write: IPC-field clear), the blocked-on endpoint (write: wait-ring dequeue
 + neighbour link patches) or notification (write: waiter-list drop), and the
 consumed Reply object (write: `reply.caller := none`, the SM6.D reply-object
 fold).  At most one of the two queue optionals is `some` (they pre-resolve
@@ -1277,7 +1277,7 @@ def lockSet_cancelIpcBlockingOnCore (st : SystemState)
 neighbour members.**
 
 Stated as an equation rather than as a `∉`, because a `∉` would be false for an
-accidental reason — the victim's `queuePrev` could happen to *be* the donation
+accidental reason — the victim's ring predecessor could happen to *be* the donation
 holder, which the footprint declares on its own account.  The equation says the
 right thing: on a `.blockedOnReply` victim the resolved set **is** the parametric
 footprint at the reply arm's arguments, with the two neighbour extensions gone

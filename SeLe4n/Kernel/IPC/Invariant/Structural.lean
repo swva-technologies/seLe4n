@@ -17,12 +17,12 @@ Post-AN3-C, the former 7626-line `Structural.lean` has been split into
 three child modules under `SeLe4n.Kernel.IPC.Invariant.Structural.*`
 (per WS-AN AN3-C; historical record in CHANGELOG.md):
 
-* `StoreObjectFrame` — per-op `dualQueueSystemInvariant`,
-  `contextMatchesCurrent`, and `allPendingMessagesBounded` frames
-* `DualQueueMembership` — composed `ipcInvariantFull` witnesses,
-  V3-K/J queue-membership preservation, WithCaps `ipcInvariantFull`
-* `PerOperation` — M3-E4 WithCaps `dualQueueSystemInvariant` cluster
-  and V3-G/V3-G4 per-operation preservation witnesses
+* `StoreObjectFrame` — per-op `contextMatchesCurrent` and
+  `allPendingMessagesBounded` frames
+* `DualQueueMembership` — composed `ipcInvariantFull` witnesses and
+  WithCaps `ipcInvariantFull` (the file keeps its historical name; the
+  dual queue it once covered is gone, WS-WQ WQ2.1)
+* `PerOperation` — V3-G/V3-G4 per-operation preservation witnesses
 
 All three are re-exported here so every legacy consumer that does
 `import SeLe4n.Kernel.IPC.Invariant.Structural` keeps compiling without

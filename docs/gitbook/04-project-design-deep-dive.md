@@ -132,17 +132,16 @@ HashMap key uniqueness is structural (guaranteed by the data structure), so prop
 
 CNode slots were further migrated from `Std.HashMap` to a formally verified `RHTable` (Robin Hood hash table) in WS-N (v0.17.0–v0.17.5). The `RHTable` uses single-representation architecture (one `Array (Option (RHEntry α β))`), fuel-bounded recursion (no `partial` functions), bounds-checked array access, and machine-checked proofs for all invariants. The `slotsUnique` predicate was repurposed from trivial `True` to a substantive `invExt ∧ size < capacity ∧ 4 ≤ capacity` invariant.
 
-## 3. IPC design: intrusive dual-queue
+## 3. IPC design: one priority ring per queue
 
-seLe4n's IPC uses an intrusive dual-queue modeled after Linux's `hlist` pattern. Each endpoint maintains separate send and receive queues, and each TCB carries its own queue linkage:
+Every endpoint and notification queue is seL4 MCS's: waiters by base priority, first-come within a priority, re-sorted when a waiter's priority changes (`reorderEP` / `reorderNTFN`). seLe4n keeps that order and changes the representation (WS-WQ, `v0.37.194` notifications, `v0.37.199` endpoints):
 
-- `queuePrev` — previous node in queue
-- `queuePPrev` — pointer-to-pointer for O(1) removal (analogous to Linux `**pprev`)
-- `queueNext` — next node in queue
+- The queue is a **circular ring** through the waiting threads, so the object holds one word, its head (`waitHeadCode`); the tail is the head's predecessor. An endpoint adds one bit for which side waits (`receiversWait`), as seL4's endpoint state.
+- Every thread has **one wait link pair**, `waitPrev` / `waitNext`, plus a **run-leader pair** that links the first waiter of each priority run. An insert walks only the run leaders, so it takes at most 256 steps however many threads wait; seL4 MCS walks the whole queue.
+- A rendezvous or a signal pops the head; a cancel, a timeout, a suspend or a finalisation removes the thread from anywhere in constant time. A thread off every ring holds no links, so a thread is linked into at most one place.
+- The ring library (`SeLe4n/Kernel/IPC/WaitRing/`) proves the insert, remove and pop against a list model, and a **per-priority bounded wait**: a waiter is served within its position plus the higher-priority arrivals after it (`WaitRing.waits_served_within`, and for endpoints `endpoint_waits_served_within`). `waitRingsConsistent` states every ring's consistency, and every transition keeps it.
 
-The `queuePPrev` field enables O(1) mid-queue removal without scanning — critical for timeout handling and thread cancellation. The dual-queue (separate send/receive queues per endpoint) eliminates the direction-tagged single queue used by seL4, making queue invariants simpler.
-
-WS-H5 formalized this with `intrusiveQueueWellFormed` and `tcbQueueLinkIntegrity`, with 13 preservation theorems covering all queue operations.
+The dual queue this replaced (separate send and receive queues per endpoint, each a head and a tail, with a Linux-`hlist`-style `queuePPrev` back pointer) took four words per endpoint and three links per thread, and needed eight bundle conjuncts to say what the ring's one invariant says.
 
 WS-L1 (v0.16.9) eliminated 4 redundant TCB lookups on IPC hot paths by returning the pre-dequeue TCB from `endpointQueuePopHead` and adding `_fromTcb` variants of store operations with equivalence theorems. This avoids O(log n) HashMap lookups on every endpoint receive, reply, and notification wait — zero new preservation lemmas needed.
 

@@ -2705,7 +2705,7 @@ private def sd051_receiveLinkCaller : IO Unit := do
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.withRunnable [server, caller]
       |>.build)
-  -- Caller issues a `Call` → enqueues `.blockedOnCall` on the endpoint sendQ.
+  -- Caller issues a `Call` → enqueues `.blockedOnCall` on the endpoint send side.
   match SeLe4n.Testing.ipcSendKernel .call epId caller (.frame none false true) stReady with
   | .error _ => failLine "sd051_setup" "SeLe4n.Testing.ipcSendKernel .call setup should succeed"
   | .ok (_, stCalled) =>

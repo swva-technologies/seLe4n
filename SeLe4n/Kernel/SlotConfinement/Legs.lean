@@ -289,13 +289,13 @@ theorem linkCallerReply_confinedToCores (caller : SeLe4n.ThreadId) (rid : SeLe4n
     (linkCallerReply_scheduler_eq st st' caller rid hStep)
     (linkCallerReply_machine_eq st st' caller rid hStep)
 
-theorem endpointQueueRemoveDual_confinedToCores (endpointId : SeLe4n.ObjId)
+theorem endpointQueueRemoveStep_confinedToCores (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (st st' : SystemState)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     observableSlotsConfinedToCores st st' [] :=
   observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-    (endpointQueueRemoveDual_scheduler_eq st st' endpointId isReceiveQ tid hStep)
-    (endpointQueueRemoveDual_machine_eq st st' endpointId isReceiveQ tid hStep)
+    (endpointQueueRemoveStep_scheduler_eq st st' endpointId isReceiveQ tid hStep)
+    (endpointQueueRemoveStep_machine_eq st st' endpointId isReceiveQ tid hStep)
 
 theorem storeTcbReceiveComplete_confinedToCores (st st' : SystemState)
     (tid : SeLe4n.ThreadId) (msg : Option IpcMessage)
@@ -599,15 +599,15 @@ theorem notificationSignalBoundOnCore_confinedToCores (notificationId : SeLe4n.O
   | some pair =>
     obtain ⟨t, epId⟩ := pair
     simp only []
-    cases hRemove : endpointQueueRemoveDual epId true t st with
+    cases hRemove : endpointQueueRemoveStep epId true t st with
     | error e => exact observableSlotsConfinedToCores_of_eq _ rfl
     | ok u =>
       obtain ⟨_, st1⟩ := u
       simp only []
       have hInv1 : st1.objects.invExt :=
-        endpointQueueRemoveDual_preserves_objects_invExt st st1 epId true t hObjInv hRemove
+        endpointQueueRemoveStep_preserves_objects_invExt st st1 epId true t hObjInv hRemove
       have hT1 : determineTargetCore st1 t = determineTargetCore st t :=
-        endpointQueueRemoveDual_determineTargetCore_eq st st1 epId true t t hObjInv hRemove
+        endpointQueueRemoveStep_determineTargetCore_eq st st1 epId true t t hObjInv hRemove
       cases hStore : storeTcbSignalBoundWoken st1 t badge with
       | error e => exact observableSlotsConfinedToCores_of_eq _ rfl
       | ok st2 =>
@@ -615,7 +615,7 @@ theorem notificationSignalBoundOnCore_confinedToCores (notificationId : SeLe4n.O
           storeTcbSignalBoundWoken_determineTargetCore_eq st1 st2 t _ t hInv1 hStore
         have hChain := observableSlotsConfinedToCores_widen_cons
           (observableSlotsConfinedToCores.append
-            (endpointQueueRemoveDual_confinedToCores epId true t st st1 hRemove)
+            (endpointQueueRemoveStep_confinedToCores epId true t st st1 hRemove)
             (storeTcbSignalBoundWoken_confinedToCores st1 st2 t _ hStore))
           (wakeThread_confinedToCores st2 t executingCore)
         rw [hT2, hT1] at hChain

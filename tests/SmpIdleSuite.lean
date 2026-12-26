@@ -807,7 +807,7 @@ private def runBootValidationParityChecks : IO Unit := do
       assertBool "NEGATIVE: ...and the checked boot refuses it with the reservation diagnostic"
         (e == idleSlotDiagnostic)
   | .ok _ =>
-      assertBool "NEGATIVE: a TCB whose queuePPrev names an idle thread must be refused" false
+      assertBool "NEGATIVE: a TCB whose wait link names an idle thread must be refused" false
   -- Round 8 sweep (the arity pin): the fields the hand-written arms had never
   -- read — a TCB's reply references, a Reply's own id and `prev` link, a
   -- SchedContext's own id.  (A TCB's `pendingMessage` names no object: a

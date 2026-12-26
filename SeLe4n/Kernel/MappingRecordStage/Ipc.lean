@@ -657,8 +657,8 @@ theorem notificationSignalBoundOnCore_mappingStage {notificationId : SeLe4n.ObjI
     · exact MappingStage.refl _
     · rename_i st1 hR
       have h1 : MappingStage st st1 := MappingStage.of_kindPreservingWrite
-        (fun h => endpointQueueRemoveDual_preserves_objects_invExt _ _ _ _ _ h hR)
-        (fun h => endpointQueueRemoveDual_kindPreservingWrite _ _ _ _ _ h hR)
+        (fun h => endpointQueueRemoveStep_preserves_objects_invExt _ _ _ _ _ h hR)
+        (fun h => endpointQueueRemoveStep_kindPreservingWrite _ _ _ _ _ h hR)
       split
       · exact MappingStage.refl _
       · rename_i st2 hT

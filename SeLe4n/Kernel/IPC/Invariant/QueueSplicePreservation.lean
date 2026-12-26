@@ -120,7 +120,7 @@ with the same `ipcState`.
 The queue-link writes rewrite three fields and the endpoint write is not a TCB
 write at all, so no thread's blocking state moves.  Stated as its own relation
 because two conjuncts below need it and because it has the `refl`/`trans` shape
-`endpointQueueRemoveDual_carry` consumes. -/
+`endpointQueueRemoveStep_carry` consumes. -/
 def ipcStateFrame (st st' : SystemState) : Prop :=
   ∀ (t : SeLe4n.ThreadId) (tcb' : TCB),
     st'.objects[t.toObjId]? = some (.tcb tcb') →
@@ -202,53 +202,53 @@ section Removal
 
 variable (st st' : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
   (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
-  (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st'))
+  (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st'))
 
 include hObjInv hStep
 
 /-- The removal rebinds no SchedContext. -/
-theorem endpointQueueRemoveDual_sameSchedContextBindings : sameSchedContextBindings st st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).sameSchedContextBindings hObjInv
+theorem endpointQueueRemoveStep_sameSchedContextBindings : sameSchedContextBindings st st' :=
+  (endpointQueueRemoveStep_ringWrite hStep).sameSchedContextBindings hObjInv
 
 /-- The removal is a kind-preserving write. -/
-theorem endpointQueueRemoveDual_kindPreservingWrite : kindPreservingWrite st st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).kind hObjInv
+theorem endpointQueueRemoveStep_kindPreservingWrite : kindPreservingWrite st st' :=
+  (endpointQueueRemoveStep_ringWrite hStep).kind hObjInv
 
 /-- The removal frames the donation-owner reading. -/
-theorem endpointQueueRemoveDual_donationOwnerFrame : donationOwnerFrame st st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).donationOwnerFrame hObjInv
+theorem endpointQueueRemoveStep_donationOwnerFrame : donationOwnerFrame st st' :=
+  (endpointQueueRemoveStep_ringWrite hStep).donationOwnerFrame hObjInv
 
 /-- The removal frames every thread's timeout budget. -/
-theorem endpointQueueRemoveDual_timeoutBudgetFrame : timeoutBudgetFrame st st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).timeoutBudgetFrame hObjInv
+theorem endpointQueueRemoveStep_timeoutBudgetFrame : timeoutBudgetFrame st st' :=
+  (endpointQueueRemoveStep_ringWrite hStep).timeoutBudgetFrame hObjInv
 
 /-- The removal creates, destroys and rewrites no Reply object, and moves no
 thread's reply link. -/
-theorem endpointQueueRemoveDual_replyLinkageFrame : replyLinkageFrame st st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).replyLinkageFrame hObjInv
+theorem endpointQueueRemoveStep_replyLinkageFrame : replyLinkageFrame st st' :=
+  (endpointQueueRemoveStep_ringWrite hStep).replyLinkageFrame hObjInv
 
 /-- The removal frames every thread's `ipcState`. -/
-theorem endpointQueueRemoveDual_ipcStateFrame : ipcStateFrame st st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).ipcStateFrame hObjInv
+theorem endpointQueueRemoveStep_ipcStateFrame : ipcStateFrame st st' :=
+  (endpointQueueRemoveStep_ringWrite hStep).ipcStateFrame hObjInv
 
 /-- The removal keeps `blockedThreadTimeoutConsistent` outright. -/
-theorem endpointQueueRemoveDual_preserves_blockedThreadTimeoutConsistent
+theorem endpointQueueRemoveStep_preserves_blockedThreadTimeoutConsistent
     (hInv : blockedThreadTimeoutConsistent st) : blockedThreadTimeoutConsistent st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).blockedThreadTimeoutConsistent hObjInv hInv
+  (endpointQueueRemoveStep_ringWrite hStep).blockedThreadTimeoutConsistent hObjInv hInv
 
 /-- The removal keeps `donationOwnerValid`. -/
-theorem endpointQueueRemoveDual_preserves_donationOwnerValid
+theorem endpointQueueRemoveStep_preserves_donationOwnerValid
     (hInv : donationOwnerValid st) : donationOwnerValid st' :=
   donationOwnerValid_of_frames
-    (endpointQueueRemoveDual_sameSchedContextBindings st st' endpointId isReceiveQ tid hObjInv hStep)
-    (endpointQueueRemoveDual_donationOwnerFrame st st' endpointId isReceiveQ tid hObjInv hStep)
+    (endpointQueueRemoveStep_sameSchedContextBindings st st' endpointId isReceiveQ tid hObjInv hStep)
+    (endpointQueueRemoveStep_donationOwnerFrame st st' endpointId isReceiveQ tid hObjInv hStep)
     hInv
 
 /-- **The removal carries the whole IPC bundle**, with no hypothesis about the
 removed thread's neighbours: the ring closes the gap in place. -/
-theorem endpointQueueRemoveDual_preserves_ipcInvariantFull
+theorem endpointQueueRemoveStep_preserves_ipcInvariantFull
     (hInv : ipcInvariantFull st) : ipcInvariantFull st' :=
-  (endpointQueueRemoveDual_ringWrite hStep).ipcInvariantFull hObjInv hInv
+  (endpointQueueRemoveStep_ringWrite hStep).ipcInvariantFull hObjInv hInv
 
 end Removal
 

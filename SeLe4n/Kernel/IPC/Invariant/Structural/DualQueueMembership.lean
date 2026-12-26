@@ -26,8 +26,7 @@ to typecheck without modification.
 
 Contains the composed `ipcInvariantFull` preservation witnesses
 (notificationSignal/Wait, endpointReply, endpointSendDual, etc.),
-the V3-K `endpointQueueNoDup` preservation cluster, the V3-J
-`ipcStateQueueConsistent` / `queueMembershipConsistent` cluster,
+the `ipcStateQueueConsistent` cluster,
 the WithCaps-wrapper `ipcInvariantFull` theorems, and the
 T4-A/B/C compound preservation proofs.
 -/
@@ -42,14 +41,6 @@ rewriting each endpoint read, and a thread's `ipcState` read back through `hA`. 
 local macro "transfer_off_run_links " hA:term:max h:term:max : tactic =>
   `(tactic| first
     | exact $h
-    | exact endpointQueueNoDup_of_objectsAgreeOffRunLinks $hA $h
-    | exact dualQueueSystemInvariant_of_objectsAgreeOffRunLinks $hA $h
-    | exact queueNextBlockingConsistent_of_objectsAgreeOffRunLinks $hA $h
-    | exact queueHeadBlockedConsistent_of_objectsAgreeOffRunLinks $hA $h
-    | exact queueNextTargetBlocked_of_objectsAgreeOffRunLinks $hA $h
-    | exact endpointQueueTailBlockedConsistent_of_objectsAgreeOffRunLinks $hA $h
-    | exact endpointQueueLinksOnlyBlocked_of_objectsAgreeOffRunLinks $hA $h
-    | exact ipcStateQueueMembershipConsistent_of_objectsAgreeOffRunLinks $hA $h
     | exact ipcStateQueueConsistent_of_objectsAgreeOffRunLinks $hA $h
     | exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks $hA $h
     | exact donationBudgetTransfer_of_sameSchedContextBindings
@@ -243,15 +234,14 @@ theorem cutReplyFrameOutOrSelf_preserves_pendingReceiveReplyWellFormed
 -- atomic reply-link (`SystemState.linkCallerReply`) and the server-first stash
 -- store that the folded `endpointReceiveDual` now performs. These mirror the
 -- `linkCallerReply_preserves_<C>` helpers in `Structural.StoreObjectFrame`, but
--- here the framed conjuncts are the single structural ones consumed by the V3-K
--- / V3-J per-conjunct preservation theorems below (`endpointQueueNoDup`,
--- `ipcStateQueueMembershipConsistent`, `ipcStateQueueConsistent`).
+-- here the framed conjunct is the single structural one consumed by the
+-- per-conjunct preservation theorems below (`ipcStateQueueConsistent`).
 --
 -- `linkCallerReply` writes a `.reply` (via `linkReply`, a non-ep/non-tcb store)
 -- then a caller `.tcb` differing only in `replyObject`; the stash writes a
 -- receiver `.tcb` differing only in `pendingReceiveReply`. None of these three
--- conjuncts reads `replyObject` or `pendingReceiveReply` (only `ipcState`,
--- `queueNext`, and endpoint objects), so a TCB store agreeing on those two read
+-- conjuncts reads `replyObject` or `pendingReceiveReply` (only `ipcState`
+-- and endpoint objects), so a TCB store agreeing on those two read
 -- fields frames each conjunct.
 -- ============================================================================
 
@@ -415,10 +405,6 @@ private theorem linkServerStashedReply_preserves_ipcStateQueueConsistent
 -- frame theorem to satisfy definition ordering.
 
 -- ============================================================================
--- V3-K IPC operation proofs: endpointQueueNoDup preservation
--- ============================================================================
-
--- ============================================================================
 -- WS-H12e/R3-B: Composed ipcInvariantFull preservation theorems
 -- ============================================================================
 
@@ -434,10 +420,6 @@ private theorem linkServerStashedReply_preserves_ipcStateQueueConsistent
 -- form — it threads only `replyCallerLinkageReciprocal st'` and *preserves* the third
 -- clause via `endpointReply_preserves_blockedOnReplyHasReplyObject`, placed after that
 -- frame theorem to satisfy definition ordering.
-
--- ============================================================================
--- V3-K IPC operation proofs: endpointQueueNoDup preservation
--- ============================================================================
 
 -- ============================================================================
 -- Section: Compound V3-J preservation for IPC operations
@@ -459,42 +441,6 @@ private theorem linkServerStashedReply_preserves_ipcStateQueueConsistent
 -- **end** of this file in IPC de-threading D2 form (threads only
 -- `replyCallerLinkageReciprocal st'`; establishes the third clause via
 -- `endpointCallWithCaps_establishes_blockedOnReplyHasReplyObject`).
-
--- ============================================================================
--- WS-L3/L3-B: Standalone tcbQueueLinkIntegrity preservation
--- ============================================================================
-
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-open SeLe4n.Model.SystemState in
-/-- Slice-2c strict-match: a predecessor blocked on `endpointId` matching the enqueue direction (core
-(b) form) and a target equal to the block-store state (matching the same direction, `hBlock` form)
-strict-match per `queueNextTargetBlocked`. -/
-theorem queueNextTargetBlocked_clause_of_predecessor_block
-    (sA sB : ThreadIpcState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (hA : (isReceiveQ = true → sA = .blockedOnReceive endpointId) ∧
-          (isReceiveQ = false → sA = .blockedOnSend endpointId ∨ sA = .blockedOnCall endpointId))
-    (hBlock : if isReceiveQ then sB = .blockedOnReceive endpointId
-              else sB = .blockedOnSend endpointId ∨ sB = .blockedOnCall endpointId) :
-    (∀ ep, sA = .blockedOnReceive ep → sB = .blockedOnReceive ep) ∧
-    (∀ ep, (sA = .blockedOnSend ep ∨ sA = .blockedOnCall ep) →
-      (sB = .blockedOnSend ep ∨ sB = .blockedOnCall ep)) := by
-  by_cases hR : isReceiveQ
-  · have hAR := hA.1 hR
-    have hBR : sB = .blockedOnReceive endpointId := by simpa [hR] using hBlock
-    refine ⟨fun ep h => ?_, fun ep h => ?_⟩
-    · rw [hAR] at h; injection h with hEp; rw [hBR, hEp]
-    · rw [hAR] at h; rcases h with h | h <;> simp at h
-  · have hAS := hA.2 (by simpa using hR)
-    have hBS : sB = .blockedOnSend endpointId ∨ sB = .blockedOnCall endpointId := by
-      simpa [hR] using hBlock
-    refine ⟨fun ep h => ?_, fun ep h => ?_⟩
-    · rcases hAS with h' | h' <;> rw [h'] at h <;> simp at h
-    · rcases hAS with h' | h' <;> rcases h with hh | hh <;> rw [h'] at hh <;>
-        first
-        | (injection hh with hEp; subst hEp; rcases hBS with hb | hb <;> simp [hb])
-        | simp at hh
 
 -- ============================================================================
 -- WS-L3/L3-C3: ipcStateQueueConsistent preservation — sub-operation helpers
@@ -1657,13 +1603,6 @@ private theorem reply_store_kind_agree
     · intro h; cases h; exact absurd rfl (hk r)
   · rw [storeObject_objects_ne st st' id s (.reply r') hs hObjInv hStore]
 
--- ----------------------------------------------------------------------------
--- Conjunct 2 (`dualQueueSystemInvariant`) support: transport each sub-predicate
--- through `reply_store_kind_agree`. The three sub-predicates
--- (`dualQueueEndpointWellFormed` per endpoint, `tcbQueueLinkIntegrity`,
--- `tcbQueueChainAcyclic`) dereference only endpoints and TCBs — both non-reply.
--- ----------------------------------------------------------------------------
-
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D: storing a `.reply` object over a slot that already held a
 `.reply` preserves the full IPC invariant. No `ipcInvariantFull` conjunct
@@ -1754,7 +1693,7 @@ theorem storeObject_reply_preserves_ipcInvariantCore
 -- (b) for `.tcb` lookups the post-store TCB at `id` is
 -- `{ tcb with replyObject := v }`, which agrees with `tcb` on every
 -- field any conjunct reads (ipcState, pendingMessage,
--- queueNext/Prev/PPrev, schedContextBinding, timeoutBudget) — a
+-- wait-ring links, schedContextBinding, timeoutBudget) — a
 -- structure update of `replyObject` leaves all other projections
 -- definitionally equal. `tcb_replyObject_store_tcb_forward` /
 -- `_backward` expose those read-field equalities in each direction.
@@ -1839,20 +1778,12 @@ private theorem tcb_replyObject_store_tcb_backward
     rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
     exact hObj
 
--- ----------------------------------------------------------------------------
--- Conjunct 2 (`dualQueueSystemInvariant`) support: the three sub-predicates
--- dereference only endpoints and TCBs. Endpoints transport via the non-`.tcb`
--- iff; `.tcb` lookups transport via the forward/backward field-agreement
--- helpers (queueNext/queuePrev are among the preserved fields, so each queue
--- link carries through unchanged).
--- ----------------------------------------------------------------------------
-
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D (#7.0), generalised at WS-RR RR2.5: the reusable `ipcInvariantCore`
 driver. Given the neither-`.tcb`-nor-`.schedContext` kind agreement (`hNT`), the
 SchedContext *survival* clause (`hSC` — the key still holds a SchedContext, whose
 value may differ), the forward/backward read-field agreement (`hFwd`/`hBwd` over
-ipcState, pendingMessage, queueNext/Prev/PPrev, timeoutBudget), the eleven
+ipcState, pendingMessage, wait-ring links, timeoutBudget), the eleven
 conjuncts that read **no** `schedContextBinding` transport across the agreement; the three that do (`donationChainAcyclic`,
 `donationOwnerValid`, `donationBudgetTransfer`) are supplied
 on the post-state.
@@ -1971,7 +1902,7 @@ open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D (#7.0): the all-14 `ipcInvariantCore` driver behind every TCB
 field-store whose changed field is read by *no* structural core conjunct. Given
 the non-`.tcb` kind agreement (`hNT`), the forward/backward read-field agreement
-(`hFwd`/`hBwd` over ipcState, pendingMessage, queueNext/Prev/PPrev,
+(`hFwd`/`hBwd` over ipcState, pendingMessage, wait-ring links,
 schedContextBinding, timeoutBudget) and the slot-capability agreement, the store
 preserves all 14 structural conjuncts; no conjunct reads the scheduler. Both the `replyObject` store and the
 `pendingReceiveReply` store (the server-first stash the #7 fold writes inside
@@ -2040,7 +1971,7 @@ theorem storeObject_tcb_ipcInvariantCore_of_agreements
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D: storing a `.tcb` that differs from the stored slot's previous TCB
 only in `replyObject` preserves `ipcInvariantCore`. No structural conjunct reads
-`replyObject`; every read field (ipcState, pendingMessage, queueNext/Prev/PPrev,
+`replyObject`; every read field (ipcState, pendingMessage, wait-ring links,
 schedContextBinding, timeoutBudget) is unchanged. Thin instance of
 `storeObject_tcb_ipcInvariantCore_of_agreements`. -/
 theorem storeObject_tcb_replyObject_preserves_ipcInvariantCore
@@ -5060,8 +4991,7 @@ open SeLe4n.Model.SystemState in
 /-- D6: a `storeObject` that rewrites a TCB to a new value **preserving its `ipcState` and
 `schedContextBinding`** frames the SchedContext/owner side forward *unconditionally* — even when
 the rewritten thread is itself a `.blockedOnReply` owner, because the owner witness (binding +
-`.blockedOnReply` state) survives the rewrite. This is the frame for queue-link rewrites
-(`tcbWithQueueLinks`), which touch only the `queuePrev`/`queuePPrev`/`queueNext` fields. -/
+`.blockedOnReply` state) survives the rewrite. This is the frame for ring-link rewrites, which touch only the wait-ring link fields. -/
 theorem storeObject_modifiedTcbPreservingOwner_donationOwnerFrame
     (st st' : SystemState) (id : SeLe4n.ObjId) (origTcb newTcb : TCB)
     (hOrig : st.objects[id]? = some (.tcb origTcb))
@@ -6133,9 +6063,9 @@ theorem endpointReceiveDual_preserves_donationOwnerUnique
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D6: `endpointReceiveDual` preserves `donationOwnerValid`.
 
-Rendezvous (sendQ head present): pop the sender + set it `.blockedOnReply` (Call leg) or
+Rendezvous (send side head present): pop the sender + set it `.blockedOnReply` (Call leg) or
 `.ready` (Send leg) + complete the receiver `.ready`. Both rewritten threads are framed by
-`donationOwnerFrame`: the sender is the sendQ **head**, hence `.blockedOnSend`/`.blockedOnCall`
+`donationOwnerFrame`: the sender is the send side **head**, hence `.blockedOnSend`/`.blockedOnCall`
 by `hQHBC` (never a `.blockedOnReply` owner), and the running `receiver` is `.ready`
 (`hReceiverReady`) — so it is neither the dequeued sender (ruling out the Call-leg corner where
 the receiver-store would overwrite a just-set `.blockedOnReply`) nor a pre-existing owner.
@@ -6178,7 +6108,7 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
           have hHeadEq : ep.sendHead = some pair.1 := by
             exact endpointQueuePopHead_returns_head endpointId false st ep pair.1 pair.2.2 hObj hPop
           have hHeadBlk := (hQHBC endpointId ep pair.1 pair.2.1 hObj hHeadObj).2 hHeadEq
-          -- The sender (`pair.1`) is the sendQ head, hence `.blockedOnSend`/`.blockedOnCall`,
+          -- The sender (`pair.1`) is the send side head, hence `.blockedOnSend`/`.blockedOnCall`,
           -- never `.blockedOnReply` — so the sender-store frames the owner side.
           have hSenderNotReplyPop : ∀ (tcb : TCB), pair.2.2.objects[pair.1.toObjId]? = some (.tcb tcb) →
               ∀ ep', tcb.ipcState ≠ .blockedOnReply ep' := by
@@ -6274,7 +6204,7 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
                     intro tcb hTcb ep'
                     by_cases hRS : receiver = pair.1
                     · -- receiver = dequeued sender is impossible: a running receiver is `.ready`,
-                      -- the sendQ-head sender is `.blockedOnCall`.
+                      -- the send-side head sender is `.blockedOnCall`.
                       exfalso
                       have hReady := hReceiverReady pair.2.1 (hRS ▸ hHeadObj)
                       rw [hSenderIpc] at hReady; cases hReady
@@ -7098,7 +7028,7 @@ open SeLe4n.Model.SystemState in
 /-- D6: `endpointCall` frames the SchedContext/owner side forward. Rendezvous: pop the receiver
 (queue-link) + wake it `.ready` + reschedule + block the caller `.blockedOnReply` + link the
 server-stashed reply + deschedule; block: enqueue the caller + `.blockedOnCall` + deschedule.
-The TCBs whose `ipcState` changes are the rendezvous receiver (receiveQ **head**, hence
+The TCBs whose `ipcState` changes are the rendezvous receiver (receive side **head**, hence
 `.blockedOnReceive` via `hQHBC`) and the running `caller` (`hCallerNotReply`) — neither a
 `.blockedOnReply` donation owner. The caller is *set* `.blockedOnReply` but was not one before,
 so no existing owner witness is lost; `linkServerStashedReply` preserves `ipcState`/binding. -/
@@ -7459,7 +7389,7 @@ open SeLe4n.Model.SystemState in
 /-- D6: `endpointSendDual` frames the SchedContext/owner side forward. Rendezvous: pop the
 receiver (queue-link rewrite) + set it `.ready` (`storeTcbReceiveComplete`) + reschedule; block:
 enqueue the sender + set it `.blockedOnSend` + deschedule. The two TCBs whose `ipcState`
-changes are the rendezvous receiver — the receiveQ **head**, hence `.blockedOnReceive` by
+changes are the rendezvous receiver — the receive side **head**, hence `.blockedOnReceive` by
 `hQHBC : queueHeadBlockedConsistent` — and the running `sender` (`hSenderNotReply`); neither is a
 `.blockedOnReply` donation owner, so every owner witness survives. -/
 theorem endpointSendDual_donationOwnerFrame
@@ -8224,7 +8154,7 @@ from the pre-state. Neither arm creates or consumes a caller↔Reply edge, so th
 whole proof is a linkage *frame*; the only obligation is that each rewritten
 thread is unlinked.
 
-* Rendezvous: the receiver is the `receiveQ` **head**, so
+* Rendezvous: the receiver is the receive side **head**, so
   `queueHeadBlockedConsistent` puts it at `.blockedOnReceive`.
 * Block: the sender is the running syscall caller, which `hSenderNotReply` puts
   outside `.blockedOnReply`.
@@ -8267,7 +8197,7 @@ theorem endpointSendDual_preserves_replyCallerLinkageReciprocal
               popTcb hObjInv hPop
             have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt endpointId true st st1
               receiver popTcb hObjInv hPop
-            -- the popped receiver was the `receiveQ` head, hence `.blockedOnReceive`
+            -- the popped receiver was the receive side head, hence `.blockedOnReceive`
             have hIsHead : ep.recvHead = some receiver :=
               endpointQueuePopHead_returns_head endpointId true st ep receiver st1 hObj hPop
             have hRecvUnlinked : ∀ tcb, st.objects[receiver.toObjId]? = some (.tcb tcb) →
@@ -8313,7 +8243,7 @@ from the pre-state.
 
 The blocking branch is a pure frame (the caller becomes `.blockedOnCall`, never
 linked). The rendezvous branch is a frame **up to the link**: pop, ready the
-receiver (the `receiveQ` head, hence `.blockedOnReceive` and so unlinked), wake
+receiver (the receive side head, hence `.blockedOnReceive` and so unlinked), wake
 it, and block the caller `.blockedOnReply` (unlinked by `hCallerNotReply`) — none
 of which touches a caller↔Reply edge. `linkServerStashedReply` then *creates*
 exactly one, reciprocally, and its `.blockedOnReply` obligation on the caller is
@@ -8462,7 +8392,7 @@ obligation on that caller is *derived* from the store immediately before it. The
 **Send** rendezvous and the **block** branch are pure linkage frames.
 
 Every rewritten thread is unlinked where it has to be: the dequeued sender is the
-`sendQ` **head**, so `queueHeadBlockedConsistent` puts it at `.blockedOnSend` or
+the send side **head**, so `queueHeadBlockedConsistent` puts it at `.blockedOnSend` or
 `.blockedOnCall`, and the running receiver is `.ready`. The same two facts give
 `receiver ≠ sender`, which the Call branch needs — readying the just-linked caller
 would tear the edge it had only in the case the two coincide, and they cannot. -/
@@ -11721,7 +11651,7 @@ open SeLe4n.Model.SystemState in
 * **Rendezvous branch** — a waiting sender is dequeued and the message delivered.
   No stash is established; the receiver- and sender-completions move threads to
   `.ready` / `.blockedOnReply` (never `.blockedOnReceive`), so PRR frames provided
-  those threads were not mid-receive-stash. The dequeued head is a `sendQ` head,
+  those threads were not mid-receive-stash. The dequeued head is a send-side head,
   hence `.blockedOnSend` / `.blockedOnCall` (`hQHBC : queueHeadBlockedConsistent` —
   trivially available in the bundle), never `.blockedOnReceive`. The completing
   receiver is the running thread (`hReceiverNotRecv`, a real precondition — needed
@@ -11761,7 +11691,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
           have hP1 : pendingReceiveReplyWellFormed pair.2.2 :=
             endpointQueuePopHead_preserves_pendingReceiveReplyWellFormed endpointId false st pair.2.2 pair.1 _ hObjInv hInv hPop
           -- `pair.2.1` is the dequeued head's *pre-state* TCB; by `queueHeadBlockedConsistent`
-          -- a sendQ head is `.blockedOnSend`/`.blockedOnCall`, never `.blockedOnReceive`.
+          -- a send side head is `.blockedOnSend`/`.blockedOnCall`, never `.blockedOnReceive`.
           have hHeadPre : st.objects[pair.1.toObjId]? = some (.tcb pair.2.1) :=
             endpointQueuePopHead_returns_pre_tcb endpointId false st ep pair.1 pair.2.1 pair.2.2 hObj hPop
           have hHeadIsHead : ep.sendHead = some pair.1 := by
@@ -12354,7 +12284,7 @@ theorem endpointReceiveDual_preserves_ipcInvariantFull
     (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
     ipcInvariantFull st' := by
   -- IPC de-threading D6: `donationOwnerValid` **established** from the pre-state — the rewritten
-  -- sender is the sendQ head (`.blockedOnSend`/`.blockedOnCall` via `hQHBC`) and the running
+  -- sender is the send side head (`.blockedOnSend`/`.blockedOnCall` via `hQHBC`) and the running
   -- receiver is `.ready` (`hReceiverReady`); the blocking branch returns the receiver's *own*
   -- donation (`cleanupPreReceiveDonation`, sound by `donationOwnerUnique`).
   have hDOVest := endpointReceiveDual_preserves_donationOwnerValid st st' endpointId receiver senderId
@@ -12400,7 +12330,7 @@ theorem endpointCall_preserves_ipcInvariantFull
     (hStep : endpointCall endpointId caller payload st = .ok ((), st')) :
     ipcInvariantFull st' := by
   -- IPC de-threading D6: `donationOwnerValid` **established** from the pre-state — the rewritten
-  -- receiver is the receiveQ head (`.blockedOnReceive` via `hRings.queueHeadBlockedConsistent`) and
+  -- receiver is the receive side head (`.blockedOnReceive` via `hRings.queueHeadBlockedConsistent`) and
   -- the caller is running (`hCallerNotReply`); the caller is *set* `.blockedOnReply` but was not
   -- one before, so no existing owner witness is lost.
   have hDOVest := endpointCall_preserves_donationOwnerValid st st' endpointId caller payload
@@ -12448,7 +12378,7 @@ theorem endpointSendDual_preserves_ipcInvariantFull
     (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
     ipcInvariantFull st' := by
   -- IPC de-threading D6: `donationOwnerValid` **established** from the pre-state — the only
-  -- TCBs rewritten are the rendezvous receiver (the receiveQ head, `.blockedOnReceive` via
+  -- TCBs rewritten are the rendezvous receiver (the receive side head, `.blockedOnReceive` via
   -- `hRings.queueHeadBlockedConsistent`) and the running `sender` (`hSenderNotReply`), neither a
   -- `.blockedOnReply` donation owner.
   have hDOVest := endpointSendDual_preserves_donationOwnerValid st st' endpointId sender payload
@@ -13702,8 +13632,7 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull
 
 -- ============================================================================
 -- IPC de-threading D8: `*WithCaps` wiring establishers for the cap-transfer-touched
--- conjuncts (`allPendingMessagesBounded` / `endpointQueueNoDup` /
--- `ipcStateQueueMembershipConsistent`). Each composes the base transition's
+-- conjunct (`allPendingMessagesBounded`). Each composes the base transition's
 -- pre-state establish (`st → stMid`) with the cap-transfer frame (`stMid → st'`),
 -- so the `*WithCaps` `ipcInvariantFull` bundles no longer thread these post-state
 -- hypotheses.

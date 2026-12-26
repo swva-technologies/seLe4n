@@ -376,7 +376,7 @@ open SeLe4n.Kernel.Concurrency
 #check @sendSignalOnCore_preserves_ipcInvariantFull
 #check @notificationSignalBoundOnCore_schedLinkFrame
 #check @notificationSignalOnCore_schedLinkFrame
-#check @SchedLinkFrame.endpointQueueRemoveDual
+#check @SchedLinkFrame.endpointQueueRemoveStep
 #check @schedContextBindPerform_preserves_objects_invExt
 #check @maybeDonateSchedContext_preserves_objects_invExt
 #check @notificationSignalBoundCrossCoreDispatchChecked_induct
@@ -2472,7 +2472,7 @@ open SeLe4n.Kernel.Architecture
 #check @endpointReplyRecv_preserves_ipcSchedulerContractPredicates_smp
 #check @notificationSignal_preserves_ipcSchedulerContractPredicates_smp
 #check @notificationWait_preserves_ipcSchedulerContractPredicates_smp
-#check @endpointQueueRemoveDual_preserves_ipcSchedulerContractPredicates_smp
+#check @endpointQueueRemoveStep_preserves_ipcSchedulerContractPredicates_smp
 #check @advanceTimerState_preserves_registerDecodeConsistent_smp
 #check @writeRegisterState_preserves_registerDecodeConsistent_smp
 #check @timerTick_preserves_schedContextRunQueueConsistent_smp

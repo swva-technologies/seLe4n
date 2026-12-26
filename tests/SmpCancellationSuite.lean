@@ -1100,12 +1100,12 @@ private def runMidQueueSpliceChecks : IO Unit := do
       -- queue again, an authority-crossing denial of service on a passive
       -- server behind it.  The regression is stated as the removal succeeding.
       assertBool "the successor can still be dequeued by the dual removal"
-        (match endpointQueueRemoveDual epId false nextTid st' with
+        (match endpointQueueRemoveStep epId false nextTid st' with
          | .ok _ => true
          | .error _ => false)
       -- ... and so can the promoted predecessor, which is the queue head.
       assertBool "the predecessor can still be dequeued by the dual removal"
-        (match endpointQueueRemoveDual epId false prevTid st' with
+        (match endpointQueueRemoveStep epId false prevTid st' with
          | .ok _ => true
          | .error _ => false)
       -- Head/tail survive; the queue-mates stay blocked and keep their homes.
