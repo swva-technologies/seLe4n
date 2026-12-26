@@ -927,8 +927,8 @@ mod tests {
             Err(PhysicalWriteRefusal::InterruptLineRefused(2))
         );
         assert_eq!(
-            decode_physical_write(6, RAM_PAGE, 0, covered),
-            Err(PhysicalWriteRefusal::UnknownTag(6))
+            decode_physical_write(7, RAM_PAGE, 0, covered),
+            Err(PhysicalWriteRefusal::UnknownTag(7))
         );
     }
 

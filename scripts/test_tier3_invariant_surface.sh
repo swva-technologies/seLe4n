@@ -6704,32 +6704,34 @@ run_check "INVARIANT" rg -n '^pub fn ic_invalidate_page_inner_shareable' rust/se
 run_check "INVARIANT" rg -n '^pub const ICACHE_LINES_PER_PAGE' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n 'fn test_ic_invalidate_page_line_count' rust/sele4n-hal/src/cache.rs
 # SM7.D.1 emission ledger: the runtime gets the model's exact operand.
-run_check "INVARIANT" rg -n '  pendingIcacheMaintenance :' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n '^def recordIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^noncomputable def clearIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n '^  icacheOwedCode : UInt8 := 0$' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '^  icacheOwedPage : SeLe4n\.PAddr' SeLe4n/Model/State.lean
+run_check "INVARIANT" rg -n '^structure IcacheOwed($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def recordIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n -U '^def clearIcacheMaintenance \(st : SystemState\) : SystemState :=\n  \{ st with icacheOwedCode := 0 \}$' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_of_nil($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-# SM7.D ledger soundness: `iallu` is NOT a top element (it issues no DC CVAU),
-# so the ledger is a list under a coverage preorder, never a lossy join.
-run_check "INVARIANT" rg -n '^def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+# SM7.D coverage: `iallu` is NOT a top element (it issues no DC CVAU), which is
+# why the unify rides the physical-write ledger and the slot holds invalidates only.
+run_check "INVARIANT" rg -n '^noncomputable def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_unifyPage($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.covers_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^(noncomputable )?def recordIcacheMaintenanceList($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_mem_of_mem($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^theorem record_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^theorem record_keeps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_negative_check "INVARIANT" rg -n 'recordIcacheMaintenanceList' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" bash -c "! rg -q 'ICacheInvalidation.join' SeLe4n/Kernel/Architecture/CacheInvalidation.lean"
 # SM7.D re-type clean-to-PoU: the scrub's zeroing stores must reach the Point of
 # Unification BEFORE the instruction caches are invalidated, or the next fetch
 # re-fills from the previous owner's content.  `iallu` cannot discharge that.
 run_check "INVARIANT" rg -n '  \| cleanRangeIallu \(base : SeLe4n\.PAddr\) \(size : Nat\)' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^def byteRangeContains($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^noncomputable def byteRangeContains($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem byteRangeContains_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_cleanRangeIallu($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.unifyPage_not_covers_cleanRangeIallu($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def ICacheInvalidation.isDomainWide' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def ICacheInvalidation.toSize' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^noncomputable def getObjectType\?' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n '^def dischargesPoUClean($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+run_check "INVARIANT" rg -n '^noncomputable def dischargesPoUClean($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem dischargesPoUClean_isDomainWide($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^def kernelCodeWriteEmitted($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 # WS-BP BP4.5: the boot image's clean-to-PoU is emitted, so no kernel code-write
@@ -7168,11 +7170,11 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem icBroadcastViews_eq_ghost($|[ (
 run_check "INVARIANT" rg -n '^def vspaceUnmapPageWithShootdownAndIcacheBroadcast($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
 run_check "INVARIANT" rg -n 'vspaceUnmapPageWithShootdownAndIcacheBroadcast' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 # SM7.D FFI + Rust HAL realisation (broadcast primitives + fail-closed decode).
 run_check "INVARIANT" rg -n '^opaque ffiIcIalluIs($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^noncomputable def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^pub fn ic_ivau' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_all_inner_shareable' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub const fn decode_icache_invalidation' rust/sele4n-hal/src/cache.rs
@@ -8250,7 +8252,7 @@ run_check "INVARIANT" rg -n '^@\[simp\] theorem toList_dropFront($|[ ({:\[\]])' 
 run_check "INVARIANT" rg -n '^theorem bounded \(r : AuditRing\) : auditLogBounded r\.toList' SeLe4n/Kernel/InformationFlow/AuditRecord.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem recordedSince_eq_ring($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TaintPropagation.lean
 run_check "INVARIANT" rg -n '^theorem SystemState\.withFreshAuditRing_eq($|[ ({:\[\]])' SeLe4n/Model/State.lean
-run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)\.withFreshIcacheLedger$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n -U '^    \(\(Architecture\.withShootdownSparesSeeded\n      st\)\.withFreshAuditRing\.withFreshRefusalLedger\.withFreshPerCoreSlots\.withFreshPhysicalWrites\n      \|>\.withFreshIrqLines\)$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_copy($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_inPlace_delete($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean
 run_check "INVARIANT" rg -n '^theorem irqHandlerSetNotification_ok_cases($|[ ({:\[\]])' SeLe4n/Kernel/Capability/IrqControl.lean

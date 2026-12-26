@@ -484,6 +484,10 @@ run_check "HYGIENE" python3 "${SCRIPT_DIR}/kernel_image_report.py" --self-test
 # calling PE is the only one that needs the entry gone.
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_tlbi_broadcast_discipline.py" --self-test
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_tlbi_broadcast_discipline.py"
+# The physical-write ledger's tags: `PhysicalWrite.tag` in Lean equals the
+# HAL's `PHYSICAL_WRITE_*` decode constants, constructor by constructor.
+run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_physical_write_tags.py" --self-test
+run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_physical_write_tags.py"
 
 # The unsafe-justification gate (post-landing audit of WS-RM, v0.35.9).
 # `CLAUDE.md` stated the HAL's discipline -- every unsafe block carries a

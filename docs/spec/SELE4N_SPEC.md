@@ -869,6 +869,19 @@ the boot path because its extent is the link's rather than the model's.
   `carveZeroFrame_discharges_carveScrub_obligation` ties it to the carve, and
   the HAL's `user_translation::apply_physical_write` performs it as its last
   step, after the store and its `DSB ISH`.
+- **The instruction-cache ledger.**  What an unmap owes is two
+  words of kernel state, a code and a page (`IcacheOwed`): code 0 owes nothing,
+  code 1 owes one page's `IC IVAU`, any other code owes `IC IALLUIS`.  A
+  single-page unmap of an executable mapping records that page; a second page in
+  the same commit turns the ledger into `IC IALLUIS`
+  (`IcacheOwed.record_covered`), so a teardown that unmaps several executable
+  pages (a revoke or a delete) invalidates the whole instruction cache on every
+  core.  Either way the
+  maintenance completes before the syscall returns, so before the page can be
+  reused or remapped.  The page unify of `.vspaceUnifyInstruction` (`DC CVAU`,
+  then `IC IVAU`) is a physical write, `PhysicalWrite.unifyPage` (tag 6): it
+  stores nothing and its maintenance is the unify, which the HAL performs in
+  ledger order with the commit's other writes.
 - **The marker.**  `kernelCodeWriteEmitted` is `true` at all three sites and
   `kernelCodeWriteSites_all_emitted` states it, replacing the partition marker
   `kernelCodeWriteSites_emission_pending`.  The clean executes on every PR since
