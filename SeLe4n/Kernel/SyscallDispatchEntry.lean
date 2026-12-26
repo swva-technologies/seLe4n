@@ -171,11 +171,12 @@ round holder, and halting is the safe verdict (proceeding without the
 round would be the SMP-C4 hazard). -/
 def acquireShootdownRoundLockServicingSelf
     (execCore : Concurrency.CoreId) : BaseIO Unit := do
-  let rec go : Nat → BaseIO Unit
-    | 0 => haltFailClosed "WS-SM SM7.B.7: shootdown round-lock acquire \
+  -- The fuel is counted on a word, so a turn subtracts no number.
+  let rec go (fuel : UInt64) : BaseIO Unit :=
+    if hz : fuel = 0 then haltFailClosed "WS-SM SM7.B.7: shootdown round-lock acquire \
         exhausted its fuel — the in-flight round's holder is wedged; \
         halting fail-closed"
-    | fuel + 1 => do
+    else do
         if (← Concurrency.shootdownRoundLockTryAcquire) then
           pure ()
         else
@@ -188,8 +189,13 @@ def acquireShootdownRoundLockServicingSelf
           -- publish between them and make the acknowledgment name a
           -- round this core never serviced (WS-SM SM7.F.3).
           let _ ← Concurrency.shootdownSelfServiceRound execCore
-          go fuel
-  go shootdownRoundLockAcquireFuel
+          go (fuel - 1)
+    termination_by fuel.toNat
+    decreasing_by
+      have h0 : fuel.toNat ≠ 0 := fun e => hz (UInt64.toNat_inj.mp (by simpa using e))
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp; omega
+  go shootdownRoundLockAcquireFuel.toUInt64
 
 /-- **WS-SM SM7.B (debt (1))**: publish a round's collapsed operand list
 into the Rust per-descriptor mailbox under the seqlock discipline —
