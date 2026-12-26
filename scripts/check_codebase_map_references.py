@@ -85,9 +85,24 @@ def lean_name(module: str, full: str, private: bool) -> str:
     return f"_private.{module}.0.{full}" if private else full
 
 
-def read_index(path: Path) -> dict[tuple[int, int], set[str]]:
-    """What the elaborator resolved at each place: 1-based line, 0-based
-    column -> constants (`#local` for a local variable)."""
+def code_point_column(line: str, units: int) -> int:
+    """The code point column of UTF-16 column `units` on `line`: the index
+    records LSP positions, which count UTF-16 code units, while the reader
+    counts code points, and the two part at the first character outside the
+    Basic Multilingual Plane."""
+    seen = 0
+    for i, ch in enumerate(line):
+        if seen >= units:
+            return i
+        seen += 2 if ord(ch) > 0xFFFF else 1
+    return len(line) + (units - seen)
+
+
+def read_index(path: Path, text: str) -> dict[tuple[int, int], set[str]]:
+    """What the elaborator resolved at each place in the module whose source
+    is `text`: 1-based line, 0-based code point column -> constants (`#local`
+    for a local variable)."""
+    lines = text.split("\n")
     data = json.loads(path.read_text())
     if data.get("version") not in ILEAN_VERSIONS:
         raise SystemExit(f"{path}: .ilean version {data.get('version')!r} is not one this gate reads")
@@ -101,16 +116,23 @@ def read_index(path: Path) -> dict[tuple[int, int], set[str]]:
         if info.get("definition"):
             places.append(info["definition"])
         for r in places:
-            at.setdefault((r[0] + 1, r[1]), set()).add(target)
+            line = lines[r[0]] if r[0] < len(lines) else ""
+            at.setdefault((r[0] + 1, code_point_column(line, r[1])), set()).add(target)
     return at
 
 
 def readings(name: str, kinds: dict[str, str]) -> set[str]:
-    """The names the map may record a reference to constant `name` under."""
+    """The names the map may record a reference to constant `name` under.
+
+    A constant the map lists (`kinds` has it) is recorded under its own name
+    only.  One it does not list, a constructor, a field or a constant the
+    elaborator generates, is recorded as the declaration it belongs to."""
     out = {name}
     work = [name]
     while work:
         n = work.pop()
+        if n in kinds:
+            continue               # a listed declaration: its own name, nothing else
         if n.startswith("_private."):
             # `_private.<Module>.0.T.mk`: a private constructor of a public
             # type is recorded as the type.
@@ -135,11 +157,11 @@ def readings(name: str, kinds: dict[str, str]) -> set[str]:
     return out
 
 
-def compare(by_module: dict, build: Path, kinds: dict[str, str],
+def compare(by_module: dict, build: Path, kinds: dict[str, str], texts: dict[str, str],
             called: dict | None = None) -> dict:
     """Hold the reader's sites (`build_declarations(..., sites=True)`) to the
     `.ilean` files under `build`.  `kinds` maps Lean's name of each declaration
-    to its kind; `called`, when given, is a map's recorded `called` per
+    to its kind and `texts` each module's source; `called`, when given, is a map's recorded `called` per
     `(module, full name, line)`, which must be what the sites produce."""
     out = {"missing": [], "stale": [], "bad": [], "matched": 0, "unelaborated": 0}
     for module, decls in by_module.items():
@@ -147,7 +169,7 @@ def compare(by_module: dict, build: Path, kinds: dict[str, str],
         if not path.is_file():
             out["missing"].append(module)
             continue
-        at = read_index(path)
+        at = read_index(path, texts[module])
         for full, private, line, sites in decls:
             if called is not None:
                 recorded = called.get((module, full, line))
@@ -206,6 +228,12 @@ def pickY : Y := Y.of_eq 2
 
 def readX (h : X) : Nat := h.n
 
+def shadow (x : X) : Nat := (fun (x : Y) => x.n) ⟨1⟩ + x.n
+
+def 𝒜 : Nat := 2
+
+def wide : Nat := 𝒜 + 𝒜.succ
+
 end Fix
 """,
 }
@@ -246,7 +274,7 @@ def self_test() -> int:
             if not ok:
                 failures.append(what)
 
-        r = compare(by_module, build, kinds)
+        r = compare(by_module, build, kinds, FIXTURES)
         expect(not r["missing"] and not r["bad"] and r["matched"] >= 4,
                f"the planted modules disagree with their index: {r}")
         expect("_private.Fix.A.0.Fix.twin" in site_names[("Fix.A", "Fix.useA")],
@@ -260,6 +288,16 @@ def self_test() -> int:
         expect("Fix.X" in site_names[("Fix.B", "Fix.readX")],
                "the field `h.n` of a binder stated as `X` was not resolved")
 
+        shadow_sites = [site for m, decls in by_module.items() if m == "Fix.B"
+                        for full, _, _, sites in decls if full == "Fix.shadow" for site in sites]
+        expect(not any(col > 40 for _, col, _ in shadow_sites),
+               "a field access on a shadowed binder was resolved by a type it may not have")
+        wide = [(ln, col) for m, decls in by_module.items() if m == "Fix.B"
+                for full, _, _, sites in decls if full == "Fix.wide" for ln, col, _ in sites]
+        index = read_index(build / "Fix" / "B.ilean", FIXTURES["Fix.B"])
+        expect(len(wide) >= 2 and all(site in index for site in wide),
+               "a reference after a character outside the BMP missed its index entry")
+
         def planted(module: str, full: str, edit) -> dict:
             return {m: [(f, p, ln, edit(sites) if (m, f) == (module, full) else sites)
                         for f, p, ln, sites in decls]
@@ -269,14 +307,21 @@ def self_test() -> int:
         swapped = planted("Fix.B", "Fix.useB", lambda sites: [
             (ln, col, "_private.Fix.A.0.Fix.twin" if n.endswith(".twin") else n)
             for ln, col, n in sites])
-        expect(bool(compare(swapped, build, kinds)["bad"]),
+        expect(bool(compare(swapped, build, kinds, FIXTURES)["bad"]),
                "a private twin written under the other module's name passed")
         guessed = planted("Fix.B", "Fix.pickX", lambda sites: sites + [(9, 17, "Fix.Y.of_eq")])
-        expect(bool(compare(guessed, build, kinds)["bad"]),
+        expect(bool(compare(guessed, build, kinds, FIXTURES)["bad"]),
                "`.of_eq` resolved to the wrong candidate passed")
         right = planted("Fix.B", "Fix.pickX", lambda sites: sites + [(9, 17, "Fix.X.of_eq")])
-        expect(not compare(right, build, kinds)["bad"],
+        expect(not compare(right, build, kinds, FIXTURES)["bad"],
                "`.of_eq` resolved to Lean's own candidate failed")
+        as_type = planted("Fix.B", "Fix.pickY", lambda sites: [
+            (ln, col, "Fix.Y" if n == "Fix.Y.of_eq" else n) for ln, col, n in sites])
+        expect(bool(compare(as_type, build, kinds, FIXTURES)["bad"]),
+               "a listed definition in a type's namespace recorded as the type passed")
+        shadowed = planted("Fix.B", "Fix.shadow", lambda sites: sites + [(15, 57, "Fix.Y")])
+        expect(bool(compare(shadowed, build, kinds, FIXTURES)["bad"]),
+               "the outer binder's field recorded as the shadowing binder's type passed")
     for f in failures:
         print(f"FAIL: {f}")
     if not failures:
@@ -307,7 +352,7 @@ def main() -> int:
     committed = json.loads(Path(args.map).read_text(encoding="utf-8"))
     called = {(m["module"], d["full_name"], d["line"]): set(d["called"])
               for m in committed["modules"] for d in m["declarations"] if d.get("full_name")}
-    r = compare(by_module, Path(args.build), kinds_of(committed["modules"]), called)
+    r = compare(by_module, Path(args.build), kinds_of(committed["modules"]), sources, called)
 
     status = 0
     if r["missing"]:

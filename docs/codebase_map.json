@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-l2665f",
-      "commit_sha": "c94a79975aff8a7ed537ba73917ce6baeb766851",
-      "tree_sha": "a6cd2a65b32d8c93a89d21cd4d2cfd54b9f12b7b",
-      "committed_at_utc": "2026-12-26T14:54:51+00:00"
+      "commit_sha": "319e1153d1f6244f7fdb0885d7b83f2c8090f71e",
+      "tree_sha": "c38a7fbd8ab3a78ea38bd5a51e5e182a1efaeb6f",
+      "committed_at_utc": "2026-12-26T16:25:34+00:00"
     }
   },
   "source_sync": {
@@ -4530,7 +4530,6 @@
             "SeLe4n.Kernel.tcbBindNotificationArm",
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId"
           ]
@@ -32627,7 +32626,6 @@
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeUntypedRetypeArgs",
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeVSpaceUnifyInstructionArgs",
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordBound",
-            "SeLe4n.Slot.toNat",
             "_private.SeLe4n.Kernel.Architecture.SyscallArgDecode.0.SeLe4n.Kernel.Architecture.SyscallArgDecode.stubDecoded"
           ]
         },
@@ -50915,9 +50913,7 @@
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.asidLookup",
-            "SeLe4n.Model.TableEntries.entryIs",
             "SeLe4n.Model.VSpaceRoot",
-            "SeLe4n.Model.VSpaceRoot.mappingEpochs",
             "SeLe4n.ObjId",
             "SeLe4n.VAddr"
           ]
@@ -57241,7 +57237,6 @@
             "SeLe4n.Kernel.deleteLoopK_eq",
             "SeLe4n.Kernel.deleteLoopStops",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.slotLinkNodeWord",
             "SeLe4n.ObjId",
             "SeLe4n.Slot"
           ]
@@ -64024,7 +64019,6 @@
             "SeLe4n.Model.CapDerivationTree.swapSlot_of_ne",
             "SeLe4n.Model.CapDerivationTree.swapSlot_right",
             "SeLe4n.Model.Capability",
-            "SeLe4n.Model.Capability.withoutMapping",
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.slotCap",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -66950,7 +66944,6 @@
             "SeLe4n.Kernel.deleteUnit_chain",
             "SeLe4n.Kernel.slotCapAt_ne_none_of_firstChild",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.slotCapAt",
             "SeLe4n.ObjId",
             "SeLe4n.Slot"
           ]
@@ -93318,7 +93311,6 @@
             "SeLe4n.Kernel.Concurrency.applySequential",
             "SeLe4n.Kernel.Concurrency.applySequential_cons",
             "SeLe4n.Kernel.Concurrency.objStoreEquiv",
-            "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SystemState"
           ]
         },
@@ -102179,7 +102171,6 @@
             "SeLe4n.Kernel.schedContextReturnLinks",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.markReschedulePendingOnCore",
             "SeLe4n.Model.SystemState.updateTcb",
             "SeLe4n.SchedContextId.linkIs",
             "SeLe4n.ThreadId",
@@ -104682,7 +104673,6 @@
             "SeLe4n.Kernel.refillSchedContext",
             "SeLe4n.Kernel.refillWakeOnCore",
             "SeLe4n.Kernel.replenishWakeTarget",
-            "SeLe4n.MachineState",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB.isRunnable",
@@ -118745,7 +118735,6 @@
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.Model.TCB.of_withoutLinks_eq",
-            "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.ObjId",
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId",
@@ -131521,7 +131510,6 @@
             "SeLe4n.Model.SystemState.updateTcb",
             "SeLe4n.Model.SystemState.updateTcb_eq_mapTcbInPlace",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.withoutRunLinks",
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.toObjId",
             "SeLe4n.ThreadId",
@@ -144615,7 +144603,6 @@
             "SeLe4n.Kernel.ipcBufferReadsAgree",
             "SeLe4n.Kernel.ipcBufferViewOf",
             "SeLe4n.Model.KernelObject",
-            "SeLe4n.Model.KernelObject.withoutRunLinks",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.objectsAgreeOffRunLinks"
           ]
@@ -152412,10 +152399,7 @@
             "SeLe4n.Model.KernelObject.withoutRunLinks",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.objectsAgreeOffRunLinks",
-            "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.replyObject",
-            "SeLe4n.Model.TCB.schedContextBinding"
+            "SeLe4n.Model.TCB"
           ]
         },
         {
@@ -155504,7 +155488,6 @@
             "SeLe4n.Kernel.ipcBufferReadsAgree",
             "SeLe4n.Kernel.ipcBufferViewOf",
             "SeLe4n.Model.KernelObject",
-            "SeLe4n.Model.KernelObject.withoutRelease",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.objectsAgreeOffReleaseLinks"
           ]
@@ -157245,7 +157228,6 @@
             "SeLe4n.Model.SystemState.updateSchedContext",
             "SeLe4n.Model.SystemState.updateSchedContextImpl",
             "SeLe4n.Model.SystemState.updateSchedContext_eq_impl",
-            "SeLe4n.Model.SystemState.updateTcb",
             "SeLe4n.Model.SystemState.updateTcb_eq_mapTcbInPlace",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.withoutRunLinks",
@@ -162521,7 +162503,6 @@
             "SeLe4n.ReplyId.toObjId",
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.linkIs_iff",
-            "SeLe4n.SchedContextId.val",
             "SeLe4n.SchedContextId.val_eq_zero_iff",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.toObjId"
@@ -177928,7 +177909,6 @@
             "SeLe4n.Model.SystemState.consumeCallerReply",
             "SeLe4n.Model.SystemState.consumeCallerReply_eq_link",
             "SeLe4n.Model.SystemState.consumeReply",
-            "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.Model.SystemState.updateSchedContext",
             "SeLe4n.Model.SystemState.updateTcb",
             "SeLe4n.Model.TCB",
@@ -178036,7 +178016,6 @@
             "SeLe4n.Model.SystemState.updateTcb_eq_of_some",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.pendingReceiveReply",
             "SeLe4n.Model.TCB.replyObject",
             "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.Model.TCB.spaceCells",
@@ -178523,8 +178502,7 @@
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.SchedContextId",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.toObjId"
+            "SeLe4n.ThreadId"
           ]
         },
         {
@@ -178534,7 +178512,6 @@
           "line": 752,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
-            "SeLe4n.Kernel.SchedContextBinding.scId?",
             "SeLe4n.Kernel.donationReadAgreement_of_tcbFieldUpdateAgree",
             "SeLe4n.Kernel.insertObjects_getElem_ne",
             "SeLe4n.Kernel.insertObjects_getElem_self",
@@ -180483,7 +180460,6 @@
             "SeLe4n.Kernel.NtfnFrame.trans",
             "SeLe4n.Kernel.ReachFieldFrame.of_agreeOffReleaseLinks",
             "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.Reply.next",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated_agree",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks",
@@ -186341,7 +186317,6 @@
           "line": 1005,
           "called": [
             "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyObject",
@@ -187636,7 +187611,6 @@
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.Reply.next",
-            "SeLe4n.Kernel.Reply.prev",
             "SeLe4n.Kernel.ReplyStackLink",
             "SeLe4n.Kernel.donationChainWalk",
             "SeLe4n.Kernel.donationChainWalk_succ_some",
@@ -188442,7 +188416,6 @@
             "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.Model.TCB.replyObject",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
@@ -189005,7 +188978,6 @@
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId"
           ]
@@ -189649,7 +189621,6 @@
           "line": 5174,
           "called": [
             "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyObject",
@@ -198500,7 +198471,6 @@
           "line": 555,
           "called": [
             "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.pendingMessageReadAgrees",
             "SeLe4n.Kernel.sameNotificationBindings",
@@ -199309,7 +199279,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId",
             "SeLe4n.ValidThreadId"
@@ -199332,7 +199301,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId",
             "SeLe4n.ValidThreadId"
@@ -209112,8 +209080,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.waitNextCode",
-            "SeLe4n.Model.TCB.waitPrevCode",
             "SeLe4n.Model.ThreadIpcState.ringHolderFits",
             "SeLe4n.Model.ThreadIpcState.ringWait?",
             "SeLe4n.ObjId",
@@ -209231,8 +209197,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.waitNextCode",
-            "SeLe4n.Model.TCB.waitPrevCode",
             "SeLe4n.Model.ThreadIpcState.isRingHolder_of_fits",
             "SeLe4n.ObjId"
           ]
@@ -209251,8 +209215,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.waitNextCode",
-            "SeLe4n.Model.TCB.waitPrevCode",
             "SeLe4n.ObjId"
           ]
         },
@@ -210503,7 +210465,6 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Kernel.threadHomeCore",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getReply?",
@@ -215268,10 +215229,7 @@
             "SeLe4n.Model.SystemState.replyStashedAt",
             "SeLe4n.Model.SystemState.replyStashedAt_of_linkIs",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.Model.TCB.ipcState_eq_ready_iff",
-            "SeLe4n.Model.TCB.pendingReceiveReply",
-            "SeLe4n.Model.TCB.replyObject",
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.toObjId",
             "SeLe4n.ThreadId",
@@ -220670,7 +220628,6 @@
             "SeLe4n.Model.SystemState.currentDequeuedUnique",
             "SeLe4n.Model.SystemState.runQueueRefined",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -221594,7 +221551,6 @@
             "SeLe4n.Model.SystemState.currentDequeuedUnique",
             "SeLe4n.Model.SystemState.runQueueRefined",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -221653,7 +221609,6 @@
             "SeLe4n.Model.SystemState.currentDequeuedUnique",
             "SeLe4n.Model.SystemState.runQueueRefined",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -229232,7 +229187,6 @@
             "SeLe4n.Kernel.savedRegsUnwritten.of_storeObject_tcb_after",
             "SeLe4n.Kernel.savedRegsUnwritten.of_storeTcbIpcStateAndMessage",
             "SeLe4n.Kernel.savedRegsUnwritten.of_wakeThread",
-            "SeLe4n.Kernel.savedRegsUnwritten.trans",
             "SeLe4n.Kernel.sendQueueHead",
             "SeLe4n.Model.Endpoint.headOf",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -237852,7 +237806,6 @@
             "SeLe4n.Model.SystemState.currentDequeuedUnique",
             "SeLe4n.Model.SystemState.runQueueRefined",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -237910,7 +237863,6 @@
             "SeLe4n.Model.SystemState.currentDequeuedUnique",
             "SeLe4n.Model.SystemState.runQueueRefined",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -237970,7 +237922,6 @@
             "SeLe4n.Model.SystemState.currentDequeuedUnique",
             "SeLe4n.Model.SystemState.runQueueRefined",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -246779,8 +246730,6 @@
             "SeLe4n.Model.SystemState.updateTcb_preserves_objects_invExt",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.inactiveAfterCall",
-            "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.replyObject",
             "SeLe4n.Model.linkCallerReply_preserves_objects_invExt",
             "SeLe4n.Model.storeObject",
             "SeLe4n.ObjId",
@@ -254602,8 +254551,6 @@
             "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.waitNextCode",
-            "SeLe4n.Model.TCB.waitPrevCode",
             "SeLe4n.Model.storeObject_objects_eq",
             "SeLe4n.Model.storeObject_objects_ne",
             "SeLe4n.ObjId",
@@ -254630,8 +254577,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.waitNextCode",
-            "SeLe4n.Model.TCB.waitPrevCode",
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId"
@@ -255964,8 +255909,7 @@
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.ReplyId",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.toObjId"
+            "SeLe4n.ThreadId"
           ]
         }
       ]
@@ -265367,7 +265311,6 @@
             "SeLe4n.Model.storeObject_preserves_objects_invExt",
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.linkCode",
-            "SeLe4n.ReplyId.toObjId",
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.toObjId",
             "SeLe4n.ThreadId",
@@ -271707,8 +271650,7 @@
             "SeLe4n.Kernel.donationPopFrame",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.toObjId"
+            "SeLe4n.ThreadId"
           ]
         },
         {
@@ -297292,8 +297234,6 @@
             "SeLe4n.Kernel.Concurrency.LockSet",
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
-            "SeLe4n.Kernel.Concurrency.RwLockExecution.CostedCriticalSection",
-            "SeLe4n.Kernel.Concurrency.RwLockExecution.elapsed",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.noCancelIn",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.stateAt",
             "SeLe4n.Kernel.Concurrency.RwLockState",
@@ -305088,7 +305028,6 @@
             "SeLe4n.Kernel.projectRunnableOnCore",
             "SeLe4n.Kernel.storeAndQueueWrite.runEnqueueOnCore",
             "SeLe4n.Kernel.threadObservable",
-            "SeLe4n.Model.SchedulerState.runQueueOnCore",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.runEnqueueAdmits",
             "SeLe4n.Model.SystemState.runEnqueueAdmits_ne_zero",
@@ -340116,7 +340055,6 @@
             "SeLe4n.Kernel.Reply.next",
             "SeLe4n.Kernel.Reply.prev",
             "SeLe4n.Kernel.SchedContext",
-            "SeLe4n.Kernel.SchedContext.scReply",
             "SeLe4n.Kernel.donationChainFrom_congr_on_chain",
             "SeLe4n.Kernel.donationChainFrom_mem",
             "SeLe4n.Kernel.donationChainWellFormed",
@@ -351212,7 +351150,6 @@
             "SeLe4n.Kernel.untypedStage_childId_fresh",
             "SeLe4n.Kernel.untypedStage_ok_decompose",
             "SeLe4n.Model.CNode",
-            "SeLe4n.Model.CNode.insert",
             "SeLe4n.Model.CNode.withoutLinks",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.KernelObject.withoutLinks",
@@ -355062,7 +354999,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.VSpaceRoot",
             "SeLe4n.Model.VSpaceRoot.mapPage",
-            "SeLe4n.Model.VSpaceRoot.mapPageFresh",
             "SeLe4n.Model.storeObject_objects_eq",
             "SeLe4n.Model.storeObject_objects_ne",
             "SeLe4n.Model.storeObject_preserves_objects_invExt",
@@ -389041,7 +388977,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getObject?_eq_getElem",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.cspaceRootCap",
             "SeLe4n.Model.threadOperationCode",
             "SeLe4n.ReplyId",
             "SeLe4n.ThreadId",
@@ -396075,7 +396010,6 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.capabilityKeyFrame",
-            "SeLe4n.Kernel.capabilityKeyFrame.trans",
             "SeLe4n.Kernel.capabilityKeyFrame_refl",
             "SeLe4n.Kernel.keyFrame_storeObject_inert_after",
             "SeLe4n.Kernel.keyFrame_storeObject_tcbKeeping_after",
@@ -413099,7 +413033,6 @@
             "SeLe4n.Kernel.requeueEpWaiter_objects_off",
             "SeLe4n.Model.Notification.pendingBadge",
             "SeLe4n.Model.ObjectStore.invExt",
-            "SeLe4n.Model.RingNeighbours.Names",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getNotification?_eq_some_iff",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -413108,13 +413041,6 @@
             "SeLe4n.Model.SystemState.rewriteObject_objects_ne",
             "SeLe4n.Model.SystemState.updateTcb_objects_ne",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
-            "SeLe4n.Model.TCB.ringNeighbours",
-            "SeLe4n.Model.TCB.runLeadNextCode",
-            "SeLe4n.Model.TCB.runLeadPrevCode",
-            "SeLe4n.Model.TCB.waitNextCode",
-            "SeLe4n.Model.TCB.waitPrevCode",
-            "SeLe4n.Model.ThreadIpcState.ringWait?",
             "SeLe4n.ObjId",
             "SeLe4n.Priority",
             "SeLe4n.ThreadId",
@@ -414493,7 +414419,6 @@
           "line": 545,
           "called": [
             "SeLe4n.Kernel.SchedContext",
-            "SeLe4n.Kernel.SchedContext.boundThread",
             "SeLe4n.Model.SchedulerState.replenishQueueOnCore",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getSchedContext?",
@@ -414511,7 +414436,6 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContext",
-            "SeLe4n.Kernel.SchedContext.boundThread",
             "SeLe4n.Model.SchedulerState.replenishQueueOnCore",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getSchedContext?",
@@ -422630,7 +422554,6 @@
           "line": 91,
           "called": [
             "SeLe4n.Kernel.Budget",
-            "SeLe4n.Kernel.Budget.val",
             "SeLe4n.Kernel.Period",
             "SeLe4n.Kernel.Period.val",
             "SeLe4n.timeAdd",
@@ -438662,12 +438585,10 @@
           "line": 436,
           "called": [
             "SeLe4n.Kernel.SchedContext",
-            "SeLe4n.Kernel.SchedContext.boundThread",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.SchedContextId",
-            "SeLe4n.SchedContextId.toObjId",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.toObjId"
           ]
@@ -438720,13 +438641,11 @@
           "line": 563,
           "called": [
             "SeLe4n.Kernel.SchedContext",
-            "SeLe4n.Kernel.SchedContext.boundThread",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.schedContextBinding",
             "SeLe4n.ObjId",
             "SeLe4n.SchedContextId",
-            "SeLe4n.SchedContextId.toObjId",
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.toObjId"
           ]
@@ -473532,7 +473451,6 @@
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.Active",
-            "SeLe4n.Model.TCB.StepMono",
             "SeLe4n.Model.TCB.ipcState"
           ]
         },
@@ -482334,7 +482252,6 @@
             "SeLe4n.Kernel.syscallLookupCap_preserves_state",
             "SeLe4n.Kernel.syscallNamesReply",
             "SeLe4n.Model.Capability",
-            "SeLe4n.Model.Capability.target",
             "SeLe4n.Model.SyscallDecodeResult",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB",
@@ -485514,9 +485431,6 @@
             "SeLe4n.Model.SystemState.getVSpaceRoot?",
             "SeLe4n.Model.SystemState.getVSpaceRoot?_eq_some_iff",
             "SeLe4n.Model.VSpaceRoot",
-            "SeLe4n.Model.VSpaceRoot.leavesAgree",
-            "SeLe4n.Model.VSpaceRoot.mappingEpochs",
-            "SeLe4n.Model.VSpaceRoot.mappings",
             "SeLe4n.Model.VSpaceRoot.withTopEntry",
             "SeLe4n.Model.storeObject_objects_eq",
             "SeLe4n.Model.storeObject_objects_ne",
@@ -495303,7 +495217,6 @@
           "called": [
             "SeLe4n.Model.stackIds",
             "SeLe4n.ObjId",
-            "SeLe4n.ObjId.toNat",
             "SeLe4n.WordVec"
           ]
         },
@@ -518570,8 +518483,6 @@
             "SeLe4n.Model.CapDerivationTree.exchangeNodes",
             "SeLe4n.Model.CapDerivationTree.mentions",
             "SeLe4n.Model.LinksAgree",
-            "SeLe4n.Model.LinksAgree.exchangeNodes_links",
-            "SeLe4n.Model.LinksAgree.target_mentions",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
@@ -518806,7 +518717,6 @@
             "SeLe4n.Model.SystemState.storeObject_cnode_eq_storeCNodeWith",
             "SeLe4n.Model.SystemState.storeObject_tcb_eq_storeTcbWith",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.insertSpaceCapWords",
             "SeLe4n.Model.storeObject",
             "SeLe4n.VAddr"
           ]
@@ -521056,8 +520966,6 @@
             "SeLe4n.Model.CapDerivationTree.mentions",
             "SeLe4n.Model.DerivationOp",
             "SeLe4n.Model.LinksAgree",
-            "SeLe4n.Model.LinksAgree.addChild",
-            "SeLe4n.Model.LinksAgree.target_mentions",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
@@ -521082,7 +520990,6 @@
             "SeLe4n.Model.CapDerivationTree.mentions",
             "SeLe4n.Model.CapDerivationTree.rootChains_flatten_eq",
             "SeLe4n.Model.LinksAgree",
-            "SeLe4n.Model.LinksAgree.appendRoot",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
@@ -521106,9 +521013,6 @@
             "SeLe4n.Model.CapDerivationTree.mentions",
             "SeLe4n.Model.CapDerivationTree.moveNode",
             "SeLe4n.Model.LinksAgree",
-            "SeLe4n.Model.LinksAgree.moveNode",
-            "SeLe4n.Model.LinksAgree.parentOf_ne_self_of_wf",
-            "SeLe4n.Model.LinksAgree.target_mentions",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
@@ -522090,9 +521994,6 @@
             "SeLe4n.Model.LinkView.setBefore",
             "SeLe4n.Model.LinkView.spliceLinks",
             "SeLe4n.Model.LinksAgree",
-            "SeLe4n.Model.LinksAgree.parentOf_ne_self_of_wf",
-            "SeLe4n.Model.LinksAgree.spliceNode",
-            "SeLe4n.Model.LinksAgree.target_mentions",
             "SeLe4n.Model.ObjectStore.invExt",
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
@@ -523185,7 +523086,6 @@
             "SeLe4n.Model.SystemState.namesAt_occupied",
             "SeLe4n.Model.SystemState.namesAt_of_eq",
             "SeLe4n.Model.SystemState.untypedCapAt",
-            "SeLe4n.Model.SystemState.untypedCapAt.namesAt",
             "SeLe4n.Model.SystemState.untypedCapAt_of_eq"
           ]
         },
@@ -547498,10 +547398,6 @@
             "SeLe4n.Model.CNode.allSlots_eq_true_iff",
             "SeLe4n.Model.CNode.lookup",
             "SeLe4n.Model.Capability",
-            "SeLe4n.Model.Capability.badge",
-            "SeLe4n.Model.Capability.freeIndex",
-            "SeLe4n.Model.Capability.mapping",
-            "SeLe4n.Model.Capability.target",
             "SeLe4n.Platform.Boot.bootSafeCapCheck",
             "SeLe4n.Slot"
           ]
@@ -551014,7 +550910,6 @@
             "SeLe4n.Model.SystemState.yieldLinksAgree",
             "SeLe4n.Model.SystemState.yieldLinksAgree_of_clear",
             "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.ipcState",
             "SeLe4n.Model.TCB.waitNext",
             "SeLe4n.Model.TCB.waitPrev",
             "SeLe4n.Model.ThreadIpcState.ringWait?",
@@ -552485,7 +552380,6 @@
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ext",
-            "SeLe4n.ObjId.val",
             "SeLe4n.Platform.Boot.PlatformConfig",
             "SeLe4n.Platform.Boot.PlatformConfig.wellFormed_bootNotificationBindingsReciprocal",
             "SeLe4n.Platform.Boot.bootBindingNamedBack",
@@ -552860,7 +552754,6 @@
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.Capability.namedObject",
             "SeLe4n.Model.IntermediateState",
-            "SeLe4n.Model.KernelObject.slotCap",
             "SeLe4n.Model.SlotRef",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getUntyped?",
@@ -553415,8 +553308,6 @@
             "SeLe4n.PAddr",
             "SeLe4n.PAddr.toNat",
             "SeLe4n.VAddr",
-            "SeLe4n.VAddr.isCanonical",
-            "SeLe4n.VAddr.toNat",
             "SeLe4n.pageBytes"
           ]
         },
@@ -554324,10 +554215,6 @@
             "SeLe4n.Platform.DeviceTreeParseError",
             "SeLe4n.Platform.FdtBlob",
             "SeLe4n.Platform.FdtBlob.of?",
-            "SeLe4n.Platform.FdtBlob.stringsName?",
-            "SeLe4n.Platform.FdtBlob.structBE32?",
-            "SeLe4n.Platform.FdtBlob.structCString?",
-            "SeLe4n.Platform.FdtBlob.structExtract?",
             "SeLe4n.Platform.FdtHeader",
             "SeLe4n.Platform.FdtNode",
             "SeLe4n.Platform.FdtProperty",
@@ -554518,7 +554405,6 @@
           "called": [
             "SeLe4n.PAddr.ofNat",
             "SeLe4n.Platform.FdtNode",
-            "SeLe4n.Platform.FdtNode.compatibleString",
             "SeLe4n.Platform.FdtNode.findProperty",
             "SeLe4n.Platform.InterruptControllerInfo",
             "SeLe4n.Platform.readBE64"
@@ -554544,7 +554430,6 @@
           "line": 1550,
           "called": [
             "SeLe4n.Platform.FdtNode",
-            "SeLe4n.Platform.FdtNode.compatibleString",
             "SeLe4n.Platform.readBE32",
             "SeLe4n.Platform.readBE64"
           ]
@@ -575726,9 +575611,7 @@
             "SeLe4n.Model.SystemState.getUntyped?",
             "SeLe4n.Model.SystemState.slotCapAt",
             "SeLe4n.Model.UntypedObject",
-            "SeLe4n.Model.UntypedObject.regionSize",
             "SeLe4n.ObjId",
-            "SeLe4n.PAddr.toNat",
             "SeLe4n.Testing.linkedDerivationEdges",
             "SeLe4n.Testing.objectLinkSlots"
           ],
@@ -581484,9 +581367,7 @@
           "line": 2749,
           "called": [
             "SeLe4n.Kernel.SchedContext",
-            "SeLe4n.Kernel.SchedContext.chargeBudget",
             "SeLe4n.Kernel.SchedContext.empty",
-            "SeLe4n.Kernel.SchedContext.tickExhausts",
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextOps.schedContextBind",
             "SeLe4n.Kernel.SchedContextOps.schedContextConfigure",
@@ -621592,7 +621473,6 @@
             "SeLe4n.Model.CNode.lookup",
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.asidPoolAt?",
             "SeLe4n.Model.asidEntryWord",
             "SeLe4n.Model.storeObject",
             "SeLe4n.ObjId",
@@ -624839,7 +624719,6 @@
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockSet",
-            "SeLe4n.Kernel.Concurrency.LockSet.lockAcquireSequence",
             "SeLe4n.Kernel.Concurrency.LockState.acquireAll",
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
             "SeLe4n.Kernel.Concurrency.withLockSet",
@@ -628099,7 +627978,6 @@
           "line": 11417,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
-            "SeLe4n.Kernel.DeclassificationEvent.timestamp",
             "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.auditStatusVisibleLength",
@@ -648652,9 +648530,6 @@
             "SeLe4n.Model.SchedulerState.currentOnCore",
             "SeLe4n.Model.SyscallDecodeResult",
             "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.getEndpoint?",
-            "SeLe4n.Model.SystemState.getNotification?",
-            "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.ThreadIpcState",
             "SeLe4n.Model.ThreadState",
             "SeLe4n.ObjId.ofNat",

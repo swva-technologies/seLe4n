@@ -868,7 +868,17 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
     refs: set[str] = set()
     bound: set[str] = set()
     # The written type head of each bound name, or None when it is not written.
+    # The reader does not track scopes, so a name bound twice to different
+    # types (a nested binder shadowing an outer one) is None from its second
+    # binding on: a field access on it is left out rather than resolved
+    # against the wrong type.
     local_types: dict[str, Decl | None] = {}
+
+    def bind_type(name: str, ty: Decl | None) -> None:
+        if name in local_types and local_types[name] is not ty:
+            local_types[name] = None
+        else:
+            local_types[name] = ty
 
     def type_at(m: int) -> Decl | None:
         """The declaration a type written from token `m` has as its head."""
@@ -931,7 +941,7 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
                             break
                     elif toks[m].kind == "id" and "." not in toks[m].text:
                         bound.add(toks[m].text)
-                        local_types.setdefault(toks[m].text, None)
+                        bind_type(toks[m].text, None)
                     m += 1
             if t.text == "|" and (t.first or (k > start and toks[k - 1].text == "with")):
                 # An alternative `| pat₁, pat₂ => …`.  In a `match` a pattern's
@@ -958,7 +968,7 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
                                 record(_ref_name(target), px.line, px.col)
                         else:
                             bound.add(px.text)
-                            local_types[px.text] = None
+                            bind_type(px.text, None)
                     k = m + 1
                     continue
             if t.text in OPEN_BRACKETS:
@@ -1023,7 +1033,7 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
                 bound.update(names)        # a binder group `(x y : T)`
                 ty = type_at(m + 1)
                 for nm in names:
-                    local_types[nm] = ty
+                    bind_type(nm, ty)
                 k = m
                 continue
         if prev is not None and prev.kind == "id" and prev.text in ("case", "next"):
@@ -1031,7 +1041,7 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
             while m < end and toks[m].kind == "id" and toks[m].line == t.line:
                 if "." not in toks[m].text and m > k:
                     bound.add(toks[m].text)
-                    local_types[toks[m].text] = None
+                    bind_type(toks[m].text, None)
                 m += 1
             k = m
             continue
@@ -1045,7 +1055,7 @@ def references(toks: list[Tok], d: Decl, corpus: Corpus,
                 written = m < end and toks[m].kind == "sym" and toks[m].text == ":"
                 ty = type_at(m + 1) if written else None
                 for x in range(k, m):
-                    local_types[toks[x].text] = ty
+                    bind_type(toks[x].text, ty)
                 k = m
                 continue
         head, _, tail = text.partition(".")
