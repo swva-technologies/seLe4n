@@ -760,10 +760,10 @@ private def highLabel : SeLe4n.Kernel.SecurityLabel :=
   { confidentiality := .high, integrity := .trusted }
 
 private def boundDeliveryLabeling : SeLe4n.Kernel.LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n);
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n);
       if oid = epId ∨ oid = boundTid.toObjId ∨ oid = nId then highLabel else lowLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n); if tid = boundTid then highLabel else lowLabel
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = epId then highLabel else lowLabel }
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let tid : SeLe4n.ThreadId := (.ofNat n); if tid = boundTid then highLabel else lowLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = epId then highLabel else lowLabel }
 
 /-- The low observer for `boundDeliveryLabeling`: it is cleared for the public
 domain and therefore for none of the three objects the bound delivery writes. -/

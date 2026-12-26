@@ -198,9 +198,9 @@ only at its own label (the two-way gate), so the lend is seL4's, unchecked
 (WS-SX SX22). -/
 private def bLendersAbove : LabelingContext :=
   { defaultLabelingContext with
-    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
+    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
       if o = bNtfn ∨ o = bScObj then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
       if t = bWaiter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
 /-- Waiter 2 blocks on the notification, then a signal wakes it. -/
@@ -435,9 +435,9 @@ private def bCheckBindLender : Bool :=
 cross-label fixture for the label-gate rows. -/
 private def bLabelObj : SeLe4n.ObjId := ⟨90⟩
 private def bCrossCtx : LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
     threadLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
 /-- Every thread public, every object secret: a lower sender on a higher
 endpoint, which the lattice alone permits. -/
 private def bUpCtx : LabelingContext :=

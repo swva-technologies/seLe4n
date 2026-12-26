@@ -43,8 +43,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.CarveRequest.objectHeapBytes", 3),
   ("bignum", "SeLe4n.Kernel.CarveRequest.size", 3),
   ("bignum", "SeLe4n.Kernel.CarveRequest.windowHeapBytes", 3),
-  ("bignum", "SeLe4n.Kernel.EndpointFlowPolicy.maskAtCold", 1),
-  ("bignum", "SeLe4n.Kernel.LabelMap.applyCold", 1),
   ("bignum", "SeLe4n.Kernel.SchedContext.mergeOverlapping", 1),
   ("bignum", "SeLe4n.Kernel.SchedContext.releaseReadyHeadN", 1),
   ("bignum", "SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf.go", 1),

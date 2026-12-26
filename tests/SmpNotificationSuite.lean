@@ -680,7 +680,7 @@ private def runCheckedDispatchChecks : IO Unit := do
       -- DENIED signaler→notification (high signaller → low notification): fail-closed.
       let sigDeniedCtx : LabelingContext :=
         { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
-          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == signallerT then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == signallerT then highLabel else lowLabel
           endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD1, resD1) :=
         signalBoundCheckedOutOfLine sigDeniedCtx nId signallerT badge1 bootCoreId stBound
@@ -691,8 +691,8 @@ private def runCheckedDispatchChecks : IO Unit := do
       -- DENIED notification→receiver (review #3): signaler→notification permitted, but
       -- the badge must NOT reach a LOW bound receiver.  Notification HIGH, receiver LOW.
       let recvDeniedCtx : LabelingContext :=
-        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o == nId then highLabel else lowLabel
-          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == boundT then lowLabel else highLabel
+        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n); if o == nId then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == boundT then lowLabel else highLabel
           endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD2, resD2) :=
         signalBoundCheckedOutOfLine recvDeniedCtx nId signallerT badge1 bootCoreId stBound

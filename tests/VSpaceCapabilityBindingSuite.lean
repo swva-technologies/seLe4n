@@ -2362,7 +2362,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   let harness := SeLe4n.Kernel.harnessLabelingContext
   let poolObj := SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId assignPoolSlot
   let split : SeLe4n.Kernel.LabelingContext :=
-    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
+    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if poolObj = o then SecurityLabel.kernelTrusted else harness.objectLabelOf o }
   assertBool "CONTROL: the table names the capability's pool object at its slot"
     (st.asidPools.poolAt? assignPoolSlot == some poolObj)

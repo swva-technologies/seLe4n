@@ -1605,14 +1605,14 @@ first hop (high → low), the policy authorizes it, and the second hop (the
 notification to its low waiter) is an ordinary flow — one record. -/
 private def declassLabeling : LabelingContext :=
   { trustedLabeling with
-      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
+      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
         if t = peerTid then declassHigh
         else if t = callerTid then declassLow
         else trustedLabeling.threadLabelOf t,
-      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
+      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId ∨ o = callerTid.toObjId then declassLow
         else trustedLabeling.objectLabelOf o,
-      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
+      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId then declassLow else trustedLabeling.endpointLabelOf o,
       declassMask := SeLe4n.Kernel.legacyMaskOf (fun s d =>
         decide (s = embedLegacyLabel declassHigh) && decide (d = embedLegacyLabel declassLow)) }

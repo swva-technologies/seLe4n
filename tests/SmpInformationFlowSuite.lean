@@ -3050,12 +3050,12 @@ Deliberately **not** `defaultLabelingContext`, under which every observability
 gate is unconditionally `true` (`defaultLabelingContext_insecure`) and every
 label assertion below would be vacuous. -/
 private def probeLabeling : LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize probeObjectLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt probeObjectLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
       if tid = highCurrent then highLabel
       else if tid = highQueued then highLabel
       else lowLabel
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = highEndpoint then highLabel else lowLabel }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = highEndpoint then highLabel else lowLabel }
 
 /-- The probe labelling's object table reads back the function it was built
 from at every id, so a claim about an object's label is decided on the
@@ -3084,7 +3084,7 @@ private def probeLabelingWithMemory : LabelingContext :=
     memoryOwnership := some
       { regions := #[(lowPage.toNat, lowPage.toNat + 1, lowDomain),
                      (highPage.toNat, highPage.toNat + 1, highDomain)]
-        domainLabels := SeLe4n.Kernel.LabelMap.ofFn 16 fun d =>
+        domainLabels := SeLe4n.Kernel.LabelMap.ofFn 16 (by decide) fun d =>
           if d = highDomain.val then highLabel else lowLabel } }
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
@@ -4083,7 +4083,7 @@ high.  Written as a fresh context rather than a `with`-update on the object
 labeller so the added case is visible at the definition. -/
 private def niLabeling : LabelingContext :=
   { probeLabeling with
-    objectLabels := probeLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n);
+    objectLabels := probeLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n);
       if oid = highNotification then highLabel else probeLabeling.objectLabelOf oid }
 
 private def niLowObserver : IfObserver := IfObserver.ofLabel lowLabel
@@ -6218,7 +6218,7 @@ one everywhere.  The widening case is the load-bearing one: the gate conjoins, s
 a policy that says "allow everything" cannot open a flow the lattice denies. -/
 private def narrowingOverrideLabeling : LabelingContext :=
   { niLabeling with
-    endpointPolicy := SeLe4n.Kernel.EndpointFlowPolicy.ofFn SeLe4n.Testing.harnessLabelTableSize fun oid =>
+    endpointPolicy := SeLe4n.Kernel.EndpointFlowPolicy.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun oid =>
       if oid = lowEndpoint then some { canFlow := fun _ _ => false } else none }
 
 private def wideningOverrideLabeling : LabelingContext :=
@@ -7217,7 +7217,7 @@ public, so an untrusted subject writing it is exactly the standard-BIBA
 write-up the D.4 row asks about. -/
 private def fineLockLabeling : LabelingContext :=
   { niLabeling with
-    objectLabels := niLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n);
+    objectLabels := niLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n);
       if oid = lowEndpoint then SecurityLabel.kernelTrusted else niLabeling.objectLabelOf oid }
 
 /-- The untrusted subject. -/
@@ -11256,11 +11256,11 @@ private def signalSeamLabeling : LabelingContext :=
       -- relabelled the sentinel object id `0` instead, which defeated the
       -- three-sample probe without separating anything that runs.
       separatedThreads := some (highCurrent, crossCoreWaiter)
-      threadLabels := niLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
+      threadLabels := niLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
         if tid = highCurrent then SecurityLabel.kernelTrusted
         else if tid = crossCoreWaiter then { confidentiality := .high, integrity := .untrusted }
         else niLabeling.threadLabelOf tid
-      objectLabels := niLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n);
+      objectLabels := niLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n);
         if oid = highNotification then
           { confidentiality := .high, integrity := .untrusted }
         else niLabeling.objectLabelOf oid
@@ -11694,14 +11694,14 @@ private def flowState : SystemState :=
 /-- A labelling built from one assignment per principal, so the three cases below
 differ in the labels and in nothing else. -/
 private def flowLabeling (clientL epL serverL : SecurityLabel) : LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n);
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n);
       if oid = flowEp then epL
       else if oid = flowClient.toObjId then clientL
       else if oid = flowServer.toObjId then serverL
       else highLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
       if t = flowClient then clientL else if t = flowServer then serverL else highLabel
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = flowEp then epL else highLabel }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = flowEp then epL else highLabel }
 
 /-- Both gates pass: `client(low) ⊑ ep(low)` on the way in, `ep(low) ⊑ server(high)`
 when the server blocked. -/

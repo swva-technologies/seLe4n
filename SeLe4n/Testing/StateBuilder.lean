@@ -1141,6 +1141,9 @@ below it.  A test builds its label tables (`LabelMap.ofFn`,
 reads back the same at every id the test can reach. -/
 def harnessLabelTableSize : Nat := 0x11_0000
 
+/-- A test labelling's tables fit the label tables' bound. -/
+theorem harnessLabelTableSize_lt : harnessLabelTableSize < 2 ^ 32 := by decide
+
 /-- **Name a sender's extra capability addresses** where seL4's
 `lookupExtraCaps` reads them: the `caps_or_badges` words of its IPC buffer.  A
 thread whose buffer the kernel cannot read is first given one, in a frame of

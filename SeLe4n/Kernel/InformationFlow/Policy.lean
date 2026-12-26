@@ -517,16 +517,20 @@ table's size, then one label for every index below `split`, and one for every
 index past both.  A labeling the kernel reads is a value of this type, not a
 function, so a context carrying one holds no closure (a closure may capture
 anything, the kernel state included) and a label read is a byte read and two
-comparisons.  A partition at an index (`threshold`) needs no table at all. -/
+comparisons.  A partition at an index (`threshold`) needs no table at all.
+The table fits the address space and the split is a word, as an id is, so a
+read by id word is a byte read or a word comparison and never a number. -/
 structure LabelMap where
   /-- The code (`SecurityLabel.code`) of each index below `bytes.size`. -/
   bytes : ByteArray
   /-- Past the table, the indices below `split` carry `mid`. -/
-  split : Nat
+  split : UInt64
   /-- The code of every index past the table and below `split`. -/
   mid : UInt8
   /-- The code of every index past the table and `split`. -/
   tail : UInt8
+  /-- The table fits the address space. -/
+  size_lt : bytes.size < USize.size
 
 namespace LabelMap
 
@@ -536,7 +540,7 @@ branch, and the join points that branch would add do not stop the caller's
 cells being reused. -/
 @[noinline] def apply (m : LabelMap) (n : Nat) : SecurityLabel :=
   SecurityLabel.ofCode
-    (if n < m.bytes.size then m.bytes.get! n else if n < m.split then m.mid else m.tail)
+    (if n < m.bytes.size then m.bytes.get! n else if n < m.split.toNat then m.mid else m.tail)
 
 theorem usize_lt_size (b : ByteArray) (i : USize) (h : i < b.usize) :
     i.toNat < b.size := by
@@ -554,24 +558,23 @@ theorem toNat_of_toUSize_roundtrip (k : UInt64) (h : k.toUSize.toUInt64 = k) :
 (`applyW_eq_impl`), so a label lookup by id makes no number. -/
 noncomputable def applyW (m : LabelMap) (k : UInt64) : SecurityLabel := m.apply k.toNat
 
-/-- The read the word form cannot address, out of line: an index past what a
-`USize` holds, or a table or split bound past `2 ^ 63 - 1`. -/
-@[noinline] def applyCold (m : LabelMap) (k : UInt64) : SecurityLabel := m.apply k.toNat
+theorem usize_toNat_of_lt (b : ByteArray) (h : b.size < USize.size) :
+    b.usize.toNat = b.size := by
+  simp only [ByteArray.usize, Nat.toUSize]
+  exact Nat.mod_eq_of_lt h
 
 /-- `applyW` in words: the table byte at `k` where the table holds it, else the
-split test on words; `applyCold` for what neither addresses. -/
+split test on words.  An id word the table does not hold is past it, since the
+table fits the address space. -/
 @[noinline] def applyWImpl (m : LabelMap) (k : UInt64) : SecurityLabel :=
   let i := k.toUSize
   if h : i.toUInt64 = k ∧ i < m.bytes.usize then
     SecurityLabel.ofCode (m.bytes.uget i (usize_lt_size m.bytes i h.2))
-  else if m.bytes.size < 9223372036854775807 ∧ m.split < 9223372036854775807 ∧
-      m.bytes.size.toUInt64 ≤ k then
-    SecurityLabel.ofCode (if k < m.split.toUInt64 then m.mid else m.tail)
-  else m.applyCold k
+  else SecurityLabel.ofCode (if k < m.split then m.mid else m.tail)
 
 @[csimp] theorem applyW_eq_impl : @applyW = @applyWImpl := by
   funext m k
-  unfold applyW applyWImpl applyCold
+  unfold applyW applyWImpl
   dsimp only
   by_cases h : k.toUSize.toUInt64 = k ∧ k.toUSize < m.bytes.usize
   · rw [dite_eq_left h]
@@ -582,41 +585,44 @@ split test on words; `applyCold` for what neither addresses. -/
     rw [ite_eq_left hlt]
     congr 1
     cases m with
-    | mk b s mi ta =>
+    | mk b s mi ta hb =>
       cases b with
       | mk d =>
         simp only [ByteArray.size] at hlt
         simp [ByteArray.uget, ByteArray.get!, getElem!_def, hk, Array.getElem?_eq_getElem hlt]
   · rw [dite_eq_right h]
-    by_cases h' : m.bytes.size < 9223372036854775807 ∧ m.split < 9223372036854775807 ∧
-        m.bytes.size.toUInt64 ≤ k
-    · rw [ite_eq_left h']
-      obtain ⟨hs, hsp, hle⟩ := h'
-      have hs' : m.bytes.size < 2 ^ 64 := by omega
-      have hsp' : m.split < 2 ^ 64 := by omega
-      have hle' : m.bytes.size ≤ k.toNat := by
-        have := UInt64.le_iff_toNat_le.mp hle
-        rwa [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hs'] at this
-      unfold apply
-      rw [ite_eq_right (by omega)]
-      congr 1
-      have hc : (k < m.split.toUInt64) ↔ k.toNat < m.split := by
-        rw [UInt64.lt_iff_toNat_lt, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hsp']
-      by_cases h2 : k.toNat < m.split
-      · rw [ite_eq_left h2, ite_eq_left (hc.mpr h2)]
-      · rw [ite_eq_right h2, ite_eq_right (fun e => h2 (hc.mp e))]
-    · rw [ite_eq_right h']
+    have hle : m.bytes.size ≤ k.toNat := by
+      by_cases hr : k.toUSize.toUInt64 = k
+      · have hk := toNat_of_toUSize_roundtrip k hr
+        have hn : ¬ k.toUSize < m.bytes.usize := fun e => h ⟨hr, e⟩
+        have hn' : ¬ k.toUSize.toNat < m.bytes.usize.toNat := hn
+        rw [hk, usize_toNat_of_lt _ m.size_lt] at hn'
+        omega
+      · have := mt (SeLe4n.WordArray.roundtrip_iff k).mpr hr
+        have := m.size_lt
+        omega
+    unfold apply
+    rw [ite_eq_right (by omega)]
+    congr 1
+
+/-- An empty table fits the address space. -/
+theorem empty_size_lt : ByteArray.empty.size < USize.size :=
+  SeLe4n.WordArray.fits_of_lt (by decide)
 
 /-- The same label at every index. -/
-def const (l : SecurityLabel) : LabelMap := ⟨ByteArray.empty, 0, l.code, l.code⟩
+def const (l : SecurityLabel) : LabelMap := ⟨ByteArray.empty, 0, l.code, l.code, empty_size_lt⟩
 
 /-- `lower` below `b`, `upper` from `b` on. -/
-def threshold (b : Nat) (lower upper : SecurityLabel) : LabelMap :=
-  ⟨ByteArray.empty, b, lower.code, upper.code⟩
+def threshold (b : UInt64) (lower upper : SecurityLabel) : LabelMap :=
+  ⟨ByteArray.empty, b, lower.code, upper.code, empty_size_lt⟩
 
 /-- `f` below `n`, and `f n` at every index from `n` on. -/
-def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
-  ⟨⟨(Array.range n).map (fun i => (f i).code)⟩, 0, (f n).code, (f n).code⟩
+def ofFn (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
+  ⟨⟨(Array.range n).map (fun i => (f i).code)⟩, 0, (f n).code, (f n).code,
+    by
+      show ((Array.range n).map fun i => (f i).code).size < USize.size
+      rw [Array.size_map, Array.size_range]
+      exact SeLe4n.WordArray.fits_of_lt h⟩
 
 @[simp] theorem apply_const (l : SecurityLabel) (n : Nat) : (const l).apply n = l := by
   have hs : (const l).bytes.size = 0 := rfl
@@ -627,37 +633,49 @@ def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
 /-- `m` with the labels of the first `n` ids (or of its own table, if that is
 longer) read off `f`; past them, `m`'s own.  A harness overrides a few ids of a
 context this way, `f` answering `m.apply` at every id it does not override. -/
-def overlay (m : LabelMap) (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
-  { m with bytes := ⟨(Array.range (max n m.bytes.size)).map fun i => (f i).code⟩ }
+def overlay (m : LabelMap) (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
+  { m with
+    bytes := ⟨(Array.range (max n m.bytes.size)).map fun i => (f i).code⟩
+    size_lt := by
+      show ((Array.range (max n m.bytes.size)).map fun i => (f i).code).size < USize.size
+      rw [Array.size_map, Array.size_range]
+      exact Nat.max_lt.mpr ⟨SeLe4n.WordArray.fits_of_lt h, m.size_lt⟩ }
 
-theorem apply_threshold (b : Nat) (lower upper : SecurityLabel) (n : Nat) :
-    (threshold b lower upper).apply n = if n < b then lower else upper := by
+theorem apply_threshold (b : UInt64) (lower upper : SecurityLabel) (n : Nat) :
+    (threshold b lower upper).apply n = if n < b.toNat then lower else upper := by
   have hs : (threshold b lower upper).bytes.size = 0 := rfl
   have hsp : (threshold b lower upper).split = b := rfl
   have hm : (threshold b lower upper).mid = lower.code := rfl
   have ht : (threshold b lower upper).tail = upper.code := rfl
   unfold apply
   rw [hs, ite_eq_right (Nat.not_lt_zero n), hsp, hm, ht]
-  by_cases h : n < b
+  by_cases h : n < b.toNat
   · rw [ite_eq_left h, ite_eq_left h]; exact SecurityLabel.ofCode_code lower
   · rw [ite_eq_right h, ite_eq_right h]; exact SecurityLabel.ofCode_code upper
 
-theorem apply_ofFn (n : Nat) (f : Nat → SecurityLabel) (k : Nat) :
-    (ofFn n f).apply k = if k < n then f k else f n := by
-  have hs : (ofFn n f).bytes.size = n := by simp [ofFn, ByteArray.size]
+/-- A partition at a number below `2 ^ 64` reads as the partition at that
+number. -/
+theorem apply_threshold_ofNat (b : Nat) (hb : b < 2 ^ 64) (lower upper : SecurityLabel)
+    (n : Nat) :
+    (threshold b.toUInt64 lower upper).apply n = if n < b then lower else upper := by
+  rw [apply_threshold, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hb]
+
+theorem apply_ofFn (n : Nat) {h : n < 2 ^ 32} (f : Nat → SecurityLabel) (k : Nat) :
+    (ofFn n h f).apply k = if k < n then f k else f n := by
+  have hs : (ofFn n h f).bytes.size = n := by simp [ofFn, ByteArray.size]
   unfold apply
   rw [hs]
   by_cases hk : k < n
   · simp only [hk, ite_true]
-    have : (ofFn n f).bytes.get! k = (f k).code := by
+    have : (ofFn n h f).bytes.get! k = (f k).code := by
       simp [ofFn, ByteArray.get!, hk]
     rw [this, SecurityLabel.ofCode_code]
   · simp only [hk, ite_false]
     split <;> exact SecurityLabel.ofCode_code (f n)
 
 /-- A map is `f` everywhere when `f` is constant from `n` on. -/
-theorem apply_ofFn_of_tail (n : Nat) (f : Nat → SecurityLabel)
-    (hTail : ∀ k, n ≤ k → f k = f n) (k : Nat) : (ofFn n f).apply k = f k := by
+theorem apply_ofFn_of_tail (n : Nat) {h : n < 2 ^ 32} (f : Nat → SecurityLabel)
+    (hTail : ∀ k, n ≤ k → f k = f n) (k : Nat) : (ofFn n h f).apply k = f k := by
   rw [apply_ofFn]
   by_cases hk : k < n
   · simp [hk]
@@ -690,14 +708,20 @@ Held as data: each endpoint's override is the 16-bit mask of the flows it
 admits among the four legacy domains (the only domains a label embeds to),
 `0xFFFF` — every flow admitted — standing for no override, which admits the
 same flows.  The low and high bytes of each endpoint's mask are kept by
-endpoint id, and `maskTail` is the mask of every endpoint past the tables. -/
+endpoint id, and `maskTail` is the mask of every endpoint past the tables.
+The two tables are one length, which fits the address space, so an endpoint
+word they do not hold is past them. -/
 structure EndpointFlowPolicy where
   /-- The low byte of each endpoint's mask, by endpoint id. -/
-  maskLo : ByteArray := ByteArray.empty
+  maskLo : ByteArray
   /-- The high byte of each endpoint's mask, by endpoint id. -/
-  maskHi : ByteArray := ByteArray.empty
+  maskHi : ByteArray
   /-- The mask of every endpoint past the tables. -/
-  maskTail : UInt64 := 0xFFFF
+  maskTail : UInt64
+  /-- The tables fit the address space. -/
+  size_lt : maskLo.size < USize.size
+  /-- The tables are one length. -/
+  size_eq : maskHi.size = maskLo.size
 
 namespace EndpointFlowPolicy
 
@@ -708,10 +732,6 @@ namespace EndpointFlowPolicy
     (p.maskLo.get! n).toUInt64 ||| ((p.maskHi.get! n).toUInt64 <<< 8)
   else p.maskTail
 
-/-- `maskAt` for an endpoint whose word a `USize` or a table does not place, out
-of line. -/
-@[noinline] def maskAtCold (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : UInt64 := p.maskAt oid
-
 /-- `maskAt` in words: both mask bytes read at the endpoint's word where the
 tables hold it, else the mask past the tables, so no number is formed. -/
 @[inline] def maskAtImpl (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : UInt64 :=
@@ -719,12 +739,11 @@ tables hold it, else the mask past the tables, so no number is formed. -/
   if h : i.toUInt64 = oid.word ∧ i < p.maskLo.usize ∧ i < p.maskHi.usize then
     (p.maskLo.uget i (LabelMap.usize_lt_size p.maskLo i h.2.1)).toUInt64 |||
       ((p.maskHi.uget i (LabelMap.usize_lt_size p.maskHi i h.2.2)).toUInt64 <<< 8)
-  else if p.maskLo.size = 0 then p.maskTail
-  else p.maskAtCold oid
+  else p.maskTail
 
 @[csimp] theorem maskAt_eq_impl : @maskAt = @maskAtImpl := by
   funext p oid
-  unfold maskAtImpl maskAtCold
+  unfold maskAtImpl
   dsimp only
   split
   · next h =>
@@ -743,9 +762,24 @@ tables hold it, else the mask past the tables, so no number is formed. -/
     rw [hk] at h1 h2
     unfold maskAt
     simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, h1, h2, decide_true, Bool.and_self, ↓reduceIte]
-  · split
-    · next h0 => unfold maskAt; simp [h0]
-    · rfl
+  · next h =>
+    have hle : p.maskLo.size ≤ oid.word.toNat := by
+      by_cases hr : oid.word.toUSize.toUInt64 = oid.word
+      · have hk := LabelMap.toNat_of_toUSize_roundtrip oid.word hr
+        have hlo := LabelMap.usize_toNat_of_lt _ p.size_lt
+        have hhi := LabelMap.usize_toNat_of_lt p.maskHi (p.size_eq ▸ p.size_lt)
+        have hn : ¬ (oid.word.toUSize.toNat < p.maskLo.usize.toNat ∧
+            oid.word.toUSize.toNat < p.maskHi.usize.toNat) :=
+          fun e => h ⟨hr, e.1, e.2⟩
+        rw [hk, hlo, hhi, p.size_eq] at hn
+        omega
+      · have := mt (SeLe4n.WordArray.roundtrip_iff oid.word).mpr hr
+        have := p.size_lt
+        omega
+    unfold maskAt
+    simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val]
+    have : ¬ (oid.word.toNat < p.maskLo.size) := by omega
+    simp [this]
 
 /-- The override an endpoint carries: none where every flow is admitted, else
 the flows its mask admits. -/
@@ -754,7 +788,8 @@ def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option Domain
   if m == 0xFFFF then none else some ⟨legacyMaskAllows m⟩
 
 /-- No endpoint carries an override. -/
-def noOverride : EndpointFlowPolicy := {}
+def noOverride : EndpointFlowPolicy :=
+  ⟨ByteArray.empty, ByteArray.empty, 0xFFFF, LabelMap.empty_size_lt, rfl⟩
 
 /-- The mask of an optional override (`0xFFFF` for none). -/
 def maskOf : Option DomainFlowPolicy → UInt64
@@ -762,13 +797,17 @@ def maskOf : Option DomainFlowPolicy → UInt64
   | some q => legacyMaskOf q.canFlow
 
 /-- Every endpoint carries the same override. -/
-def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy := { maskTail := maskOf q }
+def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy :=
+  ⟨ByteArray.empty, ByteArray.empty, maskOf q, LabelMap.empty_size_lt, rfl⟩
 
 /-- `f` for each endpoint below `n`, and `f ⟨n⟩` for every endpoint from `n` on. -/
-def ofFn (n : Nat) (f : SeLe4n.ObjId → Option DomainFlowPolicy) : EndpointFlowPolicy :=
+def ofFn (n : Nat) (h : n < 2 ^ 32) (f : SeLe4n.ObjId → Option DomainFlowPolicy) :
+    EndpointFlowPolicy :=
   { maskLo := ⟨(Array.range n).map (fun i => (maskOf (f (SeLe4n.ObjId.ofNat i))).toUInt8)⟩
     maskHi := ⟨(Array.range n).map (fun i => ((maskOf (f (SeLe4n.ObjId.ofNat i))) >>> 8).toUInt8)⟩
-    maskTail := maskOf (f (SeLe4n.ObjId.ofNat n)) }
+    maskTail := maskOf (f (SeLe4n.ObjId.ofNat n))
+    size_lt := by simpa [ByteArray.size] using SeLe4n.WordArray.fits_of_lt h
+    size_eq := by simp [ByteArray.size] }
 
 @[simp] theorem maskAt_noOverride (oid : SeLe4n.ObjId) : noOverride.maskAt oid = 0xFFFF := by
   have hs : noOverride.maskLo.size = 0 := rfl
@@ -835,7 +874,7 @@ structure LabelingContext where
       `SecurityLabel`s, and the total embedding `embedLegacyLabel` bridges them —
       so an override is written against domains 0–3, one per point of the legacy
       2×2 lattice. -/
-  endpointPolicy : EndpointFlowPolicy := {}
+  endpointPolicy : EndpointFlowPolicy := EndpointFlowPolicy.noOverride
   /-- WS-SM SM8.C.9: the **declassification policy** the live `.declassify`
       syscall consults — which domain pairs may be downgraded along.
 
@@ -1279,7 +1318,7 @@ structure DeploymentLabeling where
       consult (`LabelingContext.endpointPolicy`) — default: no override
       anywhere.  Its subset obligation, `endpointPolicyRestricted`, is stated
       where the gate consumes it and stays the deployment's. -/
-  endpointPolicy : EndpointFlowPolicy := {}
+  endpointPolicy : EndpointFlowPolicy := EndpointFlowPolicy.noOverride
   /-- PR #889 review round 2: the declassification policy the live `.declassify`
       syscall consults — default: deny every downgrade.  The mask of the legacy
       pairs it admits (`LabelingContext.declassMask`). -/
@@ -1623,10 +1662,12 @@ def indexPartitionedDeploymentLabeling
     -- WS-RR RR8.8: the family's endpoint label and entity label are the *same*
     -- partition read at the same index, so the coherence flow is reflexive.
     hEndpointObjectCoherence := fun _ => securityFlowsTo_refl _
-    entityMap       := .threshold (separationBoundary upperDomainBase) lowerLabel upperLabel
-    hEntityMap      := fun k => LabelMap.apply_threshold _ _ _ k
-    endpointMap     := .threshold (separationBoundary upperDomainBase) lowerLabel upperLabel
-    hEndpointMap    := fun oid => LabelMap.apply_threshold _ _ _ oid.toNat }
+    entityMap       := .threshold (separationBoundary upperDomainBase).toUInt64 lowerLabel upperLabel
+    hEntityMap      := fun k => LabelMap.apply_threshold_ofNat _
+      (Nat.lt_of_le_of_lt (separationBoundary_le upperDomainBase) (by decide)) _ _ k
+    endpointMap     := .threshold (separationBoundary upperDomainBase).toUInt64 lowerLabel upperLabel
+    hEndpointMap    := fun oid => LabelMap.apply_threshold_ofNat _
+      (Nat.lt_of_le_of_lt (separationBoundary_le upperDomainBase) (by decide)) _ _ oid.toNat }
 
 /-- PR #889 review round 5: the family's witnesses are the ones it was given —
     the lower one verbatim, the upper one at `upperWitnessIndex`.  Definitional;
