@@ -16,6 +16,7 @@ import SeLe4n.Kernel.IPC.WaitRing.Commute
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
 import SeLe4n.Kernel.IPC.Invariant.UnheldContextPop
+import SeLe4n.Kernel.IPC.WaitRing.StoreWaits
 
 /-! # The endpoint rings across a block and a rendezvous
 
@@ -1260,5 +1261,23 @@ theorem replyRecvAnswerState_waitRingsConsistent
   exact ⟨(((F1.trans F2).trans (NtfnFrame.ofAnswerCaller answer st1p target xs.capInfo hI2)).parts
       hRings).1,
     replyRecvAnswerCaller_preserves_objects_invExt answer st1p target xs.capInfo hI2⟩
+
+/-- **WS-WQ WQ2.1: endpoint bounded wait.**  A thread waiting on an endpoint is
+in the endpoint's ring `q₀`; over any history of that ring in which it waits —
+each block, cancel, priority change and rendezvous one step
+(`WaitRing.waits_insertLinks`, `WaitRing.waits_removeLinks`,
+`WaitRing.waits_popHead`) — the waiters served before it are at most those
+ahead of it in `q₀` plus the arrivals of strictly higher priority since. -/
+theorem endpoint_waits_served_within {st : SystemState} {e : SeLe4n.ObjId} {ep : Endpoint}
+    {t : SeLe4n.ThreadId} {tcb : TCB} (hC : waitRingsConsistent st)
+    (hE : st.objects[e]? = some (.endpoint ep)) (hT : st.objects[t.toObjId]? = some (.tcb tcb))
+    (hW : tcb.ipcState.ringWait? = some e) :
+    ∃ q₀, waitRing st e ep.waitHeadCode q₀ ∧ t.word ∈ q₀ ∧
+      ∀ {q : List WaitRing.Word} {pops arrivals : Nat},
+        WaitRing.Waits (WaitRing.prioAt st.objects t.word) t.word q₀ q pops arrivals →
+        pops ≤ WaitRing.pos t.word q₀ + arrivals := by
+  obtain ⟨q, hq⟩ := hC.epRing hE
+  have hm := hq.mem_of_waits hT hW
+  exact ⟨q, hq, hm, fun h => WaitRing.waits_served_within h hm⟩
 
 end SeLe4n.Kernel
