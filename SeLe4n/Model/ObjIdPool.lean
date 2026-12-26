@@ -699,6 +699,19 @@ every body that still reads `poolIndexOf?` runs the closure-free walk
 @[csimp] theorem poolIndexOf?_eq_code : @poolIndexOf? = @poolIndexOfCode := by
   funext pools id; exact poolIndexOf?_eq_word pools id
 
+/-- **A bound on every id a window carved out of `untypedId` draws**: the end
+of the range of the pool that holds the untyped's id, and at least `1`, past
+the sentinel (id 0) a window reads beyond the pool's free ids
+(`windowObjId_lt_windowIdBound`).  It bounds every child id below `2 ^ 32`
+(`windowIdBound_lt_two_pow_32`), the width a ring link stores.  Proofs read it;
+nothing compiled does. -/
+noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
+  match poolIndexOf? pools untypedId with
+  | none => 1
+  | some k => match pools[k]? with
+    | none => 1
+    | some p => max 1 (p.base + p.size)
+
 /-- **The id object `i` of a window carved out of the untyped `untypedId`
 draws**: entry `i` below the top of the pool whose range holds the untyped's
 id, or `none` when no range holds it or the pool has fewer than `i + 1` free
@@ -769,19 +782,6 @@ noncomputable def drawableObjIds (pools : Array ObjIdPool) (untypedId : SeLe4n.O
   | some k => match pools[k]? with
     | none => 0
     | some p => p.available
-
-/-- **A bound on every id a window carved out of `untypedId` draws**: the end
-of the range of the pool that holds the untyped's id, and at least `1`, past
-the sentinel (id 0) a window reads beyond the pool's free ids
-(`windowObjId_lt_windowIdBound`).  What a window's carves can grow the object
-store to is measured against it (`CarveRequest.windowHeapBytes`).  Compiled as
-`windowIdBoundCode`. -/
-noncomputable def windowIdBound (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
-  match poolIndexOf? pools untypedId with
-  | none => 1
-  | some k => match pools[k]? with
-    | none => 1
-    | some p => max 1 (p.base + p.size)
 
 /-- **The id object `i` of a window carved out of `untypedId` takes**: its draw
 (`drawnObjId?`), read only below `drawableObjIds`, where it is always some id
@@ -883,19 +883,6 @@ theorem windowIdBound_lt_two_pow_32 (pools : Array ObjIdPool) (untypedId : SeLe4
   · split
     · decide
     · next p _ => have := p.fits; omega
-
-/-- **`windowIdBound` as compiled.** -/
-@[inline] def windowIdBoundCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) : Nat :=
-  let k := poolIndexWord pools untypedId pools.size 0
-  if hk : k < pools.size then max 1 (pools[k].base + pools[k].size) else 1
-
-@[csimp] theorem windowIdBound_eq_code : @windowIdBound = @windowIdBoundCode := by
-  funext pools u
-  unfold windowIdBound windowIdBoundCode
-  rw [poolIndexOf?_eq_word]
-  by_cases hk : poolIndexWord pools u pools.size 0 < pools.size
-  · simp only [ite_eq_left hk, dite_eq_left hk, Array.getElem?_eq_getElem hk]
-  · simp only [ite_eq_right hk, dite_eq_right hk]
 
 /-- **`drawObjIds` as compiled.** -/
 @[noinline] def drawObjIdsCode (pools : Array ObjIdPool) (untypedId : SeLe4n.ObjId) (n : Nat) :

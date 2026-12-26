@@ -8045,7 +8045,7 @@ private def independenceInvisibleCores : List CoreId :=
 /-- The SM8.A half of the trace: what an observer at `(core, label)` sees. -/
 private def observerTraceLines : List String :=
   [ s!"[smp-information-flow] fixture: {Concurrency.numCores} cores, \
-{niState.objects.size} objects, 3 clearances"
+{niState.objectIds.length} objects, 3 clearances"
   , s!"[smp-information-flow] visible objects at low/mid/high: \
 {visibleObjectCount lowLabel}/{visibleObjectCount midLabel}/{visibleObjectCount highLabel}" ] ++
   (allCores.map (fun c =>

@@ -76,7 +76,7 @@ def simBootContract : BootBoundaryContract :=
 theorem simBootContract_objectStoreEmptyAtBoot_holds :
     simBootContract.objectStoreEmptyAtBoot := by
   show ({} : SeLe4n.Model.ObjectStore).size = 0
-  rfl
+  exact SeLe4n.Model.ObjectStore.size_emptyCollection
 
 /-- AJ3-D: Simulation boot contract irqRangeValid holds. -/
 theorem simBootContract_irqRangeValid_holds :
@@ -89,7 +89,7 @@ theorem simBootContract_irqRangeValid_holds :
 theorem simBootContract_objectType_holds :
     simBootContract.objectTypeMetadataConsistent := by
   show ({} : SeLe4n.Model.ObjectStore).size = 0
-  rfl
+  exact SeLe4n.Model.ObjectStore.size_emptyCollection
 
 /-- AI5-B (H-02): Simulation interrupt contract with GIC-400 range validation.
 

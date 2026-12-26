@@ -150,6 +150,7 @@ _TABLE_OPS = {
     # capacity word and the proof that the array has that many slots.
     # Projections, so they yield no object.
     "count": "other",
+    "countGhost": "other",
     "cap": "other",
     "hCap": "other",
     # ...and the proof that no slot past the id words holds an object, with
@@ -1704,6 +1705,10 @@ WRITE_PRIMITIVE_BODIES = {
         "the proof-carrying in-place rewrite: the bare insert under `rewriteAdmissible`",
     ("SeLe4n/Model/State.lean", "withObjectInserted"):
         "the object-table insert of `storeFresh` and the compiled `storedState`, out of line so the table is written in place",
+    ("SeLe4n/Model/State.lean", "withObjectWritten"):
+        "the object-table write over an id with a slot (`insertNoResize`), out of line: the compiled `storeObjectPresent` and the carve's `storedState`",
+    ("SeLe4n/Model/State.lean", "rewriteObjectImpl"):
+        "`rewriteObject`'s compiled form (`@[csimp]`): the rewrite written in place (`insertNoResize`)",
     ("SeLe4n/Model/Builder.lean", "createObject"):
         "the boot-time population, capacity-bounded by `PlatformConfig`",
     ("SeLe4n/Kernel/Concurrency/Locks/Serializability.lean", "updateObjectAt"):

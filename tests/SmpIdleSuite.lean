@@ -1170,9 +1170,9 @@ private def runObjectBudgetChecks : IO Unit := do
   match SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreads atBudget with
   | .ok ist =>
       assertBool "the boot state's object index is within maxObjects"
-        (ist.state.objects.size <= cap)
+        (ist.state.objectIds.length <= cap)
       assertBool "...and it carries the config's objects plus one idle thread per core"
-        (ist.state.objects.size ==
+        (ist.state.objectIds.length ==
           cap - 1 - SeLe4n.InterruptLineSet.capacity - SeLe4n.Platform.rootServerPages)
   | .error e =>
       assertBool s!"the budget-respecting config must boot (got: {e})" false
