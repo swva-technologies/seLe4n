@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.199-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -152,7 +152,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.199` |
+| **バージョン** | `0.37.200` |
 | **Lean ツールチェーン** | `v4.37.1` |
 | **本番 Lean コード行数** | 777 ファイルにわたる 671,589 行 |
 | **テスト Lean コード行数** | 66 テストスイートにわたる 85,397 行 |
@@ -312,6 +312,8 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 ## ライセンスとサードパーティの帰属表示
 
 seLe4n 本体は GNU General Public License v3.0 以降（GPLv3+）の下でライセンスされています。全文は [`LICENSE`](../../../LICENSE) を参照してください。サードパーティのビルド依存関係（`cc`、`find-msvc-tools`、`shlex`。いずれも `MIT OR Apache-2.0` のデュアルライセンス）は MIT の選択肢の下で使用しており、それらの上流の著作権表示および許諾表示は [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md) に原文のまま転載しています。カーネルバイナリには実行時にリンクされるサードパーティのコードは一切含まれていません ―― HAL は `#![no_std]` であり、`core::*` のみを使用します。
+
+例外は `rust/` 以下のユーザー空間クレート `sele4n-types`, `sele4n-abi`、`sele4n-sys` で、これらとこれらへの貢献は MIT ライセンスの下にあります。
 
 ---
 

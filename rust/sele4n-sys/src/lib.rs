@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Safe high-level syscall wrappers for the seLe4n verified microkernel.
 //!
 //! This crate provides ergonomic, fully safe wrappers around all 34 seLe4n

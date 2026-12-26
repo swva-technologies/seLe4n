@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Безопасность" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.199-blue" alt="Версия" />
+  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Версия" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Лицензия" /></a>
 </p>
@@ -159,7 +159,7 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 
 | Атрибут | Значение |
 |---------|----------|
-| **Версия** | `0.37.199` |
+| **Версия** | `0.37.200` |
 | **Тулчейн Lean** | `v4.37.1` |
 | **Продуктовый код (Lean LoC)** | 671 589 строк в 777 файлах |
 | **Тестовый код (Lean LoC)** | 85 397 строк в 66 тест-сьютах |
@@ -328,6 +328,9 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 дословно в [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md). В
 двоичном файле ядра нет стороннего кода, связываемого во время выполнения, —
 HAL является `#![no_std]` и использует только `core::*`.
+
+Исключение — крейты пользовательского пространства `sele4n-types`, `sele4n-abi` и `sele4n-sys`
+в `rust/`: они и вклад в них распространяются по лицензии MIT.
 
 ---
 

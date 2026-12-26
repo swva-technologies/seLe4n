@@ -17,6 +17,9 @@ Sie sich damit einverstanden, dass Ihre Beiträge unter derselben GPL-3.0-or-lat
 veröffentlicht werden. Sie bestätigen außerdem, dass Sie berechtigt sind, den
 Beitrag unter dieser Lizenz einzureichen.
 
+Ausgenommen sind die Userspace-Crates `sele4n-types`, `sele4n-abi` und `sele4n-sys` unter `rust/`:
+Sie und Beiträge zu ihnen stehen unter der MIT-Lizenz.
+
 ## Schnelleinstieg für Beitragende (5 Minuten)
 
 1. **Arbeitsablauf + Standards:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)

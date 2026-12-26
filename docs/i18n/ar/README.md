@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.199-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -133,7 +133,7 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 
 | السمة | القيمة |
 |-------|--------|
-| **الإصدار** | `0.37.199` |
+| **الإصدار** | `0.37.200` |
 | **سلسلة أدوات Lean** | `v4.37.1` |
 | **أسطر Lean الإنتاجية** | 671,589 عبر 777 ملفًا |
 | **أسطر Lean للاختبارات** | 85,397 عبر 66 مجموعة اختبار |
@@ -296,6 +296,8 @@ seLe4n نفسه مرخَّص بموجب GNU General Public License v3.0 أو أ�
 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md). لا توجد في
 الملف الثنائي للنواة أي شفرة خارجية مربوطة وقت التشغيل — فطبقة HAL هي
 `#![no_std]` ولا تستخدم إلا `core::*`.
+
+والاستثناء هو حزم فضاء المستخدم `sele4n-types`, `sele4n-abi` و`sele4n-sys` ضمن `rust/`، فهي مرخَّصة بموجب رخصة MIT، وكذلك المساهمات فيها.
 
 ---
 
