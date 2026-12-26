@@ -217,7 +217,7 @@ included: the thread itself, the notification or endpoint it waits on, and the
 ring neighbours `reprioritiseRings` names; every other nonzero key holds what
 it held. -/
 theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (p : SeLe4n.Priority) (hInv : st.objects.invExt) (h0 : tid.word ≠ 0) (k : SeLe4n.ObjId)
+    (p : SeLe4n.Priority) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
     (hk0 : k.word ≠ 0) (hkT : tid.toObjId ≠ k)
     (hkN : ∀ t n, st.getTcb? tid = some t → t.ipcState.ringWait? = some n → n ≠ k)
     (hR : ∀ t, ((reprioritiseRings st tid tcb p).1.Names t ∨
@@ -251,7 +251,7 @@ theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId
     rw [requeueEpWaiter_objects_off _ tid e k hI2 hkT (hkN t e hT hB) (fun u hu => hR' u (.inr hu))]
     unfold updatePrioritySource
     rw [SystemState.updateTcb_objects_ne _ tid _ k hkT hI1]
-    exact removeFromBlockingEndpoint_objects_off st tid e hInv t hT h0 k (hkN t e hT hB) hkT
+    exact removeFromBlockingEndpoint_objects_off st tid e hInv t hT k (hkN t e hT hB) hkT
       (hW t fun u hu => hR' u (.inl hu))
   unfold reprioritiseThread
   split
@@ -291,7 +291,7 @@ theorem reprioritiseThread_objects_off (st : SystemState) (tid : SeLe4n.ThreadId
       rw [e3]
       unfold updatePrioritySource
       rw [SystemState.updateTcb_objects_ne _ tid _ k hkT hI1]
-      exact removeFromNotificationWaitQueue_objects_off st tid hInv t hT h0 k
+      exact removeFromNotificationWaitQueue_objects_off st tid hInv t hT k
         (fun oid h => by rw [hB] at h; cases h; exact hkN t n hT (by rw [hB]; rfl)) hkT
         (hW t fun u hu => hR' u (.inl hu))
     · next e hB =>

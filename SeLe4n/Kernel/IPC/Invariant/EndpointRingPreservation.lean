@@ -67,7 +67,7 @@ the park-then-link step `waitRingsConsistent_of_ringInsert` takes. -/
 theorem waitRingsConsistent_of_endpointEnqueueBlock {st st1 st2 : SystemState}
     {e : SeLe4n.ObjId} {side : Bool} {w : SeLe4n.ThreadId} {ipc : ThreadIpcState}
     {msg : Option IpcMessage}
-    (hC : waitRingsConsistent st) (hInv : st.objects.invExt)
+    (hC : waitRingsConsistent st) (hInv : st.objects.invExt) (hKeys : tcbCodesFit st)
     (hEnq : endpointQueueEnqueue e side w st = .ok st1)
     (hS : storeTcbIpcStateAndMessage st1 w ipc msg = .ok st2)
     (hW : ipc.ringWait? = some e)
@@ -143,7 +143,7 @@ theorem waitRingsConsistent_of_endpointEnqueueBlock {st st1 st2 : SystemState}
             (WaitRing.insertPoint stP.objects ep.waitHeadCode w.word)
           have hC' : waitRingsConsistent { st2 with objects := oL } := by
             refine waitRingsConsistent_of_ringInsert (obj := .endpoint ep) (obj' := .endpoint ep')
-              (stP := stP) hC hE trivial hW0 hw0 hWNB hPN trivial (by rw [← hEp']; rfl) ?_ ?_ ?_ rfl
+              (stP := stP) hC hE trivial hW0 hw0 (hKeys _ _ hW0) hWNB hPN trivial (by rw [← hEp']; rfl) ?_ ?_ ?_ rfl
             · intro k ty hk hwk
               obtain ⟨obj, hO, hFt⟩ := hC.holder (tid := ⟨k.word⟩) hk hwk
               rw [hE] at hO; cases hO
@@ -283,6 +283,7 @@ sender on the ring by priority, on the send side. -/
 theorem endpointSendDual_preserves_waitRingsConsistent
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
     waitRingsConsistent st' := by
   unfold endpointSendDual at hStep
@@ -330,7 +331,7 @@ theorem endpointSendDual_preserves_waitRingsConsistent
               (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _)
               (waitRingsConsistent_of_objectsAgreeOffRunLinks
                 (removeRunnable_objectsAgreeOffRunLinks _ _)
-                (waitRingsConsistent_of_endpointEnqueueBlock hRings hObjInv hE hS rfl
+                (waitRingsConsistent_of_endpointEnqueueBlock hRings hObjInv hKeys hE hS rfl
                   fun _ h => h))
     | _ => cases hStep
 
@@ -485,6 +486,19 @@ theorem offRing_of_storeIpc {st st' : SystemState} {tid : SeLe4n.ThreadId}
   · subst e; rw [hT1] at hT; cases hT; rw [TCB.ipcState_setIpcState]; exact hIpc
   · exact hk t (by rw [← hO k e]; exact hT)
 
+/-- A thread's IPC write stores the thread at its own key, so every stored
+thread's code still fits. -/
+theorem tcbCodesFit_of_storeIpc {st st' : SystemState} {tid : SeLe4n.ThreadId}
+    {ipc : ThreadIpcState} {msg : Option IpcMessage} (hInv : st.objects.invExt)
+    (hS : storeTcbIpcStateAndMessage st tid ipc msg = .ok st') (hK : tcbCodesFit st) :
+    tcbCodesFit st' := by
+  unfold storeTcbIpcStateAndMessage at hS
+  obtain ⟨t0, -, h0, -, hO⟩ := modifyTcb_objects hInv hS
+  intro k t hT
+  by_cases e : k = tid.toObjId
+  · subst e; exact hK _ t0 h0
+  · exact hK k t (by rw [← hO k e]; exact hT)
+
 /-- A rendezvous pop followed by the popped thread's IPC state written to one
 that waits on no ring. -/
 theorem waitRingsConsistent_of_endpointPopStore {st s st2 : SystemState}
@@ -508,6 +522,7 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st st' : SystemState)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hRecvOff : ∀ t, st.objects[receiver.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
     waitRingsConsistent st' := by
@@ -619,7 +634,8 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
             | error => rw [hS] at hStep; simp at hStep
             | ok s2 =>
               rw [hS] at hStep; simp only at hStep
-              have hC2 := waitRingsConsistent_of_endpointEnqueueBlock hCC hIC hE hS rfl fun _ h => h
+              have hC2 := waitRingsConsistent_of_endpointEnqueueBlock hCC hIC
+                (FC.tcbCodesFit hKeys) hE hS rfl fun _ h => h
               have hI2 := storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ hI1 hS
               cases hG : s2.getTcb? receiver with
               | none =>
@@ -689,6 +705,7 @@ side. -/
 theorem endpointCall_preserves_waitRingsConsistent
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hCallerOff : ∀ t, st.objects[caller.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : endpointCall endpointId caller payload st = .ok ((), st')) :
     waitRingsConsistent st' := by
@@ -782,7 +799,7 @@ theorem endpointCall_preserves_waitRingsConsistent
               (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _)
               (waitRingsConsistent_of_objectsAgreeOffRunLinks
                 (removeRunnable_objectsAgreeOffRunLinks _ _)
-                (waitRingsConsistent_of_endpointEnqueueBlock hRings hObjInv hE hS rfl
+                (waitRingsConsistent_of_endpointEnqueueBlock hRings hObjInv hKeys hE hS rfl
                   fun _ h => h))
     | _ => simp at hStep
 
@@ -828,6 +845,46 @@ theorem offRing_of_endpointReply {st st' : SystemState} {replier target : SeLe4n
             (removeCallerReplyFrame_tcb_ntfnLinks _ _ target rid hI2 hStep).2 k t hT
           rw [hI]; exact hO2 ty hy
 
+/-- A reply stores threads only at keys that held threads, so every stored
+thread's code still fits. -/
+theorem tcbCodesFit_of_endpointReply {st st' : SystemState} {replier target : SeLe4n.ThreadId}
+    {msg : IpcMessage} (hObjInv : st.objects.invExt)
+    (hStep : endpointReply replier target msg st = .ok ((), st')) (hK : tcbCodesFit st) :
+    tcbCodesFit st' := by
+  unfold endpointReply at hStep
+  simp only [show ¬(maxMessageRegisters < msg.registers.size) from by
+    intro h; simp [h] at hStep, ↓reduceIte] at hStep
+  cases hLookup : lookupTcb st target with
+  | none => simp [hLookup] at hStep
+  | some tcb =>
+    simp only [hLookup] at hStep
+    rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hStep
+    cases hIpc : tcb.ipcState with
+    | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _
+      | blockedOnCall _ => simp [hIpc] at hStep
+    | blockedOnReply epId' =>
+      simp only [hIpc] at hStep
+      cases hStore : storeTcbIpcStateAndMessage st target .ready (some msg) with
+      | error e => simp [hStore] at hStep
+      | ok st1 =>
+        simp only [hStore] at hStep
+        have hK2 := (NtfnFrame.of_agreeOffRunLinks
+          (ensureRunnable_objectsAgreeOffRunLinks st1 target)).tcbCodesFit
+          (tcbCodesFit_of_storeIpc hObjInv hStore hK)
+        have hI2 : (ensureRunnable st1 target).objects.invExt :=
+          ensureRunnable_objects_invExt _ _
+            (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ hObjInv hStore)
+        cases hRO : tcb.replyObject with
+        | none =>
+          simp only [hRO, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+          rw [← hStep]; exact hK2
+        | some rid =>
+          simp only [hRO] at hStep
+          intro k t hT
+          obtain ⟨ty, hy, -, -⟩ :=
+            (removeCallerReplyFrame_tcb_ntfnLinks _ _ target rid hI2 hStep).2 k t hT
+          exact hK2 k ty hy
+
 /-- **WS-WQ WQ2.1: a reply-receive keeps the wait rings**: the reply leg
 (`endpointReply_preserves_waitRingsConsistent`), then the receive, whose
 receiver still waits on no ring. -/
@@ -836,6 +893,7 @@ theorem endpointReplyRecv_preserves_waitRingsConsistent
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
     (replyId : Option SeLe4n.ReplyId)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hRecvOff : ∀ t, st.objects[receiver.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : endpointReplyRecv endpointId receiver replyTarget msg replyId st = .ok ((), st')) :
     waitRingsConsistent st' := by
@@ -854,6 +912,7 @@ theorem endpointReplyRecv_preserves_waitRingsConsistent
       exact endpointReceiveDual_preserves_waitRingsConsistent endpointId receiver snd replyId s3 _
         (endpointReply_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hR)
         (endpointReply_preserves_objects_invExt _ _ _ _ _ hObjInv hR)
+        (tcbCodesFit_of_endpointReply hObjInv hR hKeys)
         (offRing_of_endpointReply hObjInv hR hRecvOff) hRv
 
 /-- A capability transfer rewrites CNodes alone, and a thread's slot links at
@@ -895,6 +954,7 @@ theorem endpointSendDualWithCaps_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hStep : endpointSendDualWithCaps endpointId sender payload st = .ok (summary, st')) :
     waitRingsConsistent st' := by
   unfold endpointSendDualWithCaps at hStep
@@ -903,7 +963,7 @@ theorem endpointSendDualWithCaps_preserves_waitRingsConsistent
   | ok p =>
     obtain ⟨⟨⟩, s1⟩ := p
     rw [hS] at hStep; simp only at hStep
-    have hC1 := endpointSendDual_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hS
+    have hC1 := endpointSendDual_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hKeys hS
     have hI1 := endpointSendDual_preserves_objects_invExt _ _ _ _ _ hObjInv hS
     split at hStep
     · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.2]; exact hC1
@@ -916,6 +976,7 @@ theorem endpointCallWithCaps_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hCallerOff : ∀ t, st.objects[caller.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : endpointCallWithCaps endpointId caller payload st = .ok (summary, st')) :
     waitRingsConsistent st' := by
@@ -925,7 +986,7 @@ theorem endpointCallWithCaps_preserves_waitRingsConsistent
   | ok p =>
     obtain ⟨⟨⟩, s1⟩ := p
     rw [hS] at hStep; simp only at hStep
-    have hC1 := endpointCall_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hCallerOff hS
+    have hC1 := endpointCall_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hKeys hCallerOff hS
     have hI1 := endpointCall_preserves_objects_invExt _ _ _ _ _ hObjInv hS
     split at hStep
     · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.2]; exact hC1
@@ -938,6 +999,7 @@ theorem endpointReceiveDualWithCaps_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState) (senderId : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hRecvOff : ∀ t, st.objects[receiver.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hStep : endpointReceiveDualWithCaps endpointId receiver replyId st =
       .ok ((senderId, summary), st')) :
@@ -948,7 +1010,7 @@ theorem endpointReceiveDualWithCaps_preserves_waitRingsConsistent
   | ok p =>
     obtain ⟨snd, s1⟩ := p
     rw [hS] at hStep; simp only at hStep
-    have hC1 := endpointReceiveDual_preserves_waitRingsConsistent _ _ _ _ _ _ hRings hObjInv
+    have hC1 := endpointReceiveDual_preserves_waitRingsConsistent _ _ _ _ _ _ hRings hObjInv hKeys
       hRecvOff hS
     have hI1 := endpointReceiveDual_preserves_objects_invExt _ _ _ _ _ _ hObjInv hS
     split at hStep
@@ -968,13 +1030,14 @@ which no ring reads. -/
 theorem endpointSendDualOnCore_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt) :
+    (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st) :
     waitRingsConsistent (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
   rcases endpointSendDualOnCore_post_agrees endpointId sender payload executingCore st hObjInv with
     hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact hRings
   · exact waitRingsConsistent_of_objectsAgreeOffSchedulerLinks hAgree.objects
-      (endpointSendDual_preserves_waitRingsConsistent st r1 _ _ _ hRings hObjInv hStep1)
+      (endpointSendDual_preserves_waitRingsConsistent st r1 _ _ _ hRings hObjInv hKeys hStep1)
 
 /-- **WS-WQ WQ2.1**: the per-core receive keeps the wait rings, by the same
 agreement (`endpointReceiveDualOnCore_post_agrees`). -/
@@ -982,6 +1045,7 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (st : SystemState)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hRecvOff : ∀ t, st.objects[receiver.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none) :
     waitRingsConsistent
       (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
@@ -989,7 +1053,7 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
     hObjInv with hPre | ⟨snd, r1, hStep1, hAgree⟩
   · rw [hPre]; exact hRings
   · exact waitRingsConsistent_of_objectsAgreeOffSchedulerLinks hAgree.objects
-      (endpointReceiveDual_preserves_waitRingsConsistent _ _ _ _ st r1 hRings hObjInv hRecvOff hStep1)
+      (endpointReceiveDual_preserves_waitRingsConsistent _ _ _ _ st r1 hRings hObjInv hKeys hRecvOff hStep1)
 
 /-- A wake of a thread just made ready writes its run-queue links alone. -/
 theorem NtfnFrame.wakeReady {st st' : SystemState} {r : SeLe4n.ThreadId}
@@ -1010,6 +1074,7 @@ theorem endpointCallOnCore_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
+    (hKeys : tcbCodesFit st)
     (hCallerOff : ∀ t, st.objects[caller.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none) :
     waitRingsConsistent (endpointCallOnCore endpointId caller payload executingCore st).1 := by
   unfold endpointCallOnCore
@@ -1032,7 +1097,7 @@ theorem endpointCallOnCore_preserves_waitRingsConsistent
             (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _)
             (waitRingsConsistent_of_objectsAgreeOffRunLinks
               (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)
-              (waitRingsConsistent_of_endpointEnqueueBlock hRings hObjInv hE hS rfl
+              (waitRingsConsistent_of_endpointEnqueueBlock hRings hObjInv hKeys hE hS rfl
                 fun _ h => h))
     | some rHd =>
       simp only

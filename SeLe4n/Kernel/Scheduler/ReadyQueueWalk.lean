@@ -31,10 +31,10 @@ order: domains ascending, priorities descending. -/
 def readyPlace (d p : Nat) : Nat := d * 256 + (255 - p)
 
 /-- Core `c`'s ready queue at place `i`, read from its head along the threads'
-links, at most `n` threads. -/
+links around its ring, at most `n` threads. -/
 def readyQueueWalk (st : SystemState) (c : CoreId) (n i : Nat) : List SeLe4n.ThreadId :=
-  walk (fun t => (st.runLinkOn c t).next) n
-    ((st.scheduler.runQueueEndsOnCore c).headOf (i / 256) (255 - i % 256))
+  let head := (st.scheduler.runQueueEndsOnCore c).headOf (i / 256) (255 - i % 256)
+  ringWalk (fun t => (st.runLinkOn c t).next) head n head
 
 set_option compiler.extract_closed false in
 /-- Core `c`'s queued threads, queue by queue in reading order.  No queue is
@@ -100,7 +100,7 @@ theorem readyQueueWalk_eq (h : st.runQueueRefinedOnCore c) {i : Nat} (hi : i < 4
     have hi' : i = readyPlace (i / 256) (255 - i % 256) := by unfold readyPlace; omega
     rw [Bool.eq_iff_iff, ← placeOf_eq_iff st c t (by omega), ← hi', beq_iff_eq]
   rw [← hf]
-  refine hq.walk_eq ?_
+  refine hq.walk_eq (RunQueue.nodup_filter _ (RunQueue.toList_nodup _)) ?_
   refine Nat.le_trans (List.length_filter_le _ _) ?_
   rw [← List.length_map (f := SeLe4n.ThreadId.toObjId)]
   refine Nat.le_trans ?_ (keys_length_le_capacity st.objects)

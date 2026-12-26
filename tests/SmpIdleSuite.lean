@@ -769,14 +769,14 @@ private def runBootValidationParityChecks : IO Unit := do
   -- references the slot; and the boot-safety check requires the wait links
   -- empty (no boot thread waits on a ring).
   let linkedTo (t : SeLe4n.ThreadId) : TCB :=
-    { tcbWithTid ⟨9⟩ with runLeadNextCode := t.word }
+    { tcbWithTid ⟨9⟩ with runLeadNextWord := t.word.toUInt32 }
   assertBool "NEGATIVE: a boot TCB whose run-leader link names an idle thread references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo idle0Tid)) == true)
   assertBool "a run-leader link naming an ordinary thread does not reference the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo ⟨7⟩)) == false)
   assertBool "NEGATIVE: ...but a boot TCB with ANY wait link fails the boot-safety check"
-    (SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitNextCode := 7 }) == false &&
-     SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitPrevCode := 7 }) == false &&
+    (SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitNextWord := 7 }) == false &&
+     SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitPrevWord := 7 }) == false &&
      SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb (tcbWithTid ⟨9⟩)) == true)
   -- WS-ZA ZA6.37: a configured fault record would reach a running thread
   -- (`startInitialThreadOnCore` makes the thread ready), so the boot refuses it

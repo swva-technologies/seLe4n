@@ -59,6 +59,37 @@ noncomputable def view (o : ObjectStore) (h : Word) : St where
 /-- A nonzero word naming a TCB: what every queue member is. -/
 def Live (o : ObjectStore) (k : Word) : Prop := k ≠ 0 ∧ ∃ x, o[keyOf k]? = some (.tcb x)
 
+/-- A word that fits a 32-bit link code: every word a ring writes into a link
+(WS-WQ WQ3.2), which stores it narrowed. -/
+def Fits (v : Word) : Prop := v.toNat < 2 ^ 32
+
+theorem fits_zero : Fits 0 := by unfold Fits; decide
+
+/-- The check that a word fits a ring link, as the boot runs it. -/
+@[inline] def fitsB (v : Word) : Bool := v < 4294967296
+
+theorem fits_of_fitsB {v : Word} (h : fitsB v = true) : Fits v := by
+  unfold fitsB at h; unfold Fits
+  have := UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true h)
+  simpa using this
+
+/-- A link read back fits: it was stored as a 32-bit code. -/
+theorem tcbWordAt_fits (o : ObjectStore) {f : TCB → UInt64}
+    (hf : ∀ x, (f x).toNat < 2 ^ 32) (y : Word) : Fits (tcbWordAt o f y) := by
+  unfold Fits tcbWordAt
+  split
+  · exact hf _
+  · decide
+
+theorem waitPrevCode_lt (x : TCB) : x.waitPrevCode.toNat < 2 ^ 32 := by
+  simpa [TCB.waitPrevCode] using x.waitPrevWord.toNat_lt
+theorem waitNextCode_lt (x : TCB) : x.waitNextCode.toNat < 2 ^ 32 := by
+  simpa [TCB.waitNextCode] using x.waitNextWord.toNat_lt
+theorem runLeadPrevCode_lt (x : TCB) : x.runLeadPrevCode.toNat < 2 ^ 32 := by
+  simpa [TCB.runLeadPrevCode] using x.runLeadPrevWord.toNat_lt
+theorem runLeadNextCode_lt (x : TCB) : x.runLeadNextCode.toNat < 2 ^ 32 := by
+  simpa [TCB.runLeadNextCode] using x.runLeadNextWord.toNat_lt
+
 /-! ## One field written -/
 
 /-- Rewrite the TCB that `k` names through `g`, in its slot; nothing for `0` or
@@ -70,13 +101,13 @@ for a key that names no TCB. -/
     | obj => obj
 
 @[inline] def setNx (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with waitNextCode := v }
+  writeTcb o k fun x => { x with waitNextWord := v.toUInt32 }
 @[inline] def setPv (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with waitPrevCode := v }
+  writeTcb o k fun x => { x with waitPrevWord := v.toUInt32 }
 @[inline] def setGn (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with runLeadNextCode := v }
+  writeTcb o k fun x => { x with runLeadNextWord := v.toUInt32 }
 @[inline] def setGp (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with runLeadPrevCode := v }
+  writeTcb o k fun x => { x with runLeadPrevWord := v.toUInt32 }
 
 theorem keyOf_beq (a b : Word) : (keyOf a == keyOf b) = decide (a = b) := by
   by_cases h : a = b
@@ -164,7 +195,8 @@ structure Agrees (o : ObjectStore) (s : St) : Prop where
 theorem Agrees.view (o : ObjectStore) (h : Word) : Agrees o (view o h) :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
-theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
+theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
+    (hv : Fits v) :
     Agrees (WaitRing.setNx o k v) { s with nx := upd s.nx k v } := by
   have hl : ∀ y, Live (WaitRing.setNx o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -174,7 +206,7 @@ theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
     · rw [ite_eq_right e, upd_ne _ _ e, ha.nx y (hl y hy)]
   · unfold WaitRing.setNx
     rw [tcbWordAt_writeTcb_of (f := TCB.waitPrevCode) (by intro _; rfl)]; exact ha.pv y (hl y hy)
@@ -185,7 +217,8 @@ theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
   · unfold WaitRing.setNx
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
-theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
+theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
+    (hv : Fits v) :
     Agrees (WaitRing.setPv o k v) { s with pv := upd s.pv k v } := by
   have hl : ∀ y, Live (WaitRing.setPv o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -197,7 +230,7 @@ theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
     · rw [ite_eq_right e, upd_ne _ _ e, ha.pv y (hl y hy)]
   · unfold WaitRing.setPv
     rw [tcbWordAt_writeTcb_of (f := TCB.runLeadNextCode) (by intro _; rfl)]; exact ha.gn y (hl y hy)
@@ -206,7 +239,8 @@ theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
   · unfold WaitRing.setPv
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
-theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
+theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
+    (hv : Fits v) :
     Agrees (WaitRing.setGn o k v) { s with gn := upd s.gn k v } := by
   have hl : ∀ y, Live (WaitRing.setGn o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -220,14 +254,15 @@ theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
     · rw [ite_eq_right e, upd_ne _ _ e, ha.gn y (hl y hy)]
   · unfold WaitRing.setGn
     rw [tcbWordAt_writeTcb_of (f := TCB.runLeadPrevCode) (by intro _; rfl)]; exact ha.gp y (hl y hy)
   · unfold WaitRing.setGn
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
-theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
+theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
+    (hv : Fits v) :
     Agrees (WaitRing.setGp o k v) { s with gp := upd s.gp k v } := by
   have hl : ∀ y, Live (WaitRing.setGp o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -243,7 +278,7 @@ theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
     · rw [ite_eq_right e, upd_ne _ _ e, ha.gp y (hl y hy)]
   · unfold WaitRing.setGp
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
@@ -277,16 +312,20 @@ theorem live_spliceLeaderO {o : ObjectStore} {t b y : Word} :
   simp only [spliceLeaderO, live_setGn, live_setGp]
 
 theorem Agrees.spliceMain {o : ObjectStore} {s : St} (ha : Agrees o s) {b : Word}
-    (hb : Live o b) (t : Word) : Agrees (spliceMainO o t b) (WaitRing.spliceMain s t b) := by
+    (hb : Live o b) (hbF : Fits b) {t : Word} (ht : Fits t) :
+    Agrees (spliceMainO o t b) (WaitRing.spliceMain s t b) := by
   unfold spliceMainO WaitRing.spliceMain
   rw [ha.pv b hb]
-  exact (((ha.setNx _ t).setNx t b).setPv b t).setPv t _
+  exact (((ha.setNx _ t ht).setNx t b hbF).setPv b t ht).setPv t _
+    (tcbWordAt_fits o waitPrevCode_lt b)
 
 theorem Agrees.spliceLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {b : Word}
-    (hb : Live o b) (t : Word) : Agrees (spliceLeaderO o t b) (WaitRing.spliceLeader s t b) := by
+    (hb : Live o b) (hbF : Fits b) {t : Word} (ht : Fits t) :
+    Agrees (spliceLeaderO o t b) (WaitRing.spliceLeader s t b) := by
   unfold spliceLeaderO WaitRing.spliceLeader
   rw [ha.gp b hb]
-  exact (((ha.setGn _ t).setGn t b).setGp b t).setGp t _
+  exact (((ha.setGn _ t ht).setGn t b hbF).setGp b t ht).setGp t _
+    (tcbWordAt_fits o runLeadPrevCode_lt b)
 
 /-! ## Insert -/
 
@@ -356,6 +395,24 @@ leader below its priority, or at the back (`0`). -/
 noncomputable def insertPoint (o : ObjectStore) (h t : Word) : Word :=
   walkO o (prioAt o t) h maxPrio h
 
+/-- The walk stops at `0` or at a thread it reached from a fitting start
+through stored links, so its answer fits when the start does. -/
+theorem walkO_fits (o : ObjectStore) (p : Nat) (start : Word) :
+    ∀ (fuel : Nat) (cur : Word), Fits cur → Fits (walkO o p start fuel cur)
+  | 0, _, _ => fits_zero
+  | fuel + 1, cur, hc => by
+      unfold walkO
+      split
+      · exact hc
+      · split
+        · exact fits_zero
+        · exact walkO_fits o p start fuel _ (tcbWordAt_fits o runLeadNextCode_lt _)
+
+/-- The insertion point fits when the first waiter does. -/
+theorem insertPoint_fits (o : ObjectStore) {h : Word} (t : Word) (hh : Fits h) :
+    Fits (insertPoint o h t) :=
+  walkO_fits o _ h _ h hh
+
 /-- The insertion point as compiled: the walk with a word counter. -/
 def insertPointCode (o : ObjectStore) (h t : Word) : Word :=
   walkOCode o (prioAt o t) h 256 h
@@ -396,7 +453,7 @@ theorem live_insertLinks {o : ObjectStore} {h t b y : Word} :
     live_spliceLeaderO]
 
 theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (WaitRing.view o h) q)
-    (hq : ∀ x ∈ q, Live o x) (t : Word) :
+    (hq : ∀ x ∈ q, Live o x) (hqF : ∀ x ∈ q, Fits x) {t : Word} (ht : Fits t) :
     Agrees (insertLinks o h t (insertPoint o h t)) (WaitRing.insert (WaitRing.view o h) t) ∧
       (WaitRing.insert (WaitRing.view o h) t).head = insertHead h t (insertPoint o h t) := by
   have hv := Agrees.view o h
@@ -405,15 +462,16 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
   by_cases h0 : h = 0
   · have : (WaitRing.view o h).head = 0 := h0
     rw [this, ite_eq_left rfl, ite_eq_left h0, ite_eq_left (Or.inl h0)]
-    exact ⟨((((hv.setNx t t).setPv t t).setGn t t).setGp t t).withHead t, rfl⟩
+    exact ⟨((((hv.setNx t t ht).setPv t t ht).setGn t t ht).setGp t t ht).withHead t, rfl⟩
   have hvh : (WaitRing.view o h).head = h := rfl
   rw [hvh, ite_eq_right h0, ite_eq_right h0]
   have hqne : q ≠ [] := by
     intro e; subst e; exact h0 hh
-  have hhl : Live o h := hq h (by
+  have hhq : h ∈ q := by
     cases q with
     | nil => exact absurd rfl hqne
-    | cons a r => simp [hh])
+    | cons a r => simp [hh]
+  have hhl : Live o h := hq h hhq
   have hw := walk_eq_find hi hqne ((WaitRing.view o h).prio t)
   rw [hvh] at hw
   have hP : insertPoint o h t =
@@ -432,14 +490,17 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
       simp only [ne_eq, hb0, not_false_eq_true, ite_true]
       have hml : Live (spliceMainO o t b) b := live_spliceMainO.mpr hbl
       by_cases hbh : b = h
-      · simp only [hbh, ite_true, or_true]
-        exact ⟨((hv.spliceMain (hbh ▸ hbl) t).spliceLeader (hbh ▸ hml) t).withHead t, trivial⟩
+      · subst hbh
+        simp only [ite_true, or_true]
+        exact ⟨((hv.spliceMain hbl (hqF _ hbq) ht).spliceLeader hml (hqF _ hbq) ht).withHead t,
+          trivial⟩
       · simp only [hbh, ite_false, h0, or_self]
         show Agrees (if prioAt o (tcbWordAt o TCB.waitPrevCode b) = prioAt o t then _ else _)
           (if prioAt o (tcbWordAt o TCB.waitPrevCode b) = prioAt o t then _ else _) ∧ _
         split
-        · exact ⟨hv.spliceMain hbl t, by split <;> rfl⟩
-        · exact ⟨(hv.spliceMain hbl t).spliceLeader hml t, by split <;> rfl⟩
+        · exact ⟨hv.spliceMain hbl (hqF _ hbq) ht, by split <;> rfl⟩
+        · exact ⟨(hv.spliceMain hbl (hqF _ hbq) ht).spliceLeader hml (hqF _ hbq) ht,
+            by split <;> rfl⟩
   | none =>
       simp only [Option.getD_none] at hP
       have hml : Live (spliceMainO o t h) h := live_spliceMainO.mpr hhl
@@ -449,8 +510,9 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
       show Agrees (if prioAt o (tcbWordAt o TCB.waitPrevCode h) = prioAt o t then _ else _)
         (if prioAt o (tcbWordAt o TCB.waitPrevCode h) = prioAt o t then _ else _) ∧ _
       split
-      · exact ⟨hv.spliceMain hhl t, by split <;> rfl⟩
-      · exact ⟨(hv.spliceMain hhl t).spliceLeader hml t, by split <;> rfl⟩
+      · exact ⟨hv.spliceMain hhl (hqF _ hhq) ht, by split <;> rfl⟩
+      · exact ⟨(hv.spliceMain hhl (hqF _ hhq) ht).spliceLeader hml (hqF _ hhq) ht,
+          by split <;> rfl⟩
 
 /-! ## Remove -/
 
@@ -460,12 +522,23 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
   let n := tcbWordAt o TCB.runLeadNextCode t
   setGp (setGn o g n) n g
 
+/-- `n` takes `t`'s place in the ring of run leaders: `t`'s predecessor and
+successor there (or `n` itself, when `t` leads alone) become `n`'s.  The model's
+`removeLeader (spliceLeader s n t) t` (`removeLeader_spliceLeader_eq`), written
+so that every word it stores is a link the store already holds: it never
+stores `t`'s own word, so a 32-bit link reads back what was written without
+any bound on `t` (WS-WQ WQ3.2). -/
+@[inline] def replaceLeaderO (o : ObjectStore) (t n : Word) : ObjectStore :=
+  let g := tcbWordAt o TCB.runLeadPrevCode t
+  let m := if g = t then n else tcbWordAt o TCB.runLeadNextCode t
+  setGp (setGp (setGp (setGn (setGn o g n) n m) t n) n g) m n
+
 /-- `leaderFix`: when `t` leads its run, its successor in the run takes over or
 the run ends. -/
 def leaderFixO (o : ObjectStore) (h t : Word) : ObjectStore :=
   let n := tcbWordAt o TCB.waitNextCode t
   if t = h ∨ prioAt o (tcbWordAt o TCB.waitPrevCode t) ≠ prioAt o t then
-    if n ≠ h ∧ prioAt o n = prioAt o t then removeLeaderO (spliceLeaderO o n t) t
+    if n ≠ h ∧ prioAt o n = prioAt o t then replaceLeaderO o t n
     else removeLeaderO o t
   else o
 
@@ -485,7 +558,7 @@ def spliceOutO (o : ObjectStore) (h t : Word) : ObjectStore :=
 queue names no neighbour, in either ring. -/
 @[inline] def clearOwnO (o : ObjectStore) (t : Word) : ObjectStore :=
   writeTcb o t fun x =>
-    { x with waitNextCode := 0, waitPrevCode := 0, runLeadNextCode := 0, runLeadPrevCode := 0 }
+    { x with waitNextWord := 0, waitPrevWord := 0, runLeadNextWord := 0, runLeadPrevWord := 0 }
 
 /-- The link writes of `t` leaving the queue whose first waiter is `h`, from
 anywhere in it, in constant time: its neighbours close the gap
@@ -503,6 +576,33 @@ links say, so a removal from one queue never writes another queue's word. -/
   let n := tcbWordAt o TCB.waitNextCode t
   if h = 0 then 0 else if t = h then (if n = t then 0 else n) else h
 
+/-- The first waiter after the first waiter's own removal fits: `0` or a
+link read back. -/
+theorem removeHead_self_fits (o : ObjectStore) (h : Word) : Fits (removeHead o h h) := by
+  have hn := tcbWordAt_fits o waitNextCode_lt h
+  unfold removeHead
+  dsimp only
+  split
+  · exact fits_zero
+  · simp only [↓reduceIte]
+    split
+    · exact fits_zero
+    · exact hn
+
+/-- The first waiter after a removal fits when the old one does. -/
+theorem removeHead_fits (o : ObjectStore) {h : Word} (t : Word) (hh : Fits h) :
+    Fits (removeHead o h t) := by
+  have hn := tcbWordAt_fits o waitNextCode_lt t
+  unfold removeHead
+  dsimp only
+  split
+  · exact fits_zero
+  · split
+    · split
+      · exact fits_zero
+      · exact hn
+    · exact hh
+
 theorem live_removeLeaderO {o : ObjectStore} {t y : Word} :
     Live (removeLeaderO o t) y ↔ Live o y := by
   simp only [removeLeaderO, live_setGn, live_setGp]
@@ -513,7 +613,7 @@ theorem live_leaderFixO {o : ObjectStore} {h t y : Word} :
   split
   · dsimp only
     split
-    · simp only [live_removeLeaderO, live_spliceLeaderO]
+    · simp only [replaceLeaderO, live_setGn, live_setGp]
     · exact live_removeLeaderO
   · exact Iff.rfl
 
@@ -551,13 +651,47 @@ theorem Agrees.removeLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {t : Wo
     (ht : Live o t) : Agrees (removeLeaderO o t) (WaitRing.removeLeader s t) := by
   unfold removeLeaderO WaitRing.removeLeader
   rw [ha.gp t ht, ha.gn t ht]
-  exact (ha.setGn _ _).setGp _ _
+  exact (ha.setGn _ _ (tcbWordAt_fits o runLeadNextCode_lt t)).setGp _ _
+    (tcbWordAt_fits o runLeadPrevCode_lt t)
 
 theorem Agrees.removeLink {o : ObjectStore} {s : St} (ha : Agrees o s) {t : Word}
     (ht : Live o t) : Agrees (removeLinkO o t) (WaitRing.removeLink s t) := by
   unfold removeLinkO WaitRing.removeLink
   rw [ha.pv t ht, ha.nx t ht]
-  exact (ha.setNx _ _).setPv _ _
+  exact (ha.setNx _ _ (tcbWordAt_fits o waitNextCode_lt t)).setPv _ _
+    (tcbWordAt_fits o waitPrevCode_lt t)
+
+/-- The model's leader handover, written as one splice and one removal. -/
+theorem removeLeader_spliceLeader_eq (s : St) {t n : Word} (hnt : n ≠ t) :
+    removeLeader (spliceLeader s n t) t =
+      let g := s.gp t
+      let m := if g = t then n else s.gn t
+      { s with gn := upd (upd s.gn g n) n m, gp := upd (upd (upd s.gp t n) n g) m n } := by
+  have h1 : upd (upd s.gp t n) n (s.gp t) t = n := by
+    rw [upd_ne _ _ (Ne.symm hnt), upd_same]
+  have h2 : upd (upd s.gn (s.gp t) n) n t t = if s.gp t = t then n else s.gn t := by
+    rw [upd_ne _ _ (Ne.symm hnt)]
+    by_cases e : s.gp t = t
+    · rw [ite_eq_left e]; unfold upd; rw [ite_eq_left e.symm]
+    · rw [ite_eq_right e, upd_ne _ _ (Ne.symm e)]
+  simp only [removeLeader, spliceLeader, h1, h2]
+  congr 1
+  funext x; simp only [upd]; split <;> rfl
+
+theorem Agrees.replaceLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {t n : Word}
+    (ht : Live o t) (hnt : n ≠ t) (hnF : Fits n) :
+    Agrees (replaceLeaderO o t n) (WaitRing.removeLeader (WaitRing.spliceLeader s n t) t) := by
+  rw [removeLeader_spliceLeader_eq s hnt]
+  unfold replaceLeaderO
+  dsimp only
+  rw [ha.gp t ht, ha.gn t ht]
+  have hmF : Fits (if tcbWordAt o TCB.runLeadPrevCode t = t then n
+      else tcbWordAt o TCB.runLeadNextCode t) := by
+    split
+    · exact hnF
+    · exact tcbWordAt_fits o runLeadNextCode_lt t
+  exact ((((ha.setGn _ _ hnF).setGn _ _ hmF).setGp _ _ hnF).setGp _ _
+    (tcbWordAt_fits o runLeadPrevCode_lt t)).setGp _ _ hnF
 
 /-- The table's removal agrees with the model's, and so does the queue's word,
 once a thread that waits alone is known to be the first waiter (`hs`), which
@@ -599,7 +733,7 @@ theorem Agrees.remove {o : ObjectStore} {h t : Word} (ht : Live o t) :
           (if tcbWordAt o TCB.waitNextCode t ≠ h ∧
             prioAt o (tcbWordAt o TCB.waitNextCode t) = prioAt o t then _ else _)
         split
-        · exact (hv.spliceLeader ht _).removeLeader (live_spliceLeaderO.mpr ht)
+        · exact hv.replaceLeader ht hn (tcbWordAt_fits o waitNextCode_lt t)
         · exact hv.removeLeader ht
       · exact hv
     have hlf : Live (leaderFixO o h t) t := live_leaderFixO.mpr ht
@@ -727,14 +861,15 @@ theorem prioAt_lt_maxPrio (o : ObjectStore) (t : Word) : prioAt o t < maxPrio :=
 /-- **Insert, in the table.**  `t` joins behind every waiter of its priority
 or higher and ahead of every lower one; the table then holds that queue. -/
 theorem insert_inv {o : ObjectStore} {h t : Word} {q : List Word} (hi : Inv (view o h) q)
-    (hq : ∀ x ∈ q, Live o x) (ht : Live o t) (htq : t ∉ q) :
+    (hq : ∀ x ∈ q, Live o x) (hqF : ∀ x ∈ q, Fits x) (ht : Live o t) (htF : Fits t)
+    (htq : t ∉ q) :
     ∃ l1 l2, q = l1 ++ l2 ∧ (∀ x ∈ l1, ¬ prioAt o x < prioAt o t) ∧
       (∀ x ∈ l2, prioAt o x < prioAt o t) ∧
       Inv (view (insertLinks o h t (insertPoint o h t)) (insertHead h t (insertPoint o h t)))
         (l1 ++ t :: l2) := by
   obtain ⟨l1, l2, hq', h1, h2, hinv⟩ :=
     insert_spec (view o h) q t hi htq ht.1 (prioAt_lt_maxPrio o t)
-  obtain ⟨ha, hhd⟩ := Agrees.insert hi hq t
+  obtain ⟨ha, hhd⟩ := Agrees.insert hi hq hqF htF
   refine ⟨l1, l2, hq', h1, h2, hinv.ofAgrees ha hhd fun x hx => live_insertLinks.mpr ?_⟩
   simp only [List.mem_append, List.mem_cons] at hx
   rcases hx with hx | rfl | hx
@@ -786,6 +921,14 @@ without the walk: `t` leads when the queue was empty or when `h` is below `t`'s
 priority, the one case the walk stops at the first waiter. -/
 @[inline] def headAfterInsert (o : ObjectStore) (h t : Word) : Word :=
   if h = 0 ∨ prioAt o h < prioAt o t then t else h
+
+/-- The first waiter after an insertion fits when the old one and the new
+waiter do. -/
+theorem headAfterInsert_fits (o : ObjectStore) {h t : Word} (hh : Fits h) (ht : Fits t) :
+    Fits (headAfterInsert o h t) := by
+  unfold headAfterInsert; split
+  · exact ht
+  · exact hh
 
 theorem insertHead_insertPoint {o : ObjectStore} {h t : Word} {q : List Word}
     (hi : Inv (view o h) q) :
@@ -906,6 +1049,12 @@ theorem LinkRewrite.removeLeaderO (o : ObjectStore) (t : Word) :
     LinkRewrite o (removeLeaderO o t) :=
   (LinkRewrite.setGn _ _ _).trans (.setGp _ _ _)
 
+theorem LinkRewrite.replaceLeaderO (o : ObjectStore) (t n : Word) :
+    LinkRewrite o (replaceLeaderO o t n) := by
+  unfold WaitRing.replaceLeaderO
+  exact ((((LinkRewrite.setGn _ _ _).trans (.setGn _ _ _)).trans (.setGp _ _ _)).trans
+    (.setGp _ _ _)).trans (.setGp _ _ _)
+
 theorem LinkRewrite.spliceOutO (o : ObjectStore) (h t : Word) :
     LinkRewrite o (spliceOutO o h t) := by
   have hfix : LinkRewrite o (leaderFixO o h t) := by
@@ -913,7 +1062,7 @@ theorem LinkRewrite.spliceOutO (o : ObjectStore) (h t : Word) :
     split
     · dsimp only
       split
-      · exact (LinkRewrite.spliceLeaderO _ _ _).trans (.removeLeaderO _ _)
+      · exact LinkRewrite.replaceLeaderO _ _ _
       · exact .removeLeaderO _ _
     · exact .refl o
   unfold WaitRing.spliceOutO removeLinkO
@@ -978,7 +1127,11 @@ theorem LinkRewrite.get_eq_of_links {o o' : ObjectStore} (hL : LinkRewrite o o')
   · exact e
   · simp only [tcbWordAt, ht, ht'] at h1 h2 h3 h4
     rw [ht, ht']
-    subst h1 h2 h3 h4
+    have e1 := UInt32.toUInt64_inj.mp h1
+    have e2 := UInt32.toUInt64_inj.mp h2
+    have e3 := UInt32.toUInt64_inj.mp h3
+    have e4 := UInt32.toUInt64_inj.mp h4
+    subst e1 e2 e3 e4
     rfl
 
 theorem writeTcb_get_zero (o : ObjectStore) (k : Word) (g : TCB → TCB) :
@@ -989,7 +1142,7 @@ theorem writeTcb_get_zero (o : ObjectStore) (k : Word) (g : TCB → TCB) :
 theorem removeLinks_get_zero (o : ObjectStore) (h t : Word) :
     (removeLinks o h t)[keyOf 0]? = o[keyOf 0]? := by
   simp only [removeLinks, clearOwnO, spliceOutO, removeLinkO, leaderFixO, removeLeaderO,
-    spliceLeaderO, setNx, setPv, setGn, setGp]
+    replaceLeaderO, setNx, setPv, setGn, setGp]
   (repeat' split) <;> simp only [writeTcb_get_zero]
 
 /-- No link write of an insertion reaches the key of the word `0`. -/
@@ -1001,8 +1154,8 @@ theorem insertLinks_get_zero (o : ObjectStore) (h t b : Word) :
 /-- **A removal writes only the queue's own members**: every other nonzero key
 holds what it held. -/
 theorem removeLinks_get_of_not_mem {o : ObjectStore} {h t : Word} {q : List Word}
-    (hi : Inv (view o h) q) (hq : ∀ x ∈ q, Live o x) (ht : t ∈ q) {y : Word} (hy : y ∉ q)
-    (hy0 : y ≠ 0) : (removeLinks o h t)[keyOf y]? = o[keyOf y]? := by
+    (hi : Inv (view o h) q) (hq : ∀ x ∈ q, Live o x) (ht : t ∈ q) {y : Word}
+    (hy : y ∉ q) (hy0 : y ≠ 0) : (removeLinks o h t)[keyOf y]? = o[keyOf y]? := by
   rw [removeLinks, clearOwnO_get_ne _ fun (e : y = t) => hy (e ▸ ht)]
   have hL := LinkRewrite.spliceOutO o h t
   by_cases hlive : ∃ x, o[keyOf y]? = some (.tcb x)
@@ -1014,40 +1167,18 @@ theorem removeLinks_get_of_not_mem {o : ObjectStore} {h t : Word} {q : List Word
       ((ha.gn y hl').symm.trans f3) ((ha.gp y hl').symm.trans f4)
   · exact hL.non_tcb fun x e => hlive ⟨x, e⟩
 
-/-- **A removal's write set**: it rewrites the leaving thread, its two ring
-neighbours and its two run-leader neighbours, and every other key holds what it
-held.  This is the footprint a cancellation declares locks for. -/
-theorem removeLinks_get_off {o : ObjectStore} {h t y : Word} (ht : Live o t)
-    (hyt : y ≠ t) (hyn : y ≠ tcbWordAt o TCB.waitNextCode t)
-    (hyp : y ≠ tcbWordAt o TCB.waitPrevCode t) (hygn : y ≠ tcbWordAt o TCB.runLeadNextCode t)
-    (hygp : y ≠ tcbWordAt o TCB.runLeadPrevCode t) :
-    (removeLinks o h t)[keyOf y]? = o[keyOf y]? := by
-  rw [removeLinks, clearOwnO_get_ne _ hyt]
-  have hL := LinkRewrite.spliceOutO o h t
-  by_cases hlive : y ≠ 0 ∧ ∃ x, o[keyOf y]? = some (.tcb x)
-  · have hl : Live o y := hlive
-    have hl' : Live (spliceOutO o h t) y := live_spliceOutO.mpr hl
-    obtain ⟨ha, _⟩ := Agrees.remove (h := h) ht
-    obtain ⟨f1, f2, f3, f4⟩ := remove_writes (s := view o h) hyt hyn hyp hygn hygp
-    exact hL.get_eq_of_links y ((ha.nx y hl').symm.trans f1) ((ha.pv y hl').symm.trans f2)
-      ((ha.gn y hl').symm.trans f3) ((ha.gp y hl').symm.trans f4)
-  · by_cases hy0 : y = 0
-    · subst hy0
-      simp only [spliceOutO, removeLinkO, leaderFixO, removeLeaderO, spliceLeaderO, setNx, setPv,
-        setGn, setGp]
-      (repeat' split) <;> simp only [writeTcb_get_zero]
-    · exact hL.non_tcb fun x e => hlive ⟨hy0, x, e⟩
-
 /-- **An insertion writes only the queue's members and the newcomer**: every
 other nonzero key holds what it held. -/
 theorem insertLinks_get_of_not_mem {o : ObjectStore} {h t : Word} {q : List Word}
-    (hi : Inv (view o h) q) (hq : ∀ x ∈ q, Live o x) {y : Word} (hy : y ∉ q) (hyt : y ≠ t)
-    (hy0 : y ≠ 0) : (insertLinks o h t (insertPoint o h t))[keyOf y]? = o[keyOf y]? := by
+    (hi : Inv (view o h) q) (hq : ∀ x ∈ q, Live o x) (hqF : ∀ x ∈ q, Fits x) (htF : Fits t)
+    {y : Word}
+    (hy : y ∉ q) (hyt : y ≠ t) (hy0 : y ≠ 0) :
+    (insertLinks o h t (insertPoint o h t))[keyOf y]? = o[keyOf y]? := by
   have hL := LinkRewrite.insertLinks o h t (insertPoint o h t)
   by_cases hlive : ∃ x, o[keyOf y]? = some (.tcb x)
   · have hl : Live o y := ⟨hy0, hlive⟩
     have hl' : Live (insertLinks o h t (insertPoint o h t)) y := live_insertLinks.mpr hl
-    obtain ⟨ha, _⟩ := Agrees.insert hi hq t
+    obtain ⟨ha, _⟩ := Agrees.insert hi hq hqF htF
     obtain ⟨f1, f2, f3, f4, _⟩ := insert_footprint hi hy hyt
     exact hL.get_eq_of_links y ((ha.nx y hl').symm.trans f1) ((ha.pv y hl').symm.trans f2)
       ((ha.gn y hl').symm.trans f3) ((ha.gp y hl').symm.trans f4)
@@ -1059,24 +1190,78 @@ theorem writeTcb_get_ne (o : ObjectStore) (k : Word) (g : TCB → TCB) {y : Word
     (writeTcb o k g)[keyOf y]? = o[keyOf y]? := by
   rw [writeTcb_get, ite_eq_right (fun h' => h h'.2.symm)]
 
-theorem tcbWordAt_writeTcb_zero (o : ObjectStore) (k : Word) (g : TCB → TCB) (f : TCB → UInt64) :
-    tcbWordAt (writeTcb o k g) f 0 = tcbWordAt o f 0 := by
-  unfold tcbWordAt; rw [writeTcb_get_zero]
+/-- `spliceLeader`'s write set: the newcomer, the leader it joins before and that
+leader's predecessor. -/
+theorem spliceLeaderO_get_off {o : ObjectStore} {t b y : Word} (hyt : y ≠ t) (hyb : y ≠ b)
+    (hyg : y ≠ tcbWordAt o TCB.runLeadPrevCode b) :
+    (spliceLeaderO o t b)[keyOf y]? = o[keyOf y]? := by
+  simp only [spliceLeaderO, setGn, setGp]
+  rw [writeTcb_get_ne _ _ _ hyt, writeTcb_get_ne _ _ _ hyb, writeTcb_get_ne _ _ _ hyt,
+    writeTcb_get_ne _ _ _ hyg]
 
-/-- The write set of a removal keyed at `0`: no write lands on the key of `0`
-itself, so every read of the leaving record is the pre-state's, and the writes
-reach only the four neighbours it names (and never the key of `0`). -/
-theorem removeLinks_zero_get_off {o : ObjectStore} {h y : Word}
-    (hyn : y ≠ tcbWordAt o TCB.waitNextCode 0) (hyp : y ≠ tcbWordAt o TCB.waitPrevCode 0)
-    (hygn : y ≠ tcbWordAt o TCB.runLeadNextCode 0)
-    (hygp : y ≠ tcbWordAt o TCB.runLeadPrevCode 0) :
-    (removeLinks o h 0)[keyOf y]? = o[keyOf y]? := by
-  have hz : ∀ (o' : ObjectStore) (g : TCB → TCB), writeTcb o' 0 g = o' := fun _ _ => by
-    simp [writeTcb]
-  simp only [removeLinks, clearOwnO, spliceOutO, removeLinkO, leaderFixO, removeLeaderO,
-    spliceLeaderO, setNx, setPv, setGn, setGp, hz, tcbWordAt_writeTcb_zero]
-  (repeat' split) <;> (try simp only [tcbWordAt_writeTcb_zero, writeTcb_get_ne _ _ _ hyn,
-    writeTcb_get_ne _ _ _ hyp, writeTcb_get_ne _ _ _ hygn, writeTcb_get_ne _ _ _ hygp])
+theorem tcbWordAt_setGn_of (o : ObjectStore) (k v : Word) {f : TCB → UInt64}
+    (hf : ∀ (x : TCB) (w : UInt32), f { x with runLeadNextWord := w } = f x) (y : Word) :
+    tcbWordAt (setGn o k v) f y = tcbWordAt o f y :=
+  tcbWordAt_writeTcb_of (fun x => hf x _) y
+
+theorem tcbWordAt_setGp_of (o : ObjectStore) (k v : Word) {f : TCB → UInt64}
+    (hf : ∀ (x : TCB) (w : UInt32), f { x with runLeadPrevWord := w } = f x) (y : Word) :
+    tcbWordAt (setGp o k v) f y = tcbWordAt o f y :=
+  tcbWordAt_writeTcb_of (fun x => hf x _) y
+
+/-- `leaderFix` writes only leader links: every other word reads as it did. -/
+theorem tcbWordAt_leaderFixO_wait {o : ObjectStore} {h t : Word} {f : TCB → UInt64}
+    (h1 : ∀ (x : TCB) (v : UInt32), f { x with runLeadNextWord := v } = f x)
+    (h2 : ∀ (x : TCB) (v : UInt32), f { x with runLeadPrevWord := v } = f x) (y : Word) :
+    tcbWordAt (leaderFixO o h t) f y = tcbWordAt o f y := by
+  unfold leaderFixO
+  split
+  · dsimp only
+    split
+    · simp only [replaceLeaderO, tcbWordAt_setGn_of _ _ _ h1, tcbWordAt_setGp_of _ _ _ h2]
+    · simp only [removeLeaderO, tcbWordAt_setGn_of _ _ _ h1, tcbWordAt_setGp_of _ _ _ h2]
+  · rfl
+
+/-- **A removal's write set**: it rewrites the leaving thread, its two ring
+neighbours and its two run-leader neighbours, and every other key holds what it
+held.  This is the footprint a cancellation declares locks for. -/
+theorem removeLinks_get_off {o : ObjectStore} {h t y : Word} (hyt : y ≠ t)
+    (hyn : y ≠ tcbWordAt o TCB.waitNextCode t)
+    (hyp : y ≠ tcbWordAt o TCB.waitPrevCode t) (hygn : y ≠ tcbWordAt o TCB.runLeadNextCode t)
+    (hygp : y ≠ tcbWordAt o TCB.runLeadPrevCode t) :
+    (removeLinks o h t)[keyOf y]? = o[keyOf y]? := by
+  rw [removeLinks, clearOwnO_get_ne _ hyt]
+  unfold spliceOutO
+  split
+  · rfl
+  have hfix : (leaderFixO o h t)[keyOf y]? = o[keyOf y]? := by
+    unfold leaderFixO
+    split
+    · dsimp only
+      split
+      · -- the successor takes over the run: the handover writes `t`, its successor
+        -- and `t`'s two run-leader neighbours
+        have hym : y ≠ (if tcbWordAt o TCB.runLeadPrevCode t = t then tcbWordAt o TCB.waitNextCode t
+            else tcbWordAt o TCB.runLeadNextCode t) := by
+          split
+          · exact hyn
+          · exact hygn
+        simp only [replaceLeaderO, setGn, setGp]
+        rw [writeTcb_get_ne _ _ _ hym, writeTcb_get_ne _ _ _ hyn, writeTcb_get_ne _ _ _ hyt,
+          writeTcb_get_ne _ _ _ hyn, writeTcb_get_ne _ _ _ hygp]
+      · unfold removeLeaderO
+        dsimp only
+        simp only [setGn, setGp]
+        rw [writeTcb_get_ne _ _ _ hygn, writeTcb_get_ne _ _ _ hygp]
+    · rfl
+  unfold removeLinkO
+  dsimp only
+  simp only [setNx, setPv]
+  have hNotNext : y ≠ tcbWordAt (leaderFixO o h t) TCB.waitNextCode t := by
+    rw [tcbWordAt_leaderFixO_wait (fun _ _ => rfl) (fun _ _ => rfl)]; exact hyn
+  have hNotPrev : y ≠ tcbWordAt (leaderFixO o h t) TCB.waitPrevCode t := by
+    rw [tcbWordAt_leaderFixO_wait (fun _ _ => rfl) (fun _ _ => rfl)]; exact hyp
+  rw [writeTcb_get_ne _ _ _ hNotNext, writeTcb_get_ne _ _ _ hNotPrev, hfix]
 
 /-- **A removal's write set, for any leaving key that names a TCB**: the
 leaving thread and the four neighbours its record names. -/
@@ -1087,12 +1272,8 @@ theorem removeLinks_get_off_of_tcb {o : ObjectStore} {h t y : Word} {x : TCB}
     (removeLinks o h t)[keyOf y]? = o[keyOf y]? := by
   have hw : ∀ f : TCB → UInt64, tcbWordAt o f t = f x := fun f => by
     unfold tcbWordAt; rw [hx]
-  by_cases ht0 : t = 0
-  · subst ht0
-    exact removeLinks_zero_get_off (by rw [hw]; exact hyn) (by rw [hw]; exact hyp)
-      (by rw [hw]; exact hygn) (by rw [hw]; exact hygp)
-  · exact removeLinks_get_off ⟨ht0, x, hx⟩ hyt (by rw [hw]; exact hyn) (by rw [hw]; exact hyp)
-      (by rw [hw]; exact hygn) (by rw [hw]; exact hygp)
+  exact removeLinks_get_off hyt (by rw [hw]; exact hyn) (by rw [hw]; exact hyp)
+    (by rw [hw]; exact hygn) (by rw [hw]; exact hygp)
 
 /-- `spliceMain`'s write set: the newcomer, the waiter it joins before and that
 waiter's predecessor. -/
@@ -1102,15 +1283,6 @@ theorem spliceMainO_get_off {o : ObjectStore} {t b y : Word} (hyt : y ≠ t) (hy
   simp only [spliceMainO, setNx, setPv]
   rw [writeTcb_get_ne _ _ _ hyt, writeTcb_get_ne _ _ _ hyb, writeTcb_get_ne _ _ _ hyt,
     writeTcb_get_ne _ _ _ hyp]
-
-/-- `spliceLeader`'s write set: the newcomer, the leader it joins before and that
-leader's predecessor. -/
-theorem spliceLeaderO_get_off {o : ObjectStore} {t b y : Word} (hyt : y ≠ t) (hyb : y ≠ b)
-    (hyg : y ≠ tcbWordAt o TCB.runLeadPrevCode b) :
-    (spliceLeaderO o t b)[keyOf y]? = o[keyOf y]? := by
-  simp only [spliceLeaderO, setGn, setGp]
-  rw [writeTcb_get_ne _ _ _ hyt, writeTcb_get_ne _ _ _ hyb, writeTcb_get_ne _ _ _ hyt,
-    writeTcb_get_ne _ _ _ hyg]
 
 /-- `spliceMain` writes no run-leader link. -/
 theorem tcbWordAt_spliceMainO_runLeadPrev (o : ObjectStore) (t b y : Word) :
@@ -1190,12 +1362,12 @@ structure RingBlind (F : KernelObject → KernelObject) (g : TCB → TCB) : Prop
   gn : ∀ t, (g t).runLeadNextCode = t.runLeadNextCode
   gp : ∀ t, (g t).runLeadPrevCode = t.runLeadPrevCode
   prio : ∀ t, (g t).priority = t.priority
-  setNx : ∀ t v, g { t with waitNextCode := v } = { g t with waitNextCode := v }
-  setPv : ∀ t v, g { t with waitPrevCode := v } = { g t with waitPrevCode := v }
-  setGn : ∀ t v, g { t with runLeadNextCode := v } = { g t with runLeadNextCode := v }
-  setGp : ∀ t v, g { t with runLeadPrevCode := v } = { g t with runLeadPrevCode := v }
-  clear : ∀ t, g { t with waitNextCode := 0, waitPrevCode := 0, runLeadNextCode := 0, runLeadPrevCode := 0 } =
-    { g t with waitNextCode := 0, waitPrevCode := 0, runLeadNextCode := 0, runLeadPrevCode := 0 }
+  setNx : ∀ t (v : UInt32), g { t with waitNextWord := v } = { g t with waitNextWord := v }
+  setPv : ∀ t (v : UInt32), g { t with waitPrevWord := v } = { g t with waitPrevWord := v }
+  setGn : ∀ t (v : UInt32), g { t with runLeadNextWord := v } = { g t with runLeadNextWord := v }
+  setGp : ∀ t (v : UInt32), g { t with runLeadPrevWord := v } = { g t with runLeadPrevWord := v }
+  clear : ∀ t, g { t with waitNextWord := 0, waitPrevWord := 0, runLeadNextWord := 0, runLeadPrevWord := 0 } =
+    { g t with waitNextWord := 0, waitPrevWord := 0, runLeadNextWord := 0, runLeadPrevWord := 0 }
 
 /-- Two tables agree under the projection `F`. -/
 def ProjAgree (F : KernelObject → KernelObject) (o1 o2 : ObjectStore) : Prop :=
@@ -1323,16 +1495,16 @@ theorem ProjAgree.writeTcb (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : Proj
 
 theorem ProjAgree.setNx (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setNx o1 k v) (WaitRing.setNx o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setNx a v, hB.setNx b v, e]
+  hA.writeTcb hB k fun a b e => by rw [hB.setNx a v.toUInt32, hB.setNx b v.toUInt32, e]
 theorem ProjAgree.setPv (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setPv o1 k v) (WaitRing.setPv o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setPv a v, hB.setPv b v, e]
+  hA.writeTcb hB k fun a b e => by rw [hB.setPv a v.toUInt32, hB.setPv b v.toUInt32, e]
 theorem ProjAgree.setGn (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setGn o1 k v) (WaitRing.setGn o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setGn a v, hB.setGn b v, e]
+  hA.writeTcb hB k fun a b e => by rw [hB.setGn a v.toUInt32, hB.setGn b v.toUInt32, e]
 theorem ProjAgree.setGp (hB : RingBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setGp o1 k v) (WaitRing.setGp o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setGp a v, hB.setGp b v, e]
+  hA.writeTcb hB k fun a b e => by rw [hB.setGp a v.toUInt32, hB.setGp b v.toUInt32, e]
 
 theorem ProjAgree.spliceMainO (hB : RingBlind F g) {o1 o2 : ObjectStore}
     (hA : ProjAgree F o1 o2) (t b : Word) :

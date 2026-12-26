@@ -7370,6 +7370,19 @@ theorem SystemState.bookkeepingAgreesBut.word_ne_zero {p : SeLe4n.ObjId → Prop
   intro e
   simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, e] at hp
 
+/-- WS-WQ WQ3.2: **an object of a bookkept state sits at an id that fits a
+32-bit link code**: its id is indexed, every indexed id is below `maxObjects`,
+and `maxObjects` is `2^16`.  What lets a ring write a thread's own word into a
+neighbour's 32-bit link and read it back unchanged. -/
+theorem SystemState.bookkeepingAgreesBut.word_lt_two_pow_32 {p : SeLe4n.ObjId → Prop}
+    {st : SystemState} (h : SystemState.bookkeepingAgreesBut st p) {x : SeLe4n.ObjId}
+    {o : KernelObject} (hx : st.objects[x]? = some o) : x.word.toNat < 2 ^ 32 := by
+  have hm := (h.index x).mpr (by rw [hx]; exact Option.some_ne_none o)
+  have hp := (h.indexBounded x hm).2
+  have : maxObjects < 2 ^ 32 := by decide
+  simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] at hp
+  omega
+
 /-- WS-UC UC2: the boot's empty state's bookkeeping agrees: every table is empty
 (WS-UC UC3: and the object and ASID tables are boot-sized). -/
 theorem SystemState.bootEmpty_bookkeepingAgrees :

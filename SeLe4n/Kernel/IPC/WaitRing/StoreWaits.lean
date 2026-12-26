@@ -28,12 +28,13 @@ open SeLe4n.Model
 priority or higher extends `t`'s history by one arrival, counted when `x`'s
 priority is above `t`'s. -/
 theorem waits_insertLinks {o : ObjectStore} {h t x : Word} {q₀ q : List Word}
-    {pops arrivals : Nat} (hi : Inv (view o h) q) (hq : ∀ y ∈ q, Live o y) (hx : Live o x)
+    {pops arrivals : Nat} (hi : Inv (view o h) q) (hq : ∀ y ∈ q, Live o y) (hqF : ∀ y ∈ q, Fits y)
+    (hx : Live o x) (hxF : Fits x)
     (hxq : x ∉ q) (hxt : x ≠ t) (hW : Waits (prioAt o t) t q₀ q pops arrivals) :
     ∃ q', Inv (view (insertLinks o h x (insertPoint o h x)) (insertHead h x (insertPoint o h x))) q' ∧
       Waits (prioAt o t) t q₀ q' pops
         (if prioAt o t < prioAt o x then arrivals + 1 else arrivals) := by
-  obtain ⟨l1, l2, rfl, -, h2, hinv⟩ := insert_inv hi hq hx hxq
+  obtain ⟨l1, l2, rfl, -, h2, hinv⟩ := insert_inv hi hq hqF hx hxF hxq
   exact ⟨_, hinv, waits_insert_of_spec hW hxt rfl h2⟩
 
 /-- **A removal elsewhere is a history step**: it serves no one ahead of `t`

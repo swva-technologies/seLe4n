@@ -4347,10 +4347,10 @@ private def rendezvousState : SystemState :=
               -- Alone on its notification's ring: its own predecessor,
               -- successor and run leader.
               { mkTcb 1021 40 (some c2) with
-                waitNextCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                waitPrevCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                runLeadNextCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
-                runLeadPrevCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter) }
+                waitNextWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32
+                waitPrevWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32
+                runLeadNextWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32
+                runLeadPrevWord := (SeLe4n.ThreadId.linkCode (some crossCoreWaiter)).toUInt32 }
               (.blockedOnNotification highNotification))) }
 
 /-- The same state with a **waiter** parked on the high notification, so the
