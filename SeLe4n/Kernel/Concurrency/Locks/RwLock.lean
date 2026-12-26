@@ -9186,6 +9186,51 @@ theorem rwLock_writer_cycle_budget_at_unit_cost
   rw [e.elapsed_unit_cost h_unit] at h_le
   omega
 
+/-- **WS-SX SX55.2**: a queued reader is admitted, as a reader, within
+`readerWaitDepth × (maxDelay + 1) × tCs` **cycles** of enqueueing.
+
+The reader instance of `rwLock_queued_admitted_within_cycle_budget`, named so
+the inventory lists the reader's cycle bound beside the writer's: the admission
+is the core's own (`admissionStepAfter`, the one following its enqueue) and,
+by `rwLock_reader_liveness`, it is an admission into `readers`. -/
+theorem rwLock_reader_admitted_within_cycle_budget
+    (e : RwLockExecution) (maxDelay tCs : Nat) (h_fair : FairTrace e maxDelay)
+    (h_init : e.initial = RwLockState.unheld)
+    (c : CoreId) (k_enq : Nat)
+    (h_queued : (c, AccessMode.read) ∈ (e.stateAt k_enq).waiters)
+    (h_within : k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) <
+                e.ops.length)
+    (h_no_cancel : e.noCancelIn c k_enq
+      (k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) + 1))
+    (h_cost : e.BoundedCriticalSection tCs) :
+    ∃ a, e.admissionStepAfter c k_enq = some a ∧ k_enq < a ∧
+         e.elapsed k_enq a ≤
+           readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) * tCs :=
+  rwLock_queued_admitted_within_cycle_budget e maxDelay tCs h_fair h_init c AccessMode.read
+    k_enq h_queued h_within h_no_cancel h_cost
+
+/-- **WS-SX SX55.2**: at unit cost the reader's cycle bound is its step bound
+(`rwLock_reader_admissionStepAfter_bounded`), as
+`rwLock_writer_cycle_budget_at_unit_cost` is for the writer. -/
+theorem rwLock_reader_cycle_budget_at_unit_cost
+    (e : RwLockExecution) (maxDelay : Nat) (h_fair : FairTrace e maxDelay)
+    (h_init : e.initial = RwLockState.unheld)
+    (c : CoreId) (k_enq : Nat)
+    (h_queued : (c, AccessMode.read) ∈ (e.stateAt k_enq).waiters)
+    (h_within : k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) <
+                e.ops.length)
+    (h_no_cancel : e.noCancelIn c k_enq
+      (k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) + 1))
+    (h_unit : e.stepCost = fun _ => 1) :
+    ∃ a, e.admissionStepAfter c k_enq = some a ∧ k_enq < a ∧
+         a - k_enq ≤ readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) := by
+  obtain ⟨a, h_eq, h_gt, h_le⟩ :=
+    rwLock_reader_admitted_within_cycle_budget e maxDelay 1 h_fair h_init c k_enq
+      h_queued h_within h_no_cancel (fun k => by rw [h_unit]; exact Nat.le_refl 1)
+  refine ⟨a, h_eq, h_gt, ?_⟩
+  rw [e.elapsed_unit_cost h_unit] at h_le
+  omega
+
 -- ============================================================================
 -- §Z — Mode-indexed ops and the per-word holder predicate
 -- ============================================================================
