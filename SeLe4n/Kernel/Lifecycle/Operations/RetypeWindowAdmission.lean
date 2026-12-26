@@ -767,7 +767,10 @@ theorem RetypeWindowFrame.carveIdFresh {st s : SystemState} {src dst : CSpaceAdd
     (C : RetypeWindowChecks st ids U req count ut0 a0)
     (F : RetypeWindowFrame st src dst ids U req count ut0 a0 j s cap) (hj : j < count) :
     SeLe4n.Kernel.carveIdFresh s (ids j) := by
-  exact ⟨F.fresh j (Nat.le_refl j) hj, (C.ids j hj).1, C.nonNull j hj⟩
+  have hB := C.idBound j hj
+  have := windowIdBound_lt_two_pow_32 st.idPools U
+  exact ⟨F.fresh j (Nat.le_refl j) hj, (C.ids j hj).1, C.nonNull j hj,
+    by simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] at hB; omega⟩
 
 /-- WS-SX SX53.1 part 5: **the carves from a frame are a chain of carves at
 fresh ids.** -/

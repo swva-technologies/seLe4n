@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.202` (`lakefile.toml`) |
+| **Package version** | `0.37.205` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 672,376 across 778 Lean files |
-| **Test LoC** | 85,450 across 66 Lean test suites |
-| **Proved declarations** | 26,694 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 673,259 across 781 Lean files |
+| **Test LoC** | 85,491 across 66 Lean test suites |
+| **Proved declarations** | 26,716 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -2047,11 +2047,20 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      for any wf state.  Pigeonhole-style: pending cores plus
      optional holder form a Nodup CoreId list ≤ numCores; INV-T8
      gives the structural bound.
-   * `ticketLock_release_acquire_pairing` — bridges to SM2.A
-     `MemoryModel`.  Given matching events on the `serving`
-     location with matching value + positional ordering, the
-     events `synchronizesWith` per the abstract memory model.
-     Companion `_happensBefore` lifts to happens-before.
+   * `ticketLock_release_happensBefore_next_admission`
+     (`Locks/TicketLockAdmission.lean`, WS-SX SX55.3) — the
+     ordering stated over the lock's operations: in an execution,
+     the release that frees the lock and the admission of the next
+     holder are a release store and an acquire load on the
+     instance's `serving` location in the execution's derived
+     trace, and the store happens before the load.  It replaced
+     the event-level `ticketLock_release_acquire_pairing`, whose
+     events were hypotheses rather than the lock's transitions.
+   * `ticketLock_admission` /
+     `ticketLock_admitted_within_cycle_budget` (WS-SX SX55.1) —
+     under a fair trace, a core holding ticket `t` is admitted
+     within `t - serving` releases, and within the sum of those
+     critical sections' cycle costs.
    * `ticketLock_reachability` — every state reachable from
      `unheld` via kernel transitions is wf.  Uses a
      `KernelStep` inductive (3 constructors: `acquire` /
@@ -2159,13 +2168,20 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      it is one theorem for readers and writers (a writer-specific
      bound would require runtime critical-section duration
      hypotheses outside the spec's scope).
-   * `rwLock_release_acquire_pairing_read` — one theorem for both
-     modes, which use the one packed lock word; bridge to SM2.A
-     `MemoryModel`.  Given matching events on the
-     `rwLockStateOf base` location with matching value +
-     positional ordering, the events `synchronizesWith` per the
-     abstract memory model.  Companion `_happensBefore_read`
-     lifts to happens-before.
+   * `rwLock_release_happensBefore_next_admission`
+     (`Locks/RwLockOrdering.lean`, WS-SX SX55.3) — one theorem for
+     both modes, which use the one packed lock word: in an
+     execution, a reader leaving the lock and a later admission
+     with no release between are a release store and an acquire
+     load on `rwLockStateOf base` in the execution's derived
+     trace, and the store happens before the load.  It replaced
+     the event-level `rwLock_release_acquire_pairing_read`.
+     `LockBridge.lean` §2b places every ticket lock and RwLock
+     handle at its own memory locations
+     (`ticketLock_locations_disjoint`,
+     `rwLock_location_injective`,
+     `ticketLock_rwLock_locations_disjoint`, SX55.4), so the
+     ordering of one instance says nothing about another's.
    * `rwLock_wf_invariant` — wf preserved by every kernel-facing
      transition (`tryAcquireRead`, `releaseRead`,
      `tryAcquireWrite`, `releaseWrite`, `cancel`).  Aggregates
@@ -2637,8 +2653,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
 
    **SM2.D.7 lockPrimitives aggregator** (MODULE
    `SeLe4n/Kernel/Concurrency/LockPrimitives.lean`):
-   typed `LockPrimitiveTheorem` list aggregating **25** SM2
-   theorems (1 memory-model + 6 TicketLock + 14 RwLock + 4
+   typed `LockPrimitiveTheorem` list aggregating **31** SM2
+   theorems (1 memory-model + 9 TicketLock + 17 RwLock + 4
    refinement) with size + per-category count + NoDup witnesses.
    The four refinement entries are one per lock kind — TicketLock,
    the CAS-retry RwLock, the deployed `QueuedRwLock` — plus the
@@ -2664,9 +2680,12 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    entries were the reader theorems under a second name (RwLock 14),
    and the memory-model category is the one partial-order entry,
    which states irreflexivity, transitivity and antisymmetry
-   together.
+   together.  WS-SX SX55 took it to 31: the ticket lock's
+   admission bound and its two cycle-budget forms, and the RwLock
+   reader's three cycle-denominated admission bounds, with the two
+   ordering theorems in the pairing lemmas' places.
    Cross-language symmetry: the
-   Rust-side `LOCK_THEOREM_COUNT = 25` constant in
+   Rust-side `LOCK_THEOREM_COUNT = 31` constant in
    `lock_bridge.rs` is enforced equal via
    `scripts/check_lock_ffi_symmetry.sh` (wired into Tier 0
    hygiene).
@@ -6568,7 +6587,7 @@ every security label shares and the projection omits.  Every refusal reads the
 heap only through its admission bit (`untypedRetypeRefusalWith_heapFree`,
 `untypedRetypeWindowRefusalWith_heapFree`); that one bit is the accepted covert
 channel CC-9 (`acceptedCovertChannel_heapAdmission`) and registered debt until
-WS-UC UC9 retires the heap check (`v0.37.115`).  Only then do the carves run
+WS-UC UC11 retires the heap check (`v0.37.115`).  Only then do the carves run
 (`untypedRetypeWindowWrites`).  On tables that hold `invExt`, an admitted
 window runs every carve (`untypedRetypeWindow_admitsEveryCarve`,
 `Lifecycle/Operations/RetypeWindowAdmission.lean`): no refusal follows a
@@ -6903,23 +6922,6 @@ Every kernel object has a decidable well-formedness predicate:
   `auditReadFastRefusal_spec`), not from its
   payload words.  A refused declassification
   read 19 to 25 heap cells before; it reads 0.
-- **The refusal ledger counts on words** (zero-pins work).  The next slot is a
-  byte step (`refusalSlotSuccImpl`), each counter saturates as a 16-bit word
-  (`refusalCountSucc`), and the ledger's version is a 64-bit word that saturates
-  at `2 ^ 64 - 1` (`refusalVersionSucc`, `refusalVersionSucc_toNat`).  The
-  served reads' detection theorems (`refusalRead_bracketed_detects_overwrite`,
-  `refusalStatus_detects_refusal_write`,
-  `declassificationRefusals_are_counted_and_attributed`) hold of a ledger
-  whose version is below `2 ^ 59`, which a billion refusals a second would
-  take about eighteen years to reach; the status word carries the version in
-  its high 59 bits, so a version past that could not be told apart in a read.
-- **Kernel arrays fit the address space in their types** (zero-pins work).  A
-  `WordArray`, a capability array, a label table (`LabelMap.size_lt`, its split
-  a word) and an endpoint flow policy's mask tables (`size_lt`, `size_eq`) are
-  each bounded by `USize.size`, so a read by id word either finds its cell or
-  is past the table, and no compiled read falls back to a number.  A CNode's
-  radix is capped where its slots would not fit (`cnodeRadixFor`): 57 on a
-  64-bit machine as before, 25 on a 32-bit one.
 - **The timer tick, the reschedule SGI and each core's first entry allocate
   nothing** (`v0.36.164`, WS-ZA ZA6.1).  Each entry reads its restore
   target's parts and the core's current thread off the committed state as
@@ -9563,7 +9565,12 @@ type-level structural promotion:
   the waiting TCBs (`TCB.waitPrev` / `TCB.waitNext`, plus the run-leader
   pair `runLeadPrev` / `runLeadNext` that links the first waiter of each
   priority run), and the notification holds one word, `waitHeadCode`, its
-  head; the tail is the head's `waitPrev`.  Waiters are ordered by base
+  head; the tail is the head's `waitPrev`.  Since `v0.37.203` (WS-WQ WQ3.2)
+  each link pair is one word holding two 32-bit thread codes
+  (`waitPrevWord` / `waitNextWord`, `runLeadPrevWord` / `runLeadNextWord`),
+  so the kernel addresses at most 2^32 objects; the notification label
+  invariant records that every stored thread key and queue head fits, and
+  the boot checks it.  Waiters are ordered by base
   priority, first-come within a priority, as seL4-MCS's `tcbAppend`; a wait
   walks only the run leaders to find its place (`WaitRing.insertPoint`), a
   signal pops the head, and a priority change re-sorts a waiting thread
@@ -9864,16 +9871,12 @@ property the finalising deletes keep the revoke keeps
 **The ghost tree** (`v0.36.108`, WS-ZA ZA5.3 part 5).  The derivation tree's
 edge list is `Erased` (`CapDerivationTree.edgesGhost`); its reads (`edges`,
 `childrenOf`, `parentOf`, `descendantsOf`) are noncomputable, so executable code
-reads the tree only through the slot links.  Its upper bound on the edge count,
-`edgeBound` (`edges_length_le`), is ghost too since the zero-pins work
-(`CapDerivationTree.edgeBoundGhost`): adding an edge or
-moving a slot raises it by one, a splice or removal keeps it, and it fuels only
-the specification's walks (`linkChildrenOf`, `linkDescendantsOf` and the
-descendant walk are noncomputable).  So at run time the tree carries no data.
-The runtime invariant checks read the tree through the links
-(`cdtLinksConsistentCheck`: every link is answered by its partner), and the test
-harness walks the links with a fuel of the slot-link count
-(`InvariantChecks.linkedChildren`, `linkedDescendants`).  The capability bundle has seven conjuncts: the slot-count bound is a
+reads the tree only through the slot links.  At run time the tree is one word,
+`edgeBound`, an upper bound on its edge count (`edges_length_le`): adding an
+edge or moving a slot raises it by one, a splice or removal keeps it, and it
+fuels the link walks, the revoke loops and the spec's descendant walk.  The runtime invariant checks read the tree
+through the links (`cdtLinksConsistentCheck`: every link is answered by its
+partner).  The capability bundle has seven conjuncts: the slot-count bound is a
 theorem of every CNode since part 1 (`CNode.slotCountBounded_holds`), so it
 left the bundle with every preservation hypothesis that carried it, and boot's
 CNode shape no longer checks it.
@@ -12193,11 +12196,13 @@ both as long as user programs made them.
 
 **Ready queues** (`Kernel/Scheduler/ReadyTable.lean`,
 `RunQueueThreadLinks.lean`).  Each core holds one queue per domain and
-priority, as seL4's `ksReadyQueues`: a table of the first and the last thread of
-each queue, and for each domain a bitmap with one bit per priority, set exactly
-when that queue holds a thread (`RunQueueEnds.bits`).  The queued threads are
-linked through their TCBs (`TCB.runLinkOn`: the core, priority and domain they
-are queued under, and both neighbours), so an enqueue, a removal from any
+priority, as seL4's `ksReadyQueues`: a table of the first thread of each queue,
+and for each domain a bitmap with one bit per priority, set exactly when that
+queue holds a thread (`RunQueueEnds.bits`).  The queued threads are linked
+into a ring through their TCBs (`TCB.runLinkOn`: the core, priority and domain
+they are queued under, and both neighbours), so the last thread is the first
+one's predecessor and the table keeps no tail word (`v0.37.203`, WS-WQ WQ3.1;
+`Kernel/Scheduler/ReadyRing.lean`).  An enqueue at either end, a removal from any
 position and the reading of the highest occupied priority each take a fixed
 number of steps.  Within a queue the order is first in, first out.
 `runQueueRefinedOnCore` states that the table and the links are the abstract

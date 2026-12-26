@@ -163,8 +163,8 @@ private def corruptThreadRingLinks
       .ok {
         st with
         objects := st.objects.insert tid.toObjId
-          (.tcb { tcb with waitPrevCode := SeLe4n.ThreadId.linkCode prev,
-                           waitNextCode := SeLe4n.ThreadId.linkCode next })
+          (.tcb { tcb with waitPrevWord := (SeLe4n.ThreadId.linkCode prev).toUInt32,
+                           waitNextWord := (SeLe4n.ThreadId.linkCode next).toUInt32 })
       }
   | _ => .error .objectNotFound
 

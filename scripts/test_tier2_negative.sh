@@ -500,4 +500,13 @@ run_check_with_timeout "TRACE" python3 "${SCRIPT_DIR}/check_compiled_reach.py"
 # reason, compared both ways (shrink-only), with its planted witnesses.
 run_check_with_timeout "TRACE" python3 "${SCRIPT_DIR}/check_theorem_liveness.py"
 
+# The code map's references resolve as Lean's elaborator resolved them (WS-SX
+# SX57, D77): every place the map's reader resolves a name, Lean's `.ilean`
+# index must record that constant there, read through the map's convention
+# that a constructor or field stands for its type; the committed map must be
+# the reader's output.  The self-test plants a pair of same-named private
+# theorems and a dot shorthand with two candidates, then breaks each.
+run_check "TRACE" python3 "${SCRIPT_DIR}/check_codebase_map_references.py" --self-test
+run_check_with_timeout "TRACE" python3 "${SCRIPT_DIR}/check_codebase_map_references.py"
+
 finalize_report

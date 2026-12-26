@@ -3591,8 +3591,7 @@ STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/IPC/WaitRing/Store.lean|prioAt|param|read
 STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/IPC/WaitRing/Store.lean|tcbWordAt|param|read|1
 STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/IPC/WaitRing/Store.lean|writeTcb|param|write|1
 STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/SchedContext/ReleaseLinks.lean|releaseSetPrevObjects|param|write|1
-STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/Scheduler/RunQueueHeadEnqueue.lean|prependLinkObjects|param|write|1
-STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean|appendLinkObjects|param|write|1
+STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean|spliceLinkObjects|param|write|1
 STORE_INDIRECT_CODE_SITE=SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean|mapTcbAtCodeObjects|param|write|1
 
 RAW_MATCH_TCB=6

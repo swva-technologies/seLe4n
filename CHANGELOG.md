@@ -1,3 +1,117 @@
+## v0.37.205 — Lock admission bounds, lock ordering over operations, and the code map's call resolution matching Lean's (WS-SX SX55, SX57)
+
+**SX55.1–SX55.2: admission bounds.** The ticket lock gains an execution model
+(`TicketLockExecution`, `Locks/TicketLockAdmission.lean`) with a fairness
+assumption, and `ticketLock_admission` proves a core holding ticket `t` is
+admitted within `t - serving` releases; `ticketLock_admitted_within_cycle_budget`
+and `ticketLock_cycle_budget_at_unit_cost` state it in cycles.  The RwLock
+reader gets its three cycle-denominated admission bounds.  `lockPrimitives`
+grows from 25 to 31 entries (ticket 9, RwLock 17), with the Rust
+`LOCK_THEOREM_COUNT`, the size witnesses and the suites.
+
+**SX55.3–SX55.4: ordering over each lock's operations.**
+`ticketLock_release_happensBefore_next_admission` and
+`rwLock_release_happensBefore_next_admission` (`Locks/RwLockOrdering.lean`)
+derive a memory trace from an execution and prove the release that frees the
+lock happens before the next admission, as a release store and an acquire load
+on the instance's location.  They replace the event-level pairing lemmas
+(`ticketLock_release_acquire_pairing` and `rwLock_release_acquire_pairing_read`
+with their `_happensBefore` companions), which are deleted with the claim
+ledger's class (b).  `LockBridge.lean` places every lock handle at its own
+locations and proves distinct instances disjoint.  The suite runs a sample
+ticket lock execution through the ordering theorem.
+
+**SX57: the code map resolves references as Lean does.**
+`scripts/lean_declarations.py` resolves a name only through what is in scope
+at its line and leaves out what it cannot place rather than guessing; a private
+target is written `_private.<Module>.0.<name>` (map schema 2.1.0).  The new
+Tier 2 gate `scripts/check_codebase_map_references.py` compares every recorded
+site with the module's `.ilean` and has a `--self-test` that compiles two
+fixture modules and breaks the relation.
+
+**Left for a follow-up:** the claim-subject ledger's 32 lock entries
+(`lockStatementsUnstated`), the rest of SX55.5, after the image slimming PR.
+
+## v0.37.204 — The remaining workstream plans refreshed against v0.37.202 (docs only)
+
+Every plan still to run was read against the tree and brought up to date.
+No code changes.
+
+### Untyped-backed cells (`docs/planning/UNTYPED_BACKED_CELLS_PLAN.md`)
+
+- Facts, decisions and rows re-measured. Rows renumbered UC6–UC12: kernel
+  writes reach no growing store write (UC6, the design chosen 2026-12-26,
+  9 census sites), honest sizes with sizes, windows and object ids as words
+  (UC7; ids become 32-bit words and take the store's four wide-id arms),
+  seL4's preemptible clear at the reset (UC8, taken from WS-VZ VZ3.20),
+  carving the kernel kinds into their range (UC9), page kinds with one copy
+  of a table's descriptors, the walked page (UC10, the owner's decision D1),
+  retiring the heap check (UC11), lifetime evidence and closure (UC12).
+- §6 states each kind's charged size and splits the 130 untyped census sites
+  between the rows. Citations in the debt register, workstream context,
+  claim index, spec and the seL4 ABI plan follow the renumbering.
+
+### Queue and merged workstreams
+
+- WS-CK's CK1 and WS-FZ's FZ1 and FZ2 merge into WS-PK, whose plan is new
+  (`docs/planning/INVARIANT_ACROSS_ENTRIES_PLAN.md`, PK1–PK3); FZ3 moves to
+  WS-KI. The CK and FZ plans say so at the top and are archived later. The
+  queue is WS-SX, WS-KI, WS-PK, WS-CB, WS-ET, WS-VZ, in the registers, the
+  time-bound plan and the hypervisor plan.
+- `SEL4_ABI_FIDELITY_PLAN.md`: the history header becomes a short status,
+  the landed rows SX1–SX52 a table, SX78 is recorded as done in SX53.2, the
+  service-registry text deleted at `v0.37.198` goes, and SX55 states the
+  lock bounds PR's share and its follow-up.
+- The older SMP plans (lock state, boot path, context by value, fine locks,
+  the multicore overview, the release closure, the unfinished-work register)
+  each say where their live rows go: fine-lock Track D after WS-CB and before
+  WS-ET, LS3.2–LS3.4 as one PR after WS-WQ's shared links (the owner's
+  placement, 2026-12-26), BP8.6 with the v1.0 closure (SM10), CV1.2 and CV5.2
+  in SX82. The register's §2 residual is recorded closed (`v0.37.53`).
+
+## v0.37.203 — Ready queues close into rings; ring links pack into 32-bit codes (WS-WQ WQ3.1–WQ3.2)
+
+The fourth and fifth rows of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`).
+Each ready bucket becomes a ring, as the wait queues are, and each ring link
+pair is stored in one word as two 32-bit thread codes. The shared run/wait
+link pair (WQ3.3) and the closure (WQ3.4) follow in their own PR.
+
+### Ready buckets as rings (WQ3.1)
+
+- A core's ready table keeps one head word per (domain, priority) bucket; the
+  last thread is the head's predecessor. The 4,096 tail words per core go
+  (32 KiB a core).
+- A back enqueue and a front enqueue make the same link writes
+  (`runSpliceLinks` / `runAppendLinks`) and differ only in the head word
+  (`RunQueueEnds.append` / `.prepend`); a removal unlinks in constant time.
+- `RunQueue.Layout` is restated over rings (`Scheduler/ReadyRing.lean`:
+  `IsRing`, splice and unlink lemmas, `ringWalk`), and enqueue, head enqueue
+  and dequeue agreement are re-proved over it. The linear-queue model
+  (`IsQueue`, `Linked`, `walk`) and `runPrependLinks` are deleted.
+
+### Ring links as 32-bit codes (WQ3.2)
+
+- The four ring links of a thread (`waitPrevWord`, `waitNextWord`,
+  `runLeadPrevWord`, `runLeadNextWord`) are `UInt32`, so each prev/next pair
+  shares one 8-byte word. `TCB.waitPrevCode` and its siblings widen on read,
+  writes narrow, and `TCB.waitWord_roundTrip` recovers every word below 2^32.
+  The kernel can address at most 2^32 objects (the maintainer's choice,
+  2026-12-25); the store's bookkeeping already holds every id below
+  `maxObjects` (2^16).
+- The fit is carried where a ring write needs it, not re-derived:
+  - `notificationEntryLabelsAgree` records that every stored thread key and
+    every notification and endpoint head fits 32 bits
+    (`notificationLabelsAgree.fits_tcb` / `fits_ntfnHead` / `fits_epHead`),
+    and the boot's coherence check verifies it (`WaitRing.fitsB`);
+  - a carve's fresh child id fits, because every id pool's range ends below
+    2^32 (`carveIdFresh`, `windowIdBound_lt_two_pow_32`);
+  - the endpoint ring preservation theorems take `tcbCodesFit`, which the
+    bookkeeping gives (`tcbCodesFit_of_bookkeeping`).
+- The ring store lemmas take the fit of what they write (`WaitRing.Fits`);
+  a removal needs none, because it never writes the leaving thread's code.
+- A thread's carve is 16 bytes smaller (1,856 bytes, was 1,872); the QEMU
+  heap gate's carve table says so, and every other entry still reads 0
+  allocations.
 ## v0.37.202 — The compiled-reach gate reads the test executables; nothing in the kernel image is reached by nothing
 
 WS-KI KI4 step 3. The `unreached` list of `scripts/compiled_reach_pins.json`

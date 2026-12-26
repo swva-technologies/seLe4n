@@ -14,22 +14,27 @@
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
+import SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
+import SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering
 import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 
 /-!
 # WS-SM SM2.D.7 — Lock-primitive theorem inventory
 
-This module aggregates the 25 substantive lock-primitive theorems
-(1 memory model + 6 TicketLock + 14 RwLock + 4 refinement) into a
-single typed inventory with a size witness `lockPrimitives.length = 25`.
+This module aggregates the 31 substantive lock-primitive theorems
+(1 memory model + 9 TicketLock + 17 RwLock + 4 refinement) into a
+single typed inventory with a size witness `lockPrimitives.length = 31`.
 The RwLock category was 11 at WS-RR RR6 (inventory 25); WS-LC LC1 added
 the withdrawal's three payoff entries (28) and WS-LC LC5 the two
 cycle-denominated admission bounds (30). WS-SX SX50 removed the
 writer-named bounded-wait and release-acquire entries, each the reader's
 theorem under a second name (28), and the three happens-before components,
-which the partial-order entry states together (25).
+which the partial-order entry states together (25). WS-SX SX55 added each
+lock's waiter admission bound in steps, in cycles and at unit cost: the
+ticket lock's three (`Locks/TicketLockAdmission.lean`) and the RwLock
+reader's three, beside the writer's (31).
 
 **WS-RR RR6.9 / RR6.19 / RR6.24 repointed two entries and added three.**
 
@@ -66,7 +71,7 @@ The inventory serves three purposes:
    regression that renames or removes a theorem fails the surface
    check.
 3. **Cross-language symmetry** (`scripts/check_lock_ffi_symmetry.sh`):
-   the Rust-side `LOCK_THEOREM_COUNT = 25` constant in
+   the Rust-side `LOCK_THEOREM_COUNT = 31` constant in
    `lock_bridge.rs` is cross-checked against `lockPrimitives.length`
    in this module.  A regression on either side without updating the
    other fails the symmetry script.
@@ -100,8 +105,8 @@ namespace SeLe4n.Kernel.Concurrency
 /-- **WS-SM SM2.D.7**: discriminating category for an SM2 theorem. -/
 inductive LockPrimitiveCategory where
   | memoryModel  -- §3.1 — operational memory model (4 theorems)
-  | ticketLock   -- §3.2 — TicketLock spec (6 theorems)
-  | rwLock       -- §3.3 — RwLock spec (11 theorems)
+  | ticketLock   -- §3.2 — TicketLock spec (9 theorems)
+  | rwLock       -- §3.3 — RwLock spec (17 theorems)
   | refinement   -- §3.4 — Lean ↔ Rust refinement (4 theorems)
   deriving DecidableEq, Inhabited
 
@@ -135,7 +140,7 @@ structure LockPrimitiveTheorem where
   category    : LockPrimitiveCategory
   deriving Inhabited
 
-/-- **WS-SM SM2.D.7 / WS-RR RR6 / WS-LC**: the inventory of 25
+/-- **WS-SM SM2.D.7 / WS-RR RR6 / WS-LC / WS-SX SX55**: the inventory of 31
     substantive lock-primitive theorems.
 
     The order is canonical: memory model → TicketLock → RwLock →
@@ -148,18 +153,18 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "happens-before is a partial order: irreflexive, transitive and antisymmetric",
     identifier  := `SeLe4n.Kernel.Concurrency.happens_before_partial_order,
     category    := .memoryModel },
-  -- TicketLock (6) — see `SeLe4n.Kernel.Concurrency.Locks.TicketLock`
+  -- TicketLock (9) — see `SeLe4n.Kernel.Concurrency.Locks.TicketLock`
   { description := "TicketLock has at most one holder (mutex)",
     identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_mutex,
     category    := .ticketLock },
   { description := "TicketLock FIFO: earlier capture → smaller ticket",
     identifier  := `SeLe4n.Kernel.Concurrency.TicketLockState.applyOp_nextTicket_monotone,
     category    := .ticketLock },
-  { description := "TicketLock bounded wait: WCRT ≤ (N-1) × T_cs",
+  { description := "TicketLock queue occupancy: at most numCores tickets issued and not yet served (nextTicket ≤ serving + numCores); an occupancy bound, not a wait time",
     identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_bounded_wait,
     category    := .ticketLock },
-  { description := "TicketLock release-acquire pairing (RA synchronizes-with)",
-    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_pairing,
+  { description := "TicketLock ordering: in an execution's own trace, a holder's release store to serving synchronizes with the next holder's admitting load, so consecutive critical sections are happens-before ordered",
+    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_release_happensBefore_next_admission,
     category    := .ticketLock },
   { description := "TicketLock wf invariant preserved by every applyOp",
     identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_wf_invariant,
@@ -167,7 +172,16 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "TicketLock reachable states satisfy wf",
     identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_reachability,
     category    := .ticketLock },
-  -- RwLock (14) — see `SeLe4n.Kernel.Concurrency.Locks.RwLock`
+  { description := "TicketLock admission: a waiter with ticket t holds the lock within (t - serving) x (maxDelay+1) LOCK OPERATIONS under FairTrace, after t - serving ≤ numCores - 1 critical sections",
+    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_admission,
+    category    := .ticketLock },
+  { description := "TicketLock admission in CYCLES: the same bound denominated by the execution's own per-step cost, under a per-critical-section ceiling",
+    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_admitted_within_cycle_budget,
+    category    := .ticketLock },
+  { description := "TicketLock denomination is a refinement: at unit cost the cycle bound is the step bound it was derived from",
+    identifier  := `SeLe4n.Kernel.Concurrency.ticketLock_cycle_budget_at_unit_cost,
+    category    := .ticketLock },
+  -- RwLock (17) — see `SeLe4n.Kernel.Concurrency.Locks.RwLock`
   { description := "RwLock writer-readers exclusion (INV-R1)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.wf_writerReadersExclusion,
     category    := .rwLock },
@@ -177,11 +191,11 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "RwLock FIFO admission: head waiter admitted first",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_fifo_admission,
     category    := .rwLock },
-  { description := "RwLock bounded wait for read: WCRT ≤ (N-1) × T_cs",
+  { description := "RwLock queue occupancy: readers, waiters and writer together number at most numCores; an occupancy bound, not a wait time",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_bounded_wait_read,
     category    := .rwLock },
-  { description := "RwLock release-acquire pairing for read",
-    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_release_acquire_pairing_read,
+  { description := "RwLock ordering: in an execution's own trace, a release store to the lock word synchronizes with the admitting load of the next core admitted with no release between, so those critical sections are happens-before ordered",
+    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_release_happensBefore_next_admission,
     category    := .rwLock },
   { description := "RwLock wf invariant preserved by every applyOp",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_wf_invariant,
@@ -197,6 +211,15 @@ def lockPrimitives : List LockPrimitiveTheorem := [
     category    := .rwLock },
   { description := "RwLock denomination is a refinement: at unit cost the cycle bound is the step bound it was derived from",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_writer_cycle_budget_at_unit_cost,
+    category    := .rwLock },
+  { description := "RwLock reader liveness: a queued reader that does not withdraw is admitted as a reader within depth x (maxDelay+1) LOCK OPERATIONS under FairTrace",
+    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_reader_liveness,
+    category    := .rwLock },
+  { description := "RwLock reader liveness in CYCLES: the reader's own admission within depth x (maxDelay+1) x tCs cycles, under a per-critical-section ceiling",
+    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_reader_admitted_within_cycle_budget,
+    category    := .rwLock },
+  { description := "RwLock reader denomination is a refinement: at unit cost the reader's cycle bound is its step bound",
+    identifier  := `SeLe4n.Kernel.Concurrency.rwLock_reader_cycle_budget_at_unit_cost,
     category    := .rwLock },
   { description := "RwLock writer safety: one reader acquire does not displace a queued writer",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_writer_safety_under_reader_acquire,
@@ -228,13 +251,13 @@ def lockPrimitives : List LockPrimitiveTheorem := [
 ]
 
 /-- **WS-SM SM2.D.7**: size witness — the inventory contains exactly
-    25 substantive lock-primitive theorems.
+    31 substantive lock-primitive theorems.
 
-    The Rust-side `LOCK_THEOREM_COUNT = 25` constant in
+    The Rust-side `LOCK_THEOREM_COUNT = 31` constant in
     `rust/sele4n-hal/src/lock_bridge.rs` mirrors this value; the
     cross-language symmetry script (`scripts/check_lock_ffi_symmetry.sh`)
     verifies both sides agree. -/
-theorem lockPrimitives_count : lockPrimitives.length = 25 := by
+theorem lockPrimitives_count : lockPrimitives.length = 31 := by
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of memory-model theorems.  Pins the
@@ -245,22 +268,24 @@ theorem lockPrimitives_memoryModel_count :
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of TicketLock theorems.  Pins the SM2.B
-    portion at 6. -/
+    portion at 9: the six state theorems and the waiter's admission bound
+    in steps, in cycles and at unit cost (WS-SX SX55). -/
 theorem lockPrimitives_ticketLock_count :
-    (lockPrimitives.filter (·.category = .ticketLock)).length = 6 := by
+    (lockPrimitives.filter (·.category = .ticketLock)).length = 9 := by
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of RwLock theorems.  Pins the SM2.C
-    portion at 14 — ten originally, plus the writer-safety theorem the
+    portion at 17 — ten originally, plus the writer-safety theorem the
     liveness entry used to stand in for (WS-RR RR6.24), plus the three
     withdrawal theorems (WS-LC LC1): safety, exclusion, and fairness to
     the waiters behind the core that gives up; plus the two denomination
     theorems (WS-LC LC5): the admission bound in cycles, and its collapse
     back to the step bound at unit cost; less the two writer-named copies of
     the bounded-wait and release-acquire theorems (WS-SX SX50), each the
-    reader's statement under a second name. -/
+    reader's statement under a second name; plus the reader's admission bound
+    in steps, in cycles and at unit cost, beside the writer's (WS-SX SX55). -/
 theorem lockPrimitives_rwLock_count :
-    (lockPrimitives.filter (·.category = .rwLock)).length = 14 := by
+    (lockPrimitives.filter (·.category = .rwLock)).length = 17 := by
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of refinement theorems.  Pins the
@@ -292,7 +317,7 @@ set_option maxRecDepth 4096 in
 
     With `rust_ticketLock_refines_lean` named substantively in
     `Locks/TicketLockRefinement.lean` (no aliasing), every entry's
-    `Lean.Name` is unique across the whole 22-row inventory. -/
+    `Lean.Name` is unique across the whole inventory. -/
 theorem lockPrimitives_identifiers_nodup :
     (lockPrimitives.map (·.identifier)).Nodup := by
   unfold lockPrimitives; decide

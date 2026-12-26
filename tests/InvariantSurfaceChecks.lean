@@ -997,9 +997,8 @@ section TicketLock
 #check @SeLe4n.Kernel.Concurrency.ticketLock_fifo_strict
 -- SM2.B.11 — bounded wait
 #check @SeLe4n.Kernel.Concurrency.ticketLock_bounded_wait
--- SM2.B.12 — release-acquire pairing
-#check @SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_pairing
-#check @SeLe4n.Kernel.Concurrency.ticketLock_release_acquire_happensBefore
+-- Ordering of consecutive critical sections (WS-SX SX55.3)
+#check @SeLe4n.Kernel.Concurrency.ticketLock_release_happensBefore_next_admission
 -- SM2.B.13 — reachability
 #check @SeLe4n.Kernel.Concurrency.KernelStep
 #check @SeLe4n.Kernel.Concurrency.KernelStep.acquire
@@ -1065,9 +1064,8 @@ section RwLock
 #check @SeLe4n.Kernel.Concurrency.rwLock_promote_pair_in_drop
 -- SM2.C.8..9 — Bounded wait
 #check @SeLe4n.Kernel.Concurrency.rwLock_bounded_wait_read
--- SM2.C.10..11 — Release-acquire pairing
-#check @SeLe4n.Kernel.Concurrency.rwLock_release_acquire_pairing_read
-#check @SeLe4n.Kernel.Concurrency.rwLock_release_acquire_happensBefore_read
+-- A release happens before the admission that reads it (WS-SX SX55.3)
+#check @SeLe4n.Kernel.Concurrency.rwLock_release_happensBefore_next_admission
 -- SM2.C.12 — wf preservation (per-op + aggregate)
 #check @SeLe4n.Kernel.Concurrency.rwLock_tryAcquireRead_preserves_wf
 #check @SeLe4n.Kernel.Concurrency.rwLock_releaseRead_preserves_wf

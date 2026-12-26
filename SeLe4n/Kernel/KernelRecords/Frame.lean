@@ -692,7 +692,7 @@ theorem erasure_taint (o o' : KernelObject) (h : o.eraseTaint = o'.eraseTaint) :
     first | rfl | (subst h; rfl) | skip
   · rename_i t t'
     have := congrArg TCB.recordView h
-    simpa [TCB.recordView, TCB.withTaintWords] using this
+    simpa [TCB.recordView, TCB.withTaintWords, TCB.waitNextCode, TCB.waitPrevCode, TCB.runLeadNextCode, TCB.runLeadPrevCode] using this
   · rename_i n n'
     have := congrArg Notification.recordView h
     simpa [Notification.recordView, Notification.withTaintWords] using this
@@ -706,7 +706,7 @@ theorem erasure_yield (o o' : KernelObject) (h : o.withoutYield = o'.withoutYiel
     first | rfl | (subst h; rfl) | skip
   rename_i t t'
   have := congrArg TCB.recordView h
-  simpa [TCB.recordView] using this
+  simpa [TCB.recordView, TCB.waitNextCode, TCB.waitPrevCode, TCB.runLeadNextCode, TCB.runLeadPrevCode] using this
 
 theorem erasure_release (o o' : KernelObject) (h : o.withoutRelease = o'.withoutRelease) :
     recordViewOf (some o) = recordViewOf (some o') := by
