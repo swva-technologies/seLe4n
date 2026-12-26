@@ -25,6 +25,9 @@
 # appended to the step summary; JSON beside the boot files, which the CI job
 # uploads.  It runs after the packager so the size it reports is the size of
 # the `kernel8.img` just checked, and it refuses one that is not the image.
+# It also publishes the commit built and the Lean source compiled into the image
+# (`libsele4n.source.json`, which the archive lane's survivors check has the
+# compiled-reach gate write), refusing a listing whose ranges are not the tree's.
 #
 # Defaults: the release image under rust/target, and .lake/build/rpi5-image.
 set -euo pipefail
@@ -36,6 +39,7 @@ CROSS_TARGET="aarch64-unknown-none-softfloat"
 ELF="${1:-${PROJECT_ROOT}/rust/target/${CROSS_TARGET}/release/sele4n-kernel}"
 OUT_DIR="${2:-${PROJECT_ROOT}/.lake/build/rpi5-image}"
 ROOTS="${PROJECT_ROOT}/.lake/build/${CROSS_TARGET}/libsele4n.roots.ld"
+SOURCE_LISTING="${PROJECT_ROOT}/.lake/build/${CROSS_TARGET}/libsele4n.source.json"
 
 if [[ $# -gt 2 ]]; then
   echo "usage: $0 [<sele4n-kernel ELF> [<out dir>]]" >&2
@@ -48,4 +52,4 @@ fi
 
 python3 "${SCRIPT_DIR}/check_kernel_image.py" --lean-kernel "${ROOTS}" "${ELF}"
 python3 "${SCRIPT_DIR}/rpi5_boot_files.py" package "${ELF}" "${OUT_DIR}"
-python3 "${SCRIPT_DIR}/kernel_image_report.py" "${ELF}" "${OUT_DIR}"
+python3 "${SCRIPT_DIR}/kernel_image_report.py" "${ELF}" "${OUT_DIR}" "${SOURCE_LISTING}"

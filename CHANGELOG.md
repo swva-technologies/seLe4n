@@ -1,3 +1,44 @@
+## v0.37.200 — The image report lists the Lean compiled into the image; the codebase map stays current
+
+The website quotes the kernel's size from the image built at the commit it
+syncs, so the image report now says which commit that is and which Lean
+source the image carries, and the codebase map on `main` describes `main`.
+
+- `kernel-image-report.json` (the `rpi5-kernel-image` artifact of the
+  `Lean aarch64 Archive` job) gains `commit`, the 40-hex commit built, and
+  `lean_compiled_source`: the kernel image's roots, the IR declarations they
+  reach (`reached_ir_declarations`), how many of those lie outside the seLe4n
+  package (`stdlib_reached_declarations`), and `declarations`, every source
+  declaration of production Lean (`SeLe4n.*` less `SeLe4n.Testing.*`) whose
+  compiled code the roots reach, once, with its dotted module and 1-based,
+  inclusive `start_line`/`end_line` from Lean's `DeclarationRanges`.
+- The reachability is the compiled-reach gate's own: its new `--source FILE`
+  option lists `imageReach` through `SeLe4n/Testing/CompiledSourceListing.lean`,
+  which folds each IR declaration to the constant it was compiled from
+  (`baseOf`, as the pins fold `_redArg`, `_lam_N`, `_boxed`, `_closed_N` and
+  specialisations) and then a range-less elaborator constant (`match_N`,
+  `proof_N`) to the nearest enclosing declaration with a range.  A reached
+  declaration it cannot place fails the gate.  A new witness holds the fold on
+  the gate's planted module.
+- The archive lane's survivors check runs the gate with `--source` and writes
+  `libsele4n.source.json` beside the archive; `build_rpi5_image.sh` hands it to
+  `kernel_image_report.py`, which refuses a listing with an entry with no
+  range, a module outside production Lean, a file that does not exist, a range
+  outside its file's lines, or a declaration listed twice.  Its self-test
+  breaks each of those relations in turn.
+- The codebase map: Tier 0 now runs `generate_codebase_map.py --pretty
+  --check`, so a pull request that changes Lean sources must regenerate the
+  map (`sync_documentation_metrics.sh`), as the documentation rules
+  already asked.  Main at 9dc916d carried a map generated at bd55d87 because
+  #1262 changed one Lean file after regenerating it.  Two pull requests that
+  both change Lean both rewrite the map and so conflict, and the second is
+  regenerated on the merged tree.  The post-merge `codebase_map_sync.yml`
+  workflow, which could only open a pull request (GitHub refuses that to
+  Actions in this repository), is deleted with its `contents: write` and
+  `pull-requests: write` token.
+- `scripts/website_link_manifest.txt` loses the empty `# Robin Hood` heading
+  #1262 left; every remaining entry exists.
+
 ## v0.37.198 — The Robin Hood hash table library is deleted (WS-KI KI4)
 
 Adam's 2026-12-09 decision ("no hash tables in the kernel") is finished: no

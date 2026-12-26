@@ -36,7 +36,9 @@
 # `kernel8.img` and `config.txt`, written to .lake/build/rpi5-image and checked
 # against the image by `scripts/build_rpi5_image.sh`, which (WS-BP BP5.4) ends
 # by publishing the image's size and section map (`scripts/kernel_image_report.py`)
-# to the CI step summary and `kernel-image-report.json`.
+# to the CI step summary and `kernel-image-report.json`, with the commit built
+# and the Lean source compiled into the image (the listing the survivors check
+# had the compiled-reach gate write in step 4).
 #
 # WS-BP BP8.1: and then the kernel runs.  `scripts/test_qemu.sh --lean-kernel`
 # links the same archive into the image built for QEMU's `virt` machine (in a
@@ -84,6 +86,9 @@ fi
 CROSS_TARGET="aarch64-unknown-none-softfloat"
 IMAGE_BIN="sele4n-kernel"
 ARCHIVE_DIR="${PROJECT_ROOT}/.lake/build/${CROSS_TARGET}"
+# The Lean source compiled into the image, which the survivors check has the
+# compiled-reach gate write and the boot-file step's size report publishes.
+SOURCE_LISTING="${ARCHIVE_DIR}/libsele4n.source.json"
 
 echo "[1/6] Host static archive (the reconciliation's other half)"
 lake build SeLe4n:static SeLe4nExerciser:static
@@ -96,7 +101,7 @@ python3 "${SCRIPT_DIR}/check_kernel_entry_exports.py" --require-cross
 
 echo "[4/6] The kernel image, linked with the Lean kernel, and checked"
 cd "${PROJECT_ROOT}/rust"
-rm -f "target/${CROSS_TARGET}/release/${IMAGE_BIN}"
+rm -f "target/${CROSS_TARGET}/release/${IMAGE_BIN}" "${SOURCE_LISTING}"
 cargo build --release --target "${CROSS_TARGET}" -p sele4n-hal \
     --features hw_target,kernel_image --bin "${IMAGE_BIN}"
 python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" \
@@ -106,7 +111,7 @@ python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" \
 python3 "${PROJECT_ROOT}/scripts/check_fp_simd_free_objects.py" \
     target/"${CROSS_TARGET}"/release/"${IMAGE_BIN}"
 python3 "${PROJECT_ROOT}/scripts/check_kernel_image_survivors.py" --platform rpi5 \
-    target/"${CROSS_TARGET}"/release/"${IMAGE_BIN}"
+    target/"${CROSS_TARGET}"/release/"${IMAGE_BIN}" --source "${SOURCE_LISTING}"
 
 echo "[5/6] The Raspberry Pi 5 boot files, cut from that image and checked"
 "${PROJECT_ROOT}/scripts/build_rpi5_image.sh" \

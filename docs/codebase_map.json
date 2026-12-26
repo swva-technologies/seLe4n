@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "rh-retire",
-      "commit_sha": "bd55d879981f0519edad23d7441508d7b33758d5",
-      "tree_sha": "ed95bb39cdc3c03cda8b3cc0a6068ecbe9e4ea7c",
-      "committed_at_utc": "2026-12-26T00:06:48+00:00"
+      "branch": "claude/project-thread-a2vwxq",
+      "commit_sha": "9dc916d167038c1cab3596d62a76de0d37e431c0",
+      "tree_sha": "a269f76dff8c30cd94f25d2e9a6227346b800508",
+      "committed_at_utc": "2026-12-25T20:11:38-05:00"
     }
   },
   "source_sync": {
@@ -17,19 +17,19 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "ea5b9398f455b4d5f1302746e15e664048b2c8edbe4cfff7f20b1f3a1c5d2b40"
+    "source_digest": "cfaebece5d9ef1880111e2e2caf7da11a3f7cad41a4f9b7b30516abc292a2860"
   },
   "summary": {
-    "module_count": 844,
-    "declaration_count": 41484
+    "module_count": 845,
+    "declaration_count": 41490
   },
   "readme_sync": {
-    "version": "0.37.198",
+    "version": "0.37.200",
     "lean_toolchain": "v4.37.1",
-    "production_files": 778,
-    "production_loc": 715924,
+    "production_files": 779,
+    "production_loc": 716062,
     "test_files": 66,
-    "test_loc": 86156,
+    "test_loc": 86178,
     "proved_theorem_lemma_decls": 27545,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
@@ -598842,6 +598842,65 @@
       ]
     },
     {
+      "module": "SeLe4n.Testing.CompiledSourceListing",
+      "path": "SeLe4n/Testing/CompiledSourceListing.lean",
+      "declaration_count": 6,
+      "declarations": [
+        {
+          "kind": "def",
+          "name": "irModuleIdx",
+          "full_name": "SeLe4n.Testing.CompiledSourceListing.irModuleIdx",
+          "line": 38,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "rangedOwner",
+          "full_name": "SeLe4n.Testing.CompiledSourceListing.rangedOwner",
+          "line": 47,
+          "called": []
+        },
+        {
+          "kind": "structure",
+          "name": "SourceDecl",
+          "full_name": "SeLe4n.Testing.CompiledSourceListing.SourceDecl",
+          "line": 55,
+          "called": []
+        },
+        {
+          "kind": "structure",
+          "name": "CompiledSource",
+          "full_name": "SeLe4n.Testing.CompiledSourceListing.CompiledSource",
+          "line": 66,
+          "called": [
+            "SeLe4n.Testing.CompiledSourceListing.SourceDecl"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "compiledSource",
+          "full_name": "SeLe4n.Testing.CompiledSourceListing.compiledSource",
+          "line": 89,
+          "called": [
+            "SeLe4n.Testing.CompiledReachAnalysis.baseOf",
+            "SeLe4n.Testing.CompiledSourceListing.CompiledSource",
+            "SeLe4n.Testing.CompiledSourceListing.SourceDecl",
+            "SeLe4n.Testing.CompiledSourceListing.irModuleIdx",
+            "SeLe4n.Testing.CompiledSourceListing.rangedOwner"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "CompiledSource.toJson",
+          "full_name": "SeLe4n.Testing.CompiledSourceListing.CompiledSource.toJson",
+          "line": 129,
+          "called": [
+            "SeLe4n.Testing.CompiledSourceListing.CompiledSource"
+          ]
+        }
+      ]
+    },
+    {
       "module": "SeLe4n.Testing.DeclarationKind",
       "path": "SeLe4n/Testing/DeclarationKind.lean",
       "declaration_count": 5,
@@ -618836,27 +618895,28 @@
           "kind": "def",
           "name": "coreCtx",
           "full_name": "coreCtx",
-          "line": 53,
+          "line": 58,
           "called": []
         },
         {
           "kind": "def",
           "name": "witnessModule",
           "full_name": "witnessModule",
-          "line": 55,
+          "line": 60,
           "called": []
         },
         {
           "kind": "def",
           "name": "runWitnesses",
           "full_name": "runWitnesses",
-          "line": 61,
+          "line": 66,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.classify",
             "SeLe4n.Testing.CompiledReachAnalysis.compiledIn",
             "SeLe4n.Testing.CompiledReachAnalysis.envModuleRoots",
             "SeLe4n.Testing.CompiledReachAnalysis.readPins",
             "SeLe4n.Testing.CompiledReachAnalysis.reconcile",
+            "SeLe4n.Testing.CompiledSourceListing.compiledSource",
             "witnessModule"
           ]
         },
@@ -618864,14 +618924,14 @@
           "kind": "def",
           "name": "argsAfter",
           "full_name": "argsAfter",
-          "line": 105,
+          "line": 120,
           "called": []
         },
         {
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 108,
+          "line": 123,
           "called": [
             "SeLe4n.Testing.CompiledReachAnalysis.Compiled",
             "SeLe4n.Testing.CompiledReachAnalysis.allIRDecls",
@@ -618884,6 +618944,7 @@
             "SeLe4n.Testing.CompiledReachAnalysis.readPins",
             "SeLe4n.Testing.CompiledReachAnalysis.reconcile",
             "SeLe4n.Testing.CompiledReachAnalysis.symbolsOf",
+            "SeLe4n.Testing.CompiledSourceListing.compiledSource",
             "argsAfter",
             "coreCtx",
             "runWitnesses",

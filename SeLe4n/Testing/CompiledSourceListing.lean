@@ -1,0 +1,138 @@
+/-
+seLe4n  - A Lean Microkernel
+Copyright (C) 2026  Adam Hall
+This program comes with ABSOLUTELY NO WARRANTY.
+This is free software, and you are welcome to redistribute it
+under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
+-/
+import Lean
+import SeLe4n.Testing.CompiledReachAnalysis
+open Lean IR
+
+/-!
+# The Lean source compiled into the kernel image
+
+The compiled-reach gate (`tests/CompiledReachGate.lean`) decides which IR
+declarations the kernel image's roots reach.  This module turns that set back
+into source: each reached IR declaration is folded to the source declaration
+its code was written in, and each source declaration of the listed modules is
+reported once, with the lines Lean recorded for it (`DeclarationRanges`).
+`scripts/kernel_image_report.py` publishes the listing with the image's size,
+so a figure about how much Lean the image carries is a count over these
+ranges rather than over the whole tree.
+
+The fold is `baseOf` (the gate's own: a specialisation to the function it
+specialises, `_redArg`, `_lam_N`, `_boxed`, `_closed_N` and the like to the
+enclosing constant), and then, for a constant the elaborator generated without
+a source range of its own (a `match_N` matcher, a `proof_N` auxiliary), the
+nearest enclosing constant that has one.  A reached declaration that folds to
+nothing with a range is a failure, never a silent omission.
+-/
+
+namespace SeLe4n.Testing.CompiledSourceListing
+open SeLe4n.Testing.CompiledReachAnalysis
+
+/-- The index of the module holding each IR declaration of the environment,
+and whether the declaration has a compiled body (an `@[extern]` declaration
+has none: the HAL or the runtime supplies it). -/
+def irModuleIdx (env : Environment) : Std.HashMap Name (Nat × Bool) := Id.run do
+  let mut m : Std.HashMap Name (Nat × Bool) := {}
+  for i in [0:env.header.moduleNames.size] do
+    for d in declMapExt.getModuleEntries env i do
+      m := m.insert d.name (i, match d with | .fdecl .. => true | .extern .. => false)
+  return m
+
+/-- The nearest constant at or enclosing `b` that has a source range, with
+that range. -/
+partial def rangedOwner (b : Name) : CoreM (Option (Name × DeclarationRanges)) := do
+  if let some r ← findDeclarationRanges? b then return some (b, r)
+  match b with
+  | .str p _ | .num p _ => if p.isAnonymous then return none else rangedOwner p
+  | .anonymous => return none
+
+/-- A source declaration whose compiled code the kernel image's roots reach,
+with the 1-based, inclusive lines of its declaration in its module's file. -/
+structure SourceDecl where
+  /-- the declaration -/
+  name : Name
+  /-- the module that declares it -/
+  module : Name
+  /-- the first line of the declaration -/
+  startLine : Nat
+  /-- the last line of the declaration -/
+  endLine : Nat
+
+/-- The compiled source listing of a reached set. -/
+structure CompiledSource where
+  /-- the roots reachability started from -/
+  roots : Array Name
+  /-- every IR declaration the roots reach -/
+  reached : Nat
+  /-- the reached IR declarations whose code was written outside the `SeLe4n`
+  package: those a library module holds, and the library functions the
+  compiler specialised at a kernel call site, which the kernel's module holds -/
+  outsidePackage : Nat
+  /-- the source declarations of the listed modules, each once, in module and
+  line order -/
+  decls : Array SourceDecl
+  /-- reached declarations the listing could not place -/
+  failures : Array String
+
+/-- The listing of `reach` (the IR declarations `roots` reach), over the
+`SeLe4n` package's modules `listed` accepts, of the reached declarations
+with a compiled body (a reached `@[extern]` declaration is the HAL's code, and
+only its adapter, if reached, is Lean's).  A reached declaration whose
+source lies outside the package is counted, not listed; one of an unlisted
+package module (the testing framework) is left out; one that folds to no
+ranged constant, or to a constant of an unlisted package module, is a
+failure. -/
+def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet Name)
+    (listed : Name → Bool) : CoreM CompiledSource := do
+  let modIdx := irModuleIdx env
+  let names := env.header.moduleNames
+  let mut outside := 0
+  let mut seen : Std.HashSet Name := {}
+  let mut decls : Array SourceDecl := #[]
+  let mut failures : Array String := #[]
+  for n in reach.toArray.qsort Name.lt do
+    let some (i, compiled) := modIdx.get? n
+      | failures := failures.push s!"reached IR declaration {n} is held by no module"; continue
+    let m := names[i]!
+    if m.getRoot != `SeLe4n then outside := outside + 1; continue
+    unless listed m && compiled do continue
+    match ← rangedOwner (baseOf env n) with
+    | none => failures := failures.push s!"reached IR declaration {n} (module {m}) folds to no \
+        declaration with a source range"
+    | some (o, r) =>
+      let some j := env.getModuleIdxFor? o
+        | failures := failures.push s!"{o}, the source of reached {n}, is held by no module"; continue
+      let om := names[j.toNat]!
+      -- a library function the compiler specialised at a kernel call site
+      -- (`List.lookup._at_.….spec_0`): held by the kernel's module, written
+      -- outside the package
+      if om.getRoot != `SeLe4n then outside := outside + 1; continue
+      if seen.contains o then continue
+      seen := seen.insert o
+      unless listed om do
+        failures := failures.push s!"{o}, the source of reached {n} (module {m}), is declared in \
+          {om}, outside the listed modules"
+        continue
+      decls := decls.push { name := o, module := om, startLine := r.range.pos.line,
+                            endLine := r.range.endPos.line }
+  let sorted := decls.qsort fun a b =>
+    a.module.lt b.module || (a.module == b.module &&
+      (a.startLine < b.startLine || (a.startLine == b.startLine && a.name.lt b.name)))
+  return { roots := roots.qsort Name.lt, reached := reach.size, outsidePackage := outside,
+           decls := sorted, failures }
+
+/-- The listing as the image report's `lean_compiled_source` object. -/
+def CompiledSource.toJson (c : CompiledSource) : Json :=
+  Json.mkObj [
+    ("roots", Json.arr (c.roots.map fun n => Json.str n.toString)),
+    ("reached_ir_declarations", Json.num c.reached),
+    ("stdlib_reached_declarations", Json.num c.outsidePackage),
+    ("declarations", Json.arr (c.decls.map fun d => Json.mkObj [
+      ("name", Json.str d.name.toString), ("module", Json.str d.module.toString),
+      ("start_line", Json.num d.startLine), ("end_line", Json.num d.endLine)]))]
+
+end SeLe4n.Testing.CompiledSourceListing

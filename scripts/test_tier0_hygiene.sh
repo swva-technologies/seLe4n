@@ -363,6 +363,17 @@ run_check "HYGIENE" "${SCRIPT_DIR}/check_no_orphan_fields.sh"
 
 run_check "HYGIENE" python3 -m unittest scripts.tests.test_generate_codebase_map
 
+# v0.37.200: the committed codebase map describes the tree it ships in.  Every
+# pull request that changes a Lean source regenerates it
+# (`scripts/sync_documentation_metrics.sh`), and this check refuses one
+# that did not, so the map's `source_digest` on `main` is the digest of
+# `main`'s own sources and a consumer (the website's sync) never falls back to
+# an older commit.  Two pull requests that both change Lean both rewrite the
+# map, so the second conflicts with the first and is regenerated on the merged
+# tree before it merges.  `repository.head` is left out of the comparison: a
+# merge commit is never the commit the map was generated at.
+run_check "HYGIENE" python3 "${SCRIPT_DIR}/generate_codebase_map.py" --pretty --check
+
 # v0.35.109: witnesses for the scenario-traceability manifest machinery — the
 # row-shape classifier, the fail-closed producer declaration, and the fragment
 # relation `scripts/test_tier2_trace.sh` checks.  A gate whose own mechanism is
