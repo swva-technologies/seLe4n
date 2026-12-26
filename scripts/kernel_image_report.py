@@ -24,7 +24,9 @@ board.  This report makes those numbers part of every run:
     image uses, up to `__dtb_window_end`, the last thing `link.ld` places;
   * the section map: every allocated section, in address order, with its
     extent, its size and whether it is text, loaded data or `NOLOAD`;
-  * the commit the image was built at (`git rev-parse HEAD`, 40 hex digits);
+  * the commit the image was built at: `HEAD`, refused unless the archive
+    builder's freshness check (`archive_staleness`) says the archive is this
+    working tree's build and its recorded tree is `HEAD`'s own tree;
   * the Lean source compiled into the image (`lean_compiled_source`), which
     the compiled-reach gate writes (`check_kernel_image_survivors.py
     --source`, `SeLe4n/Testing/CompiledSourceListing.lean`): the roots its
@@ -82,13 +84,36 @@ _SOURCE_KEYS = ("roots", "reached_ir_declarations", "stdlib_reached_declarations
 _DECL_KEYS = ("name", "module", "start_line", "end_line")
 
 
-def built_commit(repo: Path) -> str:
-    """The commit checked out in `repo`, refused unless it is 40 hex digits."""
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True,
-                         capture_output=True, text=True).stdout.strip()
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def commit_for(sha: str, built_tree: object, head_tree: str) -> str:
+    """The commit an image is published as: `HEAD`, and only when the tree the
+    archive was built from (its provenance record) is `HEAD`'s own tree, so an
+    image built from uncommitted changes or from another checkout is refused
+    rather than labelled with a commit it was not built at."""
     if not _SHA.fullmatch(sha):
         raise ReportRefused(f"`git rev-parse HEAD` answered {sha!r}, not a 40-hex commit")
+    if built_tree != head_tree:
+        raise ReportRefused(f"the archive was built from tree {built_tree!r}, not {sha}'s tree "
+                            f"{head_tree}: the image is not that commit's build")
     return sha
+
+
+def built_commit(repo: Path) -> str:
+    """The commit the image's archive was built at.  The archive builder's own
+    freshness answer (`archive_staleness`) first decides that the archive is
+    this working tree's build; its record's tree must then be `HEAD`'s."""
+    import build_lean_aarch64_archive as archive_builder  # noqa: PLC0415
+
+    stale = archive_builder.archive_staleness()
+    if stale is not None:
+        raise ReportRefused(f"the archive the image links is not this tree's build: {stale}")
+    record = json.loads(archive_builder.PROVENANCE.read_text())
+    return commit_for(_git(repo, "rev-parse", "HEAD"), record.get("tree"),
+                      _git(repo, "rev-parse", "HEAD^{tree}"))
 
 
 def _count(src: dict, key: str) -> int:
@@ -263,9 +288,9 @@ def self_test() -> int:
     expect("a listing whose ranges lie inside their files is published as given",
            checked == listing())
     good = {"commit": sha, **good, "lean_compiled_source": checked}
-    expect("a 40-hex commit is a commit, anything else is not",
-           _SHA.fullmatch(sha) is not None and _SHA.fullmatch(sha[:39]) is None
-           and _SHA.fullmatch(sha.upper()) is None)
+    tree = "89abcdef0123456789abcdef0123456789abcdef"
+    expect("an archive built from HEAD's tree is published as HEAD",
+           commit_for(sha, tree, tree) == sha)
     expect("the loaded bytes are the loaded sections' sum",
            good["loaded_section_bytes"] == sum(s.size for s in _IMAGE.sections if not s.nobits))
     expect("the padding is the flat image less the sections",
@@ -311,6 +336,14 @@ def self_test() -> int:
     ]
     refusals += [(label, (lambda src=src: compiled_source(src, tmp_repo)), fragment)
                  for label, src, fragment in source_refusals]
+    refusals += [
+        ("an archive built from another tree", lambda: commit_for(sha, tree[::-1], tree),
+         "is not that commit's build"),
+        ("an archive with no recorded tree", lambda: commit_for(sha, None, tree),
+         "is not that commit's build"),
+        ("a commit that is not 40 hex digits", lambda: commit_for(sha[:39], tree, tree),
+         "not a 40-hex commit"),
+    ]
     for label, run, fragment in refusals:
         try:
             run()

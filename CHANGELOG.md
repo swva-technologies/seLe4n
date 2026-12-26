@@ -5,12 +5,16 @@ syncs, so the image report now says which commit that is and which Lean
 source the image carries, and the codebase map on `main` describes `main`.
 
 - `kernel-image-report.json` (the `rpi5-kernel-image` artifact of the
-  `Lean aarch64 Archive` job) gains `commit`, the 40-hex commit built, and
+  `Lean aarch64 Archive` job) gains `commit`, the 40-hex commit built (refused
+  unless the archive builder's `archive_staleness` says the archive is this
+  tree's build and its recorded tree is `HEAD`'s), and
   `lean_compiled_source`: the kernel image's roots, the IR declarations they
   reach (`reached_ir_declarations`), how many of those lie outside the seLe4n
   package (`stdlib_reached_declarations`), and `declarations`, every source
   declaration of production Lean (`SeLe4n.*` less `SeLe4n.Testing.*`) whose
-  compiled code the roots reach, once, with its dotted module and 1-based,
+  compiled code the roots reach, or whose body the compiler inlined into that
+  code (the definitions the reached code names before optimisation, the
+  gate's own derivation for its compiler-derived class), once, with its dotted module and 1-based,
   inclusive `start_line`/`end_line` from Lean's `DeclarationRanges`.
 - The reachability is the compiled-reach gate's own: its new `--source FILE`
   option lists `imageReach` through `SeLe4n/Testing/CompiledSourceListing.lean`,

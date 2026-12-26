@@ -7,6 +7,7 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 -/
 import Lean
 import SeLe4n.Testing.CompiledReachAnalysis
+import SeLe4n.Testing.DeclarationKind
 open Lean IR
 
 /-!
@@ -30,7 +31,7 @@ nothing with a range is a failure, never a silent omission.
 -/
 
 namespace SeLe4n.Testing.CompiledSourceListing
-open SeLe4n.Testing.CompiledReachAnalysis
+open SeLe4n.Testing.CompiledReachAnalysis SeLe4n.Testing.DeclarationKind
 
 /-- The index of the module holding each IR declaration of the environment,
 and whether the declaration has a compiled body (an `@[extern]` declaration
@@ -98,9 +99,18 @@ only its adapter, if reached, is Lean's).  A reached declaration whose
 source lies outside the package is counted, not listed; one of an unlisted
 package module (the testing framework) is left out; one that folds to no
 ranged constant, or to a constant of an unlisted package module, is a
-failure. -/
+failure.
+
+`inlined` holds the constants the reached code names before optimisation
+(`namedBeforeOptimisation` over the reached declarations' constants, as the
+gate derives its compiler-derived class): the definitions the compiler
+inlined or specialised into the reached code, which no reached IR declaration
+names once optimised.  Each such definition of a listed module is listed too,
+under the same fold; constructors, types and theorems compile to no code of
+their own and are not, nor is a range-less helper the elaborator generated for
+a type, whose nearest ranged constant is the type. -/
 def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet Name)
-    (listed : Name → Bool) : CoreM CompiledSource := do
+    (inlined : Std.HashSet Name) (listed : Name → Bool) : CoreM CompiledSource := do
   let modIdx := irModuleIdx env
   let names := env.header.moduleNames
   let mut outside := 0
@@ -135,6 +145,30 @@ def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet
         failures := failures.push s!"{o}, the source of reached {n} (module {m}), is declared in \
           {om}, outside the listed modules"
         continue
+      decls := decls.push { name := o, module := om, startLine := r.range.pos.line,
+                            endLine := r.range.endPos.line }
+  -- the definitions whose bodies the compiler inlined into the reached code
+  for c in inlined.toArray.qsort Name.lt do
+    unless bodyBearingName env c do continue
+    let some j := env.getModuleIdxFor? c | continue
+    let m := names[j.toNat]!
+    unless m.getRoot == `SeLe4n && listed m do continue
+    match ← rangedOwner c with
+    | none => failures := failures.push s!"{c} (module {m}), inlined into reached code, has no \
+        source range"
+    | some (o, r) =>
+      if seen.contains o then continue
+      -- an elaborator-generated helper of a type (`T.toCtorIdx`) folds to the
+      -- type itself, which is no code: only a definition is listed
+      unless bodyBearingName env o do continue
+      let some k := env.getModuleIdxFor? o
+        | failures := failures.push s!"{o}, the source of inlined {c}, is held by no module"; continue
+      let om := names[k.toNat]!
+      unless om.getRoot == `SeLe4n && listed om do
+        failures := failures.push s!"{o}, the source of inlined {c} (module {m}), is declared in \
+          {om}, outside the listed modules"
+        continue
+      seen := seen.insert o
       decls := decls.push { name := o, module := om, startLine := r.range.pos.line,
                             endLine := r.range.endPos.line }
   let sorted := decls.qsort fun a b =>

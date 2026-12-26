@@ -51,8 +51,8 @@ included, with the declaration each belongs to, which
 `--print` lists each class.  `--source FILE` writes the Lean source compiled
 into the image (`CompiledSourceListing`): the roots, how many IR declarations
 they reach and how many of those lie outside the package, and each production
-source declaration they reach, once, with its lines; a reached declaration it
-cannot place fails the gate.
+source declaration they reach or whose body the compiler inlined into what
+they reach, once, with its lines; a declaration it cannot place fails the gate.
 -/
 
 def coreCtx : Core.Context := { fileName := "<compiled-reach gate>", fileMap := default, maxHeartbeats := 0, maxRecDepth := 100000, options := maxRecDepth.set {} 100000 }
@@ -91,13 +91,14 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
     if got != want then out := out.push s!"witness {n}: classified {got}, expected {want}"
   -- the source listing folds the reached IR back to the declarations written
   -- here, each once, with ranges inside this module's lines
-  let src ← compiledSource env (envModuleRoots env i) c.imageReach (· == W)
+  let inl ← namedBeforeOptimisation (c.imageReach.fold (fun (a : Array Name) n => a.push (baseOf env n)) #[])
+  let src ← compiledSource env (envModuleRoots env i) c.imageReach inl (· == W)
   ran := ran + 1
   let listedNames := src.decls.map (·.name)
-  let want := #[`witnessRoot, `reachedHelper, `applyTwice, `compileTimeCaller, `compileTimeHelper].map (W ++ ·)
-  unless src.failures.isEmpty && listedNames.qsort Name.lt == want.qsort Name.lt &&
+  let want := #[`witnessRoot, `reachedHelper, `applyTwice, `inlined, `weightAdd, `compileTimeCaller, `compileTimeHelper].map (W ++ ·)
+  unless src.failures.isEmpty && listedNames.size == want.size && want.all listedNames.contains &&
       src.decls.all (fun d => d.module == W && 0 < d.startLine && d.startLine ≤ d.endLine) &&
-      src.reached > want.size do
+      0 < src.reached do
     out := out.push s!"witness source listing: {listedNames} ({src.failures}), expected {want}"
   -- compile-time code a kernel root reaches is refused, not exempt
   ran := ran + 1
@@ -211,7 +212,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.println s!"wrote {syms.size} symbols of {decls.size} declarations to {out}"
   if let some out := (argsAfter args "--source").head? then
     let listed (m : Name) : Bool := image.contains m && !(`SeLe4n.Testing).isPrefixOf m
-    let (src, _) ← (compiledSource env imageRoots c.imageReach listed).toIO coreCtx { env }
+    let bases := c.imageReach.fold (fun (a : Array Name) n => a.push (baseOf env n)) #[]
+    let (inl, _) ← (namedBeforeOptimisation bases).toIO coreCtx { env }
+    let (src, _) ← (compiledSource env imageRoots c.imageReach inl listed).toIO coreCtx { env }
     failures := failures ++ src.failures
     IO.FS.writeFile out (src.toJson.pretty ++ "\n")
     IO.println s!"wrote {src.decls.size} source declarations ({src.reached} reached IR declarations, \
