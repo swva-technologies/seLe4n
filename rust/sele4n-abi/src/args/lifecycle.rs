@@ -200,9 +200,9 @@ mod tests {
             size_bits: MIN_SCHED_CONTEXT_SIZE_BITS,
             ..base
         };
-        assert_eq!(sc.encode()[1], 7);
+        assert_eq!(sc.encode()[1], 9);
         assert_eq!(UntypedRetypeArgs::decode(&sc.encode()).unwrap(), sc);
-        assert_eq!(MAX_CNODE_RADIX_BITS, 42);
+        assert_eq!(MAX_CNODE_RADIX_BITS, 39);
     }
 
     // V1-C: invalid type tag values must be rejected

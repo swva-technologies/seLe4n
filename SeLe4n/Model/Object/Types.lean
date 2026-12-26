@@ -2050,7 +2050,7 @@ inductive SyscallId where
                            -- from the invoked pool (seL4_ARM_ASIDPool_Assign),
                            -- through `asidPoolAssign`
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
-                           -- 4 KiB untyped (seL4_ARM_ASIDControl_MakePool),
+                           -- 8 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
   deriving DecidableEq
 

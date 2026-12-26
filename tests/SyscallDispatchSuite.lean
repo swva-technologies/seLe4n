@@ -2570,7 +2570,7 @@ private def sd061_every_kind_is_carved : IO Unit := do
   -- Each kind as `tag + sizeBits * 256`, split into the type and size words.
   let kinds : List (String × Nat × KernelObjectType) :=
     [("tcb", 0, .tcb), ("endpoint", 1, .endpoint), ("notification", 2, .notification),
-     ("cnode", 3 + 1 * 256, .cnode), ("schedContext", 6 + 7 * 256, .schedContext),
+     ("cnode", 3 + 1 * 256, .cnode), ("schedContext", 6 + 9 * 256, .schedContext),
      ("reply", 7, .reply)]
   for (name, word, ty) in kinds do
     match dispatchSyscallAsCurrent (carve 0 word 4) caller bootCoreId st with

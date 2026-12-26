@@ -621,14 +621,14 @@ sees neither
 
 **The make-pool (`seL4_ARM_ASIDControl_MakePool`, since v0.37.110).**
 `SyscallId` 50, label 53, invoked on the ASID-control capability with the write
-right, a 4 KiB untyped as extra capability 0 and a CNode root as extra
+right, an 8 KiB untyped as extra capability 0 and a CNode root as extra
 capability 1, the destination's index and depth in MR0 and MR1
 (`asidControlMakePoolFromCap`, `Architecture.asidControlMakePool`).  Another
 label on the control capability is `illegalOperation`; fewer than two words or
 a missing extra capability is `truncatedMessage`.  Then seL4's checks, in its
 order (`asidControlMakePoolChecks`): a table with no free slot is
 `targetSlotOccupied` (seL4's `DeleteFirst`); a capability that is not a
-non-device untyped of exactly 4 KiB is `invalidCapability 1`; an untyped slot
+non-device untyped of exactly 8 KiB is `invalidCapability 1`; an untyped slot
 with a derivation child is `revocationRequired` (seL4's `RevokeFirst`,
 `ensureNoChildren`); the destination's lookup refuses as `lookupTargetSlot`
 does (`failedLookup`), and an occupied destination is `targetSlotOccupied`.

@@ -1128,7 +1128,7 @@ inductive CarveRequest where
   | schedContext (sizeBits : Nat)
   /-- **WS-SX SX53.2 part 8**: an ASID pool for pool-table slot `slot`, its
       binding array fresh with every entry empty — the object seL4's
-      `ARM_ASIDControl_MakePool` makes of a 4 KiB untyped.  Only the MakePool
+      `ARM_ASIDControl_MakePool` makes of an 8 KiB untyped.  Only the MakePool
       asks for one (`asidControlMakePool`); the retype decode makes none. -/
   | asidPool (slot : Nat)
 

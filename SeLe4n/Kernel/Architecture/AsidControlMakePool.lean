@@ -38,7 +38,7 @@ retype window (`untypedRetypeWindow`, one object of `CarveRequest.asidPool`),
 so the model's checks of every carve follow seL4's: the id range the untyped
 lies in has a free id for it, the id lies in the physical address space, and
 the kernel heap holds the pool (`untypedRetypeWindowRefusal`).  An untyped
-seL4's checks admit passes the window's own checks of it: it is 4 KiB, holds
+seL4's checks admit passes the window's own checks of it: it is 8 KiB, holds
 no child, and is not device memory.
 
 The pool takes the table's first free slot, as seL4's does
@@ -51,7 +51,7 @@ capability before it hands the system over.
 The writes are seL4's: the pool object carved from the untyped at the first
 free id of its range, its binding array built fresh with every entry empty
 (`AsidPoolTable.freshPool`, seL4's `memzero` of the pool), the untyped's free
-index advanced past it, which for a 4 KiB untyped is its region's size (no carve
+index advanced past it, which for an 8 KiB untyped is its region's size (no carve
 may follow from it, `MAX_FREE_INDEX`), the pool capability inserted as a
 derivation child of the untyped capability's slot (`cteInsert`), and the pool
 object named in its slot of the table (`armKSASIDTable[i] = pool`).
@@ -63,7 +63,7 @@ open SeLe4n.Model
 
 /-- The untyped a MakePool names as extra capability 0: its argument
 capability `0` (seL4's `decodeARMMMUInvocation` answers an untyped capability
-that is no 4 KiB non-device untyped's `invalidCapNumber = 1`). -/
+that is no 8 KiB non-device untyped's `invalidCapNumber = 1`). -/
 def asidControlUntypedCapNumber : UInt64 := 1
 
 /-- **Whether slot `k` of the pool table is free for a pool**: in the table, its
@@ -167,10 +167,10 @@ theorem asidControlPoolSlot_free {st : SystemState} (h : asidControlPoolSlot st 
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hS
   unfold AsidPoolTable.poolAt? asidControlPoolSlot; rw [hS.2]; rfl
 
-/-- An untyped whose size word is `4096` is `asidPoolBytes` long: the pool's
+/-- An untyped whose size word is `8192` is `asidPoolBytes` long: the pool's
 size is compared as a literal word, so no constant of it reaches the image. -/
 theorem regionSize_eq_asidPoolBytes_of_word {ut : UntypedObject}
-    (h : ut.regionSizeWord = 4096) : ut.regionSize = asidPoolBytes := by
+    (h : ut.regionSizeWord = 8192) : ut.regionSize = asidPoolBytes := by
   show ut.regionSizeWord.toNat = _
   rw [h]; rfl
 
@@ -181,7 +181,7 @@ non-device untyped of exactly `asidPoolBytes` (seL4's `cap_untyped_cap`,
   match cap.target with
   | .object u =>
     match st.getUntyped? u with
-    | some ut => ut.regionSizeWord == 4096 && !ut.isDevice
+    | some ut => ut.regionSizeWord == 8192 && !ut.isDevice
     | none => false
   | _ => false
 
@@ -199,7 +199,7 @@ set_option compiler.extract_closed false in
 /-- **seL4's checks of a MakePool, in its order** (`decodeARMMMUInvocation`'s
 `ARMASIDControlMakePool` case), answering the destination slot and the
 pool-table slot: the table has a free slot (`targetSlotOccupied`, seL4's
-`DeleteFirst`, otherwise), the untyped capability in `parent` names a 4 KiB
+`DeleteFirst`, otherwise), the untyped capability in `parent` names an 8 KiB
 non-device untyped (`invalidCapability 1` otherwise), its slot has no derivation
 child (`revocationRequired`, seL4's `RevokeFirst`, otherwise), the root names a
 slot (`asidControlDstSlot`, its refusals), and the slot is empty
@@ -277,7 +277,7 @@ theorem asidControlMakePool_ok {parent : CSpaceAddr} {rootCap? : Option Capabili
     exact ⟨dst, k, rfl, rfl⟩
 
 /-- **What the checks answer**: the untyped capability in `parent` names a
-4 KiB non-device untyped `u` whose slot has no derivation child; `dst` is the
+8 KiB non-device untyped `u` whose slot has no derivation child; `dst` is the
 slot the root names, an admitted destination; and `k` is the table's first free
 slot. -/
 theorem asidControlMakePoolChecks_ok {parent : CSpaceAddr} {rootCap? : Option Capability}
@@ -479,7 +479,7 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
 
 /-- **The checks of a MakePool whose slots are resolved, as one word**, read
 before any write: the table has a free slot, `parent` holds a capability to a
-4 KiB non-device untyped with no derivation child, `dst` is an admitted
+8 KiB non-device untyped with no derivation child, `dst` is an admitted
 destination, and (WS-SX SX53.2 part 8) the window admits the pool's carve, read
 off its words (`untypedRetypeWindowRefusalCode` at the pool's kind code `10`).
 An admitted MakePool is its writes (`asidControlMakePoolChecks_of_admitted`). -/
