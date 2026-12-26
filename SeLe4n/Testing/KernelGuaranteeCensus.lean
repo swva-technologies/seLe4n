@@ -11,6 +11,7 @@ import SeLe4n.Platform.Staged
 import SeLe4n.Platform.Exerciser
 import SeLe4n.Testing.TheoremLiveness
 import SeLe4n.Kernel.IPC.WaitRing
+import SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation
 
 /-!
 # The kernel's operation guarantees, by name
@@ -53,6 +54,16 @@ open Lean Elab Command
 
 /-- IPC: send, receive, call, reply, notification and fault delivery. -/
 def ipcGuarantees : List Name := [
+  ``SeLe4n.Kernel.endpointSendDual_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointReceiveDual_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointCall_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointReplyRecv_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointSendDualWithCaps_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointReceiveDualWithCaps_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointCallWithCaps_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointSendDualOnCore_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointReceiveDualOnCore_preserves_waitRingsConsistent,
+  ``SeLe4n.Kernel.endpointCallOnCore_preserves_waitRingsConsistent,
   ``SeLe4n.Kernel.WaitRing.waits_served_within,
   ``SeLe4n.Kernel.WaitRing.waits_insert_of_spec,
   ``SeLe4n.Kernel.WaitRing.popHead_spec,
