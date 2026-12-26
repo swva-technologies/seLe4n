@@ -195,24 +195,27 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 
 - **Work.** Every compiled path from a kernel entry writes the store through
   `insertNoResize` with its room proven (F7; the bundle's `tablesPresized` and
-  `objectIndexBounded`). No compiled arm does so yet: on `3b142a8` the
-  census reach has `ObjectStore.insert` called from `storeObjectImpl` (11
-  callers, 10 of them IPC and scheduler code), `withObjectInserted` (the
-  retype), `setMCPriorityOnCore`, `schedContextUnbind` and
-  `setThreadCpuAffinity`. `ObjectStore.insert` stays the specification and the
-  test harness's write; nothing compiled from a kernel entry reaches it. The
-  cold arms (`slotIndex`, `insertNoResizeCold`, `eraseCold`, reached through
-  `get?` from about 60 readers) are not removed by F7's bound alone, which is
-  an invariant and not a type: removing them needs the id's type to carry the
-  bound. The design is on an owner's card in the UC6 thread (one option
-  clears 9 of the 13 sites; the other 4 need object ids as 32-bit words); this
-  row's text follows its answer.
+  `objectIndexBounded`). On `3b142a8` none did: the census reach had
+  `ObjectStore.insert` called from `storeObjectImpl` (11 callers, 10 of them
+  IPC and scheduler code), `withObjectInserted` (the retype),
+  `setMCPriorityOnCore`, `schedContextUnbind` and `setThreadCpuAffinity`.
+  `ObjectStore.insert` stays the specification and the test harness's write;
+  nothing compiled from a kernel entry reaches it.
+- **Design** (chosen 2026-12-26). The retype proves its new id has a slot; a
+  write to a present id is an in-place write that never grows; the store's
+  object count becomes a ghost, so the room check reads only the id. The ten
+  IPC and scheduler callers of `storeObjectImpl` move after WS-WQ's go-ahead
+  on those files.
+- **Not in this row.** The cold arms for an id at or past `2^32` (`slotIndex`,
+  `insertNoResizeCold`, `eraseCold`, reached through `get?` from about 60
+  readers) stay: F7's bound is an invariant, not a type, and cannot remove a
+  compiled arm. UC7 removes them by narrowing object ids to 32-bit words.
 - **Measure first.** The compiled callers of `ObjectStore.insert` and
   `ObjectStore.erase` (the census's reach walk names them), each one's room
   proof, and whether `bootTableCapacity` can fall to `maxObjects + 1` (D4).
 - **Census.** Leaves: `ObjectStore.grow` (4), `grownCapacity` (2), `insert`
-  (1), `insertNoResizeCold` (2), `slotIndex` (1), `erase` (1), `eraseCold` (1);
-  `insertNoResizeImpl`'s bignum site (1). Its fresh site (the new slot's
+  (1), `erase`'s count arithmetic (1), `insertNoResizeImpl`'s count add (1):
+  9 sites. Its fresh site (the new slot's
   `some`) moves with UC9.
 - **Boundary.** The write at the last id of the last label's range succeeds in
   place; the harness's write past the capacity still grows (the specification).
@@ -234,6 +237,11 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
     `retypeWindowSlotsRefusal`, `retypeWindowRefusal`,
     `untypedRetypeWindowCode`, `untypedRetypeWindowRefusal`,
     `untypedRetypePerformCode`.
+  - Object ids become 32-bit words, so the store holds no id of `2^32` or
+    more and its wide-id arms go: `slotIndex` (1), `insertNoResizeCold` (2),
+    `eraseCold` (1), moved here from UC6. The owner accepted a limit of about
+    4 billion objects with the link packing of 2026-12-25, and the packed
+    thread links already carry 32-bit codes.
   - Re-run the proofs (`alignedCarveIndex` and the alignment lemmas keep their
     form; about 76 references in 6 files at `v0.37.202`).
   - `rust/sele4n-abi` (`CNODE_SLOT_BITS`, `MIN_SCHED_CONTEXT_SIZE_BITS` and a
@@ -249,7 +257,8 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 - **Boundary.** An untyped whose free bytes past the aligned index equal the
   size succeeds; one alignment unit fewer is refused with
   `untypedRegionExhausted` (a new case in `tests/NegativeStateSuite.lean`).
-- **Acceptance.** About 35 census sites (the words above) leave the pin; the
+- **Acceptance.** About 39 census sites (the words above, and UC6's four
+  wide-id arms) leave the pin; the
   carve pins are unchanged; the new negative case refuses.
 
 ### UC8 — Clearing as seL4 does it: at the reset, preemptibly
@@ -410,7 +419,7 @@ and its occupancy), which is what makes the slot 256 B charged; shrinking the
 slot layout toward seL4's 32 B is outside this workstream.
 
 **Census rows.** Of the 130 census sites the pins work grouped under object
-creation, 98 leave the pin in this workstream's rows (UC6 13, UC7 35, UC9 20,
+creation, 98 leave the pin in this workstream's rows (UC6 9, UC7 39, UC9 20,
 UC10 4, UC11 11, and `CarveRequest.objectW`'s 15 split between UC9 and UC10).
 The other 32 are plain word conversions that need none of it and can be made
 at any time: `WordArray.get`, `set`, `getRec`, `setRec` (24), `ObjIdPool.popN`,
