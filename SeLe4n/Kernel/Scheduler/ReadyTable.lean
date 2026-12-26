@@ -14,10 +14,12 @@ import SeLe4n.Model.WordArray
 # A core's ready queues
 
 seL4's `ksReadyQueues` with its bitmap (`ksReadyQueuesL2Bitmap`): for each domain
-and priority the first and the last queued thread, and for each domain one bit per
-priority.  Everything is one flat byte array, so an enqueue or a dequeue writes
-three words in place and the scheduler's pick reads at most five, however many
-threads are queued.
+and priority the first queued thread, and for each domain one bit per priority.
+Each queue is a ring through its threads' links, as the wait queues are, so the
+last thread is the first one's predecessor and the table keeps no tail word
+(seL4 keeps a head and a tail per queue).  Everything is one flat byte array, so
+an enqueue or a dequeue writes at most two words in place and the scheduler's
+pick reads at most five, however many threads are queued.
 -/
 
 namespace SeLe4n.Kernel
@@ -37,13 +39,10 @@ theorem toNat_bucketW {d p : Nat} (hd : d < 16) (hp : p < 256) :
   omega
 
 /-- The code of bucket `(d, p)`'s first thread. -/
-@[reducible] def headAt (a : WordArray) (d p : Nat) : UInt64 := a.get ((d * 256 + p) * 2)
-
-/-- The code of bucket `(d, p)`'s last thread. -/
-@[reducible] noncomputable def tailAt (a : WordArray) (d p : Nat) : UInt64 := a.get ((d * 256 + p) * 2 + 1)
+@[reducible] def headAt (a : WordArray) (d p : Nat) : UInt64 := a.get (d * 256 + p)
 
 /-- Bitmap word `i` of domain `d`: a bit for each of the priorities `64 i … 64 i + 63`. -/
-@[reducible] def mapAt (a : WordArray) (d i : Nat) : UInt64 := a.get (8192 + d * 4 + i)
+@[reducible] def mapAt (a : WordArray) (d i : Nat) : UInt64 := a.get (4096 + d * 4 + i)
 
 /-- Priority `p`'s bit in domain `d`'s bitmap. -/
 noncomputable def bitAt (a : WordArray) (d p : Nat) : Bool := (mapAt a d (p / 64)).toNat.testBit (p % 64)
@@ -79,12 +78,12 @@ end ReadyWords
 open ReadyWords
 
 /-- **One core's ready queues** — seL4's `ksReadyQueues` with its bitmap: for each
-domain and priority the first and the last queued thread (0 = none), and for each
-domain one bit per priority, set exactly when that queue holds a thread.  The
-whole table is one byte array, written in place. -/
+domain and priority the first queued thread (0 = none), and for each domain one
+bit per priority, set exactly when that queue holds a thread.  The whole table is
+one byte array, written in place. -/
 structure RunQueueEnds where
   arr : WordArray
-  size_eq : arr.bytes.size = 8 * 8256
+  size_eq : arr.bytes.size = 8 * 4160
   /-- A priority's bit says whether its queue holds a thread. -/
   bits : ∀ d p, d < 16 → p < 256 → (bitAt arr d p = true ↔ headAt arr d p ≠ 0)
 
@@ -93,27 +92,22 @@ namespace RunQueueEnds
 theorem ext {e f : RunQueueEnds} (h : e.arr = f.arr) : e = f := by
   cases e; cases f; cases h; rfl
 
-theorem size_words (e : RunQueueEnds) : e.arr.size = 8256 := by
+theorem size_words (e : RunQueueEnds) : e.arr.size = 4160 := by
   unfold WordArray.size; rw [e.size_eq]
 
 /-- The table with every queue empty. -/
 def empty : RunQueueEnds where
-  arr := WordArray.zerosW 66048 66048
-  size_eq := by rw [WordArray.zerosW_eq (n := 8256) _ (by decide), WordArray.bytes_size_zeros]
+  arr := WordArray.zerosW 33280 33280
+  size_eq := by rw [WordArray.zerosW_eq (n := 4160) _ (by decide), WordArray.bytes_size_zeros]
   bits := by
     intro d p _ _
-    rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]
+    rw [WordArray.zerosW_eq (n := 4160) _ (by decide)]
     simp [bitAt]
 
 /-- The code of the first thread queued at domain `d` and priority `p`, 0 when
 none is. -/
 def headOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
   if d < 16 ∧ p < 256 then headAt e.arr d p else 0
-
-/-- The code of the last thread queued at domain `d` and priority `p`, 0 when
-none is. -/
-noncomputable def tailOf (e : RunQueueEnds) (d p : Nat) : UInt64 :=
-  if d < 16 ∧ p < 256 then tailAt e.arr d p else 0
 
 /-- The highest priority with a thread queued in domain `d`, `256` when no thread
 is: the top bit of the domain's highest nonzero bitmap word. -/
@@ -130,76 +124,62 @@ def topOf (e : RunQueueEnds) (d : Nat) : Nat :=
 priority that has one, 0 when none is queued there. -/
 noncomputable def pickHead (e : RunQueueEnds) (d : Nat) : UInt64 := e.headOf d (e.topOf d)
 
-/-- The words of `setEnds`: the queue's two ends and its bitmap word. -/
-noncomputable def setWords (a : WordArray) (d p : Nat) (h t : UInt64) : WordArray :=
-  ((a.set ((d * 256 + p) * 2) h).set ((d * 256 + p) * 2 + 1) t).set (8192 + d * 4 + p / 64)
+/-- The words of `setEnds`: the queue's first thread and its bitmap word. -/
+noncomputable def setWords (a : WordArray) (d p : Nat) (h : UInt64) : WordArray :=
+  (a.set (d * 256 + p) h).set (4096 + d * 4 + p / 64)
     (putBit (mapAt a d (p / 64)) (p % 64).toUInt64 (h != 0))
 
 theorem get_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16) (hp : p < 256)
-    (h t : UInt64) (i : Nat) :
-    (setWords e.arr d p h t).get i =
-      if i = 8192 + d * 4 + p / 64 then
+    (h : UInt64) (i : Nat) :
+    (setWords e.arr d p h).get i =
+      if i = 4096 + d * 4 + p / 64 then
         putBit (mapAt e.arr d (p / 64)) (p % 64).toUInt64 (h != 0)
-      else if i = (d * 256 + p) * 2 + 1 then t
-      else if i = (d * 256 + p) * 2 then h
+      else if i = d * 256 + p then h
       else e.arr.get i := by
   have hs := e.size_words
   unfold setWords
-  by_cases h1 : i = 8192 + d * 4 + p / 64
+  by_cases h1 : i = 4096 + d * 4 + p / 64
   · rw [ite_eq_left h1, h1, WordArray.get_set_self _ (by simp only [WordArray.size_set, hs]; omega)]
   · rw [ite_eq_right h1, WordArray.get_set_ne _ (Ne.symm h1)]
-    by_cases h2 : i = (d * 256 + p) * 2 + 1
-    · rw [ite_eq_left h2, h2, WordArray.get_set_self _ (by simp only [WordArray.size_set, hs]; omega)]
-    · rw [ite_eq_right h2, WordArray.get_set_ne _ (Ne.symm h2)]
-      by_cases h3 : i = (d * 256 + p) * 2
-      · rw [ite_eq_left h3, h3, WordArray.get_set_self _ (by simp only [hs]; omega)]
-      · rw [ite_eq_right h3, WordArray.get_set_ne _ (Ne.symm h3)]
+    by_cases h3 : i = d * 256 + p
+    · rw [ite_eq_left h3, h3, WordArray.get_set_self _ (by simp only [hs]; omega)]
+    · rw [ite_eq_right h3, WordArray.get_set_ne _ (Ne.symm h3)]
 
 theorem headAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) (h t : UInt64) {d' p' : Nat} (hd' : d' < 16)
+    (hp : p < 256) (h : UInt64) {d' p' : Nat} (hd' : d' < 16)
     (hp' : p' < 256) :
-    headAt (setWords e.arr d p h t) d' p' = if d' = d ∧ p' = p then h else headAt e.arr d' p' := by
+    headAt (setWords e.arr d p h) d' p' = if d' = d ∧ p' = p then h else headAt e.arr d' p' := by
   unfold headAt
-  rw [get_setWords e hd hp, ite_eq_right (by omega), ite_eq_right (by omega)]
-  by_cases hc : d' = d ∧ p' = p
-  · rw [ite_eq_left hc, ite_eq_left (by rw [hc.1, hc.2])]
-  · rw [ite_eq_right hc, ite_eq_right (by omega)]
-
-theorem tailAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) (h t : UInt64) {d' p' : Nat} (hd' : d' < 16)
-    (hp' : p' < 256) :
-    tailAt (setWords e.arr d p h t) d' p' = if d' = d ∧ p' = p then t else tailAt e.arr d' p' := by
-  unfold tailAt
   rw [get_setWords e hd hp, ite_eq_right (by omega)]
   by_cases hc : d' = d ∧ p' = p
   · rw [ite_eq_left hc, ite_eq_left (by rw [hc.1, hc.2])]
-  · rw [ite_eq_right hc, ite_eq_right (by omega), ite_eq_right (by omega)]
+  · rw [ite_eq_right hc, ite_eq_right (fun e => hc (by constructor <;> omega))]
 
 theorem bitAt_setWords (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) (h t : UInt64) {d' p' : Nat} (hd' : d' < 16)
+    (hp : p < 256) (h : UInt64) {d' p' : Nat} (hd' : d' < 16)
     (hp' : p' < 256) :
-    bitAt (setWords e.arr d p h t) d' p' = if d' = d ∧ p' = p then h != 0 else bitAt e.arr d' p' := by
+    bitAt (setWords e.arr d p h) d' p' = if d' = d ∧ p' = p then h != 0 else bitAt e.arr d' p' := by
   unfold bitAt mapAt
   rw [get_setWords e hd hp]
-  by_cases hw : 8192 + d' * 4 + p' / 64 = 8192 + d * 4 + p / 64
+  by_cases hw : 4096 + d' * 4 + p' / 64 = 4096 + d * 4 + p / 64
   · have hdd : d' = d := by omega
     have hpw : p' / 64 = p / 64 := by omega
     rw [ite_eq_left hw, testBit_putBit _ (Nat.mod_lt _ (by decide)) _ (Nat.mod_lt _ (by decide)), hdd, hpw]
     by_cases hb : p' % 64 = p % 64
     · rw [ite_eq_left hb, ite_eq_left ⟨rfl, by omega⟩]
     · rw [ite_eq_right hb, ite_eq_right (fun c => hb (by rw [c.2]))]
-  · rw [ite_eq_right hw, ite_eq_right (by omega), ite_eq_right (by omega),
+  · rw [ite_eq_right hw, ite_eq_right (by omega),
       ite_eq_right (fun c => hw (by rw [c.1, c.2]))]
 
-/-- Set the two ends of the queue at domain `d` and priority `p`, and its bit;
-nothing for a row or a column the table does not have. -/
-noncomputable def setEnds (e : RunQueueEnds) (d p : Nat) (h t : UInt64) : RunQueueEnds :=
+/-- Set the first thread of the queue at domain `d` and priority `p`, and its
+bit; nothing for a row or a column the table does not have. -/
+noncomputable def setEnds (e : RunQueueEnds) (d p : Nat) (h : UInt64) : RunQueueEnds :=
   if hb : d < 16 ∧ p < 256 then
-    { arr := setWords e.arr d p h t
+    { arr := setWords e.arr d p h
       size_eq := by unfold setWords; simp only [WordArray.bytes_size_set]; exact e.size_eq
       bits := by
         intro d' p' hd' hp'
-        rw [bitAt_setWords e hb.1 hb.2 h t hd' hp', headAt_setWords e hb.1 hb.2 h t hd' hp']
+        rw [bitAt_setWords e hb.1 hb.2 h hd' hp', headAt_setWords e hb.1 hb.2 h hd' hp']
         by_cases hc : d' = d ∧ p' = p
         · rw [ite_eq_left hc, ite_eq_left hc]; simp
         · rw [ite_eq_right hc, ite_eq_right hc]; exact e.bits d' p' hd' hp' }
@@ -208,31 +188,16 @@ noncomputable def setEnds (e : RunQueueEnds) (d p : Nat) (h t : UInt64) : RunQue
 theorem headOf_empty (d p : Nat) : empty.headOf d p = 0 := by
   unfold headOf empty headAt
   dsimp only
-  rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]; simp
-
-theorem tailOf_empty (d p : Nat) : empty.tailOf d p = 0 := by
-  unfold tailOf empty tailAt
-  dsimp only
-  rw [WordArray.zerosW_eq (n := 8256) _ (by decide)]; simp
+  rw [WordArray.zerosW_eq (n := 4160) _ (by decide)]; simp
 
 theorem headOf_setEnds (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) (h t : UInt64) (d' p' : Nat) :
-    (e.setEnds d p h t).headOf d' p' = if d' = d ∧ p' = p then h else e.headOf d' p' := by
+    (hp : p < 256) (h : UInt64) (d' p' : Nat) :
+    (e.setEnds d p h).headOf d' p' = if d' = d ∧ p' = p then h else e.headOf d' p' := by
   unfold headOf setEnds
   rw [dite_eq_left ⟨hd, hp⟩]
   dsimp only
   by_cases hb : d' < 16 ∧ p' < 256
-  · rw [ite_eq_left hb, ite_eq_left hb]; exact headAt_setWords e hd hp h t hb.1 hb.2
-  · rw [ite_eq_right hb, ite_eq_right hb, ite_eq_right (fun (c : d' = d ∧ p' = p) => hb ⟨c.1 ▸ hd, c.2 ▸ hp⟩)]
-
-theorem tailOf_setEnds (e : RunQueueEnds) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) (h t : UInt64) (d' p' : Nat) :
-    (e.setEnds d p h t).tailOf d' p' = if d' = d ∧ p' = p then t else e.tailOf d' p' := by
-  unfold tailOf setEnds
-  rw [dite_eq_left ⟨hd, hp⟩]
-  dsimp only
-  by_cases hb : d' < 16 ∧ p' < 256
-  · rw [ite_eq_left hb, ite_eq_left hb]; exact tailAt_setWords e hd hp h t hb.1 hb.2
+  · rw [ite_eq_left hb, ite_eq_left hb]; exact headAt_setWords e hd hp h hb.1 hb.2
   · rw [ite_eq_right hb, ite_eq_right hb, ite_eq_right (fun (c : d' = d ∧ p' = p) => hb ⟨c.1 ▸ hd, c.2 ▸ hp⟩)]
 
 theorem log2_testBit {w : UInt64} (h : w ≠ 0) :
@@ -463,27 +428,18 @@ theorem writeW_eq (a : WordArray) (i v : UInt64) : writeW a i v = a.set i.toNat 
 
 /-- The bitmap word of domain `d` that holds priority `p`'s bit. -/
 @[inline] def mapW (d p : Nat) : UInt64 :=
-  (8192 : UInt64) + ((d.toUInt64 <<< (2 : UInt64) : UInt64) + p.toUInt64 >>> (6 : UInt64))
+  (4096 : UInt64) + ((d.toUInt64 <<< (2 : UInt64) : UInt64) + p.toUInt64 >>> (6 : UInt64))
 
 theorem toNat_mapW {d p : Nat} (hd : d < 16) (hp : p < 256) :
-    (mapW d p).toNat = 8192 + d * 4 + p / 64 := by
+    (mapW d p).toNat = 4096 + d * 4 + p / 64 := by
   unfold mapW
   rw [UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft, UInt64.toNat_shiftRight,
     WordVec.toUInt64_toNat_of_lt (by omega), WordVec.toUInt64_toNat_of_lt (by omega)]
   have h2 : (2 : UInt64).toNat % 64 = 2 := by decide
   have h6 : (6 : UInt64).toNat % 64 = 6 := by decide
-  have h8 : (8192 : UInt64).toNat = 8192 := by decide
+  have h8 : (4096 : UInt64).toNat = 4096 := by decide
   rw [h2, h6, h8, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
   omega
-
-theorem toNat_headW {d p : Nat} (hd : d < 16) (hp : p < 256) :
-    (bucketW d p <<< 1).toNat = (d * 256 + p) * 2 ∧
-      (bucketW d p <<< 1 + 1).toNat = (d * 256 + p) * 2 + 1 := by
-  have h1 : (1 : UInt64).toNat % 64 = 1 := by decide
-  have h : (bucketW d p <<< 1).toNat = (d * 256 + p) * 2 := by
-    rw [UInt64.toNat_shiftLeft, toNat_bucketW hd hp, h1, Nat.shiftLeft_eq]; omega
-  refine ⟨h, ?_⟩
-  rw [UInt64.toNat_add, h, UInt64.toNat_one]; omega
 
 end ReadyWords
 
@@ -493,14 +449,11 @@ namespace RunQueueEnds
 noncomputable def first (e : RunQueueEnds) (d : DomainId) (p : Priority) : UInt64 :=
   e.headOf d.val p.val
 
-/-- The last thread queued in domain `d` at priority `p`, 0 when none is. -/
-noncomputable def last (e : RunQueueEnds) (d : DomainId) (p : Priority) : UInt64 :=
-  e.tailOf d.val p.val
-
-/-- The ends of the queue of domain `d` and priority `p` set, with its bit. -/
-noncomputable def setQueue (e : RunQueueEnds) (d : DomainId) (p : Priority) (h t : UInt64) :
+/-- The first thread of the queue of domain `d` and priority `p` set, with its
+bit. -/
+noncomputable def setQueue (e : RunQueueEnds) (d : DomainId) (p : Priority) (h : UInt64) :
     RunQueueEnds :=
-  e.setEnds d.val p.val h t
+  e.setEnds d.val p.val h
 
 /-- The first thread at domain `d`'s highest queued priority, 0 when the domain has
 none (`pickHead`). -/
@@ -508,94 +461,83 @@ noncomputable def pick (e : RunQueueEnds) (d : DomainId) : UInt64 := e.pickHead 
 
 /-- `first`, one word read. -/
 @[inline] def firstW (e : RunQueueEnds) (d : DomainId) (p : Priority) : UInt64 :=
-  readW e.arr (bucketW d.val p.val <<< 1)
-
-/-- `last`, one word read. -/
-@[inline] def lastW (e : RunQueueEnds) (d : DomainId) (p : Priority) : UInt64 :=
-  readW e.arr (bucketW d.val p.val <<< 1 + 1)
+  readW e.arr (bucketW d.val p.val)
 
 @[csimp] theorem first_eq_firstW : @first = @firstW := by
   funext e d p
   unfold first firstW headOf headAt
-  rw [ite_eq_left ⟨d.val_lt, p.val_lt⟩, readW_eq, (toNat_headW d.val_lt p.val_lt).1]
+  rw [ite_eq_left ⟨d.val_lt, p.val_lt⟩, readW_eq, toNat_bucketW d.val_lt p.val_lt]
 
-@[csimp] theorem last_eq_lastW : @last = @lastW := by
-  funext e d p
-  unfold last lastW tailOf tailAt
-  rw [ite_eq_left ⟨d.val_lt, p.val_lt⟩, readW_eq, (toNat_headW d.val_lt p.val_lt).2]
-
-/-- The three word writes of `setQueue`. -/
-@[inline] def setQueueWords (a : WordArray) (d : DomainId) (p : Priority) (h t : UInt64) : WordArray :=
-  let i := bucketW d.val p.val <<< 1
+/-- The two word writes of `setQueue`. -/
+@[inline] def setQueueWords (a : WordArray) (d : DomainId) (p : Priority) (h : UInt64) : WordArray :=
+  let i := bucketW d.val p.val
   let m := mapW d.val p.val
   let w := readW a m
-  writeW (writeW (writeW a i h) (i + 1) t) m (putBit w (p.val.toUInt64 &&& 63) (h != 0))
+  writeW (writeW a i h) m (putBit w (p.val.toUInt64 &&& 63) (h != 0))
 
-theorem setQueueWords_eq (e : RunQueueEnds) (d : DomainId) (p : Priority) (h t : UInt64) :
-    setQueueWords e.arr d p h t = (e.setQueue d p h t).arr := by
+theorem setQueueWords_eq (e : RunQueueEnds) (d : DomainId) (p : Priority) (h : UInt64) :
+    setQueueWords e.arr d p h = (e.setQueue d p h).arr := by
   have hd := d.val_lt
   have hp := p.val_lt
   unfold setQueueWords setQueue setEnds setWords
   rw [dite_eq_left ⟨hd, hp⟩]
   dsimp only
-  rw [writeW_eq, writeW_eq, writeW_eq, readW_eq, (toNat_headW hd hp).1, (toNat_headW hd hp).2,
-    toNat_mapW hd hp]
+  rw [writeW_eq, writeW_eq, readW_eq, toNat_bucketW hd hp, toNat_mapW hd hp]
   congr 2
   apply UInt64.toNat_inj.mp
   have hp' : p.val < 256 := hp
   rw [UInt64.toNat_and, WordVec.toUInt64_toNat_of_lt (by omega), WordVec.toUInt64_toNat_of_lt (by omega)]
   exact Nat.and_two_pow_sub_one_eq_mod p.val 6
 
-/-- `setQueue`, three words written in place. -/
-@[inline] def setQueueW (e : RunQueueEnds) (d : DomainId) (p : Priority) (h t : UInt64) : RunQueueEnds where
-  arr := setQueueWords e.arr d p h t
-  size_eq := by rw [setQueueWords_eq]; exact (e.setQueue d p h t).size_eq
-  bits := by rw [setQueueWords_eq]; exact (e.setQueue d p h t).bits
+/-- `setQueue`, two words written in place. -/
+@[inline] def setQueueW (e : RunQueueEnds) (d : DomainId) (p : Priority) (h : UInt64) : RunQueueEnds where
+  arr := setQueueWords e.arr d p h
+  size_eq := by rw [setQueueWords_eq]; exact (e.setQueue d p h).size_eq
+  bits := by rw [setQueueWords_eq]; exact (e.setQueue d p h).bits
 
 @[csimp] theorem setQueue_eq_setQueueW : @setQueue = @setQueueW := by
-  funext e d p h t
-  exact ext (setQueueWords_eq e d p h t).symm
+  funext e d p h
+  exact ext (setQueueWords_eq e d p h).symm
 
 /-- `pick` as compiled: the domain's four bitmap words from the top down, the top
 bit of the first that is not zero, and that queue's first thread. -/
 def pickW (e : RunQueueEnds) (d : DomainId) : UInt64 :=
   let a := e.arr
-  let i := (8192 : UInt64) + d.val.toUInt64 <<< 2
+  let i := (4096 : UInt64) + d.val.toUInt64 <<< 2
   let r := d.val.toUInt64 <<< 8
   let m3 := readW a (i + 3)
-  if m3 ≠ 0 then readW a ((r + (192 + topBit m3)) <<< 1) else
+  if m3 ≠ 0 then readW a (r + (192 + topBit m3)) else
   let m2 := readW a (i + 2)
-  if m2 ≠ 0 then readW a ((r + (128 + topBit m2)) <<< 1) else
+  if m2 ≠ 0 then readW a (r + (128 + topBit m2)) else
   let m1 := readW a (i + 1)
-  if m1 ≠ 0 then readW a ((r + (64 + topBit m1)) <<< 1) else
+  if m1 ≠ 0 then readW a (r + (64 + topBit m1)) else
   let m0 := readW a i
-  if m0 ≠ 0 then readW a ((r + topBit m0) <<< 1) else 0
+  if m0 ≠ 0 then readW a (r + topBit m0) else 0
 
 theorem readW_map (e : RunQueueEnds) (d : DomainId) {k : UInt64} {n : Nat} (hk : k.toNat = n)
-    (hn : n < 4) : readW e.arr ((8192 : UInt64) + d.val.toUInt64 <<< 2 + k) = mapAt e.arr d.val n := by
+    (hn : n < 4) : readW e.arr ((4096 : UInt64) + d.val.toUInt64 <<< 2 + k) = mapAt e.arr d.val n := by
   have hd : d.val < 16 := d.val_lt
   rw [readW_eq]
   unfold mapAt
   congr 1
   rw [UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft, WordVec.toUInt64_toNat_of_lt (by omega), hk]
   have h2 : (2 : UInt64).toNat % 64 = 2 := by decide
-  have h8 : (8192 : UInt64).toNat = 8192 := by decide
+  have h8 : (4096 : UInt64).toNat = 4096 := by decide
   rw [h2, h8, Nat.shiftLeft_eq]; omega
 
 theorem readW_top (e : RunQueueEnds) (d : DomainId) {m b : UInt64} {n : Nat} (hm : m ≠ 0)
     (hb : b.toNat = n) (hn : n ≤ 192) :
-    readW e.arr ((d.val.toUInt64 <<< 8 + (b + topBit m)) <<< 1) =
+    readW e.arr (d.val.toUInt64 <<< 8 + (b + topBit m)) =
       e.headOf d.val (n + m.log2.toNat) := by
   have hd : d.val < 16 := d.val_lt
   have hl := (log2_testBit hm).1
   have h8 : (8 : UInt64).toNat % 64 = 8 := by decide
-  have h1 : (1 : UInt64).toNat % 64 = 1 := by decide
   unfold headOf headAt
   rw [ite_eq_left ⟨hd, by omega⟩, readW_eq]
   congr 1
-  show ((d.val.toUInt64 <<< 8 + (b + m.log2)) <<< 1).toNat = _
-  rw [UInt64.toNat_shiftLeft, UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft,
-    WordVec.toUInt64_toNat_of_lt (by omega), hb, h8, h1, Nat.shiftLeft_eq, Nat.shiftLeft_eq]
+  show (d.val.toUInt64 <<< 8 + (b + m.log2)).toNat = _
+  rw [UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_shiftLeft,
+    WordVec.toUInt64_toNat_of_lt (by omega), hb, h8, Nat.shiftLeft_eq]
   omega
 
 @[csimp] theorem pick_eq_pickW : @pick = @pickW := by
@@ -603,7 +545,7 @@ theorem readW_top (e : RunQueueEnds) (d : DomainId) {m b : UInt64} {n : Nat} (hm
   have hd : d.val < 16 := d.val_lt
   have h0 := readW_map e d (k := 0) (n := 0) rfl (by decide)
   rw [UInt64.add_zero] at h0
-  have t0 : ∀ {m : UInt64}, m ≠ 0 → readW e.arr ((d.val.toUInt64 <<< 8 + topBit m) <<< 1) =
+  have t0 : ∀ {m : UInt64}, m ≠ 0 → readW e.arr (d.val.toUInt64 <<< 8 + topBit m) =
       e.headOf d.val (m.log2.toNat) := fun {m} hm => by
     have := readW_top e d (b := 0) (n := 0) hm rfl (by decide)
     rwa [UInt64.zero_add, Nat.zero_add] at this

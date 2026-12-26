@@ -2089,10 +2089,8 @@ INDIRECT_BASELINE = {
     # unclassified, so neither pattern looked for it.
     ("SeLe4n/Kernel/SchedContext/ReleaseLinks.lean",
      "releaseSetPrevObjects", "param", "write"): 1,
-    ("SeLe4n/Kernel/Scheduler/RunQueueHeadEnqueue.lean",
-     "prependLinkObjects", "param", "write"): 1,
     ("SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean",
-     "appendLinkObjects", "param", "write"): 1,
+     "spliceLinkObjects", "param", "write"): 1,
     ("SeLe4n/Kernel/Scheduler/RunQueueThreadLinks.lean",
      "mapTcbAtCodeObjects", "param", "write"): 1,
     # The wait ring's reads and its one cell write (WS-WQ): every ring step is

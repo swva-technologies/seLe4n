@@ -339,7 +339,7 @@ theorem purgedAndRestored_badgeWellFormed
         ⟨_, t0, h0, np, nn, lp, ln, rfl⟩ | ⟨rfl, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
       · exact h.2 oid (.tcb t0) slot cap badge h0 hL hB
       · refine h.2 v.toObjId (.tcb tcbV) slot cap badge (lookupTcb_some_objects st v tcbV hLookup) ?_ hB
-        have hCells : (restoredTcb { tcbV with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } restart).spaceCells
+        have hCells : (restoredTcb { tcbV with waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } restart).spaceCells
             = tcbV.spaceCells := by unfold restoredTcb; cases restart <;> rfl
         simpa [KernelObject.slotCap, TCB.spaceSlotCap, hCells] using hL
     | notification _ => simp [KernelObject.slotCap] at hL
@@ -517,7 +517,7 @@ theorem purgedAndRestored_preserves_ipcInvariantFull
         ⟨_, t0, h0, _, _, _, _, rfl⟩ | ⟨_, t1, ⟨np, nn, lp, ln, rfl⟩, rfl⟩
       · exact ⟨t0, h0, hB, rfl⟩
       · have e : tcbV.timeoutBudget =
-            (restoredTcb { tcbV with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } restart).timeoutBudget := by
+            (restoredTcb { tcbV with waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } restart).timeoutBudget := by
           rw [restoredTcb_eq]
         rw [← e, hVBudget] at hB
         cases hB
@@ -558,7 +558,7 @@ arm-selected cancellation footprint (`cancelArmRingNeighbours`) to declare
 exactly those TCB locks on this arm and no endpoint-queue neighbour. -/
 theorem cancelIpcBlocking_notificationArm_objects_off (st : SystemState)
     (v : SeLe4n.ThreadId) (tcbV : TCB) (nId : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hLookup : st.getTcb? v = some tcbV) (h0 : v.word ≠ 0)
+    (hInv : st.objects.invExt) (hLookup : st.getTcb? v = some tcbV)
     (hBlocked : tcbV.ipcState = .blockedOnNotification nId)
     (k : SeLe4n.ObjId) (hNe : k ≠ v.toObjId) (hNtfn : k ≠ nId)
     (hLinks : ∀ w ∈ [tcbV.waitPrevCode, tcbV.waitNextCode, tcbV.runLeadPrevCode,
@@ -568,7 +568,7 @@ theorem cancelIpcBlocking_notificationArm_objects_off (st : SystemState)
   unfold purgedAndRestored
   rw [restoreToReadyStaging_objects_ne _ v _ k
     (removeFromNotificationWaitQueue_preserves_objects_invExt st v hInv) hNe]
-  exact removeFromNotificationWaitQueue_objects_off st v hInv tcbV hLookup h0 k
+  exact removeFromNotificationWaitQueue_objects_off st v hInv tcbV hLookup k
     (fun oid h => by rw [hBlocked] at h; cases h; exact fun h' => hNtfn h'.symm)
     (fun h' => hNe h'.symm) hLinks
 

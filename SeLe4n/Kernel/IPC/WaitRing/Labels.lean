@@ -72,6 +72,11 @@ theorem LinksLabelled.read {o : ObjectStore} (h : LinksLabelled lab o) {c : α} 
       inClass_of_linkIn h4 hk⟩
   · exact ⟨.inl rfl, .inl rfl, .inl rfl, .inl rfl⟩
 
+/-- A link word that fits is stored unchanged, so it keeps its label. -/
+theorem linkIn_narrow {k v : Word} (hv : Fits v) (h : LinkIn lab k v) :
+    LinkIn lab k v.toUInt32.toUInt64 := by
+  rw [TCB.waitWord_roundTrip hv]; exact h
+
 /-- A thread record rewritten in place keeps the labels when its new links do. -/
 theorem LinksLabelled.writeTcb {o : ObjectStore} (h : LinksLabelled lab o) {k : Word}
     {g : TCB → TCB} (hg : k ≠ 0 → ∀ x, TcbLinksIn lab k x → TcbLinksIn lab k (g x)) :
@@ -93,40 +98,42 @@ theorem LinksLabelled.writeTcb {o : ObjectStore} (h : LinksLabelled lab o) {k : 
   · exact h y x hx
 
 theorem LinksLabelled.setNx {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setNx o k v) :=
-  h.writeTcb fun hk _ hx => ⟨hv hk, hx.2.1, hx.2.2.1, hx.2.2.2⟩
+    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setNx o k v) :=
+  h.writeTcb fun hk _ hx => ⟨linkIn_narrow hv (hv' hk), hx.2.1, hx.2.2.1, hx.2.2.2⟩
 
 theorem LinksLabelled.setPv {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setPv o k v) :=
-  h.writeTcb fun hk _ hx => ⟨hx.1, hv hk, hx.2.2.1, hx.2.2.2⟩
+    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setPv o k v) :=
+  h.writeTcb fun hk _ hx => ⟨hx.1, linkIn_narrow hv (hv' hk), hx.2.2.1, hx.2.2.2⟩
 
 theorem LinksLabelled.setGn {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGn o k v) :=
-  h.writeTcb fun hk _ hx => ⟨hx.1, hx.2.1, hv hk, hx.2.2.2⟩
+    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGn o k v) :=
+  h.writeTcb fun hk _ hx => ⟨hx.1, hx.2.1, linkIn_narrow hv (hv' hk), hx.2.2.2⟩
 
 theorem LinksLabelled.setGp {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGp o k v) :=
-  h.writeTcb fun hk _ hx => ⟨hx.1, hx.2.1, hx.2.2.1, hv hk⟩
+    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGp o k v) :=
+  h.writeTcb fun hk _ hx => ⟨hx.1, hx.2.1, hx.2.2.1, linkIn_narrow hv (hv' hk)⟩
 
 /-- `t` spliced into the waiters before `b`, both of class `c`. -/
 theorem LinksLabelled.spliceMainO {o : ObjectStore} (h : LinksLabelled lab o) {c : α}
-    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) :
+    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) (htF : Fits t) (hbF : Fits b) :
     LinksLabelled lab (WaitRing.spliceMainO o t b) := by
   unfold WaitRing.spliceMainO
   have hp := (h.read hb).2.1
   have hb' : InClass lab c b := .inr hb
-  exact (((h.setNx fun h0 => hp.linkIn ht h0).setNx fun h0 => ht.linkIn hb' h0).setPv
-    fun h0 => hb'.linkIn ht h0).setPv fun h0 => ht.linkIn hp h0
+  exact (((h.setNx htF fun h0 => hp.linkIn ht h0).setNx hbF fun h0 => ht.linkIn hb' h0).setPv
+    htF fun h0 => hb'.linkIn ht h0).setPv (tcbWordAt_fits o waitPrevCode_lt b)
+    fun h0 => ht.linkIn hp h0
 
 /-- `t` spliced into the run leaders before `b`, both of class `c`. -/
 theorem LinksLabelled.spliceLeaderO {o : ObjectStore} (h : LinksLabelled lab o) {c : α}
-    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) :
+    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) (htF : Fits t) (hbF : Fits b) :
     LinksLabelled lab (WaitRing.spliceLeaderO o t b) := by
   unfold WaitRing.spliceLeaderO
   have hg := (h.read hb).2.2.2
   have hb' : InClass lab c b := .inr hb
-  exact (((h.setGn fun h0 => hg.linkIn ht h0).setGn fun h0 => ht.linkIn hb' h0).setGp
-    fun h0 => hb'.linkIn ht h0).setGp fun h0 => ht.linkIn hg h0
+  exact (((h.setGn htF fun h0 => hg.linkIn ht h0).setGn hbF fun h0 => ht.linkIn hb' h0).setGp
+    htF fun h0 => hb'.linkIn ht h0).setGp (tcbWordAt_fits o runLeadPrevCode_lt b)
+    fun h0 => ht.linkIn hg h0
 
 /-- **A removal keeps the labels**: every word it writes was read off the
 leaving thread or a neighbour, all of the leaving thread's label. -/
@@ -137,14 +144,32 @@ theorem LinksLabelled.removeLinks {o : ObjectStore} (h : LinksLabelled lab o) (h
     intro o' h'
     unfold removeLeaderO
     obtain ⟨-, -, hn, hg⟩ := h'.read hc
-    exact (h'.setGn fun h0 => hg.linkIn hn h0).setGp fun h0 => hn.linkIn hg h0
+    exact (h'.setGn (tcbWordAt_fits o' runLeadNextCode_lt t) fun h0 => hg.linkIn hn h0).setGp
+      (tcbWordAt_fits o' runLeadPrevCode_lt t) fun h0 => hn.linkIn hg h0
   have hLF : LinksLabelled lab (leaderFixO o hd t) := by
     unfold leaderFixO
     obtain ⟨hn, -, -, -⟩ := h.read hc
     split
     · dsimp only
       split
-      · exact hRL _ (h.spliceLeaderO hn hc)
+      · unfold replaceLeaderO
+        dsimp only
+        obtain ⟨-, -, hgn, hgp⟩ := h.read hc
+        have ht' : InClass lab (lab t) t := .inr rfl
+        have hm : InClass lab (lab t) (if tcbWordAt o TCB.runLeadPrevCode t = t then
+            tcbWordAt o TCB.waitNextCode t else tcbWordAt o TCB.runLeadNextCode t) := by
+          split
+          · exact hn
+          · exact hgn
+        have hnF := tcbWordAt_fits o waitNextCode_lt t
+        have hmF : Fits (if tcbWordAt o TCB.runLeadPrevCode t = t then
+            tcbWordAt o TCB.waitNextCode t else tcbWordAt o TCB.runLeadNextCode t) := by
+          split
+          · exact hnF
+          · exact tcbWordAt_fits o runLeadNextCode_lt t
+        exact ((((h.setGn hnF fun h0 => hgp.linkIn hn h0).setGn hmF fun h0 => hn.linkIn hm h0).setGp
+          hnF fun h0 => ht'.linkIn hn h0).setGp (tcbWordAt_fits o runLeadPrevCode_lt t)
+          fun h0 => hn.linkIn hgp h0).setGp hnF fun h0 => hm.linkIn hn h0
       · exact hRL _ h
     · exact h
   have hSO : LinksLabelled lab (spliceOutO o hd t) := by
@@ -153,33 +178,35 @@ theorem LinksLabelled.removeLinks {o : ObjectStore} (h : LinksLabelled lab o) (h
     · exact h
     · unfold removeLinkO
       obtain ⟨hn, hp, -, -⟩ := hLF.read hc
-      exact (hLF.setNx fun h0 => hp.linkIn hn h0).setPv fun h0 => hn.linkIn hp h0
+      exact (hLF.setNx (tcbWordAt_fits _ waitNextCode_lt t) fun h0 => hp.linkIn hn h0).setPv
+        (tcbWordAt_fits _ waitPrevCode_lt t) fun h0 => hn.linkIn hp h0
   unfold WaitRing.removeLinks clearOwnO
   exact hSO.writeTcb fun _ _ _ => ⟨.inl rfl, .inl rfl, .inl rfl, .inl rfl⟩
 
 /-- **An insertion keeps the labels** when the queue's first waiter and the
 waiter `t` joins before carry `t`'s label. -/
 theorem LinksLabelled.insertLinks {o : ObjectStore} (h : LinksLabelled lab o) {hd t b : Word}
-    (hh : hd ≠ 0 → lab hd = lab t) (hb : hd ≠ 0 → b ≠ 0 → lab b = lab t) :
+    (hh : hd ≠ 0 → lab hd = lab t) (hb : hd ≠ 0 → b ≠ 0 → lab b = lab t)
+    (htF : Fits t) (hhF : Fits hd) (hbF : Fits b) :
     LinksLabelled lab (WaitRing.insertLinks o hd t b) := by
   have ht : InClass lab (lab t) t := .inr rfl
   have hself : ∀ (_ : t ≠ 0), LinkIn lab t t := fun _ => .inr rfl
   unfold WaitRing.insertLinks
   split
-  · exact (((h.setNx hself).setPv hself).setGn hself).setGp hself
+  · exact (((h.setNx htF hself).setPv htF hself).setGn htF hself).setGp htF hself
   · rename_i hh0
     split
     · rename_i hb0
       have hbl := hb hh0 hb0
       split
-      · exact (h.spliceMainO ht hbl).spliceLeaderO ht hbl
+      · exact (h.spliceMainO ht hbl htF hbF).spliceLeaderO ht hbl htF hbF
       · split
-        · exact h.spliceMainO ht hbl
-        · exact (h.spliceMainO ht hbl).spliceLeaderO ht hbl
+        · exact h.spliceMainO ht hbl htF hbF
+        · exact (h.spliceMainO ht hbl htF hbF).spliceLeaderO ht hbl htF hbF
     · have hhl := hh hh0
       split
-      · exact h.spliceMainO ht hhl
-      · exact (h.spliceMainO ht hhl).spliceLeaderO ht hhl
+      · exact h.spliceMainO ht hhl htF hhF
+      · exact (h.spliceMainO ht hhl htF hhF).spliceLeaderO ht hhl htF hhF
 
 /-- **The walk reaches only leaders of its start's label**: it follows nonzero
 run-leader links alone, each of which names a thread of the label of the one

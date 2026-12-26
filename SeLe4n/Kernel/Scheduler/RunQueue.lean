@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Prelude
-import SeLe4n.Kernel.Scheduler.LinkedQueue
+import SeLe4n.Kernel.Scheduler.ReadyRing
 import SeLe4n.Kernel.Scheduler.ReadyTable
 
 namespace SeLe4n.Kernel
@@ -537,24 +537,30 @@ theorem remove_toList_of_not_mem (rq : RunQueue) (tid : ThreadId) (h : tid ∉ r
 noncomputable def inBucket (lk : ThreadId → RunQueueLink) (d p : Nat) (t : ThreadId) : Bool :=
   (lk t).dom.val == d && (lk t).prio.val == p
 
+/-- The last thread of the queue of domain `d` and priority `p`, 0 when none is:
+the first thread's predecessor, since each queue is a ring (`IsRing`). -/
+noncomputable def lastOf (lk : ThreadId → RunQueueLink) (e : RunQueueEnds) (d : DomainId)
+    (p : Priority) : UInt64 :=
+  if e.first d p = 0 then 0 else (lk (decode (e.first d p))).prev
+
 /-- **The threads' links and the core's ready table describe the queue**: a
 thread's link says it is queued exactly when the queue holds it, with the
 priority the queue holds it at and a domain and priority the table has a queue
-for, and the queue of each domain and priority runs, in the order the threads
-joined, from the table's first thread to its last. -/
+for, and the queue of each domain and priority is a ring through its threads'
+links, in the order the threads joined, from the table's first thread. -/
 structure Layout (lk : ThreadId → RunQueueLink) (e : RunQueueEnds) (rq : RunQueue) : Prop where
   link : ∀ t, rq.contains t = false → lk t = RunQueueLink.none
   queued : ∀ t p, rq.priorityOf t = some p →
     (lk t).queued = true ∧ (lk t).prio = p
   bucket : ∀ d p, d < 16 → p < 256 →
-    IsQueue (fun t => (lk t).next) (fun t => (lk t).prev) (e.headOf d p) (e.tailOf d p)
+    IsRing (fun t => (lk t).next) (fun t => (lk t).prev) (e.headOf d p)
       (rq.toList.filter (inBucket lk d p))
 
 theorem layout_empty : Layout (fun _ => RunQueueLink.none) RunQueueEnds.empty empty where
   link := fun _ _ => rfl
   queued := fun t p h => by cases h
   bucket := fun d p _ _ => by
-    rw [RunQueueEnds.headOf_empty, RunQueueEnds.tailOf_empty]; exact isQueue_nil _ _
+    rw [RunQueueEnds.headOf_empty]; exact isRing_nil _ _
 
 theorem Layout.queued_eq {lk e rq} (h : Layout lk e rq) (t : ThreadId) :
     (lk t).queued = rq.contains t := by
@@ -569,162 +575,286 @@ theorem Layout.congr {lk lk' : ThreadId → RunQueueLink} {e rq} (h : Layout lk 
     (he : ∀ t, lk' t = lk t) : Layout lk' e rq := by
   rw [show lk' = lk from funext he]; exact h
 
-/-- The word at a queue's end names a queued thread or none. -/
-theorem Layout.contains_of_end {lk e rq} (h : Layout lk e rq) {d p : Nat} (hd : d < 16)
-    (hp : p < 256) {t : ThreadId} (h0 : t.val ≠ 0)
-    (hc : code t = e.headOf d p ∨ code t = e.tailOf d p) :
+/-- The word at a queue's head names a queued thread or none. -/
+theorem Layout.contains_of_head {lk e rq} (h : Layout lk e rq) {d p : Nat} (hd : d < 16)
+    (hp : p < 256) {t : ThreadId} (h0 : t.val ≠ 0) (hc : code t = e.headOf d p) :
     rq.contains t = true ∧ inBucket lk d p t = true := by
   have hq := h.bucket d p hd hp
   have hm : t ∈ rq.toList.filter (inBucket lk d p) := by
-    rcases hc with hc | hc
-    · rw [hq.1] at hc
-      rcases lastCode_cases 0 (rq.toList.filter (inBucket lk d p)).reverse with e0 | ⟨x, hx, e1⟩
-      · exact absurd (hc.trans e0) (code_ne_zero h0)
-      · exact code_inj (hc.trans e1) ▸ List.mem_reverse.mp hx
-    · rw [hq.2.1] at hc
-      rcases lastCode_cases 0 (rq.toList.filter (inBucket lk d p)) with e0 | ⟨x, hx, e1⟩
-      · exact absurd (hc.trans e0) (code_ne_zero h0)
-      · exact code_inj (hc.trans e1) ▸ hx
+    rw [hq.1] at hc
+    cases hl : rq.toList.filter (inBucket lk d p) with
+    | nil => rw [hl, headCode_nil] at hc; exact absurd hc (code_ne_zero h0)
+    | cons x r => rw [hl, headCode_cons] at hc; rw [code_inj hc]; simp
   obtain ⟨a, b⟩ := List.mem_filter.mp hm
   exact ⟨(rq.mem_toList_iff_mem t).mp a, b⟩
 
-/-- A thread off the queue is at neither end of any ready queue. -/
-theorem Layout.code_ne_ends {lk e rq} (h : Layout lk e rq) {d p : Nat} (hd : d < 16) (hp : p < 256)
-    {t : ThreadId} (hn : rq.contains t = false) (h0 : t.val ≠ 0) :
-    code t ≠ e.headOf d p ∧ code t ≠ e.tailOf d p :=
-  ⟨fun hc => Bool.false_ne_true (hn.symm.trans (h.contains_of_end hd hp h0 (.inl hc)).1),
-    fun hc => Bool.false_ne_true (hn.symm.trans (h.contains_of_end hd hp h0 (.inr hc)).1)⟩
+/-- The word a queued thread's link holds names a thread of the same ready
+queue. -/
+theorem Layout.neighbour_mem {lk e rq} (h : Layout lk e rq) {t y : ThreadId}
+    (hc : rq.contains t = true)
+    (hy : code y = (lk t).prev ∨ code y = (lk t).next) :
+    y ∈ rq.toList.filter (inBucket lk (lk t).dom.val (lk t).prio.val) := by
+  have htb : t ∈ rq.toList.filter (inBucket lk (lk t).dom.val (lk t).prio.val) :=
+    List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem t).mpr hc, by simp [inBucket]⟩
+  have hq := h.bucket _ _ (lk t).dom.val_lt (lk t).prio.val_lt
+  rcases hy with hy | hy
+  · obtain ⟨z, hz, e⟩ := hq.prev_mem htb
+    exact code_inj (hy.trans e) ▸ hz
+  · obtain ⟨z, hz, e⟩ := hq.next_mem htb
+    exact code_inj (hy.trans e) ▸ hz
+
+/-- The word a queued thread's link holds names a queued thread. -/
+theorem Layout.contains_of_neighbour {lk e rq} (h : Layout lk e rq) {t y : ThreadId}
+    (hc : rq.contains t = true) (_hy0 : y.val ≠ 0)
+    (hy : code y = (lk t).prev ∨ code y = (lk t).next) : rq.contains y = true :=
+  (rq.mem_toList_iff_mem y).mp (List.mem_filter.mp (h.neighbour_mem hc hy)).1
+
+/-- The last thread of a nonempty queue is in that queue. -/
+theorem Layout.lastOf_mem {lk e rq} (h : Layout lk e rq) {d : DomainId} {p : Priority}
+    (hf : e.first d p ≠ 0) {y : ThreadId} (hy : code y = lastOf lk e d p) :
+    y ∈ rq.toList.filter (inBucket lk d.val p.val) := by
+  unfold lastOf at hy
+  rw [ite_eq_right hf] at hy
+  have hq := h.bucket _ _ d.val_lt p.val_lt
+  unfold RunQueueEnds.first at hf hy
+  obtain ⟨f, hfm, hfe⟩ : ∃ f ∈ rq.toList.filter (inBucket lk d.val p.val), code f = e.headOf d.val p.val := by
+    cases hl : rq.toList.filter (inBucket lk d.val p.val) with
+    | nil => rw [hq.1, hl, headCode_nil] at hf; exact absurd rfl hf
+    | cons x r => exact ⟨x, by simp, by rw [hq.1, hl, headCode_cons]⟩
+  rw [← hfe, decode_code] at hy
+  obtain ⟨z, hz, e⟩ := hq.prev_mem hfm
+  exact code_inj (hy.trans e) ▸ hz
+
+/-- The first thread of a nonempty queue is in that queue. -/
+theorem Layout.first_mem {lk e rq} (h : Layout lk e rq) {d : DomainId} {p : Priority}
+    {y : ThreadId} (h0 : y.val ≠ 0) (hy : code y = e.first d p) :
+    y ∈ rq.toList.filter (inBucket lk d.val p.val) := by
+  obtain ⟨a, b⟩ := h.contains_of_head d.val_lt p.val_lt h0 hy
+  exact List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem y).mpr a, b⟩
 
 private theorem filter_congr_mem {l : List ThreadId} {f g : ThreadId → Bool}
     (h : ∀ t ∈ l, f t = g t) : l.filter f = l.filter g := List.filter_congr h
 
-/-- **Joining the back of its ready queue**: the thread points back at the old
-last thread, which points forward at it; no other link changes. -/
+private theorem bucket_disjoint {lk : ThreadId → RunQueueLink} {d p d' p' : Nat} {y : ThreadId}
+    (h1 : inBucket lk d p y = true) (h2 : inBucket lk d' p' y = true) : d' = d ∧ p' = p := by
+  unfold inBucket at h1 h2
+  simp only [Bool.and_eq_true, beq_iff_eq] at h1 h2
+  exact ⟨h2.1.symm.trans h1.1, h2.2.symm.trans h1.2⟩
+
+/-- The newcomer's entry after a splice into queue `(d, p)`. -/
+noncomputable def spliceSelf (lk : ThreadId → RunQueueLink) (e : RunQueueEnds) (t : ThreadId)
+    (d : DomainId) (p : Priority) : RunQueueLink :=
+  { queued := true, dom := d, prio := p,
+    prev := if e.first d p = 0 then code t else lastOf lk e d p,
+    next := if e.first d p = 0 then code t else e.first d p }
+
+/-- Another thread's entry after a splice of `t` into queue `(d, p)`. -/
+noncomputable def spliceOther (lk : ThreadId → RunQueueLink) (e : RunQueueEnds) (t : ThreadId)
+    (d : DomainId) (p : Priority) (y : ThreadId) : RunQueueLink :=
+  { lk y with
+    next := if e.first d p ≠ 0 ∧ code y = lastOf lk e d p then code t else (lk y).next
+    prev := if e.first d p ≠ 0 ∧ code y = e.first d p then code t else (lk y).prev }
+
+/-- **The link writes of a thread joining a ready queue** — at the back and at
+the front alike, the queue being a ring: the newcomer points forward at the
+queue's first thread and back at its last (at itself when the queue was empty),
+the last thread points forward at it and the first back at it; no other link
+changes. -/
+structure SpliceLinks (lk lk' : ThreadId → RunQueueLink) (e : RunQueueEnds) (t : ThreadId)
+    (d : DomainId) (p : Priority) : Prop where
+  self : lk' t = spliceSelf lk e t d p
+  other : ∀ y, y ≠ t → lk' y = spliceOther lk e t d p y
+
+/-- What a splice keeps and what it makes, before the queue it describes is
+named: the links of every thread off the joined queue are kept, and the joined
+queue's members with the newcomer form a ring read from either end. -/
+private theorem Layout.splice {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
+    (h : Layout lk e rq) {t : ThreadId} {d : DomainId} {p : Priority}
+    (hn : rq.contains t = false) (h0 : t.val ≠ 0) (hS : SpliceLinks lk lk' e t d p) :
+    (∀ y, y ≠ t → rq.contains y = false → lk' y = RunQueueLink.none) ∧
+    (∀ y, y ≠ t → (lk' y).queued = (lk y).queued ∧ (lk' y).dom = (lk y).dom ∧ (lk' y).prio = (lk y).prio) ∧
+    (∀ d' p', d' < 16 → p' < 256 → ¬(d' = d.val ∧ p' = p.val) →
+      IsRing (fun t => (lk' t).next) (fun t => (lk' t).prev) (e.headOf d' p')
+        (rq.toList.filter (inBucket lk d' p'))) ∧
+    IsRing (fun t => (lk' t).next) (fun t => (lk' t).prev)
+        (if e.first d p = 0 then code t else e.first d p)
+        (rq.toList.filter (inBucket lk d.val p.val) ++ [t]) ∧
+      IsRing (fun t => (lk' t).next) (fun t => (lk' t).prev) (code t)
+        (t :: rq.toList.filter (inBucket lk d.val p.val)) := by
+  have hnm : ¬(t ∈ rq) := fun hm => by rw [mem_iff_contains.mp hm] at hn; cases hn
+  have hnl : t ∉ rq.toList := rq.not_mem_toList_of_not_mem t hnm
+  -- a thread a splice condition names is in the joined queue
+  have hL : ∀ y, e.first d p ≠ 0 ∧ code y = lastOf lk e d p →
+      y ∈ rq.toList.filter (inBucket lk d.val p.val) := fun y c => h.lastOf_mem c.1 c.2
+  have hF : ∀ y, e.first d p ≠ 0 ∧ code y = e.first d p →
+      y ∈ rq.toList.filter (inBucket lk d.val p.val) := fun y c =>
+    h.first_mem (fun hy => c.1 (by rw [← c.2, eq_reserved hy]; rfl)) c.2
+  refine ⟨fun y hyt hy => ?_, fun y hyt => ?_, fun d' p' hd' hp' hc => ?_, ?_⟩
+  · have hyn : y ∉ rq.toList.filter (inBucket lk d.val p.val) := fun hm => by
+      rw [(rq.mem_toList_iff_mem y).mp (List.mem_filter.mp hm).1] at hy; cases hy
+    rw [hS.other y hyt, spliceOther, ite_eq_right (fun c => hyn (hL y c)), ite_eq_right (fun c => hyn (hF y c)),
+      h.link y hy]
+  · rw [hS.other y hyt, spliceOther]; exact ⟨rfl, rfl, rfl⟩
+  · have hq := h.bucket d' p' hd' hp'
+    refine isRing_congr (fun y hy => ?_) (fun y hy => ?_) hq
+    · have hyt : y ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hy).1)
+      show (lk' y).next = _
+      rw [hS.other y hyt, spliceOther]
+      exact ite_eq_right fun c => hc (bucket_disjoint (List.mem_filter.mp (hL y c)).2 (List.mem_filter.mp hy).2)
+    · have hyt : y ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hy).1)
+      show (lk' y).prev = _
+      rw [hS.other y hyt, spliceOther]
+      exact ite_eq_right fun c => hc (bucket_disjoint (List.mem_filter.mp (hF y c)).2 (List.mem_filter.mp hy).2)
+  · have hq := h.bucket d.val p.val d.val_lt p.val_lt
+    have hfe : e.first d p = e.headOf d.val p.val := rfl
+    have hlast : ∀ (hf : e.headOf d.val p.val ≠ 0),
+        lastOf lk e d p = (lk (decode (e.headOf d.val p.val))).prev := fun hf => by
+      unfold lastOf; rw [ite_eq_right (hfe ▸ hf)]; rfl
+    rw [hfe]
+    refine isRing_splice hq (nodup_filter _ rq.toList_nodup)
+      (fun hm => hnl (List.mem_filter.mp hm).1) h0 ?_ ?_ (fun y hy => ?_) (fun y hy => ?_)
+    · show (lk' t).next = _; rw [hS.self, spliceSelf]; rfl
+    · show (lk' t).prev = _
+      rw [hS.self, spliceSelf]
+      show (if e.first d p = 0 then code t else lastOf lk e d p) = _
+      rw [hfe]
+      by_cases hf : e.headOf d.val p.val = 0
+      · rw [ite_eq_left hf, ite_eq_left hf]
+      · rw [ite_eq_right hf, ite_eq_right hf, hlast hf]
+    · have hyt : y ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hy).1)
+      show (lk' y).next = _
+      rw [hS.other y hyt, spliceOther]
+      show (if e.first d p ≠ 0 ∧ code y = lastOf lk e d p then code t else (lk y).next) = _
+      rw [hfe]
+      by_cases hf : e.headOf d.val p.val = 0
+      · rw [ite_eq_right (fun c => c.1 hf), ite_eq_right (fun c => c.1 hf)]
+      · rw [hlast hf]
+    · have hyt : y ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hy).1)
+      show (lk' y).prev = _
+      rw [hS.other y hyt, spliceOther]
+      show (if e.first d p ≠ 0 ∧ code y = e.first d p then code t else (lk y).prev) = _
+      rw [hfe]
+      by_cases hy' : code y = e.headOf d.val p.val
+      · rw [ite_eq_left ⟨hy' ▸ code_ne_zero (hq.ne_zero hy), hy'⟩, ite_eq_left hy']
+      · rw [ite_eq_right (fun c => hy' c.2), ite_eq_right hy']
+
+private theorem filter_single_self {lk : ThreadId → RunQueueLink} {t : ThreadId} {d : DomainId}
+    {p : Priority} (ht : (lk t).dom = d ∧ (lk t).prio = p) :
+    [t].filter (inBucket lk d.val p.val) = [t] := by
+  simp [inBucket, ht.1, ht.2]
+
+private theorem filter_single_other {lk : ThreadId → RunQueueLink} {t : ThreadId} {d : DomainId}
+    {p : Priority} (ht : (lk t).dom = d ∧ (lk t).prio = p) {d' p' : Nat}
+    (hc : ¬(d' = d.val ∧ p' = p.val)) : [t].filter (inBucket lk d' p') = [] := by
+  simp only [List.filter_cons, List.filter_nil, inBucket, ht.1, ht.2]
+  rw [ite_eq_right]
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  exact fun c => hc ⟨c.1.symm, c.2.symm⟩
+
+/-- The heads of a table whose queue `(d, p)` had its first word set. -/
+theorem headOf_setQueue (e : RunQueueEnds) (d : DomainId) (p : Priority) (w : UInt64) (d' p' : Nat) :
+    (e.setQueue d p w).headOf d' p' = if d' = d.val ∧ p' = p.val then w else e.headOf d' p' := by
+  unfold RunQueueEnds.setQueue
+  exact RunQueueEnds.headOf_setEnds e d.val_lt p.val_lt w d' p'
+
+/-- The heads of a table whose queue `(d, p)` may have had its first word set. -/
+private theorem headOf_setQueue_if (e : RunQueueEnds) (d : DomainId) (p : Priority) (b : Prop)
+    [Decidable b] (w : UInt64) (d' p' : Nat) :
+    (if b then e.setQueue d p w else e).headOf d' p' =
+      if d' = d.val ∧ p' = p.val then (if b then w else e.first d p) else e.headOf d' p' := by
+  by_cases hb : b
+  · rw [ite_eq_left hb]
+    unfold RunQueueEnds.setQueue
+    rw [RunQueueEnds.headOf_setEnds e d.val_lt p.val_lt]
+    split <;> simp
+  · rw [ite_eq_right hb]
+    split
+    · next hc => rw [hc.1, hc.2]; rfl
+    · rfl
+
+/-- A core's ready table once `t` joins the back of queue `(d, p)`: the queue's
+first word is set only when the queue was empty. -/
+def _root_.SeLe4n.Kernel.RunQueueEnds.append (e : RunQueueEnds) (d : DomainId) (p : Priority)
+    (t : ThreadId) : RunQueueEnds :=
+  if e.first d p = 0 then e.setQueue d p (code t) else e
+
+/-- A core's ready table once `t` joins the front of queue `(d, p)`. -/
+def _root_.SeLe4n.Kernel.RunQueueEnds.prepend (e : RunQueueEnds) (d : DomainId) (p : Priority)
+    (t : ThreadId) : RunQueueEnds :=
+  e.setQueue d p (code t)
+
+/-- A core's ready table once `t`, whose forward link is `nx`, leaves queue
+`(d, p)`: the queue empties when `t` was alone (its forward link names itself),
+and passes its first word to `t`'s successor when `t` held it. -/
+def _root_.SeLe4n.Kernel.RunQueueEnds.unlink (e : RunQueueEnds) (d : DomainId) (p : Priority)
+    (t : ThreadId) (nx : UInt64) : RunQueueEnds :=
+  if nx = code t then e.setQueue d p 0
+  else if e.first d p = code t then e.setQueue d p nx else e
+
+/-- **Joining the back of its ready queue**: the splice's link writes
+(`SpliceLinks`), and the queue's first word set when the queue was empty. -/
 theorem Layout.append {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
     (h : Layout lk e rq) {t : ThreadId} {d : DomainId} {p : Priority}
-    (hn : rq.contains t = false) (h0 : t.val ≠ 0)
-    (ht : lk' t = { queued := true, dom := d, prio := p, prev := e.last d p, next := 0 })
-    (ho : ∀ y, y ≠ t → lk' y =
-      if code y = e.last d p ∧ y.val ≠ 0 then { lk y with next := code t } else lk y) :
-    Layout lk' (e.setQueue d p (if e.last d p = 0 then code t else e.first d p) (code t))
-      (rq.insert t p) := by
-  have hd : d.val < 16 := d.val_lt
-  have hp : p.val < 256 := p.val_lt
-  unfold RunQueueEnds.last RunQueueEnds.first RunQueueEnds.setQueue at *
+    (hn : rq.contains t = false) (h0 : t.val ≠ 0) (hS : SpliceLinks lk lk' e t d p) :
+    Layout lk' (e.append d p t) (rq.insert t p) := by
+  unfold RunQueueEnds.append
+  obtain ⟨hOff, hKeep, hOther, hJ, -⟩ := h.splice hn h0 hS
   have hnm : ¬(t ∈ rq) := fun hm => by rw [mem_iff_contains.mp hm] at hn; cases hn
   have hnl : t ∉ rq.toList := rq.not_mem_toList_of_not_mem t hnm
+  have hT : (lk' t).dom = d ∧ (lk' t).prio = p := by rw [hS.self, spliceSelf]; exact ⟨rfl, rfl⟩
   have hb : ∀ y ∈ rq.toList, ∀ d' p', inBucket lk' d' p' y = inBucket lk d' p' y := by
     intro y hy d' p'
-    unfold inBucket; rw [ho y (fun e => hnl (e ▸ hy))]; split <;> rfl
+    have hyt : y ≠ t := fun e => hnl (e ▸ hy)
+    unfold inBucket; rw [(hKeep y hyt).2.1, (hKeep y hyt).2.2]
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
   · rw [contains_insert _ _ _ _ h0, Bool.or_eq_false_iff] at hy
-    have hyt : y ≠ t := by simpa using hy.2
-    rw [ho y hyt, ite_eq_right, h.link y hy.1]
-    exact fun hc => (h.code_ne_ends hd hp hy.1 hc.2).2 hc.1
+    exact hOff y (by simpa using hy.2) hy.1
   · rw [priorityOf_insert _ _ _ _ h0, ite_eq_right (by rw [hn]; decide)] at hq
     by_cases hyt : y = t
-    · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [ht]; exact ⟨rfl, rfl⟩
+    · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [hS.self, spliceSelf]; exact ⟨rfl, rfl⟩
     · rw [ite_eq_right hyt] at hq
-      rw [ho y hyt]; split <;> exact h.queued y q hq
-  · rw [RunQueueEnds.headOf_setEnds _ hd hp, RunQueueEnds.tailOf_setEnds _ hd hp,
-      toList_insert_not_mem rq t p hnm h0, List.filter_append,
+      rw [(hKeep y hyt).1, (hKeep y hyt).2.2]; exact h.queued y q hq
+  · rw [headOf_setQueue_if, toList_insert_not_mem rq t p hnm h0, List.filter_append,
       filter_congr_mem (fun y hy => hb y hy d' p')]
-    have hq := h.bucket d' p' hd' hp'
     by_cases hc : d' = d.val ∧ p' = p.val
-    · rw [ite_eq_left hc, ite_eq_left hc, hc.1, hc.2]
-      rw [hc.1, hc.2] at hq
-      rw [show [t].filter (inBucket lk' d.val p.val) = [t] from by simp [inBucket, ht]]
-      refine isQueue_append hq (nodup_filter _ rq.toList_nodup) (fun x hx => ?_) (by show (lk' t).next = _; rw [ht])
-        (fun x hx => ?_) (by show (lk' t).prev = _; rw [ht]) h0
-      · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
-        show (lk' x).next = _
-        rw [ho x hxt]
-        by_cases hl : code x = e.tailOf d.val p.val
-        · rw [ite_eq_left ⟨hl, hq.ne_zero hx⟩, ite_eq_left hl]
-        · rw [ite_eq_right (fun c => hl c.1), ite_eq_right hl]
-      · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
-        show (lk' x).prev = _
-        rw [ho x hxt]; split <;> rfl
-    · rw [ite_eq_right hc, ite_eq_right hc, show [t].filter (inBucket lk' d' p') = [] from by
-        simp only [List.filter_cons, List.filter_nil, inBucket, ht]
-        rw [ite_eq_right]
-        simp only [Bool.and_eq_true, beq_iff_eq]
-        exact fun c => hc ⟨c.1.symm, c.2.symm⟩, List.append_nil]
-      refine (isQueue_congr (fun x hx => ?_) (fun x hx => ?_)).mpr hq
-      · obtain ⟨hx1, hx2⟩ := List.mem_filter.mp hx
-        show (lk' x).next = _
-        rw [ho x (fun e => hnl (e ▸ hx1)), ite_eq_right]
-        intro hl
-        have := (h.contains_of_end hd hp hl.2 (.inr hl.1)).2
-        unfold inBucket at this hx2
-        simp only [Bool.and_eq_true, beq_iff_eq] at this hx2
-        exact hc ⟨hx2.1.symm.trans this.1, hx2.2.symm.trans this.2⟩
-      · obtain ⟨hx1, _⟩ := List.mem_filter.mp hx
-        show (lk' x).prev = _
-        rw [ho x (fun e => hnl (e ▸ hx1))]; split <;> rfl
+    · rw [ite_eq_left hc, hc.1, hc.2, filter_single_self hT]
+      exact hJ
+    · rw [ite_eq_right hc, filter_single_other hT hc, List.append_nil]
+      exact hOther d' p' hd' hp' hc
 
 /-- **Joining the front of its ready queue** (seL4's `tcbSchedEnqueue`): the
-thread points forward at the old first thread, which points back at it. -/
+same link writes, and the newcomer becomes the queue's first thread. -/
 theorem Layout.prepend {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
     (h : Layout lk e rq) {t : ThreadId} {d : DomainId} {p : Priority}
-    (hn : rq.contains t = false) (h0 : t.val ≠ 0)
-    (ht : lk' t = { queued := true, dom := d, prio := p, prev := 0, next := e.first d p })
-    (ho : ∀ y, y ≠ t → lk' y =
-      if code y = e.first d p ∧ y.val ≠ 0 then { lk y with prev := code t } else lk y) :
-    Layout lk' (e.setQueue d p (code t) (if e.first d p = 0 then code t else e.last d p))
-      (rq.insertHead t p) := by
-  have hd : d.val < 16 := d.val_lt
-  have hp : p.val < 256 := p.val_lt
-  unfold RunQueueEnds.last RunQueueEnds.first RunQueueEnds.setQueue at *
+    (hn : rq.contains t = false) (h0 : t.val ≠ 0) (hS : SpliceLinks lk lk' e t d p) :
+    Layout lk' (e.prepend d p t) (rq.insertHead t p) := by
+  unfold RunQueueEnds.prepend
+  obtain ⟨hOff, hKeep, hOther, -, hJ⟩ := h.splice hn h0 hS
   have hnm : ¬(t ∈ rq) := fun hm => by rw [mem_iff_contains.mp hm] at hn; cases hn
   have hnl : t ∉ rq.toList := rq.not_mem_toList_of_not_mem t hnm
+  have hT : (lk' t).dom = d ∧ (lk' t).prio = p := by rw [hS.self, spliceSelf]; exact ⟨rfl, rfl⟩
   have hb : ∀ y ∈ rq.toList, ∀ d' p', inBucket lk' d' p' y = inBucket lk d' p' y := by
     intro y hy d' p'
-    unfold inBucket; rw [ho y (fun e => hnl (e ▸ hy))]; split <;> rfl
+    have hyt : y ≠ t := fun e => hnl (e ▸ hy)
+    unfold inBucket; rw [(hKeep y hyt).2.1, (hKeep y hyt).2.2]
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
   · rw [contains_insertHead _ _ _ _ h0, Bool.or_eq_false_iff] at hy
-    have hyt : y ≠ t := by simpa using hy.2
-    rw [ho y hyt, ite_eq_right, h.link y hy.1]
-    exact fun hc => (h.code_ne_ends hd hp hy.1 hc.2).1 hc.1
+    exact hOff y (by simpa using hy.2) hy.1
   · rw [priorityOf_insertHead _ _ _ _ h0, ite_eq_right (by rw [hn]; decide)] at hq
     by_cases hyt : y = t
-    · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [ht]; exact ⟨rfl, rfl⟩
+    · rw [ite_eq_left hyt] at hq; cases hq; subst hyt; rw [hS.self, spliceSelf]; exact ⟨rfl, rfl⟩
     · rw [ite_eq_right hyt] at hq
-      rw [ho y hyt]; split <;> exact h.queued y q hq
-  · rw [RunQueueEnds.headOf_setEnds _ hd hp, RunQueueEnds.tailOf_setEnds _ hd hp,
-      toList_insertHead_not_mem rq t p hnm h0, List.filter_cons,
+      rw [(hKeep y hyt).1, (hKeep y hyt).2.2]; exact h.queued y q hq
+  · rw [headOf_setQueue, toList_insertHead_not_mem rq t p hnm h0, List.filter_cons,
       filter_congr_mem (fun y hy => hb y hy d' p')]
-    have hq := h.bucket d' p' hd' hp'
     by_cases hc : d' = d.val ∧ p' = p.val
-    · rw [ite_eq_left hc, ite_eq_left hc, hc.1, hc.2]
-      rw [hc.1, hc.2] at hq
-      rw [ite_eq_left (show inBucket lk' d.val p.val t = true by simp [inBucket, ht])]
-      refine isQueue_cons (nx' := fun t => (lk' t).next) (pv' := fun t => (lk' t).prev) hq (nodup_filter _ rq.toList_nodup) (fun x hx => ?_) (by show (lk' t).prev = _; rw [ht])
-        (fun x hx => ?_) (by show (lk' t).next = _; rw [ht]) h0
-      · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
-        show (lk' x).prev = _
-        rw [ho x hxt]
-        by_cases hl : code x = e.headOf d.val p.val
-        · rw [ite_eq_left ⟨hl, hq.ne_zero hx⟩, ite_eq_left hl]
-        · rw [ite_eq_right (fun c => hl c.1), ite_eq_right hl]
-      · have hxt : x ≠ t := fun e => hnl (e ▸ (List.mem_filter.mp hx).1)
-        show (lk' x).next = _
-        rw [ho x hxt]; split <;> rfl
-    · rw [ite_eq_right hc, ite_eq_right hc, ite_eq_right (by
-        simp only [inBucket, ht, Bool.and_eq_true, beq_iff_eq]
+    · rw [ite_eq_left hc, hc.1, hc.2,
+        ite_eq_left (show inBucket lk' d.val p.val t = true by simp [inBucket, hT.1, hT.2])]
+      exact hJ
+    · rw [ite_eq_right hc, ite_eq_right (by
+        simp only [inBucket, hT.1, hT.2, Bool.and_eq_true, beq_iff_eq]
         exact fun c => hc ⟨c.1.symm, c.2.symm⟩)]
-      refine (isQueue_congr (fun x hx => ?_) (fun x hx => ?_)).mpr hq
-      · obtain ⟨hx1, _⟩ := List.mem_filter.mp hx
-        show (lk' x).next = _
-        rw [ho x (fun e => hnl (e ▸ hx1))]; split <;> rfl
-      · obtain ⟨hx1, hx2⟩ := List.mem_filter.mp hx
-        show (lk' x).prev = _
-        rw [ho x (fun e => hnl (e ▸ hx1)), ite_eq_right]
-        intro hl
-        have := (h.contains_of_end hd hp hl.2 (.inl hl.1)).2
-        unfold inBucket at this hx2
-        simp only [Bool.and_eq_true, beq_iff_eq] at this hx2
-        exact hc ⟨hx2.1.symm.trans this.1, hx2.2.symm.trans this.2⟩
+      exact hOther d' p' hd' hp' hc
 
 theorem filter_ne_mid {A B : List ThreadId} {t : ThreadId} (h : (A ++ t :: B).Nodup) :
     (A ++ t :: B).filter (fun x => decide (x ≠ t)) = A ++ B := by
@@ -736,32 +866,10 @@ theorem filter_ne_mid {A B : List ThreadId} {t : ThreadId} (h : (A ++ t :: B).No
     decide_eq_true fun e => hB (e ▸ hx)
   rw [List.filter_append, List.filter_cons, ite_eq_right (by simp), hfA, hfB]
 
-/-- The word a queued thread's link holds names a queued thread or none. -/
-theorem Layout.contains_of_neighbour {lk e rq} (h : Layout lk e rq) {t y : ThreadId}
-    (hc : rq.contains t = true) (hy0 : y.val ≠ 0)
-    (hy : code y = (lk t).prev ∨ code y = (lk t).next) : rq.contains y = true := by
-  have htb : t ∈ rq.toList.filter (inBucket lk (lk t).dom.val (lk t).prio.val) :=
-    List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem t).mpr hc, by simp [inBucket]⟩
-  have hq0 := h.bucket _ _ (lk t).dom.val_lt (lk t).prio.val_lt
-  obtain ⟨A, B, hAB⟩ := List.append_of_mem htb
-  rw [hAB] at hq0
-  have hm : y ∈ A ++ t :: B := by
-    rcases hy with hy | hy
-    · have := linked_mid hq0.2.2.1
-      rcases lastCode_cases 0 A with e0 | ⟨z, hz, e1⟩
-      · exact absurd (hy.trans (this.trans e0)) (code_ne_zero hy0)
-      · exact code_inj (hy.trans (this.trans e1)) ▸ List.mem_append_left _ hz
-    · have hNr : Linked (fun t => (lk t).next) 0 (B.reverse ++ t :: A.reverse) := by
-        simpa [List.reverse_append] using hq0.2.2.2.1
-      have := linked_mid hNr
-      rcases lastCode_cases 0 B.reverse with e0 | ⟨z, hz, e1⟩
-      · exact absurd (hy.trans (this.trans e0)) (code_ne_zero hy0)
-      · exact code_inj (hy.trans (this.trans e1)) ▸
-          List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_reverse.mp hz))
-  exact (rq.mem_toList_iff_mem y).mp (List.mem_filter.mp (hAB ▸ hm)).1
-
-/-- **Leaving its ready queue**: the thread before takes over the forward link,
-the thread after the backward one, and an end it held passes to its neighbour. -/
+/-- **Leaving its ready queue**: the thread before takes over the forward link
+and the thread after the backward one; the queue's first word passes to the
+next thread when the leaver held it, and becomes 0 when the leaver was alone
+(its forward link names itself). -/
 theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {rq : RunQueue}
     (h : Layout lk e rq) {t : ThreadId} {x : RunQueueLink} (hx : lk t = x)
     (hc : rq.contains t = true) (ht : lk' t = RunQueueLink.none)
@@ -769,64 +877,53 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
       { lk y with
         next := if code y = x.prev ∧ y.val ≠ 0 then x.next else (lk y).next
         prev := if code y = x.next ∧ y.val ≠ 0 then x.prev else (lk y).prev }) :
-    Layout lk' (e.setQueue x.dom x.prio (if x.prev = 0 then x.next else e.first x.dom x.prio)
-      (if x.next = 0 then x.prev else e.last x.dom x.prio))
-      (rq.remove t) := by
-  unfold RunQueueEnds.last RunQueueEnds.first RunQueueEnds.setQueue
+    Layout lk' (e.unlink x.dom x.prio t x.next) (rq.remove t) := by
+  unfold RunQueueEnds.unlink
   subst hx
   obtain ⟨p, hp⟩ := priorityOf_of_mem (rq := rq) (tid := t) hc
-  obtain ⟨_, hxp⟩ := h.queued t p hp
   have hxd : (lk t).dom.val < 16 := (lk t).dom.val_lt
   have hxq : (lk t).prio.val < 256 := (lk t).prio.val_lt
-  have htl : t ∈ rq.toList := (rq.mem_toList_iff_mem t).mpr hc
   have hq0 := h.bucket _ _ hxd hxq
   have htb : t ∈ rq.toList.filter (inBucket lk (lk t).dom.val (lk t).prio.val) :=
-    List.mem_filter.mpr ⟨htl, by simp [inBucket]⟩
+    List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem t).mpr hc, by simp [inBucket]⟩
   obtain ⟨A, B, hAB⟩ := List.append_of_mem htb
   have hndb : (A ++ t :: B).Nodup := hAB ▸ nodup_filter _ rq.toList_nodup
-  rw [hAB] at hq0
-  -- a neighbour is in the same ready queue
-  have hpv : (lk t).prev = 0 ∨ ∃ z ∈ A, (lk t).prev = code z := by
-    have := linked_mid hq0.2.2.1
-    rcases lastCode_cases 0 A with e0 | e1
-    · exact .inl (this.trans e0)
-    · obtain ⟨z, hz, e1⟩ := e1; exact .inr ⟨z, hz, this.trans e1⟩
-  have hnx : (lk t).next = 0 ∨ ∃ z ∈ B, (lk t).next = code z := by
-    have hNr : Linked (fun t => (lk t).next) 0 (B.reverse ++ t :: A.reverse) := by
-      simpa [List.reverse_append] using hq0.2.2.2.1
-    have := linked_mid hNr
-    rcases lastCode_cases 0 B.reverse with e0 | e1
-    · exact .inl (this.trans e0)
-    · obtain ⟨z, hz, e1⟩ := e1; exact .inr ⟨z, List.mem_reverse.mp hz, this.trans e1⟩
-  have hnb : ∀ y, y.val ≠ 0 → (code y = (lk t).prev ∨ code y = (lk t).next) →
-      y ∈ rq.toList ∧ inBucket lk (lk t).dom.val (lk t).prio.val y = true := by
-    intro y hy0 hy
-    have hm : y ∈ A ++ t :: B := by
-      rcases hy with hy | hy
-      · rcases hpv with e0 | ⟨z, hz, e1⟩
-        · exact absurd (hy.trans e0) (code_ne_zero hy0)
-        · exact code_inj (hy.trans e1) ▸ List.mem_append_left _ hz
-      · rcases hnx with e0 | ⟨z, hz, e1⟩
-        · exact absurd (hy.trans e0) (code_ne_zero hy0)
-        · exact code_inj (hy.trans e1) ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hz)
-    exact List.mem_filter.mp (hAB ▸ hm)
+  have hnb : ∀ y, (code y = (lk t).prev ∨ code y = (lk t).next) →
+      y ∈ rq.toList ∧ inBucket lk (lk t).dom.val (lk t).prio.val y = true := fun y hy =>
+    List.mem_filter.mp (h.neighbour_mem hc hy)
   have hb : ∀ y, y ≠ t → ∀ d' p', inBucket lk' d' p' y = inBucket lk d' p' y := by
     intro y hy d' p'
     unfold inBucket; rw [ho y hy]
+  -- the new heads
+  have hH : ∀ d' p', (if (lk t).next = code t then e.setQueue (lk t).dom (lk t).prio 0
+        else if e.first (lk t).dom (lk t).prio = code t then e.setQueue (lk t).dom (lk t).prio (lk t).next
+        else e).headOf d' p' =
+      if d' = (lk t).dom.val ∧ p' = (lk t).prio.val then
+        (if (lk t).next = code t then 0
+         else if e.headOf (lk t).dom.val (lk t).prio.val = code t then (lk t).next
+         else e.headOf (lk t).dom.val (lk t).prio.val)
+      else e.headOf d' p' := by
+    intro d' p'
+    by_cases h1 : (lk t).next = code t
+    · rw [ite_eq_left h1, headOf_setQueue]
+      split <;> simp
+    · rw [ite_eq_right h1, headOf_setQueue_if]
+      split
+      · rfl
+      · rfl
   refine ⟨fun y hy => ?_, fun y q hq => ?_, fun d' p' hd' hp' => ?_⟩
   · by_cases hyt : y = t
     · rw [hyt]; exact ht
     · rw [contains_remove, beq_false_of_ne hyt, Bool.not_false, Bool.and_true] at hy
       have hyn : ¬(y ∈ rq.toList) := fun hm => by
         rw [mem_iff_contains.mp ((rq.mem_toList_iff_mem y).mp hm)] at hy; cases hy
-      rw [ho y hyt, ite_eq_right (fun c => hyn (hnb y c.2 (.inr c.1)).1),
-        ite_eq_right (fun c => hyn (hnb y c.2 (.inl c.1)).1), h.link y hy]
+      rw [ho y hyt, ite_eq_right (fun c => hyn (hnb y (.inr c.1)).1),
+        ite_eq_right (fun c => hyn (hnb y (.inl c.1)).1), h.link y hy]
   · rw [priorityOf_remove] at hq
     split at hq
     · cases hq
     · next hyt => rw [ho y hyt]; exact h.queued y q hq
-  · rw [RunQueueEnds.headOf_setEnds _ hxd hxq, RunQueueEnds.tailOf_setEnds _ hxd hxq,
-      toList_remove, List.filter_filter]
+  · rw [hH, toList_remove, List.filter_filter]
     have hf : rq.toList.filter (fun a => inBucket lk' d' p' a && decide (a ≠ t)) =
         (rq.toList.filter (inBucket lk d' p')).filter (fun a => decide (a ≠ t)) := by
       rw [List.filter_filter]
@@ -835,9 +932,9 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
       · simp [hyt]
       · rw [hb y hyt, Bool.and_comm]
     rw [hf]
-    have hq := h.bucket d' p' hd' hp'
     by_cases hcc : d' = (lk t).dom.val ∧ p' = (lk t).prio.val
-    · rw [ite_eq_left hcc, ite_eq_left hcc, hcc.1, hcc.2, hAB, filter_ne_mid hndb]
+    · rw [ite_eq_left hcc, hcc.1, hcc.2, hAB, filter_ne_mid hndb]
+      rw [hAB] at hq0
       have hne : ∀ z ∈ A ++ B, z ≠ t := by
         intro z hz hzt
         rw [← filter_ne_mid hndb] at hz
@@ -846,29 +943,27 @@ theorem Layout.unlink {lk lk' : ThreadId → RunQueueLink} {e : RunQueueEnds} {r
         rcases List.mem_append.mp hz with hz | hz
         · exact List.mem_append_left _ hz
         · exact List.mem_append_right _ (List.mem_cons_of_mem _ hz))
-      refine isQueue_unlink (nx := fun t => (lk t).next) (pv := fun t => (lk t).prev) (x := t)
-        hq0 hndb (fun z hz => ?_) (fun z hz => ?_)
+      refine (isRing_unlink (nx := fun t => (lk t).next) (pv := fun t => (lk t).prev) hq0 hndb
+        (fun z hz => ?_) (fun z hz => ?_)).2
       · show (lk' z).next = _
         rw [ho z (hne z hz)]; simp only [hz0 z hz, ne_eq, not_false_eq_true, and_true]
       · show (lk' z).prev = _
         rw [ho z (hne z hz)]; simp only [hz0 z hz, ne_eq, not_false_eq_true, and_true]
-    · rw [ite_eq_right hcc, ite_eq_right hcc]
+    · rw [ite_eq_right hcc]
+      have hq := h.bucket d' p' hd' hp'
       have hnot : ∀ y, inBucket lk d' p' y = true →
-          ¬(inBucket lk (lk t).dom.val (lk t).prio.val y = true) := by
-        intro y h1 h2
-        unfold inBucket at h1 h2
-        simp only [Bool.and_eq_true, beq_iff_eq] at h1 h2
-        exact hcc ⟨h1.1.symm.trans h2.1, h1.2.symm.trans h2.2⟩
+          ¬(inBucket lk (lk t).dom.val (lk t).prio.val y = true) := fun y h1 h2 =>
+        hcc (bucket_disjoint h2 h1)
       have hne : ∀ y ∈ rq.toList.filter (inBucket lk d' p'), y ≠ t := fun y hy hyt =>
         hnot y (List.mem_filter.mp hy).2 (by rw [hyt]; simp [inBucket])
       rw [List.filter_eq_self.mpr (fun y hy => decide_eq_true (hne y hy))]
-      refine (isQueue_congr (fun y hy => ?_) (fun y hy => ?_)).mpr hq
+      refine isRing_congr (fun y hy => ?_) (fun y hy => ?_) hq
       · show (lk' y).next = _
         rw [ho y (hne y hy)]
-        exact ite_eq_right (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y c.2 (.inl c.1)).2)
+        exact ite_eq_right (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y (.inl c.1)).2)
       · show (lk' y).prev = _
         rw [ho y (hne y hy)]
-        exact ite_eq_right (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y c.2 (.inr c.1)).2)
+        exact ite_eq_right (fun c => hnot y (List.mem_filter.mp hy).2 (hnb y (.inr c.1)).2)
 
 /-- **What the pick answers**: 0 exactly when no thread is queued in the domain;
 otherwise a queued thread of the domain at a priority no other queued thread of
@@ -896,8 +991,7 @@ theorem Layout.pick_spec {lk e rq} (h : Layout lk e rq) (d : DomainId) :
     have hm : y ∈ rq.toList.filter (inBucket lk d (lk y).prio.val) :=
       List.mem_filter.mpr ⟨(rq.mem_toList_iff_mem y).mpr hy, by simp [inBucket, hyd]⟩
     refine ⟨fun hz => ?_, hyq⟩
-    rw [hq.1, lastCode_eq_zero_iff (fun x hx => hq.ne_zero (List.mem_reverse.mp hx)),
-      List.reverse_eq_nil_iff] at hz
+    rw [hq.head_eq_zero_iff] at hz
     rw [hz] at hm; cases hm
   have hle : ∀ y, rq.contains y = true → (lk y).dom.val = d →
       e.topOf d < 256 ∧ (lk y).prio.val ≤ e.topOf d := by

@@ -226,10 +226,10 @@ structure TCB where
       priority (seL4-MCS's `tcbAppend`): its owner keeps one word, the first
       waiter, and the first waiter's predecessor is the last.  Meaningful only
       while the thread's IPC state names the queue it is on. -/
-  waitPrevCode : UInt64 := 0
+  waitPrevWord : UInt32 := 0
   /-- The successor in the wait queue (see `waitPrevCode`); the last waiter's
       successor is the first. -/
-  waitNextCode : UInt64 := 0
+  waitNextWord : UInt32 := 0
   /-- WS-ZA ZA4.5: the run queue this thread is on, as a word: core `c`'s
       index `c.val` while it is on `c`'s queue, and `numCores` (one past the
       last core) on none.  Core 0 is a core, so the word for none lies past
@@ -307,9 +307,33 @@ structure TCB where
       of each run is its leader, and the leaders are linked in a ring of their
       own so an insert walks at most one leader a priority (WS-WQ,
       `WaitRing.insert`).  Meaningful only while the thread leads a run. -/
-  runLeadPrevCode : UInt64 := 0
+  runLeadPrevWord : UInt32 := 0
   /-- The next run leader in the wait queue (see `runLeadPrevCode`). -/
-  runLeadNextCode : UInt64 := 0
+  runLeadNextWord : UInt32 := 0
+
+/-! ### The wait-queue links as words
+
+WS-WQ WQ3.2: each wait-queue link is stored as a 32-bit thread code, so a
+prev/next pair fills one 8-byte slot of the TCB record.  The kernel reads a
+link as the 64-bit word every queue routine works in: the code widened.  A
+code is a thread id, and every thread id is below `maxObjects` (`2^16`), well
+inside 32 bits, so the narrowing write loses nothing for a thread the store
+holds (`TCB.waitWord_roundTrip`). -/
+
+/-- The wait-queue predecessor's code, as a word. -/
+@[inline] def TCB.waitPrevCode (t : TCB) : UInt64 := t.waitPrevWord.toUInt64
+/-- The wait-queue successor's code, as a word. -/
+@[inline] def TCB.waitNextCode (t : TCB) : UInt64 := t.waitNextWord.toUInt64
+/-- The previous run leader's code, as a word. -/
+@[inline] def TCB.runLeadPrevCode (t : TCB) : UInt64 := t.runLeadPrevWord.toUInt64
+/-- The next run leader's code, as a word. -/
+@[inline] def TCB.runLeadNextCode (t : TCB) : UInt64 := t.runLeadNextWord.toUInt64
+
+/-- A word below `2^32` narrowed to a code and widened back is itself. -/
+theorem TCB.waitWord_roundTrip {v : UInt64} (h : v.toNat < 2 ^ 32) :
+    v.toUInt32.toUInt64 = v := by
+  apply UInt64.toNat_inj.mp
+  simp [Nat.mod_eq_of_lt h]
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
 Reducible, so a record update that leaves the fault
@@ -891,10 +915,10 @@ a written link as the value written and an untouched link as the old view. -/
   SeLe4n.ThreadId.ofLinkCode t.waitNextCode
 
 @[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44.toUInt64 := rfl
 
 @[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45.toUInt64 := rfl
 
 /-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
 neighbours in the ring of waiters and its two in the ring of run leaders.  A
@@ -1050,16 +1074,16 @@ neighbours).  Every other field, the endpoint-queue links and the priority
 included, is `b`'s. -/
 def tcbNtfnLinkRewrite (a b : TCB) : Prop :=
   ∃ np nn lp ln,
-    a = { b with waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln }
+    a = { b with waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln }
 
 theorem tcbNtfnLinkRewrite.refl (a : TCB) : tcbNtfnLinkRewrite a a :=
-  ⟨a.waitPrevCode, a.waitNextCode, a.runLeadPrevCode, a.runLeadNextCode, rfl⟩
+  ⟨a.waitPrevWord, a.waitNextWord, a.runLeadPrevWord, a.runLeadNextWord, rfl⟩
 
 /-- Every field the ring links do not carry agrees across a ring-link rewrite. -/
 theorem tcbNtfnLinkRewrite.field {α : Type} (f : TCB → α)
     (hf : ∀ (t : TCB) np nn lp ln,
       f { t with
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+        waitPrevWord := np, waitNextWord := nn, runLeadPrevWord := lp, runLeadNextWord := ln } = f t)
     {a b : TCB} (h : tcbNtfnLinkRewrite a b) : f a = f b := by
   obtain ⟨np, nn, lp, ln, rfl⟩ := h
   exact hf b np nn lp ln
@@ -1251,10 +1275,14 @@ theorem TCB.ext {a b : TCB}
     (hLPrev : a.runLeadPrevCode = b.runLeadPrevCode)
     (hLNext : a.runLeadNextCode = b.runLeadNextCode) :
     a = b := by
-  have hNPrevC : a.waitPrevCode = b.waitPrevCode := by
-    rw [← TCB.linkCode_waitPrev a, ← TCB.linkCode_waitPrev b, hNPrev]
-  have hNNextC : a.waitNextCode = b.waitNextCode := by
-    rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext]
+  have hNPrevC : a.waitPrevWord = b.waitPrevWord := UInt32.toUInt64_inj.mp (by
+    show a.waitPrevCode = b.waitPrevCode
+    rw [← TCB.linkCode_waitPrev a, ← TCB.linkCode_waitPrev b, hNPrev])
+  have hNNextC : a.waitNextWord = b.waitNextWord := UInt32.toUInt64_inj.mp (by
+    show a.waitNextCode = b.waitNextCode
+    rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext])
+  replace hLPrev : a.runLeadPrevWord = b.runLeadPrevWord := UInt32.toUInt64_inj.mp hLPrev
+  replace hLNext : a.runLeadNextWord = b.runLeadNextWord := UInt32.toUInt64_inj.mp hLNext
   clear hNPrev hNNext
   have hReplyC : a.replyObjectCode = b.replyObjectCode := by
     rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.replyObjectCode,

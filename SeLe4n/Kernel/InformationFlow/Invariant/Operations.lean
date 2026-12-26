@@ -1232,7 +1232,7 @@ theorem endpointQueuePopHead_preserves_projection
             have h0 : tid.word ≠ 0 := by
               have hRes := lookupTcb_some_not_reserved st tid headTcb hL
               intro e; simp [SeLe4n.ThreadId.isReserved, e] at hRes
-            exact (detachNtfnHead_preserves_projection ctx observer st1 tid headTcb hT1 h0 hHeadObjHigh
+            exact (detachNtfnHead_preserves_projection ctx observer st1 tid headTcb hT1 hHeadObjHigh
               hRingHigh).trans
               (storeObject_preserves_projection ctx observer st st1 endpointId _ hEndpointHigh
                 hObjInv hS)
@@ -2866,7 +2866,7 @@ theorem endpointQueueRemove_preserves_projection_and_invExt
           have h0 : tid.word ≠ 0 := by
             have hRes := lookupTcb_some_not_reserved st tid tcb hL
             intro e; simp [SeLe4n.ThreadId.isReserved, e] at hRes
-          exact (removeLinks_preserves_projection ctx observer st1 _ tid tcb hT1 h0 hTidHigh
+          exact (removeLinks_preserves_projection ctx observer st1 _ tid tcb hT1 hTidHigh
             (hNbr tcb hL)).trans
             (storeObject_preserves_projection ctx observer st st1 endpointId _ hEpHigh hObjInv hS)
     | _ => cases hStep
