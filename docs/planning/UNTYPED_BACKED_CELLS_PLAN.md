@@ -137,6 +137,12 @@ Each fact is stated once, here, and the rows cite it by its letter.
   (`ScrubAndUntyped.lean:43`) is the one owning definition; `rust/sele4n-abi`
   and the spec take the sizes from it (UC7). §6 gives each kind's size at
   `v0.37.202`.
+  With D7's 512 B minimum, an endpoint, a notification, a reply and a small
+  scheduling context each cost 512 B of their untyped against seL4's 16–128 B.
+  The alternative measured for the owner (D100 of the ABI fidelity plan) packs
+  small objects into a slab range per untyped, each charged its footprint.
+  D7 stands unless the owner reopens it; the slab would change UC7 and UC9
+  only.
 - **D6. The heap-capacity row closes whole on the exerciser reading** (UC10),
   its second half ("every other heap growth": a mapping's table entry, a
   derivation record) staying a gate reading, not a theorem. *Default taken.*
