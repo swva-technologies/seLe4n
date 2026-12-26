@@ -1431,7 +1431,7 @@ def ak8a_01_default_satisfies_untypedRegionsDisjoint : IO Unit := do
   -- Runtime check: default state's untypedRegionsDisjoint holds for every pair.
   -- We verify by enumerating all objects in the default state (which is empty).
   let st : SystemState := default
-  let objectCount := st.objects.size
+  let objectCount := st.objectIds.length
   expect "default state has zero objects" (objectCount == 0)
 
 /-- AK8-A-02: Two disjoint top-level untypeds satisfy the predicate pairwise.

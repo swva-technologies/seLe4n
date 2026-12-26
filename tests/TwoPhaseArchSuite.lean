@@ -79,7 +79,7 @@ private def tph001a_emptyBuilder : IO Unit := do
   -- Empty state must have allTablesInvExtK (proven at compile time)
   expect "TPH-001a empty builder valid" true
   -- Empty state has no objects
-  expect "TPH-001b empty objects" (ist.state.objects.size == 0)
+  expect "TPH-001b empty objects" (ist.state.objectIds.length == 0)
   expect "TPH-001c every IRQ line inactive" (!ist.state.irqSignalLines.mem 3)
 
 /-- TPH-001b: Builder.createObject inserts and preserves invariants. -/
@@ -88,12 +88,12 @@ private def tph001b_builderPipeline : IO Unit := do
   -- Create a TCB — TCBs have no embedded hash tables, so proofs are trivial
   let tcb1 := KernelObject.tcb (mkTcb 1 10 0)
   let ist1 := Builder.createObject ist ⟨1⟩ tcb1
-  expect "TPH-001d one object" (ist1.state.objects.size == 1)
+  expect "TPH-001d one object" (ist1.state.objectIds.length == 1)
   expect "TPH-001e object findable" ((ist1.state.objects[(⟨1⟩ : ObjId)]?).isSome)
   -- Create a second TCB
   let tcb2 := KernelObject.tcb (mkTcb 2 5 0)
   let ist2 := Builder.createObject ist1 ⟨2⟩ tcb2
-  expect "TPH-001f two objects" (ist2.state.objects.size == 2)
+  expect "TPH-001f two objects" (ist2.state.objectIds.length == 2)
   expect "TPH-001g both findable" ((ist2.state.objects[(⟨1⟩ : ObjId)]?).isSome &&
     (ist2.state.objects[(⟨2⟩ : ObjId)]?).isSome)
 
@@ -202,7 +202,7 @@ private def tph015e_noBootVSpaceCompat : IO Unit := do
       expect "TPH-015e bootVSpaceRoot = none yields no VSpace at reserved ObjId" absent
       -- Stronger: object store should be empty since initialObjects is empty.
       expect "TPH-015f bootVSpaceRoot = none yields empty object store"
-        (ist.state.objects.size == 0)
+        (ist.state.objectIds.length == 0)
   | .error e =>
       throw <| IO.userError s!"tph015e: bootFromPlatformChecked (no boot VSpace) failed: {e}"
 

@@ -137,8 +137,7 @@ writes compute nothing and the table erase is the whole of the compiled work. -/
 the object table, the index, the index set and the type table together. -/
 theorem withObjectErased_preserves_bookkeepingAgrees {p : SeLe4n.ObjId → Prop}
     (st : SystemState) (id : SeLe4n.ObjId)
-    (h : st.bookkeepingAgreesBut p) (hInv : st.objects.invExt)
-    (hSz : st.objects.size < st.objects.capacity) (hPres : st.objects[id]? ≠ none) :
+    (h : st.bookkeepingAgreesBut p) (hInv : st.objects.invExt) (hPres : st.objects[id]? ≠ none) :
     (withObjectErased st id).bookkeepingAgreesBut p := by
   have hObj : ∀ k, (withObjectErased st id).objects[k]? =
       if id = k then none else st.objects[k]? := by
@@ -146,7 +145,7 @@ theorem withObjectErased_preserves_bookkeepingAgrees {p : SeLe4n.ObjId → Prop}
     show (st.objects.erase id)[k]? = _
     split
     · next e => subst e; exact ObjectStore.getElem?_erase_self _ _ hInv
-    · next e => exact ObjectStore.getElem?_erase_ne _ _ _ (fun hb => e (eq_of_beq hb)) hInv hSz
+    · next e => exact ObjectStore.getElem?_erase_ne _ _ _ (fun hb => e (eq_of_beq hb)) hInv
   have hI : (withObjectErased st id).objectIndex = st.objectIndex.filter (· != id) := by
     simp [withObjectErased]
   have hS : (withObjectErased st id).objectIndexSet = st.objectIndexSet.erase id := by
@@ -397,13 +396,10 @@ theorem releasedEntryClear_objects {st : SystemState} {id : SeLe4n.ObjId} {root 
 /-- **Retiring one carved object**: the key erased held a carved object; a
 pool may have its entry for the root's ASID cleared (WS-SX SX53.2 part 8,
 `withAsidEntry`), and stays a pool that binds within itself; every other key
-is unchanged.  Stated with
-the headroom an erase needs (`size < capacity`), which the final-delete retire
-reads before it erases and which an erase preserves. -/
+is unchanged. -/
 theorem retireCarvedObject_frame (st : SystemState) (id : SeLe4n.ObjId)
-    (hObjInv : st.objects.invExt) (hSize : st.objects.size < st.objects.capacity) :
+    (hObjInv : st.objects.invExt) :
     (retireCarvedObject st id).objects.invExt ∧
-    (retireCarvedObject st id).objects.size < (retireCarvedObject st id).objects.capacity ∧
     (retireCarvedObject st id).scheduler = st.scheduler ∧
     (∀ oid : SeLe4n.ObjId, (retireCarvedObject st id).objects[oid]? = st.objects[oid]? ∨
       (carvedAt st oid ∧ (retireCarvedObject st id).objects[oid]? = none) ∨
@@ -415,36 +411,32 @@ theorem retireCarvedObject_frame (st : SystemState) (id : SeLe4n.ObjId)
   · rw [ite_eq_left hC]
     have hAt := (retireCarvedObject_guard_iff st id).mp hC
     -- the table erased: `st`'s, or the pool entry's write over it
-    obtain ⟨W, hW, hWI, hWSize, hWK⟩ : ∃ W : SystemState, (match st.getVSpaceRoot? id with
+    obtain ⟨W, hW, hWI, hWK⟩ : ∃ W : SystemState, (match st.getVSpaceRoot? id with
         | some root => (st.withAsidEntry (releasedAsid st id root) 0).objects.erase id
         | none => st.objects.erase id) = W.objects.erase id ∧ W.objects.invExt ∧
-        W.objects.size < W.objects.capacity ∧
         ∀ k, W.objects[k]? = st.objects[k]? ∨ releasedPoolWrite st W id k := by
       cases hR : st.getVSpaceRoot? id with
-      | none => exact ⟨st, rfl, hObjInv, hSize, fun _ => .inl rfl⟩
+      | none => exact ⟨st, rfl, hObjInv, fun _ => .inl rfl⟩
       | some root =>
         refine ⟨st.withAsidEntry (releasedAsid st id root) 0, rfl,
-          SystemState.withAsidEntry_objects_invExt _ _ hObjInv, ?_,
+          SystemState.withAsidEntry_objects_invExt _ _ hObjInv,
           releasedEntryClear_objects hR⟩
-        rw [SystemState.withAsidEntry_objects_size, SystemState.withAsidEntry_objects_capacity]
-        exact hSize
     have hSelf : (W.objects.erase id)[id]? = none :=
       ObjectStore.getElem?_erase_self W.objects id hWI
     simp only [hW]
-    refine ⟨ObjectStore.invExt_erase W.objects id hWI hWSize,
-      ObjectStore.erase_size_lt_capacity W.objects id hWSize,
+    refine ⟨ObjectStore.invExt_erase W.objects id hWI,
       by first | rfl | trivial, fun oid => ?_, fun _ => hSelf⟩
     by_cases hK : oid = id
     · subst hK; exact Or.inr (Or.inl ⟨hAt, hSelf⟩)
     · have hNe : ¬(id == oid) = true := by
         intro h; exact hK (eq_of_beq h).symm
       have hE : (W.objects.erase id)[oid]? = W.objects[oid]? :=
-        ObjectStore.getElem?_erase_ne W.objects id oid hNe hWI hWSize
+        ObjectStore.getElem?_erase_ne W.objects id oid hNe hWI
       rcases hWK oid with e | hp
       · exact Or.inl (hE.trans e)
       · exact Or.inr (Or.inr (hp.of_eq hE))
   · rw [ite_eq_right hC]
-    refine ⟨hObjInv, hSize, rfl, fun _ => Or.inl rfl, ?_⟩
+    refine ⟨hObjInv, rfl, fun _ => Or.inl rfl, ?_⟩
     rintro (h | hAt)
     · exact h
     · exact absurd ((retireCarvedObject_guard_iff st id).mpr hAt) hC
@@ -469,7 +461,7 @@ private theorem retireCarvedObject_objects_cases (st : SystemState) (id : SeLe4n
 /-- **The retire of `id` leaves every other key**, but a pool whose entry for
 the erased root's ASID it clears, which binds within itself. -/
 theorem retireCarvedObject_objects_ne (st : SystemState) (id oid : SeLe4n.ObjId) (hK : oid ≠ id)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
+    (hInv : st.objects.invExt) :
     (retireCarvedObject st id).objects[oid]? = st.objects[oid]? ∨
       releasedPoolWrite st (retireCarvedObject st id) id oid := by
   by_cases hC : ((st.getFrame? id).isSome || (st.getUntyped? id).isSome ||
@@ -478,15 +470,13 @@ theorem retireCarvedObject_objects_ne (st : SystemState) (id oid : SeLe4n.ObjId)
     have hNe : ¬(id == oid) = true := fun h => hK (eq_of_beq h).symm
     cases hR : st.getVSpaceRoot? id with
     | none =>
-      left; exact ObjectStore.getElem?_erase_ne st.objects id oid hNe hInv hSz
+      left; exact ObjectStore.getElem?_erase_ne st.objects id oid hNe hInv
     | some root =>
       dsimp only
       have hE : ((st.withAsidEntry (releasedAsid st id root) 0).objects.erase id)[oid]? =
           (st.withAsidEntry (releasedAsid st id root) 0).objects[oid]? :=
         ObjectStore.getElem?_erase_ne _ id oid hNe
           (SystemState.withAsidEntry_objects_invExt _ _ hInv)
-          (by rw [SystemState.withAsidEntry_objects_size,
-            SystemState.withAsidEntry_objects_capacity]; exact hSz)
       rcases releasedEntryClear_objects hR oid with e | hp
       · exact .inl (hE.trans e)
       · exact .inr (hp.of_eq (by rw [retireCarvedObject_objects_cases st id hC, hR]; exact hE))
@@ -494,10 +484,10 @@ theorem retireCarvedObject_objects_ne (st : SystemState) (id oid : SeLe4n.ObjId)
 
 /-- **The retire keeps every root but the one it erases.** -/
 theorem retireCarvedObject_getVSpaceRoot?_ne (st : SystemState) (id oid : SeLe4n.ObjId)
-    (hK : oid ≠ id) (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
+    (hK : oid ≠ id) (hInv : st.objects.invExt) :
     (retireCarvedObject st id).getVSpaceRoot? oid = st.getVSpaceRoot? oid := by
   unfold SystemState.getVSpaceRoot?
-  rcases retireCarvedObject_objects_ne st id oid hK hInv hSz with e | ⟨_, p, p', -, -, -, h1, h2, -⟩
+  rcases retireCarvedObject_objects_ne st id oid hK hInv with e | ⟨_, p, p', -, -, -, h1, h2, -⟩
   · rw [e]
   · rw [h1, h2]
 
@@ -505,7 +495,7 @@ theorem retireCarvedObject_getVSpaceRoot?_ne (st : SystemState) (id oid : SeLe4n
 leaves are those the clear of the erased root's released entry leaves (none
 cleared but at a root), the erased object being no pool. -/
 theorem retireCarvedObject_asidPoolAt? (st : SystemState) (id : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) (o : SeLe4n.ObjId) :
+    (hInv : st.objects.invExt) (o : SeLe4n.ObjId) :
     (retireCarvedObject st id).asidPoolAt? o =
       (match st.getVSpaceRoot? id with
        | some root => st.withAsidEntry (releasedAsid st id root) 0
@@ -522,11 +512,6 @@ theorem retireCarvedObject_asidPoolAt? (st : SystemState) (id : SeLe4n.ObjId)
       rw [← hW]; split
       · exact SystemState.withAsidEntry_objects_invExt _ _ hInv
       · exact hInv
-    have hWSize : W.objects.size < W.objects.capacity := by
-      rw [← hW]; split
-      · rw [SystemState.withAsidEntry_objects_size, SystemState.withAsidEntry_objects_capacity]
-        exact hSz
-      · exact hSz
     -- the erased key holds no pool in `W`: it held a carved object, which the
     -- clear keeps
     have hWid : ∀ p, W.objects[id]? ≠ some (KernelObject.asidPool p) := by
@@ -547,7 +532,7 @@ theorem retireCarvedObject_asidPoolAt? (st : SystemState) (id : SeLe4n.ObjId)
       | some v => cases v <;> first | rfl | exact absurd hO (hWid _)
     · have hNe : ¬(id == o) = true := fun h => e (eq_of_beq h).symm
       have hE : (W.objects.erase id)[o]? = W.objects[o]? :=
-        ObjectStore.getElem?_erase_ne W.objects id o hNe hWI hWSize
+        ObjectStore.getElem?_erase_ne W.objects id o hNe hWI
       rw [hE]
   · have hR : st.getVSpaceRoot? id = none := by
       cases h : st.getVSpaceRoot? id with
@@ -558,7 +543,7 @@ theorem retireCarvedObject_asidPoolAt? (st : SystemState) (id : SeLe4n.ObjId)
 
 /-- **The retire's ASID bindings are the entry clear's.** -/
 theorem retireCarvedObject_asidLookup (st : SystemState) (id : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
+    (hInv : st.objects.invExt) :
     (retireCarvedObject st id).asidLookup =
       (match st.getVSpaceRoot? id with
        | some root => st.withAsidEntry (releasedAsid st id root) 0
@@ -566,14 +551,14 @@ theorem retireCarvedObject_asidLookup (st : SystemState) (id : SeLe4n.ObjId)
   apply SystemState.asidLookup_congr
   apply SystemState.asidPoolView_congr
   · rw [retireCarvedObject_asidPools]; split <;> simp
-  · exact retireCarvedObject_asidPoolAt? st id hInv hSz
+  · exact retireCarvedObject_asidPoolAt? st id hInv
 
 /-- **The retire binds within every pool**: it clears at most one entry. -/
 theorem retireCarvedObject_poolsBindWithin (st : SystemState) (id : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity) :
+    (hInv : st.objects.invExt) :
     SystemState.poolsBindWithin st (retireCarvedObject st id) := by
   intro o p' h
-  rw [retireCarvedObject_asidPoolAt? st id hInv hSz] at h
+  rw [retireCarvedObject_asidPoolAt? st id hInv] at h
   split at h
   · exact SystemState.withAsidEntry_zero_poolsBindWithin st _ o p' h
   · exact ⟨p', h, AsidPool.bindsWithin.refl _⟩

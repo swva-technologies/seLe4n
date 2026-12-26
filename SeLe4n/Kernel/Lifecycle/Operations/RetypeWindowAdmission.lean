@@ -578,36 +578,10 @@ theorem alignedCarveIndex_window (req : CarveRequest) (ut : UntypedObject) {a0 :
 -- The heap a window's carve asks
 -- ============================================================================
 
-/-- **A window's growth bound covers each carve's**: a store that has taken at
-most `j` of a window's `n` new objects, `j < n`, and is no smaller than the
-store the window was checked on, grows on its next insert, at an id below the
-window's bound, by no more than the window's bound. -/
-theorem storeInsertGrowHeapBytes_le_window
-    {t : SeLe4n.Model.ObjectStore} {id : SeLe4n.ObjId} {size capacity n j idBound : Nat}
-    (hS : t.size ≤ size + j) (hj : j < n) (hC : capacity ≤ t.capacity)
-    (hB : id.toNat < idBound) :
-    storeInsertGrowHeapBytes t id ≤ storeWindowGrowHeapBytes size capacity n idBound := by
-  unfold storeInsertGrowHeapBytes storeWindowGrowHeapBytes storeSlotHeapBytes
-  cases hF : t.fits id with
-  | true => exact Nat.zero_le _
-  | false =>
-    have h := SeLe4n.Model.ObjectStore.capacity_le_of_fits_eq_false hF
-    unfold SeLe4n.Model.ObjectStore.grownCapacity
-    rw [SeLe4n.Model.ObjectStore.slotIndex_eq]
-    simp only [SeLe4n.Model.ObjectStore.capacity, SeLe4n.Model.ObjectStore.size] at h hS hC
-    unfold SeLe4n.ObjId.toNat at hB
-    simp only [Bool.false_eq_true, ite_false]
-    rw [ite_eq_left (by omega)]
-    simp only [Nat.max_def]
-    split <;> split <;> omega
-
 /-- **Each carve of an admitted window asks the heap no more than the window
 did.** -/
-theorem CarveRequest.heapBytes_le_window {s st : SystemState} {req : CarveRequest}
-    {count idBound : Nat} {id : SeLe4n.ObjId} (hc : 0 < count)
-    (hO : storeInsertGrowHeapBytes s.objects id ≤
-      storeWindowGrowHeapBytes st.objects.size st.objects.capacity count idBound) :
-    req.heapBytes s id ≤ req.windowHeapBytes st count idBound := by
+theorem CarveRequest.heapBytes_le_window {req : CarveRequest} {count : Nat} (hc : 0 < count) :
+    req.heapBytes ≤ req.windowHeapBytes count := by
   have hX := Nat.le_mul_of_pos_left req.objectHeapBytes hc
   unfold CarveRequest.heapBytes CarveRequest.windowHeapBytes
   omega
@@ -620,8 +594,7 @@ theorem CarveRequest.heapBytes_le_window {s st : SystemState} {req : CarveReques
 state `st` it was handed: the ids (none the untyped's own, none an interrupt
 node's, each inside the address space, no two alike), the device rule, the size, the region
 holding all `count` objects from the first one's index `a0` on its boundary,
-the kernel heap, and every id below the bound of the untyped's id range
-(`windowIdBound`) the heap was measured against. -/
+the kernel heap, and a slot of the object store for every id. -/
 structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId) (U : SeLe4n.ObjId)
     (req : CarveRequest) (count : Nat) (ut0 : UntypedObject) (a0 : Nat) : Prop where
   ids : ∀ m, m < count →
@@ -633,8 +606,8 @@ structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId
   sizePos : 0 < req.size
   fits : a0 + count * req.size ≤ ut0.regionSize
   aligned : (ut0.regionBase.toNat + a0) % carveAlignment req.objectType req.size = 0
-  heap : req.windowHeapBytes st count (windowIdBound st.idPools U) ≤ st.machine.kernelHeapFreeBytes
-  idBound : ∀ m, m < count → (childIds m).toNat < windowIdBound st.idPools U
+  heap : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes
+  room : ∀ m, m < count → (childIds m).toNat < st.objects.capacity
   nonNull : ∀ m, m < count → (childIds m).word ≠ 0
 
 /-- Two offsets below the word's range from one slot are one slot only when
@@ -686,10 +659,13 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
     simp only [F.target, F.untyped, Bool.and_eq_true]
     refine ⟨?_, F.slots j (Nat.le_refl j) hj, ?_⟩
     · unfold CarveRequest.heapAdmitted
-      rw [decide_eq_true_eq, F.grow.heap]
-      exact Nat.le_trans (CarveRequest.heapBytes_le_window (by omega)
-        (storeInsertGrowHeapBytes_le_window F.grow.objSize hj F.grow.objCap (C.idBound j hj)))
-        C.heap
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      refine ⟨?_, ?_⟩
+      · rw [F.grow.heap]
+        exact Nat.le_trans (CarveRequest.heapBytes_le_window (by omega)) C.heap
+      · unfold SeLe4n.Model.ObjectStore.fits
+        have := Nat.lt_of_lt_of_le (C.room j hj) F.grow.objCap
+        simpa [SeLe4n.Model.ObjectStore.capacity, SeLe4n.ObjId.toNat] using this
     · unfold untypedStageAdmitted
       rw [carveFits_eq, retypeFreeIndexWord_toNat, Nat.one_mul]
       have hRA : retypeResetAdmitted s { cnode := src.cnode, slot := src.slot } U = true := F.reset
@@ -829,6 +805,18 @@ theorem untypedRetypeWindowRefusal_none_drawable {st : SystemState} {src dst : C
           next hPool => exact Nat.le_of_not_lt hPool
     | _ => rw [hT] at h; simp at h
 
+/-- WS-UC UC6: **every id a window draws has a slot of the object store** on a
+state whose bookkeeping agrees: it is below `maxObjects`
+(`idPoolsPlaced.windowObjId_lt`), and the store is at least boot-sized
+(`SystemState.tablesPresized`), past `maxObjects`. -/
+theorem windowObjId_room {st : SystemState} (hB : st.bookkeepingAgrees) {U : SeLe4n.ObjId}
+    (m : Nat) : (windowObjId st.idPools U m).toNat < st.objects.capacity := by
+  have h1 := hB.poolsPlaced.windowObjId_lt U m
+  have h2 := hB.toUnbounded.presized.objectsBootSized
+  unfold SeLe4n.Model.bootTableCapacity at h2
+  unfold SeLe4n.Model.maxObjects at h1
+  omega
+
 /-- **What an admitted window's checks say, at the state it was handed**: the
 untyped the invoked capability names, the checks every carve shares at the ids
 drawn from its range, and the first carve's frame. -/
@@ -888,9 +876,8 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
             next hHeap =>
             have hR' : retypeResetAdmitted st src U = true := by simpa using hR
             have hWU : windowUntypedId st src = U := by simp [windowUntypedId, hL, hT]
-            have hHeap' : req.windowHeapBytes st count (windowIdBound st.idPools U) ≤
-                st.machine.kernelHeapFreeBytes := by
-              rw [← hWU]; simpa using hHeap
+            have hHeap' : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes := by
+              simpa using hHeap
             have hDev' := Bool.eq_false_iff.mpr hDev
             have hCan' : ut.canAllocate (alignedCarveIndex req.objectType req.size ut
                 (retypeFreeIndex st src cap)) (count * req.size) = true := by simpa using hCan
@@ -903,7 +890,7 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
             · refine ⟨fun m hm => ?_,
                 fun m n hm hn hE => windowObjId_injective (by omega) (by omega) hE, hDev', hAl, hSize, hFits,
                 alignedCarveIndex_aligned _ hSize _ _, ?_,
-                fun m _ => windowObjId_lt_windowIdBound _ _ _,
+                fun m _ => windowObjId_room hB m,
                 fun m hm => (windowObjId_admissible (m := m) hB (by omega)).2.2⟩
               · have hmD : m < drawableObjIds st.idPools U := by omega
                 obtain ⟨-, h3, -⟩ := windowObjId_admissible hB hmD

@@ -2896,7 +2896,7 @@ def root_server_builds_the_ipc_buffer_at_boot : IO Unit := do
   | .ok _ => expect "SX5.3 NEGATIVE the host entry refuses a boot that owes physical writes" false
   let after ← SeLe4n.Platform.FFI.getKernelState
   expect "SX5.3 NEGATIVE ...and installs nothing"
-    (after.objects.size == before.objects.size && (after.getTcb? ⟨2⟩).isNone == (before.getTcb? ⟨2⟩).isNone)
+    (after.objectIds.length == before.objectIds.length && (after.getTcb? ⟨2⟩).isNone == (before.getTcb? ⟨2⟩).isNone)
   IO.println "the boot builds the root task's IPC buffer on every deployment: PASS"
 
 /-- **WS-SX SX53.1 (D87): every deployment's boot untypeds are labelled.**  On

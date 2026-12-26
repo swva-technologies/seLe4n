@@ -785,7 +785,7 @@ private def checkNoStaleEndpointQueueRefs (st : SystemState) : Bool :=
     match st.getEndpoint? oid with
     | some ep =>
       match ep.waitHead with
-      | some h => (ringWalk st h (st.objects.size + 1) h).all fun tid => (st.getTcb? tid).isSome
+      | some h => (ringWalk st h (st.objectIds.length + 1) h).all fun tid => (st.getTcb? tid).isSome
       | none => true
     | none => true
 

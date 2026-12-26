@@ -2535,7 +2535,6 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedStage_preserves_lifecycleInvariantBundle,
   ``SeLe4n.Kernel.untypedStage_preserves_objectTypeMetadataConsistent,
   ``SeLe4n.Kernel.untypedStage_preserves_untypedMemoryInvariant,
-  ``SeLe4n.Kernel.storeInsertGrowHeapBytes_objects_eq_zero,
   ``SeLe4n.Kernel.schedLockSet_resumeThreadOnCore_contains_executing_runQueue_write,
   ``SeLe4n.Kernel.schedLockSet_resumeThreadOnCore_contains_home_runQueue_write,
   ``SeLe4n.Kernel.schedLockSet_resumeThreadOnCore_replenishQueue_iff,

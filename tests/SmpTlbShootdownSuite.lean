@@ -1384,7 +1384,7 @@ private def runBroadcastChecks : IO Unit := do
       (allCores.all fun c =>
         posted.tlbShootdown.ackOnCore c == (c == core0))
     assertBool "the broadcast frames the object store"
-      (posted.objects.size == st.objects.size)
+      (posted.objectIds.length == st.objectIds.length)
     assertBool "the posted state satisfies the capacity invariant"
       (decide (pendingBounded posted.tlbShootdown))
 
@@ -1938,7 +1938,7 @@ private def runPerCoreTlbBroadcastChecks : IO Unit := do
     -- SM7.C.4/C.7: the broadcast frames the page-table subsystem
     -- (objects unchanged ⇒ resolveAsidRoot preserved).
     assertBool "the broadcast frames the object store"
-      (st'.objects.size == perCoreSeeded.st.objects.size)
+      (st'.objectIds.length == perCoreSeeded.st.objectIds.length)
   -- SM7.C.4: from the quiescent boot state the broadcast always succeeds.
   assertBool "cross-core invalidation from the quiescent boot state succeeds"
     ((tlbInvalidateOnAllCores perCoreSeeded.st core0 (shootdownTargets core0)

@@ -435,7 +435,7 @@ theorem finaliseDestroyedCapabilities_idPools (ec : Concurrency.CoreId)
 /-! ### The retire -/
 
 theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hSz : st.objects.size < st.objects.capacity)
+    (hInv : st.objects.invExt)
     (hB : st.bookkeepingAgrees) : (retireCarvedObject st id).bookkeepingAgrees := by
   by_cases hG : ((st.getFrame? id).isSome || (st.getUntyped? id).isSome ||
       (st.getVSpaceRoot? id).isSome || (st.getPageTable? id).isSome) = true
@@ -446,7 +446,7 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
     cases hR : st.getVSpaceRoot? id with
     | none =>
       rw [retireCarvedObject_of_nonRoot hG hR]
-      exact withObjectErased_preserves_bookkeepingAgrees st id hB hInv hSz hPres
+      exact withObjectErased_preserves_bookkeepingAgrees st id hB hInv hPres
     | some root =>
       -- WS-SX SX53.2 part 8: the released entry cleared in its pool, a pool
       -- over a pool, then the root erased and its invalidation recorded.
@@ -461,11 +461,7 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
           rw [e, hO]; simp
         · rw [hO] at hp; cases hp
       have hB2 := withObjectErased_preserves_bookkeepingAgrees _ id hB1
-        (SystemState.withAsidEntry_objects_invExt _ 0 hInv)
-        (by show (SystemState.withAsidEntry st _ 0).objects.size <
-              (SystemState.withAsidEntry st _ 0).objects.capacity
-            rw [SystemState.withAsidEntry_objects_size, SystemState.withAsidEntry_objects_capacity]
-            exact hSz) hPres1
+        (SystemState.withAsidEntry_objects_invExt _ 0 hInv) hPres1
       unfold withAsidReleased
       split
       · exact hB2
@@ -477,10 +473,9 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
     exact hB
 
 theorem retireMemoryObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt)
-    (hSz : st.objects.size < st.objects.capacity) (hB : st.bookkeepingAgrees) :
+    (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
     (retireMemoryObject ec x st).bookkeepingAgrees := by
-  have hB2 := retireCarvedObject_preserves_bookkeepingAgrees st x hInv hSz hB
+  have hB2 := retireCarvedObject_preserves_bookkeepingAgrees st x hInv hB
   unfold retireMemoryObject
   split
   · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _ (retireCarvedObject _ x)
@@ -496,7 +491,7 @@ theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
     (hT : target = 0 ∨ target = named)
     (hB : st.bookkeepingAgreesBut (· = ⟨named⟩)) :
     (retireFinalObject ec target named st).bookkeepingAgrees := by
-  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨h0, hSz, -, -, e⟩
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨h0, -, -, e⟩
   · rw [e]
     by_cases hz : named = 0
     · subst hz
@@ -526,12 +521,12 @@ theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
         show carvesPooled (st.cdt.withCarves (·.retire _)).carves _ _
         rw [CapDerivationTree.withCarves_carves]
         exact hB.carvesPooled.retire)
-    obtain ⟨i0, room0, -⟩ := eraseRetiredObject_frame (st.retireCarve ⟨target⟩) ⟨target⟩ hInv hSz
-    refine retireMemoryObject_preserves_bookkeepingAgrees ec _ _ i0 room0 ?_
+    obtain ⟨i0, -⟩ := eraseRetiredObject_frame (st.retireCarve ⟨target⟩) ⟨target⟩ hInv
+    refine retireMemoryObject_preserves_bookkeepingAgrees ec _ _ i0 ?_
     unfold eraseRetiredObject
     split
     · next hE =>
-      refine withObjectErased_preserves_bookkeepingAgrees _ _ hR hInv hSz fun hN => ?_
+      refine withObjectErased_preserves_bookkeepingAgrees _ _ hR hInv fun hN => ?_
       simp [erasableKindAt, passiveKindAt, schedulingKindAt,
         SystemState.getObjectType?_eq_none_of_getElem hN] at hE
     · exact hR

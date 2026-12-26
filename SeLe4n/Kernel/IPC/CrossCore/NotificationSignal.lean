@@ -373,7 +373,8 @@ written anything. -/
       have hL : storeLeavesIndexAndTypes st notificationId .notification = true := by
         simp only [storeLeavesIndexAndTypes, storeKeepsKind, hO, KernelObject.objectType]
         decide
-      rw [storeSignalPending, SystemState.modifyObject, ObjectStore.modify_of_getElem? hO]
+      rw [storeSignalPending, SystemState.modifyObject, ObjectStore.modify_of_getElem? hO,
+        ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
       simp only [storeObject_eq_impl, storeObjectImpl, KernelObject.objectType, hL, ↓reduceIte]
       cases hp : ntfn.hasPendingBadge <;>
         simp only [signalPendingObject, Notification.pendingBadge, hp, ↓reduceIte,

@@ -1825,7 +1825,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
     objects := (List.range pad).foldl
       (fun t (i : Nat) => t.insert (.ofNat (0x1_0000 + i)) (.notification { state := .idle })) presized }
   expectCond "capacity" "the padded store is one short of capacity"
-    (padded.objects.size == SeLe4n.Model.maxObjects - 1)
+    (padded.objectIds.length == SeLe4n.Model.maxObjects - 1)
   -- WS-UC UC3: filling a boot-sized store to maxObjects - 1 never grew it.
   expectCond "capacity" "the padded store is still boot-sized"
     (padded.objects.capacity == SeLe4n.Model.bootTableCapacity)
@@ -1843,7 +1843,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   | .error e => throw <| IO.userError s!"capacity: the carve at maxObjects - 1 failed: {repr e}"
   | .ok (_, full) =>
     expectCond "capacity" "the carve at maxObjects - 1 fills the store"
-      (full.objects.size == SeLe4n.Model.maxObjects &&
+      (full.objectIds.length == SeLe4n.Model.maxObjects &&
         (full.objects[(⟨155⟩ : SeLe4n.ObjId)]?).isSome)
     -- WS-UC UC3: the carve's own insert, at the boundary, kept the array.
     expectCond "capacity" "the carve at maxObjects - 1 does not grow the store"
@@ -1853,7 +1853,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
     expectCond "capacity" "the refusal is answered in the state it was handed"
       (match RefusalCarrying.ofKernel next full with
        | .error (e, s) => e == .objectStoreCapacityExceeded &&
-           s.objects.size == full.objects.size &&
+           s.objectIds.length == full.objectIds.length &&
            s.machine.kernelHeapFreeBytes == full.machine.kernelHeapFreeBytes &&
            s.idPools.size == full.idPools.size &&
            (s.getCNode? cnId).map (fun cn => (cn.lookup (SeLe4n.Slot.ofNat 2)).isNone)
