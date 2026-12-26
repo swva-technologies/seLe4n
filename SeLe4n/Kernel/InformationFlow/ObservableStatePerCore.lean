@@ -1068,8 +1068,8 @@ never holds cross-core content across an observation point; the theorem states
 the stronger fact that it is outside the read set regardless. -/
 theorem onCore_pendingIcacheMaintenance (ctx : LabelingContext) (L : SecurityLabel)
     (s : SystemState) (c : CoreId)
-    (v : List SeLe4n.Kernel.Architecture.ICacheInvalidation) :
-    ObservableState.onCore ctx c L { s with pendingIcacheMaintenance := v }
+    (v : SeLe4n.Kernel.Architecture.IcacheOwed) :
+    ObservableState.onCore ctx c L (s.withIcacheOwed v)
       = ObservableState.onCore ctx c L s :=
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 

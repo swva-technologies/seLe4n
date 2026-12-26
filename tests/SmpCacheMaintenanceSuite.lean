@@ -83,12 +83,12 @@ open SeLe4n.Kernel.Concurrency
 #check @ICacheInvalidation.cleanRangeIallu_covers_unifyPage
 #check @ICacheInvalidation.iallu_not_covers_cleanRangeIallu
 #check @ICacheInvalidation.unifyPage_not_covers_cleanRangeIallu
-#check @recordIcacheMaintenanceList
-#check @recordIcacheMaintenanceList_nil
-#check @recordIcacheMaintenanceList_ne_nil
-#check @recordIcacheMaintenanceList_covered
-#check @recordIcacheMaintenanceList_mem_of_mem
-#check @recordIcacheMaintenanceList_length_le
+#check @IcacheOwed.ops
+#check @IcacheOwed.record
+#check @IcacheOwed.record_covered
+#check @IcacheOwed.record_keeps
+#check @IcacheOwed.ops_record_ivauPage_of_code
+#check @SeLe4n.Testing.owedOps_eq
 #check @icacheLineMatches_of_covers
 #check @applyICacheInvalidation_subset_of_covers
 #check @SeLe4n.Model.SystemState.pendingIcacheMaintenance
@@ -96,6 +96,7 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Model.storeObject_pendingIcacheMaintenance_eq
 #check @recordIcacheMaintenance
 #check @recordIcacheMaintenance_ne_nil
+#check @recordIcacheMaintenance_keeps
 #check @recordIcacheMaintenance_covered
 #check @recordIcacheMaintenance_of_nil
 #check @clearIcacheMaintenance
@@ -288,9 +289,9 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Platform.FFI.icMaintenanceBroadcast_ivauPage_encoding
 #check @SeLe4n.Platform.FFI.icMaintenanceBroadcast_cleanRangeIallu_encoding
 #check @SeLe4n.Platform.FFI.completeIcacheMaintenance
-#check @SeLe4n.Platform.FFI.completeIcacheMaintenance_nil
-#check @SeLe4n.Platform.FFI.completeIcacheMaintenance_singleton
-#check @SeLe4n.Platform.FFI.completeIcacheMaintenance_cons
+#check @SeLe4n.Platform.FFI.completeIcacheMaintenance_eq_ops
+#check @SeLe4n.Platform.FFI.completeIcacheMaintenance_none
+#check @SeLe4n.Platform.FFI.completeIcacheMaintenance_ivau
 
 -- The 14th `proofLayerInvariantBundle` conjunct is live (the bundle's
 -- boot witness elaborates only if the conjunct is present and provable).
@@ -629,10 +630,10 @@ private def runLiveCarveChecks : IO Unit := do
       (SeLe4n.Testing.pendingWrites stPost ==
         SeLe4n.Testing.pendingWrites st ++
           [Architecture.PhysicalWrite.zeroPage (SeLe4n.PAddr.ofNat 0x200000)])
-    assertBool "the zeroing's maintenance discharges the page's clean-to-PoU"
-      (match (Architecture.PhysicalWrite.zeroPage (SeLe4n.PAddr.ofNat 0x200000)).icacheMaintenance with
-       | some op => dischargesPoUClean op (SeLe4n.PAddr.ofNat 0x200000) SeLe4n.pageBytes
-       | none => false)
+    -- (That this operand discharges the page's clean-to-PoU is decided in §3.9a.)
+    assertBool "the zeroing's maintenance is the page's clean-to-PoU operand"
+      ((Architecture.PhysicalWrite.zeroPage (SeLe4n.PAddr.ofNat 0x200000)).icacheMaintenance ==
+        some (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x200000) SeLe4n.pageBytes))
   -- A kernel object is not memory a thread can execute: its carve scrubs no
   -- page and records no maintenance.
   match SeLe4n.Kernel.untypedRetypeObject src ⟨889⟩ dst .endpoint st with
@@ -640,7 +641,7 @@ private def runLiveCarveChecks : IO Unit := do
   | .ok ((), stPost) =>
     assertBool "an endpoint carve records no physical write and no instruction-cache work"
       (SeLe4n.Testing.pendingWrites stPost == SeLe4n.Testing.pendingWrites st &&
-       stPost.pendingIcacheMaintenance == st.pendingIcacheMaintenance)
+       owedOps stPost.pendingIcacheMaintenance == owedOps st.pendingIcacheMaintenance)
 
 -- ----------------------------------------------------------------------------
 -- §3.9  SM7.D — runtime seam + FFI encoding conformance
@@ -649,7 +650,7 @@ private def runLiveCarveChecks : IO Unit := do
 private def runSeamConformanceChecks : IO Unit := do
   IO.println "-- §3.9 SM7.D runtime seam + FFI encoding conformance"
   -- (The dispatch-entry bracket's inertness for a commit that posted no
-  -- round is the definitional `completeIcacheMaintenance_nil`, anchored in
+  -- round is the definitional `completeIcacheMaintenance_none`, anchored in
   -- §1; `BaseIO` actions are not comparable at runtime.)
   -- The FFI encoding the typed wrapper emits, pinned against the Rust
   -- `cache::decode_icache_invalidation` discriminants.
@@ -658,6 +659,56 @@ private def runSeamConformanceChecks : IO Unit := do
   assertBool "the FFI wrapper emits (1, page base) for the targeted invalidate"
     ((ICacheInvalidation.ivauPage paddrPage).toOpTag == 1 &&
      (ICacheInvalidation.ivauPage paddrPage).toPaddr == 0x2000)
+
+-- ----------------------------------------------------------------------------
+-- §3.9a  The coverage order, decided at compile time.  `ICacheInvalidation.covers`
+--        is proof vocabulary (the ledger's `IcacheOwed.record_covered` states
+--        what it discharges in its terms) and no compiled kernel code reads it,
+--        so the suite decides it on concrete operands here rather than
+--        compiling it for a run.
+-- ----------------------------------------------------------------------------
+
+/-- `iallu` covers any page invalidate. -/
+example : ICacheInvalidation.iallu.covers (.ivauPage paddrPage) = true := by decide
+/-- `iallu` does not cover a unify: `IC IALLUIS` issues no `DC CVAU`. -/
+example : ICacheInvalidation.iallu.covers (.unifyPage paddrPage) = false := by decide
+/-- A unify covers the bare invalidate of its own page. -/
+example : (ICacheInvalidation.unifyPage paddrPage).covers (.ivauPage paddrPage) = true := by
+  decide
+/-- Distinct pages are incomparable. -/
+example : (ICacheInvalidation.ivauPage paddrPage).covers (.ivauPage paddrOther) = false ∧
+    (ICacheInvalidation.ivauPage paddrOther).covers (.ivauPage paddrPage) = false := by decide
+/-- A containing range covers a contained one, not the reverse. -/
+example : (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096).covers
+      (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1040) 64) = true ∧
+    (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1040) 64).covers
+      (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096) = false := by decide
+/-- Disjoint ranges are incomparable. -/
+example : (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096).covers
+      (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x9000) 64) = false ∧
+    (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x9000) 64).covers
+      (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096) = false := by decide
+/-- A range covers `iallu`, any page invalidate and the unify of a page it holds. -/
+example : (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096).covers .iallu
+      = true ∧
+    (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096).covers
+      (.ivauPage paddrPage) = true ∧
+    (ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096).covers
+      (.unifyPage (SeLe4n.PAddr.ofNat 0x1000)) = true := by decide
+/-- A page-granular clean does not stand in for a range. -/
+example : (ICacheInvalidation.unifyPage (SeLe4n.PAddr.ofNat 0x1000)).covers
+      (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096) = false := by decide
+/-- A page's zeroing discharges its clean-to-PoU obligation; `iallu` does not. -/
+example : dischargesPoUClean (.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x200000) SeLe4n.pageBytes)
+      (SeLe4n.PAddr.ofNat 0x200000) SeLe4n.pageBytes = true ∧
+    dischargesPoUClean .iallu (SeLe4n.PAddr.ofNat 0x200000) SeLe4n.pageBytes = false := by
+  decide
+/-- The boot operand discharges `.bootImageLoad` over the image extent; the
+CONTROL, a bare `IC IALLUIS`, does not (it cleans nothing to the PoU). -/
+example : dischargesPoUClean (bootImageIcacheOp (SeLe4n.PAddr.ofNat 0x80000) 0x20_0000)
+      (SeLe4n.PAddr.ofNat 0x80000) 0x20_0000 = true ∧
+    dischargesPoUClean .iallu (SeLe4n.PAddr.ofNat 0x80000) 0x20_0000 = false := by
+  decide
 
 -- ----------------------------------------------------------------------------
 -- §3.10  SM7.D.1 — the emission ledger: the runtime gets the model's exact
@@ -671,51 +722,27 @@ private def runLedgerChecks : IO Unit := do
     (icacheLinesPerPage * cacheLineBytes == pageBytes)
   assertBool "one page operand expands to 64 IC IVAU instructions"
     (icacheLinesPerPage == 64)
-  -- Coverage preorder: reflexive, `iallu` subsumes page invalidates, `unifyPage`
-  -- subsumes the bare invalidate of its page — and, critically, `iallu` does
-  -- NOT subsume a `unifyPage` (it issues no `DC CVAU`).
-  assertBool "coverage is reflexive on every operand"
-    ([ICacheInvalidation.iallu, .ivauPage paddrPage, .unifyPage paddrPage].all
-      fun a => a.covers a)
-  assertBool "iallu covers any page INVALIDATE"
-    (ICacheInvalidation.iallu.covers (.ivauPage paddrPage))
-  assertBool "iallu does NOT cover a unify (IC IALLUIS issues no DC CVAU)"
-    (!(ICacheInvalidation.iallu.covers (.unifyPage paddrPage)))
-  assertBool "unify covers the bare invalidate of the same page"
-    ((ICacheInvalidation.unifyPage paddrPage).covers (.ivauPage paddrPage))
-  assertBool "coverage is semantically grounded: a covering operand retires the covered one's lines"
-    ([ICacheInvalidation.iallu, .ivauPage paddrPage, .unifyPage paddrPage].all fun a =>
-      [ICacheInvalidation.iallu, .ivauPage paddrPage, .unifyPage paddrPage].all fun b =>
-        !(a.covers b) ||
-          [lineExec, lineOther].all fun l =>
-            !(icacheLineMatches b l) || icacheLineMatches a l)
-  assertBool "distinct pages are incomparable (neither discharges the other)"
-    (!((ICacheInvalidation.ivauPage paddrPage).covers (.ivauPage paddrOther)) &&
-     !((ICacheInvalidation.ivauPage paddrOther).covers (.ivauPage paddrPage)))
-  -- Ledger lifecycle on a real state.
+  -- Ledger lifecycle on a real state: two words, a code and a page.
   let st0 : SystemState := default
   assertBool "the boot state owes no maintenance"
-    (st0.pendingIcacheMaintenance == [])
+    (owedOps st0.pendingIcacheMaintenance == [])
   let stRec := recordIcacheMaintenance st0 (.ivauPage paddrPage)
-  assertBool "recording into an empty ledger stores the operand VERBATIM"
-    (stRec.pendingIcacheMaintenance == [ICacheInvalidation.ivauPage paddrPage])
-  assertBool "re-recording a COVERED operand adds nothing (sound dedup)"
-    ((recordIcacheMaintenance stRec (.ivauPage paddrPage)).pendingIcacheMaintenance ==
+  assertBool "recording into an empty ledger owes exactly that page's invalidate"
+    (owedOps stRec.pendingIcacheMaintenance == [ICacheInvalidation.ivauPage paddrPage])
+  assertBool "re-recording the same page changes nothing"
+    (owedOps (recordIcacheMaintenance stRec (.ivauPage paddrPage)).pendingIcacheMaintenance ==
       [ICacheInvalidation.ivauPage paddrPage])
-  assertBool "recording an INCOMPARABLE operand keeps BOTH (nothing is lost)"
-    ((recordIcacheMaintenance stRec (.ivauPage paddrOther)).pendingIcacheMaintenance ==
-      [ICacheInvalidation.ivauPage paddrPage, .ivauPage paddrOther])
-  -- The defect this design rules out: a pending unify must survive a later
-  -- domain-wide invalidate, because `IC IALLUIS` performs no clean to PoU.
-  let stUnify := recordIcacheMaintenance st0 (.unifyPage paddrPage)
-  assertBool "a pending UNIFY survives a later iallu (the clean is NOT dropped)"
-    ((recordIcacheMaintenance stUnify .iallu).pendingIcacheMaintenance ==
-      [ICacheInvalidation.unifyPage paddrPage, .iallu])
-  assertBool "a bare invalidate of the unified page IS absorbed by the pending unify"
-    ((recordIcacheMaintenance stUnify (.ivauPage paddrPage)).pendingIcacheMaintenance ==
-      [ICacheInvalidation.unifyPage paddrPage])
+  let stTwo := recordIcacheMaintenance stRec (.ivauPage paddrOther)
+  assertBool "a second page turns the ledger into the domain-wide invalidate (both pages covered)"
+    (owedOps stTwo.pendingIcacheMaintenance == [ICacheInvalidation.iallu])
+  assertBool "the domain-wide invalidate absorbs any later page"
+    (owedOps (recordIcacheMaintenance stTwo (.ivauPage paddrPage)).pendingIcacheMaintenance ==
+      [ICacheInvalidation.iallu])
+  assertBool "recording the domain-wide invalidate owes it"
+    (owedOps (recordIcacheMaintenance st0 .iallu).pendingIcacheMaintenance ==
+      [ICacheInvalidation.iallu])
   assertBool "the drain empties the ledger"
-    ((clearIcacheMaintenance stRec).pendingIcacheMaintenance == [])
+    (owedOps (clearIcacheMaintenance stTwo).pendingIcacheMaintenance == [])
   -- The live seams: the ledger carries the model's operand to the runtime.
   match vspaceMapPageWithFlush asid5 vaddrPage paddrPage permsExec (cacheState []) with
   | .error _ => assertBool "the scenario maps the executable page" false
@@ -725,7 +752,7 @@ private def runLedgerChecks : IO Unit := do
     | .error _ => assertBool "the executable unmap commits" false
     | .ok ((), stPost) =>
       assertBool "an EXECUTABLE unmap records the TARGETED page operand (not a full flush)"
-        (stPost.pendingIcacheMaintenance == [ICacheInvalidation.ivauPage paddrPage])
+        (owedOps stPost.pendingIcacheMaintenance == [ICacheInvalidation.ivauPage paddrPage])
     -- The non-executable unmap: the whole point of the ledger — the runtime
     -- learns there is nothing to do, where the shootdown-diff key would have
     -- fired a domain-wide invalidate.
@@ -737,7 +764,7 @@ private def runLedgerChecks : IO Unit := do
       | .error _ => assertBool "the read-only unmap commits" false
       | .ok ((), stROPost) => do
         assertBool "a NON-executable unmap records NOTHING (no spurious full flush)"
-          (stROPost.pendingIcacheMaintenance == [])
+          (owedOps stROPost.pendingIcacheMaintenance == [])
         assertBool "the non-executable unmap still posts its TLB shootdown round"
           (!(shootdownQuiescent stROPost.tlbShootdown))
 
@@ -767,10 +794,8 @@ private def runCodeWriteObligationChecks : IO Unit := do
   -- first assertion about the clean rather than about the invalidate.
   let imageBase := SeLe4n.PAddr.ofNat 0x80000
   let imageSize := 0x20_0000
-  assertBool "the boot operand discharges .bootImageLoad over the image extent"
-    (dischargesPoUClean (bootImageIcacheOp imageBase imageSize) imageBase imageSize)
-  assertBool "CONTROL: a bare IC IALLUIS does NOT discharge it (no clean to PoU)"
-    (!(dischargesPoUClean ICacheInvalidation.iallu imageBase imageSize))
+  -- (That the boot operand discharges `.bootImageLoad` over the extent, and a
+  -- bare `IC IALLUIS` does not, is decided in §3.9a.)
   assertBool "the boot operand crosses the FFI as op tag 3 with the extent"
     ((bootImageIcacheOp imageBase imageSize).toOpTag == 3 &&
      (bootImageIcacheOp imageBase imageSize).toSize == UInt64.ofNat imageSize)
@@ -806,10 +831,6 @@ private def runUnifyInstructionChecks : IO Unit := do
   assertBool "the unify operand encodes to op tag 2 carrying the page base"
     ((ICacheInvalidation.unifyPage paddrPage).toOpTag == 2 &&
      (ICacheInvalidation.unifyPage paddrPage).toPaddr == 0x2000)
-  assertBool "unify dominates a bare invalidate on the same page in the coverage order"
-    ((ICacheInvalidation.unifyPage paddrPage).covers (.ivauPage paddrPage))
-  assertBool "and iallu does NOT dominate it (the clean-to-PoU is irreplaceable)"
-    (!(ICacheInvalidation.iallu.covers (.unifyPage paddrPage)))
   -- Fail-closed paths: an unbound ASID and an unmapped address are rejected,
   -- so the operation cannot be used to maintain memory the caller has no
   -- mapping for.
@@ -840,8 +861,11 @@ private def runUnifyInstructionChecks : IO Unit := do
       let stPost := (stAll.fill core1 asid5 vaddrPage).maintainedBy post
       assertBool "after unify NO core retains a line for the page"
         (allCores.all fun c => !((stPost.linesOn c).contains staleLine))
-      assertBool "unify records the UNIFY operand (not a bare invalidate)"
-        (post.pendingIcacheMaintenance == [ICacheInvalidation.unifyPage paddrPage])
+      assertBool "unify records the page's unify on the physical-write ledger (not a bare invalidate)"
+        (SeLe4n.Testing.pendingWrites post ==
+          SeLe4n.Testing.pendingWrites stAll.st ++ [.unifyPage paddrPage])
+      assertBool "and leaves the instruction-cache ledger as it was"
+        (owedOps post.pendingIcacheMaintenance == owedOps stAll.st.pendingIcacheMaintenance)
       assertBool "unify modifies no page table (pure cache operation)"
         (post.objectIds == stAll.st.objectIds &&
          stPost.tlbShootdown == stAll.tlbShootdown)
@@ -948,38 +972,12 @@ private def runScrubCleanToPoUChecks : IO Unit := do
   -- page before the domain-wide invalidate (WS-ZA ZA5.4 part 14: the in-place
   -- retype's per-object extent is retired with it).
   let base := SeLe4n.PAddr.ofNat 0x200000
-  let size := SeLe4n.pageBytes
   match (Architecture.PhysicalWrite.zeroPage base).icacheMaintenance with
   | none => assertBool "a page's zeroing owes its clean-to-PoU" false
   | some op => do
-    assertBool "the zeroing's operand discharges the page's clean-to-PoU obligation"
-      (dischargesPoUClean op base size)
-    assertBool "the PRE-FIX operand `iallu` does NOT discharge it (the defect)"
-      (!(dischargesPoUClean ICacheInvalidation.iallu base size))
     assertBool "discharging the obligation forces a domain-wide invalidate"
       (op.isDomainWide)
-    -- Coverage algebra, on the concrete operands: a wider clean subsumes a
-    -- narrower one, `iallu` subsumes neither, and page-granular cleans cannot
-    -- stand in for the domain-wide invalidate.
     let wide := ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1000) 4096
-    let narrow := ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x1040) 64
-    let outside := ICacheInvalidation.cleanRangeIallu (SeLe4n.PAddr.ofNat 0x9000) 64
-    assertBool "a containing range covers a contained one"
-      (wide.covers narrow)
-    assertBool "a contained range does NOT cover its container"
-      (!(narrow.covers wide))
-    assertBool "disjoint ranges are incomparable (the ledger must keep both)"
-      (!(wide.covers outside) && !(outside.covers wide))
-    assertBool "the range operand covers `iallu` and any page invalidate"
-      (wide.covers .iallu && wide.covers (.ivauPage paddrPage))
-    assertBool "`iallu` covers NEITHER a unifyPage NOR a cleanRangeIallu"
-      (!(ICacheInvalidation.iallu.covers (.unifyPage paddrPage)) &&
-       !(ICacheInvalidation.iallu.covers narrow))
-    assertBool "a page-granular clean does not stand in for the range operand"
-      (!((ICacheInvalidation.unifyPage (SeLe4n.PAddr.ofNat 0x1000)).covers wide))
-    -- A range clean that contains a page discharges that page's unify.
-    assertBool "a range containing a page covers that page's unify"
-      (wide.covers (.unifyPage (SeLe4n.PAddr.ofNat 0x1000)))
     -- FFI encoding: tag 3 carries BOTH words.  Dropping `size` would silently
     -- turn the clean into a zero-length no-op.
     assertBool "the range operand encodes to (3, base, size)"

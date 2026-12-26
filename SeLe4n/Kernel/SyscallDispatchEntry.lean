@@ -511,7 +511,7 @@ step's own application and the record is never built at runtime. -/
     (trapped : Architecture.InFlightContext) :
     BracketSpec (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) where
   declared := declaredUnifiedLockSetForAbiEntry ctx execCore trapped.syscallId
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6
@@ -531,7 +531,7 @@ the entry, its definitional marker and the suites call. -/
     (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
   (syscallDispatchBracket ctx execCore trapped).run st
 
@@ -560,7 +560,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   let r := syscallDispatchCrossCoreBracketedStep ctx execCore trapped st
   ((r.1.1.words.1, r.1.1.words.2.1, r.1.1.words.2.2.1, r.1.1.words.2.2.2.1,
@@ -574,7 +574,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
-      List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
+      Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
   syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallId
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5

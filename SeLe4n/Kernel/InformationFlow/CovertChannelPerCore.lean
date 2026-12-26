@@ -574,7 +574,11 @@ def acceptedCovertChannel_icacheResidency : CovertChannel :=
     name := "per-core instruction-cache residency"
     description :=
       "A resident instruction line is evidence of a past fetch, measurable by \
-       timing; the model excludes the view (onCore_perCoreICache)."
+       timing; the model excludes the view (onCore_perCoreICache). Its \
+       eviction is a signal too: a commit that tears down more than one \
+       executable page, like a table detach, invalidates every core's \
+       instruction cache (IC IALLUIS), where one page's unmap invalidates \
+       that page alone (IC IVAU)."
     mitigation :=
       "Hardware partitioning (CCA/MPAM); the SM7.D maintenance broadcast bounds \
        staleness but not observability. Deferred to WS-W."

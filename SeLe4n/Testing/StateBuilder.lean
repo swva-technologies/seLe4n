@@ -43,6 +43,7 @@ def physicalWriteOfWords : UInt64 × UInt64 × UInt64 → Option Kernel.Architec
   | (2, a, _) => some (.invalidateAsid (SeLe4n.ASID.ofNat a.toNat))
   | (3, a, v) => some (.storeUserWord (SeLe4n.PAddr.ofNat a.toNat) v)
   | (4, a, v) => some (.storeTableDescriptor (SeLe4n.PAddr.ofNat a.toNat) v)
+  | (6, a, _) => some (.unifyPage (SeLe4n.PAddr.ofNat a.toNat))
   | _ => none
 
 /-- The writes a ledger holds, read off its buffer as the HAL reads them. -/

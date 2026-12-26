@@ -5516,6 +5516,7 @@ theorem bootFromPlatform_pendingIcacheMaintenance_eq (config : PlatformConfig) :
   rw [applyMachineConfig_pendingIcacheMaintenance_eq, 
       foldObjects_pendingIcacheMaintenance,
       bootInitial_state_eq]
+  rfl
 
 /-- WS-SM SM8.C.8: boot declassifies nothing, so the audit trail after boot is
 the empty default.  The general bridge carrying `default_auditLogBounded` (the

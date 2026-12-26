@@ -828,7 +828,8 @@ theorem SystemState.eq_of_fieldEq_all (st st' : SystemState)
     h .cdt,
     h .tlb, h .tlbShootdown, Subsingleton.elim _ _, Subsingleton.elim _ _,
     Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _, Subsingleton.elim _ _,
-    h .perCoreTlb, h .perCoreICache, h .pendingIcacheMaintenance, Subsingleton.elim _ _, h .physicalWrites,
+    h .perCoreTlb, h .perCoreICache, congrArg (·.code) (h .pendingIcacheMaintenance),
+    congrArg (·.page) (h .pendingIcacheMaintenance), h .physicalWrites,
     h .physicalWritesDrained,
     h .declassificationAudit,
     h .declassificationRefusals⟩
