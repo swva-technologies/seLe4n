@@ -51,7 +51,7 @@ and is guaranteed by the deterministic semantics of all builder operations.
   intentional (matches seL4's reference C kernel) but can cause silent
   data loss if the config is malformed.  Production callers MUST use
   `bootFromPlatformChecked`, which validates `PlatformConfig.wellFormed`
-  (O(n) duplicate detection via `natKeysNoDup`) and returns `.error` on
+  (duplicate detection via `objectIdsUnique`) and returns `.error` on
   any duplicate.
 * **Datasheet reference freshness** — BCM2712 constants in
   `SeLe4n/Platform/RPi5/Board.lean` are snapshotted from publicly-available
@@ -147,25 +147,6 @@ structure PlatformConfig where
       split between its labels.  Empty by default. -/
   memoryPartitions : List (List (Nat × Nat)) := []
 
--- V7-I: O(n) duplicate detection via HashSet accumulation.
--- Replaces the O(n²) per-element `List.any` scan with a single-pass fold.
--- Note: `Std.HashSet` is opaque to Lean's kernel; for non-empty lists, proofs
--- about these functions may require `native_decide`.  For empty-list base
--- cases the `go` function reduces without touching HashSet, so `decide`
--- suffices.  See `listAllDistinct` below for a fully transparent alternative.
--- AF3-E: `natKeysNoDup` uses opaque `Std.HashSet` for O(n) runtime
--- checking. The transparent O(n²) alternative `listAllDistinct` (below)
--- is usable by `decide` but too slow for large key sets. Boot-time
--- callers use `natKeysNoDup` for runtime speed; proofs requiring
--- kernel-evaluable noDup should use `listAllDistinct`.
-private def natKeysNoDup (keys : List Nat) : Bool :=
-  let rec go : List Nat → Std.HashSet Nat → Bool
-    | [], _ => true
-    | k :: rest, seen =>
-      if seen.contains k then false
-      else go rest (seen.insert k)
-  go keys {}
-
 /-- X2-F: Transparent O(n²) duplicate detection for kernel-evaluable proofs.
     Checks that no element appears later in the list. Unlike `natKeysNoDup`
     (which uses opaque `Std.HashSet`), this function is fully transparent to
@@ -182,41 +163,45 @@ noncomputable def objectIdsUniqueTransparent (objs : List ObjectEntry) : Bool :=
 -- U6-F (U-M13): Duplicate object ID detection.
 -- `createObject` uses `ObjectStore.insert` (last-wins, losing earlier objects).
 -- `objectIdsUnique` detects duplicates to prevent silent data loss.
--- V7-I: O(n) via HashSet, replacing O(n²) naive scan.
 
-def objectIdsUnique (objs : List ObjectEntry) : Bool :=
-  natKeysNoDup (objs.map (·.id.toNat))
+/-- Whether no entry of `objs` carries the id word `w`: a scan on words. -/
+def idWordAbsent (w : UInt64) : List ObjectEntry → Bool
+  | [] => true
+  | e :: rest => e.id.word != w && idWordAbsent w rest
 
-/-- **WS-BP BP3.3**: the hash-set scan answers exactly what the transparent
-    scan answers, from any starting set — the scan is `listAllDistinct` of the
-    keys, and none of them already seen. -/
-private theorem natKeysNoDup_go_eq (keys : List Nat) (seen : Std.HashSet Nat) :
-    natKeysNoDup.go keys seen =
-      (listAllDistinct keys && keys.all (fun k => !seen.contains k)) := by
-  induction keys generalizing seen with
+/-- The id scan: each entry's id word against the entries after it. -/
+def objectIdWordsDistinct : List ObjectEntry → Bool
+  | [] => true
+  | e :: rest => idWordAbsent e.id.word rest && objectIdWordsDistinct rest
+
+/-- Whether the entries' ids are distinct (`objectIdWordsDistinct`).  Boot lists
+are short, so the quadratic scan costs little and builds nothing: no hash set,
+no numbers.  Irreducible, so a proof about a concrete configuration reads it
+through `objectIdsUnique_eq_transparent` rather than unfolding the scan. -/
+@[irreducible] def objectIdsUnique (objs : List ObjectEntry) : Bool :=
+  objectIdWordsDistinct objs
+
+private theorem idWordAbsent_eq (w : UInt64) (objs : List ObjectEntry) :
+    idWordAbsent w objs = !(objs.map (·.id.toNat)).contains w.toNat := by
+  induction objs with
   | nil => rfl
-  | cons k rest ih =>
-      simp only [natKeysNoDup.go, listAllDistinct, List.all_cons]
-      by_cases h : seen.contains k
-      · simp [h]
-      · simp only [h, Bool.false_eq_true, ↓reduceIte, ih, Std.HashSet.contains_insert]
-        cases hr : rest.contains k <;> simp_all
-        all_goals grind
+  | cons e rest ih =>
+      simp only [idWordAbsent, List.map_cons, List.contains_cons, ih, Bool.not_or]
+      congr 1
+      cases h : (e.id.word == w) <;> cases h' : (w.toNat == e.id.toNat) <;> simp_all
+      · exact h (UInt64.toNat_inj.mp (by simpa [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using h'.symm))
+      · exact h' (by subst h; rfl)
 
-/-- **WS-BP BP3.3**: the boot's O(n) duplicate check is the transparent O(n²)
-    one.  `natKeysNoDup` is what the boot *runs*; `listAllDistinct` is what a
-    kernel-evaluated proof can reduce, since `Std.HashSet` is opaque to it.  The
-    equation is what lets a concrete configuration's `wellFormed` be decided by
-    evaluation rather than asserted. -/
-private theorem natKeysNoDup_eq_listAllDistinct (keys : List Nat) :
-    natKeysNoDup keys = listAllDistinct keys := by
-  rw [natKeysNoDup, natKeysNoDup_go_eq]
-  simp
-
-/-- **WS-BP BP3.3**: `objectIdsUnique` is its transparent variant. -/
+/-- **WS-BP BP3.3**: `objectIdsUnique` is its transparent variant, so a concrete
+    configuration's `wellFormed` can be decided by evaluation. -/
 theorem objectIdsUnique_eq_transparent (objs : List ObjectEntry) :
-    objectIdsUnique objs = objectIdsUniqueTransparent objs :=
-  natKeysNoDup_eq_listAllDistinct _
+    objectIdsUnique objs = objectIdsUniqueTransparent objs := by
+  unfold objectIdsUnique objectIdsUniqueTransparent
+  induction objs with
+  | nil => rfl
+  | cons e rest ih =>
+      simp only [objectIdWordsDistinct, List.map_cons, listAllDistinct, ih, idWordAbsent_eq]
+      rfl
 
 /-- **WS-SX SX53.2 part 8: the pool object an entry configures**, as the pair
     `(k, id)` of the table slot it is made for and its id; `none` for every
@@ -770,7 +755,7 @@ theorem bootFromPlatform_valid (config : PlatformConfig) :
 
 /-- U6-F: Empty object list has no duplicates. -/
 theorem objectIdsUnique_empty : objectIdsUnique [] = true := by
-  decide
+  unfold objectIdsUnique; rfl
 
 /-- PR #889 review round 8: the fields of a boot **endpoint** that can hold a
     thread id — the ring's first waiter (WS-WQ; the last waiter is the first
@@ -2330,7 +2315,7 @@ theorem idleSlotsReserved_bootVSpaceRoot (config : PlatformConfig)
 /-- U6-E/F: Empty config is well-formed. -/
 theorem PlatformConfig.wellFormed_empty :
     PlatformConfig.wellFormed { initialObjects := [] } = true := by
-  decide
+  decide +kernel
 
 /-- X2-F: Transparent empty object ID uniqueness — fully kernel-evaluable. -/
 theorem objectIdsUniqueTransparent_empty : objectIdsUniqueTransparent [] = true := by
@@ -4519,7 +4504,8 @@ private theorem all_withoutUntypedExtent {f : ObjectEntry → Bool} (objs : List
 
 theorem objectIdsUnique_withoutExtents (c : PlatformConfig) :
     objectIdsUnique c.withoutExtents.initialObjects = objectIdsUnique c.initialObjects := by
-  unfold objectIdsUnique PlatformConfig.withoutExtents
+  rw [objectIdsUnique_eq_transparent, objectIdsUnique_eq_transparent]
+  unfold objectIdsUniqueTransparent PlatformConfig.withoutExtents
   simp only [List.map_map]
   rfl
 
