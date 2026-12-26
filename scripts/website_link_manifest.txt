@@ -60,9 +60,6 @@ SeLe4n/Kernel/Lifecycle/Operations.lean
 SeLe4n/Kernel/Lifecycle/Invariant.lean
 
 # Robin Hood
-SeLe4n/Kernel/RobinHood/Core.lean
-SeLe4n/Kernel/RobinHood/Bridge.lean
-SeLe4n/Kernel/RobinHood/Invariant.lean
 
 # SchedContext
 SeLe4n/Kernel/SchedContext/Types.lean

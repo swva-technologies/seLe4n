@@ -126,7 +126,7 @@ def isEnumDecoder (env : Environment) (base : Name) : Bool :=
   match base with
   | .str t s =>
     s == "ofNat" && (env.find? t).any (·.isInductive) &&
-      (match env.find? (t ++ `ofNat_ctorIdx) with | some (.thmInfo _) => true | _ => false)
+      (env.find? (t ++ `ofNat_ctorIdx)).any (·.isTheorem)
   | _ => false
 
 /-- The constants an LCNF body names. -/
