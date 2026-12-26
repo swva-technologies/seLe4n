@@ -53,12 +53,14 @@ def classTwoRoot (n : Nat) : Nat := classTwoHelper n + 1
 def unreachedDef (n : Nat) : Nat := n * 5 + 3
 
 /-- A generated eliminator: Lean compiles `Shape.ctorElim` and
-`Shape.line.elim` for this type whether or not any code uses them. -/
+`Shape.line.elim` for this type whether or not any code uses them; and its
+derived `DecidableEq` compiles the decoder `Shape.ofNat`, which no code calls. -/
 inductive Shape where
   /-- one constructor -/
   | dot
   /-- another -/
   | line
+  deriving DecidableEq
 
 /-- A foreign function: Lean emits the adapter `foreignWitness._boxed` for it
 whether or not any code calls it.  It names a function of Lean's own runtime,
