@@ -529,7 +529,7 @@ affinity write, an SM3.A.10 table-level write), the two run-queue write locks
 replenishment migration), in plan §4.4 ascending order (object < runQueue <
 replenishQueue, then by `core.val`).  This is the footprint a `withLockSet`
 caller (the SM5.I `tcbSetAffinity` runtime path) acquires. -/
-def setThreadCpuAffinityWithMigrationLockSet (oldCore newCore : CoreId) :
+noncomputable def setThreadCpuAffinityWithMigrationLockSet (oldCore newCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   -- #5 (Codex P2 review): order the per-core run-queue / replenish-queue locks by
   -- core (lower-numbered core first) regardless of the old→new migration direction,

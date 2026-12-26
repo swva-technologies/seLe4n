@@ -519,7 +519,7 @@ theorem retypeFreeIndex_cases {st : SystemState} {authority : CSpaceAddr} {cap :
 states, so the store's result is never built. -/
 @[inline] def storedStateImpl (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState) :
     SystemState :=
-  if storeLeavesIndexAndTypes st id obj.objectType then withObjectInserted st id obj
+  if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
   else if storeIsFresh st id then storeFresh st id obj
   else match storeObjectImpl id obj st with
     | .ok ((), st') => st'
@@ -531,10 +531,40 @@ states, so the store's result is never built. -/
   rw [storeObject_eq_impl]
   unfold storeObjectImpl
   by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
-  · simp only [h1, ↓reduceIte, withObjectInserted]
+  · simp only [h1, ↓reduceIte, withObjectWritten]
   · by_cases h2 : storeIsFresh st id = true
     · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
     · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+
+/-- WS-UC UC6: **`storedState` at an id with a slot** (`id.val <
+st.objects.capacity`): `storeObjectImpl`'s branches, each writing the object
+table without growing it (a present id through `storeObjectPresent`), so a
+carve, which holds the slot from its admission
+(`CarveRequest.heapAdmitted`'s `fits`), reaches no growing write
+(`storedState_eq_room`). -/
+@[inline] def storedStateRoom (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+    (_h : id.val < st.objects.capacity) : SystemState :=
+  if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
+  else if hF : storeIsFresh st id then
+    withFreshBookkeeping (withObjectWritten st id obj) id obj.objectType
+  else match storeObjectPresent id obj st (isSome_of_not_storeIsFresh hF) with
+    | .ok ((), st') => st'
+    | .error _ => st
+
+/-- WS-UC UC6: a store at an id with a slot is the no-growth store. -/
+theorem storedState_eq_room {id : SeLe4n.ObjId} {obj : KernelObject} {st : SystemState}
+    (h : id.val < st.objects.capacity) : storedState id obj st = storedStateRoom id obj st h := by
+  rw [storedState_eq_impl]
+  unfold storedStateImpl storedStateRoom
+  have hW : withObjectInserted st id obj = withObjectWritten st id obj := by
+    unfold withObjectInserted withObjectWritten
+    rw [SeLe4n.Model.ObjectStore.insert_eq_insertNoResize_of_room _ _ _ h]
+  by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
+  · simp only [h1, ↓reduceIte]
+  · by_cases h2 : storeIsFresh st id = true
+    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, dite_true, storeFresh, hW]
+    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, dite_false, storeObjectPresent_eq,
+        storeObject_eq_impl]
 
 /-- WS-ZA ZA5.4: **the carve's refusals** for an untyped `ut` at
 `untypedId`, the authority capability `authCap` already read from the slot
@@ -588,13 +618,15 @@ the child's capability is derived (`SystemState.recordCarve`). -/
   setCapFreeIndex (storedState childId newObj st) authority (idx + size)
 
 /-- WS-SX SX53.1 part 5: **a carve's child id is fresh at `st`**: it names no
-object, no interrupt node and not the null id.  The window proves it of every carve it makes from its
+object, no interrupt node and not the null id, and (WS-WQ WQ3.2) its word fits
+the 32-bit thread code a ring link stores, as every id an id pool draws does
+(`windowIdBound_lt_two_pow_32`).  The window proves it of every carve it makes from its
 refusal and the store's bookkeeping (`RetypeWindowFrame.carveIdFresh`); the
 proofs of a carve read it here, not off the carve's own checks. -/
 def carveIdFresh (st : SystemState) (childId : SeLe4n.ObjId) : Prop :=
   st.objects[childId]? = none ∧
     isIrqNodeObjId InterruptLineSet.capacity childId = false ∧
-    childId.word ≠ 0
+    childId.word ≠ 0 ∧ childId.word.toNat < 2 ^ 32
 
 /-- WS-SX SX53.1: **the untyped stage of a carve** — what a carve does to the
 new object and the invoked capability before it scrubs and installs: the authority
@@ -666,7 +698,7 @@ theorem untypedStage_childId_ne_zero
     (st st' : SystemState)
     (hOk : UntypedStage authority untypedId childId newObj allocSize st st') :
     childId.word ≠ 0 := by
-  obtain ⟨_, _, _, _, _, ⟨_, _, h0⟩, _⟩ := hOk
+  obtain ⟨_, _, _, _, _, ⟨_, _, h0, _⟩, _⟩ := hOk
   exact h0
 
 /-- WS-ZA ZA6.32: **the stage's child is no interrupt node**: a fresh child id
@@ -921,7 +953,7 @@ its own untypeds (`rpi5RootTaskUntypeds`), so a carved untyped is exactly as
 usable as a boot one.  Carving from the child asks no right of this
 capability (`lifecycleRetypeAuthority` asks only that it name the untyped, as
 seL4's `decodeUntypedInvocation` asks none). -/
-def untypedCapability (untypedId : SeLe4n.ObjId) : Capability :=
+noncomputable def untypedCapability (untypedId : SeLe4n.ObjId) : Capability :=
   (Capability.of (.object untypedId) (AccessRightSet.ofList [.read, .write, .retype]))
 
 /-- **WS-ZA ZA5.4 part 14: the capability a carve hands back for a kernel
@@ -1124,7 +1156,7 @@ def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
 root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
 address-space capability.  `.retype` is absent: a root's page returns to its
 untyped through the reset. -/
-def vspaceRootCapability (rootId : SeLe4n.ObjId) : Capability :=
+noncomputable def vspaceRootCapability (rootId : SeLe4n.ObjId) : Capability :=
   (Capability.of (.object rootId) (AccessRightSet.ofList [.read, .write]))
 
 /-- The type of the object a request carves, read without building it
@@ -1175,7 +1207,7 @@ copied both slot arrays and built its translation's cells; given its own
 tables and a spare cell for each of their slots, as the boot gives every root
 it stores, no map into it allocates until a table resizes.  Every other kind is
 built from the carve's operands, so its cells are already its own. -/
-def CarveRequest.objectImpl (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat) :
+noncomputable def CarveRequest.objectImpl (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat) :
     CarveRequest → KernelObject
   | .frame => .frame (untypedNextFrame ut idx)
   | .untyped b => .untyped (untypedNextChild ut idx b)
@@ -1417,36 +1449,6 @@ link and occupancy words and its spare capability record with that record's
 `some` cell and target. -/
 def cnodeSlotHeapBytes : Nat := 256
 
-/-- Bytes per slot of the object store's array the heap holds while the store
-grows, over-approximated: the slot's pointer word, the run of empty slots the
-growth appends (`ObjectStore.grow`) and the buffers the append reallocates as it
-pushes them, with the array's header. -/
-def storeSlotHeapBytes : Nat := 64
-
-/-- **The heap an insert at `id` into the object store `t` takes for its
-growth**: the grown array, `grownCapacity` slots, when the write does not fit
-the store as it is (`ObjectStore.fits`: the id past the capacity, or no free
-slot left after it), and nothing otherwise. -/
-def storeInsertGrowHeapBytes (t : SeLe4n.Model.ObjectStore) (id : SeLe4n.ObjId) : Nat :=
-  if t.fits id then 0 else t.grownCapacity id * storeSlotHeapBytes
-
-/-- WS-UC UC3: **a boot-sized store's insert takes no growth heap**: on a store
-at least the boot capacity, holding at most `maxObjects` objects, an insert at
-an id below `maxObjects` (what every id a deployed boot stores is,
-`SystemState.objectIndexBounded`, and every id a window draws,
-`idPoolsPlaced.windowObjId_lt`) fits, so the growth term is 0. -/
-theorem storeInsertGrowHeapBytes_objects_eq_zero {st : SystemState} (hP : st.tablesPresized)
-    (hS : st.objects.size ≤ SeLe4n.Model.maxObjects) {id : SeLe4n.ObjId}
-    (hId : id.toNat < SeLe4n.Model.maxObjects) : storeInsertGrowHeapBytes st.objects id = 0 := by
-  unfold storeInsertGrowHeapBytes
-  have := hP.objectsBootSized
-  unfold SeLe4n.Model.bootTableCapacity at this; unfold SeLe4n.Model.maxObjects at hS hId
-  cases hF : st.objects.fits id with
-  | true => rfl
-  | false =>
-    have := SeLe4n.Model.ObjectStore.capacity_le_of_fits_eq_false hF
-    exact absurd this (by simp only [SeLe4n.ObjId.toNat] at hId; omega)
-
 /-- The bytes of kernel heap the object a request carves takes: a CNode's
 scale with its slot count, every other kind's are fixed. -/
 def CarveRequest.objectHeapBytes : CarveRequest → Nat
@@ -1464,26 +1466,29 @@ theorem CarveRequest.objectHeapBytes_pageTable :
     CarveRequest.pageTable.objectHeapBytes = carvedPageTableHeapBytes :=
   carvedPageTableHeapBytes_eq.symm
 
-/-- **What a carve needs of the kernel heap**, over-approximated: the reserve,
-the carved object, and the grown object store, when the store's insert at the
-child's id `childId` would grow it.  WS-SX SX53.2 part 4: a carved VSpace root is unassigned, so its
-store inserts nothing into the ASID table.  WS-UC UC2: the index set and the type table are ghost state, so
-no insert into them allocates. -/
-def CarveRequest.heapBytes (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
-    Nat :=
+/-- **What a carve needs of the kernel heap**, over-approximated: the reserve
+and the carved object.  WS-SX SX53.2 part 4: a carved VSpace root is
+unassigned, so its store inserts nothing into the ASID table.  WS-UC UC2: the
+index set and the type table are ghost state, so no insert into them allocates.
+WS-UC UC6: the object store never grows on a carve, which needs a slot for its
+id (`CarveRequest.heapAdmitted`), so the store takes no heap. -/
+noncomputable def CarveRequest.heapBytes (req : CarveRequest) : Nat :=
   retypeHeapReserveBytes + req.objectHeapBytes
-    + storeInsertGrowHeapBytes st.objects childId
 
-/-- **Can the kernel heap hold what the carve makes?**  The request's bytes
+/-- **Can the kernel hold what the carve makes?**  The request's bytes
 (`CarveRequest.heapBytes`) against the heap's free bytes the syscall entry
-read (`MachineState.kernelHeapFreeBytes`).  A carve the heap cannot hold is
+read (`MachineState.kernelHeapFreeBytes`), and a slot of the object store for
+the child's id `childId` (`ObjectStore.fits`).  A carve the heap cannot hold is
 refused before any write, as seL4's `Untyped_Retype` answers
 `seL4_NotEnoughMemory`: the Lean runtime cannot recover from a failed
 allocation (`lean_heap::heap_halt`), so a carve that ran out of heap would
-halt the system instead of answering its caller. -/
-def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
+halt the system instead of answering its caller.  WS-UC UC6: the slot is what
+lets the carve write the store without growing it
+(`storedStateRoom`); every id a window draws has one on a reachable state
+(`SystemState.tablesPresized`, `idPoolsPlaced.windowObjId_lt`). -/
+noncomputable def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
     Bool :=
-  decide (req.heapBytes st childId ≤ st.machine.kernelHeapFreeBytes)
+  decide (req.heapBytes ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
 
 /-- WS-ZA ZA5.4: **every refusal of `untypedRetypeObject`**, read from the state
 it is handed: the kernel heap's capacity for what the carve makes
@@ -1491,7 +1496,7 @@ it is handed: the kernel heap's capacity for what the carve makes
 untyped, the destination slot, and the carve's checks.  Admission is their
 conjunction; which refusal a refused carve answers is
 `untypedRetypeRefusalWith`'s order, where the heap comes last. -/
-@[inline] def untypedRetypeAdmittedAt (st : SystemState) (src dst : CSpaceAddr)
+@[inline] noncomputable def untypedRetypeAdmittedAt (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (req : CarveRequest) : Bool :=
   req.heapAdmitted st childId &&
   match SystemState.lookupSlotCap st src with

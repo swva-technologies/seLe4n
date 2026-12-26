@@ -135,7 +135,7 @@ structure TrapFrameLayout where
     `rust/sele4n-hal/src/trap.rs` checks each offset at compile time.
     Changing any offset here requires the corresponding Rust assertion
     to be updated or the build breaks. -/
-def trapFrameLayout : TrapFrameLayout :=
+noncomputable def trapFrameLayout : TrapFrameLayout :=
   { size := 288
     gprsOffset := 0
     sp_el0_offset := 248
@@ -207,7 +207,7 @@ diagnostic informative and keeps `KernelError.vmFault` / `.userException`
 reachable: they stop being what an abort *returns to a user thread* (the
 pre-RR4 defect) and become what the kernel says about a fault it could not
 attribute. -/
-def unhandledFaultError : Fault → KernelError
+noncomputable def unhandledFaultError : Fault → KernelError
   | .vmFault _ _ _     => .vmFault
   | .capFault _ _ _    => (.invalidCapability 0)
   | .unknownSyscall _  => .invalidSyscallNumber

@@ -14,6 +14,7 @@ import SeLe4n.Kernel.Architecture.IpcBufferRead
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # AN10 — AK7 cascade closure regression suite
@@ -337,8 +338,8 @@ def clearPendingState_populated : IO Bool := do
     { mkTcb 56 with
         pendingMessage := some { registers := #[(⟨42⟩ : SeLe4n.RegValue)], badge := default }
         timeoutBudget := some (SeLe4n.SchedContextId.ofNat 9)
-        waitPrevCode := (ThreadId.ofNat 100).word
-        waitNextCode := (ThreadId.ofNat 200).word }
+        waitPrevWord := ((ThreadId.ofNat 100).word).toUInt32
+        waitNextWord := ((ThreadId.ofNat 200).word).toUInt32 }
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert tid.toObjId (.tcb tcb) }
   let st' := SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState st tid

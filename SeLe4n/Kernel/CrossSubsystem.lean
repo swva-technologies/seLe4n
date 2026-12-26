@@ -557,36 +557,36 @@ inductive StateField where
     - `schedContextStoreConsistent` reads `objects` only (Z9-E)
     - `schedContextNotDualBound` reads `objects` only (Z9-E)
     - `schedContextRunQueueConsistent` reads `scheduler` and `objects` (Z9-E) -/
-def noStaleEndpointQueueReferences_fields : List StateField :=
+noncomputable def noStaleEndpointQueueReferences_fields : List StateField :=
   [.objects]
 
-def noStaleNotificationWaitReferences_fields : List StateField :=
+noncomputable def noStaleNotificationWaitReferences_fields : List StateField :=
   [.objects]
 
 /-- Z9-E: `schedContextStoreConsistent` reads `objects` only — TCB bindings
     and SchedContext objects are both in the object store. -/
-def schedContextStoreConsistent_fields : List StateField :=
+noncomputable def schedContextStoreConsistent_fields : List StateField :=
   [.objects]
 
 /-- Z9-E: `schedContextNotDualBound` reads `objects` only — checks TCB
     `schedContextBinding` fields across all threads. -/
-def schedContextNotDualBound_fields : List StateField :=
+noncomputable def schedContextNotDualBound_fields : List StateField :=
   [.objects]
 
 /-- Z9-E: `schedContextRunQueueConsistent` reads `scheduler` (for `runnable`)
     and `objects` (for TCB bindings and SchedContext budget). -/
-def schedContextRunQueueConsistent_fields : List StateField :=
+noncomputable def schedContextRunQueueConsistent_fields : List StateField :=
   [.scheduler, .objects]
 
 /-- AM4 audit remediation: `lifecycleObjectTypeLockstep` reads `objects`
     and `lifecycle` (specifically `lifecycle.objectTypes`) — for every
     populated ObjId, it asserts the stored object's `objectType` matches
     the recorded lifecycle entry. -/
-def lifecycleObjectTypeLockstep_fields : List StateField :=
+noncomputable def lifecycleObjectTypeLockstep_fields : List StateField :=
   [.objects, .lifecycle]
 
 /-- V6-A3: Helper — two field lists are disjoint (no shared elements). -/
-def fieldsDisjoint (fs₁ fs₂ : List StateField) : Bool :=
+noncomputable def fieldsDisjoint (fs₁ fs₂ : List StateField) : Bool :=
   fs₁.all (fun f => fs₂.all (fun g => f != g))
 
 /-- V6-A3: `noStaleEndpointQueueReferences` (objects) is disjoint from
@@ -694,7 +694,7 @@ theorem crossSubsystem_pairwise_coverage_complete :
     in the set: as in seL4, only an ASID assign and the retire of a root write
     the bindings (`storeObject_preservesFieldsOutside` below holds the list to
     the store's record update). -/
-def storeObject_modifiedFields : List StateField :=
+noncomputable def storeObject_modifiedFields : List StateField :=
   [.objects, .objectIndex, .objectIndexSet, .lifecycle]
 
 /-- W2-A1: Fields modified by IPC endpoint operations (`endpointSendDual`,
@@ -719,7 +719,7 @@ def storeObject_modifiedFields : List StateField :=
     conditional facts the v0.34.70 docstring named — that `objectIndexSet.insert`
     is a no-op on a present key, and that IPC never stores a `.vspaceRoot`;
     registered rather than assumed. -/
-def ipcEndpointOp_modifiedFields : List StateField :=
+noncomputable def ipcEndpointOp_modifiedFields : List StateField :=
   storeObject_modifiedFields ++ [.scheduler]
 
 /-- W2-A1: Fields modified by capability operations (`cspaceMintWithCdt`,
@@ -747,7 +747,7 @@ def ipcEndpointOp_modifiedFields : List StateField :=
     is the one field.  One list covers the four
     because these lists exist to support *disjointness* arguments, and an
     omission makes two operations look independent when they contend. -/
-def capabilityOp_modifiedFields : List StateField :=
+noncomputable def capabilityOp_modifiedFields : List StateField :=
   storeObject_modifiedFields ++ [.cdt]
 
 -- ============================================================================
@@ -1559,7 +1559,7 @@ theorem noStaleNotificationWaitReferences_frame
     `lifecycleObjectTypeLockstep_fields` (reads `objects` + `lifecycle`);
     WS-ZA ZA5.4 part 32 removed the two service-graph entries with the graph,
     and the service registry's removal its two entries. -/
-def crossSubsystemFieldSets : List (String × List StateField) :=
+noncomputable def crossSubsystemFieldSets : List (String × List StateField) :=
   [ ("noStaleEndpointQueueReferences", noStaleEndpointQueueReferences_fields)
   , ("noStaleNotificationWaitReferences", noStaleNotificationWaitReferences_fields)
   , ("schedContextStoreConsistent", schedContextStoreConsistent_fields)

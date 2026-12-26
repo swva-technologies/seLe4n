@@ -12,6 +12,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.Scheduler.Operations.ResumeDelivery
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.D — Per-core timer tick test suite

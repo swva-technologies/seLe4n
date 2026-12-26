@@ -116,7 +116,7 @@ not name it, so a concurrent retype or deletion at exactly that key shared no
 lock with the resolution and could change its verdict between the bracket's
 revalidation and its walk.  The key is now on the path, and
 `cspaceWalkKeyLock` says which lock it declares. -/
-def cspaceWalkPath (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat)
+noncomputable def cspaceWalkPath (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat)
     (st : SystemState) : List SeLe4n.ObjId :=
   match root.target with
   | .object id =>
@@ -265,7 +265,7 @@ failed at a key and a writer that would make it succeed are ordered by SM3.E's
 conflict relation rather than interleaved.  A lock of the object's *actual*
 kind would not do: the resolution does not know the kind, and a `cnodeLock` at a
 key holding a TCB is a different `LockId` from the TCB's own. -/
-def cspaceWalkKeyLock (st : SystemState) (oid : SeLe4n.ObjId) :
+noncomputable def cspaceWalkKeyLock (st : SystemState) (oid : SeLe4n.ObjId) :
     Concurrency.LockKey × AccessMode :=
   match st.getCNode? oid with
   | some _ => (cnodeLock oid, AccessMode.read)
@@ -281,7 +281,7 @@ the result into the SM0.I ladder order the bracket acquires in.  The walk's own
 order is the CSpace's, which is not the ladder's — sorting is what lets the
 existing deadlock-freedom argument carry, and is why this is a revalidating
 bracket rather than a coupling walk. -/
-def cspaceWalkLockSet (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat)
+noncomputable def cspaceWalkLockSet (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat)
     (st : SystemState) : LockSet :=
   lockSetOfList ((cspaceWalkPath root addr nBits st).map (cspaceWalkKeyLock st))
 
@@ -302,7 +302,7 @@ declaration, and this footprint has none — its bound is the refusal.  So a wal
 above the ceiling declares nothing, and the bracket falls back to the coarser
 serialisation, which is always sound
 (`declaredLockSetForCSpaceWalk_some_size_le`, `…_none_of_gt`). -/
-def declaredLockSetForCSpaceWalk (root : Capability) (addr : SeLe4n.CPtr)
+noncomputable def declaredLockSetForCSpaceWalk (root : Capability) (addr : SeLe4n.CPtr)
     (nBits : Nat) : SystemState → Option LockSet :=
   fun st =>
     let S := cspaceWalkLockSet root addr nBits st

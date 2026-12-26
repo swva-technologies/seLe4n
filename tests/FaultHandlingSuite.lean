@@ -16,6 +16,7 @@ import SeLe4n.Kernel.InformationFlow.FaultFlow
 import SeLe4n.Kernel.Architecture.ExceptionModel
 import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-RR RR4.26 — the fault-handling suite

@@ -189,7 +189,7 @@ subject's own domain by construction at every producer
 (`auditTrailActorsFromLabeling`), so the third conjunct gates it.  That
 indirection is sound here precisely where the target's was not — every
 producer maintains the actor invariant, whatever it records as destination. -/
-def auditEntryVisibleTo (ctx : GenericLabelingContext) (reader : SecurityDomain)
+noncomputable def auditEntryVisibleTo (ctx : GenericLabelingContext) (reader : SecurityDomain)
     (e : DeclassificationEvent) : Bool :=
   ctx.policy.canFlow e.srcDomain reader && ctx.policy.canFlow e.dstDomain reader &&
     ctx.policy.canFlow e.actor.domain reader &&
@@ -208,7 +208,7 @@ is re-indexed from `0` — not a sparse view of the global trail.  That is the
 whole no-gap-leak argument: a reader indexes its own view, so it cannot count
 the entries between two visible ones, and `auditLogVisibleTo_hidden_insert` says
 inserting an entry it cannot see leaves its view literally unchanged. -/
-def auditLogVisibleTo (ctx : GenericLabelingContext) (reader : SecurityDomain)
+noncomputable def auditLogVisibleTo (ctx : GenericLabelingContext) (reader : SecurityDomain)
     (log : DeclassificationAuditLog) : DeclassificationAuditLog :=
   log.filter (auditEntryVisibleTo ctx reader)
 
@@ -439,7 +439,7 @@ The operator obligation that makes this a *full-dominance* gate rather than an
 arbitrary one is `auditMonitorClearanceIsTop`: `m` must be a domain everything
 flows to.  It is a property of the configuration, so unlike a records-derived
 predicate it cannot be weakened by activity. -/
-def auditMonitorAuthorized (ctx : GenericLabelingContext)
+noncomputable def auditMonitorAuthorized (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain) : Bool :=
   match monitorClearance with
   | none => false
@@ -481,12 +481,12 @@ theorem auditMonitorAuthorized_dominates_all (ctx : GenericLabelingContext)
 executing core is running.  `none` on an idle core, which fails closed
 everywhere it is consulted (the same posture as
 `declassifyObjectFromCore_no_subject`). -/
-def auditReaderDomain (ctx : GenericLabelingContext) (st : SystemState)
+noncomputable def auditReaderDomain (ctx : GenericLabelingContext) (st : SystemState)
     (c : CoreId) : Option SecurityDomain :=
   (st.scheduler.currentOnCore c).map ctx.threadDomainOf
 
 /-- WS-SM SM9.A: the state-level monitor gate the drain consults. -/
-def auditMonitorGate (ctx : GenericLabelingContext)
+noncomputable def auditMonitorGate (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (st : SystemState) (c : CoreId) : Bool :=
   match auditReaderDomain ctx st c with
   | none => false
@@ -592,13 +592,13 @@ theorem auditFieldExportBound :
 theorem auditFieldChunkModulus_gt_one : 1 < auditFieldChunkModulus := by decide
 
 /-- WS-SM SM9.A.2: chunk `i` of `v`, little-endian in base `auditFieldChunkModulus`. -/
-def auditFieldChunk (v i : Nat) : Nat :=
+noncomputable def auditFieldChunk (v i : Nat) : Nat :=
   (v / auditFieldChunkModulus ^ i) % auditFieldChunkModulus
 
 /-- WS-SM SM9.A.2: how many chunks `v` needs, or `none` above the exported
 width.  Structural on the fuel, so the cap is the fuel and there is no
 well-founded recursion to discharge. -/
-def auditChunkCountUpTo : Nat → Nat → Option Nat
+noncomputable def auditChunkCountUpTo : Nat → Nat → Option Nat
   | 0, _ => none
   | k + 1, v =>
       if v < auditFieldChunkModulus then some 1
@@ -606,11 +606,11 @@ def auditChunkCountUpTo : Nat → Nat → Option Nat
 
 /-- WS-SM SM9.A.2: the reader's chunk count — `none` is the fail-closed
 `.auditFieldTooLarge` arm. -/
-def auditFieldChunkCount? (v : Nat) : Option Nat :=
+noncomputable def auditFieldChunkCount? (v : Nat) : Option Nat :=
   auditChunkCountUpTo maxAuditFieldChunks v
 
 /-- WS-SM SM9.A.2: fold `n` chunks back into a value, little-endian. -/
-def auditFoldChunks : Nat → (Nat → Nat) → Nat
+noncomputable def auditFoldChunks : Nat → (Nat → Nat) → Nat
   | 0, _ => 0
   | n + 1, f => f 0 + auditFieldChunkModulus * auditFoldChunks n (fun i => f (i + 1))
 
@@ -772,7 +772,7 @@ theorem, and it is a genuine one: it relates two *different* functions (the
 packer and the extractor), so it fails if either moves. -/
 
 /-- WS-SM SM9.A.2: the bytes of an event's authorization-basis designation. -/
-def auditBasisBytes (e : DeclassificationEvent) : List UInt8 :=
+noncomputable def auditBasisBytes (e : DeclassificationEvent) : List UInt8 :=
   e.authorizationBasis.render.toUTF8.toList
 
 /-- WS-SM SM9.A.2: the exported designation width, in bytes. -/
@@ -782,14 +782,14 @@ def maxAuditDesignationBytes : Nat := 256
 past the end read as `0`, which is why the byte **count** is exported
 separately: a trailing NUL is a legal `String` character, so chunk padding is
 not self-delimiting. -/
-def auditBasisChunkValue (bs : List UInt8) (i : Nat) : Nat :=
+noncomputable def auditBasisChunkValue (bs : List UInt8) (i : Nat) : Nat :=
   (bs.getD (4 * i) 0).toNat
     + 256 * (bs.getD (4 * i + 1) 0).toNat
     + 65536 * (bs.getD (4 * i + 2) 0).toNat
     + 16777216 * (bs.getD (4 * i + 3) 0).toNat
 
 /-- WS-SM SM9.A.2: byte `k` of a chunk value, `k < 4`. -/
-def auditBasisByteOfChunk (chunkValue k : Nat) : Nat :=
+noncomputable def auditBasisByteOfChunk (chunkValue k : Nat) : Nat :=
   (chunkValue / 256 ^ k) % 256
 
 /-- WS-SM SM9.A.2: how many chunks a designation of `n` bytes occupies. -/
@@ -863,10 +863,10 @@ noncomputable def auditStatusWord (visibleLength generation : Nat) : Nat :=
   visibleLength + generation * auditStatusLengthSlots
 
 /-- WS-SM SM9.A.2: decode the visible length. -/
-def auditStatusVisibleLength (w : Nat) : Nat := w % auditStatusLengthSlots
+noncomputable def auditStatusVisibleLength (w : Nat) : Nat := w % auditStatusLengthSlots
 
 /-- WS-SM SM9.A.2: decode the drain generation. -/
-def auditStatusGeneration (w : Nat) : Nat := w / auditStatusLengthSlots
+noncomputable def auditStatusGeneration (w : Nat) : Nat := w / auditStatusLengthSlots
 
 /-- WS-SM SM9.A.2: the status word determines both components — one word, one
 state. -/
@@ -951,7 +951,7 @@ noncomputable instance : DecidableEq ReadableStructure :=
 namespace ReadableStructure
 
 /-- WS-SM SM9.A.2: the enumeration. -/
-def all : List ReadableStructure :=
+noncomputable def all : List ReadableStructure :=
   [.declassificationAuditTrail, .declassificationRefusalLedger]
 
 /-- WS-SM SM9.A.2: every structure is enumerated. -/
@@ -1020,7 +1020,7 @@ inductive RefusalReadField where
 namespace RefusalReadField
 
 /-- WS-SM SM9.B.10: the enumeration. -/
-def all : List RefusalReadField := [.subject, .subjectDomain, .requestedTarget]
+noncomputable def all : List RefusalReadField := [.subject, .subjectDomain, .requestedTarget]
 
 /-- WS-SM SM9.B.10: every field is enumerated. -/
 theorem mem_all (f : RefusalReadField) : f ∈ all := by cases f <;> decide
@@ -1157,7 +1157,7 @@ Total with no wildcard, so a read operation added for a newly mounted structure
 does not elaborate until that structure has a `ReadableStructure` constructor —
 and the constructor then forces an equivalence clause, because SM9.A.4a's clause
 set is a total function on this type. -/
-def AuditReadOp.readsStructure : AuditReadOp → ReadableStructure
+noncomputable def AuditReadOp.readsStructure : AuditReadOp → ReadableStructure
   | .status => .declassificationAuditTrail
   | .fieldChunkCount _ _ => .declassificationAuditTrail
   | .field _ _ _ => .declassificationAuditTrail
@@ -1216,7 +1216,7 @@ read arms.  (Model layer since PR #870 round 6: the live entry serves monitors
 only, so `isMonitor = false` is reachable through `auditReadWord` alone — the
 class records what a partial reader *would* learn, and that even then it could
 not count hidden entries.) -/
-def auditExportedFieldValue (isMonitor : Bool) (index : Nat)
+noncomputable def auditExportedFieldValue (isMonitor : Bool) (index : Nat)
     (e : DeclassificationEvent) : AuditReadField → Nat
   | .srcDomain => e.srcDomain.id
   | .dstDomain => e.dstDomain.id
@@ -1365,10 +1365,10 @@ noncomputable def refusalStatusWord (nextSlot version : Nat) : Nat :=
   nextSlot + version * refusalRingSize
 
 /-- WS-SM SM9.B.10: decode the write position. -/
-def refusalStatusSlot (w : Nat) : Nat := w % refusalRingSize
+noncomputable def refusalStatusSlot (w : Nat) : Nat := w % refusalRingSize
 
 /-- WS-SM SM9.B.10: decode the version. -/
-def refusalStatusVersion (w : Nat) : Nat := w / refusalRingSize
+noncomputable def refusalStatusVersion (w : Nat) : Nat := w / refusalRingSize
 
 /-- WS-SM SM9.B.10: the status word determines both components — one word, one
 ledger state. -/
@@ -1403,10 +1403,10 @@ noncomputable def refusalCountersWord (attempts dropped : Nat) : Nat :=
   attempts + dropped * (maxRefusalCount + 1)
 
 /-- WS-SM SM9.B.10: decode the attempt count. -/
-def refusalCountersAttempts (w : Nat) : Nat := w % (maxRefusalCount + 1)
+noncomputable def refusalCountersAttempts (w : Nat) : Nat := w % (maxRefusalCount + 1)
 
 /-- WS-SM SM9.B.10: decode the drop count. -/
-def refusalCountersDropped (w : Nat) : Nat := w / (maxRefusalCount + 1)
+noncomputable def refusalCountersDropped (w : Nat) : Nat := w / (maxRefusalCount + 1)
 
 /-- WS-SM SM9.B.10: the counters word determines both components. -/
 theorem refusalCountersWord_roundtrip (attempts dropped : Nat)
@@ -2003,7 +2003,7 @@ this is provably always `true` for a gate-passing caller
 (`auditDrain_validated_view_complete`), so the live path never observes the
 refusal; the guard is what makes the fail-closed claim hold for *arbitrary*
 contexts rather than only for well-configured ones. -/
-def auditDrainViewComplete (ctx : GenericLabelingContext) (st : SystemState)
+noncomputable def auditDrainViewComplete (ctx : GenericLabelingContext) (st : SystemState)
     (c : CoreId) : Bool :=
   match auditReaderDomain ctx st c with
   | none => false
@@ -2515,7 +2515,7 @@ the guard closes it at the transition for **any** context. -/
 
 /-- WS-SM SM9.A.3 (PR #870 review): the four legacy security labels — the
 entire subject-label space of the live kernel. -/
-def legacySubjectLabels : List SecurityLabel :=
+noncomputable def legacySubjectLabels : List SecurityLabel :=
   [{ confidentiality := .low,  integrity := .untrusted },
    { confidentiality := .low,  integrity := .trusted },
    { confidentiality := .high, integrity := .untrusted },
@@ -2556,7 +2556,7 @@ raw `LabelingContext.auditMonitorClearance`.  A deployment that configures a
 non-dominating clearance therefore has **no monitor at all**: nothing reads a
 global identity, nothing reads the epoch, nothing drains — exactly the
 unconfigured deployment's posture, rather than a "monitor" with blind spots. -/
-def validatedAuditMonitorClearance (ctx : LabelingContext) : Option SecurityDomain :=
+noncomputable def validatedAuditMonitorClearance (ctx : LabelingContext) : Option SecurityDomain :=
   match ctx.auditMonitorClearance with
   | none => none
   | some m =>
@@ -3309,7 +3309,7 @@ Fail-closed on an unrecognised opcode, exactly as `SyscallId.ofNat?` is: an ABI
 the kernel does not understand is refused, never guessed at. -/
 
 /-- WS-SM SM9.A.10: decode an `.auditRead` operand triple. -/
-def decodeAuditReadOp (opcode index chunk : Nat) : Option AuditReadOp :=
+noncomputable def decodeAuditReadOp (opcode index chunk : Nat) : Option AuditReadOp :=
   match opcode with
   | 0  => some .status
   | 1  => some (.fieldChunkCount index .srcDomain)
@@ -3364,7 +3364,7 @@ mirror, so a divergence is a conformance failure rather than a silent
 @[inline] def auditReadOpcodeCount : Nat := 30
 
 /-- WS-SM SM9.A.10: encode a sub-operation back to its operand triple. -/
-def encodeAuditReadOp : AuditReadOp → Nat × Nat × Nat
+noncomputable def encodeAuditReadOp : AuditReadOp → Nat × Nat × Nat
   | .status => (0, 0, 0)
   | .fieldChunkCount i .srcDomain => (1, i, 0)
   | .fieldChunkCount i .dstDomain => (2, i, 0)

@@ -132,7 +132,8 @@ theorem severUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   unfold severUnheldSchedContextResolved
   rw [hRes]
   simp only []
-  unfold severUnheldSchedContext severUnheldSchedContextInPlace
+  rw [severUnheldSchedContext_eq_store]
+  unfold severUnheldSchedContextInPlace
   simp only [Reply.ofLinkCode_prevCode, Reply.ofCodes_nextCodes]
   rw [hSc]
   simp only [hBT, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hD, hHead, hR,

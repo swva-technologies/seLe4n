@@ -758,7 +758,7 @@ def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
 (`rendezvousSenderCode`): that sender's slots, cut to the length in its saved
 message info.  The entry's capture reads exactly these (its second
 `captureOverflowRuns`); this list states them for the host suites. -/
-def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (capWord : UInt64) : List SeLe4n.PAddr :=
   let k := rendezvousSenderCode st tid opCode capWord
   if k = 0 then [] else

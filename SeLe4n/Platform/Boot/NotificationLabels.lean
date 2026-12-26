@@ -33,32 +33,39 @@ namespace SeLe4n.Platform.Boot
 open SeLe4n.Model
 open SeLe4n.Kernel
 
-/-- **An object no notification label check can refuse**: a notification with
-no bound thread and an empty queue, a thread blocked on no notification and
+/-- **An object no notification label check can refuse**, stored at `k`: a
+notification with no bound thread and an empty queue, an endpoint with an empty
+queue, a thread whose code fits a ring link, blocked on no notification and
 carrying no notification-ring links, or any other kind of object. -/
-noncomputable def notificationInertObject : KernelObject → Bool
+noncomputable def notificationInertObject (k : SeLe4n.ObjId) : KernelObject → Bool
   | .notification n => n.boundTCBCode == 0 && n.waitHeadCode == 0
+  | .endpoint e => e.waitHeadCode == 0
   | .tcb t =>
-      (match t.ipcState with
+      WaitRing.fitsB k.word &&
+      ((match t.ipcState with
         | .blockedOnNotification _ => false
         | _ => true) && t.waitPrevCode == 0 && t.waitNextCode == 0 &&
-        t.runLeadPrevCode == 0 && t.runLeadNextCode == 0
+        t.runLeadPrevCode == 0 && t.runLeadNextCode == 0)
   | _ => true
 
 /-- An inert object is coherent under every labeling. -/
 theorem notificationEntryLabelsCoherent_of_inert (ctx : LabelingContext) (oid : SeLe4n.ObjId)
-    {o : KernelObject} (h : notificationInertObject o = true) :
+    {o : KernelObject} (h : notificationInertObject oid o = true) :
     notificationEntryLabelsCoherent ctx oid o = true := by
   cases o with
   | notification n =>
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨hB, hH⟩ := h
-    simp [notificationEntryLabelsCoherent, Notification.boundTCB, Notification.waitHead, hB, hH]
+    simp [notificationEntryLabelsCoherent, Notification.boundTCB, Notification.waitHead, hB, hH,
+      WaitRing.fitsB]
+  | endpoint e =>
+    simp only [notificationInertObject, beq_iff_eq] at h
+    simp [notificationEntryLabelsCoherent, WaitRing.fitsB, h]
   | tcb t =>
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨⟨hI, hP⟩, hN⟩, hLp⟩, hLn⟩ := h
+    obtain ⟨hF, ⟨⟨⟨hI, hP⟩, hN⟩, hLp⟩, hLn⟩ := h
     unfold notificationEntryLabelsCoherent
-    dsimp -failIfUnchanged only
+    rw [hF, Bool.true_and]
     split
     · next nid hIpc => simp only [hIpc] at hI; cases hI
     · simp [hP, hN, hLp, hLn]
@@ -67,7 +74,7 @@ theorem notificationEntryLabelsCoherent_of_inert (ctx : LabelingContext) (oid : 
 /-- **Every stored object is notification-inert.** -/
 @[reducible] def NotificationInertObjects (st : SystemState) : Prop :=
   ∀ (k : SeLe4n.ObjId) (o : KernelObject), st.objects[k]? = some o →
-    notificationInertObject o = true
+    notificationInertObject k o = true
 
 /-- An inert state is coherent under every labeling. -/
 theorem notificationLabelsCoherent_of_inertObjects {st : SystemState}
@@ -77,19 +84,19 @@ theorem notificationLabelsCoherent_of_inertObjects {st : SystemState}
     notificationEntryLabelsCoherent_of_inert ctx k (h k _ hk)
 
 /-- Clearing run-queue fields keeps inertness. -/
-theorem notificationInertObject_withoutRunLinks (o : KernelObject) :
-    notificationInertObject o.withoutRunLinks = notificationInertObject o := by
+theorem notificationInertObject_withoutRunLinks (k : SeLe4n.ObjId) (o : KernelObject) :
+    notificationInertObject k o.withoutRunLinks = notificationInertObject k o := by
   cases o <;> rfl
 
 /-- Clearing derivation links keeps inertness. -/
-theorem notificationInertObject_withoutLinks (o : KernelObject) :
-    notificationInertObject o.withoutLinks = notificationInertObject o := by
+theorem notificationInertObject_withoutLinks (k : SeLe4n.ObjId) (o : KernelObject) :
+    notificationInertObject k o.withoutLinks = notificationInertObject k o := by
   cases o <;> rfl
 
 /-- Storing an inert object keeps every object inert. -/
 theorem NotificationInertObjects.insert {st : SystemState} (hExt : st.objects.invExt)
     (h : NotificationInertObjects st) {k : SeLe4n.ObjId} {v : KernelObject}
-    (hv : notificationInertObject v = true) :
+    (hv : notificationInertObject k v = true) :
     NotificationInertObjects { st with objects := st.objects.insert k v } := by
   intro k' o hk'
   by_cases hEq : k = k'
@@ -111,7 +118,7 @@ theorem NotificationInertObjects.of_agreeOffRunLinks {st st' : SystemState}
   | some o0 =>
     rw [hS] at e
     simp only [Option.map_some, Option.some.injEq] at e
-    rw [← notificationInertObject_withoutRunLinks, e, notificationInertObject_withoutRunLinks]
+    rw [← notificationInertObject_withoutRunLinks k, e, notificationInertObject_withoutRunLinks k]
     exact h k o0 hS
 
 /-- Inertness transfers across a step that writes only derivation links. -/
@@ -126,17 +133,17 @@ theorem NotificationInertObjects.of_agreeOffDerivationLinks {st st' : SystemStat
   | some o0 =>
     rw [hS] at e
     simp only [Option.map_some, Option.some.injEq] at e
-    rw [← notificationInertObject_withoutLinks, e, notificationInertObject_withoutLinks]
+    rw [← notificationInertObject_withoutLinks k, e, notificationInertObject_withoutLinks k]
     exact h k o0 hS
 
 /-! ## The deployment boot pipeline keeps every object inert -/
 
 /-- The plain boot stores only configured objects. -/
 theorem bootFromPlatform_notificationInertObjects (config : PlatformConfig)
-    (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.obj = true) :
+    (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.id e.obj = true) :
     NotificationInertObjects (bootFromPlatform config).state := by
   intro k o hk
-  obtain ⟨e, he, -, rfl⟩ := bootFromPlatform_objects_of_config config k o hk
+  obtain ⟨e, he, rfl, rfl⟩ := bootFromPlatform_objects_of_config config k o hk
   exact hCfg e he
 
 /-- The boot VSpace root is inert. -/
@@ -160,15 +167,42 @@ theorem bootEnableInterruptsOp_notificationInertObjects (ist : IntermediateState
   rw [bootEnableInterruptsOp_objects_eq] at hk
   exact h k o hk
 
+/-- An idle thread's code fits a ring link: the base plus a core index. -/
+theorem idleThreadId_fitsB (c : SeLe4n.Kernel.Concurrency.CoreId) :
+    WaitRing.fitsB (idleThreadId c).toObjId.word = true := by
+  revert c; decide
+
+/-- The fold over the idle threads, at one key: the pre-fold object, or a
+core's idle thread stored at that core's key. -/
+theorem foldl_storeIdleThread_objects_cases_at
+    (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
+    (oid : SeLe4n.ObjId) (obj : KernelObject)
+    (h : (L.foldl storeIdleThread ist).state.objects[oid]? = some obj) :
+    ist.state.objects[oid]? = some obj ∨
+      ∃ c ∈ L, oid = (idleThreadId c).toObjId ∧ obj = KernelObject.tcb (readyIdleThread c) := by
+  induction L generalizing ist with
+  | nil => exact Or.inl h
+  | cons x xs ih =>
+    simp only [List.foldl_cons] at h
+    rcases ih (storeIdleThread ist x) h with hStep | ⟨c, hc, hK, hEq⟩
+    · by_cases hKey : (idleThreadId x).toObjId = oid
+      · subst hKey
+        rw [storeIdleThread_objects_self ist x] at hStep
+        exact Or.inr ⟨x, List.mem_cons_self .., rfl,
+          by injection hStep with hStep; exact hStep.symm⟩
+      · rw [storeIdleThread_objects_ne ist x oid hKey] at hStep
+        exact Or.inl hStep
+    · exact Or.inr ⟨c, List.mem_cons.mpr (Or.inr hc), hK, hEq⟩
+
 /-- The idle threads are inert. -/
 theorem foldl_storeIdleThread_notificationInertObjects
     (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
     (h : NotificationInertObjects ist.state) :
     NotificationInertObjects (L.foldl storeIdleThread ist).state := by
   intro k o hk
-  rcases foldl_storeIdleThread_objects_cases L ist k o hk with hPre | ⟨c, -, rfl⟩
+  rcases foldl_storeIdleThread_objects_cases_at L ist k o hk with hPre | ⟨c, -, rfl, rfl⟩
   · exact h k o hPre
-  · rfl
+  · simp only [notificationInertObject, idleThreadId_fitsB, Bool.true_and]; rfl
 
 /-- Starting a thread writes its scheduling state, its IPC state (`.ready`)
 and its run-queue fields: an inert thread stays inert. -/
@@ -178,18 +212,18 @@ theorem startInitialThreadOnCore_notificationInertObjects (st : SystemState)
   cases hT : st.getTcb? tid with
   | none => rw [startInitialThreadOnCore_eq_of_none hT]; exact h
   | some tcb =>
-    have hTcb : notificationInertObject (.tcb tcb) = true :=
+    have hTcb : notificationInertObject tid.toObjId (.tcb tcb) = true :=
       h _ _ ((SystemState.getTcb?_eq_some_iff st tid tcb).mp hT)
-    have hReady : notificationInertObject (.tcb { tcb with threadState := .Ready }) = true :=
+    have hReady : notificationInertObject tid.toObjId (.tcb { tcb with threadState := .Ready }) = true :=
       hTcb
     cases hF : startFresh st tid with
     | false =>
       rw [startInitialThreadOnCore_eq_of_declined hT hF hExt]
       exact h.insert hExt hReady
     | true =>
-      have hStarted : notificationInertObject (.tcb (startedThread tcb)) = true := by
+      have hStarted : notificationInertObject tid.toObjId (.tcb (startedThread tcb)) = true := by
         simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at hTcb ⊢
-        exact ⟨⟨⟨⟨rfl, hTcb.1.1.1.2⟩, hTcb.1.1.2⟩, hTcb.1.2⟩, hTcb.2⟩
+        exact ⟨hTcb.1, ⟨⟨⟨rfl, hTcb.2.1.1.1.2⟩, hTcb.2.1.1.2⟩, hTcb.2.1.2⟩, hTcb.2.2⟩
       refine NotificationInertObjects.of_agreeOffRunLinks
         (startInitialThreadOnCore_objectsAgree hT hF hExt) ?_
       exact (h.insert hExt hReady).insert (ObjectStore.invExt_insert _ _ _ hExt) hStarted
@@ -232,7 +266,7 @@ theorem installRootServer_notificationInertObjects (config : PlatformConfig)
     · rw [hF] at hk; cases hk; rfl
     · rw [hF] at hk
       obtain rfl := Option.some.inj hk
-      exact (h k _ hPre : notificationInertObject (.tcb t) = true)
+      exact (h k _ hPre : notificationInertObject k (.tcb t) = true)
 
 /-- Linking the boot capabilities writes only derivation links. -/
 theorem linkBootCapabilities_notificationInertObjects (config : PlatformConfig)
@@ -247,7 +281,7 @@ root server and the capability links, in the order the deployments run them. -/
 theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List SeLe4n.ThreadId)
     (n : Nat) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
-    (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.obj = true)
+    (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.id e.obj = true)
     (hn : n ≤ InterruptLineSet.capacity) :
     NotificationInertObjects
       (linkBootCapabilities config

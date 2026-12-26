@@ -196,7 +196,7 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
     capabilityInvariantBundle (retireFinalObject ec target finalWord st) := by
   have hShape := h.2.2.2.2.2.2.2
   obtain ⟨hI', -, -, hCdt, hW⟩ := retireFinalObject_frame ec target finalWord st h.2.2.2.2.1
-  rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨hT, -, hAdm, hTk, -⟩
+  rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨hT, hAdm, hTk, -⟩
   · rw [hE]
     have hB : capabilityInvariantBundle
         { st with cdt := st.cdt.withCarves (leftObjectCarves st finalWord) } := by

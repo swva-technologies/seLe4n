@@ -13,6 +13,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreDispatch
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.InvariantChecks
 import SeLe4n.Testing.BootCoreOps
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM5.E — Per-core idle thread test suite
@@ -769,14 +770,14 @@ private def runBootValidationParityChecks : IO Unit := do
   -- references the slot; and the boot-safety check requires the wait links
   -- empty (no boot thread waits on a ring).
   let linkedTo (t : SeLe4n.ThreadId) : TCB :=
-    { tcbWithTid ⟨9⟩ with runLeadNextCode := t.word }
+    { tcbWithTid ⟨9⟩ with runLeadNextWord := t.word.toUInt32 }
   assertBool "NEGATIVE: a boot TCB whose run-leader link names an idle thread references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo idle0Tid)) == true)
   assertBool "a run-leader link naming an ordinary thread does not reference the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo ⟨7⟩)) == false)
   assertBool "NEGATIVE: ...but a boot TCB with ANY wait link fails the boot-safety check"
-    (SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitNextCode := 7 }) == false &&
-     SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitPrevCode := 7 }) == false &&
+    (SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitNextWord := 7 }) == false &&
+     SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb { tcbWithTid ⟨9⟩ with waitPrevWord := 7 }) == false &&
      SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb (tcbWithTid ⟨9⟩)) == true)
   -- WS-ZA ZA6.37: a configured fault record would reach a running thread
   -- (`startInitialThreadOnCore` makes the thread ready), so the boot refuses it
@@ -1170,9 +1171,9 @@ private def runObjectBudgetChecks : IO Unit := do
   match SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreads atBudget with
   | .ok ist =>
       assertBool "the boot state's object index is within maxObjects"
-        (ist.state.objects.size <= cap)
+        (ist.state.objectIds.length <= cap)
       assertBool "...and it carries the config's objects plus one idle thread per core"
-        (ist.state.objects.size ==
+        (ist.state.objectIds.length ==
           cap - 1 - SeLe4n.InterruptLineSet.capacity - SeLe4n.Platform.rootServerPages)
   | .error e =>
       assertBool s!"the budget-respecting config must boot (got: {e})" false

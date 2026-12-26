@@ -307,7 +307,7 @@ theorem storeIdleThreadOnCore_selection_inputs_framed
 /-- The lock footprint of `storeIdleThreadOnCore`: it WRITES the object store
 (the idle TCB store) and nothing else — no run queue, since the idle thread is
 never queued. -/
-def storeIdleThreadOnCoreLockSet (_c : CoreId) :
+noncomputable def storeIdleThreadOnCoreLockSet (_c : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   [ (LockKey.objStore, .write) ]
 

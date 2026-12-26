@@ -334,7 +334,7 @@ noncomputable def qemuVirtPlatformConfigFor (board : SeLe4n.MachineConfig) : Pla
     machineConfig := board }
 
 /-- The configuration the `virt` boot checks, whatever the account. -/
-def qemuVirtBoundPlatformConfig : PlatformConfig :=
+noncomputable def qemuVirtBoundPlatformConfig : PlatformConfig :=
   { initialObjects := qemuVirtInitialObjects
     machineConfig := qemuVirtMachineConfig
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := QemuVirtPlatform)
@@ -553,7 +553,7 @@ theorem qemuVirtDeploymentBootState_witnessesInstalled :
 /-- Every configured object is notification-inert: the deployment queues no
     thread on its notification and binds none to it. -/
 private theorem qemuVirtInitialObjects_notificationInert :
-    ∀ e ∈ qemuVirtInitialObjects, notificationInertObject e.obj = true := by
+    ∀ e ∈ qemuVirtInitialObjects, notificationInertObject e.id e.obj = true := by
   intro e he
   unfold qemuVirtInitialObjects withBootAsidPools at he
   rcases List.mem_append.mp he with he | he

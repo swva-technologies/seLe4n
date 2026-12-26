@@ -47,7 +47,7 @@ open Architecture.SyscallArgDecode
 
 /-- `resolveReplyRecvReply` on the reply register's address alone, with the
 gate the caller's own CSpace gives (`resolveReplyRecvReplyR_eq`). -/
-def resolveReplyRecvReplyR (st : SystemState) (tid : SeLe4n.ThreadId) (replyAddr : SeLe4n.CPtr) :
+noncomputable def resolveReplyRecvReplyR (st : SystemState) (tid : SeLe4n.ThreadId) (replyAddr : SeLe4n.CPtr) :
     Except KernelError (Option (SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool)) :=
   let gate : SyscallGate :=
     { callerId := tid

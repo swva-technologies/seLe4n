@@ -847,7 +847,7 @@ pub fn rw_lock_release_write_count(handle: u64) -> u64 {
 // The authoritative SM2.D.7 inventory lives in the Lean module
 // `SeLe4n.Kernel.Concurrency.LockPrimitives` (which carries each
 // theorem's `Lean.Name` plus a size witness `lockPrimitives.length =
-// 25`).  This Rust-side constant is a parallel artefact used by the
+// 31`).  This Rust-side constant is a parallel artefact used by the
 // `scripts/check_lock_ffi_symmetry.sh` cross-language symmetry gate to
 // verify both sides agree on the canonical count.
 //
@@ -861,14 +861,16 @@ pub fn rw_lock_release_write_count(handle: u64) -> u64 {
 ///
 /// * 1 memory-model theorem (happens-before is a partial order: the
 ///   irreflexive, transitive and antisymmetric components stated together)
-/// * 6 TicketLock theorems (mutex, FIFO, bounded-wait, RA-pairing,
-///   wf-invariant, reachability)
-/// * 14 RwLock theorems (writer-readers exclusion, reader multiplicity,
-///   FIFO admission, bounded wait, RA pairing, wf-invariant, reader
+/// * 9 TicketLock theorems (mutex, FIFO, queue occupancy, RA-pairing,
+///   wf-invariant, reachability, and the waiter's admission bound in
+///   steps, in cycles and at unit cost)
+/// * 17 RwLock theorems (writer-readers exclusion, reader multiplicity,
+///   FIFO admission, queue occupancy, RA pairing, wf-invariant, reader
 ///   batching, writer liveness, its cycle bound and that bound at unit
-///   cost, writer safety, and the three withdrawal theorems).  Bounded
-///   wait and RA pairing are each one theorem for both modes: readers and
-///   writers share the queue and the packed lock word.
+///   cost, the same three for a reader, writer safety, and the three
+///   withdrawal theorems).  Queue occupancy and RA pairing are each one
+///   theorem for both modes: readers and writers share the queue and the
+///   packed lock word.
 /// * 4 refinement theorems (TicketLock, CAS-retry RwLock, deployed
 ///   QueuedRwLock, and the deployed lock's FIFO-admission payoff)
 ///
@@ -880,9 +882,11 @@ pub fn rw_lock_release_write_count(handle: u64) -> u64 {
 /// entries), and WS-SX SX50 to 28: the writer-named bounded-wait and
 /// RA-pairing entries were the reader theorems under a second name; then
 /// to 25: the three happens-before components, which the partial-order
-/// entry states together.
+/// entry states together.  WS-SX SX55 moved it to 31: each lock's waiter
+/// admission bound in steps, in cycles and at unit cost (the ticket lock's
+/// three and the RwLock reader's three).
 /// See `LockPrimitives.lean`'s header for the detail.
-pub const LOCK_THEOREM_COUNT: usize = 25;
+pub const LOCK_THEOREM_COUNT: usize = 31;
 
 // ============================================================================
 // SM2.D.5 — Static linker-time check (build.rs scanner anchor)
@@ -1133,9 +1137,9 @@ mod tests {
     /// a test whose name says one thing and whose body checks another.
     #[test]
     fn theorem_count_equals_its_category_breakdown() {
-        assert_eq!(LOCK_THEOREM_COUNT, 25);
-        // 1 memory-model + 6 TicketLock + 14 RwLock + 4 refinement = 25.
-        assert_eq!(1 + 6 + 14 + 4, LOCK_THEOREM_COUNT);
+        assert_eq!(LOCK_THEOREM_COUNT, 31);
+        // 1 memory-model + 9 TicketLock + 17 RwLock + 4 refinement = 31.
+        assert_eq!(1 + 9 + 17 + 4, LOCK_THEOREM_COUNT);
     }
 
     // --------------------------------------------------------------------

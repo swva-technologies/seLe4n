@@ -52,7 +52,7 @@ caller meets a waiter of the other side rather than queueing behind it, so one
 side waits at a time).  The endpoint's word is read before any write: the new
 first waiter is the newcomer when the ring was empty or the newcomer outranks
 the old first waiter (`WaitRing.headAfterInsert`). -/
-def endpointQueueEnqueue
+noncomputable def endpointQueueEnqueue
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -83,7 +83,7 @@ def endpointQueueEnqueue
 (`isReceiveQ`) or send side: the waiter, its record as read before the pop,
 and the state with it off the ring holding no link.  Refused with
 `endpointQueueEmpty` when that side has no waiter. -/
-def endpointQueuePopHead
+noncomputable def endpointQueuePopHead
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (st : SystemState) : Except KernelError (SeLe4n.ThreadId × TCB × SystemState) :=
@@ -108,8 +108,8 @@ constant time: its neighbours close the gap, the endpoint's word moves only
 when `tid` was the first waiter, and `tid` holds no link afterwards.
 
 Refused with `endpointQueueEmpty` when the side named has no waiter or `tid`
-holds no ring link (it is on no queue). -/
-def endpointQueueRemove
+holds no ring link (it is on no queue).  Compiled as `endpointQueueRemoveImpl`. -/
+noncomputable def endpointQueueRemove
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -131,6 +131,44 @@ def endpointQueueRemove
                 .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
+
+/-- WS-UC UC6: `endpointQueueRemove` as compiled: the endpoint was read where
+it is stored, so its word is written over it in place (`storeObjectPresent`). -/
+def endpointQueueRemoveImpl
+    (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId)
+    (st : SystemState) : Except KernelError SystemState :=
+  match hO : st.getObject? endpointId with
+  | some o =>
+    match o with
+    | .endpoint ep =>
+      match lookupTcb st tid with
+      | none => .error .objectNotFound
+      | some tcb =>
+          let h := ep.headCodeOf isReceiveQ
+          if h = 0 ∨ tcb.waitNextCode = 0 then
+            .error .endpointQueueEmpty
+          else
+            let ep' : Endpoint :=
+              { ep with waitHeadCode := WaitRing.removeHead st.objects h tid.word }
+            match storeObjectPresent endpointId (.endpoint ep') st
+                (by rw [← SystemState.getObject?_eq_getElem, hO]; rfl) with
+            | .error e => .error e
+            | .ok ((), st1) =>
+                .ok { st1 with objects := WaitRing.removeLinks st1.objects h tid.word }
+    | _ => .error (.invalidCapability 0)
+  | none => .error .objectNotFound
+
+@[csimp] theorem endpointQueueRemove_eq_impl : @endpointQueueRemove = @endpointQueueRemoveImpl := by
+  funext endpointId isReceiveQ tid st
+  unfold endpointQueueRemove endpointQueueRemoveImpl
+  symm
+  split
+  · next o hO =>
+    simp only [hO]
+    cases o <;> simp only [storeObjectPresent_eq]
+  · next hO => simp only [hO]
 
 /-- The removal as a kernel step (the cancellation and rendezvous paths). -/
 def endpointQueueRemoveStep
@@ -407,8 +445,8 @@ end EndpointRingWrite
 /-- WS-WQ: a link rewrite of the thread records keeps every field but the four
 ring links. -/
 theorem tcbNtfnLinkRewrite_field {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) (a b c d : UInt64),
-      f { t with waitPrevCode := a, waitNextCode := b, runLeadPrevCode := c, runLeadNextCode := d } =
+    (hf : ∀ (t : TCB) (a b c d : UInt32),
+      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
         f t) :
     ∀ t t', tcbNtfnLinkRewrite t' t → f t = f t' := by
   rintro t t' ⟨a, b, c, d, rfl⟩; exact (hf t a b c d).symm
@@ -626,8 +664,8 @@ theorem endpointQueueEnqueue_cdt_eq
 
 /-- A field the removal's ring writes leave alone reads after it as before. -/
 theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (a b c d : UInt64),
-      f { t with waitPrevCode := a, waitNextCode := b, runLeadPrevCode := c, runLeadNextCode := d } =
+    (hLinkFree : ∀ (t : TCB) (a b c d : UInt32),
+      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
         f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
@@ -642,8 +680,8 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
     · rw [ha] at h1; cases h1; exact ⟨_, h2, (hLinkFree ot np nn lp ln).symm⟩
 
 theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (a b c d : UInt64),
-      f { t with waitPrevCode := a, waitNextCode := b, runLeadPrevCode := c, runLeadNextCode := d } =
+    (hLinkFree : ∀ (t : TCB) (a b c d : UInt32),
+      f { t with waitPrevWord := a, waitNextWord := b, runLeadPrevWord := c, runLeadNextWord := d } =
         f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)

@@ -675,7 +675,7 @@ theorem lockSet_tcbSuspendOnCore_size_le (st : SystemState) (callerTid : SeLe4n.
 built over the state-resolved footprint the seam acquires and its bound.  It
 replaces `KernelOperation.ofTcbSuspend`, which was built over the retired
 parametric footprint. -/
-def KernelOperation.ofTcbSuspendOnCore (st : SystemState) (callerTid : SeLe4n.ThreadId)
+noncomputable def KernelOperation.ofTcbSuspendOnCore (st : SystemState) (callerTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (targetTid : SeLe4n.ThreadId) : KernelOperation :=
   ⟨lockSet_tcbSuspendOnCore st callerTid cnodeRootObjId targetTid,
    lockSet_tcbSuspendOnCore_size_le st callerTid cnodeRootObjId targetTid⟩

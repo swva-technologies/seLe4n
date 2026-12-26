@@ -45,8 +45,9 @@ The ten substantive theorems exported by this module are:
   ones (writers are FIFO-ordered).
 * `rwLock_bounded_wait_read` — `WCRT ≤ (N-1) × T_cs` for a reader or a
   writer (the bound is on the queue, which the two modes share).
-* `rwLock_release_acquire_pairing_read` — release-acquire pair on the
-  lock word, for a reader or a writer (both use the one packed word).
+* the ordering of a release before the admission that reads it, over an
+  execution's own trace, is `rwLock_release_happensBefore_next_admission`
+  (`RwLockOrdering.lean`, WS-SX SX55.3).
 * `rwLock_wf_invariant` — every operation preserves the five conjuncts
   of `RwLockState.wf` (INV-R1..R5).
 * `rwLock_reader_batching` — contiguous reader waiters are batch-promoted
@@ -133,7 +134,7 @@ holds, the readers list is empty.
 Returns `true` if `writerHeld = none` (vacuous case) or if
 `writerHeld = some _` AND `readers = []`.  Used to keep `wf`'s decidability
 elementary. -/
-def RwLockState.writerReadersExclusion (s : RwLockState) : Bool :=
+noncomputable def RwLockState.writerReadersExclusion (s : RwLockState) : Bool :=
   match s.writerHeld with
   | none => true
   | some _ => decide (s.readers = [])
@@ -143,7 +144,7 @@ cores are disjoint from current holders (readers list ∪ writerHeld).
 
 The predicate checks, for every waiter `w`, that `w.1 ∉ readers` AND
 `writerHeld ≠ some w.1`.  Used to keep `wf`'s decidability elementary. -/
-def RwLockState.waitersDisjointFromHolders (s : RwLockState) : Bool :=
+noncomputable def RwLockState.waitersDisjointFromHolders (s : RwLockState) : Bool :=
   s.waiters.all fun w =>
     decide (w.1 ∉ s.readers) && decide (s.writerHeld ≠ some w.1)
 
@@ -157,7 +158,7 @@ wf" state with non-empty waiters and no holders, from which
 for a core that may already sit in the waiters queue.
 
 Returns `true` if waiters is empty (vacuous), or if a holder exists. -/
-def RwLockState.fifoAdmissionDiscipline (s : RwLockState) : Bool :=
+noncomputable def RwLockState.fifoAdmissionDiscipline (s : RwLockState) : Bool :=
   decide (s.waiters = []) || s.writerHeld.isSome || decide (s.readers ≠ [])
 
 /-- **WS-SM SM2.C.2**: well-formedness predicate for an RwLockState.
@@ -305,7 +306,7 @@ proofs.  The explicit name `RwLockState.decidableWf` avoids the
 auto-generated `instDecidableWf` colliding with TicketLock's anonymous
 `Decidable wf` instance when both modules are imported into the same
 build unit (e.g., `Platform.Staged`). -/
-instance RwLockState.decidableWf (s : RwLockState) : Decidable s.wf := by
+noncomputable instance RwLockState.decidableWf (s : RwLockState) : Decidable s.wf := by
   unfold RwLockState.wf
   exact inferInstance
 
@@ -2386,62 +2387,6 @@ theorem rwLock_bounded_wait_read (s : RwLockState) (h : s.wf) :
     omega
 
 -- ============================================================================
--- SM2.C.10/11 — Release-acquire pairing
--- ============================================================================
-
-/-- **Theorem 3.3.9.1 (SM2.C.10): release-acquire pairing for RwLock readers.**
-
-If a reader-release-store event and a reader-acquire-load event in a
-well-formed memory trace satisfy the standard release-acquire pairing
-preconditions (same location on the `state` field; matching value;
-release-store positioned before acquire-load; both with the right
-ordering), then they `synchronizesWith` per the SM2.A memory model.
-
-This bridges the RwLock spec to the SM2.A memory model: release-acquire
-pairing on the packed `state` field is exactly what SM3 per-object locks
-consume for cross-core state visibility after reader release.
-
-The proof is structural: the conjuncts of `synchronizesWith` are filled
-in directly from the hypotheses. -/
-theorem rwLock_release_acquire_pairing_read
-    (t : MemoryTrace) (base : Nat)
-    (release_event acquire_event : MemoryEvent)
-    (h_release_in : release_event ∈ t.events)
-    (h_acquire_in : acquire_event ∈ t.events)
-    (h_release_loc : release_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_acquire_loc : acquire_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_release_write : release_event.isWrite = true)
-    (h_release_order : release_event.order.isRelease = true)
-    (h_acquire_load : acquire_event.isWrite = false)
-    (h_acquire_order : acquire_event.order.isAcquire = true)
-    (h_value_match : release_event.value = acquire_event.value)
-    (h_pos : t.eventPos release_event < t.eventPos acquire_event) :
-    synchronizesWith t release_event acquire_event := by
-  refine ⟨h_release_in, h_acquire_in, h_release_write, h_release_order,
-          h_acquire_load, h_acquire_order, ?_, h_value_match, h_pos⟩
-  rw [h_release_loc, h_acquire_loc]
-
-/-- **Corollary**: the release-acquire pairing lifts to `happensBefore`. -/
-theorem rwLock_release_acquire_happensBefore_read
-    (t : MemoryTrace) (base : Nat)
-    (release_event acquire_event : MemoryEvent)
-    (h_release_in : release_event ∈ t.events)
-    (h_acquire_in : acquire_event ∈ t.events)
-    (h_release_loc : release_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_acquire_loc : acquire_event.loc = AtomicLocation.rwLockStateOf base)
-    (h_release_write : release_event.isWrite = true)
-    (h_release_order : release_event.order.isRelease = true)
-    (h_acquire_load : acquire_event.isWrite = false)
-    (h_acquire_order : acquire_event.order.isAcquire = true)
-    (h_value_match : release_event.value = acquire_event.value)
-    (h_pos : t.eventPos release_event < t.eventPos acquire_event) :
-    happensBefore t release_event acquire_event :=
-  synchronizesWith_implies_happensBefore t
-    (rwLock_release_acquire_pairing_read t base release_event acquire_event
-      h_release_in h_acquire_in h_release_loc h_acquire_loc h_release_write
-      h_release_order h_acquire_load h_acquire_order h_value_match h_pos)
-
--- ============================================================================
 -- SM2.C.13 — Reader batching
 -- ============================================================================
 
@@ -2629,14 +2574,14 @@ def readerMask : Nat := writerBit - 1
 /-- **WS-SM SM2.C.16**: encode the abstract (writer-held, reader-count) state
 to the bit-packed Nat.  The reader count is bounded by `numCores` ≤
 2^63 - 1, so no overflow occurs in practice. -/
-def encodeRwLock (writerHeld : Bool) (readerCount : Nat) : RwLockEncoded :=
+noncomputable def encodeRwLock (writerHeld : Bool) (readerCount : Nat) : RwLockEncoded :=
   (if writerHeld then writerBit else 0) + readerCount
 
 /-- **WS-SM SM2.C.16**: decode the bit-packed Nat back to (writer-held,
 reader-count).  Decoding is total but only inverse to encode when the
 reader count is below `writerBit` (which is always true in practice for
 our `numCores` ≤ 4). -/
-def decodeRwLock (e : RwLockEncoded) : Bool × Nat :=
+noncomputable def decodeRwLock (e : RwLockEncoded) : Bool × Nat :=
   if e ≥ writerBit then (true, e - writerBit) else (false, e)
 
 -- ============================================================================
@@ -2973,7 +2918,7 @@ theorem RwLockExecution.initial_wf (e : RwLockExecution) : e.initial.wf :=
 
 /-- **WS-SM SM2.C-defer D-1.1**: the state after the first `k` operations
 of an execution. -/
-def RwLockExecution.stateAt (e : RwLockExecution) (k : Nat) : RwLockState :=
+noncomputable def RwLockExecution.stateAt (e : RwLockExecution) (k : Nat) : RwLockState :=
   (e.ops.take k).foldl RwLockState.applyOp e.initial
 
 /-- **WS-SM SM2.C-defer D-1.1**: the final state of an execution. -/
@@ -3219,7 +3164,7 @@ Sum bounds the number of effective releases that must occur before
 **Tight bound** (closes audit finding M-1): for a wf state with `c`
 queued as a writer, `writerWaitDepth s c ≤ numCores - 1`.  See
 `writerWaitDepth_bounded` below. -/
-def writerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
+noncomputable def writerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
   let queueDepth := s.waiters.idxOf (c, AccessMode.write)
   let readerDepth := s.readers.length
   let writerDepth := if s.writerHeld.isSome then 1 else 0
@@ -3245,7 +3190,7 @@ fixtures.
 Re-derives `DecidableEq RwLockState` from its `deriving` clause so
 the instance is available in the deferred-completion namespace
 unambiguously. -/
-instance : DecidableEq RwLockState := inferInstance
+noncomputable instance : DecidableEq RwLockState := inferInstance
 
 /-- **WS-SM SM2.C-defer helper**: `List.idxOf` of a member is bounded by
 `length - 1`.
@@ -3907,7 +3852,7 @@ def RwLockExecution.waiterAt (e : RwLockExecution) (k : Nat)
   (core, mode) ∈ (e.stateAt k).waiters
 
 /-- `waiterAt` is decidable. -/
-instance RwLockExecution.decidableWaiterAt (e : RwLockExecution) (k : Nat)
+noncomputable instance RwLockExecution.decidableWaiterAt (e : RwLockExecution) (k : Nat)
     (core : CoreId) (mode : AccessMode) :
     Decidable (e.waiterAt k core mode) := by
   unfold RwLockExecution.waiterAt
@@ -3919,7 +3864,7 @@ def RwLockExecution.holderAt (e : RwLockExecution) (k : Nat) (core : CoreId) : P
   core ∈ (e.stateAt k).readers ∨ (e.stateAt k).writerHeld = some core
 
 /-- `holderAt` is decidable. -/
-instance RwLockExecution.decidableHolderAt (e : RwLockExecution) (k : Nat) (core : CoreId) :
+noncomputable instance RwLockExecution.decidableHolderAt (e : RwLockExecution) (k : Nat) (core : CoreId) :
     Decidable (e.holderAt k core) := by
   unfold RwLockExecution.holderAt
   exact inferInstance
@@ -3966,7 +3911,7 @@ Strict-transition formulation: returns `none` for waiters present in
 Combined with the `e.initial = unheld` precondition that D-1.9 adopts,
 `enqueueStep` is well-defined for every waiter that appears in any
 reachable state. -/
-def RwLockExecution.enqueueStep (e : RwLockExecution)
+noncomputable def RwLockExecution.enqueueStep (e : RwLockExecution)
     (core : CoreId) (mode : AccessMode) : Option Nat :=
   (List.range (e.ops.length + 1)).find? fun k =>
     decide (k ≥ 1) &&
@@ -3976,7 +3921,7 @@ def RwLockExecution.enqueueStep (e : RwLockExecution)
 /-- **WS-SM SM2.C-defer D-1.4**: the step at which `core` is admitted as
 a holder — the smallest `k ≥ 1` such that `holderAt k core` AND
 `¬ holderAt (k-1) core`.  Same transition-edge rationale as `enqueueStep`. -/
-def RwLockExecution.admissionStep (e : RwLockExecution) (core : CoreId) : Option Nat :=
+noncomputable def RwLockExecution.admissionStep (e : RwLockExecution) (core : CoreId) : Option Nat :=
   (List.range (e.ops.length + 1)).find? fun k =>
     decide (k ≥ 1) &&
     decide (e.holderAt k core) &&
@@ -5086,7 +5031,7 @@ sev, wfe), `succeeded` is always `true`.
 Rust impl's `fetch_sub` / `fetch_and` behaviour on a `u64` field —
 including underflow (`0 - 1 = u64::MAX`) and bitmask composition
 (closes audit finding M-4). -/
-def concreteApplyOp (state : UInt64) (op : ConcreteRwLockOp) :
+noncomputable def concreteApplyOp (state : UInt64) (op : ConcreteRwLockOp) :
     UInt64 × Bool :=
   match op with
   | .load _ => (state, true)
@@ -7758,7 +7703,7 @@ holder **after** step `kEnq` — the smallest `k > kEnq` with `holderAt k core`.
 No transition-edge conjunct is needed: a core queued at `kEnq` is not a holder
 there (INV-R4, waiters disjoint from holders), so the first later step at which
 it holds *is* an edge. -/
-def RwLockExecution.admissionStepAfter (e : RwLockExecution) (core : CoreId)
+noncomputable def RwLockExecution.admissionStepAfter (e : RwLockExecution) (core : CoreId)
     (kEnq : Nat) : Option Nat :=
   (List.range (e.ops.length + 1)).find? fun k =>
     decide (kEnq < k) && decide (e.holderAt k core)
@@ -7814,7 +7759,7 @@ theorem RwLockExecution.queued_not_holder (e : RwLockExecution) (c : CoreId)
 
 /-- **WS-SM SM2.C-defer D-3.9**: the wait depth of a core queued at an
 arbitrary access mode.  `writerWaitDepth` is the `.write` instance. -/
-def queueWaitDepth (s : RwLockState) (c : CoreId) (m : AccessMode) : Nat :=
+noncomputable def queueWaitDepth (s : RwLockState) (c : CoreId) (m : AccessMode) : Nat :=
   s.waiters.idxOf (c, m) + s.readers.length + (if s.writerHeld.isSome then 1 else 0)
 
 @[simp] theorem queueWaitDepth_write (s : RwLockState) (c : CoreId) :
@@ -7822,7 +7767,7 @@ def queueWaitDepth (s : RwLockState) (c : CoreId) (m : AccessMode) : Nat :=
 
 /-- **WS-SM SM2.C-defer D-3.9**: the reader instance, named so the SM8.D
 statements about a blocked reader read as such. -/
-def readerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
+noncomputable def readerWaitDepth (s : RwLockState) (c : CoreId) : Nat :=
   queueWaitDepth s c AccessMode.read
 
 @[simp] theorem readerWaitDepth_simp (s : RwLockState) (c : CoreId) :
@@ -9186,6 +9131,51 @@ theorem rwLock_writer_cycle_budget_at_unit_cost
   rw [e.elapsed_unit_cost h_unit] at h_le
   omega
 
+/-- **WS-SX SX55.2**: a queued reader is admitted, as a reader, within
+`readerWaitDepth × (maxDelay + 1) × tCs` **cycles** of enqueueing.
+
+The reader instance of `rwLock_queued_admitted_within_cycle_budget`, named so
+the inventory lists the reader's cycle bound beside the writer's: the admission
+is the core's own (`admissionStepAfter`, the one following its enqueue) and,
+by `rwLock_reader_liveness`, it is an admission into `readers`. -/
+theorem rwLock_reader_admitted_within_cycle_budget
+    (e : RwLockExecution) (maxDelay tCs : Nat) (h_fair : FairTrace e maxDelay)
+    (h_init : e.initial = RwLockState.unheld)
+    (c : CoreId) (k_enq : Nat)
+    (h_queued : (c, AccessMode.read) ∈ (e.stateAt k_enq).waiters)
+    (h_within : k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) <
+                e.ops.length)
+    (h_no_cancel : e.noCancelIn c k_enq
+      (k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) + 1))
+    (h_cost : e.BoundedCriticalSection tCs) :
+    ∃ a, e.admissionStepAfter c k_enq = some a ∧ k_enq < a ∧
+         e.elapsed k_enq a ≤
+           readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) * tCs :=
+  rwLock_queued_admitted_within_cycle_budget e maxDelay tCs h_fair h_init c AccessMode.read
+    k_enq h_queued h_within h_no_cancel h_cost
+
+/-- **WS-SX SX55.2**: at unit cost the reader's cycle bound is its step bound
+(`rwLock_reader_admissionStepAfter_bounded`), as
+`rwLock_writer_cycle_budget_at_unit_cost` is for the writer. -/
+theorem rwLock_reader_cycle_budget_at_unit_cost
+    (e : RwLockExecution) (maxDelay : Nat) (h_fair : FairTrace e maxDelay)
+    (h_init : e.initial = RwLockState.unheld)
+    (c : CoreId) (k_enq : Nat)
+    (h_queued : (c, AccessMode.read) ∈ (e.stateAt k_enq).waiters)
+    (h_within : k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) <
+                e.ops.length)
+    (h_no_cancel : e.noCancelIn c k_enq
+      (k_enq + readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) + 1))
+    (h_unit : e.stepCost = fun _ => 1) :
+    ∃ a, e.admissionStepAfter c k_enq = some a ∧ k_enq < a ∧
+         a - k_enq ≤ readerWaitDepth (e.stateAt k_enq) c * (maxDelay + 1) := by
+  obtain ⟨a, h_eq, h_gt, h_le⟩ :=
+    rwLock_reader_admitted_within_cycle_budget e maxDelay 1 h_fair h_init c k_enq
+      h_queued h_within h_no_cancel (fun k => by rw [h_unit]; exact Nat.le_refl 1)
+  refine ⟨a, h_eq, h_gt, ?_⟩
+  rw [e.elapsed_unit_cost h_unit] at h_le
+  omega
+
 -- ============================================================================
 -- §Z — Mode-indexed ops and the per-word holder predicate
 -- ============================================================================
@@ -9249,7 +9239,7 @@ def RwLockState.coreHolds (s : RwLockState) (c : CoreId)
   | .write => s.writerHeld = some c
 
 /-- WS-SM SM3.C.4: `RwLockState.coreHolds` is decidable. -/
-instance RwLockState.coreHolds_decidable (s : RwLockState) (c : CoreId)
+noncomputable instance RwLockState.coreHolds_decidable (s : RwLockState) (c : CoreId)
     (mode : AccessMode) : Decidable (s.coreHolds c mode) := by
   unfold RwLockState.coreHolds
   cases mode <;> exact inferInstance

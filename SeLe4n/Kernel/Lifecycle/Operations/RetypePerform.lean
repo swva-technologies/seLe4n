@@ -170,7 +170,7 @@ noncomputable def CarveRequest.ofWords (k n : Nat) (dom : SeLe4n.DomainId)
   | _ => .schedContext n
 
 /-- A request's kind code. -/
-def CarveRequest.kindWord : CarveRequest → Nat
+noncomputable def CarveRequest.kindWord : CarveRequest → Nat
   | .frame => 0
   | .untyped _ => 1
   | .vspaceRoot => 2
@@ -184,7 +184,7 @@ def CarveRequest.kindWord : CarveRequest → Nat
   | .asidPool _ => 10
 
 /-- A request's size or radix word (`0` for a fixed-size kind). -/
-def CarveRequest.sizeWord : CarveRequest → Nat
+noncomputable def CarveRequest.sizeWord : CarveRequest → Nat
   | .untyped b => b
   | .cnode r _ => r
   | .schedContext b => b
@@ -192,12 +192,12 @@ def CarveRequest.sizeWord : CarveRequest → Nat
   | _ => 0
 
 /-- A request's domain word (`dom0` for a kind other than a thread). -/
-def CarveRequest.domainWord (dom0 : SeLe4n.DomainId) : CarveRequest → SeLe4n.DomainId
+noncomputable def CarveRequest.domainWord (dom0 : SeLe4n.DomainId) : CarveRequest → SeLe4n.DomainId
   | .tcb d _ => d
   | _ => dom0
 
 /-- A request's core word (`core0` for a kind other than a thread). -/
-def CarveRequest.coreWord (core0 : SeLe4n.Kernel.Concurrency.CoreId) :
+noncomputable def CarveRequest.coreWord (core0 : SeLe4n.Kernel.Concurrency.CoreId) :
     CarveRequest → SeLe4n.Kernel.Concurrency.CoreId
   | .tcb _ c => c
   | _ => core0
@@ -322,7 +322,7 @@ line, so the carve's new cells are built here alone. -/
        | 7 => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
        | 10 => carvedAsidPoolHeapBytes
        | _ => carvedObjectHeapBytes)
-      + storeInsertGrowHeapBytes st.objects childId ≤ st.machine.kernelHeapFreeBytes)
+      ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
 
 section CarveWords
 variable (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
@@ -404,11 +404,13 @@ theorem CarveRequest.heapAdmittedW_eq (st : SystemState) (childId : SeLe4n.ObjId
 end CarveWords
 
 /-- **`untypedRetypePerformWords` read off the request's words**, so no request
-is built: the compiled carve's writes. -/
+is built: the compiled carve's writes.  WS-UC UC6: the child's id has a slot
+(`hRoom`, from the carve's admission, `untypedRetypeAdmittedCode_room`), so the
+object is stored without growing the store (`storedStateRoom`). -/
 def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (childId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (st : SystemState) : SystemState :=
+    (st : SystemState) (hRoom : childId.val < st.objects.capacity) : SystemState :=
   match SystemState.lookupSlotCap st ⟨srcCnode, srcSlot⟩ with
   | some utCap =>
     match utCap.target with
@@ -426,7 +428,7 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
         let newObj := CarveRequest.objectW childId ut idx k n dom core
         let base := (untypedNextFrame ut idx).base
         let isDevice := ut.isDevice
-        let st2 := storedState childId newObj st
+        let st2 := storedStateRoom childId newObj st hRoom
         let st3 := st2.storeCNodeWith srcCnode
           (·.setFreeIndexCellsWord srcSlot (idxW + sizeW))
         ((CarveRequest.storeCapW (CarveRequest.scrubAtW st3 base isDevice k) dstCnode dstSlot
@@ -454,6 +456,16 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     | _ => false
   | none => false
 
+/-- An admitted carve's child id has a slot of the object store. -/
+theorem untypedRetypeAdmittedCode_room {st : SystemState} {src dst : CSpaceAddr}
+    {childId : SeLe4n.ObjId} {k n : Nat} (h : untypedRetypeAdmittedCode st src dst childId k n = true) :
+    childId.val < st.objects.capacity := by
+  unfold untypedRetypeAdmittedCode CarveRequest.heapAdmittedW at h
+  simp only [Bool.and_eq_true] at h
+  have := h.1.2
+  unfold SeLe4n.Model.ObjectStore.fits at this
+  simpa [SeLe4n.Model.ObjectStore.capacity] using this
+
 theorem untypedRetypeAdmittedCode_eq (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (dom0 : SeLe4n.DomainId) (core0 : SeLe4n.Kernel.Concurrency.CoreId)
     (req : CarveRequest) :
@@ -480,10 +492,12 @@ theorem untypedRetypePerformCode_eq_words (srcCnode : SeLe4n.ObjId) (srcSlot : S
     (st : SystemState)
     (hAdm : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ childId k n
       = true) :
-    untypedRetypePerformCode srcCnode srcSlot dstCnode dstSlot childId k n dom core st =
+    untypedRetypePerformCode srcCnode srcSlot dstCnode dstSlot childId k n dom core st
+        (untypedRetypeAdmittedCode_room hAdm) =
       untypedRetypePerformWords srcCnode srcSlot dstCnode dstSlot childId
         (CarveRequest.ofWords k n dom core) st := by
   unfold untypedRetypePerformCode untypedRetypePerformWords
+  simp only [← storedState_eq_room]
   unfold untypedRetypeAdmittedCode at hAdm
   cases hL : SystemState.lookupSlotCap st ⟨srcCnode, srcSlot⟩ with
   | none => rfl
@@ -529,7 +543,9 @@ theorem untypedRetypePerformCode_eq (src dst : CSpaceAddr) (childId : SeLe4n.Obj
     (req : CarveRequest) (st : SystemState)
     (hAdm : untypedRetypeAdmittedAt st src dst childId req = true) :
     untypedRetypePerformCode src.cnode src.slot dst.cnode dst.slot childId req.kindWord
-        req.sizeWord (req.domainWord dom0) (req.coreWord core0) st =
+        req.sizeWord (req.domainWord dom0) (req.coreWord core0) st
+        (untypedRetypeAdmittedCode_room
+          (by rw [untypedRetypeAdmittedCode_eq st src dst childId dom0 core0 req]; exact hAdm)) =
       untypedRetypePerformAt src dst childId req st := by
   rw [untypedRetypePerformCode_eq_words _ _ _ _ _ _ _ _ _ _
       (by rw [← untypedRetypeAdmittedCode_eq st src dst childId dom0 core0 req] at hAdm
@@ -570,12 +586,13 @@ theorem CarveRequest.heapAdmittedW_words (st : SystemState) (childId : SeLe4n.Ob
 `untypedRetypeRefusalCode`) at the request's own words.  A thread request's
 domain and core are its own; any other kind carries none, so the defaults
 below are never read. -/
-def untypedRetypeObjectCode (src : CSpaceAddr) (childId : SeLe4n.ObjId)
+noncomputable def untypedRetypeObjectCode (src : CSpaceAddr) (childId : SeLe4n.ObjId)
     (dst : CSpaceAddr) (req : CarveRequest) : Kernel Unit :=
   fun st =>
-    if untypedRetypeAdmittedCode st src dst childId req.kindWord req.sizeWord then
+    if h : untypedRetypeAdmittedCode st src dst childId req.kindWord req.sizeWord = true then
       .ok ((), untypedRetypePerformCode src.cnode src.slot dst.cnode dst.slot childId
-        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) st)
+        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) st
+        (untypedRetypeAdmittedCode_room h))
     else
       .error (untypedRetypeRefusalCode st src dst childId req.kindWord req.sizeWord)
 
@@ -586,9 +603,9 @@ kernel's own word checks and writes. -/
     @untypedRetypeObject = @untypedRetypeObjectCode := by
   funext src childId dst req st
   unfold untypedRetypeObject untypedRetypeObjectCode
-  rw [untypedRetypeAdmittedCode_eq st src dst childId default default req,
-    untypedRetypeRefusalCode_eq st src dst childId default default req]
-  split
-  · rename_i hA
-    rw [untypedRetypePerformCode_eq src dst childId default default req st hA]
-  · rfl
+  have hE := untypedRetypeAdmittedCode_eq st src dst childId default default req
+  rw [untypedRetypeRefusalCode_eq st src dst childId default default req]
+  by_cases hA : untypedRetypeAdmittedAt st src dst childId req = true
+  · rw [ite_eq_left hA, dite_eq_left (hE ▸ hA),
+      untypedRetypePerformCode_eq src dst childId default default req st hA]
+  · rw [ite_eq_right hA, dite_eq_right (by rw [hE]; exact hA)]

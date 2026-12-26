@@ -732,7 +732,7 @@ Each walk reads the contexts directly, with no link function built, and is
 the corresponding `ReleaseChain` walk over `releaseNextOn` / `releaseAtOn`. -/
 
 /-- The contexts read from code `h` along core `c`'s links, at most `f` of them. -/
-def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt64 → List SeLe4n.SchedContextId
+noncomputable def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt64 → List SeLe4n.SchedContextId
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: releaseWalk st c f (st.releaseNextOn c (decode h))
 
@@ -1798,7 +1798,7 @@ theorem releaseInsertOn_refined {st : SystemState} (h : st.releaseQueueRefined) 
 /-- WS-ZA ZA6.3: core `c`'s release queue as entries, read along the links:
 each context with the release time its link holds.  Builds a list, so it is
 for test readers (the suites), not a kernel entry. -/
-def releaseEntriesOn (st : SystemState) (c : CoreId) : List (SeLe4n.SchedContextId × UInt64) :=
+noncomputable def releaseEntriesOn (st : SystemState) (c : CoreId) : List (SeLe4n.SchedContextId × UInt64) :=
   (st.releaseWalk c (st.scheduler.releaseCountOnCore c) (st.scheduler.releaseHeadOnCore c)).map
     fun s => (s, st.releaseAtOn c s)
 

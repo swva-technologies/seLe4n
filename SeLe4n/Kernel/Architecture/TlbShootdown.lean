@@ -239,6 +239,7 @@ structure TlbShootdownDescriptor where
   op : TlbInvalidation
   initiator : CoreId
   generation : Nat
+
   deriving DecidableEq
 
 /-- `TlbShootdownDescriptor`'s default, for proofs only: no kernel code asks for one, so it
@@ -557,7 +558,7 @@ through the operations, never the raw setter. -/
 def pendingBounded (st : TlbShootdownState) : Prop :=
   ∀ c : CoreId, (st.pendingOnCore c).length ≤ maxPendingPerCore
 
-instance (st : TlbShootdownState) : Decidable (pendingBounded st) :=
+noncomputable instance (st : TlbShootdownState) : Decidable (pendingBounded st) :=
   inferInstanceAs (Decidable (∀ c : CoreId,
     (st.pendingOnCore c).length ≤ maxPendingPerCore))
 
@@ -577,7 +578,7 @@ acknowledging the round about to open. -/
 def ackBounded (st : TlbShootdownState) : Prop :=
   ∀ c : CoreId, st.ackedGenOnCore c ≤ st.roundGeneration
 
-instance (st : TlbShootdownState) : Decidable (ackBounded st) :=
+noncomputable instance (st : TlbShootdownState) : Decidable (ackBounded st) :=
   inferInstanceAs (Decidable (∀ c : CoreId, st.ackedGenOnCore c ≤ _))
 
 /-- **WS-SM SM7.A.3**: every core has acknowledged at or beyond the round
@@ -629,7 +630,7 @@ boot state satisfies it (`initial_shootdownQuiescent`). -/
 def shootdownQuiescent (st : TlbShootdownState) : Prop :=
   (∀ c : CoreId, st.pendingOnCore c = []) ∧ allAcked st
 
-instance (st : TlbShootdownState) : Decidable (shootdownQuiescent st) :=
+noncomputable instance (st : TlbShootdownState) : Decidable (shootdownQuiescent st) :=
   inferInstanceAs (Decidable ((∀ c : CoreId, st.pendingOnCore c = []) ∧
     allAcked st))
 /-! ### The acknowledgment mark is not a serviced prefix
@@ -737,7 +738,7 @@ pending-shootdown lock discipline (SM7.B.7) before firing the
 `.tlbShootdownReq` SGI; an unexpected `none` is a protocol invariant
 violation the caller must treat as fatal (the queues are sized so a
 serialised initiator can never legitimately hit the bound). -/
-def enqueueShootdown (st : TlbShootdownState) (target : CoreId)
+noncomputable def enqueueShootdown (st : TlbShootdownState) (target : CoreId)
     (d : TlbShootdownDescriptor) : Option TlbShootdownState :=
   if (st.pendingOnCore target).length < maxPendingPerCore then
     some (st.setPendingOnCore target (st.pendingOnCore target ++ [d]))
@@ -1222,7 +1223,7 @@ acknowledging, so the ack is a separate `acknowledgeShootdown` step —
 fusing them here would let the pure model claim an acknowledgment the
 runtime had not yet earned, breaking the SM7.B.4 release-acquire
 correspondence. -/
-def drainShootdowns (st : TlbShootdownState) (c : CoreId) :
+noncomputable def drainShootdowns (st : TlbShootdownState) (c : CoreId) :
     List TlbShootdownDescriptor × TlbShootdownState :=
   (st.pendingOnCore c, st.setPendingOnCore c [])
 
@@ -1746,7 +1747,7 @@ posting fold stamps every descriptor of the round with the resulting
 value.  The counter is monotone (nothing in this module decreases it),
 so generations are allocated `1, 2, 3, …` in commit order and a
 descriptor's generation totally orders it against every other round. -/
-def beginShootdownRound (st : TlbShootdownState) (initiator : CoreId) :
+noncomputable def beginShootdownRound (st : TlbShootdownState) (initiator : CoreId) :
     TlbShootdownState :=
   { st with roundGeneration := st.roundGeneration + 1 }.setAckedGenOnCore
     initiator (st.roundGeneration + 1)
@@ -2162,7 +2163,7 @@ then `acknowledgeShootdown`.  The composition exists so round-level
 theorems (`shootdownRound_restores_quiescent`) can fold one step per
 target; `completeShootdownOnCore_eq` pins it to the two-step form the
 runtime actually takes. -/
-def completeShootdownOnCore (st : TlbShootdownState) (c : CoreId) :
+noncomputable def completeShootdownOnCore (st : TlbShootdownState) (c : CoreId) :
     TlbShootdownState :=
   acknowledgeShootdown (drainShootdowns st c).2 c st.roundGeneration
 
@@ -2269,7 +2270,7 @@ with a concurrently-posted round's descriptors still pending: the
 queues were generation-selective but the acknowledgment was not.
 Acknowledging `hi` says exactly what was discharged, which is what the
 runtime's `acked_gen` has said since the same review's P1 fix. -/
-def completeShootdownOnCoreInWindow (st : TlbShootdownState) (c : CoreId)
+noncomputable def completeShootdownOnCoreInWindow (st : TlbShootdownState) (c : CoreId)
     (lo hi : Nat) : TlbShootdownState :=
   acknowledgeShootdown (drainShootdownsInWindow st c lo hi).2 c hi
 
@@ -2647,7 +2648,7 @@ noncomputable instance : LT ShootdownQueueLockId := ⟨fun a b => a.core.val < b
 instance (a b : ShootdownQueueLockId) : Decidable (a ≤ b) :=
   inferInstanceAs (Decidable (a.core.val ≤ b.core.val))
 
-instance (a b : ShootdownQueueLockId) : Decidable (a < b) :=
+noncomputable instance (a b : ShootdownQueueLockId) : Decidable (a < b) :=
   inferInstanceAs (Decidable (a.core.val < b.core.val))
 /-- **WS-SM SM7.A**: the queue-lock order is reflexive. -/
 theorem le_refl (a : ShootdownQueueLockId) : a ≤ a := Nat.le_refl _

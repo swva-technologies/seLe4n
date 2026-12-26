@@ -675,7 +675,7 @@ Relocated for the reason `notificationSignalWriteSet`'s docstring gives: the
 scheduler-domain footprint below is production and
 `InformationFlow/NonInterferenceCrossCore.lean`, where this was declared, is
 staged and imports `Kernel.API`. -/
-def endpointSendWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointSendWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (executingCore : CoreId) : List CoreId :=
   match endpointCallReceiver? st endpointId with
   | some receiver => [determineTargetCore st receiver]

@@ -266,7 +266,7 @@ seams; LS3.1 renames this one to `withLockSet` with its anchors.  Every theorem 
 state over the word-level bracket is restated over this one in LS2.1, with
 the lock-write-invisibility hypotheses gone: here the kernel half of the
 result *is* the action's, by `rfl`. -/
-def withLockSet {α : Type} (S : LockSet) (core : CoreId)
+noncomputable def withLockSet {α : Type} (S : LockSet) (core : CoreId)
     (action : SystemState → SystemState × α) (s : LockedSystemState) :
     LockedSystemState × α :=
   let (postAction, result) := action s.kernel

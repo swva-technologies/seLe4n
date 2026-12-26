@@ -49,7 +49,7 @@ instance : LawfulBEq PagePermissions where
 /-- T6-A/M-NEW-6: Explicit read-only permissions — least-privilege default for VSpace map
 operations. Callers must explicitly request write or execute permissions.
 Fields: `read := true`, all others `false` except `cacheable := true`. -/
-def PagePermissions.readOnly : PagePermissions :=
+noncomputable def PagePermissions.readOnly : PagePermissions :=
   { read := true, write := false, execute := false, user := false, cacheable := true }
 
 /-- WS-H11/H-02: W^X policy — a page permission set must not have both write and execute. -/
@@ -81,7 +81,7 @@ def PagePermissions.ofNat (n : Nat) : PagePermissions :=
 
 /-- WS-K-D: Encode `PagePermissions` as a `Nat` bitfield.
 Companion to `ofNat` for round-trip proofs. -/
-def PagePermissions.toNat (p : PagePermissions) : Nat :=
+noncomputable def PagePermissions.toNat (p : PagePermissions) : Nat :=
   (if p.read then 1 else 0) |||
   (if p.write then 2 else 0) |||
   (if p.execute then 4 else 0) |||
@@ -330,7 +330,7 @@ both addresses page-aligned, the key a hardware walk reaches.  Whether the
 address is already mapped is the caller's question, asked of the leaf entry
 (`vspaceMapPage`), as seL4 asks `pte_ptr_get_present`.  Computes nothing past
 its two checks. -/
-def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
+noncomputable def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Option VSpaceRoot :=
   if !perms.wxCompliant then none
   else if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
@@ -552,7 +552,7 @@ descriptor can name, and the one every carve that creates a frame produces. -/
 def wellFormed (f : FrameObject) : Prop :=
   f.base.toNat % SeLe4n.pageBytes = 0
 
-instance (f : FrameObject) : Decidable f.wellFormed :=
+noncomputable instance (f : FrameObject) : Decidable f.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
 
 /-- **WS-SX SX43 (D72): the frame's mode refuses a mapping granting the right
@@ -730,7 +730,7 @@ and the one every carve produces. -/
 def wellFormed (p : PageTableObject) : Prop :=
   p.base.toNat % SeLe4n.pageBytes = 0
 
-instance (p : PageTableObject) : Decidable p.wellFormed :=
+noncomputable instance (p : PageTableObject) : Decidable p.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
 
 end PageTableObject
@@ -759,7 +759,7 @@ theorem VSpaceRoot.beq_refl (a : VSpaceRoot) : (a == a) = true := by
 namespace CNode
 
 
-def empty : CNode :=
+noncomputable def empty : CNode :=
   ofSlots 0 []
 
 /-- Construct an empty CNode of radix `rw` (`2 ^ rw` slots). -/
@@ -1035,7 +1035,7 @@ theorem allSlots_eq_true_iff (node : CNode) (p : SeLe4n.Slot → Capability → 
   foldCells_and_eq_true_iff node p
 
 /-- WS-ZA ZA5.3: how many slots hold a capability, counted over the slot array. -/
-def occupiedCount (node : CNode) : Nat :=
+noncomputable def occupiedCount (node : CNode) : Nat :=
   node.foldCells 0 fun n _ _ => n + 1
 
 theorem foldCellsGo_count_le (node : CNode) :
@@ -1724,7 +1724,7 @@ frame mapping?**  Destroying such a capability owes the unmapping of what it
 mapped (`cspaceDeleteSlotFinalising`), which a CNode's destruction by retype does
 not perform, so the retype refuses a CNode for which this holds — delete those
 capabilities first. -/
-def holdsFrameMappingRecord (node : CNode) : Bool :=
+noncomputable def holdsFrameMappingRecord (node : CNode) : Bool :=
   node.caps.view.any fun e => e.any (·.mapping.isSome)
 
 /-- A CNode's slot count is within the word. -/
@@ -1739,7 +1739,7 @@ abbrev revokeTargetLocalKeeps (sourceSlot : SeLe4n.Slot) (target : CapTarget)
   s == sourceSlot || !(c.target == target)
 
 /-- WS-ZA ZA5.3: keep the slots whose capability satisfies `f`. -/
-def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode :=
+noncomputable def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode :=
   let caps := node.caps.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))
   { node with
     caps := caps
@@ -1767,7 +1767,7 @@ theorem cells_filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Boo
 /-- WS-ZA ZA5.3 part 4: the CNode with every derivation link cleared.  The
 information-flow projection reads a CNode through this, so the links, like the
 derivation tree they encode, are never observable. -/
-def withoutLinks (node : CNode) : CNode :=
+noncomputable def withoutLinks (node : CNode) : CNode :=
   { node with
     links := WordArray.zeros (slotLinkWords * 2 ^ node.radixWidth)
       (by have := node.fits; unfold slotLinkWords; omega)
@@ -1817,7 +1817,7 @@ seL4's `cteRevoke` (read at `13.0.0`).  What still calls this is the local
 `cspaceRevoke`, an internal operation.
 
 WS-G5/F-P03: Inherently O(m) (filter-by-target), over the slot array (`filterSlots`). -/
-def revokeTargetLocal (node : CNode) (sourceSlot : SeLe4n.Slot) (target : CapTarget) : CNode :=
+noncomputable def revokeTargetLocal (node : CNode) (sourceSlot : SeLe4n.Slot) (target : CapTarget) : CNode :=
   node.filterSlots (revokeTargetLocalKeeps sourceSlot target)
 
 -- ============================================================================
@@ -3824,7 +3824,7 @@ namespace KernelObjectType
 
 /-- R7-E/L-10: Numeric encoding of kernel object types, matching the syscall ABI.
     These tag values must be stable across ABI versions. -/
-def toNat : KernelObjectType → Nat
+noncomputable def toNat : KernelObjectType → Nat
   | .tcb => 0
   | .endpoint => 1
   | .notification => 2
@@ -4016,7 +4016,7 @@ The match has **no** wildcard: a kernel object that starts carrying its own id
 must be classified here, rather than silently answering `true`.  The six that
 carry none answer `true` because the question does not arise for them, which is
 a different fact from "not checked". -/
-def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
+noncomputable def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
   match obj with
   | .tcb t => t.tid.toObjId == key
   | .schedContext sc => sc.scId.toObjId == key
@@ -4032,7 +4032,7 @@ def embeddedIdentityMatches (obj : KernelObject) (key : SeLe4n.ObjId) : Bool :=
 
 set_option compiler.extract_closed false in
 /-- T5-C: `wellFormed` is decidable for all object kinds, enabling runtime validation. -/
-instance (obj : KernelObject)
+noncomputable instance (obj : KernelObject)
     (objects : SeLe4n.ObjId → Option KernelObject) :
     Decidable (obj.wellFormed objects) := by
   unfold wellFormed

@@ -84,11 +84,11 @@ structure PerCoreTimerTheorem where
   category    : PerCoreTimerCategory
 
 /-- The default entry spells the empty string twice: `1` packs no digits. -/
-instance : Inhabited PerCoreTimerTheorem :=
+noncomputable instance : Inhabited PerCoreTimerTheorem :=
   ⟨{ descriptionKey := 1, identifierKey := 1, _elabCheck := (), category := default }⟩
 
 /-- The entry's description, unpacked from its key. -/
-def PerCoreTimerTheorem.description (t : PerCoreTimerTheorem) : String := stringOfPacked t.descriptionKey
+noncomputable def PerCoreTimerTheorem.description (t : PerCoreTimerTheorem) : String := stringOfPacked t.descriptionKey
 
 /-- The entry's fully-qualified name, unpacked from its key. -/
 def PerCoreTimerTheorem.identifier (t : PerCoreTimerTheorem) : String := stringOfPacked t.identifierKey

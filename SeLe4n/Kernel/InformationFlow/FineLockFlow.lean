@@ -122,7 +122,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId numCores RwLockState RwLockOp 
 /-- SM8.D.1: **writing an arbitrary word into the ghost lock table** at key `k`
 — free, write-held by any core, read-held by any set of cores, with any queue
 of waiters.  The form D.1, D.2 and D.3 quantify over. -/
-def setLockAt (s : LockedSystemState) (k : LockKey) (l : RwLockState) : LockedSystemState :=
+noncomputable def setLockAt (s : LockedSystemState) (k : LockKey) (l : RwLockState) : LockedSystemState :=
   { s with locks := s.locks.update k (fun _ => l) }
 
 /-- SM8.D.1: **the state-level relation** — this step wrote nothing but the
@@ -183,7 +183,7 @@ index is a proof-only ghost) and the per-object *kind*, and a step that moved
 either moved the kernel state.  So a `false` here is a genuine refutation, which
 is what a test needs; a `true` is necessary and not sufficient
 (`lockWritesOnly_lockWritesOnlyCheck`). -/
-def lockWritesOnlyCheck (s s' : LockedSystemState) : Bool :=
+noncomputable def lockWritesOnlyCheck (s s' : LockedSystemState) : Bool :=
   (s'.kernel.objectIds == s.kernel.objectIds) &&
     s.kernel.objectIds.all (fun oid =>
       (s'.kernel.getObjectType? oid) == (s.kernel.getObjectType? oid))
@@ -368,7 +368,7 @@ queue position plus current holders — and SM2.C-defer D-3.9's
 for a queued reader exactly as for a queued writer.  Each unit of depth costs at
 most `maxDelay + 1` steps by SM2.C-defer D-3.6, so this product is the whole
 wait. -/
-def lockContentionDelayBound (maxDelay : Nat) : Nat := (numCores - 1) * (maxDelay + 1)
+noncomputable def lockContentionDelayBound (maxDelay : Nat) : Nat := (numCores - 1) * (maxDelay + 1)
 
 /-- SM8.D.3: **the alphabet of one contention observation** — every reachable
 delay, plus one code for "not admitted within the recorded execution".
@@ -377,7 +377,7 @@ delay, plus one code for "not admitted within the recorded execution".
 `0 … bound` inclusive (that is `bound + 1` values) and code `0` is reserved for
 the un-admitted case, so that an observation which carries no delay is not
 confused with one that carries a delay of zero. -/
-def lockContentionAlphabet (maxDelay : Nat) : Nat := lockContentionDelayBound maxDelay + 2
+noncomputable def lockContentionAlphabet (maxDelay : Nat) : Nat := lockContentionDelayBound maxDelay + 2
 
 /-- SM8.D.3: **the observation a contending core makes** — the delay between
 enqueueing on a lock at step `enqueueStep` and being admitted to it, or `none`
@@ -394,7 +394,7 @@ property that rules that out.
 This is CC-5 as a value.  Nothing else about the lock reaches the core: §3.1 and
 §3.2 above prove the state carries no information at all, so this delay is the
 channel's *entire* content. -/
-def lockContentionObservation (e : SeLe4n.Kernel.Concurrency.RwLockExecution) (c : CoreId)
+noncomputable def lockContentionObservation (e : SeLe4n.Kernel.Concurrency.RwLockExecution) (c : CoreId)
     (enqueueStep : Nat) : Option Nat :=
   (e.admissionStepAfter c enqueueStep).map (fun admitStep => admitStep - enqueueStep)
 
@@ -453,7 +453,7 @@ theorem lockContentionObservation_is_own_acquisition
 
 /-- SM8.D.3: the observation as a single natural number, with `0` reserved for
 "no admission in this execution". -/
-def lockContentionCode (e : SeLe4n.Kernel.Concurrency.RwLockExecution) (c : CoreId)
+noncomputable def lockContentionCode (e : SeLe4n.Kernel.Concurrency.RwLockExecution) (c : CoreId)
     (enqueueStep : Nat) : Nat :=
   match lockContentionObservation e c enqueueStep with
   | some delay => delay + 1
@@ -724,7 +724,7 @@ theorem lockContentionAlphabet_at_release_budget :
 
 /-- SM8.D.3: an execution in which core 0 takes the write lock and never
 releases it, and core 1 queues behind it forever. -/
-def starvingExecution : SeLe4n.Kernel.Concurrency.RwLockExecution :=
+noncomputable def starvingExecution : SeLe4n.Kernel.Concurrency.RwLockExecution :=
   { initial := RwLockState.unheld
     ops := [.tryAcquireWrite bootCoreId, .tryAcquireWrite ⟨1, by decide⟩]
     initial_reachable := .base
@@ -800,11 +800,11 @@ theorem starvingExecution_writer_never_releases (k : Nat) (hk : 1 ≤ k) :
 /-- The contending core the non-closure witness OBSERVES, in both traces.
 Not private: the claim rests on both readings being this core's, and the suite
 checks that rather than taking it on trust. -/
-def waiterCore : CoreId := ⟨1, by decide⟩
+noncomputable def waiterCore : CoreId := ⟨1, by decide⟩
 
 /-- The core queued **ahead** of `waiterCore` in the two-waiter trace — never the
 one observed. -/
-def aheadCore : CoreId := ⟨2, by decide⟩
+noncomputable def aheadCore : CoreId := ⟨2, by decide⟩
 
 private def padCore : CoreId := ⟨3, by decide⟩
 
@@ -812,7 +812,7 @@ private def padCore : CoreId := ⟨3, by decide⟩
 admitted by core 0's release — a delay of one step.  The trailing no-ops
 (`releaseRead` on a core that never read-held) make the trace long enough for the
 bound's own `hWithin` premise. -/
-def singleWaiterExecution : SeLe4n.Kernel.Concurrency.RwLockExecution :=
+noncomputable def singleWaiterExecution : SeLe4n.Kernel.Concurrency.RwLockExecution :=
   { initial := RwLockState.unheld
     ops := [ .tryAcquireWrite bootCoreId, .tryAcquireWrite waiterCore
            , .releaseWrite bootCoreId, .releaseWrite waiterCore
@@ -834,7 +834,7 @@ The enqueue order is what carries the finding: `aheadCore` goes in first, so the
 core observed in both traces is `waiterCore` in both.  Reading a second waiter's
 code here instead would compare two observers and show only that the code depends
 on which core you are. -/
-def twoWaiterExecution : SeLe4n.Kernel.Concurrency.RwLockExecution :=
+noncomputable def twoWaiterExecution : SeLe4n.Kernel.Concurrency.RwLockExecution :=
   { initial := RwLockState.unheld
     ops := [ .tryAcquireWrite bootCoreId, .tryAcquireWrite aheadCore
            , .tryAcquireWrite waiterCore
@@ -958,7 +958,7 @@ def lockContentionRun (maxDelay : Nat) (e : SeLe4n.Kernel.Concurrency.RwLockExec
     e.noCancelIn c k (k + lockContentionDelayBound maxDelay + 1)
 
 /-- SM8.D.3: the sequence of codes a contending core reads off a run. -/
-def lockContentionTrace (e : SeLe4n.Kernel.Concurrency.RwLockExecution) (c : CoreId)
+noncomputable def lockContentionTrace (e : SeLe4n.Kernel.Concurrency.RwLockExecution) (c : CoreId)
     (enqueueSteps : List Nat) : List Nat :=
   enqueueSteps.map (lockContentionCode e c)
 
@@ -1301,14 +1301,14 @@ if the object's integrity is no greater than the subject's (no write-up).
 The argument order is the one `securityFlowsTo` uses: a flow `src → dst`
 checks `integrityFlowsTo dst.integrity src.integrity`, so a *write into* `oid`
 by `subject` checks the object's integrity against the subject's. -/
-def bibaWritePermitted (ctx : LabelingContext) (subject : SecurityLabel)
+noncomputable def bibaWritePermitted (ctx : LabelingContext) (subject : SecurityLabel)
     (oid : SeLe4n.ObjId) : Bool :=
   bibaIntegrityFlowsTo (ctx.objectLabelOf oid).integrity subject.integrity
 
 /-- SM8.D.4: seLe4n's own (authority-flow) write rule, in the same position —
 `integrityFlowsTo`, which admits untrusted → trusted and denies trusted →
 untrusted, the deliberate reversal U6-I documents. -/
-def authorityWritePermitted (ctx : LabelingContext) (subject : SecurityLabel)
+noncomputable def authorityWritePermitted (ctx : LabelingContext) (subject : SecurityLabel)
     (oid : SeLe4n.ObjId) : Bool :=
   integrityFlowsTo (ctx.objectLabelOf oid).integrity subject.integrity
 
@@ -1319,7 +1319,7 @@ Witness: an all-trusted object labelling with an untrusted subject.  Standard
 BIBA forbids the write (no write-up); seLe4n's authority direction permits it
 (authority receipt).  This is `integrityFlowsTo_is_not_biba` lifted to the write
 rules the section is stated over. -/
-def writeRulesWitnessContext : LabelingContext :=
+noncomputable def writeRulesWitnessContext : LabelingContext :=
   { objectLabels := LabelMap.const <| SecurityLabel.kernelTrusted
     threadLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
     endpointLabels := LabelMap.const <| SecurityLabel.publicLabel }
@@ -1470,7 +1470,7 @@ takes — commit the post-state on success, keep the pre-state on failure.
 
 This is the runtime's own convention (`Platform.FFI`'s commit seam installs the
 post-state only for `.ok`), lifted so the bracket and the entry compose. -/
-def commitKernelAction {α : Type} (k : Kernel α) (s : SystemState) :
+noncomputable def commitKernelAction {α : Type} (k : Kernel α) (s : SystemState) :
     SystemState × Except KernelError α :=
   match k s with
   | .ok (a, s') => (s', .ok a)
@@ -2044,7 +2044,7 @@ core**, read that thread's registers, decode them against the layout — and
 returns `none` wherever the entry itself would fail.  It exists so the declared
 footprint can be resolved from the *same* decode the entry executes, rather than
 from arguments a caller supplies alongside it. -/
-def entryDecode (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
+noncomputable def entryDecode (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
     (executingCore : CoreId) (regCount : Nat) (s : SystemState) :
     Option (SeLe4n.ThreadId × SyscallDecodeResult) :=
   if isInsecureDefaultContext ctx then none
@@ -2191,7 +2191,7 @@ declares nothing and the caller keeps its coarser serialisation.
 `resolveAddressBits` is run for the *guard* only; the capability itself still
 comes from `syscallLookupCap`, so the target stays the one the live arm reads
 rather than something this module computes for itself. -/
-def entryCapTarget (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (s : SystemState) :
+noncomputable def entryCapTarget (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (s : SystemState) :
     Option SeLe4n.ThreadId :=
   match s.getTcb? tid with
   | none => none
@@ -2829,14 +2829,14 @@ reason was false: it said the object-domain syscall footprints hold
 table key — and the two domains were never two locks, and
 the seam acquires **one** unified footprint (`declaredUnifiedLockSetForAbiEntry`)
 rather than nesting two brackets that would take that word twice. -/
-def declaredFootprintUncoveredDomains : List (UncoveredLockDomain × String) :=
+noncomputable def declaredFootprintUncoveredDomains : List (UncoveredLockDomain × String) :=
   [(.taintWordsPerKeyCommit, "SM10.1 (fine-lock Track D)"),
 ]
 
 /-- SM8.D.5: the exhaustive list of uncovered domains, in the shape the claim
 inventory uses — so completeness can be quantified over the *constructors*
 rather than compared against a literal. -/
-def UncoveredLockDomain.all : List UncoveredLockDomain :=
+noncomputable def UncoveredLockDomain.all : List UncoveredLockDomain :=
   [.taintWordsPerKeyCommit]
 
 /-- SM8.D.5: every constructor is listed.  This is the clause a literal
@@ -2891,7 +2891,7 @@ plan; it was not enforced.  It is now: reliance is gated on this flag,
 `true` by emptying the inventory, and `fineLockDisciplineComplete_is_false` pins
 that it has not.  A cut that enables SM3.C.9's fine locks while a domain is still
 registered has to delete an entry it cannot honestly delete. -/
-def fineLockDisciplineComplete : Bool :=
+noncomputable def fineLockDisciplineComplete : Bool :=
   declaredFootprintUncoveredDomains.isEmpty
 
 /-- SM8.D.5 (PR #873 round 6): **it is false today**, and this is the pin that
@@ -3143,7 +3143,7 @@ inductive FineLockClaimId where
   | contentionChannelRegistered
   deriving DecidableEq
 
-def FineLockClaimId.all : List FineLockClaimId :=
+noncomputable def FineLockClaimId.all : List FineLockClaimId :=
   [ .lockStateInvisible, .readerMultiplicityHidden, .writerExclusionHidden
   , .contentionDelayBounded, .integrityUnderLocks, .authorityIntegrityUnderLocks
   , .secureFlowUnderFineLocks, .failClosedUnderFineLocks
@@ -3157,7 +3157,7 @@ theorem FineLockClaimId.all_nodup : FineLockClaimId.all.Nodup := by decide
 theorem fineLockClaims_count : FineLockClaimId.all.length = 9 := by rfl
 
 /-- SM8.D: the plan sub-task each claim discharges. -/
-def FineLockClaimId.subTask : FineLockClaimId → String
+noncomputable def FineLockClaimId.subTask : FineLockClaimId → String
   | .lockStateInvisible => "SM8.D.1"
   | .readerMultiplicityHidden => "SM8.D.2"
   | .writerExclusionHidden => "SM8.D.3"
@@ -3179,7 +3179,7 @@ theorem fineLockClaims_cover_subTasks :
 
 /-- SM8.D: the name of the theorem that discharges each claim, compile-time
 validated through `niName!` so a rename is a build failure. -/
-def fineLockClaimTheorem : FineLockClaimId → String
+noncomputable def fineLockClaimTheorem : FineLockClaimId → String
   | .lockStateInvisible => niName! onCore_lock_indistinguishable
   | .readerMultiplicityHidden => niName! readerMultiplicity_not_observable
   | .writerExclusionHidden => niName! blockedAcquirer_observes_nothing

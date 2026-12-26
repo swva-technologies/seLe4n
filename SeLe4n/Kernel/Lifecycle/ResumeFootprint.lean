@@ -47,7 +47,7 @@ on that path; over-approximating is the safe direction.
 SM8.B.2's write set, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.167` so the footprint
 below can read it (see this module's header). -/
-def resumeThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def resumeThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List CoreId :=
   [determineTargetCore st vtid.val, executingCore]
 
@@ -57,7 +57,7 @@ release link names, which the purge edits, and the home core it is placed on.
 Read at the entry state; the ready mark writes no binding and no context, so the
 mid state the transition reads names the same cores
 (`resumeThreadOnCoreReplenishCores_mid`). -/
-def resumeThreadOnCoreReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) :
+noncomputable def resumeThreadOnCoreReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId) :
     List CoreId :=
   Lifecycle.Suspend.resumeContextCores st vtid.val (determineTargetCore st vtid.val)
 
@@ -130,7 +130,7 @@ statement of.
 The fault retire the arm runs first (`retirePendingFaultForResume`, WS-RR RR4.11)
 needs no member of its own: it writes one TCB's `pendingFault` and no scheduler
 state at all (`retirePendingFaultForResume_scheduler_eq`). -/
-def schedLockSet_resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def schedLockSet_resumeThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (resumeThreadOnCoreWriteSet st vtid executingCore)
     (resumeThreadOnCoreReplenishCores st vtid)

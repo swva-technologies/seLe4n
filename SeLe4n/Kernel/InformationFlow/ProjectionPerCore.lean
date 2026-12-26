@@ -65,7 +65,7 @@ noncomputable def projectRunnableOnCore (ctx : LabelingContext) (observer : IfOb
 
 /-- SM4.D: per-core form of `projectCurrent` — core `c`'s observable
 current thread. -/
-def projectCurrentOnCore (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def projectCurrentOnCore (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : Option SeLe4n.ThreadId :=
   match (st.scheduler.currentOnCore c) with
   | some tid => if threadObservable ctx observer tid then some tid else none
@@ -73,17 +73,17 @@ def projectCurrentOnCore (ctx : LabelingContext) (observer : IfObserver)
 
 /-- SM4.D: per-core form of `projectActiveDomain` — core `c`'s active
 scheduling domain (always visible; scheduling transparency). -/
-def projectActiveDomainOnCore (_ctx : LabelingContext) (_observer : IfObserver)
+noncomputable def projectActiveDomainOnCore (_ctx : LabelingContext) (_observer : IfObserver)
     (st : SystemState) (c : CoreId) : SeLe4n.DomainId :=
   (st.scheduler.activeDomainOnCore c)
 
 /-- SM4.D: per-core form of `projectDomainTimeRemaining`. -/
-def projectDomainTimeRemainingOnCore (_ctx : LabelingContext) (_observer : IfObserver)
+noncomputable def projectDomainTimeRemainingOnCore (_ctx : LabelingContext) (_observer : IfObserver)
     (st : SystemState) (c : CoreId) : Nat :=
   (st.scheduler.domainTimeRemainingOnCore c)
 
 /-- SM4.D: per-core form of `projectDomainScheduleIndex`. -/
-def projectDomainScheduleIndexOnCore (_ctx : LabelingContext) (_observer : IfObserver)
+noncomputable def projectDomainScheduleIndexOnCore (_ctx : LabelingContext) (_observer : IfObserver)
     (st : SystemState) (c : CoreId) : Nat :=
   (st.scheduler.domainScheduleIndexOnCore c)
 
@@ -93,7 +93,7 @@ WS-SM SM5.I (per-core banks, now live): reads core `c`'s **own** register bank
 (`regsOnCore c`), so for a non-boot core the projection exposes that core's
 registers rather than the boot core's — the SMP-correct information-flow
 observation. -/
-def projectMachineRegsOnCore (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def projectMachineRegsOnCore (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : Option RegisterFile :=
   match (st.scheduler.currentOnCore c) with
   | some tid => if threadObservable ctx observer tid then some (st.machine.regsOnCore c) else none
@@ -116,7 +116,7 @@ noncomputable def projectStateOnCore (ctx : LabelingContext) (observer : IfObser
 links instead of the proof-only ghost queue, so it has executable code.  Where
 the links refine the queue it holds the ghost form's threads, listed ready queue
 by ready queue (`projectRunnableOnCoreByLinks_eq`). -/
-def projectRunnableOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def projectRunnableOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
   (st.runQueueWalk c).filter (threadObservable ctx observer)
 
@@ -134,7 +134,7 @@ same projection.  Executable, and equal to `projectStateOnCore` with the runnabl
 threads listed ready queue by ready queue wherever the links refine core `c`'s
 queue and the bookkeeping agrees with the object table
 (`projectStateOnCoreByLinks_eq`). -/
-def projectStateOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def projectStateOnCoreByLinks (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (c : CoreId) : ObservableState :=
   { objects := projectObjects ctx observer st
     runnable := projectRunnableOnCoreByLinks ctx observer st c
@@ -163,7 +163,7 @@ theorem projectStateOnCoreByLinks_eq (ctx : LabelingContext) (observer : IfObser
 
 /-- WS-ZA ZA4.5: the executable form of `projectState`, read along the boot
 core's run-queue links. -/
-def projectStateByLinks (ctx : LabelingContext) (observer : IfObserver)
+noncomputable def projectStateByLinks (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) : ObservableState :=
   projectStateOnCoreByLinks ctx observer st bootCoreId
 

@@ -862,7 +862,7 @@ pre-state alone.
 **Takes no `DeclassificationPolicy` and no `LabelingContext`**: the footprint
 cannot carry an authorization, because it reads nothing an authorization is
 decided from. -/
-def declassifiedSignalEffectFootprint (st : SystemState) (notificationId : SeLe4n.ObjId) :
+noncomputable def declassifiedSignalEffectFootprint (st : SystemState) (notificationId : SeLe4n.ObjId) :
     DeclassificationEffectFootprint :=
   { notification := notificationId
     receiver := declassifiedSignalReceiver? st notificationId
@@ -1589,7 +1589,7 @@ inductive CrossCoreTransition where
   | irqHandlerClearDispatch
   deriving DecidableEq
 
-def CrossCoreTransition.all : List CrossCoreTransition :=
+noncomputable def CrossCoreTransition.all : List CrossCoreTransition :=
   [.wake, .endpointCall, .endpointCallDispatch, .endpointSendDispatch,
    .schedContextUnbindDispatch, .schedContextBindDispatch, .schedContextConfigureDispatch,
    .setThreadCpuAffinityDispatch,
@@ -1629,7 +1629,7 @@ theorem CrossCoreTransition.all_nodup : CrossCoreTransition.all.Nodup := by deci
 /-- SM8.B.2: the name of each covered transition's non-interference theorem,
 compile-time-validated through `niName!` — a renamed or deleted theorem breaks
 this table rather than leaving it naming something that no longer exists. -/
-def crossCoreNiTheorem : CrossCoreTransition → String
+noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
   | .wake => niName! wakeThread_crossCoreNonInterference_of_visible_thread
   | .endpointCall => niName! endpointCallOnCore_crossCoreNonInterference
   | .endpointCallDispatch => niName! endpointCallCrossCoreDispatch_crossCoreNonInterference
@@ -1744,7 +1744,7 @@ joins `.notificationSignal` and `.endpointReply` as a below-API entry and
 `syscallDelegates_receive`, whose statement already names the WithCaps form.
 Leaving the claim on the bare entry would have been the round-5 error exactly:
 an inventory naming a theorem about a function the dispatch no longer calls. -/
-def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
+noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .wake => false
   | .endpointCall => false
   | .endpointCallDispatch => true
@@ -1844,19 +1844,19 @@ inductive LiveArmEvidence where
   | readOffTheArm (note : String)
 
 /-- SM8.B.2: whether an entry is mechanically tied to the dispatch. -/
-def LiveArmEvidence.isDelegationBacked : LiveArmEvidence → Bool
+noncomputable def LiveArmEvidence.isDelegationBacked : LiveArmEvidence → Bool
   | .delegationProof _ _ => true
   | .readOffTheArm _ => false
 
 /-- SM8.B.2: the syscall a delegation-backed entry is tied to, so the tie can be
 checked against the transition rather than taken on trust. -/
-def LiveArmEvidence.syscall? : LiveArmEvidence → Option SyscallId
+noncomputable def LiveArmEvidence.syscall? : LiveArmEvidence → Option SyscallId
   | .delegationProof sid _ => some sid
   | .readOffTheArm _ => none
 
 /-- SM8.B.2: the syscall each live arm belongs to — `none` for the below-API
 transitions, which are not syscall arms at all. -/
-def crossCoreLiveArmSyscall : CrossCoreTransition → Option SyscallId
+noncomputable def crossCoreLiveArmSyscall : CrossCoreTransition → Option SyscallId
   | .wake => none
   | .endpointCall => none
   | .endpointCallDispatch => some .call
@@ -1900,7 +1900,7 @@ def crossCoreLiveArmSyscall : CrossCoreTransition → Option SyscallId
   | .irqHandlerClearDispatch => some .irqHandlerClear
 
 /-- SM8.B.2: the evidence backing each live-arm classification. -/
-def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvidence
+noncomputable def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvidence
   | .wake => .readOffTheArm "below-API primitive, not a syscall arm"
   | .endpointCall => .readOffTheArm "below-API transition; live arm is .endpointCallDispatch"
   | .endpointCallDispatch =>
@@ -1993,7 +1993,7 @@ worth; if it disagrees with them, believe them.
 
 Stated so the gap is a tracked quantity closable only by adding delegation
 theorems — not something a reader reconstructs by grepping. -/
-def crossCoreLiveArmDelegationBacked : List CrossCoreTransition :=
+noncomputable def crossCoreLiveArmDelegationBacked : List CrossCoreTransition :=
   CrossCoreTransition.all.filter (fun t =>
     crossCoreTransitionIsLiveArm t && (crossCoreLiveArmEvidence t).isDelegationBacked)
 
@@ -2013,7 +2013,7 @@ cancellation all name a remote core without waking anything, and the earlier
 `…WakesRemote` spelling described the wrong semantics (PR #861 review). A
 reader checking "does this module actually exercise the cross-core direction"
 can check this instead of reading eleven proofs. -/
-def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
+noncomputable def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
   | .wake => true
   | .endpointCall => true
   | .endpointCallDispatch => true

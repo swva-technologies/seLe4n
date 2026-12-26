@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Test-only comparison, hashing and default instances of the kernel's values

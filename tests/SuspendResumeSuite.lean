@@ -14,6 +14,7 @@ import SeLe4n.Kernel.SchedContext.Types
 import SeLe4n.Testing.BootCoreOps
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Kernel.Scheduler.ActivateThread
+import SeLe4n.Testing.SpecCopies
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Lifecycle.Suspend

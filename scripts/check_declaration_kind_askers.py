@@ -1522,6 +1522,13 @@ ASKER_REASONS: dict[str, str] = {
         "One fail-CLOSED assertion that its single named root is a definition; a "
         "root that is anything else throws.  The frontier walk it drives reads "
         "`bodyBearing`.",
+    "SeLe4n/Testing/SpecCopy.lean":
+        "Not the body question: whether a constant is a DEFINITION with an unfolding "
+        "equation and a `DefinitionVal` to clone.  A test copy is built from the "
+        "definition's equation, its level parameters and its mutual block (`all`), "
+        "which only `.defnInfo` carries; an `opaque` has a body but no equation to "
+        "copy, so it is correctly left out.  Four sites: whether to copy, the mutual "
+        "block, the clone's header and the safe copy's header.",
     "SeLe4n/Testing/StoreReadClassificationCensus.lean":
         "`structureLike` asks whether a constant is an INDUCTIVE -- a different "
         "question, for which a `false` wildcard is the right answer, since the "
@@ -1730,6 +1737,7 @@ DECLARATION_KIND_ASKERS: dict[str, dict[str, int]] = {
         "ctorInfo": 1, "inductInfo": 1, "thmInfo": 3,
     },
     "SeLe4n/Testing/IpcDethreadingEnvironmentCensus.lean": {"defnInfo": 1},
+    "SeLe4n/Testing/SpecCopy.lean": {"defnInfo": 4},
     "SeLe4n/Testing/StoreReadClassificationCensus.lean": {"inductInfo": 1},
     "SeLe4n/Testing/StateHoldAnalysis.lean": {
         "ctorInfo": 8, "defnInfo": 1, "inductInfo": 4, "thmInfo": 1,

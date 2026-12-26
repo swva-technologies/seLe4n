@@ -126,7 +126,7 @@ def integrityFlowsTo : Integrity → Integrity → Bool
     — so `bibaIntegrity_underLockSet` is a statement about standard BIBA and
     `authorityIntegrity_underLockSet` its twin about the order above.
     `writeRules_differ` is the witness that those are two claims. -/
-def bibaIntegrityFlowsTo : Integrity → Integrity → Bool
+noncomputable def bibaIntegrityFlowsTo : Integrity → Integrity → Bool
   | .trusted, .trusted => true
   | .trusted, .untrusted => false
   | .untrusted, .untrusted => true
@@ -376,12 +376,12 @@ def wellFormed (p : DomainFlowPolicy) : Prop :=
   p.isReflexive ∧ p.isTransitive
 
 /-- Trivial policy: all flows allowed (flat lattice). -/
-def allowAll : DomainFlowPolicy :=
+noncomputable def allowAll : DomainFlowPolicy :=
   { canFlow := fun _ _ => true }
 
 /-- Strict linear policy for `n` domains: domain `a` can flow to domain `b`
 iff `a.id ≤ b.id`. This creates a total order 0 ≤ 1 ≤ ... ≤ n-1. -/
-def linearOrder : DomainFlowPolicy :=
+noncomputable def linearOrder : DomainFlowPolicy :=
   { canFlow := fun src dst => decide (src.id ≤ dst.id) }
 
 end DomainFlowPolicy
@@ -463,7 +463,7 @@ noncomputable def none : DeclassificationPolicy :=
 /-- Declassification is authorized iff: the base policy does NOT allow the
 flow (otherwise it's not declassification) AND the declassification policy
 explicitly permits it. -/
-def isDeclassificationAuthorized
+noncomputable def isDeclassificationAuthorized
     (basePolicy : DomainFlowPolicy)
     (declPolicy : DeclassificationPolicy)
     (src dst : SecurityDomain) : Bool :=
@@ -617,7 +617,7 @@ def threshold (b : UInt64) (lower upper : SecurityLabel) : LabelMap :=
   ⟨ByteArray.empty, b, lower.code, upper.code, empty_size_lt⟩
 
 /-- `f` below `n`, and `f n` at every index from `n` on. -/
-def ofFn (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
+noncomputable def ofFn (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
   ⟨⟨(Array.range n).map (fun i => (f i).code)⟩, 0, (f n).code, (f n).code,
     by
       show ((Array.range n).map fun i => (f i).code).size < USize.size
@@ -633,7 +633,7 @@ def ofFn (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
 /-- `m` with the labels of the first `n` ids (or of its own table, if that is
 longer) read off `f`; past them, `m`'s own.  A harness overrides a few ids of a
 context this way, `f` answering `m.apply` at every id it does not override. -/
-def overlay (m : LabelMap) (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
+noncomputable def overlay (m : LabelMap) (n : Nat) (h : n < 2 ^ 32) (f : Nat → SecurityLabel) : LabelMap :=
   { m with
     bytes := ⟨(Array.range (max n m.bytes.size)).map fun i => (f i).code⟩
     size_lt := by
@@ -685,7 +685,7 @@ end LabelMap
 
 /-- Whether a mask admits `a → b` over the four legacy domains (bit
 `4 * a + b` of its low sixteen); no other domain is admitted. -/
-def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
+noncomputable def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
   decide (a.word < 4) && decide (b.word < 4) &&
     ((mask >>> (a.word * 4 + b.word)) &&& 1) == 1
 
@@ -694,7 +694,7 @@ def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
   simp [legacyMaskAllows]
 
 /-- A domain relation's mask over the four legacy domains. -/
-def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
+noncomputable def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
   (List.range 16).foldl
     (fun m k => if r (.ofNat (k / 4)) (.ofNat (k % 4)) then m ||| ((1 : UInt64) <<< k.toUInt64) else m) 0
 
@@ -783,7 +783,7 @@ tables hold it, else the mask past the tables, so no number is formed. -/
 
 /-- The override an endpoint carries: none where every flow is admitted, else
 the flows its mask admits. -/
-def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option DomainFlowPolicy :=
+noncomputable def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option DomainFlowPolicy :=
   let m := p.maskAt oid
   if m == 0xFFFF then none else some ⟨legacyMaskAllows m⟩
 
@@ -792,16 +792,16 @@ def noOverride : EndpointFlowPolicy :=
   ⟨ByteArray.empty, ByteArray.empty, 0xFFFF, LabelMap.empty_size_lt, rfl⟩
 
 /-- The mask of an optional override (`0xFFFF` for none). -/
-def maskOf : Option DomainFlowPolicy → UInt64
+noncomputable def maskOf : Option DomainFlowPolicy → UInt64
   | none => 0xFFFF
   | some q => legacyMaskOf q.canFlow
 
 /-- Every endpoint carries the same override. -/
-def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy :=
+noncomputable def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy :=
   ⟨ByteArray.empty, ByteArray.empty, maskOf q, LabelMap.empty_size_lt, rfl⟩
 
 /-- `f` for each endpoint below `n`, and `f ⟨n⟩` for every endpoint from `n` on. -/
-def ofFn (n : Nat) (h : n < 2 ^ 32) (f : SeLe4n.ObjId → Option DomainFlowPolicy) :
+noncomputable def ofFn (n : Nat) (h : n < 2 ^ 32) (f : SeLe4n.ObjId → Option DomainFlowPolicy) :
     EndpointFlowPolicy :=
   { maskLo := ⟨(Array.range n).map (fun i => (maskOf (f (SeLe4n.ObjId.ofNat i))).toUInt8)⟩
     maskHi := ⟨(Array.range n).map (fun i => ((maskOf (f (SeLe4n.ObjId.ofNat i))) >>> 8).toUInt8)⟩
@@ -839,12 +839,12 @@ structure MemoryDomainOwnership where
 namespace MemoryDomainOwnership
 
 /-- The domain owning `paddr`, if any region holds it. -/
-def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe4n.DomainId :=
+noncomputable def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe4n.DomainId :=
   (o.regions.find? (fun r => decide (r.1 ≤ paddr.toNat) && decide (paddr.toNat < r.2.1))).map
     (fun r => r.2.2)
 
 /-- A domain's label. -/
-def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=
+noncomputable def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=
   o.domainLabels.applyW d.toNat.toUInt64
 
 /-- A domain's label is its table's label at the domain's index. -/
@@ -979,7 +979,7 @@ namespace LabelingContext
   ctx.endpointLabels.applyW oid.word
 
 /-- The declassification policy: the legacy pairs `declassMask` admits. -/
-def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
+noncomputable def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
   ⟨legacyMaskAllows ctx.declassMask⟩
 
 @[simp] theorem objectLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
@@ -1183,7 +1183,7 @@ theorem defaultLabelingContext_separates_no_threads
     exercised under a genuinely separated deployment labeling is
     `harnessLabelingContext`; a two-domain production labeling is
     `confinedLabelingContext`. -/
-def testLabelingContext : LabelingContext :=
+noncomputable def testLabelingContext : LabelingContext :=
   {
     objectLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
     threadLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
@@ -1696,7 +1696,7 @@ theorem indexPartitionedDeploymentLabeling_separatedThreads
     inherits that constructor's validity and admission unconditionally.  The
     two members the tree uses are `confinedLabelingContext` (production) and
     `harnessLabelingContext` (the simulation harness and the fixtures). -/
-def indexPartitionedLabelingContext (upperDomainBase lowerWitness : Nat)
+noncomputable def indexPartitionedLabelingContext (upperDomainBase lowerWitness : Nat)
     (lowerLabel upperLabel : SecurityLabel) (hLabels : lowerLabel ≠ upperLabel)
     (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
@@ -1778,7 +1778,7 @@ theorem indexPartitionedLabelingContext_threadLabel_above
     the `DeploymentLabeling` source and both facts are theorems of every
     binding (`PlatformBinding.labeling_admitted`,
     `PlatformBinding.labeling_valid`) rather than proofs it demands. -/
-def confinedLabelingContext (upperDomainBase lowerWitness : Nat)
+noncomputable def confinedLabelingContext (upperDomainBase lowerWitness : Nat)
     (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) : LabelingContext :=
   indexPartitionedLabelingContext upperDomainBase lowerWitness
@@ -1897,7 +1897,7 @@ theorem harnessLowerWitnessIndex_below_boundary :
     a demonstration of cross-domain denial: the information-flow suites build
     their own separated labelings for that, and `confinedLabelingContext` is the
     production shape. -/
-def harnessLabelingContext : LabelingContext :=
+noncomputable def harnessLabelingContext : LabelingContext :=
   indexPartitionedLabelingContext harnessSeparationBoundary harnessLowerWitnessIndex
     SecurityLabel.publicLabel SecurityLabel.kernelTrusted (by decide)
     harnessLowerWitnessIndex_admissible harnessLowerWitnessIndex_below_boundary
@@ -1920,7 +1920,7 @@ def simSeparationBoundary : Nat := 0xFF00
 /-- WS-SX SX53.3 part 3.7.4.13: the simulation bindings' labeling source —
     the harness labeling's labels and lower witness, at
     `simSeparationBoundary`. -/
-def simDeploymentLabeling : DeploymentLabeling :=
+noncomputable def simDeploymentLabeling : DeploymentLabeling :=
   indexPartitionedDeploymentLabeling simSeparationBoundary harnessLowerWitnessIndex
     SecurityLabel.publicLabel SecurityLabel.kernelTrusted (by decide)
     harnessLowerWitnessIndex_admissible (by decide)
@@ -1945,7 +1945,7 @@ theorem harnessLabelingContext_separatedThreads :
     above it, so the labeling meets the same obligation a deployment does.
 
     `harnessLabelingContext` is the `publicLabel` member of this family. -/
-def uniformFixtureLabelingContext (insideLabel outsideLabel : SecurityLabel)
+noncomputable def uniformFixtureLabelingContext (insideLabel outsideLabel : SecurityLabel)
     (hLabels : insideLabel ≠ outsideLabel) : LabelingContext :=
   indexPartitionedLabelingContext harnessSeparationBoundary harnessLowerWitnessIndex
     insideLabel outsideLabel hLabels
@@ -2069,14 +2069,14 @@ structure GenericLabelingContext where
 
 /-- WS-E5/H-04: Check whether information may flow from a source entity's
 domain to a destination entity's domain under a generic labeling context. -/
-def genericFlowCheck (ctx : GenericLabelingContext)
+noncomputable def genericFlowCheck (ctx : GenericLabelingContext)
     (srcDomain dstDomain : SecurityDomain) : Bool :=
   domainFlowsTo ctx.policy srcDomain dstDomain
 
 
 /-- Check flow with per-endpoint override: if the endpoint has a custom policy,
 use it; otherwise fall back to the global context policy. -/
-def endpointFlowCheck (ctx : GenericLabelingContext)
+noncomputable def endpointFlowCheck (ctx : GenericLabelingContext)
     (epPolicy : EndpointFlowPolicy)
     (endpointId : SeLe4n.ObjId)
     (srcDomain dstDomain : SecurityDomain) : Bool :=
@@ -2562,7 +2562,7 @@ labeling and gets both.  What the arm supplies separately is the
 `DeclassificationPolicy`, which is its own `LabelingContext` field: the lift's
 `policy` is the *base* lattice (the one that must deny), not the downgrade
 policy. -/
-def liftLegacyContext (ctx : LabelingContext) : GenericLabelingContext :=
+noncomputable def liftLegacyContext (ctx : LabelingContext) : GenericLabelingContext :=
   {
     -- WS-SM SM8.C (PR #863 review): the **faithful** legacy relation, not the
     -- `linearOrder` over-approximation this used to carry.  The two differ on

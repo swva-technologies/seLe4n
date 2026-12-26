@@ -11,6 +11,7 @@ import SeLe4n.Testing.ObjectRepr
 import SeLe4n.Kernel.Concurrency.LockSet
 import SeLe4n.Kernel.Concurrency.Locks.Deadlock
 import SeLe4n.Kernel.Concurrency.Locks.DeadlockInventory
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM3.D — Deadlock-freedom regression suite

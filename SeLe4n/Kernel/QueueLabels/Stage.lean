@@ -328,14 +328,19 @@ theorem notificationEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeLe
     notificationEntryLabelsAgree ctx oid a = notificationEntryLabelsAgree ctx oid b := by
   cases a <;> cases b <;> simp only [recordViewOf, reduceCtorEq, Option.some.injEq,
     Sum.inl.injEq, Sum.inr.injEq] at h <;> try rfl
-  · rename_i x y
-    simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
-    obtain ⟨hI, -, -, hP, hN, hLp, hLn⟩ := h
-    simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, hI, hP, hN, hLp, hLn]
-  · rename_i x y
-    simp only [Notification.recordView, Prod.mk.injEq] at h
-    obtain ⟨hB, hH⟩ := h
-    simp only [notificationEntryLabelsAgree, Notification.boundTCB, Notification.waitHead, hB, hH]
+  all_goals first
+    | (rename_i x y
+       simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
+       obtain ⟨hI, -, -, hP, hN, hLp, hLn⟩ := h
+       simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, hI, hP, hN, hLp, hLn])
+    | (rename_i x y
+       simp only [Notification.recordView, Prod.mk.injEq] at h
+       obtain ⟨hB, hH⟩ := h
+       simp only [notificationEntryLabelsAgree, Notification.boundTCB, Notification.waitHead,
+         hB, hH])
+    | (rename_i x y
+       simp only [Endpoint.recordView] at h
+       simp only [notificationEntryLabelsAgree, h])
 
 /-- An object with no record view carries no coherence obligation. -/
 theorem notificationEntryLabelsAgree_of_view_none {ctx : LabelingContext} {oid : SeLe4n.ObjId}
@@ -748,11 +753,11 @@ theorem of_fields {x y : TCB} (hI : y.ipcState = x.ipcState)
     (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
-  refine ⟨fun n hn => h.1 n (hI ▸ hn), ?_, ?_, ?_, ?_⟩
-  · rw [hN]; exact h.2.1
-  · rw [hP]; exact h.2.2.1
-  · rw [hLn]; exact h.2.2.2.1
-  · rw [hLp]; exact h.2.2.2.2
+  refine ⟨fun n hn => h.1 n (hI ▸ hn), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
+  · rw [hN]; exact h.2.1.1
+  · rw [hP]; exact h.2.1.2.1
+  · rw [hLn]; exact h.2.1.2.2.1
+  · rw [hLp]; exact h.2.1.2.2.2
 
 /-- **A write that leaves the thread blocked on no notification**, its links
 kept: what the thread's share then asks of it is its links' labels, which the
@@ -763,11 +768,11 @@ theorem of_notBlocked {x y : TCB} (hy : ∀ n, y.ipcState ≠ .blockedOnNotifica
     (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
-  refine ⟨fun n hn => absurd hn (hy n), ?_, ?_, ?_, ?_⟩
-  · rw [hN]; exact h.2.1
-  · rw [hP]; exact h.2.2.1
-  · rw [hLn]; exact h.2.2.2.1
-  · rw [hLp]; exact h.2.2.2.2
+  refine ⟨fun n hn => absurd hn (hy n), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
+  · rw [hN]; exact h.2.1.1
+  · rw [hP]; exact h.2.1.2.1
+  · rw [hLn]; exact h.2.1.2.2.1
+  · rw [hLp]; exact h.2.1.2.2.2
 
 /-- **An IPC-state write** of a state blocked on no notification, the links
 kept. -/

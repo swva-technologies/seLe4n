@@ -86,7 +86,7 @@ sequence from a `LockSet`.  This is the *order* in which
 `withLockSet`'s growing phase acquires the ghost lock table's keys,
 separated from the state-update fold so the ordering theorem can target it
 directly. -/
-def acquireOrder (S : LockSet) : List LockKey :=
+noncomputable def acquireOrder (S : LockSet) : List LockKey :=
   S.lockAcquireSequence.map Prod.fst
 
 /-- WS-SM SM3.C.6 helper: extract the LockId-ordered release

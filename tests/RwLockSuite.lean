@@ -8,8 +8,10 @@
 -/
 
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
+import SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering
 import SeLe4n.Kernel.Concurrency.Locks.RwLockRefinement
 import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # WS-SM SM2.C.21 (tests) — RwLock test suite
@@ -108,9 +110,8 @@ open SeLe4n.Kernel.Concurrency
 /-! ## SM2.C.8..9 — Bounded wait -/
 #check @SeLe4n.Kernel.Concurrency.rwLock_bounded_wait_read
 
-/-! ## SM2.C.10..11 — RA pairing -/
-#check @SeLe4n.Kernel.Concurrency.rwLock_release_acquire_pairing_read
-#check @SeLe4n.Kernel.Concurrency.rwLock_release_acquire_happensBefore_read
+/-! ## A release happens before the admission that reads it (WS-SX SX55.3) -/
+#check @SeLe4n.Kernel.Concurrency.rwLock_release_happensBefore_next_admission
 
 /-! ## SM2.C.12 — wf invariant -/
 #check @SeLe4n.Kernel.Concurrency.rwLock_tryAcquireRead_preserves_wf

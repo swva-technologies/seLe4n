@@ -532,7 +532,7 @@ receives on.  Every wait queue is a ring through the same four TCB links
 (`waitPrev` / `waitNext` and the run-leader pair), as seL4 MCS threads its
 endpoint and notification queues through one `tcbEPNext` / `tcbEPPrev` pair,
 so a thread is on at most one ring and this is which. -/
-def _root_.SeLe4n.Model.ThreadIpcState.ringWait? : ThreadIpcState → Option SeLe4n.ObjId
+noncomputable def _root_.SeLe4n.Model.ThreadIpcState.ringWait? : ThreadIpcState → Option SeLe4n.ObjId
   | .blockedOnNotification o => some o
   | .blockedOnSend o => some o
   | .blockedOnReceive o => some o
@@ -582,12 +582,17 @@ threads waiting on `oid`.**  The object table read from `h` as the ring's state
 in a ring through `waitPrev` / `waitNext`, in base-priority order and first
 come first served among equals, the first of each priority run linked in the
 ring of run leaders), and a thread is in `q` exactly when it is a TCB waiting
-on `oid` (`ThreadIpcState.ringWait?`). -/
-def waitRing (st : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
-    (q : List WaitRing.Word) : Prop :=
-  WaitRing.Inv (WaitRing.view st.objects h) q ∧
-  ∀ x, x ∈ q ↔ ∃ tcb, st.objects[WaitRing.keyOf x]? = some (.tcb tcb) ∧
+on `oid` (`ThreadIpcState.ringWait?`).  Every member's word fits a 32-bit
+link code (WS-WQ WQ3.2), so a neighbour's link reads back the member it names. -/
+structure waitRing (st : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
+    (q : List WaitRing.Word) : Prop where
+  /-- The table read from `h` carries `q`. -/
+  inv : WaitRing.Inv (WaitRing.view st.objects h) q
+  /-- A thread is a member exactly when it waits on `oid`. -/
+  mem : ∀ x, x ∈ q ↔ ∃ tcb, st.objects[WaitRing.keyOf x]? = some (.tcb tcb) ∧
     tcb.ipcState.ringWait? = some oid
+  /-- Every member fits a link code. -/
+  fits : ∀ x ∈ q, WaitRing.Fits x
 
 /-- A word naming no waiter, on which no thread waits, is the empty ring. -/
 theorem waitRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64} (h0 : h = 0)
@@ -595,7 +600,7 @@ theorem waitRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64} (h0 : 
       tcb.ipcState.ringWait? ≠ some oid) :
     waitRing st oid h [] := by
   refine ⟨⟨List.nodup_nil, by simp, by simp [WaitRing.view, h0], ⟨trivial, fun h => absurd rfl h⟩,
-    List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_⟩
+    List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_, by simp⟩
   simp only [List.not_mem_nil, false_iff, not_exists, not_and]
   exact fun tcb hT => hNo _ tcb hT
 
@@ -628,6 +633,13 @@ def waitRingsConsistent (st : SystemState) : Prop :=
     tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0) ∧
   (∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
     st.objects[oid]? = some (.endpoint ep) → ∃ q, waitRing st oid ep.waitHeadCode q)
+
+/-- **Every stored thread's code fits a ring link** (`WaitRing.Fits`): what a
+ring insertion needs of the thread it links in, whose code it stores in a
+neighbour's 32-bit link.  The bookkeeping bounds every stored id
+(`SystemState.bookkeepingAgreesBut.word_lt_two_pow_32`). -/
+def tcbCodesFit (st : SystemState) : Prop :=
+  ∀ (k : SeLe4n.ObjId) (t : TCB), st.objects[k]? = some (.tcb t) → WaitRing.Fits k.word
 
 /-- The ring a ring holder holds. -/
 theorem waitRingsConsistent.holderRing {st : SystemState} (h : waitRingsConsistent st)
@@ -2402,7 +2414,7 @@ equality of this projection at a key says both *the same kind is there* and *it
 carries the same links*.  Everything the chain walk reads of a Reply is here;
 `caller`, `replyId` and `lock` are deliberately absent, because a link is
 validated by the target's own upward link and never by who is blocked on it. -/
-def replyStackLinks? :
+noncomputable def replyStackLinks? :
     Option KernelObject → Option (Option SeLe4n.ReplyId × Option ReplyStackLink)
   | some (.reply r) => some (r.prev, r.next)
   | _ => none
@@ -2415,7 +2427,7 @@ noncomputable def schedContextStackHead? : Option KernelObject → Option (Optio
 
 /-- The reply-stack links at a reply id of a state — `replyStackLinks?` applied
 to the state's own lookup, so the walk and the frame read one projection. -/
-def replyStackLinksAt? (st : SystemState) (rid : SeLe4n.ReplyId) :
+noncomputable def replyStackLinksAt? (st : SystemState) (rid : SeLe4n.ReplyId) :
     Option (Option SeLe4n.ReplyId × Option ReplyStackLink) :=
   replyStackLinks? (st.getObject? rid.toObjId)
 
@@ -2500,7 +2512,7 @@ Three decisions, each a decision rather than a default.
 * **The chain is returned, not merely accepted.**  The list is what makes
   `donationChainFrom_mem` available, and with it the freshness fact the push
   needs — a Reply carrying no upward link is on no chain. -/
-def donationChainWalk (st : SystemState) :
+noncomputable def donationChainWalk (st : SystemState) :
     ReplyStackLink → Nat → Option SeLe4n.ReplyId → Option (List SeLe4n.ReplyId)
   | _, _, none => some []
   | _, 0, some _ => none
@@ -2514,7 +2526,7 @@ def donationChainWalk (st : SystemState) :
 
 /-- The walk of a context's stack from its head: the first frame must head this
 context, every later frame must answer the frame above it. -/
-def donationChainFrom (st : SystemState) (scId : SeLe4n.SchedContextId)
+noncomputable def donationChainFrom (st : SystemState) (scId : SeLe4n.SchedContextId)
     (fuel : Nat) (rid? : Option SeLe4n.ReplyId) : Option (List SeLe4n.ReplyId) :=
   donationChainWalk st (.head scId) fuel rid?
 

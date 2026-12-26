@@ -437,7 +437,7 @@ ring neighbours its links name, each only in its ring links; with all of them
 high the projection is unchanged. -/
 theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (head : SeLe4n.ThreadId) (tcb : TCB)
-    (hT : st.objects[head.toObjId]? = some (.tcb tcb)) (h0 : head.word ≠ 0)
+    (hT : st.objects[head.toObjId]? = some (.tcb tcb))
     (hHead : objectObservable ctx observer head.toObjId = false)
     (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
     projectState ctx observer (detachNtfnHead st head) = projectState ctx observer st := by
@@ -446,7 +446,7 @@ theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : 
   unfold projectObjects SystemState.getObject?
   split
   · rename_i hObs
-    rw [detachNtfnHead_objects_off st head tcb hT h0 o
+    rw [detachNtfnHead_objects_off st head tcb hT o
       (fun e => by rw [e, hObs] at hHead; cases hHead)
       (fun t ht e => by have h := hRing t ht; rw [e, hObs] at h; cases h)]
   · rfl
@@ -454,7 +454,7 @@ theorem detachNtfnHead_preserves_projection (ctx : LabelingContext) (observer : 
 /-- WS-WQ: **the write set of a ring removal**: a key that is neither the
 removed thread nor one of its four ring neighbours holds what it held. -/
 theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt64) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (hT : o[tid.toObjId]? = some (.tcb tcb)) (h0 : tid.word ≠ 0)
+    (tcb : TCB) (hT : o[tid.toObjId]? = some (.tcb tcb))
     (k : SeLe4n.ObjId) (hV : tid.toObjId ≠ k)
     (hR : ∀ t : SeLe4n.ThreadId, tcb.ringNeighbours.Names t → t.toObjId ≠ k) :
     (WaitRing.removeLinks o h tid.word)[k]? = o[k]? := by
@@ -464,7 +464,7 @@ theorem removeLinks_objects_off (o : SeLe4n.Model.ObjectStore) (h : UInt64) (tid
   have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt o f tid.word = f tcb := by
     intro f; unfold WaitRing.tcbWordAt
     rw [show WaitRing.keyOf tid.word = tid.toObjId from rfl, hT]
-  refine WaitRing.removeLinks_get_off ⟨h0, tcb, hT⟩
+  refine WaitRing.removeLinks_get_off
     (fun e => hV (by cases k; cases e; rfl)) ?_ ?_ ?_ ?_ <;> rw [hw] <;>
     refine SeLe4n.ThreadId.word_ne_of_ofLinkCode hk0 fun t hS => hR t ?_
   · exact Or.inr (Or.inl hS)
@@ -477,7 +477,7 @@ neighbours its links name, each only in its ring links; with all of them high
 the projection is unchanged. -/
 theorem removeLinks_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (h : UInt64) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) (h0 : tid.word ≠ 0)
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hTid : objectObservable ctx observer tid.toObjId = false)
     (hRing : ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false) :
     projectState ctx observer { st with objects := WaitRing.removeLinks st.objects h tid.word } =
@@ -487,7 +487,7 @@ theorem removeLinks_preserves_projection (ctx : LabelingContext) (observer : IfO
   unfold projectObjects SystemState.getObject?
   split
   · rename_i hObs
-    rw [removeLinks_objects_off st.objects h tid tcb hT h0 o
+    rw [removeLinks_objects_off st.objects h tid tcb hT o
       (fun e => by rw [e, hObs] at hTid; cases hTid)
       (fun t ht e => by have h := hRing t ht; rw [e, hObs] at h; cases h)]
   · rfl
@@ -1650,7 +1650,7 @@ theorem notificationSignal_projection_preserved
             rw [ensureRunnable_preserves_projection ctx observer _ waiter hWaiterHigh,
                 storeTcbSignalWoken_preserves_projection ctx observer pair.2 st2 waiter _ hWaiterObjHigh hObjInvMid hTcb,
                 storeObject_preserves_projection ctx observer _ pair.2 notificationId _ hNtfnHigh hD.2.1 hStore,
-                detachNtfnHead_preserves_projection ctx observer st waiter wt hW h0 hWaiterObjHigh
+                detachNtfnHead_preserves_projection ctx observer st waiter wt hW hWaiterObjHigh
                   (fun t ht => hRingHigh t (by
                     rw [notificationSignalRing_eq_wake st notificationId ntfn waiter wt hObj hWaiters
                       hLk]

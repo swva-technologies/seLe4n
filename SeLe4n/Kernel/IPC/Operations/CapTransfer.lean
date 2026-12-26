@@ -74,7 +74,7 @@ slot, and a transfer then installs nothing; seL4 raises no fault for it.  The
 depth is a word of the receiver's buffer, so it is range-checked as the word
 (`receiveDepthRefused_eq`) and made a number only once it is at most 64: a
 full-width word is never a heap `Nat`. -/
-def receivePathSlot? (st : SystemState) (tcb : TCB) (cnodeWord indexWord depthWord : UInt64) :
+noncomputable def receivePathSlot? (st : SystemState) (tcb : TCB) (cnodeWord indexWord depthWord : UInt64) :
     Option CSpaceAddr :=
   match lookupSlot tcb (SeLe4n.CPtr.ofWord cnodeWord) st with
   | .error _ => none
@@ -93,7 +93,7 @@ open SeLe4n.Kernel.Architecture.IpcBufferRead in
 set_option compiler.extract_closed false in
 /-- **The receiver's receive slot** (seL4's `getReceiveSlots`): the slot its
 IPC buffer's receive path names, read from the buffer at the transfer. -/
-def receiveSlot? (st : SystemState) (tcb : TCB) : Option CSpaceAddr :=
+noncomputable def receiveSlot? (st : SystemState) (tcb : TCB) : Option CSpaceAddr :=
   match receiverBufferWord? st tcb ipcBufferReceiveCNodeWord,
       receiverBufferWord? st tcb ipcBufferReceiveIndexWord,
       receiverBufferWord? st tcb ipcBufferReceiveDepthWord with

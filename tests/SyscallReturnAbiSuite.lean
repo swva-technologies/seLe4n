@@ -14,6 +14,7 @@ import SeLe4n.Kernel.SyscallDispatchEntry
 import SeLe4n.Kernel.Scheduler.Operations.ResumeDelivery
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.Helpers
+import SeLe4n.Testing.SpecCopies
 
 /-!
 # Syscall return ABI suite (WS-RA)

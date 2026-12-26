@@ -123,11 +123,11 @@ def heldBy (e : KernelExecution) (c : CoreId) (l : LockKey) : Prop :=
   l ∈ e.held c
 
 /-- WS-SM SM3.D.1: `blockedAt` is decidable (`Option` equality). -/
-instance (e : KernelExecution) (c : CoreId) (l : LockKey) :
+noncomputable instance (e : KernelExecution) (c : CoreId) (l : LockKey) :
     Decidable (blockedAt e c l) := by unfold blockedAt; exact inferInstance
 
 /-- WS-SM SM3.D.1: `heldBy` is decidable (`List` membership). -/
-instance (e : KernelExecution) (c : CoreId) (l : LockKey) :
+noncomputable instance (e : KernelExecution) (c : CoreId) (l : LockKey) :
     Decidable (heldBy e c l) := by unfold heldBy; exact inferInstance
 
 -- ============================================================================
@@ -157,11 +157,11 @@ def coreAcquiresInOrder (e : KernelExecution) (c : CoreId) : Prop :=
   | none => True
 
 /-- WS-SM SM3.D.4: `coreFollows2PL` is decidable. -/
-instance (e : KernelExecution) (c : CoreId) : Decidable (coreFollows2PL e c) := by
+noncomputable instance (e : KernelExecution) (c : CoreId) : Decidable (coreFollows2PL e c) := by
   unfold coreFollows2PL; cases e.blocked c <;> exact inferInstance
 
 /-- WS-SM SM3.D.4: `coreAcquiresInOrder` is decidable. -/
-instance (e : KernelExecution) (c : CoreId) : Decidable (coreAcquiresInOrder e c) := by
+noncomputable instance (e : KernelExecution) (c : CoreId) : Decidable (coreAcquiresInOrder e c) := by
   unfold coreAcquiresInOrder; cases e.blocked c <;> exact inferInstance
 
 /-- WS-SM SM3.D.4 (plan §5.4): the execution follows the two-phase-locking
@@ -176,11 +176,11 @@ def executionAcquiresInLockKeyOrder (e : KernelExecution) : Prop :=
 
 /-- WS-SM SM3.D.4: `executionFollows2PL` is decidable (finite `∀` over
 `CoreId = Fin numCores`, decidable per-core body). -/
-instance (e : KernelExecution) : Decidable (executionFollows2PL e) :=
+noncomputable instance (e : KernelExecution) : Decidable (executionFollows2PL e) :=
   inferInstanceAs (Decidable (∀ c : CoreId, coreFollows2PL e c))
 
 /-- WS-SM SM3.D.4: `executionAcquiresInLockKeyOrder` is decidable. -/
-instance (e : KernelExecution) : Decidable (executionAcquiresInLockKeyOrder e) :=
+noncomputable instance (e : KernelExecution) : Decidable (executionAcquiresInLockKeyOrder e) :=
   inferInstanceAs (Decidable (∀ c : CoreId, coreAcquiresInOrder e c))
 
 /-- WS-SM SM3.D.4 (the **ladder invariant** — plan §3.7 "all locks in
@@ -269,7 +269,7 @@ def mutualBlocked (e : KernelExecution) (c₁ c₂ : CoreId) : Prop :=
   | _, _ => False
 
 /-- WS-SM SM3.D.1: `mutualBlocked` is decidable. -/
-instance (e : KernelExecution) (c₁ c₂ : CoreId) :
+noncomputable instance (e : KernelExecution) (c₁ c₂ : CoreId) :
     Decidable (mutualBlocked e c₁ c₂) := by
   unfold mutualBlocked
   cases e.blocked c₁ <;> cases e.blocked c₂ <;> exact inferInstance
@@ -283,7 +283,7 @@ def noDeadlockDec (e : KernelExecution) : Prop :=
 
 /-- WS-SM SM3.D.1: `noDeadlockDec` is decidable (finite `∀` over `CoreId`
 pairs, decidable per-pair body). -/
-instance (e : KernelExecution) : Decidable (noDeadlockDec e) :=
+noncomputable instance (e : KernelExecution) : Decidable (noDeadlockDec e) :=
   inferInstanceAs (Decidable (∀ _ _ : CoreId, _))
 
 /-- WS-SM SM3.D.1: the spec form `noDeadlock` and the decidable form
@@ -312,7 +312,7 @@ theorem noDeadlock_iff_dec (e : KernelExecution) :
 
 /-- WS-SM SM3.D.1 (inventory item 11 `noDeadlock_definition_decidable`):
 `noDeadlock` is decidable, via the finite reformulation. -/
-instance noDeadlock_definition_decidable (e : KernelExecution) :
+noncomputable instance noDeadlock_definition_decidable (e : KernelExecution) :
     Decidable (noDeadlock e) :=
   decidable_of_iff _ (noDeadlock_iff_dec e).symm
 
@@ -353,7 +353,7 @@ def blockedWaitsFor (e : KernelExecution) (c c' : CoreId) : Prop :=
   (e.blocked c').isSome = true ∧ waitsForCore e c c'
 
 /-- WS-SM SM3.D.5: `waitsForCore` is decidable. -/
-instance (e : KernelExecution) (c c' : CoreId) :
+noncomputable instance (e : KernelExecution) (c c' : CoreId) :
     Decidable (waitsForCore e c c') := by
   unfold waitsForCore
   cases hb : e.blocked c with
@@ -368,7 +368,7 @@ instance (e : KernelExecution) (c c' : CoreId) :
           exact hmem hmem')
 
 /-- WS-SM SM3.D.5: `blockedWaitsFor` is decidable. -/
-instance (e : KernelExecution) (c c' : CoreId) :
+noncomputable instance (e : KernelExecution) (c c' : CoreId) :
     Decidable (blockedWaitsFor e c c') := by
   unfold blockedWaitsFor; exact inferInstance
 
@@ -518,7 +518,7 @@ def conflictWaitsFor (e : KernelExecution)
 /-- WS-SM SM3.D.5b: `conflictWaitsFor` is decidable.  The existential lock
 is pinned by `e.blocked c`, so the `∃ l : LockKey` collapses to a decidable
 per-state test (no unbounded search). -/
-instance (e : KernelExecution) (wm : CoreId → AccessMode)
+noncomputable instance (e : KernelExecution) (wm : CoreId → AccessMode)
     (hm : CoreId → LockKey → AccessMode) (c c' : CoreId) :
     Decidable (conflictWaitsFor e wm hm c c') := by
   unfold conflictWaitsFor
@@ -575,14 +575,14 @@ theorem conflictWaitGraph_acyclic_under_2pl (e : KernelExecution)
 /-- WS-SM SM3.D.6: per-lock worst-case wait.  Under FIFO RwLock fairness
 (SM2.C) each lock is contended by at most `numCores − 1` other cores,
 each for one critical section of cost `tCs`. -/
-def perLockWaitCost (tCs : Nat) : Nat := (numCores - 1) * tCs
+noncomputable def perLockWaitCost (tCs : Nat) : Nat := (numCores - 1) * tCs
 
 /-- WS-SM SM3.D.6: total worst-case wait for a transition holding lock-set
 `S` — the sum, over the canonical acquisition sequence, of the per-lock
 wait.  Modelled as a sum (rather than a bare product) so the bound has
 genuine combinatorial content: it accumulates one `perLockWaitCost` per
 lock actually acquired. -/
-def totalWaitCost (S : LockSet) (tCs : Nat) : Nat :=
+noncomputable def totalWaitCost (S : LockSet) (tCs : Nat) : Nat :=
   (S.lockAcquireSequence.map (fun _ => perLockWaitCost tCs)).sum
 
 /-- WS-SM SM3.D.6 helper: summing a constant over a list yields
@@ -1822,7 +1822,7 @@ structure KernelOperation where
 `f` (PR #822 review) is the server-first stashed reply object the rendezvous links
 (the folded `linkServerStashedReply`), so the deadlock/WCRT footprint accounts for the
 per-object reply write-lock on a server-first `Call`. -/
-def KernelOperation.ofEndpointCall (a : ThreadId) (b c : ObjId)
+noncomputable def KernelOperation.ofEndpointCall (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option SchedContextId)
     (f : Option ReplyId := none)
     -- WS-RR RR7.7: the capability-transfer destination, so a Call that carries
@@ -1852,7 +1852,7 @@ exists to close, in the surface that reports the cost of not closing it.
 Each new argument defaults to `none`, so the shape built before they existed
 reduces definitionally and no existing caller changes; what changes is that a
 caller *may now say what it means*. -/
-def KernelOperation.ofReplyRecv (a : ThreadId) (b : ObjId) (c : ThreadId)
+noncomputable def KernelOperation.ofReplyRecv (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : ObjId) (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId := none) (i : Bool := false)
     -- WS-OD OD3.5: the SchedContext the receive leg re-donates -- the arm's
@@ -1896,7 +1896,7 @@ def KernelOperation.ofReplyRecv (a : ThreadId) (b : ObjId) (c : ThreadId)
 /-- WS-SM SM3.D.6: the cores other than `c`.  `otherCores_length_eq` proves
 this has exactly `numCores − 1` elements (`allCores` is `Nodup` and contains
 `c` exactly once). -/
-def otherCores (c : CoreId) : List CoreId := allCores.filter (fun c' => decide (c' ≠ c))
+noncomputable def otherCores (c : CoreId) : List CoreId := allCores.filter (fun c' => decide (c' ≠ c))
 
 /-- WS-SM SM3.D.6: `otherCores c` has `numCores − 1` elements.  Discharged by
 `decide` over the finite `CoreId = Fin numCores`. -/
@@ -1906,7 +1906,7 @@ theorem otherCores_length_eq : ∀ c : CoreId, (otherCores c).length = numCores 
 lock `l` in execution `e` — the contention `c` faces for `l`.  This makes
 `WCRT` genuinely depend on the execution's contention and on the requesting
 core. -/
-def contendersAhead (e : KernelExecution) (c : CoreId) (l : LockKey) : Nat :=
+noncomputable def contendersAhead (e : KernelExecution) (c : CoreId) (l : LockKey) : Nat :=
   (otherCores c).countP (fun c' => decide (heldBy e c' l))
 
 /-- WS-SM SM3.D.6: at most `numCores − 1` cores contend for any lock (only
@@ -1946,7 +1946,7 @@ section costs `tCs`).  For each lock in `op`'s footprint, `c` waits behind
 the cores currently contending for it (`contendersAhead`), each for one
 critical section.  This genuinely depends on the execution `e` (contention)
 and the core `c`. -/
-def WCRT (e : KernelExecution) (c : CoreId) (op : KernelOperation) (tCs : Nat) : Nat :=
+noncomputable def WCRT (e : KernelExecution) (c : CoreId) (op : KernelOperation) (tCs : Nat) : Nat :=
   (op.lockSet.lockAcquireSequence.map (fun p => contendersAhead e c p.fst * tCs)).sum
 
 /-- WS-SM SM3.D.6 (plan §5.4, **full** `boundedWait_under_2pl`): under 2PL +
@@ -2100,7 +2100,7 @@ theorem execution_satisfies_hypotheses_of_all_prefix (e : KernelExecution)
 /-- WS-SM SM3.D §7b: the `KernelExecution` of a single core `c` that holds
 exactly the lock set `S` (its `held` is `S`'s canonical `LockKey` sequence)
 and is blocked on `blk`; all other cores are idle. -/
-def executionOfHeld (c : CoreId) (S : LockSet) (blk : Option LockKey) : KernelExecution :=
+noncomputable def executionOfHeld (c : CoreId) (S : LockSet) (blk : Option LockKey) : KernelExecution :=
   { held := fun c' => if c' = c then acquireOrder S else [],
     blocked := fun c' => if c' = c then blk else none }
 
@@ -2154,7 +2154,7 @@ def twoCorePathScenario (e : KernelExecution) (c₁ c₂ : CoreId) (lo hi : Lock
   e.held c₂ = [] ∧ e.blocked c₂ = some lo
 
 /-- WS-SM SM3.D.7: `twoCorePathScenario` is decidable. -/
-instance (e : KernelExecution) (c₁ c₂ : CoreId) (lo hi : LockKey) :
+noncomputable instance (e : KernelExecution) (c₁ c₂ : CoreId) (lo hi : LockKey) :
     Decidable (twoCorePathScenario e c₁ c₂ lo hi) := by
   unfold twoCorePathScenario; exact inferInstance
 

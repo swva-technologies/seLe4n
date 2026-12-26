@@ -191,7 +191,7 @@ theorem render_not_injective :
 
 /-- WS-SM SM8.C.5: the rendering that is safe to consume — the designation
     paired with the kernel's own verdict on who issued it. -/
-def renderTagged (b : DeclassificationBasis) : RenderedDeclassificationBasis :=
+noncomputable def renderTagged (b : DeclassificationBasis) : RenderedDeclassificationBasis :=
   { kernelIssued := b.kernelVerifiable, designation := b.render }
 
 /-- WS-SM SM8.C.5: the tagged rendering carries the kernel's verdict verbatim —
@@ -372,7 +372,7 @@ structure DeclassificationEvent where
   deriving DecidableEq
 
 /-- The event's timestamp as a number: the proof view of its stamp word. -/
-@[inline] def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat
+@[inline] noncomputable def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat
 
 /-- An event of a number that fits the word carries that number. -/
 theorem DeclassificationEvent.timestamp_ofNat {n : Nat} (h : n < 2 ^ 64) :
@@ -381,7 +381,7 @@ theorem DeclassificationEvent.timestamp_ofNat {n : Nat} (h : n < 2 ^ 64) :
 
 /-- WS-SM SM9.D.13a: **the causality an event carries**, as a taint — the
 decode of the snapshot it holds (`predecessorWords`, WS-ZA ZA5.13). -/
-abbrev DeclassificationEvent.predecessorTags (e : DeclassificationEvent) :
+noncomputable abbrev DeclassificationEvent.predecessorTags (e : DeclassificationEvent) :
     DeclassificationTaint :=
   e.predecessorWords.decode
 
@@ -411,7 +411,7 @@ the record type can check it without the per-core module.
 `true` exactly when the later event's recorded snapshot carries the earlier
 event's identity.  Both operands come from the event list, which is what
 `chainCausal_is_history_local` turns into a property of the trail. -/
-def declassificationEventNames (later earlier : DeclassificationEvent) : Bool :=
+noncomputable def declassificationEventNames (later earlier : DeclassificationEvent) : Bool :=
   later.predecessorTags.contains earlier.timestamp
 
 /-- V6-H: An audit log is a list of declassification events, ordered by
@@ -419,7 +419,7 @@ def declassificationEventNames (later earlier : DeclassificationEvent) : Bool :=
 abbrev DeclassificationAuditLog := List DeclassificationEvent
 
 /-- V6-H: Record a declassification event in the audit log. -/
-def recordDeclassification
+noncomputable def recordDeclassification
     (log : DeclassificationAuditLog)
     (event : DeclassificationEvent) : DeclassificationAuditLog :=
   log ++ [event]
@@ -525,7 +525,7 @@ def auditLogBounded (log : DeclassificationAuditLog) : Prop :=
   log.length ≤ maxDeclassificationAuditEntries
 
 /-- WS-SM SM8.C.8: decidable form of the capacity invariant. -/
-instance (log : DeclassificationAuditLog) : Decidable (auditLogBounded log) :=
+noncomputable instance (log : DeclassificationAuditLog) : Decidable (auditLogBounded log) :=
   inferInstanceAs (Decidable (log.length ≤ _))
 
 /-- WS-SM SM8.C.8: the empty trail is bounded — the boot witness. -/
@@ -675,7 +675,7 @@ theorem entryAt_eq (r : AuditRing) (i : UInt64) : r.entryAt i = r.entry i.toNat 
   rfl
 
 /-- WS-ZA ZA5.10: **the trail in order** — the live window, oldest first. -/
-def toList (r : AuditRing) : DeclassificationAuditLog :=
+noncomputable def toList (r : AuditRing) : DeclassificationAuditLog :=
   (List.range r.length).map r.entry
 
 @[simp] theorem length_toList (r : AuditRing) : r.toList.length = r.length := by
@@ -703,7 +703,7 @@ def empty : AuditRing :=
 the window grows by one.  At capacity the ring is returned as it is; the
 writers reach this only below capacity, through the check
 (`recordDeclassificationChecked`). -/
-def append (r : AuditRing) (e : DeclassificationEvent) : AuditRing :=
+noncomputable def append (r : AuditRing) (e : DeclassificationEvent) : AuditRing :=
   if h : r.length < maxDeclassificationAuditEntries then
     ⟨r.slots.set (slotOf (r.epoch + r.length)) e (slotOf_lt _), r.lengthWord + 1,
       r.epochWord, by rw [r.toNat_lengthWord_succ h]; exact h, r.epoch_room⟩
@@ -956,7 +956,7 @@ theorem dropFrontW_eq (r : AuditRing) (k : UInt64) (hk : k.toNat ≤ r.length) :
 
 /-- WS-ZA ZA5.10: the window's entries from position `k` on, read off the slots
 — the trail's suffix without building the trail (`entriesFrom_eq_drop`). -/
-def entriesFrom (r : AuditRing) (k : Nat) : DeclassificationAuditLog :=
+noncomputable def entriesFrom (r : AuditRing) (k : Nat) : DeclassificationAuditLog :=
   (List.range (r.length - k)).map (fun i => r.entry (k + i))
 
 theorem entriesFrom_eq_drop (r : AuditRing) (k : Nat) :
@@ -989,7 +989,7 @@ set_option compiler.extract_closed false in
 the trail a test or a witness names as a list.  An epoch past the word's room
 reads as `0`.  Entries past the capacity are
 not recorded (`toList_ofList` states the bounded case). -/
-def ofList (l : DeclassificationAuditLog) (epoch : Nat := 0) : AuditRing :=
+noncomputable def ofList (l : DeclassificationAuditLog) (epoch : Nat := 0) : AuditRing :=
   l.foldl append (emptyAt epoch)
 
 theorem toList_foldl_append (l : DeclassificationAuditLog) (r : AuditRing)
@@ -1034,7 +1034,7 @@ end AuditRing
     (`AuditRing.append`).  `recordDeclassification` (the V6-H primitive) stays
     as the list specification the ring is proven to implement
     (`AuditRing.toList_append`). -/
-def recordDeclassificationChecked
+noncomputable def recordDeclassificationChecked
     (r : AuditRing) (event : DeclassificationEvent) : Option AuditRing :=
   if r.length < maxDeclassificationAuditEntries then
     some (r.append event)
@@ -1137,7 +1137,7 @@ SM8.C.8 for the record type itself. -/
 Written as a `Bool` recursion rather than an indexed `Prop` so an audit consumer
 can *decide* it on a concrete log; `auditTimestampsFrom_iff` is the indexed
 characterisation the proofs use. -/
-def auditTimestampsFrom (start : Nat) : DeclassificationAuditLog → Bool
+noncomputable def auditTimestampsFrom (start : Nat) : DeclassificationAuditLog → Bool
   | [] => true
   | e :: rest => (e.timestamp == start) && auditTimestampsFrom (start + 1) rest
 
@@ -1164,7 +1164,7 @@ it.  What is true, and what the tree now proves, is the epoch-relative form —
 which is `auditTimestampsFrom st.declassificationAuditEpoch`.  This 0-anchored
 predicate is its **boot instance**, and remains the right statement about any
 trail that has never been drained. -/
-def declassificationAuditLogWellFormed (log : DeclassificationAuditLog) : Bool :=
+noncomputable def declassificationAuditLogWellFormed (log : DeclassificationAuditLog) : Bool :=
   auditTimestampsFrom 0 log
 
 /-- WS-SM SM8.C: the indexed characterisation — the `Bool` check holds exactly

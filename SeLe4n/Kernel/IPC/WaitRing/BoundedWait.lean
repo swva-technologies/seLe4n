@@ -26,7 +26,7 @@ its `hBandProgress`. -/
 namespace SeLe4n.Kernel.WaitRing
 
 /-- How many waiters are ahead of `t`. -/
-def pos (t : Word) : List Word → Nat
+noncomputable def pos (t : Word) : List Word → Nat
   | [] => 0
   | a :: r => if a = t then 0 else pos t r + 1
 

@@ -313,7 +313,7 @@ theorem resumeContext_machine (st : SystemState) (tid : SeLe4n.ThreadId) (home :
 its purge's (`SchedContextOps.purgeReplenishCores`) and the home it places the
 context on — read from the same binding and the same context, so a footprint
 locks the queues the resume edits and no other. -/
-def resumeContextCores (st : SystemState) (tid : SeLe4n.ThreadId) (home : CoreId) :
+noncomputable def resumeContextCores (st : SystemState) (tid : SeLe4n.ThreadId) (home : CoreId) :
     List CoreId :=
   match st.getTcb? tid with
   | none => []
@@ -1635,7 +1635,7 @@ theorem releaseRemoveThread_cases (st : SystemState) (tid : SeLe4n.ThreadId) :
 /-- WS-ZA ZA6.33: the cores whose replenish queue `releaseRemoveThread` writes —
 its purge's (`SchedContextOps.purgeReplenishCores`), read from the same state
 and the same entry, so a footprint locks the queue the removal edits. -/
-def releaseRemoveThreadCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
+noncomputable def releaseRemoveThreadCores (st : SystemState) (tid : SeLe4n.ThreadId) : List CoreId :=
   match releaseEntryOf? st tid with
   | none => []
   | some s => SchedContextOps.purgeReplenishCores st s
@@ -1801,7 +1801,7 @@ must name it too and neither can see that module — *when a question has one
 owner and an asker that cannot see it, the owner is in the wrong layer*
 (`v0.35.59`).  It mentions no `LockKey`, so nothing about it belongs above this
 layer. -/
-def cancelIpcBlockingReplenishCores (st : SystemState) (victim : SeLe4n.ThreadId)
+noncomputable def cancelIpcBlockingReplenishCores (st : SystemState) (victim : SeLe4n.ThreadId)
     (tcb : TCB) : List CoreId :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim tcb with
   | some (scId, holder) =>
@@ -2038,7 +2038,7 @@ as the victim's own remote deschedule is. -/
 when no holder was unbound and when the unbound holder is placed nowhere.  Read
 off the SAME resolver the step itself uses, so a footprint and the transition
 cannot name different cores. -/
-def cancelUnboundHolderCore? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
+noncomputable def cancelUnboundHolderCore? (stPre stPost : SystemState) (victim : SeLe4n.ThreadId)
     (tcb : TCB) : Option CoreId :=
   (cancelUnboundHolder? stPre stPost victim tcb).bind (placedCoreOf? stPost)
 

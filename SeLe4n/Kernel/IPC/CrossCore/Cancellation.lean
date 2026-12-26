@@ -190,7 +190,7 @@ poked nobody — the fail-open direction, inert on every reachable state (a
 current thread resolves to a TCB under the per-core scheduler invariants) and
 gone regardless.  The poke is a function of the two scheduler slices the
 removal edits, and of nothing else. -/
-def descheduleSgi? (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def descheduleSgi? (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : Option (CoreId × SgiKind) :=
   match placedCoreOf? st tid with
   | some c =>
@@ -219,7 +219,7 @@ this is the same remedy at the cancellation path, which the review named and
 did not sweep.
 
 Pure function of `(st, tid, executingCore)`; deterministic; total. -/
-def descheduleThread (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def descheduleThread (st : SystemState) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : SystemState × Option (CoreId × SgiKind) :=
   (descheduleAtPlacement st tid, descheduleSgi? st tid executingCore)
 
@@ -432,7 +432,7 @@ capture) and its donation arm's home resolution.
 Returns the post-state paired with the optional cross-core SGI to emit after
 the state commit.  Total (the single-core teardown is pure), so a
 `withLockSet` bracket always releases cleanly. -/
-def cancelIpcBlockingOnCore (victim : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def cancelIpcBlockingOnCore (victim : SeLe4n.ThreadId) (tcb : TCB)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Option (CoreId × SgiKind) :=
   -- `v0.35.158`: the reclaim-complete teardown — the migration and the
@@ -709,14 +709,14 @@ theorem cancelIpcBlockingOnCore_no_sgi_if_not_current
 /-- WS-SM SM6.E.1: the endpoint a cancellation would dequeue the victim from —
 pre-resolved from the victim's `ipcState` (the queue-membership invariant
 pins a blocked thread to exactly this queue). -/
-def cancelBlockedEndpoint? (tcb : TCB) : Option SeLe4n.ObjId :=
+noncomputable def cancelBlockedEndpoint? (tcb : TCB) : Option SeLe4n.ObjId :=
   match tcb.ipcState with
   | .blockedOnSend ep | .blockedOnReceive ep | .blockedOnCall ep => some ep
   | _ => none
 
 /-- WS-SM SM6.E.1: the notification a cancellation would drop the victim's
 wait-list entry from — pre-resolved from the victim's `ipcState`. -/
-def cancelBlockedNotification? (tcb : TCB) : Option SeLe4n.ObjId :=
+noncomputable def cancelBlockedNotification? (tcb : TCB) : Option SeLe4n.ObjId :=
   match tcb.ipcState with
   | .blockedOnNotification n => some n
   | _ => none
@@ -724,7 +724,7 @@ def cancelBlockedNotification? (tcb : TCB) : Option SeLe4n.ObjId :=
 /-- WS-SM SM6.E.1: the Reply object whose `caller` back-link a cancellation
 would sever (`consumeReplyLink`) — present iff the victim is `.blockedOnReply`
 holding a live `replyObject` forward link. -/
-def cancelConsumedReply? (tcb : TCB) : Option SeLe4n.ReplyId :=
+noncomputable def cancelConsumedReply? (tcb : TCB) : Option SeLe4n.ReplyId :=
   match tcb.ipcState with
   | .blockedOnReply _ => tcb.replyObject
   | _ => none
@@ -744,7 +744,7 @@ since lock contention is an observable channel (SM8.D's CC-5).
 Derived from `cancelBlockedEndpoint?` and `cancelBlockedNotification?` rather
 than re-matching `ipcState`: the arm question is asked once, so the two cannot
 answer it differently.  The write set is `removeLinks_get_off`. -/
-def cancelArmRingNeighbours (tcb : TCB) : RingNeighbours :=
+noncomputable def cancelArmRingNeighbours (tcb : TCB) : RingNeighbours :=
   if (cancelBlockedNotification? tcb).isSome || (cancelBlockedEndpoint? tcb).isSome then
     tcb.ringNeighbours
   else {}
@@ -763,7 +763,7 @@ def cancelArmRingNeighbours (tcb : TCB) : RingNeighbours :=
 
 /-- WS-SM SM6.E.3: the SchedContext a donation cancellation would write —
 the victim's bound or donated SC. -/
-def cancelBindingSc? (tcb : TCB) : Option SeLe4n.SchedContextId :=
+noncomputable def cancelBindingSc? (tcb : TCB) : Option SeLe4n.SchedContextId :=
   match tcb.schedContextBinding with
   | .bound scId => some scId
   | .donated scId _ => some scId
@@ -771,7 +771,7 @@ def cancelBindingSc? (tcb : TCB) : Option SeLe4n.SchedContextId :=
 
 /-- WS-SM SM6.E.3: the original-owner TCB a donated-arm cancellation would
 re-bind the SC to (the plan row's "receiver TCB"). -/
-def cancelDonatedOwner? (tcb : TCB) : Option SeLe4n.ThreadId :=
+noncomputable def cancelDonatedOwner? (tcb : TCB) : Option SeLe4n.ThreadId :=
   match tcb.schedContextBinding with
   | .donated _ owner => some owner
   | _ => none
@@ -822,7 +822,7 @@ get to assume that.  The outer caller stays **read**: the pop validates it
 values (`lockSet_cancelIpcBlockingOnCore_size_le` is its corollary at the
 ceiling); the reachable reply-arm figure is seven since `v0.36.136`, by the two
 merges above. -/
-def lockSet_cancelIpcBlocking (victimTid : SeLe4n.ThreadId)
+noncomputable def lockSet_cancelIpcBlocking (victimTid : SeLe4n.ThreadId)
     (blockedEndpointObjId : Option SeLe4n.ObjId)
     (blockedNotificationObjId : Option SeLe4n.ObjId)
     (consumedReplyId : Option SeLe4n.ReplyId)
@@ -899,7 +899,7 @@ about which stack is walked.
 Inert on every state this tree reaches (`replyStackBelowHead?_of_no_stack`),
 and inert on every arm but the reply arm, since no other arm resolves a
 donation. -/
-def cancelBelowHeadReads? (st : SystemState) (victimTid : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def cancelBelowHeadReads? (st : SystemState) (victimTid : SeLe4n.ThreadId) (tcb : TCB) :
     Option SeLe4n.ReplyId × Option SeLe4n.ThreadId :=
   match (Lifecycle.Suspend.cancelledCallerDonation? st victimTid tcb).map Prod.fst with
   | none => (none, none)
@@ -942,7 +942,7 @@ claim about reachable states; the head-driven trigger makes it a theorem
 against it.  The member is still declared on its own, because the pop writes
 whatever the context's `scReply` names and a footprint is the union over all
 argument values, not over the states an invariant admits. -/
-def cancelReclaimHead? (st : SystemState) (victimTid : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def cancelReclaimHead? (st : SystemState) (victimTid : SeLe4n.ThreadId) (tcb : TCB) :
     Option SeLe4n.ReplyId :=
   ((Lifecycle.Suspend.cancelledCallerDonation? st victimTid tcb).map Prod.fst).bind
     (replyStackHead? st)
@@ -1024,7 +1024,7 @@ detached, so this member and `cancelReclaimHead?` are never both `some` — sinc
 WS-HP HP5.4 a theorem (`cancelSplicedFrameAbove?_of_donation`) rather than an
 observation about reachable states.  The footprint declares them independently
 because it does not get to assume that. -/
-def cancelSplicedFrameAbove? (st : SystemState) (tcb : TCB) : Option SeLe4n.ReplyId :=
+noncomputable def cancelSplicedFrameAbove? (st : SystemState) (tcb : TCB) : Option SeLe4n.ReplyId :=
   match tcb.ipcState with
   | .blockedOnReply _ => tcb.replyObject.bind (replyFrameAbove? st)
   | _ => none
@@ -1042,7 +1042,7 @@ once for the footprint, the splice resolver and the operation.
 popped, never spliced).  A frame with nothing above it declares its `prev` too:
 since `v0.36.136` the removal of a contextless stack top severs the frame below
 (`severReplyFrameBelowStores`), so that write is declared. -/
-def cancelCutFrameBelow? (st : SystemState) (tcb : TCB) : Option SeLe4n.ReplyId :=
+noncomputable def cancelCutFrameBelow? (st : SystemState) (tcb : TCB) : Option SeLe4n.ReplyId :=
   match tcb.ipcState with
   | .blockedOnReply _ => tcb.replyObject.bind (replyFrameBelow? st)
   | _ => none
@@ -1236,7 +1236,7 @@ The victim's own neighbours used to be appended unconditionally, which put two
 TCB write locks on the reply arm for a splice that arm does not perform and
 took it to nine of nine.  See `cancelArmRingNeighbours` for why widening a
 footprint is sound but not free. -/
-def lockSet_cancelIpcBlockingOnCore (st : SystemState)
+noncomputable def lockSet_cancelIpcBlockingOnCore (st : SystemState)
     (victimTid : SeLe4n.ThreadId) : LockSet :=
   match st.getTcb? victimTid with
   | some tcb =>
@@ -2004,7 +2004,7 @@ structure SuspendDonationCancelMembers where
 IPC cancel writes no binding of the victim's (a cut head rebinds the holder,
 which is never the reply-blocked victim itself), so this is the binding the
 release removal reads. -/
-def suspendDonationCancelTail? (_st : SystemState) (_victimTid : SeLe4n.ThreadId)
+noncomputable def suspendDonationCancelTail? (_st : SystemState) (_victimTid : SeLe4n.ThreadId)
     (tcb : TCB) : SuspendDonationCancelMembers :=
   match tcb.schedContextBinding.scId? with
   | some scId => { scId? := some scId }
@@ -2012,7 +2012,7 @@ def suspendDonationCancelTail? (_st : SystemState) (_victimTid : SeLe4n.ThreadId
 
 /-- The tail on the victim the state resolves; empty when the target is no TCB,
 where the pipeline refuses before it cancels anything. -/
-def suspendDonationCancelTailOf? (st : SystemState) (victimTid : SeLe4n.ThreadId) :
+noncomputable def suspendDonationCancelTailOf? (st : SystemState) (victimTid : SeLe4n.ThreadId) :
     SuspendDonationCancelMembers :=
   match st.getTcb? victimTid with
   | some tcb => suspendDonationCancelTail? st victimTid tcb
@@ -2045,7 +2045,7 @@ removal rewrites the context's record and its release-queue links
 `suspendThreadReplenishCores`), and the yield-link cancel the context its link
 names, each an in-place store of an object already in the table — the shape
 `lockSet_schedContextConfigure` declares without that lock. -/
-def lockSet_tcbSuspendOnCore (st : SystemState) (callerTid : SeLe4n.ThreadId)
+noncomputable def lockSet_tcbSuspendOnCore (st : SystemState) (callerTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (targetTid : SeLe4n.ThreadId) : LockSet :=
   lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt
       (lockSet_cancelIpcBlockingOnCore st targetTid)
@@ -2904,7 +2904,7 @@ caller passes the resolver rather than two cores it has to compute, and
 `suspendThreadOnCoreLockSet_contains_reclaim_replenishQueue_writes` is the
 relation.  Where nothing is donated the resolver is `[]` and the transition
 migrates nothing, so the widening costs an ordinary suspend no member at all. -/
-def suspendThreadOnCoreLockSet
+noncomputable def suspendThreadOnCoreLockSet
     (home executingCore ownerHome outerHome : CoreId) (placed holderPlaced : Option CoreId)
     (reclaimReplenish : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=

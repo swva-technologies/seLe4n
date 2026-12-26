@@ -283,7 +283,7 @@ set_option compiler.extract_closed false in
 /-- T6-E: Check whether a physical address falls within any `.device` region
     of the RPi5 memory map. Returns `true` iff the address is in a device
     region (peripherals, MMIO registers). -/
-def isDeviceAddress (addr : PAddr) : Bool :=
+noncomputable def isDeviceAddress (addr : PAddr) : Bool :=
   rpi5MachineConfig.memoryMap.any fun region =>
     region.kind == .device && region.contains addr
 
@@ -353,7 +353,7 @@ noncomputable def mmioWrite (addr : PAddr) (val : UInt8) : Kernel Unit :=
 -- ============================================================================
 
 /-- V4-B/M-HW-1: Check whether a physical address is N-byte aligned. -/
-def isAligned (addr : PAddr) (alignment : Nat) : Bool :=
+noncomputable def isAligned (addr : PAddr) (alignment : Nat) : Bool :=
   addr.toNat % alignment == 0
 
 -- ============================================================================
@@ -363,7 +363,7 @@ def isAligned (addr : PAddr) (alignment : Nat) : Bool :=
 /-- AK9-D (P-M02): Locate the declared `MemoryRegion` that contains `addr`
     among the RPi5 `.device` regions. Returns `none` if the address is not
     in any device region. -/
-def findDeviceRegion (addr : PAddr) : Option SeLe4n.MemoryRegion :=
+noncomputable def findDeviceRegion (addr : PAddr) : Option SeLe4n.MemoryRegion :=
   rpi5MachineConfig.memoryMap.find?
     fun region => region.kind == .device && region.contains addr
 
@@ -375,7 +375,7 @@ def findDeviceRegion (addr : PAddr) : Option SeLe4n.MemoryRegion :=
 
     Returns `true` iff there is a device region `r` such that `r.contains addr`
     AND `addr + N ≤ r.endAddr`. -/
-def isDeviceRangeWithinRegion (addr : PAddr) (n : Nat) : Bool :=
+noncomputable def isDeviceRangeWithinRegion (addr : PAddr) (n : Nat) : Bool :=
   match findDeviceRegion addr with
   | none => false
   | some r => addr.toNat + n ≤ r.endAddr
@@ -542,14 +542,14 @@ set_option compiler.extract_closed false in
 where it reads: an unaligned address first, then a range that leaves its
 device region.  The model's reads are proof-only (they read
 `MachineState.memory`, which is ghost); this is their decision, which runs. -/
-def mmioReadRefusal? (addr : PAddr) (width : Nat) : Option KernelError :=
+noncomputable def mmioReadRefusal? (addr : PAddr) (width : Nat) : Option KernelError :=
   if !isAligned addr width then some .mmioUnaligned
   else if isDeviceRangeWithinRegion addr width then none
   else some .policyDenied
 
 set_option compiler.extract_closed false in
 /-- The refusal a byte MMIO read at `addr` answers (`mmioReadByte`). -/
-def mmioReadByteRefusal? (addr : PAddr) : Option KernelError :=
+noncomputable def mmioReadByteRefusal? (addr : PAddr) : Option KernelError :=
   if isDeviceAddress addr then none else some .policyDenied
 
 /-- `mmioReadByte` refuses exactly as `mmioReadByteRefusal?` says. -/

@@ -125,7 +125,7 @@ set_option compiler.extract_closed false in
 the caller's extra capability 0 (`bufferCap?`, seL4's `excaprefs[0]`; none is
 `truncatedMessage`), resolved as a slot through the caller's CSpace, then the
 change from that slot (`setIPCBufferFrom`). -/
-def setIPCBufferOp (executingCore : Concurrency.CoreId) (st : SystemState)
+noncomputable def setIPCBufferOp (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : ValidThreadId) (callerTid : ThreadId) (bufferCap? : Option CPtr) (addr : VAddr) :
     Except KernelError SystemState :=
   match bufferCap? with
