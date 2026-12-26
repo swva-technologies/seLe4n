@@ -19,16 +19,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 -- Generic store/lookup transport lemmas
 -- ============================================================================
 
-theorem tcb_lookup_of_endpoint_store
-    (st st' : SystemState) (endpointId tid : SeLe4n.ObjId) (tcb : TCB) (ep' : Endpoint)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeObject endpointId (.endpoint ep') st = .ok ((), st'))
-    (hObj : st'.objects[tid]? = some (.tcb tcb)) :
-    st.objects[tid]? = some (.tcb tcb) := by
-  by_cases hEq : tid = endpointId
-  · rw [hEq, storeObject_objects_eq st st' endpointId (.endpoint ep') hObjInv hStore] at hObj; cases hObj
-  · rw [storeObject_objects_ne st st' endpointId tid (.endpoint ep') hEq hObjInv hStore] at hObj; exact hObj
-
 theorem runnable_membership_of_endpoint_store
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (ep' : Endpoint)
     (hStore : storeObject endpointId (.endpoint ep') st = .ok ((), st'))
@@ -56,776 +46,10 @@ def notificationQueueWellFormed (ntfn : Notification) : Prop :=
 def notificationInvariant (ntfn : Notification) : Prop :=
   notificationQueueWellFormed ntfn
 
--- ============================================================================
--- WS-H5: Intrusive dual-queue structural well-formedness predicates
--- C-04/A-22: Formal well-formedness for intrusive queue linkage.
--- A-23: Safe link dereference under well-formedness.
--- A-24: TCB existence guarantees after popHead.
--- ============================================================================
-
-/-- WS-H5/C-04: Intrusive queue well-formedness predicate.
-Encodes structural properties of a doubly-linked intrusive queue using local
-boundary/link properties that are directly verifiable without traversal:
-
-1. **Head/tail consistency**: head = none ↔ tail = none.
-2. **Head boundary**: head TCB exists with queuePrev = none and
-   queuePPrev = some .endpointHead (the two link fields are one
-   back-pointer -- WS-RR RR8.3 -- so they are carried together).
-3. **Tail boundary**: tail TCB exists with queueNext = none.
-4. **Doubly-linked forward integrity**: for any TCB with queueNext = some b,
-   b exists and b.queuePrev = some a.
-5. **Doubly-linked reverse integrity**: for any TCB with queuePrev = some a,
-   a exists and a.queueNext = some b.
-
-Properties 4-5 are global over all TCBs in the system state. This is deliberately
-stronger than scoping to queue members: it ensures no TCB anywhere has a dangling
-or inconsistent queue link, which simplifies preservation proofs (no need to
-track queue membership through state transitions).
-
-**P2 carries the head's back-pointer** (PR #897 review, closed at `v0.35.106`).
-`queuePPrev` carries exactly one bit beyond `queuePrev` -- whether the node is
-linked into a queue at all -- and `queuePPrevAgreesWithPrev` is the *pointwise*
-half of that: its `none` arm obliges `queuePrev = none`, which is **necessary and
-not sufficient**, because a queue's *head* also has no predecessor.  So before this
-cut a queue whose head carried `(none, none, none)` -- the shape every link clear
-writes -- satisfied every conjunct of `dualQueueSystemInvariant` while
-`endpointQueueRemoveDual`, whose guard takes a `QueuePPrev` rather than an
-`Option`, refused that head and reported `.endpointQueueEmpty` for the sole member
-of a queue that is not empty.  That member could never leave: the WS-OD OD1.1 /
-OD3.9 stranding class a fourth time, at the one spot RR8.3's pairing and
-`v0.35.99`'s strengthening of it both left open, since a pointwise predicate over
-one TCB structurally cannot say "on no queue".
-
-**Two artefacts answered "is this queue well-formed" and the PROVED one was the
-weaker.**  `SeLe4n/Testing/InvariantChecks.lean`'s `intrusiveQueueWellFormedB` --
-the check every harness state is asserted against -- has required
-`headTcb.queuePPrev = some .endpointHead` since it was written, so the divergence
-sat exactly where the proofs are silent: this project's *one question answered in
-two places* shape, with the Bool right and the Prop wrong.  The state was
-unreachable (`bootSafeEndpointCheck` requires all four boundaries `none`;
-`endpointQueueEnqueue` refuses a thread carrying any link and writes
-`.endpointHead` on a new head; every removal maintains the pair), which is what
-made it a verification gap rather than a live defect -- and a gap the Bool check
-would have caught while the bundle would not.
-`tests/NegativeStateSuite.lean`'s `runDualQueuePPrevPairingChecks` case (5)
-exhibits the state and both readings, and is now the witness that the **bundle**
-refuses it too.
-
-**Folding the clause in needed a fifth conjunct, measured rather than assumed.**
-The obligation lands on `storeTcbQueueLinks_preserves_iqwf`, whose *clearing*
-callers (`storeTcbQueueLinks st tid none none none`, the pop's head unlink) used to
-discharge the head clause with `fun _ _ _ => rfl`: the cleared thread has
-`queuePrev = none`, so the clause survived even if that thread was some *other*
-queue's head.  With the back-pointer in P2 they must prove the cleared thread is
-**not** a head of any queue they transport -- and `endpointQueueNoDup` gives
-disjointness only *within* one endpoint (`sendQ.head ≠ receiveQ.head`), nothing
-across endpoints.  So `endpointQueueHeadDisjoint` is `dualQueueSystemInvariant`'s
-**fifth conjunct**, which is the extension point RR8.3 built when it wrote the four
-named accessors "before a fifth conjunct arrives".
-
-**It is a consequence of `ipcInvariantCore`, not a new assumption**
-(`endpointQueueHeadDisjoint_of_queueHeadBlockedConsistent`, over
-`queueHeadExclusive`): a head's `ipcState` names *its* endpoint and *its* queue
-kind, and a thread has one `ipcState`.  And it is *preserved* without ever reading
-an `ipcState`, which is what keeps it inside this bundle's charter -- every writer
-supplies the two obligations of `endpointQueueHeadDisjoint_of_singleQueueUpdate`
-locally: a pop promotes a successor, which has a predecessor
-(`not_queueHead_of_queuePrev_some`); an enqueue promotes a thread its own guard
-refused a back-pointer to (`not_queueHead_of_queuePPrev_none`, which is the
-strengthened P2 paying for itself); a mid-queue removal and a tail append move no
-head at all.  The two operations that clear a *victim's* links without owning its
-queues -- the notification purge and the reply-path restore -- take the victim's
-off-boundary fact as a stated hypothesis (`hOffEp`), supplied from
-`queueHeadBlockedConsistent` by the composite that holds the whole bundle, because
-a thread blocked on a notification or a reply bounds no endpoint queue.
-
-That leaves this predicate's deliberate boundary-locality intact: it is still
-"local boundary/link properties ... verifiable without traversal", and connectivity
-is still a caller obligation (`dualQueueRemovalGuardHolds`'s `hMem` and
-`hTailLast`, RR8.4's `queueTailPairAgrees` guard, `sweptThreadQueueCoherent`) --
-the head's back-pointer is a boundary fact after all, and what it needed was a
-sibling conjunct about *which* queue a thread heads rather than a traversal.
-
-**The payoff is a retired caller obligation.**  A queue member's `queuePPrev` is
-now derivable rather than hypothesised: at the head from P2, at an interior node
-from `tcbQueueLinkIntegrity`'s forward clause plus the pairing (a node with a
-predecessor cannot carry `none` or `.endpointHead`).  `queuePPrev_of_queueMember`
-is that derivation and `dualQueueRemovalGuardHolds_of_member` is
-`dualQueueRemovalGuardHolds` with `hPPrev` discharged -- the shape RR8.4 reached
-when the tail guard retired WS-OD OD1.3's `spliceRemovedIsTailWhenLast`. -/
-def intrusiveQueueWellFormed (q : IntrusiveQueue) (st : SystemState) : Prop :=
-  -- P1: Empty queue consistency — head and tail agree on emptiness
-  (q.head = none ↔ q.tail = none) ∧
-  -- P2: Head boundary — the head TCB exists, has no predecessor, and its
-  -- back-pointer says so.  The two link fields are one back-pointer (WS-RR
-  -- RR8.3), so they are carried together; `intrusiveQueueWellFormedB` — the
-  -- check every harness state is asserted against — has always required both.
-  (∀ hd, q.head = some hd →
-    ∃ tcb, st.objects[hd.toObjId]? = some (.tcb tcb) ∧ tcb.queuePrev = none ∧
-      tcb.queuePPrev = some .endpointHead) ∧
-  -- P3: Tail boundary — tail TCB exists with no successor
-  (∀ tl, q.tail = some tl →
-    ∃ tcb, st.objects[tl.toObjId]? = some (.tcb tcb) ∧ tcb.queueNext = none)
-
-/-- WS-H5/C-04: System-wide doubly-linked integrity for TCB queue links.
-If a TCB's queueNext points to b, then b exists and b.queuePrev points back.
-If a TCB's queuePrev points to a, then a exists and a.queueNext points forward.
-This global property closes A-23 (unvalidated link dereference). -/
-def tcbQueueLinkIntegrity (st : SystemState) : Prop :=
-  -- Forward integrity: a.queueNext = some b ⟹ b exists ∧ b.queuePrev = some a
-  (∀ (a : SeLe4n.ThreadId) (tcbA : TCB),
-    st.objects[a.toObjId]? = some (.tcb tcbA) →
-    ∀ (b : SeLe4n.ThreadId), tcbA.queueNext = some b →
-      ∃ tcbB, st.objects[b.toObjId]? = some (.tcb tcbB) ∧ tcbB.queuePrev = some a) ∧
-  -- Reverse integrity: b.queuePrev = some a ⟹ a exists ∧ a.queueNext = some b
-  (∀ (b : SeLe4n.ThreadId) (tcbB : TCB),
-    st.objects[b.toObjId]? = some (.tcb tcbB) →
-    ∀ (a : SeLe4n.ThreadId), tcbB.queuePrev = some a →
-      ∃ tcbA, st.objects[a.toObjId]? = some (.tcb tcbA) ∧ tcbA.queueNext = some b)
-
-/-- **WS-RR RR8.3**: system-wide agreement between `queuePPrev` and `queuePrev`
-— the fourth conjunct of `dualQueueSystemInvariant`.
-
-`queuePPrev` carries exactly **one bit** beyond `queuePrev`: whether the node is
-linked into a queue at all.  Everything else it says must agree —
-`.endpointHead` iff there is no predecessor, `.tcbNext p` iff the predecessor is
-`p`.  Nothing stated that before RR8.3, which is why WS-OD OD1.1 and OD3.9 each
-found a removal patching `queuePrev` and leaving `queuePPrev` naming the removed
-thread: no `ipcInvariantFull` conjunct read the field, so a stranded successor —
-which can never leave its endpoint queue again — was invisible to the proofs and
-to the harness alike.
-
-What this conjunct is *for* is `endpointQueueRemoveDual`'s own precondition.  That
-guard asks two things of a node: that its back-pointer agree with `queuePrev`, and
-that it name the endpoint's head field exactly when the node **is** the head.  The
-first half is this conjunct, discharged system-wide and for free; the second is a
-fact about where in the queue the node sits, which no invariant can supply (a
-thread on *no* queue also has `queuePrev = none`).  The split is stated in
-`dualQueueRemovalGuard_eq_position_and_pair` and consumed by
-`dualQueueRemovalGuardHolds`. -/
-def queuePPrevAgreesWithPrev (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.queuePPrevAgreesWithPrev
-
-/-- **WS-RR RR8.3**: the frame that carries the pairing across a transition whose
-every surviving TCB keeps its two link fields — which is most of them, since the
-pair is written only by `tcbWithQueueLinks` and the two unlink updates.
-
-Stated over the *post*-state's TCBs so a transition that removes a thread
-discharges it without an extra hypothesis: what is gone cannot violate anything. -/
-theorem queuePPrevAgreesWithPrev_of_frame {st st' : SystemState}
-    (hFrame : ∀ (tid : SeLe4n.ThreadId) (tcb' : TCB),
-      st'.objects[tid.toObjId]? = some (.tcb tcb') →
-      ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧
-        tcb'.queuePrev = tcb.queuePrev ∧ tcb'.queuePPrev = tcb.queuePPrev)
-    (h : queuePPrevAgreesWithPrev st) : queuePPrevAgreesWithPrev st' := by
-  intro tid tcb' hTcb'
-  obtain ⟨tcb, hTcb, hPrev, hPPrev⟩ := hFrame tid tcb' hTcb'
-  exact TCB.queuePPrevAgreesWithPrev_of_pairEq hPrev hPPrev (h tid tcb hTcb)
-
-/-- **WS-RR RR8.8 (`v0.35.193`)**: the conjunct, read at one thread through the
-kernel's own typed lookup.
-
-Every consumer that holds the store-level conjunct and wants the pairing at a
-*particular* thread has resolved that thread through `lookupTcb`, not through a
-raw store read — so without this accessor each one would re-open the
-`getTcb?` / `objects[…]?` bridge itself, which is the raw-read hygiene the AK7
-census exists to keep out of consumers.  Stated here, beside the conjunct,
-because that is the question's owner. -/
-theorem queuePPrevAgreesWithPrev_lookupTcb {st : SystemState}
-    (h : queuePPrevAgreesWithPrev st) {tid : SeLe4n.ThreadId} {t : TCB}
-    (hLk : lookupTcb st tid = some t) : t.queuePPrevAgreesWithPrev := by
-  refine h tid t ?_
-  unfold lookupTcb at hLk
-  split at hLk
-  · exact absurd hLk (by simp)
-  · exact (SystemState.getTcb?_eq_some_iff st tid t).mp hLk
-
-/-- Transitive closure of the queueNext relation: a path a →⁺ b exists in the
-system state when there is a chain of TCBs whose queueNext fields connect a to b. -/
-inductive QueueNextPath (st : SystemState) : SeLe4n.ThreadId → SeLe4n.ThreadId → Prop
-  | single (a b : SeLe4n.ThreadId) (tcb : TCB) :
-      st.objects[a.toObjId]? = some (.tcb tcb) → tcb.queueNext = some b →
-      QueueNextPath st a b
-  | cons (a b c : SeLe4n.ThreadId) (tcb : TCB) :
-      st.objects[a.toObjId]? = some (.tcb tcb) → tcb.queueNext = some b →
-      QueueNextPath st b c → QueueNextPath st a c
-
-/-- WS-H5 / AN5-B (SCH-M05): TCB queue chain acyclicity — no thread can
-reach itself via `queueNext`. Prevents infinite loops during IPC queue
-traversal (`intrusiveQueueWellFormed`, `collectQueueMembers`).
-
-This is a fact about the intrusive queue links alone (`a → b` iff
-`a.queueNext = some b`). -/
-def tcbQueueChainAcyclic (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId), ¬ QueueNextPath st tid tid
-
-/-- QueueNextPath composes: if a→⁺b and b→⁺c, then a→⁺c. -/
-theorem QueueNextPath_trans {st : SystemState} {a b c : SeLe4n.ThreadId}
-    (hab : QueueNextPath st a b) (hbc : QueueNextPath st b c) :
-    QueueNextPath st a c := by
-  induction hab with
-  | single src dst tcb hObj hNext => exact .cons src dst c tcb hObj hNext hbc
-  | cons src mid _ tcb hObj hNext _ ih => exact .cons src mid c tcb hObj hNext (ih hbc)
-
-/-- V4-A: Every `QueueNextPath` starts with a queueNext edge from the source. -/
-theorem QueueNextPath.firstEdge {st : SystemState} {a b : SeLe4n.ThreadId}
-    (h : QueueNextPath st a b) :
-    ∃ mid tcb, st.objects[a.toObjId]? = some (.tcb tcb) ∧ tcb.queueNext = some mid := by
-  cases h with
-  | single _ _ tcb hObj hNext => exact ⟨_, tcb, hObj, hNext⟩
-  | cons _ _ _ tcb hObj hNext _ => exact ⟨_, tcb, hObj, hNext⟩
-
-/-- **WS-RR RR8.3**: ...and every `QueueNextPath` *ends* with a `queueNext` edge
-**into** the target — `firstEdge`'s missing sibling.
-
-Reaching it takes an induction where `firstEdge` takes a `cases`, because the
-inductive is written forwards; that asymmetry is why only one of the two existed.
-It is what turns "reachable from the head" into "has a predecessor", which with
-forward link integrity is what says a non-head queue member's `queuePrev` is
-`some _` — the head-position half of `dualQueueRemovalGuardHolds`. -/
-theorem QueueNextPath.lastEdge {st : SystemState} {a b : SeLe4n.ThreadId}
-    (h : QueueNextPath st a b) :
-    ∃ (p : SeLe4n.ThreadId) (tcb : TCB),
-      st.objects[p.toObjId]? = some (.tcb tcb) ∧ tcb.queueNext = some b := by
-  induction h with
-  | single src _ tcb hObj hNext => exact ⟨src, tcb, hObj, hNext⟩
-  | cons _ _ _ _ _ _ _ ih => exact ih
-
-/-- **WS-RR RR8.3**: a queue member's back-pointer *is* consistent — the head
-position half.  A member other than the head has a predecessor
-(`QueueNextPath.lastEdge`), and forward link integrity then gives it a
-`queuePrev`, which the pairing says is `.tcbNext`; conversely a member whose
-back-pointer names a predecessor cannot be the head, because a well-formed queue's
-head has no `queuePrev`.
-
-Membership is spelled the way this tree already spells it
-(`splicePredecessorBlocked_of_path`): the head itself, or reachable from the head.
-Nothing weaker will do — a thread on *no* queue also has `queuePrev = none`, so
-`queuePPrev = .endpointHead` alone cannot say which queue's head it is. -/
-theorem queuePPrevHeadPositionAgrees_of_member {st : SystemState}
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB} {pprev : QueuePPrev}
-    (hWF : intrusiveQueueWellFormed q st)
-    (hLink : tcbQueueLinkIntegrity st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPPrev : tcb.queuePPrev = some pprev)
-    (hPair : tcb.queuePPrevAgreesWithPrev)
-    (hMem : q.head = some tid ∨ ∃ hd, q.head = some hd ∧ QueueNextPath st hd tid) :
-    queuePPrevHeadPositionAgrees q tid pprev = true := by
-  have hPairAt := dualQueueRemovalGuard_pair_half hPPrev hPair
-  unfold queuePPrevHeadPositionAgrees
-  cases pprev with
-  | endpointHead =>
-      -- `queuePrev = none`, so `tid` has no predecessor; a member with no
-      -- predecessor is the head.
-      have hPrevNone : tcb.queuePrev = none := by
-        simpa [queueLinkPairAgrees] using hPairAt
-      rcases hMem with hHead | ⟨hd, hHead, hPath⟩
-      · simp [hHead]
-      · obtain ⟨pr, prTcb, hPr, hPrNext⟩ := hPath.lastEdge
-        obtain ⟨tcb', hTcb', hPrev⟩ := hLink.1 pr prTcb hPr tid hPrNext
-        rw [hTcb] at hTcb'
-        obtain rfl : tcb = tcb' := KernelObject.tcb.inj (Option.some.inj hTcb')
-        rw [hPrevNone] at hPrev
-        exact absurd hPrev (by simp)
-  | tcbNext prevTid =>
-      -- `queuePrev = some prevTid`, and a well-formed queue's head has none.
-      have hPrevSome : tcb.queuePrev = some prevTid := by
-        simpa [queueLinkPairAgrees] using hPairAt
-      simp only [decide_eq_true_eq, ne_eq]
-      intro hHead
-      obtain ⟨hdTcb, hHdObj, hHdPrev⟩ := hWF.2.1 tid hHead
-      rw [hTcb] at hHdObj
-      obtain rfl : tcb = hdTcb := KernelObject.tcb.inj (Option.some.inj hHdObj)
-      rw [hPrevSome] at hHdPrev
-      exact absurd hHdPrev (by simp)
-
-/-- **PR #897 review (`v0.35.106`)**: a queue member that is **not** the head
-carries a back-pointer, and one that names its own predecessor — so
-`endpointQueueRemoveDual`'s `queuePPrev = none` arm, which reports
-`.endpointQueueEmpty` and can never dequeue the thread, is **unreachable** for an
-interior member.
-
-This is the *interior* half of "a member carries a `queuePPrev`"; the head's half
-is `intrusiveQueueWellFormed`'s P2, which carries `some .endpointHead` since
-`v0.35.106`.  `queuePPrev_of_queueMember` below joins the two, so a caller
-removing **any** member of a well-formed queue discharges
-`dualQueueRemovalGuardHolds`'s `hPPrev` from the bundle rather than supplying it.
-
-The two halves are kept separate because they rest on different facts: this one on
-`tcbQueueLinkIntegrity`'s forward clause plus the pairing, the head's on the
-queue's own boundary clause.  A single proof over both would hide which conjunct a
-future weakening breaks. -/
-theorem queuePPrev_tcbNext_of_reachable {st : SystemState}
-    {hd tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hLink : tcbQueueLinkIntegrity st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPair : tcb.queuePPrevAgreesWithPrev)
-    (hPath : QueueNextPath st hd tid) :
-    ∃ p, tcb.queuePrev = some p ∧ tcb.queuePPrev = some (.tcbNext p) := by
-  obtain ⟨pr, prTcb, hPr, hPrNext⟩ := hPath.lastEdge
-  obtain ⟨tcb', hTcb', hPrev⟩ := hLink.1 pr prTcb hPr tid hPrNext
-  rw [hTcb] at hTcb'
-  obtain rfl : tcb = tcb' := KernelObject.tcb.inj (Option.some.inj hTcb')
-  refine ⟨pr, hPrev, ?_⟩
-  -- `cases h : e` generalises `e` in the goal as well as in `hPair`, so each
-  -- branch reduces the pairing's own `match` and the surviving one is an equation
-  -- between the two names for the predecessor.
-  cases hPP : tcb.queuePPrev with
-  | none => simp [TCB.queuePPrevAgreesWithPrev, hPP, hPrev] at hPair
-  | some v =>
-      cases v with
-      | endpointHead => simp [TCB.queuePPrevAgreesWithPrev, hPP, hPrev] at hPair
-      | tcbNext q0 =>
-          simp only [TCB.queuePPrevAgreesWithPrev, hPP, hPrev, Option.some.injEq] at hPair
-          simp [hPair]
-
-
-/-- **WS-RR RR8.4**: the free direction of the tail pairing — a tail has no
-successor (`intrusiveQueueWellFormed`'s third clause), so a thread that has one
-is not the tail.
-
-This is the half of `queueTailPairAgrees` the bundle *does* carry; the other half
-is queue connectivity, which it does not, and which `dualQueueRemovalGuardHolds`
-therefore takes as a hypothesis. -/
-theorem queueTailPairAgrees_of_wellFormed {st : SystemState}
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hWF : intrusiveQueueWellFormed q st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hTailLast : tcb.queueNext = none → q.tail = some tid) :
-    queueTailPairAgrees q tid tcb = true := by
-  refine queueTailPairAgrees_iff.mpr ⟨fun hTail => ?_, hTailLast⟩
-  obtain ⟨tlTcb, hTlObj, hTlNext⟩ := hWF.2.2 tid hTail
-  rw [hTcb] at hTlObj
-  obtain rfl : tcb = tlTcb := KernelObject.tcb.inj (Option.some.inj hTlObj)
-  exact hTlNext
-
-/-- **WS-RR RR8.3**, extended by **RR8.4**: `endpointQueueRemoveDual`'s own
-precondition, discharged.
-
-This is what the fourth `dualQueueSystemInvariant` conjunct is *for*: the pairing
-half comes from the invariant, system-wide and for free, so a caller that knows
-where in the queue the thread sits knows the removal will not refuse with
-`.illegalState`.  Before RR8.3 the check was an anonymous `let`, there was no
-invariant relating `queuePPrev` to `queuePrev`, and so the precondition could only
-be assumed.
-
-`hTailLast` is the one thing no invariant supplies.  RR8.4 made the removal
-*check* that the queue's tail field and the removed thread's `queueNext` agree,
-because `queueRemoveBoundary` clears the tail on the fact (`q.tail = some tid`)
-rather than on the proxy (`queueNext = none`) and the two part on a state the
-bundle admits — a queued thread with no successor that is not the tail.  Checking
-it means the removal *refuses* that state instead of stranding the queue's real
-tail; the cost is that a caller must now supply the connectivity.  It is the same
-fact WS-OD OD1.3 used to state on every theorem *about* a removal, deleted at
-RR8.4 once the guard discharged it — so the obligation moved from the proofs to
-the call sites, where the caller knows where in the queue the thread sits.  It is
-vacuous for a thread that has a successor, which is every removal from the middle
-or the head of a queue of two or more. -/
-theorem dualQueueRemovalGuardHolds {st : SystemState}
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB} {pprev : QueuePPrev}
-    (hWF : intrusiveQueueWellFormed q st)
-    (hLink : tcbQueueLinkIntegrity st)
-    (hPP : queuePPrevAgreesWithPrev st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPPrev : tcb.queuePPrev = some pprev)
-    (hMem : q.head = some tid ∨ ∃ hd, q.head = some hd ∧ QueueNextPath st hd tid)
-    (hTailLast : tcb.queueNext = none → q.tail = some tid) :
-    dualQueueRemovalGuard q tid tcb pprev = true := by
-  have hPair : tcb.queuePPrevAgreesWithPrev := hPP tid tcb hTcb
-  rw [dualQueueRemovalGuard_eq_position_and_pair,
-    queueTailPairAgrees_of_wellFormed hWF hTcb hTailLast,
-    queuePPrevHeadPositionAgrees_of_member hWF hLink hTcb hPPrev hPair hMem,
-    decide_eq_true (dualQueueRemovalGuard_pair_half hPPrev hPair), Bool.and_self,
-    Bool.and_self]
-
-/-- V4-A: If no TCB has a non-none queueNext, then tcbQueueChainAcyclic holds. -/
-theorem tcbQueueChainAcyclic_of_allNextNone {st : SystemState}
-    (h : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-      st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.queueNext = none) :
-    tcbQueueChainAcyclic st := by
-  intro tid hPath
-  obtain ⟨mid, tcb, hObj, hNext⟩ := hPath.firstEdge
-  rw [h tid tcb hObj] at hNext; exact absurd hNext (by simp)
-
-/-- Acyclicity implies no self-loop: a thread's queueNext cannot point to itself. -/
-theorem tcbQueueChainAcyclic_no_self_loop {st : SystemState}
-    (hAcyclic : tcbQueueChainAcyclic st)
-    (a : SeLe4n.ThreadId) (tcbA : TCB)
-    (hA : st.objects[a.toObjId]? = some (.tcb tcbA)) :
-    tcbA.queueNext ≠ some a := by
-  intro h
-  exact hAcyclic a (.single a a tcbA hA h)
-
-/-- Acyclicity implies no 2-cycle: if a.next=some b, then b.next ≠ some a. -/
-theorem tcbQueueChainAcyclic_no_two_cycle {st : SystemState}
-    (hAcyclic : tcbQueueChainAcyclic st)
-    (a b : SeLe4n.ThreadId) (tcbA tcbB : TCB)
-    (hA : st.objects[a.toObjId]? = some (.tcb tcbA))
-    (hB : st.objects[b.toObjId]? = some (.tcb tcbB))
-    (hAB : tcbA.queueNext = some b) :
-    tcbB.queueNext ≠ some a := by
-  intro hBA
-  exact hAcyclic a (.cons a b a tcbA hA hAB (.single b a tcbB hB hBA))
-
-/-- WS-H5/C-04: Dual-queue endpoint well-formedness — both sendQ and receiveQ
-are individually well-formed. Cross-queue contamination prevention is enforced
-by the ipcState exclusivity that endpointQueueEnqueue checks (a thread must
-have ipcState = .ready to be enqueued). -/
-def dualQueueEndpointWellFormed (epId : SeLe4n.ObjId) (st : SystemState) : Prop :=
-  match st.objects[epId]? with
-  | some (.endpoint ep) =>
-      intrusiveQueueWellFormed ep.sendQ st ∧
-      intrusiveQueueWellFormed ep.receiveQ st
-  | _ => True  -- Non-endpoint objects trivially satisfy
-
-/-- **PR #897 review (`v0.35.106`): a thread heads at most one endpoint queue** —
-`dualQueueSystemInvariant`'s fifth conjunct, and the one fact that makes the
-strengthened head boundary (`intrusiveQueueWellFormed`'s P2) *preservable*.
-
-A queue is an `IntrusiveQueue` record holding thread ids, so nothing in the
-bundle's other four conjuncts forbids two endpoints naming one thread as their
-head: link integrity and acyclicity say nothing about which queue a thread is
-on, and both heads would satisfy P2.  But `endpointQueuePopHead` clears the
-popped thread's links, so on a state where that thread also heads *another*
-queue the clear leaves that queue's head with no back-pointer — the shape
-`endpointQueueRemoveDual` then refuses.  The operation therefore preserves the
-strengthened boundary exactly on states where this holds, which is why the fact
-belongs in the bundle rather than in each caller's hypothesis list.
-
-**It is a consequence of `ipcInvariantCore`, not a new assumption**
-(`endpointQueueHeadDisjoint_of_queueHeadBlockedConsistent`, over
-`queueHeadExclusive`): a head's `ipcState` names *its* endpoint and *its* queue
-kind, and a thread has one `ipcState`.  And it is *preserved* without ever
-reading an `ipcState`, which is what keeps it inside this bundle's charter: the
-new head a pop installs has `queuePrev = some <popped>`, and the thread an
-enqueue makes a head has `queuePPrev = none` in the pre-state — each is enough
-to rule the thread out of every other queue's head position through P2.
-
-The queue kind is indexed by `Bool` to match `endpointQueuePopHead` /
-`endpointQueueEnqueue`, which take `isReceiveQ` and read
-`if isReceiveQ then ep.receiveQ else ep.sendQ`; stating it over the two fields
-separately would need four clauses and give consumers a case split the
-operations do not have. -/
-def endpointQueueHeadDisjoint (st : SystemState) : Prop :=
-  ∀ (epA epB : SeLe4n.ObjId) (eA eB : Endpoint) (hd : SeLe4n.ThreadId)
-    (recvA recvB : Bool),
-    st.objects[epA]? = some (.endpoint eA) →
-    st.objects[epB]? = some (.endpoint eB) →
-    (if recvA then eA.receiveQ else eA.sendQ).head = some hd →
-    (if recvB then eB.receiveQ else eB.sendQ).head = some hd →
-    epA = epB ∧ recvA = recvB
-
-/-- The predicate reads endpoint objects and nothing else, so a *backward*
-transport of the endpoints suffices: anything the post-state calls an endpoint
-the pre-state called the same endpoint.  Every operation in this tree that
-writes no endpoint has such a lemma already (`…_endpoint_backward`), which is
-what makes the fifth conjunct a one-line obligation for all of them. -/
-theorem endpointQueueHeadDisjoint_of_endpointBackward {st st' : SystemState}
-    (hBack : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st'.objects[epId]? = some (.endpoint ep) → st.objects[epId]? = some (.endpoint ep))
-    (h : endpointQueueHeadDisjoint st) : endpointQueueHeadDisjoint st' := by
-  intro epA epB eA eB hd recvA recvB hEpA hEpB hA hB
-  exact h epA epB eA eB hd recvA recvB (hBack epA eA hEpA) (hBack epB eB hEpB) hA hB
-
-/-- ...and the same from plain agreement of the object stores. -/
-theorem endpointQueueHeadDisjoint_of_getElem_eq {st st' : SystemState}
-    (hEq : ∀ (id : SeLe4n.ObjId), st'.objects[id]? = st.objects[id]?)
-    (h : endpointQueueHeadDisjoint st) : endpointQueueHeadDisjoint st' :=
-  endpointQueueHeadDisjoint_of_endpointBackward (fun epId ep hEp => by rw [← hEq epId]; exact hEp) h
-
-/-- A thread that heads one endpoint queue is not the head of the *other* queue
-of the same endpoint — the fifth conjunct's same-endpoint instance, which is
-what `endpointQueuePopHead`'s proof needs for the queue it does not pop. -/
-theorem endpointQueueHeadDisjoint.otherKind {st : SystemState}
-    (h : endpointQueueHeadDisjoint st)
-    {epId : SeLe4n.ObjId} {ep : Endpoint} {hd : SeLe4n.ThreadId} {recv : Bool}
-    (hEp : st.objects[epId]? = some (.endpoint ep))
-    (hHead : (if recv then ep.receiveQ else ep.sendQ).head = some hd) :
-    (if recv then ep.sendQ else ep.receiveQ).head ≠ some hd := by
-  intro hOther
-  have := (h epId epId ep ep hd recv (!recv) hEp hEp hHead (by
-    cases recv with
-    | false => simpa using hOther
-    | true => simpa using hOther)).2
-  cases recv <;> simp at this
-
-/-- A thread that heads one endpoint's queue heads no queue of any *other*
-endpoint — the cross-endpoint instance. -/
-theorem endpointQueueHeadDisjoint.otherEndpoint {st : SystemState}
-    (h : endpointQueueHeadDisjoint st)
-    {epA epB : SeLe4n.ObjId} {eA eB : Endpoint} {hd : SeLe4n.ThreadId} {recvA recvB : Bool}
-    (hNe : epA ≠ epB)
-    (hEpA : st.objects[epA]? = some (.endpoint eA))
-    (hEpB : st.objects[epB]? = some (.endpoint eB))
-    (hA : (if recvA then eA.receiveQ else eA.sendQ).head = some hd) :
-    (if recvB then eB.receiveQ else eB.sendQ).head ≠ some hd := by
-  intro hB
-  exact hNe (h epA epB eA eB hd recvA recvB hEpA hEpB hA hB).1
-
-/-- **PR #897 review (`v0.35.106`)**: a thread that has a predecessor heads no
-endpoint queue.  This is the fact that lets `endpointQueuePopHead` re-establish
-the fifth conjunct without reading an `ipcState`: the successor it promotes to
-head had `queuePrev = some <popped>`, and P2 says a head has none. -/
-theorem not_queueHead_of_queuePrev_some {st : SystemState}
-    (hEp : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) → dualQueueEndpointWellFormed epId st)
-    {tid p : SeLe4n.ThreadId} {tcb : TCB}
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPrev : tcb.queuePrev = some p)
-    {epId : SeLe4n.ObjId} {ep : Endpoint} (recv : Bool)
-    (hEpObj : st.objects[epId]? = some (.endpoint ep)) :
-    (if recv then ep.receiveQ else ep.sendQ).head ≠ some tid := by
-  intro hHead
-  have hWf := hEp epId ep hEpObj
-  unfold dualQueueEndpointWellFormed at hWf
-  rw [hEpObj] at hWf
-  have hBoundary : ∃ t, st.objects[tid.toObjId]? = some (.tcb t) ∧ t.queuePrev = none ∧
-      t.queuePPrev = some .endpointHead := by
-    cases recv with
-    | false => exact hWf.1.2.1 tid (by simpa using hHead)
-    | true => exact hWf.2.2.1 tid (by simpa using hHead)
-  obtain ⟨t, hT, hP, _⟩ := hBoundary
-  rw [hTcb] at hT
-  obtain rfl : tcb = t := KernelObject.tcb.inj (Option.some.inj hT)
-  rw [hPrev] at hP
-  exact absurd hP (by simp)
-
-/-- ...and a thread whose back-pointer is absent heads no endpoint queue either —
-the strengthened P2's own payoff, and what makes `endpointQueueEnqueue`'s guard
-(`queuePPrev.isSome → .illegalState`) sufficient to show the thread it enqueues is
-not already some other queue's head. -/
-theorem not_queueHead_of_queuePPrev_none {st : SystemState}
-    (hEp : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) → dualQueueEndpointWellFormed epId st)
-    {tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPPrev : tcb.queuePPrev = none)
-    {epId : SeLe4n.ObjId} {ep : Endpoint} (recv : Bool)
-    (hEpObj : st.objects[epId]? = some (.endpoint ep)) :
-    (if recv then ep.receiveQ else ep.sendQ).head ≠ some tid := by
-  intro hHead
-  have hWf := hEp epId ep hEpObj
-  unfold dualQueueEndpointWellFormed at hWf
-  rw [hEpObj] at hWf
-  have hBoundary : ∃ t, st.objects[tid.toObjId]? = some (.tcb t) ∧ t.queuePrev = none ∧
-      t.queuePPrev = some .endpointHead := by
-    cases recv with
-    | false => exact hWf.1.2.1 tid (by simpa using hHead)
-    | true => exact hWf.2.2.1 tid (by simpa using hHead)
-  obtain ⟨t, hT, _, hPP⟩ := hBoundary
-  rw [hTcb] at hT
-  obtain rfl : tcb = t := KernelObject.tcb.inj (Option.some.inj hT)
-  rw [hPPrev] at hPP
-  exact absurd hPP (by simp)
-
-/-- **PR #897 review (`v0.35.106`)**: head-disjointness survives any update whose
-new heads are each accounted for — either the head that (endpoint, kind) already
-had, or a *fresh* one, where "fresh" is whatever the writer can prove and must
-(a) head nothing in the pre-state and (b) pin the (endpoint, kind) uniquely.
-
-Those two obligations are exactly what makes the argument go through, and both
-queue-writer shapes in this tree supply them: a removal promotes the victim's
-successor, so freshness is "this queue's pre-state head was the victim" — unique
-by pre-state disjointness; an enqueue promotes a thread its own guard refused a
-back-pointer to, so freshness is "this is the one queue the operation names".
-`endpointQueueHeadDisjoint_of_singleQueueUpdate` is the second shape packaged, and
-is *derived* from this rather than stated beside it. -/
-theorem endpointQueueHeadDisjoint_of_freshHeads {st st' : SystemState}
-    {freshAt : SeLe4n.ObjId → Bool → SeLe4n.ThreadId → Prop}
-    (hFreshNew : ∀ (k : SeLe4n.ObjId) (r : Bool) (hd : SeLe4n.ThreadId), freshAt k r hd →
-      ∀ (k2 : SeLe4n.ObjId) (e2 : Endpoint) (r2 : Bool), st.objects[k2]? = some (.endpoint e2) →
-        (if r2 then e2.receiveQ else e2.sendQ).head ≠ some hd)
-    (hFreshUnique : ∀ (kA kB : SeLe4n.ObjId) (rA rB : Bool) (hd : SeLe4n.ThreadId),
-      freshAt kA rA hd → freshAt kB rB hd → kA = kB ∧ rA = rB)
-    (hHeads : ∀ (k : SeLe4n.ObjId) (e' : Endpoint) (r : Bool) (hd : SeLe4n.ThreadId),
-      st'.objects[k]? = some (.endpoint e') →
-      (if r then e'.receiveQ else e'.sendQ).head = some hd →
-      (∃ e, st.objects[k]? = some (.endpoint e) ∧
-        (if r then e.receiveQ else e.sendQ).head = some hd) ∨ freshAt k r hd)
-    (h : endpointQueueHeadDisjoint st) : endpointQueueHeadDisjoint st' := by
-  intro epA epB eA eB hd recvA recvB hEpA hEpB hA hB
-  rcases hHeads epA eA recvA hd hEpA hA with ⟨e1, hE1, hH1⟩ | hF1 <;>
-    rcases hHeads epB eB recvB hd hEpB hB with ⟨e2, hE2, hH2⟩ | hF2
-  · exact h epA epB e1 e2 hd recvA recvB hE1 hE2 hH1 hH2
-  · exact absurd hH1 (hFreshNew epB recvB hd hF2 epA e1 recvA hE1)
-  · exact absurd hH2 (hFreshNew epA recvA hd hF1 epB e2 recvB hE2)
-  · exact hFreshUnique epA epB recvA recvB hd hF1 hF2
-
-/-- ...and the single-queue instance, which is what an operation that rewrites one
-queue of one endpoint supplies: freshness is "this is that queue". -/
-theorem endpointQueueHeadDisjoint_of_singleQueueUpdate {st st' : SystemState}
-    {epId : SeLe4n.ObjId} {ep epNew : Endpoint} {recvQ : Bool}
-    (hOther : ∀ (k : SeLe4n.ObjId) (e : Endpoint), k ≠ epId →
-      st'.objects[k]? = some (.endpoint e) → st.objects[k]? = some (.endpoint e))
-    (hPre : st.objects[epId]? = some (.endpoint ep))
-    (hNew : st'.objects[epId]? = some (.endpoint epNew))
-    (hUnchanged : (if recvQ then epNew.sendQ else epNew.receiveQ).head
-      = (if recvQ then ep.sendQ else ep.receiveQ).head)
-    (hRewritten : ∀ hd, (if recvQ then epNew.receiveQ else epNew.sendQ).head = some hd →
-      (if recvQ then ep.receiveQ else ep.sendQ).head = some hd ∨
-        ∀ (k : SeLe4n.ObjId) (e : Endpoint) (r : Bool), st.objects[k]? = some (.endpoint e) →
-          (if r then e.receiveQ else e.sendQ).head ≠ some hd)
-    (h : endpointQueueHeadDisjoint st) : endpointQueueHeadDisjoint st' := by
-  have hAtEp : ∀ (k : SeLe4n.ObjId) (e : Endpoint), k = epId →
-      st'.objects[k]? = some (.endpoint e) → e = epNew := by
-    intro k e hk hEk
-    rw [hk, hNew] at hEk
-    exact (KernelObject.endpoint.inj (Option.some.inj hEk)).symm
-  refine endpointQueueHeadDisjoint_of_freshHeads
-    (freshAt := fun k r hd => (k = epId ∧ r = recvQ) ∧
-      ∀ (k2 : SeLe4n.ObjId) (e2 : Endpoint) (r2 : Bool), st.objects[k2]? = some (.endpoint e2) →
-        (if r2 then e2.receiveQ else e2.sendQ).head ≠ some hd)
-    (fun _ _ _ hF => hF.2)
-    (fun kA kB rA rB _ hA hB => ⟨hA.1.1.trans hB.1.1.symm, hA.1.2.trans hB.1.2.symm⟩)
-    (fun k e' r hd hEk hHk => ?_) h
-  by_cases hk : k = epId
-  · rw [hAtEp k e' hk hEk] at hHk
-    by_cases hrq : r = recvQ
-    · subst hrq
-      rcases hRewritten hd hHk with hL | hN
-      · exact Or.inl ⟨ep, hk ▸ hPre, hL⟩
-      · exact Or.inr ⟨⟨hk, rfl⟩, hN⟩
-    · refine Or.inl ⟨ep, hk ▸ hPre, ?_⟩
-      cases recvQ <;> cases r <;> simp_all
-  · exact Or.inl ⟨e', hOther k e' hk hEk, hHk⟩
-
-/-- WS-H5: System-level dual-queue invariant — all endpoints in the system
-maintain dual-queue well-formedness AND system-wide TCB link integrity holds.
-tcbQueueLinkIntegrity is a system-level property (not per-endpoint) that
-ensures every TCB's queueNext/queuePrev links are consistent.
-tcbQueueChainAcyclic ensures no thread can reach itself via queueNext,
-preventing infinite loops during queue traversal. -/
-def dualQueueSystemInvariant (st : SystemState) : Prop :=
-  (∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-    st.objects[epId]? = some (.endpoint ep) →
-    dualQueueEndpointWellFormed epId st) ∧
-  tcbQueueLinkIntegrity st ∧
-  tcbQueueChainAcyclic st ∧
-  queuePPrevAgreesWithPrev st ∧
-  endpointQueueHeadDisjoint st
-
-/-- **WS-RR RR8.3**: named accessors for the five conjuncts, so a consumer names
-the fact it wants rather than a projection path.
-
-A positional `⟨hEp, hLink, hAcyclic⟩` is a claim about the conjunction's
-*nesting*, and adding this bundle's fourth conjunct broke ten such sites.  The
-project has paid for that shape twice already at `PlatformConfig.wellFormed`
-(PR #889 review rounds 19 and 22), where the remedy was accessors that depend on
-no nesting; these are that remedy applied here, and `v0.35.106`'s fifth conjunct
-(`endpointQueueHeadDisjoint`) is the measurement that it paid — it shifted no
-projection path, because every consumer reaches for a name. -/
-theorem dualQueueSystemInvariant.endpointsWellFormed {st : SystemState}
-    (h : dualQueueSystemInvariant st) :
-    ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) → dualQueueEndpointWellFormed epId st := by
-  unfold dualQueueSystemInvariant at h; exact h.1
-
-theorem dualQueueSystemInvariant.linkIntegrity {st : SystemState}
-    (h : dualQueueSystemInvariant st) : tcbQueueLinkIntegrity st := by
-  unfold dualQueueSystemInvariant at h; exact h.2.1
-
-theorem dualQueueSystemInvariant.chainAcyclic {st : SystemState}
-    (h : dualQueueSystemInvariant st) : tcbQueueChainAcyclic st := by
-  unfold dualQueueSystemInvariant at h; exact h.2.2.1
-
-theorem dualQueueSystemInvariant.pprevAgrees {st : SystemState}
-    (h : dualQueueSystemInvariant st) : queuePPrevAgreesWithPrev st := by
-  unfold dualQueueSystemInvariant at h; exact h.2.2.2.1
-
-/-- **PR #897 review (`v0.35.106`)**: the fifth conjunct's accessor.  The four
-above were written "before a fifth conjunct arrives"; this is it. -/
-theorem dualQueueSystemInvariant.headDisjoint {st : SystemState}
-    (h : dualQueueSystemInvariant st) : endpointQueueHeadDisjoint st := by
-  unfold dualQueueSystemInvariant at h; exact h.2.2.2.2
-
-/-- **WS-RR RR8.3**: the same, from the bundle a caller actually holds.
-
-`endpointQueueRemoveDual`'s callers have `dualQueueSystemInvariant` and an
-endpoint, not three separate facts, and the queue they are unlinking from is one
-of that endpoint's two — so the well-formedness comes out of
-`endpointsWellFormed` at that key rather than being supplied.  Membership stays a
-hypothesis, because no conjunct of the bundle entails it: a thread on **no** queue
-also has `queuePrev = none`, so the invariant cannot say which queue's head a
-`.endpointHead` back-pointer names.  **RR8.4** adds `hTailLast` for the same
-reason one level over — see `dualQueueRemovalGuardHolds`. -/
-theorem dualQueueRemovalGuardHolds_of_dualQueueSystemInvariant {st : SystemState}
-    {epId : SeLe4n.ObjId} {ep : Endpoint} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {tcb : TCB} {pprev : QueuePPrev}
-    (hDual : dualQueueSystemInvariant st)
-    (hEp : st.objects[epId]? = some (.endpoint ep))
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPPrev : tcb.queuePPrev = some pprev)
-    (hMem : (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some tid ∨
-      ∃ hd, (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some hd ∧
-        QueueNextPath st hd tid)
-    (hTailLast : tcb.queueNext = none →
-      (if isReceiveQ then ep.receiveQ else ep.sendQ).tail = some tid) :
-    dualQueueRemovalGuard (if isReceiveQ then ep.receiveQ else ep.sendQ) tid tcb pprev = true := by
-  have hEpWF := hDual.endpointsWellFormed epId ep hEp
-  unfold dualQueueEndpointWellFormed at hEpWF
-  rw [hEp] at hEpWF
-  have hWF : intrusiveQueueWellFormed (if isReceiveQ then ep.receiveQ else ep.sendQ) st := by
-    cases isReceiveQ with
-    | false => simpa using hEpWF.1
-    | true => simpa using hEpWF.2
-  exact dualQueueRemovalGuardHolds hWF hDual.linkIntegrity hDual.pprevAgrees hTcb hPPrev hMem hTailLast
-
-
-/-- **PR #897 review (`v0.35.106`)**: every member of a well-formed queue carries
-a `queuePPrev`, so `endpointQueueRemoveDual`'s `queuePPrev = none` arm — which
-reports `.endpointQueueEmpty` and can never dequeue the thread — is **unreachable**
-for a member of a queue this bundle admits.
-
-The head's half is `intrusiveQueueWellFormed`'s P2 (`some .endpointHead`, carried
-since `v0.35.106`) and the interior half is `queuePPrev_tcbNext_of_reachable`.
-Before P2 carried the back-pointer only the second was available, so this
-derivation existed for an interior member alone and the head kept a hypothesis
-`dualQueueSystemInvariant` could not discharge. -/
-theorem queuePPrev_of_queueMember {st : SystemState}
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hWF : intrusiveQueueWellFormed q st)
-    (hLink : tcbQueueLinkIntegrity st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hPair : tcb.queuePPrevAgreesWithPrev)
-    (hMem : q.head = some tid ∨ ∃ hd, q.head = some hd ∧ QueueNextPath st hd tid) :
-    ∃ pprev, tcb.queuePPrev = some pprev := by
-  rcases hMem with hHead | ⟨hd, hHead, hPath⟩
-  · obtain ⟨hdTcb, hHdObj, _, hHdPPrev⟩ := hWF.2.1 tid hHead
-    rw [hTcb] at hHdObj
-    obtain rfl : tcb = hdTcb := KernelObject.tcb.inj (Option.some.inj hHdObj)
-    exact ⟨.endpointHead, hHdPPrev⟩
-  · obtain ⟨p, _, hPPrev⟩ := queuePPrev_tcbNext_of_reachable hLink hTcb hPair hPath
-    exact ⟨.tcbNext p, hPPrev⟩
-
-/-- **PR #897 review (`v0.35.106`)**: and the guard passes for such a member, with
-the `QueuePPrev` it needs produced rather than supplied.
-
-`dualQueueRemovalGuardHolds` above takes `hPPrev : tcb.queuePPrev = some pprev`
-from its caller; this is that hypothesis **discharged** for any member, head
-included, so the statement is about the member rather than about a field value the
-caller happened to have.  `hMem` and `hTailLast` remain, because queue
-connectivity and the tail's identity are what no conjunct of this bundle
-entails — the shape RR8.4 reached when the tail guard retired WS-OD OD1.3's
-`spliceRemovedIsTailWhenLast`. -/
-theorem dualQueueRemovalGuardHolds_of_member {st : SystemState}
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hWF : intrusiveQueueWellFormed q st)
-    (hLink : tcbQueueLinkIntegrity st)
-    (hPP : queuePPrevAgreesWithPrev st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hMem : q.head = some tid ∨ ∃ hd, q.head = some hd ∧ QueueNextPath st hd tid)
-    (hTailLast : tcb.queueNext = none → q.tail = some tid) :
-    ∃ pprev, tcb.queuePPrev = some pprev ∧
-      dualQueueRemovalGuard q tid tcb pprev = true := by
-  obtain ⟨pprev, hPPrev⟩ :=
-    queuePPrev_of_queueMember hWF hLink hTcb (hPP tid tcb hTcb) hMem
-  exact ⟨pprev, hPPrev,
-    dualQueueRemovalGuardHolds hWF hLink hPP hTcb hPPrev hMem hTailLast⟩
 /-- WS-H12c: IPC invariant — all notifications satisfy notification queue
 well-formedness. The former `endpointInvariant` conjunct (vacuous `True`
-since WS-H12a) has been removed; meaningful dual-queue structural checking
-lives in `dualQueueSystemInvariant`. -/
+since WS-H12a) has been removed; the endpoint and notification queues' shape
+lives in `waitRingsConsistent` (WS-WQ). -/
 def ipcInvariant (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (ntfn : Notification), st.objects[oid]? = some (KernelObject.notification ntfn) → notificationInvariant ntfn
 
@@ -1133,12 +357,11 @@ def blockedThreadsPendingMessageConsistent (st : SystemState) : Prop :=
     | .blockedOnCall _ => tcb.pendingMessage = none
     | _ => True
 
-/-- Full IPC invariant including system-level dual-queue structural
-well-formedness, TCB link integrity, message payload bounds, and badge
-well-formedness.
-WS-H12c: Dual-queue well-formedness is enforced at the system level via
-`dualQueueSystemInvariant` (per-endpoint `dualQueueEndpointWellFormed` +
-system-wide `tcbQueueLinkIntegrity`).
+/-- Full IPC invariant: message payload bounds, badge well-formedness and the
+blocked-thread, reply and donation coherence below.  The wait queues' shape is
+not a conjunct: every endpoint and notification queue is a priority ring
+(WS-WQ), stated by `waitRingsConsistent` and carried beside the bundle in
+`ipcReachable`.
 WS-H12d: `allPendingMessagesBounded` ensures every pending message stored in
 a TCB satisfies `maxMessageRegisters`/`maxExtraCaps` bounds.
 WS-F5/D1d: `badgeWellFormed` ensures all badges in notifications and
@@ -1146,14 +369,10 @@ capabilities are word-bounded.
 V3-G6: `blockedThreadsPendingMessageConsistent` ties `pendingMessage` to the
 blocking state in both directions -- a thread parked to collect holds nothing, a
 thread parked to deliver holds what it is delivering.
-V3-K: `endpointQueueNoDup` ensures no self-loops and send/receive queue head
-disjointness.
-V3-J: `ipcStateQueueMembershipConsistent` ensures every blocked thread is
-reachable from its endpoint's queue head.
 
 Note: The actual definition of `ipcInvariantFull` is placed after the
-V3-K and V3-J predicate definitions to ensure forward reference resolution. -/
--- Forward reference: see `ipcInvariantFull` below (after V3-K/V3-J definitions)
+predicate definitions it composes. -/
+-- Forward reference: see `ipcInvariantFull` below
 
 -- ============================================================================
 -- Scheduler-IPC coherence contract predicates (M3.5)
@@ -1219,12 +438,12 @@ def currentNotEndpointQueueHead (st : SystemState) : Prop :=
   | some tid =>
     ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
       st.objects[oid]? = some (.endpoint ep) →
-      ep.receiveQ.head ≠ some tid ∧ ep.sendQ.head ≠ some tid
+      ep.recvHead ≠ some tid ∧ ep.sendHead ≠ some tid
 
 /-- Under dequeue-on-dispatch QCC, the current thread must not be either end of
 any notification wait queue (WS-ZA ZA4.4: the ends are what a notification
 names; the waiters between them are blocked, so never current under
-`notificationWaiterConsistent`). This ensures ensureRunnable on a signaled
+`waitRingsConsistent`). This ensures ensureRunnable on a signaled
 waiter does not conflict with the current thread. -/
 def currentNotOnNotificationWaitList (st : SystemState) : Prop :=
   match (st.scheduler.currentOnCore bootCoreId) with
@@ -1240,51 +459,18 @@ notification wait list. -/
 def currentThreadDequeueCoherent (st : SystemState) : Prop :=
   currentThreadIpcReady st ∧ currentNotEndpointQueueHead st ∧ currentNotOnNotificationWaitList st
 
-/-- Helper: endpointQueuePopHead returns the head of the relevant queue. -/
+/-- Helper: endpointQueuePopHead returns the first waiter of the side it pops. -/
 theorem endpointQueuePopHead_returns_head
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st : SystemState)
     (ep : Endpoint) (tid : SeLe4n.ThreadId) (st' : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
     (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, _headTcb, st')) :
-    (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some tid := by
-  unfold endpointQueuePopHead SystemState.getObject? at hPop
-  rw [hObj] at hPop; simp only at hPop
-  cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-  | none => simp [hHead] at hPop
-  | some headTid =>
-    simp only [hHead] at hPop
-    cases hLk : lookupTcb st headTid with
-    | none => simp [hLk] at hPop
-    | some headTcb =>
-      simp only [hLk] at hPop
-      revert hPop
-      cases hStore : storeObject endpointId _ st with
-      | error e => simp
-      | ok pair =>
-        simp only
-        cases headTcb.queueNext with
-        | none =>
-          simp only
-          cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-          | error e => simp
-          | ok st3 =>
-            simp only [Except.ok.injEq, Prod.mk.injEq]
-            rintro ⟨rfl, _, _⟩; rfl
-        | some nextTid =>
-          simp only
-          cases hLkNext : lookupTcb pair.2 nextTid with
-          | none => simp
-          | some nextTcb =>
-            simp only
-            cases hLink : storeTcbQueueLinks pair.2 nextTid _ _ _ with
-            | error e => simp
-            | ok st2 =>
-              simp only
-              cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                rintro ⟨rfl, _, _⟩; rfl
+    ep.headOf isReceiveQ = some tid := by
+  cases hH : ep.headOf isReceiveQ with
+  | none =>
+    unfold endpointQueuePopHead SystemState.getObject? at hPop
+    rw [hObj] at hPop; simp only [hH] at hPop; cases hPop
+  | some h => rw [(endpointQueuePopHead_popped hObj hH hPop).1]
 
 /-- Helper: endpointQueuePopHead returns the pre-state TCB for the dequeued thread.
 The returned TCB matches the one at tid.toObjId in the pre-state st. -/
@@ -1294,46 +480,8 @@ theorem endpointQueuePopHead_returns_pre_tcb
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
     (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
     st.objects[tid.toObjId]? = some (.tcb headTcb) := by
-  unfold endpointQueuePopHead SystemState.getObject? at hPop
-  rw [hObj] at hPop; simp only at hPop
-  cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-  | none => simp [hHead] at hPop
-  | some headTid =>
-    simp only [hHead] at hPop
-    cases hLk : lookupTcb st headTid with
-    | none => simp [hLk] at hPop
-    | some tcb =>
-      simp only [hLk] at hPop
-      revert hPop
-      cases hStore : storeObject endpointId _ st with
-      | error e => simp
-      | ok pair =>
-        simp only
-        cases tcb.queueNext with
-        | none =>
-          simp only
-          cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-          | error e => simp
-          | ok st3 =>
-            simp only [Except.ok.injEq, Prod.mk.injEq]
-            rintro ⟨rfl, rfl, _⟩
-            exact lookupTcb_some_objects st headTid tcb hLk
-        | some nextTid =>
-          simp only
-          cases hLkNext : lookupTcb pair.2 nextTid with
-          | none => simp
-          | some nextTcb =>
-            simp only
-            cases hLink : storeTcbQueueLinks pair.2 nextTid _ _ _ with
-            | error e => simp
-            | ok st2 =>
-              simp only
-              cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                rintro ⟨rfl, rfl, _⟩
-                exact lookupTcb_some_objects st headTid tcb hLk
+  have hH := endpointQueuePopHead_returns_head endpointId isReceiveQ st ep tid st' hObj hPop
+  exact lookupTcb_some_objects st tid headTcb (endpointQueuePopHead_popped hObj hH hPop).2
 
 -- ============================================================================
 -- Scheduler invariant bundle preservation
@@ -1375,83 +523,230 @@ theorem tcb_preserved_through_endpoint_store
   rwa [storeObject_objects_ne st st1 endpointId tid.toObjId obj hNe hObjInv hStore]
 
 -- ============================================================================
--- WS-G7/F-P11: Notification waiter consistency invariant
+-- WS-G7/F-P11, WS-WQ: the wait rings' consistency invariant
 -- ============================================================================
 
-/-- WS-WQ: **notification `oid`'s ring holds `q`, exactly the threads blocked
-on it.**  The object table read from the notification's word as the ring's
-state (`WaitRing.view`) carries `q` (`WaitRing.Inv`: distinct nonzero threads
-linked in a ring through `waitPrev` / `waitNext`, in base-priority order and
-first come first served among equals, the first of each priority run linked in
-the ring of run leaders), and a thread is in `q` exactly when it is a TCB
-blocked on `oid`. -/
-def notificationRing (st : SystemState) (oid : SeLe4n.ObjId) (ntfn : Notification)
-    (q : List WaitRing.Word) : Prop :=
-  WaitRing.Inv (WaitRing.view st.objects ntfn.waitHeadCode) q ∧
-  ∀ x, x ∈ q ↔ ∃ tcb, st.objects[WaitRing.keyOf x]? = some (.tcb tcb) ∧
-    tcb.ipcState = .blockedOnNotification oid
+/-- WS-WQ: **the object a thread waits on through the shared wait-queue
+links**: the notification it waits on, or the endpoint it sends, calls or
+receives on.  Every wait queue is a ring through the same four TCB links
+(`waitPrev` / `waitNext` and the run-leader pair), as seL4 MCS threads its
+endpoint and notification queues through one `tcbEPNext` / `tcbEPPrev` pair,
+so a thread is on at most one ring and this is which. -/
+def _root_.SeLe4n.Model.ThreadIpcState.ringWait? : ThreadIpcState → Option SeLe4n.ObjId
+  | .blockedOnNotification o => some o
+  | .blockedOnSend o => some o
+  | .blockedOnReceive o => some o
+  | .blockedOnCall o => some o
+  | _ => none
 
-/-- A notification whose word names no waiter, and on which no thread is
-blocked, is the empty ring. -/
-theorem notificationRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification}
-    (h0 : ntfn.waitHeadCode = 0)
+/-- WS-WQ: **the object a waiter names holds its ring, on the waiter's side**:
+a notification for a thread waiting on a notification, and for a thread
+sending or calling (receiving) an endpoint whose word marks its waiters as
+senders (receivers).  One endpoint word holds one ring, so its waiters all wait
+on one side, as seL4's endpoint state (`EPState_Send` / `EPState_Recv`) says. -/
+def _root_.SeLe4n.Model.ThreadIpcState.ringHolderFits : ThreadIpcState → KernelObject → Prop
+  | .blockedOnNotification _, .notification _ => True
+  | .blockedOnSend _, .endpoint e => e.receiversWait = false
+  | .blockedOnCall _, .endpoint e => e.receiversWait = false
+  | .blockedOnReceive _, .endpoint e => e.receiversWait = true
+  | _, _ => False
+
+/-- WS-WQ: the first-waiter word of a ring holder (`0` for any other object). -/
+noncomputable def _root_.SeLe4n.Model.KernelObject.ringHeadCode : KernelObject → UInt64
+  | .notification n => n.waitHeadCode
+  | .endpoint e => e.waitHeadCode
+  | _ => 0
+
+/-- WS-WQ: an object that holds a wait ring: a notification or an endpoint. -/
+def _root_.SeLe4n.Model.KernelObject.isRingHolder : KernelObject → Prop
+  | .notification _ => True
+  | .endpoint _ => True
+  | _ => False
+
+/-- A ring holder is no TCB. -/
+theorem _root_.SeLe4n.Model.KernelObject.isRingHolder.ne_tcb {o : KernelObject}
+    (h : o.isRingHolder) (t : TCB) : o ≠ .tcb t := fun e => by subst e; exact h
+
+/-- A ring holder is no reply. -/
+theorem _root_.SeLe4n.Model.KernelObject.isRingHolder.ne_reply {o : KernelObject}
+    (h : o.isRingHolder) (r : SeLe4n.Kernel.Reply) : o ≠ .reply r := fun e => by subst e; exact h
+
+/-- Only a ring holder fits a waiter. -/
+theorem _root_.SeLe4n.Model.ThreadIpcState.isRingHolder_of_fits {s : ThreadIpcState}
+    {obj : KernelObject} (h : s.ringHolderFits obj) : obj.isRingHolder := by
+  cases s <;> cases obj <;> simp_all [ThreadIpcState.ringHolderFits, KernelObject.isRingHolder]
+
+/-- WS-WQ: **the ring whose first waiter is the word `h` holds `q`, exactly the
+threads waiting on `oid`.**  The object table read from `h` as the ring's state
+(`WaitRing.view`) carries `q` (`WaitRing.Inv`: distinct nonzero threads linked
+in a ring through `waitPrev` / `waitNext`, in base-priority order and first
+come first served among equals, the first of each priority run linked in the
+ring of run leaders), and a thread is in `q` exactly when it is a TCB waiting
+on `oid` (`ThreadIpcState.ringWait?`). -/
+def waitRing (st : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
+    (q : List WaitRing.Word) : Prop :=
+  WaitRing.Inv (WaitRing.view st.objects h) q ∧
+  ∀ x, x ∈ q ↔ ∃ tcb, st.objects[WaitRing.keyOf x]? = some (.tcb tcb) ∧
+    tcb.ipcState.ringWait? = some oid
+
+/-- A word naming no waiter, on which no thread waits, is the empty ring. -/
+theorem waitRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64} (h0 : h = 0)
     (hNo : ∀ (k : SeLe4n.ObjId) (tcb : TCB), st.objects[k]? = some (.tcb tcb) →
-      tcb.ipcState ≠ .blockedOnNotification oid) :
-    notificationRing st oid ntfn [] := by
+      tcb.ipcState.ringWait? ≠ some oid) :
+    waitRing st oid h [] := by
   refine ⟨⟨List.nodup_nil, by simp, by simp [WaitRing.view, h0], ⟨trivial, fun h => absurd rfl h⟩,
     List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_⟩
   simp only [List.not_mem_nil, false_iff, not_exists, not_and]
   exact fun tcb hT => hNo _ tcb hT
 
-/-- WS-G7, WS-ZA ZA4.4, WS-WQ: **the notification wait queues are rings
-through the TCBs, holding exactly the threads blocked on them.**  Each
-notification names its first waiter, and its ring holds every thread blocked
-on it and no other (`notificationRing`); a thread blocked on a notification has
-that notification in the store.
+/-- WS-G7, WS-ZA ZA4.4, WS-WQ: **the wait queues are rings through the TCBs,
+holding exactly the threads waiting on them.**  Each notification and each
+endpoint names its first waiter, and its ring holds every thread waiting on it
+and no other (`waitRing`); the object a waiter names is in the store and holds
+its ring on the waiter's side (`ThreadIpcState.ringHolderFits`); a thread
+waiting on nothing holds no wait-queue link.
 
 So a signal wakes the highest-priority waiter, the longest waiting among
-equals; a wait inserts behind every waiter of its priority or higher; a
-cancellation removes a waiter from wherever it waits.  The O(1) duplicate-wait
-check in `notificationWait` rests on membership being the thread's own
-`ipcState`.  A thread on no ring holds no wait-queue link: a removal clears
-the leaving thread's own four links, as seL4's `tcbQueueRemove` clears its
-own, so a thread's waiter links are quiescent exactly when it waits nowhere. -/
-def notificationWaiterConsistent (st : SystemState) : Prop :=
+equals, and a rendezvous takes the highest-priority partner; a wait, send,
+call or receive that blocks inserts behind every waiter of its priority or
+higher; a cancellation removes a waiter from wherever it waits.  The O(1)
+duplicate-wait check rests on membership being the thread's own `ipcState`.
+A removal clears the leaving thread's own four links, as seL4's
+`tcbEPDequeue` clears its own, so a thread's links are quiescent exactly when
+it waits nowhere — which is what lets a block refuse a thread still holding a
+link (`endpointQueueEnqueue`) without ever refusing a ready one. -/
+def waitRingsConsistent (st : SystemState) : Prop :=
   (∀ (oid : SeLe4n.ObjId) (ntfn : Notification),
-    st.objects[oid]? = some (.notification ntfn) → ∃ q, notificationRing st oid ntfn q) ∧
+    st.objects[oid]? = some (.notification ntfn) → ∃ q, waitRing st oid ntfn.waitHeadCode q) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
-    tcb.ipcState = .blockedOnNotification oid →
-    ∃ ntfn, st.objects[oid]? = some (.notification ntfn)) ∧
+    tcb.ipcState.ringWait? = some oid →
+    ∃ obj, st.objects[oid]? = some obj ∧ tcb.ipcState.ringHolderFits obj) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
-    (∀ oid, tcb.ipcState ≠ .blockedOnNotification oid) →
-    tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0)
+    tcb.ipcState.ringWait? = none →
+    tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0) ∧
+  (∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
+    st.objects[oid]? = some (.endpoint ep) → ∃ q, waitRing st oid ep.waitHeadCode q)
+
+/-- The ring a ring holder holds. -/
+theorem waitRingsConsistent.holderRing {st : SystemState} (h : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {obj : KernelObject} (hO : st.objects[oid]? = some obj)
+    (hH : obj.isRingHolder) : ∃ q, waitRing st oid obj.ringHeadCode q := by
+  cases obj with
+  | notification n => exact h.1 oid n hO
+  | endpoint e => exact h.2.2.2 oid e hO
+  | _ => exact absurd hH (by simp [KernelObject.isRingHolder])
+
+/-- The invariant from its three facts, the rings read off every ring holder
+alike. -/
+theorem waitRingsConsistent.intro {st : SystemState}
+    (hR : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject), st.objects[oid]? = some obj →
+      obj.isRingHolder → ∃ q, waitRing st oid obj.ringHeadCode q)
+    (hW : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
+      st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.ipcState.ringWait? = some oid →
+      ∃ obj, st.objects[oid]? = some obj ∧ tcb.ipcState.ringHolderFits obj)
+    (hO : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
+      tcb.ipcState.ringWait? = none → tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0) :
+    waitRingsConsistent st :=
+  ⟨fun oid _ hN => hR oid _ hN trivial, hW, hO, fun oid _ hE => hR oid _ hE trivial⟩
+
+/-- The ring a notification holds. -/
+theorem waitRingsConsistent.ntfnRing {st : SystemState} (h : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {ntfn : Notification} (hN : st.objects[oid]? = some (.notification ntfn)) :
+    ∃ q, waitRing st oid ntfn.waitHeadCode q :=
+  h.1 oid ntfn hN
+
+/-- The ring an endpoint holds. -/
+theorem waitRingsConsistent.epRing {st : SystemState} (h : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {ep : Endpoint} (hE : st.objects[oid]? = some (.endpoint ep)) :
+    ∃ q, waitRing st oid ep.waitHeadCode q :=
+  h.2.2.2 oid ep hE
+
+/-- The object a waiter names holds its ring on its side. -/
+theorem waitRingsConsistent.holder {st : SystemState} (h : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} {oid : SeLe4n.ObjId}
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) (hW : tcb.ipcState.ringWait? = some oid) :
+    ∃ obj, st.objects[oid]? = some obj ∧ tcb.ipcState.ringHolderFits obj :=
+  h.2.1 tid tcb oid hT hW
+
+/-- A thread waiting on a notification's id waits on it as a notification
+waiter, whatever the notification holds. -/
+theorem waitRingsConsistent.fits_notification {st : SystemState} (h : waitRingsConsistent st)
+    {nid : SeLe4n.ObjId} {n : Notification} (hN : st.objects[nid]? = some (.notification n))
+    {k : SeLe4n.ObjId} {ty : TCB} (hk : st.objects[k]? = some (.tcb ty))
+    (hw : ty.ipcState.ringWait? = some nid) (n' : Notification) :
+    ty.ipcState.ringHolderFits (.notification n') := by
+  obtain ⟨o, hO, hF⟩ := h.holder (tid := ⟨k.word⟩) hk hw
+  rw [hN] at hO; cases hO
+  revert hF; cases ty.ipcState <;> simp [ThreadIpcState.ringHolderFits]
+
+/-- A thread waiting on nothing holds no wait-queue link. -/
+theorem waitRingsConsistent.offRing {st : SystemState} (h : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hNW : tcb.ipcState.ringWait? = none) :
+    tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0 :=
+  h.2.2.1 tid tcb hT hNW
+
+/-- A thread waiting on a notification waits on it through its ring. -/
+@[simp] theorem _root_.SeLe4n.Model.ThreadIpcState.ringWait?_blockedOnNotification (o : SeLe4n.ObjId) :
+    (ThreadIpcState.blockedOnNotification o).ringWait? = some o := rfl
+
+/-- **A waiter on a notification's key waits on the notification**: the object
+it names fits it, and only a notification wait fits a notification. -/
+theorem waitRingsConsistent.ntfnWaiter {st : SystemState} (h : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {ntfn : Notification} (hN : st.objects[oid]? = some (.notification ntfn))
+    {k : SeLe4n.ObjId} {tcb : TCB} (hT : st.objects[k]? = some (.tcb tcb))
+    (hW : tcb.ipcState.ringWait? = some oid) : tcb.ipcState = .blockedOnNotification oid := by
+  obtain ⟨obj, hO, hF⟩ := h.holder (tid := SeLe4n.ThreadId.ofObjId k) hT hW
+  rw [hN] at hO; cases hO
+  revert hW hF
+  cases tcb.ipcState <;> simp [ThreadIpcState.ringWait?, ThreadIpcState.ringHolderFits]
+
+/-- **A waiter on an endpoint's key sends, calls or receives on it, on the
+side the endpoint's word names.** -/
+theorem waitRingsConsistent.epWaiter {st : SystemState} (h : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {ep : Endpoint} (hE : st.objects[oid]? = some (.endpoint ep))
+    {k : SeLe4n.ObjId} {tcb : TCB} (hT : st.objects[k]? = some (.tcb tcb))
+    (hW : tcb.ipcState.ringWait? = some oid) :
+    (tcb.ipcState = .blockedOnReceive oid ∧ ep.receiversWait = true) ∨
+      ((tcb.ipcState = .blockedOnSend oid ∨ tcb.ipcState = .blockedOnCall oid) ∧
+        ep.receiversWait = false) := by
+  obtain ⟨obj, hO, hF⟩ := h.holder (tid := SeLe4n.ThreadId.ofObjId k) hT hW
+  rw [hE] at hO; cases hO
+  revert hW hF
+  cases tcb.ipcState <;> simp_all [ThreadIpcState.ringWait?, ThreadIpcState.ringHolderFits]
 
 /-- A member of a ring is a live key: a nonzero word naming a TCB. -/
-theorem notificationRing.live {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification}
-    {q : List WaitRing.Word} (h : notificationRing st oid ntfn q) {x : WaitRing.Word}
+theorem waitRing.live {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) {x : WaitRing.Word}
     (hx : x ∈ q) : WaitRing.Live st.objects x := by
-  refine ⟨fun e => h.1.nonzero (e ▸ hx), ?_⟩
-  obtain ⟨tcb, hT, _⟩ := (h.2 x).mp hx
+  refine ⟨fun e => hq.1.nonzero (e ▸ hx), ?_⟩
+  obtain ⟨tcb, hT, _⟩ := (hq.2 x).mp hx
   exact ⟨tcb, hT⟩
 
+/-- A thread waiting on `oid` is in its ring. -/
+theorem waitRing.mem_of_waits {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hB : tcb.ipcState.ringWait? = some oid) : tid.word ∈ q :=
+  (hq.2 tid.word).mpr ⟨tcb, hT, hB⟩
+
 /-- A thread blocked on a notification is in its ring. -/
-theorem notificationRing.mem_of_blocked {st : SystemState} {oid : SeLe4n.ObjId}
-    {ntfn : Notification} {q : List WaitRing.Word} (h : notificationRing st oid ntfn q)
+theorem waitRing.mem_of_blocked {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q)
     {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hB : tcb.ipcState = .blockedOnNotification oid) : tid.word ∈ q :=
-  (h.2 tid.word).mpr ⟨tcb, hT, hB⟩
+  hq.mem_of_waits hT (by rw [hB]; rfl)
 
-/-- **A removal from a notification's ring writes only the ring's members**: a
-key holding no thread blocked on the notification reads as it did
-(`WaitRing.removeLinks_get_of_not_mem`; the key of `0` names no waiter,
-`WaitRing.removeLinks_get_zero`). -/
+/-- **A removal from a ring writes only the ring's members**: a key holding no
+thread waiting on `oid` reads as it did (`WaitRing.removeLinks_get_of_not_mem`;
+the key of `0` names no waiter, `WaitRing.removeLinks_get_zero`). -/
 theorem removeLinks_get_of_not_waiter {st : SystemState} {oid : SeLe4n.ObjId}
-    {ntfn : Notification} {q : List WaitRing.Word} (hq : notificationRing st oid ntfn q)
+    {h : UInt64} {q : List WaitRing.Word} (hq : waitRing st oid h q)
     {t : WaitRing.Word} (ht : t ∈ q) (k : SeLe4n.ObjId)
-    (hk : ∀ tcb, st.objects[k]? = some (.tcb tcb) → tcb.ipcState ≠ .blockedOnNotification oid) :
-    (WaitRing.removeLinks st.objects ntfn.waitHeadCode t)[k]? = st.objects[k]? := by
+    (hk : ∀ tcb, st.objects[k]? = some (.tcb tcb) → tcb.ipcState.ringWait? ≠ some oid) :
+    (WaitRing.removeLinks st.objects h t)[k]? = st.objects[k]? := by
   by_cases h0 : k.word = 0
   · have hk0 : k = WaitRing.keyOf 0 := by cases k; cases h0; rfl
     subst hk0; exact WaitRing.removeLinks_get_zero _ _ _
@@ -1460,15 +755,32 @@ theorem removeLinks_get_of_not_waiter {st : SystemState} {oid : SeLe4n.ObjId}
       exact hk tcb hT hb
     exact WaitRing.removeLinks_get_of_not_mem hq.1 (fun x hx => hq.live hx) ht hy h0
 
-/-- The notification's word is the ring's first waiter, `0` for an empty ring. -/
-theorem notificationRing.head {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification}
-    {q : List WaitRing.Word} (h : notificationRing st oid ntfn q) :
-    ntfn.waitHeadCode = q.headD 0 :=
-  h.1.head
+/-- The ring's word is its first waiter, `0` for an empty ring. -/
+theorem waitRing.head {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) :
+    h = q.headD 0 :=
+  hq.1.head
+
+/-- A ring whose word is a nonzero `w` holds `w`. -/
+theorem waitRing.word_mem {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) (h0 : h ≠ 0) : h ∈ q := by
+  have hh := hq.head
+  cases q with
+  | nil => exact absurd hh h0
+  | cons a r => simp only [List.headD_cons] at hh; rw [hh]; exact List.mem_cons_self
+
+/-- A ring whose word is `0` holds nobody. -/
+theorem waitRing.eq_nil_of_zero {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) (h0 : h = 0) : q = [] := by
+  cases q with
+  | nil => rfl
+  | cons a r =>
+    have := hq.head; simp only [List.headD_cons] at this
+    exact absurd (by rw [← this, h0]; exact List.mem_cons_self) hq.1.nonzero
 
 /-- A notification's first waiter is in its ring. -/
-theorem notificationRing.waitHead_mem {st : SystemState} {oid : SeLe4n.ObjId}
-    {ntfn : Notification} {q : List WaitRing.Word} (h : notificationRing st oid ntfn q)
+theorem waitRing.waitHead_mem {st : SystemState} {oid : SeLe4n.ObjId}
+    {ntfn : Notification} {q : List WaitRing.Word} (h : waitRing st oid ntfn.waitHeadCode q)
     {hd : SeLe4n.ThreadId} (hH : ntfn.waitHead = some hd) : hd.word ∈ q := by
   have hc : ntfn.waitHeadCode = hd.word := by
     have := congrArg SeLe4n.ThreadId.linkCode hH
@@ -1479,94 +791,176 @@ theorem notificationRing.waitHead_mem {st : SystemState} {oid : SeLe4n.ObjId}
     have := Notification.waitHead_ne_reserved ntfn
     rw [hH] at this
     exact this (by cases hd; simp_all)
-  have hq := h.head
-  cases q with
-  | nil => exact absurd (hc.symm.trans hq) hd0
-  | cons a r => simp only [List.headD_cons] at hq; rw [← hc, hq]; exact List.mem_cons_self
+  rw [← hc]; exact h.word_mem (hc ▸ hd0)
 
 /-- A waiter's two wait-queue neighbours are in its ring. -/
-theorem notificationRing.links_mem {st : SystemState} {oid : SeLe4n.ObjId}
-    {ntfn : Notification} {q : List WaitRing.Word} (h : notificationRing st oid ntfn q)
+theorem waitRing.links_mem {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q)
     {k : SeLe4n.ObjId} {u : TCB} (hU : st.objects[k]? = some (.tcb u))
-    (hB : u.ipcState = .blockedOnNotification oid) :
+    (hB : u.ipcState.ringWait? = some oid) :
     u.waitNextCode ∈ q ∧ u.waitPrevCode ∈ q := by
   have hU' : st.objects[WaitRing.keyOf k.word]? = some (.tcb u) := hU
-  have hm : k.word ∈ q := (h.2 k.word).mpr ⟨u, hU', hB⟩
-  have hl := WaitRing.ring_mem_links h.1.ring hm
+  have hm : k.word ∈ q := (hq.2 k.word).mpr ⟨u, hU', hB⟩
+  have hl := WaitRing.ring_mem_links hq.1.ring hm
   simp only [WaitRing.view, WaitRing.tcbWordAt, hU'] at hl
   exact hl
 
-/-- **A waiter's neighbours wait on the same notification**: each of its two
-wait-queue links names a TCB blocked on it. -/
-theorem notificationWaiterConsistent.link_blocked {st : SystemState}
-    (h : notificationWaiterConsistent st) {k : SeLe4n.ObjId} {u : TCB} {oid : SeLe4n.ObjId}
-    (hU : st.objects[k]? = some (.tcb u)) (hB : u.ipcState = .blockedOnNotification oid)
+/-- **A waiter's neighbours wait on the same object**: each of its two
+wait-queue links names a TCB waiting on it. -/
+theorem waitRingsConsistent.link_waits {st : SystemState}
+    (h : waitRingsConsistent st) {k : SeLe4n.ObjId} {u : TCB} {oid : SeLe4n.ObjId}
+    (hU : st.objects[k]? = some (.tcb u)) (hB : u.ipcState.ringWait? = some oid)
     {v : WaitRing.Word} (hv : u.waitNextCode = v ∨ u.waitPrevCode = v) :
     ∃ tv, st.objects[WaitRing.keyOf v]? = some (.tcb tv) ∧
-      tv.ipcState = .blockedOnNotification oid := by
-  obtain ⟨ntfn, hN⟩ := h.2.1 (SeLe4n.ThreadId.ofObjId k) u oid hU hB
-  obtain ⟨q, hq⟩ := h.1 oid ntfn hN
+      tv.ipcState.ringWait? = some oid := by
+  obtain ⟨obj, hO, hF⟩ := h.holder (tid := SeLe4n.ThreadId.ofObjId k) hU hB
+  obtain ⟨q, hq⟩ : ∃ q, waitRing st oid (KernelObject.ringHeadCode obj) q := by
+    cases obj with
+    | notification n => exact h.ntfnRing hO
+    | endpoint e => exact h.epRing hO
+    | _ => revert hF; cases u.ipcState <;> simp [ThreadIpcState.ringHolderFits]
   have hm := hq.links_mem hU hB
   refine (hq.2 v).mp ?_
   rcases hv with e | e
   · exact e ▸ hm.1
   · exact e ▸ hm.2
 
-/-- A thread waiting on no notification holds no wait-queue link. -/
-theorem notificationWaiterConsistent.offRing {st : SystemState}
-    (h : notificationWaiterConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hNB : ∀ oid, tcb.ipcState ≠ .blockedOnNotification oid) :
-    tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0 :=
-  h.2.2 tid tcb hT hNB
-
-/-- WS-G7: Bridge lemma: under `notificationWaiterConsistent`, a thread whose
-ipcState is NOT `.blockedOnNotification oid` is not that notification's first
-waiter. -/
+/-- WS-G7: Bridge lemma: under `waitRingsConsistent`, a thread whose ipcState
+is NOT `.blockedOnNotification oid` is not that notification's first waiter. -/
 theorem not_mem_queueEnds_of_ipcState_ne
     (st : SystemState) (oid : SeLe4n.ObjId) (ntfn : Notification)
     (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hNtfn : st.objects[oid]? = some (.notification ntfn))
     (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hNe : tcb.ipcState ≠ .blockedOnNotification oid) :
     tid ∉ ntfn.queueEnds := by
   intro hMem
-  obtain ⟨q, hq⟩ := hConsist.1 oid ntfn hNtfn
+  obtain ⟨q, hq⟩ := hConsist.ntfnRing hNtfn
   obtain ⟨tcb', hTcb', hIpc'⟩ :=
     (hq.2 tid.word).mp (hq.waitHead_mem ((Notification.mem_queueEnds ntfn tid).mp hMem))
   have hT : st.objects[tid.toObjId]? = some (.tcb tcb') := hTcb'
-  rw [hTcb] at hT; cases hT; exact hNe hIpc'
+  rw [hTcb] at hT; cases hT
+  exact hNe (hConsist.ntfnWaiter hNtfn hTcb hIpc')
 
 /-- WS-ZA ZA4.4: the head of a notification's wait queue is a TCB blocked on it. -/
-theorem waitHead_blocked_of_notificationWaiterConsistent
+theorem waitHead_blocked_of_waitRingsConsistent
     {st : SystemState} {oid : SeLe4n.ObjId} {ntfn : Notification} {h : SeLe4n.ThreadId}
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hNtfn : st.objects[oid]? = some (.notification ntfn))
     (hHead : ntfn.waitHead = some h) :
     ∃ tcb, st.objects[h.toObjId]? = some (.tcb tcb) ∧
       tcb.ipcState = .blockedOnNotification oid := by
-  obtain ⟨q, hq⟩ := hConsist.1 oid ntfn hNtfn
-  exact (hq.2 h.word).mp (hq.waitHead_mem hHead)
+  obtain ⟨q, hq⟩ := hConsist.ntfnRing hNtfn
+  obtain ⟨tcb, hT, hW⟩ := (hq.2 h.word).mp (hq.waitHead_mem hHead)
+  exact ⟨tcb, hT, hConsist.ntfnWaiter hNtfn hT hW⟩
 
 /-- A notification with no first waiter has no thread blocked on it. -/
-theorem notificationWaiterConsistent.not_blocked_of_waitHead_none {st : SystemState}
-    (hConsist : notificationWaiterConsistent st) {oid : SeLe4n.ObjId} {ntfn : Notification}
+theorem waitRingsConsistent.not_blocked_of_waitHead_none {st : SystemState}
+    (hConsist : waitRingsConsistent st) {oid : SeLe4n.ObjId} {ntfn : Notification}
     (hNtfn : st.objects[oid]? = some (.notification ntfn)) (hH : ntfn.waitHead = none)
     {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) :
     tcb.ipcState ≠ .blockedOnNotification oid := by
   intro hB
-  obtain ⟨q, hq⟩ := hConsist.1 oid ntfn hNtfn
+  obtain ⟨q, hq⟩ := hConsist.ntfnRing hNtfn
   have hm := hq.mem_of_blocked hT hB
   have hc : ntfn.waitHeadCode = 0 := by
     have := congrArg SeLe4n.ThreadId.linkCode hH
     rw [Notification.linkCode_waitHead] at this
     simpa [SeLe4n.ThreadId.linkCode] using this
-  cases q with
-  | nil => exact List.not_mem_nil hm
-  | cons a r =>
-    have := hq.head; simp only [List.headD_cons] at this
-    exact hq.1.nonzero (by rw [← this, hc]; exact List.mem_cons_self)
+  rw [hq.eq_nil_of_zero hc] at hm
+  exact List.not_mem_nil hm
+
+/-- **An endpoint whose word names no waiter has no thread waiting on it** —
+the own-word read a final delete makes of an endpoint. -/
+theorem waitRingsConsistent.not_waiting_of_waitHeadCode_zero {st : SystemState}
+    (hConsist : waitRingsConsistent st) {oid : SeLe4n.ObjId} {ep : Endpoint}
+    (hE : st.objects[oid]? = some (.endpoint ep)) (h0 : ep.waitHeadCode = 0)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) :
+    tcb.ipcState.ringWait? ≠ some oid := by
+  intro hW
+  obtain ⟨q, hq⟩ := hConsist.epRing hE
+  have hm := hq.mem_of_waits hT hW
+  rw [hq.eq_nil_of_zero h0] at hm
+  exact List.not_mem_nil hm
+
+/-- Whether a thread's IPC state blocks it on the endpoint `epId`'s ring. -/
+def ipcStateQueuedOn (epId : SeLe4n.ObjId) : ThreadIpcState → Prop
+  | .blockedOnSend e | .blockedOnReceive e | .blockedOnCall e => e = epId
+  | _ => False
+
+/-- A thread queued on an endpoint waits on it through the shared links. -/
+theorem ringWait?_of_ipcStateQueuedOn {epId : SeLe4n.ObjId} {s : ThreadIpcState}
+    (h : ipcStateQueuedOn epId s) : s.ringWait? = some epId := by
+  cases s <;> simp_all [ipcStateQueuedOn, ThreadIpcState.ringWait?]
+
+/-- **An endpoint whose word names no waiter has no thread blocked on it** —
+the own-word read a final delete makes of an endpoint.  The ring holds every
+thread waiting on the endpoint, and an empty ring holds none. -/
+theorem endpointQueues_empty_noneBlocked {st : SystemState} (hRings : waitRingsConsistent st)
+    {epId : SeLe4n.ObjId} {ep : Endpoint} (hEp : st.objects[epId]? = some (.endpoint ep))
+    (h0 : ep.waitHeadCode = 0)
+    {t : SeLe4n.ThreadId} {tcbT : TCB} (hT : st.objects[t.toObjId]? = some (.tcb tcbT)) :
+    ¬ ipcStateQueuedOn epId tcbT.ipcState := fun hB =>
+  hRings.not_waiting_of_waitHeadCode_zero hEp h0 hT (ringWait?_of_ipcStateQueuedOn hB)
+
+/-- WS-RC R4.C (DEEP-IPC-01 closure), WS-ZA ZA4.4: under
+    `waitRingsConsistent`, a waiter whose TCB `ipcState` is **not**
+    `.blockedOnNotification notifId` is not that notification's first waiter,
+    so a wait cannot alias it.  A re-export of
+    `not_mem_queueEnds_of_ipcState_ne` under the discharge-index name. -/
+theorem notificationWait_runtime_check_implies_not_queued
+    (st : SystemState) (notifId : SeLe4n.ObjId) (ntfn : Notification)
+    (waiter : SeLe4n.ThreadId) (tcb : TCB)
+    (hConsist : waitRingsConsistent st)
+    (hNtfn : st.objects[notifId]? = some (KernelObject.notification ntfn))
+    (hTcb : st.getTcb? waiter = some tcb)
+    (hNotBlocked : tcb.ipcState ≠ .blockedOnNotification notifId) :
+    waiter ∉ ntfn.queueEnds :=
+  not_mem_queueEnds_of_ipcState_ne st notifId ntfn waiter tcb
+    hConsist hNtfn ((SystemState.getTcb?_eq_some_iff st waiter tcb).mp hTcb) hNotBlocked
+
+/-- **An endpoint's first waiter on a side waits there.** -/
+theorem waitRingsConsistent.epHead_waits {st : SystemState}
+    (hConsist : waitRingsConsistent st) {oid : SeLe4n.ObjId} {ep : Endpoint}
+    (hE : st.objects[oid]? = some (.endpoint ep)) {isReceiveQ : Bool} {hd : SeLe4n.ThreadId}
+    (hH : ep.headOf isReceiveQ = some hd) :
+    ∃ tcb, st.objects[hd.toObjId]? = some (.tcb tcb) ∧
+      (isReceiveQ = true → tcb.ipcState = .blockedOnReceive oid) ∧
+      (isReceiveQ = false →
+        tcb.ipcState = .blockedOnSend oid ∨ tcb.ipcState = .blockedOnCall oid) := by
+  obtain ⟨hc, hd0, hside⟩ := Endpoint.headOf_some hH
+  obtain ⟨q, hq⟩ := hConsist.epRing hE
+  have h0 : ep.waitHeadCode ≠ 0 := by rw [hc]; exact hd0
+  obtain ⟨tcb, hT, hW⟩ := (hq.2 hd.word).mp (hc ▸ hq.word_mem h0)
+  refine ⟨tcb, hT, fun hr => ?_, fun hr => ?_⟩ <;>
+    rcases hConsist.epWaiter hE hT hW with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · exact h1
+  · subst hr; rw [hside] at h2; cases h2
+  · subst hr; rw [hside] at h2; cases h2
+  · exact h1
+
+/-- V3-J-head, WS-WQ: **an endpoint's first waiter waits there, on its side**: the
+first receiver is blocked receiving on the endpoint, the first sender is
+blocked sending or calling on it.  No longer an invariant of its own: the wait
+rings imply it (`waitRingsConsistent.queueHeadBlockedConsistent`). -/
+def queueHeadBlockedConsistent (st : SystemState) : Prop :=
+  ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (hd : SeLe4n.ThreadId) (tcb : TCB),
+    st.objects[epId]? = some (.endpoint ep) →
+    st.objects[hd.toObjId]? = some (.tcb tcb) →
+    (ep.recvHead = some hd → tcb.ipcState = .blockedOnReceive epId) ∧
+    (ep.sendHead = some hd →
+      tcb.ipcState = .blockedOnSend epId ∨ tcb.ipcState = .blockedOnCall epId)
+
+/-- The wait rings place every endpoint's first waiter on its side. -/
+theorem waitRingsConsistent.queueHeadBlockedConsistent {st : SystemState}
+    (hConsist : waitRingsConsistent st) : SeLe4n.Kernel.queueHeadBlockedConsistent st := by
+  intro epId ep hd tcb hE hT
+  refine ⟨fun hH => ?_, fun hH => ?_⟩
+  · obtain ⟨t, ht, hr, -⟩ := hConsist.epHead_waits hE (isReceiveQ := true) hH
+    rw [hT] at ht; cases ht; exact hr rfl
+  · obtain ⟨t, ht, -, hs⟩ := hConsist.epHead_waits hE (isReceiveQ := false) hH
+    rw [hT] at ht; cases ht; exact hs rfl
 
 -- ============================================================================
 -- Notification uniqueness (F-12 / WS-D4 / WS-G7)
@@ -1576,7 +970,7 @@ theorem notificationWaiterConsistent.not_blocked_of_waitHead_none {st : SystemSt
 -- `uniqueWaiters` predicate and its discharge helpers were deleted.  Since
 -- WS-ZA ZA4.4 a notification's waiters are an intrusive queue through the
 -- TCBs, and a thread's membership is its own `ipcState`
--- (`notificationWaiterConsistent`), so it cannot be queued twice.
+-- (`waitRingsConsistent`), so it cannot be queued twice.
 
 /-- WS-SM SM6.D (PR #822 review): **bidirectional** consistency between a TCB's
 `replyObject` forward link and the Reply object's `caller` back-link.  The public
@@ -1637,15 +1031,6 @@ there the caller is `.blockedOnReply` yet not-yet-linked, so the third clause is
 momentarily false while reciprocity holds. -/
 def replyCallerLinkage (st : SystemState) : Prop :=
   replyCallerLinkageReciprocal st ∧ blockedOnReplyHasReplyObject st
-
-/-- WS-SM SM6.D (PR #822 review): `replyCallerLinkage` reads only `st.objects`, so
-any transition that leaves the object store unchanged frames it.  Used by the
-non-IPC transitions (timer tick, register/context writes) and the default state. -/
-theorem replyCallerLinkage_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : replyCallerLinkage st) :
-    replyCallerLinkage st' := by
-  unfold replyCallerLinkage replyCallerLinkageReciprocal blockedOnReplyHasReplyObject at h ⊢
-  rw [hObjs]; exact h
 
 /-- WS-SM SM6.D (#7.4 / IPC de-threading D2, **consumer**): the safety property the
 strengthened `replyCallerLinkage` *delivers* — **every `.blockedOnReply` caller is
@@ -1736,16 +1121,6 @@ def pendingReceiveReplyWellFormed (st : SystemState) : Prop :=
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (rid : SeLe4n.ReplyId),
     st.getTcb? tid = some tcb → tcb.pendingReceiveReply = some rid →
     ∃ r, st.getReply? rid = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid = true)
-
-/-- WS-SM SM6.D (PR #822 review): `pendingReceiveReplyWellFormed` reads only the
-object store (through the typed `getTcb?` / `getReply?` accessors), so any transition
-that leaves the object store unchanged frames it (timer tick, register/context
-writes, the default state). -/
-theorem pendingReceiveReplyWellFormed_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
-  unfold pendingReceiveReplyWellFormed SystemState.getTcb? SystemState.getReply? at h ⊢
-  rw [hObjs]; exact h
 
 /-- WS-ZA ZA4.5: the stash reads TCBs' IPC state and stash field and Reply
 objects, none of which a run-queue write touches. -/
@@ -1860,7 +1235,6 @@ theorem replyStashedAt_eq_replyIsStashed {st : SystemState}
       rw [SystemState.replyStashedAt_of_linkIs st rid _ hS, hTcb]
       simp [hI, hPc]
     | _ => simp at hP
-
 
 /-- **A stash is live on its reply's own record**: a receiver stashing `rid`
 is the stasher the reply records (`pendingReceiveReplyWellFormed`'s record
@@ -2224,22 +1598,23 @@ theorem linkServerStashedReply_machine_eq (st st' : SystemState)
 -- deleted along with the `uniqueWaiters` predicate it preserved.
 
 -- ============================================================================
--- WS-G7: notificationWaiterConsistent — base case + documentation
+-- WS-G7: waitRingsConsistent — base case + documentation
 -- ============================================================================
 
-/-- WS-G7: The default (empty) state trivially satisfies `notificationWaiterConsistent`
+/-- WS-G7: The default (empty) state trivially satisfies `waitRingsConsistent`
 because the object store is empty, so no notification objects exist. -/
-theorem default_notificationWaiterConsistent :
-    notificationWaiterConsistent (default : SystemState) := by
+theorem default_waitRingsConsistent :
+    waitRingsConsistent (default : SystemState) := by
   have h : ∀ oid : SeLe4n.ObjId, (default : SystemState).objects[oid]? = none := by
     intro oid
     exact SystemState.default_objects_getElem? oid
-  refine ⟨fun oid ntfn hObj => ?_, fun tid tcb _ hObj _ => ?_, fun tid tcb hObj _ => ?_⟩
+  refine ⟨fun oid ntfn hObj => ?_, fun tid tcb _ hObj _ => ?_, fun tid tcb hObj _ => ?_,
+    fun oid ep hObj => ?_⟩
   all_goals (rw [h] at hObj; exact absurd hObj (by simp))
 
-/-! ### WS-G7: Preservation path for `notificationWaiterConsistent`
+/-! ### WS-G7: Preservation path for `waitRingsConsistent`
 
-`notificationWaiterConsistent` is the bridging invariant behind the O(1)
+`waitRingsConsistent` is the bridging invariant behind the O(1)
 duplicate-wait check in `notificationWait` and the head wake in
 `notificationSignal` (WS-ZA ZA4.4: the queue is linked through the TCBs).  Its
 preservation across the kernel transitions:
@@ -2259,14 +1634,14 @@ preservation across the kernel transitions:
 6. **Other kernel operations** write no notification ring and change the
    `ipcState` only of threads not blocked on a notification.
 
-The formal theorems: `notificationWait_preserves_notificationWaiterConsistent`,
-`notificationSignal_preserves_notificationWaiterConsistent`,
-`storeTcbIpcStateAndMessage_preserves_notificationWaiterConsistent`,
-`endpointReply_preserves_notificationWaiterConsistent`,
-`consumeCallerReply_preserves_notificationWaiterConsistent` and
-`removeCallerReplyFrame_preserves_notificationWaiterConsistent`.  The base case
-is `default_notificationWaiterConsistent`; the runtime check is
-`notificationWaiterConsistentChecks` (`SeLe4n/Testing/InvariantChecks.lean`).
+The formal theorems: `notificationWait_preserves_waitRingsConsistent`,
+`notificationSignal_preserves_waitRingsConsistent`,
+`storeTcbIpcStateAndMessage_preserves_waitRingsConsistent`,
+`endpointReply_preserves_waitRingsConsistent`,
+`consumeCallerReply_preserves_waitRingsConsistent` and
+`removeCallerReplyFrame_preserves_waitRingsConsistent`.  The base case
+is `default_waitRingsConsistent`; the runtime check is
+`waitRingsConsistentChecks` (`SeLe4n/Testing/InvariantChecks.lean`).
 -/
 
 -- ============================================================================
@@ -2333,9 +1708,8 @@ directly append `∀ tid ∈ queue, st.objectIndex.contains tid.toObjId` —
 the object-index reachability property is captured by the orthogonal
 `objectIndexSetComplete` invariant (`SeLe4n.Model.State.objectIndexSetComplete`,
 `∀ oid, st.objects[oid]? ≠ none → st.objectIndexSet.contains oid = true`),
-composed with the stronger reachability predicate
-`ipcStateQueueMembershipConsistent` (defined just below) which walks the
-queueNext chain from each endpoint's queue head.  At every call site
+composed with the wait rings (`waitRingsConsistent`), which place every
+blocked thread on its endpoint's ring.  At every call site
 where queue-member object-index reachability is needed, callers thread
 these independent invariants; this separation is intentional (Option B
 of the plan) because the invariants are preserved by disjoint means:
@@ -2386,336 +1760,6 @@ theorem ipcStateQueueConsistent_of_ntfnLinksRewritten {st st' : SystemState}
   all_goals first
     | trivial
     | (obtain ⟨ep, hEp⟩ := hPre; exact ⟨ep, hA.endpoint_iff.mpr hEp⟩)
-
--- ============================================================================
--- V3-G (M-PRF-5): blockedThreadsPendingMessageConsistent invariant
--- (Definition moved above ipcInvariantFull for forward-reference resolution)
--- ============================================================================
-
-/-- V3-J (L-IPC-3): Strengthened ipcState-queue consistency with queue
-    reachability predicate. If a thread is blocked on an endpoint, the thread
-    must be reachable from that endpoint's corresponding queue head via the
-    TCB linkage chain (sendQ for `blockedOnSend`, receiveQ for
-    `blockedOnReceive`/`blockedOnCall`).
-
-    Design note: this is stronger than `ipcStateQueueConsistent` which only
-    checks endpoint existence. The reachability property captures the
-    bidirectional consistency between TCB state and endpoint queue membership.
-
-    The queue reachability is encoded via `QueueNextPath` (defined in
-    `Structural.lean`), which follows `queueNext` pointers from the queue
-    head. Membership means the thread is reachable from the head within
-    a bounded number of hops. -/
-def ipcStateQueueMembershipConsistent (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (KernelObject.tcb tcb) →
-    match tcb.ipcState with
-    | .blockedOnSend epId =>
-        ∃ ep, st.objects[epId]? = some (KernelObject.endpoint ep) ∧
-          (ep.sendQ.head = some tid ∨
-           ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-             st.objects[prev.toObjId]? = some (KernelObject.tcb prevTcb) ∧
-             TCB.queueNext prevTcb = some tid)
-    | .blockedOnReceive epId =>
-        ∃ ep, st.objects[epId]? = some (KernelObject.endpoint ep) ∧
-          (ep.receiveQ.head = some tid ∨
-           ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-             st.objects[prev.toObjId]? = some (KernelObject.tcb prevTcb) ∧
-             TCB.queueNext prevTcb = some tid)
-    | .blockedOnCall epId =>
-        ∃ ep, st.objects[epId]? = some (KernelObject.endpoint ep) ∧
-          (ep.sendQ.head = some tid ∨
-           ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-             st.objects[prev.toObjId]? = some (KernelObject.tcb prevTcb) ∧
-             TCB.queueNext prevTcb = some tid)
-    | _ => True
-
-/-- V3-K (L-LIFE-1): No thread appears twice in any endpoint queue.
-    For intrusive queues, this means the `queueNext` chain starting from
-    `ep.sendQ.head` (resp. `receiveQ.head`) never revisits a thread ID.
-    This is captured by `tcbQueueChainAcyclic` (defined above) which
-    prevents self-loops and cycles in the `QueueNextPath` relation. The
-    endpoint-level property ensures that each endpoint's queues are
-    individually cycle-free and non-overlapping. -/
-def endpointQueueNoDup (st : SystemState) : Prop :=
-  ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
-    st.objects[oid]? = some (.endpoint ep) →
-    -- No thread has itself as queueNext (no self-loops in intrusive chains)
-    (∀ (tid : SeLe4n.ThreadId) (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      TCB.queueNext tcb ≠ some tid) ∧
-    -- Disjointness: no thread is simultaneously head of both sendQ and receiveQ
-    (ep.sendQ.head = none ∨ ep.receiveQ.head = none ∨
-     ep.sendQ.head ≠ ep.receiveQ.head)
-
--- ============================================================================
--- V3-J-cross: Queue-next blocking consistency (cross-queue link prevention)
--- ============================================================================
-
-/-- Helper: the blocking-compatibility condition for two IPC states linked by queueNext.
-    Compatible queue types: blockedOnSend and blockedOnCall both map to sendQ,
-    so they are mutually compatible. blockedOnReceive maps to receiveQ and is
-    only compatible with itself. Cross-queue blocking pairs (receive↔send/call)
-    are explicitly rejected (False) to ensure queueNext chains are strictly
-    intra-queue, which is required for PopHead V3-J preservation.
-    Non-blocking states are unconstrained (True). -/
-def queueNextBlockingMatch (s1 s2 : ThreadIpcState) : Prop :=
-  match s1, s2 with
-  | .blockedOnSend epA, .blockedOnSend epB => epA = epB
-  | .blockedOnSend epA, .blockedOnCall epB => epA = epB
-  | .blockedOnCall epA, .blockedOnSend epB => epA = epB
-  | .blockedOnCall epA, .blockedOnCall epB => epA = epB
-  | .blockedOnReceive epA, .blockedOnReceive epB => epA = epB
-  | .blockedOnSend _, .blockedOnReceive _ => False
-  | .blockedOnReceive _, .blockedOnSend _ => False
-  | .blockedOnCall _, .blockedOnReceive _ => False
-  | .blockedOnReceive _, .blockedOnCall _ => False
-  | _, _ => True
-
-/-- V3-J-cross: If a.queueNext = some b, then a and b are blocked on the same
-    endpoint with compatible queue types. This ensures queueNext chains are
-    intra-queue, preventing cross-endpoint/cross-queue links that would break
-    V3-J preservation through PopHead operations. -/
-def queueNextBlockingConsistent (st : SystemState) : Prop :=
-  ∀ (a b : SeLe4n.ThreadId) (tcbA tcbB : TCB),
-    st.objects[a.toObjId]? = some (.tcb tcbA) →
-    st.objects[b.toObjId]? = some (.tcb tcbB) →
-    tcbA.queueNext = some b →
-    queueNextBlockingMatch tcbA.ipcState tcbB.ipcState
-
--- ============================================================================
--- V3-J-head: Queue head blocking state consistency
--- ============================================================================
-
-/-- V3-J-head: Queue heads are blocked on the correct endpoint/queue.
-    If a thread is the head of an endpoint's receiveQ, it must be
-    blockedOnReceive on that endpoint. If it's the head of sendQ, it must
-    be blockedOnSend or blockedOnCall on that endpoint. This property is
-    needed to discharge hHeadBlocked in PopHead-based V3-J preservation. -/
-def queueHeadBlockedConsistent (st : SystemState) : Prop :=
-  ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (hd : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[epId]? = some (.endpoint ep) →
-    st.objects[hd.toObjId]? = some (.tcb tcb) →
-    (ep.receiveQ.head = some hd → tcb.ipcState = .blockedOnReceive epId) ∧
-    (ep.sendQ.head = some hd →
-      tcb.ipcState = .blockedOnSend epId ∨ tcb.ipcState = .blockedOnCall epId)
-
-/-- **PR #897 review (`v0.35.106`): cross-endpoint queue-head exclusivity IS
-derivable — from `queueHeadBlockedConsistent`, which this tree already states.**
-
-A thread has exactly one `ipcState`, and that conjunct says a head's `ipcState`
-names **its** endpoint and **its** queue kind: the `receiveQ` head is
-`.blockedOnReceive epId` and the `sendQ` head is `.blockedOnSend epId` or
-`.blockedOnCall epId`.  So a thread heading two queues would have an `ipcState`
-naming two endpoints, or naming a receive and a send at once — and the
-constructors are injective and distinct.  Hence a thread heads **at most one**
-endpoint queue, across endpoints and across the two queues of one endpoint.
-
-This is what `endpointQueueNoDup`'s disjointness clause states for the
-same-endpoint case (`sendQ.head ≠ receiveQ.head`) and does not state across
-endpoints; the blocking conjunct gives both, and gives the same-endpoint case
-*without* that clause.
-
-**Why it matters, and why it is not in `intrusiveQueueWellFormed`.**  Folding a
-queue head's `queuePPrev` into that predicate's head boundary (P2) needs exactly
-this fact, to prove that a store *clearing* one thread's links cannot break
-another queue's head clause.  But `intrusiveQueueWellFormed` is deliberately
-blocking-agnostic — it is "local boundary/link properties ... verifiable without
-traversal" — and its low-level preservation lemmas
-(`storeTcbQueueLinks_preserves_iqwf`) take only that predicate, so the blocking
-fact is out of scope there.  The back-pointer clause therefore belongs **beside**
-`queueHeadBlockedConsistent` in `ipcInvariantCore`, where every preservation proof
-already has this lemma's hypothesis in hand.  `docs/REGISTERED_DEBT.md` table C
-records the measurement. -/
-theorem queueHeadExclusive {st : SystemState}
-    (hHB : queueHeadBlockedConsistent st)
-    {epA epB : SeLe4n.ObjId} {eA eB : Endpoint} {hd : SeLe4n.ThreadId} {tcb : TCB}
-    (hEpA : st.objects[epA]? = some (.endpoint eA))
-    (hEpB : st.objects[epB]? = some (.endpoint eB))
-    (hTcb : st.objects[hd.toObjId]? = some (.tcb tcb))
-    (hA : eA.receiveQ.head = some hd ∨ eA.sendQ.head = some hd)
-    (hB : eB.receiveQ.head = some hd ∨ eB.sendQ.head = some hd) :
-    epA = epB := by
-  obtain ⟨hRecvA, hSendA⟩ := hHB epA eA hd tcb hEpA hTcb
-  obtain ⟨hRecvB, hSendB⟩ := hHB epB eB hd tcb hEpB hTcb
-  -- Heading *either* queue of an endpoint pins the thread's one `ipcState` to one
-  -- of three constructors, each naming *that* endpoint.
-  have hStateA : tcb.ipcState = .blockedOnReceive epA ∨
-      tcb.ipcState = .blockedOnSend epA ∨ tcb.ipcState = .blockedOnCall epA := by
-    rcases hA with hA | hA
-    · exact Or.inl (hRecvA hA)
-    · rcases hSendA hA with h | h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr h)
-  have hStateB : tcb.ipcState = .blockedOnReceive epB ∨
-      tcb.ipcState = .blockedOnSend epB ∨ tcb.ipcState = .blockedOnCall epB := by
-    rcases hB with hB | hB
-    · exact Or.inl (hRecvB hB)
-    · rcases hSendB hB with h | h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr h)
-  -- Nine shapes: the three diagonals are constructor injectivity, the six
-  -- off-diagonals are distinct constructors.
-  rcases hStateA with h1 | h1 | h1 <;> rcases hStateB with h2 | h2 | h2 <;>
-    rw [h1] at h2 <;>
-    simp only [ThreadIpcState.blockedOnReceive.injEq, ThreadIpcState.blockedOnSend.injEq,
-      ThreadIpcState.blockedOnCall.injEq, reduceCtorEq] at h2 <;>
-    exact h2
-
-/-- ...and the same-endpoint corollary: a thread cannot head both of one
-endpoint's queues.  `endpointQueueNoDup` states this as its own clause; the
-blocking conjunct gives it, so the two agree and this is the derivation. -/
-theorem queueHeadKindExclusive {st : SystemState}
-    (hHB : queueHeadBlockedConsistent st)
-    {epId : SeLe4n.ObjId} {ep : Endpoint} {hd : SeLe4n.ThreadId} {tcb : TCB}
-    (hEp : st.objects[epId]? = some (.endpoint ep))
-    (hTcb : st.objects[hd.toObjId]? = some (.tcb tcb))
-    (hRecv : ep.receiveQ.head = some hd) : ep.sendQ.head ≠ some hd := by
-  intro hSend
-  obtain ⟨hR, hS⟩ := hHB epId ep hd tcb hEp hTcb
-  have h1 := hR hRecv
-  rcases hS hSend with h2 | h2 <;> rw [h1] at h2 <;> exact absurd h2 (by simp)
-
-/-- **PR #897 review (`v0.35.106`): the fifth conjunct is a CONSEQUENCE of
-`ipcInvariantCore`, not a new assumption.**
-
-`endpointQueueHeadDisjoint` is `dualQueueSystemInvariant`'s fifth conjunct and is
-preserved without reading any `ipcState`; this is what says it is also *true*
-wherever the tree already establishes the core bundle, so an establishing site
-pays nothing.  It needs the head boundary as well as the blocking conjunct,
-because `queueHeadBlockedConsistent` is silent about a head whose TCB does not
-resolve and `intrusiveQueueWellFormed`'s P2 is what says it does. -/
-theorem endpointQueueHeadDisjoint_of_queueHeadBlockedConsistent {st : SystemState}
-    (hEp : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) → dualQueueEndpointWellFormed epId st)
-    (hHB : queueHeadBlockedConsistent st) : endpointQueueHeadDisjoint st := by
-  intro epA epB eA eB hd recvA recvB hEpA hEpB hA hB
-  -- The head TCB resolves, by the head boundary of whichever queue names it.
-  obtain ⟨tcb, hTcb⟩ : ∃ tcb, st.objects[hd.toObjId]? = some (.tcb tcb) := by
-    have hWf := hEp epA eA hEpA
-    unfold dualQueueEndpointWellFormed at hWf
-    rw [hEpA] at hWf
-    cases recvA with
-    | false => obtain ⟨t, hT, _, _⟩ := hWf.1.2.1 hd (by simpa using hA); exact ⟨t, hT⟩
-    | true => obtain ⟨t, hT, _, _⟩ := hWf.2.2.1 hd (by simpa using hA); exact ⟨t, hT⟩
-  have hAor : eA.receiveQ.head = some hd ∨ eA.sendQ.head = some hd := by
-    cases recvA with
-    | false => exact Or.inr (by simpa using hA)
-    | true => exact Or.inl (by simpa using hA)
-  have hBor : eB.receiveQ.head = some hd ∨ eB.sendQ.head = some hd := by
-    cases recvB with
-    | false => exact Or.inr (by simpa using hB)
-    | true => exact Or.inl (by simpa using hB)
-  have hEq : epA = epB := queueHeadExclusive hHB hEpA hEpB hTcb hAor hBor
-  subst hEq
-  obtain rfl : eA = eB := by
-    rw [hEpA] at hEpB; exact KernelObject.endpoint.inj (Option.some.inj hEpB)
-  refine ⟨rfl, ?_⟩
-  cases recvA <;> cases recvB
-  · rfl
-  · exact absurd (by simpa using hA) (queueHeadKindExclusive hHB hEpA hTcb (by simpa using hB))
-  · exact absurd (by simpa using hB) (queueHeadKindExclusive hHB hEpA hTcb (by simpa using hA))
-  · rfl
-
-/-- IPC de-threading D4 (Finding F-2): queue **tail** blocking-state consistency — the dual of
-`queueHeadBlockedConsistent` for the tail boundary.  If a thread is the tail of an endpoint's
-`receiveQ`, it is `.blockedOnReceive` on that endpoint; if it is the tail of `sendQ`, it is
-`.blockedOnSend`/`.blockedOnCall` on that endpoint.
-
-This is the missing *reachable→blocked* fact (specialised to the tail) that the enqueue-style
-transitions need: `endpointQueueEnqueue` links the **old tail**'s `queueNext` to the freshly
-enqueued thread, so establishing `queueNextBlockingConsistent` on the post-state requires the old
-tail to be blocked on the same endpoint (`queueNextBlockingMatch`).  The existing
-`ipcStateQueueMembershipConsistent` is the *blocked→reachable* converse and does not supply it.
-
-Preserved by every transition by construction: `endpointQueueEnqueue` makes the freshly-enqueued
-thread the new tail and the paired block-store sets it `.blockedOnSend`/`.blockedOnReceive`/`.blockedOnCall`;
-`endpointQueuePopHead` either leaves the tail unchanged (≥2 elements) or empties the queue
-(`tail = none`, vacuous); all other transitions touch neither endpoint tails nor the relevant
-`ipcState`s. -/
-def endpointQueueTailBlockedConsistent (st : SystemState) : Prop :=
-  ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (tl : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[epId]? = some (.endpoint ep) →
-    st.objects[tl.toObjId]? = some (.tcb tcb) →
-    (ep.receiveQ.tail = some tl → tcb.ipcState = .blockedOnReceive epId) ∧
-    (ep.sendQ.tail = some tl →
-      tcb.ipcState = .blockedOnSend epId ∨ tcb.ipcState = .blockedOnCall epId)
-
-open SeLe4n.Model.SystemState in
-/-- WS-ZA ZA4.7: queue heads stay blocked across a step that writes only fields
-outside the IPC read view. -/
-theorem queueHeadBlockedConsistent_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : queueHeadBlockedConsistent st) :
-    queueHeadBlockedConsistent st' := by
-  intro epId ep hd tcb hE hT
-  run_links_back hA at tcb hT
-  exact h epId ep hd tcb (hA.get_endpoint_iff.mp hE) hT
-
-open SeLe4n.Model.SystemState in
-/-- WS-ZA ZA4.7: queue tails stay blocked across a step that writes only fields
-outside the IPC read view. -/
-theorem endpointQueueTailBlockedConsistent_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : endpointQueueTailBlockedConsistent st) :
-    endpointQueueTailBlockedConsistent st' := by
-  intro epId ep tl tcb hE hT
-  run_links_back hA at tcb hT
-  exact h epId ep tl tcb (hA.get_endpoint_iff.mp hE) hT
-
-/-- IPC de-threading D4 Slice 2c: the *strict* per-link blocking-propagation invariant — the
-intra-queue successor of a blocked thread is blocked on the **same** endpoint/queue.
-
-This is the strict form of `queueNextBlockingMatch` (which admits a `.ready` successor via its
-catch-all): if `a.queueNext = some b` and `a` is blocked-on-a-queue, then `b` carries the *same*
-blocking direction and endpoint.  Together with `queueHeadBlockedConsistent` (the head is blocked)
-it yields "every reachable queue member is blocked", which is exactly the fact the **pop**
-(rendezvous) leg needs to re-establish `queueHeadBlockedConsistent`: after popping the head `H`
-(blocked on `epId` by the head invariant), the new head is `H.queueNext`, whose blockedness on
-`epId` is *not* derivable from the existing conjuncts (`queueNextBlockingMatch`'s catch-all permits a
-`.ready` target; `ipcStateQueueMembershipConsistent` is the blocked→reachable converse;
-`intrusiveQueueWellFormed` constrains only the head/tail boundary).  It generalises
-`endpointQueueTailBlockedConsistent` (the tail specialisation, which becomes derivable from this plus
-a tail-membership fact).
-
-Preserved by every transition by construction: `endpointQueueEnqueue` links the old tail's
-`queueNext` to the freshly enqueued thread and the paired block-store sets that thread blocked on the
-same endpoint (so the new link matches); `endpointQueuePopHead` removes the head's outgoing link
-(dropping the only obligation whose source leaves the queue) and leaves every interior link intact;
-all other transitions touch neither `queueNext` nor the relevant `ipcState`s. -/
-def queueNextTargetBlocked (st : SystemState) : Prop :=
-  ∀ (a b : SeLe4n.ThreadId) (tcbA tcbB : TCB),
-    st.objects[a.toObjId]? = some (.tcb tcbA) →
-    st.objects[b.toObjId]? = some (.tcb tcbB) →
-    tcbA.queueNext = some b →
-    (∀ ep, tcbA.ipcState = .blockedOnReceive ep → tcbB.ipcState = .blockedOnReceive ep) ∧
-    (∀ ep, (tcbA.ipcState = .blockedOnSend ep ∨ tcbA.ipcState = .blockedOnCall ep) →
-      (tcbB.ipcState = .blockedOnSend ep ∨ tcbB.ipcState = .blockedOnCall ep))
-
-/-- **Whether an IPC state waits on an endpoint queue**: blocked sending,
-receiving or calling. -/
-def ipcStateEndpointQueued : ThreadIpcState → Bool
-  | .blockedOnSend _ | .blockedOnReceive _ | .blockedOnCall _ => true
-  | _ => false
-
-/-- **Only a thread waiting on an endpoint queue carries an endpoint-queue
-link**: a thread that is not blocked sending, receiving or calling has no queue
-successor.  This is seL4's `valid_objs` / `sym_refs` reading of an unqueued
-TCB, whose `tcbEPNext` is null: the dequeues (`tcbEPDequeue`, here
-`endpointQueuePopHead` and `endpointQueueRemoveDual`) clear a thread's links
-before any transition moves it off its endpoint state, and an enqueue links
-only a blocked tail.
-
-The predecessor side follows (`endpointQueueLinksOnlyBlocked.queuePrev_none`):
-a predecessor names a thread whose successor names it back
-(`tcbQueueLinkIntegrity`), so it is blocked by this, and its blocking passes
-along the link (`queueNextTargetBlocked`).  What it buys is that the
-membership clause (`ipcStateQueueMembershipConsistent`) reaches a queue's
-head: every predecessor a blocked thread names is itself queued on the same
-endpoint, and the chain of them is finite and acyclic, so an endpoint whose two
-queue heads are empty has no thread blocked on it — the own-link read a final
-delete makes of an endpoint. -/
-def endpointQueueLinksOnlyBlocked (st : SystemState) : Prop :=
-  ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) →
-    tcb.queueNext ≠ none → ipcStateEndpointQueued tcb.ipcState = true
 
 -- ============================================================================
 -- Z6-J: Blocked thread timeout consistency
@@ -2992,7 +2036,6 @@ theorem donationReturnOuterValid_none (st : SystemState)
     outerNeTarget := fun _ h => by cases h
     outerNeServer := fun _ h => by cases h
     outerUnowned := donationOuterUnowned_none st }
-
 
 /-- WS-OD OD4.4: **the outer caller a reply stack names is a proper waiting
 donor, and nobody else owns it.**
@@ -3304,23 +2347,6 @@ theorem donationOwnerUnique_of_no_donations
     donationOwnerUnique st := by
   intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 _ hB1 _
   exact absurd hB1 (hNone tid1 tcb1 scId1 owner h1)
-
-/-- IPC de-threading D6: an object-store-preserving step frames `donationOwnerUnique`. -/
-theorem donationOwnerUnique_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : donationOwnerUnique st) :
-    donationOwnerUnique st' := by
-  intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
-  rw [hObjs] at h1 h2
-  exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
-
-/-- IPC de-threading D4 (Finding F-2): an object-preserving step frames
-`endpointQueueTailBlockedConsistent`. -/
-theorem endpointQueueTailBlockedConsistent_of_objects_eq {st st' : SystemState}
-    (hObjs : st'.objects = st.objects) (h : endpointQueueTailBlockedConsistent st) :
-    endpointQueueTailBlockedConsistent st' := by
-  intro epId ep tl tcb hEp hTcb
-  rw [hObjs] at hEp hTcb
-  exact h epId ep tl tcb hEp hTcb
 
 -- ============================================================================
 -- Z7-H: Passive server idle invariant
@@ -3777,7 +2803,6 @@ theorem donationChainWalk_exists_of_agree_or_cut {st st' : SystemState} :
           unfold replyStackLinksAt? SystemState.getObject?; rw [hRq']; simp [hPrev', hNext', hrq]
         rw [hLinks]
         simp [hNext0]
-
 
 theorem donationChainFrom_mem (st : SystemState) (scId : SeLe4n.SchedContextId) :
     ∀ (fuel : Nat) (rid? : Option SeLe4n.ReplyId) (chain : List SeLe4n.ReplyId),
@@ -5863,48 +4888,37 @@ the server it waits on: seL4 MCS's thread finalisation leaves a deleted
 server's callers `BlockedOnReply` with no server, answerable through their
 reply capability, so a reply-blocked thread may record none. -/
 def ipcInvariantCore (st : SystemState) : Prop :=
-  ipcInvariant st ∧ dualQueueSystemInvariant st ∧ allPendingMessagesBounded st ∧
+  ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  endpointQueueNoDup st ∧ ipcStateQueueMembershipConsistent st ∧
-  queueNextBlockingConsistent st ∧ queueHeadBlockedConsistent st ∧
   blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st
 
-/-- WS-SM SM6.D (PR #822 review): the full IPC invariant — **twenty conjuncts**:
-the 13 structural conjuncts (`ipcInvariantCore`) **plus** the bidirectional
-`replyCallerLinkage` (14th) tying every `TCB.replyObject` to a reciprocating
+/-- WS-SM SM6.D (PR #822 review): the full IPC invariant — **twelve conjuncts**:
+the eight structural conjuncts (`ipcInvariantCore`) **plus** the bidirectional
+`replyCallerLinkage` tying every `TCB.replyObject` to a reciprocating
 `Reply.caller`, **plus** the `pendingReceiveReplyWellFormed` server-first stash
-conjunct (15th, PR #822 review 6J9Kjg/6J9Kp6) tying every
+conjunct (PR #822 review 6J9Kjg/6J9Kp6) tying every
 `TCB.pendingReceiveReply` to a still-`.blockedOnReceive` server holding a free
-existing Reply, **plus** the reply-object hardening trio added during the
-SM6.D deep audits (`donationOwnerUnique` 16th,
-`endpointQueueTailBlockedConsistent` 17th, `queueNextTargetBlocked` 18th),
-**plus** notification binding reciprocity (`notificationBindingReciprocal`,
-19th), which lets a final delete read a thread's or a notification's own
-binding code instead of scanning the object table for the other end, **plus**
-the endpoint-queue link discipline (`endpointQueueLinksOnlyBlocked`, 20th): a
-thread with a queue successor is blocked on an endpoint, so an endpoint whose
-own queues are empty has no thread blocked on it
-(`endpointQueues_empty_noneBlocked`).
+existing Reply, **plus** `donationOwnerUnique`, **plus** notification binding
+reciprocity (`notificationBindingReciprocal`), which lets a final delete read a
+thread's or a notification's own binding code instead of scanning the object
+table for the other end.  The endpoint queue conjuncts the dual queue needed
+are gone (WS-WQ WQ2.1): the wait rings (`waitRingsConsistent`, carried beside
+this bundle) say what they said.
 The core is split out so the reply-store building blocks (`storeObject_reply` /
 `storeObject_tcb_replyObject`) — whose *intermediate* state legitimately breaks the
 reciprocal link — can be sequenced through the core before `linkCallerReply` /
 `consumeCallerReply` re-establish the linkage on the final state. -/
 def ipcInvariantFull (st : SystemState) : Prop :=
-  ipcInvariant st ∧ dualQueueSystemInvariant st ∧ allPendingMessagesBounded st ∧
+  ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  endpointQueueNoDup st ∧ ipcStateQueueMembershipConsistent st ∧
-  queueNextBlockingConsistent st ∧ queueHeadBlockedConsistent st ∧
   blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st ∧
   replyCallerLinkage st ∧
   pendingReceiveReplyWellFormed st ∧ donationOwnerUnique st ∧
-  endpointQueueTailBlockedConsistent st ∧
-  queueNextTargetBlocked st ∧ notificationBindingReciprocal st ∧
-  endpointQueueLinksOnlyBlocked st
-
+  notificationBindingReciprocal st
 
 -- ============================================================================
 -- WS-OD OD1.3 — the object store, compared **pointwise**
@@ -5916,32 +4930,20 @@ This is the pointwise reading of "the object store is unchanged", and it is
 weaker than `st'.objects = st.objects`: the store's capacity records how far
 it has grown, which no lookup reads, so two runs that write the same objects to
 the same keys agree here whatever their growth.  It is the relation between this
-tree's two endpoint-queue removals (`endpointQueueRemove_agrees_with_dual`), whose
-head branches write the endpoint a different number of times in a different
-order.
+tree's endpoint-queue writes, which can write the endpoint a different number
+of times in a different order.
 
-Nothing in `ipcInvariantFull` can tell the two apart: every one of its twenty
+Nothing in `ipcInvariantFull` can tell the two apart: every one of its
 conjuncts reads the store through `getElem?` and nothing else, so no frame of
 the bundle names the scheduler.
 
-The family below is the pointwise counterpart of the `_of_objects_eq` frames.
-Four of those (`endpointQueueNoDup`, `ipcStateQueueMembershipConsistent`,
-`queueNextBlockingConsistent`, `queueNextTargetBlocked`) already took a
-pointwise hypothesis under the equality name; the rest took the equality.  A
-`_of_storeAgrees` wrapper exists for all twenty so a caller need not know which
-was which. -/
+The family below is the pointwise counterpart of the `_of_objects_eq` frames;
+a `_of_storeAgrees` wrapper exists for every conjunct. -/
 def objectStoreAgrees (st st' : SystemState) : Prop :=
   ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]?
 
 theorem objectStoreAgrees.refl (st : SystemState) : objectStoreAgrees st st :=
   fun _ => rfl
-
-/-- A transition that leaves the object store pointwise alone preserves it. -/
-theorem queuePPrevAgreesWithPrev_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : queuePPrevAgreesWithPrev st) :
-    queuePPrevAgreesWithPrev st' :=
-  queuePPrevAgreesWithPrev_of_frame
-    (fun tid tcb' hTcb' => ⟨tcb', by rw [← hA]; exact hTcb', rfl, rfl⟩) h
 
 /-- The `Inactive` store of a call answered by nothing (`TCB.inactiveAfterCall`)
 keeps every badge well formed: notifications are untouched and a thread's slot
@@ -5986,63 +4988,6 @@ theorem ipcInvariant_of_storeAgrees {st st' : SystemState}
   rw [hA] at hL
   exact h oid ntfn hL
 
-theorem intrusiveQueueWellFormed_of_storeAgrees {st st' : SystemState}
-    {q : IntrusiveQueue}
-    (hA : objectStoreAgrees st st') (h : intrusiveQueueWellFormed q st) :
-    intrusiveQueueWellFormed q st' := by
-  obtain ⟨hEmpty, hHead, hTail⟩ := h
-  refine ⟨hEmpty, ?_, ?_⟩
-  · intro hd hHd
-    obtain ⟨tcb, hTcb, hPrev, hPP⟩ := hHead hd hHd
-    exact ⟨tcb, by rw [hA]; exact hTcb, hPrev, hPP⟩
-  · intro tl hTl
-    obtain ⟨tcb, hTcb, hNext⟩ := hTail tl hTl
-    exact ⟨tcb, by rw [hA]; exact hTcb, hNext⟩
-
-theorem tcbQueueLinkIntegrity_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : tcbQueueLinkIntegrity st) :
-    tcbQueueLinkIntegrity st' := by
-  obtain ⟨hFwd, hRev⟩ := h
-  constructor
-  · intro a tcbA hAt b hNext
-    rw [hA] at hAt
-    obtain ⟨tcbB, hB, hPrev⟩ := hFwd a tcbA hAt b hNext
-    exact ⟨tcbB, by rw [hA]; exact hB, hPrev⟩
-  · intro b tcbB hB a hPrev
-    rw [hA] at hB
-    obtain ⟨tcbA, hAt, hNext⟩ := hRev b tcbB hB a hPrev
-    exact ⟨tcbA, by rw [hA]; exact hAt, hNext⟩
-
-theorem QueueNextPath_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') {a b : SeLe4n.ThreadId}
-    (hp : QueueNextPath st' a b) : QueueNextPath st a b := by
-  induction hp with
-  | single x y tcbA hObj hNext =>
-    exact .single x y tcbA (by rw [← hA]; exact hObj) hNext
-  | cons x y z tcbA hObj hNext _ ih =>
-    exact .cons x y z tcbA (by rw [← hA]; exact hObj) hNext ih
-
-theorem tcbQueueChainAcyclic_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : tcbQueueChainAcyclic st) :
-    tcbQueueChainAcyclic st' :=
-  fun tid hp => h tid (QueueNextPath_of_storeAgrees hA hp)
-
-theorem dualQueueSystemInvariant_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant st' := by
-  obtain ⟨hEp, hLinks, hAcyc, hPP, hHD⟩ := h
-  refine ⟨?_, tcbQueueLinkIntegrity_of_storeAgrees hA hLinks,
-    tcbQueueChainAcyclic_of_storeAgrees hA hAcyc,
-    queuePPrevAgreesWithPrev_of_storeAgrees hA hPP,
-    endpointQueueHeadDisjoint_of_getElem_eq hA hHD⟩
-  intro epId ep hLk
-  have hLk0 : st.objects[epId]? = some (.endpoint ep) := by rw [← hA]; exact hLk
-  have := hEp epId ep hLk0
-  unfold dualQueueEndpointWellFormed at this ⊢
-  rw [hLk]; rw [hLk0] at this
-  exact ⟨intrusiveQueueWellFormed_of_storeAgrees hA this.1,
-    intrusiveQueueWellFormed_of_storeAgrees hA this.2⟩
-
 theorem allPendingMessagesBounded_of_storeAgrees {st st' : SystemState}
     (hA : objectStoreAgrees st st') (h : allPendingMessagesBounded st) :
     allPendingMessagesBounded st' := by
@@ -6064,13 +5009,6 @@ theorem blockedThreadsPendingMessageConsistent_of_storeAgrees {st st' : SystemSt
   intro tid tcb hTcb
   rw [hA] at hTcb
   exact h tid tcb hTcb
-
-theorem queueHeadBlockedConsistent_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : queueHeadBlockedConsistent st) :
-    queueHeadBlockedConsistent st' := by
-  intro epId ep hd tcb hEp hTcb
-  rw [hA] at hEp hTcb
-  exact h epId ep hd tcb hEp hTcb
 
 theorem blockedThreadTimeoutConsistent_of_storeAgrees {st st' : SystemState}
     (hA : objectStoreAgrees st st') (h : blockedThreadTimeoutConsistent st) :
@@ -6152,13 +5090,6 @@ theorem donationOwnerUnique_of_storeAgrees {st st' : SystemState}
   rw [hA] at h1 h2
   exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
 
-theorem endpointQueueTailBlockedConsistent_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : endpointQueueTailBlockedConsistent st) :
-    endpointQueueTailBlockedConsistent st' := by
-  intro epId ep tl tcb hEp hTcb
-  rw [hA] at hEp hTcb
-  exact h epId ep tl tcb hEp hTcb
-
 /-- WS-RR RR3.12: `ipcInvariantFull` with `donationOwnerValid` relaxed at one
 thread — the honest post-state of a **bare** reply delivery.
 
@@ -6178,32 +5109,22 @@ donation return has run, or once it is known that nothing was donated by the wok
 thread. -/
 def ipcInvariantFullExceptDonationOwner (st : SystemState) (woken : SeLe4n.ThreadId) :
     Prop :=
-  ipcInvariant st ∧ dualQueueSystemInvariant st ∧ allPendingMessagesBounded st ∧
+  ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  endpointQueueNoDup st ∧ ipcStateQueueMembershipConsistent st ∧
-  queueNextBlockingConsistent st ∧ queueHeadBlockedConsistent st ∧
   blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValidExcept st woken ∧
   donationBudgetTransfer st ∧
   replyCallerLinkage st ∧
   pendingReceiveReplyWellFormed st ∧ donationOwnerUnique st ∧
-  endpointQueueTailBlockedConsistent st ∧
-  queueNextTargetBlocked st ∧ notificationBindingReciprocal st ∧
-  endpointQueueLinksOnlyBlocked st
+  notificationBindingReciprocal st
 
 /-- WS-RR RR3.12: the full bundle relaxes at every thread. -/
 theorem ipcInvariantFullExceptDonationOwner_of_full {st : SystemState}
     (woken : SeLe4n.ThreadId) (h : ipcInvariantFull st) :
     ipcInvariantFullExceptDonationOwner st woken :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-   donationOwnerValidExcept_of_donationOwnerValid woken h.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+   donationOwnerValidExcept_of_donationOwnerValid woken h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2⟩
 
 /-- WS-RR RR3.12: the relaxed bundle plus the full `donationOwnerValid` is the full
 bundle.  The donation return supplies the second argument
@@ -6214,14 +5135,8 @@ theorem ipcInvariantFull_of_exceptDonationOwner {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken)
     (hDOV : donationOwnerValid st) :
     ipcInvariantFull st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, hDOV,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, hDOV, h.2.2.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2⟩
 
 /-! ### WS-RR RR8.7 — the bundle relaxed at a woken caller's reply linkage
 
@@ -6338,18 +5253,14 @@ splice.  Use `ipcInvariantFull_of_exceptReplyLinkage` to recover the full bundle
 once the link is gone. -/
 def ipcInvariantFullExceptReplyLinkage (st : SystemState) (woken : SeLe4n.ThreadId) :
     Prop :=
-  ipcInvariant st ∧ dualQueueSystemInvariant st ∧ allPendingMessagesBounded st ∧
+  ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  endpointQueueNoDup st ∧ ipcStateQueueMembershipConsistent st ∧
-  queueNextBlockingConsistent st ∧ queueHeadBlockedConsistent st ∧
   blockedThreadTimeoutConsistent st ∧
   donationChainAcyclic st ∧ donationOwnerValid st ∧
   donationBudgetTransfer st ∧
   replyCallerLinkageExcept st woken ∧
   pendingReceiveReplyWellFormed st ∧ donationOwnerUnique st ∧
-  endpointQueueTailBlockedConsistent st ∧
-  queueNextTargetBlocked st ∧ notificationBindingReciprocal st ∧
-  endpointQueueLinksOnlyBlocked st
+  notificationBindingReciprocal st
 
 /-- **WS-RR RR8.7: the superseded hypothesis set was contradictory, and this is
 the pin that it must not come back.**
@@ -6385,65 +5296,44 @@ theorem ipcInvariantFull_of_exceptReplyLinkage {st : SystemState}
     (hRCL : replyCallerLinkage st) :
     ipcInvariantFull st :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.1, hRCL, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+   h.2.2.2.2.2.2.2.1, hRCL, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
+   h.2.2.2.2.2.2.2.2.2.2.2⟩
 
 /-- WS-RR RR8.7: the relaxed bundle's thirteen structural conjuncts are
 `ipcInvariantCore` verbatim — the relaxation is the fourteenth. -/
 theorem ipcInvariantFullExceptReplyLinkage.toCore {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     ipcInvariantCore st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
 
 /-- WS-RR RR8.7: the relaxed fourteenth conjunct. -/
 theorem ipcInvariantFullExceptReplyLinkage.replyCallerLinkageExcept {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.replyCallerLinkageExcept st woken :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.1
 
 /-- WS-RR RR8.7: the relaxed bundle's remaining named projections. -/
 theorem ipcInvariantFullExceptReplyLinkage.pendingReceiveReplyWellFormed {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.1
 
 theorem ipcInvariantFullExceptReplyLinkage.donationOwnerUnique {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.donationOwnerUnique st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem ipcInvariantFullExceptReplyLinkage.endpointQueueTailBlockedConsistent
-    {st : SystemState} {woken : SeLe4n.ThreadId}
-    (h : ipcInvariantFullExceptReplyLinkage st woken) :
-    _root_.SeLe4n.Kernel.endpointQueueTailBlockedConsistent st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem ipcInvariantFullExceptReplyLinkage.queueNextTargetBlocked {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
-    _root_.SeLe4n.Kernel.queueNextTargetBlocked st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.2.1
 
 theorem ipcInvariantFullExceptReplyLinkage.notificationBindingReciprocal {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
     _root_.SeLe4n.Kernel.notificationBindingReciprocal st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem ipcInvariantFullExceptReplyLinkage.endpointQueueLinksOnlyBlocked {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptReplyLinkage st woken) :
-    _root_.SeLe4n.Kernel.endpointQueueLinksOnlyBlocked st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2
 
 /-- WS-RR RR3.12: the relaxed bundle's own `donationOwnerValidExcept` projection. -/
 theorem ipcInvariantFullExceptDonationOwner.donationOwnerValidExcept
     {st : SystemState} {woken : SeLe4n.ThreadId}
     (h : ipcInvariantFullExceptDonationOwner st woken) :
     _root_.SeLe4n.Kernel.donationOwnerValidExcept st woken :=
-  h.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.1
 
 /-- WS-RR RR3.12: the relaxed bundle's `donationOwnerUnique` projection — the
 companion the donation return needs alongside the relaxed validity. -/
@@ -6451,7 +5341,7 @@ theorem ipcInvariantFullExceptDonationOwner.donationOwnerUnique
     {st : SystemState} {woken : SeLe4n.ThreadId}
     (h : ipcInvariantFullExceptDonationOwner st woken) :
     _root_.SeLe4n.Kernel.donationOwnerUnique st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.2.1
 
 /-- WS-RR RR3.12: the relaxed bundle's remaining named projections — the same
 surface `ipcInvariantFull` exposes, minus the one conjunct that is relaxed. -/
@@ -6459,71 +5349,43 @@ theorem ipcInvariantFullExceptDonationOwner.ipcInvariant {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
     _root_.SeLe4n.Kernel.ipcInvariant st := h.1
 
-theorem ipcInvariantFullExceptDonationOwner.dualQueueSystemInvariant {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.dualQueueSystemInvariant st := h.2.1
 theorem ipcInvariantFullExceptDonationOwner.allPendingMessagesBounded {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.allPendingMessagesBounded st := h.2.2.1
+    _root_.SeLe4n.Kernel.allPendingMessagesBounded st := h.2.1
 
 theorem ipcInvariantFullExceptDonationOwner.badgeWellFormed {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.2.1
+    _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.1
 
 theorem ipcInvariantFullExceptDonationOwner.blockedThreadsPendingMessageConsistent {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.2.1
+    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.1
 
-theorem ipcInvariantFullExceptDonationOwner.endpointQueueNoDup {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.endpointQueueNoDup st := h.2.2.2.2.2.1
-
-theorem ipcInvariantFullExceptDonationOwner.ipcStateQueueMembershipConsistent {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.ipcStateQueueMembershipConsistent st := h.2.2.2.2.2.2.1
-
-theorem ipcInvariantFullExceptDonationOwner.queueNextBlockingConsistent {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.queueNextBlockingConsistent st := h.2.2.2.2.2.2.2.1
-theorem ipcInvariantFullExceptDonationOwner.queueHeadBlockedConsistent {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.queueHeadBlockedConsistent st := h.2.2.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.blockedThreadTimeoutConsistent {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.1
 
 theorem ipcInvariantFullExceptDonationOwner.donationChainAcyclic {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.donationBudgetTransfer {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.replyCallerLinkage {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.replyCallerLinkage st := h.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.replyCallerLinkage st := h.2.2.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.pendingReceiveReplyWellFormed {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem ipcInvariantFullExceptDonationOwner.endpointQueueTailBlockedConsistent {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.endpointQueueTailBlockedConsistent st := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem ipcInvariantFullExceptDonationOwner.queueNextTargetBlocked {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.queueNextTargetBlocked st := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st := h.2.2.2.2.2.2.2.2.2.1
 theorem ipcInvariantFullExceptDonationOwner.notificationBindingReciprocal {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.notificationBindingReciprocal st := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem ipcInvariantFullExceptDonationOwner.endpointQueueLinksOnlyBlocked {st : SystemState}
-    {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
-    _root_.SeLe4n.Kernel.endpointQueueLinksOnlyBlocked st := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    _root_.SeLe4n.Kernel.notificationBindingReciprocal st := h.2.2.2.2.2.2.2.2.2.2.2
 
 /-- WS-SM SM6.D (PR #822 review): the structural core is exactly the first 13
 conjuncts of `ipcInvariantFull`. -/
 theorem ipcInvariantFull.toCore {st : SystemState} (h : ipcInvariantFull st) :
     ipcInvariantCore st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
 
 /-- WS-SM SM6.D (PR #822 review): assemble `ipcInvariantFull` from its structural
 core plus the reply linkage and the server-first stash well-formedness — the seam
@@ -6533,14 +5395,10 @@ re-established by `linkCallerReply` / `consumeCallerReply`, and
 theorem ipcInvariantFull_of_core_replyCallerLinkage {st : SystemState}
     (hCore : ipcInvariantCore st) (hLink : replyCallerLinkage st)
     (hPRR : pendingReceiveReplyWellFormed st) (hUnique : donationOwnerUnique st)
-    (hTail : endpointQueueTailBlockedConsistent st)
-    (hQNTB : queueNextTargetBlocked st) (hNBR : notificationBindingReciprocal st)
-    (hLinks : endpointQueueLinksOnlyBlocked st) :
+    (hNBR : notificationBindingReciprocal st) :
     ipcInvariantFull st :=
   ⟨hCore.1, hCore.2.1, hCore.2.2.1, hCore.2.2.2.1, hCore.2.2.2.2.1, hCore.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.2.2.2.2.2.2, hLink, hPRR, hUnique, hTail, hQNTB, hNBR, hLinks⟩
+   hCore.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2, hLink, hPRR, hUnique, hNBR⟩
 
 /-- **WS-RR RR8.16: the relaxed bundle's assembler**, the sibling of
 `ipcInvariantFull_of_core_replyCallerLinkage` one strength down.
@@ -6553,14 +5411,10 @@ theorem ipcInvariantFullExceptReplyLinkage_of_core_replyCallerLinkageExcept
     {st : SystemState} {woken : SeLe4n.ThreadId}
     (hCore : ipcInvariantCore st) (hLink : replyCallerLinkageExcept st woken)
     (hPRR : pendingReceiveReplyWellFormed st) (hUnique : donationOwnerUnique st)
-    (hTail : endpointQueueTailBlockedConsistent st)
-    (hQNTB : queueNextTargetBlocked st) (hNBR : notificationBindingReciprocal st)
-    (hLinks : endpointQueueLinksOnlyBlocked st) :
+    (hNBR : notificationBindingReciprocal st) :
     ipcInvariantFullExceptReplyLinkage st woken :=
   ⟨hCore.1, hCore.2.1, hCore.2.2.1, hCore.2.2.2.1, hCore.2.2.2.2.1, hCore.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2.2.2.2.2.1,
-   hCore.2.2.2.2.2.2.2.2.2.2.2.2, hLink, hPRR, hUnique, hTail, hQNTB, hNBR, hLinks⟩
+   hCore.2.2.2.2.2.2.1, hCore.2.2.2.2.2.2.2, hLink, hPRR, hUnique, hNBR⟩
 
 -- ============================================================================
 -- AN3-B (IPC-M01 / Theme 4.2): Named-projection refactor for ipcInvariantFull.
@@ -6600,14 +5454,9 @@ requires editing the field list here rather than every `.2.2...2.1`
 projection site across the codebase. -/
 structure IpcInvariantFull (st : SystemState) : Prop where
   ipcInvariant : ipcInvariant st
-  dualQueueSystemInvariant : dualQueueSystemInvariant st
   allPendingMessagesBounded : allPendingMessagesBounded st
   badgeWellFormed : badgeWellFormed st
   blockedThreadsPendingMessageConsistent : blockedThreadsPendingMessageConsistent st
-  endpointQueueNoDup : endpointQueueNoDup st
-  ipcStateQueueMembershipConsistent : ipcStateQueueMembershipConsistent st
-  queueNextBlockingConsistent : queueNextBlockingConsistent st
-  queueHeadBlockedConsistent : queueHeadBlockedConsistent st
   blockedThreadTimeoutConsistent : blockedThreadTimeoutConsistent st
   donationChainAcyclic : donationChainAcyclic st
   donationOwnerValid : donationOwnerValid st
@@ -6615,10 +5464,7 @@ structure IpcInvariantFull (st : SystemState) : Prop where
   replyCallerLinkage : replyCallerLinkage st
   pendingReceiveReplyWellFormed : pendingReceiveReplyWellFormed st
   donationOwnerUnique : donationOwnerUnique st
-  endpointQueueTailBlockedConsistent : endpointQueueTailBlockedConsistent st
-  queueNextTargetBlocked : queueNextTargetBlocked st
   notificationBindingReciprocal : notificationBindingReciprocal st
-  endpointQueueLinksOnlyBlocked : endpointQueueLinksOnlyBlocked st
 
 namespace ipcInvariantFull
 
@@ -6635,100 +5481,60 @@ elaborator. -/
     (h : ipcInvariantFull st) : _root_.SeLe4n.Kernel.ipcInvariant st :=
   h.1
 
-@[simp] theorem dualQueueSystemInvariant {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.dualQueueSystemInvariant st :=
-  h.2.1
-
 @[simp] theorem allPendingMessagesBounded {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.allPendingMessagesBounded st :=
-  h.2.2.1
+  h.2.1
 
 @[simp] theorem badgeWellFormed {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.badgeWellFormed st :=
-  h.2.2.2.1
+  h.2.2.1
 
 @[simp] theorem blockedThreadsPendingMessageConsistent {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st :=
-  h.2.2.2.2.1
-
-@[simp] theorem endpointQueueNoDup {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.endpointQueueNoDup st :=
-  h.2.2.2.2.2.1
-
-@[simp] theorem ipcStateQueueMembershipConsistent {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.ipcStateQueueMembershipConsistent st :=
-  h.2.2.2.2.2.2.1
-
-@[simp] theorem queueNextBlockingConsistent {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.queueNextBlockingConsistent st :=
-  h.2.2.2.2.2.2.2.1
-
-@[simp] theorem queueHeadBlockedConsistent {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.queueHeadBlockedConsistent st :=
-  h.2.2.2.2.2.2.2.2.1
+  h.2.2.2.1
 
 @[simp] theorem blockedThreadTimeoutConsistent {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st :=
-  h.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.1
 
 @[simp] theorem donationChainAcyclic {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationChainAcyclic st :=
-  h.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.1
 
 @[simp] theorem donationOwnerValid {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationOwnerValid st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.1
 
 @[simp] theorem donationBudgetTransfer {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationBudgetTransfer st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.1
 
 @[simp] theorem replyCallerLinkage {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.replyCallerLinkage st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.1
 
 @[simp] theorem pendingReceiveReplyWellFormed {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.pendingReceiveReplyWellFormed st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.1
 
 @[simp] theorem donationOwnerUnique {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.donationOwnerUnique st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-@[simp] theorem endpointQueueTailBlockedConsistent {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.endpointQueueTailBlockedConsistent st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-@[simp] theorem queueNextTargetBlocked {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.queueNextTargetBlocked st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.2.1
 
 @[simp] theorem notificationBindingReciprocal {st : SystemState}
     (h : ipcInvariantFull st) :
     _root_.SeLe4n.Kernel.notificationBindingReciprocal st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-@[simp] theorem endpointQueueLinksOnlyBlocked {st : SystemState}
-    (h : ipcInvariantFull st) :
-    _root_.SeLe4n.Kernel.endpointQueueLinksOnlyBlocked st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2
 
 end ipcInvariantFull
 
@@ -6739,30 +5545,20 @@ namespace ipcInvariantCore
 
 theorem ipcInvariant {st : SystemState} (h : ipcInvariantCore st) :
     _root_.SeLe4n.Kernel.ipcInvariant st := h.1
-theorem dualQueueSystemInvariant {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.dualQueueSystemInvariant st := h.2.1
 theorem allPendingMessagesBounded {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.allPendingMessagesBounded st := h.2.2.1
+    _root_.SeLe4n.Kernel.allPendingMessagesBounded st := h.2.1
 theorem badgeWellFormed {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.2.1
+    _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.1
 theorem blockedThreadsPendingMessageConsistent {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.2.1
-theorem endpointQueueNoDup {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.endpointQueueNoDup st := h.2.2.2.2.2.1
-theorem ipcStateQueueMembershipConsistent {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.ipcStateQueueMembershipConsistent st := h.2.2.2.2.2.2.1
-theorem queueNextBlockingConsistent {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.queueNextBlockingConsistent st := h.2.2.2.2.2.2.2.1
-theorem queueHeadBlockedConsistent {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.queueHeadBlockedConsistent st := h.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.1
 theorem blockedThreadTimeoutConsistent {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.1
 theorem donationChainAcyclic {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationChainAcyclic st := h.2.2.2.2.2.1
 theorem donationOwnerValid {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.donationOwnerValid st := h.2.2.2.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.donationOwnerValid st := h.2.2.2.2.2.2.1
 theorem donationBudgetTransfer {st : SystemState} (h : ipcInvariantCore st) :
-    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.2.2.2.2.2.2
+    _root_.SeLe4n.Kernel.donationBudgetTransfer st := h.2.2.2.2.2.2.2
 
 end ipcInvariantCore
 
@@ -6777,55 +5573,38 @@ it does read lets the donation return run from a pre-state whose
 `donationOwnerValid` is relaxed — which is the state a reply leaves behind, and
 therefore the state the reply chain's composite bundles have to start from. -/
 def ipcInvariantCoreNonDonation (st : SystemState) : Prop :=
-  ipcInvariant st ∧ dualQueueSystemInvariant st ∧ allPendingMessagesBounded st ∧
+  ipcInvariant st ∧ allPendingMessagesBounded st ∧
   badgeWellFormed st ∧ blockedThreadsPendingMessageConsistent st ∧
-  endpointQueueNoDup st ∧ ipcStateQueueMembershipConsistent st ∧
-  queueNextBlockingConsistent st ∧ queueHeadBlockedConsistent st ∧
   blockedThreadTimeoutConsistent st
 
 namespace ipcInvariantCoreNonDonation
 
 theorem ipcInvariant {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
     _root_.SeLe4n.Kernel.ipcInvariant st := h.1
-theorem dualQueueSystemInvariant {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.dualQueueSystemInvariant st := h.2.1
 theorem allPendingMessagesBounded {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.allPendingMessagesBounded st := h.2.2.1
+    _root_.SeLe4n.Kernel.allPendingMessagesBounded st := h.2.1
 theorem badgeWellFormed {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.2.1
+    _root_.SeLe4n.Kernel.badgeWellFormed st := h.2.2.1
 theorem blockedThreadsPendingMessageConsistent {st : SystemState}
     (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.2.1
-theorem endpointQueueNoDup {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.endpointQueueNoDup st := h.2.2.2.2.2.1
-theorem ipcStateQueueMembershipConsistent {st : SystemState}
-    (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.ipcStateQueueMembershipConsistent st := h.2.2.2.2.2.2.1
-theorem queueNextBlockingConsistent {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.queueNextBlockingConsistent st := h.2.2.2.2.2.2.2.1
-theorem queueHeadBlockedConsistent {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.queueHeadBlockedConsistent st := h.2.2.2.2.2.2.2.2.1
+    _root_.SeLe4n.Kernel.blockedThreadsPendingMessageConsistent st := h.2.2.2.1
 theorem blockedThreadTimeoutConsistent {st : SystemState} (h : ipcInvariantCoreNonDonation st) :
-    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2.2.2.2.2.2
+    _root_.SeLe4n.Kernel.blockedThreadTimeoutConsistent st := h.2.2.2.2
 
 end ipcInvariantCoreNonDonation
 
 /-- WS-RR RR3.12: the structural core drops its donation conjuncts. -/
 theorem ipcInvariantCoreNonDonation_of_core {st : SystemState} (h : ipcInvariantCore st) :
     ipcInvariantCoreNonDonation st :=
-  ⟨h.ipcInvariant, h.dualQueueSystemInvariant, h.allPendingMessagesBounded,
-   h.badgeWellFormed, h.blockedThreadsPendingMessageConsistent, h.endpointQueueNoDup,
-   h.ipcStateQueueMembershipConsistent, h.queueNextBlockingConsistent,
-   h.queueHeadBlockedConsistent, h.blockedThreadTimeoutConsistent⟩
+  ⟨h.ipcInvariant, h.allPendingMessagesBounded, h.badgeWellFormed,
+   h.blockedThreadsPendingMessageConsistent, h.blockedThreadTimeoutConsistent⟩
 
 /-- WS-RR RR3.12: the relaxed bundle contains the eleven binding-free conjuncts
 outright — the relaxation touches only `donationOwnerValid`. -/
 theorem ipcInvariantCoreNonDonation_of_exceptDonationOwner {st : SystemState}
     {woken : SeLe4n.ThreadId} (h : ipcInvariantFullExceptDonationOwner st woken) :
     ipcInvariantCoreNonDonation st :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1,
-   h.2.2.2.2.2.2.2.2.2.1⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
 
 /-- AN3-B.1 bridge: `ipcInvariantFull` (tuple form) and `IpcInvariantFull`
 (named-field form) are logically equivalent.  Proven by constructor-then-
@@ -6835,31 +5614,17 @@ theorem ipcInvariantFull_iff_IpcInvariantFull (st : SystemState) :
     ipcInvariantFull st ↔ IpcInvariantFull st := by
   constructor
   · intro h
-    exact ⟨h.ipcInvariant, h.dualQueueSystemInvariant,
-           h.allPendingMessagesBounded, h.badgeWellFormed,
-           h.blockedThreadsPendingMessageConsistent, h.endpointQueueNoDup,
-           h.ipcStateQueueMembershipConsistent,
-           h.queueNextBlockingConsistent, h.queueHeadBlockedConsistent,
-           h.blockedThreadTimeoutConsistent, h.donationChainAcyclic,
-           h.donationOwnerValid,
-           h.donationBudgetTransfer,
-           h.replyCallerLinkage,
-           h.pendingReceiveReplyWellFormed, h.donationOwnerUnique,
-           h.endpointQueueTailBlockedConsistent, h.queueNextTargetBlocked,
-           h.notificationBindingReciprocal, h.endpointQueueLinksOnlyBlocked⟩
+    exact ⟨h.ipcInvariant, h.allPendingMessagesBounded, h.badgeWellFormed,
+           h.blockedThreadsPendingMessageConsistent, h.blockedThreadTimeoutConsistent,
+           h.donationChainAcyclic, h.donationOwnerValid, h.donationBudgetTransfer,
+           h.replyCallerLinkage, h.pendingReceiveReplyWellFormed, h.donationOwnerUnique,
+           h.notificationBindingReciprocal⟩
   · intro h
-    exact ⟨h.ipcInvariant, h.dualQueueSystemInvariant,
-           h.allPendingMessagesBounded, h.badgeWellFormed,
-           h.blockedThreadsPendingMessageConsistent, h.endpointQueueNoDup,
-           h.ipcStateQueueMembershipConsistent,
-           h.queueNextBlockingConsistent, h.queueHeadBlockedConsistent,
-           h.blockedThreadTimeoutConsistent, h.donationChainAcyclic,
-           h.donationOwnerValid,
-           h.donationBudgetTransfer,
-           h.replyCallerLinkage,
-           h.pendingReceiveReplyWellFormed, h.donationOwnerUnique,
-           h.endpointQueueTailBlockedConsistent, h.queueNextTargetBlocked,
-           h.notificationBindingReciprocal, h.endpointQueueLinksOnlyBlocked⟩
+    exact ⟨h.ipcInvariant, h.allPendingMessagesBounded, h.badgeWellFormed,
+           h.blockedThreadsPendingMessageConsistent, h.blockedThreadTimeoutConsistent,
+           h.donationChainAcyclic, h.donationOwnerValid, h.donationBudgetTransfer,
+           h.replyCallerLinkage, h.pendingReceiveReplyWellFormed, h.donationOwnerUnique,
+           h.notificationBindingReciprocal⟩
 
 /-- AN3-B.1: forward direction of the bridge, as a convenience coercion.
 Used by callers that prefer the named-field form. -/
@@ -7075,7 +5840,7 @@ theorem cleanupPreReceiveDonation_endpoint_forward
 
 /-- AI4-A: TCB backward transport through returnDonatedSchedContext for queue fields.
 If a TCB exists in the post-state, there's a TCB in the pre-state with the same
-queueNext, queuePrev, ipcState, and pendingMessage. Only schedContextBinding may differ. -/
+wait-queue links, ipcState, and pendingMessage. Only schedContextBinding may differ. -/
 theorem returnDonatedSchedContext_tcb_queue_backward
     (st st' : SystemState) (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
@@ -7085,7 +5850,7 @@ theorem returnDonatedSchedContext_tcb_queue_backward
     (tid : SeLe4n.ObjId) (tcb' : TCB)
     (hTcb' : st'.objects[tid]? = some (.tcb tcb')) :
     ∃ tcb, st.objects[tid]? = some (.tcb tcb) ∧
-      tcb.queueNext = tcb'.queueNext ∧ tcb.queuePrev = tcb'.queuePrev ∧
+      tcb.waitNextCode = tcb'.waitNextCode ∧ tcb.waitPrevCode = tcb'.waitPrevCode ∧
       tcb.ipcState = tcb'.ipcState ∧ tcb.pendingMessage = tcb'.pendingMessage := by
   -- WS-OD OD3.2: an instance of the shared TCB binding rewrite — the donation
   -- return moves one field, so every other field agrees by `rfl` on the record
@@ -7586,7 +6351,6 @@ theorem returnDonatedSchedContext_establishes_donationOwnerValid_of_except
       owner'.toObjId hOwnerNSc hOwnerNO hOwnerNS
       (fun r hr => by rw [hOwner0] at hr; cases hr)]; exact hOwner0
 
-
 /-- IPC de-threading D6: `returnDonatedSchedContext` preserves `donationOwnerValid` — the
 unrelaxed instance of the establisher above (the full invariant implies the relaxed one at
 every thread). -/
@@ -7840,7 +6604,7 @@ theorem cleanupPreReceiveDonation_preserves_blockedOnReplyHasReplyObject
 
 /-- AI4-A: TCB forward transport through returnDonatedSchedContext for queue fields.
 If a TCB exists in the pre-state, there's a TCB in the post-state with the same
-queueNext, queuePrev, ipcState, and pendingMessage. -/
+wait-queue links, ipcState, and pendingMessage. -/
 theorem returnDonatedSchedContext_tcb_queue_forward
     (st st' : SystemState) (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
@@ -7850,7 +6614,7 @@ theorem returnDonatedSchedContext_tcb_queue_forward
     (tid : SeLe4n.ObjId) (tcb : TCB)
     (hTcb : st.objects[tid]? = some (.tcb tcb)) :
     ∃ tcb', st'.objects[tid]? = some (.tcb tcb') ∧
-      tcb'.queueNext = tcb.queueNext ∧ tcb'.queuePrev = tcb.queuePrev ∧
+      tcb'.waitNextCode = tcb.waitNextCode ∧ tcb'.waitPrevCode = tcb.waitPrevCode ∧
       tcb'.ipcState = tcb.ipcState ∧ tcb'.pendingMessage = tcb.pendingMessage := by
   -- WS-OD OD3.2: the forward half of the same shared rewrite.
   obtain ⟨tcb', hPost, _, _, rfl⟩ :=
@@ -7955,191 +6719,6 @@ theorem cleanupPreReceiveDonation_preserves_ipcStateQueueConsistent
         obtain ⟨ep, hEp⟩ := hPre
         exact ⟨ep, hF.endpoint_forward epId ep hEp⟩
       | _ => trivial
-
-/-- AI4-A: QueueNextPath transfer: a QueueNextPath in st' implies one in st,
-when st' comes from a reply-stack pop (TCB queueNext is preserved). -/
-private theorem QueueNextPath_backward_of_donationPopFrame
-    (st st' : SystemState) (hF : donationPopFrame st st')
-    (a b : SeLe4n.ThreadId)
-    (hPath : QueueNextPath st' a b) :
-    QueueNextPath st a b := by
-  induction hPath with
-  | single src dst tcb' hObj' hNext' =>
-    obtain ⟨tcb, hObj, hQN, _, _, _⟩ :=
-      hF.tcb_queue_backward src.toObjId tcb' hObj'
-    exact .single src dst tcb hObj (hQN ▸ hNext')
-  | cons src mid tgt tcb' hObj' hNext' _ ih =>
-    obtain ⟨tcb, hObj, hQN, _, _, _⟩ :=
-      hF.tcb_queue_backward src.toObjId tcb' hObj'
-    exact .cons src mid tgt tcb hObj (hQN ▸ hNext') ih
-
-/-- AI4-A: cleanupPreReceiveDonation preserves dualQueueSystemInvariant.
-Endpoint objects and TCB queue fields (queueNext, queuePrev) are unchanged. -/
-theorem cleanupPreReceiveDonation_preserves_dualQueueSystemInvariant
-    (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hInv : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant (cleanupPreReceiveDonation st receiver) := by
-  exact cleanupPreReceiveDonation_elimFrame hObjInv hInv
-    fun st' hF => by
-      obtain ⟨hDQWF, hLink, hAcyc, hPP, hHD⟩ := hInv
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · -- dualQueueEndpointWellFormed for all endpoints in st'
-        intro epId ep hEp'
-        have hEpPre := hF.endpoint_backward epId ep hEp'
-        have hDQ := hDQWF epId ep hEpPre
-        unfold dualQueueEndpointWellFormed at hDQ ⊢
-        simp only [hEp'] at ⊢
-        simp only [hEpPre] at hDQ
-        -- hDQ : intrusiveQueueWellFormed ep.sendQ st ∧ intrusiveQueueWellFormed ep.receiveQ st
-        -- Goal: intrusiveQueueWellFormed ep.sendQ st' ∧ intrusiveQueueWellFormed ep.receiveQ st'
-        -- Transport each via TCB queue forward
-        have transportQ : ∀ (q : IntrusiveQueue),
-            intrusiveQueueWellFormed q st → intrusiveQueueWellFormed q st' := by
-          intro q ⟨hEmpty, hHead, hTail⟩
-          refine ⟨hEmpty, ?_, ?_⟩
-          · intro hd hHd
-            obtain ⟨tcb, hTcb, hPrev, hPP⟩ := hHead hd hHd
-            obtain ⟨tcb', hTcb', _, _, rfl⟩ := hF.tcbFwd hd.toObjId tcb hTcb
-            exact ⟨_, hTcb', hPrev, hPP⟩
-          · intro tl hTl
-            obtain ⟨tcb, hTcb, hNext⟩ := hTail tl hTl
-            obtain ⟨tcb', hTcb', hQN', _, _, _⟩ :=
-              hF.tcb_queue_forward
-                tl.toObjId tcb hTcb
-            exact ⟨tcb', hTcb', hQN' ▸ hNext⟩
-        exact ⟨transportQ _ hDQ.1, transportQ _ hDQ.2⟩
-      · -- tcbQueueLinkIntegrity in st'
-        obtain ⟨hFwd, hRev⟩ := hLink
-        constructor
-        · -- Forward: a.queueNext = some b ⟹ b exists ∧ b.queuePrev = some a
-          intro a tcbA' hTcbA' b hNext'
-          obtain ⟨tcbA, hTcbA, hQNA, _, _, _⟩ :=
-            hF.tcb_queue_backward
-              a.toObjId tcbA' hTcbA'
-          obtain ⟨tcbB, hTcbB, hPrev⟩ := hFwd a tcbA hTcbA b (hQNA ▸ hNext')
-          obtain ⟨tcbB', hTcbB', _, hQPB', _, _⟩ :=
-            hF.tcb_queue_forward
-              b.toObjId tcbB hTcbB
-          exact ⟨tcbB', hTcbB', hQPB' ▸ hPrev⟩
-        · -- Reverse: b.queuePrev = some a ⟹ a exists ∧ a.queueNext = some b
-          intro b tcbB' hTcbB' a hPrev'
-          obtain ⟨tcbB, hTcbB, _, hQPB, _, _⟩ :=
-            hF.tcb_queue_backward
-              b.toObjId tcbB' hTcbB'
-          obtain ⟨tcbA, hTcbA, hNext⟩ := hRev b tcbB hTcbB a (hQPB ▸ hPrev')
-          obtain ⟨tcbA', hTcbA', hQNA', _, _, _⟩ :=
-            hF.tcb_queue_forward
-              a.toObjId tcbA hTcbA
-          exact ⟨tcbA', hTcbA', hQNA' ▸ hNext⟩
-      · -- tcbQueueChainAcyclic in st'
-        intro tid hPath'
-        exact hAcyc tid
-          (QueueNextPath_backward_of_donationPopFrame st st' hF tid tid hPath')
-      · -- WS-RR RR8.3: `queuePPrevAgreesWithPrev` in st'.  The donation return's
-        -- three stores rewrite a `SchedContext`'s `boundThread` and two TCBs'
-        -- `schedContextBinding`; the link pair is untouched, so the shared
-        -- binding rewrite discharges the frame with two `rfl`s.  It reads that
-        -- rewrite directly rather than the four-field
-        -- `returnDonatedSchedContext_tcb_queue_backward` beside it, because that
-        -- lemma enumerates `queueNext`/`queuePrev`/`ipcState`/`pendingMessage`
-        -- and omits `queuePPrev` — the very field-enumeration gap this conjunct
-        -- exists to close, one level down.
-        refine queuePPrevAgreesWithPrev_of_frame (fun tid tcb' hTcb' => ?_) hPP
-        obtain ⟨tcb, hPre, _, _, rfl⟩ := hF.tcbBack tid.toObjId tcb' hTcb'
-        exact ⟨tcb, hPre, rfl, rfl⟩
-      · -- **PR #897 review**: the donation return writes no endpoint, so the
-        -- fifth conjunct transports backward at every endpoint key.
-        exact endpointQueueHeadDisjoint_of_endpointBackward
-          (fun epId ep hEp' => hF.endpoint_backward epId ep hEp') hHD
-
-/-- AI4-A: cleanupPreReceiveDonation preserves endpointQueueNoDup. -/
-theorem cleanupPreReceiveDonation_preserves_endpointQueueNoDup
-    (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hInv : endpointQueueNoDup st) :
-    endpointQueueNoDup (cleanupPreReceiveDonation st receiver) := by
-  exact cleanupPreReceiveDonation_elimFrame hObjInv hInv
-    fun st' hF => by
-      intro oid ep hEp'
-      have hEpPre := hF.endpoint_backward oid ep hEp'
-      obtain ⟨hNoSelf, hDisjoint⟩ := hInv oid ep hEpPre
-      constructor
-      · -- No self-loops: for all TCBs in st', queueNext ≠ some tid
-        intro tid tcb' hTcb'
-        obtain ⟨tcb, hTcb, hQN, _, _, _⟩ :=
-          hF.tcb_queue_backward
-            tid.toObjId tcb' hTcb'
-        rw [← hQN]; exact hNoSelf tid tcb hTcb
-      · -- Disjointness unchanged since endpoint queues are unchanged
-        exact hDisjoint
-
-/-- AI4-A: cleanupPreReceiveDonation preserves ipcStateQueueMembershipConsistent. -/
-theorem cleanupPreReceiveDonation_preserves_ipcStateQueueMembershipConsistent
-    (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hInv : ipcStateQueueMembershipConsistent st) :
-    ipcStateQueueMembershipConsistent (cleanupPreReceiveDonation st receiver) := by
-  exact cleanupPreReceiveDonation_elimFrame hObjInv hInv
-    fun st' hF => by
-      intro tid tcb' hTcb'
-      obtain ⟨tcb, hTcb, hQN, _, hIpc, _⟩ :=
-        hF.tcb_queue_backward
-          tid.toObjId tcb' hTcb'
-      have hPre := hInv tid tcb hTcb
-      rw [← hIpc]
-      cases hIpcCase : tcb.ipcState with
-      | blockedOnSend epId =>
-        simp only [hIpcCase] at hPre
-        obtain ⟨ep, hEp, hReach⟩ := hPre
-        exact ⟨ep,
-          hF.endpoint_forward epId ep hEp,
-          hReach.elim
-            (fun hHead => .inl hHead)
-            (fun ⟨prev, prevTcb, hPrevTcb, hPrevNext⟩ =>
-              .inr ⟨prev, by
-                obtain ⟨prevTcb', hPrevTcb', hQN', _, _, _⟩ :=
-                  hF.tcb_queue_forward
-                    prev.toObjId prevTcb hPrevTcb
-                exact ⟨prevTcb', hPrevTcb', hQN' ▸ hPrevNext⟩⟩)⟩
-      | blockedOnReceive epId =>
-        simp only [hIpcCase] at hPre
-        obtain ⟨ep, hEp, hReach⟩ := hPre
-        exact ⟨ep,
-          hF.endpoint_forward epId ep hEp,
-          hReach.elim
-            (fun hHead => .inl hHead)
-            (fun ⟨prev, prevTcb, hPrevTcb, hPrevNext⟩ =>
-              .inr ⟨prev, by
-                obtain ⟨prevTcb', hPrevTcb', hQN', _, _, _⟩ :=
-                  hF.tcb_queue_forward
-                    prev.toObjId prevTcb hPrevTcb
-                exact ⟨prevTcb', hPrevTcb', hQN' ▸ hPrevNext⟩⟩)⟩
-      | blockedOnCall epId =>
-        simp only [hIpcCase] at hPre
-        obtain ⟨ep, hEp, hReach⟩ := hPre
-        exact ⟨ep,
-          hF.endpoint_forward epId ep hEp,
-          hReach.elim
-            (fun hHead => .inl hHead)
-            (fun ⟨prev, prevTcb, hPrevTcb, hPrevNext⟩ =>
-              .inr ⟨prev, by
-                obtain ⟨prevTcb', hPrevTcb', hQN', _, _, _⟩ :=
-                  hF.tcb_queue_forward
-                    prev.toObjId prevTcb hPrevTcb
-                exact ⟨prevTcb', hPrevTcb', hQN' ▸ hPrevNext⟩⟩)⟩
-      | _ => trivial
-
-/-- AI4-A: cleanupPreReceiveDonation preserves dualQueueEndpointWellFormed. -/
-theorem cleanupPreReceiveDonation_preserves_dualQueueEndpointWellFormed
-    (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hDQSI : dualQueueSystemInvariant st)
-    (epId : SeLe4n.ObjId)
-    (ep : Endpoint)
-    (hEp : (cleanupPreReceiveDonation st receiver).objects[epId]? = some (.endpoint ep)) :
-    dualQueueEndpointWellFormed epId (cleanupPreReceiveDonation st receiver) :=
-  (cleanupPreReceiveDonation_preserves_dualQueueSystemInvariant st receiver hObjInv hDQSI).1 epId ep hEp
 
 -- ============================================================================
 -- AK1-A (I-H01): Unreachability of the error branch — non-donated path

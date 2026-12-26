@@ -40,12 +40,13 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 -- ============================================================================
 
 /-- **What the queue invariants of the reachable state read of an object**: a
-thread's IPC state, four notification-ring links, priority and run-queue entry; a
-notification; a reply; a scheduling context's reply-stack head. -/
+thread's IPC state, four wait-ring links, priority and run-queue entry; a
+notification; an endpoint; a reply; a scheduling context's reply-stack head. -/
 inductive ReachLinkView where
   | tcb (ipc : ThreadIpcState) (ringLinks : UInt64 × UInt64 × UInt64 × UInt64)
       (priority : SeLe4n.Priority) (runCore : Nat) (runLink : RunQueueLink)
   | notification (n : Notification)
+  | endpoint (e : Endpoint)
   | reply (r : Reply)
   | schedContext (head : Option SeLe4n.ReplyId)
 
@@ -54,6 +55,7 @@ noncomputable def reachLinkViewOf : Option KernelObject → Option ReachLinkView
   | some (.tcb t) => some (.tcb t.ipcState t.ringLinks t.priority t.runCoreCode
       (TCB.runLink t))
   | some (.notification n) => some (.notification n)
+  | some (.endpoint e) => some (.endpoint e)
   | some (.reply r) => some (.reply r)
   | some (.schedContext sc) => some (.schedContext sc.scReply)
   | _ => none
@@ -67,7 +69,7 @@ structure ReachLinkFrame (st st' : SystemState) : Prop where
 /-- **The queue invariants of the reachable state**: what it reads beyond the
 IPC bundle, the store's invariant and the budgets. -/
 def reachQueueInvariant (st : SystemState) : Prop :=
-  notificationWaiterConsistent st ∧ donationChainWellFormed st ∧ st.runQueueRefined
+  waitRingsConsistent st ∧ donationChainWellFormed st ∧ st.runQueueRefined
 
 namespace ReachLinkFrame
 
@@ -99,6 +101,18 @@ theorem reachLinkViewOf_eq_notification {o : Option KernelObject} {n : Notificat
     simp only [reachLinkViewOf, reduceCtorEq, Option.some.injEq,
       ReachLinkView.notification.injEq] at h
   rw [h]
+
+/-- A ring holder is read back off its view. -/
+theorem reachLinkViewOf_eq_holder {o : Option KernelObject} {obj : KernelObject}
+    (hH : obj.isRingHolder) (h : reachLinkViewOf o = reachLinkViewOf (some obj)) : o = some obj := by
+  cases obj with
+  | notification n => exact reachLinkViewOf_eq_notification h
+  | endpoint e =>
+    rcases o with _ | ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | _⟩ <;>
+      simp only [reachLinkViewOf, reduceCtorEq, Option.some.injEq,
+        ReachLinkView.endpoint.injEq] at h
+    rw [h]
+  | _ => exact absurd hH id
 
 theorem reachLinkViewOf_eq_reply {o : Option KernelObject} {r : Reply}
     (h : reachLinkViewOf o = some (.reply r)) : o = some (.reply r) := by
@@ -166,9 +180,9 @@ theorem donationChainFrame (F : ReachLinkFrame st st') :
 theorem preserves (F : ReachLinkFrame st st') (h : reachQueueInvariant st) :
     reachQueueInvariant st' := by
   obtain ⟨hN, hD, hR⟩ := h
-  refine ⟨notificationWaiterConsistent_of_tcbLinkFrame hN
-      (fun k n hn => reachLinkViewOf_eq_notification ((F.view k).symm.trans (by rw [hn]; rfl)))
-      (fun k n hn => reachLinkViewOf_eq_notification ((F.view k).trans (by rw [hn]; rfl)))
+  refine ⟨waitRingsConsistent_of_tcbLinkFrame hN
+      (fun k o hn hH => reachLinkViewOf_eq_holder hH ((F.view k).symm.trans (by rw [hn])))
+      (fun k o hn hH => reachLinkViewOf_eq_holder hH ((F.view k).trans (by rw [hn])))
       (fun k ty hy => let ⟨tx, hx, h1, h2, h3, _⟩ := F.tcb_fwd hy
         ⟨tx, hx, h1, WaitRing.SameRingFields.of_ringLinks h2 h3⟩)
       (fun k tx hx => let ⟨ty, hy, h1, h2, _⟩ := F.tcb_bwd hx

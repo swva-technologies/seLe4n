@@ -51,7 +51,7 @@ theorem endpointCallOnCore_ok_rendezvous_decompose
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
     (hEp : st.getEndpoint? endpointId = some ep)
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hLinks : callRendezvousLinks st receiver payload = true)
     (sgi : Option (CoreId × SgiKind))
     (hOk : (endpointCallOnCore endpointId caller payload executingCore st).2 = .ok sgi) :
@@ -93,12 +93,11 @@ theorem endpointCallOnCore_ok_rendezvous_decompose
           have hRecvEq : recvId = receiver :=
             endpointQueuePopHead_popped_eq_head endpointId true st st' ep recvId receiver
               recvTcb0 ((getEndpoint?_eq_some_iff st endpointId ep).mp hEp)
-              (by simpa using hHead) hPop
+              (by simpa [Endpoint.headOf] using hHead) hPop
           subst hRecvEq
           exact ⟨recvTcb0, st', st'', st4, st5,
             by first | rfl | assumption, by first | rfl | assumption,
             by first | rfl | assumption, by first | rfl | assumption, rfl⟩
-
 
 /-- **WS-RR RR2.6**: what the `.call` rendezvous leaves the two participants in —
 the caller blocked awaiting the reply, the receiver `.ready`.
@@ -122,7 +121,7 @@ theorem endpointCallOnCore_rendezvous_post_ipcState
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep)
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hNe : caller ≠ receiver)
     (hLinks : callRendezvousLinks st receiver payload = true)
     (sgi : Option (CoreId × SgiKind))
@@ -181,7 +180,6 @@ theorem endpointCallOnCore_rendezvous_post_ipcState
       TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE, this]
     exact hRecvReady
 
-
 -- ============================================================================
 -- §2 RR2.6 — the cross-core `.call` chain
 -- ============================================================================
@@ -215,38 +213,22 @@ theorem endpointCallWithCapsOnCore_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshCaller : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some caller ∧ ep.sendQ.tail ≠ some caller ∧
-      ep.receiveQ.head ≠ some caller ∧ ep.receiveQ.tail ≠ some caller)
-    (hSendTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.receiveQ.tail ≠ some tailTid))
     -- Stated with the typed `getTcb?` reader rather than a raw object-store
     -- index, matching `hCallerNotRecv` above and the AK7 typed-helper
     -- migration; the raw form the rendezvous theorem wants is recovered by
     -- `getTcb?_eq_some_iff` at the application below.
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
-    (hCallerReady : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
-        tcb.ipcState = .ready)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep) :
     ipcInvariantFull (endpointCallWithCapsOnCore endpointId caller payload
       executingCore st).1 := by
   have hBare := endpointCallOnCore_preserves_ipcInvariantFull endpointId caller
     payload executingCore st _
-    hInv hObjInv hFreshCaller hSendTailFresh rfl hAllBudgetsNone
+    hInv hObjInv hRings rfl hAllBudgetsNone
     hCallerNotRecv
-    (fun tcb h => hCallerReady tcb ((SystemState.getTcb?_eq_some_iff st caller tcb).mpr h))
     (fun tcb h => hCallerNotReply tcb ((SystemState.getTcb?_eq_some_iff st caller tcb).mpr h))
   have hBareInv := endpointCallOnCore_preserves_objects_invExt endpointId caller
     payload executingCore st hObjInv
@@ -317,7 +299,6 @@ theorem endpointCallWithCapsOnCore_getTcb?_ipcState_eq
            exact TCB.exists_of_map_withoutLinks_eq
              (receiveTransferCaps_getTcb?_eq t hBareInv hT) hTcb)
 
-
 /-- WS-RR RR2.6: a `endpointCallWithCapsOnCore` that returns `.ok` had a `.ok`
 rendezvous underneath it — every arm that reaches the capability transfer went
 through a successful `endpointCallOnCore`, and every failing arm propagates the
@@ -357,37 +338,21 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshCaller : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some caller ∧ ep.sendQ.tail ≠ some caller ∧
-      ep.receiveQ.head ≠ some caller ∧ ep.receiveQ.tail ≠ some caller)
-    (hSendTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.receiveQ.tail ≠ some tailTid))
     (hCallerNotRecv : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
-    (hCallerReady : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
-        tcb.ipcState = .ready)
     (hCallerNotReply : ∀ (tcb : TCB), st.getTcb? caller = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hNe : ∀ ep receiverTid, st.getEndpoint? endpointId = some ep →
-      ep.receiveQ.head = some receiverTid → caller ≠ receiverTid) :
+      ep.recvHead = some receiverTid → caller ≠ receiverTid) :
     ipcInvariantFull (endpointCallCrossCoreDispatch endpointId caller payload
       executingCore st).1 := by
   have hWithCaps : ipcInvariantFull (endpointCallWithCapsOnCore endpointId caller payload
       executingCore st).1 :=
     endpointCallWithCapsOnCore_preserves_ipcInvariantFull endpointId caller payload
-      executingCore st hInv hObjInv hAllBudgetsNone
-      hFreshCaller hSendTailFresh hCallerNotRecv
-      hCallerReady hCallerNotReply
+      executingCore st hInv hObjInv hRings hAllBudgetsNone
+      hCallerNotRecv hCallerNotReply
   have hWithCapsInv : (endpointCallWithCapsOnCore endpointId caller payload
       executingCore st).1.objects.invExt :=
     endpointCallWithCapsOnCore_preserves_objects_invExt endpointId caller payload
@@ -409,7 +374,7 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
       | none => simp only; exact hWithCaps
       | some ep =>
         simp only
-        cases hHead : ep.receiveQ.head with
+        cases hHead : ep.recvHead with
         | none => simp only; exact hWithCaps
         | some receiverTid =>
           simp only
@@ -485,6 +450,5 @@ theorem endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
                   ((applyCallDonationOnCore_preserves_objects_invExt stWc stDon callerV receiverV
                       _ _ hWithCapsInv) hDon)
                 exact hDonFull
-
 
 end SeLe4n.Kernel

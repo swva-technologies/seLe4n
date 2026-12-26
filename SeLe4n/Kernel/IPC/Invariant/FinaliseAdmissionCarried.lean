@@ -213,39 +213,12 @@ theorem queueRemoveInPlace_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId
     (t : TCB) : queueRemoveInPlace s' e q x ep t = queueRemoveInPlace s e q x ep t := by
   unfold queueRemoveInPlace
   simp only [h.leaves, h.finds]
-  congr 1
-  · congr 1
-    cases t.queuePPrev with
-    | none => rfl
-    | some pp =>
-      cases pp with
-      | endpointHead => rfl
-      | tcbNext p =>
-        dsimp only
-        rcases h.getTcb? p with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
-  · cases t.queueNext with
-    | none => rfl
-    | some nx =>
-      dsimp only
-      rcases h.getTcb? nx with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
 
 theorem endpointBlockedCancellable_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId)
     (ep : Endpoint) (t : TCB) :
     endpointBlockedCancellable s' e q x ep t = endpointBlockedCancellable s e q x ep t := by
-  unfold endpointBlockedCancellable tailPredecessorBlocked
+  unfold endpointBlockedCancellable
   rw [h.queueRemoveInPlace_eq]
-  congr 1
-  cases t.queueNext with
-  | some _ => rfl
-  | none =>
-    cases t.queuePPrev with
-    | none => rfl
-    | some pp =>
-      cases pp with
-      | endpointHead => rfl
-      | tcbNext p =>
-        dsimp only
-        rcases h.getTcb? p with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
 
 theorem endpointCancelAdmitted_eq (e : SeLe4n.ObjId) (q : Bool) (x : SeLe4n.ThreadId) (t : TCB) :
     endpointCancelAdmitted s' e q x t = endpointCancelAdmitted s e q x t := by
@@ -567,7 +540,7 @@ theorem cancelEndpointBlocked_bindings (s : SystemState) (e : SeLe4n.ObjId) (q :
   unfold cancelEndpointBlocked
   split
   · split
-    · exact (SchedLinkFrame.storeEndpointBlockedCancelled s e q x _ t hInv).binding
+    · exact (SchedLinkFrame.storeEndpointBlockedCancelled s e q x _ hInv).binding
     · exact fun _ => rfl
   · exact fun _ => rfl
 

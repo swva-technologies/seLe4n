@@ -122,15 +122,6 @@ theorem of_storeObject_after {st s s' : SystemState} {oid : SeLe4n.ObjId} {obj :
   hF.trans ⟨.storeObject_notTcb hF.2 (hF.noTcb hPre) h hObj,
     storeObject_preserves_objects_invExt _ _ _ _ hF.2 h⟩
 
-/-- An endpoint stored over the slot of an endpoint at `st`. -/
-theorem of_storeObject_endpoint {st s : SystemState} {oid : SeLe4n.ObjId} {ep ep' : Endpoint}
-    {pair : Unit × SystemState} (hObj : st.objects[oid]? = some (.endpoint ep))
-    (hF : savedRegsUnwritten st s) (h : storeObject oid (.endpoint ep') s = .ok pair) :
-    savedRegsUnwritten st pair.2 := by
-  obtain ⟨⟨⟩, s'⟩ := pair
-  exact of_storeObject_after (fun x hx => by rw [hObj] at hx; cases hx) (fun x hx => by cases hx)
-    hF h
-
 /-- A notification stored over the slot of a notification at `st`. -/
 theorem of_storeObject_notification {st s s' : SystemState} {oid : SeLe4n.ObjId}
     {n : Notification} {obj : Notification} (hN : st.getNotification? oid = some n)
@@ -148,13 +139,6 @@ theorem of_storeObject_tcb_after {st s s' : SystemState} {tid : SeLe4n.ThreadId}
   obtain ⟨y, hy, hyr⟩ := hF.tcbAt hPre
   exact hF.trans ⟨.storeObject_tcb hF.2 hy h (hr.trans hyr.symm),
     storeObject_preserves_objects_invExt _ _ _ _ hF.2 h⟩
-
-theorem of_storeTcbQueueLinks {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev} {next : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    savedRegsUnwritten st st' := by
-  unfold storeTcbQueueLinks at h
-  exact of_modifyTcb hInv h
 
 theorem of_storeTcbIpcStateAndMessage {st st' : SystemState} {tid : SeLe4n.ThreadId}
     {ipc : ThreadIpcState} {msg : Option IpcMessage} (hInv : st.objects.invExt)
@@ -212,236 +196,41 @@ end savedRegsUnwritten
 
 /-! ### The endpoint queues -/
 
-/-- Popping an endpoint queue's head rewrites the endpoint and two queue links. -/
+/-- An endpoint ring write rewrites the endpoint and threads' ring links alone. -/
+theorem savedRegsUnwritten.of_endpointRingWrite {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) : savedRegsUnwritten st st' :=
+  ⟨fun x _ => w.getTcb_map hInv TCB.registerContext
+    (fun _ _ h => (h.field TCB.registerContext (fun _ _ _ _ _ => rfl)).symm) x,
+    (w.objects hInv).1⟩
+
+/-- Popping an endpoint ring's first waiter rewrites the endpoint and ring links. -/
 theorem endpointQueuePopHead_savedRegsUnwritten {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {st st' : SystemState} {rTid : SeLe4n.ThreadId} {rTcb : TCB} (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (rTid, rTcb, st')) :
-    savedRegsUnwritten st st' := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some tcb =>
-          simp only [hLookup] at hStep
-          revert hStep
-          cases hStore : storeObject endpointId _ st with
-          | error e => simp
-          | ok pair =>
-            have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            have hS1 : savedRegsUnwritten st pair.2 := savedRegsUnwritten.of_storeObject_endpoint hObj (.refl hObjInv) hStore
-            cases hNext : tcb.queueNext with
-            | none =>
-              simp only []
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, rfl⟩
-                exact hS1.trans (savedRegsUnwritten.of_storeTcbQueueLinks hInv1 hFinal)
-            | some nextTid =>
-              simp only []
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only []
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only []
-                  have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ nextTid _ _ _ hInv1 hLink
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, rfl⟩
-                    exact (hS1.trans (savedRegsUnwritten.of_storeTcbQueueLinks hInv1 hLink)).trans
-                      (savedRegsUnwritten.of_storeTcbQueueLinks hInv2 hFinal)
+    savedRegsUnwritten st st' :=
+  .of_endpointRingWrite (endpointQueuePopHead_ringWrite hStep) hObjInv
 
-/-- Enqueueing on an endpoint rewrites the endpoint and at most two queue links. -/
+/-- Enqueueing on an endpoint rewrites the endpoint and ring links. -/
 theorem endpointQueueEnqueue_savedRegsUnwritten {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hObjInv : st.objects.invExt)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
-    savedRegsUnwritten st st' := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hLookup : lookupTcb st tid with
-      | none => simp [hLookup] at hStep
-      | some tcb =>
-        simp only [hLookup] at hStep
-        split at hStep
-        · simp at hStep
-        · split at hStep
-          · simp at hStep
-          · revert hStep
-            cases (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-              cases hStore : storeObject endpointId _ st with
-              | error e => simp
-              | ok pair =>
-                simp only []
-                have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                intro hStep
-                exact (savedRegsUnwritten.of_storeObject_endpoint hObj (.refl hObjInv) hStore).trans
-                  (savedRegsUnwritten.of_storeTcbQueueLinks hInv1 hStep)
-            | some tailTid =>
-              cases hLookupT : lookupTcb st tailTid
-              · simp [hLookupT]
-              · rename_i tailTcb
-                simp only [hLookupT]
-                cases hStore : storeObject endpointId _ st
-                · simp
-                · rename_i pair
-                  simp only []
-                  have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                  cases hLink1 : storeTcbQueueLinks pair.2 tailTid _ _ (some tid)
-                  · simp
-                  · rename_i st2
-                    simp only []
-                    have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ tailTid _ _ _ hInv1 hLink1
-                    intro hStep
-                    exact ((savedRegsUnwritten.of_storeObject_endpoint hObj (.refl hObjInv) hStore).trans
-                      (savedRegsUnwritten.of_storeTcbQueueLinks hInv1 hLink1)).trans
-                      (savedRegsUnwritten.of_storeTcbQueueLinks hInv2 hStep)
+    savedRegsUnwritten st st' :=
+  .of_endpointRingWrite (endpointQueueEnqueue_ringWrite hStep) hObjInv
 
-/-- Removing a thread from an endpoint queue rewrites the endpoint and queue
-links only. -/
-theorem endpointQueueRemoveDual_savedRegsUnwritten {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+/-- Removing a thread from an endpoint ring rewrites the endpoint and ring links
+only. -/
+theorem endpointQueueRemoveStep_savedRegsUnwritten {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
+    (hStep : endpointQueueRemoveStep endpointId isReceiveQ tid st = .ok ((), st')) :
     savedRegsUnwritten st st' := by
-  have epStore := @savedRegsUnwritten.of_storeObject_endpoint
-  unfold endpointQueueRemoveDual dualQueueRemovalEnabled dualQueueRemovalGuard SystemState.getObject? at hStep; revert hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp
-    | endpoint ep =>
-      simp only []
-      cases hLookup : lookupTcb st tid with
-      | none => simp
-      | some tcb =>
-        simp only []
-        cases hPPrev : tcb.queuePPrev with
-        | none => simp
-        | some pprev =>
-          simp only []
-          generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q
-          -- `v0.35.59`: `cases pprev` precedes the `split`.  With the two
-          -- preconditions collapsed into `dualQueueRemovalEnabled`, unfolding the
-          -- guard exposes the guard's own `match pprev` *inside* the `if`
-          -- condition, and `split` takes that before the `if` -- so the
-          -- constructor split has to come first.
-          cases pprev with
-            | endpointHead =>
-              simp only []
-              split
-              · simp
-              · cases hStore1 : storeObject endpointId _ st with
-                | error e => simp
-                | ok pair1 =>
-                simp only []; cases hNext : tcb.queueNext with
-                | none =>
-                  simp only []
-                  cases hStore2 : storeObject endpointId _ pair1.2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    have f1 := epStore hObj (savedRegsUnwritten.refl hInv) hStore1
-                    have f2 := epStore hObj f1 hStore2
-                    exact f2.trans (savedRegsUnwritten.of_storeTcbQueueLinks f2.2 hFinal)
-                | some nextTid =>
-                  simp only []
-                  cases hLookupN : lookupTcb pair1.2 nextTid with
-                  | none => simp
-                  | some nextTcb =>
-                  simp only []; cases hLink : storeTcbQueueLinks pair1.2 nextTid _ _ nextTcb.queueNext with
-                  | error e => simp
-                  | ok st2 =>
-                  simp only []; cases hStore2 : storeObject endpointId _ st2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    have f1 := epStore hObj (savedRegsUnwritten.refl hInv) hStore1
-                    have f2 := f1.trans (savedRegsUnwritten.of_storeTcbQueueLinks f1.2 hLink)
-                    have f3 := epStore hObj f2 hStore2
-                    exact f3.trans (savedRegsUnwritten.of_storeTcbQueueLinks f3.2 hFinal)
-            | tcbNext prevTid =>
-              dsimp only
-              split
-              · simp
-              · cases hLookupP : lookupTcb st prevTid with
-                | none => simp
-                | some prevTcb =>
-                dsimp only [hLookupP]; split
-                · simp
-                · -- split introduced heq✝ : (if ... then .error else match storeTcbQueueLinks ... with ...) = .ok st''✝
-                  -- and the goal uses st''✝. Resolve heq✝ to extract the actual state.
-                  rename_i _ _ stAp heqAp
-                  split at heqAp
-                  · simp at heqAp
-                  · cases hLink0 : storeTcbQueueLinks st prevTid prevTcb.queuePrev prevTcb.queuePPrev tcb.queueNext with
-                    | error e => simp [hLink0] at heqAp
-                    | ok stPrev =>
-                    simp [hLink0] at heqAp; subst heqAp
-                    -- Now stAp = stPrev, goal uses stPrev
-                    cases hNext : tcb.queueNext with
-                    | none =>
-                      dsimp only [hNext]
-                      cases hStore2 : storeObject endpointId _ stPrev with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        have f1 := savedRegsUnwritten.of_storeTcbQueueLinks hInv hLink0
-                        have f2 := epStore hObj f1 hStore2
-                        exact f2.trans (savedRegsUnwritten.of_storeTcbQueueLinks f2.2 hFinal)
-                    | some nextTid =>
-                      dsimp only [hNext]
-                      cases hLookupN : lookupTcb stPrev nextTid with
-                      | none => simp
-                      | some nextTcb =>
-                      dsimp only [hLookupN]; cases hLink1 : storeTcbQueueLinks stPrev nextTid _ _ nextTcb.queueNext with
-                      | error e => simp
-                      | ok st2 =>
-                      dsimp only [hLink1]; cases hStore2 : storeObject endpointId _ st2 with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]; cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        have f1 := savedRegsUnwritten.of_storeTcbQueueLinks hInv hLink0
-                        have f2 := f1.trans (savedRegsUnwritten.of_storeTcbQueueLinks f1.2 hLink1)
-                        have f3 := epStore hObj f2 hStore2
-                        exact f3.trans (savedRegsUnwritten.of_storeTcbQueueLinks f3.2 hFinal)
+  unfold endpointQueueRemoveStep at hStep
+  cases hR : endpointQueueRemove endpointId isReceiveQ tid st with
+  | error e => rw [hR] at hStep; cases hStep
+  | ok s =>
+    rw [hR] at hStep
+    simp only [Except.map, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+    subst hStep
+    exact .of_endpointRingWrite (endpointQueueRemove_ringWrite hR) hInv
 
 /-! ### The send -/
 
@@ -598,7 +387,7 @@ theorem notificationSignalBoundOnCore_savedRegsKept (notificationId : SeLe4n.Obj
     split
     · exact ⟨.refl _, hInv⟩
     · rename_i st1 hR
-      have h1 := endpointQueueRemoveDual_savedRegsUnwritten hInv hR
+      have h1 := endpointQueueRemoveStep_savedRegsUnwritten hInv hR
       split
       · exact ⟨.refl _, hInv⟩
       · rename_i st2 hT
@@ -818,13 +607,14 @@ theorem offCoreFree_of_notReady {e : CoreId} {st : SystemState} {t : SeLe4n.Thre
 theorem offCoreFree_of_receiveHead {e : CoreId} {st : SystemState} {epId : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} (hD : st.currentDequeuedUnique) (hQ : queueHeadBlockedConsistent st)
     (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
-    (h : (st.getEndpoint? epId).bind (·.receiveQ.head) = some t) : offCoreFree e st t := by
+    (h : (st.getEndpoint? epId).bind (·.recvHead) = some t) : offCoreFree e st t := by
   cases hE : st.getEndpoint? epId with
   | none => rw [hE] at h; cases h
   | some ep =>
     rw [hE] at h
     exact offCoreFree_of_notReady hD hRT hBNR fun x hx =>
-      endpointWaiter_notReady (q := true) hQ hE (by simpa [endpointWaitQueue] using h) hx
+      endpointWaiter_notReady hQ hE
+        (by simp only [Option.bind_some, Endpoint.recvHead] at h; split at h <;> first | exact h | cases h) hx
 
 /-- **The bound thread a signal delivers to is held by no core**: it is blocked
 on receive. -/
@@ -865,10 +655,10 @@ theorem sendArm_savedRegsWrittenFree {ctx : LabelingContext} {epId : SeLe4n.ObjI
     (n : Nat) (P : SyscallArmPremises st ec tid) (hRT : st.residentsHaveTcbs)
     (hBNR : st.blockedNotResident)
     (hSend : endpointSendCrossCoreDispatchChecked ctx epId tid payload ec st = (s1, .ok r))
-    (hClr : clearWokenReceiverStash ((st.getEndpoint? epId).bind (·.receiveQ.head)) s1
+    (hClr : clearWokenReceiverStash ((st.getEndpoint? epId).bind (·.recvHead)) s1
       = .ok ((), s2)) :
     savedRegsWrittenFree e st st (Architecture.stageWokenDelivery s2
-      ((st.getEndpoint? epId).bind (·.receiveQ.head)) n) := by
+      ((st.getEndpoint? epId).bind (·.recvHead)) n) := by
   have h1 := endpointSendCrossCoreDispatchChecked_savedRegsUnwritten ctx epId tid payload ec
     P.objInv
   rw [hSend] at h1

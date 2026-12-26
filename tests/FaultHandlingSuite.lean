@@ -1623,7 +1623,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
     (match seamDispatchSyscall seamCtx .nbSend 0 with
      | .ok (.returns _, st) =>
          ipcStateOf st faulter == ipcStateOf stRunning faulter &&
-           (st.getEndpoint? epHandler).map (·.sendQ.head) == some none
+           (st.getEndpoint? epHandler).map (·.sendHead) == some none
      | _ => false)
   assertBool "control: a Send to the same endpoint blocks the caller on it"
     (match seamDispatchSyscall seamCtx .send 0 with
@@ -2059,7 +2059,7 @@ private def runReplyRecvBoundSignalChecks : IO Unit := do
       assertBool "the handler stays ready, not blocked on its endpoint"
         (ipcStateOf st handler == some .ready)
       assertBool "the endpoint is not touched: no receiver queued on it"
-        ((st.getEndpoint? epHandler).map (·.receiveQ.head) == some none)
+        ((st.getEndpoint? epHandler).map (·.recvHead) == some none)
       assertBool "the notification goes idle, its word consumed"
         ((st.getNotification? ntfnHandler).map
           (fun n => (n.pendingBadge.isNone, n.state == .idle)) == some (true, true))
@@ -2696,7 +2696,7 @@ private def runBoundSignalReceiveChecks : IO Unit := do
         ((st.getNotification? ntfnBound).map (fun n => (n.pendingBadge.isNone, n.state == .idle))
           == some (true, true))
       assertBool "the endpoint is not touched: no thread queued on it"
-        ((st.getEndpoint? epHandler).map (fun e => (e.receiveQ.head, e.sendQ.head))
+        ((st.getEndpoint? epHandler).map (fun e => (e.recvHead, e.sendHead))
           == some (none, none))
       assertBool "the receiver stays ready"
         (ipcStateOf st faulter == some .ready)
@@ -2708,7 +2708,7 @@ private def runBoundSignalReceiveChecks : IO Unit := do
       assertBool "a denied notification flow is not completed: the word stays pending"
         ((st.getNotification? ntfnBound).map (·.pendingBadge.isSome) == some true)
       assertBool "…and the receive blocks on the endpoint"
-        ((st.getEndpoint? epHandler).map (·.receiveQ.head) == some (some faulter))
+        ((st.getEndpoint? epHandler).map (·.recvHead) == some (some faulter))
   | .ok (o, st) =>
       assertBool s!"the denied Wait must block on the endpoint (got {repr o}, fault {repr (pendingFaultOf st faulter)})" false
   | .error e => assertBool s!"the denied Wait must succeed (got {repr e})" false
@@ -2779,7 +2779,7 @@ private def runCancelAllFaultedWaiterChecks : IO Unit := do
       let stF := cancelAllIpc epHandler q.afterFault
       assertBool "the faulted waiter is taken off the endpoint and left Inactive"
         (ipcStateOf stF faulter == some .ready && threadStateOf stF faulter == some .Inactive &&
-          (stF.getEndpoint? epHandler).map (·.sendQ.head) == some none)
+          (stF.getEndpoint? epHandler).map (·.sendHead) == some none)
       assertBool "…keeping the fault that stopped it"
         (pendingFaultOf stF faulter == pendingFaultOf q.afterFault faulter)
       assertBool "…and runnable on no core"

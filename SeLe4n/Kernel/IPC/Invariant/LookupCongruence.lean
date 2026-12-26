@@ -64,7 +64,6 @@ open SeLe4n.Model
 open SeLe4n.Model.SystemState
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 
-
 -- ============================================================================
 -- §1  Frame lemmas for single TCB rewrites
 -- ============================================================================
@@ -513,18 +512,6 @@ theorem storeTcbIpcStateAndMessage_offSchedulerAgrees {s1 s2 r2 : SystemState}
     ∃ r1, storeTcbIpcStateAndMessage s1 tid ipc msg = .ok r1 ∧ OffSchedulerAgrees r1 r2 :=
   modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
 
-/-- **`v0.35.161`** step congruence: `storeTcbQueueLinks` succeeds on the
-single-core-side state whenever it succeeds on the cross-core-side state, with
-off-scheduler-agreeing outputs — it is a `modifyTcb` of the queue links. -/
-theorem storeTcbQueueLinks_offSchedulerAgrees {s1 s2 r2 : SystemState}
-    (tid : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (hRel : OffSchedulerAgrees s1 s2)
-    (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt)
-    (h2 : storeTcbQueueLinks s2 tid prev pprev next = .ok r2) :
-    ∃ r1, storeTcbQueueLinks s1 tid prev pprev next = .ok r1 ∧ OffSchedulerAgrees r1 r2 :=
-  modifyTcb_offSchedulerAgrees tid _ (fun _ _ _ _ _ _ _ _ _ _ => rfl) hRel hInv1 hInv2 h2
-
 /-- WS-WQ: the scheduler's links are invisible to the wait ring, so two tables
 that agree off them give the same ring answers and stay in agreement through
 every ring write. -/
@@ -599,83 +586,33 @@ theorem endpointQueueEnqueue_offSchedulerAgrees {s1 s2 r2 : SystemState}
         · simp
         · split
           · simp
-          · rename_i hClear
-            rw [ite_eq_right (show ¬ ((tcb.queuePPrev.isSome || tcb.queuePrev.isSome ||
-              tcb.queueNext.isSome) = true) from hClear)]
-            cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-              simp only []
-              cases hSO2 : storeObject endpointId
-                  (.endpoint (if isReceiveQ
-                    then (ep.withReceiveQ { head := some tid, tail := some tid })
-                    else (ep.withSendQ { head := some tid, tail := some tid }))) s2 with
+          · split
+            · simp
+            · have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=
+                hRel.objects
+              have hH : WaitRing.headAfterInsert s1.objects ep.waitHeadCode tid.word =
+                  WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word := by
+                unfold WaitRing.headAfterInsert
+                rw [hA.prioAt ringBlind_withoutSchedulerLinks ep.waitHeadCode,
+                  hA.prioAt ringBlind_withoutSchedulerLinks tid.word]
+              simp only [hH]
+              cases hSO2 : storeObject endpointId (.endpoint
+                  { waitHeadCode := WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word,
+                    receiversWait := isReceiveQ }) s2 with
               | error e => simp
               | ok p2 =>
                 obtain ⟨⟨⟩, t2⟩ := p2
-                simp only []
-                intro hLinks2
-                cases hSO1 : storeObject endpointId
-                    (.endpoint (if isReceiveQ
-                      then (ep.withReceiveQ { head := some tid, tail := some tid })
-                      else (ep.withSendQ { head := some tid, tail := some tid }))) s1 with
+                simp only [Except.ok.injEq]
+                intro hR2
+                subst hR2
+                cases hSO1 : storeObject endpointId (.endpoint
+                    { waitHeadCode := WaitRing.headAfterInsert s2.objects ep.waitHeadCode tid.word,
+                      receiversWait := isReceiveQ }) s1 with
                 | error e => exact absurd hSO1 (by unfold storeObject; simp)
                 | ok p1 =>
                   obtain ⟨⟨⟩, t1⟩ := p1
-                  simp only []
-                  exact storeTcbQueueLinks_offSchedulerAgrees tid none (some .endpointHead) none
-                    (storeObject_offSchedulerAgrees _ _ hRel hInv1 hInv2 hSO1 hSO2)
-                    (storeObject_preserves_objects_invExt s1 t1 endpointId _ hInv1 hSO1)
-                    (storeObject_preserves_objects_invExt s2 t2 endpointId _ hInv2 hSO2) hLinks2
-            | some tailTid =>
-              simp only []
-              cases hLT2 : lookupTcb s2 tailTid with
-              | none => simp
-              | some tailTcb2 =>
-                obtain ⟨tailTcb, _, _, _, _, _, _, _, _, _, hLT, hTailEq⟩ :=
-                  lookupTcb_back_of_objectsAgreeOffSchedulerLinks hRel.objects hLT2
-                have hQP : tailTcb2.queuePrev = tailTcb.queuePrev := by subst hTailEq; rfl
-                have hQPP : tailTcb2.queuePPrev = tailTcb.queuePPrev := by subst hTailEq; rfl
-                rw [hLT]
-                simp only [hQP, hQPP]
-                cases hSO2 : storeObject endpointId
-                    (.endpoint (if isReceiveQ
-                      then (ep.withReceiveQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid })
-                      else (ep.withSendQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid }))) s2 with
-                | error e => simp
-                | ok p2 =>
-                  obtain ⟨⟨⟩, t2⟩ := p2
-                  simp only []
-                  cases hLinkT2 : storeTcbQueueLinks t2 tailTid tailTcb.queuePrev
-                      tailTcb.queuePPrev (some tid) with
-                  | error e => simp
-                  | ok u2 =>
-                    simp only []
-                    intro hLinks2
-                    cases hSO1 : storeObject endpointId
-                        (.endpoint (if isReceiveQ
-                          then (ep.withReceiveQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid })
-                          else (ep.withSendQ { head := (if isReceiveQ then ep.receiveQ else ep.sendQ).head, tail := some tid }))) s1 with
-                    | error e => exact absurd hSO1 (by unfold storeObject; simp)
-                    | ok p1 =>
-                      obtain ⟨⟨⟩, t1⟩ := p1
-                      simp only []
-                      have hInvT1 : t1.objects.invExt :=
-                        storeObject_preserves_objects_invExt s1 t1 endpointId _ hInv1 hSO1
-                      have hInvT2 : t2.objects.invExt :=
-                        storeObject_preserves_objects_invExt s2 t2 endpointId _ hInv2 hSO2
-                      obtain ⟨u1, hLinkT1, hRelU⟩ :=
-                        storeTcbQueueLinks_offSchedulerAgrees tailTid tailTcb.queuePrev
-                          tailTcb.queuePPrev (some tid)
-                          (storeObject_offSchedulerAgrees _ _ hRel hInv1 hInv2 hSO1 hSO2)
-                          hInvT1 hInvT2 hLinkT2
-                      rw [hLinkT1]
-                      simp only []
-                      exact storeTcbQueueLinks_offSchedulerAgrees tid (some tailTid)
-                        (some (.tcbNext tailTid)) none hRelU
-                        (storeTcbQueueLinks_preserves_objects_invExt t1 u1 tailTid _ _ _ hInvT1
-                          hLinkT1)
-                        (storeTcbQueueLinks_preserves_objects_invExt t2 u2 tailTid _ _ _ hInvT2
-                          hLinkT2) hLinks2
+                  exact ⟨_, rfl, linkNtfnWaiter_offSchedulerAgrees _ _
+                    (storeObject_offSchedulerAgrees _ _ hRel hInv1 hInv2 hSO1 hSO2)⟩
 
 open SeLe4n.Model.SystemState in
 /-- SM6.D step congruence: `consumeReply` (total) maps off-scheduler-agreeing
@@ -888,7 +825,6 @@ theorem badgeWellFormed_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
   ⟨fun oid n b hO hb => h.1 oid n b (hA.get_notification_iff.mp hO) hb,
    capabilityBadgesWellFormed_of_objectsAgreeOffSchedulerLinks hA h.2⟩
 
-
 /-- WS-ZA ZA5.11: the capability half of `badgeWellFormed` carries across a
 word write: no word is a capability slot. -/
 theorem capabilityBadgesWellFormed_of_objectsAgreeOffTaint {s1 s2 : SystemState}
@@ -998,28 +934,19 @@ theorem ipcInvariantFullExceptDonationOwner_of_objectsAgreeOffSchedulerLinks {s1
     (h : ipcInvariantFullExceptDonationOwner s1 woken) :
     ipcInvariantFullExceptDonationOwner s2 woken := by
   have hView : ipcReadViewAgreement s1 s2 := .of_objectsAgreeOffSchedulerLinks hA
-  exact ⟨ipcInvariant_of_readViewAgreement hView h.1,
-   dualQueueSystemInvariant_of_readViewAgreement hView h.2.1,
-   allPendingMessagesBounded_of_readViewAgreement hView h.2.2.1,
-   badgeWellFormed_of_objectsAgreeOffSchedulerLinks hA h.2.2.2.1,
-   blockedThreadsPendingMessageConsistent_of_readViewAgreement hView h.2.2.2.2.1,
-   endpointQueueNoDup_of_readViewAgreement hView h.2.2.2.2.2.1,
-   ipcStateQueueMembershipConsistent_of_readViewAgreement hView h.2.2.2.2.2.2.1,
-   queueNextBlockingConsistent_of_readViewAgreement hView h.2.2.2.2.2.2.2.1,
-   queueHeadBlockedConsistent_of_readViewAgreement hView h.2.2.2.2.2.2.2.2.1,
-   blockedThreadTimeoutConsistent_of_readViewAgreement hView h.2.2.2.2.2.2.2.2.2.1,
-   donationChainAcyclic_of_readViewAgreement hView h.2.2.2.2.2.2.2.2.2.2.1,
-   donationOwnerValidExcept_of_readViewAgreement hView h.donationOwnerValidExcept,
-   donationBudgetTransfer_of_readViewAgreement hView h.2.2.2.2.2.2.2.2.2.2.2.2.1,
-   replyCallerLinkage_of_readViewAgreement hView h.replyCallerLinkage,
-   pendingReceiveReplyWellFormed_of_readViewAgreement hView
-     h.pendingReceiveReplyWellFormed,
-   donationOwnerUnique_of_readViewAgreement hView h.donationOwnerUnique,
-   endpointQueueTailBlockedConsistent_of_readViewAgreement hView
-     h.endpointQueueTailBlockedConsistent,
-   queueNextTargetBlocked_of_readViewAgreement hView h.queueNextTargetBlocked,
-   .of_codes (.of_objectsAgreeOffSchedulerLinks hA) h.notificationBindingReciprocal,
-   endpointQueueLinksOnlyBlocked_of_readViewAgreement hView h.endpointQueueLinksOnlyBlocked⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, hPend, hUniq, hBind⟩ := h
+  exact ⟨ipcInvariant_of_readViewAgreement hView h1,
+   allPendingMessagesBounded_of_readViewAgreement hView h2,
+   badgeWellFormed_of_objectsAgreeOffSchedulerLinks hA h3,
+   blockedThreadsPendingMessageConsistent_of_readViewAgreement hView h4,
+   blockedThreadTimeoutConsistent_of_readViewAgreement hView h5,
+   donationChainAcyclic_of_readViewAgreement hView h6,
+   donationOwnerValidExcept_of_readViewAgreement hView h7,
+   donationBudgetTransfer_of_readViewAgreement hView h8,
+   replyCallerLinkage_of_readViewAgreement hView h9,
+   pendingReceiveReplyWellFormed_of_readViewAgreement hView hPend,
+   donationOwnerUnique_of_readViewAgreement hView hUniq,
+   .of_codes (.of_objectsAgreeOffSchedulerLinks hA) hBind⟩
 
 /-- The transition frame nearly every capability-only dispatch arm induces:
 objects untouched.  `ipcInvariantFull` reads nothing else, so it transports

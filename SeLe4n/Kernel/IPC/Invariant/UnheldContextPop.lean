@@ -819,11 +819,11 @@ theorem returnUnheldSchedContext_tcb_rewrite {st st' : SystemState}
     · exact ⟨t', tBwd _ _ e hk, .refl t'⟩
 
 /-- **The unheld pop writes no notification**: a context, replies and a thread. -/
-theorem returnUnheldSchedContext_notification_iff {st st' : SystemState}
+theorem returnUnheldSchedContext_holder_iff {st st' : SystemState}
     {s : SeLe4n.SchedContextId} {c : SeLe4n.ThreadId} {n : Option SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hPop : returnUnheldSchedContext st s c n = .ok st')
-    (k : SeLe4n.ObjId) (nt : Notification) :
-    st'.objects[k]? = some (.notification nt) ↔ st.objects[k]? = some (.notification nt) := by
+    (k : SeLe4n.ObjId) (o : KernelObject) (hH : o.isRingHolder) :
+    st'.objects[k]? = some o ↔ st.objects[k]? = some o := by
   obtain ⟨sc, head?, ot, s1, s2, s3, hSc, -, -, -, -, hS1, hS2, hL, hS3, hEq⟩ :=
     returnUnheldSchedContext_ok_storeChain _ _ s c n hPop
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hS1
@@ -834,26 +834,34 @@ theorem returnUnheldSchedContext_notification_iff {st st' : SystemState}
   · intro hk
     rw [eO] at hk
     have hkO : k ≠ c.toObjId := by
-      intro e; rw [e, storeObject_objects_eq _ _ _ _ hInv2 hS3] at hk; cases hk
+      intro e; rw [e, storeObject_objects_eq _ _ _ _ hInv2 hS3] at hk; cases hk; exact hH
     rw [storeObject_objects_ne _ _ _ _ _ hkO hInv2 hS3] at hk
-    have h1 := storeDonationHeadPop_non_reply_backward hInv1 hS2 k _ (fun _ e => by cases e) hk
+    have h1 := storeDonationHeadPop_non_reply_backward hInv1 hS2 k _ (fun _ e => by subst e; exact hH) hk
     have hkS : k ≠ s.toObjId := by
-      intro e; rw [e, storeObject_objects_eq _ _ _ _ hInv hS1] at h1; cases h1
+      intro e; rw [e, storeObject_objects_eq _ _ _ _ hInv hS1] at h1; cases h1; exact hH
     rwa [storeObject_objects_ne _ _ _ _ _ hkS hInv hS1] at h1
   · intro hk
-    have hkS : k ≠ s.toObjId := by intro e; rw [e, hSc] at hk; cases hk
+    have hkS : k ≠ s.toObjId := by intro e; rw [e, hSc] at hk; cases hk; exact hH
     have hkO : k ≠ c.toObjId := by
       intro e
-      have h1 : s1.objects[k]? = some (.notification nt) := by
+      have h1 : s1.objects[k]? = some o := by
         rw [storeObject_objects_ne _ _ _ _ _ hkS hInv hS1]; exact hk
-      rw [← e, storeDonationHeadPop_non_reply_eq hInv1 hS2 k (fun r e' => by rw [h1] at e'; cases e'),
+      rw [← e, storeDonationHeadPop_non_reply_eq hInv1 hS2 k (fun r e' => by rw [h1] at e'; cases e'; exact hH),
         h1] at hO2
-      cases hO2
+      cases hO2; exact hH
     rw [eO, storeObject_objects_ne _ _ _ _ _ hkO hInv2 hS3,
       storeDonationHeadPop_non_reply_eq hInv1 hS2 k (fun r e' => by
-        rw [storeObject_objects_ne _ _ _ _ _ hkS hInv hS1, hk] at e'; cases e'),
+        rw [storeObject_objects_ne _ _ _ _ _ hkS hInv hS1, hk] at e'; cases e'; exact hH),
       storeObject_objects_ne _ _ _ _ _ hkS hInv hS1]
     exact hk
+
+/-- The notification case of `returnUnheldSchedContext_holder_iff`. -/
+theorem returnUnheldSchedContext_notification_iff {st st' : SystemState}
+    {s : SeLe4n.SchedContextId} {c : SeLe4n.ThreadId} {n : Option SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) (hPop : returnUnheldSchedContext st s c n = .ok st')
+    (k : SeLe4n.ObjId) (nt : Notification) :
+    st'.objects[k]? = some (.notification nt) ↔ st.objects[k]? = some (.notification nt) :=
+  returnUnheldSchedContext_holder_iff hInv hPop k _ trivial
 
 /-- **The unheld pop writes no endpoint**: every endpoint it leaves was there
 before. -/
@@ -878,24 +886,32 @@ theorem returnUnheldSchedContext_endpoint_backward {st st' : SystemState}
 
 /-- **The sever keeps every notification**: it stores a context and replies
 alone. -/
-theorem severUnheldSchedContext_notification_iff {st st' : SystemState}
+theorem severUnheldSchedContext_holder_iff {st st' : SystemState}
     {s : SeLe4n.SchedContextId} {n : Option SeLe4n.ThreadId}
     (hInv : st.objects.invExt) (hPop : severUnheldSchedContext st s n = .ok st')
-    (k : SeLe4n.ObjId) (nt : Notification) :
-    st'.objects[k]? = some (.notification nt) ↔ st.objects[k]? = some (.notification nt) := by
+    (k : SeLe4n.ObjId) (o : KernelObject) (hH : o.isRingHolder) :
+    st'.objects[k]? = some o ↔ st.objects[k]? = some o := by
   obtain ⟨sc, head?, s1, hSc, -, -, hS1, hS2⟩ := severUnheldSchedContext_ok_storeChain hPop
   have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hS1
   constructor
   · intro hk
-    have h1 := storeDonationHeadPop_non_reply_backward hInv1 hS2 k _ (fun _ e => by cases e) hk
+    have h1 := storeDonationHeadPop_non_reply_backward hInv1 hS2 k _ (fun _ e => by subst e; exact hH) hk
     have hkS : k ≠ s.toObjId := by
-      intro e; rw [e, storeObject_objects_eq _ _ _ _ hInv hS1] at h1; cases h1
+      intro e; rw [e, storeObject_objects_eq _ _ _ _ hInv hS1] at h1; cases h1; exact hH
     rwa [storeObject_objects_ne _ _ _ _ _ hkS hInv hS1] at h1
   · intro hk
-    have hkS : k ≠ s.toObjId := by intro e; rw [e, hSc] at hk; cases hk
-    have h1 : s1.objects[k]? = some (.notification nt) := by
+    have hkS : k ≠ s.toObjId := by intro e; rw [e, hSc] at hk; cases hk; exact hH
+    have h1 : s1.objects[k]? = some o := by
       rw [storeObject_objects_ne _ _ _ _ _ hkS hInv hS1]; exact hk
-    rw [storeDonationHeadPop_non_reply_eq hInv1 hS2 k (fun r e' => by rw [h1] at e'; cases e'), h1]
+    rw [storeDonationHeadPop_non_reply_eq hInv1 hS2 k (fun r e' => by rw [h1] at e'; cases e'; exact hH), h1]
+
+/-- The notification case of `severUnheldSchedContext_holder_iff`. -/
+theorem severUnheldSchedContext_notification_iff {st st' : SystemState}
+    {s : SeLe4n.SchedContextId} {n : Option SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) (hPop : severUnheldSchedContext st s n = .ok st')
+    (k : SeLe4n.ObjId) (nt : Notification) :
+    st'.objects[k]? = some (.notification nt) ↔ st.objects[k]? = some (.notification nt) :=
+  severUnheldSchedContext_holder_iff hInv hPop k _ trivial
 
 /-- **The sever keeps the donation chains**: its two stores are the head pop's
 (`donationHeadPop_preserves_donationChainWellFormed`). -/

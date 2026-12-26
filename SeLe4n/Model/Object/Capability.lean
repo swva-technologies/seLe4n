@@ -1572,69 +1572,6 @@ inductive ThreadState where
   | Restart
   deriving DecidableEq
 
-/-- Thread Control Block.
-
-M-04/WS-E6: `timeSlice` field for preemption. Default 5 ticks per quantum.
-V8-G1: `threadState` field for explicit lifecycle state machine. -/
-inductive QueuePPrev where
-  | endpointHead
-  | tcbNext (tid : SeLe4n.ThreadId)
-  deriving DecidableEq
-
-/-- Which of the three back-pointer shapes a thread carries.  The thread a
-`tcbNext` back-pointer names is a separate word (`TCB.queuePPrevThread`), so
-reading or writing a back-pointer takes no arithmetic: the tag is a byte and
-the thread is the id itself. -/
-inductive QueuePPrevTag where
-  | detached
-  | endpointHead
-  | tcbNext
-  deriving DecidableEq
-
-namespace QueuePPrev
-
-/-- The tag an optional back-pointer is stored under. -/
-@[inline] def tagOf : Option QueuePPrev → QueuePPrevTag
-  | none => .detached
-  | some .endpointHead => .endpointHead
-  | some (.tcbNext _) => .tcbNext
-
-/-- The thread word an optional back-pointer is stored with: the thread a
-`tcbNext` names, and otherwise the word already there (`old`), which no read
-of a `detached` or `endpointHead` back-pointer looks at. -/
-@[inline] def threadOf (o : Option QueuePPrev) (old : UInt64) : UInt64 :=
-  match o with
-  | some (.tcbNext t) => t.word
-  | _ => old
-
-/-- The optional back-pointer a tag and a thread word stand for. -/
-@[inline] def ofTag : QueuePPrevTag → UInt64 → Option QueuePPrev
-  | .detached, _ => none
-  | .endpointHead, _ => some .endpointHead
-  | .tcbNext, n => some (.tcbNext ⟨n⟩)
-
-@[simp] theorem ofTag_tagOf (o : Option QueuePPrev) (old : UInt64) :
-    ofTag (tagOf o) (threadOf o old) = o := by
-  rcases o with _ | _ | _ <;> rfl
-
-@[simp] theorem tagOf_ofTag (g : QueuePPrevTag) (n : UInt64) : tagOf (ofTag g n) = g := by
-  cases g <;> rfl
-
-@[simp] theorem threadOf_ofTag (g : QueuePPrevTag) (n : UInt64) : threadOf (ofTag g n) n = n := by
-  cases g <;> rfl
-
-@[simp] theorem ofTag_detached (n : UInt64) : ofTag .detached n = none := rfl
-
-@[simp] theorem tagOf_none : tagOf none = .detached := rfl
-
-@[simp] theorem threadOf_none (old : UInt64) : threadOf none old = old := rfl
-
-@[simp] theorem ofTag_eq_none_iff (g : QueuePPrevTag) (n : UInt64) :
-    ofTag g n = none ↔ g = .detached := by
-  cases g <;> simp [ofTag]
-
-end QueuePPrev
-
 /-- WS-ZA ZA5.3 part 4: the words of derivation links one slot holds (parent,
 first child, next sibling, previous sibling; a CNode word and a slot word each). -/
 def slotLinkWords : Nat := 8

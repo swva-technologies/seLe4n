@@ -133,7 +133,7 @@ boot_once() {
         fragment=$(echo "${fragment}" | xargs)
         # No match is grep's status 1, which `set -e -o pipefail` would turn
         # into a silent exit; it is a missing fragment, and is reported.
-        line=$(tail -n "+$((after + 1))" "${QEMU_LOG}" | grep -n -F -m1 -- "${fragment}" | cut -d: -f1) || line=""
+        line=$(grep -n -F -m1 -- "${fragment}" < <(tail -n "+$((after + 1))" "${QEMU_LOG}") | cut -d: -f1) || line=""
         if [[ -n "${line}" ]]; then
             after=$((after + line))
             log_section "TRACE" "PASS: ${label}: ${check_name} — '${fragment}' at line ${after}"

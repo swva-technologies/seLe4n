@@ -107,7 +107,7 @@ theorem cancelReplyHolder_preserves_ipcInvariantFull (st : SystemState)
   | some t =>
     rw [SystemState.updateTcb_eq_of_some hT]
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ holder t _ hOK hK
-      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) rfl rfl rfl rfl rfl rfl
 
 /-- **The stash test a reply's record is re-checked with**
 (`SystemState.replyStashedAt`) passes exactly on a thread blocked receiving with
@@ -123,7 +123,7 @@ theorem TCB.stashTest_eq_true_iff (t : TCB) (rid : SeLe4n.ReplyId) :
 no thread but the holder. -/
 private theorem replyReadings_cancelBlind :
     TcbReadingCancelBlind (fun t : TCB => (t.ipcState, t.replyObject, t.pendingReceiveReply)) :=
-  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ ⟨_, _, _, _, e⟩ => by subst e; rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **A busy reply's holder, cancelled, leaves the reply free** (seL4-MCS
 `cancelIPC(replyTCB)` running `reply_remove_tcb` or `reply_unlink`): the reply

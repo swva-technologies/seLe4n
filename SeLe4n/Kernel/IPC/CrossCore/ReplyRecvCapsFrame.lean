@@ -339,14 +339,14 @@ endpoint, the receiver and its admission, and `receiveBlocksInPlace`, read on
 the state the transfer starts from, hold on the state it leaves. -/
 theorem receiveGuard_of_transferFrame {s' s : SystemState} (h : transferFrame s' s)
     {epId : SeLe4n.ObjId} {ep : Endpoint} {tid : SeLe4n.ThreadId} {rt : TCB}
-    {tail? : Option SeLe4n.ThreadId} {rid? : Option SeLe4n.ReplyId}
+    {rid? : Option SeLe4n.ReplyId}
     (hE : s.objects[epId]? = some (.endpoint ep))
     (hR : s.objects[tid.toObjId]? = some (.tcb rt)) (hA : receiveBlockAdmits rt = true)
-    (hG : receiveBlocksInPlace s epId tid tail? rid? = true) :
+    (hG : receiveBlocksInPlace s epId tid rid? = true) :
     s'.objects[epId]? = some (.endpoint ep) ∧
       (∃ rt', s'.objects[tid.toObjId]? = some (.tcb rt') ∧ receiveBlockAdmits rt' = true ∧
         rt'.boundNotificationCode = rt.boundNotificationCode) ∧
-      receiveBlocksInPlace s' epId tid tail? rid? = true := by
+      receiveBlocksInPlace s' epId tid rid? = true := by
   refine ⟨h.obj hE rfl (transferView_endpoint_back ep), ?_, ?_⟩
   · obtain ⟨rt', h1, e⟩ := h.tcb hR
     refine ⟨rt', h1, ?_, ?_⟩
@@ -357,12 +357,8 @@ theorem receiveGuard_of_transferFrame {s' s : SystemState} (h : transferFrame s'
   · unfold receiveBlocksInPlace at hG ⊢
     simp only [Bool.and_eq_true] at hG ⊢
     obtain ⟨⟨hEnq, hSt⟩, hRec⟩ := hG
-    refine ⟨⟨enqueuesInPlace_of_frame _ _ _ h.2.2.1 (getObjectType?_of_transferFrame h) ?_ hEnq,
+    refine ⟨⟨enqueuesInPlace_of_frame _ _ h.2.2.1 (getObjectType?_of_transferFrame h) hEnq,
       ?_⟩, ?_⟩
-    · intro p hp
-      have e := h.getTcb? p
-      revert hp e
-      cases s.getTcb? p <;> cases s'.getTcb? p <;> simp
     · revert hSt
       cases rid? with
       | none => intro _; rfl

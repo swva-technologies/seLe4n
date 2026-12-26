@@ -347,9 +347,13 @@ for driver in drivers:
         # WS-WQ: a notification's waiters are a ring held by its head word,
         # so its tail word is gone: 152 bytes (was 160).  A thread gains the
         # two run-leader links of the ring: 1896 bytes (was 1880).
+        # WS-WQ: an endpoint's waiters are one ring held by its head word and
+        # a side flag, where it held two queues' head and tail words: 56 bytes
+        # (was 72).  A thread drops its three queue link words for the ring's
+        # shared pair: 1872 bytes (was 1896).
         carve_cells = {
-            "endpoint/0": (3, 72), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1896), "sched-context/7": (3, 312), "cnode/2": (6, 728),
+            "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
+            "tcb/0": (8, 1872), "sched-context/7": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64),
             "asid-pool/0": (4, 8248),
@@ -897,6 +901,7 @@ for driver in drivers:
             "queued-sender-caps-sender-sends", "queued-sender-caps-sender-wakes-root",
             "queued-sender-caps-suspend-partner", "queued-sender-caps-suspend-sender",
             "queued-sender-delete", "queued-sender-partner-calls", "queued-sender-reply-recv",
+            "queued-sender-requeue-priority",
             "queued-sender-resume-partner", "queued-sender-resume-sender",
             "queued-sender-root-receives", "queued-sender-root-waits",
             "queued-sender-sender-sends", "queued-sender-sender-wakes-root",

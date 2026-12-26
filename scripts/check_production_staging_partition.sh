@@ -81,7 +81,7 @@ fi
 while IFS= read -r file; do
     if [ -z "$file" ]; then continue; fi
     mod="$(echo "$file" | sed 's|^\./||; s|\.lean$||; s|/|.|g')"
-    if echo "$production_set" | grep -qx "$mod"; then
+    if grep -qx -- "$mod" <<< "$production_set"; then
         echo "ERROR: $file has 'STATUS: staged' marker but is reachable from production"
         errors=$((errors + 1))
     fi

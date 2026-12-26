@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.DispatchEntryCalls
 import SeLe4n.Kernel.InformationFlow.ObservableStatePerCore
 import SeLe4n.Kernel.InformationFlow.CovertChannelPerCore
@@ -274,7 +275,6 @@ set_option maxRecDepth 8192
 #check @storeObject_confinedToCore
 #check @storeTcbIpcState_confinedToCore
 #check @storeTcbIpcStateAndMessage_confinedToCore
-#check @storeTcbQueueLinks_confinedToCore
 #check @storeTcbReceiveComplete_confinedToCore
 #check @endpointQueuePopHead_confinedToCore
 #check @endpointQueueEnqueue_confinedToCore
@@ -331,7 +331,6 @@ set_option maxRecDepth 8192
 #check @nonInterference_perCore_ensureRunnable
 #check @nonInterference_perCore_removeRunnable
 #check @nonInterference_perCore_storeTcbIpcStateAndMessage
-#check @nonInterference_perCore_storeTcbQueueLinks
 #check @nonInterference_perCore_cspaceMutate
 #check @nonInterference_perCore_syscallDecodeError
 #check @nonInterference_perCore_syscallDispatch
@@ -395,7 +394,6 @@ set_option maxRecDepth 8192
 #check @storeObject_tcb_determineTargetCore_eq
 #check @storeObject_endpoint_determineTargetCore_eq
 #check @storeTcbIpcStateAndMessage_fromTcb_determineTargetCore_eq
-#check @storeTcbQueueLinks_determineTargetCore_eq
 #check @endpointQueuePopHead_determineTargetCore_eq
 #check @notificationSignalWriteSet
 #check @notificationSignalWriteSet_eq_lockSet_waiter
@@ -437,10 +435,10 @@ set_option maxRecDepth 8192
 #check @endpointCallCrossCoreDispatch_crossCoreNonInterference
 -- The three live arms the fourth review round found uncovered.
 #check @linkCallerReply_confinedToCores
-#check @endpointQueueRemoveDual_confinedToCores
+#check @endpointQueueRemoveStep_confinedToCores
 #check @storeTcbReceiveComplete_confinedToCores
 #check @cleanupPreReceiveDonationChecked_confinedToCores
-#check @endpointQueueRemoveDual_determineTargetCore_eq
+#check @endpointQueueRemoveStep_determineTargetCore_eq
 #check @storeTcbReceiveComplete_determineTargetCore_eq
 #check @endpointReceiveDualWriteSet
 #check @endpointReceiveDualOnCore_confinedToCores
@@ -1665,7 +1663,6 @@ set_option maxRecDepth 8192
 #check @refusalLedger_occupancy_is_not_a_covert_channel
 #check @rescheduleSgisFromFlags_recordSyscallRefusal_eq
 
-
 -- ==========================================================================
 -- §1.12  WS-SM SM9.C — the data-carrying declassification
 -- ==========================================================================
@@ -1677,13 +1674,11 @@ set_option maxRecDepth 8192
 -- describing it survives.
 
 -- SM9.C.1 — the audit-trail frames the delivery's own steps ride.
-#check @storeTcbQueueLinks_declassificationAuditLog_eq
-#check @storeTcbQueueLinks_declassificationAuditEpoch_eq
 #check @storeTcbIpcStateAndMessage_declassificationAuditLog_eq
 #check @storeTcbReceiveComplete_declassificationAuditLog_eq
 #check @enqueueRunnableOnCore_declassificationAuditLog_eq
 #check @wakeThread_declassificationAuditLog_eq
-#check @endpointQueueRemoveDual_declassificationAuditLog_eq
+#check @endpointQueueRemoveStep_declassificationAuditLog_eq
 #check @notificationSignalOnCore_declassificationAuditLog_eq
 #check @notificationSignalBoundOnCore_declassificationAuditLog_eq
 #check @notificationSignalOnCore_error_state
@@ -1797,7 +1792,7 @@ set_option maxRecDepth 8192
 -- (`lockSet_declassifySignal_size_le` lives in `Locks/Deadlock.lean`, which
 -- this suite does not import; `LockSetSuite` anchors it.)
 #check @Concurrency.LockSet.mem_insertOrMerge_write_self
-#check @endpointQueueRemoveDual_frame
+#check @endpointQueueRemoveStep_frame
 
 -- SM9.C.1 (audit cut) — the failed hop reaches the monitor, and the two
 -- enforcement families gain the thirteenth policy-gated entry's members.
@@ -2557,7 +2552,6 @@ example : DeclassificationRuleId.liveDeclassificationWritesOnlyTheTrail.evidence
   declassificationRuleEvidence .liveDeclassificationWritesOnlyTheTrail
 example : DeclassificationRuleId.auditIsNotObservable.evidenceProp :=
   declassificationRuleEvidence .auditIsNotObservable
-
 
 -- SM8.D.1: a lock write is a ghost-table write (WS-LS), so whatever the table
 -- says at a key, the observer `(c, L)` sees the same state on every core.
@@ -4344,9 +4338,10 @@ private def rendezvousState : SystemState :=
   { crossCoreState with
       objects :=
         ((crossCoreState.objects.insert crossCoreReceiver.toObjId
-            (.tcb ((mkTcb 1020 40 (some c2)).setIpcState (.blockedOnReceive crossCoreEndpoint)))).insert
+            (.tcb (SeLe4n.Testing.aloneOnRing
+              ((mkTcb 1020 40 (some c2)).setIpcState (.blockedOnReceive crossCoreEndpoint))))).insert
           crossCoreEndpoint
-            (.endpoint (Endpoint.ofQueues {} { head := some crossCoreReceiver, tail := some crossCoreReceiver }))).insert
+            (.endpoint ({ waitHeadCode := crossCoreReceiver.word, receiversWait := true } : Endpoint))).insert
           crossCoreWaiter.toObjId
             (.tcb (TCB.setIpcState
               -- Alone on its notification's ring: its own predecessor,
@@ -4520,7 +4515,7 @@ private def blockedSenderState : SystemState :=
   { crossCoreState with
       objects :=
         (crossCoreState.objects.insert crossCoreSender.toObjId
-            (.tcb (TCB.setIpcState
+            (.tcb (SeLe4n.Testing.aloneOnRing <| TCB.setIpcState
                     { mkTcb 1022 40 (some c2) with
                       -- PR #873 round 11: a thread parked to deliver carries what
                       -- it delivers (`blockedThreadsPendingMessageConsistent`), and
@@ -4530,7 +4525,7 @@ private def blockedSenderState : SystemState :=
                                                badge := none } }
                     (.blockedOnSend crossCoreEndpoint)))).insert
           crossCoreEndpoint
-            (.endpoint (Endpoint.ofQueues { head := some crossCoreSender, tail := some crossCoreSender } {})) }
+            (.endpoint ({ waitHeadCode := crossCoreSender.word } : Endpoint)) }
 
 private def receiveDualPost : SystemState :=
   (SeLe4n.Testing.receiveOnCore crossCoreEndpoint remoteHomedThread none c0
@@ -4544,18 +4539,16 @@ private def boundTcbThread : SeLe4n.ThreadId := ⟨1023⟩
 private def boundNotificationState : SystemState :=
   { crossCoreState with
       objects :=
-        -- `queuePPrev := some .endpointHead` is load-bearing, not decoration:
-        -- `endpointQueueRemoveDual` fails closed on a TCB with no queue
-        -- back-link, so without it the bound delivery returns the pre-state and
-        -- the whole group would be checking an inert transition.  The
-        -- non-inertness assertion below is what caught its absence.
+        -- The ring links are load-bearing, not decoration: the endpoint removal
+        -- fails closed on a TCB holding no ring link, so without them the bound
+        -- delivery returns the pre-state and the whole group would be checking
+        -- an inert transition.  The non-inertness assertion below is what
+        -- caught their absence.
         ((crossCoreState.objects.insert boundTcbThread.toObjId
-            (.tcb (TCB.setIpcState { mkTcb 1023 40 (some c2) with
-                      queuePrevCode := 0
-                      queuePPrevTag := .endpointHead
-                      queueNextCode := 0 } (.blockedOnReceive crossCoreEndpoint)))).insert
+            (.tcb (SeLe4n.Testing.aloneOnRing (TCB.setIpcState (mkTcb 1023 40 (some c2))
+              (.blockedOnReceive crossCoreEndpoint))))).insert
           crossCoreEndpoint
-            (.endpoint (Endpoint.ofQueues {} { head := some boundTcbThread, tail := some boundTcbThread }))).insert
+            (.endpoint ({ waitHeadCode := boundTcbThread.word, receiversWait := true } : Endpoint))).insert
           highNotification
             (.notification { state := .idle
                              hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
@@ -5428,7 +5421,7 @@ private def runPerCoreCoverageChecks : IO Unit := do
      decide (perCoreConfinementDerived .handleInterrupt = false) &&
      decide (perCoreConfinementDerived .endpointCallWithDonationHigh = false) &&
      decide (perCoreConfinementDerived .endpointReplyWithReversionHigh = false))
-  assertBool "the taxonomy count is 28 (single-core authority)"
+  assertBool "the taxonomy count is 27 (single-core authority)"
     (have _h : (List.length
         [KernelOperation.endpointSendDual, .cspaceMint,
          .cspaceRevoke,
@@ -5438,11 +5431,11 @@ private def runPerCoreCoverageChecks : IO Unit := do
          .endpointReply, .endpointReceiveDualHigh, .endpointCallHigh,
          .endpointReplyRecvHigh, .storeObjectHigh, .setCurrentThread,
          .ensureRunnableHigh, .removeRunnableHigh,
-         .storeTcbIpcStateAndMessageHigh, .storeTcbQueueLinksHigh,
+         .storeTcbIpcStateAndMessageHigh,
          .cspaceMutateHigh,
          .syscallDecodeError, .syscallDispatchHigh,
          .endpointCallWithDonationHigh, .endpointReplyWithReversionHigh,
-         .handleInterrupt]) = 28 := kernelOperation_count
+         .handleInterrupt]) = 27 := kernelOperation_count
      true)
 
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
@@ -6724,7 +6717,6 @@ private def runFaithfulLegacyLiftChecks : IO Unit := do
 
   IO.println "  §6.15 PASS: the lifted policy reproduces the legacy lattice exactly"
 
-
 private def declassTraceFixturePath : String :=
   "tests/fixtures/smp_declassification_audit.expected"
 
@@ -6992,7 +6984,6 @@ private def runLockContentionBoundChecks : IO Unit := do
   assertBool "an un-admitted acquisition codes as 0, distinct from a zero delay"
     (decide (lockContentionCode contendedExecution c3 2 = 0) &&
      decide (contendedExecution.admissionStep c3 = none))
-
 
 /-! ### §7.4b fixtures — the acquisition that would have been swallowed
 
@@ -7431,7 +7422,6 @@ private def runFineLockEntryChecks : IO Unit := do
           niLowObserver fineLockSet c1 SeLe4n.arm64DefaultLayout c2 32 s st' hOk hProj hConfined
      true)
 
-
 /-! ### §7.8 fixtures — a bracketed live syscall that **succeeds**
 
 §7.6 exercises the refused path.  This group exercises the other one, which is
@@ -7492,7 +7482,7 @@ private def runFineLockSuccessPathChecks : IO Unit := do
      | none => false)
   assertBool "NEGATIVE: the high endpoint's receive queue grew"
     (match successEntryResult.1.kernel.objects[highEndpoint]? with
-     | some (.endpoint ep) => decide (ep.receiveQ.head = some highCurrent)
+     | some (.endpoint ep) => decide (ep.recvHead = some highCurrent)
      | _ => false)
   -- …yet the LOW observer sees nothing of it, on every core.
   assertBool "the low observer's view is unchanged on every core"
@@ -7945,7 +7935,6 @@ private def runDeclaredFootprintChecks : IO Unit := do
      have _n := @syscallEntryUnderDeclaredLockSet_no_decode
      true)
 
-
 private def fineLockTraceFixturePath : String :=
   "tests/fixtures/smp_fine_lock_contention.expected"
 
@@ -8221,7 +8210,7 @@ private def runPhaseSurfaceChecks : IO Unit := do
     (decide ((KernelOperation.all.filter perCoreConfinementDerived).length
       + (KernelOperation.all.filter (fun op => !perCoreConfinementDerived op)).length
       = KernelOperation.all.length) &&
-     decide (KernelOperation.all.length = 28))
+     decide (KernelOperation.all.length = 27))
   -- LOAD-BEARING NEGATIVE for the enumeration itself: `all` is checked against
   -- the *type*, so a constructor omitted from it cannot pass unnoticed — which
   -- is what the element-by-element literals it replaced could not say.
@@ -8234,14 +8223,10 @@ private def runPhaseSurfaceChecks : IO Unit := do
      have _s := niStepCoverage_perCore_count
      decide (KernelOperation.all.eraseDups.length = KernelOperation.all.length))
   -- WS-ZA ZA6.30: the per-core step relation's coverage — the kernel operations
-  -- plus the scheduler steps and the interrupt entry, forty-four distinct
+  -- plus the scheduler steps and the interrupt entry, forty-three distinct
   -- theorems, executed rather than only elaborated.
-  assertBool "per-core NI coverage names forty-four distinct theorems"
-    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 44))
-
-
-
-
+  assertBool "per-core NI coverage names forty-three distinct theorems"
+    (decide ((PerCoreOperation.all.map perCoreOperationNiTheorem).eraseDups.length = 43))
 
 -- ============================================================================
 -- §9  WS-SM SM9.A — the declassification audit trail's reader
@@ -8422,7 +8407,6 @@ model view len={(auditLogVisibleTo auditGenericCtx auditPartialReader auditMixed
   , s!"[smp-information-flow] audit ABI: auditRead={SyscallId.auditRead.toNat} \
 auditDrain={SyscallId.auditDrain.toNat} syscalls={SyscallId.count} \
 opcodes={auditReadOpcodeCount} readableStructures={ReadableStructure.all.length}" ]
-
 
 -- ============================================================================
 -- §10  WS-SM SM9.B — refusal auditing
@@ -8982,7 +8966,6 @@ tags={match partialRead refusalStateOne (.refusalSlotTags 0) with
   | .ok _ => "ok"
   | .error e => s!"{reprStr e}"}" ]
 
-
 /-- §9.1  SM9.A.1 — the clearance-filtered, re-indexed visible view. -/
 private def runAuditVisibleViewChecks : IO Unit := do
   IO.println "--- §9.1 SM9.A.1 the clearance-filtered visible view ---"
@@ -9485,7 +9468,6 @@ private def runAuditLiveArmChecks : IO Unit := do
      | .ok (w, _) => decide (auditStatusVisibleLength w = 3)
      | .error _ => false)
 
-
 /-- §9.8  The SM9.A acceptance gate — **the 256-entry cliff, end to end.**
 
 SM8.C's trail is bounded and fail-closed, so a deployment that performs
@@ -9675,7 +9657,6 @@ private def runAuditDrainSignalChecks : IO Unit := do
   assertBool "NEGATIVE: the model reader still serves the partial clearance — the gate, not the filter, refuses"
     (decide (0 < (auditLogVisibleTo auditGenericCtx auditPartialReader
       auditMixedState.declassificationAuditLog).length))
-
 
 -- ============================================================================
 -- §11  WS-SM SM9.C — the data-carrying declassification
@@ -10330,9 +10311,10 @@ private def transferMessage : IpcMessage :=
 private def taintedEndpointState : SystemState :=
   let base : SystemState :=
     seedTaint
-      { successEntryState with
+      (SystemState.updateTcb { successEntryState with
           objects := successEntryState.objects.insert highEndpoint
-            (.endpoint (Endpoint.ofQueues { head := some taintedSender, tail := some taintedSender } {})) }
+            (.endpoint ({ waitHeadCode := taintedSender.word } : Endpoint)) }
+        taintedSender SeLe4n.Testing.aloneOnRing)
       taintedSender.toObjId (DeclassificationTaint.singleton 42)
   match base.getTcb? taintedSender with
   | none => base
@@ -10821,9 +10803,10 @@ private def grantEndpointCap : Capability :=
 
 private def sendRendezvousState : SystemState :=
   let base : SystemState :=
-    { successEntryState with
+    SystemState.updateTcb { successEntryState with
         objects := successEntryState.objects.insert highEndpoint
-          (.endpoint (Endpoint.ofQueues {} { head := some lowCurrent, tail := some lowCurrent })) }
+          (.endpoint ({ waitHeadCode := lowCurrent.word, receiversWait := true } : Endpoint)) }
+      lowCurrent SeLe4n.Testing.aloneOnRing
   -- PR #873 round 5: the send gate requires **Grant** as well as a declared
   -- capability count, because an endpoint capability without it installs nothing
   -- (`ipcUnwrapCaps` answers `.grantDenied` for every cap). The shared probe
@@ -11750,7 +11733,7 @@ def runReceiverGateFlowChecks : IO Unit := do
     (match flowState.objects[flowServer.toObjId]?, flowState.objects[flowEp]? with
      | some (.tcb s), some (.endpoint ep) =>
          decide (s.ipcState = ThreadIpcState.blockedOnReceive flowEp) &&
-         decide (ep.receiveQ.head = some flowServer)
+         decide (ep.recvHead = some flowServer)
      | _, _ => false)
   assertBool "pre: the client owns a reservation and the server owns none"
     (match flowState.objects[flowClient.toObjId]?, flowState.objects[flowServer.toObjId]? with

@@ -174,7 +174,6 @@ Covered workflows:
 - `.github/workflows/nightly_determinism.yml`
 - `.github/workflows/lean_toolchain_update_proposal.yml`
 - `.github/workflows/platform_security_baseline.yml`
-- `.github/workflows/codebase_map_sync.yml`
 
 ### 9.1 CodeQL action pin parity
 

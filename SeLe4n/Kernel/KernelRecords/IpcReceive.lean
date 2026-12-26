@@ -118,11 +118,11 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
       · exact refl hInv
       · rename_i sender senderTcb st1 hPop
         have hSh : sender = hd := endpointQueuePopHead_popped_eq_head _ false _ _ ep _ _ _
-          hEpO (by simpa using hHead) hPop
+          hEpO hHead hPop
         subst hSh
         have hSO := endpointQueuePopHead_returns_pre_tcb _ false _ ep _ _ _ hEpO hPop
         have hSQ := (hQ endpointId ep sender senderTcb hEpO hSO).2 hHead
-        have F1 := (RecordsEndpointFrame.endpointQueuePopHead hInv hPop).core
+        have F1 := RecordsCoreFrame.endpointQueuePopHead hInv hPop
         dsimp only
         split
         · -- the sender called
@@ -205,7 +205,7 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
         split
         · exact refl hInv
         · rename_i st1 hEnq
-          have F1 := F0.core.trans (RecordsEndpointFrame.endpointQueueEnqueue F0.invExt hEnq).core
+          have F1 := F0.core.trans (RecordsCoreFrame.endpointQueueEnqueue F0.invExt hEnq)
           split
           · exact refl hInv
           · rename_i st2 hBlk

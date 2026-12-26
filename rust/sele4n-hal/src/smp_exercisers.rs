@@ -14951,6 +14951,16 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             [0xa2, 0],
             true,
         ),
+        // WS-WQ: the queued sender's priority set again while it waits, which
+        // takes it off the endpoint's ring and links it back in by priority
+        // (seL4-MCS's `reorderEP`, `requeueEpWaiter`) and allocates nothing.
+        set_priority(
+            "queued-sender-requeue-priority",
+            TCB_SET_PRIORITY,
+            CHAIN_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
         with_reply(
             partner_step(
                 "queued-sender-reply-recv",

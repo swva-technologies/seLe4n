@@ -261,7 +261,7 @@ root or a cap-lookup target). -/
 /-- **WS-RR RR7.38**: the object whose wait queue a thread is linked into.
 
 A thread blocked on an endpoint or a notification sits in that object's queue,
-threaded by its own `queuePrev` / `queueNext`.  Splicing it out — which
+threaded by its own `waitPrev` / `waitNext`.  Splicing it out — which
 `tcbSuspend` and the cancellation paths do — writes its *neighbours'* link
 fields, TCBs the splice holds no `tcbLock` for.  Those writes are authorized by
 the queue owner's write lock
@@ -409,7 +409,6 @@ spelling is now `LockKey.objStore` itself. -/
 @[inline] def stateLevelLock : LockKey :=
   .objStore
 
-
 -- ============================================================================
 -- SM3.B helpers — LockSet builders
 -- ============================================================================
@@ -500,6 +499,14 @@ theorem containsKey_lockSetExtendOpt_of_containsKey (S : LockSet)
     · exact (LockSet.containsKey_iff l _).mpr
         ⟨m, LockSet.mem_insertOrMerge_of_mem_of_ne S p.fst p.snd (l, m) hm hEq⟩
 
+/-- WS-WQ: key presence survives the ring extension. -/
+theorem containsKey_lockSetExtendRing_of_containsKey (S : LockSet) (r : RingNeighbours)
+    (l : LockKey) (h : S.containsKey l = true) :
+    (lockSetExtendRing S r).containsKey l = true :=
+  containsKey_lockSetExtendOpt_of_containsKey _ _ _ (containsKey_lockSetExtendOpt_of_containsKey
+    _ _ _ (containsKey_lockSetExtendOpt_of_containsKey _ _ _
+      (containsKey_lockSetExtendOpt_of_containsKey _ _ _ h)))
+
 -- ============================================================================
 -- SM3.B.3 — Per-transition lockSet declarations
 -- ============================================================================
@@ -566,8 +573,8 @@ def lockSet_endpointSend (callerTid : ThreadId)
     -- core and a `.tcbSuspend` of that neighbour on another had provably
     -- disjoint footprints while both writing it.  Defaulted, so a call site
     -- that has not been re-resolved is unchanged.
-    (queueNeighbour : Option ThreadId := none) : LockSet :=
-  lockSetExtendOpt
+    (queueNeighbour : RingNeighbours := {}) : LockSet :=
+  lockSetExtendRing
     (lockSetExtendOpt
       (lockSetExtendOpt
         (lockSetExtendOpt
@@ -578,7 +585,7 @@ def lockSet_endpointSend (callerTid : ThreadId)
           (receiverTid.map (fun rt => (tcbLock rt, .write))))
         (destCnodeObjId.map (fun r => (cnodeLock r, AccessMode.write))))
       (destCnodeObjId.map (fun _ => (stateLevelLock, AccessMode.write))))
-    (queueNeighbour.map (fun q => (tcbLock q, AccessMode.write)))
+    queueNeighbour
 
 /-- **WS-RR RR7.7**: the capless send is definitionally the pre-RR7.7
 footprint, so every statement taken over the four-argument form survives
@@ -614,7 +621,7 @@ def lockSet_endpointReceive (callerTid : ThreadId)
     -- **WS-OD OD3.12**: the queue-structure neighbour, as `lockSet_endpointSend`
     -- declares it and for the same reason -- this arm pops the **send** queue
     -- and blocks on the **receive** queue, through the same two primitives.
-    (queueNeighbour : Option ThreadId := none)
+    (queueNeighbour : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: the frame the rendezvous donation pushes onto -- the
     -- donated context's *old* head, which `storeDonationFramePush` rewrites
     -- (`next := .frame pushRid`).  Resolved through `replyStackHead?` on the same
@@ -714,7 +721,7 @@ def lockSet_endpointReceive (callerTid : ThreadId)
       (preReturnHeadReplyId.map (fun rid => (replyLock rid, AccessMode.write))))
       (preReturnBelowHeadReplyId.map (fun rid => (replyLock rid, AccessMode.write))))
       (preReturnOuterCallerTid.map (fun ot => (tcbLock ot, AccessMode.read)))
-  lockSetExtendOpt (lockSetExtendOpt
+  lockSetExtendRing (lockSetExtendOpt
     (lockSetExtendOpt withPreReturn
       -- **WS-OD OD3.6**: the state-level member is now a disjunction, for the
       -- same reason `lockSet_replyRecv`'s is: `SystemState.scThreadIndex` is an
@@ -725,8 +732,10 @@ def lockSet_endpointReceive (callerTid : ThreadId)
       -- maintains the same index.
       (if installsCaps || donatedScId.isSome || preReturnScId.isSome then
          some (stateLevelLock, AccessMode.write) else none))
-    (queueNeighbour.map (fun q => (tcbLock q, AccessMode.write))))
-    (senderCnodeRootObjId.map (fun r => (cnodeLock r, AccessMode.read)))
+    (senderCnodeRootObjId.map (fun r => (cnodeLock r, AccessMode.read))))
+    -- **WS-WQ**: the ring neighbours the pop or the park relinks, outermost
+    -- so the members above keep their nesting.
+    queueNeighbour
 
 /-- **WS-RR RR7.11**: a receive that installs nothing — and, since **WS-OD
 OD3.6**, that donates nothing — is definitionally the pre-RR7.11 footprint, so
@@ -740,7 +749,7 @@ live, so dropping one would make the equation false rather than merely weaker. -
         -- **WS-OD OD3.12**: "no caps" is about the *message*; a receive that
         -- installs nothing still pops or blocks, so the neighbour is a third
         -- hypothesis here rather than a defaulted argument.
-        none
+        {}
         -- **WS-OD (`v0.35.4`)**: and pushes onto no stack (no donation, so no
         -- old head) and returns nothing before it blocks -- six more arguments
         -- stated rather than defaulted, for the same reason.
@@ -793,7 +802,7 @@ def lockSet_endpointCall (callerTid : ThreadId)
     -- **WS-OD OD3.11**: the queue-structure neighbour, declared exactly as
     -- `lockSet_endpointSend` declares it and for the same reason -- `.call`
     -- takes the identical two branches through the identical two primitives.
-    (queueNeighbour : Option ThreadId := none)
+    (queueNeighbour : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: the frame the push writes *below* the one it adds
     -- -- the donated context's old head, whose `next` becomes `.frame pushRid`
     -- so the stack is doubly linked and a frame can leave it in O(1).  The
@@ -830,8 +839,7 @@ def lockSet_endpointCall (callerTid : ThreadId)
       (destCnodeObjId.map (fun r => (cnodeLock r, AccessMode.write))))
     (if destCnodeObjId.isSome || donatedScId.isSome then
        some (stateLevelLock, AccessMode.write) else none)
-  lockSetExtendOpt withState
-    (queueNeighbour.map (fun q => (tcbLock q, AccessMode.write)))
+  lockSetExtendRing withState queueNeighbour
 
 /-- **WS-RR RR7.7**: the capless call is definitionally the pre-RR7.7
 footprint, so every statement taken over the six-argument form survives
@@ -848,7 +856,7 @@ so a push-less call is what the name says at full arity. -/
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (replyId : Option ReplyId) :
     lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid
-        none replyId none none none
+        none replyId none {} none
       = lockSetExtendOpt
           (lockSetExtendOpt
             (lockSetExtendOpt
@@ -1035,7 +1043,7 @@ def lockSet_replyRecv (callerTid : ThreadId)
     -- `admissibleCriticalSection` two microseconds on the 1 ms tick.  A wide
     -- footprint costs contention; a *false* one costs soundness, and this
     -- project rates the second worse.
-    (queueNeighbour : Option ThreadId := none)
+    (queueNeighbour : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: the frame the receive leg's re-donation pushes onto
     -- -- the re-donated context's old head, rewritten by
     -- `storeDonationFramePush` -- and the head of the *returned* context's
@@ -1158,16 +1166,15 @@ def lockSet_replyRecv (callerTid : ThreadId)
     (if installsCaps || donatedScId.isSome || redonatedScId.isSome
         || preReturnScId.isSome then
        some (stateLevelLock, AccessMode.write) else none)
-  let withNeighbour := lockSetExtendOpt withState
-    (queueNeighbour.map (fun q => (tcbLock q, AccessMode.write)))
   -- **WS-RM (`v0.35.6`)**: and the frame above the answered one.
-  let withAnsweredAbove := lockSetExtendOpt withNeighbour
+  let withAnsweredAbove := lockSetExtendOpt withState
     (answeredFrameAboveReplyId.map (fun rid => (replyLock rid, AccessMode.write)))
   -- **WS-HP HP3.1**: and the frame below it, which the splice re-links upward.
   let withAnsweredBelow := lockSetExtendOpt withAnsweredAbove
     (answeredFrameBelowReplyId.map (fun rid => (replyLock rid, AccessMode.write)))
-  lockSetExtendOpt withAnsweredBelow
-    (senderCnodeRootObjId.map (fun r => (cnodeLock r, AccessMode.read)))
+  -- **WS-WQ**: and the ring neighbours the pop or the park relinks, outermost.
+  lockSetExtendRing (lockSetExtendOpt withAnsweredBelow
+    (senderCnodeRootObjId.map (fun r => (cnodeLock r, AccessMode.read)))) queueNeighbour
 
 /-- **WS-RR RR7.11**: a `.replyRecv` whose receive leg installs nothing — and,
 since **WS-OD OD3.5**, that also returns no donation, re-donates nothing and
@@ -1184,7 +1191,7 @@ the statement bounds. -/
     (endpointObjId : ObjId) (newSenderTid : Option ThreadId)
     (donatedScHolderTid : Option ThreadId) (replyId : Option ReplyId) :
     lockSet_replyRecv callerTid cnodeRootObjId replyTargetTid endpointObjId newSenderTid
-        none donatedScHolderTid replyId false none none none none none none none none
+        none donatedScHolderTid replyId false none none none {} none none none none
         none none none none none none
       = lockSetExtendOpt
           (lockSetExtendOpt
@@ -1214,21 +1221,18 @@ def lockSet_notificationSignal (callerTid : ThreadId)
     (waiterTid : Option ThreadId)
     (boundEndpoint : Option ObjId := none)
     (boundTcb : Option ThreadId := none)
-    -- **WS-OD OD3.10**: the bound TCB's queue neighbours.  The bound delivery
-    -- dequeues that TCB with `endpointQueueRemoveDual`, which relinks its
-    -- predecessor and its successor -- two TCB *objects* this footprint did not
-    -- name, so a `.notificationSignal` on one core and a `.tcbSuspend` of a
-    -- queue-mate on another had provably disjoint footprints while both writing
-    -- it.  Defaulted, so every non-bound call site is unchanged and reduces
-    -- definitionally to the pre-OD3.10 footprint.
-    (spliceNeighbors : Option ThreadId × Option ThreadId := (none, none))
-    -- **WS-WQ**: the woken first waiter's ring neighbours, whose links the
-    -- wake closes over it (`TCB.ringNeighbours`).  Defaulted, so a signal that
-    -- wakes no waiter reduces definitionally to the footprint without them.
+    -- **WS-OD OD3.10, WS-WQ**: the ring neighbours whose links the signal
+    -- closes over the thread it takes off a ring (`TCB.ringNeighbours`): the
+    -- woken first waiter's on the notification, or on the bound-delivery path
+    -- the bound TCB's on its endpoint (`endpointQueueRemoveStep`).  A footprint
+    -- without them let a `.notificationSignal` on one core and a `.tcbSuspend`
+    -- of a ring-mate on another hold disjoint footprints while both writing it.
+    -- Defaulted, so a signal that takes no thread off a ring reduces
+    -- definitionally to the footprint without them.
     (ring : RingNeighbours := {}) : LockSet :=
   -- WS-SM SM6.B/SM6.D (PR #822 Codex review): a notification bound to a TCB
   -- blocked on receive takes the bound-delivery path (`notificationSignalBoundOnCore`):
-  -- it dequeues the bound TCB from its endpoint (`endpointQueueRemoveDual` — an
+  -- it dequeues the bound TCB from its endpoint (`endpointQueueRemoveStep` — an
   -- endpoint **write**) and writes the bound TCB (`.ready` + badge — a TCB
   -- **write**).  These two state-dependent writes are folded in as outermost
   -- optionals so the canonical `.notificationSignal` footprint upper-bounds the
@@ -1246,29 +1250,7 @@ def lockSet_notificationSignal (callerTid : ThreadId)
     (boundEndpoint.map (fun ep => (endpointLock ep, .write)))
   let withBound := lockSetExtendOpt withEp
     (boundTcb.map (fun bt => (tcbLock bt, .write)))
-  let withPrev := lockSetExtendOpt withBound
-    (spliceNeighbors.1.map (fun p => (tcbLock p, AccessMode.write)))
-  lockSetExtendRing (lockSetExtendOpt withPrev
-    (spliceNeighbors.2.map (fun n => (tcbLock n, AccessMode.write)))) ring
-
-/-- **WS-OD OD3.10**: a signal that splices nothing is definitionally the
-pre-OD3.10 footprint, so every statement and fixture taken over the
-five-argument form survives unchanged. -/
-@[simp] theorem lockSet_notificationSignal_no_splice (callerTid : ThreadId)
-    (cnodeRootObjId notificationObjId : ObjId) (waiterTid : Option ThreadId)
-    (boundEndpoint : Option ObjId) (boundTcb : Option ThreadId) :
-    lockSet_notificationSignal callerTid cnodeRootObjId notificationObjId waiterTid
-        boundEndpoint boundTcb (none, none)
-      = lockSetExtendOpt
-          (lockSetExtendOpt
-            (lockSetExtendOpt
-              (lockSetOfList
-                [(tcbLock callerTid, .read),
-                 (cnodeLock cnodeRootObjId, .read),
-                 (notificationLock notificationObjId, .write)])
-              (waiterTid.map (fun wt => (tcbLock wt, .write))))
-            (boundEndpoint.map (fun ep => (endpointLock ep, .write))))
-          (boundTcb.map (fun bt => (tcbLock bt, .write))) := rfl
+  lockSetExtendRing withBound ring
 
 /-- WS-SM SM3.B.3: `lockSet` for `notificationWait`.
 
@@ -2079,7 +2061,7 @@ theorem lockSet_endpointSend_caller_tcb_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (destCnodeObjId : Option ObjId)
     -- **WS-OD OD3.11**: stated at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId) :
+    (queueNeighbour : RingNeighbours) :
     (tcbLock callerTid, AccessMode.write)
       ∈ (lockSet_endpointSend callerTid cnodeRootObjId endpointObjId receiverTid
           destCnodeObjId queueNeighbour).pairs := by
@@ -2098,7 +2080,7 @@ rendezvous. -/
 theorem lockSet_endpointSend_endpoint_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (destCnodeObjId : Option ObjId)
-    (queueNeighbour : Option ThreadId) :
+    (queueNeighbour : RingNeighbours) :
     (endpointLock endpointObjId, AccessMode.write)
       ∈ (lockSet_endpointSend callerTid cnodeRootObjId endpointObjId receiverTid
           destCnodeObjId queueNeighbour).pairs := by
@@ -2121,7 +2103,7 @@ theorem lockSet_endpointCall_caller_tcb_write_mem_unconditional (callerTid : Thr
     (donatedScId : Option SchedContextId) (replyId : Option ReplyId)
     (destCnodeObjId : Option ObjId)
     -- **WS-OD OD3.11**: stated at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head arity.
     (donationOldHeadReplyId : Option ReplyId) :
     (tcbLock callerTid, AccessMode.write)
@@ -2143,7 +2125,7 @@ rendezvous writes that TCB anyway; the donation adds no member. -/
 theorem lockSet_endpointCall_receiver_tcb_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : ThreadId)
     (donatedScId : Option SchedContextId) (replyId : Option ReplyId)
-    (destCnodeObjId : Option ObjId) (queueNeighbour : Option ThreadId)
+    (destCnodeObjId : Option ObjId) (queueNeighbour : RingNeighbours)
     (donationOldHeadReplyId : Option ReplyId) :
     (tcbLock receiverTid, AccessMode.write)
       ∈ (lockSet_endpointCall callerTid cnodeRootObjId endpointObjId (some receiverTid)
@@ -2153,7 +2135,7 @@ theorem lockSet_endpointCall_receiver_tcb_write_mem (callerTid : ThreadId)
   -- SchedContext, the old head the push rewrites (WS-OD `v0.35.4`), the Reply,
   -- the destination CNode, the state-level lock and the queue-structure
   -- neighbour.
-  exact mem_write_lockSetExtendOpt _ _ _
+  exact mem_write_lockSetExtendRing _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (mem_write_lockSetExtendOpt _ _ _
         (mem_write_lockSetExtendOpt _ _ _
@@ -2173,7 +2155,7 @@ the two the ceiling moved for at this cut. -/
 theorem lockSet_endpointCall_donatedSc_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (scId : SchedContextId) (replyId : Option ReplyId)
-    (destCnodeObjId : Option ObjId) (queueNeighbour : Option ThreadId)
+    (destCnodeObjId : Option ObjId) (queueNeighbour : RingNeighbours)
     (donationOldHeadReplyId : Option ReplyId) :
     (schedContextLock scId, AccessMode.write)
       ∈ (lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid
@@ -2181,7 +2163,7 @@ theorem lockSet_endpointCall_donatedSc_write_mem (callerTid : ThreadId)
   unfold lockSet_endpointCall
   -- Five optional extensions sit outside it: the old head, the Reply, the
   -- destination CNode, the state-level lock and the queue-structure neighbour.
-  exact mem_write_lockSetExtendOpt _ _ _
+  exact mem_write_lockSetExtendRing _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (mem_write_lockSetExtendOpt _ _ _
         (mem_write_lockSetExtendOpt _ _ _
@@ -2195,7 +2177,7 @@ doubly-linked stack costs the footprint. -/
 theorem lockSet_endpointCall_donationOldHead_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (donatedScId : Option SchedContextId) (replyId : Option ReplyId)
-    (destCnodeObjId : Option ObjId) (queueNeighbour : Option ThreadId)
+    (destCnodeObjId : Option ObjId) (queueNeighbour : RingNeighbours)
     (oldHead : ReplyId) :
     (replyLock oldHead, AccessMode.write)
       ∈ (lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid
@@ -2203,7 +2185,7 @@ theorem lockSet_endpointCall_donationOldHead_write_mem (callerTid : ThreadId)
   unfold lockSet_endpointCall
   -- Four optional extensions sit outside it: the Reply, the destination CNode,
   -- the state-level lock and the queue-structure neighbour.
-  exact mem_write_lockSetExtendOpt _ _ _
+  exact mem_write_lockSetExtendRing _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (mem_write_lockSetExtendOpt _ _ _
         (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _))))
@@ -2236,7 +2218,7 @@ reconciles. -/
 theorem lockSet_endpointCall_reply_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (donatedScId : Option SchedContextId) (rid : ReplyId)
-    (destCnodeObjId : Option ObjId) (queueNeighbour : Option ThreadId)
+    (destCnodeObjId : Option ObjId) (queueNeighbour : RingNeighbours)
     (donationOldHeadReplyId : Option ReplyId) :
     (replyLock rid, AccessMode.write)
       ∈ (lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid
@@ -2244,7 +2226,7 @@ theorem lockSet_endpointCall_reply_write_mem (callerTid : ThreadId)
   unfold lockSet_endpointCall
   -- Three optional extensions sit outside it: the destination CNode, the
   -- state-level lock and the queue-structure neighbour.
-  exact mem_write_lockSetExtendOpt _ _ _
+  exact mem_write_lockSetExtendRing _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (mem_write_lockSetExtendOpt _ _ _ (LockSet.mem_insertOrMerge_write_self _ _)))
 
@@ -2253,7 +2235,7 @@ theorem lockSet_endpointCall_endpoint_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (receiverTid : Option ThreadId)
     (donatedScId : Option SchedContextId) (replyId : Option ReplyId)
     (destCnodeObjId : Option ObjId)
-    (queueNeighbour : Option ThreadId) (donationOldHeadReplyId : Option ReplyId) :
+    (queueNeighbour : RingNeighbours) (donationOldHeadReplyId : Option ReplyId) :
     (endpointLock endpointObjId, AccessMode.write)
       ∈ (lockSet_endpointCall callerTid cnodeRootObjId endpointObjId receiverTid
           donatedScId replyId destCnodeObjId queueNeighbour donationOldHeadReplyId).pairs := by
@@ -2273,7 +2255,7 @@ the same CNode (the receiver's own root, when it installs) covers it. -/
 theorem lockSet_endpointReceive_senderRoot_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool)
-    (donatedScId : Option SchedContextId) (queueNeighbour : Option ThreadId)
+    (donatedScId : Option SchedContextId) (queueNeighbour : RingNeighbours)
     (donationOldHeadReplyId : Option ReplyId) (preReturnScId : Option SchedContextId)
     (preReturnOwnerTid : Option ThreadId) (preReturnHeadReplyId : Option ReplyId)
     (preReturnBelowHeadReplyId : Option ReplyId) (preReturnOuterCallerTid : Option ThreadId) (root : ObjId) :
@@ -2283,7 +2265,7 @@ theorem lockSet_endpointReceive_senderRoot_mem (callerTid : ThreadId)
         preReturnOuterCallerTid (some root)).containsKey
       (cnodeLock root) = true := by
   unfold lockSet_endpointReceive
-  exact containsKey_insertOrMerge_self _ _ _
+  exact containsKey_lockSetExtendRing_of_containsKey _ _ _ (containsKey_insertOrMerge_self _ _ _)
 
 /-- **WS-RR RR7.11**: the receiver's own TCB is a declared write of `.receive` —
 it blocks when no sender is waiting, and takes the delivered message when one
@@ -2293,7 +2275,7 @@ theorem lockSet_endpointReceive_caller_tcb_write_mem (callerTid : ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool)
     (donatedScId : Option SchedContextId)
     -- **WS-OD OD3.12**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option ReplyId) (preReturnScId : Option SchedContextId)
     (preReturnOwnerTid : Option ThreadId) (preReturnHeadReplyId : Option ReplyId)
@@ -2319,7 +2301,7 @@ theorem lockSet_endpointReceive_endpoint_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool)
     (donatedScId : Option SchedContextId)
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option ReplyId) (preReturnScId : Option SchedContextId)
     (preReturnOwnerTid : Option ThreadId) (preReturnHeadReplyId : Option ReplyId)
@@ -2556,7 +2538,7 @@ theorem lockSet_replyRecv_caller_tcb_write_mem (callerTid : ThreadId)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
@@ -2598,7 +2580,7 @@ theorem lockSet_replyRecv_target_tcb_write_mem (callerTid : ThreadId)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
@@ -2637,7 +2619,7 @@ theorem lockSet_replyRecv_endpoint_write_mem (callerTid : ThreadId)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
@@ -2717,7 +2699,7 @@ theorem lockSet_endpointReceive_stateLevel_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (donatedScId : Option SchedContextId)
     -- **WS-OD OD3.12**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option ReplyId) (preReturnScId : Option SchedContextId)
     (preReturnOwnerTid : Option ThreadId) (preReturnHeadReplyId : Option ReplyId)
@@ -2728,10 +2710,9 @@ theorem lockSet_endpointReceive_stateLevel_write_mem (callerTid : ThreadId)
           preReturnScId preReturnOwnerTid preReturnHeadReplyId preReturnBelowHeadReplyId
           preReturnOuterCallerTid senderCnodeRootObjId).pairs := by
   unfold lockSet_endpointReceive
+  refine mem_write_lockSetExtendRing _ _ _ ?_
   refine mem_write_lockSetExtendOpt _ _ _ ?_
-  -- WS-OD OD3.12: one further extension outside (the queue-structure neighbour).
-  exact mem_write_lockSetExtendOpt _ _ _
-    (LockSet.mem_insertOrMerge_write_self _ _)
+  exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- **WS-OD OD3.6**: and a receive that donates declares the state-level lock
 even when it installs nothing — the passive-server path, where the arm writes
@@ -2743,7 +2724,7 @@ theorem lockSet_endpointReceive_donation_stateLevel_write_mem (callerTid : Threa
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (scId : SchedContextId)
     -- **WS-OD OD3.12**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option ReplyId) (preReturnScId : Option SchedContextId)
     (preReturnOwnerTid : Option ThreadId) (preReturnHeadReplyId : Option ReplyId)
@@ -2754,10 +2735,10 @@ theorem lockSet_endpointReceive_donation_stateLevel_write_mem (callerTid : Threa
           preReturnScId preReturnOwnerTid preReturnHeadReplyId preReturnBelowHeadReplyId
           preReturnOuterCallerTid senderCnodeRootObjId).pairs := by
   unfold lockSet_endpointReceive
+  refine mem_write_lockSetExtendRing _ _ _ ?_
   refine mem_write_lockSetExtendOpt _ _ _ ?_
   simp only [Option.isSome_some, Bool.or_true, Bool.true_or, ite_true]
-  exact mem_write_lockSetExtendOpt _ _ _
-    (LockSet.mem_insertOrMerge_write_self _ _)
+  exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- **WS-OD OD3.6**: and the donated SchedContext itself — the object
 `donateSchedContext`'s first store writes. -/
@@ -2765,7 +2746,7 @@ theorem lockSet_endpointReceive_donated_sc_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (scId : SchedContextId)
     -- **WS-OD OD3.12**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option ReplyId) (preReturnScId : Option SchedContextId)
     (preReturnOwnerTid : Option ThreadId) (preReturnHeadReplyId : Option ReplyId)
@@ -2788,7 +2769,7 @@ the push rewrites below the one it adds -- is a declared write of `.receive`. -/
 theorem lockSet_endpointReceive_donationOldHead_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (donatedScId : Option SchedContextId)
-    (queueNeighbour : Option ThreadId) (oldHead : ReplyId)
+    (queueNeighbour : RingNeighbours) (oldHead : ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
     (preReturnOuterCallerTid : Option ThreadId) (senderCnodeRootObjId : Option ObjId) :
@@ -2810,7 +2791,7 @@ theorem lockSet_endpointReceive_donationOldHead_write_mem (callerTid : ThreadId)
 theorem lockSet_endpointReceive_preReturn_sc_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (donatedScId : Option SchedContextId)
-    (queueNeighbour : Option ThreadId) (donationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (donationOldHeadReplyId : Option ReplyId)
     (scId : SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
     (preReturnOuterCallerTid : Option ThreadId) (senderCnodeRootObjId : Option ObjId) :
@@ -2829,7 +2810,7 @@ theorem lockSet_endpointReceive_preReturn_sc_write_mem (callerTid : ThreadId)
 theorem lockSet_endpointReceive_preReturn_owner_tcb_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (donatedScId : Option SchedContextId)
-    (queueNeighbour : Option ThreadId) (donationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (donationOldHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (owner : ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
     (preReturnOuterCallerTid : Option ThreadId) (senderCnodeRootObjId : Option ObjId) :
@@ -2848,7 +2829,7 @@ theorem lockSet_endpointReceive_preReturn_owner_tcb_write_mem (callerTid : Threa
 theorem lockSet_endpointReceive_preReturn_head_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (donatedScId : Option SchedContextId)
-    (queueNeighbour : Option ThreadId) (donationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (donationOldHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (head : ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
     (preReturnOuterCallerTid : Option ThreadId) (senderCnodeRootObjId : Option ObjId) :
@@ -2867,7 +2848,7 @@ theorem lockSet_endpointReceive_preReturn_head_write_mem (callerTid : ThreadId)
 theorem lockSet_endpointReceive_preReturn_belowHead_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
     (replyId : Option ReplyId) (installsCaps : Bool) (donatedScId : Option SchedContextId)
-    (queueNeighbour : Option ThreadId) (donationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (donationOldHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (below : ReplyId)
     (preReturnOuterCallerTid : Option ThreadId) (senderCnodeRootObjId : Option ObjId) :
@@ -2888,7 +2869,7 @@ the third disjunct of the state member, stated on its own so it cannot be read
 as a restatement of the other two. -/
 theorem lockSet_endpointReceive_preReturn_stateLevel_write_mem (callerTid : ThreadId)
     (cnodeRootObjId endpointObjId : ObjId) (senderTid : Option ThreadId)
-    (replyId : Option ReplyId) (queueNeighbour : Option ThreadId)
+    (replyId : Option ReplyId) (queueNeighbour : RingNeighbours)
     (donationOldHeadReplyId : Option ReplyId)
     (scId : SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -2899,10 +2880,10 @@ theorem lockSet_endpointReceive_preReturn_stateLevel_write_mem (callerTid : Thre
           (some scId) preReturnOwnerTid preReturnHeadReplyId preReturnBelowHeadReplyId
           preReturnOuterCallerTid senderCnodeRootObjId).pairs := by
   unfold lockSet_endpointReceive
+  refine mem_write_lockSetExtendRing _ _ _ ?_
   refine mem_write_lockSetExtendOpt _ _ _ ?_
   simp only [Option.isSome_some, Option.isSome_none, Bool.or_true, Bool.false_or, ite_true]
-  exact mem_write_lockSetExtendOpt _ _ _
-    (LockSet.mem_insertOrMerge_write_self _ _)
+  exact LockSet.mem_insertOrMerge_write_self _ _
 
 /-- **WS-RR RR7.11**: and `.replyRecv`'s, whose receive leg is the same
 WithCaps receive. -/
@@ -2914,7 +2895,7 @@ theorem lockSet_replyRecv_stateLevel_write_mem (callerTid : ThreadId)
     -- binder list these were auto-bound implicits, so the arity the statement
     -- carried was accidental rather than chosen.
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -2957,7 +2938,7 @@ theorem lockSet_replyRecv_donation_stateLevel_write_mem (callerTid : ThreadId)
     -- binder list these were auto-bound implicits, so the arity the statement
     -- carried was accidental rather than chosen.
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -2995,7 +2976,7 @@ theorem lockSet_replyRecv_redonation_stateLevel_write_mem (callerTid : ThreadId)
     (redonatedScId : SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
@@ -3036,7 +3017,7 @@ theorem lockSet_replyRecv_redonated_sc_write_mem (callerTid : ThreadId)
     (redonatedScId : SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
@@ -3078,7 +3059,7 @@ theorem lockSet_replyRecv_redonationOldHead_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (oldHead : ReplyId)
+    (queueNeighbour : RingNeighbours) (oldHead : ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3121,7 +3102,7 @@ theorem lockSet_replyRecv_donatedSc_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3150,7 +3131,7 @@ theorem lockSet_replyRecv_donatedHolder_tcb_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3178,7 +3159,7 @@ theorem lockSet_replyRecv_donatedHead_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (head : ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3216,7 +3197,7 @@ theorem lockSet_replyRecv_belowHead_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (below : ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3258,7 +3239,7 @@ theorem lockSet_replyRecv_preReturn_sc_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (scId : SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3293,7 +3274,7 @@ theorem lockSet_replyRecv_preReturn_owner_tcb_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (owner : ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3328,7 +3309,7 @@ theorem lockSet_replyRecv_preReturn_head_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (head : ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3363,7 +3344,7 @@ theorem lockSet_replyRecv_preReturn_belowHead_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (below : ReplyId)
@@ -3400,7 +3381,7 @@ theorem lockSet_replyRecv_preReturn_stateLevel_write_mem (callerTid : ThreadId)
     (newSenderTid : Option ThreadId)
     (donatedScHolderTid : Option ThreadId) (replyId : Option ReplyId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (scId : SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3438,7 +3419,7 @@ theorem lockSet_replyRecv_frameAbove_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3470,7 +3451,7 @@ theorem lockSet_replyRecv_frameBelow_write_mem (callerTid : ThreadId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
-    (queueNeighbour : Option ThreadId) (redonationOldHeadReplyId : Option ReplyId)
+    (queueNeighbour : RingNeighbours) (redonationOldHeadReplyId : Option ReplyId)
     (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3496,7 +3477,7 @@ theorem lockSet_replyRecv_senderRoot_mem (callerTid : ThreadId)
     (donatedScHolderTid : Option ThreadId) (replyId : Option ReplyId)
     (installsCaps : Bool)
     (redonatedScId : Option SchedContextId) (belowHeadReplyId : Option ReplyId)
-    (outerCallerTid : Option ThreadId) (queueNeighbour : Option ThreadId)
+    (outerCallerTid : Option ThreadId) (queueNeighbour : RingNeighbours)
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
     (preReturnHeadReplyId : Option ReplyId) (preReturnBelowHeadReplyId : Option ReplyId)
@@ -3511,7 +3492,7 @@ theorem lockSet_replyRecv_senderRoot_mem (callerTid : ThreadId)
         answeredFrameBelow (some root)).containsKey
       (cnodeLock root) = true := by
   unfold lockSet_replyRecv
-  exact containsKey_insertOrMerge_self _ _ _
+  exact containsKey_lockSetExtendRing_of_containsKey _ _ _ (containsKey_insertOrMerge_self _ _ _)
 
 /-- **WS-RR RR7.11, the capstone: no two capability-installing IPC arms are
 ever disjoint.**
@@ -3530,29 +3511,30 @@ theorem capsCarryingIpcArms_footprints_share_serialization
     -- **WS-ZA ZA4.7**: at any dequeued sender's CSpace root.
     (senderRoot? : Option ObjId) :
     ((stateLevelLock, AccessMode.write)
-        ∈ (lockSet_endpointSend sender cnRootA epA receiverTid (some destRoot) none).pairs ∧
+        ∈ (lockSet_endpointSend sender cnRootA epA receiverTid (some destRoot) {}).pairs ∧
       (stateLevelLock, AccessMode.write)
         ∈ (lockSet_endpointReceive receiver cnRootB epB senderTid replyIdA true none
-             none none none none none none none senderRoot?).pairs) ∧
+             {} none none none none none none senderRoot?).pairs) ∧
     ((stateLevelLock, AccessMode.write)
         ∈ (lockSet_endpointCall sender cnRootA epA receiverTid none replyIdB
-             (some destRoot) none none).pairs ∧
+             (some destRoot) {} none).pairs ∧
       (stateLevelLock, AccessMode.write)
         ∈ (lockSet_replyRecv receiver cnRootB receiver epB senderTid none none
-             replyIdA true none none none none none none none
+             replyIdA true none none none {} none none none
              none none none none none none senderRoot?).pairs) :=
   ⟨⟨by unfold lockSet_endpointSend
-       -- WS-OD OD3.11: one further extension outside (the queue neighbour).
-       exact mem_write_lockSetExtendOpt _ _ _
+       -- WS-OD OD3.11: one further extension outside (the queue neighbours).
+       exact mem_write_lockSetExtendRing _ _ _
          (LockSet.mem_insertOrMerge_write_self _ _),
     lockSet_endpointReceive_stateLevel_write_mem receiver cnRootB epB senderTid replyIdA
-      none none none none none none none none senderRoot?⟩,
+      none {} none none none none none none senderRoot?⟩,
    ⟨by unfold lockSet_endpointCall
+       refine mem_write_lockSetExtendRing _ _ _ ?_
        repeat first
          | exact LockSet.mem_insertOrMerge_write_self _ _
          | refine mem_write_lockSetExtendOpt _ _ _ ?_,
     lockSet_replyRecv_stateLevel_write_mem receiver cnRootB receiver epB senderTid
-      none none replyIdA none none none none none none none
+      none none replyIdA none none none {} none none none
       none none none none none none senderRoot?⟩⟩
 
 /-- WS-SM SM8.C.9 (PR #870 round 7): the declassification's trail append is a
@@ -5085,39 +5067,6 @@ theorem lockSet_consistent_base_plus_seventeen_opts
     (lockSet_consistent_base_plus_sixteen_opts base opt₁ opt₂ opt₃ opt₄ opt₅ opt₆ opt₇ opt₈ opt₉ opt₁₀ opt₁₁ opt₁₂ opt₁₃ opt₁₄ opt₁₅ opt₁₆ permitted hBase
       hOpt₁ hOpt₂ hOpt₃ hOpt₄ hOpt₅ hOpt₆ hOpt₇ hOpt₈ hOpt₉ hOpt₁₀ hOpt₁₁ hOpt₁₂ hOpt₁₃ hOpt₁₄ hOpt₁₅ hOpt₁₆) hOpt₁₇
 
-/-- **WS-RM (`v0.35.6`)**: eighteen optionals — generated one step at a time from
-the predecessor, exactly as the family already was.  `lockSet_replyRecv` reaches
-eighteen once the frame above the answered caller's reply object is declared. -/
-theorem lockSet_consistent_base_plus_eighteen_opts
-    (base : List (LockKey × AccessMode))
-    (opt₁ opt₂ opt₃ opt₄ opt₅ opt₆ opt₇ opt₈ opt₉ opt₁₀ opt₁₁ opt₁₂ opt₁₃ opt₁₄ opt₁₅ opt₁₆ opt₁₇
-      opt₁₈ : Option (LockKey × AccessMode))
-    (permitted : List LockKind)
-    (hBase : ∀ p ∈ base, p.fst.kind ∈ permitted)
-    (hOpt₁ : ∀ pp, opt₁ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₂ : ∀ pp, opt₂ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₃ : ∀ pp, opt₃ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₄ : ∀ pp, opt₄ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₅ : ∀ pp, opt₅ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₆ : ∀ pp, opt₆ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₇ : ∀ pp, opt₇ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₈ : ∀ pp, opt₈ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₉ : ∀ pp, opt₉ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₀ : ∀ pp, opt₁₀ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₁ : ∀ pp, opt₁₁ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₂ : ∀ pp, opt₁₂ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₃ : ∀ pp, opt₁₃ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₄ : ∀ pp, opt₁₄ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₅ : ∀ pp, opt₁₅ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₆ : ∀ pp, opt₁₆ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₇ : ∀ pp, opt₁₇ = some pp → pp.fst.kind ∈ permitted)
-    (hOpt₁₈ : ∀ pp, opt₁₈ = some pp → pp.fst.kind ∈ permitted) :
-    ∀ p ∈ (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetExtendOpt (lockSetOfList base) opt₁) opt₂) opt₃) opt₄) opt₅) opt₆) opt₇) opt₈) opt₉) opt₁₀) opt₁₁) opt₁₂) opt₁₃) opt₁₄) opt₁₅) opt₁₆) opt₁₇) opt₁₈).pairs,
-      p.fst.kind ∈ permitted :=
-  lockSet_consistent_extendOpt _ _ _
-    (lockSet_consistent_base_plus_seventeen_opts base opt₁ opt₂ opt₃ opt₄ opt₅ opt₆ opt₇ opt₈ opt₉ opt₁₀ opt₁₁ opt₁₂ opt₁₃ opt₁₄ opt₁₅ opt₁₆ opt₁₇ permitted hBase
-      hOpt₁ hOpt₂ hOpt₃ hOpt₄ hOpt₅ hOpt₆ hOpt₇ hOpt₈ hOpt₉ hOpt₁₀ hOpt₁₁ hOpt₁₂ hOpt₁₃ hOpt₁₄ hOpt₁₅ hOpt₁₆ hOpt₁₇) hOpt₁₈
-
 -- ============================================================================
 -- SM3.B.4 — lockSet_consistent per-transition theorems
 -- ============================================================================
@@ -5173,11 +5122,11 @@ theorem lockSet_consistent_send (callerTid : ThreadId)
     (cnRoot epId : ObjId) (rTid : Option ThreadId)
     (destCnode : Option ObjId := none)
     -- **WS-OD OD3.11**: stated at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId := none) :
+    (queueNeighbour : RingNeighbours := {}) :
     ∀ p ∈ (lockSet_endpointSend callerTid cnRoot epId rTid destCnode
              queueNeighbour).pairs,
       p.fst.kind ∈ permittedKinds .send :=
-  lockSet_consistent_base_plus_four_opts _ _ _ _ _ _
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_base_plus_three_opts _ _ _ _ _
     (by intro p hMem
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
@@ -5197,11 +5146,7 @@ theorem lockSet_consistent_send (callerTid : ThreadId)
     (by intro pp hpp
         cases destCnode with
         | none => simp at hpp
-        | some _ => simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide)
-    (by intro pp hpp
-        cases queueNeighbour with
-        | none => simp at hpp
-        | some q => simp at hpp; rw [← hpp]; simp; decide)
+        | some _ => simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.receive`.
 
@@ -5214,7 +5159,7 @@ theorem lockSet_consistent_receive (callerTid : ThreadId)
     (replyId : Option ReplyId := none) (installsCaps : Bool := false)
     (donatedScId : Option SchedContextId)
     -- **WS-OD OD3.12**: stated at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId := none)
+    (queueNeighbour : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: and at the old-head and pre-receive-return arity.
     (donationOldHeadReplyId : Option ReplyId := none)
     (preReturnScId : Option SchedContextId := none)
@@ -5230,7 +5175,7 @@ theorem lockSet_consistent_receive (callerTid : ThreadId)
              preReturnOwnerTid preReturnHeadReplyId preReturnBelowHeadReplyId
              preReturnOuterCallerTid senderCnodeRootObjId).pairs,
       p.fst.kind ∈ permittedKinds .receive :=
-  lockSet_consistent_base_plus_twelve_opts _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_base_plus_eleven_opts _ _ _ _ _ _ _ _ _ _ _ _ _
     (by intro p hMem
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
@@ -5285,15 +5230,11 @@ theorem lockSet_consistent_receive (callerTid : ThreadId)
         · rw [ite_eq_left hc] at hpp
           simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide
         · rw [ite_eq_right hc] at hpp; simp at hpp)
-    (by intro pp hpp
-        cases queueNeighbour with
-        | none => simp at hpp
-        | some q => simp at hpp; rw [← hpp]; simp; decide)
     -- **WS-ZA ZA4.7**: the sender's CSpace root, a CNode read.
     (by intro pp hpp
         cases senderCnodeRootObjId with
         | none => simp at hpp
-        | some r => simp at hpp; rw [← hpp]; simp; decide)
+        | some r => simp at hpp; rw [← hpp]; simp; decide)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.call` (audit-pass-3: donation extension).
 
@@ -5305,13 +5246,13 @@ theorem lockSet_consistent_call (callerTid : ThreadId)
     (replyId : Option ReplyId := none)
     (destCnode : Option ObjId := none)
     -- **WS-OD OD3.11**: stated at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId := none)
+    (queueNeighbour : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: and at the old-head arity.
     (donationOldHeadReplyId : Option ReplyId := none) :
     ∀ p ∈ (lockSet_endpointCall callerTid cnRoot epId rTid donatedScId replyId
              destCnode queueNeighbour donationOldHeadReplyId).pairs,
       p.fst.kind ∈ permittedKinds .call :=
-  lockSet_consistent_base_plus_seven_opts _ _ _ _ _ _ _ _ _
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_base_plus_six_opts _ _ _ _ _ _ _ _
     (by intro p hMem
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
@@ -5348,11 +5289,7 @@ theorem lockSet_consistent_call (callerTid : ThreadId)
         by_cases hc : destCnode.isSome || donatedScId.isSome
         · rw [ite_eq_left hc] at hpp
           simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide
-        · rw [ite_eq_right hc] at hpp; simp at hpp)
-    (by intro pp hpp
-        cases queueNeighbour with
-        | none => simp at hpp
-        | some q => simp at hpp; rw [← hpp]; simp; decide)
+        · rw [ite_eq_right hc] at hpp; simp at hpp)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.reply` (audit-pass-3 + audit-pass-4: donation-
 return extension with separate `donatedScHolderTid` arg). -/
@@ -5443,7 +5380,7 @@ theorem lockSet_consistent_replyRecv (callerTid : ThreadId)
     (replyId : Option ReplyId := none) (installsCaps : Bool := false) (redonatedScId : Option SchedContextId)
     (belowHeadReplyId : Option ReplyId) (outerCallerTid : Option ThreadId)
     -- **WS-OD OD3.13**: at the queue-structure-neighbour arity.
-    (queueNeighbour : Option ThreadId)
+    (queueNeighbour : RingNeighbours)
     -- **WS-OD (`v0.35.4`)**: and at the old-head and head arity.
     (redonationOldHeadReplyId : Option ReplyId) (donatedHeadReplyId : Option ReplyId)
     (preReturnScId : Option SchedContextId) (preReturnOwnerTid : Option ThreadId)
@@ -5467,6 +5404,7 @@ theorem lockSet_consistent_replyRecv (callerTid : ThreadId)
           preReturnOuterCallerTid answeredFrameAbove answeredFrameBelow senderCnodeRootObjId).pairs,
       p.fst.kind ∈ permittedKinds .replyRecv := by
   unfold lockSet_replyRecv
+  refine lockSet_consistent_extendRing _ _ _ ?_ (by decide)
   refine lockSet_consistent_extendOpt _ _ _ ?_ ?_
   rotate_left
   · intro pp hpp
@@ -5474,7 +5412,7 @@ theorem lockSet_consistent_replyRecv (callerTid : ThreadId)
     | none => simp at hpp
     | some r => simp at hpp; rw [← hpp]; simp; decide
   exact
-  lockSet_consistent_base_plus_eighteen_opts _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  lockSet_consistent_base_plus_seventeen_opts _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     (by intro p hMem
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
@@ -5557,10 +5495,6 @@ theorem lockSet_consistent_replyRecv (callerTid : ThreadId)
         · rw [ite_eq_left hc] at hpp
           simp at hpp; rw [← hpp]; simp [stateLevelLock]; decide
         · rw [ite_eq_right hc] at hpp; simp at hpp)
-    (by intro pp hpp
-        cases queueNeighbour with
-        | none => simp at hpp
-        | some q => simp at hpp; rw [← hpp]; simp; decide)
     -- WS-RM (`v0.35.6`): the frame above the answered reply — a `.reply` kind.
     (by intro pp hpp
         cases answeredFrameAbove with
@@ -5577,16 +5511,15 @@ theorem lockSet_consistent_replyRecv (callerTid : ThreadId)
 theorem lockSet_consistent_notificationSignal (callerTid : ThreadId)
     (cnRoot nId : ObjId) (wTid : Option ThreadId)
     (boundEndpoint : Option ObjId := none) (boundTcb : Option ThreadId := none)
-    -- **WS-OD OD3.10**: stated at the splice-neighbour arity too.  A consistency
-    -- proof stated at fewer arguments is a different proposition, and the
-    -- default would fill the new one in silently -- the shape RR7.18's census
-    -- exists to refuse for the *size* bounds, asked here of the kind check.
-    (spliceNeighbors : Option ThreadId × Option ThreadId := (none, none))
+    -- **WS-OD OD3.10, WS-WQ**: stated at the ring-neighbour arity too.  A
+    -- consistency proof stated at fewer arguments is a different proposition,
+    -- and the default would fill the new one in silently -- the shape RR7.18's
+    -- census exists to refuse for the *size* bounds, asked here of the kind check.
     (ring : RingNeighbours := {}) :
     ∀ p ∈ (lockSet_notificationSignal callerTid cnRoot nId wTid boundEndpoint boundTcb
-             spliceNeighbors ring).pairs,
+             ring).pairs,
       p.fst.kind ∈ permittedKinds .notificationSignal :=
-  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_base_plus_five_opts _ _ _ _ _ _ _
+  lockSet_consistent_extendRing _ _ _ (lockSet_consistent_base_plus_three_opts _ _ _ _ _
     (by intro p hMem
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
@@ -5606,17 +5539,7 @@ theorem lockSet_consistent_notificationSignal (callerTid : ThreadId)
     (by intro pp hpp
         cases boundTcb with
         | none => simp at hpp
-        | some bt => simp at hpp; rw [← hpp]; simp; decide)
-    (by intro pp hpp
-        obtain ⟨pv?, nx?⟩ := spliceNeighbors
-        cases pv? with
-        | none => simp at hpp
-        | some pv => simp at hpp; rw [← hpp]; simp; decide)
-    (by intro pp hpp
-        obtain ⟨pv?, nx?⟩ := spliceNeighbors
-        cases nx? with
-        | none => simp at hpp
-        | some nx => simp at hpp; rw [← hpp]; simp; decide)) (by decide)
+        | some bt => simp at hpp; rw [← hpp]; simp; decide)) (by decide)
 
 /-- WS-SM SM3.B.4 for `.declassifySignal` (SM9.C.8).
 

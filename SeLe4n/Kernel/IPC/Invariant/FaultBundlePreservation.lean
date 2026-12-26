@@ -195,7 +195,7 @@ theorem faultDeliverOnCore_preserves_schedulerInvariantBase_smp (st : SystemStat
               simp only
               have hStage : schedulerInvariantBase_smp
                   (Architecture.stageWokenDelivery stC
-                    ((st.getEndpoint? tgt.endpoint).bind (·.receiveQ.head))
+                    ((st.getEndpoint? tgt.endpoint).bind (·.recvHead))
                     summary.capInfo) :=
                 schedulerInvariantBase_smp_of_kindPreserving hC
                   (Architecture.stageWokenDelivery_scheduler_eq stC _ _)
@@ -249,11 +249,11 @@ theorem faultDeliverOnCore_preserves_capabilityInvariantBundle (st : SystemState
               obtain ⟨summary, sgi?⟩ := r
               simp only
               have hStageObj := stageWokenDelivery_preserves_objects_invExt stC
-                ((st.getEndpoint? tgt.endpoint).bind (·.receiveQ.head))
+                ((st.getEndpoint? tgt.endpoint).bind (·.recvHead))
                 summary.capInfo hCObj
               have hStage : capabilityInvariantBundle
                   (Architecture.stageWokenDelivery stC
-                    ((st.getEndpoint? tgt.endpoint).bind (·.receiveQ.head))
+                    ((st.getEndpoint? tgt.endpoint).bind (·.recvHead))
                     summary.capInfo) :=
                 capabilityInvariantBundle_of_kindPreserving hC
                   (Architecture.stageWokenDelivery_cdt_eq stC _ _)

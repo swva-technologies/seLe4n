@@ -185,10 +185,9 @@ theorem endpointReply_preserves_capabilityInvariantBundle
 /-- M3 composed bundle entrypoint: M1 scheduler + M2 capability + M3 IPC.
 
 WS-H12e: Updated to use `ipcInvariantFull` (which composes `ipcInvariant`,
-`dualQueueSystemInvariant`, and `allPendingMessagesBounded`) instead of
-the bare `ipcInvariant`. This closes the gap where dual-queue structural
-well-formedness and message payload bounds were defined but not composed
-into the cross-subsystem proof surface. -/
+`allPendingMessagesBounded` and the rest) instead of the bare `ipcInvariant`,
+so message payload bounds are composed into the cross-subsystem proof
+surface. -/
 def coreIpcInvariantBundle (st : SystemState) : Prop :=
   schedulerInvariantBundle st ∧ capabilityInvariantBundle st ∧ ipcInvariantFull st
 
@@ -237,7 +236,6 @@ coherence predicates are part of the cross-subsystem proof surface. -/
 def ipcSchedulerCouplingInvariantBundle (st : SystemState) : Prop :=
   coreIpcInvariantBundle st ∧ ipcSchedulerCoherenceComponent st ∧
   contextMatchesCurrent st ∧ currentThreadDequeueCoherent st
-
 
 -- WS-RC R4 close-out: the historical transfer theorems
 -- `cspaceSlotUnique_of_storeTcbIpcState`,

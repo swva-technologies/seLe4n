@@ -1487,7 +1487,7 @@ structure SystemState where
       slot layout and is not deterministic across resize operations.
 
       **Audit (S4-J):** Two lifecycle cleanup functions use `objects.fold`:
-      `removeFromAllEndpointQueues` and `removeFromNotificationWaitQueue`
+      `removeFromEndpointWaitQueue` and `removeFromNotificationWaitQueue`
       (Lifecycle/Operations.lean). Both are order-independent — they apply
       the same idempotent per-object transformation regardless of iteration
       order. No order-dependent iteration patterns exist. -/
@@ -3121,15 +3121,6 @@ store's own definition. -/
 @[inline] def storeLeavesIndexAndTypes (st : SystemState) (id : SeLe4n.ObjId)
     (ty : KernelObjectType) : Bool :=
   ty != .vspaceRoot && storeKeepsKind st id ty
-
-/-- WS-UC UC2: a store check that passes names the kind already stored. -/
-theorem storeLeavesIndexAndTypes_kind {st : SystemState} {id : SeLe4n.ObjId}
-    {ty : KernelObjectType} {o : KernelObject} (h : storeLeavesIndexAndTypes st id ty = true)
-    (ho : st.objects[id]? = some o) : o.objectType = ty := by
-  unfold storeLeavesIndexAndTypes storeKeepsKind at h
-  rw [ho] at h
-  simp only [Bool.and_eq_true, beq_iff_eq] at h
-  exact h.2
 
 /-- WS-ZA ZA5.4: **the store names a new object**: `id` is not in the object
 table — the store a retype makes for the object it carves.  WS-UC UC2: it reads
@@ -6424,7 +6415,7 @@ theorem consumeCallerReply_nonTcbNonReply_agree
 /-- WS-SM SM6.D (PR #827 #3 fold), transport (b, forward): a post-`consumeCallerReply`
 `.tcb` lookup transports back to a pre-state `.tcb` lookup agreeing on every field
 any `ipcInvariantFull` conjunct reads (ipcState, pendingMessage,
-queueNext/Prev/PPrev, schedContextBinding, timeoutBudget).  The consume's only TCB
+waitNext/Prev, schedContextBinding, timeoutBudget).  The consume's only TCB
 write is the caller's `replyObject := none`, whose other projections are
 definitionally unchanged; every other slot is untouched. -/
 theorem consumeCallerReply_tcb_forward
@@ -6434,8 +6425,8 @@ theorem consumeCallerReply_tcb_forward
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
-        tx.queuePPrev = ty.queuePPrev ∧ tx.schedContextBinding = ty.schedContextBinding ∧
+        tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
+        tx.schedContextBinding = ty.schedContextBinding ∧
         tx.timeoutBudget = ty.timeoutBudget := by
   intro s tx hObj
   unfold consumeCallerReply at hStep
@@ -6449,14 +6440,14 @@ theorem consumeCallerReply_tcb_forward
     -- Transport the `.tcb` witness back through the caller-TCB leg into `st1`.
     have hLeg2 : ∃ t1, st1.objects[s]? = some (.tcb t1) ∧
         tx.ipcState = t1.ipcState ∧ tx.pendingMessage = t1.pendingMessage ∧
-        tx.queueNext = t1.queueNext ∧ tx.queuePrev = t1.queuePrev ∧
-        tx.queuePPrev = t1.queuePPrev ∧ tx.schedContextBinding = t1.schedContextBinding ∧
+        tx.waitNext = t1.waitNext ∧ tx.waitPrev = t1.waitPrev ∧
+        tx.schedContextBinding = t1.schedContextBinding ∧
         tx.timeoutBudget = t1.timeoutBudget := by
       cases hT : st1.getTcb? caller with
       | none =>
         simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
         rw [hStep]
-        exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | some tcb =>
         simp only [hT] at hStep
         by_cases hs : s = caller.toObjId
@@ -6464,9 +6455,9 @@ theorem consumeCallerReply_tcb_forward
           rw [storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep] at hObj
           cases hObj
           exact ⟨tcb, (getTcb?_eq_some_iff st1 caller tcb).mp hT,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl⟩
         · rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep] at hObj
-          exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          exact ⟨tx, hObj, rfl, rfl, rfl, rfl, rfl, rfl⟩
     -- Transport through the `consumeReply` leg (a `.reply` write, TCB-invisible).
     obtain ⟨t1, hT1, hEqs⟩ := hLeg2
     have hLeg1 : st.objects[s]? = some (.tcb t1) := by
@@ -6494,8 +6485,8 @@ theorem consumeCallerReply_tcb_backward
     ∀ (s : SeLe4n.ObjId) (ty : TCB), st.objects[s]? = some (.tcb ty) →
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
-        tx.queuePPrev = ty.queuePPrev ∧ tx.schedContextBinding = ty.schedContextBinding ∧
+        tx.waitNext = ty.waitNext ∧ tx.waitPrev = ty.waitPrev ∧
+        tx.schedContextBinding = ty.schedContextBinding ∧
         tx.timeoutBudget = ty.timeoutBudget := by
   intro s ty hObj
   unfold consumeCallerReply at hStep
@@ -6524,7 +6515,7 @@ theorem consumeCallerReply_tcb_backward
     | none =>
       simp only [hT, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       rw [← hStep]
-      exact ⟨ty, hLeg1, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨ty, hLeg1, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | some tcb =>
       simp only [hT] at hStep
       by_cases hs : s = caller.toObjId
@@ -6535,8 +6526,8 @@ theorem consumeCallerReply_tcb_backward
         subst hEq
         exact ⟨{ ty with replyObjectCode := 0 },
           storeObject_objects_eq st1 st' caller.toObjId _ hObjInv1 hStep,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · refine ⟨ty, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · refine ⟨ty, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
         rw [storeObject_objects_ne st1 st' caller.toObjId s _ hs hObjInv1 hStep]
         exact hLeg1
 
@@ -7923,10 +7914,6 @@ theorem rewriteObject_objectIndex (st : SystemState) (id : SeLe4n.ObjId) (new : 
 theorem rewriteObject_objectIndexSet (st : SystemState) (id : SeLe4n.ObjId)
     (new : KernelObject) (h : st.rewriteAdmissible id new) :
     (st.rewriteObject id new h).objectIndexSet = st.objectIndexSet := rfl
-
-theorem rewriteObject_asidPools (st : SystemState) (id : SeLe4n.ObjId) (new : KernelObject)
-    (h : st.rewriteAdmissible id new) :
-    (st.rewriteObject id new h).asidPools = st.asidPools := rfl
 
 -- The table after the rewrite.
 

@@ -48,22 +48,6 @@ theorem modifyTcb_error_notLookup {st : SystemState} {t : SeLe4n.ThreadId} {f : 
         | (intro hh; solve_by_elim [storeObject_error_notLookup])
         | split))
 
-/-- `storeTcbQueueLinks`'s refusals are not capability lookups'. -/
-theorem storeTcbQueueLinks_error_notLookup {st : SystemState} {t : SeLe4n.ThreadId} {a b c}
-    {e : KernelError} (h : storeTcbQueueLinks st t a b c = .error e) :
-    isFailedLookupError e = false := by
-  unfold storeTcbQueueLinks at h
-  repeat' (first | (cases h; done) | (cases h; rfl) | (dsimp only at h) | split at h)
-  all_goals first
-    | solve_by_elim [modifyTcb_error_notLookup]
-    | (cases h; rfl)
-    | (cases h; solve_by_elim [modifyTcb_error_notLookup])
-    | (cases h; rename_i hh; revert hh; repeat' (first
-        | (intro hh; cases hh; done)
-        | (intro hh; cases hh; rfl)
-        | (intro hh; solve_by_elim [modifyTcb_error_notLookup])
-        | split))
-
 /-- `endpointQueuePopHead`'s refusals are not capability lookups'. -/
 theorem endpointQueuePopHead_error_notLookup {ep : SeLe4n.ObjId} {q : Bool} {st : SystemState}
     {e : KernelError} (h : endpointQueuePopHead ep q st = .error e) :
@@ -71,16 +55,13 @@ theorem endpointQueuePopHead_error_notLookup {ep : SeLe4n.ObjId} {q : Bool} {st 
   unfold endpointQueuePopHead at h
   repeat' (first | (cases h; done) | (cases h; rfl) | (dsimp only at h) | split at h)
   all_goals first
-    | solve_by_elim [storeObject_error_notLookup,
-        storeTcbQueueLinks_error_notLookup]
+    | solve_by_elim [storeObject_error_notLookup]
     | (cases h; rfl)
-    | (cases h; solve_by_elim [storeObject_error_notLookup,
-        storeTcbQueueLinks_error_notLookup])
+    | (cases h; solve_by_elim [storeObject_error_notLookup])
     | (cases h; rename_i hh; revert hh; repeat' (first
         | (intro hh; cases hh; done)
         | (intro hh; cases hh; rfl)
-        | (intro hh; solve_by_elim [storeObject_error_notLookup,
-        storeTcbQueueLinks_error_notLookup])
+        | (intro hh; solve_by_elim [storeObject_error_notLookup])
         | split))
 
 /-- `endpointQueueEnqueue`'s refusals are not capability lookups'. -/
@@ -90,16 +71,13 @@ theorem endpointQueueEnqueue_error_notLookup {ep : SeLe4n.ObjId} {q : Bool} {t :
   unfold endpointQueueEnqueue at h
   repeat' (first | (cases h; done) | (cases h; rfl) | (dsimp only at h) | split at h)
   all_goals first
-    | solve_by_elim [storeObject_error_notLookup,
-        storeTcbQueueLinks_error_notLookup]
+    | solve_by_elim [storeObject_error_notLookup]
     | (cases h; rfl)
-    | (cases h; solve_by_elim [storeObject_error_notLookup,
-        storeTcbQueueLinks_error_notLookup])
+    | (cases h; solve_by_elim [storeObject_error_notLookup])
     | (cases h; rename_i hh; revert hh; repeat' (first
         | (intro hh; cases hh; done)
         | (intro hh; cases hh; rfl)
-        | (intro hh; solve_by_elim [storeObject_error_notLookup,
-        storeTcbQueueLinks_error_notLookup])
+        | (intro hh; solve_by_elim [storeObject_error_notLookup])
         | split))
 
 /-- `storeTcbIpcStateAndMessage`'s refusals are not capability lookups'. -/

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Declassification — authorize and audit a cross-domain information downgrade.
 //!
 //! Lean: `SeLe4n/Kernel/InformationFlow/Declassification.lean` —

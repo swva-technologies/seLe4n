@@ -3,7 +3,10 @@
 The seLe4n microkernel itself (the Lean proofs, Rust kernel sources, assembly,
 tests, scripts, and documentation authored in this repository) is distributed
 under the GNU General Public License v3.0 or later (GPLv3+), as stated in
-[`LICENSE`](./LICENSE) and in the SPDX headers on each source file.
+[`LICENSE`](./LICENSE) and in the SPDX headers on each source file. The
+user-space crates `sele4n-types`, `sele4n-abi` and `sele4n-sys` are the
+exception: they are first-party code under the MIT license, stated in each
+crate's own `LICENSE` file.
 
 During the **build** of the kernel's Rust workspace, a small number of
 external crates are fetched from [crates.io](https://crates.io/) by Cargo and
@@ -173,7 +176,9 @@ THE SOFTWARE.
 **None.** The seLe4n Rust kernel crates (`sele4n-types`, `sele4n-abi`,
 `sele4n-sys`, `sele4n-hal`) declare `#![no_std]` and pull no external crates
 at runtime. Every line of code linked into the final kernel binary is
-authored by the seLe4n project and governed by the top-level GPLv3+ license.
+authored by the seLe4n project. The binary as a whole is governed by the
+top-level GPLv3+ license; `sele4n-types`, `sele4n-abi` and `sele4n-sys` are also
+available on their own under the MIT license.
 
 All ARM64 hardware access in the HAL uses `core::ptr::{read_volatile,
 write_volatile}` from the Rust standard library directly, rather than any

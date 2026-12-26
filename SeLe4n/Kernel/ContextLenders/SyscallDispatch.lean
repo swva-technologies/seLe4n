@@ -99,6 +99,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     LendersStage ctx st st' := by
   have hInv := P.reach.objects_invExt
   have hIpc := P.reach.ipcInvariantFull
+  have hRings := P.reach.waitRingsConsistent
   unfold dispatchWithCapChecked at h
   cases hC : dispatchCapabilityOnly decoded cap tid ec with
   | some k =>
@@ -136,7 +137,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
       (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) ec st hInv
     have hI := (RecordsStep.endpointSendCrossCoreDispatchChecked (ctx := ctx) (endpointId := epId)
       (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) (c := ec)
-      hInv hIpc.queueHeadBlockedConsistent hCaller.notParked).invExt
+      hInv hRings.queueHeadBlockedConsistent hCaller.notParked).invExt
     rw [hSend] at hS hI
     exact clearStashStage_lendersStage hS hI
       (fun x hx => (LendersFrame.stageWokenDelivery x _ _ hx).stage) h
@@ -144,7 +145,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     split at h
     · cases h
     rename_i hG
-    exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hIpc hCaller hW
+    exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hRings hCaller hW
       (endpointFlowGate_implies_eq ctx epId _ _ (by simpa using hG)).symm (P.receive epId hT) h
   case call.object epId =>
     split at h
@@ -153,10 +154,10 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
       intro hF
       have h1 := endpointCallCrossCoreDispatchChecked_preserves_lendingLabelsEqual epId tid _ ec st
         hInv P.reach.donationChainWellFormed (P.call epId hT) hW.2
-        hIpc.queueHeadBlockedConsistent hF
+        hRings.queueHeadBlockedConsistent hF
       have hI := (RecordsStep.endpointCallCrossCoreDispatchChecked (ctx := ctx) (endpointId := epId)
         (caller := tid) (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
-        (c := ec) hInv hIpc.queueHeadBlockedConsistent).invExt
+        (c := ec) hInv hRings.queueHeadBlockedConsistent).invExt
       rw [hCall] at h1 hI
       exact (LendersFrame.stageWokenDelivery _ _ _ hI).stage h1
     · cases h
@@ -171,21 +172,21 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     have hGate : ctx.threadLabelOf tid = ctx.endpointLabelOf epId :=
       (endpointFlowGate_implies_eq ctx epId _ _ (by simpa using hG)).symm
     split at h
-    · exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hIpc hCaller hW
+    · exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hRings hCaller hW
         hGate (P.receive epId hT) h
     split at h
     · cases h
-    · exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hIpc hCaller hW
+    · exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hRings hCaller hW
         hGate (P.receive epId hT) h
     rename_i rid prevCaller replyBadge replyGrant hRes
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
-    all_goals first | (cases h; done) | (exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hIpc hCaller hW hGate (P.receive epId hT) h) | skip
+    all_goals first | (cases h; done) | (exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hRings hCaller hW hGate (P.receive epId hT) h) | skip
     · exact (LendersStep.replyRecvCompletesSignalArm hInv hIpc.replyCallerLinkage.1 h).stage
     rename_i hX
     cases h
     have hS := replyRecvTransferOnCore_lendersStage hInv
-      (resolveReplyRecvReply_answered _ _ _ _ _ _ _ hRes) hIpc.queueHeadBlockedConsistent
+      (resolveReplyRecvReply_answered _ _ _ _ _ _ _ hRes) hRings.queueHeadBlockedConsistent
       hCaller.ready hW hGate
       (P.replyRecv epId rid prevCaller replyBadge replyGrant hT hRes) hX
     have hI : _ := hX

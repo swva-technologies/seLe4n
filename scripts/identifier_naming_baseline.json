@@ -343,9 +343,6 @@
  "an6b_architecture_assumptions_index_total": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "an6f_cxm01_collectQueueMembers_structural_signatures": {
-  "tests/ModelIntegritySuite.lean": 2
- },
  "an6f_cxm04_interruptsEnabled_bundle_inhabited": {
   "tests/ModelIntegritySuite.lean": 2
  },
@@ -378,18 +375,12 @@
   "SeLe4n/Kernel/Architecture/TlbModel.lean": 4
  },
  "h10": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 12,
+  "SeLe4n/Kernel/Architecture/Invariant.lean": 6,
   "SeLe4n/Kernel/CrossSubsystem.lean": 2
  },
  "h11": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 12,
+  "SeLe4n/Kernel/Architecture/Invariant.lean": 6,
   "SeLe4n/Kernel/CrossSubsystem.lean": 2
- },
- "h12": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
- },
- "h14": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
  },
  "h16CnodeId": {
   "tests/NegativeStateSuite.lean": 5
@@ -402,21 +393,6 @@
  },
  "h16TcbId": {
   "tests/NegativeStateSuite.lean": 3
- },
- "h17": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
- },
- "h18": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
- },
- "h19": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
- },
- "h20": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
- },
- "h21": {
-  "SeLe4n/Kernel/Architecture/Invariant.lean": 6
  },
  "pm_ak2f_01_replenishFifoOnTie": {
   "tests/PriorityManagementSuite.lean": 2

@@ -285,49 +285,6 @@ theorem storeTcbSignalBoundWoken_preserves_blockedThreadsPendingMessageConsisten
         rw [hFrame] at hObj'
         exact hInv tid' tcb' hObj'
 
-/-- `storeTcbQueueLinks` only modifies queue link fields (queuePrev, queuePPrev,
-    queueNext) via `tcbWithQueueLinks`. ipcState and pendingMessage are unchanged,
-    so `blockedThreadsPendingMessageConsistent` is preserved. -/
-theorem storeTcbQueueLinks_preserves_blockedThreadsPendingMessageConsistent
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStore : storeTcbQueueLinks st tid prev pprev next = .ok st')
-    (hInv : blockedThreadsPendingMessageConsistent st) :
-    blockedThreadsPendingMessageConsistent st' := by
-  unfold storeTcbQueueLinks modifyTcb at hStore
-  cases hLk : lookupTcb st tid with
-  | none => simp [hLk] at hStore
-  | some tcb =>
-    simp only [hLk] at hStore
-    cases hSO : storeObject tid.toObjId (.tcb (tcbWithQueueLinks tcb prev pprev next)) st with
-    | error e => simp [hSO] at hStore
-    | ok pair =>
-      simp only [hSO, Except.ok.injEq] at hStore; subst hStore
-      -- Extract objects lookup from lookupTcb
-      have hObjOrig : st.objects[tid.toObjId]? = some (.tcb tcb) := by
-        unfold lookupTcb SystemState.getTcb? at hLk; split at hLk
-        · simp at hLk
-        · split at hLk
-          next t hObj => exact Option.some.inj hLk ▸ hObj
-          all_goals simp at hLk
-      intro tid' tcb' hObj'
-      by_cases hEq : tid'.toObjId = tid.toObjId
-      · -- Same thread: ipcState and pendingMessage unchanged by tcbWithQueueLinks
-        have hSelf := storeObject_objects_eq st pair.2 tid.toObjId
-          (.tcb (tcbWithQueueLinks tcb prev pprev next)) hObjInv hSO
-        rw [hEq] at hObj'; rw [hSelf] at hObj'
-        simp only [Option.some.injEq, KernelObject.tcb.injEq] at hObj'
-        subst hObj'
-        simp only [tcbWithQueueLinks]
-        exact hInv tid tcb hObjOrig
-      · -- Different thread: frame
-        have hFrame := storeObject_objects_ne st pair.2 tid.toObjId tid'.toObjId
-          (.tcb (tcbWithQueueLinks tcb prev pprev next)) hEq hObjInv hSO
-        rw [hFrame] at hObj'
-        exact hInv tid' tcb' hObj'
-
 /-- `storeTcbPendingMessage` only modifies `pendingMessage` (not `ipcState`).
     Preservation requires that for threads in blocking states, the new message
     must be `none`. For threads not in blocking states, any message is fine. -/

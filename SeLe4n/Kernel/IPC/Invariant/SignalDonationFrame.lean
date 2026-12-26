@@ -594,17 +594,14 @@ theorem notificationSignalBoundCrossCoreDispatch_preserves_ipcInvariantFull
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hPred : ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notificationId = some (t, epId) →
-      splicePredecessorBlocked true epId st t)
     (hBi : schedContextBindingBidirectional st) :
     ipcInvariantFull
       (notificationSignalBoundCrossCoreDispatch notificationId badge executingCore st).1 :=
   sendSignalOnCore_preserves_ipcInvariantFull notificationId badge executingCore st hObjInv
     (notificationSignalBoundOnCore_preserves_ipcInvariantFull notificationId badge
-      executingCore st hInv hObjInv hNWC hAllBudgetsNone hPred) hBi
+      executingCore st hInv hObjInv hNWC hAllBudgetsNone) hBi
 
 /-- **WS-RR RR7.22 (residual)**: the *flow-checked* bound-signal dispatch, the
 form the live arm runs, preserves the bundle: a refused gate returns the
@@ -614,11 +611,8 @@ theorem notificationSignalBoundCrossCoreDispatchChecked_preserves_ipcInvariantFu
     (badge : SeLe4n.Badge) (executingCore : Concurrency.CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hPred : ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notificationId = some (t, epId) →
-      splicePredecessorBlocked true epId st t)
     (hBi : schedContextBindingBidirectional st) :
     ipcInvariantFull
       (notificationSignalBoundCrossCoreDispatchChecked ctx notificationId signaler badge
@@ -627,7 +621,7 @@ theorem notificationSignalBoundCrossCoreDispatchChecked_preserves_ipcInvariantFu
     notificationId signaler badge executingCore st hInv
     (sendSignalOnCore_preserves_ipcInvariantFull notificationId badge executingCore st
       hObjInv (notificationSignalBoundOnCore_preserves_ipcInvariantFull notificationId badge
-        executingCore st hInv hObjInv hNWC hAllBudgetsNone hPred) hBi)
+        executingCore st hInv hObjInv hNWC hAllBudgetsNone) hBi)
 
 /-- **A successful declassifying signal's state agrees with the wake's on every
 object**: the record writes the audit trail alone
@@ -653,8 +647,7 @@ theorem notificationSignalDeclassifiedOnCore_bindingLinksAgree {ctx : GenericLab
     rw [hObj]; exact (notificationSignalBoundOnCore_schedLinkFrame n badge c st hObjInv).binding oid
 
 /-- **The declassifying dispatch keeps the IPC bundle** on both delivery
-paths: the declassifying signal's lemma (the bound receiver's splice
-predecessor blocked, `splicePredecessorBlocked`), then the donation's on its
+paths: the declassifying signal's lemma, then the donation's on its
 state, which agrees with the wake's on every object, so finds the binding pair
 the signal was handed. -/
 theorem notificationSignalDeclassifiedCrossCoreDispatch_preserves_ipcInvariantFull
@@ -662,10 +655,7 @@ theorem notificationSignalDeclassifiedCrossCoreDispatch_preserves_ipcInvariantFu
     (n : SeLe4n.ObjId) (badge : SeLe4n.Badge) (c : Concurrency.CoreId)
     (st st' : SystemState) (sgi : Option (Concurrency.CoreId × Concurrency.SgiKind))
     (hInv : ipcInvariantFull st) (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st) (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hPred : ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st n = some (t, epId) →
-      splicePredecessorBlocked true epId st t)
+    (hNWC : waitRingsConsistent st) (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hBi : schedContextBindingBidirectional st)
     (hStep : notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy n badge c st =
       (st', .ok sgi)) :
@@ -680,7 +670,7 @@ theorem notificationSignalDeclassifiedCrossCoreDispatch_preserves_ipcInvariantFu
       simp only [Prod.mk.injEq, Except.ok.injEq] at hStep
       obtain ⟨rfl, -⟩ := hStep
       have hS0 := notificationSignalDeclassifiedOnCore_preserves_ipcInvariantFull ctx
-        declPolicy n badge c st s0 sgi0 hInv hObjInv hNWC hAllBudgetsNone hPred hOn
+        declPolicy n badge c st s0 sgi0 hInv hObjInv hNWC hAllBudgetsNone hOn
       have hObj := notificationSignalDeclassifiedOnCore_objects_eq ctx declPolicy n badge c st s0
         sgi0 hOn
       have F := notificationSignalBoundOnCore_schedLinkFrame n badge c st hObjInv

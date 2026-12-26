@@ -10,6 +10,7 @@ import SeLe4n.Kernel.IPC.WaitRing.Ring
 import SeLe4n.Kernel.IPC.WaitRing.Leaders
 import SeLe4n.Kernel.IPC.WaitRing.Model
 import SeLe4n.Kernel.IPC.WaitRing.BoundedWait
+import SeLe4n.Kernel.IPC.WaitRing.StoreWaits
 
 /-! # Wait rings — re-export hub
 

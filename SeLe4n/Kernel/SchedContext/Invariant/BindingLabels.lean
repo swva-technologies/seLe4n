@@ -379,57 +379,6 @@ theorem bindingViewsShrink_of_slot {st st' : SystemState} (k : SeLe4n.ObjId)
     · subst hx; exact hK
     · rw [hNe x hx]; exact .of_eq rfl
 
-/-- **Each thread keeps its binding, and each context and notification after
-the step was there before it**: the form a step's thread-binding frame and its
-non-thread frame give, read as a shrink. -/
-theorem bindingViewsShrink_of_tcbBinding {st st' : SystemState}
-    (hT : ∀ x : SeLe4n.ThreadId,
-      (st'.getTcb? x).map (·.schedContextBinding) = (st.getTcb? x).map (·.schedContextBinding))
-    (hS : ∀ s sc, st'.getSchedContext? s = some sc → st.getSchedContext? s = some sc)
-    (hN : ∀ n ntfn, st'.getNotification? n = some ntfn → st.getNotification? n = some ntfn) :
-    bindingViewsShrink st st' := by
-  have key : ∀ t (k : SeLe4n.SchedContextId), SeLe4n.SchedContextId.linkIs (threadContextView st' t) k = true →
-      ∃ a b, st'.getTcb? t = some a ∧ st.getTcb? t = some b ∧
-        a.scBindingScCode = b.scBindingScCode ∧ SeLe4n.SchedContextId.linkIs a.scBindingScCode k = true ∧
-        a.scBindingOwnerCode = b.scBindingOwnerCode := by
-    intro t k hV
-    unfold threadContextView at hV
-    have h := hT t
-    cases h1 : st'.getTcb? t with
-    | none => rw [h1] at hV; simp [SeLe4n.SchedContextId.linkIs] at hV
-    | some a =>
-      rw [h1] at hV h
-      cases h2 : st.getTcb? t with
-      | none => rw [h2] at h; cases h
-      | some b =>
-        rw [h2] at h
-        have hE := Option.some.inj h
-        have hb := congrArg SchedContextBinding.scCode hE
-        simp only [TCB.schedContextBinding, SchedContextBinding.scCode_ofCodes] at hb
-        have hnz : a.scBindingScCode ≠ 0 := ((SeLe4n.SchedContextId.linkIs_iff _ _).1 hV).2
-        have ho := congrArg SchedContextBinding.ownerCode hE
-        simp only [TCB.schedContextBinding,
-          SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ hnz,
-          SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ (hb ▸ hnz)] at ho
-        exact ⟨a, b, rfl, rfl, hb, hV, ho⟩
-  refine ⟨fun t k hV => ?_, fun s k hV => ?_, fun n k hV => ?_, fun t k o hV hW => ?_⟩
-  · obtain ⟨a, b, -, h2, hab, hk, -⟩ := key t k hV
-    unfold threadContextView; rw [h2]; dsimp only; rw [← hab]; exact hk
-  · unfold contextThreadView at hV ⊢
-    cases h1 : st'.getSchedContext? s with
-    | none => rw [h1] at hV; simp [SeLe4n.ThreadId.linkIs] at hV
-    | some sc => rw [h1] at hV; rw [hS s sc h1]; exact hV
-  · unfold notificationContextView at hV ⊢
-    cases h1 : st'.getNotification? n with
-    | none => rw [h1] at hV; simp [SeLe4n.SchedContextId.linkIs] at hV
-    | some ntfn => rw [h1] at hV; rw [hN n ntfn h1]; exact hV
-  · obtain ⟨a, b, h1, h2, hab, hk, ho⟩ := key t k hV
-    unfold threadOwnerView at hW
-    unfold threadContextView threadOwnerView
-    rw [h1] at hW; rw [h2]
-    dsimp only at hW ⊢
-    exact ⟨hab ▸ hk, by rw [← ho]; exact hW⟩
-
 /-! ### The binding words kept or cleared: the summaries' siblings
 
 A summary that forgets the binding words (a frame stated up to some fields, a

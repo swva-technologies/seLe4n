@@ -16,6 +16,9 @@ En soumettant une pull request ou en contribuant du code à ce projet, vous acce
 que vos contributions soient placées sous la même licence GPL-3.0-or-later. Vous
 certifiez également que vous avez le droit de soumettre la contribution sous cette licence.
 
+Font exception les crates de l'espace utilisateur `sele4n-types`, `sele4n-abi` et `sele4n-sys`,
+dans `rust/` : elles sont sous licence MIT, ainsi que les contributions qui leur sont apportées.
+
 ## Parcours du contributeur en 5 minutes
 
 1. **Flux de travail et standards :** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)

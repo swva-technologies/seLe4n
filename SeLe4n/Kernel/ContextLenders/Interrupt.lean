@@ -32,35 +32,22 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 namespace chainObjectsKept
 
-/-- A rewrite of notification ring links alone writes no reply object, no
-context and no binding word. -/
-theorem of_linkRewrite {st : SystemState} {o' : ObjectStore}
-    (h : WaitRing.LinkRewrite st.objects o') : chainObjectsKept st { st with objects := o' } := by
-  refine of_words (fun x r hx => ?_) (fun x sc hx => ?_) (fun x => ?_)
-  · rcases h.2.2 x with e | ⟨_, _, _, h1, _⟩
-    · exact e ▸ hx
-    · have hx' : o'[x]? = _ := hx; rw [h1] at hx'; cases hx'
-  · rcases h.2.2 x with e | ⟨_, _, _, h1, _⟩
-    · exact e ▸ hx
-    · have hx' : o'[x]? = _ := hx; rw [h1] at hx'; cases hx'
-  · show objBindingWords o'[x]? = _
-    rcases h.2.2 x with e | ⟨_, _, h0, h1, _, _, _, _, rfl⟩
-    · rw [e]
-    · rw [h0, h1]; rfl
-
 theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st head) :=
   of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
-theorem endpointQueueRemoveDual {st st' : SystemState} {e : SeLe4n.ObjId} {isRecv : Bool}
+theorem endpointQueueRemoveStep {st st' : SystemState} {e : SeLe4n.ObjId} {isRecv : Bool}
     {t : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.endpointQueueRemoveDual e isRecv t st = .ok ((), st')) :
-    chainObjectsKept st st' :=
-  endpointQueueRemoveDual_carry (P := fun s => chainObjectsKept st s) e isRecv t st st'
-    (fun _ _ _ _ _ hInvS hStore hP =>
-      hP.trans (storeObject_other hInvS hStore (fun _ e => by cases e) (fun _ e => by cases e)))
-    (fun _ _ _ _ _ _ hInvS hStore hP => hP.trans (storeTcbQueueLinks hInvS hStore))
-    hInv h (refl st)
+    (h : _root_.SeLe4n.Kernel.endpointQueueRemoveStep e isRecv t st = .ok ((), st')) :
+    chainObjectsKept st st' := by
+  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveStep at h
+  cases hR : _root_.SeLe4n.Kernel.endpointQueueRemove e isRecv t st with
+  | error _ => rw [hR] at h; cases h
+  | ok r =>
+    rw [hR] at h
+    simp only [Except.map, Except.ok.injEq, Prod.mk.injEq, true_and] at h
+    subst h
+    exact of_endpointRingWrite (endpointQueueRemove_ringWrite hR) hInv
 
 /-- **The signal**: the bound receiver's or the head waiter's wake, or the
 notification's badge. -/
@@ -73,8 +60,8 @@ theorem notificationSignalBoundOnCore (n : SeLe4n.ObjId) (badge : SeLe4n.Badge) 
     split
     · exact refl _
     · rename_i st1 hR
-      have K1 := endpointQueueRemoveDual hInv hR
-      have I1 := endpointQueueRemoveDual_preserves_objects_invExt _ _ _ _ _ hInv hR
+      have K1 := endpointQueueRemoveStep hInv hR
+      have I1 := endpointQueueRemoveStep_preserves_objects_invExt _ _ _ _ _ hInv hR
       split
       · exact refl _
       · rename_i st2 hW

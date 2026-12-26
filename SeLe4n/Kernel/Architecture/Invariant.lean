@@ -77,7 +77,7 @@ but not included in the top-level composed bundle.
 WS-H12e: Cross-subsystem invariant reconciliation — uses `schedulerInvariantBundleFull`
 (which now includes `contextMatchesCurrent`) instead of the bare `schedulerInvariantBundle`,
 and `coreIpcInvariantBundle` now subsumes `ipcInvariantFull` (including
-`dualQueueSystemInvariant` and `allPendingMessagesBounded`). The
+`allPendingMessagesBounded`). The
 `ipcSchedulerCouplingInvariantBundle` now includes `contextMatchesCurrent` and
 `currentThreadDequeueCoherent`.
 
@@ -221,7 +221,7 @@ def proofLayerInvariantBundle (st : SystemState) : Prop :=
     crossSubsystemInvariant st ∧
     tlbConsistent st st.tlb ∧
     schedulerInvariantBundleExtended st ∧
-    notificationWaiterConsistent st ∧
+    waitRingsConsistent st ∧
     pendingBounded st.tlbShootdown ∧
     tlbInvalidationConsistent_perCore st ∧
     icacheCoherent_perCore st ∧
@@ -478,22 +478,6 @@ private theorem default_ipcInvariant :
 
 -- WS-H12e: Default-state proofs for new invariant components
 
-private theorem default_dualQueueSystemInvariant :
-    dualQueueSystemInvariant (default : SystemState) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro epId ep hObj; exact default_objects_absurd hObj
-  · constructor
-    · intro a tcbA hObj; exact default_objects_absurd hObj
-    · intro b tcbB hObj; exact default_objects_absurd hObj
-  · intro tid hp
-    exact match hp with
-    | .single _ _ tcb hObj _ => by exact default_objects_absurd hObj
-    | .cons _ _ _ tcb hObj _ _ => by exact default_objects_absurd hObj
-  · intro tid tcb hObj; exact default_objects_absurd hObj
-  -- **PR #897 review**: the fifth conjunct is vacuous on the boot state, which
-  -- holds no endpoint.
-  · intro epA _ eA _ _ _ _ hEpA _ _ _; exact default_objects_absurd hEpA
-
 private theorem default_allPendingMessagesBounded :
     allPendingMessagesBounded (default : SystemState) := by
   intro tid tcb msg hObj; exact default_objects_absurd hObj
@@ -506,30 +490,6 @@ private theorem default_badgeWellFormed :
 private theorem default_blockedThreadsPendingMessageConsistent :
     blockedThreadsPendingMessageConsistent (default : SystemState) := by
   intro tid tcb hObj; exact default_objects_absurd hObj
-
-private theorem default_endpointQueueNoDup :
-    endpointQueueNoDup (default : SystemState) := by
-  intro oid ep hObj; exact default_objects_absurd hObj
-
-private theorem default_ipcStateQueueMembershipConsistent :
-    ipcStateQueueMembershipConsistent (default : SystemState) := by
-  intro tid tcb hObj; exact default_objects_absurd hObj
-
-private theorem default_queueNextBlockingConsistent :
-    queueNextBlockingConsistent (default : SystemState) := by
-  intro a b tcbA tcbB hA; exact default_objects_absurd hA
-
-private theorem default_queueNextTargetBlocked :
-    queueNextTargetBlocked (default : SystemState) := by
-  intro a b tcbA tcbB hA; exact default_objects_absurd hA
-
-private theorem default_queueHeadBlockedConsistent :
-    queueHeadBlockedConsistent (default : SystemState) := by
-  intro epId ep hd tcb hEp; exact default_objects_absurd hEp
-
-private theorem default_endpointQueueTailBlockedConsistent :
-    endpointQueueTailBlockedConsistent (default : SystemState) := by
-  intro epId ep tl tcb hEp; exact default_objects_absurd hEp
 
 private theorem default_blockedThreadTimeoutConsistent :
     blockedThreadTimeoutConsistent (default : SystemState) := by
@@ -581,16 +541,13 @@ it is the base case the reachability bundle
 is worth nothing if only this module can use it. -/
 theorem default_ipcInvariantFull :
     ipcInvariantFull (default : SystemState) :=
-  ⟨default_ipcInvariant, default_dualQueueSystemInvariant, default_allPendingMessagesBounded,
+  ⟨default_ipcInvariant, default_allPendingMessagesBounded,
    default_badgeWellFormed, default_blockedThreadsPendingMessageConsistent,
-   default_endpointQueueNoDup, default_ipcStateQueueMembershipConsistent,
-   default_queueNextBlockingConsistent, default_queueHeadBlockedConsistent,
    default_blockedThreadTimeoutConsistent,
    default_donationChainAcyclic, default_donationOwnerValid, default_donationBudgetTransfer,
    default_replyCallerLinkage,
    default_pendingReceiveReplyWellFormed, default_donationOwnerUnique,
-   default_endpointQueueTailBlockedConsistent, default_queueNextTargetBlocked,
-   .of_objects_none SystemState.default_objects_getElem?, fun _ _ hT _ => default_objects_absurd hT⟩
+   .of_objects_none SystemState.default_objects_getElem?⟩
 
 /-- WS-UC UC2: the bundle's 21st component — the bookkeeping agrees with the
 object store. -/
@@ -838,64 +795,8 @@ private theorem advanceTimerState_preserves_capabilityInvariantBundle
 private theorem advanceTimerState_preserves_ipcInvariantFull
     (ticks : UInt64) (st : SystemState)
     (hIpc : ipcInvariantFull st) :
-    ipcInvariantFull (advanceTimerState ticks st) := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h14, h17, h18, h19, h20, h21, hBindings⟩ := hIpc
-  have hObjs : (advanceTimerState ticks st).objects = st.objects := by
-    unfold advanceTimerState; rfl
-  have hLk : ∀ (x : SeLe4n.ObjId), (advanceTimerState ticks st).objects[x]? = st.objects[x]? := by
-    intro x; exact congrArg (·.get? x) hObjs
-  refine ⟨by exact h1, ?_, by exact h3, by exact h4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    .of_codes (.of_objects_eq hObjs) hBindings.1,
-    endpointQueueLinksOnlyBlocked_of_objects_eq _ _ hLk hBindings.2⟩
-  -- dualQueueSystemInvariant
-  · obtain ⟨hEp, hLink, hAcyc, hPPair, hHD⟩ := h2
-    refine ⟨fun epId ep hObj => hEp epId ep (hObjs ▸ hObj),
-           ⟨fun a tcbA hA b hN => (hLink.1 a tcbA (hObjs ▸ hA) b hN).imp fun tcbB ⟨h1, h2⟩ => ⟨hObjs ▸ h1, h2⟩,
-            fun b tcbB hB a hP => (hLink.2 b tcbB (hObjs ▸ hB) a hP).imp fun tcbA ⟨h1, h2⟩ => ⟨hObjs ▸ h1, h2⟩⟩,
-           fun tid hp => hAcyc tid (transportPath hObjs hp),
-           queuePPrevAgreesWithPrev_of_objects_eq hObjs hPPair,
-           -- **PR #897 review**: the fifth conjunct reads endpoints only.
-           endpointQueueHeadDisjoint_of_objects_eq hObjs hHD⟩
-  -- blockedThreadsPendingMessageConsistent
-  · intro tid tcb hObj; exact h5 tid tcb (hObjs ▸ hObj)
-  -- endpointQueueNoDup
-  · intro oid ep hObj; rw [hLk] at hObj; exact h6 oid ep hObj
-  -- ipcStateQueueMembershipConsistent
-  · exact ipcStateQueueMembershipConsistent_of_objects_eq st _ hLk h7
-  -- queueNextBlockingConsistent
-  · intro a b tcbA tcbB hA hB hN
-    exact h8 a b tcbA tcbB (hObjs ▸ hA) (hObjs ▸ hB) hN
-  -- queueHeadBlockedConsistent
-  · intro epId ep hd tcb hEp hTcb
-    exact h9 epId ep hd tcb (hObjs ▸ hEp) (hObjs ▸ hTcb)
-  -- blockedThreadTimeoutConsistent
-  · intro tid tcb scId hObj hTimeout
-    exact h10 tid tcb scId (hObjs ▸ hObj) hTimeout
-  -- Z7: donationChainAcyclic
-  · intro tid1 tid2 tcb1 tcb2 scId1 scId2 h1Obj h2Obj hB1 hB2
-    exact h11 tid1 tid2 tcb1 tcb2 scId1 scId2 (hObjs ▸ h1Obj) (hObjs ▸ h2Obj) hB1 hB2
-  -- Z7: donationOwnerValid
-  · intro tid tcb scId owner hObj hBinding
-    have ⟨hSc, hOwner⟩ := h12 tid tcb scId owner (hObjs ▸ hObj) hBinding
-    exact ⟨hSc.imp fun sc hSc => hObjs ▸ hSc, hOwner.imp fun ownerTcb ⟨hO, hEp⟩ => ⟨hObjs ▸ hO, hEp⟩⟩
-  -- Z7: donationBudgetTransfer
-  · intro tid1 tid2 tcb1 tcb2 scId h1Obj h2Obj hNe hB1 hB2
-    exact h14 tid1 tid2 tcb1 tcb2 scId (hObjs ▸ h1Obj) (hObjs ▸ h2Obj) hNe hB1 hB2
-  · exact replyCallerLinkage_of_objects_eq hObjs h17
-  · exact pendingReceiveReplyWellFormed_of_objects_eq hObjs h18
-  · exact donationOwnerUnique_of_objects_eq hObjs h19
-  · exact endpointQueueTailBlockedConsistent_of_objects_eq hObjs h20
-  -- IPC de-threading D4 Slice 2c: queueNextTargetBlocked framed (objects unchanged).
-  · intro a b tcbA tcbB hA hB hN
-    exact h21 a b tcbA tcbB (hObjs ▸ hA) (hObjs ▸ hB) hN
-  where
-    transportPath {a b : SeLe4n.ThreadId}
-        (hObjs : (advanceTimerState ticks st).objects = st.objects)
-        (hp : QueueNextPath (advanceTimerState ticks st) a b) :
-        QueueNextPath st a b :=
-      match hp with
-      | .single _ _ tcb hObj hN => .single _ _ tcb (hObjs ▸ hObj) hN
-      | .cons _ _ _ tcb hObj hN tail => .cons _ _ _ tcb (hObjs ▸ hObj) hN (transportPath hObjs tail)
+    ipcInvariantFull (advanceTimerState ticks st) :=
+  ipcInvariantFull_of_objects_eq (by unfold advanceTimerState; rfl) hIpc
 
 -- ============================================================================
 -- WS-SM SM7.F.5 — bundle carriage across a `perCoreTlb` write
@@ -905,13 +806,8 @@ private theorem advanceTimerState_preserves_ipcInvariantFull
 `perCoreTlb`, and thirteen of them transport **definitionally**: a structure
 update to a field a predicate does not project is invisible to that predicate.
 
-One atomic predicate blocks the last, `dualQueueSystemInvariant`: its
-queue-chain acyclicity recurses on a fuel that stays a symbolic `Nat`, so
-`isDefEq` never reaches the field projections inside the body and compares two
-unreduced applications whose state arguments differ.  It is bridged by the
-congruence the codebase already carries
-(`dualQueueSystemInvariant_of_readViewAgreement`), so the carriage below is
-composition rather than new proof.
+The IPC bundle reads only the object store, so it crosses by its
+object-equality frame (`ipcInvariantFull_of_objects_eq`).
 
 The remaining conjunct, `tlbInvalidationConsistent_perCore`, genuinely reads
 the field, so it is supplied by the caller: this is a **carriage** lemma, not
@@ -919,16 +815,11 @@ an `iff`.  A `perCoreTlb` write can of course break that conjunct — proving it
 still holds is the writer's obligation, and the point of this lemma is that it
 is the writer's *only* obligation. -/
 
-/-- The nineteen-conjunct IPC bundle transports across a `perCoreTlb` write. -/
+/-- The IPC bundle transports across a `perCoreTlb` write. -/
 private theorem ipcInvariantFull_setPerCoreTlb {st : SystemState}
     {t : SeLe4n.GhostVector TlbState Concurrency.numCores} (h : ipcInvariantFull st) :
-    ipcInvariantFull { st with perCoreTlb := t } := by
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10,
-          c11, c12, c14, c15, c16, c17, c18, c19, c20⟩ := h
-  exact ⟨c1, dualQueueSystemInvariant_of_readViewAgreement (s1 := st)
-           (s2 := { st with perCoreTlb := t }) (.of_getElem_eq (fun _ => rfl)) c2,
-         c3, c4, c5, c6, c7, c8, c9, c10,
-         c11, c12, c14, c15, c16, c17, c18, c19, c20⟩
+    ipcInvariantFull { st with perCoreTlb := t } :=
+  ipcInvariantFull_of_objects_eq rfl h
 
 /-- The cross-subsystem bundle transports: no conjunct reads the field. -/
 private theorem crossSubsystemInvariant_setPerCoreTlb {st : SystemState}
@@ -951,19 +842,12 @@ private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemSt
 /-! ### WS-SM SM8.C.8 — `proofLayerInvariantBundle` carriage across an audit-trail write
 
 The same five-lemma shape as the `perCoreTlb` layer above, and for the same
-reason: every conjunct but `dualQueueSystemInvariant`, which recurses on a fuel
-that stays symbolic, transports definitionally, and that one has its own
-congruence. -/
+reason: every conjunct transports, none reading the field written. -/
 
 private theorem ipcInvariantFull_setDeclassificationAuditLog {st : SystemState}
     {trail : SeLe4n.Kernel.AuditRing} (h : ipcInvariantFull st) :
-    ipcInvariantFull { st with declassificationAudit := trail } := by
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10,
-          c11, c12, c14, c15, c16, c17, c18, c19, c20⟩ := h
-  exact ⟨c1, dualQueueSystemInvariant_of_readViewAgreement (s1 := st)
-           (s2 := { st with declassificationAudit := trail }) (.of_getElem_eq (fun _ => rfl)) c2,
-         c3, c4, c5, c6, c7, c8, c9, c10,
-         c11, c12, c14, c15, c16, c17, c18, c19, c20⟩
+    ipcInvariantFull { st with declassificationAudit := trail } :=
+  ipcInvariantFull_of_objects_eq rfl h
 
 private theorem crossSubsystemInvariant_setDeclassificationAuditLog {st : SystemState}
     {trail : SeLe4n.Kernel.AuditRing}
@@ -1005,7 +889,7 @@ theorem proofLayerInvariantBundle_setDeclassificationAuditLog (st : SystemState)
          ipcSchedulerCouplingInvariantBundle_setDeclassificationAuditLog bCoupling,
          bLifecycle, bVSpace,
          crossSubsystemInvariant_setDeclassificationAuditLog bCross,
-         bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
+         bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
          bIcache, bAck, SeLe4n.Kernel.AuditRing.bounded trail, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-! ### WS-SM SM9.B.3 — `proofLayerInvariantBundle` carriage across a refusal-ledger write
@@ -1021,13 +905,8 @@ nothing to the fifteen that were already there. -/
 
 private theorem ipcInvariantFull_setDeclassificationRefusals {st : SystemState}
     {L : SeLe4n.Kernel.RefusalLedger} (h : ipcInvariantFull st) :
-    ipcInvariantFull { st with declassificationRefusals := L } := by
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10,
-          c11, c12, c14, c15, c16, c17, c18, c19, c20⟩ := h
-  exact ⟨c1, dualQueueSystemInvariant_of_readViewAgreement (s1 := st)
-           (s2 := { st with declassificationRefusals := L }) (.of_getElem_eq (fun _ => rfl)) c2,
-         c3, c4, c5, c6, c7, c8, c9, c10,
-         c11, c12, c14, c15, c16, c17, c18, c19, c20⟩
+    ipcInvariantFull { st with declassificationRefusals := L } :=
+  ipcInvariantFull_of_objects_eq rfl h
 
 private theorem crossSubsystemInvariant_setDeclassificationRefusals {st : SystemState}
     {L : SeLe4n.Kernel.RefusalLedger} (h : crossSubsystemInvariant st) :
@@ -1067,7 +946,7 @@ theorem proofLayerInvariantBundle_setDeclassificationRefusals (st : SystemState)
          ipcSchedulerCouplingInvariantBundle_setDeclassificationRefusals bCoupling,
          bLifecycle, bVSpace,
          crossSubsystemInvariant_setDeclassificationRefusals bCross,
-         bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
+         bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-- **WS-SM SM7.F.5**: `proofLayerInvariantBundle` carriage across a write to
@@ -1089,7 +968,7 @@ theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
   exact ⟨bSched, bCap, coreIpcInvariantBundle_setPerCoreTlb bCoreIpc,
          ipcSchedulerCouplingInvariantBundle_setPerCoreTlb bCoupling,
          bLifecycle, bVSpace, crossSubsystemInvariant_setPerCoreTlb bCross,
-         bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, hPerCoreTlbConsistent,
+         bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, hPerCoreTlbConsistent,
          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 theorem advanceTimerState_preserves_proofLayerInvariantBundle
@@ -1099,7 +978,7 @@ theorem advanceTimerState_preserves_proofLayerInvariantBundle
   obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   refine ⟨by exact hSched,
          advanceTimerState_preserves_capabilityInvariantBundle ticks st hCap,
-         ?_, ?_, by exact hLife, ?_, ?_, by exact hTlb, by exact hExt, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC,
+         ?_, ?_, by exact hLife, ?_, ?_, by exact hTlb, by exact hExt, waitRingsConsistent_of_objects_eq (st := st) rfl hNWC,
          by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
@@ -1150,52 +1029,8 @@ private theorem writeRegisterState_preserves_capabilityInvariantBundle
 private theorem writeRegisterState_preserves_ipcInvariantFull
     (reg : SeLe4n.RegName) (value : UInt64) (st : SystemState)
     (hIpc : ipcInvariantFull st) :
-    ipcInvariantFull (writeRegisterState reg value st) := by
-  have hObjs : (writeRegisterState reg value st).objects = st.objects := rfl
-  have hLk : ∀ (x : SeLe4n.ObjId),
-      (writeRegisterState reg value st).objects[x]? = st.objects[x]? := fun x => congrArg (·.get? x) hObjs
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h14, h17, h18, h19, h20, h21, hBindings⟩ := hIpc
-  refine ⟨by exact h1, ?_, by exact h3, by exact h4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    .of_codes (.of_objects_eq hObjs) hBindings.1,
-    endpointQueueLinksOnlyBlocked_of_objects_eq _ _ hLk hBindings.2⟩
-  · obtain ⟨hEp, hLink, hAcyc, hPPair, hHD⟩ := h2
-    exact ⟨fun epId ep hObj => hEp epId ep (hObjs ▸ hObj),
-           ⟨fun a tcbA hA b hN => (hLink.1 a tcbA (hObjs ▸ hA) b hN).imp
-              fun tcbB ⟨h1, h2⟩ => ⟨hObjs ▸ h1, h2⟩,
-            fun b tcbB hB a hP => (hLink.2 b tcbB (hObjs ▸ hB) a hP).imp
-              fun tcbA ⟨h1, h2⟩ => ⟨hObjs ▸ h1, h2⟩⟩,
-           fun tid hp => hAcyc tid (writeRegState_transportPath hObjs hp),
-           queuePPrevAgreesWithPrev_of_objects_eq hObjs hPPair,
-           -- **PR #897 review**: the fifth conjunct reads endpoints only.
-           endpointQueueHeadDisjoint_of_objects_eq hObjs hHD⟩
-  · intro tid tcb hObj; exact h5 tid tcb (hObjs ▸ hObj)
-  · intro oid ep hObj; rw [hLk] at hObj; exact h6 oid ep hObj
-  · exact ipcStateQueueMembershipConsistent_of_objects_eq st _ hLk h7
-  · intro a b tcbA tcbB hA hB hN; exact h8 a b tcbA tcbB (hObjs ▸ hA) (hObjs ▸ hB) hN
-  · intro epId ep hd tcb hEp hTcb; exact h9 epId ep hd tcb (hObjs ▸ hEp) (hObjs ▸ hTcb)
-  · intro tid tcb scId hObj hTimeout; exact h10 tid tcb scId (hObjs ▸ hObj) hTimeout
-  · intro t1 t2 tc1 tc2 s1 s2 h1O h2O hB1 hB2
-    exact h11 t1 t2 tc1 tc2 s1 s2 (hObjs ▸ h1O) (hObjs ▸ h2O) hB1 hB2
-  · intro tid tcb scId owner hObj hBinding
-    have ⟨hSc, hOwner⟩ := h12 tid tcb scId owner (hObjs ▸ hObj) hBinding
-    exact ⟨hSc.imp fun sc hSc => hObjs ▸ hSc, hOwner.imp fun ownerTcb ⟨hO, hEp⟩ => ⟨hObjs ▸ hO, hEp⟩⟩
-  · intro t1 t2 tc1 tc2 scId h1O h2O hNe hB1 hB2
-    exact h14 t1 t2 tc1 tc2 scId (hObjs ▸ h1O) (hObjs ▸ h2O) hNe hB1 hB2
-  · exact replyCallerLinkage_of_objects_eq hObjs h17
-  · exact pendingReceiveReplyWellFormed_of_objects_eq hObjs h18
-  · exact donationOwnerUnique_of_objects_eq hObjs h19
-  · exact endpointQueueTailBlockedConsistent_of_objects_eq hObjs h20
-  -- IPC de-threading D4 Slice 2c: queueNextTargetBlocked framed (objects unchanged).
-  · intro a b tcbA tcbB hA hB hN
-    exact h21 a b tcbA tcbB (hObjs ▸ hA) (hObjs ▸ hB) hN
-  where
-    writeRegState_transportPath {a b : SeLe4n.ThreadId}
-        (hObjs : (writeRegisterState reg value st).objects = st.objects)
-        (hp : QueueNextPath (writeRegisterState reg value st) a b) :
-        QueueNextPath st a b :=
-      match hp with
-      | .single _ _ tcb hObj hN => .single _ _ tcb (hObjs ▸ hObj) hN
-      | .cons _ _ _ tcb hObj hN tail => .cons _ _ _ tcb (hObjs ▸ hObj) hN (writeRegState_transportPath hObjs tail)
+    ipcInvariantFull (writeRegisterState reg value st) :=
+  ipcInvariantFull_of_objects_eq rfl hIpc
 
 /-- AG7-D: Register writes preserve the full `proofLayerInvariantBundle` when
     `contextMatchesCurrent` holds for the post-state.
@@ -1220,7 +1055,7 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
   -- at the struct level; others need the rewrite for Lean to see through the record update
   refine ⟨?_, ?_, ?_, ?_, by exact hLife,
          writeRegisterState_preserves_vspaceInvariantBundle reg value st hVsp,
-         ?_, by exact hTlb, ?_, notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC, by exact hPB, by exact hPCT,
+         ?_, by exact hTlb, ?_, waitRingsConsistent_of_objects_eq (st := st) rfl hNWC, by exact hPB, by exact hPCT,
          by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- schedulerInvariantBundleFull: swap contextMatchesCurrent
@@ -1273,55 +1108,8 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
 private theorem contextSwitchState_preserves_ipcInvariantFull
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) (st : SystemState)
     (hIpc : ipcInvariantFull st) :
-    ipcInvariantFull (contextSwitchState newTid newRegs st) := by
-  have hObjs : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
-  have hLk : ∀ (x : SeLe4n.ObjId),
-      (contextSwitchState newTid newRegs st).objects[x]? = st.objects[x]? :=
-    fun x => congrArg (·.get? x) hObjs
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h14, h17, h18, h19, h20, h21, hBindings⟩ := hIpc
-  refine ⟨by exact h1, ?_, by exact h3, by exact h4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    .of_codes (.of_objects_eq hObjs) hBindings.1,
-    endpointQueueLinksOnlyBlocked_of_objects_eq _ _ hLk hBindings.2⟩
-  · obtain ⟨hEp, hLink, hAcyc, hPPair, hHD⟩ := h2
-    exact ⟨fun epId ep hObj => hEp epId ep (hObjs ▸ hObj),
-           ⟨fun a tcbA hA b hN => (hLink.1 a tcbA (hObjs ▸ hA) b hN).imp
-              fun tcbB ⟨h1, h2⟩ => ⟨hObjs ▸ h1, h2⟩,
-            fun b tcbB hB a hP => (hLink.2 b tcbB (hObjs ▸ hB) a hP).imp
-              fun tcbA ⟨h1, h2⟩ => ⟨hObjs ▸ h1, h2⟩⟩,
-           fun tid hp => hAcyc tid (ctxSwitch_transportPath hObjs hp),
-           queuePPrevAgreesWithPrev_of_objects_eq hObjs hPPair,
-           -- **PR #897 review**: the fifth conjunct reads endpoints only.
-           endpointQueueHeadDisjoint_of_objects_eq hObjs hHD⟩
-  · intro tid tcb hObj; exact h5 tid tcb (hObjs ▸ hObj)
-  · intro oid ep hObj; rw [hLk] at hObj; exact h6 oid ep hObj
-  · exact ipcStateQueueMembershipConsistent_of_objects_eq st _ hLk h7
-  · intro a b tcbA tcbB hA hB hN; exact h8 a b tcbA tcbB (hObjs ▸ hA) (hObjs ▸ hB) hN
-  · intro epId ep hd tcb hEp hTcb; exact h9 epId ep hd tcb (hObjs ▸ hEp) (hObjs ▸ hTcb)
-  · intro tid tcb scId hObj hTimeout; exact h10 tid tcb scId (hObjs ▸ hObj) hTimeout
-  · intro t1 t2 tc1 tc2 s1 s2 h1O h2O hB1 hB2
-    exact h11 t1 t2 tc1 tc2 s1 s2 (hObjs ▸ h1O) (hObjs ▸ h2O) hB1 hB2
-  · intro tid tcb scId owner hObj hBinding
-    have ⟨hSc, hOwner⟩ := h12 tid tcb scId owner (hObjs ▸ hObj) hBinding
-    exact ⟨hSc.imp fun sc hSc => hObjs ▸ hSc,
-           hOwner.imp fun ownerTcb ⟨hO, hEp⟩ => ⟨hObjs ▸ hO, hEp⟩⟩
-  · intro t1 t2 tc1 tc2 scId h1O h2O hNe hB1 hB2
-    exact h14 t1 t2 tc1 tc2 scId (hObjs ▸ h1O) (hObjs ▸ h2O) hNe hB1 hB2
-  · exact replyCallerLinkage_of_objects_eq hObjs h17
-  · exact pendingReceiveReplyWellFormed_of_objects_eq hObjs h18
-  · exact donationOwnerUnique_of_objects_eq hObjs h19
-  · exact endpointQueueTailBlockedConsistent_of_objects_eq hObjs h20
-  -- IPC de-threading D4 Slice 2c: queueNextTargetBlocked framed (objects unchanged).
-  · intro a b tcbA tcbB hA hB hN
-    exact h21 a b tcbA tcbB (hObjs ▸ hA) (hObjs ▸ hB) hN
-  where
-    ctxSwitch_transportPath {a b : SeLe4n.ThreadId}
-        (hObjs : (contextSwitchState newTid newRegs st).objects = st.objects)
-        (hp : QueueNextPath (contextSwitchState newTid newRegs st) a b) :
-        QueueNextPath st a b :=
-      match hp with
-      | .single _ _ tcb hObj hN => .single _ _ tcb (hObjs ▸ hObj) hN
-      | .cons _ _ _ tcb hObj hN tail =>
-        .cons _ _ _ tcb (hObjs ▸ hObj) hN (ctxSwitch_transportPath hObjs tail)
+    ipcInvariantFull (contextSwitchState newTid newRegs st) :=
+  ipcInvariantFull_of_objects_eq rfl hIpc
 
 -- ============================================================================
 -- AG7-D: contextSwitchState preserves proofLayerInvariantBundle
@@ -1377,7 +1165,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   -- 8-deep `.2.2.2.2.2.2.2.2.1` projection.  The named accessor is an
   -- `@[simp]` theorem in the `ipcInvariantFull` namespace and is resolved
   -- via Lean 4 dot notation on the hypothesis's type.
-  have hQHBC : queueHeadBlockedConsistent st := hIpcFull.queueHeadBlockedConsistent
+  have hQHBC : queueHeadBlockedConsistent st := hNWC.queueHeadBlockedConsistent
   have hNotEpHead : currentNotEndpointQueueHead (contextSwitchState newTid newRegs st) := by
     show currentNotEndpointQueueHead { st with machine := _, scheduler := _ }
     unfold currentNotEndpointQueueHead; simp [hN]
@@ -1387,7 +1175,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     · intro hH; have := hRecv hH; rw [hIpcReady] at this; exact absurd this (by simp)
     · intro hH; have := hSend hH
       rcases this with h | h <;> { rw [hIpcReady] at h; exact absurd h (by simp) }
-  -- currentNotOnNotificationWaitList: ipcState = .ready + notificationWaiterConsistent
+  -- currentNotOnNotificationWaitList: ipcState = .ready + waitRingsConsistent
   have hNotNtfnWait : currentNotOnNotificationWaitList
       (contextSwitchState newTid newRegs st) := by
     show currentNotOnNotificationWaitList { st with machine := _, scheduler := _ }
@@ -1461,8 +1249,8 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     exact ⟨⟨⟨hQCC, hUniq, hValidPost⟩,
             hTs, hTsPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩,
            hBud, hBudgetPost, hWf, hRq, hBind, hEff⟩
-  -- 11. notificationWaiterConsistent: objects unchanged
-  · exact notificationWaiterConsistent_of_objects_eq (st := st) rfl hNWC
+  -- 11. waitRingsConsistent: objects unchanged
+  · exact waitRingsConsistent_of_objects_eq (st := st) rfl hNWC
 
 -- ============================================================================
 -- WS-J1-D: Register decode consistency predicate

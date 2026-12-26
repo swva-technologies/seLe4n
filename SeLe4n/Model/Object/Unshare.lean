@@ -38,7 +38,7 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       spaceLinks := ⟨t.spaceLinks.1.unshare, by rw [WordArray.unshare_eq]; exact t.spaceLinks.2⟩
       registerContext := { t.registerContext with x0 := opaqueWord t.registerContext.x0 }
       fpContext := { t.fpContext with v0Lo := opaqueWord t.fpContext.v0Lo } }
-  | .endpoint e => .endpoint { e with sendHeadCode := opaqueWord e.sendHeadCode }
+  | .endpoint e => .endpoint { e with waitHeadCode := opaqueWord e.waitHeadCode }
   | .notification n => .notification { n with state := opaqueId n.state }
   | .cnode c => .cnode { c with
       caps := c.caps.unshare

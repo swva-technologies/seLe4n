@@ -32,11 +32,6 @@ theorem modifyTcb_runQueueStage {st st' : SystemState} {tid : SeLe4n.ThreadId}
   exact RunQueueStage.storeObject_tcb hS (lookupTcb_some_objects st tid tcb hL) (hf tcb)
     (SystemState.objStateMono_tcb (hm tcb)) (hY tcb) (hT tcb)
 
-theorem storeTcbQueueLinks_runQueueStage {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev} {next : Option SeLe4n.ThreadId}
-    (h : storeTcbQueueLinks st tid prev pprev next = .ok st') : RunQueueStage st st' :=
-  modifyTcb_runQueueStage h (fun _ _ => rfl)
-
 /-- The `.ready` mark. -/
 theorem storeTcbIpcState_runQueueStage {st st' : SystemState} {tid : SeLe4n.ThreadId}
     {s : ThreadIpcState} (h : storeTcbIpcState st tid s = .ok st') (hs : s = .ready) :
@@ -237,9 +232,46 @@ theorem linkServerStashedReply_runQueueStage {caller server : SeLe4n.ThreadId}
         exact (linkCallerReply_runQueueStage h1).trans
           (storeObject_tcbOver_runQueueStage hT h (fun _ => rfl))
 
-/-- The head pop: an endpoint store and queue-link writes. -/
+/-- A step that rewrites only wait-ring links (`ntfnLinksRewritten`)
+keeps the run-queue agreement: a TCB's run-queue entries are read off its
+run-queue fields, which the rewrite leaves alone. -/
+theorem runQueueStage_of_ntfnLinksRewritten {st s : SystemState}
+    (h : st.objects.invExt → ntfnLinksRewritten st s) : RunQueueStage st s :=
+  RunQueueStage.of_invExt fun hInv => by
+    have hD := h hInv
+    have hL : ∀ c t, s.runLinkOn c t = st.runLinkOn c t := fun c t => by
+      rw [SystemState.runLinkOn_eq_objRunLinkOn, SystemState.runLinkOn_eq_objRunLinkOn]
+      rcases hD.2.2 t.toObjId with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+      · rw [e]
+      · rw [h0, h1]; rfl
+    have hM : SystemState.StateMono st s := SystemState.StateMono.of_slots fun oid => by
+      rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+      · exact SystemState.slotStateMono.of_eq e
+      · rw [h0]; exact SystemState.slotStateMono.of_obj h1 (SystemState.objStateMono_tcb ⟨id, id, rfl⟩)
+    exact ⟨.of_frames (fun _ hR => ⟨hD.2.1, SystemState.runQueueRefined_of_frame
+        (fun c t => hL c t) (by rw [hD.scheduler_eq]) (by rw [hD.scheduler_eq]) hR⟩)
+        (fun _ => ⟨.of_objReleaseLinkOn fun k c => by
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+          · rw [e]
+          · rw [h0, h1]; rfl, by rw [hD.scheduler_eq]⟩)
+        (fun _ => .of_eq fun k => by
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+          · rw [e]
+          · rw [h0, h1]; rfl)
+        (fun _ k => by
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+          · rw [e]
+          · rw [h0, h1]; rfl)
+        (fun _ k => by
+          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
+          · rw [e]
+          · rw [h0, h1]; rfl) (congrArg (fun x => x.machine.residentCode) hD.1),
+      fun _ _ _ _ d => SystemState.currentDequeuedUniqueExcept_of_eq
+        (by rw [hD.scheduler_eq]) hL hM d, fun _ _ => hM⟩
+
+/-- The pop: an endpoint store, then the head detached from its ring. -/
 theorem endpointQueuePopHead_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {st st' : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
+    {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB} {st' : SystemState}
     (h : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, tcb, st')) :
     RunQueueStage st st' := by
   unfold endpointQueuePopHead SystemState.getObject? at h
@@ -253,26 +285,14 @@ theorem endpointQueuePopHead_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiv
       · split at h
         · cases h
         · rename_i st1 hS1
-          have s1 := storeObject_endpoint_runQueueStage hEp hS1
-          split at h
-          · cases h
-          · rename_i st2 hS2
-            have s2 : RunQueueStage st1 st2 := by
-              split at hS2
-              · cases hS2; exact RunQueueStage.refl _
-              · split at hS2
-                · cases hS2
-                · exact storeTcbQueueLinks_runQueueStage hS2
-            split at h
-            · cases h
-            · rename_i st3 hS3
-              simp only [Except.ok.injEq, Prod.mk.injEq] at h
-              obtain ⟨-, -, rfl⟩ := h
-              exact (s1.trans s2).trans (storeTcbQueueLinks_runQueueStage hS3)
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨-, -, rfl⟩ := h
+          exact (storeObject_endpoint_runQueueStage hEp hS1).trans
+            (runQueueStage_of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st1 _))
   · cases h
   · cases h
 
-/-- The enqueue: an endpoint store and queue-link writes. -/
+/-- The enqueue: an endpoint store, then the thread linked into the ring. -/
 theorem endpointQueueEnqueue_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (h : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
@@ -288,28 +308,15 @@ theorem endpointQueueEnqueue_runQueueStage {endpointId : SeLe4n.ObjId} {isReceiv
       · split at h
         · cases h
         · split at h
+          · cases h
           · split at h
             · cases h
             · rename_i st1 hS1
+              cases h
               exact (storeObject_endpoint_runQueueStage hEp hS1).trans
-                (storeTcbQueueLinks_runQueueStage h)
-          · split at h
-            · cases h
-            · split at h
-              · cases h
-              · rename_i st1 hS1
-                split at h
-                · cases h
-                · rename_i st2 hS2
-                  exact ((storeObject_endpoint_runQueueStage hEp hS1).trans
-                    (storeTcbQueueLinks_runQueueStage hS2)).trans
-                    (storeTcbQueueLinks_runQueueStage h)
+                (runQueueStage_of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st1 _ _))
   · cases h
   · cases h
-
--- ============================================================================
--- Wake and deschedule
--- ============================================================================
 
 /-- The wake keeps the link agreement whichever thread it wakes. -/
 theorem enqueueRunnableOnCore_runQueueLinkStage (st : SystemState) (c : Concurrency.CoreId)
@@ -491,7 +498,7 @@ theorem notIdle_of_blocked {st : SystemState} (hD : st.currentDequeuedUnique)
 send, a call or a receive pops and wakes. -/
 def endpointHeadsWakeable (st : SystemState) : Prop :=
   ∀ epId ep, st.getEndpoint? epId = some ep → ∀ r,
-    ep.receiveQ.head = some r ∨ ep.sendQ.head = some r → st.currentNowhere r ∧ blockedIfTcb st r
+    ep.recvHead = some r ∨ ep.sendHead = some r → st.currentNowhere r ∧ blockedIfTcb st r
 
 /-- Between scheduling points every endpoint head is wakeable: a head is blocked
 (`queueHeadBlockedConsistent`), so no core runs it. -/
@@ -602,6 +609,20 @@ theorem updateTcb_objects_back_nonTcb {st : SystemState} {tid : SeLe4n.ThreadId}
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp h1] at h
       exact absurd (Option.some.inj h).symm (ho _)
   · rwa [SystemState.updateTcb_objects_ne _ _ _ _ hk hInv] at h
+
+/-- WS-WQ: a TCB write keeps every object that is no TCB where it was. -/
+theorem updateTcb_objects_fwd_nonTcb {st : SystemState} {tid : SeLe4n.ThreadId}
+    {f : TCB → TCB} (hInv : st.objects.invExt) {k : SeLe4n.ObjId} {o : KernelObject}
+    (ho : ∀ t, o ≠ .tcb t) (h : st.objects[k]? = some o) :
+    (st.updateTcb tid f).objects[k]? = some o := by
+  by_cases hk : tid.toObjId = k
+  · subst hk
+    cases hT : st.getTcb? tid with
+    | none => rwa [SystemState.updateTcb_eq_self_of_none hT]
+    | some t =>
+      rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hT] at h
+      exact absurd (Option.some.inj h).symm (ho _)
+  · rwa [SystemState.updateTcb_objects_ne _ _ _ _ hk hInv]
 
 /-- A TCB write that keeps the thread's IPC state keeps every endpoint head
 wakeable. -/
@@ -747,7 +768,6 @@ theorem descheduleThenOffWrite_runQueueEntryStage (st : SystemState)
       rw [hT] at e
       simp only [Option.map_some, Option.some.injEq] at e
       exact .inl (hReady x (e.trans (hRdy d y hT)))
-
 
 /-- **The cross-core call** of core `c`'s current thread: queue operations,
 IPC-state stores, the receiver's wake and the reply link, then the block of the
@@ -1146,13 +1166,13 @@ that links no reply makes its caller `Inactive` (seL4's `sendIPC`). -/
 def callKeepsCallerActive (st : SystemState) (endpointId : SeLe4n.ObjId)
     (payload : SendPayload) : Prop :=
   ∀ (ep : Endpoint) (r : SeLe4n.ThreadId), st.getEndpoint? endpointId = some ep →
-    ep.receiveQ.head = some r → callRendezvousLinks st r payload = true
+    ep.recvHead = some r → callRendezvousLinks st r payload = true
 
 /-- A call whose receiver it links keeps its caller active. -/
 theorem callKeepsCallerActive_of_head {st : SystemState} {endpointId : SeLe4n.ObjId}
     {payload : SendPayload} {rt : SeLe4n.ThreadId}
     (hHead : (match st.getEndpoint? endpointId with
-      | some ep => ep.receiveQ.head
+      | some ep => ep.recvHead
       | none => none) = some rt)
     (hLinks : callRendezvousLinks st rt payload = true) :
     callKeepsCallerActive st endpointId payload := by

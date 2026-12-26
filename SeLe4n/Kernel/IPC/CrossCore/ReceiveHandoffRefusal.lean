@@ -149,28 +149,26 @@ theorem receiveTransferCaps_handoffReadsKept
           _ _ _ _ _ _ _
           (fun _ _ _ _ _ _ hT h => h.ipcTransferSingleCap _ _ _ hT) h hK
 
-/-- A thread write that keeps what the hand-off reads of a thread keeps what it
-reads. -/
-theorem modifyTcb_handoffReadsKept {s s' : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hF : ∀ t, handoffView (.tcb (f t)) = handoffView (.tcb t)) (h : modifyTcb s tid f = .ok s') :
-    handoffReadsKept s' s := by
-  cases hT : lookupTcb s tid with
-  | none => unfold modifyTcb at h; rw [hT] at h; cases h
-  | some t =>
-    rw [modifyTcb_eq_stored _ hT] at h
-    cases h
-    exact handoffReadsKept_storedState (o0 := .tcb t) (lookupTcb_some_objects _ _ _ hT) (hF t)
+/-- **A ring link rewrite keeps what the hand-off reads**: a thread's ring
+links are nothing the hand-off reads. -/
+theorem handoffReadsKept_of_linkRewrite {st st' : SystemState}
+    (h : WaitRing.LinkRewrite st.objects st'.objects) : handoffReadsKept st' st := by
+  intro k
+  rcases h.2.2 k with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+  · rw [e]
+  · rw [h1, h2]; rfl
+
+/-- A head's ring links cleared keep what the hand-off reads. -/
+theorem handoffReadsKept_detachNtfnHead (s : SystemState) (h : SeLe4n.ThreadId) :
+    handoffReadsKept (detachNtfnHead s h) s :=
+  handoffReadsKept_of_linkRewrite (WaitRing.LinkRewrite.removeLinks s.objects h.word h.word)
 
 /-- **The endpoint-queue pop keeps what the hand-off reads**: an endpoint store
-and two queue-link writes. -/
+and the head's ring links cleared. -/
 theorem endpointQueuePopHead_handoffReadsKept {eid : SeLe4n.ObjId} {isRecv : Bool}
     {st st' : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
     (hStep : endpointQueuePopHead eid isRecv st = .ok (tid, tcb, st')) :
     handoffReadsKept st' st := by
-  have hQ : ∀ {s s' : SystemState} {t p pp n},
-      storeTcbQueueLinks s t p pp n = .ok s' → handoffReadsKept s' s :=
-    by intro s s' t p pp n h; unfold storeTcbQueueLinks at h
-       exact modifyTcb_handoffReadsKept (f := fun tcb => tcbWithQueueLinks tcb p pp n) (fun _ => rfl) h
   unfold endpointQueuePopHead SystemState.getObject? at hStep
   cases hObj : st.objects[eid]? with
   | none => simp [hObj] at hStep
@@ -178,38 +176,14 @@ theorem endpointQueuePopHead_handoffReadsKept {eid : SeLe4n.ObjId} {isRecv : Boo
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : (if isRecv then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some htcb =>
-          simp only [hLookup, storeObject_eq_storedState] at hStep
-          have hV1 : ∀ e : Endpoint, handoffReadsKept (storedState eid (.endpoint e) st) st :=
-            fun _ => handoffReadsKept_storedState hObj rfl
-          cases hNext : htcb.queueNext with
-          | none =>
-            simp only [hNext] at hStep
-            split at hStep
-            · cases hStep
-            · next st3 hFinal =>
-              simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨_, _, rfl⟩ := hStep
-              exact (hQ hFinal).trans (hV1 _)
-          | some nextTid =>
-            simp only [hNext] at hStep
-            split at hStep
-            · cases hStep
-            · next st2 hMid =>
-              split at hStep
-              · cases hStep
-              · next st3 hFinal =>
-                simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-                obtain ⟨_, _, rfl⟩ := hStep
-                split at hMid
-                · cases hMid
-                · exact ((hQ hFinal).trans (hQ hMid)).trans (hV1 _)
+      split at hStep
+      · cases hStep
+      · split at hStep
+        · cases hStep
+        · simp only [storeObject_eq_storedState, Except.ok.injEq, Prod.mk.injEq] at hStep
+          obtain ⟨_, _, rfl⟩ := hStep
+          exact (handoffReadsKept_detachNtfnHead _ _).trans
+            (handoffReadsKept_storedState hObj rfl)
 
 /-- **The hand-off donation's refusal after a granting caller's link**, read
 off the receive's entry state: the receiver's binding, the caller's context,
@@ -451,7 +425,7 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
     Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some sender =>
           match lookupTcb st sender with
           | some senderTcb =>
@@ -472,7 +446,7 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
     Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some sender =>
           match lookupTcb st sender with
           | some senderTcb =>
@@ -831,7 +805,7 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
       unfold SystemState.getEndpoint? at hE; split at hE <;> simp_all
     rw [hE] at h
     dsimp only at h ⊢
-    cases hH : ep.sendQ.head with
+    cases hH : ep.sendHead with
     | some sender =>
       rw [hH] at h
       dsimp only at h ⊢
@@ -840,7 +814,7 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
       | ok res =>
         obtain ⟨s', sTcb, st1⟩ := res
         rw [hPop] at h
-        have hHd : (if false = true then ep.receiveQ else ep.sendQ).head = some sender := hH
+        have hHd : ep.headOf false = some sender := hH
         have hEq := endpointQueuePopHead_popped_eq_head _ _ _ _ _ _ _ _ hEp hHd hPop
         have hL := endpointQueuePopHead_popped_tcb_eq_lookup _ _ _ _ _ _ _ _ hEp hHd hPop
         subst hEq

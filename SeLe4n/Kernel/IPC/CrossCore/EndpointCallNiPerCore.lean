@@ -181,8 +181,8 @@ theorem endpointQueuePopHead_preserves_projectionOnCore (ctx : LabelingContext)
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TCB) (c : CoreId)
     (hEndpointHigh : objectObservable ctx observer endpointId = false)
     (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hNextHigh : ∀ nextTid, headTcb.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false)
+    (hRingHigh : ∀ t, headTcb.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
     projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c := by
@@ -190,7 +190,7 @@ theorem endpointQueuePopHead_preserves_projectionOnCore (ctx : LabelingContext)
   have hMach := endpointQueuePopHead_machine_eq endpointId isReceiveQ st st' tid hStep
   exact projectStateOnCore_congr ctx observer
     (endpointQueuePopHead_preserves_projection ctx observer endpointId isReceiveQ st st' tid
-      headTcb hEndpointHigh hTidObjHigh hNextHigh hObjInv hStep)
+      headTcb hEndpointHigh hTidObjHigh hRingHigh hObjInv hStep)
     (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hSched]) (by rw [hMach])
 
 /-- Store preserves the per-core projection (object-store frame). -/
@@ -356,7 +356,7 @@ theorem endpointCallOnCore_call_path_NI_smp
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -373,8 +373,8 @@ theorem endpointCallOnCore_call_path_NI_smp
     (hReceiverObjHigh : objectObservable ctx observer receiver.toObjId = false)
     (hCallerHigh : threadObservable ctx observer caller = false)
     (hCallerObjHigh : objectObservable ctx observer caller.toObjId = false)
-    (hNextHigh : ∀ nextTid, recvTcb0.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false) :
+    (hRingHigh : ∀ t, recvTcb0.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer
       (endpointCallOnCore endpointId caller payload executingCore st).1 st := by
   intro c
@@ -416,6 +416,6 @@ theorem endpointCallOnCore_call_path_NI_smp
       storeTcbIpcStateAndMessage_preserves_projectionOnCore ctx observer st' st'' receiver .ready
         (some (sendPayloadMessage st caller payload)) c hReceiverObjHigh hInv' hStore]
   exact endpointQueuePopHead_preserves_projectionOnCore ctx observer endpointId true st st' receiver
-    recvTcb0 c hEndpointHigh hReceiverObjHigh hNextHigh hObjInv hPop
+    recvTcb0 c hEndpointHigh hReceiverObjHigh hRingHigh hObjInv hPop
 
 end SeLe4n.Kernel

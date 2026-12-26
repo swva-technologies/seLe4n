@@ -70,9 +70,9 @@ theorem endpointCallOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId
         · exact refl hInv
         · rename_i receiver _tcb st1 hPop
           have hRh : receiver = hd := endpointQueuePopHead_popped_eq_head _ true _ _ ep _ _ _
-            hEpO (by simpa using hHead) hPop
+            hEpO hHead hPop
           subst hRh
-          have F1 := (RecordsEndpointFrame.endpointQueuePopHead hInv hPop).core
+          have F1 := RecordsCoreFrame.endpointQueuePopHead hInv hPop
           split
           · exact refl hInv
           · rename_i st2 hRdy
@@ -96,9 +96,9 @@ theorem endpointCallOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId
         · exact refl hInv
         · rename_i receiver _tcb st1 hPop
           have hRh : receiver = hd := endpointQueuePopHead_popped_eq_head _ true _ _ ep _ _ _
-            hEpO (by simpa using hHead) hPop
+            hEpO hHead hPop
           subst hRh
-          have F1 := (RecordsEndpointFrame.endpointQueuePopHead hInv hPop).core
+          have F1 := RecordsCoreFrame.endpointQueuePopHead hInv hPop
           split
           · exact refl hInv
           · rename_i st2 hRC
@@ -118,7 +118,7 @@ theorem endpointCallOnCore {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId
         split
         · exact refl hInv
         · rename_i st2 hBlk
-          have F1 := (RecordsEndpointFrame.endpointQueueEnqueue hInv hEnq).core
+          have F1 := RecordsCoreFrame.endpointQueueEnqueue hInv hEnq
           have S2 := storeTcbIpcStateAndMessage F1.invExt hBlk (fun _ _ => .inr (by simp))
           have F3 := RecordsFrame.removeRunnableOnCore st2 caller c S2.invExt
           have F4 := RecordsFrame.recordSendCap _ caller payload.badge payload.grant payload.grantReply F3.invExt

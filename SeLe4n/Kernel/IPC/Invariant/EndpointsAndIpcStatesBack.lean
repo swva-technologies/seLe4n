@@ -262,7 +262,6 @@ theorem replyTransferOnCoreChecked_receiveLegFacts {ctx : LabelingContext}
             ⟨hXE, hXT⟩).trans ⟨hE, hT⟩
           exact ⟨B.queueHeadBlocked hQ1, B.ready hR1⟩
 
-
 /-- **A whole cross-core reply adds no endpoint**: the reply leg writes none
 (`endpointReplyOnCore_endpoint_backward`), and the donation return writes
 no endpoint. -/

@@ -92,12 +92,12 @@ theorem capTransferInert_of_W (st : SystemState) (endpointId : SeLe4n.ObjId)
 /-- **The take of a blocked sender reads every CNode where the receive found
 it**: its pop, the sender's wake and the receiver's message write no CNode. -/
 theorem getCNode?_receiveTake (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver s : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (msg : IpcMessage)
+    (receiver s : SeLe4n.ThreadId) (msg : IpcMessage)
     (core : Concurrency.CoreId) (id : SeLe4n.ObjId) :
-    ((wakeThread ((storePopHead st endpointId false s next).updateTcb s receiverReady) s
+    ((wakeThread ((storePopHead st endpointId s).updateTcb s receiverReady) s
       core).1.updateTcb receiver (callReceiverTcb msg)).getCNode? id = st.getCNode? id := by
-  have a1 := ipcBufferReadsAgree_storePopHead st endpointId false s next
-  generalize storePopHead st endpointId false s next = P at a1
+  have a1 := ipcBufferReadsAgree_storePopHead st endpointId s
+  generalize storePopHead st endpointId s = P at a1
   have a2 := ipcBufferReadsAgree_updateTcb P s receiverReady
     (fun t => by unfold receiverReady TCB.setIpcState; exact ⟨rfl, rfl⟩)
   generalize P.updateTcb s receiverReady = Q at a2
@@ -120,7 +120,7 @@ sender a receive dequeues (`receiveCapRequest`) transfers nothing to the
 receiver's side. -/
 theorem capTransferInert_receiveCapRequest_of_W (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (s : SeLe4n.ThreadId) (sTcb : TCB)
-    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendHead = some s)
     (hS : st.getTcb? s = some sTcb)
     (hW : receiverTransferInertW st endpointId receiver sTcb = true) :
     capTransferInert st endpointId (receiverCapTarget? st receiver)

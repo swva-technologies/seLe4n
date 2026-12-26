@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Безпека" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="Версія" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="Версія" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Ліцензія" /></a>
 </p>
@@ -158,11 +158,11 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
 
 | Атрибут | Значення |
 |---------|----------|
-| **Версія** | `0.37.198` |
+| **Версія** | `0.37.201` |
 | **Тулчейн Lean** | `v4.37.1` |
-| **Продуктовий код (Lean LoC)** | 715 924 рядки у 778 файлах |
-| **Тестовий код (Lean LoC)** | 86 156 рядків у 66 тест-сьютах |
-| **Доведені декларації** | 27 545 декларацій theorem/lemma (нуль sorry/axiom) |
+| **Продуктовий код (Lean LoC)** | 671 792 рядки у 778 файлах |
+| **Тестовий код (Lean LoC)** | 85 423 рядки у 66 тест-сьютах |
+| **Доведені декларації** | 26 662 декларації theorem/lemma (нуль sorry/axiom) |
 | **Крейти Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (обгортки простору користувача), `sele4n-hal` (апаратний шар ядра), `sele4n-lean-runtime` (середовище виконання Lean, яке компонують ядро й програми користувача) і хостовий тест `sele4n-lean-boundary` |
 | **Цільове обладнання** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Лінії завантаження** | Кожна лінія QEMU спершу завантажує образ Raspberry Pi 5 на машині `raspi5b` з [rpi5_machine](https://github.com/hatter6822/rpi5_machine), потім образ `virt` на машині `virt` QEMU |
@@ -244,7 +244,7 @@ seLe4n організовано як багаторівневі контракт
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
@@ -326,6 +326,9 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 дослівно в [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md). У
 двійковому файлі ядра немає стороннього коду, що компонується під час
 виконання, — HAL є `#![no_std]` і використовує лише `core::*`.
+
+Виняток — крейти простору користувача `sele4n-types`, `sele4n-abi` і `sele4n-sys`
+в `rust/`: вони та внески до них поширюються за ліцензією MIT.
 
 ---
 

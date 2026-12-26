@@ -93,12 +93,13 @@ def pickOp (x : Nat) : ProbeOp :=
 def pickThreadId (threadCount : Nat) (x : Nat) : SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofNat ((x % threadCount) + 1)
 
-/-- WS-H12a: Endpoint consistency check using dual-queue fields only.
-An endpoint is consistent if sendQ and receiveQ have matching head/tail emptiness. -/
-def endpointConsistencyHolds (ep : Endpoint) : Bool :=
-  -- Head and tail agree on emptiness for both queues
-  (ep.sendQ.head.isNone == ep.sendQ.tail.isNone) &&
-  (ep.receiveQ.head.isNone == ep.receiveQ.tail.isNone)
+/-- WS-H12a, WS-WQ: endpoint consistency check on the ring: an endpoint whose
+ring has a first waiter names a thread linked both ways on it (its tail, the
+first waiter's predecessor, is present). -/
+def endpointConsistencyHolds (st : SystemState) (ep : Endpoint) : Bool :=
+  match ep.waitHead with
+  | none => true
+  | some h => (st.getTcb? h).any fun t => t.waitPrev.isSome && t.waitNext.isSome
 
 /-- WS-F7/D2f: Object ID inventory includes endpoint, notification, and CNode. -/
 def probeInvariantObjectIds (threadCount : Nat) : List SeLe4n.ObjId :=
@@ -117,10 +118,10 @@ def checkStateInvariants (threadCount : Nat) (st : SystemState) : Except String 
 def checkEndpointConsistency (st : SystemState) : Except String Unit := do
   match st.objects[probeEndpointId]? with
   | some (.endpoint ep) =>
-      if endpointConsistencyHolds ep then
+      if endpointConsistencyHolds st ep then
         .ok ()
       else
-        .error s!"endpoint invariant mismatch: sendQ={toString ep.sendQ}, receiveQ={toString ep.receiveQ}"
+        .error s!"endpoint invariant mismatch: waitHeadCode={ep.waitHeadCode}, receiversWait={ep.receiversWait}"
   | some obj => .error s!"probe endpoint object changed unexpectedly: {toString obj}"
   | none => .error "probe endpoint object missing"
   -- WS-F7: verify notification object still exists and has valid state
@@ -188,7 +189,7 @@ def stepOp (op : ProbeOp) (tid : SeLe4n.ThreadId) (st : SystemState) : StepOutco
     | some (.tcb tcb) => tcb.ipcState != .ready
     | _ => false
   match op with
-  -- WS-G7: migrated to dual-queue operations
+  -- WS-G7: migrated to wait-ring operations
   | .send =>
       if threadBlocked == true then .expectedFailure .endpointStateMismatch
       else match SeLe4n.Testing.ipcSendKernelUnder SeLe4n.Kernel.harnessLabelingContext .send probeEndpointId tid (.frame none false true) st with

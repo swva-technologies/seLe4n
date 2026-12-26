@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Testing.Helpers
 import SeLe4n.Kernel.API
 import SeLe4n.Kernel.Architecture.VSpace
 import SeLe4n.Model.State
@@ -3150,34 +3151,32 @@ private def runThreadFinaliseChecks : IO Unit := do
       | .error e => assertBool s!"the carved threads' {name} on the carved endpoint blocks (got {repr e})" false
       | .ok st => do
         let queueOf (s : SystemState) := (s.getEndpoint? epId).map fun ep =>
-          if isRecv then ep.receiveQ else ep.sendQ
+          (ep.headOf isRecv, SeLe4n.Testing.ringTail s ep)
         let blockedAt (s : SystemState) (oid : Nat) :=
           (s.getTcb? (.ofNat oid)).map (·.ipcState) == some blocked
         assertBool s!"setup: the three carved threads wait {name} on the carved endpoint in carve order"
-          (queueOf st == some { head := some ⟨960⟩, tail := some ⟨962⟩ } &&
+          (queueOf st == some (some ⟨960⟩, some ⟨962⟩) &&
             blockedAt st 960 && blockedAt st 961 && blockedAt st 962)
         match runAll st [decodeDelete 13] with
         | .error e => assertBool s!"deleting the middle {name} thread's last capability succeeds (got {repr e})" false
         | .ok st1 => do
           assertBool s!"deleting a thread's last capability while it waits {name} mid-queue cancels it off the queue and retires it, its neighbours linked and still blocked"
             (!storedAt st1 961 && !recordsChildAt st1 carveUt 961 &&
-              queueOf st1 == some { head := some ⟨960⟩, tail := some ⟨962⟩ } &&
-              (st1.getTcb? ⟨960⟩).map (·.queueNext) == some (some ⟨962⟩) &&
-              (match (st1.getTcb? ⟨962⟩).map (·.queuePPrev) with
-                | some (some (QueuePPrev.tcbNext p)) => p == ⟨960⟩
-                | _ => false) &&
+              queueOf st1 == some (some ⟨960⟩, some ⟨962⟩) &&
+              (st1.getTcb? ⟨960⟩).map (·.waitNext) == some (some ⟨962⟩) &&
+              (st1.getTcb? ⟨962⟩).map (·.waitPrev) == some (some ⟨960⟩) &&
               blockedAt st1 960 && blockedAt st1 962)
           match runAll st1 [decodeDelete 12] with
           | .error e => assertBool s!"deleting the head {name} thread's last capability succeeds (got {repr e})" false
           | .ok st2 => do
             assertBool s!"deleting the head {name} thread's last capability retires it and leaves the tail alone at the queue"
-              (!storedAt st2 960 && queueOf st2 == some { head := some ⟨962⟩, tail := some ⟨962⟩ } &&
+              (!storedAt st2 960 && queueOf st2 == some (some ⟨962⟩, some ⟨962⟩) &&
                 blockedAt st2 962)
             match runAll st2 [decodeDelete 14] with
             | .error e => assertBool s!"deleting the last {name} thread's last capability succeeds (got {repr e})" false
             | .ok st3 =>
               assertBool s!"deleting the last {name} thread's last capability retires it and empties the queue"
-                (!storedAt st3 962 && queueOf st3 == some {})
+                (!storedAt st3 962 && queueOf st3 == some (none, none))
   -- A ready thread holding a delivered message it has not yet read is
   -- finalised and retired, its message dropped with it (seL4 keeps a delivered
   -- message only in the receiver's registers and IPC buffer); so is a
@@ -3470,7 +3469,7 @@ private def runReplyFinaliseChecks : IO Unit := do
         assertBool "deleting a stashing receiver's last capability cancels its receive and retires it, the reply stashed by no thread"
           (!storedAt st1 960 && !recordsChildAt st1 carveUt 960 && storedAt st1 961 &&
             !SystemState.replyIsStashed st1 ⟨961⟩ &&
-            (st1.getEndpoint? (SeLe4n.ObjId.ofNat 962)).map (·.receiveQ) == some {})
+            (st1.getEndpoint? (SeLe4n.ObjId.ofNat 962)).map (·.waitHead) == some none)
   -- A reply heading a stack whose pop would not commit — here the context does
   -- not name it back as its head, nor any thread as its holder — is not
   -- finalised: checks before writes, its delete keeps the reply and its caller.

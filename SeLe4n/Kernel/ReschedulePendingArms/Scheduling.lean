@@ -72,12 +72,13 @@ theorem updatePrioritySource_bindingsAgree (st : SystemState) (tid : SeLe4n.Thre
   unfold SchedContext.PriorityManagement.updatePrioritySource
   exact bindingsAgree.updateTcb (f := fun t => { t with priority := p }) hInv (fun _ => rfl)
 
-/-- WS-WQ: a step inside the notification unlink's reach moves no key input: a
-key reads no ring link and no notification. -/
-theorem keyInputsEq_of_ntfnUnlinkReach {pre post : SystemState} (h : ntfnUnlinkReach pre post) :
+/-- WS-WQ: a ring write moves no key input: a key reads no ring link, no
+notification and no endpoint. -/
+theorem keyInputsEq_of_ringRewriteReach {pre post : SystemState} (h : ringRewriteReach pre post) :
     keyInputsEq pre post := fun k => by
-  rcases h.2 k with e | ⟨n, n', h0, h1, -⟩ | ⟨t, t', h0, h1, r⟩
+  rcases h.2 k with e | ⟨n, n', h0, h1, -⟩ | ⟨ep, c, h0, h1⟩ | ⟨t, t', h0, h1, r⟩
   · rw [e]
+  · rw [h0, h1]; rfl
   · rw [h0, h1]; rfl
   · rw [h0, h1]; obtain ⟨_, _, _, _, rfl⟩ := r; rfl
 
@@ -88,7 +89,7 @@ theorem reprioritiseThread_keyInputsEqExcept (st : SystemState) (tid : SeLe4n.Th
     (hT : st.getTcb? tid = some tcb) :
     keyInputsEqExcept tid st (SchedContext.PriorityManagement.reprioritiseThread st tid tcb p) :=
   (updatePrioritySource_keyInputsEqExcept st tid tcb p hInv hT).trans_keyInputsEq
-    (keyInputsEq_of_ntfnUnlinkReach
+    (keyInputsEq_of_ringRewriteReach
       (SchedContext.PriorityManagement.reprioritiseThread_reach st tid tcb p hInv))
 
 /-- WS-WQ: ...and no binding. -/

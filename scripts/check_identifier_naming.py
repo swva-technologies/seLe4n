@@ -1531,7 +1531,7 @@ EXTENSIONLESS_STRIPPERS = {
 }
 
 EXTENSIONLESS_NO_SCAN = {
-    "LICENSE": "GPLv3 licence text; prose, and not ours to reword",
+    "LICENSE": "licence text; prose, and not ours to reword",
     "lean-toolchain": "a toolchain pin; the version string IS the content",
 }
 

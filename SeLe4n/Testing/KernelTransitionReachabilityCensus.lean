@@ -1195,7 +1195,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.endpointSendDual
   , `SeLe4n.Kernel.endpointSendDualChecked
   , `SeLe4n.Kernel.endpointSendDualWithCaps
-  , `SeLe4n.Kernel.endpointSweepBody
   , `SeLe4n.Kernel.ensureRunnable
   , `SeLe4n.Kernel.faultAbandon
   -- WS-ZA ZA6.31: a specification the fault, unknown-syscall and FP/SIMD
@@ -1387,23 +1386,8 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.scheduleOrIdleOnCore
   , `SeLe4n.Kernel.setLockAt
   , `SeLe4n.Kernel.setThreadCpuAffinityOp
-  -- WS-ZA ZA6.34: the enqueue's store statement over an `Option` tail, proven
-  -- equal to the code form the block paths run (`storeEndpointEnqueueCode_eq`),
-  -- which decodes the tail by a match and builds no cell for it.
-  , `SeLe4n.Kernel.storeEndpointEnqueue
-  -- The call rendezvous's statements over an `Option` successor, proven equal
-  -- to the code forms the call arms run (`storeCallRendezvousCode_eq`,
-  -- `performCallRendezvousCode_eq`, `performCallDonatingCode_eq`).
-  , `SeLe4n.Kernel.storeCallRendezvous
-  , `SeLe4n.Kernel.performCallRendezvous
-  , `SeLe4n.Kernel.performCallDonating
-  -- WS-ZA ZA6.34: the send rendezvous's store statement over an `Option`
-  -- successor, proven equal to the code form the general send runs
-  -- (`storeSendRendezvousCode_eq`).
-  , `SeLe4n.Kernel.storeSendRendezvous
   , `SeLe4n.Kernel.storeTcbIpcState_fromTcb
   , `SeLe4n.Kernel.storeTcbPendingMessage
-  , `SeLe4n.Kernel.sweptAndRestored
   -- WS-ZA ZA6.35: the carve's words form and its scrub, proven equal to the
   -- code form the dispatch runs off the request's words
   -- (`untypedRetypePerformCode_eq`, `CarveRequest.scrubAtW_eq`).  The
@@ -1443,7 +1427,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- `fpAccessEntryCommitted_eq`).
   , `SeLe4n.Kernel.unknownSyscallEntryStep
   , `SeLe4n.Kernel.withOutgoingContextChecked
-  , `SeLe4n.Kernel.withObjects
   -- Its reporting twin, whose refusal reports the state the receive's busy
   -- reply cancel committed (`endpointReceiveCheckedArmR`,
   -- `dispatchOperandCheckedR`): a specification form the compiled arms are

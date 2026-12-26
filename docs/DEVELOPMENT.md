@@ -322,7 +322,12 @@ the image's entry and its `device_tree_address` / `device_tree_end` are
 `link.ld`'s `.dtb_window` — and `rpi5_boot_files.py check` refuses a key it
 does not set, so add a firmware option there, not by hand.  The script ends by
 printing the image's size and section map (`kernel_image_report.py`, BP5.4),
-which CI appends to the job summary and uploads with the boot files.
+which CI appends to the job summary and uploads with the boot files.  The JSON
+also carries the commit built and `lean_compiled_source`, the production
+declarations whose compiled code the image's roots reach, with their source
+lines; the archive lane's survivors check has the compiled-reach gate write
+that listing (`--source`), so run the script through
+`scripts/test_lean_aarch64_archive.sh`.
 **Both boot entries reach EL1 through `boot.S`'s `.L_enter_el1`** (BP5.5):
 the RPi5 firmware enters at EL2 and QEMU's `virt` at EL1.  The routine is pinned
 item for item by `build.rs`'s `EL1_ENTRY_ROUTINE`, so change the two together,
@@ -489,7 +494,7 @@ SeLe4n/Machine.lean              Machine state primitives
 SeLe4n/Model/                    Object types, kernel/system state, builder, freeze
 SeLe4n/Kernel/Scheduler/         Scheduler transitions, ready queues, liveness
 SeLe4n/Kernel/Capability/        CSpace/capability ops + invariants
-SeLe4n/Kernel/IPC/               Endpoint/notification IPC, dual-queue, capability transfer
+SeLe4n/Kernel/IPC/               Endpoint/notification IPC, wait rings, capability transfer
 SeLe4n/Kernel/Lifecycle/         Thread suspend/resume, retype, cleanup
 SeLe4n/Kernel/Service/           Service orchestration + policy
 SeLe4n/Kernel/Architecture/      ARM64 page tables, exceptions, interrupts, TLB/cache,
@@ -789,7 +794,7 @@ Copy the checklist in [`CLAUDE.md`](../CLAUDE.md) *PR checklist* into the PR bod
 | `bracket nesting level exceeded maximum of 256` | deep `do`-chain in a suite | split into per-area helpers (`CLAUDE.md`) |
 | Tier 0 naming gate passes locally, fails in CI | gate reads the git index | `git add` first, then re-run |
 | `check_version_sync.sh` fails | a version site missed | `./scripts/bump_version.sh <version>` |
-| `docs/codebase_map.json is stale` | Lean sources changed after the last sync | `python3 scripts/generate_codebase_map.py --pretty` |
+| `docs/codebase_map.json is stale` (Tier 0) | Lean sources changed after the last sync | `./scripts/sync_documentation_metrics.sh` in the same pull request |
 | `LARGE_FILES.md 'Known large files' differs` | a file crossed the 10% tolerance | `./scripts/find_large_lean_files.sh --format bullets`, replace the block in `docs/agent_guide/LARGE_FILES.md` |
 | Cross build fails but `cargo check` was clean | `check` never reaches codegen | that is the point — fix the `asm!` or the encoding |
 | A `TLBI *OS` wrapper halts the core | FEAT_TLBIOS is ARMv8.4-A; Cortex-A76 is ARMv8.2-A | use the `*IS` variant; the `*OS` path is fail-closed by design |
@@ -854,7 +859,8 @@ python3 scripts/report_current_state.py
 
 ## 14. Third-party code
 
-seLe4n is GPLv3+ (see [`../LICENSE`](../LICENSE)). The Rust workspace pulls a
+seLe4n is GPLv3+ (see [`../LICENSE`](../LICENSE)), except the MIT-licensed
+user-space crates `sele4n-types`, `sele4n-abi` and `sele4n-sys`. The Rust workspace pulls a
 small set of **build-time only** crates (`cc`, `find-msvc-tools`, `shlex`) to
 assemble ARM64 boot assembly; **no third-party code is linked into the runtime
 kernel binary.** Their upstream MIT notices are reproduced verbatim in

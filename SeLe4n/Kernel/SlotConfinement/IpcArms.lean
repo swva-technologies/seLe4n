@@ -131,7 +131,7 @@ theorem endpointCallCrossCoreDispatch_confinedToCores (endpointId : SeLe4n.ObjId
       | none => simp only []; exact hCaps
       | some ep =>
         simp only []
-        cases hHead : ep.receiveQ.head with
+        cases hHead : ep.recvHead with
         | none => simp only []; exact hCaps
         | some receiverTid =>
           simp only []
@@ -1577,7 +1577,7 @@ theorem endpointSendDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     split <;> exact observableSlotsConfinedToCores_of_eq _ rfl
   | some ep =>
     simp only []
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       -- Block path: the sender stops on the core it is running on.
       simp only []
@@ -1608,10 +1608,10 @@ theorem endpointSendDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
         · next st2 hMsgR =>
           have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
             (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-          have hPopHead : ep.receiveQ.head = some recvTid := by
+          have hPopHead : ep.recvHead = some recvTid := by
             have h := endpointQueuePopHead_returns_head endpointId true st ep recvTid
               st1 hEpObj hPop
-            simpa using h
+            simpa [Endpoint.headOf] using h
           have hRecv : recvTid = headRecv := by
             rw [hHead] at hPopHead; simpa using hPopHead.symm
           have hInv1 : st1.objects.invExt :=

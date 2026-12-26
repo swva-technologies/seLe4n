@@ -471,7 +471,7 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
   -- The record's fields.
   have kq := kc5y.trans (kc5.trans k2)
   simp only [TCB.cancelKey, TCB.quietKey, TCB.bindKey, Prod.mk.injEq] at kq
-  obtain ⟨q2, q3, q4, q5, q6, q7⟩ := kq
+  obtain ⟨q2, q6, q7⟩ := kq
   obtain ⟨n1, n2, r1, r2, r3⟩ := readyThread_unlinked C7.1 hX7 q2
   refine ⟨t8, (SystemState.getTcb?_eq_some_iff _ _ _).mp hX8, ?_, ?_, hHeld8⟩
   · have htid : t8.tid = t5y.tid := by have e := congrArg TCB.tid e8; exact e

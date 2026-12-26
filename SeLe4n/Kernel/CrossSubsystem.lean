@@ -52,192 +52,21 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- T5-I helper: Collect all ThreadIds reachable via `queueNext` from a starting
-    thread, with bounded fuel to ensure termination. Returns `some` with the list
-    of valid ThreadIds on success, or `none` on fuel exhaustion (AE5-A/U-22).
-
-    AE5-A (U-22): Changed return type from `List ThreadId` to `Option (List ThreadId)`.
-    Previously, fuel exhaustion silently returned `[]`, masking truncated queues.
-    Now, fuel exhaustion returns `none`, allowing callers to treat it as an
-    invariant violation. The fuel-sufficiency argument (via `tcbQueueChainAcyclic`)
-    ensures `none` is unreachable in well-formed states.
-
-    Takes the objects table directly (not SystemState) to ensure the predicate
-    is independent of non-object state fields (machine, scheduler, etc.). -/
-private noncomputable def collectQueueMembers
-    (objects : SeLe4n.Model.ObjectStore)
-    (start : Option SeLe4n.ThreadId)
-    (fuel : Nat) : Option (List SeLe4n.ThreadId) :=
-  match fuel, start with
-  | 0, some _ => none  -- AE5-A: fuel exhaustion → signal invariant violation
-  | _, none => some []
-  | fuel + 1, some tid =>
-    match objects[tid.toObjId]? with
-    | some (.tcb tcb) => (collectQueueMembers objects tcb.queueNext fuel).map (tid :: ·)
-    | _ => some [tid]  -- tid exists but not a TCB (should not happen in well-formed state)
-
-/-- V4-A: When the starting thread is `none`, `collectQueueMembers` returns `some []`.
-    Public bridge lemma for boot-phase proofs that need to discharge interior
-    queue member goals when queue heads are empty. -/
-theorem collectQueueMembers_none (objects : SeLe4n.Model.ObjectStore)
-    (fuel : Nat) : collectQueueMembers objects none fuel = some [] := by
-  cases fuel <;> rfl
-
-/-- WS-ZA ZA5.11: **the walk reads only each object's queue link** — which
-objects are TCBs and, of those, the next link — so two stores that agree there
-walk alike, whatever else their TCBs hold. -/
-theorem collectQueueMembers_congr_queueNext
-    (o o' : SeLe4n.Model.ObjectStore)
-    (h : ∀ k : SeLe4n.ObjId,
-      (o'[k]?).map (fun x => match x with | .tcb t => some t.queueNext | _ => none) =
-        (o[k]?).map (fun x => match x with | .tcb t => some t.queueNext | _ => none)) :
-    ∀ (fuel : Nat) (start : Option SeLe4n.ThreadId),
-      collectQueueMembers o' start fuel = collectQueueMembers o start fuel := by
-  intro fuel
-  induction fuel with
-  | zero => intro start; cases start <;> rfl
-  | succ n ih =>
-    intro start
-    cases start with
-    | none => rfl
-    | some tid =>
-      have hk := h tid.toObjId
-      simp only [collectQueueMembers]
-      cases h2 : o'[tid.toObjId]? with
-      | none =>
-        rw [h2] at hk
-        cases h1 : o[tid.toObjId]? with
-        | none => rfl
-        | some _ => rw [h1] at hk; cases hk
-      | some x' =>
-        rw [h2] at hk
-        cases h1 : o[tid.toObjId]? with
-        | none => rw [h1] at hk; cases hk
-        | some x =>
-          rw [h1] at hk
-          cases x' <;> cases x <;> simp at hk <;> first | rfl | (simp only [hk, ih])
-
--- ============================================================================
--- W2-D (M-6): collectQueueMembers fuel sufficiency
--- ============================================================================
-
-/-- W2-D (M-6) + AE5-A (U-22): Fuel sufficiency argument for `collectQueueMembers`.
-
-    `collectQueueMembers` traverses a linked-list queue via `queueNext` pointers
-    with `st.objects.size` as fuel. On fuel exhaustion (fuel=0 with `some` start),
-    it returns `none` to signal an invariant violation (AE5-A). The IPC invariant
-    `tcbQueueChainAcyclic` ensures:
-
-    1. **No cycles**: every queue traversal visits distinct threads.
-    2. **Bounded length**: queue length ≤ number of TCBs ≤ `objects.size`.
-    3. **Fuel sufficiency**: with fuel = `objects.size` and at most `objects.size`
-       distinct threads, the traversal completes before fuel exhaustion.
-
-    The formal connection relies on the `QueueNextPath` inductive predicate from
-    `IPC/Invariant/Defs.lean`, which captures the acyclicity property. Each step
-    of `collectQueueMembers` consumes 1 fuel and visits 1 unique thread (by
-    acyclicity). Since there are at most `objects.size` threads, the traversal
-    terminates naturally (via `none` queueNext or non-TCB) before fuel reaches 0,
-    so `collectQueueMembers` always returns `some _` (never `none`) for well-formed
-    states.
-
-    **Security caveat**: If `collectQueueMembers` returns `none` (fuel exhaustion),
-    the `noStaleEndpointQueueReferences` invariant becomes vacuously true for that
-    queue's interior members. This is safe ONLY because the fuel-sufficiency argument
-    ensures `none` is unreachable. If fuel were ever reduced below `objects.size`,
-    stale interior references could go undetected.
-
-    **Why not a formal proof**: The `tcbQueueChainAcyclic` invariant operates on
-    `QueueNextPath` (an inductive path predicate), while `collectQueueMembers`
-    operates on `queueNext` field traversal. Connecting these requires showing
-    that `collectQueueMembers` produces a `QueueNextPath`-compatible traversal,
-    which involves non-trivial infrastructure. The per-element validity guaranteed
-    by `noStaleEndpointQueueReferences` is the operationally relevant property. -/
--- AF4-C (AF-07): Fuel-sufficiency formal argument sketch:
---   Given `tcbQueueChainAcyclic st` and `collectQueueMembers` with
---   fuel = `st.objects.size`:
---   1. Acyclicity ⟹ chain visits each thread at most once
---   2. Each visited thread is stored in `objects` (by `noStaleEndpointQueueReferences`)
---   3. Therefore chain length ≤ `objects.size` = fuel
---   Formalizing requires a `QueueNextPath` inductive bridge that connects
---   the path predicate to `queueNext` field traversal. This is the sole
---   remaining TPI-DOC item for the IPC subsystem.
--- TPI-DOC / AJ-L08: fuel-sufficiency formal connection to `tcbQueueChainAcyclic`
--- recorded as a post-1.0 hardening candidate; registered in `docs/REGISTERED_DEBT.md`
--- (Registered debt index, C.1). Closure requires connecting `QueueNextPath` (inductive path
--- predicate) to `queueNext` field traversal in `collectQueueMembers`. See INFO-06.
-theorem collectQueueMembers_fuel_sufficiency_documented
-    (objects : SeLe4n.Model.ObjectStore)
-    (start : Option SeLe4n.ThreadId) :
-    -- When start is none, result is some [] regardless of fuel
-    start = none → collectQueueMembers objects start objects.size = some [] := by
-  intro h; subst h; exact collectQueueMembers_none objects objects.size
-
-/-- INFO-06 / Y2-G + AE5-A: When `collectQueueMembers` succeeds (returns `some`),
-the result list length is bounded by the fuel parameter. This holds trivially
-by structural recursion: each recursive call consumes 1 fuel and appends at
-most 1 element. Combined with the informal argument that `tcbQueueChainAcyclic`
-ensures at most `objects.size` unique threads, this supports the fuel-sufficiency
-argument without requiring the full `QueueNextPath` connection. -/
-theorem collectQueueMembers_length_bounded
-    (objects : SeLe4n.Model.ObjectStore)
-    (start : Option SeLe4n.ThreadId) (fuel : Nat) (result : List SeLe4n.ThreadId) :
-    collectQueueMembers objects start fuel = some result →
-    result.length ≤ fuel := by
-  induction fuel generalizing start result with
-  | zero =>
-    cases start with
-    | none => unfold collectQueueMembers; intro h; cases h; simp
-    | some _ => unfold collectQueueMembers; intro h; cases h
-  | succ n ih =>
-    cases start with
-    | none =>
-      unfold collectQueueMembers; intro h; cases h; simp
-    | some tid =>
-      unfold collectQueueMembers
-      cases objects[tid.toObjId]? with
-      | none => intro h; cases h; simp
-      | some obj =>
-        cases obj with
-        | tcb tcb =>
-          intro h
-          match hRec : collectQueueMembers objects tcb.queueNext n with
-          | none => simp [hRec, Option.map] at h
-          | some tail =>
-            simp [hRec, Option.map] at h; subst result
-            simp only [List.length_cons]
-            exact Nat.succ_le_succ (ih tcb.queueNext tail hRec)
-        | _ => intro h; cases h; simp
-
-/-- R4-E.1 + T5-I (M-CS-1): No endpoint queue references a non-existent TCB.
-    For every endpoint object, every ThreadId reachable via the intrusive
-    `queueNext` chain from the queue head must reference an existing TCB
-    in the objects store. This extends the original head/tail-only check
-    to cover interior queue members as well.
-
-    The traversal is bounded by `st.objects.size` (the maximum number of
-    distinct TCBs), ensuring termination. -/
+/-- R4-E.1: No endpoint wait ring references a non-existent TCB.
+    For every endpoint object, the first waiter of its wait ring must reference
+    an existing object in the store.  The waiters after it are reached through
+    TCB links, which `waitRingsConsistent` keeps pointing at live TCBs. -/
 def noStaleEndpointQueueReferences (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
     st.objects[oid]? = some (.endpoint ep) →
-    -- Head/tail validity (original R4-E.1)
-    (∀ tid, ep.sendQ.head = some tid → st.objects[tid.toObjId]? ≠ none) ∧
-    (∀ tid, ep.sendQ.tail = some tid → st.objects[tid.toObjId]? ≠ none) ∧
-    (∀ tid, ep.receiveQ.head = some tid → st.objects[tid.toObjId]? ≠ none) ∧
-    (∀ tid, ep.receiveQ.tail = some tid → st.objects[tid.toObjId]? ≠ none) ∧
-    -- T5-I + AE5-A: Interior member validity with fuel-exhaustion detection
-    -- collectQueueMembers must succeed (some) AND all members must be valid
-    (∀ members, collectQueueMembers st.objects ep.sendQ.head st.objects.size = some members →
-      ∀ tid, tid ∈ members → st.objects[tid.toObjId]? ≠ none) ∧
-    (∀ members, collectQueueMembers st.objects ep.receiveQ.head st.objects.size = some members →
-      ∀ tid, tid ∈ members → st.objects[tid.toObjId]? ≠ none)
+    ∀ tid, ep.waitHead = some tid → st.objects[tid.toObjId]? ≠ none
 
 /-- T5-H (L-NEW-3): No notification wait queue references a non-existent TCB.
     For every notification object, both ends of its wait queue
     (`Notification.queueEnds`) must reference an existing object in the store.
     This prevents deleted TCB IDs from persisting in notification wait queues;
     the waiters between the ends are reached through TCB links, which
-    `notificationWaiterConsistent` keeps pointing at live TCBs. -/
+    `waitRingsConsistent` keeps pointing at live TCBs. -/
 def noStaleNotificationWaitReferences (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (notif : Notification),
     st.objects[oid]? = some (.notification notif) →
@@ -1397,20 +1226,6 @@ theorem removeRunnable_preservesFieldsOutside (st : SystemState) (tid : SeLe4n.T
     | rfl
     | exact (hf (by decide)).elim
 
-theorem storeTcbQueueLinks_preservesFieldsOutside
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  split at hStep
-  · cases hStep
-  · split at hStep
-    · cases hStep
-    · rename_i st₁ hStore
-      cases hStep
-      exact storeObject_preservesFieldsOutside_ipc _ _ _ _ hStore
-
 /-- WS-ZA ZA4.7: recording a blocking sender's badge and grant bit writes only
 its TCB. -/
 theorem recordSendCap_preservesFieldsOutside (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -1448,79 +1263,28 @@ theorem storeTcbReceiveComplete_preservesFieldsOutside
       cases hStep
       exact storeObject_preservesFieldsOutside_ipc _ _ _ _ hStore
 
+/-- WS-WQ: an endpoint ring write changes the object store and nothing else. -/
+theorem EndpointRingWrite.preservesFieldsOutside_ipc {st st' : SystemState}
+    {e : SeLe4n.ObjId} (w : EndpointRingWrite st st' e) :
+    preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
+  have hO : StateField.objects ∈ ipcEndpointOp_modifiedFields := by decide
+  intro f hf
+  rw [w.rest]
+  cases f <;> first | exact absurd hO hf | rfl
+
 theorem endpointQueuePopHead_preservesFieldsOutside
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (st st' : SystemState)
     (tid : SeLe4n.ThreadId) (headTcb : TCB)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
-    preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  dsimp only at hStep
-  split at hStep
-  · split at hStep
-    · cases hStep
-    · split at hStep
-      · cases hStep
-      · split at hStep
-        · cases hStep
-        · rename_i st₁ hStore
-          split at hStep
-          · cases hStep
-          · rename_i st₂ hRelink
-            split at hStep
-            · cases hStep
-            · rename_i st₃ hLinks
-              simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨-, -, hEq⟩ := hStep
-              subst hEq
-              refine preservesFieldsOutside_trans
-                (storeObject_preservesFieldsOutside_ipc _ _ _ _ hStore) ?_
-              refine preservesFieldsOutside_trans ?_
-                (storeTcbQueueLinks_preservesFieldsOutside _ _ _ _ _ _ hLinks)
-              split at hRelink
-              · cases hRelink
-                exact preservesFieldsOutside_refl _ _
-              · split at hRelink
-                · cases hRelink
-                · exact storeTcbQueueLinks_preservesFieldsOutside _ _ _ _ _ _ hRelink
-  · cases hStep
-  · cases hStep
+    preservesFieldsOutside ipcEndpointOp_modifiedFields st st' :=
+  (endpointQueuePopHead_ringWrite hStep).preservesFieldsOutside_ipc
 
 theorem endpointQueueEnqueue_preservesFieldsOutside
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
-    preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  dsimp only at hStep
-  split at hStep
-  · split at hStep
-    · cases hStep
-    · split at hStep
-      · cases hStep
-      · split at hStep
-        · cases hStep
-        · split at hStep
-          · split at hStep
-            · cases hStep
-            · rename_i st₁ hStore
-              exact preservesFieldsOutside_trans
-                (storeObject_preservesFieldsOutside_ipc _ _ _ _ hStore)
-                (storeTcbQueueLinks_preservesFieldsOutside _ _ _ _ _ _ hStep)
-          · split at hStep
-            · cases hStep
-            · split at hStep
-              · cases hStep
-              · rename_i st₁ hStore
-                split at hStep
-                · cases hStep
-                · rename_i st₂ hTail
-                  exact preservesFieldsOutside_trans
-                    (storeObject_preservesFieldsOutside_ipc _ _ _ _ hStore)
-                    (preservesFieldsOutside_trans
-                      (storeTcbQueueLinks_preservesFieldsOutside _ _ _ _ _ _ hTail)
-                      (storeTcbQueueLinks_preservesFieldsOutside _ _ _ _ _ _ hStep))
-  · cases hStep
-  · cases hStep
+    preservesFieldsOutside ipcEndpointOp_modifiedFields st st' :=
+  (endpointQueueEnqueue_ringWrite hStep).preservesFieldsOutside_ipc
 
 theorem linkReply_preservesFieldsOutside
     (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId) (st st' : SystemState)
@@ -1769,16 +1533,9 @@ theorem noStaleEndpointQueueReferences_frame
     (hObjects : st'.objects = st.objects)
     (hInv : noStaleEndpointQueueReferences st) :
     noStaleEndpointQueueReferences st' := by
-  intro oid ep hLookup
-  rw [hObjects] at hLookup
-  have h := hInv oid ep hLookup
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  exact ⟨fun tid hHead => hObjects ▸ h1 tid hHead,
-         fun tid hTail => hObjects ▸ h2 tid hTail,
-         fun tid hHead => hObjects ▸ h3 tid hHead,
-         fun tid hTail => hObjects ▸ h4 tid hTail,
-         fun members hMem tid hIn => hObjects ▸ h5 members (hObjects ▸ hMem) tid hIn,
-         fun members hMem tid hIn => hObjects ▸ h6 members (hObjects ▸ hMem) tid hIn⟩
+  intro oid ep hLookup tid hHead
+  rw [hObjects] at hLookup ⊢
+  exact hInv oid ep hLookup tid hHead
 
 /-- W2-A3: Frame lemma — if `objects` is preserved,
     `noStaleNotificationWaitReferences` is preserved. -/
@@ -2124,16 +1881,9 @@ predicates it can disturb and assembles the conjunction itself.
 
 WS-AN AN6-F addresses five CX MEDIUM items from the v0.30.6 audit:
 
-- **CX-M01** (`collectQueueMembers_reachability_via_QueueNextPath`): bridges
-  the `queueNext`-field traversal used by `collectQueueMembers` to the
-  `QueueNextPath` inductive reachability predicate from
-  `IPC/Invariant/Defs.lean`. Every element returned by a successful
-  `collectQueueMembers` traversal is reachable from the start via
-  `QueueNextPath`; combined with the existing
-  `collectQueueMembers_length_bounded` theorem (fuel-bounded output
-  length) and `tcbQueueChainAcyclic`'s uniqueness guarantee, this closes
-  the operational fuel-sufficiency argument without requiring a full
-  decidable-reachability bridge.
+- **CX-M01**: retired with the dual endpoint queue (WS-WQ): the endpoint
+  references conjunct names only each ring's first waiter, and the ring's own
+  shape is `waitRingsConsistent`.
 
 - **CX-M02** (`lifecycleObjectTypeLockstep` / `storeObjectKindChecked`
   cross-reference): both artifacts document each other at their
@@ -2160,92 +1910,6 @@ WS-AN AN6-F addresses five CX MEDIUM items from the v0.30.6 audit:
   runtime test in `tests/Ak7RegressionSuite.lean` asserting that a
   post-boot `crossSubsystemInvariant`-valid state exists (namely the
   default state via `default_crossSubsystemInvariant`). -/
-
--- CX-M01: collectQueueMembers structural properties
--- ============================================================================
-
-/-! Under `tcbQueueChainAcyclic` and well-formed state, `collectQueueMembers`
-always returns `some _` under fuel = `objects.size`. The full closure of
-that statement (decidable reachability bridge) remains the sole TPI-DOC
-item for the IPC subsystem. AN6-F instead delivers two substantive
-structural properties: (a) a `some`-start walk returns a non-empty
-result, and (b) that result's head is the start tid. Together with the
-existing `collectQueueMembers_length_bounded` theorem, these support the
-operational fuel-sufficiency argument (chain length ≤ `objects.size`)
-without requiring the full `QueueNextPath` lifting. -/
-
-/-- AN6-F (CX-M01) helper: `some`-start case returns a non-empty result. -/
-theorem collectQueueMembers_some_start_nonEmpty_result
-    (objects : SeLe4n.Model.ObjectStore)
-    (tid0 : SeLe4n.ThreadId) (fuel : Nat) (result : List SeLe4n.ThreadId)
-    (hWalk : collectQueueMembers objects (some tid0) fuel = some result) :
-    result ≠ [] := by
-  cases fuel with
-  | zero =>
-    unfold collectQueueMembers at hWalk; cases hWalk
-  | succ n =>
-    unfold collectQueueMembers at hWalk
-    match hLookup : objects[tid0.toObjId]? with
-    | none =>
-      rw [hLookup] at hWalk; simp at hWalk
-      subst result; simp
-    | some (KernelObject.tcb tcb0) =>
-      rw [hLookup] at hWalk
-      simp only at hWalk
-      match hRec : collectQueueMembers objects tcb0.queueNext n with
-      | none => rw [hRec] at hWalk; simp [Option.map] at hWalk
-      | some tail =>
-        rw [hRec] at hWalk; simp [Option.map] at hWalk
-        subst result; simp
-    | some (KernelObject.endpoint _)
-    | some (KernelObject.notification _)
-    | some (KernelObject.cnode _)
-    | some (KernelObject.vspaceRoot _)
-    | some (KernelObject.untyped _)
-    | some (KernelObject.schedContext _)
-    | some (KernelObject.reply _) | some (KernelObject.frame _)
-    | some (KernelObject.pageTable _) | some (KernelObject.asidPool _) =>
-      rw [hLookup] at hWalk
-      simp at hWalk; subst result; simp
-
-/-- AN6-F (CX-M01): The head of a successful non-empty `collectQueueMembers`
-    result is the start tid. Combined with
-    `collectQueueMembers_length_bounded` (existing) and
-    `collectQueueMembers_some_start_nonEmpty_result` this gives a
-    useful structural property of the walk's output without requiring
-    the full `QueueNextPath` lifting. -/
-theorem collectQueueMembers_head_is_start
-    (objects : SeLe4n.Model.ObjectStore)
-    (tid0 : SeLe4n.ThreadId) (fuel : Nat) (result : List SeLe4n.ThreadId)
-    (hWalk : collectQueueMembers objects (some tid0) fuel = some result) :
-    result.head? = some tid0 := by
-  cases fuel with
-  | zero =>
-    unfold collectQueueMembers at hWalk; cases hWalk
-  | succ n =>
-    unfold collectQueueMembers at hWalk
-    match hLookup : objects[tid0.toObjId]? with
-    | none =>
-      rw [hLookup] at hWalk; simp at hWalk
-      subst result; simp
-    | some (KernelObject.tcb tcb0) =>
-      rw [hLookup] at hWalk
-      simp only at hWalk
-      match hRec : collectQueueMembers objects tcb0.queueNext n with
-      | none => rw [hRec] at hWalk; simp [Option.map] at hWalk
-      | some tail =>
-        rw [hRec] at hWalk; simp [Option.map] at hWalk
-        subst result; simp
-    | some (KernelObject.endpoint _)
-    | some (KernelObject.notification _)
-    | some (KernelObject.cnode _)
-    | some (KernelObject.vspaceRoot _)
-    | some (KernelObject.untyped _)
-    | some (KernelObject.schedContext _)
-    | some (KernelObject.reply _) | some (KernelObject.frame _)
-    | some (KernelObject.pageTable _) | some (KernelObject.asidPool _) =>
-      rw [hLookup] at hWalk
-      simp at hWalk; subst result; simp
 
 -- CX-M02: Cross-reference documentation — wired at declaration sites above.
 -- The docstring on `lifecycleObjectTypeLockstep` (line 303) already references
@@ -2355,7 +2019,7 @@ structural promotion.**
   intrusive queue threaded through the TCBs (`waitPrevCode` /
   `waitNextCode`), and a thread is in the queue exactly when its own
   `ipcState` is `.blockedOnNotification` on it
-  (`notificationWaiterConsistent`), so no thread can wait twice: it has
+  (`waitRingsConsistent`), so no thread can wait twice: it has
   one state and one link pair.  `notificationWait` refuses a thread
   already blocked on the notification (`.alreadyWaiting`).  The
   historical state-level `uniqueWaiters` predicate and the duplicate-free

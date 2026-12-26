@@ -253,7 +253,6 @@ theorem determineTargetCore_admits_thread (st : SystemState) (tid : SeLe4n.Threa
   | none => simp
   | some c' => simp [h]
 
-
 -- ============================================================================
 -- §3  SM5.C.1 — `enqueueRunnableOnCore` (preservation, membership, frame)
 -- ============================================================================
@@ -429,7 +428,6 @@ theorem enqueueRunnableOnCore_eq_self_of_runnable (st : SystemState) (c : CoreId
     (tid : SeLe4n.ThreadId) (hRun : runnableOnSomeCore st tid = true) :
     enqueueRunnableOnCore st c tid = st :=
   enqueueRunnableOnCore_eq_self_of_declines st c tid (by simp [wakeDeclines, hRun])
-
 
 -- ============================================================================
 -- §4  SM5.C.2/.4/.10 — `wakeThread` semantics (SGI emission, membership, frame)
@@ -629,7 +627,6 @@ theorem wakeThread_preserves_objectIndexSetComplete_of_ready (st : SystemState)
   exact hComplete oid fun h => hoid
     ((wakeThread_objectsAgreeOffRunLinks_of_ready st tid ec tcb hTcb hReady hInv).get_none_iff.mpr h)
 
-
 -- ============================================================================
 -- §5  SM5.C.6 — `wakeThread_lossless` (plan §3.3, Theorem 3.3.2)
 -- ============================================================================
@@ -702,7 +699,6 @@ theorem wakeThread_lossless (st : SystemState) (tid : SeLe4n.ThreadId)
        tid ∈ (futureState.scheduler.runQueueOnCore (determineTargetCore st tid)).toList) :=
   ⟨(wakeThread st tid executingCore).1, SchedReachable.refl _,
     Or.inr (wakeThread_target_runQueue_contains st tid executingCore tcb hTcb hFresh)⟩
-
 
 -- ============================================================================
 -- §5b  `dropCurrentOnCore` — the handler's drop of an out-of-domain incumbent
@@ -1115,7 +1111,6 @@ theorem handleRescheduleSgiOnCore_boundThread (st : SystemState) (c : CoreId)
         · rw [Except.ok.injEq] at h; subst h; exact congrArg _ (parkUnfundedHeadOnCore_getSchedContext? st c scId)
     · rw [Except.ok.injEq] at h; subst h; rfl
 
-
 /-- WS-SM (PR #880 round 7): the SGI handler preserves per-core current-thread
 validity — the dispatch arm *establishes* it (the switch requires its target to
 resolve). -/
@@ -1443,7 +1438,6 @@ theorem sgiDeliveryLatencyBound_counts_higher_priority_kernel_sgis :
       = (SgiKind.all.filter (fun k => k.toIntid.val < SgiKind.reschedule.toIntid.val)).length :=
   rfl
 
-
 -- ============================================================================
 -- §8  SM5.C.8 — `setThreadCpuAffinity` (affinity-control op)
 -- ============================================================================
@@ -1714,10 +1708,9 @@ theorem enqueueRunnableOnCore_preserves_queueCurrentConsistentOnCore_self
 -- discharge the SM4.D per-core IPC↔scheduler coherence conjuncts.
 --
 -- (Caller obligation, documented not proved here: the *structural* IPC side —
--- removing `tid` from any endpoint `sendQ`/`receiveQ` or notification
--- wait queue it was blocked on — is the caller's job.  The
--- `queueHeadBlockedConsistent` / `ipcStateQueueMembershipConsistent` /
--- `notificationWaiterConsistent` invariants (IPC/Invariant/Defs.lean) require an
+-- removing `tid` from any endpoint or notification wait ring it was blocked
+-- on — is the caller's job.  The `waitRingsConsistent` invariant
+-- (IPC/Invariant/Defs.lean) requires an
 -- endpoint/notification-queue member to carry a matching `blockedOn*` ipcState;
 -- since `enqueueRunnableOnCore` sets `ipcState := .ready`, the IPC operation that
 -- calls the wake must have *already dequeued* `tid` from those IPC structures

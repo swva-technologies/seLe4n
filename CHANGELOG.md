@@ -1,3 +1,162 @@
+## v0.37.201 — The image report lists the Lean compiled into the image; the codebase map stays current
+
+The website quotes the kernel's size from the image built at the commit it
+syncs, so the image report now says which commit that is and which Lean
+source the image carries, and the codebase map on `main` describes `main`.
+
+- `kernel-image-report.json` (the `rpi5-kernel-image` artifact of the
+  `Lean aarch64 Archive` job) gains `commit`, the 40-hex commit built (refused
+  unless the archive builder's `archive_staleness` says the archive is this
+  tree's build and its recorded tree is `HEAD`'s), and
+  `lean_compiled_source`: the kernel image's roots, the IR declarations they
+  reach (`reached_ir_declarations`), how many of those lie outside the seLe4n
+  package (`stdlib_reached_declarations`), and `declarations`, every source
+  declaration of production Lean (`SeLe4n.*` less `SeLe4n.Testing.*`) whose
+  compiled code the roots reach, or whose body the compiler inlined into that
+  code (the definitions the reached code names before optimisation, the
+  gate's own derivation for its compiler-derived class), once,
+  each marked `inlined` when no reached IR declaration folds to it (counted
+  in `inlined_declarations`; such entries can run slightly high, since the
+  derivation can name a definition whose inlined copy the optimiser dropped;
+  a foreign `@[extern]` function is never listed, its body being outside
+  Lean, and the gate's witness root calls one to hold that),
+  with its dotted module and 1-based,
+  inclusive `start_line`/`end_line` from Lean's `DeclarationRanges`.
+- The reachability is the compiled-reach gate's own: its new `--source FILE`
+  option lists `imageReach` through `SeLe4n/Testing/CompiledSourceListing.lean`,
+  which folds each IR declaration to the constant it was compiled from
+  (`baseOf`, as the pins fold `_redArg`, `_lam_N`, `_boxed`, `_closed_N` and
+  specialisations) and then a range-less elaborator constant (`match_N`,
+  `proof_N`) to the nearest enclosing declaration with a range, keeping the
+  macro scopes of a hygienic name (an `initialize`'s `initFn._@…`, whose
+  closed terms carry the compiler's suffix before the scopes).  A reached
+  declaration it cannot place fails the gate.  A new witness holds the fold on
+  the gate's planted module.
+- The archive lane's survivors check runs the gate with `--source` and writes
+  `libsele4n.source.json` beside the archive; `build_rpi5_image.sh` hands it to
+  `kernel_image_report.py`, which refuses a listing with an entry with no
+  range, a module outside production Lean, a file that does not exist, a range
+  outside its file's lines, or a declaration listed twice.  Its self-test
+  breaks each of those relations in turn.
+- The codebase map: Tier 0 now runs `generate_codebase_map.py --pretty
+  --check`, so a pull request that changes Lean sources must regenerate the
+  map (`sync_documentation_metrics.sh`), as the documentation rules
+  already asked.  Main at 9dc916d carried a map generated at bd55d87 because
+  #1262 changed one Lean file after regenerating it.  Two pull requests that
+  both change Lean both rewrite the map and so conflict, and the second is
+  regenerated on the merged tree.  The post-merge `codebase_map_sync.yml`
+  workflow, which could only open a pull request (GitHub refuses that to
+  Actions in this repository), is deleted with its `contents: write` and
+  `pull-requests: write` token.
+  `CLAUDE.md`'s rule that gates read no `docs/` file now names its two data
+  exceptions, the version sites and this generated map.
+- `scripts/website_link_manifest.txt` loses the empty `# Robin Hood` heading
+  #1262 left; every remaining entry exists.
+- Shell lint: twelve pipelines ended in `grep -q`/`-m1` under `pipefail`, where
+  grep exits at its first match and the writer upstream can die of `SIGPIPE`,
+  failing the pipeline on a match (ShellCheck 0.12's SC2337).  Each now reads
+  its input from a here-string or a process substitution, so the exit status
+  is grep's alone.
+
+## v0.37.200 — The user-space crates are MIT-licensed
+
+`sele4n-types`, `sele4n-abi` and `sele4n-sys` move from GPL-3.0-or-later to MIT,
+so that a program that calls the kernel through them can choose its own license.
+Each crate's `license` field and SPDX lines say so, and each carries a `LICENSE`
+file. The three depend only on each other. The kernel, its proofs, the HAL and
+every other crate stay under GPL-3.0-or-later, and so do the versions of these
+three crates before this one. No code changes.
+
+## v0.37.199 — Endpoints wait on one priority ring (WS-WQ WQ2.1)
+
+The third row of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). An endpoint
+held two intrusive queues, send and receive, each a head and a tail, linked
+through a thread's `queuePrev`/`queuePPrev`/`queueNext`. It now holds one
+word and a side bit, as seL4 MCS: its senders or its receivers wait on one
+circular ring through the same thread link pair the notifications use,
+ordered by base priority and first-come within a priority.
+
+### Endpoints on the ring
+
+- `Endpoint` is `{ waitHeadCode, receiversWait }`. A send, call or receive
+  that blocks inserts at its priority's place, walking only the run leaders
+  (at most 256 steps); a rendezvous pops the head; a cancel, a timeout, a
+  suspend or a finalisation removes the thread from anywhere in the ring
+  (`WaitRing.removeLinks`). The removal as a kernel step is
+  `endpointQueueRemoveStep` (was `endpointQueueRemoveDual`).
+- The dual queue is deleted: `IntrusiveQueue`, the thread's
+  `queuePrev`/`queuePPrev`/`queueNext` links, the endpoint's four end codes and
+  every proof about them, with `Invariant/QueueMembership.lean`,
+  `QueueNextBlocking.lean`, `QueueNoDup.lean` and
+  `Structural/QueueNextTransport.lean`. `waitRingsConsistent` states the
+  endpoint rings beside the notification rings, and `ipcInvariantFull` drops
+  from twenty conjuncts to twelve: `dualQueueSystemInvariant`,
+  `endpointQueueNoDup`, `ipcStateQueueMembershipConsistent`,
+  `queueNextBlockingConsistent`, `endpointQueueTailBlockedConsistent`,
+  `queueNextTargetBlocked` and `endpointQueueLinksOnlyBlocked` are gone, and
+  `queueHeadBlockedConsistent` is a consequence of the rings
+  (`waitRingsConsistent.queueHeadBlockedConsistent`).
+- A priority change re-sorts an endpoint waiter (`reprioritiseThread`,
+  seL4-MCS's `reorderEP`): it leaves the ring, takes the priority and rejoins
+  by it (`requeueEpWaiter`, compiled through an out-of-line writes function
+  joined by `@[csimp]`, so the ring is read before the store is written).
+- Every proof family the queue fed is re-proved on the ring: finalisation,
+  cancellation, kernel records, step cover, queue labels, run-queue
+  agreement, context lenders, syscall readiness, slot confinement and the
+  lock footprints, which name the ring neighbours a pop, a join or a re-sort
+  relinks. Non-interference for receive, call, send, reply-receive, the
+  finalising delete, cross-core cancel and the re-sort is stated over those
+  neighbours (every named neighbour high); `storeTcbQueueLinksHigh` is
+  retired.
+
+### Ring preservation and bounded wait
+
+- Send, receive, call, reply-receive, the capability-transfer forms and the
+  per-core send, receive and call keep every wait ring
+  (`EndpointRingPreservation.lean`). The reply-receive pack no longer assumes
+  the rings at the state its receive leg runs on: the reply leg
+  (`endpointReplyOnCore_preserves_waitRingsConsistent`), the donation pop and
+  the answer (`replyRecvAnswerState_waitRingsConsistent`) are proved to keep
+  them.
+- Endpoint bounded wait: a block, a cancel and a rendezvous are steps of the
+  ring's history (`WaitRing.waits_insertLinks`, `waits_removeLinks`,
+  `waits_popHead`), so an endpoint waiter is served within its position plus
+  the higher-priority arrivals after it (`endpoint_waits_served_within`).
+  All are registered kernel guarantees.
+
+### Tests
+
+- The suites, the trace harness and its fixtures run on rings (trace output:
+  two lines changed, the dual-queue-only checks). The runtime checks walk the
+  endpoint rings.
+- The QEMU heap gate gains a scenario that changes a queued sender's
+  priority (`queued-sender-requeue-priority`); it reads 0 allocations.
+- Tier 3 anchors follow the ring (274 repointed or deleted).
+
+### Allocation and carves
+
+- The enqueue rewrites the endpoint's side out of line
+  (`Endpoint.withSide`), so neither field update builds a fresh endpoint
+  record. Every kernel entry reads 0 allocations.
+- An endpoint's carve is 56 bytes (was 72) and a thread's 1872 (was 1896):
+  the four end codes and the three queue links are gone.
+
+### Pins
+
+- The compiled-reach pin drops the seventeen retired dual-queue helpers and
+  lists the ring footprint resolvers and the endpoint removal that only
+  suites, the harness or a probe call (eight rows). The ring's join point
+  (`storeSendRendezvous`) and the record view's head reader
+  (`KernelObject.ringHeadCode`) are proof-only and `noncomputable`.
+- The store-read baseline is re-anchored for the deleted proofs, and the
+  IPC de-threading gate's macro pin follows the retired
+  `tcb_endpoint_links_kept` tactic (2 → 1).
+- Ninety-one theorems the dual queue's removal left with no consumer
+  (frames, transports and helper lemmas of the dual queue's proofs, the
+  retired cancellation sweep's pointwise fold lemma and the reply-receive
+  ring hypothesis) are deleted, seven of them with the Tier 3 anchors that
+  alone named them; the theorem-liveness gate passes with no new pin.
+
 ## v0.37.198 — The Robin Hood hash table library is deleted (WS-KI KI4)
 
 Adam's 2026-12-09 decision ("no hash tables in the kernel") is finished: no

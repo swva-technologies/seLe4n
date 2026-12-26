@@ -38,10 +38,18 @@ instance weightAdd : Add Weight := ⟨fun a b => ⟨a.val * 2 + b.val⟩⟩
 /-- A standalone `@[inline]` copy: exempt by the attribute. -/
 @[inline] def inlined (n : Nat) : Nat := n + 7
 
+/-- A foreign function: Lean emits the adapter `foreignWitness._boxed` for it
+whether or not any code calls it.  It names a function of Lean's own runtime,
+so the gate's executable links.  The root calls it, and the source listing
+must still leave it out: its body is foreign, none of it Lean. -/
+@[extern "lean_uint8_to_nat"]
+opaque foreignWitness : UInt8 → Nat
+
 /-- The class-(1) root. -/
 @[export sele4n_compiled_reach_witness_root]
 def witnessRoot (n : Nat) : Nat :=
-  applyTwice reachedHelper (inlined n) + (Weight.mk n + Weight.mk 3).val
+  applyTwice reachedHelper (inlined n) + (Weight.mk n + Weight.mk 3).val +
+    foreignWitness n.toUInt8
 
 /-- Reached only from class (2). -/
 def classTwoHelper (n : Nat) : Nat := n * 3 + 2
@@ -65,12 +73,6 @@ inductive Shape where
   /-- another -/
   | line
   deriving DecidableEq
-
-/-- A foreign function: Lean emits the adapter `foreignWitness._boxed` for it
-whether or not any code calls it.  It names a function of Lean's own runtime,
-so the gate's executable links. -/
-@[extern "lean_uint8_to_nat"]
-opaque foreignWitness : UInt8 → Nat
 
 /-- Compile-time code: a tactic's syntax, which Lean marks `meta`. -/
 syntax (name := compileTimeSyntax) "compiled_reach_witness_tactic" : tactic

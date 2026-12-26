@@ -94,8 +94,8 @@ unbound signal (`signalOnCoreS`).  A refused signal leaves the state as it was. 
       | some (.endpoint ep) =>
           match st.getTcb? t with
           | some tcb =>
-              if queueRemoveRefusal st true t ep tcb = 0 then
-                k (performSignalBoundDelivered executingCore t epId ep tcb badge st)
+              if queueRemoveRefusal true t ep tcb = 0 then
+                k (performSignalBoundDelivered executingCore t epId ep badge st)
               else st
           | none => st
       | _ => st
@@ -195,9 +195,9 @@ specification. -/
                 if tcb.ipcStateCode = 1 then
                   match st.getEndpoint? ⟨tcb.ipcObjectCode⟩ with
                   | some ep =>
-                      if queueRemoveRefusal st true ⟨k⟩ ep tcb = 0 then
+                      if queueRemoveRefusal true ⟨k⟩ ep tcb = 0 then
                         maybeDonateSchedContextFast
-                          (performSignalBoundDelivered c ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep tcb badge st)
+                          (performSignalBoundDelivered c ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep badge st)
                           ntfn.word k
                       else st
                   | _ => interruptSignalGeneral ntfn badge c st
@@ -256,7 +256,7 @@ specification. -/
                 ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT0
               have hWk : signalWokenThread? st ntfn = some ⟨k⟩ := by
                 simp only [signalWokenThread?, hBT]
-              by_cases h0 : queueRemoveRefusal st true ⟨k⟩ ep tcb = 0
+              by_cases h0 : queueRemoveRefusal true ⟨k⟩ ep tcb = 0
               · simp only [interruptSignal, sendSignalOnCore, hS, h0, ↓reduceIte, donateToSignalled,
                   hWk]
                 rw [maybeDonateSchedContextFast_eq]; rfl

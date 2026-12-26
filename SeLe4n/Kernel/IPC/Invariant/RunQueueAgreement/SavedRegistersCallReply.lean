@@ -491,7 +491,7 @@ end savedRegsUnwritten
 /-- **The thread a receive may write**: the head of the endpoint's send queue
 at the receive's start. -/
 def sendQueueHead (st : SystemState) (endpointId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) : Prop :=
-  (st.getEndpoint? endpointId).bind (·.sendQ.head) = some t
+  (st.getEndpoint? endpointId).bind (·.sendHead) = some t
 
 /-- A step that adds no endpoint keeps the send queue's head it ends with. -/
 theorem sendQueueHead_of_backward {a b : SystemState} {endpointId : SeLe4n.ObjId}
@@ -534,8 +534,8 @@ theorem endpointReceiveDualOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
         have hHd : sendQueueHead st endpointId sender := by
           unfold sendQueueHead
           rw [hEp]
-          simpa using endpointQueuePopHead_returns_head endpointId false st ep sender st1
-            ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hPop
+          simpa [Endpoint.headOf] using endpointQueuePopHead_returns_head endpointId false st ep
+            sender st1 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hPop
         have h1 := endpointQueuePopHead_savedRegsUnwritten hInv hPop
         dsimp only
         split <;> simp only [↓reduceIte, Bool.false_eq_true]
@@ -790,13 +790,14 @@ theorem replyRecvPostReceiveDonation_savedRegsUnwritten
 theorem offCoreFree_of_sendHead {e : CoreId} {st : SystemState} {epId : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} (hD : st.currentDequeuedUnique) (hQ : queueHeadBlockedConsistent st)
     (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
-    (h : (st.getEndpoint? epId).bind (·.sendQ.head) = some t) : offCoreFree e st t := by
+    (h : (st.getEndpoint? epId).bind (·.sendHead) = some t) : offCoreFree e st t := by
   cases hE : st.getEndpoint? epId with
   | none => rw [hE] at h; cases h
   | some ep =>
     rw [hE] at h
     exact offCoreFree_of_notReady hD hRT hBNR fun x hx =>
-      endpointWaiter_notReady (q := false) hQ hE (by simpa [endpointWaitQueue] using h) hx
+      endpointWaiter_notReady hQ hE
+        (by simp only [Option.bind_some, Endpoint.sendHead] at h; split at h <;> first | exact h | cases h) hx
 
 /-- **A successful reply leg names a thread blocked on its reply**: the leg
 refuses any other. -/
@@ -846,14 +847,14 @@ theorem callArm_savedRegsWrittenFree_ne_caller {ctx : LabelingContext} {epId : S
     (hBNR : st.blockedNotResident)
     (hCall : endpointCallCrossCoreDispatchChecked ctx epId tid payload ec st = (s1, .ok r)) :
     ∀ t, t ≠ tid →
-      (Architecture.stageWokenDelivery s1 ((st.getEndpoint? epId).bind (·.receiveQ.head)) n
+      (Architecture.stageWokenDelivery s1 ((st.getEndpoint? epId).bind (·.recvHead)) n
         ).savedRegs t = st.savedRegs t ∨ offCoreFree e st t := by
   have h1 := endpointCallCrossCoreDispatchChecked_savedRegsKept ctx epId tid payload ec
     P.objInv
   rw [hCall] at h1
   dsimp only at h1
   have w := (stageWokenDelivery_savedRegsWrittenFree (e := e) (base := st)
-    (w := (st.getEndpoint? epId).bind (·.receiveQ.head)) n h1.2 fun _ h =>
+    (w := (st.getEndpoint? epId).bind (·.recvHead)) n h1.2 fun _ h =>
     offCoreFree_of_receiveHead P.dequeued P.queueHeads hRT hBNR h).1
   intro t ht
   rcases w t with x | x
@@ -870,7 +871,7 @@ theorem callArm_savedRegsWrittenFree {ctx : LabelingContext} {epId : SeLe4n.ObjI
     (hBNR : st.blockedNotResident) (hCaller : offCoreFree e st tid)
     (hCall : endpointCallCrossCoreDispatchChecked ctx epId tid payload ec st = (s1, .ok r)) :
     savedRegsWrittenFree e st st (Architecture.stageWokenDelivery s1
-      ((st.getEndpoint? epId).bind (·.receiveQ.head)) n) := fun t => by
+      ((st.getEndpoint? epId).bind (·.recvHead)) n) := fun t => by
   by_cases h : t = tid
   · exact .inr (h ▸ hCaller)
   · exact callArm_savedRegsWrittenFree_ne_caller n P hRT hBNR hCall t h
@@ -885,7 +886,7 @@ theorem receiveArmCompletion_savedRegsWrittenFree {epId : SeLe4n.ObjId} {tid : S
     {replyId : Option SeLe4n.ReplyId} {ec e : CoreId}
     {base st s1 stDon : SystemState} {dequeued : SeLe4n.ThreadId} {summary : CapTransferSummary}
     {sgi : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
-    (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendQ.head) = some w → offCoreFree e base w)
+    (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendHead) = some w → offCoreFree e base w)
     (hRecv : endpointReceiveDualWithCapsOnCore epId tid replyId ec st
       = (s1, .ok (dequeued, summary, sgi)))
     (hHand : applyReceiveRendezvousDonation s1 tid dequeued = .ok stDon) :
@@ -905,7 +906,7 @@ theorem receiveArm_savedRegsWrittenFree {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
     {replyId : Option SeLe4n.ReplyId} {ec : CoreId}
     {base st s1 stDon : SystemState} {dequeued : SeLe4n.ThreadId} {summary : CapTransferSummary}
     {sgi : Option (CoreId × Concurrency.SgiKind)} (n : Nat) (hInv : st.objects.invExt)
-    (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendQ.head) = some w → offCoreFree ec base w)
+    (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendHead) = some w → offCoreFree ec base w)
     (hCaller : offCoreFree ec base tid)
     (hRecv : endpointReceiveDualWithCapsOnCore epId tid replyId ec st
       = (s1, .ok (dequeued, summary, sgi)))

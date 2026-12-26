@@ -1182,179 +1182,122 @@ example (ctx : LabelingContext) (observer : IfObserver)
 -- WS-H9: IPC NI proofs (Part B)
 -- ============================================================================
 
-/-- WS-H9: storeTcbQueueLinks at a non-observable thread preserves projection.
-storeTcbQueueLinks modifies only the TCB's queue link fields via storeObject. -/
-theorem storeTcbQueueLinks_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver)
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-    (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    projectState ctx observer st' = projectState ctx observer st := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  simp only [tcbWithQueueLinks] at hStep
-  cases hLookup : lookupTcb st tid with
-  | none => simp [hLookup] at hStep
-  | some tcb =>
-    simp only [hLookup] at hStep
-    cases hStore : storeObject tid.toObjId
-        (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevTag := QueuePPrev.tagOf pprev, queuePPrevThread := QueuePPrev.threadOf pprev tcb.queuePPrevThread, queueNextCode := SeLe4n.ThreadId.linkCode next }) st with
-    | error e => simp [hStore] at hStep
-    | ok pair =>
-      simp only [hStore, Except.ok.injEq] at hStep; subst hStep
-      exact storeObject_preserves_projection ctx observer st pair.2 tid.toObjId _ hTidObjHigh hObjInv hStore
-
 -- ============================================================================
 -- U4-A: Queue operation projection preservation
 -- ============================================================================
 
-/-- U4-A: endpointQueuePopHead at a non-observable endpoint preserves projection
-    when the popped head and next-of-head threads have non-observable TCBs.
-    This is the key building block for endpointSendDual/ReceiveDual NI proofs. -/
+/-- U4-A, WS-WQ: endpointQueuePopHead at a non-observable endpoint preserves
+    projection when the popped head and the ring neighbours its links name (the
+    threads the pop relinks) have non-observable TCBs.  This is the key building
+    block for endpointSendDual/ReceiveDual NI proofs. -/
 theorem endpointQueuePopHead_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TCB)
     (hEndpointHigh : objectObservable ctx observer endpointId = false)
     (hHeadObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hNextObjHigh : ∀ nextTid, headTcb.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false)
+    (hRingHigh : ∀ t, headTcb.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
     projectState ctx observer st' = projectState ctx observer st := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
+  unfold endpointQueuePopHead at hStep
+  cases hO : st.getObject? endpointId with
+  | none => rw [hO] at hStep; cases hStep
+  | some o =>
+    rw [hO] at hStep
+    cases o with
     | endpoint ep =>
-      simp only [hObj] at hStep; revert hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp
-      | some headTid =>
-        simp only
-        cases hLookup : lookupTcb st headTid with
-        | none => simp
-        | some htcb =>
-          simp only
-          cases hStore : storeObject endpointId _ st with
-          | error e => simp
-          | ok pair =>
-            simp only
-            have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            have hProjStore := storeObject_preserves_projection ctx observer st pair.2
-                endpointId _ hEndpointHigh hObjInv hStore
-            cases hNext : htcb.queueNext with
-            | none =>
-              simp only
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨hTidEq, hTcbEq, hStEq⟩
-                subst hStEq; subst hTidEq
-                rw [storeTcbQueueLinks_preserves_projection ctx observer pair.2 st3
-                    headTid none none none hHeadObjHigh hObjInv1 hFinal,
-                    hProjStore]
-            | some nextTid =>
-              simp only
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none
-                    (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨hTidEq, hTcbEq, hStEq⟩
-                    subst hStEq; subst hTidEq
-                    have hNextHigh := hNextObjHigh nextTid (hTcbEq ▸ hNext)
-                    have hObjInv2 := storeTcbQueueLinks_preserves_objects_invExt pair.2 st2
-                        nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext hObjInv1 hLink
-                    rw [storeTcbQueueLinks_preserves_projection ctx observer st2 st3
-                        headTid none none none hHeadObjHigh hObjInv2 hFinal,
-                        storeTcbQueueLinks_preserves_projection ctx observer
-                        pair.2 st2 nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext
-                        hNextHigh hObjInv1 hLink,
-                        hProjStore]
+      have hObj : st.objects[endpointId]? = some (.endpoint ep) := hO
+      simp only [] at hStep
+      cases hH : ep.headOf isReceiveQ with
+      | none => rw [hH] at hStep; cases hStep
+      | some hd =>
+        rw [hH] at hStep; simp only [] at hStep
+        cases hL : lookupTcb st hd with
+        | none => rw [hL] at hStep; cases hStep
+        | some t =>
+          rw [hL] at hStep; simp only [] at hStep
+          cases hS : storeObject endpointId _ st with
+          | error e => rw [hS] at hStep; cases hStep
+          | ok p =>
+            obtain ⟨⟨⟩, st1⟩ := p
+            rw [hS] at hStep
+            cases hStep
+            have hTo := lookupTcb_some_objects st tid headTcb hL
+            have hNe : tid.toObjId ≠ endpointId := by
+              intro e; rw [e, hObj] at hTo; cases hTo
+            have hT1 : st1.objects[tid.toObjId]? = some (.tcb headTcb) := by
+              rw [storeObject_objects_ne st st1 endpointId tid.toObjId _ hNe hObjInv hS]; exact hTo
+            have h0 : tid.word ≠ 0 := by
+              have hRes := lookupTcb_some_not_reserved st tid headTcb hL
+              intro e; simp [SeLe4n.ThreadId.isReserved, e] at hRes
+            exact (detachNtfnHead_preserves_projection ctx observer st1 tid headTcb hT1 h0 hHeadObjHigh
+              hRingHigh).trans
+              (storeObject_preserves_projection ctx observer st st1 endpointId _ hEndpointHigh
+                hObjInv hS)
+    | _ => cases hStep
 
-/-- U4-A: endpointQueueEnqueue at a non-observable endpoint preserves projection
-    when the enqueued thread and current tail thread have non-observable TCBs. -/
+/-- U4-A, WS-WQ: endpointQueueEnqueue at a non-observable endpoint preserves
+    projection when the enqueued thread and the ring neighbours it joins beside
+    (`endpointJoinNeighbours`, the threads the insertion relinks) have
+    non-observable TCBs. -/
 theorem endpointQueueEnqueue_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (st st' : SystemState)
     (hEndpointHigh : objectObservable ctx observer endpointId = false)
     (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
-    (hTailObjHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-        (if isReceiveQ then ep.receiveQ else ep.sendQ).tail = some tailTid →
-        objectObservable ctx observer tailTid.toObjId = false)
+    (hRingHigh : ∀ t, (endpointJoinNeighbours st endpointId tid).Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') :
     projectState ctx observer st' = projectState ctx observer st := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
+  unfold endpointQueueEnqueue at hStep
+  cases hO : st.getObject? endpointId with
+  | none => rw [hO] at hStep; cases hStep
+  | some o =>
+    rw [hO] at hStep
+    cases o with
     | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hLookup : lookupTcb st tid with
-      | none => simp [hLookup] at hStep
+      have hObj : st.objects[endpointId]? = some (.endpoint ep) := hO
+      simp only [] at hStep
+      cases hL : lookupTcb st tid with
+      | none => rw [hL] at hStep; cases hStep
       | some tcb =>
-        simp only [hLookup] at hStep
+        rw [hL] at hStep
+        simp only [] at hStep
         split at hStep
-        · simp at hStep
-        · split at hStep
-          · simp at hStep
-          · revert hStep
-            cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-              cases hStore : storeObject endpointId _ st with
-              | error e => simp
-              | ok pair =>
-                simp only
-                intro hStep
-                have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair
-                    hObjInv hStore
-                rw [storeTcbQueueLinks_preserves_projection ctx observer pair.2 st'
-                    tid none (some QueuePPrev.endpointHead) none hTidObjHigh hObjInv1 hStep,
-                    storeObject_preserves_projection ctx observer st pair.2
-                    endpointId _ hEndpointHigh hObjInv hStore]
-            | some tailTid =>
-              have hTailHigh := hTailObjHigh ep tailTid hObj hTail
-              cases hLookupTail : lookupTcb st tailTid with
-              | none => simp [hLookupTail]
-              | some tailTcb =>
-                simp only [hLookupTail]
-                cases hStore : storeObject endpointId _ st with
-                | error e => simp
-                | ok pair =>
-                  simp only
-                  cases hLink : storeTcbQueueLinks pair.2 tailTid tailTcb.queuePrev
-                      tailTcb.queuePPrev (some tid) with
-                  | error e => simp
-                  | ok st2 =>
-                    simp only
-                    intro hStep
-                    have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair
-                        hObjInv hStore
-                    have hProjStore := storeObject_preserves_projection ctx observer st pair.2
-                        endpointId _ hEndpointHigh hObjInv hStore
-                    have hObjInv2 := storeTcbQueueLinks_preserves_objects_invExt pair.2 st2
-                        tailTid _ _ _ hObjInv1 hLink
-                    rw [storeTcbQueueLinks_preserves_projection ctx observer st2 st'
-                        tid (some tailTid) (some (QueuePPrev.tcbNext tailTid)) none
-                        hTidObjHigh hObjInv2 hStep,
-                        storeTcbQueueLinks_preserves_projection ctx observer pair.2 st2
-                        tailTid _ _ _ hTailHigh hObjInv1 hLink,
-                        hProjStore]
+        · cases hStep
+        split at hStep
+        · cases hStep
+        split at hStep
+        · cases hStep
+        cases hS : storeObject endpointId _ st with
+        | error e => rw [hS] at hStep; cases hStep
+        | ok p =>
+          obtain ⟨⟨⟩, st1⟩ := p
+          rw [hS] at hStep
+          cases hStep
+          have hA := ringFieldsAgree_of_storeObject_nonTcb
+            (fun t h => by rw [hObj] at h; cases h) (fun t h => by cases h) hObjInv hS
+          have hJ : endpointJoinNeighbours st endpointId tid =
+              ringJoinNeighbours st.objects ep.waitHeadCode tid := by
+            unfold endpointJoinNeighbours
+            rw [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hObj]
+          rw [hJ] at hRingHigh
+          refine Eq.trans ?_ (storeObject_preserves_projection ctx observer st st1 endpointId _
+            hEndpointHigh hObjInv hS)
+          refine projectState_of_objects_only ctx observer rfl ?_
+          funext k
+          unfold projectObjects SystemState.getObject?
+          split
+          · rename_i hObs
+            rw [linkNtfnWaiter_objects_off_ring hA k
+              (fun e => by rw [e, hObs] at hTidObjHigh; cases hTidObjHigh)
+              (fun t ht e => by have h := hRingHigh t ht; rw [e, hObs] at h; cases h)]
+          · rfl
+    | _ => cases hStep
 
 -- ============================================================================
 -- U4-A: endpointSendDual projection preservation
@@ -1379,15 +1322,15 @@ theorem endpointSendDual_preserves_projection
         threadObservable ctx observer tid = false →
         objectObservable ctx observer tid.toObjId = false)
     (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.receiveQ.head = some receiver → threadObservable ctx observer receiver = false)
-    (hRecvQueueNextHigh : ∀ ep receiver recvTcb nextTid,
+        ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
+    (hRecvRingHigh : ∀ ep receiver recvTcb t,
         st.objects[endpointId]? = some (.endpoint ep) →
-        ep.receiveQ.head = some receiver →
+        ep.recvHead = some receiver →
         st.objects[receiver.toObjId]? = some (.tcb recvTcb) →
-        recvTcb.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false)
-    (hSendQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.sendQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+        recvTcb.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false)
+    (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId sender).Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -1398,7 +1341,7 @@ theorem endpointSendDual_preserves_projection
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hRecvHead : ep.receiveQ.head with
+      cases hRecvHead : ep.recvHead with
       | some _ =>
         -- Path 1: Receiver waiting — PopHead + storeTcbIpcState + ensureRunnable
         simp only [hRecvHead] at hStep
@@ -1414,16 +1357,15 @@ theorem endpointSendDual_preserves_projection
           obtain ⟨receiver, recvTcb, st1⟩ := triple
           simp only [hPop] at hStep
           -- Use existing lemmas to extract receiver identity and TCB
-          have hHeadEq : ep.receiveQ.head = some receiver :=
+          have hHeadEq : ep.recvHead = some receiver :=
             endpointQueuePopHead_returns_head endpointId true st ep receiver st1 hObj hPop
           have hRecvHigh := hRecvQueueHeadHigh ep receiver hObj hHeadEq
           have hRecvObjHigh := hCoherent receiver hRecvHigh
           have hPreTcb := endpointQueuePopHead_returns_pre_tcb endpointId true st ep
               receiver recvTcb st1 hObj hPop
-          have hNextHighForPop : ∀ nextTid, recvTcb.queueNext = some nextTid →
-              objectObservable ctx observer nextTid.toObjId = false :=
-            fun nextTid hQN => hRecvQueueNextHigh ep receiver recvTcb nextTid hObj
-              hHeadEq hPreTcb hQN
+          have hNextHighForPop : ∀ t, recvTcb.ringNeighbours.Names t →
+              objectObservable ctx observer t.toObjId = false :=
+            fun t hN => hRecvRingHigh ep receiver recvTcb t hObj hHeadEq hPreTcb hN
           have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt endpointId true
               st st1 receiver recvTcb hObjInv hPop
           have hProjPop := endpointQueuePopHead_preserves_projection ctx observer
@@ -1441,11 +1383,6 @@ theorem endpointSendDual_preserves_projection
       | none =>
         -- Path 2: No receiver — Enqueue sender + storeTcbIpcState + removeRunnable
         simp only [hRecvHead] at hStep
-        have hTailHigh : ∀ ep' tailTid, st.objects[endpointId]? = some (.endpoint ep') →
-            (if false then ep'.receiveQ else ep'.sendQ).tail = some tailTid →
-            objectObservable ctx observer tailTid.toObjId = false := by
-          intro ep' tailTid hEp' hTail; simp at hTail
-          exact hSendQueueTailHigh ep' tailTid hEp' hTail
         cases hEnq : endpointQueueEnqueue endpointId false sender st with
         | error e => simp [hEnq] at hStep
         | ok st1 =>
@@ -1454,7 +1391,7 @@ theorem endpointSendDual_preserves_projection
               sender st st1 hObjInv hEnq
           have hProjEnq := endpointQueueEnqueue_preserves_projection ctx observer
               endpointId false sender st st1 hEndpointHigh hSenderObjHigh
-              hTailHigh hObjInv hEnq
+              hSendJoinHigh hObjInv hEnq
           cases hTcbStore : storeTcbIpcStateAndMessage st1 sender
               (.blockedOnSend endpointId) none with
           | error e => simp [hTcbStore] at hStep
@@ -1690,97 +1627,17 @@ theorem keepDonatedSchedContext_preserves_projection
           rw [hScC]; exact scWordShown_val_of_hidden hS) hInv2 hS3
   rw [hP3, hP2, hP1]
 
-/-- WS-SM SM6.D (#7.1 fold): `storeTcbQueueLinks` preserves
-`objectIndexSetComplete` — it is a single `storeObject` at an existing key. -/
-theorem storeTcbQueueLinks_preserves_objectIndexSetComplete
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hComplete : objectIndexSetComplete st)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    objectIndexSetComplete st' := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  cases hTcb : lookupTcb st tid with
-  | none => simp [hTcb] at hStep
-  | some tcb =>
-    simp only [hTcb] at hStep
-    cases hStore : storeObject tid.toObjId (.tcb (tcbWithQueueLinks tcb prev pprev next)) st with
-    | error e => simp [hStore] at hStep
-    | ok pair =>
-      simp only [hStore] at hStep
-      have hEq : pair.snd = st' := Except.ok.inj hStep; subst hEq
-      have hStore' : storeObject tid.toObjId (.tcb (tcbWithQueueLinks tcb prev pprev next)) st
-          = .ok ((), pair.snd) := by
-        rw [hStore]
-      exact storeObject_preserves_objectIndexSetComplete st pair.snd tid.toObjId _
-        hObjInv hComplete hStore'
-
 /-- WS-SM SM6.D (#7.1 fold): `endpointQueuePopHead` preserves
-`objectIndexSetComplete`: each interior `storeObject`/`storeTcbQueueLinks`
-registers the key it writes. Structure mirrors
-`endpointQueuePopHead_preserves_objects_invExt`. -/
+`objectIndexSetComplete`: it is an endpoint ring write, which occupies no new
+key. -/
 theorem endpointQueuePopHead_preserves_objectIndexSetComplete
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TCB)
     (hObjInv : st.objects.invExt)
     (hComplete : objectIndexSetComplete st)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st')) :
-    objectIndexSetComplete st' := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-        simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some tcb =>
-          simp only [hLookup] at hStep
-          revert hStep
-          cases hStore : storeObject endpointId _ st with
-          | error e => simp
-          | ok pair =>
-            obtain ⟨punit, stp⟩ := pair
-            cases punit
-            have hC1 := storeObject_preserves_objectIndexSetComplete st stp endpointId _
-              hObjInv hComplete hStore
-            have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ ((), stp) hObjInv hStore
-            cases hNext : tcb.queueNext with
-            | none =>
-              simp only
-              cases hFinal : storeTcbQueueLinks stp headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, rfl⟩
-                exact storeTcbQueueLinks_preserves_objectIndexSetComplete _ _ headTid _ _ _
-                    hInv1 hC1 hFinal
-            | some nextTid =>
-              simp only
-              cases hLookupNext : lookupTcb stp nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only
-                cases hLink : storeTcbQueueLinks stp nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only
-                  have hC2 := storeTcbQueueLinks_preserves_objectIndexSetComplete _ _ nextTid _ _ _
-                    hInv1 hC1 hLink
-                  have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ nextTid _ _ _ hInv1 hLink
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, rfl⟩
-                    exact storeTcbQueueLinks_preserves_objectIndexSetComplete _ _ headTid _ _ _
-                        hInv2 hC2 hFinal
+    objectIndexSetComplete st' :=
+  (endpointQueuePopHead_ringWrite hStep).objectIndexSetComplete hObjInv hComplete
 
 /-- A rewrite of one non-observable thread's TCB is invisible to the
 observer: only that thread's object changes. -/
@@ -1845,9 +1702,9 @@ theorem receiveLoanReturnHidden_of_sameSchedContextBindings {ctx : LabelingConte
 /-- U4-B: endpointReceiveDual at a non-observable endpoint preserves projection.
 
     Two paths:
-    * Path 1 (sender waiting): PopHead from sendQ → storeTcbIpcStateAndMessage (sender) →
+    * Path 1 (sender waiting): PopHead from send side → storeTcbIpcStateAndMessage (sender) →
       [ensureRunnable if send-path] → storeTcbPendingMessage (receiver)
-    * Path 2 (no sender): Enqueue receiver on receiveQ → storeTcbIpcState → removeRunnable -/
+    * Path 2 (no sender): Enqueue receiver on receive side → storeTcbIpcState → removeRunnable -/
 theorem endpointReceiveDual_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
@@ -1860,15 +1717,15 @@ theorem endpointReceiveDual_preserves_projection
         threadObservable ctx observer tid = false →
         objectObservable ctx observer tid.toObjId = false)
     (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.sendQ.head = some sender → threadObservable ctx observer sender = false)
-    (hSendQueueNextHigh : ∀ ep sender senderTcb nextTid,
+        ep.sendHead = some sender → threadObservable ctx observer sender = false)
+    (hSendRingHigh : ∀ ep sender senderTcb t,
         st.objects[endpointId]? = some (.endpoint ep) →
-        ep.sendQ.head = some sender →
+        ep.sendHead = some sender →
         st.objects[sender.toObjId]? = some (.tcb senderTcb) →
-        senderTcb.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false)
-    (hRecvQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.receiveQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+        senderTcb.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false)
+    (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId receiver).Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     -- AI4-A/TPI-D-NI-2: objectIndexSet completeness for donation cleanup path.
     (hIdxComplete : ∀ oid, st.objects[oid]? ≠ none →
@@ -1883,7 +1740,7 @@ theorem endpointReceiveDual_preserves_projection
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hSendHead : ep.sendQ.head with
+      cases hSendHead : ep.sendHead with
       | some _ =>
         -- Path 1: Sender waiting — PopHead + storeTcbIpcStateAndMessage + [ensureRunnable] + storeTcbPendingMessage
         simp only [hSendHead] at hStep
@@ -1892,21 +1749,20 @@ theorem endpointReceiveDual_preserves_projection
         | ok triple =>
           obtain ⟨sender, senderTcb, st1⟩ := triple
           simp only [hPop] at hStep
-          have hHeadEq : ep.sendQ.head = some sender :=
+          have hHeadEq : ep.sendHead = some sender :=
             endpointQueuePopHead_returns_head endpointId false st ep sender st1 hObj hPop
           have hSenderHigh := hSendQueueHeadHigh ep sender hObj hHeadEq
           have hSenderObjHigh := hCoherent sender hSenderHigh
           have hPreTcb := endpointQueuePopHead_returns_pre_tcb endpointId false st ep
               sender senderTcb st1 hObj hPop
-          have hNextHighForPop : ∀ nextTid, senderTcb.queueNext = some nextTid →
-              objectObservable ctx observer nextTid.toObjId = false :=
-            fun nextTid hQN => hSendQueueNextHigh ep sender senderTcb nextTid hObj
-              hHeadEq hPreTcb hQN
+          have hRingHighForPop : ∀ t, senderTcb.ringNeighbours.Names t →
+              objectObservable ctx observer t.toObjId = false :=
+            fun t hN => hSendRingHigh ep sender senderTcb t hObj hHeadEq hPreTcb hN
           have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt endpointId false
               st st1 sender senderTcb hObjInv hPop
           have hProjPop := endpointQueuePopHead_preserves_projection ctx observer
               endpointId false st st1 sender senderTcb hEndpointHigh hSenderObjHigh
-              hNextHighForPop hObjInv hPop
+              hRingHighForPop hObjInv hPop
           -- Branch on whether sender was in a Call (if senderWasCall then ...)
           split at hStep
           · -- Call path: sender → blockedOnReply, then (#7.1 fold) link the
@@ -2008,11 +1864,6 @@ theorem endpointReceiveDual_preserves_projection
       | none =>
         -- Path 2: No sender — Enqueue receiver + storeTcbIpcState + removeRunnable
         simp only [hSendHead] at hStep
-        have hTailHigh : ∀ ep' tailTid, st.objects[endpointId]? = some (.endpoint ep') →
-            (if true then ep'.receiveQ else ep'.sendQ).tail = some tailTid →
-            objectObservable ctx observer tailTid.toObjId = false := by
-          intro ep' tailTid hEp' hTail; simp at hTail
-          exact hRecvQueueTailHigh ep' tailTid hEp' hTail
         -- AI4-A: cleanup → enqueue
         -- AK1-A (I-H01): Destructure checked variant, bridge to defensive form.
         cases hChecked : cleanupPreReceiveDonationChecked st receiver with
@@ -2025,13 +1876,11 @@ theorem endpointReceiveDual_preserves_projection
           have hObjInvClean := cleanupPreReceiveDonation_preserves_objects_invExt st receiver hObjInv
           have hEndpointHighClean : objectObservable ctx observer endpointId = false := hEndpointHigh
           have hReceiverObjHighClean : objectObservable ctx observer receiver.toObjId = false := hReceiverObjHigh
-          have hTailHighClean : ∀ ep' tailTid,
-              (cleanupPreReceiveDonation st receiver).objects[endpointId]? = some (.endpoint ep') →
-              (if true then ep'.receiveQ else ep'.sendQ).tail = some tailTid →
-              objectObservable ctx observer tailTid.toObjId = false :=
-            fun ep' tailTid hEp' hTail =>
-              hTailHigh ep' tailTid
-                (cleanupPreReceiveDonation_endpoint_backward st receiver hObjInv endpointId ep' hEp') hTail
+          have hJoinHighClean : ∀ t,
+              (endpointJoinNeighbours (cleanupPreReceiveDonation st receiver) endpointId
+                receiver).Names t → objectObservable ctx observer t.toObjId = false := by
+            rw [endpointJoinNeighbours_cleanupPreReceiveDonation receiver hObjInv]
+            exact hRecvJoinHigh
           cases hEnq : endpointQueueEnqueue endpointId true receiver (cleanupPreReceiveDonation st receiver) with
           | error e => simp [hEnq] at hStep
           | ok st1 =>
@@ -2040,7 +1889,7 @@ theorem endpointReceiveDual_preserves_projection
                 receiver (cleanupPreReceiveDonation st receiver) st1 hObjInvClean hEnq
             have hProjEnq := endpointQueueEnqueue_preserves_projection ctx observer
                 endpointId true receiver (cleanupPreReceiveDonation st receiver) st1 hEndpointHighClean hReceiverObjHighClean
-                hTailHighClean hObjInvClean hEnq
+                hJoinHighClean hObjInvClean hEnq
             cases hIpc : storeTcbIpcStateAndMessage st1 receiver (.blockedOnReceive endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st2 =>
@@ -2221,9 +2070,9 @@ theorem endpointReply_preserves_lowEquivalent
 /-- U4-C: endpointCall at a non-observable endpoint preserves projection.
 
     Two paths:
-    * Path 1 (receiver waiting on receiveQ): PopHead → storeTcbIpcStateAndMessage (receiver) →
+    * Path 1 (receiver waiting on receive side): PopHead → storeTcbIpcStateAndMessage (receiver) →
       ensureRunnable (receiver) → storeTcbIpcState (caller to blockedOnReply) → removeRunnable (caller)
-    * Path 2 (no receiver): Enqueue caller on sendQ → storeTcbIpcStateAndMessage (caller) →
+    * Path 2 (no receiver): Enqueue caller on send side → storeTcbIpcStateAndMessage (caller) →
       removeRunnable (caller) -/
 theorem endpointCall_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
@@ -2236,15 +2085,15 @@ theorem endpointCall_preserves_projection
         threadObservable ctx observer tid = false →
         objectObservable ctx observer tid.toObjId = false)
     (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.receiveQ.head = some receiver → threadObservable ctx observer receiver = false)
-    (hRecvQueueNextHigh : ∀ ep receiver recvTcb nextTid,
+        ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
+    (hRecvRingHigh : ∀ ep receiver recvTcb t,
         st.objects[endpointId]? = some (.endpoint ep) →
-        ep.receiveQ.head = some receiver →
+        ep.recvHead = some receiver →
         st.objects[receiver.toObjId]? = some (.tcb recvTcb) →
-        recvTcb.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false)
-    (hSendQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.sendQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+        recvTcb.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false)
+    (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId caller).Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     -- WS-SM SM6.D (#7.3 fold): objectIndexSet completeness/invExt for the server-first
     -- reply-link's `.reply` re-store (mirrors the `endpointReplyRecv` projection theorem).
@@ -2259,7 +2108,7 @@ theorem endpointCall_preserves_projection
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hRecvHead : ep.receiveQ.head with
+      cases hRecvHead : ep.recvHead with
       | some r =>
         simp only [hRecvHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's
@@ -2272,16 +2121,15 @@ theorem endpointCall_preserves_projection
           | ok triple =>
             obtain ⟨receiver, _recvTcb, st1⟩ := triple
             simp only [hPop] at hStep
-            have hHeadEq : ep.receiveQ.head = some receiver :=
+            have hHeadEq : ep.recvHead = some receiver :=
               endpointQueuePopHead_returns_head endpointId true st ep receiver st1 hObj hPop
             have hRecvHigh := hRecvQueueHeadHigh ep receiver hObj hHeadEq
             have hRecvObjHigh := hCoherent receiver hRecvHigh
             have hPreTcb := endpointQueuePopHead_returns_pre_tcb endpointId true st ep
                 receiver _recvTcb st1 hObj hPop
-            have hNextHighForPop : ∀ nextTid, _recvTcb.queueNext = some nextTid →
-                objectObservable ctx observer nextTid.toObjId = false :=
-              fun nextTid hQN => hRecvQueueNextHigh ep receiver _recvTcb nextTid hObj
-                hHeadEq hPreTcb hQN
+            have hNextHighForPop : ∀ t, _recvTcb.ringNeighbours.Names t →
+                objectObservable ctx observer t.toObjId = false :=
+              fun t hN => hRecvRingHigh ep receiver _recvTcb t hObj hHeadEq hPreTcb hN
             have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt endpointId true
                 st st1 receiver _recvTcb hObjInv hPop
             have hProjPop := endpointQueuePopHead_preserves_projection ctx observer
@@ -2310,16 +2158,15 @@ theorem endpointCall_preserves_projection
         | ok triple =>
           obtain ⟨receiver, _recvTcb, st1⟩ := triple
           simp only [hPop] at hStep
-          have hHeadEq : ep.receiveQ.head = some receiver :=
+          have hHeadEq : ep.recvHead = some receiver :=
             endpointQueuePopHead_returns_head endpointId true st ep receiver st1 hObj hPop
           have hRecvHigh := hRecvQueueHeadHigh ep receiver hObj hHeadEq
           have hRecvObjHigh := hCoherent receiver hRecvHigh
           have hPreTcb := endpointQueuePopHead_returns_pre_tcb endpointId true st ep
               receiver _recvTcb st1 hObj hPop
-          have hNextHighForPop : ∀ nextTid, _recvTcb.queueNext = some nextTid →
-              objectObservable ctx observer nextTid.toObjId = false :=
-            fun nextTid hQN => hRecvQueueNextHigh ep receiver _recvTcb nextTid hObj
-              hHeadEq hPreTcb hQN
+          have hNextHighForPop : ∀ t, _recvTcb.ringNeighbours.Names t →
+              objectObservable ctx observer t.toObjId = false :=
+            fun t hN => hRecvRingHigh ep receiver _recvTcb t hObj hHeadEq hPreTcb hN
           have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt endpointId true
               st st1 receiver _recvTcb hObjInv hPop
           have hProjPop := endpointQueuePopHead_preserves_projection ctx observer
@@ -2367,11 +2214,6 @@ theorem endpointCall_preserves_projection
       | none =>
         -- Path 2: No receiver — Enqueue caller + storeTcbIpcStateAndMessage + removeRunnable
         simp only [hRecvHead] at hStep
-        have hTailHigh : ∀ ep' tailTid, st.objects[endpointId]? = some (.endpoint ep') →
-            (if false then ep'.receiveQ else ep'.sendQ).tail = some tailTid →
-            objectObservable ctx observer tailTid.toObjId = false := by
-          intro ep' tailTid hEp' hTail; simp at hTail
-          exact hSendQueueTailHigh ep' tailTid hEp' hTail
         cases hEnq : endpointQueueEnqueue endpointId false caller st with
         | error e => simp [hEnq] at hStep
         | ok st1 =>
@@ -2380,7 +2222,7 @@ theorem endpointCall_preserves_projection
               caller st st1 hObjInv hEnq
           have hProjEnq := endpointQueueEnqueue_preserves_projection ctx observer
               endpointId false caller st st1 hEndpointHigh hCallerObjHigh
-              hTailHigh hObjInv hEnq
+              hSendJoinHigh hObjInv hEnq
           cases hTcbStore : storeTcbIpcStateAndMessage st1 caller
               (.blockedOnCall endpointId) none with
           | error e => simp [hTcbStore] at hStep
@@ -2466,15 +2308,15 @@ theorem endpointReplyRecv_preserves_projection
         threadObservable ctx observer tid = false →
         objectObservable ctx observer tid.toObjId = false)
     (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.sendQ.head = some sender → threadObservable ctx observer sender = false)
-    (hSendQueueNextHigh : ∀ ep sender senderTcb nextTid,
+        ep.sendHead = some sender → threadObservable ctx observer sender = false)
+    (hSendRingHigh : ∀ ep sender senderTcb t,
         st.objects[endpointId]? = some (.endpoint ep) →
-        ep.sendQ.head = some sender →
+        ep.sendHead = some sender →
         st.objects[sender.toObjId]? = some (.tcb senderTcb) →
-        senderTcb.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false)
-    (hRecvQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-        ep.receiveQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+        senderTcb.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false)
+    (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
+        objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
     -- AI4-A/TPI-D-NI-2: objectIndexSet completeness for donation cleanup path.
     (hIdxComplete : ∀ oid, st.objects[oid]? ≠ none →
@@ -2528,46 +2370,27 @@ theorem endpointReplyRecv_preserves_projection
         -- Transfer queue hypotheses from st to intermediate state
         have hSQHH_mid : ∀ ep' sender',
             (ensureRunnable stReply replyTarget).objects[endpointId]? = some (.endpoint ep') →
-            ep'.sendQ.head = some sender' → threadObservable ctx observer sender' = false := by
+            ep'.sendHead = some sender' → threadObservable ctx observer sender' = false := by
           intro ep' sender' hEp' hHead
           exact hSendQueueHeadHigh ep' sender' (hEpBackMid ep' hEp') hHead
-        have hSQNH_mid : ∀ ep' sender' senderTcb' nextTid',
+        have hAmid : WaitRing.RingFieldsAgree st.objects (ensureRunnable stReply replyTarget).objects :=
+          (ringFieldsAgree_of_storeTcbIpcStateAndMessage hObjInv hStore).trans
+            (ringFieldsAgree_of_objectsAgreeOffRunLinks
+              (ensureRunnable_objectsAgreeOffRunLinks stReply replyTarget))
+        have hSQNH_mid : ∀ ep' sender' senderTcb' t,
             (ensureRunnable stReply replyTarget).objects[endpointId]? = some (.endpoint ep') →
-            ep'.sendQ.head = some sender' →
+            ep'.sendHead = some sender' →
             (ensureRunnable stReply replyTarget).objects[sender'.toObjId]? = some (.tcb senderTcb') →
-            senderTcb'.queueNext = some nextTid' →
-            objectObservable ctx observer nextTid'.toObjId = false := by
-          intro ep' sender' senderTcb' nextTid' hEp' hHead hSenderTcb hNext
-          replace hEp' := hEpBackMid ep' hEp'
-          run_links_back (ensureRunnable_objectsAgreeOffRunLinks stReply replyTarget) at senderTcb' hSenderTcb
-          by_cases hSenderNe : sender'.toObjId = replyTarget.toObjId
-          · -- sender at same ObjId as replyTarget — queueNext preserved
-            unfold storeTcbIpcStateAndMessage modifyTcb at hStore; simp only [hLookup] at hStore
-            cases hStObj : storeObject replyTarget.toObjId
-                (.tcb (TCB.setIpcState { tcb with pendingMessage := some replyMsg } .ready)) st with
-            | error e => simp [hStObj] at hStore
-            | ok pair =>
-              simp only [hStObj, Except.ok.injEq] at hStore; subst hStore
-              have hTcbMid : pair.2.objects[sender'.toObjId]? =
-                  some (.tcb (TCB.setIpcState { tcb with pendingMessage := some replyMsg } .ready)) := by
-                rw [hSenderNe]
-                exact storeObject_objects_eq st pair.2 replyTarget.toObjId _ hObjInv hStObj
-              rw [hTcbMid] at hSenderTcb; cases hSenderTcb
-              have hOrigTcb := lookupTcb_some_objects st replyTarget tcb hLookup
-              rw [← hSenderNe] at hOrigTcb
-              exact hSendQueueNextHigh ep' sender' tcb nextTid' hEp' hHead hOrigTcb hNext
-          · have hSenderObj : stReply.objects[sender'.toObjId]? =
-                st.objects[sender'.toObjId]? := by
-              exact storeTcbIpcStateAndMessage_preserves_objects_ne st stReply replyTarget _ _
-                  sender'.toObjId hSenderNe hObjInv hStore
-            rw [hSenderObj] at hSenderTcb
-            exact hSendQueueNextHigh ep' sender' senderTcb' nextTid' hEp' hHead hSenderTcb hNext
-        have hRQTH_mid : ∀ ep' tailTid,
-            (ensureRunnable stReply replyTarget).objects[endpointId]? = some (.endpoint ep') →
-            ep'.receiveQ.tail = some tailTid →
-            objectObservable ctx observer tailTid.toObjId = false := by
-          intro ep' tailTid hEp' hTail
-          exact hRecvQueueTailHigh ep' tailTid (hEpBackMid ep' hEp') hTail
+            senderTcb'.ringNeighbours.Names t →
+            objectObservable ctx observer t.toObjId = false := by
+          intro ep' sender' senderTcb' t hEp' hHead hSenderTcb hN
+          obtain ⟨ty, hTy, hs⟩ := hAmid.tcb_back hSenderTcb
+          rw [hs.ringNeighbours] at hN
+          exact hSendRingHigh ep' sender' ty t (hEpBackMid ep' hEp') hHead hTy hN
+        have hRQTH_mid : ∀ t,
+            (endpointJoinNeighbours (ensureRunnable stReply replyTarget) endpointId replierReceiver).Names t →
+            objectObservable ctx observer t.toObjId = false :=
+          fun t hN => hRecvJoinHigh t (endpointJoinNeighbours_names_of_back hAmid hEpBackMid hN)
         -- AI4-A/TPI-D-NI-2: objectIndexSet completeness for intermediate state.
         have hIdxReply := storeTcbIpcStateAndMessage_preserves_objectIndexSetComplete
             st stReply replyTarget _ _ hObjInv hIdxComplete hStore
@@ -2628,27 +2451,29 @@ theorem endpointReplyRecv_preserves_projection
               (fun rr => by exact KernelObject.noConfusion)).mp hEp'
           have hSQHH_3 : ∀ ep' sender',
               st3.objects[endpointId]? = some (.endpoint ep') →
-              ep'.sendQ.head = some sender' →
+              ep'.sendHead = some sender' →
               threadObservable ctx observer sender' = false :=
             fun ep' sender' hEp' hHead => hSQHH_mid ep' sender' (hEpBack3 ep' hEp') hHead
-          have hSQNH_3 : ∀ ep' sender' senderTcb' nextTid',
+          have hA3 : WaitRing.RingFieldsAgree (ensureRunnable stReply replyTarget).objects st3.objects := by
+            obtain ⟨hF, hB⟩ := removeCallerReplyFrame_tcb_ntfnLinks
+              (ensureRunnable stReply replyTarget) st3 replyTarget rid hObjInvEns hCons
+            exact ringFieldsAgree_of_tcbFwdBack
+              (fun k t h => let ⟨tx, h1, _, h2⟩ := hF k t h; ⟨tx, h1, h2⟩)
+              (fun k t h => let ⟨ty, h1, _⟩ := hB k t h; ⟨ty, h1⟩)
+          have hSQNH_3 : ∀ ep' sender' senderTcb' t,
               st3.objects[endpointId]? = some (.endpoint ep') →
-              ep'.sendQ.head = some sender' →
+              ep'.sendHead = some sender' →
               st3.objects[sender'.toObjId]? = some (.tcb senderTcb') →
-              senderTcb'.queueNext = some nextTid' →
-              objectObservable ctx observer nextTid'.toObjId = false := by
-            intro ep' sender' senderTcb' nextTid' hEp' hHead hSenderTcb hNext
-            obtain ⟨ty, hTy, _, _, hQN, _⟩ :=
-              removeCallerReplyFrame_tcb_forward
-                (ensureRunnable stReply replyTarget) st3 replyTarget rid hObjInvEns hCons
-                sender'.toObjId senderTcb' hSenderTcb
-            exact hSQNH_mid ep' sender' ty nextTid' (hEpBack3 ep' hEp') hHead hTy
-              (by rw [← hQN]; exact hNext)
-          have hRQTH_3 : ∀ ep' tailTid,
-              st3.objects[endpointId]? = some (.endpoint ep') →
-              ep'.receiveQ.tail = some tailTid →
-              objectObservable ctx observer tailTid.toObjId = false :=
-            fun ep' tailTid hEp' hTail => hRQTH_mid ep' tailTid (hEpBack3 ep' hEp') hTail
+              senderTcb'.ringNeighbours.Names t →
+              objectObservable ctx observer t.toObjId = false := by
+            intro ep' sender' senderTcb' t hEp' hHead hSenderTcb hN
+            obtain ⟨ty, hTy, hs⟩ := hA3.tcb_back hSenderTcb
+            rw [hs.ringNeighbours] at hN
+            exact hSQNH_mid ep' sender' ty t (hEpBack3 ep' hEp') hHead hTy hN
+          have hRQTH_3 : ∀ t,
+              (endpointJoinNeighbours st3 endpointId replierReceiver).Names t →
+              objectObservable ctx observer t.toObjId = false :=
+            fun t hN => hRQTH_mid t (endpointJoinNeighbours_names_of_back hA3 hEpBack3 hN)
           cases hRecv : endpointReceiveDual endpointId replierReceiver replyId
               (st3) with
           | error e => simp [hRecv] at hStep
@@ -2924,32 +2749,21 @@ theorem endpointCallWithDonation_preserves_lowEquivalent
 -- AK6-F Step A: Universal direct-insert frame lemma
 -- ============================================================================
 
-/-- **WS-RR RR7.22**: the label hypothesis an endpoint splice needs.
+/-- **WS-RR RR7.22, WS-WQ**: the label hypothesis an endpoint removal needs.
 
-**WS-RR RR8.8** relocated it here from `IPC/CrossCore/NotificationSignalNI.lean`:
-the final-delete cancel of an endpoint-blocked thread
-(`storeEndpointBlockedCancelled_hidden`) removes a thread from an endpoint queue
-too, and asks this same question of the same four objects -- but its module is
-not in that one's import closure, so the predicate had one owner that one of its
-two askers could not reach.  Here both
-reach it, beside `objects_insert_preserves_projection_high`, which is the lemma
-every clause of it is consumed by.
-
-`endpointQueueRemoveDual` writes exactly four objects: the endpoint (twice on
-the head path), the removed thread's own TCB, and the two queue neighbours
-whose links it patches.  This names all four, and names the neighbours *through
-the pre-state lookup* rather than as extra arguments — so a caller supplies one
-hypothesis instead of remembering which two threads the splice will touch,
-which is the shape that makes an under-stated hypothesis possible. -/
+The removal (`endpointQueueRemove`) writes the endpoint, the removed thread's
+own TCB, and the ring neighbours its four links name (`TCB.ringNeighbours`).
+This names all of them, and names the neighbours *through the pre-state lookup*
+rather than as extra arguments, so a caller supplies one hypothesis instead of
+remembering which threads the removal will touch.  It lives here, beside the
+removal's projection lemma, so that both the timeout path and the final-delete
+cancel (`storeEndpointBlockedCancelled_hidden`) reach it. -/
 def endpointSpliceHigh (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (endpointId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) : Prop :=
   objectObservable ctx observer endpointId = false
     ∧ objectObservable ctx observer tid.toObjId = false
     ∧ ∀ tcb : TCB, lookupTcb st tid = some tcb →
-        (∀ p : SeLe4n.ThreadId, tcb.queuePPrev = some (.tcbNext p) →
-            objectObservable ctx observer p.toObjId = false)
-          ∧ (∀ n : SeLe4n.ThreadId, tcb.queueNext = some n →
-              objectObservable ctx observer n.toObjId = false)
+        ∀ t, tcb.ringNeighbours.Names t → objectObservable ctx observer t.toObjId = false
 
 /-- AK6-F (Step A): Direct `objects.insert` at a non-observable ID preserves
     projection. This is the direct-insert analog of
@@ -3002,200 +2816,85 @@ theorem objects_insert_preserves_projection_high
 
 section EndpointQueueRemoveProjection
 
-
-/-- **WS-RR RR8.8 (`v0.35.193`)**: one neighbour patch at a non-observable
-thread is invisible.
-
-`queueNeighbourPatch` is the guarded "rewrite this thread's links if it exists"
-step both mid-queue removals perform twice.  It writes **at most one key**, so
-its projection frame is one application of
-`objects_insert_preserves_projection_high`, and the *value* it writes is
-irrelevant — which is why `upd` is unconstrained.
-
-The hypothesis is quantified over the resolution rather than taking a thread, so
-a caller that knows the removed node has no predecessor discharges it by `simp`
-instead of inventing one. -/
-theorem queueNeighbourPatch_preserves_projection_high
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (objs : SeLe4n.Model.ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
-    (hHigh : ∀ n : SeLe4n.ThreadId, nid? = some n →
-        objectObservable ctx observer n.toObjId = false)
-    (hInv : objs.invExt) :
-    projectState ctx observer { st with objects := queueNeighbourPatch objs nid? upd }
-      = projectState ctx observer { st with objects := objs } := by
-  unfold queueNeighbourPatch
-  cases hN : nid? with
-  | none => rfl
-  | some nid =>
-    dsimp only
-    cases hLk : objs[nid.toObjId]? with
-    | none => rfl
-    | some o =>
-      cases o with
-      | tcb t =>
-          exact objects_insert_preserves_projection_high ctx observer
-            { st with objects := objs } nid.toObjId (.tcb (upd t)) (hHigh nid hN) hInv
-      | cnode _ | endpoint _ | notification _ | vspaceRoot _ | untyped _
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => rfl
-
-/-- **WS-RR RR8.8 (`v0.35.193`)**: `endpointSpliceHigh` names the predecessor
-through `queuePPrev`; the single removal reads `queuePrev`.  Under RR8.3's
-pairing they are the same thread.
-
-This is the one mismatch the register row said closing this class must bridge.
-It is a *mismatch of spelling*, not of content: `queuePPrev` carries exactly one
-bit beyond `queuePrev` — whether the node is linked into a queue at all — and
-`TCB.queuePPrevAgreesWithPrev` is the statement that everything else it says
-agrees.  So a thread with a `queuePrev` has a `.tcbNext` back-pointer naming the
-same thread, and the splice hypothesis covers it.
-
-Stated as its own lemma rather than inlined, because `endpointQueueRemoveDual`
-reads the back-pointer and `endpointQueueRemove` reads the forward one, and a
-reader of either lemma needs to see *why* one hypothesis serves both. -/
-theorem endpointSpliceHigh_queuePrev_high
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
-    (hLookup : lookupTcb st tid = some tcb)
-    (hPair : tcb.queuePPrevAgreesWithPrev)
-    {p : SeLe4n.ThreadId} (hPrev : tcb.queuePrev = some p) :
-    objectObservable ctx observer p.toObjId = false := by
-  obtain ⟨_, _, hNbr⟩ := hHigh
-  obtain ⟨hPrevHigh, _⟩ := hNbr tcb hLookup
-  unfold TCB.queuePPrevAgreesWithPrev at hPair
-  cases hPP : tcb.queuePPrev with
-  | none =>
-      rw [hPP] at hPair
-      rw [hPair] at hPrev
-      exact absurd hPrev (by simp)
-  | some qpp =>
-      cases qpp with
-      | endpointHead =>
-          rw [hPP] at hPair
-          rw [hPair] at hPrev
-          exact absurd hPrev (by simp)
-      | tcbNext q =>
-          rw [hPP] at hPair
-          rw [hPair] at hPrev
-          have hpq : p = q := (Option.some.inj hPrev).symm
-          subst hpq
-          exact hPrevHigh p hPP
-
-/-- **WS-RR RR8.8 (`v0.35.193`)**: the *single* endpoint-queue removal is
-invisible to an observer that sees none of the four objects it writes — the
-lemma `endpointQueueRemoveDual` has had since RR7.22 and this one did not.
-
-Its absence is what left `abortHolderProjectionStable` (retired at `v0.36.136`)
-carrying its whole obligation as a hypothesis after `v0.35.84` had proved the
-labelling layer under it: `abortPendingIpcOnEndpoint`'s removal is the
-**single** one, and nothing connected `endpointSpliceHigh` to it.
-
-Three differences from the dual's lemma, all of them consequences of the two
-removals being written differently rather than of the property differing.  (1)
-The writes are raw `ObjectStore.insert`s rather than `storeObject` /
-`storeTcbQueueLinks`, so the chain is built from
-`objects_insert_preserves_projection_high` rather than from the two store
-primitives' frames.  (2) The four writes land in **one** record update, not four
-states, so the chain is over *tables* and the intermediate states are
-`{ st with objects := · }` — which is why the two helpers below take an `objs`
-and the base case is `rfl` rather than a lemma.  (3) The predecessor is read
-through `queuePrev`, so the pairing hypothesis is what makes
-`endpointSpliceHigh`'s `queuePPrev` clause reach it
-(`endpointSpliceHigh_queuePrev_high`); the dual reads `queuePPrev` directly and
-needs no such bridge.
-
-Both halves are proved together for the reason the dual's are: each step's
-projection frame needs the *previous* table's `invExt`, so carrying the
-projection alone would leave every step but the first unprovable. -/
+/-- **WS-RR RR8.8, WS-WQ**: the endpoint-queue removal is invisible to an
+observer that sees none of the objects it writes: the endpoint, the removed
+thread and the four ring neighbours its links name (`endpointSpliceHigh`).
+The removal stores the endpoint with its new head word, then rewrites the ring
+links (`WaitRing.removeLinks`), whose write set is the thread and those four
+(`removeLinks_objects_off`).  Both halves are proved together: the second step's
+frame needs the first's `invExt`. -/
 theorem endpointQueueRemove_preserves_projection_and_invExt
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
-    (hPair : ∀ t : TCB, lookupTcb st tid = some t → t.queuePPrevAgreesWithPrev)
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     projectState ctx observer st' = projectState ctx observer st
       ∧ st'.objects.invExt := by
   obtain ⟨hEpHigh, hTidHigh, hNbr⟩ := hHigh
-  obtain ⟨ep, hEp⟩ :=
-    endpointQueueRemove_ok_getEndpoint? endpointId isReceiveQ tid st st' hStep
-  cases hTcb : lookupTcb st tid with
-  | none =>
-      -- the removal refuses a thread it cannot resolve, so this arm is dead
-      rw [endpointQueueRemove, SystemState.getObject?,
-        (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp, hTcb] at hStep
-      exact absurd hStep (by simp)
-  | some tcb =>
-    -- the two chain steps, each carrying the projection equality *back to `st`*
-    -- so the four writes compose without four transitivity hops at the leaves
-    have keyIns : ∀ (o : SeLe4n.Model.ObjectStore),
-        (projectState ctx observer { st with objects := o } = projectState ctx observer st
-          ∧ o.invExt) →
-        ∀ (k : SeLe4n.ObjId) (v : KernelObject),
-          objectObservable ctx observer k = false →
-          (projectState ctx observer { st with objects := o.insert k v }
-              = projectState ctx observer st ∧ (o.insert k v).invExt) := by
-      rintro o ⟨hp, hi⟩ k v hk
-      exact ⟨(objects_insert_preserves_projection_high ctx observer
-                { st with objects := o } k v hk hi).trans hp,
-             ObjectStore.invExt_insert _ _ _ hi⟩
-    have keyPatch : ∀ (o : SeLe4n.Model.ObjectStore),
-        (projectState ctx observer { st with objects := o } = projectState ctx observer st
-          ∧ o.invExt) →
-        ∀ (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB),
-          (∀ n : SeLe4n.ThreadId, nid? = some n →
-              objectObservable ctx observer n.toObjId = false) →
-          (projectState ctx observer { st with objects := queueNeighbourPatch o nid? upd }
-              = projectState ctx observer st ∧ (queueNeighbourPatch o nid? upd).invExt) := by
-      rintro o ⟨hp, hi⟩ nid? upd hn
-      exact ⟨(queueNeighbourPatch_preserves_projection_high ctx observer st o nid? upd
-                hn hi).trans hp,
-             queueNeighbourPatch_invExt _ _ _ hi⟩
-    rw [endpointQueueRemove_eq_patches endpointId isReceiveQ tid st ep tcb hEp hTcb] at hStep
-    simp only [Except.ok.injEq] at hStep
-    subst hStep
-    exact keyIns _
-      (keyIns _
-        (keyPatch _
-          (keyPatch _ ⟨rfl, hObjInv⟩ tcb.queuePrev (queueUnlinkPredecessor tcb)
-            (fun p hp => endpointSpliceHigh_queuePrev_high ctx observer st endpointId tid tcb
-              ⟨hEpHigh, hTidHigh, hNbr⟩ hTcb (hPair tcb hTcb) hp))
-          tcb.queueNext (queueUnlinkSuccessor tcb)
-          (fun n hn => (hNbr tcb hTcb).2 n hn))
-        endpointId _ hEpHigh)
-      tid.toObjId _ hTidHigh
+  have hInv' := endpointQueueRemove_preserves_objects_invExt endpointId isReceiveQ tid st st'
+    hObjInv hStep
+  refine ⟨?_, hInv'⟩
+  unfold endpointQueueRemove at hStep
+  cases hO : st.getObject? endpointId with
+  | none => rw [hO] at hStep; cases hStep
+  | some o =>
+    rw [hO] at hStep
+    cases o with
+    | endpoint ep =>
+      have hObj : st.objects[endpointId]? = some (.endpoint ep) := hO
+      simp only [] at hStep
+      cases hL : lookupTcb st tid with
+      | none => rw [hL] at hStep; cases hStep
+      | some tcb =>
+        rw [hL] at hStep
+        simp only [] at hStep
+        split at hStep
+        · cases hStep
+        cases hS : storeObject endpointId _ st with
+        | error e => rw [hS] at hStep; cases hStep
+        | ok p =>
+          obtain ⟨⟨⟩, st1⟩ := p
+          rw [hS] at hStep
+          cases hStep
+          have hTo := lookupTcb_some_objects st tid tcb hL
+          have hNe : tid.toObjId ≠ endpointId := by
+            intro e; rw [e, hObj] at hTo; cases hTo
+          have hT1 : st1.objects[tid.toObjId]? = some (.tcb tcb) := by
+            rw [storeObject_objects_ne st st1 endpointId tid.toObjId _ hNe hObjInv hS]; exact hTo
+          have h0 : tid.word ≠ 0 := by
+            have hRes := lookupTcb_some_not_reserved st tid tcb hL
+            intro e; simp [SeLe4n.ThreadId.isReserved, e] at hRes
+          exact (removeLinks_preserves_projection ctx observer st1 _ tid tcb hT1 h0 hTidHigh
+            (hNbr tcb hL)).trans
+            (storeObject_preserves_projection ctx observer st st1 endpointId _ hEpHigh hObjInv hS)
+    | _ => cases hStep
 
-/-- **WS-RR RR8.8**: the projection half on its own — the name a consumer cites,
-mirroring `endpointQueueRemoveDual_preserves_projection`. -/
+/-- **WS-RR RR8.8**: the projection half on its own — the name a consumer cites. -/
 theorem endpointQueueRemove_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (hHigh : endpointSpliceHigh ctx observer st endpointId tid)
-    (hPair : ∀ t : TCB, lookupTcb st tid = some t → t.queuePPrevAgreesWithPrev)
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     projectState ctx observer st' = projectState ctx observer st :=
   (endpointQueueRemove_preserves_projection_and_invExt ctx observer st st' endpointId
-    isReceiveQ tid hHigh hPair hObjInv hStep).1
+    isReceiveQ tid hHigh hObjInv hStep).1
 
 /-- **WS-RR RR8.8 (`v0.35.193`)**: the timeout's object-only prefix is invisible
-to an observer that sees none of the four objects the removal writes.
+to an observer that sees none of the objects the removal writes.
 
 `abortPendingIpcOnEndpoint` is the removal followed by **one** TCB store, at the
 thread the removal just unblocked — which `endpointSpliceHigh`'s second clause
 already calls non-observable, so the composite needs no hypothesis the removal
-does not.  That the store also stages WS-RR RR7.14's timeout error frame costs
-nothing here: the frame goes into the *same* TCB, and a store at a
-non-observable key is invisible whatever it writes. -/
+does not. -/
 theorem abortPendingIpcOnEndpoint_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (epId : SeLe4n.ObjId) (isRecvQ : Bool)
     (tid : SeLe4n.ThreadId)
     (hHigh : endpointSpliceHigh ctx observer st epId tid)
-    (hPair : ∀ t : TCB, lookupTcb st tid = some t → t.queuePPrevAgreesWithPrev)
     (hObjInv : st.objects.invExt)
     (hStep : abortPendingIpcOnEndpoint epId isRecvQ tid st = .ok st') :
     projectState ctx observer st' = projectState ctx observer st := by
@@ -3205,7 +2904,7 @@ theorem abortPendingIpcOnEndpoint_preserves_projection
   · rename_i st1 hRemove
     obtain ⟨eRemove, iRemove⟩ :=
       endpointQueueRemove_preserves_projection_and_invExt ctx observer st st1 epId isRecvQ
-        tid hHigh hPair hObjInv hRemove
+        tid hHigh hObjInv hRemove
     -- the final store is written under a `have`-bound record, which `split`
     -- cannot open; generalising the object is what lets the store's own frame
     -- apply, and the *value* is irrelevant — the key is the one the splice
@@ -4062,7 +3761,6 @@ theorem setThreadCpuAffinityOnCore_preserves_projection
   unfold setThreadCpuAffinityOnCore at hStep
   exact setThreadCpuAffinityWithMigration_preserves_projection ctx observer st vTargetTid.val
     affinity executingCore st' sgi hTargetThreadHigh hTargetObjHigh hCtxHigh hObjInv hStep
-
 
 -- ============================================================================
 -- AK6-F.14, F.18, F.19: the bind, the suspend and the resume

@@ -910,7 +910,6 @@ theorem crossSubsystemInvariant_smp_dominates_structural {st : SystemState}
 
 -- ── §4.1  Dispatch register-bank sibling frames ──
 
-
 /-- WS-SM SM5.I (register-bank sibling frame): a per-core dispatch on core `c₀`
 either leaves any thread's saved register context unchanged, or — when that thread
 is `c₀`'s outgoing current — sets it to `machine.regsOnCore c₀` (the only
@@ -2329,49 +2328,6 @@ theorem storeObject_tcb_preserves_schedulerInvariantStructuralRegNodup_smp
       rw [ObjectStore.getElem?_insert_ne st.objects _ (fun e => hNe (beq_iff_eq.mpr e.symm)) hInv]
       simpa only [SystemState.getTcb?] using htcb
 
-/-- WS-SM SM5.I.8 (IPC dual-queue atom): a *conditional* TCB link-patch — insert
-`.tcb (f o)` at `k` only when `k` already holds a TCB `o` — has a clean get?
-characterisation: every slot is unchanged, except the patched TCB key whose value
-becomes `.tcb (f o)`.  The patch is self-guarding (it never touches a non-TCB
-slot), so it preserves `invExt` and the object kind everywhere.  This is the
-building block for `endpointQueueRemove`'s ≤4 conditional inserts. -/
-theorem condTcbPatch_get? (objs objs' : ObjectStore)
-    (hInv : objs.invExt) (k? : Option SeLe4n.ThreadId) (f : TCB → TCB)
-    (hNew : objs' = (match k? with
-      | none => objs
-      | some k => match objs.get? k.toObjId with
-        | some (.tcb o) => objs.insert k.toObjId (.tcb (f o))
-        | _ => objs)) :
-    objs'.invExt ∧ ∀ (a : SeLe4n.ObjId) (obj0 : KernelObject), objs[a]? = some obj0 →
-      ∃ obj1, objs'[a]? = some obj1 ∧
-        (obj1 = obj0 ∨ ∃ ot, obj0 = .tcb ot ∧ obj1 = .tcb (f ot)) := by
-  cases k? with
-  | none => subst hNew; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-  | some k =>
-    cases hk : objs.get? k.toObjId with
-    | none => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-    | some o =>
-      cases o with
-      | tcb ot =>
-        simp only [hNew, hk]
-        refine ⟨ObjectStore.invExt_insert objs k.toObjId (.tcb (f ot)) hInv, ?_⟩
-        intro a obj0 ha
-        rw [ObjectStore.getElem?_insert objs k.toObjId (.tcb (f ot)) hInv a]
-        split
-        · rename_i hak
-          have hka : k.toObjId = a := eq_of_beq hak
-          have hk' : objs[k.toObjId]? = some (.tcb ot) := hk
-          rw [← hka, hk'] at ha
-          have hobj0 : obj0 = .tcb ot := (Option.some.injEq _ _).mp ha.symm
-          exact ⟨.tcb (f ot), rfl, Or.inr ⟨ot, hobj0, rfl⟩⟩
-        · exact ⟨obj0, ha, Or.inl rfl⟩
-      | endpoint _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | notification _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | cnode _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | vspaceRoot _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | untyped _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp only [hNew, hk]; exact ⟨hInv, fun a obj0 ha => ⟨obj0, ha, Or.inl rfl⟩⟩
-
 -- ── §8.3c  endpointQueueRemove → timeoutThread → timeoutBlockedThreads
 --           base-safety preservation (the IPC dequeue feeding the budget tick) ──
 
@@ -2904,10 +2860,9 @@ theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
 --
 -- `tsAgree base T` is the post→pre timeSlice-agreement relation: every TCB in `T`
 -- has the same `timeSlice` as the object at its key in `base`.  It is reflexive
--- and preserved by timeSlice-preserving TCB inserts and by non-TCB inserts; since
--- each obligation is discharged against the FIXED base (`st.objects`), it threads
--- through endpointQueueRemove's four conditional inserts with no key-distinctness
--- assumptions (coincidences handled automatically).
+-- and preserved by non-TCB inserts; since
+-- each obligation is discharged against the FIXED base (`st.objects`), it needs no
+-- key-distinctness assumptions (coincidences handled automatically).
 -- ----------------------------------------------------------------------------
 
 private def tsAgree (base T : ObjectStore) : Prop :=
@@ -2915,20 +2870,6 @@ private def tsAgree (base T : ObjectStore) : Prop :=
 
 private theorem tsAgree_rfl (base : ObjectStore) : tsAgree base base :=
   fun _ t h => ⟨t, h, rfl⟩
-
-private theorem tsAgree_insert_tcb {base T : ObjectStore}
-    {K : SeLe4n.ObjId} {v t0 : TCB}
-    (hA : tsAgree base T) (hInvT : T.invExt)
-    (hbase : base[K]? = some (.tcb t0)) (hv : v.timeSlice = t0.timeSlice) :
-    tsAgree base (T.insert K (.tcb v)) := by
-  intro k t hk
-  by_cases hkK : K = k
-  · subst hkK
-    rw [ObjectStore.getElem?_insert_self T K (.tcb v) hInvT] at hk
-    simp only [Option.some.injEq, KernelObject.tcb.injEq] at hk
-    exact ⟨t0, hbase, by rw [← hk]; exact hv⟩
-  · rw [ObjectStore.getElem?_insert_ne T (.tcb v) (Ne.symm hkK) hInvT] at hk
-    exact hA k t hk
 
 private theorem tsAgree_insert_nontcb {base T : ObjectStore}
     {K : SeLe4n.ObjId} {V : KernelObject}
@@ -2943,113 +2884,23 @@ private theorem tsAgree_insert_nontcb {base T : ObjectStore}
   · rw [ObjectStore.getElem?_insert_ne T V (Ne.symm hkK) hInvT] at hk
     exact hA k t hk
 
-/-- Peel `endpointQueueRemove`'s two outer (unconditional) inserts — the endpoint
-head/tail update (non-TCB) and the removed-thread link clear (a `timeSlice`-
-preserving TCB update). -/
-private theorem tsAgree_peel_ep_tid {base T : ObjectStore}
-    {ep : SeLe4n.ObjId} {e : Endpoint} {tidObj : SeLe4n.ObjId} {cleared t0 : TCB}
-    (hA : tsAgree base T) (hI : T.invExt)
-    (hbase : base[tidObj]? = some (.tcb t0)) (hv : cleared.timeSlice = t0.timeSlice) :
-    tsAgree base ((T.insert ep (.endpoint e)).insert tidObj (.tcb cleared)) :=
-  tsAgree_insert_tcb (tsAgree_insert_nontcb hA hI (by intro t; simp))
-    (ObjectStore.invExt_insert _ _ _ hI) hbase hv
-
-/-- Thread `tsAgree` through `endpointQueueRemove`'s conditional successor-patch
-insert (`queueNext`): the inserted `{nextTcb with queuePrev := …, queuePPrev := …}`
-preserves `timeSlice`, and the base agreement is supplied by `ha1` at `nextTid`.
-
-WS-OD OD1.1: the insert gained `queuePPrev`, which the removal had been leaving
-stale on the successor.  This statement quotes the record update literally, so it
-had to move with it — the proof did not, because it turns on `timeSlice` alone
-and a record update that names neither field preserves it by `rfl`. -/
-private theorem tsAgree_next_step (st : SystemState) (tcb : TCB)
-    (objs1 : ObjectStore)
-    (ha1 : tsAgree st.objects objs1) (hi1 : objs1.invExt) :
-    tsAgree st.objects (match tcb.queueNext with
-      | none => objs1
-      | some nextTid => match objs1[nextTid.toObjId]? with
-        | some (.tcb nextTcb) =>
-          objs1.insert nextTid.toObjId
-            (.tcb { nextTcb with queuePrevCode := tcb.queuePrevCode,
-                                 queuePPrevTag := tcb.queuePPrevTag,
-                                 queuePPrevThread :=
-                                   QueuePPrev.threadOf tcb.queuePPrev nextTcb.queuePPrevThread })
-        | _ => objs1) := by
-  cases tcb.queueNext with
-  | none => simpa only [] using ha1
-  | some nextTid =>
-    simp only []
-    cases hnl : objs1[nextTid.toObjId]? with
-    | none => simpa only [] using ha1
-    | some obj =>
-      cases obj with
-      | tcb nextTcb =>
-        simp only []
-        obtain ⟨t0, hst, hts⟩ :=
-          ha1 nextTid.toObjId nextTcb hnl
-        exact tsAgree_insert_tcb ha1 hi1 hst hts
-      | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simpa only [] using ha1
-
 /-- WS-SM SM5.I global strengthening: `endpointQueueRemove` preserves
-`allThreadsTimeSlicePositive`.  Its four object writes are all `timeSlice`-
-preserving (queue-link-only TCB updates + an endpoint update), established via
-`tsAgree`. -/
+`allThreadsTimeSlicePositive`.  It writes the endpoint and ring links only
+(`endpointQueueRemove_ringWrite`), so every thread keeps its `timeSlice`. -/
 theorem endpointQueueRemove_preserves_allThreadsTimeSlicePositive
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (st st' : SystemState)
     (hInv : st.objects.invExt)
     (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
     (h : allThreadsTimeSlicePositive st) : allThreadsTimeSlicePositive st' := by
   have hAgree : tsAgree st.objects st'.objects := by
-    unfold endpointQueueRemove SystemState.getObject? at hStep
-    cases hep : st.objects[endpointId]? with
-    | none => simp [hep] at hStep
-    | some obj =>
-      cases obj with
-      | endpoint ep =>
-        simp only [hep] at hStep
-        cases hlk : lookupTcb st tid with
-        | none => simp [hlk] at hStep
-        | some tcb =>
-          simp only [hlk] at hStep
-          simp only [Except.ok.injEq] at hStep
-          rw [← hStep]; simp only []
-          have hlk_get : st.objects[tid.toObjId]? = some (.tcb tcb) := by
-            exact lookupTcb_some_objects st tid tcb hlk
-          refine tsAgree_peel_ep_tid ?_ ?_ hlk_get rfl
-          · -- tsAgree st.objects (next-conditional over prev-conditional)
-            have hprev : tsAgree st.objects
-                (match tcb.queuePrev with
-                  | none => st.objects
-                  | some prevTid => match st.objects[prevTid.toObjId]? with
-                    | some (.tcb prevTcb) =>
-                      st.objects.insert prevTid.toObjId (.tcb { prevTcb with queueNextCode := tcb.queueNextCode })
-                    | _ => st.objects) ∧
-                (match tcb.queuePrev with
-                  | none => st.objects
-                  | some prevTid => match st.objects[prevTid.toObjId]? with
-                    | some (.tcb prevTcb) =>
-                      st.objects.insert prevTid.toObjId (.tcb { prevTcb with queueNextCode := tcb.queueNextCode })
-                    | _ => st.objects).invExt := by
-              cases tcb.queuePrev with
-              | none => exact ⟨tsAgree_rfl _, hInv⟩
-              | some prevTid =>
-                simp only []
-                cases hpl : st.objects[prevTid.toObjId]? with
-                | none => exact ⟨tsAgree_rfl _, hInv⟩
-                | some pobj =>
-                  cases pobj with
-                  | tcb prevTcb =>
-                    exact ⟨tsAgree_insert_tcb (t0 := prevTcb) (tsAgree_rfl _) hInv
-                        hpl rfl,
-                      ObjectStore.invExt_insert _ _ _ hInv⟩
-                  | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _
-                  | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => exact ⟨tsAgree_rfl _, hInv⟩
-            exact tsAgree_next_step st tcb _ hprev.1 hprev.2
-          · -- objs2.invExt
-            repeat (first | exact hInv | apply ObjectStore.invExt_insert | split)
-      | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hep] at hStep
+    intro k t hk
+    obtain ⟨-, -, hOff⟩ := (endpointQueueRemove_ringWrite hStep).objects hInv
+    by_cases hkE : k = endpointId
+    · obtain ⟨ep', hEp'⟩ := ((endpointQueueRemove_ringWrite hStep).objects hInv).2.1
+      subst hkE; rw [hEp'] at hk; cases hk
+    · rcases hOff k hkE with hEq | ⟨t0, t', h0, h', ⟨_, _, _, _, hR⟩⟩
+      · exact ⟨t, hEq ▸ hk, rfl⟩
+      · rw [h'] at hk; cases hk; exact ⟨t0, h0, by rw [hR]⟩
   intro x tcb' hx
   have hx' : st'.objects[x.toObjId]? = some (.tcb tcb') := by
     exact (SystemState.getTcb?_eq_some_iff st' x tcb').mp hx

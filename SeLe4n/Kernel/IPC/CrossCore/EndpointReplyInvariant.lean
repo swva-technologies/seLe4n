@@ -401,7 +401,7 @@ theorem endpointReceiveDualOnCore_post_agrees
     have hEpRaw : st.objects[endpointId]? = some (.endpoint ep) :=
       (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
     simp only
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | some sHead =>
       simp only
       cases hPop : endpointQueuePopHead endpointId false st with
@@ -607,24 +607,11 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshReceiver : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-      ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver)
-    (hRecvTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.sendQ.tail ≠ some tailTid))
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -637,9 +624,9 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
       (endpointReceiveDual_preserves_ipcInvariantFull endpointId receiver sender replyId st r1
-        hInv hObjInv hStackValid
+        hInv hObjInv hRings hStackValid
         hAllBudgetsNone
-        hFreshReceiver hRecvTailFresh hReplyIdValid hReceiverNotRecv
+      hReplyIdValid hReceiverNotRecv
         (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
         hStep1)
 
@@ -652,24 +639,11 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshReceiver : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-      ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver)
-    (hRecvTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.sendQ.tail ≠ some tailTid))
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -680,8 +654,8 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
       (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (endpointReceiveDualOnCore_preserves_ipcInvariantFull endpointId receiver replyId
-      executingCore st (ipcInvariantFull_of_smp hInv) hObjInv hStackValid
-      hAllBudgetsNone hFreshReceiver hRecvTailFresh hReplyIdValid hReceiverNotRecv
+      executingCore st (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
+      hAllBudgetsNone hReplyIdValid hReceiverNotRecv
       hReceiverReady)
 
 -- ============================================================================
@@ -1048,35 +1022,21 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshReceiver : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-      ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver)
-    (hRecvTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.sendQ.tail ≠ some tailTid))
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hReceiverReady : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
-        tcb.ipcState = .ready)
-:
+        tcb.ipcState = .ready) :
     ipcInvariantFull
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
   have hBare := endpointReceiveDualOnCore_preserves_ipcInvariantFull endpointId receiver replyId
-    executingCore st hInv hObjInv hStackValid hAllBudgetsNone hFreshReceiver
-    hRecvTailFresh hReplyIdValid hReceiverNotRecv hReceiverReady
+    executingCore st hInv hObjInv hRings hStackValid hAllBudgetsNone
+      hReplyIdValid hReceiverNotRecv hReceiverReady
   have hBareInv := endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId
     executingCore st hObjInv
   unfold endpointReceiveDualWithCapsOnCore
@@ -1111,24 +1071,11 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     -- **WS-OD OD4.4**: the pre-receive cleanup's pop resolves its new owner from
     -- the reply stack; this is the obligation that resolution carries.
     (hStackValid : cleanupDonationStackValid st receiver)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshReceiver : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-      ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver)
-    (hRecvTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.sendQ.tail ≠ some tailTid))
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
@@ -1139,7 +1086,7 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
       (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull endpointId receiver replyId executingCore st (ipcInvariantFull_of_smp hInv)
-      hObjInv hStackValid hAllBudgetsNone hFreshReceiver hRecvTailFresh hReplyIdValid
+      hObjInv hRings hStackValid hAllBudgetsNone hReplyIdValid
       hReceiverNotRecv hReceiverReady)
 
 -- ============================================================================
@@ -1188,7 +1135,6 @@ theorem endpointReplyOnCore_observer_atomic
       = threadIpcStateObserver observed
           (endpointReplyOnCore replier target msg executingCore s.kernel).1 :=
   lockSet_observer_atomic _ executingCore _ s _
-
 
 -- ============================================================================
 -- §11  WS-RR RR8.16 (`v0.35.199`) — the reply leg's two cross-subsystem bundles

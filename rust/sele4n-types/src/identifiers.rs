@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Typed kernel identifiers — 13 newtype wrappers over `u64`.
 //!
 //! Each identifier mirrors a Lean `structure Foo where val : Nat` in

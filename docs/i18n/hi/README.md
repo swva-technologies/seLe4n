@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="सुरक्षा" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.198-blue" alt="संस्करण" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="संस्करण" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="लाइसेंस" /></a>
 </p>
@@ -139,11 +139,11 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 
 | विशेषता | मान |
 |---------|-----|
-| **संस्करण** | `0.37.198` |
+| **संस्करण** | `0.37.201` |
 | **Lean टूलचेन** | `v4.37.1` |
-| **उत्पादन Lean LoC** | 778 फ़ाइलों में 715,924 |
-| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 86,156 |
-| **प्रमाणित घोषणाएँ** | 27,545 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
+| **उत्पादन Lean LoC** | 778 फ़ाइलों में 671,792 |
+| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 85,423 |
+| **प्रमाणित घोषणाएँ** | 26,662 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
 | **Rust क्रेट** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (उपयोगकर्ता-स्थान रैपर), `sele4n-hal` (कर्नेल की हार्डवेयर परत), `sele4n-lean-runtime` (Lean रनटाइम जिसे कर्नेल और उपयोगकर्ता प्रोग्राम लिंक करते हैं), और होस्ट परीक्षण `sele4n-lean-boundary` |
 | **लक्ष्य हार्डवेयर** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **बूट लेन** | हर QEMU लेन पहले [rpi5_machine](https://github.com/hatter6822/rpi5_machine) की `raspi5b` मशीन पर Raspberry Pi 5 इमेज बूट करती है, फिर QEMU की `virt` पर `virt` इमेज |
@@ -222,7 +222,7 @@ seLe4n स्तरित अनुबंधों के रूप में �
 │                 Kernel API  (SeLe4n/Kernel/API.lean)                 │
 ├──────────────┬─────────────┬────────────┬────────────────────────────┤
 │  Scheduler   │  Capability │    IPC     │         Lifecycle          │
-│   RunQueue   │  CSpace/CDT │  DualQueue │          Untyped           │
+│   RunQueue   │  CSpace/CDT │  WaitRing  │          Untyped           │
 │ SchedContext │             │  Donation  │           Retype           │
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
@@ -304,6 +304,8 @@ seLe4n स्वयं GNU General Public License v3.0 या उसके ब�
 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md) में शब्दशः
 पुनः प्रस्तुत किए गए हैं। कर्नेल बाइनरी में रनटाइम पर लिंक किया गया कोई
 तृतीय-पक्ष कोड मौजूद नहीं है — HAL `#![no_std]` है और केवल `core::*` का उपयोग
+
+अपवाद `rust/` के यूज़र-स्पेस क्रेट `sele4n-types`, `sele4n-abi` और `sele4n-sys` हैं: ये और इनमें किए गए योगदान MIT लाइसेंस के अंतर्गत हैं।
 करता है।
 
 ---

@@ -688,97 +688,6 @@ theorem getReply?_iff {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
 
 end ipcReadViewAgreement
 
-/-- Read-view transport of a `queueNext` reachability path. -/
-theorem QueueNextPath_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2) {a b : SeLe4n.ThreadId}
-    (hp : QueueNextPath s2 a b) : QueueNextPath s1 a b := by
-  induction hp with
-  | single x y tcbA hObj hNext =>
-    run_links_back hView at tcbA hObj
-    exact .single x y tcbA hObj hNext
-  | cons x y z tcbA hObj hNext _ ih =>
-    run_links_back hView at tcbA hObj
-    exact .cons x y z tcbA hObj hNext ih
-
-/-- **WS-RR RR8.3**: read-view transport of the pairing.  The view's `tcb`
-clause is full-record agreement, so the pair travels with the record. -/
-theorem queuePPrevAgreesWithPrev_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2) (h : queuePPrevAgreesWithPrev s1) :
-    queuePPrevAgreesWithPrev s2 :=
-  fun tid tcb hTcb => by
-    run_links_back hView at tcb hTcb
-    exact h tid tcb hTcb
-
-/-- Read-view transport of TCB-queue chain acyclicity. -/
-theorem tcbQueueChainAcyclic_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : tcbQueueChainAcyclic s1) : tcbQueueChainAcyclic s2 :=
-  fun tid hp => h tid (QueueNextPath_of_readViewAgreement hView hp)
-
-/-- Read-view transport of doubly-linked TCB-queue link integrity. -/
-theorem tcbQueueLinkIntegrity_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : tcbQueueLinkIntegrity s1) : tcbQueueLinkIntegrity s2 := by
-  obtain ⟨hFwd, hRev⟩ := h
-  refine ⟨fun a tcbA hA b hNext => ?_, fun b tcbB hB a hPrev => ?_⟩
-  · run_links_back hView at tcbA hA
-    obtain ⟨tcbB, hB, hPrev⟩ := hFwd a tcbA hA b hNext
-    run_links_fwd hView at tcbB hB
-    exact ⟨_, hB, hPrev⟩
-  · run_links_back hView at tcbB hB
-    obtain ⟨tcbA, hA, hNext⟩ := hRev b tcbB hB a hPrev
-    run_links_fwd hView at tcbA hA
-    exact ⟨_, hA, hNext⟩
-
-/-- Read-view transport of single-queue well-formedness. -/
-theorem intrusiveQueueWellFormed_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2) {q : IntrusiveQueue}
-    (h : intrusiveQueueWellFormed q s1) : intrusiveQueueWellFormed q s2 := by
-  obtain ⟨hP1, hP2, hP3⟩ := h
-  refine ⟨hP1, fun hd hHead => ?_, fun tl hTail => ?_⟩
-  · obtain ⟨tcb, hObj, hPrev⟩ := hP2 hd hHead
-    run_links_fwd hView at tcb hObj
-    exact ⟨_, hObj, hPrev⟩
-  · obtain ⟨tcb, hObj, hNext⟩ := hP3 tl hTail
-    run_links_fwd hView at tcb hObj
-    exact ⟨_, hObj, hNext⟩
-
-/-- Read-view transport of an endpoint's dual-queue well-formedness. -/
-theorem dualQueueEndpointWellFormed_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2) {epId : SeLe4n.ObjId}
-    (h : dualQueueEndpointWellFormed epId s1) : dualQueueEndpointWellFormed epId s2 := by
-  unfold dualQueueEndpointWellFormed at h ⊢
-  cases hObj : s2.objects[epId]? with
-  | none => trivial
-  | some obj =>
-    cases obj with
-    | endpoint ep =>
-      have hObj' := hView.endpoint _ _ hObj
-      rw [hObj'] at h
-      exact ⟨intrusiveQueueWellFormed_of_readViewAgreement hView h.1,
-             intrusiveQueueWellFormed_of_readViewAgreement hView h.2⟩
-    | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-      trivial
-
-/-- Read-view transport of the dual-queue system invariant. -/
-theorem dualQueueSystemInvariant_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : dualQueueSystemInvariant s1) : dualQueueSystemInvariant s2 := by
-  obtain ⟨hEp, hLink, hAcyc, hPP, hHD⟩ := h
-  refine ⟨fun epId ep hObj => ?_,
-          tcbQueueLinkIntegrity_of_readViewAgreement hView hLink,
-          tcbQueueChainAcyclic_of_readViewAgreement hView hAcyc,
-          queuePPrevAgreesWithPrev_of_readViewAgreement hView hPP,
-          -- **PR #897 review**: the read view agrees on endpoints, which is all the
-          -- fifth conjunct reads.
-          fun epA epB eA eB hd recvA recvB hA hB =>
-            let hA' := hView.endpoint _ _ hA
-            let hB' := hView.endpoint _ _ hB
-            hHD epA epB eA eB hd recvA recvB
-              hA' hB'⟩
-  have hObj := hView.endpoint _ _ hObj
-  exact dualQueueEndpointWellFormed_of_readViewAgreement hView (hEp epId _ hObj)
-
 /-- Read-view transport of pending-message boundedness. -/
 theorem allPendingMessagesBounded_of_readViewAgreement {s1 s2 : SystemState}
     (hView : ipcReadViewAgreement s1 s2)
@@ -819,64 +728,6 @@ theorem blockedThreadsPendingMessageConsistent_of_readViewAgreement {s1 s2 : Sys
   intro tid tcb hObj
   run_links_back hView at tcb hObj
   exact h tid tcb hObj
-
-/-- Read-view transport of `endpointQueueNoDup`. -/
-theorem endpointQueueNoDup_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : endpointQueueNoDup s1) : endpointQueueNoDup s2 := by
-  intro oid ep hEp
-  have hEp := hView.endpoint _ _ hEp
-  obtain ⟨hSelf, hDisj⟩ := h oid _ hEp
-  refine ⟨fun tid tcb hTcb => ?_, hDisj⟩
-  run_links_back hView at tcb hTcb
-  exact hSelf tid tcb hTcb
-
-/-- Read-view transport of `ipcStateQueueMembershipConsistent`. -/
-theorem ipcStateQueueMembershipConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : ipcStateQueueMembershipConsistent s1) : ipcStateQueueMembershipConsistent s2 := by
-  intro tid tcb hTcb
-  run_links_back hView at tcb hTcb
-  have hG := h tid tcb hTcb
-  cases hIpc : tcb.ipcState with
-  | blockedOnSend epId =>
-      simp only [hIpc] at hG
-      obtain ⟨ep, hEp, hReach⟩ := hG
-      have hEp := hView.endpointFwd _ _ hEp
-      refine ⟨_, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · run_links_fwd hView at prevTcb hPrev
-        exact Or.inr ⟨prev, _, hPrev, hNext⟩
-  | blockedOnReceive epId =>
-      simp only [hIpc] at hG
-      obtain ⟨ep, hEp, hReach⟩ := hG
-      have hEp := hView.endpointFwd _ _ hEp
-      refine ⟨_, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · run_links_fwd hView at prevTcb hPrev
-        exact Or.inr ⟨prev, _, hPrev, hNext⟩
-  | blockedOnCall epId =>
-      simp only [hIpc] at hG
-      obtain ⟨ep, hEp, hReach⟩ := hG
-      have hEp := hView.endpointFwd _ _ hEp
-      refine ⟨_, hEp, ?_⟩
-      rcases hReach with hHead | ⟨prev, prevTcb, hPrev, hNext⟩
-      · exact Or.inl hHead
-      · run_links_fwd hView at prevTcb hPrev
-        exact Or.inr ⟨prev, _, hPrev, hNext⟩
-  | ready => trivial
-  | blockedOnNotification nid => trivial
-  | blockedOnReply ep => trivial
-
-/-- Read-view transport of `queueNextBlockingConsistent`. -/
-theorem queueNextBlockingConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : queueNextBlockingConsistent s1) : queueNextBlockingConsistent s2 := by
-  intro a b tcbA tcbB hA hB hNext
-  run_links_back hView at tcbA hA; run_links_back hView at tcbB hB
-  exact h a b tcbA tcbB hA hB hNext
 
 /-- Read-view transport of `queueHeadBlockedConsistent`. -/
 theorem queueHeadBlockedConsistent_of_readViewAgreement {s1 s2 : SystemState}
@@ -1000,33 +851,8 @@ theorem donationOwnerUnique_of_readViewAgreement {s1 s2 : SystemState}
   run_links_back hView at tcb1 h1; run_links_back hView at tcb2 h2
   exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
 
-/-- Read-view transport of `endpointQueueTailBlockedConsistent`. -/
-theorem endpointQueueTailBlockedConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : endpointQueueTailBlockedConsistent s1) : endpointQueueTailBlockedConsistent s2 := by
-  intro epId ep tl tcb hEp hTcb
-  have hEp := hView.endpoint _ _ hEp
-  run_links_back hView at tcb hTcb
-  exact h epId ep tl tcb hEp hTcb
-
-/-- Read-view transport of `queueNextTargetBlocked`. -/
-theorem queueNextTargetBlocked_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : queueNextTargetBlocked s1) : queueNextTargetBlocked s2 := by
-  intro a b tcbA tcbB hA hB hNext
-  run_links_back hView at tcbA hA; run_links_back hView at tcbB hB
-  exact h a b tcbA tcbB hA hB hNext
-
-/-- Read-view transport of `endpointQueueLinksOnlyBlocked`. -/
-theorem endpointQueueLinksOnlyBlocked_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : endpointQueueLinksOnlyBlocked s1) : endpointQueueLinksOnlyBlocked s2 := by
-  intro a tcbA hA hNext
-  run_links_back hView at tcbA hA
-  exact h a tcbA hA hNext
-
 /-- **The read-view master transport**: two states agreeing on every object
-kind the bundle reads satisfy the eighteen conjuncts that read neither a CNode
+kind the bundle reads satisfy the ten conjuncts that read neither a CNode
 nor a binding code interchangeably; the CNode-reading clause
 (`capabilityBadgesWellFormed`) and the binding reciprocity are supplied for the
 target state.  This is the lever that carries the whole bundle across the
@@ -1039,16 +865,10 @@ theorem ipcInvariantFull_of_readViewAgreement_of_reciprocal {s1 s2 : SystemState
     (hNBR : notificationBindingReciprocal s2)
     (h : ipcInvariantFull s1) : ipcInvariantFull s2 :=
   ⟨ipcInvariant_of_readViewAgreement hView h.ipcInvariant,
-   dualQueueSystemInvariant_of_readViewAgreement hView h.dualQueueSystemInvariant,
    allPendingMessagesBounded_of_readViewAgreement hView h.allPendingMessagesBounded,
    ⟨notificationBadgesWellFormed_of_readViewAgreement hView h.badgeWellFormed.1, hCapBadges⟩,
    blockedThreadsPendingMessageConsistent_of_readViewAgreement hView
      h.blockedThreadsPendingMessageConsistent,
-   endpointQueueNoDup_of_readViewAgreement hView h.endpointQueueNoDup,
-   ipcStateQueueMembershipConsistent_of_readViewAgreement hView
-     h.ipcStateQueueMembershipConsistent,
-   queueNextBlockingConsistent_of_readViewAgreement hView h.queueNextBlockingConsistent,
-   queueHeadBlockedConsistent_of_readViewAgreement hView h.queueHeadBlockedConsistent,
    blockedThreadTimeoutConsistent_of_readViewAgreement hView h.blockedThreadTimeoutConsistent,
    donationChainAcyclic_of_readViewAgreement hView h.donationChainAcyclic,
    donationOwnerValid_of_readViewAgreement hView h.donationOwnerValid,
@@ -1056,11 +876,7 @@ theorem ipcInvariantFull_of_readViewAgreement_of_reciprocal {s1 s2 : SystemState
    replyCallerLinkage_of_readViewAgreement hView h.replyCallerLinkage,
    pendingReceiveReplyWellFormed_of_readViewAgreement hView h.pendingReceiveReplyWellFormed,
    donationOwnerUnique_of_readViewAgreement hView h.donationOwnerUnique,
-   endpointQueueTailBlockedConsistent_of_readViewAgreement hView
-     h.endpointQueueTailBlockedConsistent,
-   queueNextTargetBlocked_of_readViewAgreement hView h.queueNextTargetBlocked,
-   hNBR,
-   endpointQueueLinksOnlyBlocked_of_readViewAgreement hView h.endpointQueueLinksOnlyBlocked⟩
+   hNBR⟩
 
 /-- The master transport for a write that moves no binding code: the
 reciprocity carries with the codes. -/
@@ -1071,7 +887,6 @@ theorem ipcInvariantFull_of_readViewAgreement {s1 s2 : SystemState}
     (h : ipcInvariantFull s1) : ipcInvariantFull s2 :=
   ipcInvariantFull_of_readViewAgreement_of_reciprocal hView hCapBadges
     (.of_codes hCodes h.notificationBindingReciprocal) h
-
 
 /-- Read-view agreement keeps every donation owner: a context's `boundThread` and a thread's binding
 and IPC state are inside the view. -/

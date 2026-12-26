@@ -229,9 +229,9 @@ over `tcbBlockingInfo`'s `Option` result) can `cases` on it as an opaque
 cases. -/
 def tcbBlockingInfo (tcb : TCB) : Option IpcBlocking :=
   match tcb.ipcState with
-  | .blockedOnSend epId => some ⟨epId, false⟩      -- sendQ
-  | .blockedOnReceive epId => some ⟨epId, true⟩     -- receiveQ
-  | .blockedOnCall epId => some ⟨epId, false⟩       -- sendQ (Call uses sendQ)
+  | .blockedOnSend epId => some ⟨epId, false⟩      -- send side
+  | .blockedOnReceive epId => some ⟨epId, true⟩     -- receive side
+  | .blockedOnCall epId => some ⟨epId, false⟩       -- send side (Call uses send side)
   | .blockedOnReply epId => some ⟨epId, false⟩    -- not in queue but still blocked
   | _ => none
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! IPC operations — 8 syscall wrappers.
 //!
 //! - `endpoint_send` / `endpoint_receive` / `endpoint_receive_with_reply`

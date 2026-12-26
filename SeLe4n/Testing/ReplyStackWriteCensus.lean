@@ -262,8 +262,6 @@ def chainNeutralConstructors : List (Name × String) :=
       "WS-ZA ZA4.7: the in-place call rendezvous; writes `Reply.caller` only (`replyWithCaller`), on a reply `callWakesInPlace` checks `isFree`, as `linkCallerReply`; no link field")
   , (`SeLe4n.Kernel.storeCallRendezvousReady,
       "WS-ZA ZA4.7: `storeCallRendezvous` with the receiver woken holding no message; the same `Reply.caller` write (`replyWithCaller`) on a reply `callWakesInPlace` checks `isFree`; no link field")
-  , (`SeLe4n.Kernel.storeCallRendezvousCode,
-      "`storeCallRendezvous` with the endpoint's next waiter passed as its link word (`storeCallRendezvousCode_eq`); the same `Reply.caller` write (`replyWithCaller`), no link field")
     -- WS-ZA ZA6.31: a handler's receive of a queued caller, in place
     -- (`receiveCallTake_inPlace`): the specification's state and its in-place
     -- store each write `Reply.caller` only (`replyWithCaller`), on a reply
@@ -1144,8 +1142,6 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
       .results [`SeLe4n.Kernel.linkServerStashedReplyCore_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeCallRendezvous,
       .results [`SeLe4n.Kernel.storeCallRendezvous_preserves_lendingLabelsEqual])
-  , (`SeLe4n.Kernel.storeCallRendezvousCode,
-      .results [`SeLe4n.Kernel.storeCallRendezvousCode_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeCallRendezvousReady,
       .results [`SeLe4n.Kernel.storeCallRendezvousReady_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.receiveCallTakeState,

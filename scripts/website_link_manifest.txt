@@ -59,8 +59,6 @@ SeLe4n/Kernel/InformationFlow/Enforcement.lean
 SeLe4n/Kernel/Lifecycle/Operations.lean
 SeLe4n/Kernel/Lifecycle/Invariant.lean
 
-# Robin Hood
-
 # SchedContext
 SeLe4n/Kernel/SchedContext/Types.lean
 SeLe4n/Kernel/SchedContext/Budget.lean

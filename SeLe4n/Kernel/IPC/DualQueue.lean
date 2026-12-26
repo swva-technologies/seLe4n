@@ -15,17 +15,17 @@ import SeLe4n.Kernel.IPC.Operations.Timeout
 /-! # IPC Dual-Queue — Re-export Hub
 
 Decomposed into:
-- **Core**: Dual-queue endpoint operations (storeTcbQueueLinks, endpointQueuePopHead,
+- **Core**: Wait-ring endpoint operations (storeTcbQueueLinks, endpointQueuePopHead,
   endpointQueueEnqueue, endpointQueueRemove).
 - **Transport**: Transport lemmas proving scheduler/object/endpoint/notification
-  backward preservation for all dual-queue primitives.
+  backward preservation for all wait-ring primitives.
 - **Timeout**: Z6 timeout-driven IPC unblocking (timeoutThread, timeoutAwareReceive).
 - **WithCaps**: IPC cap transfer wrappers (M-D01/WS-M3) — compose existing
-  dual-queue operations with `ipcUnwrapCaps` for capability transfer during
+  wait-ring operations with `ipcUnwrapCaps` for capability transfer during
   rendezvous.
 
 **AN3-F (IPC LOW #4) re-export policy.**  This hub re-exports every IPC
-dual-queue module.  The sibling hub `SeLe4n.Kernel.IPC.Operations`
+wait-ring module.  The sibling hub `SeLe4n.Kernel.IPC.Operations`
 re-exports the core operation family plus `Donation.Primitives` (per
 AN3-A / H-01), but deliberately does NOT re-export
 `SeLe4n.Kernel.IPC.Operations.Donation` (the transport-dependent

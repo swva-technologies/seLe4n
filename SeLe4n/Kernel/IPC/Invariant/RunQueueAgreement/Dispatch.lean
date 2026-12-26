@@ -26,24 +26,35 @@ open Architecture.SyscallArgDecode
 /-- Between scheduling points a notification's head waiter is blocked on it,
 so no core runs it. -/
 theorem notificationHeadsWakeable_of {st : SystemState} (hD : st.currentDequeuedUnique)
-    (hNW : notificationWaiterConsistent st) : notificationHeadsWakeable st := by
+    (hNW : waitRingsConsistent st) : notificationHeadsWakeable st := by
   intro nid ntfn hN w hW
-  obtain ⟨tcb, hT, hB⟩ := waitHead_blocked_of_notificationWaiterConsistent hNW
+  obtain ⟨tcb, hT, hB⟩ := waitHead_blocked_of_waitRingsConsistent hNW
     ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN) hW
   have hT' : st.getTcb? w = some tcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hNR : tcb.ipcState ≠ .ready := by rw [hB]; exact fun h => by cases h
   exact ⟨blockedCurrentNowhere_of_currentDequeuedUnique hD w tcb hT' hNR, tcb, hT', hNR⟩
 
-/-- A thread's two endpoint-queue link codes: the previous and the next waiter. -/
-def _root_.SeLe4n.Model.TCB.queueLinks (t : TCB) : UInt64 × UInt64 := (t.queuePrevCode, t.queueNextCode)
+/-- WS-WQ: what a wait ring reads of a thread: its four ring links and its
+priority (`WaitRing.SameRingFields`). -/
+noncomputable def _root_.SeLe4n.Model.TCB.ringView (t : TCB) :
+    (UInt64 × UInt64 × UInt64 × UInt64) × SeLe4n.Priority :=
+  (t.ringLinks, t.priority)
+
+/-- WS-WQ: **a step that keeps the wait rings' reads**: every object that is no
+TCB stays where it was, and every thread's ring links and priority are as they
+were. -/
+def IpcRingsKept (st st' : SystemState) : Prop :=
+  (∀ (k : SeLe4n.ObjId) (o : KernelObject), (∀ t : TCB, o ≠ .tcb t) →
+    st.objects[k]? = some o → st'.objects[k]? = some o) ∧
+  ∀ w : SeLe4n.ThreadId, (st'.getTcb? w).map TCB.ringView = (st.getTcb? w).map TCB.ringView
 
 /-- **A step that changes no thread's IPC blocking**: it keeps every object
 that is no TCB, every thread's IPC state and every core's current slot, and
 the object store's invariant (a register save, a ledger write).  Every thread
 after it was there before with the same scheduling-context binding, too, so the
 current threads' contexts stay where they were (WS-ZA ZA6.4).  Every thread's
-endpoint-queue links stay as they were (WS-SX SX4: what the entry premises'
-queue facts read). -/
+ring links and priority stay as they were, and every object that is no TCB stays
+(WS-SX SX4, WS-WQ: what the entry premises' wait rings read, `IpcRingsKept`). -/
 def IpcFrame (st st' : SystemState) : Prop :=
   st.objects.invExt → st'.objects.invExt ∧
     (∀ (k : SeLe4n.ObjId) (o : KernelObject), (∀ t : TCB, o ≠ .tcb t) →
@@ -54,7 +65,7 @@ def IpcFrame (st st' : SystemState) : Prop :=
     (∀ (w : SeLe4n.ThreadId) (t : TCB), st.getTcb? w = some t →
       ∃ t', st'.getTcb? w = some t' ∧ t'.ipcState = t.ipcState) ∧
     (∀ c : Concurrency.CoreId, st'.scheduler.currentOnCore c = st.scheduler.currentOnCore c) ∧
-    (∀ w : SeLe4n.ThreadId, (st'.getTcb? w).map TCB.queueLinks = (st.getTcb? w).map TCB.queueLinks)
+    IpcRingsKept st st'
 
 namespace IpcFrame
 
@@ -62,7 +73,7 @@ variable {st st' st'' : SystemState}
 
 theorem refl (st : SystemState) : IpcFrame st st :=
   fun h => ⟨h, fun _ _ _ h => h, fun _ t' h => ⟨t', h, rfl, rfl⟩, fun _ t h => ⟨t, h, rfl⟩,
-    fun _ => rfl, fun _ => rfl⟩
+    fun _ => rfl, fun _ _ _ h => h, fun _ => rfl⟩
 
 theorem trans (h1 : IpcFrame st st') (h2 : IpcFrame st' st'') : IpcFrame st st'' := fun h =>
   let ⟨h', a1, b1, c1, d1, q1⟩ := h1 h
@@ -76,7 +87,8 @@ theorem trans (h1 : IpcFrame st st') (h2 : IpcFrame st' st'') : IpcFrame st st''
       let ⟨t', ht', e1⟩ := c1 w t hw
       let ⟨t'', ht'', e2⟩ := c2 w t' ht'
       ⟨t'', ht'', e2.trans e1⟩,
-    fun c => (d2 c).trans (d1 c), fun w => (q2 w).trans (q1 w)⟩
+    fun c => (d2 c).trans (d1 c), fun k o ho hk => q2.1 k o ho (q1.1 k o ho hk),
+    fun w => (q2.2 w).trans (q1.2 w)⟩
 
 /-- A step that keeps the object store and every current slot. -/
 theorem of_frame (hO : st'.objects = st.objects)
@@ -85,14 +97,14 @@ theorem of_frame (hO : st'.objects = st.objects)
   have hT : ∀ w, st'.getTcb? w = st.getTcb? w := fun w => by
     unfold SystemState.getTcb?; rw [hO]
   ⟨by rw [hO]; exact h, fun _ _ _ hk => hO ▸ hk, fun w t' hw => ⟨t', (hT w) ▸ hw, rfl, rfl⟩,
-    fun w t hw => ⟨t, (hT w).symm ▸ hw, rfl⟩, hC, fun w => by rw [hT w]⟩
+    fun w t hw => ⟨t, (hT w).symm ▸ hw, rfl⟩, hC, fun _ _ _ hk => hO ▸ hk, fun w => by rw [hT w]⟩
 
-/-- A write to one TCB that keeps its IPC state, its binding and its queue
-links. -/
+/-- A write to one TCB that keeps its IPC state, its binding, its ring links
+and its priority. -/
 theorem updateTcb (st : SystemState) (tid : SeLe4n.ThreadId) {f : TCB → TCB}
     (hf : ∀ x, (f x).ipcState = x.ipcState)
     (hb : ∀ x, (f x).schedContextBinding = x.schedContextBinding := by intro _; rfl)
-    (hq : ∀ x, (f x).queueLinks = x.queueLinks := by intro _; rfl) :
+    (hq : ∀ x, (f x).ringView = x.ringView := by intro _; rfl) :
     IpcFrame st (st.updateTcb tid f) := fun h =>
   ⟨SystemState.updateTcb_preserves_objects_invExt _ _ _ h,
     fun _ _ ho hk => updateTcb_objects_back_nonTcb h ho hk,
@@ -104,6 +116,7 @@ theorem updateTcb (st : SystemState) (tid : SeLe4n.ThreadId) {f : TCB → TCB}
       · exact ⟨t', hw, rfl, rfl⟩,
     fun _ _ hw => updateTcb_getTcb?_fwd h hf hw,
     fun _ => by rw [SystemState.updateTcb_scheduler],
+    fun _ _ ho hk => updateTcb_objects_fwd_nonTcb h ho hk,
     fun w => by
       rw [updateTcb_getTcb?_eq h]
       split
@@ -112,73 +125,31 @@ theorem updateTcb (st : SystemState) (tid : SeLe4n.ThreadId) {f : TCB → TCB}
 
 end IpcFrame
 
-/-- Two states whose threads read the same queue links: each thread in the
-first stands in the second with the same two links. -/
-theorem queueLinks_carried {A B : SystemState}
-    (hQL : ∀ w : SeLe4n.ThreadId, (A.getTcb? w).map TCB.queueLinks = (B.getTcb? w).map TCB.queueLinks)
-    {w : SeLe4n.ThreadId} {t' : TCB} (h : A.objects[w.toObjId]? = some (.tcb t')) :
-    ∃ t, B.objects[w.toObjId]? = some (.tcb t) ∧ t.queuePrev = t'.queuePrev ∧
-      t.queueNext = t'.queueNext := by
-  have e := hQL w
-  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h] at e
-  cases h0 : B.getTcb? w with
-  | none => rw [h0] at e; cases e
-  | some t =>
-    rw [h0] at e
-    have e' : t'.queueLinks = t.queueLinks := Option.some.inj e
-    have hp : t'.queuePrevCode = t.queuePrevCode := congrArg Prod.fst e'
-    have hn : t'.queueNextCode = t.queueNextCode := congrArg Prod.snd e'
-    refine ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mp h0, ?_, ?_⟩
-    · show SeLe4n.ThreadId.ofLinkCode _ = SeLe4n.ThreadId.ofLinkCode _; rw [hp]
-    · show SeLe4n.ThreadId.ofLinkCode _ = SeLe4n.ThreadId.ofLinkCode _; rw [hn]
-
-/-- A `queueNext` path after a step that keeps every thread's links was there
-before. -/
-theorem queueNextPath_carried {A B : SystemState}
-    (hQL : ∀ w : SeLe4n.ThreadId, (A.getTcb? w).map TCB.queueLinks = (B.getTcb? w).map TCB.queueLinks)
-    {a b : SeLe4n.ThreadId} (h : QueueNextPath A a b) : QueueNextPath B a b := by
-  induction h with
-  | single a b t hO hN =>
-    obtain ⟨t0, h0, -, hn⟩ := queueLinks_carried hQL hO
-    exact .single a b t0 h0 (hn.trans hN)
-  | cons a b c t hO hN _ ih =>
-    obtain ⟨t0, h0, -, hn⟩ := queueLinks_carried hQL hO
-    exact .cons a b c t0 h0 (hn.trans hN) ih
-
-/-- **The queue facts a reply holder's cancel reads hold after a step that
-changes no thread's IPC blocking**: it keeps every endpoint, every IPC state
-and every queue link. -/
+/-- **The wait rings hold after a step that changes no thread's IPC
+blocking**: it keeps every ring holder, every IPC state and every thread's ring
+links and priority. -/
 theorem QueueHeadCancelFacts.of_ipcFrame {st st' : SystemState} (F : QueueHeadCancelFacts st)
     (hF : IpcFrame st st') (hInv : st.objects.invExt) : QueueHeadCancelFacts st' := by
-  obtain ⟨_, hNT, hTB, _, _, hQL⟩ := hF hInv
-  have hEp : ∀ (eid : SeLe4n.ObjId) (ep : Endpoint), st'.objects[eid]? = some (.endpoint ep) →
-      st.objects[eid]? = some (.endpoint ep) := fun _ _ hE => hNT _ _ (fun _ h => by cases h) hE
-  have hTI : ∀ (y : SeLe4n.ThreadId) (t' : TCB), st'.objects[y.toObjId]? = some (.tcb t') →
-      ∃ t, st.objects[y.toObjId]? = some (.tcb t) ∧ t.ipcState = t'.ipcState := fun y t' hY =>
-    let ⟨t, ht, hs, _⟩ := hTB y t' ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hY)
-    ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mp ht, hs⟩
-  have hQL' : ∀ w : SeLe4n.ThreadId,
-      (st.getTcb? w).map TCB.queueLinks = (st'.getTcb? w).map TCB.queueLinks :=
-    fun w => (hQL w).symm
-  refine ⟨queueHeadBlockedConsistent_of_endpoint_tcb_backward st st' hEp hTI F.heads,
-    endpointQueueTailBlockedConsistent_of_endpoint_tcb_backward st st' hEp hTI F.tails,
-    ⟨fun a tA' hA b hN => ?_, fun b tB' hB a hP => ?_⟩,
-    fun tid hP => F.acyclic tid (queueNextPath_carried hQL hP),
-    fun a b tA' tB' hA hB hN => ?_⟩
-  · obtain ⟨tA, hA0, -, hn⟩ := queueLinks_carried hQL hA
-    obtain ⟨tB, hB0, hp⟩ := F.links.1 a tA hA0 b (hn.trans hN)
-    obtain ⟨tB', hB', hp', -⟩ := queueLinks_carried hQL' hB0
-    exact ⟨tB', hB', hp'.trans hp⟩
-  · obtain ⟨tB, hB0, hp, -⟩ := queueLinks_carried hQL hB
-    obtain ⟨tA, hA0, hn⟩ := F.links.2 b tB hB0 a (hp.trans hP)
-    obtain ⟨tA', hA', -, hn'⟩ := queueLinks_carried hQL' hA0
-    exact ⟨tA', hA', hn'.trans hn⟩
-  · obtain ⟨tA, hA0, -, hn⟩ := queueLinks_carried hQL hA
-    obtain ⟨tA1, hA1, hsA⟩ := hTI a tA' hA
-    rw [hA0] at hA1; cases hA1
-    obtain ⟨tB, hB0, hsB⟩ := hTI b tB' hB
-    have hT := F.targets a b tA tB hA0 hB0 (hn.trans hN)
-    rw [← hsA, ← hsB]; exact hT
+  obtain ⟨_, hNT, hTB, hTF, _, hNF, hRV⟩ := hF hInv
+  refine ⟨waitRingsConsistent_of_tcbLinkFrame F.rings
+    (fun k o hO hH => hNT k o (fun t e => KernelObject.isRingHolder.ne_tcb hH t e) hO)
+    (fun k o hO hH => hNF k o (fun t e => KernelObject.isRingHolder.ne_tcb hH t e) hO)
+    (fun k ty hy => ?_) (fun k tx hx => ?_)⟩
+  · obtain ⟨tx, hx, hs⟩ := hTF (SeLe4n.ThreadId.ofObjId k) ty
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hy)
+    have e := hRV (SeLe4n.ThreadId.ofObjId k)
+    rw [hx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hy] at e
+    have e' : tx.ringView = ty.ringView := Option.some.inj e
+    exact ⟨tx, (SystemState.getTcb?_eq_some_iff _ _ _).mp hx, hs,
+      WaitRing.SameRingFields.of_ringLinks (congrArg Prod.fst e') (congrArg Prod.snd e')⟩
+  · obtain ⟨ty, hy, hs, -⟩ := hTB (SeLe4n.ThreadId.ofObjId k) tx
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hx)
+    have e := hRV (SeLe4n.ThreadId.ofObjId k)
+    rw [hy, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hx] at e
+    have e' : ty.ringView = tx.ringView := (Option.some.inj e).symm
+    have hr := WaitRing.SameRingFields.of_ringLinks (congrArg Prod.fst e'.symm)
+      (congrArg Prod.snd e'.symm)
+    exact ⟨ty, (SystemState.getTcb?_eq_some_iff _ _ _).mp hy, hs.symm, hr.2.1, hr.1⟩
 
 /-- What a kernel entry reads off the state it starts from: the three placement
 properties, the endpoint queues' heads and the notifications' head waiters
@@ -193,13 +164,9 @@ structure EntryPremises (st : SystemState) : Prop where
   ntfnHeads : notificationHeadsWakeable st
   placeable : ∀ c, st.currentContextPlaceableOnCore c
   holders : holdersNameTheirContexts st
-  /-- WS-SX SX4: the endpoint queues' tails blocked, the queue links two-way
-  and acyclic, and each waiter's successor blocked as it is: with the heads,
-  what a busy-reply receive's cancel of the reply's holder reads. -/
-  queueTails : endpointQueueTailBlockedConsistent st
-  queueLinkIntegrity : tcbQueueLinkIntegrity st
-  queueAcyclic : tcbQueueChainAcyclic st
-  queueNextTargets : queueNextTargetBlocked st
+  /-- WS-SX SX4, WS-WQ: the wait rings, what a busy-reply receive's cancel of
+  the reply's holder reads. -/
+  rings : waitRingsConsistent st
 
 /-- What a syscall arm reads besides: the caller is core `c`'s current thread and
 no idle thread (an idle thread runs the kernel's own loop and never traps), and
@@ -215,21 +182,18 @@ namespace EntryPremises
 
 variable {st st' : SystemState}
 
-/-- The premises from the state's invariants: the endpoint-queue facts are
-conjuncts of `ipcInvariantFull`. -/
+/-- The premises from the state's invariants: the endpoint heads are read off
+the wait rings. -/
 theorem of_invariants (hInv : st.objects.invExt) (hR : st.runQueueRefined)
-    (hD : st.currentDequeuedUnique) (hIpc : ipcInvariantFull st)
-    (hNW : notificationWaiterConsistent st) (hP : ∀ c, st.currentContextPlaceableOnCore c)
-    (hB : schedContextBindingConsistent st) :
+    (hD : st.currentDequeuedUnique) (hNW : waitRingsConsistent st)
+    (hP : ∀ c, st.currentContextPlaceableOnCore c) (hB : schedContextBindingConsistent st) :
     EntryPremises st :=
-  let F := QueueHeadCancelFacts.of_ipcInvariantFull hIpc
-  ⟨hInv, hR, hD, F.heads, notificationHeadsWakeable_of hD hNW, hP,
-    holdersNameTheirContexts_of_schedContextBindingConsistent hB, F.tails, F.links, F.acyclic,
-    F.targets⟩
+  ⟨hInv, hR, hD, hNW.queueHeadBlockedConsistent, notificationHeadsWakeable_of hD hNW, hP,
+    holdersNameTheirContexts_of_schedContextBindingConsistent hB, hNW⟩
 
 /-- The queue facts a reply holder's cancel reads. -/
 theorem queueHeadCancelFacts (E : EntryPremises st) : QueueHeadCancelFacts st :=
-  ⟨E.queueHeads, E.queueTails, E.queueLinkIntegrity, E.queueAcyclic, E.queueNextTargets⟩
+  ⟨E.rings⟩
 
 theorem endpointHeads (E : EntryPremises st) : endpointHeadsWakeable st :=
   endpointHeadsWakeable_of E.dequeued E.queueHeads
@@ -241,7 +205,7 @@ theorem blocked (E : EntryPremises st) : blockedCurrentNowhere st :=
 theorem of_ipcFrame (E : EntryPremises st) (hS : RunQueueStage st st') (hF : IpcFrame st st') :
     EntryPremises st' :=
   let hL := hS.1 E.objInv E.refined
-  let ⟨_, hNT, hTB, hTF, hC, _⟩ := hF E.objInv
+  let ⟨_, hNT, hTB, hTF, hC, _, _⟩ := hF E.objInv
   { objInv := hL.1, refined := hL.2
     dequeued := hS.2.1 none E.objInv E.refined hL.2 E.dequeued
     queueHeads := queueHeadBlockedConsistent_of_endpoint_tcb_backward st st'
@@ -273,10 +237,7 @@ theorem of_ipcFrame (E : EntryPremises st) (hS : RunQueueStage st st') (hF : Ipc
       obtain ⟨y, hy, -, hbd⟩ := hTB t x hx
       rw [← hbd]
       exact E.holders s sc t hS0 hb y hy
-    queueTails := (E.queueHeadCancelFacts.of_ipcFrame hF E.objInv).tails
-    queueLinkIntegrity := (E.queueHeadCancelFacts.of_ipcFrame hF E.objInv).links
-    queueAcyclic := (E.queueHeadCancelFacts.of_ipcFrame hF E.objInv).acyclic
-    queueNextTargets := (E.queueHeadCancelFacts.of_ipcFrame hF E.objInv).targets }
+    rings := (E.queueHeadCancelFacts.of_ipcFrame hF E.objInv).rings }
 
 /-- The caller's premises: core `c`'s current thread, no idle thread, and the
 store ready for a retype. -/

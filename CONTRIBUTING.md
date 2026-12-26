@@ -10,6 +10,10 @@ By submitting a pull request or contributing code to this project, you agree tha
 your contributions will be licensed under the same GPL-3.0-or-later license. You
 also certify that you have the right to submit the contribution under this license.
 
+The user-space crates `sele4n-types`, `sele4n-abi` and `sele4n-sys` under `rust/`
+are the exception: they are MIT-licensed, and your contributions to them will be
+licensed under the MIT license in each crate's `LICENSE` file.
+
 Build-time-only Rust dependencies are MIT/Apache-2.0; their attribution lives
 in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md). The runtime kernel
 binary contains zero third-party crates.
