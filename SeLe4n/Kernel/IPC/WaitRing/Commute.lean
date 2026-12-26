@@ -92,19 +92,19 @@ theorem writeTcb_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.O
 
 theorem setNx_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setNx (o.mapValueAt k F) x v = (setNx o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setNx t v
+  writeTcb_mapValueAt hB o k x fun t => hB.setNx t v.toUInt32
 
 theorem setPv_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setPv (o.mapValueAt k F) x v = (setPv o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setPv t v
+  writeTcb_mapValueAt hB o k x fun t => hB.setPv t v.toUInt32
 
 theorem setGn_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setGn (o.mapValueAt k F) x v = (setGn o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setGn t v
+  writeTcb_mapValueAt hB o k x fun t => hB.setGn t v.toUInt32
 
 theorem setGp_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x v : Word) :
     setGp (o.mapValueAt k F) x v = (setGp o x v).mapValueAt k F :=
-  writeTcb_mapValueAt hB o k x fun t => hB.setGp t v
+  writeTcb_mapValueAt hB o k x fun t => hB.setGp t v.toUInt32
 
 theorem clearOwnO_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId) (x : Word) :
     clearOwnO (o.mapValueAt k F) x = (clearOwnO o x).mapValueAt k F :=
@@ -164,11 +164,17 @@ theorem removeLeaderO_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeL
   simp only [tcbWordAt_mapValueAt hB o k hB.gp, tcbWordAt_mapValueAt hB o k hB.gn,
     setGn_mapValueAt hB, setGp_mapValueAt hB]
 
+theorem replaceLeaderO_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId)
+    (t n : Word) : replaceLeaderO (o.mapValueAt k F) t n = (replaceLeaderO o t n).mapValueAt k F := by
+  unfold replaceLeaderO
+  simp only [tcbWordAt_mapValueAt hB o k hB.gp, tcbWordAt_mapValueAt hB o k hB.gn,
+    setGn_mapValueAt hB, setGp_mapValueAt hB]
+
 theorem leaderFixO_mapValueAt (hB : RingBlind F g) (o : ObjectStore) (k : SeLe4n.ObjId)
     (h t : Word) : leaderFixO (o.mapValueAt k F) h t = (leaderFixO o h t).mapValueAt k F := by
   unfold leaderFixO
   simp only [tcbWordAt_mapValueAt hB o k hB.nx, tcbWordAt_mapValueAt hB o k hB.pv,
-    prioAt_mapValueAt hB, spliceLeaderO_mapValueAt hB, removeLeaderO_mapValueAt hB]
+    prioAt_mapValueAt hB, replaceLeaderO_mapValueAt hB, removeLeaderO_mapValueAt hB]
   split
   · split <;> rfl
   · rfl

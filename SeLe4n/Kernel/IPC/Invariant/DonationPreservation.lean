@@ -1284,7 +1284,7 @@ theorem removeLinks_preserves_ipcInvariantFull (st : SystemState) (o : ObjectSto
     ipcInvariantFull { st with objects := WaitRing.removeLinks o h t } := by
   unfold WaitRing.removeLinks WaitRing.clearOwnO WaitRing.spliceOutO WaitRing.removeLinkO
     WaitRing.leaderFixO WaitRing.removeLeaderO
-  simp only [WaitRing.spliceLeaderO, WaitRing.setNx, WaitRing.setPv, WaitRing.setGn,
+  simp only [WaitRing.replaceLeaderO, WaitRing.setNx, WaitRing.setPv, WaitRing.setGn,
     WaitRing.setGp]
   refine writeTcbLinks_preserves_ipcInvariantFull st _ _ (fun _ => ⟨_, _, _, _, rfl⟩) ?_
   (repeat' split) <;>

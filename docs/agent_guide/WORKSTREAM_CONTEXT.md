@@ -645,8 +645,10 @@ and WQ1.2 moved notifications onto it, priority change included
 (`reprioritiseThread`). WQ2.1 moved endpoints onto the same pair: one word
 and a side bit, the dual queue deleted, a priority change re-sorting an
 endpoint waiter too (`requeueEpWaiter`), and the endpoint bounded-wait
-corollary (`endpoint_waits_served_within`). The run queue on the shared pair
-(WQ3.1) and the closure (WQ3.2) follow. Plan:
+corollary (`endpoint_waits_served_within`). WQ3.1 closed each ready bucket
+into a ring over the run links (one head word per bucket), and WQ3.2 packed
+each link pair into one word of two 32-bit thread codes. The run queue on the
+shared pair (WQ3.3) and the closure (WQ3.4) follow. Plan:
 [`WAIT_QUEUE_PLAN.md`](../planning/WAIT_QUEUE_PLAN.md).
 **Standing constraints for new code until it lands:** a thread off every
 wait ring (endpoint or notification) holds no wait or run-leader links; any write that changes
