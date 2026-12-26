@@ -172,26 +172,6 @@ place, which change none of these answers (`signalWakesInPlace_detachNtfnHead`).
   storeLeavesIndexAndTypes st waiter.toObjId .tcb &&
   (st.getTcb? waiter).isSome
 
-/-- WS-WQ: a link rewrite of the table keeps every kind answer a store check
-reads. -/
-theorem storeLeavesIndexAndTypes_of_linkRewrite {st : SystemState} {o : ObjectStore}
-    (h : WaitRing.LinkRewrite st.objects o) (id : SeLe4n.ObjId) (ty : KernelObjectType) :
-    storeLeavesIndexAndTypes { st with objects := o } id ty = storeLeavesIndexAndTypes st id ty := by
-  have e := h.objectType id
-  unfold storeLeavesIndexAndTypes storeKeepsKind
-  dsimp only
-  cases h1 : st.objects[id]? <;> cases h2 : o[id]? <;> rw [h1, h2] at e <;> simp_all
-
-/-- WS-WQ: a link rewrite of the table keeps which keys hold a TCB. -/
-theorem getTcb?_isSome_of_linkRewrite {st : SystemState} {o : ObjectStore}
-    (h : WaitRing.LinkRewrite st.objects o) (tid : SeLe4n.ThreadId) :
-    (({ st with objects := o } : SystemState).getTcb? tid).isSome = (st.getTcb? tid).isSome := by
-  unfold SystemState.getTcb?
-  dsimp only
-  rcases h.2.2 tid.toObjId with e | ⟨_, _, h1, h2, _⟩
-  · rw [e]
-  · rw [h1, h2]; rfl
-
 /-- WS-WQ: the ring writes before the wake change none of the answers the wake's
 in-place guard reads. -/
 theorem signalWakesInPlace_detachNtfnHead (st : SystemState) (notificationId : SeLe4n.ObjId)
@@ -710,44 +690,44 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
 -- §2  Pre-resolution helpers + state-resolved lock-sets (plan §3.1)
 -- ============================================================================
 
-/-- **WS-OD OD3.10**: the queue neighbours a signal relinks.
+/-- **WS-OD OD3.10, WS-WQ**: the ring neighbours the bound delivery relinks.
 
-On the bound-delivery path, the bound TCB's endpoint-queue neighbours.  Derived
-from `boundDeliveryTarget?` -- the resolver the arm's endpoint and bound TCB
-members already come from -- so the footprint and the transition cannot disagree
-about *whether* this signal splices, and from `queueSpliceNeighbors?`, the
-neutral answer the cancellation arms use, so they cannot disagree about *who*
-the neighbours are.
+On the bound-delivery path, the bound TCB's neighbours on its endpoint's ring
+(`TCB.ringNeighbours`), whose links `endpointQueueRemoveDual` closes over it.
+Derived from `boundDeliveryTarget?` -- the resolver the arm's endpoint and bound
+TCB members already come from -- so the footprint and the transition cannot
+disagree about *whether* this signal unlinks.
 
-Every other path splices no endpoint queue: the ring neighbours a wake relinks
-are the footprint's own member (`notificationSignalRing`). -/
-def notificationSignalSpliceNeighbors? (st : SystemState) (notificationId : SeLe4n.ObjId) :
-    Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
+Every other path takes no thread off an endpoint ring: the ring neighbours a wake
+relinks are `notificationSignalRing`'s. -/
+def notificationSignalBoundRing (st : SystemState) (notificationId : SeLe4n.ObjId) :
+    RingNeighbours :=
   match boundDeliveryTarget? st notificationId with
   | some (boundTcb, _) =>
       match st.getTcb? boundTcb with
-      | some tcb => queueSpliceNeighbors? tcb
-      | none => (none, none)
-  | none => (none, none)
+      | some tcb => tcb.ringNeighbours
+      | none => {}
+  | none => {}
 
-/-- **WS-OD OD3.10**: a signal with no bound-delivery target splices no endpoint
-queue.  The gate is the *same* resolver the footprint's other two optionals key
-on, so "this arm splices" is one fact rather than two that can drift. -/
-@[simp] theorem notificationSignalSpliceNeighbors?_of_no_target (st : SystemState)
+/-- **WS-OD OD3.10**: a signal with no bound-delivery target unlinks no thread
+from an endpoint.  The gate is the *same* resolver the footprint's other two
+optionals key on, so "this arm unlinks" is one fact rather than two that can
+drift. -/
+@[simp] theorem notificationSignalBoundRing_of_no_target (st : SystemState)
     (notificationId : SeLe4n.ObjId)
     (hNone : boundDeliveryTarget? st notificationId = none) :
-    notificationSignalSpliceNeighbors? st notificationId = (none, none) := by
-  unfold notificationSignalSpliceNeighbors?; rw [hNone]
+    notificationSignalBoundRing st notificationId = {} := by
+  unfold notificationSignalBoundRing; rw [hNone]
 
-/-- **WS-OD OD3.10**: on the delivery path the neighbours are the bound TCB's own
-queue links -- exactly the two TCBs `endpointQueueRemoveDual` relinks. -/
-theorem notificationSignalSpliceNeighbors?_of_target (st : SystemState)
+/-- **WS-OD OD3.10, WS-WQ**: on the delivery path the neighbours are the bound
+TCB's own ring links -- exactly the TCBs `endpointQueueRemoveDual` relinks. -/
+theorem notificationSignalBoundRing_of_target (st : SystemState)
     (notificationId : SeLe4n.ObjId) (boundTcb : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     (tcb : TCB)
     (hTarget : boundDeliveryTarget? st notificationId = some (boundTcb, epId))
     (hTcb : st.getTcb? boundTcb = some tcb) :
-    notificationSignalSpliceNeighbors? st notificationId = (tcb.queuePrev, tcb.queueNext) := by
-  unfold notificationSignalSpliceNeighbors?; rw [hTarget]; simp only []; rw [hTcb]; rfl
+    notificationSignalBoundRing st notificationId = tcb.ringNeighbours := by
+  unfold notificationSignalBoundRing; rw [hTarget]; simp only []; rw [hTcb]
 
 /-- WS-SM SM6.B.1: the concrete lock-set a cross-core `notificationSignalOnCore`
 on state `st` acquires.  **Bound-aware** (PR #822 review): the live
@@ -773,14 +753,13 @@ def lockSet_notificationSignalOnCore (st : SystemState) (notificationId : SeLe4n
       -- `none` here).
       lockSet_notificationSignal signaller cnodeRootObjId notificationId
         (notificationSignalWaiter? st notificationId) (some epId) (some boundTcb)
-        -- **WS-OD OD3.10**: and the two TCBs the dequeue relinks.
-        (notificationSignalSpliceNeighbors? st notificationId)
+        -- **WS-OD OD3.10, WS-WQ**: and the ring neighbours the dequeue relinks.
+        (notificationSignalBoundRing st notificationId)
   | none =>
       -- WS-ZA ZA4.4, WS-WQ: and the woken first waiter's ring neighbours,
       -- whose links the wake closes over it.
       lockSet_notificationSignal signaller cnodeRootObjId notificationId
         (notificationSignalWaiter? st notificationId) none none
-        (notificationSignalSpliceNeighbors? st notificationId)
         (notificationSignalRing st notificationId)
 
 /-- WS-SM SM6.B.1: the concrete lock-set a cross-core `notificationWaitOnCore`
@@ -1191,18 +1170,18 @@ theorem lockSet_notificationSignalOnCore_correct
   | none =>
       exact lockSet_consistent_notificationSignal signaller cnodeRootObjId notificationId
         (notificationSignalWaiter? st notificationId) none none
-        (notificationSignalSpliceNeighbors? st notificationId) (notificationSignalRing st notificationId)
+        (notificationSignalRing st notificationId)
   | some pair =>
       -- PR #822 review: the bound-delivery footprint is the canonical signal footprint
       -- with the `boundEndpoint` / `boundTcb` optionals set; the parametric consistency
       -- lemma already proves all its locks have a permitted kind (SM6.B extended
       -- `permittedKinds .notificationSignal` with `.endpoint` for the dequeue).
       obtain ⟨boundTcb, epId⟩ := pair
-      -- WS-OD OD3.10: and with the two splice-neighbour optionals set; both are
-      -- `.tcb`, already in `permittedKinds .notificationSignal`.
+      -- WS-OD OD3.10, WS-WQ: and with the ring neighbours set; all are `.tcb`,
+      -- already in `permittedKinds .notificationSignal`.
       exact lockSet_consistent_notificationSignal signaller cnodeRootObjId notificationId
         (notificationSignalWaiter? st notificationId) (some epId) (some boundTcb)
-        (notificationSignalSpliceNeighbors? st notificationId)
+        (notificationSignalBoundRing st notificationId)
 
 /-- WS-SM SM6.B.1: the `notificationWait` lock-set is hierarchically correct —
 every declared lock has a kind in `permittedKinds .notificationWait`, and its keys
@@ -1236,28 +1215,23 @@ theorem lockSet_notificationSignal_notification_write_mem
     -- `lockSet_notificationSignalOnCore` resolves them from the state — so the
     -- bound-delivery shape, the one the SM6.B finding was about, was outside
     -- the theorem that records the finding's closure.
-    -- **WS-OD OD3.10**: and over the splice-neighbour pair, one arity later and
-    -- for the same reason.
+    -- **WS-OD OD3.10, WS-WQ**: and over the ring neighbours, one arity later
+    -- and for the same reason.
     (boundEp? : Option SeLe4n.ObjId) (boundTcb? : Option SeLe4n.ThreadId)
-    (spliceNeighbors : Option SeLe4n.ThreadId × Option SeLe4n.ThreadId)
-    -- **WS-WQ**: and over the ring neighbours.
     (ring : RingNeighbours) :
     (notificationLock notificationId, AccessMode.write)
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId waiter?
-          boundEp? boundTcb? spliceNeighbors ring).pairs := by
+          boundEp? boundTcb? ring).pairs := by
   -- The notification lock is the outermost `insertOrMerge` of the base list, and
   -- every extension carries a write member through unconditionally.
   unfold lockSet_notificationSignal lockSetOfList
   simp only [List.foldl]
-  -- WS-OD OD3.10: two further extensions (the splice neighbours), each carrying
-  -- the write member through unconditionally like the three before them, and
-  -- (WS-WQ) the ring neighbours' four.
+  -- WS-WQ: the ring neighbours' four extensions above the three optionals,
+  -- each carrying the write member through unconditionally.
   exact mem_write_lockSetExtendRing _ _ _ <| mem_write_lockSetExtendOpt _ _ _
     (mem_write_lockSetExtendOpt _ _ _
       (mem_write_lockSetExtendOpt _ _ _
-        (mem_write_lockSetExtendOpt _ _ _
-          (mem_write_lockSetExtendOpt _ _ _
-            (LockSet.mem_insertOrMerge_write_self _ _)))))
+        (LockSet.mem_insertOrMerge_write_self _ _)))
 
 /-- WS-SM SM6.B.6 (binding under lock-set, TCB end): the **woken waiter's TCB
 write lock** — under which the signal writes the waiter's `ipcState := .ready` and
@@ -1296,21 +1270,20 @@ theorem lockSet_notificationSignal_bound_tcb_write_mem
     (signaller : SeLe4n.ThreadId) (cnRoot notificationId : SeLe4n.ObjId)
     (waiter? : Option SeLe4n.ThreadId) (boundEp? : Option SeLe4n.ObjId)
     (bt : SeLe4n.ThreadId)
-    -- **WS-OD OD3.10**: stated over the splice-neighbour argument rather than at
-    -- its default, so the membership holds of the footprint the bound delivery
-    -- really declares.  Merge-tolerant (`mem_write_lockSetExtendOpt`): a
-    -- neighbour that happened to name the same key would lub to `write`, so no
+    -- **WS-OD OD3.10, WS-WQ**: stated over the ring-neighbour argument rather
+    -- than at its default, so the membership holds of the footprint the bound
+    -- delivery really declares.  Merge-tolerant (`mem_write_lockSetExtendRing`):
+    -- a neighbour that happened to name the same key would lub to `write`, so no
     -- key-distinctness side condition is needed -- and none is *available*
     -- here, since it is a fact about the state, not about the footprint.
-    (spliceNeighbors : Option SeLe4n.ThreadId × Option SeLe4n.ThreadId) :
+    (ring : RingNeighbours) :
     (tcbLock bt, AccessMode.write)
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId waiter? boundEp? (some bt)
-           spliceNeighbors).pairs := by
+           ring).pairs := by
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendRing_empty, lockSetExtendOpt, Option.map_some]
-  exact mem_write_lockSetExtendOpt _ _ _
-    (mem_write_lockSetExtendOpt _ _ _
-      (LockSet.mem_insertOrMerge_write_self _ (tcbLock bt)))
+  refine mem_write_lockSetExtendRing _ _ _ ?_
+  simp only [lockSetExtendOpt, Option.map_some]
+  exact LockSet.mem_insertOrMerge_write_self _ (tcbLock bt)
 
 /-- WS-SM SM6.B/SM6.D (PR #822 Codex review): the bound-delivery **endpoint write
 lock** — under which `notificationSignalBoundOnCore` dequeues the bound TCB from its
@@ -1320,70 +1293,42 @@ are resolved. -/
 theorem lockSet_notificationSignal_bound_endpoint_write_mem
     (signaller : SeLe4n.ThreadId) (cnRoot notificationId : SeLe4n.ObjId)
     (waiter? : Option SeLe4n.ThreadId) (ep : SeLe4n.ObjId) (bt : SeLe4n.ThreadId)
-    -- **WS-OD OD3.10**: at the splice-neighbour arity, for the same reason.
-    (spliceNeighbors : Option SeLe4n.ThreadId × Option SeLe4n.ThreadId) :
+    -- **WS-OD OD3.10, WS-WQ**: at the ring-neighbour arity, for the same reason.
+    (ring : RingNeighbours) :
     (endpointLock ep, AccessMode.write)
       ∈ (lockSet_notificationSignal signaller cnRoot notificationId waiter? (some ep) (some bt)
-           spliceNeighbors).pairs := by
+           ring).pairs := by
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendRing_empty, lockSetExtendOpt, Option.map_some]
-  refine mem_write_lockSetExtendOpt _ _ _
-    (mem_write_lockSetExtendOpt _ _ _ ?_)
+  refine mem_write_lockSetExtendRing _ _ _ ?_
+  simp only [lockSetExtendOpt, Option.map_some]
   refine LockSet.mem_insertOrMerge_of_mem_of_ne _ _ _ _ ?_ ?_
   · exact LockSet.mem_insertOrMerge_write_self _ (endpointLock ep)
   · show endpointLock ep ≠ tcbLock bt
     intro h; simp [endpointLock, tcbLock] at h
 
-/-- **WS-OD OD3.10**: the two queue neighbours the bound delivery relinks are
+/-- **WS-OD OD3.10, WS-WQ**: the ring neighbours the bound delivery relinks are
 declared members of the resolved footprint, in **write** mode.
 
-This is the finding this row closes.  `endpointQueueRemoveDual` -- the dequeue
-the bound path runs -- writes the removed thread's predecessor and successor
-TCBs (`queueUnlinkPredecessor` / `queueUnlinkSuccessor`), and the footprint named
-neither, so a `.notificationSignal` on one core and a `.tcbSuspend` of a
-queue-mate on another had provably disjoint footprints while both writing the
-same TCB.  Stated per neighbour rather than as a pair, because the two are
-independent optionals: a bound TCB at the head of its queue has no predecessor,
-one at the tail no successor. -/
-theorem lockSet_notificationSignalOnCore_splice_prev_write_mem
+`endpointQueueRemoveDual` -- the dequeue the bound path runs -- closes the bound
+TCB's endpoint ring over it, writing the TCBs its ring links name, and a footprint
+without them let a `.notificationSignal` on one core and a `.tcbSuspend` of a
+ring-mate on another hold provably disjoint footprints while both writing the same
+TCB. -/
+theorem lockSet_notificationSignalOnCore_bound_ring_write_mem
     (st : SystemState) (notificationId : SeLe4n.ObjId) (signaller : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (tcb : TCB) (prevTid : SeLe4n.ThreadId)
+    (tcb : TCB) (q : SeLe4n.ThreadId)
     (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
     (hTcb : st.getTcb? t = some tcb)
-    (hPrev : tcb.queuePrev = some prevTid) :
-    (tcbLock prevTid, AccessMode.write) ∈
+    (hq : tcb.ringNeighbours.Names q) :
+    (tcbLock q, AccessMode.write) ∈
       (lockSet_notificationSignalOnCore st notificationId signaller cnodeRootObjId).pairs := by
   unfold lockSet_notificationSignalOnCore
   rw [hTarget]
   simp only []
-  rw [notificationSignalSpliceNeighbors?_of_target st notificationId t epId tcb hTarget hTcb]
+  rw [notificationSignalBoundRing_of_target st notificationId t epId tcb hTarget hTcb]
   unfold lockSet_notificationSignal
-  simp only [lockSetExtendRing_empty, lockSetExtendOpt, hPrev, Option.map_some]
-  cases tcb.queueNext with
-  | none => simp only [Option.map_none]; exact LockSet.mem_insertOrMerge_write_self _ (tcbLock prevTid)
-  | some nx =>
-      simp only [Option.map_some]
-      exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-        (LockSet.mem_insertOrMerge_write_self _ (tcbLock prevTid))
-
-/-- **WS-OD OD3.10**: and the successor. -/
-theorem lockSet_notificationSignalOnCore_splice_next_write_mem
-    (st : SystemState) (notificationId : SeLe4n.ObjId) (signaller : SeLe4n.ThreadId)
-    (cnodeRootObjId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (tcb : TCB) (nextTid : SeLe4n.ThreadId)
-    (hTarget : boundDeliveryTarget? st notificationId = some (t, epId))
-    (hTcb : st.getTcb? t = some tcb)
-    (hNext : tcb.queueNext = some nextTid) :
-    (tcbLock nextTid, AccessMode.write) ∈
-      (lockSet_notificationSignalOnCore st notificationId signaller cnodeRootObjId).pairs := by
-  unfold lockSet_notificationSignalOnCore
-  rw [hTarget]
-  simp only []
-  rw [notificationSignalSpliceNeighbors?_of_target st notificationId t epId tcb hTarget hTcb]
-  unfold lockSet_notificationSignal
-  simp only [lockSetExtendRing_empty, lockSetExtendOpt, hNext, Option.map_some]
-  exact LockSet.mem_insertOrMerge_write_self _ (tcbLock nextTid)
+  exact lockSetExtendRing_covers _ _ _ hq
 
 /-- WS-ZA ZA4.4, WS-WQ: a signal that wakes the first waiter declares the TCB
 write lock of every ring neighbour whose links the wake closes over it
@@ -1508,7 +1453,7 @@ theorem notification_ne_waiter_of_store
 /-- WS-SM SM6.B.3 (preservation through the cross-core wake): after the
 cross-core signal the **observable** notification heads its queue with the woken
 head's successor, holds no pending badge, and — under
-`notificationWaiterConsistent`, whose successor link never names the head — no
+`waitRingsConsistent`, whose successor link never names the head — no
 longer heads it with the woken thread.  The cross-core waiter wake
 (`wakeThread`) is invisible off run-queue links (the waiter was just set `.ready`, so the
 wake's identical-value re-insert agrees on every object lookup), so reading the

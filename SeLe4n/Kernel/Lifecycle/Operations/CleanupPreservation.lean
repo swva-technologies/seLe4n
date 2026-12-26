@@ -36,110 +36,6 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 -- R4-A: Cleanup preservation theorems
 -- ============================================================================
 
-/-- W6-B: spliceOutMidQueueNode only modifies `objects`, preserving all other
-    state fields. Bundles the scheduler and lifecycle preservation proofs
-    into a single conjunction. -/
-theorem spliceOutMidQueueNode_preserves
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (spliceOutMidQueueNode st tid).scheduler = st.scheduler ∧
-    (spliceOutMidQueueNode st tid).lifecycle = st.lifecycle := by
-  refine ⟨?_, ?_⟩ <;> (unfold spliceOutMidQueueNode; split <;> rfl)
-
-/-- T5-E: spliceOutMidQueueNode preserves the scheduler. -/
-theorem spliceOutMidQueueNode_scheduler_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (spliceOutMidQueueNode st tid).scheduler = st.scheduler :=
-  (spliceOutMidQueueNode_preserves st tid).1
-
-/-- T5-E: spliceOutMidQueueNode preserves lifecycle metadata. -/
-theorem spliceOutMidQueueNode_lifecycle_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (spliceOutMidQueueNode st tid).lifecycle = st.lifecycle :=
-  (spliceOutMidQueueNode_preserves st tid).2
-
-/-- WS-SM SM7.B: spliceOutMidQueueNode only modifies `objects` — the
-TLB-shootdown state is framed (`pendingBounded` bundle-carriage leaf). -/
-theorem spliceOutMidQueueNode_tlbShootdown_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (spliceOutMidQueueNode st tid).tlbShootdown = st.tlbShootdown := by
-  unfold spliceOutMidQueueNode; split <;> rfl
-
-/-- WS-SM SM8.B: spliceOutMidQueueNode only modifies `objects` — the machine
-(and hence every core's register bank) is framed.  The information-flow
-counterpart of `spliceOutMidQueueNode_scheduler_eq`: per-core confinement reads
-the register banks as well as the scheduler slots, so the scheduler frame alone
-does not bound a step's observable writes. -/
-theorem spliceOutMidQueueNode_machine_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (spliceOutMidQueueNode st tid).machine = st.machine := by
-  unfold spliceOutMidQueueNode; split <;> rfl
-
-/-- W6-B: removeFromAllEndpointQueues only modifies `objects`, preserving
-    scheduler and lifecycle simultaneously. Reduces redundancy from
-    near-identical proofs to a single bundled theorem. -/
-theorem removeFromAllEndpointQueues_preserves
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (removeFromAllEndpointQueues st tid).scheduler = st.scheduler ∧
-    (removeFromAllEndpointQueues st tid).lifecycle = st.lifecycle := by
-  -- AN4-G.5 (LIF-M05): Apply `fold_preserves` directly against the whole
-  -- pair invariant, seeded from the splice-preservation witness for the
-  -- two fields we care about. Avoids the former `epFold` intermediate,
-  -- which relied on syntactic `let ep' : Endpoint := ...` matching that
-  -- reshaped to `have` when the def was imported from a sibling child
-  -- module. Proving both conjuncts at once in a bundled fold keeps
-  -- the proof robust across the AN4-G.5 file-split boundary.
-  have hSplice := spliceOutMidQueueNode_preserves st tid
-  unfold removeFromAllEndpointQueues
-  exact ObjectStore.fold_preserves
-    (spliceOutMidQueueNode st tid).objects (spliceOutMidQueueNode st tid) _
-    (fun acc => acc.scheduler = st.scheduler ∧
-                acc.lifecycle = st.lifecycle)
-    hSplice
-    (fun acc _ _ hAcc => by
-      split <;> first | exact hAcc | (split <;> first | exact hAcc | (split <;> exact hAcc)))
-
-/-- R4-A.1 + T5-E: removeFromAllEndpointQueues preserves the scheduler. -/
-theorem removeFromAllEndpointQueues_scheduler_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (removeFromAllEndpointQueues st tid).scheduler = st.scheduler :=
-  (removeFromAllEndpointQueues_preserves st tid).1
-
-/-- R4-A.1 + T5-E: removeFromAllEndpointQueues preserves lifecycle metadata. -/
-theorem removeFromAllEndpointQueues_lifecycle_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (removeFromAllEndpointQueues st tid).lifecycle = st.lifecycle :=
-  (removeFromAllEndpointQueues_preserves st tid).2
-
-/-- WS-SM SM7.B: removeFromAllEndpointQueues only modifies `objects` — the
-TLB-shootdown state is framed.  Same fold-preservation argument as
-`removeFromAllEndpointQueues_preserves`, seeded from the splice frame. -/
-theorem removeFromAllEndpointQueues_tlbShootdown_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (removeFromAllEndpointQueues st tid).tlbShootdown = st.tlbShootdown := by
-  have hSplice := spliceOutMidQueueNode_tlbShootdown_eq st tid
-  unfold removeFromAllEndpointQueues
-  exact ObjectStore.fold_preserves
-    (spliceOutMidQueueNode st tid).objects (spliceOutMidQueueNode st tid) _
-    (fun acc => acc.tlbShootdown = st.tlbShootdown)
-    hSplice
-    (fun acc _ _ hAcc => by
-      split <;> first | exact hAcc | (split <;> first | exact hAcc | (split <;> exact hAcc)))
-
-/-- WS-SM SM8.B: removeFromAllEndpointQueues only modifies `objects` — the
-machine is framed.  Same fold-preservation argument as
-`removeFromAllEndpointQueues_tlbShootdown_eq`, seeded from the splice frame. -/
-theorem removeFromAllEndpointQueues_machine_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (removeFromAllEndpointQueues st tid).machine = st.machine := by
-  have hSplice := spliceOutMidQueueNode_machine_eq st tid
-  unfold removeFromAllEndpointQueues
-  exact ObjectStore.fold_preserves
-    (spliceOutMidQueueNode st tid).objects (spliceOutMidQueueNode st tid) _
-    (fun acc => acc.machine = st.machine)
-    hSplice
-    (fun acc _ _ hAcc => by
-      split <;> first | exact hAcc | (split <;> first | exact hAcc | (split <;> exact hAcc)))
-
 /-- WS-ZA ZA4.4, WS-WQ: the unlink writes `objects` and nothing else — the ring
 links and one notification, each a record update of the state's object store.
 Every component frame below is read off this. -/
@@ -191,6 +87,338 @@ theorem removeFromNotificationWaitQueue_tlbShootdown_eq
   obtain ⟨_, h⟩ := removeFromNotificationWaitQueue_eq_objects st tid
   rw [h]
 
+-- ============================================================================
+-- WS-WQ: the endpoint dequeue (`removeFromBlockingEndpoint`, seL4's
+-- `tcbEPDequeue`) — ring links, then one endpoint word
+-- ============================================================================
+
+/-- WS-WQ: the endpoint dequeue writes `objects` and nothing else — the ring
+links and one endpoint's word. -/
+theorem removeFromBlockingEndpoint_eq_objects (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    ∃ objs, removeFromBlockingEndpoint st tid e = { st with objects := objs } := by
+  unfold removeFromBlockingEndpoint
+  split
+  · exact ⟨_, rfl⟩
+  · exact ⟨st.objects, rfl⟩
+
+/-- WS-WQ: the destroy path's dequeue writes `objects` and nothing else. -/
+theorem removeFromEndpointWaitQueue_eq_objects (st : SystemState) (tid : SeLe4n.ThreadId) :
+    ∃ objs, removeFromEndpointWaitQueue st tid = { st with objects := objs } := by
+  unfold removeFromEndpointWaitQueue
+  split
+  · split
+    · exact removeFromBlockingEndpoint_eq_objects _ _ _
+    · exact removeFromBlockingEndpoint_eq_objects _ _ _
+    · exact removeFromBlockingEndpoint_eq_objects _ _ _
+    · exact ⟨st.objects, rfl⟩
+  · exact ⟨st.objects, rfl⟩
+
+/-- **A property of the state and of every endpoint dequeue out of it is a
+property of the destroy path's dequeue.** -/
+theorem removeFromEndpointWaitQueue_elim {P : SystemState → Prop} (st : SystemState)
+    (tid : SeLe4n.ThreadId) (hS : P st) (hB : ∀ e, P (removeFromBlockingEndpoint st tid e)) :
+    P (removeFromEndpointWaitQueue st tid) := by
+  unfold removeFromEndpointWaitQueue
+  split
+  · split
+    · exact hB _
+    · exact hB _
+    · exact hB _
+    · exact hS
+  · exact hS
+
+theorem removeFromBlockingEndpoint_preserves (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    (removeFromBlockingEndpoint st tid e).scheduler = st.scheduler ∧
+    (removeFromBlockingEndpoint st tid e).lifecycle = st.lifecycle := by
+  obtain ⟨_, h⟩ := removeFromBlockingEndpoint_eq_objects st tid e
+  rw [h]; exact ⟨rfl, rfl⟩
+
+theorem removeFromBlockingEndpoint_scheduler_eq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st tid e).scheduler = st.scheduler :=
+  (removeFromBlockingEndpoint_preserves st tid e).1
+
+theorem removeFromBlockingEndpoint_lifecycle_eq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st tid e).lifecycle = st.lifecycle :=
+  (removeFromBlockingEndpoint_preserves st tid e).2
+
+theorem removeFromBlockingEndpoint_tlbShootdown_eq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) :
+    (removeFromBlockingEndpoint st tid e).tlbShootdown = st.tlbShootdown := by
+  obtain ⟨_, h⟩ := removeFromBlockingEndpoint_eq_objects st tid e
+  rw [h]
+
+theorem removeFromBlockingEndpoint_machine_eq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st tid e).machine = st.machine := by
+  obtain ⟨_, h⟩ := removeFromBlockingEndpoint_eq_objects st tid e
+  rw [h]
+
+theorem removeFromEndpointWaitQueue_preserves (st : SystemState) (tid : SeLe4n.ThreadId) :
+    (removeFromEndpointWaitQueue st tid).scheduler = st.scheduler ∧
+    (removeFromEndpointWaitQueue st tid).lifecycle = st.lifecycle := by
+  obtain ⟨_, h⟩ := removeFromEndpointWaitQueue_eq_objects st tid
+  rw [h]; exact ⟨rfl, rfl⟩
+
+theorem removeFromEndpointWaitQueue_scheduler_eq (st : SystemState) (tid : SeLe4n.ThreadId) :
+    (removeFromEndpointWaitQueue st tid).scheduler = st.scheduler :=
+  (removeFromEndpointWaitQueue_preserves st tid).1
+
+theorem removeFromEndpointWaitQueue_lifecycle_eq (st : SystemState) (tid : SeLe4n.ThreadId) :
+    (removeFromEndpointWaitQueue st tid).lifecycle = st.lifecycle :=
+  (removeFromEndpointWaitQueue_preserves st tid).2
+
+theorem removeFromEndpointWaitQueue_tlbShootdown_eq (st : SystemState) (tid : SeLe4n.ThreadId) :
+    (removeFromEndpointWaitQueue st tid).tlbShootdown = st.tlbShootdown := by
+  obtain ⟨_, h⟩ := removeFromEndpointWaitQueue_eq_objects st tid
+  rw [h]
+
+theorem removeFromEndpointWaitQueue_machine_eq (st : SystemState) (tid : SeLe4n.ThreadId) :
+    (removeFromEndpointWaitQueue st tid).machine = st.machine := by
+  obtain ⟨_, h⟩ := removeFromEndpointWaitQueue_eq_objects st tid
+  rw [h]
+
+/-- WS-WQ: what the endpoint dequeue may do to one slot of the object table —
+nothing, an endpoint whose word alone is rewritten, or a TCB whose ring links
+alone are rewritten (the dequeued thread and its neighbours). -/
+def epUnlinkSlotRel (o o' : Option KernelObject) : Prop :=
+  o' = o ∨
+  (∃ e c, o = some (.endpoint e) ∧ o' = some (.endpoint { e with waitHeadCode := c })) ∨
+  (∃ t t', o = some (.tcb t) ∧ o' = some (.tcb t') ∧ tcbNtfnLinkRewrite t' t)
+
+theorem epUnlinkSlotRel.trans {a b c : Option KernelObject}
+    (h1 : epUnlinkSlotRel a b) (h2 : epUnlinkSlotRel b c) : epUnlinkSlotRel a c := by
+  rcases h1 with rfl | ⟨e, w, rfl, rfl⟩ | ⟨t, t', rfl, rfl, hR⟩
+  · exact h2
+  · rcases h2 with rfl | ⟨m, w', hm, rfl⟩ | ⟨u, u', hu, _, _⟩
+    · exact Or.inr (Or.inl ⟨e, w, rfl, rfl⟩)
+    · cases hm; exact Or.inr (Or.inl ⟨e, w', rfl, rfl⟩)
+    · cases hu
+  · rcases h2 with rfl | ⟨m, w', hm, _⟩ | ⟨u, u', hu, rfl, hR2⟩
+    · exact Or.inr (Or.inr ⟨t, t', rfl, rfl, hR⟩)
+    · cases hm
+    · cases hu; exact Or.inr (Or.inr ⟨t, u', rfl, rfl, hR2.trans hR⟩)
+
+/-- The endpoint dequeue's reach from `st`: the table stays well formed and
+every slot is related to its pre-state reading. -/
+def epUnlinkReach (st s : SystemState) : Prop :=
+  s.objects.invExt ∧ ∀ k : SeLe4n.ObjId, epUnlinkSlotRel (st.objects[k]?) (s.objects[k]?)
+
+theorem epUnlinkReach.refl {st : SystemState} (hInv : st.objects.invExt) : epUnlinkReach st st :=
+  ⟨hInv, fun _ => Or.inl rfl⟩
+
+theorem epUnlinkReach.trans {st s s' : SystemState} (h1 : epUnlinkReach st s)
+    (h2 : epUnlinkReach s s') : epUnlinkReach st s' :=
+  ⟨h2.1, fun k => (h1.2 k).trans (h2.2 k)⟩
+
+/-- **WS-WQ: the endpoint dequeue in one statement.**  It rewrites ring links
+(`WaitRing.removeLinks`) and the endpoint's word; every other slot is
+untouched. -/
+theorem removeFromBlockingEndpoint_reach (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    epUnlinkReach st (removeFromBlockingEndpoint st tid e) := by
+  unfold removeFromBlockingEndpoint
+  split
+  · next ep hE _ =>
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    dsimp only
+    have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
+    have hInv1 := hL.1 hInv
+    have hE1 : (WaitRing.removeLinks st.objects ep.waitHeadCode tid.word)[e]? =
+        some (.endpoint ep) := by
+      rw [hL.non_tcb fun x h => by rw [hE'] at h; cases h]; exact hE'
+    refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInv1, fun k => ?_⟩
+    by_cases hk : e = k
+    · subst hk
+      rw [SystemState.rewriteObject_objects_self _ _ _ _ hInv1, hE']
+      exact Or.inr (Or.inl ⟨ep, _, rfl, rfl⟩)
+    · rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hk hInv1]
+      rcases hL.2.2 k with h | ⟨t, t', h0, h1, r⟩
+      · exact Or.inl h
+      · exact Or.inr (Or.inr ⟨t, t', h0, h1, r⟩)
+  · exact epUnlinkReach.refl hInv
+
+/-- **WS-WQ: the endpoint dequeue is an endpoint ring write** wherever its
+endpoint is one, so every carriage stated for ring writes applies to it. -/
+theorem removeFromBlockingEndpoint_ringWrite (st : SystemState) (tid : SeLe4n.ThreadId)
+    (e : SeLe4n.ObjId) {ep : Endpoint} (hE : st.objects[e]? = some (.endpoint ep)) :
+    EndpointRingWrite st (removeFromBlockingEndpoint st tid e) e := by
+  have hEg : st.getEndpoint? e = some ep := (SystemState.getEndpoint?_eq_some_iff st e ep).mpr hE
+  unfold removeFromBlockingEndpoint
+  rw [SystemState.getEndpointWitnessed?_eq_some hEg]
+  dsimp only
+  have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word
+  have hE1 : (WaitRing.removeLinks st.objects ep.waitHeadCode tid.word)[e]? =
+      some (.endpoint ep) := by
+    rw [hL.non_tcb fun x h => by rw [hE] at h; cases h]; exact hE
+  refine ⟨rfl, ⟨ep, hE⟩, fun hInv => ?_, fun hInv => ?_⟩
+  · have hInv1 := hL.1 hInv
+    refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInv1,
+      ⟨_, SystemState.rewriteObject_objects_self _ _ _ _ hInv1⟩, fun k hk => ?_⟩
+    rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ (Ne.symm hk) hInv1]
+    exact hL.2.2 k
+  · have hInv1 := hL.1 hInv
+    exact (((ntfnLinksRewritten.refl hInv).ofLinkRewrite hL).kindPreserving
+      (Nat.le_of_eq hL.2.1.symm)).trans
+      (SystemState.rewriteObject_kindPreservingWrite _ _ _ _ hInv1
+        (fun _ h => by rw [hE1] at h; cases h; rfl)
+        (fun _ h => by rw [hE1] at h; cases h; rfl)
+        (fun _ h => by rw [hE1] at h; cases h; rfl)
+        (fun _ h => by rw [hE1] at h; cases h; rfl)
+        (fun _ h => by rw [hE1] at h; cases h; rfl))
+
+/-- WS-WQ: the destroy path's dequeue has the endpoint dequeue's reach. -/
+theorem removeFromEndpointWaitQueue_reach (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) :
+    epUnlinkReach st (removeFromEndpointWaitQueue st tid) :=
+  removeFromEndpointWaitQueue_elim (P := epUnlinkReach st) st tid (epUnlinkReach.refl hInv)
+    fun e => removeFromBlockingEndpoint_reach st tid e hInv
+
+/-- A TCB before the dequeue is a TCB after it, with at most its ring links
+rewritten. -/
+theorem epUnlinkReach.tcb_forward {st s : SystemState} (h : epUnlinkReach st s)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0)) :
+    ∃ t', s.objects[k]? = some (.tcb t') ∧ tcbNtfnLinkRewrite t' t0 := by
+  rcases h.2 k with e | ⟨_, _, he, _⟩ | ⟨t, t', ht, ht', hR⟩
+  · exact ⟨t0, e.trans hPre, tcbNtfnLinkRewrite.refl t0⟩
+  · rw [hPre] at he; cases he
+  · rw [hPre] at ht; cases ht; exact ⟨t', ht', hR⟩
+
+/-- And a TCB after the dequeue was one before it. -/
+theorem epUnlinkReach.tcb_backward {st s : SystemState} (h : epUnlinkReach st s)
+    {k : SeLe4n.ObjId} {t' : TCB} (hPost : s.objects[k]? = some (.tcb t')) :
+    ∃ t0, st.objects[k]? = some (.tcb t0) ∧ tcbNtfnLinkRewrite t' t0 := by
+  rcases h.2 k with e | ⟨_, _, _, he'⟩ | ⟨t, t'', ht, ht', hR⟩
+  · exact ⟨t', e ▸ hPost, tcbNtfnLinkRewrite.refl t'⟩
+  · rw [hPost] at he'; cases he'
+  · rw [hPost] at ht'; cases ht'; exact ⟨t, ht, hR⟩
+
+/-- An endpoint after the dequeue was an endpoint before it, with at most its
+word rewritten. -/
+theorem epUnlinkReach.endpoint_backward {st s : SystemState} (h : epUnlinkReach st s)
+    {k : SeLe4n.ObjId} {ep : Endpoint} (hPost : s.objects[k]? = some (.endpoint ep)) :
+    ∃ ep0, st.objects[k]? = some (.endpoint ep0) ∧ ep.receiversWait = ep0.receiversWait := by
+  rcases h.2 k with e | ⟨e0, c, he, he'⟩ | ⟨_, _, _, ht', _⟩
+  · exact ⟨ep, e ▸ hPost, rfl⟩
+  · rw [hPost] at he'; cases he'; exact ⟨e0, he, rfl⟩
+  · rw [hPost] at ht'; cases ht'
+
+/-- A slot holding neither an endpoint nor a TCB is untouched. -/
+theorem epUnlinkReach.other_slot {st s : SystemState} (h : epUnlinkReach st s)
+    (k : SeLe4n.ObjId) (o : KernelObject) (hNotE : ∀ e, o ≠ .endpoint e)
+    (hNotT : ∀ t, o ≠ .tcb t) : s.objects[k]? = some o ↔ st.objects[k]? = some o := by
+  rcases h.2 k with e | ⟨e0, c, he, he'⟩ | ⟨t, t', ht, ht', _⟩
+  · rw [e]
+  · rw [he, he']
+    exact ⟨fun x => absurd (Option.some.inj x).symm (hNotE _),
+      fun x => absurd (Option.some.inj x).symm (hNotE _)⟩
+  · rw [ht, ht']
+    exact ⟨fun x => absurd (Option.some.inj x).symm (hNotT _),
+      fun x => absurd (Option.some.inj x).symm (hNotT _)⟩
+
+/-- A notification is untouched by the dequeue. -/
+theorem epUnlinkReach.notification_eq {st s : SystemState} (h : epUnlinkReach st s)
+    (k : SeLe4n.ObjId) (n : Notification) :
+    s.objects[k]? = some (.notification n) ↔ st.objects[k]? = some (.notification n) :=
+  h.other_slot k _ (fun _ e => by cases e) (fun _ e => by cases e)
+
+/-- Every TCB field the ring links do not carry reads the same through
+`getTcb?` after the dequeue. -/
+theorem epUnlinkReach.tcbField_frame {α : Type} (f : TCB → α)
+    (hf : ∀ (t : TCB) np nn lp ln,
+      f { t with
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+    {st s : SystemState} (h : epUnlinkReach st s) (x : SeLe4n.ThreadId) :
+    (s.getTcb? x).map f = (st.getTcb? x).map f := by
+  refine SystemState.map_tcbField_eq_of_refines f (fun t0 hT0 => ?_) (fun t' hT' => ?_)
+  · obtain ⟨t', hL', hRw⟩ := h.tcb_forward ((SystemState.getTcb?_eq_some_iff st x t0).mp hT0)
+    exact ⟨t', (SystemState.getTcb?_eq_some_iff _ x t').mpr hL', hRw.field f hf⟩
+  · obtain ⟨t0, hL0, _⟩ := h.tcb_backward ((SystemState.getTcb?_eq_some_iff _ x t').mp hT')
+    exact ⟨t0, (SystemState.getTcb?_eq_some_iff st x t0).mpr hL0⟩
+
+/-- The dequeue keeps every slot's binding words. -/
+theorem epUnlinkReach.objBindingWords {st s : SystemState} (h : epUnlinkReach st s)
+    (x : SeLe4n.ObjId) : objBindingWords s.objects[x]? = objBindingWords st.objects[x]? := by
+  rcases h.2 x with e | ⟨e0, c, he, he'⟩ | ⟨t, t', ht, ht', np, nn, lp, ln, rfl⟩
+  · rw [e]
+  · rw [he, he']; rfl
+  · rw [ht, ht']; rfl
+
+/-- The dequeue keeps `ipcInvariant`: it writes no notification. -/
+theorem epUnlinkReach.ipcInvariant {st s : SystemState} (h : epUnlinkReach st s)
+    (hIpc : ipcInvariant st) : ipcInvariant s :=
+  fun oid ntfn hL => hIpc oid ntfn ((h.notification_eq oid ntfn).mp hL)
+
+theorem removeFromBlockingEndpoint_preserves_objects_invExt (st : SystemState)
+    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    (removeFromBlockingEndpoint st tid e).objects.invExt :=
+  (removeFromBlockingEndpoint_reach st tid e hInv).1
+
+theorem removeFromEndpointWaitQueue_preserves_objects_invExt (st : SystemState)
+    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
+    (removeFromEndpointWaitQueue st tid).objects.invExt :=
+  (removeFromEndpointWaitQueue_reach st tid hInv).1
+
+theorem removeFromBlockingEndpoint_tcb_lookup
+    (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (k : SeLe4n.ObjId) (t0 : TCB)
+    (hInv : st.objects.invExt)
+    (hPre : st.objects[k]? = some (.tcb t0)) :
+    (removeFromBlockingEndpoint st tid e).objects.invExt
+    ∧ ∃ t' : TCB,
+      (removeFromBlockingEndpoint st tid e).objects[k]? = some (.tcb t')
+      ∧ t'.placement = t0.placement := by
+  have hR := removeFromBlockingEndpoint_reach st tid e hInv
+  obtain ⟨t', h, hRw⟩ := hR.tcb_forward hPre
+  exact ⟨hR.1, t', h, hRw.field TCB.placement (fun _ _ _ _ _ => rfl)⟩
+
+theorem removeFromEndpointWaitQueue_tcb_lookup
+    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.ObjId) (t0 : TCB)
+    (hInv : st.objects.invExt)
+    (hPre : st.objects[k]? = some (.tcb t0)) :
+    (removeFromEndpointWaitQueue st tid).objects.invExt
+    ∧ ∃ t' : TCB,
+      (removeFromEndpointWaitQueue st tid).objects[k]? = some (.tcb t')
+      ∧ t'.placement = t0.placement := by
+  have hR := removeFromEndpointWaitQueue_reach st tid hInv
+  obtain ⟨t', h, hRw⟩ := hR.tcb_forward hPre
+  exact ⟨hR.1, t', h, hRw.field TCB.placement (fun _ _ _ _ _ => rfl)⟩
+
+theorem removeFromBlockingEndpoint_no_tcb
+    (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
+    (hInv : st.objects.invExt)
+    (hNo : ∀ t : TCB, st.objects[tid.toObjId]? ≠ some (.tcb t)) :
+    (removeFromBlockingEndpoint st tid e).objects.invExt
+    ∧ ∀ t : TCB,
+      (removeFromBlockingEndpoint st tid e).objects[tid.toObjId]? ≠ some (.tcb t) := by
+  have hR := removeFromBlockingEndpoint_reach st tid e hInv
+  refine ⟨hR.1, fun t h => ?_⟩
+  obtain ⟨t0, h0, _⟩ := hR.tcb_backward h
+  exact hNo t0 h0
+
+theorem removeFromEndpointWaitQueue_no_tcb
+    (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt)
+    (hNo : ∀ t : TCB, st.objects[tid.toObjId]? ≠ some (.tcb t)) :
+    (removeFromEndpointWaitQueue st tid).objects.invExt
+    ∧ ∀ t : TCB,
+      (removeFromEndpointWaitQueue st tid).objects[tid.toObjId]? ≠ some (.tcb t) := by
+  have hR := removeFromEndpointWaitQueue_reach st tid hInv
+  refine ⟨hR.1, fun t h => ?_⟩
+  obtain ⟨t0, h0, _⟩ := hR.tcb_backward h
+  exact hNo t0 h0
+
+theorem removeFromBlockingEndpoint_preserves_ipcInvariant
+    (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
+    (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
+    ipcInvariant (removeFromBlockingEndpoint st tid e) :=
+  (removeFromBlockingEndpoint_reach st tid e hInv).ipcInvariant hIpc
+
+theorem removeFromEndpointWaitQueue_preserves_ipcInvariant
+    (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
+    ipcInvariant (removeFromEndpointWaitQueue st tid) :=
+  (removeFromEndpointWaitQueue_reach st tid hInv).ipcInvariant hIpc
+
 /-- WS-SM SM7.B: the composed TCB reference scrub only modifies scheduler
 and `objects` — the TLB-shootdown state is framed. -/
 theorem cleanupTcbReferences_tlbShootdown_eq
@@ -198,7 +426,7 @@ theorem cleanupTcbReferences_tlbShootdown_eq
     (cleanupTcbReferences st tid).tlbShootdown = st.tlbShootdown := by
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_tlbShootdown_eq,
-      removeFromAllEndpointQueues_tlbShootdown_eq]
+      removeFromEndpointWaitQueue_tlbShootdown_eq]
   -- Via the sweep's own frame.  Reducing through `removeRunnableFromAllCores`
   -- here would have to whnf the per-core guard at every core.
   exact removeRunnableFromAllCores_tlbShootdown st tid
@@ -212,182 +440,10 @@ theorem cleanupTcbReferences_tlbShootdown_eq
 -- `objects.insert`, so each step is `ObjectStore.invExt_insert` and the
 -- store-wide sweeps compose via `ObjectStore.fold_preserves`.
 
-/-- WS-SM SM6.E: `spliceOutMidQueueNode` preserves `objects.invExt` — the two
-link patches (predecessor `queueNext`, successor `queuePrev`) are each a
-single conditional `objects.insert`. -/
-theorem spliceOutMidQueueNode_preserves_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    (spliceOutMidQueueNode st tid).objects.invExt := by
-  unfold spliceOutMidQueueNode
-  split
-  · exact hInv
-  · -- Some-TCB arm: the two link patches are each a conditional insert over
-    -- the previous table.  Every match leaf is either the untouched table
-    -- (`hInv`) or a chain of at most two `insert`s over it; the cascade
-    -- closes leaves with `hInv`, peels `insert`s via
-    -- `insert_preserves_invExt`, and splits stuck matches until done.
-    dsimp only
-    repeat' first
-      | exact hInv
-      | exact ObjectStore.invExt_insert _ _ _ hInv
-      | apply ObjectStore.invExt_insert
-      | split
-
-/-- WS-SM SM6.E: `removeFromAllEndpointQueues` preserves `objects.invExt` —
-the splice preserves it, and the endpoint sweep is a fold whose every step
-is an `objects.insert`. -/
-theorem removeFromAllEndpointQueues_preserves_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    (removeFromAllEndpointQueues st tid).objects.invExt := by
-  unfold removeFromAllEndpointQueues
-  exact ObjectStore.fold_preserves
-    (spliceOutMidQueueNode st tid).objects (spliceOutMidQueueNode st tid) _
-    (fun acc => acc.objects.invExt)
-    (spliceOutMidQueueNode_preserves_objects_invExt st tid hInv)
-    (fun acc _ _ hAcc => by
-      split
-      · split
-        · split
-          · exact SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hAcc
-          · exact hAcc
-        · exact hAcc
-      · exact hAcc)
-
 -- ============================================================================
 -- WS-ZA ZA6.33: the targeted dequeue (`removeFromBlockingEndpoint`, seL4's
 -- `tcbEPDequeue`) — the splice, then at most one endpoint rewrite
 -- ============================================================================
-
-/-- **The targeted dequeue is the splice, or the splice with one endpoint
-rewritten**, at the endpoint named, to the boundary-advanced endpoint. -/
-theorem removeFromBlockingEndpoint_cases (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) :
-    removeFromBlockingEndpoint st tid e = spliceOutMidQueueNode st tid ∨
-      ∃ ep hEp, (spliceOutMidQueueNode st tid).objects[e]? = some (.endpoint ep) ∧
-        removeFromBlockingEndpoint st tid e =
-          (spliceOutMidQueueNode st tid).rewriteObject e
-            (.endpoint ((ep.withSendQ (removeThreadFromQueue (spliceOutMidQueueNode st tid) ep.sendQ tid)).withReceiveQ
-              (removeThreadFromQueue (spliceOutMidQueueNode st tid) ep.receiveQ tid))) hEp := by
-  unfold removeFromBlockingEndpoint
-  dsimp only
-  split
-  · rename_i ep hEp hW
-    split
-    · refine Or.inr ⟨ep, SystemState.rewriteAdmissible_endpoint hEp _, ?_, rfl⟩
-      exact (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
-    · exact Or.inl rfl
-  · exact Or.inl rfl
-
-/-- **A property the splice has and every rewrite keeps, the targeted dequeue
-has.** -/
-theorem removeFromBlockingEndpoint_preserves_of (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (P : SystemState → Prop) (hS : P (spliceOutMidQueueNode st tid))
-    (hR : ∀ s k o h, P s → P (SystemState.rewriteObject s k o h)) :
-    P (removeFromBlockingEndpoint st tid e) := by
-  rcases removeFromBlockingEndpoint_cases st tid e with h | ⟨_, _, _, h⟩ <;> rw [h]
-  · exact hS
-  · exact hR _ _ _ _ hS
-
-theorem removeFromBlockingEndpoint_preserves (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) :
-    (removeFromBlockingEndpoint st tid e).scheduler = st.scheduler ∧
-    (removeFromBlockingEndpoint st tid e).lifecycle = st.lifecycle :=
-  removeFromBlockingEndpoint_preserves_of st tid e
-    (fun s => s.scheduler = st.scheduler ∧ s.lifecycle = st.lifecycle)
-    (spliceOutMidQueueNode_preserves st tid) (fun _ _ _ _ h => h)
-
-theorem removeFromBlockingEndpoint_scheduler_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st tid e).scheduler = st.scheduler :=
-  (removeFromBlockingEndpoint_preserves st tid e).1
-
-theorem removeFromBlockingEndpoint_lifecycle_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st tid e).lifecycle = st.lifecycle :=
-  (removeFromBlockingEndpoint_preserves st tid e).2
-
-theorem removeFromBlockingEndpoint_tlbShootdown_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) :
-    (removeFromBlockingEndpoint st tid e).tlbShootdown = st.tlbShootdown :=
-  removeFromBlockingEndpoint_preserves_of st tid e (fun s => s.tlbShootdown = st.tlbShootdown)
-    (spliceOutMidQueueNode_tlbShootdown_eq st tid) (fun _ _ _ _ h => h)
-
-theorem removeFromBlockingEndpoint_machine_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st tid e).machine = st.machine :=
-  removeFromBlockingEndpoint_preserves_of st tid e (fun s => s.machine = st.machine)
-    (spliceOutMidQueueNode_machine_eq st tid) (fun _ _ _ _ h => h)
-
-theorem removeFromBlockingEndpoint_preserves_objects_invExt (st : SystemState)
-    (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
-    (removeFromBlockingEndpoint st tid e).objects.invExt :=
-  removeFromBlockingEndpoint_preserves_of st tid e (fun s => s.objects.invExt)
-    (spliceOutMidQueueNode_preserves_objects_invExt st tid hInv)
-    (fun _ _ _ _ h => SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ h)
-
-/-- **WS-RR RR7.22 (residual)**: `a` is `b` with (only) its three intrusive-queue
-links rewritten.
-
-Stated as an existential over the three link fields rather than as a list of the
-fields that *agree*, which is the derive-don't-enumerate difference: a field added
-to `TCB` is covered by construction, where an agreement list would silently stop
-mentioning it.
-
-**`v0.35.183` (register row 63)**: declared here rather than beside the *backward*
-reading that first consumed it, because the **forward** reading below now concludes
-it too.  One relation, both directions: the forward one used to conclude
-`cpuAffinity` agreement alone, which is this project's *a field is not the
-relation* — the splice's own patches are link rewrites, so every non-link field is
-framed by the same fact, and fixing one field meant the next conjunct to need one
-(here `schedContextBinding`) had to re-derive the whole case analysis. -/
-def tcbQueueLinkRewrite (a b : TCB) : Prop :=
-  ∃ (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn np nn : UInt64) (ld : UInt64 × UInt64), a = { b with
-    queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-    waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 }
-
-theorem tcbQueueLinkRewrite.refl (a : TCB) : tcbQueueLinkRewrite a a :=
-  ⟨a.queuePrevCode, (a.queuePPrevTag, a.queuePPrevThread), a.queueNextCode, a.waitPrevCode, a.waitNextCode,
-    (a.runLeadPrevCode, a.runLeadNextCode), rfl⟩
-
-theorem tcbQueueLinkRewrite.trans {a b c : TCB}
-    (h1 : tcbQueueLinkRewrite a b) (h2 : tcbQueueLinkRewrite b c) :
-    tcbQueueLinkRewrite a c := by
-  obtain ⟨p1, pp1, n1, np1, nn1, ld1, rfl⟩ := h1
-  obtain ⟨p2, pp2, n2, np2, nn2, ld2, rfl⟩ := h2
-  exact ⟨p1, pp1, n1, np1, nn1, ld1, rfl⟩
-
-/-- **`v0.35.183`**: a link rewrite agrees on every field but the three links.
-
-The projection form the `Option.map` frames consume, stated once over an
-arbitrary `f` rather than once per field: a link rewrite is a record update of
-exactly those three, so `f` is fixed by `rfl` after the existential is opened.
-The two link-writing updates the splice performs are its instances
-(`tcbQueueLinkRewrite_queueUnlinkPredecessor` / `_Successor` below). -/
-theorem tcbQueueLinkRewrite.field {α : Type} (f : TCB → α) {a b : TCB}
-    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
-      f { t with
-        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = f t) :
-    f a = f b := by
-  obtain ⟨qp, qpp, qn, np, nn, ld, rfl⟩ := h
-  exact hf b qp qpp qn np nn ld
-
-/-- **`v0.35.183`**: the predecessor patch is a link rewrite. -/
-theorem tcbQueueLinkRewrite_queueUnlinkPredecessor (removed p : TCB) :
-    tcbQueueLinkRewrite (queueUnlinkPredecessor removed p) p :=
-  ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), removed.queueNextCode, p.waitPrevCode,
-    p.waitNextCode, (p.runLeadPrevCode, p.runLeadNextCode), rfl⟩
-
-/-- **`v0.35.183`**: and so is the successor patch. -/
-theorem tcbQueueLinkRewrite_queueUnlinkSuccessor (removed n : TCB) :
-    tcbQueueLinkRewrite (queueUnlinkSuccessor removed n) n :=
-  ⟨removed.queuePrevCode,
-    (removed.queuePPrevTag, QueuePPrev.threadOf removed.queuePPrev n.queuePPrevThread), n.queueNextCode, n.waitPrevCode,
-    n.waitNextCode, (n.runLeadPrevCode, n.runLeadNextCode), rfl⟩
-
-theorem _root_.SeLe4n.Model.tcbNtfnLinkRewrite.toQueueLinkRewrite {a b : TCB} (h : tcbNtfnLinkRewrite a b) :
-    tcbQueueLinkRewrite a b := by
-  obtain ⟨np, nn, lp, ln, rfl⟩ := h
-  exact ⟨b.queuePrevCode, (b.queuePPrevTag, b.queuePPrevThread), b.queueNextCode, np, nn, (lp, ln), rfl⟩
 
 /-- WS-ZA ZA4.4, WS-WQ: the unlink's notification rewrite is well formed — the
 first waiter can only become none from a `.waiting` state it then corrects to
@@ -629,162 +685,6 @@ theorem insert_tcb_rewrite_lookup {motive : TCB → TCB → Prop}
     rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm hK) hInv]
     exact hPre
 
-/-- WS-SM SM6.E: `spliceOutMidQueueNode` preserves TCB-kind at every key, and
-what it leaves there is the value it read with **only its three intrusive queue
-links** rewritten — which is what the link patches write.
-
-**`v0.35.183` (register row 63)**: the conclusion was `cpuAffinity` agreement,
-one consequence of the relation the branches actually establish.  The backward
-reading (`spliceOutMidQueueNode_tcb_backward`) had concluded `tcbQueueLinkRewrite`
-since WS-RR RR7.22; the forward one had not, so a frame over any *other* non-link
-field — `schedContextBinding`, which `schedContextBindingConsistent` reads — could
-not be stated without re-running this whole case analysis.  One relation, both
-directions; `tcbQueueLinkRewrite.field` projects whichever field a frame needs. -/
-theorem spliceOutMidQueueNode_tcb_lookup
-    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt)
-    (hPre : st.objects[k]? = some (.tcb t0)) :
-    ∃ t' : TCB, (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t')
-      ∧ tcbQueueLinkRewrite t' t0 := by
-  simp only [spliceOutMidQueueNode]
-  cases lookupTcb st tid with
-  | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-  | some tcb =>
-    simp only []
-    cases tcb.queuePrev with
-    | none =>
-      -- No predecessor patch: the successor patch acts on `st.objects`.
-      simp only []
-      cases tcb.queueNext with
-      | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-      | some nextTid =>
-        simp only []
-        cases hL2 : st.objects[nextTid.toObjId]? with
-        | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-        | some obj =>
-          cases obj
-          case tcb nextTcb =>
-            exact insert_tcb_rewrite_lookup st.objects nextTid.toObjId k nextTcb
-              (queueUnlinkSuccessor tcb nextTcb) t0 tcbQueueLinkRewrite.refl hInv hL2
-              (tcbQueueLinkRewrite_queueUnlinkSuccessor tcb nextTcb) hPre
-          all_goals exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-    | some prevTid =>
-      simp only []
-      cases hL : st.objects[prevTid.toObjId]? with
-      | none =>
-        -- Absent predecessor entry: successor patch over `st.objects`.
-        simp only []
-        cases tcb.queueNext with
-        | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-        | some nextTid =>
-          simp only []
-          cases hL2 : st.objects[nextTid.toObjId]? with
-          | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-          | some obj =>
-            cases obj
-            case tcb nextTcb =>
-              exact insert_tcb_rewrite_lookup st.objects nextTid.toObjId k nextTcb
-                (queueUnlinkSuccessor tcb nextTcb) t0 tcbQueueLinkRewrite.refl hInv hL2
-                (tcbQueueLinkRewrite_queueUnlinkSuccessor tcb nextTcb) hPre
-            all_goals exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-      | some obj =>
-        cases obj
-        case tcb prevTcb =>
-          -- Predecessor patch applied: stage 2 acts on the patched table.
-          simp only []
-          cases tcb.queueNext with
-          | none =>
-            exact insert_tcb_rewrite_lookup st.objects prevTid.toObjId k prevTcb
-              (queueUnlinkPredecessor tcb prevTcb) t0 tcbQueueLinkRewrite.refl hInv hL
-              (tcbQueueLinkRewrite_queueUnlinkPredecessor tcb prevTcb) hPre
-          | some nextTid =>
-            simp only []
-            have hInv1 : (st.objects.insert prevTid.toObjId
-                (.tcb (queueUnlinkPredecessor tcb prevTcb))).invExt :=
-              ObjectStore.invExt_insert _ _ _ hInv
-            obtain ⟨t₁, hL1, hRw1⟩ :=
-              insert_tcb_rewrite_lookup st.objects prevTid.toObjId k prevTcb
-                (queueUnlinkPredecessor tcb prevTcb) t0 tcbQueueLinkRewrite.refl hInv hL
-                (tcbQueueLinkRewrite_queueUnlinkPredecessor tcb prevTcb) hPre
-            cases hL2 : (st.objects.insert prevTid.toObjId
-                (.tcb (queueUnlinkPredecessor tcb prevTcb)))[nextTid.toObjId]? with
-            | none => exact ⟨t₁, hL1, hRw1⟩
-            | some obj2 =>
-              cases obj2
-              case tcb nextTcb =>
-                obtain ⟨t₂, hL2', hRw2⟩ :=
-                  insert_tcb_rewrite_lookup
-                    (st.objects.insert prevTid.toObjId
-                      (.tcb (queueUnlinkPredecessor tcb prevTcb)))
-                    nextTid.toObjId k nextTcb
-                    (queueUnlinkSuccessor tcb nextTcb) t₁ tcbQueueLinkRewrite.refl hInv1 hL2
-                    (tcbQueueLinkRewrite_queueUnlinkSuccessor tcb nextTcb) hL1
-                exact ⟨t₂, hL2', hRw2.trans hRw1⟩
-              all_goals exact ⟨t₁, hL1, hRw1⟩
-        all_goals
-          -- Non-TCB predecessor entry: successor patch over `st.objects`.
-          (simp only []
-           cases tcb.queueNext with
-           | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-           | some nextTid =>
-             simp only []
-             cases hL2 : st.objects[nextTid.toObjId]? with
-             | none => exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩
-             | some obj2 =>
-               cases obj2
-               case tcb nextTcb =>
-                 exact insert_tcb_rewrite_lookup st.objects nextTid.toObjId k nextTcb
-                   (queueUnlinkSuccessor tcb nextTcb) t0 tcbQueueLinkRewrite.refl hInv hL2
-                   (tcbQueueLinkRewrite_queueUnlinkSuccessor tcb nextTcb) hPre
-               all_goals exact ⟨t0, hPre, tcbQueueLinkRewrite.refl t0⟩)
-
-/-- WS-SM SM6.E: the endpoint sweep preserves TCB-kind and `TCB.placement` (home core and
-run-queue links) at every key (and `objects.invExt`) — every fold step rewrites an
-`.endpoint`-valued key, which can never alias a TCB-holding key (the fold
-keystone `ObjectStore.fold_preserves_of_lookup` supplies the visited key's
-stored value, so the kind clash discharges the disequality). -/
-theorem removeFromAllEndpointQueues_tcb_lookup
-    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt)
-    (hPre : st.objects[k]? = some (.tcb t0)) :
-    (removeFromAllEndpointQueues st tid).objects.invExt
-    ∧ ∃ t' : TCB,
-      (removeFromAllEndpointQueues st tid).objects[k]? = some (.tcb t')
-      ∧ t'.placement = t0.placement := by
-  obtain ⟨t₁, hL1, hRw1⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv hPre
-  have hAff1 : t₁.placement = t0.placement :=
-    hRw1.field TCB.placement (fun _ _ _ _ _ _ _ => rfl)
-  have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  unfold removeFromAllEndpointQueues
-  exact ObjectStore.fold_preserves_of_lookup
-    (spliceOutMidQueueNode st tid).objects (spliceOutMidQueueNode st tid) _
-    (fun acc => acc.objects.invExt ∧ ∃ t' : TCB,
-      acc.objects[k]? = some (.tcb t') ∧ t'.placement = t0.placement)
-    hInvS
-    ⟨hInvS, t₁, hL1, hAff1⟩
-    (fun acc x v hV hAcc => by
-      obtain ⟨hAccInv, t', hL', hAff'⟩ := hAcc
-      split
-      · -- `.endpoint` step: the visited key holds an endpoint, so it cannot
-        -- be `k` (which holds a TCB in the fold source by `hL1`).  The
-        -- write-set-honest sweep only inserts when the victim touches the
-        -- endpoint's head/tail slots (PR #831 review 4); the untouched arm
-        -- is the identity.
-        split
-        · split
-          · have hNe : x ≠ k := fun hxk => by
-              subst hxk
-              have hclash := hL1.symm.trans hV
-              injection hclash with h
-              injection h
-            exact ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hAccInv,
-              t',
-              (SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hAccInv).trans hL',
-              hAff'⟩
-          · exact ⟨hAccInv, t', hL', hAff'⟩
-        · exact ⟨hAccInv, t', hL', hAff'⟩
-      · exact ⟨hAccInv, t', hL', hAff'⟩)
-
 /-- WS-ZA ZA4.4: a TCB before the unlink is a TCB after it, with at most its
 intrusive links rewritten. -/
 theorem removeFromNotificationWaitQueue_tcb_forward
@@ -831,17 +731,16 @@ theorem removeFromNotificationWaitQueue_other_slot
 /-- WS-ZA ZA4.4: every TCB field the intrusive links do not carry reads the same
 through `getTcb?` after the unlink. -/
 theorem removeFromNotificationWaitQueue_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
+    (hf : ∀ (t : TCB) np nn lp ln,
       f { t with
-        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = f t)
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
     (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (x : SeLe4n.ThreadId) :
     ((removeFromNotificationWaitQueue st tid).getTcb? x).map f = (st.getTcb? x).map f := by
   refine SystemState.map_tcbField_eq_of_refines f (fun t0 hT0 => ?_) (fun t' hT' => ?_)
   · obtain ⟨t', hL', hRw'⟩ := removeFromNotificationWaitQueue_tcb_forward st tid x.toObjId t0
       hInv ((SystemState.getTcb?_eq_some_iff st x t0).mp hT0)
-    exact ⟨t', (SystemState.getTcb?_eq_some_iff _ x t').mpr hL', hRw'.toQueueLinkRewrite.field f hf⟩
+    exact ⟨t', (SystemState.getTcb?_eq_some_iff _ x t').mpr hL', hRw'.field f hf⟩
   · obtain ⟨t0, hL0, _⟩ := removeFromNotificationWaitQueue_tcb_backward st tid x.toObjId t'
       hInv ((SystemState.getTcb?_eq_some_iff _ x t').mp hT')
     exact ⟨t0, (SystemState.getTcb?_eq_some_iff st x t0).mpr hL0⟩
@@ -858,7 +757,7 @@ theorem removeFromNotificationWaitQueue_tcb_lookup
       ∧ t'.placement = t0.placement := by
   obtain ⟨t', h, hR⟩ := removeFromNotificationWaitQueue_tcb_forward st tid k t0 hInv hPre
   exact ⟨(removeFromNotificationWaitQueue_reach st tid hInv).1, t', h,
-    hR.toQueueLinkRewrite.field TCB.placement (fun _ _ _ _ _ _ _ => rfl)⟩
+    hR.field TCB.placement (fun _ _ _ _ _ => rfl)⟩
 
 /-- WS-SM SM6.E: a thread id whose key holds no TCB resolves to `none` under
 `lookupTcb` — both the reserved-id guard and the kind-mismatch arm return
@@ -874,58 +773,6 @@ theorem lookupTcb_eq_none_of_no_tcb
     · rename_i t heq
       exact absurd heq (hNo t)
     · rfl
-
-/-- WS-SM SM6.E: the mid-queue splice is the identity when the spliced thread
-resolves to no TCB — the link patches are guarded on the victim's TCB read. -/
-theorem spliceOutMidQueueNode_eq_self_of_lookupTcb_none
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (h : lookupTcb st tid = none) :
-    spliceOutMidQueueNode st tid = st := by
-  unfold spliceOutMidQueueNode
-  rw [h]
-
-/-- WS-SM SM6.E: the endpoint sweep never materialises a TCB at the swept
-thread's key — when the key holds no TCB before the sweep, it holds no TCB
-afterwards (the splice is guarded to the identity and every fold step writes
-an `.endpoint` value). -/
-theorem removeFromAllEndpointQueues_no_tcb
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt)
-    (hNo : ∀ t : TCB, st.objects[tid.toObjId]? ≠ some (.tcb t)) :
-    (removeFromAllEndpointQueues st tid).objects.invExt
-    ∧ ∀ t : TCB,
-      (removeFromAllEndpointQueues st tid).objects[tid.toObjId]? ≠ some (.tcb t) := by
-  have hSplice : spliceOutMidQueueNode st tid = st :=
-    spliceOutMidQueueNode_eq_self_of_lookupTcb_none st tid
-      (lookupTcb_eq_none_of_no_tcb st tid hNo)
-  unfold removeFromAllEndpointQueues
-  rw [hSplice]
-  exact ObjectStore.fold_preserves_of_lookup st.objects st _
-    (fun acc => acc.objects.invExt ∧ ∀ t : TCB,
-      acc.objects[tid.toObjId]? ≠ some (.tcb t))
-    hInv
-    ⟨hInv, hNo⟩
-    (fun acc x v _ hAcc => by
-      obtain ⟨hAccInv, hNoT⟩ := hAcc
-      split
-      · -- write-set-honest sweep (PR #831 review 4): the insert arm is
-        -- guarded; the untouched arm is the identity.
-        split
-        · split
-          · refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hAccInv,
-              fun t h => ?_⟩
-            by_cases hx : x = tid.toObjId
-            · -- The swept key itself is rewritten in its own kind — not to a TCB.
-              subst hx
-              have hclash := (SystemState.rewriteObject_objects_self
-                acc tid.toObjId _ _ hAccInv).symm.trans h
-              injection hclash with hclash
-              injection hclash
-            · exact hNoT t ((SystemState.rewriteObject_objects_ne
-                acc x tid.toObjId _ _ hx hAccInv).symm.trans h)
-          · exact ⟨hAccInv, hNoT⟩
-        · exact ⟨hAccInv, hNoT⟩
-      · exact ⟨hAccInv, hNoT⟩)
 
 /-- WS-SM SM6.E: the notification unlink never materialises a TCB at a key
 that held none — its TCB writes are in-place link rewrites. -/
@@ -999,110 +846,6 @@ theorem ipcInvariant_insert_endpoint
     ipcInvariant { st with objects := st.objects.insert nid (.endpoint e) } :=
   ipcInvariant_insert_no_notification st nid (.endpoint e) hInv
     (fun _ h => KernelObject.noConfusion h) hIpc
-
-/-- WS-SM SM6.E: `spliceOutMidQueueNode` preserves `ipcInvariant` — both link
-patches write `.tcb` values, never a notification. -/
-theorem spliceOutMidQueueNode_preserves_ipcInvariant
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
-    ipcInvariant (spliceOutMidQueueNode st tid) := by
-  simp only [spliceOutMidQueueNode]
-  cases lookupTcb st tid with
-  | none => exact hIpc
-  | some tcb =>
-    simp only []
-    cases tcb.queuePrev with
-    | none =>
-      simp only []
-      cases tcb.queueNext with
-      | none => exact hIpc
-      | some nextTid =>
-        simp only []
-        cases st.objects[nextTid.toObjId]? with
-        | none => exact hIpc
-        | some obj =>
-          cases obj
-          case tcb nextTcb => exact ipcInvariant_insert_tcb st nextTid.toObjId _ hInv hIpc
-          all_goals exact hIpc
-    | some prevTid =>
-      simp only []
-      cases st.objects[prevTid.toObjId]? with
-      | none =>
-        simp only []
-        cases tcb.queueNext with
-        | none => exact hIpc
-        | some nextTid =>
-          simp only []
-          cases st.objects[nextTid.toObjId]? with
-          | none => exact hIpc
-          | some obj =>
-            cases obj
-            case tcb nextTcb =>
-              exact ipcInvariant_insert_tcb st nextTid.toObjId _ hInv hIpc
-            all_goals exact hIpc
-      | some obj =>
-        cases obj
-        case tcb prevTcb =>
-          simp only []
-          cases tcb.queueNext with
-          | none => exact ipcInvariant_insert_tcb st prevTid.toObjId _ hInv hIpc
-          | some nextTid =>
-            simp only []
-            have hInv1 : (st.objects.insert prevTid.toObjId
-                (.tcb (queueUnlinkPredecessor tcb prevTcb))).invExt :=
-              ObjectStore.invExt_insert _ _ _ hInv
-            have hIpc1 : ipcInvariant { st with
-                objects := st.objects.insert prevTid.toObjId
-                  (.tcb (queueUnlinkPredecessor tcb prevTcb)) } :=
-              ipcInvariant_insert_tcb st prevTid.toObjId _ hInv hIpc
-            cases (st.objects.insert prevTid.toObjId
-                (.tcb (queueUnlinkPredecessor tcb prevTcb)))[nextTid.toObjId]? with
-            | none => exact hIpc1
-            | some obj2 =>
-              cases obj2
-              case tcb nextTcb =>
-                exact ipcInvariant_insert_tcb
-                  { st with
-                      objects := st.objects.insert prevTid.toObjId
-                        (.tcb (queueUnlinkPredecessor tcb prevTcb)) }
-                  nextTid.toObjId _ hInv1 hIpc1
-              all_goals exact hIpc1
-        all_goals
-          (simp only []
-           cases tcb.queueNext with
-           | none => exact hIpc
-           | some nextTid =>
-             simp only []
-             cases st.objects[nextTid.toObjId]? with
-             | none => exact hIpc
-             | some obj2 =>
-               cases obj2
-               case tcb nextTcb =>
-                 exact ipcInvariant_insert_tcb st nextTid.toObjId _ hInv hIpc
-               all_goals exact hIpc)
-
-/-- WS-SM SM6.E: the endpoint sweep preserves `ipcInvariant` — the splice
-writes `.tcb` values and every fold step writes an `.endpoint` value. -/
-theorem removeFromAllEndpointQueues_preserves_ipcInvariant
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
-    ipcInvariant (removeFromAllEndpointQueues st tid) := by
-  have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  have hIpcS := spliceOutMidQueueNode_preserves_ipcInvariant st tid hInv hIpc
-  unfold removeFromAllEndpointQueues
-  exact (ObjectStore.fold_preserves
-    (spliceOutMidQueueNode st tid).objects (spliceOutMidQueueNode st tid) _
-    (fun acc => acc.objects.invExt ∧ ipcInvariant acc)
-    ⟨hInvS, hIpcS⟩
-    (fun acc _ _ hAcc => by
-      split
-      · split
-        · split
-          · exact ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hAcc.1,
-              ipcInvariant_insert_endpoint acc _ _ hAcc.1 hAcc.2⟩
-          · exact hAcc
-        · exact hAcc
-      · exact hAcc)).2
 
 /-- WS-SM SM6.E: the notification unlink preserves `ipcInvariant` — its one
 notification rewrite is well formed from the source's
@@ -1657,7 +1400,7 @@ theorem cleanupTcbReferences_removes_from_runnable
     ¬(tid ∈ ((cleanupTcbReferences st tid).scheduler.runQueueOnCore bootCoreId)) := by
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_scheduler_eq]
-  rw [removeFromAllEndpointQueues_scheduler_eq]
+  rw [removeFromEndpointWaitQueue_scheduler_eq]
   exact removeRunnableFromAllCores_not_mem st tid bootCoreId hR
 
 /-- Cleanup preserves lifecycle metadata. -/
@@ -1666,7 +1409,7 @@ theorem cleanupTcbReferences_lifecycle_eq
     (cleanupTcbReferences st tid).lifecycle = st.lifecycle := by
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_lifecycle_eq,
-    removeFromAllEndpointQueues_lifecycle_eq (removeRunnableFromAllCores st tid) tid]
+    removeFromEndpointWaitQueue_lifecycle_eq (removeRunnableFromAllCores st tid) tid]
   exact removeRunnableFromAllCores_lifecycle st tid
 
 /-- WS-H2/A-11: Splice every slot of a CNode being replaced out of the
@@ -2130,7 +1873,7 @@ theorem cleanupTcbReferences_flat_subset
     x ∈ (st.scheduler.runQueueOnCore bootCoreId).toList := by
   unfold cleanupTcbReferences at h
   rw [removeFromNotificationWaitQueue_scheduler_eq] at h
-  rw [removeFromAllEndpointQueues_scheduler_eq] at h
+  rw [removeFromEndpointWaitQueue_scheduler_eq] at h
   exact removeRunnableFromAllCores_toList_subset st tid x bootCoreId h
 
 /-- CDT cleanup preserves the scheduler. -/
@@ -2159,7 +1902,7 @@ theorem cleanupTcbReferences_scheduler_eq_removeRunnableFromAllCores
       = (removeRunnableFromAllCores st tid).scheduler := by
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_scheduler_eq]
-  exact removeFromAllEndpointQueues_scheduler_eq (removeRunnableFromAllCores st tid) tid
+  exact removeFromEndpointWaitQueue_scheduler_eq (removeRunnableFromAllCores st tid) tid
 
 /-- **WS-SM SM8.B (PR #861 review round 40): the destroyed-remote-current case
 is unreachable.**
@@ -2196,7 +1939,7 @@ theorem cleanupTcbReferences_machine_eq
     (cleanupTcbReferences st tid).machine = st.machine := by
   unfold cleanupTcbReferences
   rw [removeFromNotificationWaitQueue_machine_eq,
-      removeFromAllEndpointQueues_machine_eq, removeRunnableFromAllCores_machine]
+      removeFromEndpointWaitQueue_machine_eq, removeRunnableFromAllCores_machine]
 
 /-- Pre-retype cleanup flat list subset: any element in the post-cleanup flat
     list was in the pre-cleanup flat list. AJ1-A (M-14): conditional on `.ok`. -/
@@ -2361,7 +2104,7 @@ theorem lifecyclePreRetypeCleanup_tlbShootdown_eq
 -- WS-RR RR7.22 (residual)  The endpoint sweep, characterised per key
 -- ============================================================================
 --
--- `removeFromAllEndpointQueues` is a fold over the *whole* object store, and
+-- `removeFromEndpointWaitQueue` is a fold over the *whole* object store, and
 -- the fact its consumers need — "afterwards no endpoint still names the swept
 -- thread at a queue boundary" — is not a fold invariant: it is false of the
 -- accumulator at every key the fold has not reached.  It is a **pointwise**
@@ -2376,901 +2119,10 @@ section EndpointSweep
 
 open SeLe4n.Kernel.RobinHood
 
-/-- **WS-RR RR7.22 (residual)**: one neighbour patch of the mid-queue splice,
-named — the guarded "rewrite this thread's links if it exists" step that
-`spliceOutMidQueueNode` performs twice. -/
-noncomputable def queueNeighbourPatch (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB) : ObjectStore :=
-  match nid? with
-  | none => objs
-  | some nid =>
-    match objs[nid.toObjId]? with
-    | some (.tcb t) => objs.insert nid.toObjId (.tcb (upd t))
-    | _ => objs
-
-/-- **WS-RR RR7.22 (residual)**: the mid-queue splice *is* those two patches.
-
-`rfl`, the same pin `removeFromAllEndpointQueues_eq_fold` is: the decomposition
-cannot drift from the operation without failing the build.  Naming the two steps
-is what turns a four-deep nested match into two applications of one lemma.
-
-**WS-OD OD3.9**: and the two `upd` functions are now `queueUnlinkPredecessor` /
-`queueUnlinkSuccessor` -- the definitions `endpointQueueRemove` uses -- rather
-than two lambdas spelled here.  The successor's used to be
-`fun n => { n with queuePrev := tcb.queuePrev }`, dropping `queuePPrev`; see
-`queueUnlinkSuccessor` for what that cost. -/
-theorem spliceOutMidQueueNode_eq_patches (st : SystemState) (tid : SeLe4n.ThreadId) :
-    spliceOutMidQueueNode st tid =
-      (match lookupTcb st tid with
-       | none => st
-       | some tcb =>
-         { st with objects := (queueNeighbourPatch
-             (queueNeighbourPatch st.objects tcb.queuePrev (queueUnlinkPredecessor tcb))
-             tcb.queueNext (queueUnlinkSuccessor tcb)) }) := rfl
-
-/-- **WS-OD OD3.5**: a successful `endpointQueueRemove` resolved its endpoint.
-
-The removal's two error arms are the unresolvable object and the wrong-kind
-object, and `getEndpoint?` collapses exactly those two; so `.ok` entails the
-typed read succeeded, which is what lets `endpointQueueRemove_eq_patches` be
-stated on the splicing arm without its callers having to carry the endpoint.
-
-**WS-RR RR8.8 (`v0.35.193`)** relocated it here from
-`Lifecycle/Invariant/CancellationReplyShape.lean`, beside the definitions it is
-stated over and beside `spliceOutMidQueueNode_eq_patches`, the sibling answer to
-the same question.  `InformationFlow/Invariant/Operations.lean` — which owns
-`endpointSpliceHigh` and `objects_insert_preserves_projection_high`, and which
-states the removal's projection lemma — is incomparable with that module, so one
-of the two askers could not reach the pin at all. -/
-theorem endpointQueueRemove_ok_getEndpoint?
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState)
-    (hStep : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    ∃ ep, st.getEndpoint? endpointId = some ep := by
-  cases hObj : st.objects[endpointId]? with
-  | none =>
-    simp only [endpointQueueRemove, hObj, SystemState.getObject?] at hStep
-    exact absurd hStep (by simp)
-  | some obj =>
-    cases obj with
-    | endpoint ep =>
-      exact ⟨ep, (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mpr hObj⟩
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
-      simp only [endpointQueueRemove, hObj, SystemState.getObject?] at hStep
-      exact absurd hStep (by simp)
-
-/-- **WS-OD OD3.5**: `endpointQueueRemove`'s two link patches **are**
-`queueNeighbourPatch`, the same step `spliceOutMidQueueNode` performs twice.
-
-Stated on the arm that splices — the endpoint resolves, the thread resolves —
-rather than as a second copy of the whole body: the equation is then about the
-program the removal *runs*, its two error arms are `endpointQueueRemove_ok_getEndpoint?`'s
-subject rather than this one's, and the store is read through `getEndpoint?`
-rather than by re-opening the discriminator the operation has already opened
-(AK7 reader hygiene — a `rfl` restatement of a raw match is still a raw match
-site as far as every reader, human or scanner, is concerned).
-
-The tree had two inlined copies of this shape and one named abstraction over it;
-naming the third is what makes the removal's write set one lemma rather than a
-four-deep nested match.  The two `upd` functions are the shared
-`queueUnlinkPredecessor` / `queueUnlinkSuccessor` (WS-OD OD3.9) — the definitions
-`endpointQueueRemove` itself applies and `spliceOutMidQueueNode_eq_patches` names
-— so the two removals' write sets are stated over one spelling rather than over a
-lambda each that could drift apart.  The successor's carries `queuePPrev`
-(WS-OD OD1.1), which is why the two patches take different updates and not
-one.
-
-**WS-RR RR8.8 (`v0.35.193`)**: relocated here (see
-`endpointQueueRemove_ok_getEndpoint?` for why), and the *boundary* and the *link
-clear* are now spelled through `queueRemoveBoundary` and `tcbWithQueueLinks` —
-the two records WS-RR RR8.4 introduced so the three removals write one value
-rather than three authors agreeing.  This pin had restated both inline, which is
-a live instance of the duplication RR8.4 removed: the equation is still `rfl`,
-so a reader who follows it reaches the shared names rather than a second copy of
-what they unfold to. -/
-theorem endpointQueueRemove_eq_patches (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st : SystemState) (ep : Endpoint) (tcb : TCB)
-    (hEp : st.getEndpoint? endpointId = some ep)
-    (hTcb : lookupTcb st tid = some tcb) :
-    endpointQueueRemove endpointId isReceiveQ tid st =
-      (let q := if isReceiveQ then ep.receiveQ else ep.sendQ
-       let objs := queueNeighbourPatch
-         (queueNeighbourPatch st.objects tcb.queuePrev (queueUnlinkPredecessor tcb))
-         tcb.queueNext (queueUnlinkSuccessor tcb)
-       let q' : IntrusiveQueue := queueRemoveBoundary q tid tcb
-       let ep' := if isReceiveQ then (ep.withReceiveQ q') else (ep.withSendQ q')
-       .ok { st with objects :=
-         ((objs.insert endpointId (.endpoint ep')).insert tid.toObjId
-           (.tcb (tcbWithQueueLinks tcb none none none))) }) := by
-  unfold endpointQueueRemove SystemState.getObject?
-  rw [(SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp, hTcb]
-  rfl
-
-theorem queueNeighbourPatch_invExt (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB) (hInv : objs.invExt) :
-    (queueNeighbourPatch objs nid? upd).invExt := by
-  unfold queueNeighbourPatch
-  split
-  · exact hInv
-  · split
-    · exact ObjectStore.invExt_insert _ _ _ hInv
-    · exact hInv
-
-/-- WS-ZA ZA5.11: a neighbour patch whose update keeps a thread's taint words
-keeps every slot's. -/
-theorem queueNeighbourPatch_sameTaintWords (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB) (hInv : objs.invExt)
-    (hU : ∀ t, (upd t).taintWords = t.taintWords := by taint_words_kept) :
-    SameTaintWords objs (queueNeighbourPatch objs nid? upd) := by
-  unfold queueNeighbourPatch
-  split
-  · exact .refl _
-  · split
-    · next t hAt => exact .insert_tcb hInv hAt (hU t)
-    · exact .refl _
-
-/-- WS-ZA ZA5.11: the mid-queue splice keeps every slot's taint words. -/
-theorem spliceOutMidQueueNode_sameTaintWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
-    SameTaintWords st.objects (spliceOutMidQueueNode st tid).objects := by
-  rw [spliceOutMidQueueNode_eq_patches]
-  split
-  · exact .refl _
-  · rename_i tcb _
-    exact (queueNeighbourPatch_sameTaintWords _ _ _ hInv).trans
-      (queueNeighbourPatch_sameTaintWords _ _ _ (queueNeighbourPatch_invExt _ _ _ hInv))
-
-/-- A neighbour patch installs only TCBs, so a non-TCB reading is the input's,
-in both directions. -/
-theorem queueNeighbourPatch_nonTcb (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
-    (hInv : objs.invExt) (k : SeLe4n.ObjId) (o : KernelObject)
-    (hNotTcb : ∀ t, o ≠ .tcb t) :
-    ((queueNeighbourPatch objs nid? upd)[k]? = some o) ↔ (objs[k]? = some o) := by
-  unfold queueNeighbourPatch
-  split
-  · exact Iff.rfl
-  · rename_i nid
-    split
-    · rename_i t hRead
-      by_cases hK : nid.toObjId = k
-      · subst hK
-        constructor
-        · intro h
-          have h' : (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[nid.toObjId]?
-              = some o := h
-          rw [ObjectStore.getElem?_insert_self objs nid.toObjId (.tcb (upd t)) hInv] at h'
-          exact absurd (Option.some.inj h').symm (hNotTcb (upd t))
-        · intro h
-          rw [hRead] at h
-          exact absurd (Option.some.inj h).symm (hNotTcb t)
-      · constructor
-        · intro h
-          have h' : (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[k]? = some o := h
-          rwa [ObjectStore.getElem?_insert_ne objs (.tcb (upd t)) (Ne.symm hK) hInv] at h'
-        · intro h
-          show (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[k]? = some o
-          rw [ObjectStore.getElem?_insert_ne objs (.tcb (upd t)) (Ne.symm hK) hInv]
-          exact h
-    · exact Iff.rfl
-
-/-- A neighbour patch read backwards: every TCB it leaves is a queue-link
-rewrite of one the input held at the same key. -/
-theorem queueNeighbourPatch_backward (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
-    (hUpd : ∀ t, tcbQueueLinkRewrite (upd t) t)
-    (hInv : objs.invExt) (k : SeLe4n.ObjId) (t' : TCB)
-    (hPost : (queueNeighbourPatch objs nid? upd)[k]? = some (.tcb t')) :
-    ∃ t0, objs[k]? = some (.tcb t0) ∧ tcbQueueLinkRewrite t' t0 := by
-  unfold queueNeighbourPatch at hPost
-  split at hPost
-  · exact ⟨t', hPost, tcbQueueLinkRewrite.refl t'⟩
-  · rename_i nid
-    split at hPost
-    · rename_i t hRead
-      by_cases hK : nid.toObjId = k
-      · subst hK
-        have hPost' : (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[nid.toObjId]?
-            = some (KernelObject.tcb t') := hPost
-        rw [ObjectStore.getElem?_insert_self objs nid.toObjId (.tcb (upd t)) hInv] at hPost'
-        obtain rfl : upd t = t' := KernelObject.tcb.inj (Option.some.inj hPost')
-        exact ⟨t, hRead, hUpd t⟩
-      · have hPost' : (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[k]?
-            = some (KernelObject.tcb t') := hPost
-        rw [ObjectStore.getElem?_insert_ne objs (.tcb (upd t)) (Ne.symm hK) hInv] at hPost'
-        exact ⟨t', hPost', tcbQueueLinkRewrite.refl t'⟩
-    · exact ⟨t', hPost, tcbQueueLinkRewrite.refl t'⟩
-
-/-- **WS-RR RR8.3**: a neighbour patch preserves the `queuePPrev`/`queuePrev`
-pairing whenever its update does.
-
-Stated over the update rather than over the operation, because that is where the
-obligation lives: `queueUnlinkPredecessor` writes only `queueNext` and
-`queueUnlinkSuccessor` writes the removed thread's *own* pair, so both keep the
-two fields together — which is the whole of WS-OD OD1.1 and OD3.9, each of which
-found a removal writing `queuePrev` alone. -/
-theorem queueNeighbourPatch_preserves_queuePPrevAgreesWithPrev
-    (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
-    (hUpd : ∀ t, t.queuePPrevAgreesWithPrev → (upd t).queuePPrevAgreesWithPrev)
-    (hInv : objs.invExt)
-    (hPre : ∀ (k : SeLe4n.ObjId) (t : TCB), objs[k]? = some (.tcb t) →
-      t.queuePPrevAgreesWithPrev)
-    (k : SeLe4n.ObjId) (t' : TCB)
-    (hPost : (queueNeighbourPatch objs nid? upd)[k]? = some (.tcb t')) :
-    t'.queuePPrevAgreesWithPrev := by
-  unfold queueNeighbourPatch at hPost
-  split at hPost
-  · exact hPre k t' hPost
-  · rename_i nid
-    split at hPost
-    · rename_i t hRead
-      by_cases hK : nid.toObjId = k
-      · subst hK
-        have hPost' : (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[nid.toObjId]?
-            = some (KernelObject.tcb t') := hPost
-        rw [ObjectStore.getElem?_insert_self objs nid.toObjId (.tcb (upd t)) hInv] at hPost'
-        obtain rfl : upd t = t' := KernelObject.tcb.inj (Option.some.inj hPost')
-        exact hUpd t (hPre _ t hRead)
-      · have hPost' : (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[k]?
-            = some (KernelObject.tcb t') := hPost
-        rw [ObjectStore.getElem?_insert_ne objs (.tcb (upd t)) (Ne.symm hK) hInv] at hPost'
-        exact hPre k t' hPost'
-    · exact hPre k t' hPost
-
-/-- **WS-RR RR8.3**: the mid-queue splice preserves the pairing — the third
-endpoint-queue removal's own statement, composed from the two patches.
-
-`spliceOutMidQueueNode` is run by `.tcbSuspend` and by thread destruction, so it
-needs this on its own and not only through the cancellation composite that wraps
-it.  The successor patch's obligation is the *removed* thread's pairing, which the
-pre-state supplies; the predecessor's is the predecessor's own. -/
-theorem spliceOutMidQueueNode_preserves_queuePPrevAgreesWithPrev
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt)
-    (hPre : queuePPrevAgreesWithPrev st) :
-    queuePPrevAgreesWithPrev (spliceOutMidQueueNode st tid) := by
-  have hPreAt : ∀ (a : SeLe4n.ObjId) (t : TCB), st.objects[a]? = some (.tcb t) →
-      t.queuePPrevAgreesWithPrev := fun a t hA => hPre ⟨a.word⟩ t hA
-  intro k t' hPost
-  rw [spliceOutMidQueueNode_eq_patches] at hPost
-  revert hPost
-  split
-  · intro hPost; exact hPre k t' hPost
-  · rename_i tcb hLk
-    intro hPost
-    have hRemoved : tcb.queuePPrevAgreesWithPrev :=
-      hPre tid tcb (lookupTcb_some_objects st tid tcb hLk)
-    -- The predecessor patch first: it writes only `queueNext`, so the
-    -- predecessor keeps its own pair.
-    have hMid : ∀ (a : SeLe4n.ObjId) (t : TCB),
-        (queueNeighbourPatch st.objects tcb.queuePrev (queueUnlinkPredecessor tcb))[a]?
-          = some (.tcb t) → t.queuePPrevAgreesWithPrev :=
-      queueNeighbourPatch_preserves_queuePPrevAgreesWithPrev st.objects
-        tcb.queuePrev (queueUnlinkPredecessor tcb)
-        (fun _ h => TCB.queuePPrevAgreesWithPrev_queueUnlinkPredecessor h) hInv hPreAt
-    -- ...then the successor patch, whose obligation is the *removed* thread's pair.
-    exact queueNeighbourPatch_preserves_queuePPrevAgreesWithPrev _ tcb.queueNext
-      (queueUnlinkSuccessor tcb)
-      (fun _ _ => TCB.queuePPrevAgreesWithPrev_queueUnlinkSuccessor hRemoved)
-      (queueNeighbourPatch_invExt _ _ _ hInv) hMid k.toObjId t' hPost
-
-/-- **WS-RR RR7.22 (residual)**: the mid-queue splice rewrites **only** intrusive
-queue links — every TCB it leaves is a link rewrite of the one it found, and
-every non-TCB object is untouched.
-
-This is the whole of what the splice does to the object store, and it is what
-lets the conjuncts that read `ipcState`, `schedContextBinding`, `replyObject`,
-`pendingMessage`, `timeoutBudget` or `pendingReceiveReply` cross it for free. -/
-theorem spliceOutMidQueueNode_tcb_backward
-    (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.ObjId) (t' : TCB)
-    (hInv : st.objects.invExt)
-    (hPost : (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t')) :
-    ∃ t0, st.objects[k]? = some (.tcb t0) ∧ tcbQueueLinkRewrite t' t0 := by
-  rw [spliceOutMidQueueNode_eq_patches] at hPost
-  split at hPost
-  · exact ⟨t', hPost, tcbQueueLinkRewrite.refl t'⟩
-  · rename_i tcb hT
-    obtain ⟨t1, h1, r1⟩ := queueNeighbourPatch_backward _ tcb.queueNext _
-      (fun n => ⟨tcb.queuePrevCode,
-        (tcb.queuePPrevTag, QueuePPrev.threadOf tcb.queuePPrev n.queuePPrevThread), n.queueNextCode, n.waitPrevCode,
-        n.waitNextCode, (n.runLeadPrevCode, n.runLeadNextCode), rfl⟩)
-      (queueNeighbourPatch_invExt _ _ _ hInv) k t' hPost
-    obtain ⟨t0, h0, r0⟩ := queueNeighbourPatch_backward st.objects tcb.queuePrev _
-      (fun p => ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), tcb.queueNextCode, p.waitPrevCode,
-        p.waitNextCode, (p.runLeadPrevCode, p.runLeadNextCode), rfl⟩) hInv k t1 h1
-    exact ⟨t0, h0, r1.trans r0⟩
-
-/-- **WS-RR RR7.22 (residual)**: the mid-queue splice leaves every non-TCB object
-exactly as it found it. -/
-theorem spliceOutMidQueueNode_nonTcb (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) (k : SeLe4n.ObjId) (o : KernelObject)
-    (hNotTcb : ∀ t, o ≠ .tcb t) :
-    ((spliceOutMidQueueNode st tid).objects[k]? = some o) ↔ (st.objects[k]? = some o) := by
-  rw [spliceOutMidQueueNode_eq_patches]
-  split
-  · exact Iff.rfl
-  · rename_i tcb hT
-    exact (queueNeighbourPatch_nonTcb _ tcb.queueNext _
-        (queueNeighbourPatch_invExt _ _ _ hInv) k o hNotTcb).trans
-      (queueNeighbourPatch_nonTcb st.objects tcb.queuePrev _ hInv k o hNotTcb)
-
-/-- **`v0.35.166`: the mid-queue splice frames every thread's home core.**
-
-`determineTargetCore` reads one field — `cpuAffinity` — through `getTcb?`, and the
-splice patches intrusive queue links only, so it moves no thread.  Stated in the
-`Option.map` form `determineTargetCore_congr` consumes, which is what makes the
-`none` case load-bearing: the splice materialises no thread where none was, which
-`spliceOutMidQueueNode_tcb_backward` is exactly the statement of.
-
-It lives here, beside the two readings its proof composes, rather than in the
-cancellation bundle that first needed it (WS-RR RR8.11 wrote it `private` there,
-downstream of both the destroy path and the retype wrapper — so the retype's own
-reservation theorems could not be stated at all until `v0.35.166` moved it). -/
-theorem spliceOutMidQueueNode_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn np nn (ld : UInt64 × UInt64),
-      f { t with
-        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
-        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := ld.1, runLeadNextCode := ld.2 } = f t)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
-    (x : SeLe4n.ThreadId) :
-    ((spliceOutMidQueueNode st tid).getTcb? x).map f = (st.getTcb? x).map f := by
-  refine SystemState.map_tcbField_eq_of_refines f (fun t0 hT0 => ?_) (fun t' hT' => ?_)
-  · obtain ⟨t', hL', hRw'⟩ := spliceOutMidQueueNode_tcb_lookup st tid x.toObjId t0 hInv
-      ((SystemState.getTcb?_eq_some_iff st x t0).mp hT0)
-    exact ⟨t', (SystemState.getTcb?_eq_some_iff _ x t').mpr hL', hRw'.field f hf⟩
-  · obtain ⟨t0, hL0, _⟩ := spliceOutMidQueueNode_tcb_backward st tid x.toObjId t' hInv
-      ((SystemState.getTcb?_eq_some_iff _ x t').mp hT')
-    exact ⟨t0, (SystemState.getTcb?_eq_some_iff st x t0).mpr hL0⟩
-
-/-- The `TCB.placement` instance: the home core `determineTargetCore_congr`
-consumes and the run-queue links the link agreement reads. -/
-theorem spliceOutMidQueueNode_placement_frame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
-    ((spliceOutMidQueueNode st tid).getTcb? x).map TCB.placement
-      = (st.getTcb? x).map TCB.placement :=
-  spliceOutMidQueueNode_tcbField_frame TCB.placement (fun _ _ _ _ _ _ _ => rfl) st tid hInv x
-
-/-- **`v0.35.183` (register row 63)**: the `schedContextBinding` instance, which
-`schedContextBindingConsistent_transfer` consumes.
-
-The splice writes link fields, so a thread's binding crosses it untouched — and
-that is the *whole* of what the destroy path's reference sweep needs from this
-step, since the sweep's other phases write endpoints and notifications. -/
-theorem spliceOutMidQueueNode_binding_frame (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (x : SeLe4n.ThreadId) :
-    ((spliceOutMidQueueNode st tid).getTcb? x).map (·.schedContextBinding)
-      = (st.getTcb? x).map (·.schedContextBinding) :=
-  spliceOutMidQueueNode_tcbField_frame (·.schedContextBinding) (fun _ _ _ _ _ _ _ => rfl)
-    st tid hInv x
-
-/-- **The mid-queue splice keeps every slot's binding words** (WS-SX SX15.1):
-the slot-by-slot sibling of `spliceOutMidQueueNode_binding_frame`; it rewrites
-queue links of threads alone. -/
-theorem spliceOutMidQueueNode_objBindingWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) (k : SeLe4n.ObjId) :
-    objBindingWords (spliceOutMidQueueNode st tid).objects[k]? = objBindingWords st.objects[k]? :=
-  objBindingWords_eq_of_tcbFrame
-    (fun t0 h => by
-      obtain ⟨t', h', _, _, _, _, _, _, rfl⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv h
-      exact ⟨_, h', rfl, rfl⟩)
-    (fun t' h => let ⟨t0, h0, _⟩ := spliceOutMidQueueNode_tcb_backward st tid k t' hInv h; ⟨t0, h0⟩)
-    (fun o hT => spliceOutMidQueueNode_nonTcb st tid hInv k o hT)
-
 -- The precise per-key readings of the two neighbour patches: what the splice
 -- installs at each key it touches, and what it leaves at every key it does not.
 -- These are what the queue-shape conjuncts read; the `tcbQueueLinkRewrite`
 -- backward frame above is what every *other* conjunct reads.
-
-theorem queueNeighbourPatch_at_self (objs : ObjectStore)
-    (nid : SeLe4n.ThreadId) (upd : TCB → TCB) (hInv : objs.invExt) (t0 : TCB)
-    (hk : objs[nid.toObjId]? = some (.tcb t0)) :
-    (queueNeighbourPatch objs (some nid) upd)[nid.toObjId]? = some (.tcb (upd t0)) := by
-  unfold queueNeighbourPatch
-  simp only
-  rw [hk]
-  exact ObjectStore.getElem?_insert_self objs nid.toObjId (.tcb (upd t0)) hInv
-
-theorem queueNeighbourPatch_at_other (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB) (hInv : objs.invExt)
-    (k : SeLe4n.ObjId) (hNe : ∀ nid, nid? = some nid → nid.toObjId ≠ k) :
-    (queueNeighbourPatch objs nid? upd)[k]? = objs[k]? := by
-  unfold queueNeighbourPatch
-  split
-  · rfl
-  · rename_i nid
-    have hn : nid.toObjId ≠ k := hNe nid rfl
-    split
-    · rename_i t hRead
-      show (objs.insert nid.toObjId (KernelObject.tcb (upd t)))[k]? = objs[k]?
-      exact ObjectStore.getElem?_insert_ne objs _ (Ne.symm hn) hInv
-    · rfl
-
-/-- **WS-RR RR7.22 (residual)**: the splice does not touch the swept thread's own
-TCB.  It patches only that thread's two neighbours, and a thread that is its own
-neighbour would close a one-step `queueNext` cycle. -/
-theorem spliceOutMidQueueNode_victim_tcb (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hInv : st.objects.invExt)
-    (hLink : tcbQueueLinkIntegrity st) (hAcyc : tcbQueueChainAcyclic st)
-    (hLookup : lookupTcb st tid = some tcb) :
-    (spliceOutMidQueueNode st tid).objects[tid.toObjId]? = some (.tcb tcb) := by
-  have hTcb : st.objects[tid.toObjId]? = some (.tcb tcb) :=
-    lookupTcb_some_objects st tid tcb hLookup
-  have hPrevNe : ∀ p, tcb.queuePrev = some p → p.toObjId ≠ tid.toObjId := by
-    intro p hp hEq
-    obtain ⟨tA, hA, hAN⟩ := hLink.2 tid tcb hTcb p hp
-    rw [hEq, hTcb] at hA
-    have hEqT : tA = tcb := (KernelObject.tcb.inj (Option.some.inj hA)).symm
-    rw [hEqT] at hAN
-    exact hAcyc tid (.single tid tid tcb hTcb hAN)
-  have hNextNe : ∀ n, tcb.queueNext = some n → n.toObjId ≠ tid.toObjId := by
-    intro n hn hEq
-    have hn' : tcb.queueNext = some tid := by
-      rw [hn]; exact congrArg some (SeLe4n.ThreadId.toObjId_injective _ _ hEq)
-    exact hAcyc tid (.single tid tid tcb hTcb hn')
-  rw [spliceOutMidQueueNode_eq_patches, hLookup]
-  simp only
-  rw [queueNeighbourPatch_at_other _ tcb.queueNext _
-    (queueNeighbourPatch_invExt _ _ _ hInv) tid.toObjId hNextNe]
-  rw [queueNeighbourPatch_at_other st.objects tcb.queuePrev _ hInv tid.toObjId hPrevNe]
-  exact hTcb
-
-
-theorem queueNeighbourPatch_at_self' (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (nid : SeLe4n.ThreadId) (upd : TCB → TCB)
-    (hInv : objs.invExt) (t0 : TCB) (hn : nid? = some nid)
-    (hk : objs[nid.toObjId]? = some (.tcb t0)) :
-    (queueNeighbourPatch objs nid? upd)[nid.toObjId]? = some (.tcb (upd t0)) := by
-  subst hn; exact queueNeighbourPatch_at_self objs nid upd hInv t0 hk
-
-theorem queueNeighbourPatch_tcb_forward (objs : ObjectStore)
-    (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB) (hInv : objs.invExt)
-    (k : SeLe4n.ObjId) (t0 : TCB) (hk : objs[k]? = some (.tcb t0)) :
-    ∃ t', (queueNeighbourPatch objs nid? upd)[k]? = some (.tcb t') ∧
-      (t' = t0 ∨ t' = upd t0) := by
-  cases hn : nid? with
-  | none =>
-    exact ⟨t0, by
-      rw [queueNeighbourPatch_at_other objs none upd hInv k (by intro n h; cases h)]
-      exact hk, Or.inl rfl⟩
-  | some nid =>
-    by_cases hK : nid.toObjId = k
-    · subst hK
-      exact ⟨upd t0, queueNeighbourPatch_at_self objs nid upd hInv t0 hk, Or.inr rfl⟩
-    · exact ⟨t0, by
-        rw [queueNeighbourPatch_at_other objs (some nid) upd hInv k
-          (by intro n h; cases h; exact hK)]
-        exact hk, Or.inl rfl⟩
-
-/-- **WS-RR RR7.22 (residual)**: after the splice the swept thread's successor
-points back **past** it — the skip the splice installs. -/
-theorem spliceOutMidQueueNode_next_queuePrev (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (nextTid : SeLe4n.ThreadId) (nextTcb : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st tid = some tcb)
-    (hN : tcb.queueNext = some nextTid)
-    (hNext : st.objects[nextTid.toObjId]? = some (.tcb nextTcb)) :
-    ∃ t', (spliceOutMidQueueNode st tid).objects[nextTid.toObjId]? = some (.tcb t') ∧
-      t'.queuePrev = tcb.queuePrev := by
-  obtain ⟨t1, h1, _⟩ := queueNeighbourPatch_tcb_forward st.objects tcb.queuePrev
-    (queueUnlinkPredecessor tcb) hInv nextTid.toObjId nextTcb hNext
-  refine ⟨(queueUnlinkSuccessor tcb t1), ?_, rfl⟩
-  rw [spliceOutMidQueueNode_eq_patches, hLookup]
-  simp only
-  exact queueNeighbourPatch_at_self' _ tcb.queueNext nextTid _
-    (queueNeighbourPatch_invExt _ _ _ hInv) t1 hN h1
-
-/-- **WS-OD OD3.9**: after the splice the swept thread's successor carries the
-swept thread's own `queuePPrev` -- the back-pointer half of the skip.
-
-The `queuePrev` half above was stated from the day the splice existed; this half
-was not, because the splice did not write it.  A successor left naming the swept
-thread fails `endpointQueueRemoveDual`'s `pprevConsistent` check in every case it
-has a successor at all, so it could never leave the endpoint queue again -- the
-defect WS-OD OD1.1 closed in `endpointQueueRemove` and this cut closed here. -/
-theorem spliceOutMidQueueNode_next_queuePPrev (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (nextTid : SeLe4n.ThreadId) (nextTcb : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st tid = some tcb)
-    (hN : tcb.queueNext = some nextTid)
-    (hNext : st.getTcb? nextTid = some nextTcb) :
-    ∃ t', (spliceOutMidQueueNode st tid).getTcb? nextTid = some t' ∧
-      t'.queuePPrev = tcb.queuePPrev := by
-  obtain ⟨t1, h1, _⟩ := queueNeighbourPatch_tcb_forward st.objects tcb.queuePrev
-    (queueUnlinkPredecessor tcb) hInv nextTid.toObjId nextTcb
-    ((SystemState.getTcb?_eq_some_iff st nextTid nextTcb).mp hNext)
-  refine ⟨queueUnlinkSuccessor tcb t1,
-    (SystemState.getTcb?_eq_some_iff _ nextTid _).mpr ?_, queueUnlinkSuccessor_queuePPrev tcb t1⟩
-  rw [spliceOutMidQueueNode_eq_patches, hLookup]
-  simp only
-  exact queueNeighbourPatch_at_self' _ tcb.queueNext nextTid _
-    (queueNeighbourPatch_invExt _ _ _ hInv) t1 hN h1
-
-/-- **WS-RR RR7.22 (residual)**: after the splice the swept thread's predecessor
-points **past** it. -/
-theorem spliceOutMidQueueNode_prev_queueNext (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (prevTid : SeLe4n.ThreadId) (prevTcb : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st tid = some tcb)
-    (hP : tcb.queuePrev = some prevTid)
-    (hPrev : st.objects[prevTid.toObjId]? = some (.tcb prevTcb)) :
-    ∃ t', (spliceOutMidQueueNode st tid).objects[prevTid.toObjId]? = some (.tcb t') ∧
-      t'.queueNext = tcb.queueNext := by
-  have hInner : (queueNeighbourPatch st.objects tcb.queuePrev
-      (queueUnlinkPredecessor tcb))[prevTid.toObjId]?
-      = some (.tcb (queueUnlinkPredecessor tcb prevTcb)) :=
-    queueNeighbourPatch_at_self' st.objects tcb.queuePrev prevTid _ hInv prevTcb hP hPrev
-  obtain ⟨t1, h1, hcase⟩ := queueNeighbourPatch_tcb_forward _ tcb.queueNext
-    (queueUnlinkSuccessor tcb)
-    (queueNeighbourPatch_invExt _ _ _ hInv) prevTid.toObjId
-    (queueUnlinkPredecessor tcb prevTcb) hInner
-  refine ⟨t1, ?_, ?_⟩
-  · rw [spliceOutMidQueueNode_eq_patches, hLookup]
-    simp only
-    exact h1
-  · rcases hcase with rfl | rfl <;> rfl
-
-/-- Every thread that is not the swept thread's successor keeps its `queuePrev`. -/
-theorem spliceOutMidQueueNode_queuePrev_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st tid = some tcb)
-    (hk : st.objects[k]? = some (.tcb t0))
-    (hNe : ∀ n, tcb.queueNext = some n → n.toObjId ≠ k) :
-    ∃ t', (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t') ∧
-      t'.queuePrev = t0.queuePrev := by
-  obtain ⟨t1, h1, hcase⟩ := queueNeighbourPatch_tcb_forward st.objects tcb.queuePrev
-    (queueUnlinkPredecessor tcb) hInv k t0 hk
-  refine ⟨t1, ?_, ?_⟩
-  · rw [spliceOutMidQueueNode_eq_patches, hLookup]
-    simp only
-    rw [queueNeighbourPatch_at_other _ tcb.queueNext _
-      (queueNeighbourPatch_invExt _ _ _ hInv) k hNe]
-    exact h1
-  · rcases hcase with rfl | rfl <;> rfl
-
-/-- **PR #897 review (`v0.35.106`)**: ...and its `queuePPrev`, for the same reason
-— `queueUnlinkPredecessor` writes `queueNext` alone.  The head boundary carries the
-pair now, so a consumer that framed only `queuePrev` framed half a back-pointer. -/
-theorem spliceOutMidQueueNode_queuePPrev_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st tid = some tcb)
-    (hk : st.objects[k]? = some (.tcb t0))
-    (hNe : ∀ n, tcb.queueNext = some n → n.toObjId ≠ k) :
-    ∃ t', (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t') ∧
-      t'.queuePPrev = t0.queuePPrev := by
-  obtain ⟨t1, h1, hcase⟩ := queueNeighbourPatch_tcb_forward st.objects tcb.queuePrev
-    (queueUnlinkPredecessor tcb) hInv k t0 hk
-  refine ⟨t1, ?_, ?_⟩
-  · rw [spliceOutMidQueueNode_eq_patches, hLookup]
-    simp only
-    rw [queueNeighbourPatch_at_other _ tcb.queueNext _
-      (queueNeighbourPatch_invExt _ _ _ hInv) k hNe]
-    exact h1
-  · rcases hcase with rfl | rfl <;> rfl
-
-/-- Every thread that is not the swept thread's predecessor keeps its `queueNext`. -/
-theorem spliceOutMidQueueNode_queueNext_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (tcb : TCB) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt) (hLookup : lookupTcb st tid = some tcb)
-    (hk : st.objects[k]? = some (.tcb t0))
-    (hNe : ∀ p, tcb.queuePrev = some p → p.toObjId ≠ k) :
-    ∃ t', (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t') ∧
-      t'.queueNext = t0.queueNext := by
-  have hInner : (queueNeighbourPatch st.objects tcb.queuePrev
-      (queueUnlinkPredecessor tcb))[k]? = some (.tcb t0) := by
-    rw [queueNeighbourPatch_at_other st.objects tcb.queuePrev _ hInv k hNe]; exact hk
-  obtain ⟨t1, h1, hcase⟩ := queueNeighbourPatch_tcb_forward _ tcb.queueNext
-    (queueUnlinkSuccessor tcb)
-    (queueNeighbourPatch_invExt _ _ _ hInv) k t0 hInner
-  refine ⟨t1, ?_, ?_⟩
-  · rw [spliceOutMidQueueNode_eq_patches, hLookup]
-    simp only
-    exact h1
-  · rcases hcase with rfl | rfl <;> rfl
-
-/-- **WS-RR RR7.22 (residual)**: `removeFromAllEndpointQueues`'s fold body,
-named.
-
-Rewrites an endpoint only when one of its four queue boundaries names the swept
-thread — the PR #831 write-set-honesty guard — and installs the two
-`removeThreadFromQueue` results when it does.  Both queue rewrites read the
-**spliced** pre-state, not the accumulator, so the value installed at a key does
-not depend on the fold's iteration order. -/
-noncomputable def endpointSweepBody (stSpliced : SystemState) (tid : SeLe4n.ThreadId)
-    (acc : SystemState) (oid : SeLe4n.ObjId) (obj : KernelObject) : SystemState :=
-  match obj with
-  | .endpoint _ =>
-      match acc.getEndpointWitnessed? oid with
-      | some ⟨ep, hEp⟩ =>
-        if ep.sendQ.head == some tid || ep.sendQ.tail == some tid
-            || ep.receiveQ.head == some tid || ep.receiveQ.tail == some tid then
-          let ep' : Endpoint := (ep.withSendQ (removeThreadFromQueue stSpliced ep.sendQ tid)).withReceiveQ (removeThreadFromQueue stSpliced ep.receiveQ tid)
-          acc.rewriteObject oid (.endpoint ep') (SystemState.rewriteAdmissible_endpoint hEp ep')
-        else acc
-      | none => acc
-  | _ => acc
-
-/-- **WS-RR RR7.22 (residual)**: the sweep *is* the fold of that body.
-
-`rfl`, deliberately: this is the pin that keeps the named body and the
-operation's own from diverging.  AN4-G.5's earlier `epFold` intermediate broke
-because a proof matched the body **syntactically**; a definitional equation
-fails the build instead. -/
-theorem removeFromAllEndpointQueues_eq_fold (st : SystemState) (tid : SeLe4n.ThreadId) :
-    removeFromAllEndpointQueues st tid =
-      (spliceOutMidQueueNode st tid).objects.fold (spliceOutMidQueueNode st tid)
-        (endpointSweepBody (spliceOutMidQueueNode st tid) tid) := rfl
-
-/-- **WS-RR RR7.22 (residual)**: a thread sits at neither boundary of either of
-an endpoint's queues.
-
-The shape `queueHeadBlockedConsistent` and `endpointQueueTailBlockedConsistent`
-read, collected once so the sweep's payoff and its consumers name the same
-thing. -/
-def threadOffQueueBoundaries (tid : SeLe4n.ThreadId) (ep : Endpoint) : Prop :=
-  ep.sendQ.head ≠ some tid ∧ ep.sendQ.tail ≠ some tid ∧
-  ep.receiveQ.head ≠ some tid ∧ ep.receiveQ.tail ≠ some tid
-
-/-- **WS-RR RR7.22 (residual)**: `removeThreadFromQueue` is the identity on a
-queue neither of whose boundaries names the thread — which is exactly the sweep
-guard's negation, and so the reason the guard's two arms agree. -/
-theorem removeThreadFromQueue_id_of_off_boundary (s : SystemState) (q : IntrusiveQueue)
-    (tid : SeLe4n.ThreadId) (hH : q.head ≠ some tid) (hT : q.tail ≠ some tid) :
-    removeThreadFromQueue s q tid = q := by
-  unfold removeThreadFromQueue
-  -- **WS-RR RR8.4**: the `some` arm is `queueRemoveBoundary` now, so the two
-  -- boundary reads sit one definition deeper; the defensive arm keeps its own.
-  cases lookupTcb s tid with
-  | none => simp only [ite_eq_right hH, ite_eq_right hT]
-  | some tcb => unfold queueRemoveBoundary; simp only [ite_eq_right hH, ite_eq_right hT]
-
-/-- **WS-RR RR7.22 (residual)**: `removeThreadFromQueue` never leaves the removed
-thread at a boundary.
-
-The head advances to the thread's `queueNext` and the tail retreats to its
-`queuePrev`, so the only way the result could still name it is a self-link —
-which `tcbQueueChainAcyclic` forbids and which the two hypotheses state
-directly.  The `lookupTcb`-absent branch clears both boundaries outright
-(AN4-G.1's defensive clamp), so it needs no hypothesis at all. -/
-theorem removeThreadFromQueue_off_boundary (s : SystemState) (q : IntrusiveQueue)
-    (tid : SeLe4n.ThreadId)
-    (hNext : ∀ tcb, lookupTcb s tid = some tcb → tcb.queueNext ≠ some tid)
-    (hPrev : ∀ tcb, lookupTcb s tid = some tcb → tcb.queuePrev ≠ some tid) :
-    (removeThreadFromQueue s q tid).head ≠ some tid ∧
-      (removeThreadFromQueue s q tid).tail ≠ some tid := by
-  unfold removeThreadFromQueue
-  cases hT : lookupTcb s tid with
-  | none => simp only; constructor <;> (split <;> simp_all)
-  | some tcb =>
-    -- **WS-RR RR8.4**: as above — the boundary reads are `queueRemoveBoundary`'s.
-    unfold queueRemoveBoundary
-    simp only
-    constructor
-    · split
-      · exact hNext tcb hT
-      · assumption
-    · split
-      · exact hPrev tcb hT
-      · assumption
-
-/-- **WS-RR RR7.22 (residual)**: after the sweep, every endpoint's two queues are
-exactly `removeThreadFromQueue` of the ones it had — uniformly, whether the
-guard fired or declined.
-
-The declining arm is the interesting one: the guard's negation says no boundary
-names the swept thread, which is precisely when `removeThreadFromQueue` is the
-identity, so "rewritten" and "left alone" agree there. -/
-theorem removeFromAllEndpointQueues_endpoint_value (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (ep0 : Endpoint)
-    (hEp0 : (spliceOutMidQueueNode st tid).objects[k]? = some (.endpoint ep0)) :
-    ((removeFromAllEndpointQueues st tid).objects.invExt) ∧
-      ∀ ep, (removeFromAllEndpointQueues st tid).objects[k]? = some (.endpoint ep) →
-        ep.sendQ = removeThreadFromQueue (spliceOutMidQueueNode st tid) ep0.sendQ tid ∧
-        ep.receiveQ = removeThreadFromQueue (spliceOutMidQueueNode st tid) ep0.receiveQ tid := by
-  rw [removeFromAllEndpointQueues_eq_fold]
-  refine ObjectStore.fold_pointwise (spliceOutMidQueueNode st tid).objects
-    (spliceOutMidQueueNode st tid) (endpointSweepBody (spliceOutMidQueueNode st tid) tid)
-    (Pre := fun o acc => acc.objects.invExt ∧
-      acc.objects[o]? = (spliceOutMidQueueNode st tid).objects[o]?)
-    (Q := fun o acc => acc.objects.invExt ∧
-      ∀ e, acc.objects[o]? = some (.endpoint e) →
-        ∀ e0, (spliceOutMidQueueNode st tid).objects[o]? = some (.endpoint e0) →
-          e.sendQ = removeThreadFromQueue (spliceOutMidQueueNode st tid) e0.sendQ tid ∧
-          e.receiveQ = removeThreadFromQueue (spliceOutMidQueueNode st tid) e0.receiveQ tid)
-    hExt ?_ ?_ ?_ ?_ k (.endpoint ep0) hEp0 |>.imp id (fun h e he => h e he ep0 hEp0)
-  · exact fun _ => ⟨hExt, rfl⟩
-  · rintro acc o o' v' hne ⟨hE, hA⟩
-    unfold endpointSweepBody
-    cases v' with
-    | endpoint ep =>
-      simp only
-      split
-      · split
-        · exact ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE, by
-            show (acc.rewriteObject o' _ _).objects[o]? = _
-            rw [SystemState.rewriteObject_objects_ne acc o' o _ _ (fun h => hne h.symm) hE]
-            exact hA⟩
-        · exact ⟨hE, hA⟩
-      · exact ⟨hE, hA⟩
-    | _ => exact ⟨hE, hA⟩
-  · rintro acc o v hGet ⟨hE, hA⟩
-    unfold endpointSweepBody
-    cases v with
-    | endpoint ep =>
-      simp only
-      -- At the visit the accumulator still holds the enumerated record (`Pre`),
-      -- so the witnessed lookup answers it and the body's own match reduces.
-      have hAccEp : acc.getEndpoint? o = some ep :=
-        (SystemState.getEndpoint?_eq_some_iff acc o ep).mpr (hA.trans hGet)
-      simp only [SystemState.getEndpointWitnessed?_eq_some hAccEp]
-      split
-      · refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE, ?_⟩
-        intro e he e0 he0
-        have he' := (SystemState.rewriteObject_objects_self acc o _ _ hE).symm.trans he
-        obtain rfl := KernelObject.endpoint.inj (Option.some.inj he')
-        have hGet' : (spliceOutMidQueueNode st tid).objects[o]?
-            = some (KernelObject.endpoint ep) := hGet
-        rw [he0] at hGet'
-        obtain rfl : e0 = ep := KernelObject.endpoint.inj (Option.some.inj hGet')
-        exact ⟨by simp, by simp⟩
-      · refine ⟨hE, ?_⟩
-        intro e he e0 he0
-        rw [hA, he0] at he
-        obtain rfl : e0 = e := KernelObject.endpoint.inj (Option.some.inj he)
-        have hGet' : (spliceOutMidQueueNode st tid).objects[o]?
-            = some (KernelObject.endpoint ep) := hGet
-        rw [he0] at hGet'
-        obtain rfl : e0 = ep := KernelObject.endpoint.inj (Option.some.inj hGet')
-        rename_i hGuard
-        simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hGuard
-        exact ⟨(removeThreadFromQueue_id_of_off_boundary _ _ tid hGuard.1.1.1 hGuard.1.1.2).symm,
-          (removeThreadFromQueue_id_of_off_boundary _ _ tid hGuard.1.2 hGuard.2).symm⟩
-    | _ =>
-      refine ⟨hE, ?_⟩
-      intro e he e0 he0
-      rw [hA, he0] at he
-      exact absurd (hGet.symm.trans he0) (by simp)
-  · rintro acc o o' v' hne ⟨hE, hQ⟩
-    unfold endpointSweepBody
-    cases v' with
-    | endpoint ep =>
-      simp only
-      split
-      · split
-        · refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE, ?_⟩
-          intro e he
-          have he' := (SystemState.rewriteObject_objects_ne acc o' o _ _
-            (fun h => hne h.symm) hE).symm.trans he
-          exact hQ e he'
-        · exact ⟨hE, hQ⟩
-      · exact ⟨hE, hQ⟩
-    | _ => exact ⟨hE, hQ⟩
-
-/-- **WS-RR RR7.22 (residual)**: the sweep's headline consequence — **no endpoint
-still names the swept thread at a queue boundary**.
-
-A corollary of the value description rather than a second fold argument: the
-queues are `removeThreadFromQueue` outputs, and those never name the removed
-thread at a boundary. -/
-theorem removeFromAllEndpointQueues_off_boundary
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (hNext : ∀ tcb, lookupTcb (spliceOutMidQueueNode st tid) tid = some tcb →
-      tcb.queueNext ≠ some tid)
-    (hPrev : ∀ tcb, lookupTcb (spliceOutMidQueueNode st tid) tid = some tcb →
-      tcb.queuePrev ≠ some tid)
-    (oid : SeLe4n.ObjId) (ep0 : Endpoint)
-    (hEp0 : (spliceOutMidQueueNode st tid).objects[oid]? = some (.endpoint ep0)) :
-    ((removeFromAllEndpointQueues st tid).objects.invExt) ∧
-      ∀ ep, (removeFromAllEndpointQueues st tid).objects[oid]? = some (.endpoint ep) →
-        threadOffQueueBoundaries tid ep := by
-  obtain ⟨hInv2, hVal⟩ := removeFromAllEndpointQueues_endpoint_value st tid hExt oid ep0 hEp0
-  refine ⟨hInv2, fun ep hep => ?_⟩
-  obtain ⟨hS, hR⟩ := hVal ep hep
-  obtain ⟨h1, h2⟩ := removeThreadFromQueue_off_boundary (spliceOutMidQueueNode st tid)
-    ep0.sendQ tid hNext hPrev
-  obtain ⟨h3, h4⟩ := removeThreadFromQueue_off_boundary (spliceOutMidQueueNode st tid)
-    ep0.receiveQ tid hNext hPrev
-  exact ⟨by rw [hS]; exact h1, by rw [hS]; exact h2, by rw [hR]; exact h3, by rw [hR]; exact h4⟩
-
-
-/-- **WS-RR RR7.22 (residual)**: the endpoint sweep writes only endpoints, so
-every TCB survives it verbatim. -/
-theorem removeFromAllEndpointQueues_tcb_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (t0 : TCB)
-    (h : (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t0)) :
-    (removeFromAllEndpointQueues st tid).objects[k]? = some (.tcb t0) := by
-  rw [removeFromAllEndpointQueues_eq_fold]
-  exact (ObjectStore.fold_preserves_of_lookup (spliceOutMidQueueNode st tid).objects
-    (spliceOutMidQueueNode st tid) (endpointSweepBody (spliceOutMidQueueNode st tid) tid)
-    (fun acc => acc.objects.invExt ∧ acc.objects[k]? = some (.tcb t0)) hExt ⟨hExt, h⟩
-    (by
-      rintro acc k' v' hGet ⟨hE, hA⟩
-      unfold endpointSweepBody
-      cases v' with
-      | endpoint ep =>
-        simp only
-        split
-        · split
-          · have hNe : k' ≠ k := by
-              intro hEq
-              have h2 : (spliceOutMidQueueNode st tid).objects[k']?
-                  = some (KernelObject.endpoint ep) := hGet
-              rw [hEq] at h2
-              have h3 : (spliceOutMidQueueNode st tid).objects[k]?
-                  = some (KernelObject.tcb t0) := h
-              rw [h3] at h2
-              cases h2
-            refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE, ?_⟩
-            show (acc.rewriteObject k' _ _).objects[k]? = _
-            rw [SystemState.rewriteObject_objects_ne acc k' k _ _ hNe hE]
-            exact hA
-          · exact ⟨hE, hA⟩
-        · exact ⟨hE, hA⟩
-      | _ => exact ⟨hE, hA⟩)).2
-
-/-- **WS-RR RR7.22 (residual)**: a TCB reading after the sweep is the one the
-sweep started from — the converse of the frame above, and what a conjunct stated
-over the post-state needs to reach back. -/
-theorem removeFromAllEndpointQueues_tcb_source (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (t' : TCB)
-    (h : (removeFromAllEndpointQueues st tid).objects[k]? = some (.tcb t')) :
-    (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t') := by
-  rw [removeFromAllEndpointQueues_eq_fold] at h
-  refine ((ObjectStore.fold_preserves_of_lookup (spliceOutMidQueueNode st tid).objects
-    (spliceOutMidQueueNode st tid) (endpointSweepBody (spliceOutMidQueueNode st tid) tid)
-    (fun acc => acc.objects.invExt ∧ ∀ t, acc.objects[k]? = some (.tcb t) →
-      (spliceOutMidQueueNode st tid).objects[k]? = some (.tcb t)) hExt
-    ⟨hExt, fun _ ht => ht⟩ ?_).2 t' h)
-  rintro acc k' v' hGet ⟨hE, hA⟩
-  unfold endpointSweepBody
-  cases v' with
-  | endpoint ep' =>
-    simp only
-    split
-    · split
-      · refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE, ?_⟩
-        intro t ht
-        by_cases hK : k' = k
-        · subst hK
-          have ht' := (SystemState.rewriteObject_objects_self acc k' _ _ hE).symm.trans ht
-          cases ht'
-        · have ht' := (SystemState.rewriteObject_objects_ne acc k' k _ _ hK hE).symm.trans ht
-          exact hA t ht'
-      · exact ⟨hE, hA⟩
-    · exact ⟨hE, hA⟩
-  | _ => exact ⟨hE, hA⟩
-
-/-- **WS-RR RR7.22 (residual)**: an endpoint reading after the sweep had an
-endpoint at the same key before it — the sweep invents no endpoints. -/
-theorem removeFromAllEndpointQueues_endpoint_source (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (ep : Endpoint)
-    (h : (removeFromAllEndpointQueues st tid).objects[k]? = some (.endpoint ep)) :
-    ∃ ep0, (spliceOutMidQueueNode st tid).objects[k]? = some (.endpoint ep0) := by
-  rw [removeFromAllEndpointQueues_eq_fold] at h
-  refine ((ObjectStore.fold_preserves_of_lookup (spliceOutMidQueueNode st tid).objects
-    (spliceOutMidQueueNode st tid) (endpointSweepBody (spliceOutMidQueueNode st tid) tid)
-    (fun acc => acc.objects.invExt ∧ ∀ e, acc.objects[k]? = some (.endpoint e) →
-      ∃ e0, (spliceOutMidQueueNode st tid).objects[k]? = some (.endpoint e0)) hExt
-    ⟨hExt, fun e he => ⟨e, he⟩⟩ ?_).2 ep h)
-  rintro acc k' v' hGet ⟨hE, hA⟩
-  unfold endpointSweepBody
-  cases v' with
-  | endpoint ep' =>
-    simp only
-    split
-    · split
-      · refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hE, ?_⟩
-        intro e he
-        by_cases hK : k' = k
-        · subst hK
-          exact ⟨ep', hGet⟩
-        · have he' := (SystemState.rewriteObject_objects_ne acc k' k _ _ hK hE).symm.trans he
-          exact hA e he'
-      · exact ⟨hE, hA⟩
-    · exact ⟨hE, hA⟩
-  | _ => exact ⟨hE, hA⟩
 
 end EndpointSweep
 
@@ -3535,206 +2387,5 @@ theorem cancelDonationArmOnCore_runCoresAgree {st st' : SystemState}
   · cases h; exact SystemState.RunCoresAgree.refl _
   · exact cancelBoundDonationOnCore_runCoresAgree hInv h
   · exact cancelDonatedDonationOnCore_runCoresAgree hInv h
-
--- ============================================================================
--- WS-ZA ZA6.33: the targeted dequeue's TCB and IPC frames
--- ============================================================================
-
-/-- **A TCB before the targeted dequeue is a TCB after it, at the same
-placement**: the splice rewrites only queue links, and the one endpoint rewrite
-lands on an endpoint key, which holds no TCB. -/
-theorem removeFromBlockingEndpoint_tcb_lookup
-    (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt)
-    (hPre : st.objects[k]? = some (.tcb t0)) :
-    (removeFromBlockingEndpoint st tid e).objects.invExt
-    ∧ ∃ t' : TCB,
-      (removeFromBlockingEndpoint st tid e).objects[k]? = some (.tcb t')
-      ∧ t'.placement = t0.placement := by
-  obtain ⟨t₁, hL1, hRw1⟩ := spliceOutMidQueueNode_tcb_lookup st tid k t0 hInv hPre
-  have hAff1 : t₁.placement = t0.placement :=
-    hRw1.field TCB.placement (fun _ _ _ _ _ _ _ => rfl)
-  have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  rcases removeFromBlockingEndpoint_cases st tid e with h | ⟨ep, hA, hE, h⟩ <;> rw [h]
-  · exact ⟨hInvS, t₁, hL1, hAff1⟩
-  · have hNe : e ≠ k := fun hek => by
-      subst hek; rw [hL1] at hE; cases hE
-    exact ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInvS, t₁,
-      (SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hInvS).trans hL1, hAff1⟩
-
-/-- **A key holding no TCB before the targeted dequeue holds none after it.** -/
-theorem removeFromBlockingEndpoint_no_tcb
-    (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
-    (hInv : st.objects.invExt)
-    (hNo : ∀ t : TCB, st.objects[tid.toObjId]? ≠ some (.tcb t)) :
-    (removeFromBlockingEndpoint st tid e).objects.invExt
-    ∧ ∀ t : TCB,
-      (removeFromBlockingEndpoint st tid e).objects[tid.toObjId]? ≠ some (.tcb t) := by
-  have hSplice : spliceOutMidQueueNode st tid = st :=
-    spliceOutMidQueueNode_eq_self_of_lookupTcb_none st tid
-      (lookupTcb_eq_none_of_no_tcb st tid hNo)
-  have hObj : (spliceOutMidQueueNode st tid).objects = st.objects := by rw [hSplice]
-  have hInvS : (spliceOutMidQueueNode st tid).objects.invExt := by rw [hObj]; exact hInv
-  have hNoS : ∀ t : TCB, (spliceOutMidQueueNode st tid).objects[tid.toObjId]? ≠ some (.tcb t) := by
-    rw [hObj]; exact hNo
-  rcases removeFromBlockingEndpoint_cases st tid e with h | ⟨ep, hA, hE, h⟩ <;> rw [h]
-  · exact ⟨hInvS, hNoS⟩
-  · refine ⟨SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hInvS, fun t ht => ?_⟩
-    by_cases hx : e = tid.toObjId
-    · subst hx
-      have hclash := (SystemState.rewriteObject_objects_self _ tid.toObjId _ _ hInvS).symm.trans ht
-      cases hclash
-    · exact hNoS t ((SystemState.rewriteObject_objects_ne _ e tid.toObjId _ _ hx hInvS).symm.trans ht)
-
-/-- **The targeted dequeue preserves `ipcInvariant`**: the splice writes TCBs and
-the one rewrite is an endpoint. -/
-theorem removeFromBlockingEndpoint_preserves_ipcInvariant
-    (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hIpc : ipcInvariant st) :
-    ipcInvariant (removeFromBlockingEndpoint st tid e) := by
-  have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  have hIpcS := spliceOutMidQueueNode_preserves_ipcInvariant st tid hInv hIpc
-  rcases removeFromBlockingEndpoint_cases st tid e with h | ⟨ep, hA, hE, h⟩ <;> rw [h]
-  · exact hIpcS
-  · exact ipcInvariant_insert_endpoint _ _ _ hInvS hIpcS
-
-/-- **No endpoint other than `e` names `tid` at a boundary of either queue** —
-the condition under which the store sweep and the targeted dequeue agree.  Under
-`queueHeadBlockedConsistent` and `endpointQueueTailBlockedConsistent` it holds
-of every thread blocked on `e` (`endpointBoundariesOnly_of_blocked`). -/
-def endpointBoundariesOnly (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) :
-    Prop :=
-  ∀ k ep, k ≠ e → st.objects[k]? = some (.endpoint ep) →
-    ep.sendQ.head ≠ some tid ∧ ep.sendQ.tail ≠ some tid ∧
-      ep.receiveQ.head ≠ some tid ∧ ep.receiveQ.tail ≠ some tid
-
-/-- The sweep's body is the identity at a key `k ≠ e` whose accumulator value is
-the spliced state's, when no endpoint but `e` names the thread. -/
-theorem endpointSweepBody_id_off (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) (hOnly : endpointBoundariesOnly st tid e)
-    (acc : SystemState) (k : SeLe4n.ObjId) (v : KernelObject) (hk : k ≠ e)
-    (hAcc : ∀ ep, acc.objects[k]? = some (.endpoint ep) →
-      (spliceOutMidQueueNode st tid).objects[k]? = some (.endpoint ep)) :
-    endpointSweepBody (spliceOutMidQueueNode st tid) tid acc k v = acc := by
-  unfold endpointSweepBody
-  cases v with
-  | endpoint _ =>
-    dsimp only
-    split
-    · rename_i ep hEp _
-      have hA := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
-      have hSt := (spliceOutMidQueueNode_nonTcb st tid hInv k _ (fun _ h => by cases h)).mp (hAcc ep hA)
-      obtain ⟨h1, h2, h3, h4⟩ := hOnly k ep hk hSt
-      have hG : (ep.sendQ.head == some tid || ep.sendQ.tail == some tid
-          || ep.receiveQ.head == some tid || ep.receiveQ.tail == some tid) = false := by
-        simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]; exact ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
-      rw [ite_eq_right (by rw [hG]; exact Bool.false_ne_true)]
-    · rfl
-  | _ => rfl
-
-/-- **The store sweep is the targeted dequeue** when no endpoint but `e` names
-the thread at a boundary (seL4's `tcbEPDequeue` is the sweep restricted to the
-one endpoint a blocked thread can be a boundary of). -/
-theorem removeFromAllEndpointQueues_eq_blocking (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (hOnly : endpointBoundariesOnly st tid e) :
-    removeFromAllEndpointQueues st tid = removeFromBlockingEndpoint st tid e := by
-  rw [removeFromAllEndpointQueues_eq_fold]
-  have hInvS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-  -- The targeted dequeue is the body run once at `e` on the spliced state.
-  have hT : ∀ x, removeFromBlockingEndpoint st tid e =
-      endpointSweepBody (spliceOutMidQueueNode st tid) tid (spliceOutMidQueueNode st tid) e
-        (.endpoint x) := by
-    intro x; unfold removeFromBlockingEndpoint endpointSweepBody; dsimp only
-    split <;> rename_i h <;> simp only [h]
-  cases hE : (spliceOutMidQueueNode st tid).objects[e]? with
-  | some o =>
-    cases o with
-    | endpoint ep0 =>
-      -- A rewrite at `e` keeps every other key, so the spliced state's values.
-      have hOffT : ∀ k, k ≠ e → ∀ ep,
-          (removeFromBlockingEndpoint st tid e).objects[k]? = some (.endpoint ep) →
-          (spliceOutMidQueueNode st tid).objects[k]? = some (.endpoint ep) := by
-        intro k hk ep h
-        rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨_, _, _, hc⟩ <;> rw [hc] at h
-        · exact h
-        · rwa [SystemState.rewriteObject_objects_ne _ _ _ _ _ (fun h' => hk h'.symm) hInvS] at h
-      have hQ := ObjectStore.fold_pointwise (spliceOutMidQueueNode st tid).objects
-        (spliceOutMidQueueNode st tid) (endpointSweepBody (spliceOutMidQueueNode st tid) tid)
-        (fun j acc => j = e → acc = spliceOutMidQueueNode st tid)
-        (fun j acc => j = e → acc = removeFromBlockingEndpoint st tid e) hInvS
-        (fun _ _ => rfl)
-        (fun acc k k' v' hne hPre hk => by
-          subst hk
-          rw [hPre rfl]
-          exact endpointSweepBody_id_off st tid k hInv hOnly _ k' v' (fun h => hne h.symm)
-            (fun _ h => h))
-        (fun acc k v hv hPre hk => by
-          subst hk
-          rw [hPre rfl]
-          rw [hE] at hv
-          cases hv
-          exact (hT ep0).symm)
-        (fun acc k k' v' hne hQ hk => by
-          subst hk
-          rw [hQ rfl]
-          exact endpointSweepBody_id_off st tid k hInv hOnly _ k' v' (fun h => hne h.symm)
-            (hOffT k' (fun h => hne h.symm)))
-        e (.endpoint ep0) (by exact hE)
-      exact hQ rfl
-    | _ =>
-      all_goals
-      have hNone : (spliceOutMidQueueNode st tid).getEndpoint? e = none := by
-        cases hG : (spliceOutMidQueueNode st tid).getEndpoint? e with
-        | none => rfl
-        | some ep =>
-          have := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hG
-          rw [hE] at this; cases this
-      have hTS : removeFromBlockingEndpoint st tid e = spliceOutMidQueueNode st tid := by
-        unfold removeFromBlockingEndpoint; dsimp only
-        rw [SystemState.getEndpointWitnessed?_eq_none hNone]
-      rw [hTS]
-      refine ObjectStore.fold_preserves_of_lookup (spliceOutMidQueueNode st tid).objects
-        (spliceOutMidQueueNode st tid) _ (fun acc => acc = spliceOutMidQueueNode st tid) hInvS rfl
-        (fun acc k v hv hAcc => ?_)
-      subst hAcc
-      by_cases hk : k = e
-      · subst hk
-        rw [hE] at hv
-        cases hv
-        unfold endpointSweepBody; rfl
-      · exact endpointSweepBody_id_off st tid e hInv hOnly _ k v hk (fun _ h => h)
-  | none =>
-    have hNone : (spliceOutMidQueueNode st tid).getEndpoint? e = none := by
-      cases hG : (spliceOutMidQueueNode st tid).getEndpoint? e with
-      | none => rfl
-      | some ep =>
-        have := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hG
-        rw [hE] at this; cases this
-    have hTS : removeFromBlockingEndpoint st tid e = spliceOutMidQueueNode st tid := by
-      unfold removeFromBlockingEndpoint; dsimp only
-      rw [SystemState.getEndpointWitnessed?_eq_none hNone]
-    rw [hTS]
-    refine ObjectStore.fold_preserves_of_lookup (spliceOutMidQueueNode st tid).objects
-      (spliceOutMidQueueNode st tid) _ (fun acc => acc = spliceOutMidQueueNode st tid) hInvS rfl
-      (fun acc k v hv hAcc => ?_)
-    subst hAcc
-    by_cases hk : k = e
-    · subst hk
-      rw [hE] at hv
-      cases hv
-    · exact endpointSweepBody_id_off st tid e hInv hOnly _ k v hk (fun _ h => h)
-
-/-- An endpoint reading after the targeted dequeue had an endpoint at the same
-key before it. -/
-theorem removeFromBlockingEndpoint_endpoint_source (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hExt : (spliceOutMidQueueNode st tid).objects.invExt)
-    (k : SeLe4n.ObjId) (ep : Endpoint)
-    (h : (removeFromBlockingEndpoint st tid e).objects[k]? = some (.endpoint ep)) :
-    ∃ ep0, (spliceOutMidQueueNode st tid).objects[k]? = some (.endpoint ep0) := by
-  rcases removeFromBlockingEndpoint_cases st tid e with hc | ⟨ep1, hA, hE, hc⟩ <;> rw [hc] at h
-  · exact ⟨ep, h⟩
-  · by_cases hNe : e = k
-    · subst hNe; exact ⟨ep1, hE⟩
-    · rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hNe hExt] at h; exact ⟨ep, h⟩
 
 end SeLe4n.Kernel

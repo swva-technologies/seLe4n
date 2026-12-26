@@ -23,6 +23,7 @@ import SeLe4n.Kernel.RobinHood.Bridge
 import SeLe4n.Kernel.IPC.CrossCore.SuspendFootprint
 import SeLe4n.Kernel.SchedContext.SchedContextFootprint
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.Helpers
 import SeLe4n.Testing.BootCoreOps
 
 /-!
@@ -149,8 +150,7 @@ open SeLe4n.Testing
 #check @cancelBoundDonationOnCore_replenishQueue_purged
 
 -- SM6.E cleanup-primitive invExt lemmas (CleanupPreservation):
-#check @spliceOutMidQueueNode_preserves_objects_invExt
-#check @removeFromAllEndpointQueues_preserves_objects_invExt
+#check @removeFromEndpointWaitQueue_preserves_objects_invExt
 #check @removeFromNotificationWaitQueue_preserves_objects_invExt
 #check @cancelDonatedDonationOnCore_preserves_objects_invExt
 #check @cancelDonationArmOnCore_ok
@@ -162,8 +162,7 @@ open SeLe4n.Testing
 -- per-key lookup keystones, ipcInvariant preservation, observational
 -- atomicity, live per-core suspend, and the SGI deschedule rule.
 #check @SeLe4n.Kernel.RobinHood.RHTable.fold_preserves_of_lookup
-#check @spliceOutMidQueueNode_tcb_lookup
-#check @removeFromAllEndpointQueues_tcb_lookup
+#check @removeFromEndpointWaitQueue_tcb_lookup
 #check @removeFromNotificationWaitQueue_tcb_lookup
 #check @cancelIpcBlocking_tcb_lookup
 #check @cancelIpcBlocking_getTcb?_none
@@ -206,7 +205,6 @@ open SeLe4n.Testing
 -- PR #831 review 4: running-core resolution + write-set-honest sweeps.
 #check @Lifecycle.Suspend.runningCoreOf?
 #check @SeLe4n.Kernel.CoreDispatch.currentScan_boot_of_single_core
-#check @queueSpliceNeighbors?
 
 -- Audit closure: the sorted same-kind scheduler-lock segment (a three-endpoint
 -- `sortedSchedCoreTriple` until WS-RR RR8.12 made the arity an argument),
@@ -225,75 +223,15 @@ open SeLe4n.Testing
 -- not a fold invariant; `RHTable.fold_pointwise` is the lemma that establishes
 -- a pointwise one, and the sweep body is named so a proof can quantify over it.
 #check @SeLe4n.Kernel.RobinHood.RHTable.fold_pointwise
-#check @endpointSweepBody
-#check @removeFromAllEndpointQueues_eq_fold
-#check @threadOffQueueBoundaries
-#check @removeThreadFromQueue_off_boundary
-#check @removeFromAllEndpointQueues_off_boundary
-#check @removeFromAllEndpointQueues_endpoint_value
-#check @removeFromAllEndpointQueues_tcb_frame
-#check @removeFromAllEndpointQueues_tcb_source
-#check @removeFromAllEndpointQueues_endpoint_source
 -- The mid-queue splice's own per-key readings: what it installs at the two
 -- neighbours, and what it leaves everywhere else.
-#check @tcbQueueLinkRewrite
-#check @queueNeighbourPatch
-#check @spliceOutMidQueueNode_eq_patches
-#check @spliceOutMidQueueNode_tcb_backward
-#check @spliceOutMidQueueNode_nonTcb
-#check @spliceOutMidQueueNode_victim_tcb
-#check @spliceOutMidQueueNode_next_queuePrev
-#check @spliceOutMidQueueNode_prev_queueNext
-#check @spliceOutMidQueueNode_queuePrev_frame
-#check @spliceOutMidQueueNode_queueNext_frame
 -- WS-RR RR7.22 (residual): the queue shape across sweep-then-restore, and the
 -- three facts `ipcInvariantFull` does not entail, stated rather than assumed.
-#check @queueBoundaryCoherentAt
-#check @sweptThreadBoundaryCoherent
-#check @sweptPredecessorBlocked
-#check @sweptSuccessorAnchored
-#check @sweptThreadQueueCoherent
-#check @queueBoundaryCoherentAt_of_off_boundary
-#check @sweptQueue_wellFormed
 #check @restoredTcb
 #check @restoredTcb_eq
-#check @sweptAndRestored
-#check @sweptAndRestored_tcb_iff
-#check @sweptAndRestored_victim_tcb
-#check @sweptAndRestored_tcbQueueLinkIntegrity
-#check @sweptAndRestored_edge_source
-#check @sweptAndRestored_path_transport
-#check @sweptAndRestored_tcbQueueChainAcyclic
-#check @sweptAndRestored_dualQueueSystemInvariant
 -- WS-RR RR7.22 (residual): the sharp pointwise reading and the transports.
-#check @sweptAndRestored_tcb_pullback
-#check @sweptAndRestored_tcb_value
-#check @sweptAndRestored_tcb_forward
-#check @sweptAndRestored_no_next_to_victim
-#check @sweptAndRestored_endpoint_queues
-#check @sweptAndRestored_endpoint_forward
-#check @sweptAndRestored_membership_witness
-#check @sweptAndRestored_nonTcbNonEndpoint
-#check @sweptAndRestored_sameSchedContextBindings
-#check @sweptAndRestored_timeoutBudgetFrame
-#check @sweptAndRestored_donationOwnerFrame
-#check @sweptAndRestored_replyLinkageFrame
 -- WS-RR RR7.22 (residual): every conjunct of `ipcInvariantFull`, then the bundle
 -- and the live cancellation arm it covers.
-#check @sweptAndRestored_ipcInvariant
-#check @sweptAndRestored_badgeWellFormed
-#check @sweptAndRestored_allPendingMessagesBounded
-#check @sweptAndRestored_blockedThreadsPendingMessageConsistent
-#check @sweptAndRestored_donationChainAcyclic
-#check @sweptAndRestored_queueNextTargetBlocked
-#check @sweptAndRestored_queueNextBlockingConsistent
-#check @sweptAndRestored_endpointQueueNoDup
-#check @sweptAndRestored_ipcStateQueueMembershipConsistent
-#check @sweptAndRestored_queueHeadBlockedConsistent
-#check @sweptAndRestored_endpointQueueTailBlockedConsistent
-#check @sweptAndRestored_replyCallerLinkage
-#check @sweptAndRestored_pendingReceiveReplyWellFormed
-#check @sweptAndRestored_preserves_ipcInvariantFull
 #check @cancelIpcBlocking_endpoint_arm_eq
 #check @cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull
 #check @replyObject_none_of_not_blockedOnReply
@@ -302,15 +240,10 @@ open SeLe4n.Testing
 #check @purgedAndRestored_nonNotification
 #check @removeFromNotificationWaitQueue_notification_badge
 #check @purgedAndRestored
-#check @sweptThreadOffQueueChains
 #check @purgedAndRestored_tcb_backward
 #check @purgedAndRestored_tcb_forward
 #check @purgedAndRestored_victim_tcb
 #check @purgedAndRestored_tcb_pullback
-#check @purgedAndRestored_tcb_links
-#check @purgedAndRestored_tcb_links_forward
-#check @purgedAndRestored_path_transport
-#check @purgedAndRestored_dualQueueSystemInvariant
 #check @purgedAndRestored_sameSchedContextBindings
 #check @purgedAndRestored_timeoutBudgetFrame
 #check @purgedAndRestored_donationOwnerFrame
@@ -322,14 +255,6 @@ open SeLe4n.Testing
 #check @purgedAndRestored_donationChainAcyclic
 #check @purgedAndRestored_pendingReceiveReplyWellFormed
 #check @purgedAndRestored_replyCallerLinkage
-#check @purgedAndRestored_victim_off_endpoint_boundaries
-#check @purgedAndRestored_queueHeadBlockedConsistent
-#check @purgedAndRestored_endpointQueueTailBlockedConsistent
-#check @purgedAndRestored_edge_avoids_victim
-#check @purgedAndRestored_queueNextTargetBlocked
-#check @purgedAndRestored_queueNextBlockingConsistent
-#check @purgedAndRestored_endpointQueueNoDup
-#check @purgedAndRestored_ipcStateQueueMembershipConsistent
 #check @purgedAndRestored_preserves_ipcInvariantFull
 #check @cancelIpcBlocking_notification_arm_eq
 #check @cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull
@@ -394,13 +319,7 @@ open SeLe4n.Testing
 -- victim's own splice neighbours are declared on the arm that splices and on no
 -- other, which is what takes the reply arm from ten members to eight and is
 -- checked in both directions.
-#check @cancelArmSpliceNeighbors?
-#check @cancelArmSpliceNeighbors?_of_blockedEndpoint
-#check @cancelArmSpliceNeighbors?_of_blockedNotification
-#check @cancelArmSpliceNeighbors?_of_unqueued
 #check @lockSet_cancelIpcBlockingOnCore_replyArm_eq
-#check @lockSet_cancelIpcBlockingOnCore_endpointArm_covers_prev
-#check @lockSet_cancelIpcBlockingOnCore_endpointArm_covers_next
 #check @lockSet_cancelIpcBlockingOnCore_notificationArm_ring_write_mem
 #check @lockSet_cancelIpcBlockingOnCore_size_le_ten
 #check @lockSet_cancelIpcBlockingOnCore_size_le_of_no_donation
@@ -414,9 +333,6 @@ open SeLe4n.Testing
 #check @consumeReplyLink_other_tcb_eq
 -- ...and the general reply-arm frame, with the reclaim live: the steps
 -- stated OUTSIDE their write sets, and the composite over them.
-#check @endpointQueueRemove_ok_getEndpoint?
-#check @endpointQueueRemove_eq_patches
-#check @endpointQueueRemove_objects_ne
 #check @returnDonatedSchedContext_other_tcb_eq
 #check @cancelIpcBlocking_replyArm_tcb_frame
 -- The timeout abort's own facts: the abort succeeds on a queued waiter and
@@ -573,30 +489,20 @@ arm, applied — the shape a caller sees. -/
 example (ep : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
     (hBlocked : tcb.ipcState = .blockedOnSend ep)
-    (hBundle : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st)
-    (hCoh : sweptThreadQueueCoherent st victim) :
+    (hBundle : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   cancelIpcBlocking_endpointArm_preserves_ipcInvariantFull st victim tcb ep hInv hLookup
-    (Or.inl hBlocked) hBundle hBudgets hCoh
-
-/-- WS-RR RR7.22 (residual): the boundary clause costs a caller nothing on an
-endpoint the swept thread does not bound — which is every endpoint but the one it
-is being cancelled out of. -/
-example (q : IntrusiveQueue)
-    (hH : q.head ≠ some victim) (hT : q.tail ≠ some victim) :
-    queueBoundaryCoherentAt q victim tcb :=
-  queueBoundaryCoherentAt_of_off_boundary q victim tcb hH hT
+    (Or.inl hBlocked) hBundle hBudgets
 
 /-- WS-RR RR7.22 (residual): the whole bundle across the cancellation's
 notification arm, applied. -/
 example (n : SeLe4n.ObjId)
     (hInv : st.objects.invExt) (hLookup : lookupTcb st victim = some tcb)
     (hBlocked : tcb.ipcState = .blockedOnNotification n)
-    (hBundle : ipcInvariantFull st)
-    (hOff : sweptThreadOffQueueChains st victim) :
+    (hBundle : ipcInvariantFull st) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   cancelIpcBlocking_notificationArm_preserves_ipcInvariantFull st victim tcb n hInv hLookup
-    hBlocked hBundle hOff
+    hBlocked hBundle
 
 /-- WS-RR RR7.22 (residual, remediation): after the corrected reply arm no thread
 holds a SchedContext donated by the cancelled caller — the invariant premise the
@@ -639,14 +545,13 @@ example (ep : SeLe4n.ObjId)
     (hBlocked : tcb.ipcState = .blockedOnReply ep)
     (hBundle : ipcInvariantFull st) (hChain : donationChainWellFormed st)
     (hBudgets : allTimeoutBudgetsNone st)
-    (hOff : sweptThreadOffQueueChains st victim)
     (hOwed : ∀ rid, tcb.replyObject = some rid → replyFrameHeadHolderDonation st rid victim)
     (hHolder : donatedContextIsOwnerFrameHead st victim)
     (hStack : cancelDonationStackValid st victim tcb) :
     ipcInvariantFull (Lifecycle.Suspend.cancelIpcBlocking st victim tcb) :=
   cancelIpcBlocking_replyArm_preserves_ipcInvariantFull st victim tcb ep hInv hLookup
     hBlocked hBundle (cancelDonationResolves_of_chainWellFormed st victim tcb hChain)
-    (hBudgets victim tcb (lookupTcb_some_objects st victim tcb hLookup)) hOff hOwed hHolder hStack
+    (hBudgets victim tcb (lookupTcb_some_objects st victim tcb hLookup)) hOwed hHolder hStack
 
 /-- **WS-RR RR8.7**: and the arm *is* that composition — reclaim, splice, then the
 teardown pair — by `rfl`, so a step inserted or reordered fails to elaborate rather
@@ -747,13 +652,13 @@ private def runEndpointCancelChecks : IO Unit := do
       -- The victim's IPC teardown: .ready + cleared queue links.
       assertBool "victim ipcState is .ready after cancellation"
         (match st'.getTcb? victimTid with
-         | some t => decide (t.ipcState = .ready ∧ t.queuePrev = none ∧ t.queueNext = none)
+         | some t => decide (t.ipcState = .ready ∧ t.waitPrev = none ∧ t.waitNext = none)
          | none => false)
       -- The endpoint's send queue no longer references the victim.
       assertBool "endpoint send queue is emptied of the victim"
         (match st'.objects[epId]? with
          | some (.endpoint ep) =>
-             decide (ep.sendQ.head ≠ some victimTid ∧ ep.sendQ.tail ≠ some victimTid)
+             decide (ep.sendHead ≠ some victimTid ∧ SeLe4n.Testing.ringTail st' ep ≠ some victimTid)
          | _ => false)
       -- Object-level fidelity: same objects as the single-core teardown.
       assertBool "cross-core post-objects = single-core cancelIpcBlocking objects"
@@ -844,8 +749,8 @@ private def stReplyBlockedStaleLinks : SystemState :=
     |>.withObject ownerTid.toObjId (.tcb (mkTcb 713 20 none))
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
         replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-        queuePrevCode := SeLe4n.ThreadId.linkCode (some bystanderTid),
-        queueNextCode := SeLe4n.ThreadId.linkCode (some ownerTid) } (.blockedOnReply epId)))
+        waitPrevCode := SeLe4n.ThreadId.linkCode (some bystanderTid),
+        waitNextCode := SeLe4n.ThreadId.linkCode (some ownerTid) } (.blockedOnReply epId)))
     |>.build)
 
 private def runReplyCancelChecks : IO Unit := do
@@ -888,12 +793,14 @@ private def runReplyCancelChecks : IO Unit := do
   -- either resolver.
   let staleTcb := victimTcb stReplyBlockedStaleLinks
   assertBool "setup: the reply-blocked victim carries stale queue links"
-    (decide (staleTcb.queuePrev = some bystanderTid
-      ∧ staleTcb.queueNext = some ownerTid))
-  assertBool "the summed resolver still reads them (it is not arm-aware)"
-    (decide (queueSpliceNeighbors? staleTcb = (some bystanderTid, some ownerTid)))
-  assertBool "the ARM-selected resolver answers (none, none) on the reply arm"
-    (decide (cancelArmSpliceNeighbors? staleTcb = (none, none)))
+    (decide (staleTcb.waitPrev = some bystanderTid
+      ∧ staleTcb.waitNext = some ownerTid))
+  assertBool "the TCB's own ring neighbours still name them (they are not arm-aware)"
+    (decide (staleTcb.ringNeighbours.waitPrev = some bystanderTid
+      ∧ staleTcb.ringNeighbours.waitNext = some ownerTid))
+  assertBool "the ARM-selected resolver names no neighbour on the reply arm"
+    (decide ((cancelArmRingNeighbours staleTcb).waitPrev = none
+      ∧ (cancelArmRingNeighbours staleTcb).waitNext = none))
   let lsStale := lockSet_cancelIpcBlockingOnCore stReplyBlockedStaleLinks victimTid
   assertBool "no neighbour TCB write lock in the reply arm's footprint"
     (decide ((tcbLock bystanderTid, AccessMode.write) ∉ lsStale.pairs))
@@ -1182,35 +1089,24 @@ private def runMidQueueSpliceChecks : IO Unit := do
       assertBool "setup: send queue spans prev..next with the victim mid-queue"
         (match st.objects[epId]?, st.getTcb? victimTid with
          | some (.endpoint ep), some vt =>
-             decide (ep.sendQ.head = some prevTid ∧ ep.sendQ.tail = some nextTid
-               ∧ vt.queuePrev = some prevTid ∧ vt.queueNext = some nextTid)
+             decide (ep.sendHead = some prevTid ∧ SeLe4n.Testing.ringTail st ep = some nextTid
+               ∧ vt.waitPrev = some prevTid ∧ vt.waitNext = some nextTid)
          | _, _ => false)
       let tcb := victimTcb st
       let (st', _) := cancelIpcBlockingOnCore victimTid tcb bootCoreId st
       -- The interior links are re-spliced around the removed victim.
-      assertBool "predecessor's queueNext is patched to the successor"
+      assertBool "predecessor's waitNext is patched to the successor"
         (match st'.getTcb? prevTid with
-         | some t => decide (t.queueNext = some nextTid)
+         | some t => decide (t.waitNext = some nextTid)
          | none => false)
-      assertBool "successor's queuePrev is patched to the predecessor"
+      assertBool "successor's waitPrev is patched to the predecessor"
         (match st'.getTcb? nextTid with
-         | some t => decide (t.queuePrev = some prevTid)
+         | some t => decide (t.waitPrev = some prevTid)
          | none => false)
-      -- WS-OD OD3.9: and its `queuePPrev` with it.  The check above passed
-      -- before the fix, because it asked about the field the splice wrote;
-      -- `queuePPrev` is the field the splice *should* have written and the one
-      -- `endpointQueueRemoveDual` validates.
-      assertBool "successor's queuePPrev is patched to the predecessor"
-        (match st'.getTcb? nextTid with
-         | some t => decide (t.queuePPrev = some (.tcbNext prevTid))
-         | none => false)
-      -- WS-OD OD3.9 (the consequence, end to end): with a stale `queuePPrev`
-      -- the successor failed `pprevConsistent` and could never leave the
-      -- endpoint queue again -- so every later bound-notification delivery to
-      -- it returned `.illegalState`.  Suspending the thread *ahead* of a
-      -- passive server was therefore an authority-crossing denial of service
-      -- on that server.  The dual removal is the operation that reads the
-      -- field, so the regression is stated as that operation succeeding.
+      -- WS-OD OD3.9 (the consequence, end to end): a splice that left the
+      -- successor's links stale could leave it unable to leave the endpoint
+      -- queue again, an authority-crossing denial of service on a passive
+      -- server behind it.  The regression is stated as the removal succeeding.
       assertBool "the successor can still be dequeued by the dual removal"
         (match endpointQueueRemoveDual epId false nextTid st' with
          | .ok _ => true
@@ -1220,12 +1116,11 @@ private def runMidQueueSpliceChecks : IO Unit := do
         (match endpointQueueRemoveDual epId false prevTid st' with
          | .ok _ => true
          | .error _ => false)
-      -- Head/tail survive; the queue-mates stay blocked and keep their homes
-      -- (the `spliceOutMidQueueNode_tcb_lookup` frame, operationally).
+      -- Head/tail survive; the queue-mates stay blocked and keep their homes.
       assertBool "send-queue head/tail still span prev..next"
         (match st'.objects[epId]? with
          | some (.endpoint ep) =>
-             decide (ep.sendQ.head = some prevTid ∧ ep.sendQ.tail = some nextTid)
+             decide (ep.sendHead = some prevTid ∧ SeLe4n.Testing.ringTail st' ep = some nextTid)
          | _ => false)
       assertBool "queue-mates keep their ipcState and cpuAffinity"
         (match st'.getTcb? prevTid, st'.getTcb? nextTid with
@@ -1344,8 +1239,9 @@ private def runSendReceiveCancelChecks : IO Unit := do
   IO.println "--- §3.13 SM6.E cancel send-/receive-blocked victims ---"
   let stSend :=
     (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint (Endpoint.ofQueues { head := some victimTid, tail := some victimTid } {}))
-      |>.withObject victimTid.toObjId (.tcb ((mkTcb 710 30 (some core1)).setIpcState (.blockedOnSend epId)))
+      |>.withObject epId (.endpoint ({ waitHeadCode := victimTid.word } : Endpoint))
+      |>.withObject victimTid.toObjId (.tcb (SeLe4n.Testing.aloneOnRing
+          ((mkTcb 710 30 (some core1)).setIpcState (.blockedOnSend epId))))
       |>.build)
   let (stS, sgiS) := cancelIpcBlockingOnCore victimTid (victimTcb stSend) bootCoreId stSend
   assertBool "send-blocked cancel: victim .ready, no SGI, send queue emptied"
@@ -1355,12 +1251,13 @@ private def runSendReceiveCancelChecks : IO Unit := do
           | none => false)
       && (match stS.objects[epId]? with
           | some (.endpoint ep) =>
-              decide (ep.sendQ.head ≠ some victimTid ∧ ep.sendQ.tail ≠ some victimTid)
+              decide (ep.sendHead ≠ some victimTid ∧ SeLe4n.Testing.ringTail stS ep ≠ some victimTid)
           | _ => false))
   let stRecv :=
     (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint (Endpoint.ofQueues {} { head := some victimTid, tail := some victimTid }))
-      |>.withObject victimTid.toObjId (.tcb ((mkTcb 710 30 (some core1)).setIpcState (.blockedOnReceive epId)))
+      |>.withObject epId (.endpoint ({ waitHeadCode := victimTid.word, receiversWait := true } : Endpoint))
+      |>.withObject victimTid.toObjId (.tcb (SeLe4n.Testing.aloneOnRing
+          ((mkTcb 710 30 (some core1)).setIpcState (.blockedOnReceive epId))))
       |>.build)
   let (stR, sgiR) := cancelIpcBlockingOnCore victimTid (victimTcb stRecv) bootCoreId stRecv
   assertBool "receive-blocked cancel: victim .ready, no SGI, receive queue emptied"
@@ -1370,7 +1267,7 @@ private def runSendReceiveCancelChecks : IO Unit := do
           | none => false)
       && (match stR.objects[epId]? with
           | some (.endpoint ep) =>
-              decide (ep.receiveQ.head ≠ some victimTid ∧ ep.receiveQ.tail ≠ some victimTid)
+              decide (ep.recvHead ≠ some victimTid ∧ SeLe4n.Testing.ringTail stR ep ≠ some victimTid)
           | _ => false))
 
 -- ----------------------------------------------------------------------------
@@ -1812,8 +1709,8 @@ private def runUnblockFrameStagingChecks : IO Unit := do
     (match (restoreToReady stReady victimTid).getTcb? victimTid,
            (restoreToReadyCancelled stReady victimTid).getTcb? victimTid with
      | some a, some b =>
-         decide (a.ipcState = b.ipcState ∧ a.queuePrev = b.queuePrev
-                 ∧ a.queueNext = b.queueNext ∧ a.queuePPrev = b.queuePPrev
+         decide (a.ipcState = b.ipcState ∧ a.waitPrev = b.waitPrev
+                 ∧ a.waitNext = b.waitNext
                  ∧ a.pendingReceiveReply = b.pendingReceiveReply
                  ∧ b.registerContext.pc ≠ a.registerContext.pc
                  ∧ b.threadState = .Restart)
@@ -2198,7 +2095,7 @@ private def stStrandedHolderReclaim : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint
-          (Endpoint.ofQueues { head := some serverTid, tail := some serverTid } {}))
+          ({ waitHeadCode := serverTid.word } : Endpoint))
       |>.withObject rId.toObjId (.reply
           { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), nextFrameCode := 0, headOfCode := scId.word })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
@@ -2208,7 +2105,8 @@ private def stStrandedHolderReclaim : SystemState :=
       |>.withObject serverTid.toObjId (.tcb (TCB.setIpcState { mkTcb 716 50 (some core2) with
           threadState := .BlockedCall,
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid),
-          queuePPrevTag := .endpointHead } (.blockedOnCall epId)))
+          waitPrevCode := serverTid.word, waitNextCode := serverTid.word,
+          runLeadPrevCode := serverTid.word, runLeadNextCode := serverTid.word } (.blockedOnCall epId)))
       |>.withObject scId.toObjId (.schedContext (mkStackedSc (some serverTid) (some rId)))
       |>.build)
   withReleaseEntryOnCore base core2 scId 42

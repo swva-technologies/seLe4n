@@ -27,44 +27,6 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
 
-namespace RecordsEndpointFrame
-
-/-- One queue neighbour's endpoint-queue links patched. -/
-theorem neighbourPatch (st : SystemState) (nid? : Option SeLe4n.ThreadId) (upd : TCB → TCB)
-    (hU : ∀ t, (upd t).recordView.core = t.recordView.core)
-    (hN : ∀ t, (upd t).ringLinks = t.ringLinks)
-    (hInv : st.objects.invExt) :
-    RecordsEndpointFrame st { st with objects := queueNeighbourPatch st.objects nid? upd } := by
-  unfold queueNeighbourPatch
-  split
-  · exact of_objects_eq hInv rfl rfl
-  · split
-    · rename_i t h
-      exact insert hInv (by rw [h]; simp [hU]) (by rw [h]; simp [recordNtfnViewOf, hN])
-    · exact of_objects_eq hInv rfl rfl
-
-/-- **The endpoint-queue removal keeps every core view and the notification
-queues**: two neighbour patches, an endpoint rewrite and the removed thread's
-links cleared. -/
-theorem endpointQueueRemove {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
-    {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    RecordsEndpointFrame st st' := by
-  obtain ⟨ep, ep', tcb, hEp, hT, rfl⟩ := endpointQueueRemove_objects_eq h
-  have hTo := lookupTcb_some_objects st tid tcb hT
-  have F1 := neighbourPatch st tcb.queuePrev (queueUnlinkPredecessor tcb) (fun _ => rfl)
-    (fun _ => rfl) hInv
-  have F2 := F1.andThen fun h =>
-    neighbourPatch _ tcb.queueNext (queueUnlinkSuccessor tcb) (fun _ => rfl)
-      (fun _ => rfl) h
-  have F3 := F2.andThen fun h => insert (k := endpointId) (o := .endpoint ep') h
-    (by rw [F2.core.views, hEp]; rfl) (by rw [F2.ntfnViews, hEp]; rfl)
-  exact F3.andThen fun h => insert (k := tid.toObjId)
-    (o := .tcb (tcbWithQueueLinks tcb none none none)) h (by rw [F3.core.views, hTo]; rfl)
-    (by rw [F3.ntfnViews, hTo]; rfl)
-
-end RecordsEndpointFrame
-
 namespace RecordsStep
 
 /-- **The IPC abort**: the queue removal, then the aborted thread made `.ready`
@@ -85,7 +47,7 @@ theorem abortPendingIpcOnEndpoint {epId : SeLe4n.ObjId} {isReceiveQ : Bool}
       · cases h
       · rename_i hS
         cases h
-        have F := (RecordsEndpointFrame.endpointQueueRemove hInv hR).core
+        have F := RecordsCoreFrame.endpointQueueRemove hInv hR
         refine ⟨(of_coreFrame F).trans (storeObject_tcb F.invExt (lookupTcb_some_objects _ _ _ hT) hS
           (TcbStaysParked.of_noFault ?_)), fun x hx => ?_⟩
         · exact TCB.pendingFault_setPendingFault _ none

@@ -55,7 +55,7 @@ theorem endpointCall_preserves_ipcInvariant
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's
@@ -152,7 +152,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's
@@ -197,7 +197,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
                     have hNePair : x ≠ pair.1 := by
                       have hHeadEq := endpointQueuePopHead_returns_head endpointId true st ep pair.1 pair.2.2 hObj hPop
-                      simp at hHeadEq
+                      simp only [Endpoint.headOf, ↓reduceIte] at hHeadEq
                       intro hEq; rw [hEq] at hCurr
                       have := hCurrNotHead; simp [currentNotEndpointQueueHead, hCurr] at this
                       exact (this endpointId ep hObj).1 hHeadEq
@@ -312,7 +312,7 @@ theorem endpointCall_preserves_schedulerInvariantBundle
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
                     have hNePair : x ≠ pair.1 := by
                       have hHeadEq := endpointQueuePopHead_returns_head endpointId true st ep pair.1 pair.2.2 hObj hPop
-                      simp at hHeadEq
+                      simp only [Endpoint.headOf, ↓reduceIte] at hHeadEq
                       intro hEq; rw [hEq] at hCurr
                       have := hCurrNotHead; simp [currentNotEndpointQueueHead, hCurr] at this
                       exact (this endpointId ep hObj).1 hHeadEq
@@ -401,7 +401,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's
@@ -693,7 +693,7 @@ theorem endpointCall_blocked_stays_blocked
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's

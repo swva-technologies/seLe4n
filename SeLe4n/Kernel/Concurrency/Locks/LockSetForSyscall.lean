@@ -65,7 +65,6 @@ model-level property: the SM3 theorems apply to the transition the
 kernel actually runs. See `rust/sele4n-hal/src/kernel_entry.rs`.
 -/
 
-
 namespace SeLe4n.Kernel.Concurrency
 
 open SeLe4n
@@ -734,7 +733,7 @@ theorem lockSetForSyscall_send_covers_queueNeighbour
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
-    (hq : sendSideQueueStructureNeighbor? st endpointId = some q)
+    (hq : (sendSideQueueStructureNeighbours st endpointId ops.caller).Names q)
     (hDecl : lockSetForSyscall .send ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
   rw [lockSetForSyscall_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
@@ -809,7 +808,7 @@ theorem lockSetForSyscall_call_covers_queueNeighbour
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
-    (hq : sendSideQueueStructureNeighbor? st endpointId = some q)
+    (hq : (sendSideQueueStructureNeighbours st endpointId ops.caller).Names q)
     (hDecl : lockSetForSyscall .call ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
   rw [lockSetForSyscall_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
@@ -930,8 +929,8 @@ theorem lockSetForSyscall_receive_covers_queueNeighbour
     (endpointId : ObjId) (S : LockSet) (q : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
-    (hq : receiveSideQueueStructureNeighbor? (SeLe4n.Kernel.receiveLegState st ops.caller)
-      endpointId = some q)
+    (hq : (receiveSideQueueStructureNeighbours (SeLe4n.Kernel.receiveLegState st ops.caller)
+      endpointId ops.caller).Names q)
     (hDecl : lockSetForSyscall .receive ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
   rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
@@ -1151,7 +1150,7 @@ theorem lockSetForSyscall_replyRecv_covers_queueNeighbour
     (hEp : ops.targetObject = some endpointId)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
-    (hq : receiveSideQueueStructureNeighbor? st endpointId = some q)
+    (hq : (receiveSideQueueStructureNeighbours st endpointId ops.caller).Names q)
     (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
   rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
@@ -1238,8 +1237,8 @@ theorem lockSetForSyscall_notificationSignal_covers_writes
   apply mem_write_lockSetExtendOpt
   unfold lockSet_notificationSignalOnCore
   cases boundDeliveryTarget? st notificationId with
-  | none => exact lockSet_notificationSignal_notification_write_mem _ _ _ _ _ _ _ _
-  | some _ => exact lockSet_notificationSignal_notification_write_mem _ _ _ _ _ _ _ _
+  | none => exact lockSet_notificationSignal_notification_write_mem ..
+  | some _ => exact lockSet_notificationSignal_notification_write_mem ..
 
 /-- WS-SX SX8.2: **and the context seL4's `sendSignal` donates**, where its
 guard holds on the entry state for the thread the signal wakes. -/
@@ -1278,35 +1277,28 @@ theorem lockSetForSyscall_notificationSignal_covers_boundDelivery
          mem_write_lockSetExtendOpt _ _ _
            (lockSet_notificationSignalOnCore_bound_endpoint_write_mem _ _ _ _ _ _ hBound)⟩
 
-/-- **WS-OD OD3.10**: and the two queue neighbours the dequeue relinks.
+/-- **WS-OD OD3.10, WS-WQ**: and the ring neighbours the dequeue relinks.
 
 The pair above is the *principals* of the bound delivery; this is its
-*structure*.  `endpointQueueRemoveDual` writes the removed thread's predecessor
-and successor TCBs, and until this row the footprint the bracket acquires named
-neither -- so a `.notificationSignal` on one core and a `.tcbSuspend` of a
-queue-mate on another were provably disjoint while both writing the same TCB.
-Each neighbour is conditioned on the bound TCB actually having one, because a
-bound TCB at the head of its queue has no predecessor and one at the tail no
-successor. -/
-theorem lockSetForSyscall_notificationSignal_covers_spliceNeighbors
+*structure*.  `endpointQueueRemoveDual` writes the removed thread's ring
+neighbours (its two wait links and its two run-leader links), so a
+`.notificationSignal` on one core and a `.tcbSuspend` of a queue-mate on another
+cannot both write one TCB without contending for its lock. -/
+theorem lockSetForSyscall_notificationSignal_covers_boundRing
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet) (boundTcb : ThreadId) (epId : ObjId)
-    (boundTcbObj : TCB)
+    (boundTcbObj : TCB) (q : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId)
     (hBound : boundDeliveryTarget? st notificationId = some (boundTcb, epId))
     (hBoundTcb : st.getTcb? boundTcb = some boundTcbObj)
+    (hq : boundTcbObj.ringNeighbours.Names q)
     (hDecl : lockSetForSyscall .notificationSignal ops st = some S) :
-    (∀ p, boundTcbObj.queuePrev = some p → (tcbLock p, AccessMode.write) ∈ S.pairs) ∧
-    (∀ n, boundTcbObj.queueNext = some n → (tcbLock n, AccessMode.write) ∈ S.pairs) := by
+    (tcbLock q, AccessMode.write) ∈ S.pairs := by
   rw [lockSetForSyscall_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
-  exact ⟨fun p hp => mem_write_lockSetExtendOpt _ _ _
-           (lockSet_notificationSignalOnCore_splice_prev_write_mem
-             _ _ _ _ _ _ _ _ hBound hBoundTcb hp),
-         fun n hn => mem_write_lockSetExtendOpt _ _ _
-           (lockSet_notificationSignalOnCore_splice_next_write_mem
-             _ _ _ _ _ _ _ _ hBound hBoundTcb hn)⟩
+  exact mem_write_lockSetExtendOpt _ _ _
+    (lockSet_notificationSignalOnCore_bound_ring_write_mem _ _ _ _ _ _ _ _ hBound hBoundTcb hq)
 
 /-- **WS-RR RR7.11**: at resolved operands, `.notificationWait` declares the
 wait footprint. -/

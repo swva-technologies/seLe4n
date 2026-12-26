@@ -2661,7 +2661,6 @@ STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Donation.lean|storeDonationFram
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Donation.lean|storeObject_noView|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Finalise.lean|modifyObject|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Frame.lean|RecordsCoreFrame|2
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Frame.lean|RecordsEndpointFrame|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Frame.lean|RecordsFrame|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Frame.lean|RecordsStep|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/KernelRecords/Frame.lean|asidPoolAt?_of_coreViews|5

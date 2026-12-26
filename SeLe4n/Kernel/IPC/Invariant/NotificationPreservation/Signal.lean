@@ -944,7 +944,7 @@ theorem linkNtfnWaiter_preserves_ipcSchedulerContractPredicates {st st' : System
     (linkNtfnWaiter_scheduler_eq h)
     (fun k tx hx => by
       obtain ⟨ty, hy, np, nn, lp, ln, rfl⟩ := linkNtfnWaiter_tcb_backward hObjInv h k tx hx
-      exact ⟨ty, hy, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      exact ⟨ty, hy, rfl⟩)
     hContract
 
 /-- WS-F4: notificationWait preserves ipcSchedulerContractPredicates. -/

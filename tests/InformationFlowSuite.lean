@@ -257,7 +257,7 @@ def test_niStepConstructorCoverage_witness_is_state_identity : IO Bool := do
   -- lists them (`KernelOperation.mem_all`).  A constructor that leaves the
   -- type changes the count, so it cannot disappear unnoticed.
   let _ := @SeLe4n.Kernel.KernelOperation.mem_all
-  return SeLe4n.Kernel.KernelOperation.all.length == 28
+  return SeLe4n.Kernel.KernelOperation.all.length == 27
 
 /-- AK6-F (NI-H02): `dispatchCapabilityOnly_preserves_projection` composes
 the per-arm preservation witnesses for every capability-only dispatch
@@ -1378,11 +1378,11 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "declassification audit trail verified"
 
   -- V6-I: NI constructor mapping
-  expect "kernelOperationNiConstructor is total (28 ops)"
+  expect "kernelOperationNiConstructor is total (27 ops)"
     ([ SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
      , SeLe4n.Kernel.kernelOperationNiConstructor .cspaceMint
      ].length = 2 &&
-     SeLe4n.Kernel.KernelOperation.all.length = 28)
+     SeLe4n.Kernel.KernelOperation.all.length = 27)
 
   IO.println "NI constructor mapping verified"
 

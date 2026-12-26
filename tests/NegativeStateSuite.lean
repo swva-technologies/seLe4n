@@ -137,56 +137,49 @@ private def expectOkVal
     (actual : Except KernelError α) : IO α :=
   SeLe4n.Testing.expectOk label actual (msgPrefix := "positive check")
 
-private def expectThreadQueueLinks
+private def expectThreadRingLinks
     (label : String)
     (st : SystemState)
     (tid : SeLe4n.ThreadId)
-    (expectedPrev : Option SeLe4n.ThreadId)
-    (expectedPPrev : Option QueuePPrev)
-    (expectedNext : Option SeLe4n.ThreadId) : IO Unit :=
+    (expectedPrev expectedNext : Option SeLe4n.ThreadId) : IO Unit :=
   match (st.objects[tid.toObjId]? : Option KernelObject) with
   | some (.tcb tcb) =>
-      if tcb.queuePrev = expectedPrev ∧ tcb.queuePPrev = expectedPPrev ∧ tcb.queueNext = expectedNext then
+      if tcb.waitPrev = expectedPrev ∧ tcb.waitNext = expectedNext then
         IO.println s!"positive check passed [{label}]"
       else
         throw <| IO.userError
-          s!"{label}: expected queuePrev={toString expectedPrev} queuePPrev={toString expectedPPrev} queueNext={toString expectedNext}, got prev={toString tcb.queuePrev} pprev={toString tcb.queuePPrev} next={toString tcb.queueNext}"
+          s!"{label}: expected waitPrev={toString expectedPrev} waitNext={toString expectedNext}, got prev={toString tcb.waitPrev} next={toString tcb.waitNext}"
   | _ =>
       throw <| IO.userError s!"{label}: expected TCB object"
 
-private def corruptThreadQueueLinks
+/-- WS-WQ: write a thread's two wait-ring links directly, for a witness no live
+operation can reach (every ring writer keeps the ring well formed). -/
+private def corruptThreadRingLinks
     (st : SystemState)
     (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId)
-    (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
+    (prev next : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
   match (st.objects[tid.toObjId]? : Option KernelObject) with
   | some (.tcb tcb) =>
       .ok {
         st with
         objects := st.objects.insert tid.toObjId
-          (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevTag := QueuePPrev.tagOf pprev, queuePPrevThread := QueuePPrev.threadOf pprev tcb.queuePPrevThread, queueNextCode := SeLe4n.ThreadId.linkCode next })
+          (.tcb { tcb with waitPrevCode := SeLe4n.ThreadId.linkCode prev,
+                           waitNextCode := SeLe4n.ThreadId.linkCode next })
       }
   | _ => .error .objectNotFound
 
-/-- **PR #897 review (`v0.35.108`)**: the sibling of `corruptThreadQueueLinks`, one
-level up — write an endpoint's two queue boundaries directly.
-
-Needed because the fifth `dualQueueSystemInvariant` conjunct is *cross*-endpoint, so
-no sequence of live operations can reach a violating state: every kernel queue
-writer maintains disjointness by construction, which is exactly why the conjunct is
-provable.  A witness for it therefore has to write the second endpoint by hand, as
-the pairing witnesses write a corrupted back-pointer by hand. -/
-private def corruptEndpointQueueHeads
+/-- WS-WQ: write an endpoint's first-waiter word directly: the witness for a
+ring two holders claim, which no live operation reaches. -/
+private def corruptEndpointRingHead
     (st : SystemState)
     (epId : SeLe4n.ObjId)
-    (sendHead recvHead : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
+    (head : Option SeLe4n.ThreadId) (receiversWait : Bool) : Except KernelError SystemState :=
   match (st.objects[epId]? : Option KernelObject) with
   | some (.endpoint _) =>
       .ok {
         st with
-        objects := st.objects.insert epId (.endpoint (Endpoint.ofQueues { head := sendHead, tail := sendHead }
-          { head := recvHead, tail := recvHead }))
+        objects := st.objects.insert epId
+          (.endpoint { waitHeadCode := SeLe4n.ThreadId.linkCode head, receiversWait })
       }
   | _ => .error .objectNotFound
 
@@ -250,7 +243,6 @@ private def runBaselineLookupNegativeChecks : IO Unit := do
   expectErr "lookup path guard mismatch"
     (pathLookupCap guardedCnodeCap 0 3 baseState)
     (.failedLookup false (.guardMismatch 3 1 1))
-
 
 /-- WS-E4/C-02/C-03 cspaceMove + cspaceDeleteSlot CDT cleanup, and the
     revocation of two siblings (WS-ZA ZA5.3 part 8; the strict and
@@ -403,7 +395,6 @@ private def runVSpaceAndNotificationF03NegativeChecks : IO SystemState := do
   let (_, stN2) ← expectOkSt "notification signal wakes waiter"
     (SeLe4n.Kernel.notificationSignal notificationId (SeLe4n.Badge.ofNatMasked 55) stN1)
 
-
   match (stN2.objects[(SeLe4n.ThreadId.ofNat 7).toObjId]? : Option KernelObject) with
   | some (KernelObject.tcb tcb) =>
       if tcb.ipcState = .ready then
@@ -542,131 +533,159 @@ private def runIpcPayloadBoundsNegativeChecks : IO Unit := do
   else
     throw <| IO.userError "boundary message (120 regs, 3 caps) rejected by the message-info decode"
 
-/-- WS-E4 M-01: dual-queue endpoint FIFO/handshake coverage.  Largest sub-helper
-    at 333 lines — Phase 1b candidate if the C-depth probe still trips clang.
-    Extracted from `runNegativeChecks` (Phase 1; was lines 702-1034). -/
-private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
-  -- ==========================================================================
-  -- WS-E4 M-01 refinement: dual-queue endpoint FIFO/handshake coverage
-  -- ==========================================================================
+/-- WS-E4 M-01, WS-WQ: endpoint wait-ring coverage: waiters are ordered by
+priority, first-come within a priority (seL4 MCS), the ring links are what the
+live operations write, a removal splices a waiter out of the middle, and the
+runtime ring check refuses each corrupted shape no live operation reaches.
+Thread priorities in `baseState`: 6 → 43, 7 → 42, 8 → 41, 9 → 40. -/
+private def runEndpointWaitRingNegativeChecks : IO Unit := do
+  let t := SeLe4n.ThreadId.ofNat
+  let ringCheckFails (st : SystemState) (labelPrefix : String) : Bool :=
+    (stateInvariantChecksFor st.objectIds st).any (fun c => !c.2 && c.1.startsWith labelPrefix)
+  let expectBool (label : String) (actual expected : Bool) : IO Unit :=
+    if actual == expected then IO.println s!"positive check passed [{label}]"
+    else throw <| IO.userError s!"{label}: expected {expected}, got {actual}"
 
-  let (_, stDualSend1) ← expectOkSt "dual queue send blocks sender"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  match (stDualSend1.objects[endpointId]? : Option KernelObject) with
+  let (_, stSend1) ← expectOkSt "endpoint ring send blocks sender"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 7) (.frame none false true) baseState)
+  match (stSend1.objects[endpointId]? : Option KernelObject) with
   | some (.endpoint ep) =>
-      if ep.sendQ.head = some (SeLe4n.ThreadId.ofNat 7) ∧ ep.sendQ.tail = some (SeLe4n.ThreadId.ofNat 7) then
-        IO.println "positive check passed [dual queue sender enqueued]"
+      if ep.sendHead = some (t 7) ∧ SeLe4n.Testing.ringTail stSend1 ep = some (t 7) then
+        IO.println "positive check passed [endpoint ring sender enqueued]"
       else
-        throw <| IO.userError s!"dual queue sender enqueued expected head=tail=7, got {toString ep.sendQ}"
-  | _ => throw <| IO.userError "dual queue sender enqueued expected endpoint object"
-  expectThreadQueueLinks "dual queue sender enqueued link clear"
-    stDualSend1 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) none
+        throw <| IO.userError s!"endpoint ring sender enqueued expected head=tail=7, got {toString ep.sendHead}"
+  | _ => throw <| IO.userError "endpoint ring sender enqueued expected endpoint object"
+  expectThreadRingLinks "endpoint ring lone sender links to itself"
+    stSend1 (t 7) (some (t 7)) (some (t 7))
 
-  let (firstSender, _) ← expectOkSt "dual queue receive dequeues sender"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 8) none stDualSend1)
-  if firstSender = SeLe4n.ThreadId.ofNat 7 then
-    IO.println "positive check passed [dual queue first sender delivered]"
+  let (firstSender, stSendDone) ← expectOkSt "endpoint ring receive dequeues sender"
+    (SeLe4n.Testing.receiveTaking endpointId (t 8) none stSend1)
+  if firstSender = t 7 then
+    IO.println "positive check passed [endpoint ring first sender delivered]"
   else
-    throw <| IO.userError s!"dual queue first sender expected tid 7, got {toString firstSender}"
+    throw <| IO.userError s!"endpoint ring first sender expected tid 7, got {toString firstSender}"
+  expectThreadRingLinks "endpoint ring delivered sender holds no link"
+    stSendDone (t 7) none none
 
-  -- FIFO check across two blocked senders and one receiver consuming twice.
-  let (_, stDualFifo1) ← expectOkSt "dual queue fifo enqueue sender 7"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  let (_, stDualFifo2) ← expectOkSt "dual queue fifo enqueue sender 8"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stDualFifo1)
-  expectThreadQueueLinks "dual queue fifo sender 7 links to sender 8"
-    stDualFifo2 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 8))
-  expectThreadQueueLinks "dual queue fifo sender 8 links from sender 7"
-    stDualFifo2 (SeLe4n.ThreadId.ofNat 8) (some (SeLe4n.ThreadId.ofNat 7)) (some (.tcbNext (SeLe4n.ThreadId.ofNat 7))) none
-  let (fifoFirst, stDualFifo3) ← expectOkSt "dual queue fifo receive #1"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none stDualFifo2)
-  expectThreadQueueLinks "dual queue fifo dequeue #1 clears sender 7 links"
-    stDualFifo3 (SeLe4n.ThreadId.ofNat 7) none none none
-  expectThreadQueueLinks "dual queue fifo dequeue #1 keeps sender 8 singleton head"
-    stDualFifo3 (SeLe4n.ThreadId.ofNat 8) none (some .endpointHead) none
-  let (fifoSecond, stDualFifo4) ← expectOkSt "dual queue fifo receive #2"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none stDualFifo3)
-  expectThreadQueueLinks "dual queue fifo dequeue #2 clears sender 8 links"
-    stDualFifo4 (SeLe4n.ThreadId.ofNat 8) none none none
-
-  -- Arbitrary O(1) remove with queuePPrev metadata: remove middle waiter 8 from [7,8,9].
-  let (_, stDualRemove1) ← expectOkSt "dual queue remove enqueue sender 7"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  let (_, stDualRemove2) ← expectOkSt "dual queue remove enqueue sender 8"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stDualRemove1)
-  let (_, stDualRemove3) ← expectOkSt "dual queue remove enqueue sender 9"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 9) (.frame none false true) stDualRemove2)
-  let (_, stDualRemove4) ← expectOkSt "dual queue remove middle sender 8"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 8) stDualRemove3)
-  expectThreadQueueLinks "dual queue remove middle clears sender 8 links"
-    stDualRemove4 (SeLe4n.ThreadId.ofNat 8) none none none
-  expectThreadQueueLinks "dual queue remove middle repairs sender 7 -> sender 9"
-    stDualRemove4 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 9))
-  expectThreadQueueLinks "dual queue remove middle repairs sender 9 <- sender 7"
-    stDualRemove4 (SeLe4n.ThreadId.ofNat 9) (some (SeLe4n.ThreadId.ofNat 7)) (some (.tcbNext (SeLe4n.ThreadId.ofNat 7))) none
-  let (rmFirst, stDualRemove5) ← expectOkSt "dual queue remove receive #1"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 6) none stDualRemove4)
-  let (rmSecond, _) ← expectOkSt "dual queue remove receive #2"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 6) none stDualRemove5)
-  if rmFirst = SeLe4n.ThreadId.ofNat 7 ∧ rmSecond = SeLe4n.ThreadId.ofNat 9 then
-    IO.println "positive check passed [dual queue remove preserves remaining FIFO order]"
+  -- Two senders, 7 (priority 42) then 8 (41): order [7, 8].
+  let (_, stFifo1) ← expectOkSt "endpoint ring enqueue sender 7"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 7) (.frame none false true) baseState)
+  let (_, stFifo2) ← expectOkSt "endpoint ring enqueue sender 8"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 8) (.frame none false true) stFifo1)
+  expectThreadRingLinks "endpoint ring sender 7 links both ways to sender 8"
+    stFifo2 (t 7) (some (t 8)) (some (t 8))
+  expectThreadRingLinks "endpoint ring sender 8 links both ways to sender 7"
+    stFifo2 (t 8) (some (t 7)) (some (t 7))
+  let (fifoFirst, stFifo3) ← expectOkSt "endpoint ring receive #1"
+    (SeLe4n.Testing.receiveTaking endpointId (t 9) none stFifo2)
+  expectThreadRingLinks "endpoint ring receive #1 clears sender 7 links"
+    stFifo3 (t 7) none none
+  expectThreadRingLinks "endpoint ring receive #1 leaves sender 8 alone on the ring"
+    stFifo3 (t 8) (some (t 8)) (some (t 8))
+  let (fifoSecond, stFifo4) ← expectOkSt "endpoint ring receive #2"
+    (SeLe4n.Testing.receiveTaking endpointId (t 9) none stFifo3)
+  expectThreadRingLinks "endpoint ring receive #2 clears sender 8 links"
+    stFifo4 (t 8) none none
+  if fifoFirst = t 7 ∧ fifoSecond = t 8 then
+    IO.println "positive check passed [endpoint ring priority order preserved]"
   else
-    throw <| IO.userError s!"dual queue remove expected [7,9], got [{toString rmFirst},{toString rmSecond}]"
+    throw <| IO.userError s!"endpoint ring order expected [7,8], got [{toString fifoFirst},{toString fifoSecond}]"
+  match (stFifo4.objects[endpointId]? : Option KernelObject) with
+  | some (.endpoint ep) =>
+      if ep.waitHead = none then
+        IO.println "positive check passed [endpoint ring drains]"
+      else
+        throw <| IO.userError s!"endpoint ring expected empty, got head {toString ep.waitHead}"
+  | _ => throw <| IO.userError "endpoint ring drain expected endpoint object"
 
-  let stMalformedHeadPPrev ← expectOkVal "dual queue malformed pprev state (head points to prev tcbNext)"
-    (corruptThreadQueueLinks stDualRemove3 (SeLe4n.ThreadId.ofNat 7) none (some (.tcbNext (SeLe4n.ThreadId.ofNat 8))) (some (SeLe4n.ThreadId.ofNat 8)))
-  expectErr "dual queue malformed pprev rejects head non-endpoint owner"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7) stMalformedHeadPPrev)
-    .illegalState
-
-  let stMalformedPrevNext ← expectOkVal "dual queue malformed pprev state (prev next mismatch)"
-    (corruptThreadQueueLinks stDualRemove3 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 9)))
-  expectErr "dual queue malformed pprev rejects stale prev pointer"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 8) stMalformedPrevNext)
-    .illegalState
-
-  let stMalformedDetached ← expectOkVal "dual queue malformed pprev detached thread in empty queue"
-    (corruptThreadQueueLinks baseState (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) none)
-  expectErr "dual queue malformed pprev rejects detached thread marked as queued"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7) stMalformedDetached)
-    .illegalState
-
-  if fifoFirst = SeLe4n.ThreadId.ofNat 7 ∧ fifoSecond = SeLe4n.ThreadId.ofNat 8 then
-    IO.println "positive check passed [dual queue fifo ordering preserved]"
+  -- A higher-priority sender joining later goes in front: 8 (41) then 6 (43).
+  let (_, stPrio1) ← expectOkSt "endpoint ring priority enqueue sender 8"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 8) (.frame none false true) baseState)
+  let (_, stPrio2) ← expectOkSt "endpoint ring priority enqueue sender 6"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 6) (.frame none false true) stPrio1)
+  let (prioFirst, _) ← expectOkSt "endpoint ring priority receive"
+    (SeLe4n.Testing.receiveTaking endpointId (t 9) none stPrio2)
+  if prioFirst = t 6 then
+    IO.println "positive check passed [endpoint ring higher priority served first]"
   else
-    throw <| IO.userError s!"dual queue fifo ordering expected [7,8], got [{toString fifoFirst},{toString fifoSecond}]"
+    throw <| IO.userError s!"endpoint ring priority expected tid 6, got {toString prioFirst}"
 
-  expectErr "dual queue sender double-wait prevention"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stDualFifo1)
+  -- Remove the middle waiter 8 from [7, 8, 9].
+  let (_, stRemove1) ← expectOkSt "endpoint ring remove enqueue sender 7"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 7) (.frame none false true) baseState)
+  let (_, stRemove2) ← expectOkSt "endpoint ring remove enqueue sender 8"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 8) (.frame none false true) stRemove1)
+  let (_, stRemove3) ← expectOkSt "endpoint ring remove enqueue sender 9"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 9) (.frame none false true) stRemove2)
+  -- The cancellation path (a suspend): splice 8 out of the ring, then restore it.
+  let tcb8 ← match stRemove3.getTcb? (t 8) with
+    | some tcb => pure tcb
+    | none => throw <| IO.userError "endpoint ring remove: thread 8 missing"
+  let stRemove4 := SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking stRemove3 (t 8) tcb8
+  assertStateInvariantsFor "endpoint ring remove middle sender 8" invariantObjectIds stRemove4
+  expectThreadRingLinks "endpoint ring remove middle clears sender 8 links"
+    stRemove4 (t 8) none none
+  expectThreadRingLinks "endpoint ring remove middle repairs sender 7 <-> sender 9"
+    stRemove4 (t 7) (some (t 9)) (some (t 9))
+  expectThreadRingLinks "endpoint ring remove middle repairs sender 9 <-> sender 7"
+    stRemove4 (t 9) (some (t 7)) (some (t 7))
+  let (rmFirst, stRemove5) ← expectOkSt "endpoint ring remove receive #1"
+    (SeLe4n.Testing.receiveTaking endpointId (t 6) none stRemove4)
+  let (rmSecond, _) ← expectOkSt "endpoint ring remove receive #2"
+    (SeLe4n.Testing.receiveTaking endpointId (t 6) none stRemove5)
+  if rmFirst = t 7 ∧ rmSecond = t 9 then
+    IO.println "positive check passed [endpoint ring remove preserves the remaining order]"
+  else
+    throw <| IO.userError s!"endpoint ring remove expected [7,9], got [{toString rmFirst},{toString rmSecond}]"
+
+  -- A removal from an empty ring is refused, whatever the thread's own links say.
+  let stDetached ← expectOkVal "endpoint ring detached thread claiming links"
+    (corruptThreadRingLinks baseState (t 7) (some (t 7)) (some (t 7)))
+  expectErr "endpoint ring removal from an empty ring is refused"
+    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (t 7) stDetached)
+    .endpointQueueEmpty
+
+  -- The runtime ring check refuses each shape no live operation writes.
+  expectBool "control: the live three-waiter ring passes the ring check"
+    (ringCheckFails stRemove3 "wait ring consistent") false
+  let stBrokenBack ← expectOkVal "endpoint ring successor's back link broken"
+    (corruptThreadRingLinks stRemove3 (t 8) (some (t 9)) (some (t 9)))
+  expectBool "a successor whose back link misses its predecessor FAILS the ring check"
+    (ringCheckFails stBrokenBack "wait ring consistent") true
+  expectBool "a thread waiting on nothing that holds ring links FAILS the check"
+    (ringCheckFails stDetached "thread waiting on nothing holds no ring link") true
+  let stShared ← expectOkVal "a second endpoint claims the same first waiter"
+    (corruptEndpointRingHead stSend1 wrongTypeId (some (t 7)) false)
+  expectBool "two endpoints sharing one ring FAIL the global uniqueness check"
+    (ringCheckFails stShared "wait-ring waiters globally unique") true
+
+  expectErr "endpoint ring sender double-wait prevention"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 7) (.frame none false true) stFifo1)
     .alreadyWaiting
 
-  let (_, stDualRecvWait1) ← expectOkSt "dual queue receiver wait #1"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none baseState)
-  expectThreadQueueLinks "dual queue receiver wait keeps lone waiter detached"
-    stDualRecvWait1 (SeLe4n.ThreadId.ofNat 9) none (some .endpointHead) none
-  let (_, stDualRecvWait2) ← expectOkSt "dual queue receiver fifo enqueue receiver 8"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 8) none stDualRecvWait1)
-  expectThreadQueueLinks "dual queue receiver fifo receiver 9 links to receiver 8"
-    stDualRecvWait2 (SeLe4n.ThreadId.ofNat 9) none (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 8))
-  expectThreadQueueLinks "dual queue receiver fifo receiver 8 links from receiver 9"
-    stDualRecvWait2 (SeLe4n.ThreadId.ofNat 8) (some (SeLe4n.ThreadId.ofNat 9)) (some (.tcbNext (SeLe4n.ThreadId.ofNat 9))) none
-  let (_, stDualRecvWake) ← expectOkSt "dual queue sender wakes first waiting receiver"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stDualRecvWait2)
-  expectThreadQueueLinks "dual queue sender wake clears first receiver links"
-    stDualRecvWake (SeLe4n.ThreadId.ofNat 9) none none none
-  expectThreadQueueLinks "dual queue sender wake keeps second receiver singleton head"
-    stDualRecvWake (SeLe4n.ThreadId.ofNat 8) none (some .endpointHead) none
-  expectErr "dual queue receiver double-wait prevention"
-    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none stDualRecvWait1)
-    .alreadyWaiting
-
-  match (stDualFifo4.objects[endpointId]? : Option KernelObject) with
+  -- Receivers 9 (priority 40) then 8 (41): 8 goes in front, order [8, 9].
+  let (_, stRecvWait1) ← expectOkSt "endpoint ring receiver wait #1"
+    (SeLe4n.Testing.receiveTaking endpointId (t 9) none baseState)
+  expectThreadRingLinks "endpoint ring lone receiver links to itself"
+    stRecvWait1 (t 9) (some (t 9)) (some (t 9))
+  let (_, stRecvWait2) ← expectOkSt "endpoint ring enqueue receiver 8"
+    (SeLe4n.Testing.receiveTaking endpointId (t 8) none stRecvWait1)
+  match (stRecvWait2.objects[endpointId]? : Option KernelObject) with
   | some (.endpoint ep) =>
-      if ep.sendQ.head = none ∧ ep.sendQ.tail = none then
-        IO.println "positive check passed [dual queue fifo drains send queue]"
+      if ep.recvHead = some (t 8) ∧ ep.sendHead = none then
+        IO.println "positive check passed [endpoint ring higher-priority receiver heads the ring]"
       else
-        throw <| IO.userError s!"dual queue fifo expected empty intrusive sendQ, got {toString ep.sendQ}"
-  | _ => throw <| IO.userError "dual queue fifo expected endpoint object"
+        throw <| IO.userError s!"endpoint ring receivers expected head 8, got {toString ep.recvHead}"
+  | _ => throw <| IO.userError "endpoint ring receivers expected endpoint object"
+  let (_, stRecvWake) ← expectOkSt "endpoint ring sender wakes the first receiver"
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (t 7) (.frame none false true) stRecvWait2)
+  expectThreadRingLinks "endpoint ring sender wake clears receiver 8 links"
+    stRecvWake (t 8) none none
+  expectThreadRingLinks "endpoint ring sender wake leaves receiver 9 alone on the ring"
+    stRecvWake (t 9) (some (t 9)) (some (t 9))
+  expectErr "endpoint ring receiver double-wait prevention"
+    (SeLe4n.Testing.receiveTaking endpointId (t 9) none stRecvWait1)
+    .alreadyWaiting
 
   -- WS-H12b: dequeue-on-dispatch — current thread 7 is NOT in the runnable queue
   let schedPriorityState : SystemState :=
@@ -934,489 +953,6 @@ private def runUntypedF2NegativeChecks : IO Unit := do
 
   IO.println "untyped memory negative checks passed (incl. S5-G alignment)"
 
-
--- WS-RR RR8.3: the surface the pairing invariant exists for.  The two removal
--- guards are elaborated here because `runDualQueuePPrevPairingChecks` below can
--- exercise the guard's *value* but not the theorem that discharges it, and a
--- discharge nothing elaborates is indistinguishable from one that is wrong.  The
--- bundle form is the shape `endpointQueueRemoveDual`'s callers actually hold, and
--- is what WS-RR RR8.4's collapse of the two removals consumes.
-#check @SeLe4n.Kernel.dualQueueRemovalGuardHolds
-#check @SeLe4n.Kernel.dualQueueRemovalGuardHolds_of_dualQueueSystemInvariant
-#check @SeLe4n.Model.dualQueueRemovalGuard_eq_position_and_pair
-#check @SeLe4n.Kernel.spliceOutMidQueueNode_preserves_queuePPrevAgreesWithPrev
-#check @SeLe4n.Kernel.sweptAndRestored_queuePPrevAgreesWithPrev
-#check @SeLe4n.Kernel.QueueNextPath.lastEdge
-
-/-- The reading the pairing had until `v0.35.99`: a `queuePPrev` of `none`
-constrained nothing.  It lives here, `private`, and nowhere else — the stranding
-witness below computes it beside the live predicate, so the assertion is known to
-discriminate rather than merely to pass. -/
-private def retiredPairingAcceptingAnyMissingBackPointer (st : SystemState) : Bool :=
-  st.objectIds.foldr (fun oid acc =>
-    match st.getTcb? (.ofNat (oid.toNat)) with
-    | some tcb =>
-        (match tcb.queuePPrev with
-         | none => true
-         | some .endpointHead => tcb.queuePrev.isNone
-         | some (.tcbNext p) => tcb.queuePrev == some p) && acc
-    | none => acc) true
-
-/-- **WS-RR RR8.3**: the `queuePPrev`/`queuePrev` pairing invariant, and the split
-that makes `endpointQueueRemoveDual`'s guard discharge from it.
-
-Four assertions the tree could not make before this cut (the fourth added at
-`v0.35.99`, when the `none` arm stopped being vacuous).
-
-1. A queue the **live** operations built satisfies the pairing, and
-   `dualQueueRemovalGuard` is `true` at both the head and an interior node — so
-   `dualQueueRemovalGuardHolds` is not vacuous.
-2. Corrupting a back-pointer to disagree with `queuePrev` makes
-   `queuePPrevAgreesWithPrevBool` **false** while every queue and every
-   `queueNext` chain stays exactly as it was.  That is the mutation that decides:
-   before RR8.3 no conjunct and no runtime check read `queuePPrev`, so these two
-   states were indistinguishable from the good one, which is how two removals
-   came to write `queuePrev` without its partner (WS-OD OD1.1, OD3.9).
-3. A **detached** thread carrying `(none, .endpointHead, none)` *satisfies* the
-   pairing and still fails the guard, on the position half.  That is the honest
-   measurement of what the invariant does **not** buy: membership is a separate
-   hypothesis, which is why `dualQueueRemovalGuardHolds` takes one.
-4. A queue's **head** carrying no back-pointer at all *satisfies* the pairing —
-   `queuePrev = none` is what a head legitimately has — so the pointwise arm
-   cannot reach it.  Case (5) below is that state, and the assertion added at
-   `v0.35.106` is that `intrusiveQueueWellFormed`'s **P2** now refuses it, which
-   is where a fact about a queue's head belongs. -/
-private def runDualQueuePPrevPairingChecks : IO Unit := do
-  let (_, stPair1) ← expectOkSt "pprev pairing enqueue sender 7"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  let (_, stPair2) ← expectOkSt "pprev pairing enqueue sender 8"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stPair1)
-  let (_, stPair3) ← expectOkSt "pprev pairing enqueue sender 9"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 9) (.frame none false true) stPair2)
-
-  -- (1) the live queue satisfies the invariant, and the guard holds on it.
-  let sendQOf (st : SystemState) : IO IntrusiveQueue :=
-    match st.getEndpoint? endpointId with
-    | some ep => pure ep.sendQ
-    | none => throw <| IO.userError "pprev pairing: endpoint missing"
-  let tcbOf (st : SystemState) (tid : SeLe4n.ThreadId) : IO TCB :=
-    match st.getTcb? tid with
-    | some tcb => pure tcb
-    | none => throw <| IO.userError s!"pprev pairing: TCB {tid.toNat} missing"
-  let expectBool (label : String) (actual expected : Bool) : IO Unit :=
-    if actual == expected then IO.println s!"positive check passed [{label}]"
-    else throw <| IO.userError s!"{label}: expected {expected}, got {actual}"
-
-  let q3 ← sendQOf stPair3
-  let tcb7 ← tcbOf stPair3 (SeLe4n.ThreadId.ofNat 7)
-  let tcb8 ← tcbOf stPair3 (SeLe4n.ThreadId.ofNat 8)
-  expectBool "pprev pairing holds on the live three-member queue"
-    (queuePPrevAgreesWithPrevBool stPair3) true
-  expectBool "removal guard holds at the head (endpointHead arm)"
-    (SeLe4n.Model.dualQueueRemovalGuard q3 (SeLe4n.ThreadId.ofNat 7) tcb7 .endpointHead) true
-  expectBool "removal guard holds at an interior node (tcbNext arm)"
-    (SeLe4n.Model.dualQueueRemovalGuard q3 (SeLe4n.ThreadId.ofNat 8) tcb8
-      (.tcbNext (SeLe4n.ThreadId.ofNat 7))) true
-
-  -- (2) breaking the pairing alone: every queue and every `queueNext` unchanged.
-  let stHeadPPrev ← expectOkVal "pprev pairing corrupt the head's back-pointer"
-    (corruptThreadQueueLinks stPair3 (SeLe4n.ThreadId.ofNat 7) none
-      (some (.tcbNext (SeLe4n.ThreadId.ofNat 8))) (some (SeLe4n.ThreadId.ofNat 8)))
-  expectBool "a head whose back-pointer names a predecessor fails the pairing"
-    (queuePPrevAgreesWithPrevBool stHeadPPrev) false
-  expectErr "...and the removal refuses it"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7) stHeadPPrev)
-    .illegalState
-
-  let stStalePrev ← expectOkVal "pprev pairing corrupt an interior node's back-pointer"
-    (corruptThreadQueueLinks stPair3 (SeLe4n.ThreadId.ofNat 8) (some (SeLe4n.ThreadId.ofNat 7))
-      (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 9)))
-  expectBool "an interior node claiming to be the head fails the pairing"
-    (queuePPrevAgreesWithPrevBool stStalePrev) false
-
-  -- (3) the position half is genuinely separate: a detached thread satisfies the
-  -- pairing and still fails the guard.
-  let stDetached ← expectOkVal "pprev pairing detached thread marked as queued"
-    (corruptThreadQueueLinks baseState (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) none)
-  expectBool "a detached thread carrying (none, endpointHead, none) SATISFIES the pairing"
-    (queuePPrevAgreesWithPrevBool stDetached) true
-  let qEmpty ← sendQOf stDetached
-  let tcbDet ← tcbOf stDetached (SeLe4n.ThreadId.ofNat 7)
-  expectBool "...and still fails the guard, on the position half"
-    (SeLe4n.Model.dualQueueRemovalGuard qEmpty (SeLe4n.ThreadId.ofNat 7) tcbDet .endpointHead)
-    false
-  expectBool "...which is exactly the position factor"
-    (SeLe4n.Model.queuePPrevHeadPositionAgrees qEmpty (SeLe4n.ThreadId.ofNat 7) .endpointHead)
-    false
-
-  -- (4) `v0.35.99`: the shape the `none` arm used to admit — a QUEUED interior
-  -- node carrying no back-pointer at all.  Reported on PR #897 and confirmed by
-  -- reading the conjuncts: `tcbQueueLinkIntegrity`, which the pairing's docstring
-  -- delegated this case to, forbids a *dangling* `queuePrev` (one whose target
-  -- does not point back) and says nothing about `queuePPrev`.  So this state
-  -- satisfied every conjunct of `dualQueueSystemInvariant` while the dual removal
-  -- — whose guard takes a `QueuePPrev`, not an `Option` — refuses it outright.
-  -- That thread could never leave its queue: the OD1.1/OD3.9 stranding class, at
-  -- the one spot RR8.3's own pairing left open.
-  let stNoBackPointer ← expectOkVal "pprev pairing clear an interior node's back-pointer"
-    (corruptThreadQueueLinks stPair3 (SeLe4n.ThreadId.ofNat 8) (some (SeLe4n.ThreadId.ofNat 7))
-      none (some (SeLe4n.ThreadId.ofNat 9)))
-  expectBool "the RETIRED reading ACCEPTED a queued node with no back-pointer"
-    (retiredPairingAcceptingAnyMissingBackPointer stNoBackPointer) true
-  expectBool "...and the strengthened pairing REFUSES it"
-    (queuePPrevAgreesWithPrevBool stNoBackPointer) false
-  -- The refusal is `.endpointQueueEmpty` on a queue that is *not* empty: the
-  -- removal reaches for a `QueuePPrev` and finds `none`, so it reports the shape
-  -- it expects a missing back-pointer to mean.  The misleading code is the
-  -- smaller half of the finding; the strand is that the thread can never leave.
-  expectErr "...which is the state whose removal was refused, stranding the thread"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 8)
-      stNoBackPointer)
-    .endpointQueueEmpty
-  -- ...and the control: the same queue with the back-pointer intact is accepted by
-  -- both readings and its removal succeeds, so the three assertions above are
-  -- about the cleared field and not about the fixture.
-  expectBool "control: the untouched queue satisfies the RETIRED reading too"
-    (retiredPairingAcceptingAnyMissingBackPointer stPair3) true
-  let (_, _) ← expectOkSt "control: the untouched interior node CAN be removed"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 8) stPair3)
-
-  -- (5) **PR #897 review (`v0.35.106`): the HEAD, which `v0.35.99` did not reach.**
-  -- Case (4) above closed *present but wrong* for an interior node.  A queue's
-  -- **head** has `queuePrev = none` legitimately, so the strengthened `none` arm's
-  -- obligation (`queuePrev = none`) is *satisfied* by a head carrying no
-  -- back-pointer at all — a pointwise predicate over one TCB structurally cannot
-  -- say "on no queue", whatever it is strengthened to.  So the clause moved to
-  -- where it can be said: `intrusiveQueueWellFormed`'s **P2**, a fact about a
-  -- queue's head, which this case is the witness for.
-  let (_, stSingle) ← expectOkSt "pprev pairing enqueue a single sender"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  let stHeadNoBackPointer ← expectOkVal "pprev pairing clear the SOLE member's back-pointer"
-    (corruptThreadQueueLinks stSingle (SeLe4n.ThreadId.ofNat 7) none none none)
-  let qSingle ← sendQOf stHeadNoBackPointer
-  expectBool "control: the queue names that thread as BOTH head and tail"
-    (qSingle.head == some (SeLe4n.ThreadId.ofNat 7)
-      && qSingle.tail == some (SeLe4n.ThreadId.ofNat 7)) true
-  -- The clause P2 now carries, read off both states directly: the corrupted head
-  -- carries no back-pointer and the control's carries `.endpointHead`.  Asserting
-  -- the *field* rather than only a predicate's verdict is what makes this witness
-  -- about P2's own strengthening rather than about the pairing beside it.
-  expectBool "the corrupted head carries NO back-pointer — the clause P2 requires"
-    (match stHeadNoBackPointer.getTcb? (SeLe4n.ThreadId.ofNat 7) with
-     | some tcb => tcb.queuePPrev == none
-     | none => false) true
-  expectBool "control: the untouched head carries `some .endpointHead`"
-    (match stSingle.getTcb? (SeLe4n.ThreadId.ofNat 7) with
-     | some tcb => tcb.queuePPrev == some .endpointHead
-     | none => false) true
-  -- The **pairing** still accepts it, and that is not a defect: the head really has
-  -- no predecessor, so this arm's obligation is met.  It is why the clause could
-  -- not live here.
-  expectBool "the pairing ACCEPTS a queue head carrying no back-pointer"
-    (queuePPrevAgreesWithPrevBool stHeadNoBackPointer) true
-  -- ...and the removal refuses its sole member — the strand this closes.
-  expectErr "...and the removal refuses the queue's SOLE member, stranding it"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7)
-      stHeadNoBackPointer)
-    .endpointQueueEmpty
-  -- **Both artefacts refuse it now, and until `v0.35.106` only one did.**
-  -- `intrusiveQueueWellFormedB` has required `headTcb.queuePPrev = some
-  -- .endpointHead` since it was written, while `intrusiveQueueWellFormed`'s P2
-  -- constrained only `queuePrev` — two artefacts answering "is this queue
-  -- well-formed" with the **proved** one the weaker, at exactly the clause that
-  -- strands a thread.  Folding it in cost `dualQueueSystemInvariant` a fifth
-  -- conjunct (`endpointQueueHeadDisjoint`); see P2's docstring for that
-  -- measurement.
-  expectBool "the RUNTIME check refuses it — and P2 refuses it too since v0.35.106"
-    ((stateInvariantChecksFor stHeadNoBackPointer.objectIds stHeadNoBackPointer).any
-      (fun c => !c.2 && c.1.startsWith "endpoint intrusive sendQ invariant")) true
-  -- ...and the control: with the back-pointer intact, the runtime check passes and
-  -- the sole member can be removed, so the assertions above are about the cleared
-  -- field and not about a fixture the harness dislikes for other reasons.
-  expectBool "control: with the back-pointer intact the runtime check passes"
-    ((stateInvariantChecksFor stSingle.objectIds stSingle).any
-      (fun c => !c.2 && c.1.startsWith "endpoint intrusive sendQ invariant")) false
-  let (_, _) ← expectOkSt "control: ...and the SOLE member CAN be removed"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7) stSingle)
-  -- The payoff, elaborated because a run cannot exercise a theorem: with both
-  -- halves in place a queue **member**'s back-pointer is derived rather than
-  -- hypothesised, at the head from P2 and at an interior node from the pairing.
-  let _ := @SeLe4n.Kernel.queuePPrev_tcbNext_of_reachable
-  let _ := @SeLe4n.Kernel.queuePPrev_of_queueMember
-  let _ := @SeLe4n.Kernel.dualQueueRemovalGuardHolds_of_member
-  -- And the fifth conjunct that made P2's strengthening preservable: exclusivity
-  -- is a *consequence* of `ipcInvariantCore`, not a new assumption, and the two
-  -- local facts every queue writer discharges it with.
-  let _ := @SeLe4n.Kernel.queueHeadExclusive
-  let _ := @SeLe4n.Kernel.queueHeadKindExclusive
-  let _ := @SeLe4n.Kernel.endpointQueueHeadDisjoint_of_queueHeadBlockedConsistent
-  let _ := @SeLe4n.Kernel.endpointQueueHeadDisjoint_of_singleQueueUpdate
-  let _ := @SeLe4n.Kernel.endpointQueueHeadDisjoint_of_freshHeads
-  let _ := @SeLe4n.Kernel.not_queueHead_of_queuePrev_some
-  let _ := @SeLe4n.Kernel.not_queueHead_of_queuePPrev_none
-  let _ := @SeLe4n.Kernel.spliceOutMidQueueNode_queuePPrev_frame
-  pure ()
-
--- WS-RR RR8.4: the four shapes a guarded removal writes, and the two removals'
--- boundary pins.  Elaborated here because `runDualQueueTailPairingChecks` below
--- exercises the guard's and the boundary's *values* but not the theorems that
--- state what each removal writes, and the whole content of the collapse is that
--- the two write one definition.
-#check @SeLe4n.Model.queueTailPairAgrees_iff
-#check @SeLe4n.Kernel.queueTailPairAgrees_of_wellFormed
-#check @SeLe4n.Model.queueRemoveBoundary_headLast
-#check @SeLe4n.Model.queueRemoveBoundary_headMore
-#check @SeLe4n.Model.queueRemoveBoundary_midLast
-#check @SeLe4n.Model.queueRemoveBoundary_midMore
-#check @SeLe4n.Kernel.endpointQueueRemoveDual_writes_queueRemoveBoundary
-#check @SeLe4n.Model.dualQueueRemovalGuard_tail_half
-
-/-- **WS-RR RR8.4**: the tail question has one answer, and the removal refuses the
-state on which its two readings part.
-
-The two endpoint-queue removals agreed on the head and differed on the tail:
-`endpointQueueRemove` asked `q.tail = some tid` — the **fact** — and
-`endpointQueueRemoveDual` asked `removed.queueNext = none`, a **proxy** for it,
-deriving the new tail from `queuePPrev`.  Under a connected queue the two
-coincide, and `ipcInvariantFull` joins a queue's boundaries nowhere, so this
-measures both halves of that gap.
-
-Four assertions.
-
-1. On a queue the **live** operations built, the fact and the proxy agree at every
-   member, so `queueTailPairAgrees` is `true` and the guard is not made vacuous by
-   the new factor.
-2. `queueRemoveBoundary` computes the four shapes the branch facts predict — the
-   boundary both removals now write, so the comparison is of one definition
-   rather than of two authors' readings.
-3. On a state the bundle admits and connectivity refutes — a queued thread with
-   **no successor that is not the tail** — the fact and the proxy **disagree**, so
-   `queueTailPairAgrees` is `false` and the dual removal **refuses** with
-   `.illegalState`.  That is the fail-closed direction: the inferring form cleared
-   the tail here and stranded the queue's real tail, a thread that could then
-   never be dequeued.
-4. The refusal is attributable to the **tail** factor and not to the others: the
-   position and pairing factors are both `true` on that same state.  Without this
-   the third assertion would pass for a guard that refused everything. -/
-private def runDualQueueTailPairingChecks : IO Unit := do
-  let (_, stTail1) ← expectOkSt "tail pairing enqueue sender 7"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  let (_, stTail2) ← expectOkSt "tail pairing enqueue sender 8"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stTail1)
-
-  let sendQOf (st : SystemState) : IO IntrusiveQueue :=
-    match st.getEndpoint? endpointId with
-    | some ep => pure ep.sendQ
-    | none => throw <| IO.userError "tail pairing: endpoint missing"
-  let tcbOf (st : SystemState) (tid : SeLe4n.ThreadId) : IO TCB :=
-    match st.getTcb? tid with
-    | some tcb => pure tcb
-    | none => throw <| IO.userError s!"tail pairing: TCB {tid.toNat} missing"
-  let expectBool (label : String) (actual expected : Bool) : IO Unit :=
-    if actual == expected then IO.println s!"positive check passed [{label}]"
-    else throw <| IO.userError s!"{label}: expected {expected}, got {actual}"
-  let expectQueue (label : String) (actual expected : IntrusiveQueue) : IO Unit :=
-    if actual == expected then IO.println s!"positive check passed [{label}]"
-    else throw <| IO.userError s!"{label}: expected {repr expected}, got {repr actual}"
-
-  let q2 ← sendQOf stTail2
-  let tcb7 ← tcbOf stTail2 (SeLe4n.ThreadId.ofNat 7)
-  let tcb8 ← tcbOf stTail2 (SeLe4n.ThreadId.ofNat 8)
-
-  -- (1) the fact and the proxy agree at both members of a live queue.
-  expectBool "tail pairing holds at the head of the live queue"
-    (SeLe4n.Model.queueTailPairAgrees q2 (SeLe4n.ThreadId.ofNat 7) tcb7) true
-  expectBool "tail pairing holds at the tail of the live queue"
-    (SeLe4n.Model.queueTailPairAgrees q2 (SeLe4n.ThreadId.ofNat 8) tcb8) true
-
-  -- (2) the shared boundary computes the shapes the branch facts predict.
-  expectQueue "boundary: removing the head with a successor moves the head only"
-    (SeLe4n.Model.queueRemoveBoundary q2 (SeLe4n.ThreadId.ofNat 7) tcb7)
-    { head := some (SeLe4n.ThreadId.ofNat 8), tail := some (SeLe4n.ThreadId.ofNat 8) }
-  expectQueue "boundary: removing the tail moves the tail to its predecessor"
-    (SeLe4n.Model.queueRemoveBoundary q2 (SeLe4n.ThreadId.ofNat 8) tcb8)
-    { head := some (SeLe4n.ThreadId.ofNat 7), tail := some (SeLe4n.ThreadId.ofNat 7) }
-
-  -- (3) the fact and the proxy part on a state the bundle admits: thread 7 is the
-  -- head, is given no successor, and is not the tail.  Every `queueNext` chain and
-  -- both boundaries are left exactly as the live operations wrote them.
-  let stStranded ← expectOkVal "tail pairing: a head with no successor that is not the tail"
-    (corruptThreadQueueLinks stTail2 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) none)
-  let qS ← sendQOf stStranded
-  let tcbS ← tcbOf stStranded (SeLe4n.ThreadId.ofNat 7)
-  expectBool "...the queue's tail still names thread 8"
-    (qS.tail == some (SeLe4n.ThreadId.ofNat 8)) true
-  expectBool "...so the fact and the proxy DISAGREE"
-    (SeLe4n.Model.queueTailPairAgrees qS (SeLe4n.ThreadId.ofNat 7) tcbS) false
-  expectErr "...and the removal refuses it rather than stranding thread 8"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7) stStranded)
-    .illegalState
-
-  -- (4) the refusal is the tail factor's: the other two are true on that state.
-  expectBool "...the position factor is TRUE there"
-    (SeLe4n.Model.queuePPrevHeadPositionAgrees qS (SeLe4n.ThreadId.ofNat 7) .endpointHead) true
-  expectBool "...the pairing factor is TRUE there"
-    (SeLe4n.Model.queueLinkPairAgrees tcbS.queuePrev (some .endpointHead)) true
-  expectBool "...so the whole guard is false, and only because of the tail"
-    (SeLe4n.Model.dualQueueRemovalGuard qS (SeLe4n.ThreadId.ofNat 7) tcbS .endpointHead) false
-
-/-- **PR #897 review (`v0.35.108`)**: the FIFTH `dualQueueSystemInvariant`
-conjunct's runtime check, and the state that shows the surface was silent about it.
-
-`v0.35.106` added `endpointQueueHeadDisjoint` and added no runtime check, one cut
-after WS-RR RR8.3 had recorded the rule that a conjunct is *checked at runtime, not
-only proved*.  The gap ran wider than one omitted call: **nothing** in
-`stateInvariantChecksFor` was cross-endpoint — `endpointDualQueueWellFormedB` is
-literally the two per-queue checks of one endpoint — and nothing tied an endpoint
-queue's head to its own `ipcState`.  So a state the proof bundle refuses passed
-every check the harness runs, and `assertStateInvariantsFor` would have accepted a
-fixture on which popping either queue clears the shared TCB's links and strands the
-other queue: the OD1.1 / OD3.9 stranding class a fourth time, on a queue that is
-not even empty.
-
-Four assertions, and the third and fourth are what make the first two about the
-*cross-endpoint* fact rather than about queue well-formedness. -/
-private def runEndpointQueueHeadDisjointChecks : IO Unit := do
-  let expectBool (label : String) (actual expected : Bool) : IO Unit :=
-    if actual == expected then IO.println s!"positive check passed [{label}]"
-    else throw <| IO.userError s!"{label}: expected {expected}, got {actual}"
-  -- `wrongTypeId` is a second, genuine `.endpoint` installed in `baseState` for an
-  -- unrelated wrong-kind lookup test.  It is used here because it is already in
-  -- the object store, so the checks (which walk `st.objectIds`) see it.
-  let otherEndpointId := wrongTypeId
-  -- The shared head is installed by the LIVE operation on one endpoint, so its TCB
-  -- links are exactly what the kernel writes; only the second endpoint's boundary
-  -- is written by hand.
-  let (_, stSingle) ← expectOkSt "head disjoint: enqueue the sole sender"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
-  let stShared ← expectOkVal "head disjoint: a SECOND endpoint claims the same head"
-    (corruptEndpointQueueHeads stSingle otherEndpointId none (some (SeLe4n.ThreadId.ofNat 7)))
-
-  -- (1) the state the bundle refuses is refused by the runtime check too.
-  expectBool "two queues sharing one head FAIL the head-disjointness check"
-    (endpointQueueHeadDisjointBool stShared) false
-  expectBool "...and `stateInvariantChecksFor` reports it"
-    ((stateInvariantChecksFor stShared.objectIds stShared).any
-      (fun c => !c.2 && c.1.startsWith "endpoint queue heads disjoint")) true
-
-  -- (2) the control: the same state before the second endpoint claimed the head.
-  expectBool "control: one queue, one head — the check passes"
-    (endpointQueueHeadDisjointBool stSingle) true
-
-  -- (3) **the decisive half.**  Every OTHER check in the surface accepts the
-  -- violating state: both queues are well formed (the hand-written one is
-  -- `{head := some 7, tail := some 7}` over a TCB the live enqueue left with
-  -- `queuePrev = none`, `queuePPrev = some .endpointHead`, `queueNext = none`), and
-  -- the RR8.3 pairing is untouched because no TCB was written at all.  So before
-  -- this cut the harness's verdict on `stShared` was *clean*.
-  expectBool "the RR8.3 pairing ACCEPTS it — no TCB was written"
-    (queuePPrevAgreesWithPrevBool stShared) true
-  expectBool "both endpoints' queues are individually WELL FORMED"
-    ((stateInvariantChecksFor stShared.objectIds stShared).all
-      (fun c => c.2 || !(c.1.startsWith "endpoint intrusive"
-        || c.1.startsWith "endpoint dual-queue"))) true
-  -- ...and the claim stated as a DIFFERENTIAL against the control, which is what
-  -- "the surface was silent" means.  A plain "the only failing check is the new
-  -- one" would be false for a reason that has nothing to do with the shared head:
-  -- `baseState`'s TCBs carry `threadState := .Inactive` and were never synced, so
-  -- `threadStateConsistentChecks` and `threadInactiveFlagConsistentChecks` fail on
-  -- BOTH states.  That is the documented behaviour of those two — they validate
-  -- inference self-consistency, not operational drift, which is why
-  -- `assertStateInvariantsFor` syncs before it checks.  Subtracting the control's
-  -- failures leaves exactly the two rows the new check reports, one per colliding
-  -- queue.
-  let failing (st : SystemState) : List String :=
-    ((stateInvariantChecksFor st.objectIds st).filter (fun c => !c.2)).map (·.1)
-  let sharedOnly := (failing stShared).filter (fun l => !((failing stSingle).contains l))
-  expectBool "the shared head adds EXACTLY the new check's rows and nothing else"
-    (sharedOnly.all (fun l => l.startsWith "endpoint queue heads disjoint")) true
-  expectBool "...and it adds one row per colliding queue, so the pair is named"
-    (sharedOnly.length == 2) true
-
-  -- (4) and the strand itself: popping one queue clears the shared TCB's links, so
-  -- the other queue's head is left unlinked and its own removal is then refused —
-  -- which is what a state the bundle refuses buys an attacker who can reach it.
-  -- `expectOkVal`, not `expectOkSt`: the latter asserts the invariant surface on the
-  -- post-state, and this post-state is the corrupt one the finding is ABOUT — the
-  -- pop succeeds and leaves the other endpoint's receive queue malformed, which is
-  -- the two rows it would report.  Asserting them away would delete the payoff.
-  let (_, stPopped) ← expectOkVal "head disjoint: pop the shared head from ONE queue"
-    (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 7) stShared)
-  expectBool "the pop leaves the OTHER endpoint's queue malformed"
-    ((stateInvariantChecksFor stPopped.objectIds stPopped).any
-      (fun c => !c.2 && c.1.startsWith "endpoint intrusive receiveQ invariant")) true
-  expectBool "the shared TCB's links are cleared by that pop"
-    (match stPopped.getTcb? (SeLe4n.ThreadId.ofNat 7) with
-     | some tcb => tcb.queuePPrev == none && tcb.queuePrev == none && tcb.queueNext == none
-     | none => false) true
-  expectErr "...and the OTHER queue can now never dequeue its own head"
-    (SeLe4n.Kernel.endpointQueueRemoveDual otherEndpointId true (SeLe4n.ThreadId.ofNat 7)
-      stPopped)
-    .endpointQueueEmpty
-  -- The conjunct, elaborated because a run cannot exercise a theorem.
-  let _ := @SeLe4n.Kernel.endpointQueueHeadDisjoint
-  pure ()
-
-/-- **WS-ZA ZA5.4 part 27**: `endpointQueueLinksOnlyBlocked`, the 21st
-`ipcInvariantFull` conjunct — a thread with an endpoint-queue successor is
-blocked on an endpoint.
-
-The counterexample is the state the final delete could not otherwise exclude:
-a `.ready` thread naming a queue successor, the successor blocked on an
-endpoint whose own queues are empty.  No live operation reaches it, so it is
-written by hand, one step from a state the live send built.
-
-1. Control: the live queue, and the same state with only the endpoint's
-   queues emptied, satisfy the check — the queued thread has no successor.
-2. Writing the ready thread's `queueNext` breaks the check, on that thread's
-   row alone; `endpointQueueLinksOnlyBlocked.not_ipcInvariantFull` is the
-   proof-side refusal of the same state.
-3. The boot refuses the shape too: `bootSafeObjectCheck` admits no boot TCB
-   carrying any queue link. -/
-private def runEndpointQueueLinksOnlyBlockedChecks : IO Unit := do
-  let expectBool (label : String) (actual expected : Bool) : IO Unit :=
-    if actual == expected then IO.println s!"positive check passed [{label}]"
-    else throw <| IO.userError s!"{label}: expected {expected}, got {actual}"
-  let sender := SeLe4n.ThreadId.ofNat 8
-  let ready := SeLe4n.ThreadId.ofNat 7
-  -- (1) the live send: thread 8 is `.blockedOnSend` and the sole sendQ member.
-  let (_, stSent) ← expectOkSt "queue links: enqueue the sole sender"
-    (SeLe4n.Testing.ipcSendKernel .send endpointId sender (.frame none false true) baseState)
-  expectBool "the live queue satisfies the check"
-    (endpointQueueLinksOnlyBlockedBool stSent) true
-  let stEmptied ← expectOkVal "queue links: empty the endpoint's queues"
-    (corruptEndpointQueueHeads stSent endpointId none none)
-  expectBool "control: emptying the endpoint's queues alone keeps the check"
-    (endpointQueueLinksOnlyBlockedBool stEmptied) true
-  -- (2) the counterexample: the ready thread 7 names thread 8 as its successor.
-  let stCounter ← expectOkVal "queue links: a ready thread names the blocked sender"
-    (corruptThreadQueueLinks stEmptied ready none none (some sender))
-  expectBool "control: thread 7 is ready, thread 8 blocked on the emptied endpoint"
-    (match stCounter.getTcb? ready, stCounter.getTcb? sender with
-     | some t7, some t8 =>
-         t7.ipcState == .ready && t7.queueNext == some sender &&
-           t8.ipcState == .blockedOnSend endpointId
-     | _, _ => false) true
-  expectBool "NEGATIVE: a ready thread with a queue successor fails the check"
-    (endpointQueueLinksOnlyBlockedBool stCounter) false
-  let failing := ((endpointQueueLinksOnlyBlockedChecks stCounter.objectIds stCounter).filter
-    (fun c => !c.2)).map (·.1)
-  expectBool "...on the ready thread's row alone"
-    (failing.length == 1 && failing.all (fun l => l.startsWith
-      s!"endpoint queue links only on blocked threads: oid={ready.toObjId}")) true
-  expectBool "...and the full invariant surface reports it"
-    ((stateInvariantChecksFor stCounter.objectIds stCounter).any
-      (fun c => !c.2 && c.1.startsWith "endpoint queue links only on blocked threads")) true
-  -- (3) the boot: a TCB carrying a queue successor is refused as a boot object.
-  match stCounter.getTcb? ready with
-  | some t7 =>
-      expectBool "NEGATIVE: the boot refuses a TCB carrying a queue successor"
-        (SeLe4n.Platform.Boot.bootSafeObjectCheck (.tcb t7)) false
-  | none => throw <| IO.userError "queue links: thread 7 missing"
-  -- The proof-side refusal, elaborated because a run cannot exercise a theorem.
-  let _ := @SeLe4n.Kernel.endpointQueueLinksOnlyBlocked.not_ipcInvariantFull
-  pure ()
-
 /-- **WS-ZA ZA5.4 part 27**: `donationChainWellFormed.nextLinkReciprocal` — a
 reply frame linking up to a frame above is answered by that frame's `prev`.
 
@@ -1650,11 +1186,7 @@ private def runNegativeChecks : IO Unit := do
   let stN1 ← runVSpaceAndNotificationF03NegativeChecks  -- [was 463-565; returns stN1 for F-12 double-wait below]
   runBadgeTruncationNegativeChecks                      -- [was 567-607]
   runIpcPayloadBoundsNegativeChecks                     -- [was 608-700]
-  runDualQueueEndpointFifoNegativeChecks                -- [was 702-1034]
-  runDualQueuePPrevPairingChecks                        -- WS-RR RR8.3
-  runDualQueueTailPairingChecks                         -- WS-RR RR8.4
-  runEndpointQueueHeadDisjointChecks                    -- PR #897 review (v0.35.108)
-  runEndpointQueueLinksOnlyBlockedChecks                -- WS-ZA ZA5.4 part 27
+  runEndpointWaitRingNegativeChecks                     -- WS-WQ WQ2.1
   runReplyNextLinkReciprocalChecks                      -- WS-ZA ZA5.4 part 27
   runBuilderRunPlacementChecks                          -- PR #932 review
   runSlotLinkAgreementChecks                            -- PR #956 review
@@ -1796,7 +1328,6 @@ private def runAuditCoverageChecks : IO Unit := do
     (SeLe4n.Kernel.cspaceMutate nullSlot (AccessRightSet.ofList [.read]) none nullState)
     .nullCapability
   IO.println "cspaceMutate coverage checks passed"
-
 
 /-- WS-H7 regression checks: CNode BEq order-independence and capabilityRef metadata sync. -/
 private def runWSH7Checks : IO Unit := do
@@ -2023,7 +1554,7 @@ private def runWSH15Checks : IO Unit := do
       (SeLe4n.Slot.ofNat 0, writeCap),
       (SeLe4n.Slot.ofNat 1, readOnlyCap)
     ]))
-  let ep : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep : KernelObject := .endpoint (({} : Endpoint))
   let st : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject cnodeId (.cnode cn)
@@ -2815,7 +2346,6 @@ private def runWSKGCSpaceChecks : IO Unit := do
 
   IO.println "CSpace negative tests passed"
 
-
 /-- K-G2: Lifecycle/VSpace decode/dispatch error paths. -/
 private def runWSKGLifecycleVSpaceChecks : IO Unit := do
   -- ---- K-G2: Lifecycle/VSpace negative tests ----
@@ -2895,7 +2425,6 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
 
   IO.println "lifecycle/VSpace negative tests passed"
 
-
 /-- K-G3: IPC message population and carve-request boundaries. -/
 private def runIpcBoundaryChecks : IO Unit := do
   -- ---- K-G3: IPC boundary tests ----
@@ -2929,7 +2458,6 @@ private def runIpcBoundaryChecks : IO Unit := do
   IO.println "negative check passed [K-G-NEG-18 a carve request forms for every kind]"
 
   IO.println "IPC boundary tests passed"
-
 
 /-- K-G4: Determinism verification across full decode pipeline. -/
 private def runWSKGDeterminismChecks : IO Unit := do
@@ -3000,7 +2528,6 @@ private def runWSKGDeterminismChecks : IO Unit := do
       throw <| IO.userError s!"K-G-DET-03: carve type word tag {tag} not deterministic"
   IO.println "determinism check passed [K-G-DET-03 carve type-word decode deterministic]"
 
-
 /-- WS-K-G: Negative-state, determinism, and boundary tests for all new decode,
 dispatch, and error paths introduced in WS-K-A through WS-K-F.
 
@@ -3016,7 +2543,6 @@ def runWSKGChecks : IO Unit := do
   runIpcBoundaryChecks                  -- [was 2305-2353: K-G3 IPC]
   runWSKGDeterminismChecks              -- [was 2354-2415: K-G4 Determinism]
   IO.println "all WS-K-G comprehensive tests passed"
-
 
 -- ============================================================================
 -- WS-L4-C: Blocked thread IPC rejection tests
@@ -3034,7 +2560,7 @@ def runWSL4BlockedThreadChecks : IO Unit := do
 
   let blockedState : SystemState :=
     (BootstrapBuilder.empty
-      |>.withObject epId (.endpoint (Endpoint.ofQueues {} {}))
+      |>.withObject epId (.endpoint (({} : Endpoint)))
       |>.withObject ntfnId (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject ⟨7⟩ (.tcb {
         tid := ⟨7⟩, priority := ⟨10⟩, domain := ⟨0⟩,
@@ -3079,14 +2605,14 @@ def runWSL4BlockedThreadChecks : IO Unit := do
   -- which checks ipcState ≠ .ready and rejects with alreadyWaiting
   let epId2 : SeLe4n.ObjId := ⟨41⟩
   let stRecvBlockedWithEp2 : SystemState := { stRecvBlocked with
-    objects := stRecvBlocked.objects.insert epId2 (.endpoint (Endpoint.ofQueues {} {})) }
+    objects := stRecvBlocked.objects.insert epId2 (.endpoint (({} : Endpoint))) }
   expectErr "blocked-on-receive rejects send to different endpoint"
     (SeLe4n.Testing.ipcSendKernel .send epId2 tid7 (.frame none false true) stRecvBlockedWithEp2)
     .alreadyWaiting
 
   -- Cross-type: blocked on send → receive from DIFFERENT endpoint rejected
   let stSendBlockedWithEp2 : SystemState := { stSendBlocked with
-    objects := stSendBlocked.objects.insert epId2 (.endpoint (Endpoint.ofQueues {} {})) }
+    objects := stSendBlocked.objects.insert epId2 (.endpoint (({} : Endpoint))) }
   expectErr "blocked-on-send rejects receive from different endpoint"
     (SeLe4n.Testing.receiveTaking epId2 tid7 none stSendBlockedWithEp2)
     .alreadyWaiting
@@ -3441,7 +2967,6 @@ def runWSM4ResolveEdgeCaseChecks : IO Unit := do
   runWSM4SlotEdgeChecks
   runWSM4WrapperIntegrationChecks
   IO.println "all WS-M4-A resolveAddressBits edge case tests passed"
-
 
 -- ============================================================================
 -- Revocation refusals (WS-R2, restated over the finalising revoke at WS-ZA
@@ -4323,7 +3848,6 @@ private def runWSRR8CSpaceSlotRangeChecks : IO Unit := do
     (.invalidArgument 0)
 
   IO.println "all WS-RR RR8.16 CSpace slot-range checks passed"
-
 
 /-- **A zombie delete empties what its slot destroys, and always deletes the
 slot** (WS-ZA ZA5.4 parts 26 and 35): CNode 10's slot 0 holds the last capability

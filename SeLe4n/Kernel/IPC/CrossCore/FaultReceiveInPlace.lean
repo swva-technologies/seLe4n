@@ -33,19 +33,16 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
 /-- **A receive taking a queued caller writes only its slots**: the pop's
-(`sendWakesInPlace`, on the send queue), the receiver an unreserved thread
-other than the caller and its successor, rewritten where it stands, the reply
+(`sendWakesInPlace`, on the send side), the receiver an unreserved thread
+other than the caller, rewritten where it stands, the reply
 object rewritten where it stands and free, the caller holding no reply object
 and blocked on a call through a cap that grants (seL4 `receiveIPC` links a
 caller to the reply only under `canGrant || canGrantReply`), and no
 SchedContext donated. -/
 @[inline] def receiveCallTakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlace st endpointId s sTcb.queueNext &&
+  sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
-  (match sTcb.queueNext with
-   | none => true
-   | some n => receiver != n) &&
   storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
   st.objects.findsKey receiver.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -61,14 +58,12 @@ SchedContext donated. -/
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
    | _ => false)
 
-/-- `receiveCallTakesInPlace` as it is compiled: the caller's successor asked
-of its link code, so no `some` cell is built for a caller with a successor
-(`receiveCallTakesInPlace_eq_impl`). -/
+/-- `receiveCallTakesInPlace` as it is compiled: the reply object asked
+through `replyLinkable` (`receiveCallTakesInPlace_eq_impl`). -/
 @[inline] def receiveCallTakesInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlaceCode st endpointId s sTcb.queueNextCode &&
+  sendWakesInPlace st endpointId s &&
   !receiver.isReserved && receiver != s &&
-  queueSuccessorDiffers receiver sTcb.queueNextCode &&
   storeLeavesIndexAndTypes st receiver.toObjId .tcb &&
   st.objects.findsKey receiver.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -85,8 +80,6 @@ of its link code, so no `some` cell is built for a caller with a successor
 @[csimp] theorem receiveCallTakesInPlace_eq_impl :
     @receiveCallTakesInPlace = @receiveCallTakesInPlaceImpl := by
   funext st endpointId receiver s sTcb rid
-  unfold receiveCallTakesInPlace receiveCallTakesInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- A take that donates nothing is a take of the reply's slots. -/
@@ -95,9 +88,9 @@ theorem receiveCallTakesReplyInPlace_of_inPlace {st : SystemState} {endpointId :
     (h : receiveCallTakesInPlace st endpointId receiver s sTcb rid = true) :
     receiveCallTakesReplyInPlace st endpointId receiver s sTcb rid = true := by
   simp only [receiveCallTakesInPlace, receiveCallTakesReplyInPlace, Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hW, hRes⟩, hNeS⟩, hNx⟩, hLR⟩, hFR⟩, hLQ⟩, hFQ⟩, hRO⟩, hRT⟩, hRp⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hW, hRes⟩, hNeS⟩, hLR⟩, hFR⟩, hLQ⟩, hFQ⟩, hRO⟩, hRT⟩, hRp⟩,
     hCall⟩ := h
-  refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hW, hRes⟩, hNeS⟩, hNx⟩, hLR⟩, hFR⟩, hLQ⟩, hFQ⟩, hRO⟩, ?_⟩, hRp⟩, hCall⟩
+  refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hW, hRes⟩, hNeS⟩, hLR⟩, hFR⟩, hLQ⟩, hFQ⟩, hRO⟩, ?_⟩, hRp⟩, hCall⟩
   split at hRT
   · next rt hR => rw [hR]; rfl
   · cases hRT
@@ -119,9 +112,9 @@ theorem receiveCallTakesInPlace_lendsNothing {st : SystemState}
 popped and blocked on the reply, the reply object linked to it, the caller
 linked to the reply object, and the receiver made ready holding no message. -/
 @[noinline] def storeReceiveCallReady (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
-  let s1 := (storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
+  let s1 := (storePopHead st endpointId s).updateTcb s
     (callCallerTcb endpointId)
   let s2 := (s1.modifyObject rid.toObjId (replyWithCaller s)).updateTcb s
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
@@ -133,15 +126,14 @@ afterwards. -/
 theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     receiveCallTakeState st endpointId s sTcb receiver rid =
-      (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid).mapTcbInPlace
+      (storeReceiveCallReady st endpointId s receiver rid).mapTcbInPlace
         receiver (holdMessage (blockedSenderMessage
-          (storePopHead st endpointId false s sTcb.queueNext) s sTcb)) := by
+          (storePopHead st endpointId s) s sTcb)) := by
   unfold receiveCallTakeState storeReceiveCallReady
-  rw [TCB.ofLinkCode_queueNextCode]
   dsimp only
-  generalize blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb
+  generalize blockedSenderMessage (storePopHead st endpointId s) s sTcb
     = msg
-  generalize (((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
+  generalize (((storePopHead st endpointId s).updateTcb s
       (callCallerTcb endpointId)).modifyObject rid.toObjId (replyWithCaller s)).updateTcb
       s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = X at ⊢
   have hHold : X.updateTcb receiver (callReceiverTcb msg) =
@@ -158,11 +150,11 @@ caller's fault words (`deliverFaultFrame`), read before any write. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
 lend flag. -/
 noncomputable def performFaultReceiveDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (s : SeLe4n.ThreadId) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool)
     (w0 w1 : UInt64) (lk : UInt64) (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (rr dn : Bool) (holder : SeLe4n.ThreadId) : SystemState :=
-  deliverFaultFrame (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s nextCode receiver rid)
+  deliverFaultFrame (receiveCallMidW rr dn holder (storeReceiveCallReady st endpointId s receiver rid)
         s receiver ⟨0⟩ core core false) receiver
     badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
@@ -189,20 +181,19 @@ receiver, untouched by the pop and the caller's block and link, is made ready
 in its slot, asking only that it has
 a TCB on entry and is not the caller. -/
 theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (s : SeLe4n.ThreadId) (sTcb rt : TCB)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (s : SeLe4n.ThreadId) (rt : TCB)
     (hR : st.getTcb? receiver = some rt) (hRS : receiver ≠ s) :
-    ipcStateHolds (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid) receiver
+    ipcStateHolds (storeReceiveCallReady st endpointId s receiver rid) receiver
       (· = .ready) := by
   have hSR : s ≠ receiver := fun h => hRS h.symm
   unfold storeReceiveCallReady
   dsimp only
-  rw [TCB.ofLinkCode_queueNextCode]
-  have hP : ((storePopHead st endpointId false s sTcb.queueNext).getTcb? receiver).map
+  have hP : ((storePopHead st endpointId s).getTcb? receiver).map
       (fun _ => ()) = some () := by
-    rw [getTcb?_storePopHead_map _ _ _ _ _ _ _ (by intro _; rfl) (by intro _; rfl), hR]
+    rw [getTcb?_storePopHead_map _ _ _ _ _ (fun _ _ _ => rfl), hR]
     rfl
   obtain ⟨x1, hx1, -⟩ := Option.map_eq_some_iff.mp hP
-  generalize storePopHead st endpointId false s sTcb.queueNext = S1 at hx1
+  generalize storePopHead st endpointId s = S1 at hx1
   have h1 : ipcStateHolds S1 receiver (fun _ => True) := ⟨x1, hx1, trivial⟩
   have h2 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId) hSR h1
   have h3 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
@@ -224,7 +215,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
     (s d : SeLe4n.ThreadId) (sTcb : TCB) (f : Fault)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true)
     (hDN : callLendsNothing st receiver sTcb = true)
@@ -234,7 +225,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
-      performFaultReceiveDelivered st endpointId s sTcb.queueNextCode receiver rid core
+      performFaultReceiveDelivered st endpointId s receiver rid core
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
         sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
         sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
@@ -291,7 +282,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     obtain rfl := receiveRendezvousHandoffG_call_nothing hCall hNone h2 ⟨0⟩ core core
     rw [CapTransferSummary.capInfo_empty, receiveCallTakeState_eq_hold _ _ _ _ _ _,
       receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS]
-    have hMsg : blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0 sTcb =
+    have hMsg : blockedSenderMessage (storePopHead st endpointId d0) d0 sTcb =
         faultMessage f sTcb.faultWords.context
           (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
       unfold blockedSenderMessage blockedSenderMessageOf
@@ -304,7 +295,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
       (ipcStateHolds.of_carried (ipcStateCarried_refl _)
         (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
-          (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 sTcb rt hRTo
+          (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo
             hRS)))).symm
 
 /-- **The receive's take of a queued fault from a thread that is no caller,
@@ -312,12 +303,11 @@ delivered**: the sender popped, made ready and woken (`performReceiveDelivered`'
 take), the receiver made ready, then the fault delivered in place from the
 sender's fault words (`deliverFaultFrame`), read before any write. -/
 @[noinline] def performFaultReceiveSenderDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
     (receiver : SeLe4n.ThreadId) (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) : SystemState :=
-  let X := (wakeThread ((storePopHead st endpointId false s
-    (ThreadId.ofLinkCode nextCode)).updateTcb s receiverReady) s core).1
+  let X := (wakeThread ((storePopHead st endpointId s).updateTcb s receiverReady) s core).1
   deliverFaultFrame (X.updateTcb receiver receiverReady) receiver badgeWord badged k flag w0 w1
     lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
 
@@ -330,7 +320,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB)
     (f : Fault) (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
@@ -338,7 +328,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
       (S1, .ok (d, summary, sgi)))  :
     rendezvousDequeuedCall S1 d = false ∧
       Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
-      performFaultReceiveSenderDelivered st endpointId s sTcb.queueNextCode receiver core
+      performFaultReceiveSenderDelivered st endpointId s receiver core
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
         sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
         sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
@@ -369,7 +359,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
     obtain ⟨rfl, rfl, -⟩ := hTake
     refine ⟨hDQ, ?_⟩
     rw [CapTransferSummary.capInfo_empty]
-    generalize hP : storePopHead st endpointId false d0 sTcb.queueNext = P at *
+    generalize hP : storePopHead st endpointId d0 = P at *
     generalize hW : (wakeThread (P.updateTcb d0 receiverReady) d0 core).1 = W at *
     have hS4 : W.updateTcb receiver (callReceiverTcb (blockedSenderMessage P d0 sTcb)) =
         (W.updateTcb receiver receiverReady).mapTcbInPlace receiver
@@ -392,7 +382,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
       rfl
     rw [hS4, hMsg]
     unfold performFaultReceiveSenderDelivered
-    rw [TCB.ofLinkCode_queueNextCode, hP, hW]
+    rw [hP, hW]
     exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
       ⟨receiverReady rt, hYr, by simp only [receiverReady, TCB.ipcState_setIpcState]⟩).symm
 

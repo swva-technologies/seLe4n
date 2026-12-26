@@ -128,10 +128,23 @@ theorem answerReadsKept_of_agreeOffRunLinks {c : SeLe4n.ThreadId} {X Y : SystemS
         TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage e⟩
 
 
-theorem storeTcbQueueLinks_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : SystemState) (t : SeLe4n.ThreadId)
-    (p : Option SeLe4n.ThreadId) (pp : Option QueuePPrev) (n : Option SeLe4n.ThreadId)
-    (h : storeTcbQueueLinks Z t p pp n = .ok Z') : answerReadsKept c Z Z' :=
-  modifyTcb_answerReadsKept c t Z Z' (fun tcb => tcbWithQueueLinks tcb p pp n) (fun _ _ => rfl) h
+/-- A ring rewrite keeps what the stage reads: it rewrites only ring links. -/
+theorem answerReadsKept_of_linkRewrite (c : SeLe4n.ThreadId) {X Y : SystemState}
+    (h : WaitRing.LinkRewrite X.objects Y.objects) : answerReadsKept c X Y := by
+  apply answerReadsKept_of_objects
+  rcases h.2.2 c.toObjId with e | ⟨t, t', h1, h2, ⟨_, _, _, _, rfl⟩⟩
+  · rw [e]
+  · rw [h1, h2]; rfl
+
+/-- A head's ring links cleared keep what the stage reads. -/
+theorem detachNtfnHead_answerReadsKept (c : SeLe4n.ThreadId) (X : SystemState) (h : SeLe4n.ThreadId) :
+    answerReadsKept c X (detachNtfnHead X h) :=
+  answerReadsKept_of_linkRewrite c (WaitRing.LinkRewrite.removeLinks X.objects h.word h.word)
+
+/-- A thread joining a ring keeps what the stage reads. -/
+theorem linkNtfnWaiter_answerReadsKept (c : SeLe4n.ThreadId) (X : SystemState) (w : SeLe4n.ThreadId)
+    (h : UInt64) : answerReadsKept c X (linkNtfnWaiter X w h) :=
+  answerReadsKept_of_linkRewrite c (WaitRing.LinkRewrite.insertLinks _ _ _ _)
 
 theorem endpointQueuePopHead_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (k : SeLe4n.ObjId)
     (isRecv : Bool) (t : SeLe4n.ThreadId) (tcb : TCB) (Z' : SystemState)
@@ -146,28 +159,15 @@ theorem endpointQueuePopHead_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemSt
       have hk : Z.objects[k]? = some (.endpoint ep) := hO
       have hL : ∀ e : Endpoint, storeLeavesIndexAndTypes Z k (KernelObject.endpoint e).objectType = true :=
         fun e => by unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hk]; rfl
-      have hE : ∀ e : Endpoint, answerReadsKept c Z { Z with objects := Z.objects.insert k (.endpoint e) } :=
-        fun e => insert_answerReadsKept c Z k _ (.endpoint e) hk (fun _ => rfl)
       dsimp only at h
       split at h
       · cases h
       · split at h
         · cases h
         · rw [storeObject_eq_of_leaves (hL _)] at h
-          dsimp only at h
-          split at h
-          · cases h
-          · rename_i Zb hZb
-            split at h
-            · cases h
-            · rename_i Zc hZc
-              cases h
-              refine answerReadsKept.trans ?_ (storeTcbQueueLinks_answerReadsKept c _ _ _ _ _ _ hZc)
-              split at hZb
-              · cases hZb; exact hE _
-              · split at hZb
-                · cases hZb
-                · exact (hE _).trans (storeTcbQueueLinks_answerReadsKept c _ _ _ _ _ _ hZb)
+          cases h
+          refine (insert_answerReadsKept c Z k _ _ hk (fun _ => ?_)).trans (detachNtfnHead_answerReadsKept c _ _)
+          rfl
     | _ => cases h
 
 theorem ne_toObjId {c x : SeLe4n.ThreadId} (h : x ≠ c) : x.toObjId = c.toObjId → False :=
@@ -466,8 +466,6 @@ theorem endpointQueueEnqueue_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Syste
       have hk : Z.objects[k]? = some (.endpoint ep) := hO
       have hL : ∀ e : Endpoint, storeLeavesIndexAndTypes Z k (KernelObject.endpoint e).objectType = true :=
         fun e => by unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hk]; rfl
-      have hE : ∀ e : Endpoint, answerReadsKept c Z { Z with objects := Z.objects.insert k (.endpoint e) } :=
-        fun e => insert_answerReadsKept c Z k _ (.endpoint e) hk (fun _ => rfl)
       dsimp only at h
       cases hLt : lookupTcb Z t with
       | none => rw [hLt] at h; cases h
@@ -479,23 +477,16 @@ theorem endpointQueueEnqueue_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Syste
         · split at h
           · cases h
           · split at h
+            · cases h
             · rw [storeObject_eq_of_leaves (hL _)] at h
-              exact (hE _).trans (storeTcbQueueLinks_answerReadsKept c _ _ _ _ _ _ h)
-            · split at h
-              · cases h
-              · rw [storeObject_eq_of_leaves (hL _)] at h
-                dsimp only at h
-                split at h
-                · cases h
-                · rename_i Zb hS
-                  exact ((hE _).trans (storeTcbQueueLinks_answerReadsKept c _ _ _ _ _ _ hS)).trans
-                    (storeTcbQueueLinks_answerReadsKept c _ _ _ _ _ _
-                       h)
+              cases h
+              refine (insert_answerReadsKept c Z k _ _ hk (fun _ => ?_)).trans (linkNtfnWaiter_answerReadsKept c _ _ _)
+              rfl
     | _ => cases h
 
 theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId) (Z : SystemState)
     (k : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId) (ep : Endpoint)
-    (s : SeLe4n.ThreadId) (hE : Z.getEndpoint? k = some ep) (hS : ep.sendQ.head = some s)
+    (s : SeLe4n.ThreadId) (hE : Z.getEndpoint? k = some ep) (hS : ep.sendHead = some s)
     (hs : s ≠ c) (ht : tid ≠ c) :
     answerReadsKept c Z (endpointReceiveDualOnCore k tid rid ec Z).1 := by
   have hk : Z.objects[k]? = some (.endpoint ep) := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
@@ -509,7 +500,7 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
   | ok p =>
     obtain ⟨sender, stcb, Za⟩ := p
     have hsend : sender = s := endpointQueuePopHead_popped_eq_head k false Z Za ep sender s stcb hk
-      (by simp [hS]) hP
+      (by simp only [Endpoint.headOf, Bool.false_eq_true, ↓reduceIte, hS]) hP
     subst hsend
     have hF1 := endpointQueuePopHead_answerReadsKept c Z k false sender stcb Za hP
     dsimp only
@@ -572,7 +563,7 @@ theorem endpointReceiveDualOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : Sys
     dsimp only
     split <;> exact .refl _
   | some ep =>
-    cases hS : ep.sendQ.head with
+    cases hS : ep.sendHead with
     | some s =>
       have hs : s ≠ c := fun e => hHead (by unfold receiveRendezvousSender?; rw [hE]; simp [hS, e])
       exact endpointReceiveDualOnCore_answerReadsKept_of_sender c Z k tid rid ec ep s hE hS hs ht

@@ -7,7 +7,6 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.IPC.Invariant.Structural.QueueNextTransport
 import SeLe4n.Kernel.IPC.Invariant.Structural.StoreObjectFrame
 import SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership
 import SeLe4n.Kernel.IPC.Invariant.Structural.PerOperation
@@ -15,11 +14,9 @@ import SeLe4n.Kernel.IPC.Invariant.Structural.PerOperation
 /-! # IPC Structural Preservation — Re-Export Hub (AN3-C)
 
 Post-AN3-C, the former 7626-line `Structural.lean` has been split into
-four child modules under `SeLe4n.Kernel.IPC.Invariant.Structural.*`
+three child modules under `SeLe4n.Kernel.IPC.Invariant.Structural.*`
 (per WS-AN AN3-C; historical record in CHANGELOG.md):
 
-* `QueueNextTransport` — intrusive-queue basics + `storeObject` /
-  `ensure/removeRunnable` / `storeTcbQueueLinks` frame lemmas
 * `StoreObjectFrame` — per-op `dualQueueSystemInvariant`,
   `contextMatchesCurrent`, and `allPendingMessagesBounded` frames
 * `DualQueueMembership` — composed `ipcInvariantFull` witnesses,
@@ -27,7 +24,7 @@ four child modules under `SeLe4n.Kernel.IPC.Invariant.Structural.*`
 * `PerOperation` — M3-E4 WithCaps `dualQueueSystemInvariant` cluster
   and V3-G/V3-G4 per-operation preservation witnesses
 
-All four are re-exported here so every legacy consumer that does
+All three are re-exported here so every legacy consumer that does
 `import SeLe4n.Kernel.IPC.Invariant.Structural` keeps compiling without
 changes.  No theorem was renamed, reordered, or reproven; the split is
 purely a file-boundary operation.

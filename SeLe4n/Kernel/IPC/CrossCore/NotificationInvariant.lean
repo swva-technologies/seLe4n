@@ -423,7 +423,7 @@ theorem notificationSignalOnCore_preserves_ipcInvariantFull
     (st : SystemState)
     (hInv : ipcInvariantFull st)
     (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull (notificationSignalOnCore notificationId badge executingCore st).1 := by
   rcases notificationSignalOnCore_post_agrees notificationId badge executingCore st hObjInv with
@@ -448,9 +448,7 @@ theorem notificationWaitOnCore_preserves_ipcInvariantFull
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hWaiterReady : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
-        tcb.ipcState = .ready) :
+    (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull (notificationWaitOnCore notificationId waiter executingCore st).1 := by
   rcases notificationWaitOnCore_post_agrees notificationId waiter executingCore st hObjInv with
     hPre | ⟨r1, result, hStep1, hAgree⟩
@@ -459,9 +457,7 @@ theorem notificationWaitOnCore_preserves_ipcInvariantFull
       (notificationWait_preserves_ipcInvariantFull st r1 notificationId waiter result hInv hObjInv
         hWaiterNotRecv
         (fun tcb hRaw => hWaiterNotReply tcb ((getTcb?_eq_some_iff st waiter tcb).mpr hRaw))
-        hAllBudgetsNone
-        (fun tcb hRaw => hWaiterReady tcb ((getTcb?_eq_some_iff st waiter tcb).mpr hRaw))
-        hStep1)
+        hAllBudgetsNone hStep1)
 
 -- ============================================================================
 -- §6  SM6.D: per-core bundle preservation (cross-core flagships)
@@ -477,7 +473,7 @@ theorem notificationSignalOnCore_preserves_ipcInvariantFull_perCore
     (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (c : CoreId) :
     ipcInvariantFull_perCore (notificationSignalOnCore notificationId badge executingCore st).1 c :=
@@ -499,14 +495,12 @@ theorem notificationWaitOnCore_preserves_ipcInvariantFull_perCore
     (hWaiterNotReply : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hWaiterReady : ∀ (tcb : TCB), st.getTcb? waiter = some tcb →
-        tcb.ipcState = .ready)
     (c : CoreId) :
     ipcInvariantFull_perCore (notificationWaitOnCore notificationId waiter executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
     (notificationWaitOnCore_preserves_ipcInvariantFull notificationId waiter executingCore st
       (ipcInvariantFull_of_smp hInv) hObjInv hWaiterNotRecv hWaiterNotReply
-      hAllBudgetsNone hWaiterReady)
+      hAllBudgetsNone)
 
 /-- **WS-RR RR7.4** (**WS-LS LS2.1**: over the pair, hypothesis-free): under its
 declared footprint the cross-core notification signal is observationally atomic

@@ -57,7 +57,6 @@ theorem RecordsFrame.schedContextBindNotification {vScId : SeLe4n.ValidObjId}
     (fun sc => { sc with notificationCode := n.word }) hInv
   exact F.trans (RecordsFrame.insert F.invExt (by rw [h1]; rfl))
 
-
 /-- **`SchedContext_Unbind` keeps the records**: the thread unbind's frame,
 then the notification unbind's and the reply-stack unlink's. -/
 theorem RecordsFrame.schedContextUnbindAllOnCore {vScId : SeLe4n.ValidObjId}
@@ -910,7 +909,7 @@ theorem RecordsStage.endpointReplyRecvAnsweringOnCore
     (hAns : answer = none → NoFaultAt st prevCaller)
     (h : _root_.SeLe4n.Kernel.endpointReplyRecvAnsweringOnCore answer epId tid rid prevCaller msg
       grant c st = .ok (summary, st')) : RecordsStage st st' :=
-  have hQ := hR.ipcInvariantFull.queueHeadBlockedConsistent
+  have hQ := hR.waitRingsConsistent.queueHeadBlockedConsistent
   RecordsStage.of_step (RecordsStep.endpointReplyRecvAnsweringOnCore hR.objects_invExt hQ hC.ready hAns h)
 
 /-- **The `.replyRecv` arm's transition keeps the records**: the answer the
@@ -929,7 +928,6 @@ theorem RecordsStage.replyRecvTransferOnCore {epId : SeLe4n.ObjId} {tid : SeLe4n
   | some _ => simp only [replyRecvCallerFaultAnswer?, hx, hF] at hA; cases hA
 
 end ReplyRecvRecords
-
 
 /-- **seL4-MCS `maybeReturnSchedContext` keeps the kernel records**: the
 identity, or seL4's writes and the purge (`RecordsFrame.schedContextReturnPerform`). -/
@@ -1013,11 +1011,11 @@ theorem receiveResolvedArm_recordsStage (ctx : LabelingContext)
       CallerReady (cancelRecvBusyReply ctx tid gate decoded st) tid := by
     rcases cancelRecvBusyReply_cases ctx tid gate decoded st with e | ⟨hd, hne, e⟩ <;>
       rw [e]
-    · exact ⟨.refl _, hInv, hIpc.queueHeadBlockedConsistent, hCaller⟩
+    · exact ⟨.refl _, hInv, P.deletes.1.waitRingsConsistent.queueHeadBlockedConsistent, hCaller⟩
     · exact ⟨RecordsStage.cancelReplyHolder st hd,
         cancelReplyHolder_objects_invExt st hd hInv,
         cancelReplyHolder_queueHeadBlockedConsistent st hd hInv
-          (.of_ipcInvariantFull hIpc),
+          (.of_waitRingsConsistent P.deletes.1.waitRingsConsistent),
         hCaller.cancelReplyHolder hInv (Ne.symm hne)⟩
   obtain ⟨hS, hIC, hQC, hCC⟩ := hSC
   generalize cancelRecvBusyReply ctx tid gate decoded st = stC at h hS hIC hQC hCC

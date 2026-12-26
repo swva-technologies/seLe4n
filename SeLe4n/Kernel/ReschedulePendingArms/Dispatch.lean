@@ -959,26 +959,20 @@ theorem asidControlMakePoolFromCap_stepCovers (e : CoreId) {st st' : SystemState
 
 /-! ### The finalising destroyers -/
 
-/-- WS-ZA ZA5.4 part 23: **an endpoint waiter's cancel covers**: the head pop
-(`endpointQueuePopHead_keyFrame`, through `popHead_inPlace`) and the waiter's
-rewrite move no key input and no scheduler field, and the wake raises the flag
-of the core it queues on (`enqueueRunnableOnCore_covers`). -/
+/-- WS-ZA ZA5.4 part 23, WS-WQ: **an endpoint waiter's cancel covers**: the
+ring's head pop (`storePopHead_ringWrite`) and the waiter's rewrite move no key
+input and no scheduler field, and the wake raises the flag of the core it queues
+on (`enqueueRunnableOnCore_covers`). -/
 theorem storeEndpointWaiterCancelled_stepCovers (e : CoreId) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (ep : Endpoint) (t : SeLe4n.ThreadId)
-    (tcb : TCB) (hInv : st.objects.invExt) (hE : st.getEndpoint? endpointId = some ep)
-    (hH : (endpointWaitQueue ep isReceiveQ).head = some t) (hT : st.getTcb? t = some tcb)
-    (hC : endpointWaiterCancellable st endpointId t tcb = true) (faulted : Bool) :
-    stepCovers e st
-      (storeEndpointWaiterCancelled st endpointId isReceiveQ t tcb.queueNext faulted) := by
-  obtain ⟨-, -, hG⟩ := endpointWaiterCancellable_parts hC
+    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (t : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) (hE : st.getEndpoint? endpointId = some ep) (faulted : Bool) :
+    stepCovers e st (storeEndpointWaiterCancelled st endpointId t faulted) := by
   have hEo := (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hE
-  have hTo := (SystemState.getTcb?_eq_some_iff st t tcb).mp hT
-  have hH' : (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some t := hH
-  obtain ⟨hPop, -⟩ := popHead_inPlace st endpointId isReceiveQ ep t tcb hEo hH' hTo hG
-  have hF1 := endpointQueuePopHead_keyFrame hInv hPop
+  have hF1 := capabilityKeyFrame.of_endpointRingWrite (storePopHead_ringWrite t hEo) hInv
   unfold storeEndpointWaiterCancelled storeEndpointWaiterFaulted storeEndpointWaiterRestarted
     wakeCancelledWaiter
-  generalize storePopHead st endpointId isReceiveQ t tcb.queueNext = s1 at hPop hF1 ⊢
+  have hM := (storePopHead_ringWrite t hEo).machine_eq
+  generalize storePopHead st endpointId t = s1 at hF1 hM ⊢
   -- A faulted waiter's `Inactive` write moves no key input and no scheduler field.
   split
   · exact stepCovers_of_keys_sched (keyInputsEq_trans hF1.1
@@ -997,21 +991,20 @@ theorem storeEndpointWaiterCancelled_stepCovers (e : CoreId) (st : SystemState)
       residentKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]), banksKeptOffCore_of_eq (by rw [enqueueRunnableOnCore_machineEq]),
       (tcbsKept_enqueueRunnableOnCore _ _ _ hI2).residentTcbKept⟩
 
-/-- WS-ZA ZA5.4 part 24: **a thread's endpoint cancel covers**: the removal
-(`endpointQueueRemoveDual_keyFrame`, through `queueRemove_inPlace`) and the
-thread's rewrite move no key input and no scheduler field. -/
+/-- WS-ZA ZA5.4 part 24, WS-WQ: **a thread's endpoint cancel covers**: the
+removal from the ring (`storeQueueRemove_ringWrite`) and the thread's rewrite
+move no key input and no scheduler field. -/
 theorem storeEndpointBlockedCancelled_stepCovers (e : CoreId) (st : SystemState)
-    (en : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
-    (hInv : st.objects.invExt) (hT : st.getTcb? t = some tcb) (hE : st.getEndpoint? en = some ep)
-    (hC : endpointBlockedCancellable st en q t ep tcb = true) :
-    stepCovers e st (storeEndpointBlockedCancelled st en q t ep tcb) ∧
-      (storeEndpointBlockedCancelled st en q t ep tcb).objects.invExt := by
-  obtain ⟨-, -, hG, -⟩ := endpointBlockedCancellable_parts hC
-  obtain ⟨hRem, -⟩ := queueRemove_inPlace st en q t ep tcb
-    ((SystemState.getEndpoint?_eq_some_iff st en ep).mp hE)
-    ((SystemState.getTcb?_eq_some_iff st t tcb).mp hT) hG
-  have hF1 := endpointQueueRemoveDual_keyFrame hInv hRem
+    (en : SeLe4n.ObjId) (q : Bool) (t : SeLe4n.ThreadId) (ep : Endpoint)
+    (hInv : st.objects.invExt) (hE : st.getEndpoint? en = some ep) :
+    stepCovers e st (storeEndpointBlockedCancelled st en q t ep) ∧
+      (storeEndpointBlockedCancelled st en q t ep).objects.invExt := by
+  have hF1 := capabilityKeyFrame.of_endpointRingWrite (storeQueueRemove_ringWrite
+    (isReceiveQ := q) (tid := t) ((SystemState.getEndpoint?_eq_some_iff st en ep).mp hE)) hInv
+  have hM := (storeQueueRemove_ringWrite (isReceiveQ := q) (tid := t)
+    ((SystemState.getEndpoint?_eq_some_iff st en ep).mp hE)).machine_eq
   unfold storeEndpointBlockedCancelled
+  generalize storeQueueRemove st en q t ep = s1 at hF1 hM ⊢
   exact (hF1.trans (updateTcb_keyFrame _ t (f := cancelledEndpointWaiterTcb) (fun _ => rfl)
     hF1.2.2)).stepCoversInv
 
@@ -1065,10 +1058,9 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
     (hInv : st.objects.invExt) :
     stepCovers e st (finaliseFinalObject target st) ∧ (finaliseFinalObject target st).objects.invExt :=
   finaliseFinalObject_closed (fun s => stepCovers e st s ∧ s.objects.invExt)
-    (fun en q s ep t tcb h hE hH hT hC =>
-      ⟨stepCovers_trans h.1 (storeEndpointWaiterCancelled_stepCovers e s en q ep t tcb h.2 hE hH hT
-          hC _),
-        (FinaliseFrame.storeEndpointWaiterCancelled s en q t _ _ h.2).invExt⟩)
+    (fun en s ep t _ h hE _ _ _ =>
+      ⟨stepCovers_trans h.1 (storeEndpointWaiterCancelled_stepCovers e s en ep t h.2 hE _),
+        (FinaliseFrame.storeEndpointWaiterCancelled s en t _ h.2).invExt⟩)
     (fun n s _ t tcb h _ _ _ hC =>
       ⟨stepCovers_trans h.1 (notificationWaiterCancel_stepCovers e s t tcb h.2),
         ((FinaliseFrame.notificationCancel s t tcb n h.2
@@ -1088,8 +1080,8 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : Syst
     (fun s _ t tcb _ h _ _ _ _ =>
       ⟨stepCovers_trans h.1 (cancelIpcBlocking_stepCovers e s t tcb h.2),
         Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt s t tcb h.2⟩)
-    (fun s en q t ep tcb h hT hE hC =>
-      stepCoversInv_trans h.1 (storeEndpointBlockedCancelled_stepCovers e s en q t ep tcb h.2 hT hE hC))
+    (fun s en q t ep _ h _ hE _ =>
+      stepCoversInv_trans h.1 (storeEndpointBlockedCancelled_stepCovers e s en q t ep h.2 hE))
     (fun s t _ h _ _ _ _ =>
       have d := descheduleAtPlacement_stepCovers e s t h.2
       stepCoversInv_trans (stepCovers_trans h.1 d.1) (updateTcb_keyFrame _ t

@@ -48,10 +48,9 @@ open SeLe4n.Model
 -- ============================================================================
 
 /-- What the carried records read of one TCB: its IPC state, its
-thread state, whether it carries a fault, its four notification-ring links,
-which notification label coherence reads beside the IPC state, and its two
-endpoint-queue links, which the endpoint queue's link labels read (the links as
-their scalar codes). -/
+thread state, whether it carries a fault, and its four wait-ring links, which
+the queue label facts read beside the IPC state (the links as their scalar
+codes; one ring pair serves the endpoints and the notifications alike). -/
 structure TcbRecordView where
   ipc : ThreadIpcState
   state : ThreadState
@@ -60,13 +59,11 @@ structure TcbRecordView where
   waitNext : UInt64
   runLeadPrev : UInt64
   runLeadNext : UInt64
-  queuePrev : UInt64
-  queueNext : UInt64
 
 /-- A TCB's record view. -/
 noncomputable def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
   ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.waitPrevCode, t.waitNextCode,
-    t.runLeadPrevCode, t.runLeadNextCode, t.queuePrevCode, t.queueNextCode⟩
+    t.runLeadPrevCode, t.runLeadNextCode⟩
 
 /-- What the address-space records read of one VSpace root: its ASID, its
 translations, its mapping epochs, whether it owns a table page and its
@@ -89,14 +86,13 @@ abbrev NtfnRecordView := UInt64 × UInt64
 def _root_.SeLe4n.Model.Notification.recordView (n : Notification) : NtfnRecordView :=
   (n.boundTCBCode, n.waitHeadCode)
 
-/-- What the carried records read of one endpoint: its send queue's head and
-tail and its receive queue's head and tail, as their scalar codes (the queue
-ends the endpoint queue's link labels read). -/
-abbrev EndpointRecordView := UInt64 × UInt64 × UInt64 × UInt64
+/-- What the carried records read of one endpoint: its first waiter's link word
+(the queue end the endpoint queue's labels read). -/
+abbrev EndpointRecordView := UInt64
 
 /-- An endpoint's record view. -/
 noncomputable def _root_.SeLe4n.Model.Endpoint.recordView (e : Endpoint) : EndpointRecordView :=
-  (e.sendHeadCode, e.sendTailCode, e.recvHeadCode, e.recvTailCode)
+  e.waitHeadCode
 
 /-- What the carried records read of one object slot, by its kind. -/
 abbrev RecordView := TcbRecordView ⊕ RootView ⊕ NtfnRecordView ⊕ EndpointRecordView ⊕ AsidPool
@@ -372,7 +368,7 @@ theorem faultRecordParked {st st' : SystemState} (F : RecordsFrame st st')
   intro t tcb' hT hF
   obtain ⟨tcb, hT0, hv⟩ := F.getTcb?_view hT
   simp only [TCB.recordView, TcbRecordView.mk.injEq] at hv
-  obtain ⟨hIpc, hTs, hFl, -, -, -, -, -, -⟩ := hv
+  obtain ⟨hIpc, hTs, hFl, -, -, -, -⟩ := hv
   rw [← hIpc, ← hTs]
   exact h t tcb hT0 (hFl ▸ hF)
 
@@ -388,12 +384,9 @@ end RecordsFrame
 -- §2b  The core frame: the records' reads without the queues
 -- ============================================================================
 
-/-- A TCB's record view without its notification-queue and endpoint-queue
-links. -/
+/-- A TCB's record view without its wait-ring links. -/
 noncomputable def TcbRecordView.core (v : TcbRecordView) : TcbRecordView :=
-  { v with
-    waitPrev := 0, waitNext := 0, runLeadPrev := 0, runLeadNext := 0
-    queuePrev := 0, queueNext := 0 }
+  { v with waitPrev := 0, waitNext := 0, runLeadPrev := 0, runLeadNext := 0 }
 
 /-- A record view without the queues: a TCB's without its links, a
 notification's and an endpoint's erased. -/
@@ -401,12 +394,12 @@ noncomputable def recordCoreView : RecordView → RecordView
   | .inl v => .inl v.core
   | .inr (.inl r) => .inr (.inl r)
   | .inr (.inr (.inl _)) => .inr (.inr (.inl (0, 0)))
-  | .inr (.inr (.inr (.inl _))) => .inr (.inr (.inr (.inl (0, 0, 0, 0))))
+  | .inr (.inr (.inr (.inl _))) => .inr (.inr (.inr (.inl 0)))
   | .inr (.inr (.inr (.inr p))) => .inr (.inr (.inr (.inr p)))
 
 /-- **What kernel records read of one slot**: its record view without the
-queues (the TCB's four links, the notification's bound thread and queue ends,
-the endpoint's queue ends), which only the queue label facts read. -/
+queues (the TCB's four ring links, the notification's bound thread and first
+waiter, the endpoint's first waiter), which only the queue label facts read. -/
 noncomputable def recordCoreViewOf (o : Option KernelObject) : Option RecordView :=
   (recordViewOf o).map recordCoreView
 
@@ -417,7 +410,7 @@ noncomputable def recordCoreViewOf (o : Option KernelObject) : Option RecordView
     recordCoreViewOf (some (.notification n)) = some (.inr (.inr (.inl (0, 0)))) := rfl
 
 @[simp] theorem recordCoreViewOf_endpoint (e : Endpoint) :
-    recordCoreViewOf (some (.endpoint e)) = some (.inr (.inr (.inr (.inl (0, 0, 0, 0))))) := rfl
+    recordCoreViewOf (some (.endpoint e)) = some (.inr (.inr (.inr (.inl 0)))) := rfl
 
 @[simp] theorem recordCoreViewOf_asidPool (p : AsidPool) :
     recordCoreViewOf (some (.asidPool p)) = some (.inr (.inr (.inr (.inr p)))) := rfl
@@ -548,7 +541,6 @@ theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : RecordsStage
 
 end RecordsStage
 
-
 -- ============================================================================
 -- §4  The primitive writes
 -- ============================================================================
@@ -629,142 +621,51 @@ theorem storeNotification {st st' : SystemState} {nid : SeLe4n.ObjId} {n n' : No
     RecordsCoreFrame st st' :=
   storeObject hInv h (by rw [hObj]; rfl)
 
+/-- **WS-WQ: an endpoint ring write keeps every core view**: it rewrites an
+endpoint and ring links, and the core view reads neither. -/
+theorem of_endpointRingWrite {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) : RecordsCoreFrame st st' := by
+  obtain ⟨hI', ⟨ep', hE'⟩, hOff⟩ := w.objects hInv
+  refine ⟨fun k => ?_, by rw [w.rest], hI', by rw [w.machine_eq]⟩
+  by_cases hk : k = e
+  · subst hk; obtain ⟨ep, hE⟩ := w.ep; rw [hE, hE']; rfl
+  · rcases hOff k hk with h | ⟨t0, t1, h0, h1, _, _, _, _, rfl⟩
+    · rw [h]
+    · rw [h0, h1]; rfl
+
+/-- The endpoint ring's pop. -/
+theorem endpointQueuePopHead {eid : SeLe4n.ObjId} {isRecv : Bool} {st st' : SystemState}
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.endpointQueuePopHead eid isRecv st = .ok (tid, tcb, st')) :
+    RecordsCoreFrame st st' :=
+  of_endpointRingWrite (endpointQueuePopHead_ringWrite hStep) hInv
+
+/-- The endpoint ring's priority insert. -/
+theorem endpointQueueEnqueue {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueEnqueue eid isRecv tid st = .ok st') :
+    RecordsCoreFrame st st' :=
+  of_endpointRingWrite (endpointQueueEnqueue_ringWrite hStep) hInv
+
+/-- The endpoint ring's removal. -/
+theorem endpointQueueRemove {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemove eid isRecv tid st = .ok st') :
+    RecordsCoreFrame st st' :=
+  of_endpointRingWrite (endpointQueueRemove_ringWrite hStep) hInv
+
+/-- The endpoint ring's removal, as a kernel step. -/
+theorem endpointQueueRemoveDual {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual eid isRecv tid st = .ok ((), st')) :
+    RecordsCoreFrame st st' :=
+  of_endpointRingWrite (endpointQueueRemoveDual_ringWrite hStep) hInv
+
 end RecordsCoreFrame
 
 -- ============================================================================
--- §4b  The endpoint-queue frame: a core frame that keeps the notification queues
+-- §4b  The link-keeping frame: a core frame that keeps the notification queues
 -- ============================================================================
-
-/-- What a slot's record view holds of the notification queues: a TCB's two
-notification-queue links, a notification's record view; nothing of any other
-object.  With the core view it is the record view off the endpoint queues. -/
-noncomputable def recordNtfnViewOf : Option KernelObject → Option ((UInt64 × UInt64 × UInt64 × UInt64) ⊕ NtfnRecordView)
-  | some (.tcb t) => some (.inl t.ringLinks)
-  | some (.notification n) => some (.inr n.recordView)
-  | _ => none
-
-/-- **A write to the endpoint queues**: a core frame (`RecordsCoreFrame`) that
-keeps every slot's notification-queue reads, so the facts carried over the
-notification queues hold across it beside the kernel records. -/
-structure RecordsEndpointFrame (st st' : SystemState) : Prop where
-  core : RecordsCoreFrame st st'
-  ntfnViews : ∀ k : SeLe4n.ObjId, recordNtfnViewOf st'.objects[k]? = recordNtfnViewOf st.objects[k]?
-
-namespace RecordsEndpointFrame
-
-theorem refl {st : SystemState} (hInv : st.objects.invExt) : RecordsEndpointFrame st st :=
-  ⟨.refl hInv, fun _ => rfl⟩
-
-theorem trans {a b c : SystemState} (h₁ : RecordsEndpointFrame a b)
-    (h₂ : RecordsEndpointFrame b c) : RecordsEndpointFrame a c :=
-  ⟨h₁.core.trans h₂.core, fun k => (h₂.ntfnViews k).trans (h₁.ntfnViews k)⟩
-
-theorem invExt {st st' : SystemState} (F : RecordsEndpointFrame st st') : st'.objects.invExt :=
-  F.core.invExt
-
-/-- The notification-queue reads are read off the record view. -/
-theorem recordNtfnViewOf_congr {a b : Option KernelObject} (h : recordViewOf a = recordViewOf b) :
-    recordNtfnViewOf a = recordNtfnViewOf b := by
-  cases a with
-  | none =>
-    cases b with
-    | none => rfl
-    | some y => cases y <;> simp_all [recordViewOf, recordNtfnViewOf]
-  | some x =>
-    cases b with
-    | none => cases x <;> simp_all [recordViewOf, recordNtfnViewOf]
-    | some y =>
-      cases x <;> cases y <;>
-        simp_all [recordViewOf, recordNtfnViewOf, TCB.recordView, TCB.ringLinks,
-          Notification.recordView]
-
-theorem andThen {a b c : SystemState} (F : RecordsEndpointFrame a b)
-    (G : b.objects.invExt → RecordsEndpointFrame b c) : RecordsEndpointFrame a c :=
-  F.trans (G F.invExt)
-
-theorem of_objects_eq {st st' : SystemState} (hInv : st.objects.invExt)
-    (hO : st'.objects = st.objects) (hA : st'.asidPools = st.asidPools)
-    (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth := by
-      first | rfl | assumption) : RecordsEndpointFrame st st' :=
-  ⟨⟨fun k => by rw [hO], hA, hO ▸ hInv, hW⟩, fun k => by rw [hO]⟩
-
-/-- A raw insert whose object keeps its slot's core view and notification-queue
-reads, over a slot that held no root (the ASID table is untouched). -/
-theorem insert {st : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
-    (hInv : st.objects.invExt) (hV : recordCoreViewOf (some o) = recordCoreViewOf st.objects[k]?)
-    (hN : recordNtfnViewOf (some o) = recordNtfnViewOf st.objects[k]?) :
-    RecordsEndpointFrame st { st with objects := st.objects.insert k o } := by
-  have get : ∀ x, (st.objects.insert k o)[x]? = if k = x then some o else st.objects[x]? := by
-    intro x
-    by_cases hx : k = x
-    · subst hx; rw [ObjectStore.getElem?_insert_self _ _ _ hInv]; simp
-    · rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm hx) hInv]; simp [hx]
-  refine ⟨⟨fun x => ?_, rfl, ObjectStore.invExt_insert _ _ _ hInv, rfl⟩,
-    fun x => ?_⟩
-  · show recordCoreViewOf (st.objects.insert k o)[x]? = _
-    rw [get]; split
-    · rename_i hx; subst hx; exact hV
-    · rfl
-  · show recordNtfnViewOf (st.objects.insert k o)[x]? = _
-    rw [get]; split
-    · rename_i hx; subst hx; exact hN
-    · rfl
-
-/-- A frame is an endpoint-queue frame. -/
-theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : RecordsEndpointFrame st st' :=
-  ⟨F.core, fun k => recordNtfnViewOf_congr (F.views k)⟩
-
-/-- A store whose object keeps its slot's core view and notification-queue
-reads, and is no root. -/
-theorem storeObject {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
-    (hInv : st.objects.invExt) (h : SeLe4n.Model.storeObject k o st = .ok ((), st'))
-    (hV : recordCoreViewOf (some o) = recordCoreViewOf st.objects[k]?)
-    (hN : recordNtfnViewOf (some o) = recordNtfnViewOf st.objects[k]?) :
-    RecordsEndpointFrame st st' := by
-  refine ⟨RecordsCoreFrame.storeObject hInv h hV, fun x => ?_⟩
-  by_cases hx : x = k
-  · subst hx; rw [storeObject_objects_eq st st' x o hInv h]; exact hN
-  · rw [storeObject_objects_ne st st' k x o hx hInv h]
-
-/-- An endpoint stored over an endpoint. -/
-theorem storeEndpoint {st st' : SystemState} {eid : SeLe4n.ObjId} {e e' : Endpoint}
-    (hInv : st.objects.invExt) (hObj : st.objects[eid]? = some (.endpoint e))
-    (h : SeLe4n.Model.storeObject eid (.endpoint e') st = .ok ((), st')) :
-    RecordsEndpointFrame st st' :=
-  storeObject hInv h (by rw [hObj]; rfl) (by rw [hObj]; rfl)
-
-/-- **The unchecked TCB write**, when it keeps every core view and the thread's
-notification-queue links. -/
-theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).recordView.core = x.recordView.core)
-    (hN : ∀ x, (f x).ringLinks = x.ringLinks) :
-    RecordsEndpointFrame st (st.updateTcb t f) := by
-  cases hT : st.getTcb? t with
-  | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact refl hInv
-  | some x =>
-    rw [SystemState.updateTcb_eq_of_some hT]
-    have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
-    exact insert hInv (by rw [hO]; simp [hf]) (by rw [hO]; simp [recordNtfnViewOf, hN])
-
-/-- **The checked TCB write**, when it keeps every core view and the thread's
-notification-queue links. -/
-theorem modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId} {f : TCB → TCB}
-    (hInv : st.objects.invExt) (hf : ∀ x, (f x).recordView.core = x.recordView.core)
-    (hN : ∀ x, (f x).ringLinks = x.ringLinks)
-    (h : _root_.SeLe4n.Kernel.modifyTcb st t f = .ok st') : RecordsEndpointFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.modifyTcb at h
-  split at h
-  · cases h
-  · rename_i tcb hL
-    split at h
-    · cases h
-    · rename_i st1 hS
-      cases h
-      have hT : st.objects[t.toObjId]? = some (.tcb tcb) := lookupTcb_some_objects st t tcb hL
-      exact storeObject hInv hS (by rw [hT]; simp [hf]) (by rw [hT]; simp [recordNtfnViewOf, hN])
-
-end RecordsEndpointFrame
-
 
 -- ============================================================================
 -- §5  The erasure frames
@@ -858,9 +759,7 @@ theorem view_of_runLinks {a b : Option KernelObject}
       TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.queuePrevCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.queueNextCode hw]
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hw]
 
 theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st)
     (hA : st'.asidPools = st.asidPools) (hInv : st'.objects.invExt)

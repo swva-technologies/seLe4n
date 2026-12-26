@@ -915,14 +915,26 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
     ntfnContextsAgree st (SeLe4n.Kernel.detachNtfnHead st head) :=
   of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
-/-- An endpoint-queue removal: endpoint stores and queue-link writes. -/
+/-- An endpoint ring write: the endpoint's word and ring links, no
+notification. -/
+theorem of_endpointRingWrite {st st' : SystemState} {endpointId : SeLe4n.ObjId}
+    (hInv : st.objects.invExt) (w : EndpointRingWrite st st' endpointId) :
+    ntfnContextsAgree st st' := fun k => by
+  obtain ⟨_, ⟨ep', hE'⟩, key⟩ := w.objects hInv
+  obtain ⟨ep, hE⟩ := w.ep
+  show ntfnContextOf st'.objects[k]? = ntfnContextOf st.objects[k]?
+  by_cases hk : k = endpointId
+  · subst hk; rw [hE, hE']; rfl
+  · rcases key k hk with e | ⟨_, _, h0, h1, _, _, _, _, rfl⟩
+    · rw [e]
+    · rw [h1, h0]; rfl
+
+/-- An endpoint-queue removal: the endpoint's word and ring links. -/
 theorem endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
     (h : SeLe4n.Kernel.endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
     ntfnContextsAgree st st' :=
-  endpointQueueRemoveDual_carry (P := fun s => ntfnContextsAgree st s) endpointId isReceiveQ tid
-    st st' (fun _ _ _ _ hE hI hS hP => hP.trans (storeObject hI hS (by rw [hE]; rfl)))
-    (fun _ _ _ _ _ _ hI hS hP => hP.trans (modifyTcb hI hS)) hInv h (refl st)
+  of_endpointRingWrite hInv (endpointQueueRemoveDual_ringWrite h)
 
 end ntfnContextsAgree
 
@@ -1021,13 +1033,13 @@ theorem cancelIpcKeepingContexts_ntfnContextsAgree (st : SystemState) (tid : SeL
       (by intro ep h; rw [hI] at h; cases h)]
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hI]
     dsimp only
-    have hS := spliceOutMidQueueNode_preserves_objects_invExt st tid hInv
-    have hR : ntfnContextsAgree st (removeFromBlockingEndpoint st tid ep) :=
-      ntfnContextsAgree.of_notification_iff fun oid n =>
-        (removeFromBlockingEndpoint_nonEndpoint st tid ep hS oid (.notification n)
-          (fun _ h => KernelObject.noConfusion h)).trans
-        (spliceOutMidQueueNode_nonTcb st tid hInv oid (.notification n)
-          (fun _ h => KernelObject.noConfusion h))
+    have hR : ntfnContextsAgree st (removeFromBlockingEndpoint st tid ep) := fun k => by
+      show ntfnContextOf _ = ntfnContextOf _
+      rcases (removeFromBlockingEndpoint_reach st tid ep hInv).2 k with
+        h | ⟨e0, e1, he, he'⟩ | ⟨t, t', ht, ht', _, _, _, _, rfl⟩
+      · rw [h]
+      · rw [he, he']; rfl
+      · rw [ht, ht']; rfl
     have hRI := removeFromBlockingEndpoint_preserves_objects_invExt st tid ep hInv
     unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
     exact hR.trans (ntfnContextsAgree.updateTcb _ _ _ hRI)
@@ -1202,7 +1214,7 @@ entry state (`receiverBoundNotification?`). -/
 /-- The bound-notification code is a reading the cancel cannot move on another
 thread. -/
 theorem boundNotificationCode_cancelBlind : TcbReadingCancelBlind TCB.boundNotificationCode :=
-  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ ⟨_, _, _, _, e⟩ => by rw [e], fun _ => rfl, fun _ => rfl⟩
 
 /-- **A receive's busy-reply cancel keeps the receiver's bound-notification
 code.** -/
@@ -1223,7 +1235,7 @@ theorem cancelRecvBusyReply_boundNotificationCode (ctx : LabelingContext)
 on another thread. -/
 theorem syscallWord_cancelBlind : TcbReadingCancelBlind
     (fun t : TCB => SeLe4n.readRegWord t.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg) :=
-  ⟨fun _ _ _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ ⟨_, _, _, _, e⟩ => by rw [e], fun _ => rfl, fun _ => rfl⟩
 
 /-- **A receive's busy-reply cancel keeps the receiver's syscall word.** -/
 theorem cancelRecvBusyReply_callerSyscallWord (ctx : LabelingContext)

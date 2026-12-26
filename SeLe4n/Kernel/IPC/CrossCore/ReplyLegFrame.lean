@@ -224,25 +224,15 @@ theorem stasherTestAt_of_view {s s' : SystemState} {x : SeLe4n.ThreadId}
 where it was, every key holding an object of the same kind and every thread
 still a thread. -/
 theorem enqueuesInPlace_of_frame {s s' : SystemState} (endpointId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (tail? : Option SeLe4n.ThreadId)
+    (tid : SeLe4n.ThreadId)
     (hK : s'.objectsKeepFinds s)
     (hV : ∀ x, s'.getObjectType? x = s.getObjectType? x)
-    (hTcb : ∀ p : SeLe4n.ThreadId, (s.getTcb? p).isSome = true → (s'.getTcb? p).isSome = true)
-    (h : enqueuesInPlace s endpointId tid tail? = true) :
-    enqueuesInPlace s' endpointId tid tail? = true := by
-  have hS : ∀ {id ty}, storeLeavesIndexAndTypes s id ty = true →
-      storeLeavesIndexAndTypes s' id ty = true :=
-    fun h => storeLeavesIndexAndTypes_of_frame hV h
+    (h : enqueuesInPlace s endpointId tid = true) :
+    enqueuesInPlace s' endpointId tid = true := by
   unfold enqueuesInPlace at h ⊢
   simp only [Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
-  refine ⟨⟨⟨⟨⟨h1, hS h2⟩, (hK _).trans h3⟩, hS h4⟩, (hK _).trans h5⟩, ?_⟩
-  cases tail? with
-  | none => exact h6
-  | some p =>
-    simp only [Bool.and_eq_true] at h6 ⊢
-    obtain ⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩ := h6
-    exact ⟨⟨⟨⟨a, b⟩, hS c⟩, (hK _).trans d⟩, hTcb p e⟩
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  exact ⟨⟨h1, storeLeavesIndexAndTypes_of_frame hV h2⟩, (hK _).trans h3⟩
 
 /-- **The receive's block guard carries across the return** (seL4-MCS
 `receiveIPC`'s `maybeReturnSchedContext`, run before the endpoint is looked at):
@@ -252,14 +242,14 @@ admission read the same after it.  The receiver's binding goes from `.bound`
 to `.unbound`, which a blocking receive admits. -/
 theorem receiveReturnSchedContext_receiveGuard (blocks : Bool) (S : SystemState)
     (tid : SeLe4n.ThreadId) {epId : SeLe4n.ObjId} {ep : Endpoint} {rt : TCB}
-    {tail? : Option SeLe4n.ThreadId} {rid? : Option SeLe4n.ReplyId}
+    {rid? : Option SeLe4n.ReplyId}
     (hE : S.objects[epId]? = some (.endpoint ep))
     (hR : S.objects[tid.toObjId]? = some (.tcb rt)) (hA : receiveBlockAdmits rt = true)
-    (hG : receiveBlocksInPlace S epId tid tail? rid? = true) :
+    (hG : receiveBlocksInPlace S epId tid rid? = true) :
     (receiveReturnSchedContext blocks S tid).objects[epId]? = some (.endpoint ep) ∧
       (∃ rt', (receiveReturnSchedContext blocks S tid).objects[tid.toObjId]? = some (.tcb rt') ∧
         receiveBlockAdmits rt' = true) ∧
-      receiveBlocksInPlace (receiveReturnSchedContext blocks S tid) epId tid tail? rid? = true := by
+      receiveBlocksInPlace (receiveReturnSchedContext blocks S tid) epId tid rid? = true := by
   have hAg := receiveReturnSchedContext_returnAgree blocks S tid
   have hKF := receiveReturnSchedContext_keepsFinds blocks S tid
   generalize receiveReturnSchedContext blocks S tid = S' at hAg hKF
@@ -341,11 +331,7 @@ theorem receiveReturnSchedContext_receiveGuard (blocks : Bool) (S : SystemState)
   · unfold receiveBlocksInPlace at hG ⊢
     simp only [Bool.and_eq_true] at hG ⊢
     obtain ⟨⟨hEnq, hSt⟩, hRec⟩ := hG
-    refine ⟨⟨enqueuesInPlace_of_frame _ _ _ hKF hV ?_ hEnq, ?_⟩, ?_⟩
-    · intro p hp
-      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hp
-      obtain ⟨t', h', _⟩ := hTcb p t ((SystemState.getTcb?_eq_some_iff _ _ _).mp ht)
-      exact Option.isSome_iff_exists.mpr ⟨t', (SystemState.getTcb?_eq_some_iff _ _ _).mpr h'⟩
+    refine ⟨⟨enqueuesInPlace_of_frame _ _ hKF hV hEnq, ?_⟩, ?_⟩
     · revert hSt
       cases rid? with
       | none => intro _; rfl
@@ -402,42 +388,18 @@ theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
     (hNe : tid ≠ r) :
     storeReceiveBlock (st.mapTcbInPlace r (holdMessage msg)) epId tid tc rc =
       (storeReceiveBlock st epId tid tc rc).mapTcbInPlace r (holdMessage msg) := by
-  unfold storeReceiveBlock
-  simp only [storeEndpointEnqueueCode_eq]
-  unfold storeEndpointEnqueue
-  dsimp only
-  rw [modifyObject_msg _ _ _ _ _ _ (fun o => by
-    cases o <;> try rfl
-    generalize ThreadId.linkCode (ThreadId.ofLinkCode tc) = k
-    unfold enqueueEndpoint; simp only [ite_true]
-    by_cases hk : k = 0 <;> simp only [hk, ↓reduceIte] <;> rfl)]
-  generalize st.modifyObject epId
-    (enqueueEndpoint true tid (ThreadId.linkCode (ThreadId.ofLinkCode tc))) = s1
-  generalize ThreadId.ofLinkCode tc = tail?
-  have key : ∀ s2 : SystemState,
-      (storeReplyStasher (((s2.mapTcbInPlace r (TCB.withMessageSlots id (fun _ => some msg) id)).updateTcb tid
-        (enqueueLinks tail?)).updateTcb tid
-        (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive epId))) rc tid).updateTcb
-        tid (fun t => { t with pendingReceiveReplyCode := rc }) =
-      ((storeReplyStasher ((s2.updateTcb tid (enqueueLinks tail?)).updateTcb tid
-        (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive epId))) rc tid).updateTcb
-        tid (fun t => { t with pendingReceiveReplyCode := rc })).mapTcbInPlace r
-        (TCB.withMessageSlots id (fun _ => some msg) id) := by
-    intro s2
-    rw [updateTcb_msg _ _ _ _ _ _ (enqueueLinks tail?)
-      (fun _ _ => by cases tail? <;> rfl)]
-    rw [updateTcb_msg _ _ _ _ _ _
+  unfold storeReceiveBlock storeEndpointEnqueue
+  rw [show WaitRing.headAfterInsert (st.mapTcbInPlace r (holdMessage msg)).objects tc tid.word =
+      WaitRing.headAfterInsert st.objects tc tid.word from by
+    exact WaitRing.headAfterInsert_mapValueAt
+      (withAnswerSlots_ringBlind id (fun _ => some msg) id id) st.objects r.toObjId tc tid.word]
+  rw [modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl), linkNtfnWaiter_msg,
+    updateTcb_msg _ _ _ _ _ _
       (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive epId))
-      (fun h => absurd h hNe)]
-    rw [storeReplyStasher_msg _ _ _ _ _ _ _]
-    rw [updateTcb_msg _ _ _ _ _ _ (fun t => { t with pendingReceiveReplyCode := rc })
+      (fun h => absurd h hNe),
+    storeReplyStasher_msg _ _ _ _ _ _ _,
+    updateTcb_msg _ _ _ _ _ _ (fun t => { t with pendingReceiveReplyCode := rc })
       (fun _ _ => rfl)]
-  cases tail? with
-  | none => exact key s1
-  | some p =>
-    simp only []
-    rw [updateTcb_msg _ _ _ _ _ _ (tcbWithQueueNext tid) (fun _ _ => rfl)]
-    exact key _
 
 /-- Every thread of `s` is a thread of `s'` in the same IPC state. -/
 def ipcStateCarried (s s' : SystemState) : Prop :=

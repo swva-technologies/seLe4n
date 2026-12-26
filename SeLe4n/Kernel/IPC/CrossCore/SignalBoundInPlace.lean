@@ -42,26 +42,26 @@ theorem notificationSignalBoundOnCore_bound_written (nid : SeLe4n.ObjId) (badge 
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hT : st.getTcb? t = some tcb) :
     notificationSignalBoundOnCore nid badge c st =
-      if queueRemoveRefusal st true t ep tcb = 0 then
-        ((wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
+      if queueRemoveRefusal true t ep tcb = 0 then
+        ((wakeThread ((storeQueueRemove st epId true t ep).updateTcb t
             (TCB.signalBoundWoken badge)) t c).1,
-          .ok (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
+          .ok (wakeThread ((storeQueueRemove st epId true t ep).updateTcb t
             (TCB.signalBoundWoken badge)) t c).2)
-      else (st, .error (queueRemoveRefusalError (queueRemoveRefusal st true t ep tcb))) := by
+      else (st, .error (queueRemoveRefusalError (queueRemoveRefusal true t ep tcb))) := by
   unfold notificationSignalBoundOnCore
   rw [hTarget]
   dsimp only
   rw [queueRemove_written st epId true t ep tcb hE hT]
-  by_cases h0 : queueRemoveRefusal st true t ep tcb = 0
+  by_cases h0 : queueRemoveRefusal true t ep tcb = 0
   · rw [ite_eq_left h0, ite_eq_left h0]
     have hR : t.isReserved = false := by
       cases hR : t.isReserved
       · rfl
       · simp [queueRemoveRefusal, hR] at h0
     obtain ⟨t2, hT2⟩ := Option.isSome_iff_exists.mp
-      ((storeQueueRemove_getTcb?_isSome st epId true t ep tcb hE t).trans (by rw [hT]; rfl))
-    have hStore : storeTcbSignalBoundWoken (storeQueueRemove st epId true t ep tcb) t badge =
-        .ok ((storeQueueRemove st epId true t ep tcb).updateTcb t (TCB.signalBoundWoken badge)) :=
+      ((storeQueueRemove_getTcb?_isSome st epId true t ep hE t).trans (by rw [hT]; rfl))
+    have hStore : storeTcbSignalBoundWoken (storeQueueRemove st epId true t ep) t badge =
+        .ok ((storeQueueRemove st epId true t ep).updateTcb t (TCB.signalBoundWoken badge)) :=
       modifyTcb_eq_updateTcb _ hR hT2 (storeLeavesIndexAndTypes_of_getTcb? hT2)
     dsimp only
     rw [hStore]

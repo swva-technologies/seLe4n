@@ -157,55 +157,43 @@ theorem modifyTcb_replyReadsKept {s s' : SystemState} {tid : SeLe4n.ThreadId} {f
     exact replyReadsKept_storedState (o0 := .tcb t) (lookupTcb_some_objects _ _ _ hT)
       (by simp only [replyLinkView, hF])
 
+/-- WS-WQ: a rewrite of ring links keeps what the reply link reads: it touches
+only the four ring links of thread records. -/
+theorem replyReadsKept_linkRewrite {s : SystemState} {o : ObjectStore}
+    (h : WaitRing.LinkRewrite s.objects o) : replyReadsKept { s with objects := o } s := by
+  intro x
+  show (o[x]?).map replyLinkView = _
+  rcases h.2.2 x with e | ⟨t, t', h1, h2, ⟨a, b, c, d, rfl⟩⟩
+  · rw [e]
+  · rw [h1, h2]; rfl
+
 /-- **The endpoint-queue pop keeps what the reply link reads**: an endpoint
-store and two queue-link writes. -/
+store and the ring's link writes. -/
 theorem endpointQueuePopHead_replyReadsKept {eid : SeLe4n.ObjId} {isRecv : Bool}
     {st st' : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
     (hStep : endpointQueuePopHead eid isRecv st = .ok (tid, tcb, st')) :
     replyReadsKept st' st := by
-  have hQ : ∀ {s s' : SystemState} {t p pp n},
-      storeTcbQueueLinks s t p pp n = .ok s' → replyReadsKept s' s :=
-    by intro s s' t p pp n h; unfold storeTcbQueueLinks at h
-       exact modifyTcb_replyReadsKept (f := fun tcb => tcbWithQueueLinks tcb p pp n) (fun _ => rfl) h
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[eid]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
+  unfold endpointQueuePopHead at hStep
+  cases hO : st.getObject? eid with
+  | none => rw [hO] at hStep; cases hStep
+  | some o =>
+    rw [hO] at hStep
+    cases o with
     | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isRecv then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some htcb =>
-          simp only [hLookup, storeObject_eq_storedState] at hStep
-          have hV1 : ∀ e : Endpoint, replyReadsKept (storedState eid (.endpoint e) st) st :=
-            fun _ => replyReadsKept_storedState hObj rfl
-          cases hNext : htcb.queueNext with
-          | none =>
-            simp only [hNext] at hStep
-            split at hStep
-            · cases hStep
-            · next st3 hFinal =>
-              simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨_, _, rfl⟩ := hStep
-              exact (hQ hFinal).trans (hV1 _)
-          | some nextTid =>
-            simp only [hNext] at hStep
-            split at hStep
-            · cases hStep
-            · next st2 hMid =>
-              split at hStep
-              · cases hStep
-              · next st3 hFinal =>
-                simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-                obtain ⟨_, _, rfl⟩ := hStep
-                split at hMid
-                · cases hMid
-                · next hLink => exact ((hQ hFinal).trans (hQ hMid)).trans (hV1 _)
+      have hObj : st.objects[eid]? = some (.endpoint ep) := hO
+      simp only [] at hStep
+      cases hH : ep.headOf isRecv with
+      | none => rw [hH] at hStep; cases hStep
+      | some h =>
+        rw [hH] at hStep; simp only [] at hStep
+        cases hL : lookupTcb st h with
+        | none => rw [hL] at hStep; cases hStep
+        | some t =>
+          rw [hL] at hStep; simp only [storeObject_eq_storedState] at hStep
+          cases hStep
+          exact (replyReadsKept_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)).trans
+            (replyReadsKept_storedState hObj rfl)
+    | _ => cases hStep
 
 /-- **The reply link's refusal is read alike** on two states agreeing on what
 the link reads. -/
@@ -283,41 +271,35 @@ theorem linkCallerReply_kindsAgree {st st' : SystemState} {caller : SeLe4n.Threa
     · rw [ite_eq_right hF] at h; cases h
 
 /-- **A successful endpoint-queue append** found the appended thread, and kept
-what the reply link reads: an endpoint store and up to two queue-link writes. -/
+what the reply link reads: an endpoint store and the ring's link writes. -/
 theorem endpointQueueEnqueue_ok {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
     {st st' : SystemState} (h : endpointQueueEnqueue eid isRecv tid st = .ok st') :
     (lookupTcb st tid).isSome ∧ replyReadsKept st' st := by
-  have hQ : ∀ {s s' : SystemState} {t p pp n},
-      storeTcbQueueLinks s t p pp n = .ok s' → replyReadsKept s' s :=
-    by intro s s' t p pp n h; unfold storeTcbQueueLinks at h
-       exact modifyTcb_replyReadsKept (f := fun tcb => tcbWithQueueLinks tcb p pp n) (fun _ => rfl) h
-  unfold endpointQueueEnqueue SystemState.getObject? at h
-  cases hObj : st.objects[eid]? with
-  | none => simp [hObj] at h
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at h
+  unfold endpointQueueEnqueue at h
+  cases hO : st.getObject? eid with
+  | none => rw [hO] at h; cases h
+  | some o =>
+    rw [hO] at h
+    cases o with
     | endpoint ep =>
-      simp only [hObj] at h
-      have hV1 : ∀ e : Endpoint, replyReadsKept (storedState eid (.endpoint e) st) st :=
-        fun _ => replyReadsKept_storedState hObj rfl
+      have hObj : st.objects[eid]? = some (.endpoint ep) := hO
+      simp only [] at h
       cases hL : lookupTcb st tid with
-      | none => simp [hL] at h
+      | none => rw [hL] at h; cases h
       | some t =>
         refine ⟨rfl, ?_⟩
-        simp only [hL] at h
+        rw [hL] at h
+        simp only [storeObject_eq_storedState] at h
         split at h
         · cases h
-        · split at h
-          · cases h
-          · split at h
-            · simp only [storeObject_eq_storedState] at h
-              exact (hQ h).trans (hV1 _)
-            · split at h
-              · cases h
-              · simp only [storeObject_eq_storedState] at h
-                split at h
-                · cases h
-                · next st2 hMid => exact ((hQ h).trans (hQ hMid)).trans (hV1 _)
+        split at h
+        · cases h
+        split at h
+        · cases h
+        cases h
+        exact (replyReadsKept_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)).trans
+          (replyReadsKept_storedState hObj rfl)
+    | _ => cases h
 
 /-- A typed thread write keeps every id's kind. -/
 theorem updateTcb_kindsAgree (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB) :
@@ -372,7 +354,7 @@ cleanup refuses nothing. -/
     Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some sender =>
           match popHeadRefusal? endpointId false st with
           | some e => some e
@@ -409,7 +391,7 @@ set_option compiler.extract_closed false in
     Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.sendQ.head with
+      match ep.sendHead with
       | some sender =>
           match popHeadRefusal? endpointId false st with
           | some e => some e
@@ -460,7 +442,7 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
     have hEp : st.objects[endpointId]? = some (.endpoint ep) := by
       unfold SystemState.getEndpoint? at hE; split at hE <;> simp_all
     dsimp only
-    cases hH : ep.sendQ.head with
+    cases hH : ep.sendHead with
     | some sender =>
       dsimp only
       have hP := endpointQueuePopHead_refusal endpointId false st
@@ -469,7 +451,7 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
       | ok res =>
         obtain ⟨s', sTcb, st1⟩ := res
         rw [hPop] at hP; rw [← hP]
-        have hHd : (if false = true then ep.receiveQ else ep.sendQ).head = some sender := hH
+        have hHd : ep.headOf false = some sender := hH
         have hEq := endpointQueuePopHead_popped_eq_head _ _ _ _ _ _ _ _ hEp hHd hPop
         have hL := endpointQueuePopHead_popped_tcb_eq_lookup _ _ _ _ _ _ _ _ hEp hHd hPop
         subst hEq

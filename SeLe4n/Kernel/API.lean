@@ -7090,7 +7090,7 @@ and learns nothing of it. -/
     (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) : Bool :=
   !blocks &&
   (match st.getEndpoint? epId with
-   | some ep => ep.receiveQ.head.isNone
+   | some ep => ep.recvHead.isNone
    | none => false) &&
   endpointFlowGate ctx epId (ctx.threadLabelOf tid) (ctx.endpointLabelOf epId)
 
@@ -7110,7 +7110,7 @@ theorem sendDropsMessage_false_of_flowDenied (ctx : LabelingContext) (blocks : B
 
 /-- The endpoint view the drop test reads: whether no receiver waits on it. -/
 noncomputable def endpointReceiveIdleOf? : Option KernelObject → Option Bool
-  | some (.endpoint e) => some e.receiveQ.head.isNone
+  | some (.endpoint e) => some e.recvHead.isNone
   | _ => none
 
 theorem endpointReceiveIdleOf?_project (ctx : LabelingContext) (observer : IfObserver)
@@ -7158,7 +7158,7 @@ waits on** (`doNBRecvFailedTransfer`). -/
     Bool :=
   !blocks &&
   (match st.getEndpoint? epId with
-   | some ep => ep.sendQ.head.isNone
+   | some ep => ep.sendHead.isNone
    | none => false)
 
 /-- A blocking receive never takes the non-blocking failure. -/
@@ -7762,7 +7762,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         -- AH1-B (H-01 fix): Pass capability transfer params to checked send
         -- WS-SM SM6.D (PR #822 review): clear the woken receiver's server-first reply
         -- stash (mirrors the unchecked `.send` arm).
-        let wokenReceiver? := (st.getEndpoint? epId).bind (·.receiveQ.head)
+        let wokenReceiver? := (st.getEndpoint? epId).bind (·.recvHead)
         -- WS-SM SM8.B (PR #861 review round 10): the cross-core checked send
         -- (mirrors the unchecked arm; `endpointSendDualChecked` was boot-pinned
         -- through `endpointSendDualWithCaps`).  Bounds first, then the
@@ -7841,7 +7841,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         -- mirror the unchecked arm — no separate post-dispatch link step.
         -- WS-RA RA.B.5b: the woken receiver's staged frame (checked twin; the
         -- call's own flow gate ran inside the checked dispatch, before the wake).
-        let wokenReceiver? := (st.getEndpoint? epId).bind (·.receiveQ.head)
+        let wokenReceiver? := (st.getEndpoint? epId).bind (·.recvHead)
         match endpointCallCrossCoreDispatchChecked ctx epId tid payload executingCore st with
         -- PR #866 round-2: `extraCaps` = the summary's INSTALLED count, like
         -- the unchecked arm.
@@ -8939,7 +8939,7 @@ receive leg's form of the rule `replyRecvRefusalTaint` states for the reply
 leg. -/
 noncomputable def replyRecvReceiveLegRefusalTaint (sA : SystemState) (tid : SeLe4n.ThreadId)
     (epId : SeLe4n.ObjId) (s : SystemState) : SystemState :=
-  match (sA.getEndpoint? epId).bind (·.sendQ.head) with
+  match (sA.getEndpoint? epId).bind (·.sendHead) with
   | some sender =>
       if replyRecvSenderAwaitsReceive sA sender && !replyRecvSenderAwaitsReceive s sender then
         applySyscallTaint (replyRecvReceivedSenderPlan tid sender) sA s
@@ -9003,10 +9003,10 @@ theorem replyRecvAfterReplyRefusalTaint_induct (P : SystemState → Prop)
   · exact h
 
 /-- The sender a receive on `epId` takes, as its code (`SeLe4n.ThreadId.optCode`
-of the send queue's head), `0` where the endpoint is missing. -/
+of the send side's first waiter), `0` where the endpoint is missing. -/
 @[inline] def receiveLegSourceCode (sA : SystemState) (epId : SeLe4n.ObjId) : UInt64 :=
   match sA.getEndpoint? epId with
-  | some ep => ep.sendHeadCode
+  | some ep => (ep.headCodeOf false)
   | none => 0
 
 /-- The reply leg's refusal step, without the plan (`replyRecvRefusalTaint`):
@@ -9161,9 +9161,9 @@ theorem applySyscallTaint_receiveLegPlan (sA : SystemState) (tid : SeLe4n.Thread
     · simp [h0, receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
         joinTaintAt_toWords_of_decode _ _ hn]
   | some ep =>
-    generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
-    simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
-    generalize ep.sendHeadCode = c
+    generalize sA.taintWordsAt (threadObjOfCode (ep.headCodeOf false)) = wS
+    simp only [Option.bind_some, ← Endpoint.ofLinkCode_headCodeOf_send]
+    generalize (ep.headCodeOf false) = c
     intro hn h
     simp only [threadObjOfCode, notifObjOfCode] at h hn
     by_cases h0 : sc = 0 <;> by_cases h1 : c = 0
@@ -9209,11 +9209,11 @@ theorem replyRecvReceiveLegRefusalTaint_eq_step (sA : SystemState) (tid : SeLe4n
   cases sA.getEndpoint? epId with
   | none => rfl
   | some ep =>
-    have hS := decode_taintWordsAt sA (threadObjOfCode ep.sendHeadCode)
+    have hS := decode_taintWordsAt sA (threadObjOfCode (ep.headCodeOf false))
     revert hS
-    generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
-    simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
-    by_cases hk : ep.sendHeadCode = 0
+    generalize sA.taintWordsAt (threadObjOfCode (ep.headCodeOf false)) = wS
+    simp only [Option.bind_some, ← Endpoint.ofLinkCode_headCodeOf_send]
+    by_cases hk : (ep.headCodeOf false) = 0
     · intro _; simp [hk, SeLe4n.ThreadId.ofLinkCode, receiveLegRefusalTaintStep]
     · intro h
       simp only [threadObjOfCode] at h
@@ -10876,7 +10876,7 @@ theorem dispatchWithCapChecked_call_uses_crossCoreDispatch
         -- rendezvous inside `endpointCallOnCore` (`linkServerStashedReply`); no
         -- separate post-dispatch link step.
         -- WS-RA RA.B.5b: the woken receiver's staged frame rides in the RHS.
-        let wokenReceiver? := (st.getEndpoint? epId).bind (·.receiveQ.head)
+        let wokenReceiver? := (st.getEndpoint? epId).bind (·.recvHead)
         match endpointCallCrossCoreDispatchChecked ctx epId tid payload executingCore st with
         | (st', .ok (summary, _)) =>
             .ok ((), Architecture.stageWokenDelivery st' wokenReceiver?
@@ -12516,11 +12516,11 @@ theorem dispatchWithCapChecked_send_delegates
               executingCore st with
        | (_, .error e) => .error e
        | (st', .ok (summary, _)) =>
-           match clearWokenReceiverStash ((st.getEndpoint? epId).bind (·.receiveQ.head)) st' with
+           match clearWokenReceiverStash ((st.getEndpoint? epId).bind (·.recvHead)) st' with
            | .error e => .error e
            | .ok ((), st'') =>
                .ok ((), Architecture.stageWokenDelivery st''
-                         ((st.getEndpoint? epId).bind (·.receiveQ.head))
+                         ((st.getEndpoint? epId).bind (·.recvHead))
                          summary.capInfo)) := by
   by_cases hD : sendDropsMessage ctx (Syscall.wordSendBlocks (callerSyscallWord st tid)) st tid epId = true
   · simp [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget, hD]
@@ -12623,11 +12623,11 @@ def syscallDelegates : SyscallId → Prop
                   (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) executingCore st with
            | (_, .error e) => .error e
            | (st', .ok (summary, _)) =>
-               match clearWokenReceiverStash ((st.getEndpoint? epId).bind (·.receiveQ.head)) st' with
+               match clearWokenReceiverStash ((st.getEndpoint? epId).bind (·.recvHead)) st' with
                | .error e => .error e
                | .ok ((), st'') =>
                    .ok ((), Architecture.stageWokenDelivery st''
-                             ((st.getEndpoint? epId).bind (·.receiveQ.head))
+                             ((st.getEndpoint? epId).bind (·.recvHead))
                              summary.capInfo))
   | .tcbSetPriority =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)

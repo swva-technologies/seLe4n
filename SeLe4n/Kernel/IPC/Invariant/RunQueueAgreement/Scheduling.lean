@@ -734,10 +734,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
           ((SystemState.RunQueueLinkStage.updateTcb _ vtid.val
             (f := fun tcb => { tcb with
               pendingMessage := none
-              timeoutBudget := none
-              queuePrevCode := 0
-              queueNextCode := 0
-              queuePPrevTag := .detached })
+              timeoutBudget := none })
             (fun _ _ => rfl)).trans
             (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
               (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -752,10 +749,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
           SystemState.RunQueueEntryStage M
             (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
                 pendingMessage := none
-                timeoutBudget := none
-                queuePrevCode := 0
-                queueNextCode := 0
-                queuePPrevTag := .detached }).updateTcb vtid.val
+                timeoutBudget := none }).updateTcb vtid.val
               fun t => { t with threadState := .Inactive }) := by
         intro M p hp hRun
         subst hp
@@ -1984,7 +1978,6 @@ theorem schedContextUnbindOnCore_runQueueEntryStage {vScId : SeLe4n.ValidObjId}
   SchedContextOps.schedContextUnbind_runQueueEntryStage vScId st st'
     (SchedContextOps.schedContextUnbindOnCore_ok h).2.1
 
-
 /-! ## The yieldTo invocation (WS-ZA ZA6.29) -/
 
 /-- **The resume's placement of a bound context is a stage**: free for core
@@ -2024,7 +2017,6 @@ theorem yieldToRequeue_runQueueEntryStage (st : SystemState) (home : Concurrency
       exact hNot (he ▸ h')
     · exact (SystemState.StateMono.of_agreeOffRunLinks
         (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks st home t)).homedOn hRun.activeAt hHome
-
 
 /-- **The linked branch is a kernel entry that links its caller alone**: the
 link set with both ends clear (`setYieldLink_runQueueEntryStageOn`), the target
@@ -2098,7 +2090,6 @@ theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : Syste
       simpa only [SchedulerState.currentOnCore, SystemState.runRemoveOnCore_current] using h
     obtain ⟨x, hx, -⟩ := hRunS
     exact hc ((d.currentHome c' t h' x hx).symm.trans (hHomeS x hx))
-
 
 /-- WS-ZA ZA6.29 (**the yieldTo invocation is a kernel entry that links the
 executing core's current thread alone**): the completion of the context's
@@ -2183,7 +2174,6 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
               hHome2 (fun _ => ⟨sc, cT, hSc, hF2 sc hSc, hCT, hY2 cT hCT⟩)
         · exact hSet _
 
-
 /-- The requeue writes run-queue links and core `home`'s flag alone: every
 thread keeps its state fields. -/
 theorem yieldToRequeue_stateMono (S : SystemState) (home : Concurrency.CoreId)
@@ -2252,6 +2242,5 @@ theorem yieldToLinkPrefix_links (st : SystemState) (c : Concurrency.CoreId)
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c caller pC))).trans
     (SystemState.StateMono.of_agreeOffRunLinks
       (SystemState.runEnqueueHeadOnCore_objectsAgreeOffRunLinks _ c t pT)))
-
 
 end SeLe4n.Kernel

@@ -66,7 +66,7 @@ noncomputable def endpointSendDualOnCore (endpointId : SeLe4n.ObjId) (sender : S
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.receiveQ.head with
+      match ep.recvHead with
       | some _ =>
           -- PR #873 round 17: the sender has to exist. In lockstep with
           -- `endpointSendDual`, which is what
@@ -119,164 +119,43 @@ woken receiver. -/
 @[inline] def receiveCompleteTcb (msg : IpcMessage) (t : TCB) : TCB :=
   (TCB.setIpcState { t with pendingMessage := some msg, pendingReceiveReplyCode := 0 } .ready)
 
-/-- WS-ZA ZA4.7: the send rendezvous's writes, each in its slot: the head
-popped off the receive queue, its successor made the new head, the popped
-receiver unlinked and handed the message.  Compiled as its own function so
-each update is specialised in. -/
-@[noinline] noncomputable def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (msg : IpcMessage) :
-    SystemState :=
-  let s1 := st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode next))
-  let s2 := match next with
-    | none => s1
-    | some n => s1.updateTcb n tcbAsQueueHead
-  (s2.updateTcb head tcbOffQueue).updateTcb head
-    (receiveCompleteTcb msg)
+/-- WS-ZA ZA4.7, WS-WQ: the send rendezvous's writes, each in its slot: the
+ring's first receiver popped (`storePopHead`), then handed the message.
+Compiled as its own function so each update is specialised in. -/
+@[noinline] def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (head : SeLe4n.ThreadId) (msg : IpcMessage) : SystemState :=
+  (storePopHead st endpointId head).updateTcb head (receiveCompleteTcb msg)
 
-/-- `storeSendRendezvous` behind the successor's link **code**, decoded by a
-match so no `some` cell is built for a receiver with a successor
-(`storeSendRendezvousCode_eq`). -/
-@[noinline] noncomputable def storeSendRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : UInt64) (msg : IpcMessage) : SystemState :=
-  let s1 := st.modifyObject endpointId (popEndpoint true nextCode)
-  let s2 := if nextCode = 0 then s1 else s1.updateTcb ⟨nextCode⟩ tcbAsQueueHead
-  (s2.updateTcb head tcbOffQueue).updateTcb head
-    (receiveCompleteTcb msg)
+/-- A store to a thread the state holds in place is the in-place update: the
+receive completion written over a popped head. -/
+theorem storeTcbReceiveComplete_of_getTcb? {S : SystemState} {head : SeLe4n.ThreadId} {t : TCB}
+    (msg : IpcMessage) (hRes : head.isReserved = false) (hT : S.getTcb? head = some t) :
+    storeTcbReceiveComplete S head (some msg) = .ok (S.updateTcb head (receiveCompleteTcb msg)) :=
+  modifyTcb_eq_updateTcb _ hRes hT (storeLeavesIndexAndTypes_of_getTcb? hT)
 
-theorem storeSendRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : UInt64) (msg : IpcMessage) :
-    storeSendRendezvousCode st endpointId head nextCode msg =
-      storeSendRendezvous st endpointId head (SeLe4n.ThreadId.ofLinkCode nextCode) msg := by
-  unfold storeSendRendezvousCode storeSendRendezvous SeLe4n.ThreadId.ofLinkCode
-  by_cases h : nextCode = 0
-  · subst h; rfl
-  · simp only [h, ↓reduceIte]; rfl
-
-/-- WS-ZA ZA4.7: the guarded send rendezvous's writes are the specification's
-pop and receive completion. -/
+/-- WS-ZA ZA4.7, WS-WQ: the guarded send rendezvous's writes are the
+specification's pop and receive completion. -/
 theorem sendRendezvous_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (head : SeLe4n.ThreadId) (ht : TCB) (msg : IpcMessage)
     (hE : st.objects[endpointId]? = some (.endpoint ep))
-    (hH : ep.receiveQ.head = some head)
+    (hH : ep.recvHead = some head)
     (hT : st.objects[head.toObjId]? = some (.tcb ht))
-    (hG : sendWakesInPlace st endpointId head ht.queueNext = true) :
+    (hG : sendWakesInPlace st endpointId head = true) :
     (match endpointQueuePopHead endpointId true st with
       | .error _ => none
       | .ok (r, _, st') =>
           match storeTcbReceiveComplete st' r (some msg) with
           | .error _ => none
           | .ok st'' => some (r, st''))
-      = some (head, storeSendRendezvous st endpointId head ht.queueNext msg) := by
-  simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-  obtain ⟨⟨⟨⟨⟨hRes, hLE⟩, hFE⟩, hLH⟩, hFH⟩, hNx⟩ := hG
-  have hNeEH : endpointId ≠ head.toObjId := by
-    intro h; rw [h, hT] at hE; cases hE
-  have hLook : lookupTcb st head = some ht := by
-    simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
-    exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  -- the endpoint store, as one state both sides name
-  obtain ⟨S1, hS1⟩ : ∃ S1 : SystemState, S1 = { st with objects :=
-      (st.objects.insert endpointId
-        (popEndpoint true (ThreadId.linkCode ht.queueNext) (.endpoint ep))) } :=
-    ⟨_, rfl⟩
-  have hMo : st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode ht.queueNext)) =
-      S1 := by
-    rw [hS1]; unfold SystemState.modifyObject
-    rw [ObjectStore.modify_of_getElem? hE]
-  have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
-      (popEndpoint true (ThreadId.linkCode ht.queueNext) (.endpoint ep)).objectType := by
-    intro o ho; rw [hE] at ho; cases ho; simp only [popEndpoint]; split <;> rfl
-  have hF1 : ∀ k, S1.objects.findsKey k = st.objects.findsKey k := fun k => by
-    rw [hS1]; exact ObjectStore.findsKey_insert_of_findsKey k _ hFE
-  have hG1 : ∀ k, endpointId ≠ k → S1.objects[k]? = st.objects[k]? := fun k hk => by
-    rw [hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey k _ hFE hk
-  have hL1 : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
-      storeLeavesIndexAndTypes S1 id ty = true := fun h => by
-    rw [hS1]; exact storeLeavesIndexAndTypes_insert_inPlace hFE hNotV h
-  have hT1 : S1.getTcb? head = some ht :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mpr ((hG1 _ hNeEH).trans hT)
-  unfold endpointQueuePopHead storeSendRendezvous
-  simp only [SystemState.getObject?, hE, hH, hLook, 
-    ↓reduceIte]
-  rw [hMo]
-  cases hN : ht.queueNext with
-  | none =>
-    have hSt : storeObject endpointId (.endpoint (ep.withReceiveQ {})) st = .ok ((), S1) := by
-      rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLE), hS1, hN]; rfl
-    simp only [hSt]
-    have hQ : storeTcbQueueLinks S1 head none none none =
-        .ok (S1.updateTcb head tcbOffQueue) :=
-      modifyTcb_eq_updateTcb _ hRes hT1 (hL1 hLH)
-    rw [hQ]
-    simp only
-    have hT3 := updateTcb_getTcb?_self_of_findsKey
-      tcbOffQueue hT1 ((hF1 _).trans hFH)
-    have hRC : storeTcbReceiveComplete
-        (S1.updateTcb head tcbOffQueue) head (some msg) =
-        .ok ((S1.updateTcb head tcbOffQueue).updateTcb head
-          (receiveCompleteTcb msg)) :=
-      modifyTcb_eq_updateTcb _ hRes hT3
-        (updateTcb_storeLeaves _ hT1 ((hF1 _).trans hFH) (hL1 hLH))
-    rw [hRC]
-  | some n =>
-    rw [hN] at hNx
-    simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hNx
-    obtain ⟨⟨⟨⟨hRn, hNeH⟩, hLN⟩, hFN⟩, hTnB⟩ := hNx
-    obtain ⟨nt, hTn⟩ := Option.isSome_iff_exists.mp hTnB
-    have hNeEN : endpointId ≠ n.toObjId := by
-      intro h; rw [h, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTn] at hE; cases hE
-    have hNeNH : n.toObjId ≠ head.toObjId := fun h => hNeH (SeLe4n.ThreadId.toObjId_injective _ _ h)
-    have hSt : storeObject endpointId
-        (.endpoint (ep.withReceiveQ { head := some n, tail := ep.receiveQ.tail })) st =
-        .ok ((), S1) := by
-      rw [Endpoint.withReceiveQ_head, storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLE), hS1, hN]
-      rcases n with ⟨_ | k⟩
-      · exact absurd hN (by simp)
-      · rfl
-    simp only [hSt]
-    have hTn1 : S1.getTcb? n = some nt :=
-      (SystemState.getTcb?_eq_some_iff _ _ _).mpr
-        ((hG1 _ hNeEN).trans ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTn))
-    have hLookN : lookupTcb S1 n = some nt := by
-      simp only [lookupTcb, hRn, Bool.false_eq_true, ↓reduceIte]; exact hTn1
-    rw [hLookN]
-    simp only
-    let g := tcbAsQueueHead
-    have hQn : storeTcbQueueLinks S1 n none (some .endpointHead) nt.queueNext =
-        .ok (S1.updateTcb n g) := by
-      have := modifyTcb_eq_updateTcb (fun t => tcbWithQueueLinks t none (some .endpointHead)
-        nt.queueNext) hRn hTn1 (hL1 hLN)
-      rw [show storeTcbQueueLinks S1 n none (some .endpointHead) nt.queueNext =
-        modifyTcb S1 n (fun t => tcbWithQueueLinks t none (some .endpointHead) nt.queueNext)
-        from rfl, this, SystemState.updateTcb_eq_of_some hTn1, SystemState.updateTcb_eq_of_some hTn1]
-      simp only [g, tcbAsQueueHead_eq]
-    rw [hQn]
-    simp only
-    obtain ⟨S2, hS2⟩ : ∃ S2 : SystemState, S2 = S1.updateTcb n g := ⟨_, rfl⟩
-    rw [← hS2]
-    have hFn1 : S1.objects.findsKey n.toObjId = true := (hF1 _).trans hFN
-    have hT2 : S2.getTcb? head = some ht := by
-      rw [hS2, SystemState.getTcb?_eq_some_iff,
-        updateTcb_get?_ne_of_findsKey g hTn1 hFn1 hNeNH]
-      exact (SystemState.getTcb?_eq_some_iff _ _ _).mp hT1
-    have hF2 : ∀ k, S2.objects.findsKey k = st.objects.findsKey k := fun k => by
-      rw [hS2, updateTcb_findsKey g hTn1 hFn1, hF1]
-    have hL2 : storeLeavesIndexAndTypes S2 head.toObjId .tcb = true := by
-      rw [hS2]; exact updateTcb_storeLeaves g hTn1 hFn1 (hL1 hLH)
-    have hQ : storeTcbQueueLinks S2 head none none none =
-        .ok (S2.updateTcb head tcbOffQueue) :=
-      modifyTcb_eq_updateTcb _ hRes hT2 hL2
-    rw [hQ]
-    simp only
-    have hT3 := updateTcb_getTcb?_self_of_findsKey
-      tcbOffQueue hT2 ((hF2 _).trans hFH)
-    have hRC : storeTcbReceiveComplete
-        (S2.updateTcb head tcbOffQueue) head (some msg) =
-        .ok ((S2.updateTcb head tcbOffQueue).updateTcb head
-          (receiveCompleteTcb msg)) :=
-      modifyTcb_eq_updateTcb _ hRes hT3
-        (updateTcb_storeLeaves _ hT2 ((hF2 _).trans hFH) hL2)
-    rw [hRC]
+      = some (head, storeSendRendezvous st endpointId head msg) := by
+  obtain ⟨hPop, hFr⟩ := popHead_inPlace st endpointId true ep head ht hE hH hT hG
+  have hRes : head.isReserved = false := by
+    simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
+    exact hG.1.1
+  rw [hPop]
+  simp only []
+  rw [storeTcbReceiveComplete_of_getTcb? msg hRes hFr.head_tcb]
+  rfl
 
 /-- WS-ZA ZA4.7: the compiled `endpointSendDualOnCore`.  A rendezvous whose
 writes stay in their slots (`sendWakesInPlace`) makes them in place
@@ -288,18 +167,17 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
   | some ep =>
-      match ep.receiveQ.head with
+      match ep.recvHead with
       | some head =>
           match st.getTcb? sender with
           | none => (st, .error .objectNotFound)
           | some _ =>
           let msg := sendPayloadMessage st sender payload
           match st.getTcb? head with
-          | some ht =>
-              if sendWakesInPlaceCode st endpointId head ht.queueNextCode then
+          | some _ =>
+              if sendWakesInPlace st endpointId head then
                 let (stWoken, wakeSgi) := wakeThread
-                  (storeSendRendezvousCode st endpointId head ht.queueNextCode msg) head
-                  executingCore
+                  (storeSendRendezvous st endpointId head msg) head executingCore
                 (stWoken, .ok wakeSgi)
               else
               match endpointQueuePopHead endpointId true st with
@@ -336,12 +214,11 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
     @endpointSendDualOnCore = @endpointSendDualOnCoreImpl := by
   funext endpointId sender payload executingCore st
   unfold endpointSendDualOnCore endpointSendDualOnCoreImpl
-  simp only [sendWakesInPlaceCode_eq, storeSendRendezvousCode_eq, TCB.ofLinkCode_queueNextCode]
   cases hEp : st.getEndpoint? endpointId with
   | none => rfl
   | some ep =>
     dsimp only
-    cases hH : ep.receiveQ.head with
+    cases hH : ep.recvHead with
     | none => rfl
     | some head =>
       dsimp only
@@ -353,7 +230,7 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
         | none => rfl
         | some ht =>
             dsimp only
-            by_cases hG : sendWakesInPlace st endpointId head ht.queueNext = true
+            by_cases hG : sendWakesInPlace st endpointId head = true
             · rw [ite_eq_left hG]
               have h := sendRendezvous_inPlace_eq st endpointId ep head ht
                 (sendPayloadMessage st sender payload)
@@ -372,13 +249,14 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
                   rfl
             · rw [ite_eq_right hG]
 
-/-- WS-ZA ZA4.7: the blocking send's writes, each in its slot: the sender
-appended to the send queue (`storeEndpointEnqueue`), then blocked holding no
-message -- its words stay in its registers.  Compiled as its own function so
-each update is specialised in. -/
+/-- WS-ZA ZA4.7, WS-WQ: the blocking send's writes, each in its slot: the
+sender inserted into the endpoint's ring (`storeEndpointEnqueue`, given the
+ring's first waiter read before the writes), then blocked holding no message --
+its words stay in its registers.  Compiled as its own function so each update
+is specialised in. -/
 @[noinline] def storeSendBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (sender : SeLe4n.ThreadId) (tailCode : UInt64) : SystemState :=
-  (storeEndpointEnqueueCode st endpointId false sender tailCode).updateTcb sender
+    (sender : SeLe4n.ThreadId) (headCode : UInt64) : SystemState :=
+  (storeEndpointEnqueue st endpointId false sender headCode).updateTcb sender
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnSend endpointId))
 
 /-- WS-SM SM6: the absent-endpoint arm is fail-closed — the pre-state is
@@ -476,7 +354,7 @@ deschedule — `removeRunnableOnCore … bootCoreId` *is* `removeRunnable`
 theorem endpointSendDualOnCore_bootCore_block_eq_single (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (st st' : SystemState) (ep : Endpoint)
     (hEp : st.getEndpoint? endpointId = some ep)
-    (hNoReceiver : ep.receiveQ.head = none)
+    (hNoReceiver : ep.recvHead = none)
     (hSingle : endpointSendDual endpointId sender payload st = .ok ((), st')) :
     (endpointSendDualOnCore endpointId sender payload bootCoreId st).1 = st' := by
   -- The single-core form matches the object store directly while the per-core
@@ -510,7 +388,7 @@ theorem endpointSendDualOnCore_bootCore_rendezvous_eq_single (endpointId : SeLe4
     (sender receiver : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' stPop stRecv : SystemState) (ep : Endpoint) (headTcb rTcb : TCB)
     (hEp : st.getEndpoint? endpointId = some ep)
-    (hReceiver : ep.receiveQ.head = some receiver)
+    (hReceiver : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, headTcb, stPop))
     (hStore : storeTcbReceiveComplete stPop receiver (some (sendPayloadMessage st sender payload)) = .ok stRecv)
     (hTcb : stRecv.getTcb? receiver = some rTcb)
@@ -564,7 +442,7 @@ noncomputable def endpointSendDualWithCapsOnCore
   -- looked up on the arm that blocks (the receive that takes the sender
   -- resolves its request then, `receiveTransferCaps`).
   let req := sendCapRequest st endpointId sender payload
-  let receiver? := (st.getEndpoint? endpointId).bind (·.receiveQ.head)
+  let receiver? := (st.getEndpoint? endpointId).bind (·.recvHead)
   -- The receiver's side of the transfer (its IPC buffer and the receive slot
   -- the buffer names), read from the pre-state as the specification reads it.
   let target? := receiver?.bind (receiverCapTarget? st)
@@ -706,7 +584,7 @@ theorem endpointSendDualOnCore_replenishQueueOnCore (epId : SeLe4n.ObjId)
   | none => simp only; split <;> rfl
   | some ep =>
     simp only
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       simp only
       cases hEnq : endpointQueueEnqueue epId false sender st with
@@ -831,7 +709,7 @@ theorem endpointSendWriteSet_congr_objects {st st' : SystemState}
   | none => rfl
   | some ep =>
     simp only
-    cases ep.receiveQ.head with
+    cases ep.recvHead with
     | none => rfl
     | some receiver =>
       simp only

@@ -20,6 +20,7 @@ import SeLe4n.Kernel.IPC.Invariant.Reachability
 import SeLe4n.Kernel.IPC.Invariant.DispatchPayoff
 import SeLe4n.Kernel.SyscallDispatchEntry
 import SeLe4n.Testing.StateBuilder
+import SeLe4n.Testing.Helpers
 
 /-!
 # WS-SM SM6.A — Cross-core endpoint call test suite
@@ -63,10 +64,6 @@ open SeLe4n.Testing
 #check @lockSet_endpointCallOnCore_correct
 -- WS-OD OD3.11: the one TCB a rendezvous-or-block writes besides its two
 -- principals -- the promoted head on a pop, the old tail on an enqueue.
-#check @endpointQueueStructureNeighbor?
-#check @sendSideQueueStructureNeighbor?
-#check @sendSideQueueStructureNeighbor?_rendezvous
-#check @sendSideQueueStructureNeighbor?_block
 #check @lockSet_endpointCallOnCore_covers_queueNeighbour
 #check @lockSet_endpointSendOnCore_covers_queueNeighbour
 #check @lockSetForSyscall_call_covers_queueNeighbour
@@ -120,11 +117,9 @@ open SeLe4n.Testing
 
 -- SM6.A.1 full IPC-invariant-bundle preservation (dual-queue + bounds + badges
 -- derived; the lookup-only congruences that carry them):
-#check @endpointCallOnCore_preserves_dualQueueSystemInvariant
 #check @endpointCallOnCore_preserves_allPendingMessagesBounded
 #check @endpointCallOnCore_preserves_badgeWellFormed
 #check @endpointCallOnCore_preserves_ipcInvariantFull
-#check @dualQueueSystemInvariant_of_readViewAgreement
 
 -- SM6.A.6/.9 lock-set membership + invariant preservation through the 2PL bracket:
 #check @lockSet_endpointCall_caller_tcb_write_mem
@@ -162,7 +157,7 @@ example (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPa
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 recvTcb'' : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -194,7 +189,7 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (executingCore : CoreId) (st : SystemState) (ep : Endpoint)
     (receiver : SeLe4n.ThreadId) (recvTcb0 : TCB) (st' st'' st4 st5 : SystemState)
     (hObj : st.objects[endpointId]? = some (.endpoint ep))
-    (hHead : ep.receiveQ.head = some receiver)
+    (hHead : ep.recvHead = some receiver)
     (hPop : endpointQueuePopHead endpointId true st = .ok (receiver, recvTcb0, st'))
     (hStore : storeTcbIpcStateAndMessage st' receiver .ready (some (sendPayloadMessage st caller payload)) = .ok st'')
     (hCallerStore : storeTcbIpcStateAndMessage (wakeThread st'' receiver executingCore).1
@@ -208,14 +203,14 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (hReceiverObjHigh : objectObservable ctx observer receiver.toObjId = false)
     (hCallerHigh : threadObservable ctx observer caller = false)
     (hCallerObjHigh : objectObservable ctx observer caller.toObjId = false)
-    (hNextHigh : ∀ nextTid, recvTcb0.queueNext = some nextTid →
-        objectObservable ctx observer nextTid.toObjId = false) :
+    (hRingHigh : ∀ t, recvTcb0.ringNeighbours.Names t →
+        objectObservable ctx observer t.toObjId = false) :
     projectState ctx observer (endpointCallOnCore endpointId caller payload executingCore st).1
       = projectState ctx observer st :=
   endpointCallOnCore_call_path_NI ctx observer endpointId caller payload executingCore st ep receiver
     recvTcb0 st' st'' st4 st5 hObj hHead hPop hStore hCallerStore hLink hLinks hObjInv
     hIdxComplete hEndpointHigh
-    hReceiverHigh hReceiverObjHigh hCallerHigh hCallerObjHigh hNextHigh
+    hReceiverHigh hReceiverObjHigh hCallerHigh hCallerObjHigh hRingHigh
 
 -- ============================================================================
 -- §3 Runtime assertions (Tier-2): the SM6.A cross-core call scenarios
@@ -474,14 +469,6 @@ private def runRendezvousChecks : IO Unit := do
 #check @threadHomeCore
 #check @determineTargetCore_eq_threadHomeCore
 -- SM6.D.3–D.6 named per-core conjuncts + exactness:
-#check @ipcStateQueueMembershipConsistent_perCore
-#check @endpointQueueNoDup_perCore
-#check @queueNextBlockingConsistent_perCore
-#check @queueHeadBlockedConsistent_perCore
-#check @ipcStateQueueMembershipConsistent_smp_iff
-#check @endpointQueueNoDup_smp_iff
-#check @queueNextBlockingConsistent_smp_iff
-#check @queueHeadBlockedConsistent_smp_iff
 -- SM6.D.2 per-operation preservation (the six operations + companions):
 #check @endpointSendDual_preserves_ipcInvariantFull_perCore
 #check @endpointReceiveDual_preserves_ipcInvariantFull_perCore
@@ -540,8 +527,6 @@ private def runRendezvousChecks : IO Unit := do
 #check @donationChainWitness_wellFormed
 #check @readyThread_endpointQueueFresh
 #check @readyThread_ownsNoDonation
-#check @sendTailCrossQueueFresh
-#check @recvTailCrossQueueFresh
 -- SM6.D completion — the capability-carrying (WithCaps) trio:
 #check @endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
 #check @endpointReceiveDualWithCaps_preserves_ipcInvariantFull_perCore
@@ -552,7 +537,6 @@ private def runRendezvousChecks : IO Unit := do
 #check @endpointSendDualWithCaps_preserves_badgeWellFormed
 #check @endpointReceiveDualWithCaps_preserves_badgeWellFormed
 #check @endpointCallWithCaps_preserves_badgeWellFormed
-#check @endpointCallWithCaps_preserves_dualQueueSystemInvariant
 -- WS-RR RR3.11 — instance/congruence surface of the in-flight family (kept
 -- complete alongside the boundedness instances even where no composite consumes
 -- them yet; the dispatch payoffs below are the designated consumers):
@@ -614,20 +598,12 @@ private def runRendezvousChecks : IO Unit := do
 #check @syscallDispatchQuiescence_inhabited_reply
 #check @syscallDispatchQuiescence_inhabited_bind
 #check @syscallDispatchQuiescence_inhabited_suspend
-#check @checkedSyscallDispatchQuiescence_inhabited_declassifySignal
 
 /-- SM6.D.1 exact decomposition: the ∀-core bundle is equivalent to the global
 bundle plus the per-core passive-idle slices — nothing is weakened. -/
 example (st : SystemState) :
     ipcInvariantFull_smp st ↔ ipcInvariantFull st :=
   ipcInvariantFull_smp_iff_full st
-
-/-- SM6.D.3 exactness: the ∀-core queue-membership slices recover exactly the
-global conjunct. -/
-example (st : SystemState) :
-    (∀ c, ipcStateQueueMembershipConsistent_perCore st c) ↔
-      ipcStateQueueMembershipConsistent st :=
-  ipcStateQueueMembershipConsistent_smp_iff st
 
 /-- SM6.D: the bundle's thread-domain restriction is the operational wake
 target — the slices partition threads by the core the wake path delivers to. -/
@@ -640,7 +616,7 @@ example (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
 bundle view. -/
 example (st st' : SystemState) (ntfnId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
     (hStep : notificationSignal ntfnId badge st = .ok ((), st'))
     (c : CoreId) :
@@ -656,7 +632,7 @@ example (c : CoreId) : ipcInvariantFull_perCore (default : SystemState) c :=
 every core's bundle view, unconditionally over success/failure. -/
 example (st : SystemState) (ntfnId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (ec c : CoreId)
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
-    (hNWC : notificationWaiterConsistent st)
+    (hNWC : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st) :
     ipcInvariantFull_perCore (notificationSignalOnCore ntfnId badge ec st).1 c :=
   notificationSignalOnCore_preserves_ipcInvariantFull_perCore ntfnId badge ec st hInv hObjInv
@@ -846,36 +822,6 @@ theorem donationChainWitness_pop_chain
   rw [donationChainFrom_succ, hLinks]
   simp
 
-/-- WS-RR RR3.13: the enqueueing bundles' freshness precondition is a
-**consequence**, not an assumption — a `.ready` thread cannot head or tail any
-endpoint queue, because every head and tail is blocked. -/
-example (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (hInv : ipcInvariantFull st)
-    (hTcb : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hReady : tcb.ipcState = .ready) :
-    ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some tid ∧ ep.sendQ.tail ≠ some tid ∧
-      ep.receiveQ.head ≠ some tid ∧ ep.receiveQ.tail ≠ some tid :=
-  readyThread_endpointQueueFresh st tid tcb hInv.queueHeadBlockedConsistent
-    hInv.endpointQueueTailBlockedConsistent hTcb hReady
-
-/-- WS-RR RR3.13: so is the cross-queue tail freshness the enqueue establishers
-carry — an endpoint's send-queue tail tails nothing else, from
-`ipcInvariantFull` alone. -/
-example (st : SystemState) (endpointId : SeLe4n.ObjId) (hInv : ipcInvariantFull st) :
-    ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.receiveQ.tail ≠ some tailTid) :=
-  sendTailCrossQueueFresh st endpointId hInv.dualQueueSystemInvariant
-    hInv.endpointQueueTailBlockedConsistent
-
 /-- WS-RR RR3.12 (payoff): the **live** cross-core `.reply` dispatch preserves the
 whole nineteen-conjunct bundle on the *donating* path — the seL4-MCS path the previous
 statement was vacuous on. Nothing about the result is assumed: `hDonationReturned`
@@ -970,19 +916,8 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary) (c : CoreId)
     (hInv : ipcInvariantFull_smp st) (hObjInv : st.objects.invExt)
+    (hRings : waitRingsConsistent st)
     (hAllBudgetsNone : allTimeoutBudgetsNone st)
-    (hFreshSender : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some sender ∧ ep.sendQ.tail ≠ some sender ∧
-      ep.receiveQ.head ≠ some sender ∧ ep.receiveQ.tail ≠ some sender)
-    (hSendTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId → ep'.receiveQ.tail ≠ some tailTid))
     (hSenderNotRecv : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
@@ -991,8 +926,8 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
              st = .ok (summary, st')) :
     ipcInvariantFull_perCore st' c :=
   endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore endpointId sender payload
-    st st' summary hInv hObjInv
-    hAllBudgetsNone hFreshSender hSendTailFresh
+    st st' summary hInv hObjInv hRings
+    hAllBudgetsNone
     hSenderNotRecv hSenderNotReply hStep c
 
 /-- **WS-OD OD3.11** fixture (rendezvous branch): two receivers queued, so the
@@ -1012,79 +947,77 @@ private def stOneParkedSender? : Option SystemState :=
   | (st1, .ok _) => some st1
   | _ => none
 
-/-- §3.12: **WS-OD OD3.11** — the queue-structure neighbour, on both branches.
+/-- Does a footprint's ring-neighbour record name `t`? -/
+private def ringNamesB (r : RingNeighbours) (t : SeLe4n.ThreadId) : Bool :=
+  r.waitPrev == some t || r.waitNext == some t || r.leadPrev == some t || r.leadNext == some t
 
-`endpointQueuePopHead` relinks the popped thread's successor into the head and
-`endpointQueueEnqueue` relinks the enqueueing queue's old tail; the `.send` and
-`.call` footprints named neither, so a rendezvous on one core and a
-`.tcbSuspend` of the affected neighbour on another had provably disjoint
-footprints while both writing that TCB.  Both branches are exercised, and each
-is guarded against passing vacuously: the resolver must name a real thread, that
-thread's lock must be declared, and the transition must observably rewrite it. -/
+/-- §3.12: **WS-OD OD3.11, WS-WQ** — the queue-structure neighbours, on both branches.
+
+A rendezvous pops the head waiter and relinks its ring neighbours; a park
+splices the caller into the ring by priority and relinks the neighbours at the
+insert point.  The footprint names both through one resolver per side, so a
+rendezvous on one core and a `.tcbSuspend` of an affected neighbour on another
+cannot have disjoint footprints while both writing that TCB.  Each branch is
+guarded against passing vacuously: the resolver must name a real thread and the
+transition must observably rewrite it. -/
 private def runQueueNeighbourFootprintChecks : IO Unit := do
   IO.println "--- §3.12 WS-OD OD3.11 queue-structure neighbour footprint ---"
-  -- Rendezvous branch: the pop promotes the second receiver.
+  -- Rendezvous branch: two receivers of equal priority, first come first.
   match stTwoReceivers? with
   | none => assertBool "setup: two receivers queued" false
   | some st =>
-      assertBool "setup: the receive queue is local -> remote"
+      assertBool "setup: the receive ring is local -> remote"
         (match st.getEndpoint? epId with
-         | some ep => decide (ep.receiveQ.head = some recvLocalTid
-             ∧ ep.receiveQ.tail = some recvRemoteTid)
+         | some ep => decide (ep.recvHead = some recvLocalTid
+             ∧ SeLe4n.Testing.ringTail st ep = some recvRemoteTid)
          | none => false)
-      assertBool "the resolver names the popped receiver's successor"
-        (decide (sendSideQueueStructureNeighbor? st epId = some recvRemoteTid))
-      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
+      assertBool "the resolver names the popped receiver's ring neighbour"
+        (ringNamesB (sendSideQueueStructureNeighbours st epId callerTid) recvRemoteTid)
       let (st', _) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
-      assertBool "the call rewrites the promoted head's links"
+      assertBool "the call rewrites the promoted head's links (alone on the ring)"
         (match st'.getTcb? recvRemoteTid with
-         | some t => decide (t.queuePrev = none ∧ t.queuePPrev = some .endpointHead)
+         | some t => decide (t.waitPrev = some recvRemoteTid ∧ t.waitNext = some recvRemoteTid)
          | none => false)
-  -- Blocking branch: the enqueue relinks the old tail.
+  -- Blocking branch: the park relinks the parked sender.
   match stOneParkedSender? with
-  | none => assertBool "setup: one sender parked on the send queue" false
+  | none => assertBool "setup: one sender parked on the send side" false
   | some st =>
-      assertBool "setup: the send queue holds exactly the parked sender"
+      assertBool "setup: the send ring holds exactly the parked sender"
         (match st.getEndpoint? epId with
-         | some ep => decide (ep.sendQ.head = some recvLocalTid
-             ∧ ep.sendQ.tail = some recvLocalTid ∧ ep.receiveQ.head = none)
+         | some ep => decide (ep.sendHead = some recvLocalTid
+             ∧ SeLe4n.Testing.ringTail st ep = some recvLocalTid ∧ ep.recvHead = none)
          | none => false)
-      assertBool "the resolver names the send queue's old tail"
-        (decide (sendSideQueueStructureNeighbor? st epId = some recvLocalTid))
-      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
+      assertBool "the resolver names the thread at the insert point"
+        (ringNamesB (sendSideQueueStructureNeighbours st epId callerTid) recvLocalTid)
       let (st', _) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
-      assertBool "the call rewrites the old tail's queueNext"
+      assertBool "the call rewrites the parked sender's links"
         (match st'.getTcb? recvLocalTid with
-         | some t => decide (t.queueNext = some callerTid)
+         | some t => decide (t.waitNext = some callerTid ∧ t.waitPrev = some callerTid)
          | none => false)
-  -- NEGATIVE: an endpoint with an empty send queue and no receiver has no
-  -- neighbour at all -- the caller becomes the sole member, and nothing else is
-  -- written.  Mutating by deleting the member would be caught above; this keeps
-  -- it and changes the state.
+  -- NEGATIVE: an empty endpoint has no neighbour at all -- the caller becomes the
+  -- sole member, and nothing else is written.
   assertBool "an empty endpoint declares no queue-structure neighbour"
-    (decide (sendSideQueueStructureNeighbor? stBase epId = none))
-  -- **WS-OD OD3.12**: the receive side is the mirror -- it pops the *send*
-  -- queue and blocks on the *receive* queue -- so the same two branches, with
-  -- the queues exchanged.
+    (!ringNamesB (sendSideQueueStructureNeighbours stBase epId callerTid) recvLocalTid
+      && !ringNamesB (sendSideQueueStructureNeighbours stBase epId callerTid) recvRemoteTid
+      && !ringNamesB (sendSideQueueStructureNeighbours stBase epId callerTid) callerTid)
+  -- **WS-OD OD3.12**: the receive side is the mirror -- it pops a waiting
+  -- sender or parks the receiver among the waiting receivers.
   match stOneParkedSender? with
   | none => assertBool "setup (receive side): one sender parked" false
   | some st =>
-      assertBool "the receive-side resolver names the parked sender's successor"
-        (decide (receiveSideQueueStructureNeighbor? st epId = none))
-      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
+      assertBool "the receive-side resolver names only the lone parked sender"
+        (ringNamesB (receiveSideQueueStructureNeighbours st epId callerTid) recvLocalTid
+          && !ringNamesB (receiveSideQueueStructureNeighbours st epId callerTid) callerTid)
   match stTwoReceivers? with
   | none => assertBool "setup (receive side): two receivers queued" false
   | some st =>
-      -- With no sender parked, a `.receive` blocks and relinks the *receive*
-      -- queue's old tail -- here the second receiver.
-      assertBool "the receive-side resolver names the receive queue's old tail"
-        (decide (receiveSideQueueStructureNeighbor? st epId = some recvRemoteTid))
-      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
+      assertBool "the receive-side resolver names the insert point's neighbour"
+        (ringNamesB (receiveSideQueueStructureNeighbours st epId callerTid) recvRemoteTid)
       match SeLe4n.Testing.receiveOnCore epId callerTid none bootCoreId st with
       | (st', .ok _) =>
-          assertBool "the receive rewrites the old tail's queueNext"
+          assertBool "the receive links the new receiver beside the old ones"
             (match st'.getTcb? recvRemoteTid with
-             | some t => decide (t.queueNext = some callerTid)
+             | some t => decide (t.waitNext = some callerTid ∨ t.waitPrev = some callerTid)
              | none => false)
       | (_, .error _) => assertBool "the blocking receive succeeds" false
 

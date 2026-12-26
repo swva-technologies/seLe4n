@@ -325,12 +325,12 @@ example :
       -- footprint's own member does not -- so the arguments before it can no
       -- longer be filled in silently, and this witness now says which shape it
       -- is about rather than inheriting one.
-      none false none none none none none none none none none none none none
+      none false none none none {} none none none none none none none none
       (some ⟨21⟩) (some ⟨22⟩)).lockSet.size ≤ maxLockSetSize :=
   (KernelOperation.ofReplyRecv (ThreadId.ofNat 1) (SeLe4n.ObjId.ofNat 2)
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7))
-    none false none none none none none none none none none none none none
+    none false none none none {} none none none none none none none none
     (some ⟨21⟩) (some ⟨22⟩)
       ).sizeWithinBound
 
@@ -502,7 +502,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
     (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+    { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       -- WS-ZA ZA4.7: the dequeued sender's CSpace root.
@@ -546,7 +546,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 3)) (some ⟨8⟩) true
     (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+    { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (some (SeLe4n.ObjId.ofNat 27))
@@ -568,7 +568,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) none none
-      (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+      { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 2))
@@ -581,7 +581,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-      none (some ⟨14⟩) (some ⟨15⟩)
+      {} (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
@@ -597,7 +597,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) false
     (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+    { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
@@ -610,7 +610,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
     none (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+    { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
@@ -623,7 +623,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
     (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) none
+    { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) none
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
@@ -633,7 +633,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
     (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) none (some ⟨15⟩)
+    { waitPrev := some (ThreadId.ofNat 13) } none (some ⟨15⟩)
     (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
     (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
@@ -652,7 +652,7 @@ private def runSizeBoundChecks : IO Unit := do
     (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
     (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
     (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-    (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+    { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
     none none none none none (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))
   -- WS-ZA ZA4.7: with the dequeued sender's CSpace root, live on this branch.
@@ -677,7 +677,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-      (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+      { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
       none (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
@@ -686,7 +686,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-      (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+      { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) none (some ⟨18⟩) (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
@@ -695,7 +695,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-      (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+      { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) none (some ⟨19⟩)
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
@@ -704,7 +704,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-      (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+      { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) none
       (some (ThreadId.ofNat 20)) (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))
@@ -713,7 +713,7 @@ private def runSizeBoundChecks : IO Unit := do
       (ThreadId.ofNat 3) (SeLe4n.ObjId.ofNat 4) (some (ThreadId.ofNat 5))
       (some ⟨6⟩) (some (ThreadId.ofNat 7)) (some ⟨8⟩) true
       (some ⟨10⟩) (some ⟨11⟩) (some (ThreadId.ofNat 12))
-      (some (ThreadId.ofNat 13)) (some ⟨14⟩) (some ⟨15⟩)
+      { waitPrev := some (ThreadId.ofNat 13) } (some ⟨14⟩) (some ⟨15⟩)
       (some ⟨16⟩) (some (ThreadId.ofNat 17)) (some ⟨18⟩) (some ⟨19⟩)
       none (some ⟨21⟩) (some ⟨22⟩)
       (senderCnodeRootObjId := some (SeLe4n.ObjId.ofNat 27))).size = replySet.size - 1))

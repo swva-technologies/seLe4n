@@ -105,7 +105,7 @@
 [PIP-002] A3 send msgInfo.length=2: true
 [PIP-003] A3 send first msgReg=42: true
 [PIP-004] A4 syscallEntryChecked send success, endpoint has sender: true
-[PIP-005] A5 post-dispatch invariants preserved (45 checks)
+[PIP-005] A5 post-dispatch invariants preserved (41 checks)
 [MOV-001] cspaceMove decode ok: src=slot0 dst=slot2
 [MOV-002] cspaceMove source empty: true
 [MOV-003] cspaceMove dest populated: true
@@ -142,7 +142,7 @@
 [SCO-017] configure beside a 90% context: budget=(some 200)
 [SCO-018] schedContextBind tcb-already-bound: SeLe4n.Model.KernelError.illegalState
 [SCO-020] endpointQueueRemove head: newHead=tid2:true newTail=tid2:true
-[SCO-020a] successor pprev inherited=true dual_dequeue_ok=true
+[SCO-020a] successor ring alone=true dual_dequeue_ok=true
 [SCO-020b] reclaim holder_waits=true holder_unbound=true caller_rebound=true holder_queued=true
 [SCO-020c] reclaim receiving_holder untouched=true unbound=true queue_intact=true
 [SCO-020d] reclaim blocked_holder_parked=true holder_unbound=true victim_descheduled=true

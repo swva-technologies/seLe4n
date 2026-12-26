@@ -9,11 +9,7 @@
 
 import SeLe4n.Kernel.IPC.Invariant.CallReplyRecv
 import SeLe4n.Kernel.IPC.Invariant.NotificationPreservation
-import SeLe4n.Kernel.IPC.Invariant.QueueNoDup
-import SeLe4n.Kernel.IPC.Invariant.QueueMembership
-import SeLe4n.Kernel.IPC.Invariant.QueueNextBlocking
 import SeLe4n.Kernel.IPC.Invariant.WaitingThreadHelpers
-import SeLe4n.Kernel.IPC.Invariant.Structural.QueueNextTransport
 import SeLe4n.Kernel.IPC.Invariant.ReadViewAgreement
 
 /-! # IPC Structural Preservation — Part 2 (StoreObjectFrame)
@@ -37,6 +33,15 @@ family (U4-K / WS-H12e).
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model
+
+/-- A notification pop or unlink rewrites only a TCB's ring links, which no
+pending message reads. -/
+theorem allPendingMessagesBounded_of_ntfnLinksRewritten {st st' : SystemState}
+    (h : ntfnLinksRewritten st st') (hInv : allPendingMessagesBounded st) :
+    allPendingMessagesBounded st' := by
+  intro tid tcb msg hT hM
+  ntfn_links_back h at tcb hT
+  exact hInv tid tcb msg hT hM
 open SeLe4n.Kernel.Concurrency (bootCoreId)
 
 /-- A store over an object of one with the same slots keeps every key's slots. -/
@@ -53,7 +58,6 @@ theorem slotCap_back_of_storeObject {st st' : SystemState} {k : SeLe4n.ObjId}
   · rw [storeObject_objects_ne st st' k oid obj hk hObjInv hStore] at h
     exact ⟨o', h, rfl⟩
 
-
 -- ============================================================================
 -- WS-SM SM6.D (#7.1 reply-objects fold): frame lemmas for the atomic reply-link
 -- (`SystemState.linkCallerReply`) and the server-first stash store that the
@@ -66,50 +70,6 @@ theorem slotCap_back_of_storeObject {st st' : SystemState} {k : SeLe4n.ObjId}
 -- (and the badge / pending-message generic store frames) live in QueueNextTransport
 -- and NotificationPreservation, imported above.
 -- ============================================================================
-
-/-- WS-SM SM6.D (#7.1 fold): `linkCallerReply` preserves `dualQueueSystemInvariant`.
-It is a `.reply` store (via `linkReply`) followed by a caller `.tcb` store that
-rewrites only `replyObject` (queue links unchanged), so both stores frame the
-dual-queue invariant.
-IPC de-threading D8: public (consumed by the cross-core `endpointReceiveDualOnCore` establishers). -/
-theorem linkCallerReply_preserves_dualQueueSystemInvariant
-    (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (hObjInv : st.objects.invExt)
-    (hStep : SystemState.linkCallerReply caller rid st = .ok ((), st'))
-    (hInv : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant st' := by
-  unfold SystemState.linkCallerReply at hStep
-  cases hLink : SystemState.linkReply rid caller st with
-  | error e => simp [hLink] at hStep
-  | ok p1 =>
-    obtain ⟨_, st1⟩ := p1
-    simp only [hLink] at hStep
-    -- The `.reply` store inside linkReply.
-    have hInv1 : dualQueueSystemInvariant st1 := by
-      unfold SystemState.linkReply at hLink
-      cases hGetR : st.getReply? rid with
-      | none => simp [hGetR] at hLink
-      | some r =>
-        simp only [hGetR] at hLink
-        split at hLink
-        · have hReplyAt : st.objects[rid.toObjId]? = some (.reply r) :=
-            (SystemState.getReply?_eq_some_iff st rid r).mp hGetR
-          exact storeObject_reply_preserves_dualQueueSystemInvariant st st1 rid.toObjId
-            { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hObjInv hLink (Or.inl ⟨r, hReplyAt⟩) hInv
-        · simp at hLink
-    have hObjInv1 := SystemState.linkReply_preserves_objects_invExt st st1 rid caller hObjInv hLink
-    cases hT : st1.getTcb? caller with
-    | none => simp [hT] at hStep
-    | some tcb =>
-      simp only [hT] at hStep
-      split at hStep
-      · -- The caller `.tcb` store: only `replyObject` changes, queue links are `rfl`.
-        have hTcbPre : st1.objects[caller.toObjId]? = some (.tcb tcb) :=
-          (SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT
-        exact storeObject_tcb_preserves_dualQueueSystemInvariant_of_queueAgree
-          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } rfl rfl rfl
-          hTcbPre hObjInv1 hStep hInv1
-      · simp at hStep
 
 /-- WS-SM SM6.D (#7.1 fold): `linkCallerReply` preserves `badgeWellFormed`.
 Neither the `.reply` store nor the caller `.tcb` store writes a notification
@@ -215,41 +175,6 @@ private theorem linkCallerReply_preserves_allPendingMessagesBounded
     allPendingMessagesBounded st' :=
   linkCallerReply_preserves_pendingMessagesSatisfy st st' caller rid hObjInv hStep hInv
 
-/-- WS-SM SM6.D (#7.3 fold): `linkServerStashedReply` preserves
-`dualQueueSystemInvariant`.  Composes `linkCallerReply` (whose `.reply` + caller
-`.tcb` stores leave every queue link `rfl`) with one server `.tcb` re-store that
-clears `pendingReceiveReply` — also a non-queue field, so queue links agree (`rfl`). -/
-theorem linkServerStashedReply_preserves_dualQueueSystemInvariant
-    (st st' : SystemState) (caller server : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st'))
-    (hInv : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant st' := by
-  replace hStep := SystemState.linkServerStashedReply_core hStep
-  unfold SystemState.linkServerStashedReplyCore at hStep
-  cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
-  | none => simp [hStash] at hStep
-  | some rid =>
-    simp only [hStash] at hStep
-    cases hLink : SystemState.linkCallerReply caller rid st with
-    | error e => simp [hLink] at hStep
-    | ok p1 =>
-      obtain ⟨_, st1⟩ := p1
-      simp only [hLink] at hStep
-      have hInv1 := linkCallerReply_preserves_dualQueueSystemInvariant st st1 caller rid hObjInv hLink hInv
-      have hObjInv1 := linkCallerReply_preserves_objects_invExt st st1 caller rid hObjInv hLink
-      cases hT : st1.getTcb? server with
-      | none =>
-        simp only [hT, Except.ok.injEq, Prod.mk.injEq] at hStep
-        obtain ⟨_, hEq⟩ := hStep; subst hEq; exact hInv1
-      | some sTcb =>
-        simp only [hT] at hStep
-        have hTcbPre : st1.objects[server.toObjId]? = some (.tcb sTcb) :=
-          (SystemState.getTcb?_eq_some_iff st1 server sTcb).mp hT
-        exact storeObject_tcb_preserves_dualQueueSystemInvariant_of_queueAgree
-          st1 st' server.toObjId sTcb { sTcb with pendingReceiveReplyCode := 0 } rfl rfl rfl
-          hTcbPre hObjInv1 hStep hInv1
-
 /-- WS-SM SM6.D (#7.3 fold): `linkServerStashedReply` preserves `badgeWellFormed`.
 None of its stores (the `linkCallerReply` `.reply`/`.tcb` writes, or the server
 `.tcb` `pendingReceiveReply`-clear) writes a notification badge or a CNode
@@ -327,581 +252,6 @@ theorem linkServerStashedReply_preserves_allPendingMessagesBounded
         · have hObjPre : st1.objects[t.toObjId]? = some (.tcb tcb') := by
             rwa [storeObject_objects_ne st1 st' server.toObjId t.toObjId _ hEq hObjInv1 hStep] at hObj
           exact hInv1 t tcb' msg hObjPre hMsg
-
-
-/-- WS-H5: endpointSendDual preserves dualQueueSystemInvariant.
-Requires freshness preconditions for the enqueue path. -/
-theorem endpointSendDual_preserves_dualQueueSystemInvariant
-    (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
-    (payload : SendPayload) (st st' : SystemState)
-    (hObjInv : st.objects.invExt)
-    (hStep : (endpointSendDual endpointId sender payload) st = .ok ((), st'))
-    (hInv : dualQueueSystemInvariant st)
-    (hFreshSender : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some sender ∧ ep.sendQ.tail ≠ some sender ∧
-      ep.receiveQ.head ≠ some sender ∧ ep.receiveQ.tail ≠ some sender)
-    (hSendTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.receiveQ.tail ≠ some tailTid)) :
-    dualQueueSystemInvariant st' := by
-  unfold endpointSendDual SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj =>
-    simp only [hObj] at hStep
-    cases obj with
-    | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
-    | endpoint ep =>
-      cases hHead : ep.receiveQ.head with
-      | some rcvr =>
-        -- Path A: dequeue receiver, transfer message, unblock
-        simp only [hHead] at hStep
-        -- PR #873 round 17: the rendezvous arm resolves the sender before
-        -- popping.  It never did, so a send naming a nonexistent thread
-        -- delivered anyway and the receiver held a message attributed to it.
-        cases hSnd : st.getTcb? sender with
-        | none => simp [hSnd] at hStep
-        | some _ =>
-        cases hPop : endpointQueuePopHead endpointId true st with
-        | error e => simp [hSnd, hPop] at hStep
-        | ok pair =>
-          simp only [hSnd, hPop] at hStep
-          cases hStore : storeTcbReceiveComplete pair.2.2 pair.1 (some (sendPayloadMessage st sender payload)) with
-          | error e => simp [hStore] at hStep
-          | ok st2 =>
-            simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
-            obtain ⟨_, hEq⟩ := hStep; subst hEq
-            obtain ⟨rcvr, headTcb1, stPop⟩ := pair
-            have hInv1 := endpointQueuePopHead_preserves_dualQueueSystemInvariant
-              endpointId true st stPop rcvr hObjInv hPop hInv
-            have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt
-              endpointId true st stPop rcvr headTcb1 hObjInv hPop
-            exact ensureRunnable_preserves_dualQueueSystemInvariant _ _
-              (storeTcbReceiveComplete_preserves_dualQueueSystemInvariant
-                stPop st2 rcvr (some (sendPayloadMessage st sender payload)) hObjInv1 hStore hInv1)
-      | none =>
-        -- Path B: enqueue sender, store message, block
-        simp only [hHead] at hStep
-        cases hEnq : endpointQueueEnqueue endpointId false sender st with
-        | error e => simp [hEnq] at hStep
-        | ok st1 =>
-          simp only [hEnq] at hStep
-          cases hStore : storeTcbIpcStateAndMessage st1 sender (.blockedOnSend endpointId) none with
-          | error e => simp [hStore] at hStep
-          | ok st2 =>
-            simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
-            obtain ⟨_, hEq⟩ := hStep; subst hEq
-            have hInv1 := endpointQueueEnqueue_preserves_dualQueueSystemInvariant
-              endpointId false sender st st1 hEnq hInv hObjInv hFreshSender hSendTailFresh
-            have hObjInv1 := endpointQueueEnqueue_preserves_objects_invExt
-              endpointId false sender st st1 hObjInv hEnq
-            exact dualQueueSystemInvariant_of_objectsAgreeOffRunLinks
-              (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _)
-              (removeRunnable_preserves_dualQueueSystemInvariant _ _
-                (storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                  st1 st2 sender (.blockedOnSend endpointId) none hObjInv1 hStore hInv1))
-
-/-- WS-H5: endpointReceiveDual preserves dualQueueSystemInvariant.
-Requires freshness preconditions for the enqueue path. -/
-theorem endpointReceiveDual_preserves_dualQueueSystemInvariant
-    (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId)
-    (st st' : SystemState) (senderId : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStep : (endpointReceiveDual endpointId receiver replyId) st = .ok (senderId, st'))
-    (hInv : dualQueueSystemInvariant st)
-    (hFreshReceiver : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-      ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver)
-    (hRecvTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.sendQ.tail ≠ some tailTid)) :
-    dualQueueSystemInvariant st' := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj =>
-    simp only [hObj] at hStep
-    cases obj with
-    | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
-    | endpoint ep =>
-      cases hHead : ep.sendQ.head with
-      | some sndr =>
-        -- Path A: dequeue sender, transfer message/unblock
-        simp only [hHead] at hStep
-        cases hPop : endpointQueuePopHead endpointId false st with
-        | error e => simp [hPop] at hStep
-        | ok pair =>
-          simp only [hPop] at hStep
-          have hInv1 := endpointQueuePopHead_preserves_dualQueueSystemInvariant
-            _ _ _ _ _ hObjInv hPop hInv
-          have hObjInv1 := endpointQueuePopHead_preserves_objects_invExt
-            endpointId false st pair.2.2 pair.1 pair.2.1 hObjInv hPop
-          -- Case-split on returned TCB's ipcState to determine senderWasCall
-          cases hSenderIpc : pair.2.1.ipcState with
-          | blockedOnCall epCall =>
-            -- Call path: senderWasCall = true
-            simp only [hSenderIpc, ite_true] at hStep
-            by_cases hLk :
-              ((pair.2.1.ipcCanGrant || pair.2.1.ipcCanGrantReply) && replyId.isSome) = true
-            case neg =>
-              -- A `Call` that links no reply: the caller is completed `Inactive`.
-              rw [ite_eq_right hLk] at hStep
-              cases hStore : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
-              | error e => simp [hStore] at hStep
-              | ok st2 =>
-                simp only [hStore] at hStep
-                have hObjInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-                  pair.2.2 st2 pair.1 .ready none hObjInv1 hStore
-                have hInv2 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                  pair.2.2 st2 pair.1 .ready none hObjInv1 hStore hInv1
-                have hInv3 := dualQueueSystemInvariant_of_readViewAgreement
-                  (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true hObjInv2) hInv2
-                have hObjInv3 := SystemState.updateTcb_preserves_objects_invExt st2 pair.1
-                  ((TCB.inactiveAfterCall true)) hObjInv2
-                cases hMsg : storeTcbIpcStateAndMessage
-                    (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) receiver .ready
-                    (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) with
-                | error e => simp [hMsg] at hStep
-                | ok st3 =>
-                  simp only [hMsg] at hStep; rcases hStep with ⟨-, rfl⟩
-                  exact storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                    _ _ receiver .ready _ hObjInv3 hMsg hInv3
-            rw [ite_eq_left hLk] at hStep
-            cases hStore : storeTcbIpcStateAndMessage pair.2.2 pair.1
-                (.blockedOnReply endpointId) none with
-            | error e => simp [hStore] at hStep
-            | ok st2 =>
-              simp only [hStore] at hStep
-              have hObjInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-                pair.2.2 st2 pair.1 (.blockedOnReply endpointId) none hObjInv1 hStore
-              have hInv2 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                pair.2.2 st2 pair.1 (.blockedOnReply endpointId) none hObjInv1 hStore hInv1
-              -- WS-SM SM6.D (#7.1 fold): atomic reply-link of the dequeued caller.
-              cases hReplyId : replyId with
-              | none => simp [hReplyId] at hStep
-              | some rid =>
-                simp only [hReplyId] at hStep
-                cases hLink : SystemState.linkCallerReply pair.1 rid st2 with
-                | error e => simp [hLink] at hStep
-                | ok pLink =>
-                  obtain ⟨_, stLinked⟩ := pLink
-                  simp only [hLink] at hStep
-                  have hObjInvLink : stLinked.objects.invExt :=
-                    linkCallerReply_preserves_objects_invExt st2 stLinked pair.1 rid hObjInv2 hLink
-                  have hInvLink := linkCallerReply_preserves_dualQueueSystemInvariant
-                    st2 stLinked pair.1 rid hObjInv2 hLink hInv2
-                  -- AK1-D: atomic (.ready, senderMsg) receiver update
-                  cases hMsg : storeTcbIpcStateAndMessage stLinked receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) with
-                  | error e => simp [hMsg] at hStep
-                  | ok st3 =>
-                    simp only [hMsg] at hStep; rcases hStep with ⟨-, rfl⟩
-                    exact storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                        stLinked _ receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hObjInvLink hMsg hInvLink
-          | ready | blockedOnSend _ | blockedOnReceive _
-            | blockedOnReply _ | blockedOnNotification _ =>
-            -- Send path: senderWasCall = false
-            simp only [hSenderIpc] at hStep
-            cases hStore : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready none with
-            | error e => simp [hStore] at hStep
-            | ok st2 =>
-              simp only [hStore] at hStep
-              -- AK1-D: atomic (.ready, senderMsg) receiver update
-              cases hMsg : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) receiver .ready
-                  (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) with
-              | error e => simp [hMsg] at hStep
-              | ok st3 =>
-                simp only [hMsg] at hStep; rcases hStep with ⟨-, rfl⟩
-                have hObjInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-                  pair.2.2 st2 pair.1 .ready none hObjInv1 hStore
-                have hObjInvEns : (ensureRunnable st2 pair.1).objects.invExt :=
-                  ensureRunnable_objects_invExt st2 pair.1 hObjInv2
-                exact storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                  (ensureRunnable st2 pair.1) _ receiver .ready (some (blockedSenderMessage pair.2.2 pair.1 pair.2.1)) hObjInvEns hMsg
-                  (ensureRunnable_preserves_dualQueueSystemInvariant _ _
-                    (storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                      pair.2.2 st2 pair.1 .ready none hObjInv1 hStore hInv1))
-      | none =>
-        -- Path B: cleanup → enqueue receiver, block
-        -- AI4-A: cleanupPreReceiveDonation preserves all preconditions because
-        -- endpoint objects are unchanged (only TCB schedContextBinding + SchedContext modified).
-        -- AK1-A (I-H01): Destructure checked variant, bridge to defensive form.
-        simp only [hHead] at hStep
-        cases hChecked : cleanupPreReceiveDonationChecked st receiver with
-        | error _ => simp [hChecked] at hStep
-        | ok stClean =>
-          have hBridge : stClean = cleanupPreReceiveDonation st receiver :=
-            (cleanupPreReceiveDonationChecked_ok_eq_cleanup st stClean receiver hChecked).symm
-          simp only [hChecked] at hStep
-          rw [hBridge] at hStep
-          have hObjInvClean := cleanupPreReceiveDonation_preserves_objects_invExt st receiver hObjInv
-          -- AI4-A-SORRY: dualQueueSystemInvariant, hFreshReceiver, hRecvTailFresh preserved
-          have hInvClean : dualQueueSystemInvariant (cleanupPreReceiveDonation st receiver) :=
-            cleanupPreReceiveDonation_preserves_dualQueueSystemInvariant st receiver hObjInv hInv
-          have hFreshReceiverClean : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-              (cleanupPreReceiveDonation st receiver).objects[epId]? = some (.endpoint ep) →
-              ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-              ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver :=
-            fun epId ep hEp =>
-              hFreshReceiver epId ep (cleanupPreReceiveDonation_endpoint_backward st receiver hObjInv epId ep hEp)
-          have hRecvTailFreshClean : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-              (cleanupPreReceiveDonation st receiver).objects[endpointId]? = some (.endpoint ep) →
-              ep.receiveQ.tail = some tailTid →
-              ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-                (cleanupPreReceiveDonation st receiver).objects[epId']? = some (.endpoint ep') →
-                (epId' ≠ endpointId →
-                  ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-                (epId' = endpointId →
-                  ep'.sendQ.tail ≠ some tailTid) :=
-            fun ep tailTid hEp hTail epId' ep' hEp' =>
-              hRecvTailFresh ep tailTid
-                (cleanupPreReceiveDonation_endpoint_backward st receiver hObjInv endpointId ep hEp) hTail
-                epId' ep'
-                (cleanupPreReceiveDonation_endpoint_backward st receiver hObjInv epId' ep' hEp')
-          cases hEnq : endpointQueueEnqueue endpointId true receiver (cleanupPreReceiveDonation st receiver) with
-          | error e => simp [hEnq] at hStep
-          | ok st1 =>
-            simp only [hEnq] at hStep
-            have hInv1 := endpointQueueEnqueue_preserves_dualQueueSystemInvariant
-              endpointId true receiver (cleanupPreReceiveDonation st receiver) st1 hEnq hInvClean hObjInvClean hFreshReceiverClean hRecvTailFreshClean
-            have hObjInv1 := endpointQueueEnqueue_preserves_objects_invExt
-              endpointId true receiver (cleanupPreReceiveDonation st receiver) st1 hObjInvClean hEnq
-            cases hStore : storeTcbIpcStateAndMessage st1 receiver (.blockedOnReceive endpointId) none with
-            | error e => simp [hStore] at hStep
-            | ok st2 =>
-              simp only [hStore] at hStep
-              have hInv2 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant st1 st2 receiver _ _ hObjInv1 hStore hInv1
-              have hObjInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt st1 st2 receiver _ _ hObjInv1 hStore
-              -- WS-SM SM6.D (#7.1 fold): server-first stash store on the blocked receiver.
-              cases hGetR : st2.getTcb? receiver with
-              | none =>
-                simp only [hGetR, Except.ok.injEq, Prod.mk.injEq] at hStep
-                obtain ⟨-, rfl⟩ := hStep
-                exact removeRunnable_preserves_dualQueueSystemInvariant _ _ hInv2
-              | some rTcb =>
-                simp only [hGetR] at hStep
-                -- WS-SM SM6.D (PR #827 review #6): the `.ok` outcome forces the stash
-                -- guard true; strip it to recover the pre-guard store reduction.
-                have hValid : st.replyStashValid replyId = true := by
-                  cases hb : st.replyStashValid replyId with
-                  | false => simp [hb] at hStep
-                  | true => rfl
-                rw [ite_eq_left hValid] at hStep
-                cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
-                | error e => simp [hStash] at hStep
-                | ok pStash =>
-                  obtain ⟨_, stStashed⟩ := pStash
-                  simp only [hStash, Except.ok.injEq, Prod.mk.injEq] at hStep
-                  obtain ⟨-, rfl⟩ := hStep
-                  have hTcbPre : (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId)
-                      receiver).objects[receiver.toObjId]? = some (.tcb rTcb) :=
-                    (SystemState.recordReplyStasher_getElem?_tcb_iff _ _ _ hObjInv2).mpr
-                      ((SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR)
-                  exact removeRunnable_preserves_dualQueueSystemInvariant _ _
-                    (storeObject_tcb_preserves_dualQueueSystemInvariant_of_queueAgree
-                      _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } rfl rfl rfl
-                      hTcbPre (SystemState.recordReplyStasher_objects_invExt _ _ _ hObjInv2) hStash
-                      (recordReplyStasher_of_store hInv2 (fun _ _ _ hR hS =>
-                        storeObject_reply_preserves_dualQueueSystemInvariant _ _ _ _ hObjInv2 hS
-                          (Or.inl ⟨_, hR⟩) hInv2)))
-
-/-- WS-H12a: endpointReplyRecv preserves dualQueueSystemInvariant.
-Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceiveDual preservation.
-Freshness preconditions are transported through the reply phase since
-storeTcbIpcStateAndMessage and ensureRunnable do not modify endpoint objects. -/
-theorem endpointReplyRecv_preserves_dualQueueSystemInvariant
-    (endpointId : SeLe4n.ObjId) (receiver replyTarget : SeLe4n.ThreadId)
-    (msg : IpcMessage) (replyId : Option SeLe4n.ReplyId) (st st' : SystemState)
-    (hObjInv : st.objects.invExt)
-    (hStep : (endpointReplyRecv endpointId receiver replyTarget msg replyId) st = .ok ((), st'))
-    (hInv : dualQueueSystemInvariant st)
-    (hFreshReceiver : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-      ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver)
-    (hRecvTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.receiveQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.sendQ.tail ≠ some tailTid)) :
-    dualQueueSystemInvariant st' := by
-  unfold endpointReplyRecv at hStep
-  -- WS-H12d: Eliminate bounds-check if-branches (error cases contradict hStep : ... = .ok ...)
-  simp only [show ¬(maxMessageRegisters < msg.registers.size) from by
-    intro h; simp [h] at hStep, ↓reduceIte] at hStep
-  cases hLookup : lookupTcb st replyTarget with
-  | none => simp [hLookup] at hStep
-  | some tcb =>
-    simp only [hLookup] at hStep
-    rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup] at hStep
-    cases hIpc : tcb.ipcState with
-    | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _ | blockedOnCall _ =>
-      simp [hIpc] at hStep
-    | blockedOnReply _ =>
-      simp only [hIpc] at hStep
-      -- Helper: any receive-leg input state carrying the invariant + freshness
-      -- facts proves the goal (PR #827 #3 fold: the leg's input is now the
-      -- post-consume state).
-      suffices ∀ st3, st3.objects.invExt → dualQueueSystemInvariant st3 →
-          (∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-            st3.objects[epId]? = some (.endpoint ep) →
-            ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-            ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver) →
-          (∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-            st3.objects[endpointId]? = some (.endpoint ep) →
-            ep.receiveQ.tail = some tailTid →
-            ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-              st3.objects[epId']? = some (.endpoint ep') →
-              (epId' ≠ endpointId →
-                ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-              (epId' = endpointId →
-                ep'.sendQ.tail ≠ some tailTid)) →
-          (∀ stR, endpointReceiveDual endpointId receiver replyId
-              (st3) = .ok stR →
-            dualQueueSystemInvariant stR.2) by
-        revert hStep
-        cases hMsg : storeTcbIpcStateAndMessage st replyTarget .ready (some msg) with
-        | error e => simp
-        | ok st1 =>
-          simp only
-          have hInv1 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant _ _ _ _ _ hObjInv hMsg hInv
-          have hInv2 := ensureRunnable_preserves_dualQueueSystemInvariant st1 replyTarget hInv1
-          -- Transport freshness: storeTcbIpcStateAndMessage + ensureRunnable don't modify endpoint objects
-          -- Transport freshness through storeTcbIpcStateAndMessage + ensureRunnable
-          -- Both operations preserve endpoint objects (only modify TCBs/scheduler)
-          have hFreshReceiver' : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-              (ensureRunnable st1 replyTarget).objects[epId]? = some (.endpoint ep) →
-              ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-              ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver := by
-            intro epId ep hEp
-            rw [(ensureRunnable_objectsAgreeOffRunLinks st1 replyTarget).get_endpoint_iff] at hEp
-            exact hFreshReceiver epId ep
-              (storeTcbIpcStateAndMessage_endpoint_backward st st1 replyTarget .ready (some msg) epId ep hObjInv hMsg hEp)
-          have hRecvTailFresh' : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-              (ensureRunnable st1 replyTarget).objects[endpointId]? = some (.endpoint ep) →
-              ep.receiveQ.tail = some tailTid →
-              ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-                (ensureRunnable st1 replyTarget).objects[epId']? = some (.endpoint ep') →
-                (epId' ≠ endpointId →
-                  ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-                (epId' = endpointId →
-                  ep'.sendQ.tail ≠ some tailTid) := by
-            intro ep tailTid hEp hTail epId' ep' hEp'
-            rw [(ensureRunnable_objectsAgreeOffRunLinks st1 replyTarget).get_endpoint_iff] at hEp hEp'
-            exact hRecvTailFresh ep tailTid
-              (storeTcbIpcStateAndMessage_endpoint_backward st st1 replyTarget .ready (some msg) endpointId ep hObjInv hMsg hEp)
-              hTail epId' ep'
-              (storeTcbIpcStateAndMessage_endpoint_backward st st1 replyTarget .ready (some msg) epId' ep' hObjInv hMsg hEp')
-          have hObjInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-            st st1 replyTarget .ready (some msg) hObjInv hMsg
-          have hObjInvEns1 : (ensureRunnable st1 replyTarget).objects.invExt :=
-            ensureRunnable_objects_invExt st1 replyTarget hObjInv1
-          -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
-          cases hRO : tcb.replyObject with
-          | none =>
-            simp only
-            cases hRecv : endpointReceiveDual endpointId receiver replyId
-                ((ensureRunnable st1 replyTarget)) with
-            | error e => simp
-            | ok result =>
-              simp only [Except.ok.injEq, Prod.mk.injEq]
-              intro ⟨_, hEq⟩; subst hEq
-              exact this _ hObjInvEns1 hInv2 hFreshReceiver' hRecvTailFresh' result hRecv
-          | some rid =>
-            cases hCons : removeCallerReplyFrame replyTarget rid (ensureRunnable st1 replyTarget) with
-            | error e => simp [hCons]
-            | ok p3 =>
-              obtain ⟨⟨⟩, st3⟩ := p3
-              simp only [hCons]
-              have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns1 hCons
-              have hInv3 := removeCallerReplyFrame_preserves_dualQueueSystemInvariant _ _ replyTarget rid hObjInvEns1 hInv2 hCons
-              have hNT := removeCallerReplyFrame_nonTcbNonReply_agree _ _ replyTarget rid hObjInvEns1 hCons
-              have hFresh3 : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-                  st3.objects[epId]? = some (.endpoint ep) →
-                  ep.sendQ.head ≠ some receiver ∧ ep.sendQ.tail ≠ some receiver ∧
-                  ep.receiveQ.head ≠ some receiver ∧ ep.receiveQ.tail ≠ some receiver := by
-                intro epId ep hEp
-                exact hFreshReceiver' epId ep ((hNT epId (.endpoint ep)
-                  (fun tt => by exact KernelObject.noConfusion)
-                  (fun rr => by exact KernelObject.noConfusion)).mp hEp)
-              have hTailFresh3 : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-                  st3.objects[endpointId]? = some (.endpoint ep) →
-                  ep.receiveQ.tail = some tailTid →
-                  ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-                    st3.objects[epId']? = some (.endpoint ep') →
-                    (epId' ≠ endpointId →
-                      ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-                    (epId' = endpointId →
-                      ep'.sendQ.tail ≠ some tailTid) := by
-                intro ep tailTid hEp hTail epId' ep' hEp'
-                exact hRecvTailFresh' ep tailTid ((hNT endpointId (.endpoint ep)
-                    (fun tt => by exact KernelObject.noConfusion)
-                    (fun rr => by exact KernelObject.noConfusion)).mp hEp)
-                  hTail epId' ep' ((hNT epId' (.endpoint ep')
-                    (fun tt => by exact KernelObject.noConfusion)
-                    (fun rr => by exact KernelObject.noConfusion)).mp hEp')
-              cases hRecv : endpointReceiveDual endpointId receiver replyId
-                  (st3) with
-              | error e => simp
-              | ok result =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, hEq⟩; subst hEq
-                exact this st3 hObjInv3 hInv3 hFresh3 hTailFresh3 result hRecv
-      intro st3 hObjInv3 hInv3 hFresh3 hTailFresh3 stR hRecv
-      exact endpointReceiveDual_preserves_dualQueueSystemInvariant _ _ _ _ stR.2 stR.1
-        (hObjInv3)
-        (by have : stR = (stR.1, stR.2) := Prod.ext rfl rfl; rw [this] at hRecv; exact hRecv)
-        hInv3
-        hFresh3
-        (fun ep t hEp hT epId' ep' hEp' =>
-          hTailFresh3 ep t hEp hT epId' ep' hEp')
-
-/-- WS-H5: endpointCall preserves dualQueueSystemInvariant.
-Requires freshness preconditions for the enqueue path. -/
-theorem endpointCall_preserves_dualQueueSystemInvariant
-    (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
-    (payload : SendPayload) (st st' : SystemState)
-    (hObjInv : st.objects.invExt)
-    (hStep : (endpointCall endpointId caller payload) st = .ok ((), st'))
-    (hInv : dualQueueSystemInvariant st)
-    (hFreshCaller : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[epId]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some caller ∧ ep.sendQ.tail ≠ some caller ∧
-      ep.receiveQ.head ≠ some caller ∧ ep.receiveQ.tail ≠ some caller)
-    (hSendTailFresh : ∀ (ep : Endpoint) (tailTid : SeLe4n.ThreadId),
-      st.objects[endpointId]? = some (.endpoint ep) →
-      ep.sendQ.tail = some tailTid →
-      ∀ (epId' : SeLe4n.ObjId) (ep' : Endpoint),
-        st.objects[epId']? = some (.endpoint ep') →
-        (epId' ≠ endpointId →
-          ep'.sendQ.tail ≠ some tailTid ∧ ep'.receiveQ.tail ≠ some tailTid) ∧
-        (epId' = endpointId →
-          ep'.receiveQ.tail ≠ some tailTid)) :
-    dualQueueSystemInvariant st' := by
-  unfold endpointCall SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj =>
-    simp only [hObj] at hStep
-    cases obj with
-    | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
-    | endpoint ep =>
-      cases hHead : ep.receiveQ.head with
-      | some r =>
-        simp only [hHead] at hStep
-        -- seL4 `sendIPC`: a call that links no reply delivers as a send's
-        -- and leaves the caller `Inactive` (`callRendezvousLinks`).
-        by_cases hLk : callRendezvousLinks st r payload = true
-        case neg =>
-          rw [ite_eq_right hLk] at hStep
-          cases hPop : endpointQueuePopHead endpointId true st with
-          | error e => simp [hPop] at hStep
-          | ok pair =>
-            simp only [hPop] at hStep
-            have hInv1 := endpointQueuePopHead_preserves_dualQueueSystemInvariant
-              _ _ _ _ _ hObjInv hPop hInv
-            have hObjInvPop1 := endpointQueuePopHead_preserves_objects_invExt
-              endpointId true st pair.2.2 pair.1 pair.2.1 hObjInv hPop
-            cases hStore1 : storeTcbReceiveComplete pair.2.2 pair.1 (some (sendPayloadMessage st caller payload)) with
-            | error e => simp [hStore1] at hStep
-            | ok st2 =>
-              simp only [hStore1] at hStep
-              split at hStep
-              · cases hStep
-              simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-              obtain ⟨_, hEq⟩ := hStep; subst hEq
-              have hObjInvSt2 := storeTcbReceiveComplete_preserves_objects_invExt
-                pair.2.2 st2 pair.1 _ hObjInvPop1 hStore1
-              exact dualQueueSystemInvariant_of_readViewAgreement
-                (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
-                  (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt st2 pair.1 hObjInvSt2)))
-                (removeRunnable_preserves_dualQueueSystemInvariant _ _
-                  (ensureRunnable_preserves_dualQueueSystemInvariant st2 pair.1
-                    (storeTcbReceiveComplete_preserves_dualQueueSystemInvariant
-                      pair.2.2 st2 pair.1 _ hObjInvPop1 hStore1 hInv1)))
-        rw [ite_eq_left hLk] at hStep
-        -- Path A: dequeue receiver, transfer message, block caller for reply
-        cases hPop : endpointQueuePopHead endpointId true st with
-        | error e => simp [hPop] at hStep
-        | ok pair =>
-          simp only [hPop] at hStep
-          have hInv1 := endpointQueuePopHead_preserves_dualQueueSystemInvariant
-            _ _ _ _ _ hObjInv hPop hInv
-          have hObjInvPop1 := endpointQueuePopHead_preserves_objects_invExt
-            endpointId true st pair.2.2 pair.1 pair.2.1 hObjInv hPop
-          cases hStore1 : storeTcbIpcStateAndMessage pair.2.2 pair.1 .ready (some (sendPayloadMessage st caller payload)) with
-          | error e => simp [hStore1] at hStep
-          | ok st2 =>
-            simp only [hStore1] at hStep
-            have hInv2 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-              pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObjInvPop1 hStore1 hInv1
-            have hObjInvSt2 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-              pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObjInvPop1 hStore1
-            have hObjInvEns2 : (ensureRunnable st2 pair.1).objects.invExt :=
-              ensureRunnable_objects_invExt st2 pair.1 hObjInvSt2
-            have hInv3 := ensureRunnable_preserves_dualQueueSystemInvariant st2 pair.1 hInv2
-            -- AK1-C (I-M01): storeTcbIpcStateAndMessage atomically clears caller's pendingMessage
-            cases hStore2 : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller
-                (.blockedOnReply endpointId) none with
-            | error e => simp [hStore2] at hStep
-            | ok st3 =>
-              simp only [hStore2] at hStep
-              have hInvSt3 := storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                (ensureRunnable st2 pair.1) st3 caller _ none hObjInvEns2 hStore2 hInv3
-              have hObjInvSt3 := storeTcbIpcStateAndMessage_preserves_objects_invExt
-                (ensureRunnable st2 pair.1) st3 caller _ none hObjInvEns2 hStore2
-              -- WS-SM SM6.D (#7.3 fold): thread the server-first reply link.
-              cases hLink : SystemState.linkServerStashedReply caller pair.1 st3 with
-              | error e => simp [hLink] at hStep
-              | ok pL =>
-                obtain ⟨_, st5⟩ := pL
-                simp only [hLink, Except.ok.injEq, Prod.mk.injEq] at hStep
-                obtain ⟨_, hEq⟩ := hStep; subst hEq
-                have hInvSt5 := linkServerStashedReply_preserves_dualQueueSystemInvariant
-                  st3 st5 caller pair.1 hObjInvSt3 hLink hInvSt3
-                exact removeRunnable_preserves_dualQueueSystemInvariant _ _ hInvSt5
-      | none =>
-        -- Path B: enqueue caller, store message, block
-        simp only [hHead] at hStep
-        cases hEnq : endpointQueueEnqueue endpointId false caller st with
-        | error e => simp [hEnq] at hStep
-        | ok st1 =>
-          simp only [hEnq] at hStep
-          cases hStore : storeTcbIpcStateAndMessage st1 caller
-              (.blockedOnCall endpointId) none with
-          | error e => simp [hStore] at hStep
-          | ok st2 =>
-            simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
-            obtain ⟨_, hEq⟩ := hStep; subst hEq
-            have hInvEnq := endpointQueueEnqueue_preserves_dualQueueSystemInvariant
-              endpointId false caller st st1 hEnq hInv hObjInv hFreshCaller hSendTailFresh
-            have hObjInvEnq := endpointQueueEnqueue_preserves_objects_invExt
-              endpointId false caller st st1 hObjInv hEnq
-            exact dualQueueSystemInvariant_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_dualQueueSystemInvariant _ _
-              (storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                st1 st2 caller (.blockedOnCall endpointId) none hObjInvEnq hStore hInvEnq)
-
 
 -- ============================================================================
 -- WS-H12e: allPendingMessagesBounded preservation (frame lemmas)
@@ -1005,31 +355,6 @@ theorem storeTcbPendingMessage_preserves_contextMatchesCurrent
           have hTcbObj := lookupTcb_some_objects st tid tcb hLookup
           rw [hTcbObj] at hObj; cases hObj
           exact ⟨{ tcb with pendingMessage := msg }, rfl, rfl⟩)
-
-theorem storeTcbQueueLinks_preserves_contextMatchesCurrent
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (hInv : contextMatchesCurrent st)
-    (hValid : currentThreadValid st)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    contextMatchesCurrent st' := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  cases hLookup : lookupTcb st tid with
-  | none => simp [hLookup] at hStep
-  | some tcb =>
-    simp only [hLookup] at hStep
-    simp only [tcbWithQueueLinks] at hStep
-    cases hStore : storeObject tid.toObjId (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevTag := QueuePPrev.tagOf pprev, queuePPrevThread := QueuePPrev.threadOf pprev tcb.queuePPrevThread, queueNextCode := SeLe4n.ThreadId.linkCode next }) st with
-    | error e => simp [hStore] at hStep
-    | ok pair =>
-      simp only [hStore, Except.ok.injEq] at hStep; subst hStep
-      exact storeObject_preserves_contextMatchesCurrent st pair.2 tid.toObjId _ hInv hValid hObjInv hStore
-        (fun tid' tcb' hCur hEq hObj => by
-          have hTcbObj := lookupTcb_some_objects st tid tcb hLookup
-          rw [hTcbObj] at hObj; cases hObj
-          exact ⟨{ tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevTag := QueuePPrev.tagOf pprev, queuePPrevThread := QueuePPrev.threadOf pprev tcb.queuePPrevThread, queueNextCode := SeLe4n.ThreadId.linkCode next }, rfl, rfl⟩)
 
 /-- WS-ZA ZA4.5: a step writing only run-queue links, keeping the boot core's
 current thread and the machine registers, keeps the saved context matching. -/
@@ -1319,52 +644,6 @@ theorem storeObject_endpoint_preserves_allPendingMessagesBounded
     allPendingMessagesBounded st' :=
   storeObject_endpoint_preserves_pendingMessagesSatisfy st st' oid ep hObjInv hStore hInv
 
-/-- WS-H12e: storeTcbQueueLinks preserves allPendingMessagesBounded.
-Queue link updates only change `queuePrev`/`queueNext`/`queuePPrev`,
-not `pendingMessage`. -/
-theorem storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-    {P : IpcMessage → Prop}
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
-    (hInv : pendingMessagesSatisfy P st) :
-    pendingMessagesSatisfy P st' := by
-  unfold storeTcbQueueLinks modifyTcb at hStep
-  cases hLookup : lookupTcb st tid with
-  | none => simp [hLookup] at hStep
-  | some tcb =>
-      simp only [hLookup] at hStep
-      cases hStore : storeObject tid.toObjId
-        (.tcb (tcbWithQueueLinks tcb prev pprev next)) st with
-      | error e => simp [hStore] at hStep
-      | ok pair =>
-          simp only [hStore] at hStep; have := Except.ok.inj hStep; subst this
-          have hTcbPre := lookupTcb_some_objects st tid tcb hLookup
-          intro t tcb' msg hObj hMsg
-          by_cases hEq : t.toObjId = tid.toObjId
-          · rw [hEq, storeObject_objects_eq st pair.2 tid.toObjId _ hObjInv hStore] at hObj
-            cases hObj; simp [tcbWithQueueLinks] at hMsg
-            -- pendingMessage is preserved: queue link updates don't change pendingMessage
-            exact hInv t tcb msg (by rw [hEq]; exact hTcbPre) hMsg
-          · have hObjPre : st.objects[t.toObjId]? = some (.tcb tcb') := by
-              rwa [storeObject_objects_ne st pair.2 tid.toObjId t.toObjId _ hEq hObjInv hStore] at hObj
-            exact hInv t tcb' msg hObjPre hMsg
-
-/-- WS-H12e: storeTcbQueueLinks preserves allPendingMessagesBounded — the
-boundedness instance of the generic in-flight transport above. -/
-theorem storeTcbQueueLinks_preserves_allPendingMessagesBounded
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
-    (hInv : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' :=
-  storeTcbQueueLinks_preserves_pendingMessagesSatisfy st st' tid prev pprev next
-    hObjInv hStep hInv
-
 /-- WS-H12e: storeObject for notification preserves allPendingMessagesBounded.
 Notifications are not TCBs, so no TCB's pendingMessage is affected. -/
 theorem storeObject_notification_preserves_allPendingMessagesBounded
@@ -1384,8 +663,150 @@ theorem storeObject_notification_preserves_allPendingMessagesBounded
 -- U4-K: endpointQueuePopHead/Enqueue preservation
 -- ============================================================================
 
-/-- U4-K: endpointQueuePopHead preserves allPendingMessagesBounded.
-Composed from storeObject_endpoint + storeTcbQueueLinks (×1–2) primitives. -/
+/-- WS-WQ: an endpoint ring write keeps every in-flight message: it writes the
+endpoint and ring links, never a pending message. -/
+theorem EndpointRingWrite.pendingMessagesSatisfy {P : IpcMessage → Prop}
+    {st st' : SystemState} {e : SeLe4n.ObjId} (w : EndpointRingWrite st st' e)
+    (hObjInv : st.objects.invExt) (hInv : SeLe4n.Kernel.pendingMessagesSatisfy P st) :
+    SeLe4n.Kernel.pendingMessagesSatisfy P st' := by
+  intro t tcb msg hObj hMsg
+  obtain ⟨t0, h0, hf⟩ := w.tcb_field_backward hObjInv TCB.pendingMessage
+    (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) hObj
+  exact hInv t t0 msg h0 (hf.trans hMsg)
+
+/-- WS-WQ: an endpoint ring write keeps every badge: notifications are kept and
+every capability slot reads as before. -/
+theorem EndpointRingWrite.badgeWellFormed {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt)
+    (h : SeLe4n.Kernel.badgeWellFormed st) : SeLe4n.Kernel.badgeWellFormed st' :=
+  ⟨fun oid ntfn b hN hB => h.1 oid ntfn b (w.notification_backward hObjInv hN) hB,
+   capabilityBadgesWellFormed_of_slotCap_back h.2 fun oid o' hO => by
+    by_cases hk : oid = e
+    · subst hk
+      obtain ⟨ep, hE⟩ := w.ep
+      obtain ⟨ep', hE'⟩ := (w.objects hObjInv).2.1
+      rw [hE'] at hO; cases hO
+      exact ⟨.endpoint ep, hE, rfl⟩
+    · cases o' with
+      | tcb t' =>
+        obtain ⟨t, ht, he⟩ := w.tcb_field_backward hObjInv (fun t => (t.spaceCells, t.spaceLinks))
+          (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) hO
+        exact ⟨.tcb t, ht, (KernelObject.slots_eq_of_tcbSlots (o := .tcb t) (o' := .tcb t') rfl
+          (by simp [KernelObject.objectType]) (congrArg some he.symm)).1⟩
+      | _ => exact ⟨_, w.non_tcb_backward hObjInv hk hO (fun _ h => by cases h), rfl⟩⟩
+
+/-- WS-WQ: an endpoint ring write keeps every binding. -/
+theorem EndpointRingWrite.sameSchedContextBindings {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt) :
+    SeLe4n.Kernel.sameSchedContextBindings st st' := fun _ _ h =>
+  w.tcb_field_backward hObjInv TCB.schedContextBinding
+    (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
+
+/-- WS-WQ: an endpoint ring write keeps every timeout budget. -/
+theorem EndpointRingWrite.timeoutBudgetFrame {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt) :
+    SeLe4n.Kernel.timeoutBudgetFrame st st' := fun _ _ h =>
+  w.tcb_field_backward hObjInv TCB.timeoutBudget
+    (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
+
+/-- WS-WQ: an endpoint ring write keeps every reply-blocked caller's reply. -/
+theorem EndpointRingWrite.blockedOnReplyHasReplyObject {st st' : SystemState}
+    {e : SeLe4n.ObjId} (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt)
+    (hInv : SeLe4n.Kernel.blockedOnReplyHasReplyObject st) :
+    SeLe4n.Kernel.blockedOnReplyHasReplyObject st' := by
+  intro tid tcb ep h hB
+  obtain ⟨t0, h0, hf⟩ := w.tcb_field_backward hObjInv (fun t => (t.ipcState, t.replyObject))
+    (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
+  simp only [Prod.mk.injEq] at hf
+  rw [← hf.2]; exact hInv tid t0 ep h0 (hf.1.trans hB)
+
+/-- WS-WQ: an endpoint ring write frames the reply linkage. -/
+theorem EndpointRingWrite.replyLinkageFrame {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt) :
+    SeLe4n.Kernel.replyLinkageFrame st st' where
+  replyCallerAgree rid c := by
+    constructor
+    · rintro ⟨r, h, hc⟩
+      exact ⟨r, (w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mp h, hc⟩
+    · rintro ⟨r, h, hc⟩
+      exact ⟨r, (w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mpr h, hc⟩
+  pullback _ _ h := by
+    obtain ⟨t0, h0, hf⟩ := w.tcb_field_backward hObjInv TCB.replyObject
+      (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
+    exact ⟨t0, h0, hf.symm⟩
+  pushLinked _ _ _ h _ := by
+    obtain ⟨t', h', hf⟩ := w.tcb_field_forward hObjInv (fun t => (t.ipcState, t.replyObject))
+      (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
+    simp only [Prod.mk.injEq] at hf
+    exact ⟨t', h', hf.2.symm, fun ep hB => ⟨ep, hf.1.symm.trans hB⟩⟩
+
+/-- WS-WQ: an endpoint ring write frames the donation owners. -/
+theorem EndpointRingWrite.donationOwnerFrame {st st' : SystemState} {e : SeLe4n.ObjId}
+    (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt) :
+    SeLe4n.Kernel.donationOwnerFrame st st' where
+  scForward _ sc h :=
+    ⟨sc, (w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mpr h, rfl⟩
+  ownerForward _ _ h hU hR := by
+    obtain ⟨t', h', hf⟩ := w.tcb_field_forward hObjInv
+      (fun t => (t.ipcState, t.schedContextBinding))
+      (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl) h
+    simp only [Prod.mk.injEq] at hf
+    obtain ⟨ep, hEp⟩ := hR
+    exact ⟨t', h', hf.2 ▸ hU, ep, hf.1.symm.trans hEp⟩
+
+/-- WS-WQ: an endpoint ring write keeps every stashed reply. -/
+theorem EndpointRingWrite.pendingReceiveReplyWellFormed {st st' : SystemState}
+    {e : SeLe4n.ObjId} (w : EndpointRingWrite st st' e) (hObjInv : st.objects.invExt)
+    (h : SeLe4n.Kernel.pendingReceiveReplyWellFormed st) :
+    SeLe4n.Kernel.pendingReceiveReplyWellFormed st' := by
+  have back : ∀ {t : SeLe4n.ThreadId} {tcb' : TCB}, st'.getTcb? t = some tcb' →
+      ∃ tcb, st.getTcb? t = some tcb ∧ tcb'.ipcState = tcb.ipcState ∧
+        tcb'.pendingReceiveReply = tcb.pendingReceiveReply := by
+    intro t tcb' hT
+    obtain ⟨t0, h0, hf⟩ := w.tcb_field_backward hObjInv
+      (fun t => (t.ipcState, t.pendingReceiveReply))
+      (tcbNtfnLinkRewrite_field _ fun _ _ _ _ _ => rfl)
+      ((SystemState.getTcb?_eq_some_iff _ t tcb').mp hT)
+    simp only [Prod.mk.injEq] at hf
+    exact ⟨t0, (SystemState.getTcb?_eq_some_iff _ t t0).mpr h0, hf.1.symm, hf.2.symm⟩
+  have hR : ∀ rid, st'.getReply? rid = st.getReply? rid := by
+    intro rid
+    unfold SystemState.getReply?
+    cases h1 : st.objects[rid.toObjId]? with
+    | some o =>
+      cases o with
+      | reply r => rw [(w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mpr h1]
+      | _ =>
+        cases h2 : st'.objects[rid.toObjId]? with
+        | none => rfl
+        | some o' =>
+          cases o' with
+          | reply r' =>
+            rw [(w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mp h2] at h1
+            cases h1
+          | _ => rfl
+    | none =>
+      cases h2 : st'.objects[rid.toObjId]? with
+      | none => rfl
+      | some o' =>
+        cases o' with
+        | reply r' =>
+          rw [(w.other_eq hObjInv (fun _ h => by cases h) (fun _ h => by cases h)).mp h2] at h1
+          cases h1
+        | _ => rfl
+  refine ⟨fun tid tcb' rid hT hP => ?_, fun t1 t2 c1 c2 rid h1 h2 p1 p2 => ?_,
+    fun tid tcb' rid hT hP => ?_⟩
+  · obtain ⟨tcb, hT0, hI, hP0⟩ := back hT
+    obtain ⟨⟨ep, hEp⟩, ⟨r, hr, hc⟩⟩ := h.1 tid tcb rid hT0 (hP0 ▸ hP)
+    exact ⟨⟨ep, hI.trans hEp⟩, ⟨r, (hR rid).trans hr, hc⟩⟩
+  · obtain ⟨d1, h1', _, q1⟩ := back h1
+    obtain ⟨d2, h2', _, q2⟩ := back h2
+    exact h.2.1 t1 t2 d1 d2 rid h1' h2' (q1 ▸ p1) (q2 ▸ p2)
+  · obtain ⟨tcb, hT0, _, hP0⟩ := back hT
+    obtain ⟨r, hr, hs⟩ := h.2.2 tid tcb rid hT0 (hP0 ▸ hP)
+    exact ⟨r, (hR rid).trans hr, hs⟩
+
+/-- U4-K: endpointQueuePopHead preserves every in-flight message. -/
 theorem endpointQueuePopHead_preserves_pendingMessagesSatisfy
     {P : IpcMessage → Prop}
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
@@ -1393,62 +814,10 @@ theorem endpointQueuePopHead_preserves_pendingMessagesSatisfy
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st'))
     (hInv : pendingMessagesSatisfy P st) :
-    pendingMessagesSatisfy P st' := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some tcb =>
-          simp only [hLookup] at hStep
-          revert hStep
-          cases hStore : storeObject endpointId _ st with
-          | error e => simp
-          | ok pair =>
-            have hInv1 := storeObject_endpoint_preserves_pendingMessagesSatisfy
-              st pair.2 endpointId _ hObjInv hStore hInv
-            have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            cases hNext : tcb.queueNext with
-            | none =>
-              simp only
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, rfl⟩
-                exact storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-                  _ _ headTid _ _ _ hObjInv1 hFinal hInv1
-            | some nextTid =>
-              simp only
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only
-                  have hInv2 := storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-                    _ _ nextTid _ _ _ hObjInv1 hLink hInv1
-                  have hObjInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ nextTid _ _ _ hObjInv1 hLink
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, rfl⟩
-                    exact storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-                      _ _ headTid _ _ _ hObjInv2 hFinal hInv2
+    pendingMessagesSatisfy P st' :=
+  (endpointQueuePopHead_ringWrite hStep).pendingMessagesSatisfy hObjInv hInv
 
-/-- U4-K: endpointQueuePopHead preserves allPendingMessagesBounded — the
-boundedness instance of the generic in-flight transport above. -/
+/-- U4-K: endpointQueuePopHead preserves allPendingMessagesBounded. -/
 theorem endpointQueuePopHead_preserves_allPendingMessagesBounded
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TCB)
@@ -1456,207 +825,50 @@ theorem endpointQueuePopHead_preserves_allPendingMessagesBounded
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st'))
     (hInv : allPendingMessagesBounded st) :
     allPendingMessagesBounded st' :=
-  endpointQueuePopHead_preserves_pendingMessagesSatisfy endpointId isReceiveQ st st'
-    tid headTcb hObjInv hStep hInv
+  endpointQueuePopHead_preserves_pendingMessagesSatisfy endpointId isReceiveQ st st' tid
+    headTcb hObjInv hStep hInv
 
-/-- U4-K: endpointQueuePopHead preserves badgeWellFormed.
-Composed from storeObject_endpoint + storeTcbQueueLinks (×1–2) primitives. -/
+/-- U4-K: endpointQueuePopHead preserves badgeWellFormed. -/
 theorem endpointQueuePopHead_preserves_badgeWellFormed
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (st st' : SystemState) (tid : SeLe4n.ThreadId) (headTcb : TCB)
     (hObjInv : st.objects.invExt)
     (hStep : endpointQueuePopHead endpointId isReceiveQ st = .ok (tid, headTcb, st'))
     (hInv : badgeWellFormed st) :
-    badgeWellFormed st' := by
-  unfold endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isReceiveQ then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some tcb =>
-          simp only [hLookup] at hStep
-          revert hStep
-          cases hStore : storeObject endpointId _ st with
-          | error e => simp
-          | ok pair =>
-            have hInv1 := storeObject_endpoint_preserves_badgeWellFormed
-              st pair.2 endpointId _ hInv hObjInv hStore
-            have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-            cases hNext : tcb.queueNext with
-            | none =>
-              simp only
-              cases hFinal : storeTcbQueueLinks pair.2 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, rfl⟩
-                exact storeTcbQueueLinks_preserves_badgeWellFormed
-                  _ _ headTid _ _ _ hInv1 hObjInv1 hFinal
-            | some nextTid =>
-              simp only
-              cases hLookupNext : lookupTcb pair.2 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only
-                cases hLink : storeTcbQueueLinks pair.2 nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only
-                  have hInv2 := storeTcbQueueLinks_preserves_badgeWellFormed
-                    _ _ nextTid _ _ _ hInv1 hObjInv1 hLink
-                  have hObjInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ nextTid _ _ _ hObjInv1 hLink
-                  cases hFinal : storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, rfl⟩
-                    exact storeTcbQueueLinks_preserves_badgeWellFormed
-                      _ _ headTid _ _ _ hInv2 hObjInv2 hFinal
+    badgeWellFormed st' :=
+  (endpointQueuePopHead_ringWrite hStep).badgeWellFormed hObjInv hInv
 
-/-- U4-K: endpointQueueEnqueue preserves allPendingMessagesBounded.
-Composed from storeObject_endpoint + storeTcbQueueLinks (×1–2) primitives. -/
+/-- U4-K: endpointQueueEnqueue preserves every in-flight message. -/
 theorem endpointQueueEnqueue_preserves_pendingMessagesSatisfy
     {P : IpcMessage → Prop}
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState)
+    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (enqueueTid : SeLe4n.ThreadId)
+    (st st' : SystemState)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st')
+    (hStep : endpointQueueEnqueue endpointId isReceiveQ enqueueTid st = .ok st')
     (hInv : pendingMessagesSatisfy P st) :
-    pendingMessagesSatisfy P st' := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hLookup : lookupTcb st tid with
-      | none => simp [hLookup] at hStep
-      | some tcb =>
-        simp only [hLookup] at hStep
-        split at hStep
-        · simp at hStep
-        · split at hStep
-          · simp at hStep
-          · revert hStep
-            cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-              cases hStore : storeObject endpointId _ st with
-              | error e => simp
-              | ok pair =>
-                simp only
-                have hInv1 := storeObject_endpoint_preserves_pendingMessagesSatisfy
-                  st pair.2 endpointId _ hObjInv hStore hInv
-                have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                intro hStep
-                exact storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-                  _ _ tid _ _ _ hObjInv1 hStep hInv1
-            | some tailTid =>
-              cases hLookupT : lookupTcb st tailTid
-              · simp [hLookupT]
-              · rename_i tailTcb
-                simp only [hLookupT]
-                cases hStore : storeObject endpointId _ st
-                · simp
-                · rename_i pair
-                  simp only
-                  have hInv1 := storeObject_endpoint_preserves_pendingMessagesSatisfy
-                    st pair.2 endpointId _ hObjInv hStore hInv
-                  have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                  cases hLink1 : storeTcbQueueLinks pair.2 tailTid _ _ (some tid)
-                  · simp
-                  · rename_i st2
-                    simp only
-                    have hInv2 := storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-                      _ _ tailTid _ _ _ hObjInv1 hLink1 hInv1
-                    have hObjInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ tailTid _ _ _ hObjInv1 hLink1
-                    intro hStep
-                    exact storeTcbQueueLinks_preserves_pendingMessagesSatisfy
-                      _ _ tid _ _ _ hObjInv2 hStep hInv2
+    pendingMessagesSatisfy P st' :=
+  (endpointQueueEnqueue_ringWrite hStep).pendingMessagesSatisfy hObjInv hInv
 
-/-- U4-K: endpointQueueEnqueue preserves allPendingMessagesBounded — the
-boundedness instance of the generic in-flight transport above. -/
+/-- U4-K: endpointQueueEnqueue preserves allPendingMessagesBounded. -/
 theorem endpointQueueEnqueue_preserves_allPendingMessagesBounded
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState)
+    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (enqueueTid : SeLe4n.ThreadId)
+    (st st' : SystemState)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st')
+    (hStep : endpointQueueEnqueue endpointId isReceiveQ enqueueTid st = .ok st')
     (hInv : allPendingMessagesBounded st) :
     allPendingMessagesBounded st' :=
-  endpointQueueEnqueue_preserves_pendingMessagesSatisfy endpointId isReceiveQ tid st st'
+  endpointQueueEnqueue_preserves_pendingMessagesSatisfy endpointId isReceiveQ enqueueTid st st'
     hObjInv hStep hInv
 
-/-- U4-K: endpointQueueEnqueue preserves badgeWellFormed.
-Composed from storeObject_endpoint + storeTcbQueueLinks (×1–2) primitives. -/
+/-- U4-K: endpointQueueEnqueue preserves badgeWellFormed. -/
 theorem endpointQueueEnqueue_preserves_badgeWellFormed
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
-    (tid : SeLe4n.ThreadId) (st st' : SystemState)
+    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (enqueueTid : SeLe4n.ThreadId)
+    (st st' : SystemState)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st')
+    (hStep : endpointQueueEnqueue endpointId isReceiveQ enqueueTid st = .ok st')
     (hInv : badgeWellFormed st) :
-    badgeWellFormed st' := by
-  unfold endpointQueueEnqueue SystemState.getObject? at hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hLookup : lookupTcb st tid with
-      | none => simp [hLookup] at hStep
-      | some tcb =>
-        simp only [hLookup] at hStep
-        split at hStep
-        · simp at hStep
-        · split at hStep
-          · simp at hStep
-          · revert hStep
-            cases hTail : (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
-            | none =>
-              cases hStore : storeObject endpointId _ st with
-              | error e => simp
-              | ok pair =>
-                simp only
-                have hInv1 := storeObject_endpoint_preserves_badgeWellFormed
-                  st pair.2 endpointId _ hInv hObjInv hStore
-                have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                intro hStep
-                exact storeTcbQueueLinks_preserves_badgeWellFormed
-                  _ _ tid _ _ _ hInv1 hObjInv1 hStep
-            | some tailTid =>
-              cases hLookupT : lookupTcb st tailTid
-              · simp [hLookupT]
-              · rename_i tailTcb
-                simp only [hLookupT]
-                cases hStore : storeObject endpointId _ st
-                · simp
-                · rename_i pair
-                  simp only
-                  have hInv1 := storeObject_endpoint_preserves_badgeWellFormed
-                    st pair.2 endpointId _ hInv hObjInv hStore
-                  have hObjInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
-                  cases hLink1 : storeTcbQueueLinks pair.2 tailTid _ _ (some tid)
-                  · simp
-                  · rename_i st2
-                    simp only
-                    have hInv2 := storeTcbQueueLinks_preserves_badgeWellFormed
-                      _ _ tailTid _ _ _ hInv1 hObjInv1 hLink1
-                    have hObjInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ tailTid _ _ _ hObjInv1 hLink1
-                    intro hStep
-                    exact storeTcbQueueLinks_preserves_badgeWellFormed
-                      _ _ tid _ _ _ hInv2 hObjInv2 hStep
-
--- ============================================================================
--- WS-H12e: Compound operation allPendingMessagesBounded preservation
--- ============================================================================
+    badgeWellFormed st' :=
+  (endpointQueueEnqueue_ringWrite hStep).badgeWellFormed hObjInv hInv
 
 /-- WS-H12e: notificationSignal preserves allPendingMessagesBounded.
 notificationSignal stores a notification object and calls storeTcbIpcState +
@@ -1860,8 +1072,6 @@ theorem removeCallerReplyFrame_preserves_badgeWellFormed
   · exact capabilityBadgesWellFormed_of_slotCap_back hCB fun _ _ hO =>
       (removeCallerReplyFrame_kindPreservingWrite st st' caller rid hObjInv hStep).slotCap_back hO
 
-
-
 /-- WS-H12e: endpointReply preserves allPendingMessagesBounded.
 endpointReply bounds-checks the message at entry, then stores it in the target
 TCB via storeTcbIpcStateAndMessage with (some msg) where msg.bounded follows
@@ -1922,114 +1132,6 @@ theorem endpointReply_preserves_allPendingMessagesBounded
 -- R3-B: Notification operation dualQueueSystemInvariant preservation
 -- ============================================================================
 
-/-- R3-B: notificationSignal preserves dualQueueSystemInvariant.
-Wake path: storeObject(.notification) + storeTcbIpcStateAndMessage + ensureRunnable.
-Merge path: storeObject(.notification) only. All preserve dual-queue invariant. -/
-theorem notificationSignal_preserves_dualQueueSystemInvariant
-    (st st' : SystemState) (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
-    (hInv : dualQueueSystemInvariant st)
-    (hObjInv : st.objects.invExt)
-    (hStep : notificationSignal notificationId badge st = .ok ((), st')) :
-    dualQueueSystemInvariant st' := by
-  unfold notificationSignal SystemState.getObject? at hStep
-  cases hObj : st.objects[notificationId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | endpoint _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | notification ntfn =>
-      simp only [hObj] at hStep
-      -- WS-ZA ZA4.4: signal wakes the queue head.
-      cases hWaiters : ntfn.waitHead with
-      | some waiter =>
-        simp only [hWaiters] at hStep; revert hStep
-        -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
-        have hD := detachNtfnHead_linksRewritten st waiter hObjInv
-        have hObjD : (detachNtfnHead st waiter).objects[notificationId]? = some (.notification ntfn) :=
-          (hD.obj_iff _ _ (fun _ => KernelObject.noConfusion)).mpr hObj
-        cases hStore : storeObject notificationId
-            (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
-            (detachNtfnHead st waiter) with
-        | error e => simp
-        | ok pair =>
-          simp only
-          have hInv1 := storeObject_notification_preserves_dualQueueSystemInvariant
-            _ pair.2 notificationId _ hD.2.1 hStore (.inl ⟨ntfn, hObjD⟩)
-            (dualQueueSystemInvariant_of_ntfnLinksRewritten hD hInv)
-          have hObjInv1 := storeObject_preserves_objects_invExt _ pair.2 notificationId _ hD.2.1 hStore
-          cases hTcb : storeTcbSignalWoken pair.2 waiter badge with
-          | error e => simp
-          | ok st'' =>
-            simp only [Except.ok.injEq, Prod.mk.injEq]; intro ⟨_, hEq⟩; subst hEq
-            exact ensureRunnable_preserves_dualQueueSystemInvariant _ waiter
-              (storeTcbSignalWoken_preserves_dualQueueSystemInvariant
-                pair.2 st'' waiter _ hObjInv1 hTcb hInv1)
-      | none =>
-        simp only [hWaiters] at hStep
-        exact storeObject_notification_preserves_dualQueueSystemInvariant
-          st st' notificationId _ hObjInv hStep (.inl ⟨ntfn, hObj⟩) hInv
-
-/-- R3-B: notificationWait preserves dualQueueSystemInvariant.
-Badge-consume path: storeObject(.notification) + storeTcbIpcState.
-Block path: storeObject(.notification) + storeTcbIpcState + removeRunnable. -/
-theorem notificationWaitPark_preserves_dualQueueSystemInvariant
-    (st st' : SystemState) (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
-    (result : Option SeLe4n.Badge)
-    (hInv : dualQueueSystemInvariant st)
-    (hObjInv : st.objects.invExt)
-    (hStep : notificationWaitPark notificationId waiter st = .ok (result, st')) :
-    dualQueueSystemInvariant st' := by
-  unfold notificationWaitPark SystemState.getObject? at hStep
-  cases hObj : st.objects[notificationId]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | endpoint _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | notification ntfn =>
-      simp only [hObj] at hStep
-      cases hPending : ntfn.pendingBadge with
-      | some pendBadge =>
-        simp only [hPending] at hStep; revert hStep
-        cases hStore : storeObject notificationId
-            (.notification
-              { state := .idle, 
-                hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }) st with
-        | error e => simp
-        | ok pair =>
-          simp only
-          have hInv1 := storeObject_notification_preserves_dualQueueSystemInvariant
-            st pair.2 notificationId _ hObjInv hStore (.inl ⟨ntfn, hObj⟩) hInv
-          have hObjInv1 := storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
-          cases hTcb : storeTcbIpcState pair.2 waiter .ready with
-          | error e => simp
-          | ok st'' =>
-            simp only [Except.ok.injEq, Prod.mk.injEq]; intro ⟨_, hEq⟩; subst hEq
-            exact storeTcbIpcState_preserves_dualQueueSystemInvariant
-              pair.2 st'' waiter .ready hObjInv1 hTcb hInv1
-      | none =>
-        simp only [hPending] at hStep; revert hStep
-        cases hLk : lookupTcb st waiter with
-        | none => simp
-        | some tcb =>
-          simp only; split
-          · simp
-          · intro hStep; revert hStep
-            cases hStore : storeObject notificationId _ st with
-            | error e => simp
-            | ok pair =>
-              simp only
-              have hInv1 := storeObject_notification_preserves_dualQueueSystemInvariant
-                st pair.2 notificationId _ hObjInv hStore (.inl ⟨ntfn, hObj⟩) hInv
-              have hObjInv1 := storeObject_preserves_objects_invExt st pair.2 notificationId _ hObjInv hStore
-              have hLk' := lookupTcb_preserved_by_storeObject_notification hLk hObj hObjInv hStore
-              simp only [storeTcbIpcStateAndMessage_fromTcb_eq hLk']
-              cases hTcb : storeTcbIpcStateAndMessage pair.2 waiter
-                  (.blockedOnNotification notificationId) none with
-              | error e => simp
-              | ok st'' =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]; intro ⟨_, hEq⟩; subst hEq
-                exact removeRunnable_preserves_dualQueueSystemInvariant st'' waiter
-                  (storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
-                    pair.2 st'' waiter _ _ hObjInv1 hTcb hInv1)
-
 -- ============================================================================
 -- R3-B: Endpoint operation badgeWellFormed preservation
 -- Endpoint operations only modify TCB and endpoint objects (never notifications
@@ -2084,7 +1186,6 @@ theorem endpointReply_preserves_badgeWellFormed
               have hRm := hStep
               exact removeCallerReplyFrame_preserves_badgeWellFormed _ _ target rid
                   hObjInvMid hMid hRm
-
 
 -- ============================================================================
 -- U4-K: Endpoint operation allPendingMessagesBounded preservation
@@ -2170,49 +1271,45 @@ theorem removeCallerReplyFrame_tcb_ntfnLinks
   obtain ⟨ty, hy, h⟩ := hB k tx hx
   exact ⟨ty, cutReplyFrameOutOrSelf_tcb_backward st rid hObjInv k ty hy, h⟩
 
-/-- PR #827 #3 fold: `consumeCallerReply` preserves `notificationWaiterConsistent`
+/-- PR #827 #3 fold: `consumeCallerReply` preserves `waitRingsConsistent`
 — notifications are untouched by the consume's two writes and every TCB keeps
 the fields the queues read. -/
-theorem consumeCallerReply_preserves_notificationWaiterConsistent
+theorem consumeCallerReply_preserves_waitRingsConsistent
     (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
     (hStep : SystemState.consumeCallerReply caller rid st = .ok ((), st')) :
-    notificationWaiterConsistent st' := by
+    waitRingsConsistent st' := by
   have hNT := SystemState.consumeCallerReply_nonTcbNonReply_agree st st' caller rid hObjInv hStep
   obtain ⟨hF, hB⟩ := consumeCallerReply_tcb_ntfnLinks st st' caller rid hObjInv hStep
-  exact notificationWaiterConsistent_of_tcbLinkFrame hConsist
-    (fun k n h => (hNT k (.notification n) (fun _ => KernelObject.noConfusion)
-      (fun _ => KernelObject.noConfusion)).mp h)
-    (fun k n h => (hNT k (.notification n) (fun _ => KernelObject.noConfusion)
-      (fun _ => KernelObject.noConfusion)).mpr h) hF hB
+  exact waitRingsConsistent_of_tcbLinkFrame hConsist
+    (fun k o h hH => (hNT k o hH.ne_tcb hH.ne_reply).mp h)
+    (fun k o h hH => (hNT k o hH.ne_tcb hH.ne_reply).mpr h) hF hB
 
-theorem removeCallerReplyFrame_preserves_notificationWaiterConsistent
+theorem removeCallerReplyFrame_preserves_waitRingsConsistent
     (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
     (hStep : removeCallerReplyFrame caller rid st = .ok ((), st')) :
-    notificationWaiterConsistent st' := by
+    waitRingsConsistent st' := by
   have hNT := removeCallerReplyFrame_nonTcbNonReply_agree st st' caller rid hObjInv hStep
   obtain ⟨hF, hB⟩ := removeCallerReplyFrame_tcb_ntfnLinks st st' caller rid hObjInv hStep
-  exact notificationWaiterConsistent_of_tcbLinkFrame hConsist
-    (fun k n h => (hNT k (.notification n) (fun _ => KernelObject.noConfusion)
-      (fun _ => KernelObject.noConfusion)).mp h)
-    (fun k n h => (hNT k (.notification n) (fun _ => KernelObject.noConfusion)
-      (fun _ => KernelObject.noConfusion)).mpr h) hF hB
+  exact waitRingsConsistent_of_tcbLinkFrame hConsist
+    (fun k o h hH => (hNT k o hH.ne_tcb hH.ne_reply).mp h)
+    (fun k o h hH => (hNT k o hH.ne_tcb hH.ne_reply).mpr h) hF hB
 
-/-- R3-C.2/M-19: endpointReply preserves notificationWaiterConsistent.
+/-- R3-C.2/M-19: endpointReply preserves waitRingsConsistent.
 The target thread has `ipcState = .blockedOnReply`, so by
-`notificationWaiterConsistent` it is not in any notification wait list.
+`waitRingsConsistent` it is not in any notification wait list.
 `storeTcbIpcStateAndMessage` + `ensureRunnable` therefore do not affect
 any notification waiter's TCB. -/
-theorem endpointReply_preserves_notificationWaiterConsistent
+theorem endpointReply_preserves_waitRingsConsistent
     (st st' : SystemState)
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
     (hStep : endpointReply replier target msg st = .ok ((), st')) :
-    notificationWaiterConsistent st' := by
+    waitRingsConsistent st' := by
   -- Unfold endpointReply and extract the storeTcbIpcStateAndMessage + ensureRunnable steps
   unfold endpointReply at hStep
   simp only [show ¬(maxMessageRegisters < msg.registers.size) from by
@@ -2233,14 +1330,14 @@ theorem endpointReply_preserves_notificationWaiterConsistent
       | ok st1 =>
         simp only [hStore] at hStep
         -- The target is `.blockedOnReply`, so it is blocked on no notification.
-        have hConsist1 := storeTcbIpcStateAndMessage_preserves_notificationWaiterConsistent
+        have hConsist1 := storeTcbIpcStateAndMessage_preserves_waitRingsConsistent
           st st1 target .ready (some msg) hConsist hObjInv hStore
-          (fun t hT oid h => by
+          (fun t hT => by
             rw [lookupTcb_some_objects st target tcb hLookup] at hT; cases hT
-            rw [hIpc] at h; cases h)
-          (fun oid h => by cases h)
-        have hMid : notificationWaiterConsistent (ensureRunnable st1 target) :=
-          notificationWaiterConsistent_of_objectsAgreeOffRunLinks
+            rw [hIpc]; rfl)
+          rfl
+        have hMid : waitRingsConsistent (ensureRunnable st1 target) :=
+          waitRingsConsistent_of_objectsAgreeOffRunLinks
             (ensureRunnable_objectsAgreeOffRunLinks st1 target) hConsist1
         have hObjInvMid : (ensureRunnable st1 target).objects.invExt := by
           apply ensureRunnable_objects_invExt
@@ -2255,7 +1352,7 @@ theorem endpointReply_preserves_notificationWaiterConsistent
         | some rid =>
           simp only [hRO] at hStep
           have hRm := hStep
-          exact removeCallerReplyFrame_preserves_notificationWaiterConsistent _ _ target rid
+          exact removeCallerReplyFrame_preserves_waitRingsConsistent _ _ target rid
               hMid hObjInvMid hRm
 
 -- ============================================================================
@@ -2281,7 +1378,7 @@ theorem endpointSendDual_preserves_allPendingMessagesBounded
     cases obj with
     | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
     | endpoint ep =>
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some rcvr =>
         simp only [hHead] at hStep
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -2345,7 +1442,7 @@ theorem endpointSendDual_preserves_badgeWellFormed
     cases obj with
     | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
     | endpoint ep =>
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some rcvr =>
         simp only [hHead] at hStep
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -2415,7 +1512,7 @@ theorem endpointReceiveDual_preserves_pendingMessagesSatisfy
     cases obj with
     | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
     | endpoint ep =>
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         simp only [hHead] at hStep
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -2608,7 +1705,7 @@ theorem endpointReceiveDual_preserves_badgeWellFormed
     cases obj with
     | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
     | endpoint ep =>
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         simp only [hHead] at hStep
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -2781,7 +1878,7 @@ theorem endpointCall_preserves_allPendingMessagesBounded
     cases obj with
     | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
     | endpoint ep =>
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's
@@ -2889,7 +1986,7 @@ theorem endpointCall_preserves_badgeWellFormed
     cases obj with
     | tcb _ | cnode _ | vspaceRoot _ | notification _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp at hStep
     | endpoint ep =>
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some r =>
         simp only [hHead] at hStep
         -- seL4 `sendIPC`: a call that links no reply delivers as a send's

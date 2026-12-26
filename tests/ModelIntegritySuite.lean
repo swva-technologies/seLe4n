@@ -680,7 +680,7 @@ def schedContext_retired_on_own_links : IO Unit := do
     ((retire (stOf { holder with scBindingScCode := 0 } fresh)).objects[scId.toObjId]?.isNone)
 
 /-- WS-SM SM6.D (PR #822 review): the server-first reply stash is **injective** —
-the 17th `ipcInvariantFull` conjunct (`pendingReceiveReplyWellFormed`) now requires
+the `ipcInvariantFull` conjunct `pendingReceiveReplyWellFormed` now requires
 no two blocked receivers to stash the same Reply id.  Operationally this is the
 `!replyIsStashed` guard `resolveRecvReplyId` applies before stashing: once a blocked
 server reserves `rid`, a second server's `Recv` naming the same reply cap is rejected
@@ -1612,7 +1612,7 @@ def ipc_invariant_full_tuple_struct_bridge_signatures : IO Unit := do
 
 open SeLe4n.Model in
 open SeLe4n.Kernel in
-/-- All 16 `@[simp]` projection theorems on `ipcInvariantFull` preserve
+/-- The `@[simp]` projection theorems on `ipcInvariantFull` preserve
     their typed conjunct. Each ascription pins the projection's codomain
     to the matching top-level predicate, so a drift between the
     structure field name and the tuple projection theorem fails the
@@ -1620,22 +1620,12 @@ open SeLe4n.Kernel in
 def ipc_invariant_full_named_projection_signatures : IO Unit := do
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> ipcInvariant st :=
     @ipcInvariantFull.ipcInvariant
-  let _ : ∀ {st : SystemState}, ipcInvariantFull st -> dualQueueSystemInvariant st :=
-    @ipcInvariantFull.dualQueueSystemInvariant
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> allPendingMessagesBounded st :=
     @ipcInvariantFull.allPendingMessagesBounded
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> badgeWellFormed st :=
     @ipcInvariantFull.badgeWellFormed
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> blockedThreadsPendingMessageConsistent st :=
     @ipcInvariantFull.blockedThreadsPendingMessageConsistent
-  let _ : ∀ {st : SystemState}, ipcInvariantFull st -> endpointQueueNoDup st :=
-    @ipcInvariantFull.endpointQueueNoDup
-  let _ : ∀ {st : SystemState}, ipcInvariantFull st -> ipcStateQueueMembershipConsistent st :=
-    @ipcInvariantFull.ipcStateQueueMembershipConsistent
-  let _ : ∀ {st : SystemState}, ipcInvariantFull st -> queueNextBlockingConsistent st :=
-    @ipcInvariantFull.queueNextBlockingConsistent
-  let _ : ∀ {st : SystemState}, ipcInvariantFull st -> queueHeadBlockedConsistent st :=
-    @ipcInvariantFull.queueHeadBlockedConsistent
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> blockedThreadTimeoutConsistent st :=
     @ipcInvariantFull.blockedThreadTimeoutConsistent
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> donationChainAcyclic st :=
@@ -1647,14 +1637,14 @@ def ipc_invariant_full_named_projection_signatures : IO Unit := do
   -- WS-RC R4.C.7: uniqueWaiters projection removed (conjunct retired in C2);
   -- `blockedOnReplyHasTarget` retired at v0.36.203 (a deleted server's callers
   -- wait with no recorded server).
-  -- WS-SM SM6.D: the 16th (reply linkage) and 17th (PR #822 review:
-  -- server-first stash well-formedness) conjuncts.
+  -- WS-SM SM6.D: the reply linkage and (PR #822 review) server-first stash
+  -- well-formedness conjuncts.  WS-WQ moved the queue conjuncts to
+  -- `waitRingsConsistent`, carried beside the bundle.
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> replyCallerLinkage st :=
     @ipcInvariantFull.replyCallerLinkage
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> pendingReceiveReplyWellFormed st :=
     @ipcInvariantFull.pendingReceiveReplyWellFormed
-  expect "all 17 ipcInvariantFull named projection signatures typecheck" (True == True)
-
+  expect "the ipcInvariantFull named projection signatures typecheck" (True == True)
 
 open SeLe4n.Model in
 open SeLe4n.Kernel in
@@ -1674,28 +1664,17 @@ def ipc_invariant_full_dot_notation_dispatch : IO Unit := do
   -- Dot notation also works on the structure form.
   let _ : ∀ {st : SystemState}, IpcInvariantFull st -> donationOwnerValid st :=
     fun {_} h => h.donationOwnerValid
-  -- Last conjunct `.pendingReceiveReplyWellFormed` (WS-SM SM6.D, 17th) uses
+  -- Conjunct `.pendingReceiveReplyWellFormed` (WS-SM SM6.D) uses
   -- `h.2.2...2.2` (no trailing `.1`) -- verify the tail boundary dispatches.
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> pendingReceiveReplyWellFormed st :=
     fun {_} h => h.pendingReceiveReplyWellFormed
-  -- Penultimate conjunct `.replyCallerLinkage` (16th) uses `h.2.2...2.1`.
+  -- Conjunct `.replyCallerLinkage` uses `h.2.2...2.1`.
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> replyCallerLinkage st :=
     fun {_} h => h.replyCallerLinkage
   -- First conjunct `.ipcInvariant` uses `h.1`.
   let _ : ∀ {st : SystemState}, ipcInvariantFull st -> ipcInvariant st :=
     fun {_} h => h.ipcInvariant
   expect "ipcInvariantFull dot-notation dispatch OK" (True == True)
-
-/-- AN6-F (CX-M01): `collectQueueMembers_some_start_nonEmpty_result` is the
-    substantive non-emptiness property of a successful `some`-start walk.
-    Any walk starting from `some tid0` that returns `some result` must
-    have `result ≠ []`, and
-    `collectQueueMembers_head_is_start` says the head is precisely
-    `tid0`. Verifies both bridge theorems' signatures type-check. -/
-def an6f_cxm01_collectQueueMembers_structural_signatures : IO Unit := do
-  let _ := @SeLe4n.Kernel.collectQueueMembers_some_start_nonEmpty_result
-  let _ := @SeLe4n.Kernel.collectQueueMembers_head_is_start
-  expect "CX-M01 structural bridges reachable" (True == True)
 
 /-- WS-SM SM4.G (elaboration witness): the idle-thread boot state satisfies the
     **full** 9-conjunct scheduler invariant bundle.  Kept as a top-level
@@ -2071,7 +2050,6 @@ def main : IO Unit := do
   -- AN6 post-audit: AK8-A `True := trivial` → substantive theorems
   carved_child_untyped_region_at_parent_free_index
   -- AN6-F (CX-M01/M03/M04/M05): CrossSubsystem MEDIUM batch
-  an6f_cxm01_collectQueueMembers_structural_signatures
   bootFromPlatform_smp_witness_reachable
   an6f_cxm04_interruptsEnabled_bundle_inhabited
   an6f_cxm05_crossSubsystemInvariant_positive

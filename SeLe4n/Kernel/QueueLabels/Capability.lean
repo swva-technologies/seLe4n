@@ -197,6 +197,16 @@ theorem of_addressSpaceOnlyWrite {st st' : SystemState} (h : addressSpaceOnlyWri
     · rw [hr'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
     · rw [hp'] at hO; cases hO; rcases hK with ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
 
+/-- A write of VSpace roots and page-table entries alone, under labelled links. -/
+theorem _root_.SeLe4n.Kernel.EndpointHeadLabelsKept.of_vspaceObjectOnlyWrite {st st' : SystemState}
+    (h : vspaceObjectOnlyWrite st st') : EndpointHeadLabelsKept st st' :=
+  EndpointQueueLabelsKept.linked (EndpointQueueLabelsKept.of_vspaceObjectOnlyWrite h)
+
+/-- A write of VSpace roots and ASID pools alone, under labelled links. -/
+theorem _root_.SeLe4n.Kernel.EndpointHeadLabelsKept.of_addressSpaceOnlyWrite {st st' : SystemState}
+    (h : addressSpaceOnlyWrite st st') : EndpointHeadLabelsKept st st' :=
+  EndpointQueueLabelsKept.linked (EndpointQueueLabelsKept.of_addressSpaceOnlyWrite h)
+
 /-- **The unbind** writes a binding code and a notification. -/
 theorem unbindNotification {st st' : SystemState} {tcbId : SeLe4n.ThreadId}
     (hInv : st.objects.invExt)
@@ -211,8 +221,7 @@ theorem unbindNotification {st st' : SystemState} {tcbId : SeLe4n.ThreadId}
     · split at h
       · cases h
       · rename_i st1 hStore1
-        have K1 := storeObject_tcb hInv (lookupTcb_some_objects st tcbId tcb hT) hStore1
-          (by tcb_endpoint_links_kept)
+        have K1 := storeObject_tcb hInv hStore1
         have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv hStore1
         split at h
         · split at h
@@ -252,8 +261,7 @@ theorem bindNotification {st st' : SystemState} {nid : SeLe4n.ObjId} {tcbId : Se
               rw [storeObject_objects_ne st _ nid tcbId.toObjId _ hNeIds hInv hStore1]
               exact hTraw
             exact (storeObject hInv hStore1 fun _ _ => trivial).trans
-              (storeObject_tcb (storeObject_preserves_objects_invExt _ _ _ _ hInv hStore1) hPre1
-                hStore2 (by tcb_endpoint_links_kept))
+              (storeObject_tcb (storeObject_preserves_objects_invExt _ _ _ _ hInv hStore1) hStore2)
   · split at h <;> cases h
 
 end EndpointQueueLabelsKept
@@ -266,7 +274,7 @@ theorem QueueLabelsNtfnGrowFrame.bindNotification {st st' : SystemState} {nid : 
     QueueLabelsNtfnGrowFrame tcbId nid st st' :=
   ⟨.of_coreFrame (RecordsCoreFrame.bindNotification hInv h),
     fun _ hG H => notificationLabelsAgree.bindNotification hInv hG h H,
-    EndpointQueueLabelsKept.bindNotification hInv h,
+    (EndpointQueueLabelsKept.bindNotification hInv h).gated _ _,
     (RecordsCoreFrame.bindNotification hInv h).invExt, (RecordsCoreFrame.bindNotification hInv h).bindingsSub⟩
 
 /-- A bind arm that succeeds runs its bind on the state it was handed. -/
@@ -316,7 +324,7 @@ theorem QueueLabelsGatedFrame.asidPoolAssignChecked {ctx : LabelingContext} {xc 
   obtain ⟨_, _, _, _, _, hA⟩ := asidPoolAssignFromCap_ok hk
   obtain ⟨hW, hI⟩ := Architecture.asidPoolAssign_addressSpaceOnlyWrite hInv hA
   exact ⟨.of_addressSpaceOnlyWrite hW, NtfnLabelsKept.of_addressSpaceOnlyWrite hW ctx,
-    .of_addressSpaceOnlyWrite hW, hI,
+    fun _ => EndpointQueueLabelsKept.of_addressSpaceOnlyWrite hW ctx, hI,
     fun hL => asidPoolAssignLabelGate_preserves_asidBindingsLabelled hK hInv hL h⟩
 
 /-- **A store of an object that binds no ASID keeps the bindings or drops
@@ -366,7 +374,8 @@ theorem QueueLabelsNtfnGrowFrame.requeueNtfnWaiter (st : SystemState) (tid : SeL
     QueueLabelsNtfnGrowFrame tid n st
       (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
   have F := RecordsCoreFrame.requeueNtfnWaiter st tid n hInv
-  refine ⟨.of_coreFrame F, fun ctx hG H => ?_, ?_, F.invExt, F.bindingsSub⟩
+  refine ⟨.of_coreFrame F, fun ctx hG H => ?_, EndpointQueueLabelsKept.gated ?_ _ _, F.invExt,
+    F.bindingsSub⟩
   · unfold SchedContext.PriorityManagement.requeueNtfnWaiter
     split
     · next notif hN _ =>
@@ -418,9 +427,12 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
       have F1 := QueueLabelsFrame.removeFromNotificationWaitQueue st tid hInv
       have F2 := F1.trans (of_frame (RecordsFrame.updatePrioritySource _ tid tcb p F1.invExt))
       have G := QueueLabelsNtfnGrowFrame.requeueNtfnWaiter _ tid n F2.invExt
-      exact ⟨F2.shrink.trans G.shrink, fun ctx H => G.ntfn ctx
-        ((H _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB) (F2.ntfn ctx H),
-        F2.endpointQueue.trans G.endpointQueue, G.invExt, F2.asid.trans G.asid⟩
+      have hG : ∀ ctx, notificationLabelsAgree ctx st →
+          notificationFlowGate ctx n tid = true := fun ctx H =>
+        (H _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).1 n hB
+      exact ⟨F2.shrink.trans G.shrink, fun ctx H => G.ntfn ctx (hG ctx H) (F2.ntfn ctx H),
+        fun ctx H HQ => G.endpointQueue ctx (hG ctx H) (F2.ntfn ctx H) (F2.endpointQueue ctx H HQ),
+        G.invExt, F2.asid.trans G.asid⟩
     · exact of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)
   · exact of_frame (RecordsFrame.updatePrioritySource st tid tcb p hInv)
 
@@ -476,7 +488,7 @@ theorem of_tcb_back {st st' : SystemState}
       st.objects[k]? = some (.tcb t)) (hN : NtfnLabelsKept st st')
     (hQ : EndpointQueueLabelsKept st st') (hI : st'.objects.invExt)
     (hA : SystemState.asidBindingsSub st st' := by asid_bindings_kept) : QueueLabelsFrame st st' :=
-  ⟨.of_tcb_back h, hN, hQ, hI, hA⟩
+  ⟨.of_tcb_back h, hN, hQ.linked, hI, hA⟩
 
 theorem of_vspaceObjectOnlyWrite {st st' : SystemState} (h : vspaceObjectOnlyWrite st st')
     (hI : st'.objects.invExt) (hA : st'.asidPools = st.asidPools := by asid_pools_kept) :
@@ -500,7 +512,7 @@ theorem storeObject_noWait {st st' : SystemState} {k : SeLe4n.ObjId} {o : Kernel
     (hEmpty : ∀ p, o = .asidPool p → ∀ a, p.entries.root? a = none := by intro _ e; cases e) :
     QueueLabelsFrame st st' := by
   refine ⟨fun u t' e hT hW => ?_, NtfnLabelsKept.storeObject hInv h hNo,
-    EndpointQueueLabelsKept.storeObject hInv h fun ctx _ => hQo ctx,
+    (EndpointQueueLabelsKept.storeObject hInv h fun ctx _ => hQo ctx).linked,
     storeObject_preserves_objects_invExt _ _ _ _ hInv h, storeObject_asidBindingsSub hInv h hEmpty⟩
   have hO' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   by_cases hk : u.toObjId = k
@@ -679,10 +691,7 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
       · simp [Notification.boundTCB] at h
       · simp at h) (fun _ => by
     cases req <;> simp only [CarveRequest.object, endpointQueueEntryLabelsAgree] <;> try trivial
-    · exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
-    · exact ⟨⟨fun _ h => (by simp [Endpoint.ofQueues] at h),
-          fun _ h => (by simp [Endpoint.ofQueues] at h)⟩,
-        ⟨fun _ h => (by simp [Endpoint.ofQueues] at h), fun _ h => (by simp [Endpoint.ofQueues] at h)⟩⟩)
+    · exact fun _ h => by simp at h)
     (fun p hp a => by
       cases req <;> simp only [CarveRequest.object, KernelObject.asidPool.injEq,
         reduceCtorEq] at hp
@@ -1127,7 +1136,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           cases hStep
           exact QueueLabelsFrame.of_coreFrame (RecordsCoreFrame.unbindNotification hInv hUn)
             (NtfnLabelsKept.unbindNotification hInv hUn)
-            (EndpointQueueLabelsKept.unbindNotification hInv hUn)
+            (EndpointQueueLabelsKept.unbindNotification hInv hUn).linked
     all_goals try cases hStep
   case tcbSuspend =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

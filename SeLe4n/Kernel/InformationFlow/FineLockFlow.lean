@@ -538,7 +538,6 @@ theorem lockContention_delay_bounded (e : SeLe4n.Kernel.Concurrency.RwLockExecut
   rw [hStep]
   rfl
 
-
 /-- SM8.D.3 (**CC-5 as a wall-clock bound — and what that costs in assumptions**).
 
 `lockContention_delay_bounded` bounds the wait in *lock operations*.  This is the
@@ -1682,7 +1681,7 @@ propagation.**
 Unconditional.  The step writes the taint words of threads and notifications
 alone, which no `proofLayerInvariantBundle` conjunct reads: the store after the step agrees
 with the one before off the words (`applySyscallTaint_objectsAgreeOffTaint`),
-keeps its table invariant and its size, and every conjunct carries across that
+keeps its table invariant, and every conjunct carries across that
 one frame (`Architecture.proofLayerInvariantBundle_of_objectsAgreeOffTaint`).
 This is the carriage the mount checklist's step 8 requires of *every* mounted
 field, and it is what a whole-entry bundle-preservation proof for the live path
@@ -1694,7 +1693,7 @@ theorem applySyscallTaint_preserves_proofLayerInvariantBundle (plan : TaintPlan)
       { post with objects := (applySyscallTaint plan pre post).objects } :=
     applySyscallTaint_objectsAgreeOffTaint plan pre post
   have hB := Architecture.proofLayerInvariantBundle_of_objectsAgreeOffTaint hA
-    (fun hI => applySyscallTaint_invExt hI) (applySyscallTaint_size plan pre post)
+    (fun hI => applySyscallTaint_invExt hI)
     (Nat.le_of_eq (applySyscallTaint_capacity plan pre post).symm) h
   rw [applySyscallTaint_frame plan pre post]
   exact hB
@@ -2388,7 +2387,7 @@ situation in which suspending it splices it out and patches its neighbours.
 **WS-OD (`v0.35.4`)**: the three *queued* blocking states, and not
 `.blockedOnReply`.  A caller awaiting a reply has been dequeued — the rendezvous
 that put it there took it off the endpoint's send queue — so the reply arm of
-`cancelIpcBlocking` runs no `removeFromAllEndpointQueues`, splices nothing
+`cancelIpcBlocking` runs no `removeFromEndpointWaitQueue`, splices nothing
 (`cancelArmSpliceNeighbors?` is `(none, none)` there since WS-OD OD3.5) and
 writes no endpoint of the victim's.  The fourth disjunct described a splice the
 operation does not perform, and the footprint that used to carry an endpoint
@@ -2402,10 +2401,10 @@ def victimBlockedOnEndpoint (victim : TCB) (ep : SeLe4n.ObjId) : Prop :=
 /-- SM8.D.5 (**the splice's neighbour writes are covered — the queue-owning-object
 umbrella, as a theorem**).
 
-Suspending a victim that sits *inside* an endpoint queue runs
-`spliceOutMidQueueNode`, which patches the predecessor's `queueNext` and the
-successor's `queuePrev` — writes to TCBs that are **not** the victim, and for
-which the footprint carries no `tcbLock`.  Read on its own that is an uncovered
+Suspending a victim that sits *inside* an endpoint's ring of waiters runs the
+ring removal (`WaitRing.removeLinks`), which patches its neighbours' ring links
+— writes to TCBs that are **not** the victim, and for which the footprint
+carries no `tcbLock`.  Read on its own that is an uncovered
 write, and it is what a comparison against `lockSet_cancelIpcBlockingOnCore`
 (which does name both neighbours) suggests.
 
@@ -2425,16 +2424,16 @@ constant function that ignored its arguments.  That proved the endpoint lock is
 and it would have kept elaborating had the splice rewritten arbitrary unrelated
 TCBs, so it established nothing about coverage.  The umbrella's actual content is
 that each neighbour **is in the queue the endpoint owns**, so the second and third
-clauses say so structurally: under `tcbQueueLinkIntegrity`, a spliced neighbour is
-a real TCB whose own link points back at the victim (`queueNext = targetTid` for
-the predecessor, `queuePrev = targetTid` for the successor).  An unrelated TCB
-cannot satisfy that, which is exactly the discrimination the first cut lacked.
+clauses say so structurally: under `waitRingsConsistent`, each ring neighbour the
+victim's links name is a real TCB waiting on the same endpoint
+(`waitRingsConsistent.link_waits`).  An unrelated TCB cannot satisfy that, which
+is exactly the discrimination the first cut lacked.
 
 It is stated over the **resolved** footprint (`suspendFootprintOf`, what the SM8.D
 resolver actually returns) rather than the parametric `lockSet_tcbSuspend`, and it
-names the neighbours through the same `queueSpliceNeighbors?` the sub-operation
-footprint reads, so it is a theorem about the splice rather than about the
-endpoint lock in isolation.
+names the neighbours through the victim's own ring links, the words the removal
+reads, so it is a theorem about the splice rather than about the endpoint lock
+in isolation.
 
 **Why the footprint is not simply widened instead.**  Until WS-OD OD3.5 the
 answer was arithmetic: the suspend footprint was eight members at full resolution
@@ -2476,42 +2475,46 @@ theorem suspendFootprint_splice_neighbors_under_endpoint_lock (st : SystemState)
     (hFp : SeLe4n.Kernel.Concurrency.suspendFootprintOf st callerTid targetTid = some S)
     (hVictim : st.getTcb? targetTid = some victim)
     (hBlocked : victimBlockedOnEndpoint victim ep)
-    (hLinks : tcbQueueLinkIntegrity st) :
+    (hRings : waitRingsConsistent st) :
     (SeLe4n.Kernel.Concurrency.endpointLock ep, AccessMode.write) ∈ S.pairs ∧
-      (∀ p, (SeLe4n.Model.queueSpliceNeighbors? victim).1 = some p →
-        ∃ tcbP, st.getTcb? p = some tcbP ∧ tcbP.queueNext = some targetTid) ∧
-      (∀ n, (SeLe4n.Model.queueSpliceNeighbors? victim).2 = some n →
-        ∃ tcbN, st.getTcb? n = some tcbN ∧ tcbN.queuePrev = some targetTid) := by
-  -- The SM6.E link invariant is phrased over the raw store, so the victim's
+      (∀ p, victim.waitPrev = some p →
+        ∃ tcbP, st.getTcb? p = some tcbP ∧ tcbP.ipcState.ringWait? = some ep) ∧
+      (∀ n, victim.waitNext = some n →
+        ∃ tcbN, st.getTcb? n = some tcbN ∧ tcbN.ipcState.ringWait? = some ep) := by
+  -- The ring invariant is phrased over the raw store, so the victim's
   -- membership is transported through the AL2-A accessor bridge rather than
   -- read raw here: the resolver itself reads through `getTcb?`, and a raw read
   -- in a theorem *about* it would be counted as an un-migrated access.
   have hVictimRaw := (SystemState.getTcb?_eq_some_iff st targetTid victim).mp hVictim
-  refine ⟨?_, ?_, ?_⟩
-  · -- **WS-OD (`v0.35.4`)**: one lift rather than a per-arm instantiation.  The
-    -- suspend footprint is *defined over* the state-resolved cancellation
-    -- footprint, which declares the blocked endpoint on the arm that splices, so
-    -- the coverage crosses `_covers_cancelIpcBlockingOnCore` and the arm
-    -- analysis happens once, where the resolver lives.
-    obtain ⟨caller, hCaller, rfl⟩ :=
-      SeLe4n.Kernel.Concurrency.suspendFootprintOf_eq_lockSet hFp
-    exact SeLe4n.Kernel.lockSet_tcbSuspendOnCore_covers_cancelIpcBlockingOnCore
-      st callerTid caller.cspaceRoot targetTid _
-      (SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_covers_blockedEndpoint
-        st targetTid victim ep hVictim hBlocked)
-  · -- The predecessor is a real TCB whose `queueNext` is the victim — so it is
-    -- the victim's neighbour in the queue `ep` owns, not an arbitrary thread.
-    intro p hp
-    have hPrev : victim.queuePrev = some p := by
-      simpa [SeLe4n.Model.queueSpliceNeighbors?] using hp
-    obtain ⟨tcbP, hMemP, hNextP⟩ := hLinks.2 targetTid victim hVictimRaw p hPrev
-    exact ⟨tcbP, (SystemState.getTcb?_eq_some_iff st p tcbP).mpr hMemP, hNextP⟩
-  · -- …and symmetrically for the successor.
-    intro n hn
-    have hNext : victim.queueNext = some n := by
-      simpa [SeLe4n.Model.queueSpliceNeighbors?] using hn
-    obtain ⟨tcbN, hMemN, hPrevN⟩ := hLinks.1 targetTid victim hVictimRaw n hNext
-    exact ⟨tcbN, (SystemState.getTcb?_eq_some_iff st n tcbN).mpr hMemN, hPrevN⟩
+  have hW : victim.ipcState.ringWait? = some ep := by
+    unfold victimBlockedOnEndpoint SeLe4n.Kernel.cancelBlockedEndpoint? at hBlocked
+    split at hBlocked <;> first | (cases hBlocked; rename_i h; rw [h]; rfl) | cases hBlocked
+  -- A ring link names a thread waiting on the same endpoint: the victim's
+  -- neighbour in the ring `ep` owns, not an arbitrary thread.
+  have hNbr : ∀ (v : UInt64) (u : SeLe4n.ThreadId), (victim.waitNextCode = v ∨ victim.waitPrevCode = v) →
+      SeLe4n.ThreadId.ofLinkCode v = some u →
+      ∃ tcbU, st.getTcb? u = some tcbU ∧ tcbU.ipcState.ringWait? = some ep := by
+    intro v u hv hu
+    obtain ⟨tv, hTv, hWv⟩ := hRings.link_waits hVictimRaw hW hv
+    have hk : WaitRing.keyOf v = u.toObjId := by
+      unfold SeLe4n.ThreadId.ofLinkCode at hu
+      split at hu
+      · cases hu
+      · cases hu; rfl
+    rw [hk] at hTv
+    exact ⟨tv, (SystemState.getTcb?_eq_some_iff st u tv).mpr hTv, hWv⟩
+  refine ⟨?_, fun p hp => hNbr _ p (.inr rfl) hp, fun n hn => hNbr _ n (.inl rfl) hn⟩
+  -- **WS-OD (`v0.35.4`)**: one lift rather than a per-arm instantiation.  The
+  -- suspend footprint is *defined over* the state-resolved cancellation
+  -- footprint, which declares the blocked endpoint on the arm that splices, so
+  -- the coverage crosses `_covers_cancelIpcBlockingOnCore` and the arm
+  -- analysis happens once, where the resolver lives.
+  obtain ⟨caller, hCaller, rfl⟩ :=
+    SeLe4n.Kernel.Concurrency.suspendFootprintOf_eq_lockSet hFp
+  exact SeLe4n.Kernel.lockSet_tcbSuspendOnCore_covers_cancelIpcBlockingOnCore
+    st callerTid caller.cspaceRoot targetTid _
+    (SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore_covers_blockedEndpoint
+      st targetTid victim ep hVictim hBlocked)
 
 /-- SM8.D.5: the **queue-owning-object protocol**, as a predicate on a footprint.
 
@@ -2548,10 +2551,10 @@ theorem suspendFootprint_respects_queueOwnership (st : SystemState)
     (hFp : SeLe4n.Kernel.Concurrency.suspendFootprintOf st callerTid targetTid = some S)
     (hVictim : st.getTcb? targetTid = some victim)
     (hBlocked : victimBlockedOnEndpoint victim ep)
-    (hLinks : tcbQueueLinkIntegrity st) :
+    (hRings : waitRingsConsistent st) :
     queueOwnershipRespected S targetTid ep :=
   fun _ => (suspendFootprint_splice_neighbors_under_endpoint_lock st callerTid targetTid
-    S victim ep hFp hVictim hBlocked hLinks).1
+    S victim ep hFp hVictim hBlocked hRings).1
 
 /-! ## The capability-transfer destination — **covered at WS-RR RR7.8**
 
@@ -2616,7 +2619,6 @@ theorem queueOwnership_respected_by_tcbSetPriority (callerTid authorityTid : SeL
   fun _ => SeLe4n.Kernel.Concurrency.mem_write_lockSetExtendRing _ _ _
     (SeLe4n.Kernel.Concurrency.mem_write_lockSetExtendRing _ _ _
       (queueOwner_mem_write_of_extendOpt _ o))
-
 
 /-- **WS-RR RR7.38**: the other ten arms that can write a queued TCB, each by the
 same one-line argument.  They are eleven separate theorems because they are

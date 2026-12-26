@@ -807,7 +807,6 @@ section ConcurrencyFoundation
 #check @SeLe4n.Platform.Boot.bootSafeTcbCheck
 #check @SeLe4n.Platform.Boot.bootSafeSchedContextCheck
 #check @SeLe4n.Platform.Boot.bootSafeReplyCheck
-#check @SeLe4n.Platform.Boot.idleSlotsReserved_no_idle_queuePPrev
 #check @SeLe4n.Platform.Boot.embeddedIdentitiesMatchSlots
 #check @SeLe4n.Platform.Boot.schedContextIdentitiesMatchSlots
 #check @SeLe4n.Platform.Boot.replyIdentitiesMatchSlots

@@ -776,9 +776,6 @@ theorem cspaceLookupSlot_ok_state_eq
       simp [hCap] at hLookup
       exact hLookup.2.symm
 
-
-
-
 /-- WS-ZA ZA5.4 part 13: **the carve's untyped stage as two stores**
 from the state it was handed — the child, and the authority's CNode with the capability holding its advanced free index — for the
 proofs that carry an invariant store by store.  The authority's CNode is the one
@@ -1149,7 +1146,7 @@ noncomputable def CarveRequest.object (childId : SeLe4n.ObjId) (ut : UntypedObje
   | .vspaceRoot => .vspaceRoot (untypedNextVSpaceRoot ut idx)
   | .pageTable => .pageTable (untypedNextPageTable ut idx)
   | .tcb dom core => .tcb (carvedTcb childId dom core)
-  | .endpoint => .endpoint (Endpoint.ofQueues {} {})
+  | .endpoint => .endpoint (({} : Endpoint))
   | .notification => .notification ({ state := .idle } : Notification)
   | .cnode r _ => .cnode (carvedCNode r)
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
@@ -1179,7 +1176,7 @@ def CarveRequest.objectImpl (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx :
   | .vspaceRoot => (KernelObject.vspaceRoot (untypedNextVSpaceRoot ut idx)).unshareFresh
   | .pageTable => .pageTable (untypedNextPageTable ut idx)
   | .tcb dom core => (KernelObject.tcb (carvedTcb childId dom core)).unshareFresh
-  | .endpoint => (KernelObject.endpoint (Endpoint.ofQueues {} {})).unshareFresh
+  | .endpoint => (KernelObject.endpoint (({} : Endpoint))).unshareFresh
   | .notification =>
       (KernelObject.notification ({ state := .idle } : Notification)).unshareFresh
   | .cnode r _ => .cnode (carvedCNode r)
@@ -1789,7 +1786,6 @@ theorem untypedStage_ok_sizeAligned
     revert hReq; cases newObj.objectType <;> simp [requiresSizeAlignment, requiresPageAlignment]
   exact ⟨by simpa [carveBaseAligned, hNp, hReq] using h, le_alignedCarveIndex _ _ _ _⟩
 
-
 /-- **WS-BP BP7.1 slice 4**: a request's scrub moves no object... -/
 @[simp] theorem CarveRequest.scrub_objects (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) : (req.scrub st ut idx).objects = st.objects := by
@@ -2063,7 +2059,6 @@ theorem untypedNextFrame_of_retype_ok
   · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
   · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, FrameObject.wellFormed, hB]
     simpa [SeLe4n.pageBytes] using hAligned
-
 
 /-- **WS-BP BP7.1 slice 4b (`v0.36.10`): a carved VSpace root's table page is
 inside its untyped, on a page boundary, and RAM.**  The root counterpart of
@@ -2479,18 +2474,18 @@ theorem untypedRetypeObject_ok_tcb_notQueued
   rw [SeLe4n.ThreadId.toObjId_ofObjId, hO]
   simp [hRc]
 
-/-- **A carved endpoint** is idle: both its queues are empty. -/
+/-- **A carved endpoint** is idle: its ring is empty. -/
 theorem untypedRetypeObject_ok_endpoint
     (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (st st' : SystemState)
     (hObjInv : st.objects.invExt)
     (hIdFresh : carveIdFresh st childId)
     (hStep : untypedRetypeObject src childId dst .endpoint st = .ok ((), st')) :
-    st'.objects[childId]? = some (.endpoint (Endpoint.ofQueues {} {})) ∧
-      (Endpoint.ofQueues {} {}).sendQ = {} ∧ (Endpoint.ofQueues {} {}).receiveQ = {} := by
+    st'.objects[childId]? = some (.endpoint (({} : Endpoint))) ∧
+      ({} : Endpoint).waitHeadCode = 0 := by
   obtain ⟨_, _, _, _, _, _, _, hAt, -, -⟩ :=
     untypedRetypeObject_ok_carved src dst childId .endpoint st st' hObjInv hIdFresh hStep
   exact ⟨hAt (by intro _ h; simp [CarveRequest.object] at h)
-    (by intro _ h; simp [CarveRequest.object] at h), rfl, rfl⟩
+    (by intro _ h; simp [CarveRequest.object] at h), rfl⟩
 
 /-- **A carved notification** is idle: no thread waits on it and no badge is
 pending. -/
@@ -2561,7 +2556,5 @@ theorem untypedRetypeObject_ok_schedContext
     untypedRetypeObject_ok_carved src dst childId (.schedContext b) st st' hObjInv hIdFresh hStep
   exact ⟨hAt (by intro _ h; simp [CarveRequest.object] at h)
     (by intro _ h; simp [CarveRequest.object] at h), rfl, rfl⟩
-
-
 
 end SeLe4n.Kernel

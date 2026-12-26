@@ -356,11 +356,8 @@ deriving instance Repr for SeLe4n.Model.ThreadIpcState
 
 deriving instance Repr for SeLe4n.Model.ThreadState
 
-deriving instance Repr for SeLe4n.Model.QueuePPrev
 
-deriving instance Repr for SeLe4n.Model.QueuePPrevTag
 
-deriving instance Repr for SeLe4n.Model.IntrusiveQueue
 
 deriving instance Repr for SeLe4n.Model.Endpoint
 

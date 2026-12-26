@@ -575,23 +575,35 @@ theorem vspaceInvariantBundle_of_objectsAgreeOffTaint
     (by rw [SystemState.asidLookup_congr (asidPoolView_of_objectsAgreeOffTaint hA)] at hT; exact hT)
   exact ⟨r, (hV _ _).mpr hr, ha⟩
 
-/-! ### The notification wait queues -/
+/-! ### The wait rings -/
 
-theorem notificationWaiterConsistent_of_objectsAgreeOffTaint
+theorem waitRingsConsistent_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (hInv : notificationWaiterConsistent st) :
-    notificationWaiterConsistent { st with objects := O } := by
-  refine notificationWaiterConsistent_of_ringFrame hInv (fun k n' hN' => ?_)
-    (fun k n tid tcb hN _ _ => ?_) (fun tid ty oid hT _ => ?_) (fun tid tx oid hT hB => ?_)
+    (hInv : waitRingsConsistent st) :
+    waitRingsConsistent { st with objects := O } := by
+  have hE := objectsAgreeOffTaint.getElem?_eq hA
+  refine waitRingsConsistent_of_ringFrame hInv (fun k o' hO' hH' => ?_)
+    (fun k o tid tcb hO _ _ hF => ?_) (fun tid ty oid hT _ => ?_) (fun tid tx oid hT hB => ?_)
     (fun tid tx hT hNB => ?_)
-  · obtain ⟨n0, w, hN0, rfl⟩ := objectsAgreeOffTaint.notification_back_eq hA hN'
-    exact ⟨n0, hN0, rfl⟩
-  · obtain ⟨w, hN'⟩ := objectsAgreeOffTaint.notification_fwd_eq hA hN
-    exact ⟨_, hN'⟩
+  · change O[k]? = _ at hO'
+    rw [hE k] at hO'
+    cases h0 : st.objects[k]? with
+    | none => rw [h0] at hO'; cases hO'
+    | some o =>
+      rw [h0, Option.map_some] at hO'
+      cases hO'
+      refine ⟨o, rfl, ?_, ?_⟩ <;> cases o <;> first | exact hH' | rfl
+  · refine ⟨_, (hE k).trans (by rw [hO]; rfl), ?_⟩
+    cases o with
+    | notification n =>
+      revert hF; cases tcb.ipcState <;>
+        simp [ThreadIpcState.ringHolderFits, KernelObject.withTaintWords]
+    | endpoint e => exact hF
+    | _ => exact (ThreadIpcState.isRingHolder_of_fits hF).elim
   · obtain ⟨w, hT'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hT
     exact ⟨_, hT', rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
-    exact ⟨t0, hT0, hB⟩
+    exact ⟨t0, hT0, rfl⟩
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
     exact .inr ⟨t0, hT0, hNB, rfl, rfl⟩
 
@@ -630,24 +642,17 @@ theorem icacheCoherent_perCore_of_objectsAgreeOffTaint
 /-! ### The cross-subsystem conjuncts -/
 
 theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (hS : O.size = st.objects.size)
+    (hA : st.objectsAgreeOffTaint { st with objects := O })
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant { st with objects := O } := by
   obtain ⟨d3, d4, d5, d6, d7, d9, d10⟩ := h
   have hP := objectsAgreeOffTaint.present_iff hA
-  have hQ := collectQueueMembers_congr_queueNext st.objects O
-    (fun k => objectsAgreeOffTaint.map_blind hA _ (fun o _ => by cases o <;> rfl) k)
   refine ⟨fun oid ep hE => ?_, fun oid n hN tid ht => ?_,
     fun tid t hT scId hb => ?_, fun t1 t2 a b scId h1 h2 hb1 hb2 => ?_,
     fun tid hr t hT scId hb => ?_,
     fun oid o hO => ?_, fun o1 o2 u1 u2 a b => d10 o1 o2 u1 u2
       ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp a)
       ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp b)⟩
-  · obtain ⟨e1, e2, e3, e4, e5, e6⟩ := d3 oid ep ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp hE)
-    refine ⟨fun t ht => (hP _).mpr (e1 t ht), fun t ht => (hP _).mpr (e2 t ht),
-      fun t ht => (hP _).mpr (e3 t ht), fun t ht => (hP _).mpr (e4 t ht),
-      fun ms hm t ht => (hP _).mpr (e5 ms ?_ t ht), fun ms hm t ht => (hP _).mpr (e6 ms ?_ t ht)⟩
-    · simp only at hm; rw [hQ, hS] at hm; exact hm
-    · simp only at hm; rw [hQ, hS] at hm; exact hm
+  · exact fun t ht => (hP _).mpr (d3 oid ep ((objectsAgreeOffTaint.inert_iff hA _ rfl).mp hE) t ht)
   · obtain ⟨n0, w, hN0, rfl⟩ := objectsAgreeOffTaint.notification_back_eq hA hN
     exact (hP _).mpr (d4 oid n0 hN0 tid ht)
   · obtain ⟨t0, w, hT0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
@@ -746,11 +751,11 @@ theorem releaseQueueRefined_of_objectsAgreeOffTaint
 
 /-- **WS-ZA ZA5.11: the whole invariant bundle carries across a taint-word
 write.**  A store that agrees with `st`'s off the taint words, keeps its table
-invariant and its size, and is no smaller a table, satisfies every conjunct `st` does: no conjunct reads a
-taint word. -/
+invariant, and is no smaller a table, satisfies every conjunct `st` does: no
+conjunct reads a taint word. -/
 theorem proofLayerInvariantBundle_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (hI : st.objects.invExt → O.invExt) (hS : O.size = st.objects.size)
+    (hI : st.objects.invExt → O.invExt)
     (hC : st.objects.capacity ≤ O.capacity)
     (h : proofLayerInvariantBundle st) : proofLayerInvariantBundle { st with objects := O } := by
   obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
@@ -763,10 +768,10 @@ theorem proofLayerInvariantBundle_of_objectsAgreeOffTaint
     ipcSchedulerCouplingInvariantBundle_of_objectsAgreeOffTaint hA hI' bCoupling,
     lifecycleInvariantBundle_of_objectsAgreeOffTaint hA bLifecycle,
     vspaceInvariantBundle_of_objectsAgreeOffTaint hA bVSpace,
-    crossSubsystemInvariant_of_objectsAgreeOffTaint hA hS bCross,
+    crossSubsystemInvariant_of_objectsAgreeOffTaint hA bCross,
     tlbConsistent_of_objectsAgreeOffTaint hA bTlb,
     schedulerInvariantBundleExtended_of_objectsAgreeOffTaint hA bSchedExt,
-    notificationWaiterConsistent_of_objectsAgreeOffTaint hA bNtfn, bPending,
+    waitRingsConsistent_of_objectsAgreeOffTaint hA bNtfn, bPending,
     tlbInvalidationConsistent_perCore_of_objectsAgreeOffTaint hA bPerCoreTlb,
     icacheCoherent_perCore_of_objectsAgreeOffTaint hA bIcache, bAck, bAudit,
     runQueueRefined_of_objectsAgreeOffTaint hA bRun,

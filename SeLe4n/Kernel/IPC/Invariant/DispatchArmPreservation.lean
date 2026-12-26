@@ -160,7 +160,7 @@ theorem writeReturnFrameToTcb_preserves_ipcInvariantFull
         fun oid hNe => Architecture.writeReturnFrameToTcb_objects_ne st tid frame oid hNe hObjInv
       have hSched := Architecture.writeReturnFrameToTcb_scheduler_eq st tid frame
       exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb (tcb.withReturnFrame frame)
-        hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl
 
 /-- **WS-ZA ZA4.7**: the delivery write keeps the object-store invariant. -/
 theorem writeDeliveredFrameToTcb_preserves_objects_invExt
@@ -199,7 +199,7 @@ theorem writeDeliveredFrameToTcb_preserves_ipcInvariantFull
           tcb.pendingMessage := by
         rw [hReady tcb hT]; exact pendingMessageReadAgrees_ready_none _
       exact ipcInvariantFull_of_tcbFieldUpdateAgree st _ tid.toObjId tcb
-        (tcb.withDeliveredFrame frame) hInv hPre hAt hFrame rfl hMsg rfl rfl rfl rfl rfl rfl rfl
+        (tcb.withDeliveredFrame frame) hInv hPre hAt hFrame rfl hMsg rfl rfl rfl rfl
 
 -- ============================================================================
 -- §4  One-TCB field stores
@@ -217,9 +217,6 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     (hStore : storeObject tid.toObjId (.tcb tcb') st = .ok ((), st'))
     (hIpc : tcb'.ipcState = tcb.ipcState)
     (hMsg : tcb'.pendingMessage = tcb.pendingMessage)
-    (hNext : tcb'.queueNext = tcb.queueNext)
-    (hPrev : tcb'.queuePrev = tcb.queuePrev)
-    (hPPrev : tcb'.queuePPrev = tcb.queuePPrev)
     (hBudget : tcb'.timeoutBudget = tcb.timeoutBudget)
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
@@ -233,7 +230,7 @@ theorem storeObject_tcbFieldUpdate_preserves_ipcInvariantFull
     fun oid hNe => storeObject_objects_ne st st' tid.toObjId oid (.tcb tcb') hNe hObjInv hStore
   have hSched := storeObject_scheduler_eq st st' tid.toObjId (.tcb tcb') hStore
   exact ipcInvariantFull_of_tcbFieldUpdate st st' tid.toObjId tcb tcb'
-    hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
+    hInv hPre hAt hFrame hIpc hMsg hBudget hReply hStash hBind hBnc
 
 -- ============================================================================
 -- §5  Notification-binding arms (`.tcbBindNotification`, `.tcbUnbindNotification`)
@@ -539,19 +536,10 @@ theorem storeObject_stashCleared_preserves_ipcInvariantFull
       (storeObject_modifiedTcb_sameSchedContextBindings st st' receiver.toObjId rTcb
         { rTcb with pendingReceiveReplyCode := 0 } hRaw rfl hObjInv hStep)
       hInv.donationOwnerUnique)
-    (storeObject_tcb_preserveIpc_preserves_endpointQueueTailBlockedConsistent st st'
-      receiver rTcb { rTcb with pendingReceiveReplyCode := 0 } hObjInv hRaw rfl
-      hInv.endpointQueueTailBlockedConsistent hStep)
-    (storeObject_tcb_preserveIpcAndQueueNext_preserves_queueNextTargetBlocked st st'
-      receiver rTcb { rTcb with pendingReceiveReplyCode := 0 } hObjInv hRaw rfl rfl
-      hInv.queueNextTargetBlocked hStep)
     (notificationBindingReciprocal.of_codes
       (sameNotificationBindings.of_storeObject_tcb
         (t' := { rTcb with pendingReceiveReplyCode := 0 }) hObjInv hRaw rfl hStep)
       hInv.notificationBindingReciprocal)
-    (storeObject_tcb_preserveIpcAndQueueNext_preserves_endpointQueueLinksOnlyBlocked st st'
-      receiver rTcb { rTcb with pendingReceiveReplyCode := 0 } hObjInv hRaw rfl rfl
-      hInv.endpointQueueLinksOnlyBlocked hStep)
 
 /-- Raw-insert form of the one-TCB-rewrite bundle lever. -/
 theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
@@ -560,9 +548,6 @@ theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
     (hPre : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hIpc : tcb'.ipcState = tcb.ipcState)
     (hMsg : tcb'.pendingMessage = tcb.pendingMessage)
-    (hNext : tcb'.queueNext = tcb.queueNext)
-    (hPrev : tcb'.queuePrev = tcb.queuePrev)
-    (hPPrev : tcb'.queuePPrev = tcb.queuePPrev)
     (hBudget : tcb'.timeoutBudget = tcb.timeoutBudget)
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
@@ -575,7 +560,7 @@ theorem insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
         : SystemState).objects[oid]? = st.objects[oid]? :=
     fun oid hNe => insertObjects_getElem_ne st tid.toObjId (.tcb tcb') oid hNe hObjInv
   exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb tcb'
-    hInv hPre hAt hFrame hIpc hMsg hNext hPrev hPPrev hBudget hReply hStash hBind hBnc
+    hInv hPre hAt hFrame hIpc hMsg hBudget hReply hStash hBind hBnc
 
 /-- Raw-insert form of the SchedContext-content bundle lever. -/
 theorem insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull
@@ -635,7 +620,7 @@ theorem updatePrioritySource_preserves_ipcInvariantFull
     ipcInvariantFull (SchedContext.PriorityManagement.updatePrioritySource st tid tcb p) := by
   rw [updatePrioritySource_tcbTarget_eq st tid tcb p hPre]
   exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid tcb
-    { tcb with priority := p } hObjInv hInv hPre rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    { tcb with priority := p } hObjInv hInv hPre rfl rfl rfl rfl rfl rfl
 
 /-- WS-WQ: a notification rewritten with its pending badge and its bound thread
 kept, and its well-formedness carried, keeps the IPC bundle: of a notification
@@ -842,7 +827,7 @@ theorem setThreadCpuAffinityWithMigration_preserves_ipcInvariantFull
   have hPreRaw := (SystemState.getTcb?_eq_some_iff _ tid tcb).mp hTV
   have hInvSet := insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid
     tcb { tcb with cpuAffinity := affinity } hObjInvV hInvV hPreRaw
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl
   apply ipcInvariantFull_of_objectsAgreeOffRunLinks
     (requeueVacatedOnNewHome_objectsAgreeOffRunLinks _ _ _ _)
   cases hScid : tcb.schedContextBinding.scId? with
@@ -945,7 +930,7 @@ theorem storeObject_slots_preserves_ipcInvariantFull {st st' : SystemState} {k :
         (by rw [hPre]; trivial) (by rw [hAt]; trivial))
       (capabilityBadgesWellFormed_holds st') hInv
   · exact storeObject_tcbFieldUpdate_preserves_ipcInvariantFull st st'
-      (SeLe4n.ThreadId.ofObjId k) t _ hObjInv hInv hPre hS rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (SeLe4n.ThreadId.ofObjId k) t _ hObjInv hInv hPre hS rfl rfl rfl rfl rfl rfl
 
 /-- `cspaceDeleteSlotCore` preserves the whole bundle: it empties one slot of a
 CNode or a thread. -/
@@ -1744,9 +1729,6 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       st'.objects[oid]? = st.objects[oid]?)
     (hIpc : tcb'.ipcState = tcb.ipcState)
     (hMsg : tcb'.pendingMessage = tcb.pendingMessage)
-    (hNext : tcb'.queueNext = tcb.queueNext)
-    (hPrev : tcb'.queuePrev = tcb.queuePrev)
-    (hPPrev : tcb'.queuePPrev = tcb.queuePPrev)
     (hBudget : tcb'.timeoutBudget = tcb.timeoutBudget)
     (hReply : tcb'.replyObject = tcb.replyObject)
     (hStash : tcb'.pendingReceiveReply = tcb.pendingReceiveReply)
@@ -1769,8 +1751,6 @@ theorem ipcInvariantFull_of_schedBindingRewrite
   have hBwd : ∀ (oid : SeLe4n.ObjId) (tx : TCB), st'.objects[oid]? = some (.tcb tx) →
       ∃ ty, st.objects[oid]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ tx.pendingMessage = ty.pendingMessage ∧
-        tx.queueNext = ty.queueNext ∧ tx.queuePrev = ty.queuePrev ∧
-        tx.queuePPrev = ty.queuePPrev ∧
         tx.timeoutBudget = ty.timeoutBudget ∧ tx.replyObject = ty.replyObject ∧
         tx.pendingReceiveReply = ty.pendingReceiveReply ∧
         (oid ≠ tid.toObjId → tx.schedContextBinding = ty.schedContextBinding) := by
@@ -1779,13 +1759,13 @@ theorem ipcInvariantFull_of_schedBindingRewrite
     · rw [hT, hAtT] at hx
       obtain rfl : tcb' = tx := by
         simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hx
-      exact ⟨tcb, by rw [hT]; exact hPreT, hIpc, hMsg, hNext, hPrev, hPPrev,
+      exact ⟨tcb, by rw [hT]; exact hPreT, hIpc, hMsg,
         hBudget, hReply, hStash, fun h => absurd hT h⟩
     · by_cases hS : oid = scId.toObjId
       · rw [hS, hAtS] at hx
         exact absurd (Option.some.inj hx) (fun h => KernelObject.noConfusion h)
       · rw [hFrame oid hT hS] at hx
-        exact ⟨tx, hx, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+        exact ⟨tx, hx, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
   have hFwd : ∀ (oid : SeLe4n.ObjId) (ty : TCB), st.objects[oid]? = some (.tcb ty) →
       ∃ tx, st'.objects[oid]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧
@@ -1835,20 +1815,20 @@ theorem ipcInvariantFull_of_schedBindingRewrite
     refine ⟨?_, ?_, ?_, replyLinkageFrame.callerAgree_of_objectAgree hRA,
       replyStasherAgree_of_objectAgree hRA, ?_, ?_⟩
     · intro oid tx hx
-      obtain ⟨ty, hy, h1, h2, h3, h4, h5, h6, h7, h8, _⟩ := hBwd oid tx hx
-      exact ⟨ty, hy, h1, pendingMessageReadAgrees_of_eq h2, h3, h4, h5, h6, h7, h8⟩
+      obtain ⟨ty, hy, h1, h2, h6, h7, h8, _⟩ := hBwd oid tx hx
+      exact ⟨ty, hy, h1, pendingMessageReadAgrees_of_eq h2, h6, h7, h8⟩
     · intro oid ty hy
       by_cases hT : oid = tid.toObjId
       · rw [hT, hPreT] at hy
         obtain rfl : tcb = ty := by
           simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hy
         exact ⟨tcb', by rw [hT]; exact hAtT, hIpc, pendingMessageReadAgrees_of_eq hMsg,
-          hNext, hPrev, hPPrev, hBudget, hReply, hStash⟩
+          hBudget, hReply, hStash⟩
       · by_cases hS : oid = scId.toObjId
         · rw [hS, hPreS] at hy
           exact absurd (Option.some.inj hy) (fun h => KernelObject.noConfusion h)
         · exact ⟨ty, by rw [hFrame oid hT hS]; exact hy,
-            rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
     · intro oid k hkT hkS _
       by_cases hT : oid = tid.toObjId
       · rw [hT, hAtT, hPreT]
@@ -1875,8 +1855,8 @@ theorem ipcInvariantFull_of_schedBindingRewrite
   refine ipcInvariantFull_of_donationReadAgreement st st' hInv hAgree ?_ ?_ ?_ ?_
   · -- donationChainAcyclic
     intro t1 t2 tcb1 tcb2 s1 s2 h1 h2 hB1 hB2
-    obtain ⟨y1, hy1, _, _, _, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
-    obtain ⟨y2, hy2, _, _, _, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
+    obtain ⟨y1, hy1, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
+    obtain ⟨y2, hy2, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
     by_cases hT1 : t1.toObjId = tid.toObjId
     · rw [hT1, hAtT] at h1
       obtain rfl : tcb' = tcb1 := by
@@ -1896,7 +1876,7 @@ theorem ipcInvariantFull_of_schedBindingRewrite
       obtain rfl : tcb' = tcbT := by
         simpa only [Option.some.injEq, KernelObject.tcb.injEq] using hT
       exact absurd hB (hTidNotDonated s0 owner)
-    · obtain ⟨y, hy, _, _, _, _, _, _, _, _, hb⟩ := hBwd t.toObjId tcbT hT
+    · obtain ⟨y, hy, _, _, _, _, _, hb⟩ := hBwd t.toObjId tcbT hT
       have hBpre : y.schedContextBinding = .donated s0 owner := (hb hTt) ▸ hB
       obtain ⟨⟨scD, hScD, hBoundD⟩, oTcb, hO, hOU, hOB⟩ :=
         hInv.donationOwnerValid t y s0 owner hy hBpre
@@ -1933,8 +1913,8 @@ theorem ipcInvariantFull_of_schedBindingRewrite
           exact ⟨oTcb', hO', by rw [hOBind hOt]; exact hOU, by rw [hOIpc]; exact hOB⟩
   · -- donationBudgetTransfer
     intro t1 t2 tcb1 tcb2 s0 h1 h2 hNe12 hS1 hS2
-    obtain ⟨y1, hy1, _, _, _, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
-    obtain ⟨y2, hy2, _, _, _, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
+    obtain ⟨y1, hy1, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
+    obtain ⟨y2, hy2, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
     by_cases hT1 : t1.toObjId = tid.toObjId
     · have ht1 : t1 = tid := SeLe4n.ThreadId.toObjId_injective _ _ hT1
       rw [hT1, hAtT] at h1
@@ -1969,8 +1949,8 @@ theorem ipcInvariantFull_of_schedBindingRewrite
           ((hb1 hT1) ▸ hS1) ((hb2 hT2) ▸ hS2)
   · -- donationOwnerUnique
     intro t1 t2 tcb1 tcb2 s1 s2 owner h1 h2 hB1 hB2
-    obtain ⟨y1, hy1, _, _, _, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
-    obtain ⟨y2, hy2, _, _, _, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
+    obtain ⟨y1, hy1, _, _, _, _, _, hb1⟩ := hBwd t1.toObjId tcb1 h1
+    obtain ⟨y2, hy2, _, _, _, _, _, hb2⟩ := hBwd t2.toObjId tcb2 h2
     by_cases hT1 : t1.toObjId = tid.toObjId
     · rw [hT1, hAtT] at h1
       obtain rfl : tcb' = tcb1 := by
@@ -2054,7 +2034,7 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
     { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }
     sc { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     hInv hPreT hAtT2 hPreS hAtS2 hFrame2
-    rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl
     (Or.inl ⟨hUnbound,
       SeLe4n.Kernel.SchedContextBinding.ofCodes_codes (.bound _) (by
         obtain ⟨⟨n⟩, hn⟩ := vScId
@@ -2115,7 +2095,7 @@ theorem preemptCurrentOnCore_preserves_ipcInvariantFull (st : SystemState)
           (.tcb { prevTcb with registerContext := st.machine.regsOnCore c }) hObjInv
         refine ipcInvariantFull_of_tcbFieldUpdate st _ prevTid.toObjId prevTcb
           { prevTcb with registerContext := st.machine.regsOnCore c }
-          hInv hPreRaw ?_ ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          hInv hPreRaw ?_ ?_ rfl rfl rfl rfl rfl rfl
         · exact hAt
         · exact fun oid hNe => insertObjects_getElem_ne st prevTid.toObjId _ oid hNe hObjInv
       · exact hInv
@@ -2315,7 +2295,7 @@ theorem setMCPriorityOnCore_preserves_ipcInvariantFull
         have hPreRaw := (SystemState.getTcb?_eq_some_iff st vTargetTid.val targetTcb).mp hTarget
         have hInvMcp := insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st
           vTargetTid.val targetTcb { targetTcb with maxControlledPriority := p }
-          hObjInv hInv hPreRaw rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          hObjInv hInv hPreRaw rfl rfl rfl rfl rfl rfl
         have hObjInvMcp := ObjectStore.invExt_insert st.objects
           vTargetTid.val.toObjId (.tcb { targetTcb with maxControlledPriority := p }) hObjInv
         have hAtMcp := insertObjects_getElem_self st vTargetTid.val.toObjId
@@ -2369,9 +2349,9 @@ private theorem insertObjects_schedContextClear_preserves_ipcInvariantFull
     refine ⟨?_, ?_, ?_, replyLinkageFrame.callerAgree_of_objectAgree hRA,
       replyStasherAgree_of_objectAgree hRA, ?_, ?_⟩
     · intro oid tx hx
-      exact ⟨tx, (hTcbEq oid tx).mp hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨tx, (hTcbEq oid tx).mp hx, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
     · intro oid ty hy
-      exact ⟨ty, (hTcbEq oid ty).mpr hy, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨ty, (hTcbEq oid ty).mpr hy, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl⟩
     · intro oid k hkT hkS _
       by_cases h : oid = scObj
       · rw [h, hAt, hPre]
@@ -2456,7 +2436,7 @@ theorem schedContextUnbindTail_preserves_ipcInvariantFull
     sc sc'
     hInvA hPreT (hScObjEq ▸ hAtT3) hPreS' (hScObjEq ▸ hAtS3)
     (fun oid hT hS => hFrame3 oid hT (hScObjEq ▸ hS))
-    rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl
     (Or.inr ⟨rfl, hBoundEq, hClear⟩)
   exact ipcInvariantFull_of_objects_eq rfl hInv3
 
@@ -2754,13 +2734,8 @@ conjunct reads is at its inert value.  Every object a carve makes
 (`CarveRequest.object`) satisfies this by construction
 (`CarveRequest.object_replacementFresh`).
 
-**WS-RR RR8.3**: `queuePPrev` joined the list when `queuePPrevAgreesWithPrev`
-became `dualQueueSystemInvariant`'s fourth conjunct, and it is not derivable from
-`queuePrev = none` beside it: a replacement carrying `.tcbNext p` with no
-`queuePrev` *refutes* the pairing rather than satisfying it vacuously.  It sits
-next to `queuePrev` because the two are one back-pointer, which is the whole
-lesson of WS-OD OD1.1 and OD3.9 — each found a removal writing one of them
-alone.
+No conjunct reads a ring link or an endpoint's head word (WS-WQ), so neither
+is listed.
 
 **WS-ZA ZA4.5**: `runCoreCode = SeLe4n.Kernel.Concurrency.numCores` — a fresh thread's run-queue fields name no
 core, so storing it keeps every run queue in agreement with the threads' links.
@@ -2775,13 +2750,11 @@ A fresh thread is bound to no notification and a fresh notification to no thread
 (both binding codes `0`), so the replacement names nothing a binding could point
 back at, and `notificationBindingReciprocal` reads it as an unbound slot. -/
 def retypeReplacementFresh : KernelObject → Prop
-  | .tcb t => t.ipcState = .ready ∧ t.pendingMessage = none ∧ t.queueNext = none ∧
-      t.queuePrev = none ∧ t.queuePPrev = none ∧
+  | .tcb t => t.ipcState = .ready ∧ t.pendingMessage = none ∧
       t.schedContextBinding = .unbound ∧ t.replyObject = none ∧
       t.pendingReceiveReply = none ∧ t.timeoutBudget = none ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       t.spaceSlotCaps = [] ∧ t.boundNotificationCode = 0
-  | .endpoint ep => ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
-      ep.receiveQ.head = none ∧ ep.receiveQ.tail = none
+  | .endpoint _ => True
   | .notification n => n.state = .idle ∧ n.waitHead = none ∧ n.pendingBadge = none ∧
       n.boundTCBCode = 0
   | .reply r => r.caller = none ∧ r.stasherCode = 0
@@ -2794,10 +2767,10 @@ def retypeReplacementFresh : KernelObject → Prop
   | .asidPool _ => True
 
 /-- The retype target is detached from every structure the IPC bundle reads:
-nothing in the pre-state references `target` — no blocked thread names it as
-its endpoint, no queue link, queue boundary, reply link or stash points at it,
-it is not a live SchedContext, and if it holds a TCB that thread is fully
-dequeued, undonated and unlinked.  These are
+nothing in the pre-state references `target` — no reply link or stash points
+at it, it is not a live
+SchedContext, and if it holds a TCB that thread is fully dequeued, undonated and
+unlinked.  These are
 pre-state facts (dischargeable before the step), and together they are the
 seL4 revoke-and-suspend-before-retype contract this model's cleanup guards
 partially enforce at runtime; the payoff composition carries the pack as its
@@ -2806,8 +2779,6 @@ structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
   notSc : ∀ sc : SchedContext, st.objects[target]? ≠ some (.schedContext sc)
   notOwner : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
     ∀ ep, t.ipcState ≠ .blockedOnReply ep
-  tcbNoNext : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queueNext = none
-  tcbNoPrev : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queuePrev = none
   tcbSelfId : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.tid.toObjId = target
   tcbNotDonated : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
     ∀ scId owner, t.schedContextBinding ≠ .donated scId owner
@@ -2823,8 +2794,10 @@ structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
       row this version records). -/
   tcbNotBound : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
     ∀ scId, t.schedContextBinding ≠ .bound scId
-  tcbNotWaiter : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
-    ∀ oid : SeLe4n.ObjId, t.ipcState ≠ .blockedOnNotification oid
+  /-- **WS-WQ**: and the thread waits on no ring — no notification and no
+      endpoint — so the destroy path's two queue removals, which key on the
+      thread's own state, are identities. -/
+  tcbNotWaiter : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.ipcState.ringWait? = none
   /-- The thread is on no core: out of every core's abstract queue, its own
       run-queue links name no core (WS-ZA ZA4.5: what the destroy sweep reads),
       and no core runs it. -/
@@ -2852,22 +2825,6 @@ structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
       cancelled the link (seL4-MCS's `suspend` → `schedContext_cancelYieldTo`),
       so the pre-retype cleanup's own cancel (`cancelYieldTo`) writes nothing. -/
   tcbYieldUnlinked : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.yieldToCode = 0
-  blockedRefsAvoid : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) →
-    tcb.ipcState ≠ .blockedOnSend target ∧ tcb.ipcState ≠ .blockedOnReceive target ∧
-    tcb.ipcState ≠ .blockedOnCall target
-  notQueueLinked : ∀ (a : SeLe4n.ThreadId) (tcbA : TCB) (b : SeLe4n.ThreadId),
-    st.objects[a.toObjId]? = some (.tcb tcbA) → tcbA.queueNext = some b → b.toObjId ≠ target
-  notPrevLinked : ∀ (b : SeLe4n.ThreadId) (tcbB : TCB) (a : SeLe4n.ThreadId),
-    st.objects[b.toObjId]? = some (.tcb tcbB) → tcbB.queuePrev = some a → a.toObjId ≠ target
-  notHead : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (hd : SeLe4n.ThreadId),
-    st.objects[epId]? = some (.endpoint ep) →
-    (ep.sendQ.head = some hd ∨ ep.receiveQ.head = some hd) → hd.toObjId ≠ target
-  notTail : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (tl : SeLe4n.ThreadId),
-    st.objects[epId]? = some (.endpoint ep) →
-    (ep.sendQ.tail = some tl ∨ ep.receiveQ.tail = some tl) → tl.toObjId ≠ target
-  noSelfLoops : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.queueNext ≠ some tid
   notReplyLinked : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (rid : SeLe4n.ReplyId),
     st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.replyObject = some rid →
     rid.toObjId ≠ target
@@ -2884,10 +2841,8 @@ structure retypeTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
 /-- **The part of the detachment the bundle's erase-or-replace write reads.**
 A replace (the carve) and an erase (the final-delete retire) of the object at
 `target` keep `ipcInvariantFull` exactly when nothing the bundle reads names
-`target`: no thread blocked on it, no queue link, queue boundary, reply link or
-stash pointing at it, no thread's timeout or donation naming it as their
-scheduling context, and, when it holds a thread, that thread owns no pending
-reply and links to no successor.  The carve's `retypeTargetDetached` gives it
+`target`: no reply link or stash pointing at it, no thread's timeout or donation naming it as their scheduling context, and, when it
+holds a thread, that thread owns no pending reply.  The carve's `retypeTargetDetached` gives it
 (`retypeTargetDetached.toErased`); the retire builds it from its admission scans
 for a passive object, a thread and a scheduling context. -/
 structure erasedTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop where
@@ -2899,23 +2854,6 @@ structure erasedTargetDetached (st : SystemState) (target : SeLe4n.ObjId) : Prop
     tcb.schedContextBinding = .donated scId owner → scId.toObjId ≠ target
   notOwner : ∀ t : TCB, st.objects[target]? = some (.tcb t) →
     ∀ ep, t.ipcState ≠ .blockedOnReply ep
-  tcbNoNext : ∀ t : TCB, st.objects[target]? = some (.tcb t) → t.queueNext = none
-  blockedRefsAvoid : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) →
-    tcb.ipcState ≠ .blockedOnSend target ∧ tcb.ipcState ≠ .blockedOnReceive target ∧
-    tcb.ipcState ≠ .blockedOnCall target
-  notQueueLinked : ∀ (a : SeLe4n.ThreadId) (tcbA : TCB) (b : SeLe4n.ThreadId),
-    st.objects[a.toObjId]? = some (.tcb tcbA) → tcbA.queueNext = some b → b.toObjId ≠ target
-  notPrevLinked : ∀ (b : SeLe4n.ThreadId) (tcbB : TCB) (a : SeLe4n.ThreadId),
-    st.objects[b.toObjId]? = some (.tcb tcbB) → tcbB.queuePrev = some a → a.toObjId ≠ target
-  notHead : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (hd : SeLe4n.ThreadId),
-    st.objects[epId]? = some (.endpoint ep) →
-    (ep.sendQ.head = some hd ∨ ep.receiveQ.head = some hd) → hd.toObjId ≠ target
-  notTail : ∀ (epId : SeLe4n.ObjId) (ep : Endpoint) (tl : SeLe4n.ThreadId),
-    st.objects[epId]? = some (.endpoint ep) →
-    (ep.sendQ.tail = some tl ∨ ep.receiveQ.tail = some tl) → tl.toObjId ≠ target
-  noSelfLoops : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-    st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.queueNext ≠ some tid
   notReplyLinked : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (rid : SeLe4n.ReplyId),
     st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.replyObject = some rid →
     rid.toObjId ≠ target
@@ -2940,13 +2878,6 @@ theorem retypeTargetDetached.toErased {st : SystemState} {target : SeLe4n.ObjId}
     obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT hB
     exact h.notSc sc (hEq ▸ hSc)
   notOwner := h.notOwner
-  tcbNoNext := h.tcbNoNext
-  blockedRefsAvoid := h.blockedRefsAvoid
-  notQueueLinked := h.notQueueLinked
-  notPrevLinked := h.notPrevLinked
-  notHead := h.notHead
-  notTail := h.notTail
-  noSelfLoops := h.noSelfLoops
   notReplyLinked := h.notReplyLinked
   notStashed := h.notStashed
   unbound := h.unbound
@@ -3012,7 +2943,7 @@ private theorem retypeWrite_capabilityBadgesWellFormed
       cases hLk
     | tcb t =>
       obtain ⟨_, hm⟩ := TCB.mem_spaceSlotCaps hLk
-      rw [hFresh.2.2.2.2.2.2.2.2.2.2.1] at hm
+      rw [hFresh.2.2.2.2.2.2.2.1] at hm
       cases hm
     | _ => simp [KernelObject.slotCap] at hLk
   · rw [hNe _ hK] at hObj
@@ -3066,7 +2997,7 @@ private theorem retypeWrite_blockedThreadTimeoutConsistent
   by_cases hK : tid.toObjId = target
   · rw [hK] at hT
     obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
-    obtain ⟨-, -, -, -, -, -, -, -, hTBn, -⟩ := hFresh
+    obtain ⟨-, -, -, -, -, hTBn, -⟩ := hFresh
     rw [hTBn] at hTB
     cases hTB
   · rw [hNe _ hK] at hT
@@ -3087,13 +3018,13 @@ private theorem retypeWrite_donationChainAcyclic
   by_cases hK1 : tid1.toObjId = target
   · rw [hK1] at h1
     obtain rfl : newObj = .tcb tcb1 := retypeWrite_at_target hAt h1
-    obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+    obtain ⟨-, -, hSB, -⟩ := hFresh
     rw [hSB] at hB1
     cases hB1
   · by_cases hK2 : tid2.toObjId = target
     · rw [hK2] at h2
       obtain rfl : newObj = .tcb tcb2 := retypeWrite_at_target hAt h2
-      obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+      obtain ⟨-, -, hSB, -⟩ := hFresh
       rw [hSB] at hB2
       cases hB2
     · rw [hNe _ hK1] at h1
@@ -3111,13 +3042,13 @@ private theorem retypeWrite_donationOwnerUnique
   by_cases hK1 : tid1.toObjId = target
   · rw [hK1] at h1
     obtain rfl : newObj = .tcb tcb1 := retypeWrite_at_target hAt h1
-    obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+    obtain ⟨-, -, hSB, -⟩ := hFresh
     rw [hSB] at hB1
     cases hB1
   · by_cases hK2 : tid2.toObjId = target
     · rw [hK2] at h2
       obtain rfl : newObj = .tcb tcb2 := retypeWrite_at_target hAt h2
-      obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+      obtain ⟨-, -, hSB, -⟩ := hFresh
       rw [hSB] at hB2
       cases hB2
     · rw [hNe _ hK1] at h1
@@ -3135,13 +3066,13 @@ private theorem retypeWrite_donationBudgetTransfer
   by_cases hK1 : tid1.toObjId = target
   · rw [hK1] at h1
     obtain rfl : newObj = .tcb tcb1 := retypeWrite_at_target hAt h1
-    obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+    obtain ⟨-, -, hSB, -⟩ := hFresh
     rw [hSB] at hS1
     simp [SchedContextBinding.scId?] at hS1
   · by_cases hK2 : tid2.toObjId = target
     · rw [hK2] at h2
       obtain rfl : newObj = .tcb tcb2 := retypeWrite_at_target hAt h2
-      obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+      obtain ⟨-, -, hSB, -⟩ := hFresh
       rw [hSB] at hS2
       simp [SchedContextBinding.scId?] at hS2
     · rw [hNe _ hK1] at h1
@@ -3165,147 +3096,6 @@ private theorem retypeWrite_blockedOnReplyHasReplyObject
   · rw [hNe _ hK] at hT
     exact hInv tid tcb ep hT hIpc
 
-private theorem retypeWrite_queueNextBlockingConsistent
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : queueNextBlockingConsistent st) :
-    queueNextBlockingConsistent st' := by
-  intro a b tcbA tcbB hA hB hN
-  by_cases hKa : a.toObjId = target
-  · rw [hKa] at hA
-    obtain rfl : newObj = .tcb tcbA := retypeWrite_at_target hAt hA
-    obtain ⟨-, -, hQN, -⟩ := hFresh
-    rw [hQN] at hN
-    cases hN
-  · rw [hNe _ hKa] at hA
-    by_cases hKb : b.toObjId = target
-    · exact absurd hKb (hDet.notQueueLinked a tcbA b hA hN)
-    · rw [hNe _ hKb] at hB
-      exact hInv a b tcbA tcbB hA hB hN
-
-private theorem retypeWrite_queueNextTargetBlocked
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : queueNextTargetBlocked st) :
-    queueNextTargetBlocked st' := by
-  intro a b tcbA tcbB hA hB hN
-  by_cases hKa : a.toObjId = target
-  · rw [hKa] at hA
-    obtain rfl : newObj = .tcb tcbA := retypeWrite_at_target hAt hA
-    obtain ⟨-, -, hQN, -⟩ := hFresh
-    rw [hQN] at hN
-    cases hN
-  · rw [hNe _ hKa] at hA
-    by_cases hKb : b.toObjId = target
-    · exact absurd hKb (hDet.notQueueLinked a tcbA b hA hN)
-    · rw [hNe _ hKb] at hB
-      exact hInv a b tcbA tcbB hA hB hN
-
-private theorem retypeWrite_endpointQueueLinksOnlyBlocked
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hInv : endpointQueueLinksOnlyBlocked st) :
-    endpointQueueLinksOnlyBlocked st' := by
-  intro a tcbA hA hN
-  by_cases hKa : a.toObjId = target
-  · rw [hKa] at hA
-    obtain rfl : newObj = .tcb tcbA := retypeWrite_at_target hAt hA
-    obtain ⟨-, -, hQN, -⟩ := hFresh
-    exact absurd hQN hN
-  · rw [hNe _ hKa] at hA
-    exact hInv a tcbA hA hN
-
-private theorem retypeWrite_queueHeadBlockedConsistent
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : queueHeadBlockedConsistent st) :
-    queueHeadBlockedConsistent st' := by
-  intro epId ep hd tcb hEp hT
-  by_cases hKe : epId = target
-  · rw [hKe] at hEp
-    obtain rfl : newObj = .endpoint ep := retypeWrite_at_target hAt hEp
-    obtain ⟨hSH, -, hRH, -⟩ := hFresh
-    constructor
-    · intro h; rw [hRH] at h; cases h
-    · intro h; rw [hSH] at h; cases h
-  · rw [hNe _ hKe] at hEp
-    by_cases hKh : hd.toObjId = target
-    · constructor
-      · intro h
-        exact absurd hKh (hDet.notHead epId ep hd hEp (Or.inr h))
-      · intro h
-        exact absurd hKh (hDet.notHead epId ep hd hEp (Or.inl h))
-    · rw [hNe _ hKh] at hT
-      exact hInv epId ep hd tcb hEp hT
-
-private theorem retypeWrite_endpointQueueTailBlockedConsistent
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : endpointQueueTailBlockedConsistent st) :
-    endpointQueueTailBlockedConsistent st' := by
-  intro epId ep tl tcb hEp hT
-  by_cases hKe : epId = target
-  · rw [hKe] at hEp
-    obtain rfl : newObj = .endpoint ep := retypeWrite_at_target hAt hEp
-    obtain ⟨-, hST, -, hRT⟩ := hFresh
-    constructor
-    · intro h; rw [hRT] at h; cases h
-    · intro h; rw [hST] at h; cases h
-  · rw [hNe _ hKe] at hEp
-    by_cases hKt : tl.toObjId = target
-    · constructor
-      · intro h
-        exact absurd hKt (hDet.notTail epId ep tl hEp (Or.inr h))
-      · intro h
-        exact absurd hKt (hDet.notTail epId ep tl hEp (Or.inl h))
-    · rw [hNe _ hKt] at hT
-      exact hInv epId ep tl tcb hEp hT
-
-private theorem retypeWrite_endpointQueueNoDup
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : endpointQueueNoDup st) :
-    endpointQueueNoDup st' := by
-  have hSelf : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
-      st'.objects[tid.toObjId]? = some (.tcb tcb) → TCB.queueNext tcb ≠ some tid := by
-    intro tid tcb hT
-    by_cases hK : tid.toObjId = target
-    · rw [hK] at hT
-      obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
-      obtain ⟨-, -, hQN, -⟩ := hFresh
-      show tcb.queueNext ≠ some tid
-      rw [hQN]
-      intro h
-      cases h
-    · rw [hNe _ hK] at hT
-      exact hDet.noSelfLoops tid tcb hT
-  intro oid ep hEp
-  refine ⟨hSelf, ?_⟩
-  by_cases hKe : oid = target
-  · rw [hKe] at hEp
-    obtain rfl : newObj = .endpoint ep := retypeWrite_at_target hAt hEp
-    obtain ⟨hSH, -⟩ := hFresh
-    exact Or.inl hSH
-  · rw [hNe _ hKe] at hEp
-    exact (hInv oid ep hEp).2
-
 private theorem retypeWrite_donationOwnerValid
     {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
     (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
@@ -3318,7 +3108,7 @@ private theorem retypeWrite_donationOwnerValid
   by_cases hK : tid.toObjId = target
   · rw [hK] at hT
     obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
-    obtain ⟨-, -, -, -, -, hSB, -⟩ := hFresh
+    obtain ⟨-, -, hSB, -⟩ := hFresh
     rw [hSB] at hB
     cases hB
   · rw [hNe _ hK] at hT
@@ -3333,97 +3123,6 @@ private theorem retypeWrite_donationOwnerValid
     · rw [hNe _ hneSc]; exact hSc
     · rw [hNe _ hneOwner]; exact hOT
 
-private theorem retypeWrite_ipcStateQueueMembershipConsistent
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : ipcStateQueueMembershipConsistent st) :
-    ipcStateQueueMembershipConsistent st' := by
-  have hWitness : ∀ (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (ep : Endpoint),
-      epId ≠ target →
-      st.objects[epId]? = some (.endpoint ep) →
-      (ep.sendQ.head = some tid ∨
-        ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-          st.objects[prev.toObjId]? = some (.tcb prevTcb) ∧
-          TCB.queueNext prevTcb = some tid) →
-      ∃ ep', st'.objects[epId]? = some (.endpoint ep') ∧
-        (ep'.sendQ.head = some tid ∨
-          ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-            st'.objects[prev.toObjId]? = some (.tcb prevTcb) ∧
-            TCB.queueNext prevTcb = some tid) := by
-    intro epId tid ep hneEp hEp hWit
-    refine ⟨ep, by rw [hNe _ hneEp]; exact hEp, ?_⟩
-    cases hWit with
-    | inl hHead => exact Or.inl hHead
-    | inr hPrev =>
-        obtain ⟨prev, prevTcb, hPrevT, hPrevN⟩ := hPrev
-        have hnePrev : prev.toObjId ≠ target := by
-          intro hEq
-          have hNone := hDet.tcbNoNext prevTcb (hEq ▸ hPrevT)
-          rw [show TCB.queueNext prevTcb = prevTcb.queueNext from rfl, hNone] at hPrevN
-          cases hPrevN
-        exact Or.inr ⟨prev, prevTcb, by rw [hNe _ hnePrev]; exact hPrevT, hPrevN⟩
-  have hWitnessR : ∀ (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (ep : Endpoint),
-      epId ≠ target →
-      st.objects[epId]? = some (.endpoint ep) →
-      (ep.receiveQ.head = some tid ∨
-        ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-          st.objects[prev.toObjId]? = some (.tcb prevTcb) ∧
-          TCB.queueNext prevTcb = some tid) →
-      ∃ ep', st'.objects[epId]? = some (.endpoint ep') ∧
-        (ep'.receiveQ.head = some tid ∨
-          ∃ (prev : SeLe4n.ThreadId) (prevTcb : TCB),
-            st'.objects[prev.toObjId]? = some (.tcb prevTcb) ∧
-            TCB.queueNext prevTcb = some tid) := by
-    intro epId tid ep hneEp hEp hWit
-    refine ⟨ep, by rw [hNe _ hneEp]; exact hEp, ?_⟩
-    cases hWit with
-    | inl hHead => exact Or.inl hHead
-    | inr hPrev =>
-        obtain ⟨prev, prevTcb, hPrevT, hPrevN⟩ := hPrev
-        have hnePrev : prev.toObjId ≠ target := by
-          intro hEq
-          have hNone := hDet.tcbNoNext prevTcb (hEq ▸ hPrevT)
-          rw [show TCB.queueNext prevTcb = prevTcb.queueNext from rfl, hNone] at hPrevN
-          cases hPrevN
-        exact Or.inr ⟨prev, prevTcb, by rw [hNe _ hnePrev]; exact hPrevT, hPrevN⟩
-  intro tid tcb hT
-  by_cases hK : tid.toObjId = target
-  · rw [hK] at hT
-    obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
-    obtain ⟨hReady, -⟩ := hFresh
-    rw [hReady]
-    trivial
-  · rw [hNe _ hK] at hT
-    have hPre := hInv tid tcb hT
-    cases hIpc : tcb.ipcState with
-    | blockedOnSend epId =>
-        simp only [hIpc] at hPre
-        obtain ⟨ep, hEp, hWit⟩ := hPre
-        have hneEp : epId ≠ target := by
-          intro hEq
-          exact (hDet.blockedRefsAvoid tid tcb hT).1 (hEq ▸ hIpc)
-        exact hWitness epId tid ep hneEp hEp hWit
-    | blockedOnReceive epId =>
-        simp only [hIpc] at hPre
-        obtain ⟨ep, hEp, hWit⟩ := hPre
-        have hneEp : epId ≠ target := by
-          intro hEq
-          exact (hDet.blockedRefsAvoid tid tcb hT).2.1 (hEq ▸ hIpc)
-        exact hWitnessR epId tid ep hneEp hEp hWit
-    | blockedOnCall epId =>
-        simp only [hIpc] at hPre
-        obtain ⟨ep, hEp, hWit⟩ := hPre
-        have hneEp : epId ≠ target := by
-          intro hEq
-          exact (hDet.blockedRefsAvoid tid tcb hT).2.2 (hEq ▸ hIpc)
-        exact hWitness epId tid ep hneEp hEp hWit
-    | ready => trivial
-    | blockedOnReply ep => trivial
-    | blockedOnNotification n => trivial
-
 private theorem retypeWrite_replyCallerLinkageReciprocal
     {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
     (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
@@ -3437,7 +3136,7 @@ private theorem retypeWrite_replyCallerLinkageReciprocal
     by_cases hK : tid.toObjId = target
     · rw [hK] at hT
       obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hT
-      obtain ⟨-, -, -, -, -, -, hRO0, -⟩ := hFresh
+      obtain ⟨-, -, -, hRO0, -⟩ := hFresh
       rw [hRO0] at hRO
       cases hRO
     · rw [hNe _ hK] at hT
@@ -3472,7 +3171,7 @@ private theorem retypeWrite_pendingReceiveReplyWellFormed
     by_cases hK : tid.toObjId = target
     · rw [hK] at hTobj
       obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hTobj
-      obtain ⟨-, -, -, -, -, -, -, hPRR0, -⟩ := hFresh
+      obtain ⟨-, -, -, -, hPRR0, -⟩ := hFresh
       rw [hPRR0] at hPRR
       cases hPRR
     · rw [hNe _ hK] at hTobj
@@ -3489,13 +3188,13 @@ private theorem retypeWrite_pendingReceiveReplyWellFormed
     by_cases hK1 : tid1.toObjId = target
     · rw [hK1] at hT1obj
       obtain rfl : newObj = .tcb tcb1 := retypeWrite_at_target hAt hT1obj
-      obtain ⟨-, -, -, -, -, -, -, hPRR0, -⟩ := hFresh
+      obtain ⟨-, -, -, -, hPRR0, -⟩ := hFresh
       rw [hPRR0] at hP1
       cases hP1
     · by_cases hK2 : tid2.toObjId = target
       · rw [hK2] at hT2obj
         obtain rfl : newObj = .tcb tcb2 := retypeWrite_at_target hAt hT2obj
-        obtain ⟨-, -, -, -, -, -, -, hPRR0, -⟩ := hFresh
+        obtain ⟨-, -, -, -, hPRR0, -⟩ := hFresh
         rw [hPRR0] at hP2
         cases hP2
       · rw [hNe _ hK1] at hT1obj
@@ -3510,7 +3209,7 @@ private theorem retypeWrite_pendingReceiveReplyWellFormed
     by_cases hK : tid.toObjId = target
     · rw [hK] at hTobj
       obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hTobj
-      obtain ⟨-, -, -, -, -, -, -, hPRR0, -⟩ := hFresh
+      obtain ⟨-, -, -, -, hPRR0, -⟩ := hFresh
       rw [hPRR0] at hPRR
       cases hPRR
     · rw [hNe _ hK] at hTobj
@@ -3521,135 +3220,6 @@ private theorem retypeWrite_pendingReceiveReplyWellFormed
       exact ⟨r, (SystemState.getReply?_eq_some_iff st' rid r).mpr
         (by rw [hNe _ hneR]; exact hRobj), hS⟩
 
-private theorem retypeWrite_dualQueueSystemInvariant
-    {st st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
-    (hAt : st'.objects[target]? = some newObj ∨ st'.objects[target]? = none)
-    (hNe : ∀ oid : SeLe4n.ObjId, oid ≠ target → st'.objects[oid]? = st.objects[oid]?)
-    (hFresh : retypeReplacementFresh newObj)
-    (hDet : erasedTargetDetached st target)
-    (hInv : dualQueueSystemInvariant st) :
-    dualQueueSystemInvariant st' := by
-  obtain ⟨hEpWF, ⟨hFwd, hRev⟩, hAcyclic, hPPair, hHD⟩ := hInv
-  have hIQtrans : ∀ (q : IntrusiveQueue),
-      intrusiveQueueWellFormed q st →
-      (∀ hd, q.head = some hd → hd.toObjId ≠ target) →
-      (∀ tl, q.tail = some tl → tl.toObjId ≠ target) →
-      intrusiveQueueWellFormed q st' := by
-    intro q ⟨hP1, hP2, hP3⟩ hHd hTl
-    refine ⟨hP1, ?_, ?_⟩
-    · intro hd hH
-      obtain ⟨tcbH, hTH, hPnone, hPPHead⟩ := hP2 hd hH
-      exact ⟨tcbH, by rw [hNe _ (hHd hd hH)]; exact hTH, hPnone, hPPHead⟩
-    · intro tl hT
-      obtain ⟨tcbT, hTT, hNnone⟩ := hP3 tl hT
-      exact ⟨tcbT, by rw [hNe _ (hTl tl hT)]; exact hTT, hNnone⟩
-  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_⟩
-  · -- per-endpoint dual-queue well-formedness
-    intro epId ep hEp
-    unfold dualQueueEndpointWellFormed
-    rw [hEp]
-    by_cases hKe : epId = target
-    · rw [hKe] at hEp
-      obtain rfl : newObj = .endpoint ep := retypeWrite_at_target hAt hEp
-      obtain ⟨hSH, hST, hRH, hRT⟩ := hFresh
-      have hFreshIQ : ∀ (q : IntrusiveQueue), q.head = none → q.tail = none →
-          intrusiveQueueWellFormed q st' := by
-        intro q hH hT
-        refine ⟨by rw [hH, hT], ?_, ?_⟩
-        · intro hd h; rw [hH] at h; cases h
-        · intro tl h; rw [hT] at h; cases h
-      exact ⟨hFreshIQ ep.sendQ hSH hST, hFreshIQ ep.receiveQ hRH hRT⟩
-    · rw [hNe _ hKe] at hEp
-      have hPre := hEpWF epId ep hEp
-      unfold dualQueueEndpointWellFormed at hPre
-      rw [hEp] at hPre
-      exact ⟨hIQtrans ep.sendQ hPre.1
-          (fun hd h => hDet.notHead epId ep hd hEp (Or.inl h))
-          (fun tl h => hDet.notTail epId ep tl hEp (Or.inl h)),
-        hIQtrans ep.receiveQ hPre.2
-          (fun hd h => hDet.notHead epId ep hd hEp (Or.inr h))
-          (fun tl h => hDet.notTail epId ep tl hEp (Or.inr h))⟩
-  · -- forward link integrity
-    intro a tcbA hA b hN
-    by_cases hKa : a.toObjId = target
-    · rw [hKa] at hA
-      obtain rfl : newObj = .tcb tcbA := retypeWrite_at_target hAt hA
-      obtain ⟨-, -, hQN, -⟩ := hFresh
-      rw [hQN] at hN
-      cases hN
-    · rw [hNe _ hKa] at hA
-      obtain ⟨tcbB, hB, hBP⟩ := hFwd a tcbA hA b hN
-      have hneB : b.toObjId ≠ target := hDet.notQueueLinked a tcbA b hA hN
-      exact ⟨tcbB, by rw [hNe _ hneB]; exact hB, hBP⟩
-  · -- reverse link integrity
-    intro b tcbB hB a hP
-    by_cases hKb : b.toObjId = target
-    · rw [hKb] at hB
-      obtain rfl : newObj = .tcb tcbB := retypeWrite_at_target hAt hB
-      obtain ⟨-, -, -, hQP, -⟩ := hFresh
-      rw [hQP] at hP
-      cases hP
-    · rw [hNe _ hKb] at hB
-      obtain ⟨tcbA, hA, hAN⟩ := hRev b tcbB hB a hP
-      have hneA : a.toObjId ≠ target := hDet.notPrevLinked b tcbB a hB hP
-      exact ⟨tcbA, by rw [hNe _ hneA]; exact hA, hAN⟩
-  · -- chain acyclicity
-    have hPath : ∀ x y, QueueNextPath st' x y → QueueNextPath st x y := by
-      intro x y h
-      induction h with
-      | single a b tcb hObj hNext =>
-          by_cases hKa : a.toObjId = target
-          · rw [hKa] at hObj
-            obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hObj
-            obtain ⟨-, -, hQN, -⟩ := hFresh
-            rw [show TCB.queueNext tcb = tcb.queueNext from rfl, hQN] at hNext
-            cases hNext
-          · rw [hNe _ hKa] at hObj
-            exact .single a b tcb hObj hNext
-      | cons a mid c tcb hObj hNext _ ih =>
-          by_cases hKa : a.toObjId = target
-          · rw [hKa] at hObj
-            obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hObj
-            obtain ⟨-, -, hQN, -⟩ := hFresh
-            rw [show TCB.queueNext tcb = tcb.queueNext from rfl, hQN] at hNext
-            cases hNext
-          · rw [hNe _ hKa] at hObj
-            exact .cons a mid c tcb hObj hNext ih
-    intro tid hPathTid
-    exact hAcyclic tid (hPath _ _ hPathTid)
-  · -- WS-RR RR8.3: the `queuePPrev`/`queuePrev` pairing.  The replacement is
-    -- pristine (`queuePPrev = none`, which constrains nothing) and every other
-    -- key reads the pre-state.
-    intro tid tcb hTcb
-    by_cases hKt : tid.toObjId = target
-    · rw [hKt] at hTcb
-      obtain rfl : newObj = .tcb tcb := retypeWrite_at_target hAt hTcb
-      -- `v0.35.99`: the pristine replacement is fresh in BOTH back-pointers,
-      -- which `retypeReplacementFresh` has always required — the destructuring
-      -- simply dropped the `queuePrev` component while the arm was vacuous.
-      obtain ⟨-, -, -, hQPrev, hQPP, -⟩ := hFresh
-      exact TCB.queuePPrevAgreesWithPrev_of_pprev_none hQPP hQPrev
-    · rw [hNe _ hKt] at hTcb
-      exact hPPair tid tcb hTcb
-  · -- **PR #897 review**: the fifth conjunct.  The pristine replacement's queues
-    -- are empty, so it contributes no head at all; every other key reads the
-    -- pre-state, where head-disjointness already holds.
-    refine endpointQueueHeadDisjoint_of_freshHeads
-      (freshAt := fun _ _ _ => False) (fun _ _ _ h => h.elim)
-      (fun _ _ _ _ _ h _ => h.elim) (fun k e r hd hEk hHk => ?_) hHD
-    by_cases hKe : k = target
-    · rw [hKe] at hEk
-      obtain rfl : newObj = .endpoint e := retypeWrite_at_target hAt hEk
-      obtain ⟨hSH, hST, hRH, hRT⟩ := hFresh
-      cases r with
-      | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hHk
-          rw [hSH] at hHk; cases hHk
-      | true =>
-          simp only [↓reduceIte] at hHk
-          rw [hRH] at hHk; cases hHk
-    · exact Or.inl ⟨e, by rw [← hNe _ hKe]; exact hEk, hHk⟩
-
 /-- The replacement holds no binding codes, and the erased slot holds none. -/
 private theorem retypeWrite_codes_at_target
     {st' : SystemState} {target : SeLe4n.ObjId} {newObj : KernelObject}
@@ -3659,7 +3229,7 @@ private theorem retypeWrite_codes_at_target
   rcases hAt with hAt | hAt
   · rw [hAt]
     cases newObj with
-    | tcb t => simp [notificationBindingCodes, KernelObject.bindingCodes, hFresh.2.2.2.2.2.2.2.2.2.2.2]
+    | tcb t => simp [notificationBindingCodes, KernelObject.bindingCodes, hFresh.2.2.2.2.2.2.2.2]
     | notification n => simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ThreadId.ofLinkCode, hFresh.2.2.2]
     | _ => rfl
   · rw [hAt]; rfl
@@ -3698,19 +3268,11 @@ private theorem retypeOrEraseWrite_preserves_ipcInvariantFull
     (hInv : ipcInvariantFull st) :
     ipcInvariantFull st' :=
   ⟨retypeWrite_ipcInvariant hAt hNe hFresh hInv.ipcInvariant,
-   retypeWrite_dualQueueSystemInvariant hAt hNe hFresh hDet hInv.dualQueueSystemInvariant,
    retypeWrite_allPendingMessagesBounded hAt hNe hFresh hInv.allPendingMessagesBounded,
    ⟨retypeWrite_notificationBadgesWellFormed hAt hNe hFresh hInv.badgeWellFormed.1,
     retypeWrite_capabilityBadgesWellFormed hAt hNe hFresh hInv.badgeWellFormed.2⟩,
    retypeWrite_blockedThreadsPendingMessageConsistent hAt hNe hFresh
      hInv.blockedThreadsPendingMessageConsistent,
-   retypeWrite_endpointQueueNoDup hAt hNe hFresh hDet hInv.endpointQueueNoDup,
-   retypeWrite_ipcStateQueueMembershipConsistent hAt hNe hFresh hDet
-     hInv.ipcStateQueueMembershipConsistent,
-   retypeWrite_queueNextBlockingConsistent hAt hNe hFresh hDet
-     hInv.queueNextBlockingConsistent,
-   retypeWrite_queueHeadBlockedConsistent hAt hNe hFresh hDet
-     hInv.queueHeadBlockedConsistent,
    retypeWrite_blockedThreadTimeoutConsistent hAt hNe hFresh hDet
      hInv.blockedThreadTimeoutConsistent,
    retypeWrite_donationChainAcyclic hAt hNe hFresh hInv.donationChainAcyclic,
@@ -3721,13 +3283,8 @@ private theorem retypeOrEraseWrite_preserves_ipcInvariantFull
    retypeWrite_pendingReceiveReplyWellFormed hAt hNe hFresh hDet
      hInv.pendingReceiveReplyWellFormed,
    retypeWrite_donationOwnerUnique hAt hNe hFresh hInv.donationOwnerUnique,
-   retypeWrite_endpointQueueTailBlockedConsistent hAt hNe hFresh hDet
-     hInv.endpointQueueTailBlockedConsistent,
-   retypeWrite_queueNextTargetBlocked hAt hNe hFresh hDet hInv.queueNextTargetBlocked,
    retypeWrite_notificationBindingReciprocal hAt hNe hFresh hDet
-     hInv.notificationBindingReciprocal,
-   retypeWrite_endpointQueueLinksOnlyBlocked hAt hNe hFresh
-     hInv.endpointQueueLinksOnlyBlocked⟩
+     hInv.notificationBindingReciprocal⟩
 
 /-- The retype write — one arbitrary-kind object replaced by a pristine one at
 a fully detached slot — preserves the whole `ipcInvariantFull` bundle.  This is
@@ -3745,9 +3302,7 @@ theorem retypeWrite_preserves_ipcInvariantFull
 
 /-- **WS-ZA ZA5.4 part 14: a key that holds no object is detached from
 everything the bundle reads.**  Every reference the bundle constrains names a
-live object — a blocked thread its endpoint (`ipcStateQueueMembershipConsistent`),
-a queue link and a queue boundary their threads (`tcbQueueLinkIntegrity`,
-`intrusiveQueueWellFormed`), a reply link and a stash their replies
+live object — a reply link and a stash their replies
 (`replyCallerLinkageReciprocal`, `pendingReceiveReplyWellFormed`) — so none names
 an empty key, and the pack's clauses about the object at the key are vacuous.
 This is what lets a carve store a fresh object of any kind at its child id. -/
@@ -3761,37 +3316,7 @@ theorem retypeTargetDetached_of_absent {st : SystemState} {target : SeLe4n.ObjId
   refine ⟨fun sc => hNo _, fun t h => absurd h (hNo _), fun t h => absurd h (hNo _),
     fun t h => absurd h (hNo _), fun t h => absurd h (hNo _), fun t h => absurd h (hNo _),
     fun t h => absurd h (hNo _), fun t h => absurd h (hNo _), fun t h => absurd h (hNo _),
-    fun t h => absurd h (hNo _),
-    fun t h => absurd h (hNo _), fun t h => absurd h (hNo _), fun t h => absurd h (hNo _),
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hAbs]; rfl⟩
-  · intro tid tcb hT
-    have hM := hInv.ipcStateQueueMembershipConsistent tid tcb hT
-    refine ⟨fun hS => ?_, fun hR => ?_, fun hC => ?_⟩
-    · rw [hS] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNo _ hEp
-    · rw [hR] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNo _ hEp
-    · rw [hC] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNo _ hEp
-  · intro a tcbA b hA hN
-    obtain ⟨tcbB, hB, -⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.1 a tcbA hA b hN
-    exact hNe _ _ hB
-  · intro b tcbB a hB hP
-    obtain ⟨tcbA, hA, -⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.2 b tcbB hB a hP
-    exact hNe _ _ hA
-  · intro epId ep hd hEp hH
-    have hW := hInv.dualQueueSystemInvariant.endpointsWellFormed epId ep hEp
-    unfold dualQueueEndpointWellFormed at hW
-    rw [hEp] at hW
-    rcases hH with hH | hH
-    · obtain ⟨tcb, hT, -⟩ := hW.1.2.1 hd hH; exact hNe _ _ hT
-    · obtain ⟨tcb, hT, -⟩ := hW.2.2.1 hd hH; exact hNe _ _ hT
-  · intro epId ep tl hEp hTl
-    have hW := hInv.dualQueueSystemInvariant.endpointsWellFormed epId ep hEp
-    unfold dualQueueEndpointWellFormed at hW
-    rw [hEp] at hW
-    rcases hTl with hTl | hTl
-    · obtain ⟨tcb, hT, -⟩ := hW.1.2.2 tl hTl; exact hNe _ _ hT
-    · obtain ⟨tcb, hT, -⟩ := hW.2.2.2 tl hTl; exact hNe _ _ hT
-  · intro tid tcb hT
-    exact tcbQueueChainAcyclic_no_self_loop hInv.dualQueueSystemInvariant.chainAcyclic tid tcb hT
+    fun t h => absurd h (hNo _), fun t h => absurd h (hNo _), ?_, ?_, by rw [hAbs]; rfl⟩
   · intro tid tcb rid hT hRO
     obtain ⟨r, hR, -⟩ := hInv.replyCallerLinkage.1.1 tid tcb rid hT hRO
     exact hNe _ _ hR
@@ -3831,47 +3356,38 @@ theorem passiveObjectQuiescent_bindingCodes {st : SystemState} {x : SeLe4n.ObjId
     | tcb _ => exact absurd hP id
     | _ => rfl
 
-/-- **No thread is queued on a quiescent passive object**: one queued on it
-names an endpoint there (`ipcStateQueueMembershipConsistent`), whose queues are
-empty, so none is blocked on it (`endpointQueues_empty_noneBlocked`). -/
+/-- **No thread is queued on a quiescent passive object**: a thread queued on
+`x` waits on it through the shared links, so the object at `x` holds a ring on
+its side (`waitRingsConsistent.holder`); only an endpoint fits a send, call or
+receive wait, and a quiescent endpoint's word names no waiter, so its ring holds
+no thread (`endpointQueues_empty_noneBlocked`). -/
 theorem passiveObjectQuiescent_notQueuedOn {st : SystemState} {x : SeLe4n.ObjId}
-    (hQ : passiveObjectQuiescent st x = true) (hObjInv : st.objects.invExt)
-    (hInv : ipcInvariantFull st) {tid : SeLe4n.ThreadId} {tcb : TCB}
+    (hQ : passiveObjectQuiescent st x = true) (hRings : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {tcb : TCB}
     (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) : ¬ ipcStateQueuedOn x tcb.ipcState := by
   intro hB
-  have hM := hInv.ipcStateQueueMembershipConsistent tid tcb hT
-  have hEp : ∃ ep, st.objects[x]? = some (.endpoint ep) := by
-    revert hM hB
-    cases tcb.ipcState <;> simp only [ipcStateQueuedOn, false_imp_iff] <;>
-      first
-      | (intro hE hM; subst hE; obtain ⟨ep, hEp, -⟩ := hM; exact ⟨ep, hEp⟩)
-      | trivial
-  obtain ⟨ep, hEp⟩ := hEp
-  obtain ⟨hS, hR⟩ := passiveObjectQuiescent_endpoint hQ hEp
-  exact endpointQueues_empty_noneBlocked hInv hObjInv hEp hS hR hT hB
+  obtain ⟨obj, hO, hF⟩ := hRings.holder hT (ringWait?_of_ipcStateQueuedOn hB)
+  cases obj with
+  | endpoint ep =>
+    exact endpointQueues_empty_noneBlocked hRings hO (passiveObjectQuiescent_endpoint hQ hO) hT hB
+  | _ =>
+    revert hB hF
+    cases tcb.ipcState <;> simp [ipcStateQueuedOn, ThreadIpcState.ringHolderFits]
 
 /-- **A quiescent passive object is detached from everything the bundle
 reads**: it is no thread and no scheduling context, so every clause about the
-object at the key is vacuous; queue links, boundaries and heads name threads,
-so none names it; a thread blocked on it would be queued on it
-(`ipcStateQueueMembershipConsistent`), and its queues are empty
-(`endpointQueues_empty_noneBlocked`); a caller's reply link to it is answered by
+object at the key is vacuous; a caller's reply link to it is answered by
 its caller (`replyCallerLinkage`), and it has none; a receiver's stash of it is
 recorded on it (`pendingReceiveReplyWellFormed`), and it records no live stash;
 and as a notification it is bound to no thread.  Every fact is read off the
 object's own links. -/
 theorem erasedTargetDetached_of_unreferenced {st : SystemState} {x : SeLe4n.ObjId}
     (hP : passiveKernelObject st.objects[x]?) (hQ : passiveObjectQuiescent st x = true)
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st) : erasedTargetDetached st x := by
+    (hInv : ipcInvariantFull st) : erasedTargetDetached st x := by
   have hNo : ∀ t : TCB, st.objects[x]? ≠ some (.tcb t) := fun t h => by rw [h] at hP; exact hP
-  have hNe : ∀ (oid : SeLe4n.ObjId) (t : TCB), st.objects[oid]? = some (.tcb t) → oid ≠ x :=
-    fun oid t h hEq => hNo t (hEq ▸ h)
   have hNoSc : ∀ (s : SeLe4n.SchedContextId) (sc : SchedContext),
       st.objects[s.toObjId]? = some (.schedContext sc) → s.toObjId ≠ x :=
     fun s sc h hEq => by rw [hEq] at h; rw [h] at hP; exact hP
-  have hQueued : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      ¬ ipcStateQueuedOn x tcb.ipcState :=
-    fun _ _ hT => passiveObjectQuiescent_notQueuedOn hQ hObjInv hInv hT
   have hReplyAt : ∀ (rid : SeLe4n.ReplyId) (r : Reply), rid.toObjId = x →
       st.objects[rid.toObjId]? = some (.reply r) →
       r.callerCode = 0 ∧ st.replyStashedAt rid r = false := by
@@ -3882,37 +3398,11 @@ theorem erasedTargetDetached_of_unreferenced {st : SystemState} {x : SeLe4n.ObjI
     have : rid = ⟨x.word⟩ := by rw [← hEq]; rfl
     rw [this]; exact h2
   refine ⟨fun tid tcb scId hT hTB => ?_, fun tid tcb scId owner hT hB => ?_,
-    fun t h => absurd h (hNo _), fun t h => absurd h (hNo _), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    passiveObjectQuiescent_bindingCodes hP hQ⟩
+    fun t h => absurd h (hNo _), ?_, ?_, passiveObjectQuiescent_bindingCodes hP hQ⟩
   · obtain ⟨⟨sc, hSc⟩, -⟩ := hInv.blockedThreadTimeoutConsistent tid tcb scId hT hTB
     exact hNoSc _ _ hSc
   · obtain ⟨⟨sc, hSc, -⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT hB
     exact hNoSc _ _ hSc
-  · intro tid tcb hT
-    refine ⟨fun e => hQueued tid tcb hT ?_, fun e => hQueued tid tcb hT ?_,
-      fun e => hQueued tid tcb hT ?_⟩ <;> rw [e] <;> rfl
-  · intro a tcbA b hA hN
-    obtain ⟨tcbB, hB, -⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.1 a tcbA hA b hN
-    exact hNe _ _ hB
-  · intro b tcbB a hB hPv
-    obtain ⟨tcbA, hA, -⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.2 b tcbB hB a hPv
-    exact hNe _ _ hA
-  · intro epId ep hd hEp hH
-    have hW := hInv.dualQueueSystemInvariant.endpointsWellFormed epId ep hEp
-    unfold dualQueueEndpointWellFormed at hW
-    rw [hEp] at hW
-    rcases hH with hH | hH
-    · obtain ⟨tcb, hT, -⟩ := hW.1.2.1 hd hH; exact hNe _ _ hT
-    · obtain ⟨tcb, hT, -⟩ := hW.2.2.1 hd hH; exact hNe _ _ hT
-  · intro epId ep tl hEp hTl
-    have hW := hInv.dualQueueSystemInvariant.endpointsWellFormed epId ep hEp
-    unfold dualQueueEndpointWellFormed at hW
-    rw [hEp] at hW
-    rcases hTl with hTl | hTl
-    · obtain ⟨tcb, hT, -⟩ := hW.1.2.2 tl hTl; exact hNe _ _ hT
-    · obtain ⟨tcb, hT, -⟩ := hW.2.2.2 tl hTl; exact hNe _ _ hT
-  · intro tid tcb hT
-    exact tcbQueueChainAcyclic_no_self_loop hInv.dualQueueSystemInvariant.chainAcyclic tid tcb hT
   · intro tid tcb rid hT hRO hEq
     obtain ⟨r, hR, hC⟩ := hInv.replyCallerLinkage.1.1 tid tcb rid hT hRO
     have h0 := (hReplyAt rid r hEq hR).1
@@ -3925,26 +3415,16 @@ theorem erasedTargetDetached_of_unreferenced {st : SystemState} {x : SeLe4n.ObjI
 /-- **A retirable thread is detached from everything the bundle reads**: it is
 no endpoint, reply or scheduling context, so no blocked thread, reply link,
 stash, timeout or donation names it (each names a live object of its own
-kind); it is ready and links to no successor (`threadQuiescent`); and no queue
-link or queue boundary names it — a neighbour's link is answered by its own
-(`tcbQueueLinkIntegrity`), which it does not hold, and a queue's ends are
-blocked on the queue (`queueHeadBlockedConsistent`,
-`endpointQueueTailBlockedConsistent`), which it is not. -/
+kind); and it is ready (`threadQuiescent`), so it owns no pending reply. -/
 theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.ObjId}
     (h : threadRetirable st x = true) (hInv : ipcInvariantFull st) :
     erasedTargetDetached st x := by
-  obtain ⟨t, hT, hTid, -, hQ, -⟩ := threadRetirable_parts h
-  obtain ⟨-, -, -, hQN, hQP, -⟩ := threadQuiescent_codes hQ
-  have hReady := threadQuiescent_ipcState hQ
-  have hNoEp : ∀ ep : Endpoint, st.objects[x]? ≠ some (.endpoint ep) := fun ep h' => by
-    rw [hT] at h'; cases h'
+  obtain ⟨t, hT, -, -, hQ, -⟩ := threadRetirable_parts h
   have hNoR : ∀ r : Reply, st.objects[x]? ≠ some (.reply r) := fun r h' => by
     rw [hT] at h'; cases h'
   have hNoSc : ∀ sc : SchedContext, st.objects[x]? ≠ some (.schedContext sc) := fun sc h' => by
     rw [hT] at h'; cases h'
-  have hVal : ∀ b : SeLe4n.ThreadId, b.toObjId = x → b.val = x.val :=
-    fun b hb => congrArg SeLe4n.ObjId.val hb
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro tid tcb scId hT' hTB hEq
     obtain ⟨⟨sc, hSc⟩, -⟩ := hInv.blockedThreadTimeoutConsistent tid tcb scId hT' hTB
     exact hNoSc sc (hEq ▸ hSc)
@@ -3954,35 +3434,6 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
   · intro t' hT' ep hIpc
     rw [hT] at hT'; cases hT'
     rw [threadQuiescent_ipcState hQ] at hIpc; cases hIpc
-  · intro t' hT'
-    rw [hT] at hT'; cases hT'
-    exact threadQuiescent_queueNext hQ
-  · intro tid tcb hT'
-    have hM := hInv.ipcStateQueueMembershipConsistent tid tcb hT'
-    refine ⟨fun hS' => ?_, fun hR => ?_, fun hC => ?_⟩
-    · rw [hS'] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNoEp _ hEp
-    · rw [hR] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNoEp _ hEp
-    · rw [hC] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNoEp _ hEp
-  · intro a tcbA b hA hN hEq
-    obtain ⟨tcbB, hB, hBP⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.1 a tcbA hA b hN
-    rw [hEq, hT] at hB; cases hB
-    unfold TCB.queuePrev at hBP; rw [hQP] at hBP; cases hBP
-  · intro b tcbB a hB hP hEq
-    obtain ⟨tcbA, hA, hAN⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.2 b tcbB hB a hP
-    rw [hEq, hT] at hA; cases hA
-    unfold TCB.queueNext at hAN; rw [hQN] at hAN; cases hAN
-  · intro epId ep hd hEp hH hEq
-    have hB := hInv.queueHeadBlockedConsistent epId ep hd t hEp (hEq ▸ hT)
-    rcases hH with hH | hH
-    · rcases hB.2 hH with e | e <;> rw [hReady] at e <;> cases e
-    · have e := hB.1 hH; rw [hReady] at e; cases e
-  · intro epId ep tl hEp hTl hEq
-    have hB := hInv.endpointQueueTailBlockedConsistent epId ep tl t hEp (hEq ▸ hT)
-    rcases hTl with hTl | hTl
-    · rcases hB.2 hTl with e | e <;> rw [hReady] at e <;> cases e
-    · have e := hB.1 hTl; rw [hReady] at e; cases e
-  · intro tid tcb hT'
-    exact tcbQueueChainAcyclic_no_self_loop hInv.dualQueueSystemInvariant.chainAcyclic tid tcb hT'
   · intro tid tcb rid hT' hRO hEq
     obtain ⟨r, hR, -⟩ := hInv.replyCallerLinkage.1.1 tid tcb rid hT' hRO
     exact hNoR r (hEq ▸ hR)
@@ -3992,7 +3443,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
     exact hNoR r (hEq ▸ (SystemState.getReply?_eq_some_iff st rid r).mp hR)
   · rw [hT]
     simp [notificationBindingCodes, KernelObject.bindingCodes,
-      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.1]
+      (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.1]
 
 /-- A binding read off its codes names the context its context word names. -/
 theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
@@ -4067,8 +3518,7 @@ theorem schedContextRetirable_false_of_tcbNamed {st : SystemState} {x k : SeLe4n
 
 /-- **A retirable scheduling context is detached from everything the bundle
 reads**: it is no thread, endpoint or reply, so every clause about a thread at
-the key is vacuous and no blocked thread, queue link, boundary, reply link or
-stash names it; no thread's timeout names it, since no thread holds a timeout
+the key is vacuous and no reply link or stash names it; no thread's timeout names it, since no thread holds a timeout
 budget (`allTimeoutBudgetsNone`); and no thread's loan names it, since a lent
 context names its borrower back (`donationOwnerValid`) and an admitted one is
 bound to no thread. -/
@@ -4078,52 +3528,17 @@ theorem erasedTargetDetached_of_schedContextRetirable {st : SystemState} {x : Se
     erasedTargetDetached st x := by
   obtain ⟨sc, hT, -⟩ := schedContextRetirable_parts h
   have hSb := schedContextRetirable_boundThread h hT
-  have hNoEp : ∀ ep : Endpoint, st.objects[x]? ≠ some (.endpoint ep) := fun ep h' => by
-    rw [hT] at h'; cases h'
   have hNoR : ∀ r : Reply, st.objects[x]? ≠ some (.reply r) := fun r h' => by
     rw [hT] at h'; cases h'
   have hNo : ∀ t : TCB, st.objects[x]? ≠ some (.tcb t) := fun t h' => by
     rw [hT] at h'; cases h'
-  have hNe : ∀ (oid : SeLe4n.ObjId) (t : TCB), st.objects[oid]? = some (.tcb t) → oid ≠ x :=
-    fun oid t h hEq => hNo t (hEq ▸ h)
-  have hVal : ∀ s : SeLe4n.SchedContextId, s.toObjId = x → s.val = x.val :=
-    fun s hs => congrArg SeLe4n.ObjId.val hs
-  refine ⟨?_, ?_, fun t h => absurd h (hNo _), fun t h => absurd h (hNo _),
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hT]; rfl⟩
+  refine ⟨?_, ?_, fun t h => absurd h (hNo _), ?_, ?_, by rw [hT]; rfl⟩
   · intro tid tcb scId hT' hTB _
     rw [hBudgets tid tcb hT'] at hTB; cases hTB
   · intro tid tcb scId owner hT' hB hEq
     obtain ⟨⟨sc', hS', hb⟩, -⟩ := hInv.donationOwnerValid tid tcb scId owner hT' hB
     rw [hEq, hT] at hS'; cases hS'
     rw [hSb] at hb; cases hb
-  · intro tid tcb hT'
-    have hM := hInv.ipcStateQueueMembershipConsistent tid tcb hT'
-    refine ⟨fun hS' => ?_, fun hR => ?_, fun hC => ?_⟩
-    · rw [hS'] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNoEp _ hEp
-    · rw [hR] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNoEp _ hEp
-    · rw [hC] at hM; obtain ⟨ep, hEp, -⟩ := hM; exact hNoEp _ hEp
-  · intro a tcbA b hA hN
-    obtain ⟨tcbB, hB, -⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.1 a tcbA hA b hN
-    exact hNe _ _ hB
-  · intro b tcbB a hB hPv
-    obtain ⟨tcbA, hA, -⟩ := hInv.dualQueueSystemInvariant.linkIntegrity.2 b tcbB hB a hPv
-    exact hNe _ _ hA
-  · intro epId ep hd hEp hH
-    have hW := hInv.dualQueueSystemInvariant.endpointsWellFormed epId ep hEp
-    unfold dualQueueEndpointWellFormed at hW
-    rw [hEp] at hW
-    rcases hH with hH | hH
-    · obtain ⟨tcb, hT', -⟩ := hW.1.2.1 hd hH; exact hNe _ _ hT'
-    · obtain ⟨tcb, hT', -⟩ := hW.2.2.1 hd hH; exact hNe _ _ hT'
-  · intro epId ep tl hEp hTl
-    have hW := hInv.dualQueueSystemInvariant.endpointsWellFormed epId ep hEp
-    unfold dualQueueEndpointWellFormed at hW
-    rw [hEp] at hW
-    rcases hTl with hTl | hTl
-    · obtain ⟨tcb, hT', -⟩ := hW.1.2.2 tl hTl; exact hNe _ _ hT'
-    · obtain ⟨tcb, hT', -⟩ := hW.2.2.2 tl hTl; exact hNe _ _ hT'
-  · intro tid tcb hT'
-    exact tcbQueueChainAcyclic_no_self_loop hInv.dualQueueSystemInvariant.chainAcyclic tid tcb hT'
   · intro tid tcb rid hT' hRO hEq
     obtain ⟨r, hR, -⟩ := hInv.replyCallerLinkage.1.1 tid tcb rid hT' hRO
     exact hNoR r (hEq ▸ hR)
@@ -4137,11 +3552,11 @@ quiescent and a thread or scheduling context only retirable, and each gives
 the pack. -/
 theorem erasedTargetDetached_of_admitted {st : SystemState} {x : SeLe4n.ObjId}
     (hAdm : finalRetireAdmitted st x = true) (hE : erasableKernelObject st.objects[x]?)
-    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
+    (hInv : ipcInvariantFull st)
     (hBudgets : allTimeoutBudgetsNone st) : erasedTargetDetached st x := by
   by_cases hP : passiveKernelObject st.objects[x]?
   · have hParts := (finalRetireAdmitted.retirable hAdm hP)
-    exact erasedTargetDetached_of_unreferenced hP hParts hObjInv hInv
+    exact erasedTargetDetached_of_unreferenced hP hParts hInv
   · have hK : schedulingKindAt st x = true := by
       rw [schedulingKindAt_iff]
       unfold erasableKernelObject at hE; unfold passiveKernelObject at hP
@@ -4178,7 +3593,7 @@ theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
   have h0 : ipcInvariantFull (eraseRetiredObject st x) := by
     by_cases hP : erasableKernelObject st.objects[x]?
     · exact eraseWrite_preserves_ipcInvariantFull (eraseRetiredObject_self hP hObjInv) ne0
-        (erasedTargetDetached_of_admitted hAdm hP hObjInv hInv hBudgets) hInv
+        (erasedTargetDetached_of_admitted hAdm hP hInv hBudgets) hInv
     · rw [eraseRetiredObject_of_not st x hP]; exact hInv
   obtain ⟨hExt, -, -, -, hW⟩ := retireMemoryObject_frame ec x _ i0 room0
   exact ⟨ipcInvariantFull_of_memoryKindWrite
@@ -4208,7 +3623,7 @@ theorem CarveRequest.object_replacementFresh (childId : SeLe4n.ObjId)
   cases req <;>
     simp [CarveRequest.object, retypeReplacementFresh, carvedTcb, carvedCNode, CNode.lookup,
       CNode.slots_ofSlots, slotListGet_nil, Reply.empty,
-      TCB.spaceSlotCaps, Endpoint.ofQueues]
+      TCB.spaceSlotCaps]
 
 /-- **WS-BP BP7.1, every kind since WS-ZA ZA5.4 part 14**: a carve out of an
 untyped preserves the bundle: the fresh object — pristine whatever its kind (`CarveRequest.object_replacementFresh`)
@@ -4297,50 +3712,19 @@ private theorem removeRunnableFromAllCores_id_of_descheduled
 -- target's own binding, so the pack's two clauses reduce it to the identity
 -- directly (`cancelDonationArmOnCore_of_unbound`).
 
-/-- A thread with no queue links needs no splice — the patch is the identity. -/
-private theorem spliceOutMidQueueNode_id_of_unlinked
+/-- The victim waits on no endpoint, so the targeted dequeue is the identity: it
+reads the endpoint the victim's own state names, and there is none. -/
+private theorem removeFromEndpointWaitQueue_id_of_no_waits
     (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hLinks : ∀ tcbX : TCB, lookupTcb st tid = some tcbX →
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none) :
-    spliceOutMidQueueNode st tid = st := by
-  unfold spliceOutMidQueueNode
-  cases hLk : lookupTcb st tid with
+    (hNoWait : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.ipcState.ringWait? = none) :
+    removeFromEndpointWaitQueue st tid = st := by
+  unfold removeFromEndpointWaitQueue
+  cases hT : st.getTcb? tid with
   | none => rfl
-  | some tcbX =>
-      obtain ⟨hPrev, hNext⟩ := hLinks tcbX hLk
-      simp only [hPrev, hNext]
-
-/-- No endpoint boundary slot holds the victim, so the boundary sweep is the
-literal identity. -/
-private theorem removeFromAllEndpointQueues_id_of_unqueued
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hObjInv : st.objects.invExt)
-    (hLinks : ∀ tcbX : TCB, lookupTcb st tid = some tcbX →
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none)
-    (hBoundary : ∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
-      st.objects[oid]? = some (.endpoint ep) →
-      ep.sendQ.head ≠ some tid ∧ ep.sendQ.tail ≠ some tid ∧
-      ep.receiveQ.head ≠ some tid ∧ ep.receiveQ.tail ≠ some tid) :
-    removeFromAllEndpointQueues st tid = st := by
-  unfold removeFromAllEndpointQueues
-  rw [spliceOutMidQueueNode_id_of_unlinked st tid hLinks]
-  exact ObjectStore.fold_preserves_of_lookup st.objects st _ (· = st) hObjInv rfl
-    (fun acc oid obj hGet hAcc => by
-      rw [hAcc]
-      cases obj with
-      | endpoint ep =>
-          have hEp : st.objects[oid]? = some (.endpoint ep) := by
-            exact hGet
-          obtain ⟨h1, h2, h3, h4⟩ := hBoundary oid ep hEp
-          have hG : (ep.sendQ.head == some tid || ep.sendQ.tail == some tid
-              || ep.receiveQ.head == some tid || ep.receiveQ.tail == some tid) = false := by
-            simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]
-            exact ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
-          simp only [SystemState.getEndpointWitnessed?_eq_some
-            ((SystemState.getEndpoint?_eq_some_iff st oid ep).mpr hEp), hG]
-          rfl
-      | tcb _ | notification _ | cnode _ | vspaceRoot _ | untyped _
-      | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => rfl)
+  | some tcb =>
+    have h := hNoWait tcb hT
+    simp only
+    cases hS : tcb.ipcState <;> rw [hS] at h <;> first | rfl | cases h
 
 /-- The victim waits on no notification, so the wait-list removal is the
 literal identity: it reads the queue the victim's own state names, and there
@@ -4368,19 +3752,10 @@ private theorem removeFromNotificationWaitQueue_id_of_no_waits
 identity, on any state sharing the pre-state's objects and scheduler. -/
 private theorem cleanupTcbReferences_id_of_detached
     (st : SystemState) (target : SeLe4n.ObjId) (tcb : TCB)
-    (hObjInv : st.objects.invExt)
     (hObj : st.objects[target]? = some (.tcb tcb))
     (hDet : retypeTargetDetached st target)
     (stX : SystemState) (hO : stX.objects = st.objects) (hS : stX.scheduler = st.scheduler) :
     cleanupTcbReferences stX tcb.tid = stX := by
-  have hLkT : ∀ tcbX : TCB, lookupTcb stX tcb.tid = some tcbX → tcbX = tcb := by
-    intro tcbX hLk
-    unfold lookupTcb SystemState.getTcb? at hLk
-    split at hLk
-    · cases hLk
-    · rw [hO, hDet.tcbSelfId tcb hObj, hObj] at hLk
-      simp only [Option.some.injEq] at hLk
-      exact hLk.symm
   unfold cleanupTcbReferences
   dsimp only
   rw [removeRunnableFromAllCores_id_of_descheduled stX tcb.tid
@@ -4388,26 +3763,15 @@ private theorem cleanupTcbReferences_id_of_detached
       rw [(SystemState.RunCoresAgree.of_objects hO).queuedOn]
       exact (hDet.tcbDescheduled tcb hObj c).2.1)
     (fun c => by rw [hS]; exact (hDet.tcbDescheduled tcb hObj c).2.2)]
-  rw [removeFromAllEndpointQueues_id_of_unqueued stX tcb.tid (hO ▸ hObjInv)
-    (fun tcbX hLk => by
-      obtain rfl := hLkT tcbX hLk
-      exact ⟨hDet.tcbNoPrev tcbX hObj, hDet.tcbNoNext tcbX hObj⟩)
-    (fun oid ep hEp => by
-      rw [hO] at hEp
-      have hSelf := hDet.tcbSelfId tcb hObj
-      refine ⟨?_, ?_, ?_, ?_⟩ <;>
-        · intro hBad
-          first
-            | exact hDet.notHead oid ep tcb.tid hEp (Or.inl hBad) hSelf
-            | exact hDet.notHead oid ep tcb.tid hEp (Or.inr hBad) hSelf
-            | exact hDet.notTail oid ep tcb.tid hEp (Or.inl hBad) hSelf
-            | exact hDet.notTail oid ep tcb.tid hEp (Or.inr hBad) hSelf)]
+  have hNoWait : ∀ tcbX : TCB, stX.getTcb? tcb.tid = some tcbX → tcbX.ipcState.ringWait? = none := by
+    intro tcbX hLk
+    have hRaw := (SystemState.getTcb?_eq_some_iff stX tcb.tid tcbX).mp hLk
+    rw [hO, hDet.tcbSelfId tcb hObj, hObj] at hRaw
+    cases hRaw
+    exact hDet.tcbNotWaiter _ hObj
+  rw [removeFromEndpointWaitQueue_id_of_no_waits stX tcb.tid hNoWait]
   exact removeFromNotificationWaitQueue_id_of_no_waits stX tcb.tid
-    (fun tcbX hLk => by
-      have hRaw := (SystemState.getTcb?_eq_some_iff stX tcb.tid tcbX).mp hLk
-      rw [hO, hDet.tcbSelfId tcb hObj, hObj] at hRaw
-      cases hRaw
-      exact hDet.tcbNotWaiter _ hObj)
+    (fun tcbX hLk oid hB => by have h := hNoWait tcbX hLk; rw [hB] at h; cases h)
 
 /-- Under the detachment pack a successful pre-retype cleanup changes neither
 the object store nor the scheduler, up to derivation-link words: the sweeps are
@@ -4417,7 +3781,6 @@ bundle's read set, and a CNode target's slots leave the tree through a run of
 link writes (`linkReach`) from a state with the pre-state's objects. -/
 theorem lifecyclePreRetypeCleanup_detached_frame
     (st stClean : SystemState) (target : SeLe4n.ObjId) (currentObj newObj : KernelObject)
-    (hObjInv : st.objects.invExt)
     (hObj : st.objects[target]? = some currentObj)
     (hDet : retypeTargetDetached st target)
     (hStep : lifecyclePreRetypeCleanup st target currentObj newObj = .ok stClean) :
@@ -4456,7 +3819,7 @@ theorem lifecyclePreRetypeCleanup_detached_frame
           ↓reduceIte] at hB
         split at hB <;> cases hB
       have hC0 : completeHeldYield st tcb.scBindingScCode = st := by rw [h0]; rfl
-      rw [hC0, cleanupTcbReferences_id_of_detached st target tcb hObjInv hObj hDet
+      rw [hC0, cleanupTcbReferences_id_of_detached st target tcb hObj hDet
         st rfl rfl] at hStep
       have hY : cancelYieldTo st tcb.tid = st := by
         unfold cancelYieldTo
@@ -4515,13 +3878,10 @@ theorem lifecyclePreRetypeCleanup_detached_frame
 -- ============================================================================
 
 /-- The IPC-side quiescent shape a suspended thread is left in (and the shape
-the resume path re-enters from): `.ready`, no intrusive queue links, no
-stashed receive reply.  Pre-state facts, dischargeable before the step. -/
+the resume path re-enters from): `.ready`, no stashed receive reply, no
+pending message and no timeout budget.  Pre-state facts, dischargeable before the step. -/
 structure threadIpcFieldsQuiescent (st : SystemState) (tid : SeLe4n.ThreadId) : Prop where
   ready : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.ipcState = .ready
-  noNext : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.queueNext = none
-  noPrev : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.queuePrev = none
-  noPPrev : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.queuePPrev = none
   noStash : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.pendingReceiveReply = none
   noPendingMsg : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.pendingMessage = none
   noBudget : ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.timeoutBudget = none
@@ -4547,9 +3907,6 @@ private theorem restoreToReady_getElem_eq_of_quiescent
       -- reaches this proof instead of leaving it quietly weaker.
       have hSame : tcb.restoredToReady = tcb := by
         have h1 := (TCB.ipcState_eq_ready_iff _).1 (hQ.ready tcb hLk)
-        have h2 := hQ.noNext tcb hLk
-        have h3 := hQ.noPrev tcb hLk
-        have h4 := hQ.noPPrev tcb hLk
         have h5 := hQ.noStash tcb hLk
         have h6 := (TCB.pendingFault_eq_none_iff _).1 (hNoFault tcb hLk)
         cases tcb
@@ -4588,7 +3945,7 @@ private theorem resumeReadyMidState_preserves_ipcInvariantFull
         { t with threadState := .Restart }
         hObjInv1 hInv1
         ((SystemState.getTcb?_eq_some_iff _ tid t).mp hLk)
-        rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl rfl
 
 /-- Enqueueing an already-`.ready` thread rewrites its TCB to itself and grows
 one run queue — the bundle transports, since it reads no run-queue link. -/
@@ -4734,14 +4091,14 @@ theorem retirePendingFaultForResume_preserves_ipcInvariantFull
             exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid tcb
               (tcb.setPendingFault none) hObjInv hInv
               ((SystemState.getTcb?_eq_some_iff st tid tcb).mp hT)
-              rfl rfl rfl rfl rfl rfl rfl rfl rfl
+              rfl rfl rfl rfl rfl rfl
           · unfold applyFaultRestart
             rw [SystemState.updateTcb_eq_of_some hT]
             exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull st tid tcb
               ((tcb.withRestartFrame (Architecture.faultRestartFrameOfContext tf.context)).setPendingFault
                   none) hObjInv hInv
               ((SystemState.getTcb?_eq_some_iff st tid tcb).mp hT)
-              rfl rfl rfl rfl rfl rfl rfl rfl rfl
+              rfl rfl rfl rfl rfl rfl
 
 /-- Review round (PR #887): and the object-store invariant. -/
 theorem retirePendingFaultForResume_preserves_objects_invExt
@@ -4781,11 +4138,10 @@ theorem threadIpcFieldsQuiescent_retirePendingFaultForResume
             split
             · exact discardPendingFault_getTcb?_self st tid tcb hT hObjInv
             · exact applyFaultRestart_pc st tid _ tcb hT hObjInv
-          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro tcb' hT' <;> rw [hPost] at hT' <;>
+          refine ⟨?_, ?_, ?_, ?_⟩ <;> intro tcb' hT' <;> rw [hPost] at hT' <;>
             cases hT' <;> split <;>
             first
-              | exact hQ.ready tcb hT | exact hQ.noNext tcb hT | exact hQ.noPrev tcb hT
-              | exact hQ.noPPrev tcb hT | exact hQ.noStash tcb hT
+              | exact hQ.ready tcb hT | exact hQ.noStash tcb hT
               | exact hQ.noPendingMsg tcb hT | exact hQ.noBudget tcb hT
 
 /-- **WS-BP BP7.2**: recording physical writes touches only the ledger, which
@@ -4915,7 +4271,7 @@ theorem threadSlotCopied_preserves_ipcInvariantFull {st : SystemState} {tid : Se
     refine cdtRecord_bundle_frame _ _ _ _ (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) ?_
     rw [SystemState.updateTcb_eq_of_some hT']
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t' _ hI hD
-      ((SystemState.getTcb?_eq_some_iff _ tid t').mp hT') rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      ((SystemState.getTcb?_eq_some_iff _ tid t').mp hT') rfl rfl rfl rfl rfl rfl
 
 /-- A slot set from a filled source keeps the thread stored: its slot then
 holds a capability, so the retire after the copy cannot take the thread. -/
@@ -4969,8 +4325,7 @@ private theorem clearPendingState_getElem_eq_of_quiescent
     (st : SystemState) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hFields : ∀ tcbX : TCB, st.getTcb? tid = some tcbX →
-      tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none ∧
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none ∧ tcbX.queuePPrev = none) :
+      tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none) :
     ∀ oid : SeLe4n.ObjId,
       (Lifecycle.Suspend.clearPendingState st tid).objects[oid]? = st.objects[oid]? := by
   intro oid
@@ -4980,8 +4335,8 @@ private theorem clearPendingState_getElem_eq_of_quiescent
   | some tcb =>
       rw [SystemState.updateTcb_eq_of_some hLk]
       dsimp only
-      obtain ⟨h1, h2, h3, h4, h5⟩ := hFields tcb hLk
-      have hSame : ({ tcb with pendingMessage := none, timeoutBudget := none, queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .detached } : TCB) = tcb := by
+      obtain ⟨h1, h2⟩ := hFields tcb hLk
+      have hSame : ({ tcb with pendingMessage := none, timeoutBudget := none } : TCB) = tcb := by
         cases tcb
         simp_all
       rw [hSame]
@@ -5065,7 +4420,7 @@ theorem cancelBoundDonationOnCore_view_preserves_ipcInvariantFull
       refine ipcInvariantFull_of_schedBindingRewrite st _ tid scId tcb
         { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 } sc
         { sc with boundThreadCode := 0, isActive := false } hInv hStored ?_ hScPre ?_ ?_
-        rfl rfl rfl rfl rfl rfl rfl rfl (Or.inr ⟨rfl, hScBack, rfl⟩)
+        rfl rfl rfl rfl rfl (Or.inr ⟨rfl, hScBack, rfl⟩)
       · show ((st.objects.insert scId.toObjId (KernelObject.schedContext { sc with boundThreadCode := 0, isActive := false })).insert tid.toObjId (KernelObject.tcb { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }))[tid.toObjId]? = some (KernelObject.tcb { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 })
         exact ObjectStore.getElem?_insert_self _ _ _ hObjInv1
       · show ((st.objects.insert scId.toObjId (KernelObject.schedContext { sc with boundThreadCode := 0, isActive := false })).insert tid.toObjId (KernelObject.tcb { tcb with scBindingScCode := 0, scBindingOwnerCode := 0 }))[scId.toObjId]? = some (KernelObject.schedContext { sc with boundThreadCode := 0, isActive := false })
@@ -5097,14 +4452,12 @@ private theorem suspendClearStore_preserves_ipcInvariantFull
     (stR2 : SystemState) (tid : SeLe4n.ThreadId)
     (hObjInvR : stR2.objects.invExt)
     (hShapeR : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
-      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none ∧
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none ∧ tcbX.queuePPrev = none)
+      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none)
     (hInvR : ipcInvariantFull stR2) :
     ipcInvariantFull ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }) ∧
     ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }).objects.invExt := by
   have hFields : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
-      tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none ∧
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none ∧ tcbX.queuePPrev = none :=
+      tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none :=
     fun tcbX hX => (hShapeR tcbX hX).2
   have hEq := clearPendingState_getElem_eq_of_quiescent stR2 tid hObjInvR hFields
   have hObjInvC : (Lifecycle.Suspend.clearPendingState stR2 tid).objects.invExt := by
@@ -5121,7 +4474,7 @@ private theorem suspendClearStore_preserves_ipcInvariantFull
           (Lifecycle.Suspend.clearPendingState stR2 tid) tid tcb2
           { tcb2 with threadState := .Inactive } hObjInvC hInvC
           ((SystemState.getTcb?_eq_some_iff _ tid tcb2).mp hLkC)
-          rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          rfl rfl rfl rfl rfl rfl
       · exact ObjectStore.invExt_insert _ _ _ hObjInvC
 
 /-- WS-RR RR8.6: descheduling a thread at a pre-resolved placement preserves
@@ -5143,14 +4496,12 @@ private theorem suspendDescheduleTail_shape
     (stD : SystemState) (tid : SeLe4n.ThreadId) (placed : Option CoreId)
     (hObjInvD : stD.objects.invExt)
     (hShape : ∀ tcbX : TCB, stD.getTcb? tid = some tcbX →
-      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none ∧
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none ∧ tcbX.queuePPrev = none)
+      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none)
     (hInvD : ipcInvariantFull stD) :
     ipcInvariantFull (descheduleAt stD tid placed) ∧
     (descheduleAt stD tid placed).objects.invExt ∧
     (∀ tcbX : TCB, (descheduleAt stD tid placed).getTcb? tid = some tcbX →
-      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none ∧
-      tcbX.queuePrev = none ∧ tcbX.queueNext = none ∧ tcbX.queuePPrev = none) := by
+      tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧ tcbX.timeoutBudget = none) := by
   refine ⟨descheduleAt_preserves_ipcInvariantFull stD tid placed hInvD, ?_, ?_⟩
   · unfold descheduleAt
     cases placed with
@@ -5190,7 +4541,7 @@ theorem cancelYieldTo_preserves_ipcInvariantFull (st : SystemState) (tid : SeLe4
         rw [SystemState.updateSchedContext_getTcb? _ _ _ hObjInv]; exact hT
       rw [SystemState.updateTcb_eq_of_some hT1]
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t _ hO1 hInv1
-        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT1) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT1) rfl rfl rfl rfl rfl rfl
   · exact hInv
 
 /-- A thread rewritten in its yield-to code and registers alone keeps the bundle:
@@ -5207,8 +4558,7 @@ theorem updateTcb_yieldWrite_preserves_ipcInvariantFull (st : SystemState)
     rw [SystemState.updateTcb_eq_of_some hT]
     have e := hf t
     exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t _ hObjInv hInv
-      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
-      (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
+      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl) (by rw [e] <;> rfl)
       (by rw [e] <;> rfl)
 
 /-- A context rewritten keeping its bound thread keeps the bundle. -/
@@ -5377,12 +4727,10 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
         unfold Lifecycle.Suspend.clearPendingStateValid at hStep
         have hShapeD : ∀ tcbX : TCB, st.getTcb? vtid.val = some tcbX →
             tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none ∧
-            tcbX.timeoutBudget = none ∧ tcbX.queuePrev = none ∧
-            tcbX.queueNext = none ∧ tcbX.queuePPrev = none := fun tcbX hX => by
+            tcbX.timeoutBudget = none := fun tcbX hX => by
           rw [hLk] at hX
           obtain rfl : tcb = tcbX := Option.some.inj hX
-          exact ⟨hReady, hQ.noPendingMsg tcb hLk, hQ.noBudget tcb hLk, hQ.noPrev tcb hLk,
-            hQ.noNext tcb hLk, hQ.noPPrev tcb hLk⟩
+          exact ⟨hReady, hQ.noPendingMsg tcb hLk, hQ.noBudget tcb hLk⟩
         obtain ⟨hInv2, hObjInv2, hShape2⟩ := suspendDescheduleTail_shape st vtid.val
           (placedCoreOf? st vtid.val) hObjInv hShapeD hInv
         obtain ⟨hInvI, hObjInvI⟩ := suspendClearStore_preserves_ipcInvariantFull _ vtid.val

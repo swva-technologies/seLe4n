@@ -330,20 +330,9 @@ theorem notificationWaitOnCore_block_path_NI_smp
 -- module's import closure, so the predicate had one owner that one of its two
 -- askers could not reach.  The predicate moves; its consumers below stay.
 
-/-- **WS-RR RR7.22**: an endpoint splice confined to high objects is invisible,
-and leaves the object store's external invariant intact.
-
-The theorem the SM6 plan's tracked-debt item 1 names as its engine and the
-register's finding 3 names as the engine of the bound-delivery
-non-interference.  Both halves are proved together because the chain needs
-them together: each projection step's hypothesis is the *previous* state's
-`invExt`, so carrying the projection alone would leave every step but the first
-unprovable.
-
-The case analysis mirrors `endpointQueueRemoveDual_frame`'s — deliberately, so
-the two stay comparable — but cannot reuse it: that combinator's store
-hypotheses are unconditional in the key, and a projection is preserved only at
-a **high** key.  That difference is the whole content of this lemma. -/
+/-- **WS-RR RR7.22, WS-WQ**: an endpoint ring removal confined to high objects
+is invisible, and leaves the object store's external invariant intact: the
+kernel step over `endpointQueueRemove_preserves_projection_and_invExt`. -/
 theorem endpointQueueRemoveDual_preserves_projection_and_invExt
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
@@ -353,151 +342,15 @@ theorem endpointQueueRemoveDual_preserves_projection_and_invExt
     (hStep : endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st
       ∧ st'.objects.invExt := by
-  obtain ⟨hEp, hTid, hNbr⟩ := hHigh
-  -- The two step shapes, packaged so each leaf is a chain rather than a
-  -- re-derivation.  `hS` is an endpoint store (always at `endpointId`, always
-  -- high); `hL` is a queue-link write at a thread the caller has labelled.
-  have hS : ∀ (s s' : SystemState) (obj : KernelObject), s.objects.invExt →
-      storeObject endpointId obj s = .ok ((), s') →
-      projectState ctx observer s' = projectState ctx observer s ∧ s'.objects.invExt :=
-    fun s s' obj hi h =>
-      ⟨storeObject_preserves_projection ctx observer s s' endpointId obj hEp hi h,
-       storeObject_preserves_objects_invExt s s' endpointId obj hi h⟩
-  have hL : ∀ (s s' : SystemState) (t : SeLe4n.ThreadId)
-      (qp : Option SeLe4n.ThreadId) (qpp : Option QueuePPrev) (qn : Option SeLe4n.ThreadId),
-      objectObservable ctx observer t.toObjId = false → s.objects.invExt →
-      storeTcbQueueLinks s t qp qpp qn = .ok s' →
-      projectState ctx observer s' = projectState ctx observer s ∧ s'.objects.invExt :=
-    fun s s' t qp qpp qn ht hi h =>
-      ⟨storeTcbQueueLinks_preserves_projection ctx observer s s' t qp qpp qn ht hi h,
-       storeTcbQueueLinks_preserves_objects_invExt s s' t qp qpp qn hi h⟩
-  unfold endpointQueueRemoveDual dualQueueRemovalEnabled dualQueueRemovalGuard SystemState.getObject? at hStep
-  revert hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp
-    | endpoint ep =>
-      simp only []
-      cases hLookup : lookupTcb st tid with
-      | none => simp
-      | some tcb =>
-        obtain ⟨hPrevHigh, hNextHigh⟩ := hNbr tcb hLookup
-        simp only []
-        cases hPPrev : tcb.queuePPrev with
-        | none => simp
-        | some pprev =>
-          simp only []
-          generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q
-          -- `v0.35.59`: `cases pprev` precedes the `split`.  `dualQueueRemovalEnabled`
-          -- carries the guard, whose own `match pprev` the unfold puts inside the
-          -- `if` condition, so `split` would take it before the `if`.
-          cases pprev with
-            | endpointHead =>
-              simp only []
-              split
-              · simp
-              · cases hStore1 : storeObject endpointId _ st with
-                | error e => simp
-                | ok pair1 =>
-                simp only []; cases hNext : tcb.queueNext with
-                | none =>
-                  simp only []
-                  cases hStore2 : storeObject endpointId _ pair1.2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []
-                  cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    obtain ⟨e1, i1⟩ := hS _ _ _ hObjInv hStore1
-                    obtain ⟨e2, i2⟩ := hS _ _ _ i1 hStore2
-                    obtain ⟨e3, i3⟩ := hL _ _ _ _ _ _ hTid i2 hFinal
-                    exact ⟨e3.trans (e2.trans e1), i3⟩
-                | some nextTid =>
-                  simp only []
-                  cases hLookupN : lookupTcb pair1.2 nextTid with
-                  | none => simp
-                  | some nextTcb =>
-                  simp only []
-                  cases hLink : storeTcbQueueLinks pair1.2 nextTid _ _ nextTcb.queueNext with
-                  | error e => simp
-                  | ok st2 =>
-                  simp only []; cases hStore2 : storeObject endpointId _ st2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []
-                  cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    obtain ⟨e1, i1⟩ := hS _ _ _ hObjInv hStore1
-                    obtain ⟨e2, i2⟩ := hL _ _ _ _ _ _ (hNextHigh nextTid hNext) i1 hLink
-                    obtain ⟨e3, i3⟩ := hS _ _ _ i2 hStore2
-                    obtain ⟨e4, i4⟩ := hL _ _ _ _ _ _ hTid i3 hFinal
-                    exact ⟨e4.trans (e3.trans (e2.trans e1)), i4⟩
-            | tcbNext prevTid =>
-              dsimp only
-              split
-              · simp
-              · cases hLookupP : lookupTcb st prevTid with
-                | none => simp
-                | some prevTcb =>
-                dsimp only [hLookupP]; split
-                · simp
-                · rename_i _ _ stAp heqAp
-                  split at heqAp
-                  · simp at heqAp
-                  · cases hLink0 : storeTcbQueueLinks st prevTid prevTcb.queuePrev
-                        prevTcb.queuePPrev tcb.queueNext with
-                    | error e => simp [hLink0] at heqAp
-                    | ok stPrev =>
-                    simp [hLink0] at heqAp; subst heqAp
-                    have hPrev : objectObservable ctx observer prevTid.toObjId = false :=
-                      hPrevHigh prevTid (by rw [hPPrev])
-                    cases hNext : tcb.queueNext with
-                    | none =>
-                      dsimp only [hNext]
-                      cases hStore2 : storeObject endpointId _ stPrev with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]
-                      cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        obtain ⟨e1, i1⟩ := hL _ _ _ _ _ _ hPrev hObjInv hLink0
-                        obtain ⟨e2, i2⟩ := hS _ _ _ i1 hStore2
-                        obtain ⟨e3, i3⟩ := hL _ _ _ _ _ _ hTid i2 hFinal
-                        exact ⟨e3.trans (e2.trans e1), i3⟩
-                    | some nextTid =>
-                      dsimp only [hNext]
-                      cases hLookupN : lookupTcb stPrev nextTid with
-                      | none => simp
-                      | some nextTcb =>
-                      dsimp only [hLookupN]
-                      cases hLink : storeTcbQueueLinks stPrev nextTid _ _ nextTcb.queueNext with
-                      | error e => simp
-                      | ok st2 =>
-                      dsimp only [hLink]
-                      cases hStore2 : storeObject endpointId _ st2 with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]
-                      cases hFinal : storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        obtain ⟨e1, i1⟩ := hL _ _ _ _ _ _ hPrev hObjInv hLink0
-                        obtain ⟨e2, i2⟩ := hL _ _ _ _ _ _ (hNextHigh nextTid hNext) i1 hLink
-                        obtain ⟨e3, i3⟩ := hS _ _ _ i2 hStore2
-                        obtain ⟨e4, i4⟩ := hL _ _ _ _ _ _ hTid i3 hFinal
-                        exact ⟨e4.trans (e3.trans (e2.trans e1)), i4⟩
+  unfold endpointQueueRemoveDual at hStep
+  cases h : endpointQueueRemove endpointId isReceiveQ tid st with
+  | error e => rw [h] at hStep; cases hStep
+  | ok s =>
+    rw [h] at hStep
+    simp only [Except.map, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
+    subst hStep
+    exact endpointQueueRemove_preserves_projection_and_invExt ctx observer st s endpointId
+      isReceiveQ tid hHigh hObjInv h
 
 /-- **WS-RR RR7.22**: the projection half on its own — the name the SM6 plan
 and the register both cite. -/

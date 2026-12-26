@@ -48,20 +48,6 @@ structure TCB where
       scheduler's own `configDefaultTimeSlice` on expiry. Default value matches seL4's CONFIG_TIMER_TICK_MS-based
       quantum. -/
   timeSlice : Nat := 5
-  /-- WS-E4/M-01 intrusive queue linkage, stored as a scalar code
-      (the thread's id itself, `SeLe4n.ThreadId.linkCode`) and read through
-      `TCB.queuePrev`.  A code of
-      `0` (`none`) means detached from every intrusive wait queue. -/
-  queuePrevCode : UInt64 := 0
-  /-- Pointer-to-previous-link metadata (`v0.12.1`, O(1) arbitrary removal),
-      stored as a tag (`QueuePPrevTag`) and, for `tcbNext`, the thread's id
-      in `queuePPrevThread`; read through `TCB.queuePPrev`.  `endpointHead` means this node is referenced by its
-      queue's head; `tcbNext prevTid` means it is referenced by
-      `prevTid.queueNext`.  Cleared when detached. -/
-  queuePPrevTag : QueuePPrevTag := .detached
-  /-- The successor link, stored as a scalar code and read through
-      `TCB.queueNext`. -/
-  queueNextCode : UInt64 := 0
   /-- WS-F1: Pending IPC message for transfer during endpoint rendezvous.
       Stored in the sender's TCB while blocked; transferred to the receiver
       on handshake/dequeue. `none` = no pending message. -/
@@ -316,9 +302,6 @@ structure TCB where
       or `GrantReply`; a fault sender records its handler capability's
       `Grant || GrantReply` here. -/
   ipcCanGrantReply : Bool := false
-  /-- The thread a `tcbNext` back-pointer names (`queuePPrevTag`), as its id;
-      read only when the tag is `tcbNext`. -/
-  queuePPrevThread : UInt64 := 0
   /-- The previous run leader in the wait queue this thread is on, as a link
       word: the queue's waiters of one priority form a run, the first waiter
       of each run is its leader, and the leaders are linked in a ring of their
@@ -790,18 +773,6 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 @[simp] theorem TCB.setIpcState_timeSlice (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).timeSlice = t.timeSlice := rfl
 
-@[simp] theorem TCB.setIpcState_queuePrevCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).queuePrevCode = t.queuePrevCode := rfl
-
-@[simp] theorem TCB.setIpcState_queuePPrevTag (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).queuePPrevTag = t.queuePPrevTag := rfl
-
-@[simp] theorem TCB.setIpcState_queuePPrevThread (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).queuePPrevThread = t.queuePPrevThread := rfl
-
-@[simp] theorem TCB.setIpcState_queueNextCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).queueNextCode = t.queueNextCode := rfl
-
 @[simp] theorem TCB.setIpcState_pendingMessage (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).pendingMessage = t.pendingMessage := rfl
 
@@ -859,32 +830,31 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 @[simp] theorem TCB.setIpcState_runNextCode (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).runNextCode = t.runNextCode := rfl
 
-
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).cspaceRoot =
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).cspaceRoot =
       TCB.spaceCellObject (f4.view[0]'(by simp)) := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).vspaceRoot =
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).vspaceRoot =
       TCB.spaceCellObject (f4.view[1]'(by simp)) := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
     ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
@@ -908,33 +878,9 @@ theorem TCB.ipcStateCode_eq_one_iff (t : TCB) :
      simp only [ThreadIpcState.codesAre, Bool.and_eq_true, beq_iff_eq] at this
      exact this.1⟩
 
-/-- The predecessor link, read from its scalar code (`TCB.queuePrevCode`). -/
-@[inline] def TCB.queuePrev (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofLinkCode t.queuePrevCode
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- The back-pointer, read from its tag and thread word (`TCB.queuePPrevTag`,
-`TCB.queuePPrevThread`). -/
-@[inline] def TCB.queuePPrev (t : TCB) : Option QueuePPrev :=
-  QueuePPrev.ofTag t.queuePPrevTag t.queuePPrevThread
-
-/-- The successor link, read from its scalar code (`TCB.queueNextCode`). -/
-@[inline] def TCB.queueNext (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofLinkCode t.queueNextCode
-
 /-! The views through a record built field by field, and the fold back to a
 view when a code is copied from another record: together they let `simp` read
 a written link as the value written and an untouched link as the old view. -/
-
-@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
-
-@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queuePPrev = QueuePPrev.ofTag f12 f73 := rfl
-
-@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.waitPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -944,11 +890,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.waitNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.waitNextCode
 
-@[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+@[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
-@[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+@[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f19 f20 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 /-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
 neighbours in the ring of waiters and its two in the ring of run leaders.  A
@@ -1004,266 +950,6 @@ names no run leader. -/
 @[simp] theorem TCB.waitNext_ne_reserved (t : TCB) : t.waitNext ≠ some ⟨0⟩ :=
   SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
-@[simp] theorem TCB.ofLinkCode_queuePrevCode (t : TCB) :
-    SeLe4n.ThreadId.ofLinkCode t.queuePrevCode = t.queuePrev := rfl
-
-@[simp] theorem TCB.ofTag_queuePPrevTag (t : TCB) :
-    QueuePPrev.ofTag t.queuePPrevTag t.queuePPrevThread = t.queuePPrev := rfl
-
-@[simp] theorem TCB.ofLinkCode_queueNextCode (t : TCB) :
-    SeLe4n.ThreadId.ofLinkCode t.queueNextCode = t.queueNext := rfl
-
-@[simp] theorem TCB.linkCode_queuePrev (t : TCB) :
-    SeLe4n.ThreadId.linkCode t.queuePrev = t.queuePrevCode :=
-  SeLe4n.ThreadId.linkCode_ofLinkCode _
-
-@[simp] theorem TCB.tagOf_queuePPrev (t : TCB) :
-    QueuePPrev.tagOf t.queuePPrev = t.queuePPrevTag :=
-  QueuePPrev.tagOf_ofTag _ _
-
-@[simp] theorem TCB.threadOf_queuePPrev (t : TCB) :
-    QueuePPrev.threadOf t.queuePPrev t.queuePPrevThread = t.queuePPrevThread :=
-  QueuePPrev.threadOf_ofTag _ _
-
-@[simp] theorem TCB.linkCode_queueNext (t : TCB) :
-    SeLe4n.ThreadId.linkCode t.queueNext = t.queueNextCode :=
-  SeLe4n.ThreadId.linkCode_ofLinkCode _
-
-@[simp] theorem TCB.queuePrev_ne_reserved (t : TCB) : t.queuePrev ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
-@[simp] theorem TCB.queueNext_ne_reserved (t : TCB) : t.queueNext ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
-
-@[simp] theorem TCB.linkNorm_queuePrev (t : TCB) :
-    SeLe4n.ThreadId.linkNorm t.queuePrev = t.queuePrev :=
-  SeLe4n.ThreadId.linkNorm_ofLinkCode _
-
-@[simp] theorem TCB.linkNorm_queueNext (t : TCB) :
-    SeLe4n.ThreadId.linkNorm t.queueNext = t.queueNext :=
-  SeLe4n.ThreadId.linkNorm_ofLinkCode _
-
-theorem TCB.queuePrevCode_eq (t : TCB) :
-    t.queuePrevCode = SeLe4n.ThreadId.linkCode t.queuePrev :=
-  (SeLe4n.ThreadId.linkCode_ofLinkCode _).symm
-
-theorem TCB.queuePPrevTag_eq (t : TCB) :
-    t.queuePPrevTag = QueuePPrev.tagOf t.queuePPrev :=
-  (QueuePPrev.tagOf_ofTag _ _).symm
-
-theorem TCB.queueNextCode_eq (t : TCB) :
-    t.queueNextCode = SeLe4n.ThreadId.linkCode t.queueNext :=
-  (SeLe4n.ThreadId.linkCode_ofLinkCode _).symm
-
-/-- **WS-OD OD3.9**: the link update a removal writes to the **predecessor** of
-the node it unlinks — the predecessor's `queueNext` skips over `removed`.
-
-Lives beside the fields it maintains, and is one definition because "what does
-unlinking `removed` write to its neighbours" is one question.  It had three
-answers: `endpointQueueRemove`, `endpointQueueRemoveDual` and
-`spliceOutMidQueueNode` each spelled the pair inline, and the third of them
-disagreed with the other two — see `queueUnlinkSuccessor`. -/
-noncomputable def queueUnlinkPredecessor (removed : TCB) : TCB → TCB :=
-  fun p => { p with queueNextCode := removed.queueNextCode }
-
-/-- **WS-OD OD3.9**: the link update a removal writes to the **successor** of the
-node it unlinks — the successor inherits `removed`'s `queuePrev` *and* its
-`queuePPrev`.
-
-Both fields, and the second is the one that was missing.  `queuePPrev` is the
-back-pointer `endpointQueueRemoveDual` validates (`pprevConsistent`, else
-`.illegalState`), and it is right in both cases by construction: a removed head
-carries `.endpointHead`, which the successor inherits as the new head, and a
-removed interior node carries `.tcbNext prev`, which is exactly the back-pointer
-the successor's new `queuePrev` names.
-
-WS-OD OD1.1 established this for `endpointQueueRemove` and recorded that leaving
-`queuePPrev` naming the removed thread strands the successor — every later dual
-removal on it fails, so it can never leave the endpoint queue.  It fixed the copy
-it was looking at.  `spliceOutMidQueueNode` — the removal `.tcbSuspend` and
-thread destruction run — was the third copy and kept writing `queuePrev` alone,
-so the identical defect stayed live on those two paths, and OD3.5 then wrote the
-divergence down as a design decision ("the two patches take different `upd`
-functions and not one") rather than as the defect it was.  One definition is what
-makes a fourth removal impossible to get wrong. -/
-noncomputable def queueUnlinkSuccessor (removed : TCB) : TCB → TCB :=
-  fun n => { n with queuePrevCode := removed.queuePrevCode,
-                    queuePPrevTag := removed.queuePPrevTag,
-                    queuePPrevThread := QueuePPrev.threadOf removed.queuePPrev n.queuePPrevThread }
-
-/-- WS-UC UC4: the predecessor's `queueNext` code written in its own record, out
-of line, so the record written is the predecessor's and no other thread's. -/
-@[noinline] def TCB.withQueueNextCode (p : TCB) (code : UInt64) : TCB :=
-  { p with queueNextCode := code }
-
-/-- WS-UC UC4: the successor's `queuePrev` and `queuePPrev` codes written in its
-own record, out of line (as `withQueueNextCode`). -/
-@[noinline] def TCB.withQueuePrevCodes (n : TCB) (prev : UInt64) (pprevTag : QueuePPrevTag)
-    (pprevThread : UInt64) : TCB :=
-  { n with queuePrevCode := prev, queuePPrevTag := pprevTag,
-           queuePPrevThread := match pprevTag with
-             | .tcbNext => pprevThread
-             | _ => n.queuePPrevThread }
-
-/-- WS-UC UC4: `queueUnlinkPredecessor` as compiled.  The specification's record
-update names two threads' records, `removed` and the predecessor, and the
-compiler reused `removed`'s cell for the predecessor's updated record, so one
-thread's fields were written into another thread's cell.  Here the removed
-thread's code is read and passed as a word, and the predecessor's own record is
-the only one written (`TCB.withQueueNextCode`). -/
-def queueUnlinkPredecessorImpl (removed : TCB) : TCB → TCB :=
-  fun p => p.withQueueNextCode removed.queueNextCode
-
-@[csimp] theorem queueUnlinkPredecessor_eq_impl :
-    @queueUnlinkPredecessor = @queueUnlinkPredecessorImpl := rfl
-
-/-- WS-UC UC4: `queueUnlinkSuccessor` as compiled, for the reason
-`queueUnlinkPredecessorImpl` gives: the successor's own record is the only one
-written (`TCB.withQueuePrevCodes`). -/
-def queueUnlinkSuccessorImpl (removed : TCB) : TCB → TCB :=
-  fun n => n.withQueuePrevCodes removed.queuePrevCode removed.queuePPrevTag removed.queuePPrevThread
-
-@[csimp] theorem queueUnlinkSuccessor_eq_impl :
-    @queueUnlinkSuccessor = @queueUnlinkSuccessorImpl := by
-  funext removed n
-  unfold queueUnlinkSuccessor queueUnlinkSuccessorImpl TCB.withQueuePrevCodes TCB.queuePPrev
-  cases removed.queuePPrevTag <;> rfl
-
-/-- **WS-RR RR8.3**: `queuePPrev` agrees with `queuePrev` — the relation the
-dual-queue removal's `pprevConsistent` guard checks, stated pointwise at the
-record whose two fields it relates.
-
-`queuePPrev` carries one bit beyond `queuePrev`: whether the thread is linked
-into an endpoint queue at all.  Everything else about it is redundant, and the
-three values say so — `none` is off every queue, `.endpointHead` is on a queue
-with no predecessor, and `.tcbNext p` is on a queue behind `p`.  So the two
-fields agree exactly when
-
-* `.endpointHead` occurs with `queuePrev = none`, and
-* `.tcbNext p` occurs with `queuePrev = some p`,
-
-and a `queuePPrev` of `none` says the thread is on no queue, which is exactly
-what makes `queuePrev = none` its obligation.
-
-**That arm was `True` until `v0.35.99`, and the reason given for it was false.**
-It read *"`tcbQueueLinkIntegrity` is what forbids a dangling `queuePrev`"* — and
-that conjunct forbids a `queuePrev` whose target does not point back, not a
-`queuePrev` present with no `queuePPrev`.  So a two-node queue whose tail
-carried `queuePrev = some head` and `queuePPrev = none` satisfied every conjunct
-of `dualQueueSystemInvariant`, while `endpointQueueRemoveDual` — whose guard
-takes a `QueuePPrev`, not an `Option` — refuses that tail outright and can never
-dequeue it.  That is the OD1.1/OD3.9 stranding class a third time: the pairing
-closed *present but wrong* and left *absent on a linked node* open, which is
-weaker than the "one bit" this field is documented to carry.  Reported on
-PR #897 and confirmed by reading the two conjuncts rather than the prose.
-
-**The `none` arm is only NECESSARY, and the HEAD case is why the "one bit" needs
-two conjuncts** (PR #897 review, `v0.35.106`).  `queuePrev = none` is what a
-*detached* thread carries **and** what a queue's **head** carries, so this arm
-cannot distinguish them -- a pointwise predicate over one TCB structurally cannot
-say "on no queue", whatever it is strengthened to.  So the bit is carried at two
-levels, split by what each level can see: this predicate says the *pair* agrees at
-one TCB, and `intrusiveQueueWellFormed`'s **P2** says a *queue's head* carries
-`some .endpointHead`.  The second is a fact about a queue and belongs to the queue.
-
-Until `v0.35.106` P2 constrained only `queuePrev`, so a queue whose head carried
-`(none, none, none)` satisfied this arm and every other conjunct of
-`dualQueueSystemInvariant` while the dual removal refused it -- the sole member of a
-one-thread queue could never be dequeued.  Folding the clause into P2 cost
-`dualQueueSystemInvariant` a fifth conjunct (`endpointQueueHeadDisjoint`, a
-consequence of `ipcInvariantCore`'s `queueHeadBlockedConsistent`), and P2's own
-docstring carries that measurement.  `tests/NegativeStateSuite.lean`'s case (5) is
-the witness: the pairing accepts the corrupted head, and the bundle now refuses it.
-
-With both halves in place a queue **member**'s `queuePPrev` is derivable rather
-than hypothesised -- at the head from P2, at an interior node from
-`tcbQueueLinkIntegrity`'s forward clause plus this pairing
-(`queuePPrev_tcbNext_of_reachable`), joined by `queuePPrev_of_queueMember`.
-
-**Why pointwise.**  Every operational writer of the pair writes both fields in
-one store (`tcbWithQueueLinks`) or inherits them together
-(`queueUnlinkSuccessor`), so the obligation each site discharges is about the
-record it stores and never about the rest of the object table.  That is what
-makes the store-level lift (`queuePPrevAgreesWithPrev`, the fourth of
-`dualQueueSystemInvariant`'s five conjuncts) cheap to preserve: a transition that leaves both
-fields alone discharges it by `rfl` through
-`TCB.queuePPrevAgreesWithPrev_of_pairEq`.
-
-**Why it is an invariant rather than a guard's private business.**  Nothing in
-`ipcInvariantFull` read `queuePPrev` before this, which is why WS-OD OD1.1 and
-OD3.9 each found a removal writing `queuePrev` alone and stranding the
-successor — twice, eight cuts apart, in code whose own comments described the
-pairing.  A field two operations must agree about, with no invariant relating
-them, is the *maintained only by convention* shape. -/
-def TCB.queuePPrevAgreesWithPrev (tcb : TCB) : Prop :=
-  match tcb.queuePPrev with
-  -- on no queue, so it has no predecessor either
-  | none => tcb.queuePrev = none
-  -- a queue's head, so it has no predecessor
-  | some .endpointHead => tcb.queuePrev = none
-  -- behind `p`, which is therefore its predecessor
-  | some (.tcbNext p) => tcb.queuePrev = some p
-
-/-- A TCB carrying neither back-pointer agrees — the detached shape every clear
-writes.  It took `queuePrev = none` as a second hypothesis at `v0.35.99`: with
-the `none` arm strengthened, carrying no `queuePPrev` is a *claim* that the
-thread is on no queue, not a vacuity. -/
-theorem TCB.queuePPrevAgreesWithPrev_of_pprev_none {tcb : TCB}
-    (h : tcb.queuePPrev = none) (hPrev : tcb.queuePrev = none) :
-    tcb.queuePPrevAgreesWithPrev := by
-  unfold TCB.queuePPrevAgreesWithPrev; rw [h]; exact hPrev
-
-/-- The workhorse: a TCB that agrees on **both** link fields with one that
-satisfies the pairing satisfies it too.  Stated on the pair rather than on the
-record, because that is the shape a `{ tcb with … }` store presents and the
-reason the store-level conjunct costs a `rfl` at a site that writes neither
-field. -/
-theorem TCB.queuePPrevAgreesWithPrev_of_pairEq {tcb tcb' : TCB}
-    (hPrev : tcb'.queuePrev = tcb.queuePrev)
-    (hPPrev : tcb'.queuePPrev = tcb.queuePPrev)
-    (h : tcb.queuePPrevAgreesWithPrev) : tcb'.queuePPrevAgreesWithPrev := by
-  unfold TCB.queuePPrevAgreesWithPrev at h ⊢
-  rw [hPPrev, hPrev]; exact h
-
-/-- The successor inherits the removed thread's back-pointer. -/
-@[simp] theorem queueUnlinkSuccessor_queuePPrev (removed n : TCB) :
-    (queueUnlinkSuccessor removed n).queuePPrev = removed.queuePPrev := by
-  unfold queueUnlinkSuccessor TCB.queuePPrev
-  cases removed.queuePPrevTag <;> rfl
-
-/-- `queueUnlinkSuccessor` transports the pairing from the removed thread to the
-successor that inherits it — which is *why* it writes both fields.  WS-OD OD1.1
-and OD3.9 each found a removal writing `queuePrev` alone; this is that fix
-stated as a property rather than left to the reader of three call sites. -/
-theorem TCB.queuePPrevAgreesWithPrev_queueUnlinkSuccessor {removed n : TCB}
-    (h : removed.queuePPrevAgreesWithPrev) :
-    (queueUnlinkSuccessor removed n).queuePPrevAgreesWithPrev :=
-  TCB.queuePPrevAgreesWithPrev_of_pairEq (tcb := removed) rfl
-    (queueUnlinkSuccessor_queuePPrev removed n) h
-
-/-- `queueUnlinkPredecessor` writes only `queueNext`, so the predecessor keeps
-whatever pairing it had. -/
-theorem TCB.queuePPrevAgreesWithPrev_queueUnlinkPredecessor {removed p : TCB}
-    (h : p.queuePPrevAgreesWithPrev) :
-    (queueUnlinkPredecessor removed p).queuePPrevAgreesWithPrev :=
-  TCB.queuePPrevAgreesWithPrev_of_pairEq rfl rfl h
-
-/-- **WS-OD OD3.10**: the two TCBs a splice of `removed` relinks — the ones
-`queueUnlinkPredecessor` and `queueUnlinkSuccessor` above are applied to.
-
-The neutral spelling of a question two footprint families ask.  It was
-`cancelSpliceNeighbors?`, in the cancellation module, when only the cancellation
-arms declared a splice; the bound-notification delivery splices too
-(`endpointQueueRemoveDual`), and a second copy of `(tcb.queuePrev, tcb.queueNext)`
-beside this one is the shape that let the three removals disagree about
-`queuePPrev`.  Arm selection stays with each arm — `cancelArmSpliceNeighbors?`
-and `notificationSignalSpliceNeighbors?` are gated on their own operation's
-guard — because *which* thread is spliced is an arm question and *who its
-neighbours are* is not. -/
-def queueSpliceNeighbors? (removed : TCB) :
-    Option SeLe4n.ThreadId × Option SeLe4n.ThreadId :=
-  (removed.queuePrev, removed.queueNext)
-
 /-- Slot `i` of a thread written: the same write to the view. -/
 theorem TCB.spaceCells_put (t : TCB) (i : Nat) (o : Option Capability) :
     ({ t with spaceCaps := t.spaceCaps.put i o } : TCB).spaceCells =
@@ -1307,8 +993,7 @@ instance : BEq TCB where
     a.ipcBuffer == b.ipcBuffer && a.ipcState == b.ipcState &&
     a.threadState == b.threadState &&
     a.timeSlice == b.timeSlice &&
-    a.queuePrev == b.queuePrev && a.queuePPrev == b.queuePPrev &&
-    a.queueNext == b.queueNext && a.pendingMessage == b.pendingMessage &&
+    a.pendingMessage == b.pendingMessage &&
     a.registerContext == b.registerContext &&
     a.boundNotification == b.boundNotification &&
     a.schedContextBinding == b.schedContextBinding &&
@@ -1370,6 +1055,15 @@ def tcbNtfnLinkRewrite (a b : TCB) : Prop :=
 theorem tcbNtfnLinkRewrite.refl (a : TCB) : tcbNtfnLinkRewrite a a :=
   ⟨a.waitPrevCode, a.waitNextCode, a.runLeadPrevCode, a.runLeadNextCode, rfl⟩
 
+/-- Every field the ring links do not carry agrees across a ring-link rewrite. -/
+theorem tcbNtfnLinkRewrite.field {α : Type} (f : TCB → α)
+    (hf : ∀ (t : TCB) np nn lp ln,
+      f { t with
+        waitPrevCode := np, waitNextCode := nn, runLeadPrevCode := lp, runLeadNextCode := ln } = f t)
+    {a b : TCB} (h : tcbNtfnLinkRewrite a b) : f a = f b := by
+  obtain ⟨np, nn, lp, ln, rfl⟩ := h
+  exact hf b np nn lp ln
+
 theorem tcbNtfnLinkRewrite.trans {a b c : TCB}
     (h1 : tcbNtfnLinkRewrite a b) (h2 : tcbNtfnLinkRewrite b c) :
     tcbNtfnLinkRewrite a c := by
@@ -1411,9 +1105,6 @@ clear, so on its path the clear changes nothing. -/
   TCB.setIpcState
     (TCB.setPendingFault
       { tcb with
-          queuePrevCode := 0
-          queueNextCode := 0
-          queuePPrevTag := .detached
           pendingReceiveReplyCode := 0 } none) .ready
 
 /-- Transparent to `simp`, as a proof
@@ -1424,9 +1115,6 @@ that, so single-sourcing the clear costs no existing proof. -/
       TCB.setIpcState
         (TCB.setPendingFault
           { tcb with
-              queuePrevCode := 0
-              queueNextCode := 0
-              queuePPrevTag := .detached
               pendingReceiveReplyCode := 0 } none) .ready := rfl
 
 /-- WS-SX SX4: **the restart PC of a thread blocked in the kernel** — seL4's
@@ -1527,8 +1215,7 @@ theorem TCB.ext {a b : TCB}
     (hIpcO : a.ipcObjectCode = b.ipcObjectCode) (hIpcS : a.ipcStateCode = b.ipcStateCode)
     (hTs : a.threadState = b.threadState)
     (hSlice : a.timeSlice = b.timeSlice)
-    (hQPrev : a.queuePrev = b.queuePrev) (hQPPrev : a.queuePPrev = b.queuePPrev)
-    (hQNext : a.queueNext = b.queueNext) (hPend : a.pendingMessage = b.pendingMessage)
+    (hPend : a.pendingMessage = b.pendingMessage)
     (hRC : a.registerContext = b.registerContext)
     (hBn : a.boundNotification = b.boundNotification)
     (hScC : a.scBindingScCode = b.scBindingScCode)
@@ -1560,8 +1247,6 @@ theorem TCB.ext {a b : TCB}
     (hTaint : a.taintWords = b.taintWords)
     -- WS-ZA ZA6.6: and the context it has yielded to.
     (hYield : a.yieldToCode = b.yieldToCode)
-    -- and the back-pointer's thread word, which `queuePPrev` reads only under `tcbNext`.
-    (hQPPrevThread : a.queuePPrevThread = b.queuePPrevThread)
     -- WS-WQ: and the run-leader links.
     (hLPrev : a.runLeadPrevCode = b.runLeadPrevCode)
     (hLNext : a.runLeadNextCode = b.runLeadNextCode) :
@@ -1571,13 +1256,6 @@ theorem TCB.ext {a b : TCB}
   have hNNextC : a.waitNextCode = b.waitNextCode := by
     rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext]
   clear hNPrev hNNext
-  have hQPrevC : a.queuePrevCode = b.queuePrevCode := by
-    rw [TCB.queuePrevCode_eq a, TCB.queuePrevCode_eq b, hQPrev]
-  have hQPPrevC : a.queuePPrevTag = b.queuePPrevTag := by
-    rw [TCB.queuePPrevTag_eq a, TCB.queuePPrevTag_eq b, hQPPrev]
-  have hQNextC : a.queueNextCode = b.queueNextCode := by
-    rw [TCB.queueNextCode_eq a, TCB.queueNextCode_eq b, hQNext]
-  clear hQPrev hQPPrev hQNext
   have hReplyC : a.replyObjectCode = b.replyObjectCode := by
     rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.replyObjectCode,
       ← SeLe4n.ReplyId.linkCode_ofLinkCode b.replyObjectCode]
@@ -1597,654 +1275,107 @@ theorem TCB.ext {a b : TCB}
   cases a; cases b
   simp at *
   exact ⟨hTid, hPrio, hDom, hCells, hLinks, hBuf, hIpcO, hTs, hSlice,
-         hQPrevC, hQPPrevC, hQNextC, hPend, hRC, hBnC, hScC, hScO, hTb, hMcp, hTo,
+         hPend, hRC, hBnC, hScC, hScO, hTb, hMcp, hTo,
          hCpuAff, hReplyC, hPendReplyC, hF0, hF1, hF2, hF3, hF4, hF5, hF6, hF7, hF8, hF9,
          hF10, hF11, hF12, hF13, hF14, hF15, hF16, hFp, hNPrevC, hNNextC,
          hRCore, hRPrio, hRPrev, hRNext,
-         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread,
+         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply,
          hLPrev, hLNext⟩
 
-/-- Intrusive FIFO queue metadata for endpoint wait queues.
-
-Queue membership links are stored in the waiting TCBs (`queuePrev`/`queueNext`).
-The endpoint stores only queue boundaries. -/
-structure IntrusiveQueue where
-  head : Option SeLe4n.ThreadId := none
-  tail : Option SeLe4n.ThreadId := none
-
-/-- A queue's ends as they read back once stored as link words
-(`SeLe4n.ThreadId.linkNorm`): the reserved id reads as none. -/
-@[inline] def IntrusiveQueue.linkNorm (q : IntrusiveQueue) : IntrusiveQueue :=
-  { head := SeLe4n.ThreadId.linkNorm q.head, tail := SeLe4n.ThreadId.linkNorm q.tail }
-
-/-- **WS-RR RR8.4**: the queue boundaries a removal writes — the third and last
-piece of "what does unlinking `removed` write", beside `queueUnlinkPredecessor`
-and `queueUnlinkSuccessor` above.
-
-`head` and `tail` are read off **the queue's own fields**: a boundary moves
-exactly when it named the removed thread, and to that thread's link on the
-matching side.  The removal's two spellings differed here and this is the robust
-one, which is why it is the survivor rather than an arbitrary pick.
-
-The two spellings asked **different questions about the same fact**, and that is
-the whole of their divergence.  Both moved the head on `q.head = some tid`; for
-the tail, `endpointQueueRemove` asked `q.tail = some tid` while
-`endpointQueueRemoveDual` asked `removed.queueNext = none` and, on a `some`,
-derived the new tail from `queuePPrev` (`none` at the head, the predecessor
-otherwise — which `queuePPrevAgreesWithPrev` makes exactly `removed.queuePrev`).
-Under a connected queue the two conditions coincide; the bundle constrains a queue
-only at its boundaries and joins them nowhere, so on a state it admits — a queued
-thread with no successor that is not the tail — they part.  There the inferring
-form clears the tail and **strands the queue's real tail**, a thread that can then
-never be dequeued, which is the defect class WS-OD OD3.9 reported.
-
-**`q.tail = some tid` is the fact and `removed.queueNext = none` is a proxy for
-it**, so this definition asks the fact — which leaves the *other* direction to be
-established rather than assumed, because clearing a head without clearing a tail
-breaks `intrusiveQueueWellFormed`.  The dual **checks** the two answers agree
-(`queueTailPairAgrees`, the first factor of `dualQueueRemovalGuard`) and
-**refuses** the state outright, which is fail-closed where the inference was
-fail-open.  `endpointQueueRemove` validates nothing, so it still performs that
-removal — but every statement about it is conditioned on the dual being enabled
-(`dualRemovalEnabled`), so the guard discharges what used to be assumed and
-WS-OD OD1.3's `spliceRemovedIsTailWhenLast` is **deleted** rather than kept
-beside its replacement.
-
-The fact did not vanish, and a reader should not take the deletion for its
-closure: queue connectivity is still a missing invariant, and it is now
-`dualQueueRemovalGuardHolds`'s `hTailLast` — an obligation on whoever *calls* a
-removal, where it is discharged from where the thread sits in the queue, rather
-than one carried by every theorem *about* one. -/
-def queueRemoveBoundary (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (removed : TCB) :
-    IntrusiveQueue :=
-  { head := if q.head = some tid then removed.queueNext else q.head,
-    tail := if q.tail = some tid then removed.queuePrev else q.tail }
-
-/-- A removal's boundaries name the reserved id only if the queue's did: each
-is the queue's own end or a link read from the removed thread. -/
-@[simp] theorem queueRemoveBoundary_head_ne_reserved
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.head ≠ some ⟨0⟩) :
-    (queueRemoveBoundary q tid removed).head ≠ some ⟨0⟩ := by
-  unfold queueRemoveBoundary; dsimp only; split <;> simp_all
-
-@[simp] theorem queueRemoveBoundary_tail_ne_reserved
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.tail ≠ some ⟨0⟩) :
-    (queueRemoveBoundary q tid removed).tail ≠ some ⟨0⟩ := by
-  unfold queueRemoveBoundary; dsimp only; split <;> simp_all
-
-/-- The head moves only when it named the removed thread. -/
-@[simp] theorem queueRemoveBoundary_head_of_head
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.head = some tid) :
-    (queueRemoveBoundary q tid removed).head = removed.queueNext := by
-  unfold queueRemoveBoundary; simp [h]
-
-@[simp] theorem queueRemoveBoundary_head_of_not_head
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.head ≠ some tid) :
-    (queueRemoveBoundary q tid removed).head = q.head := by
-  unfold queueRemoveBoundary; simp [h]
-
-/-- The tail moves only when it named the removed thread. -/
-@[simp] theorem queueRemoveBoundary_tail_of_tail
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.tail = some tid) :
-    (queueRemoveBoundary q tid removed).tail = removed.queuePrev := by
-  unfold queueRemoveBoundary; simp [h]
-
-@[simp] theorem queueRemoveBoundary_tail_of_not_tail
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.tail ≠ some tid) :
-    (queueRemoveBoundary q tid removed).tail = q.tail := by
-  unfold queueRemoveBoundary; simp [h]
-
--- ============================================================================
--- WS-RR RR8.5: the removal guard, in the model beside the fields it reads
--- ============================================================================
-
-/-- **WS-RR RR8.5**: `endpointQueueRemoveDual`'s precondition lives here, not in
-`Kernel/IPC/DualQueue/Core.lean`, and the move is the whole of a finding RR8.4
-registered rather than closed.
-
-The guard is a predicate over `(IntrusiveQueue, ThreadId, TCB, QueuePPrev)` —
-model types, with no kernel dependency — so it sits with the model, where any
-layer over the model can carry it.  (While it sat in the IPC layer, the retired
-frozen copy of the kernel could not import it, and its queue removal refused
-less than `endpointQueueRemoveDual` does.)
-
-What stays in the kernel is what genuinely needs the store: the *discharges*
-(`dualQueueRemovalGuardHolds`, `…_of_dualQueueSystemInvariant`,
-`queueTailPairAgrees_of_wellFormed`, `queuePPrevHeadPositionAgrees_of_member`)
-read `intrusiveQueueWellFormed`, `tcbQueueLinkIntegrity`, the store-level
-`queuePPrevAgreesWithPrev` and `QueueNextPath`.  The guard is model-level; its
-discharges are kernel-level, and the layering now says so.
-
-`tcbWithQueueLinks` comes with it as the third member of the link-write family
-(`queueUnlinkPredecessor` / `queueUnlinkSuccessor` above), which is where WS-OD
-OD3.9 said what unlinking writes belongs. -/
-def tcbWithQueueLinks
-    (tcb : TCB)
-    (prev : Option SeLe4n.ThreadId)
-    (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId) : TCB :=
-  { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev,
-             queuePPrevTag := QueuePPrev.tagOf pprev,
-             queuePPrevThread := QueuePPrev.threadOf pprev tcb.queuePPrevThread,
-             queueNextCode := SeLe4n.ThreadId.linkCode next }
-
-/-- A written predecessor reads back as written off the reserved id. -/
-@[simp] theorem tcbWithQueueLinks_queuePrev (tcb : TCB) (prev pprev next)
-    (h : prev ≠ some ⟨0⟩) :
-    (tcbWithQueueLinks tcb prev pprev next).queuePrev = prev := by
-  simp [tcbWithQueueLinks, SeLe4n.ThreadId.ofLinkCode_linkCode _ h]
-
-/-- A written predecessor as it reads back: the reserved id reads as none. -/
-theorem tcbWithQueueLinks_queuePrev_norm (tcb : TCB) (prev pprev next) :
-    (tcbWithQueueLinks tcb prev pprev next).queuePrev = SeLe4n.ThreadId.linkNorm prev := rfl
-
-@[simp] theorem tcbWithQueueLinks_queuePPrev (tcb : TCB) (prev pprev next) :
-    (tcbWithQueueLinks tcb prev pprev next).queuePPrev = pprev := by
-  simp [tcbWithQueueLinks]
-
-/-- A written successor reads back as written off the reserved id. -/
-@[simp] theorem tcbWithQueueLinks_queueNext (tcb : TCB) (prev pprev next)
-    (h : next ≠ some ⟨0⟩) :
-    (tcbWithQueueLinks tcb prev pprev next).queueNext = next := by
-  simp [tcbWithQueueLinks, SeLe4n.ThreadId.ofLinkCode_linkCode _ h]
-
-/-- A written successor as it reads back: the reserved id reads as none. -/
-theorem tcbWithQueueLinks_queueNext_norm (tcb : TCB) (prev pprev next) :
-    (tcbWithQueueLinks tcb prev pprev next).queueNext = SeLe4n.ThreadId.linkNorm next := rfl
-
-/-- A successor read back from a link write names a thread only if the write did. -/
-theorem tcbWithQueueLinks_queueNext_eq_some {tcb : TCB} {prev pprev next}
-    {b : SeLe4n.ThreadId} (h : (tcbWithQueueLinks tcb prev pprev next).queueNext = some b) :
-    next = some b :=
-  SeLe4n.ThreadId.of_linkNorm_eq_some h
-
-/-- A predecessor read back from a link write names a thread only if the write did. -/
-theorem tcbWithQueueLinks_queuePrev_eq_some {tcb : TCB} {prev pprev next}
-    {b : SeLe4n.ThreadId} (h : (tcbWithQueueLinks tcb prev pprev next).queuePrev = some b) :
-    prev = some b :=
-  SeLe4n.ThreadId.of_linkNorm_eq_some h
-
-/-- **WS-RR RR8.3**: the pairing condition on the *values* a link store writes.
-
-`tcbWithQueueLinks` overwrites all three link fields at once, so whether the
-result satisfies `TCB.queuePPrevAgreesWithPrev` depends on the arguments alone
-and not on the record displaced.  Naming that condition is what lets each
-queue-writing call site state its own obligation — which is the whole content of
-the invariant: `endpointQueueEnqueue` discharges it because it writes
-`(none, .endpointHead)` on an empty queue and `(some t, .tcbNext t)` behind a
-tail, `endpointQueuePopHead` because it promotes the successor to
-`(none, .endpointHead)`, and every clear because it writes `(none, none)`.
-
-**Strengthened at `v0.35.99` with `TCB.queuePPrevAgreesWithPrev`**, whose `none`
-arm this is: a `pprev` of `none` says the node is on no queue, so writing it
-beside a `prev` of `some p` is the stranding shape (see the record-level
-predicate for the two-node queue that exhibited it).  Free for
-`dualQueueRemovalGuard`, which applies this at a `QueuePPrev` rather than an
-`Option` and so never reaches the arm. -/
-def queueLinkPairAgrees
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) : Prop :=
-  match pprev with
-  | none => prev = none
-  | some .endpointHead => prev = none
-  | some (.tcbNext p) => prev = some p
-
-@[simp] theorem queueLinkPairAgrees_none :
-    queueLinkPairAgrees none none := rfl
-
-@[simp] theorem queueLinkPairAgrees_endpointHead :
-    queueLinkPairAgrees none (some .endpointHead) := rfl
-
-@[simp] theorem queueLinkPairAgrees_tcbNext (p : SeLe4n.ThreadId) :
-    queueLinkPairAgrees (some p) (some (.tcbNext p)) := rfl
-
-/-- The pairing is decidable: each arm is an equality of `Option ThreadId`.  The
-instance is what lets `dualQueueRemovalGuard`'s `Bool` check be stated as the
-conjunction of a position question and *this* proposition, rather than as a second
-spelling of it. -/
-instance queueLinkPairAgrees_decidable
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) :
-    Decidable (queueLinkPairAgrees prev pprev) := by
-  unfold queueLinkPairAgrees
-  cases pprev with
-  | none => exact inferInstanceAs (Decidable (prev = none))
-  | some pp => cases pp with
-    | endpointHead => exact inferInstanceAs (Decidable (prev = none))
-    | tcbNext p => exact inferInstanceAs (Decidable (prev = some p))
-
-/-- **WS-RR RR8.3**: a TCB's *own* pair agrees whenever it satisfies the pairing
-— the shape every `storeTcbQueueLinks st p tcb.queuePrev tcb.queuePPrev _` site
-needs, which is how a removal re-writes a neighbour's `queueNext` without
-disturbing the two fields it must keep together. -/
-theorem queueLinkPairAgrees_of_tcb {tcb : TCB}
-    (h : tcb.queuePPrevAgreesWithPrev) :
-    queueLinkPairAgrees tcb.queuePrev tcb.queuePPrev := by
-  unfold TCB.queuePPrevAgreesWithPrev at h
-  unfold queueLinkPairAgrees
-  cases hpp : tcb.queuePPrev with
-  | none => rw [hpp] at h; exact h
-  | some pp =>
-      rw [hpp] at h; cases pp with
-      | endpointHead => exact h
-      | tcbNext p => exact h
-
-/-- The written record satisfies the pairing exactly when the written values do. -/
-theorem tcbWithQueueLinks_queuePPrevAgreesWithPrev
-    {tcb : TCB} {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev}
-    {next : Option SeLe4n.ThreadId} (h : queueLinkPairAgrees prev pprev)
-    (hPrev : prev ≠ some ⟨0⟩) :
-    (tcbWithQueueLinks tcb prev pprev next).queuePPrevAgreesWithPrev := by
-  unfold TCB.queuePPrevAgreesWithPrev tcbWithQueueLinks
-  simp only [TCB.queuePPrev_mk, TCB.queuePrev_mk, QueuePPrev.ofTag_tagOf,
-    SeLe4n.ThreadId.ofLinkCode_linkCode _ hPrev]
-  unfold queueLinkPairAgrees at h
-  cases pprev with
-  | none => exact h
-  | some pp => cases pp with
-    | endpointHead => exact h
-    | tcbNext p => exact h
-
-/-- **WS-RR RR8.3**: the head-position half of `endpointQueueRemoveDual`'s
-precondition — a node whose back-pointer names the endpoint's head field *is* the
-head, and one whose back-pointer names a predecessor TCB is not.
-
-Split out from the pairing half because the two are discharged from different
-places: this one from where `tid` sits in `q`, the other from the invariant.  A
-caller that can supply neither is a caller that should not be unlinking. -/
-def queuePPrevHeadPositionAgrees
-    (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (pprev : QueuePPrev) : Bool :=
-  match pprev with
-  | .endpointHead => q.head = some tid
-  | .tcbNext _ => q.head ≠ some tid
-
-/-- **WS-RR RR8.4**: the tail half — the queue's `tail` field and the removed
-thread's `queueNext` field must agree about whether this thread is the tail.
-
-The *pair* is the point, as it is for `queueLinkPairAgrees` one field over.  A
-removal has two ways to ask "is this the tail?" — read `q.tail`, or observe that
-the thread has no successor — and `queueRemoveBoundary` asks the first, because
-`q.tail = some tid` is the fact and `queueNext = none` is a proxy for it.  Asking
-the fact means the *proxy's* direction has to be established: clearing a head
-without clearing the tail leaves a queue that fails
-`intrusiveQueueWellFormed`, and the bundle joins a queue's boundaries nowhere, so
-nothing entails it — the connectivity WS-OD OD1.3 stated as a hypothesis on every
-theorem about a removal, which RR8.4 deleted in favour of this check.
-
-So `endpointQueueRemoveDual` **checks** it.  One direction is free from the
-bundle — `intrusiveQueueWellFormed`'s third clause gives a tail no successor, so
-a thread with one is not the tail (`spliceTail_ne_of_hasNext`) — and the other is
-the missing invariant, which is why this is a runtime guard rather than a
-conjunct.  The biconditional is stated because it is what "the tail question has
-one answer" means; refusing the free direction as well costs nothing, since the
-bundle already excludes it. -/
-def queueTailPairAgrees (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (removed : TCB) : Bool :=
-  (q.tail = some tid) == removed.queueNext.isNone
-
-/-- `queueTailPairAgrees` as a proposition about the two fields. -/
-theorem queueTailPairAgrees_iff
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} :
-    queueTailPairAgrees q tid removed = true ↔
-      (q.tail = some tid ↔ removed.queueNext = none) := by
-  unfold queueTailPairAgrees
-  cases hn : removed.queueNext <;> simp
-
-/-- The tail is cleared exactly when the removed thread had no successor — the
-form `queueRemoveBoundary`'s consumers need once the guard has passed. -/
-theorem queueTailPairAgrees_tail_of_no_next
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB}
-    (hAgree : queueTailPairAgrees q tid removed = true) (hNext : removed.queueNext = none) :
-    q.tail = some tid :=
-  (queueTailPairAgrees_iff.mp hAgree).mpr hNext
-
-/-- A thread with a successor is not the tail — the direction
-`intrusiveQueueWellFormed` already carries, read off the guard. -/
-theorem queueTailPairAgrees_tail_ne_of_next
-    {q : IntrusiveQueue} {tid next : SeLe4n.ThreadId} {removed : TCB}
-    (hAgree : queueTailPairAgrees q tid removed = true) (hNext : removed.queueNext = some next) :
-    q.tail ≠ some tid := by
-  intro hTail
-  rw [(queueTailPairAgrees_iff.mp hAgree).mp hTail] at hNext
-  exact absurd hNext (by simp)
-
-/-- **WS-RR RR8.4**: the four shapes a *guarded* removal writes to the queue's
-boundaries, named after the four cases the removal splits on — whether the thread
-is the head, and whether it has a successor.
-
-`queueRemoveBoundary` reads `q.tail` and the guard supplies the bridge to
-`removed.queueNext`, so each shape needs only the head and successor facts the
-branch already has.  These are the forms `endpointQueueRemoveDual`'s invariant
-proofs and `endpointQueueRemove_agrees_*` both consume: one derivation of "what
-does this branch write", rather than one per proof. -/
-theorem queueRemoveBoundary_headLast
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB}
-    (hPair : queueTailPairAgrees q tid removed = true)
-    (hHead : q.head = some tid) (hNext : removed.queueNext = none)
-    (hPrev : removed.queuePrev = none) :
-    queueRemoveBoundary q tid removed = {} := by
-  unfold queueRemoveBoundary
-  simp [hHead, hNext, hPrev, queueTailPairAgrees_tail_of_no_next hPair hNext]
-
-theorem queueRemoveBoundary_headMore
-    {q : IntrusiveQueue} {tid next : SeLe4n.ThreadId} {removed : TCB}
-    (hPair : queueTailPairAgrees q tid removed = true)
-    (hHead : q.head = some tid) (hNext : removed.queueNext = some next) :
-    queueRemoveBoundary q tid removed = { head := some next, tail := q.tail } := by
-  unfold queueRemoveBoundary
-  simp [hHead, hNext, queueTailPairAgrees_tail_ne_of_next hPair hNext]
-
-theorem queueRemoveBoundary_midLast
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB}
-    (hPair : queueTailPairAgrees q tid removed = true)
-    (hHeadNe : q.head ≠ some tid) (hNext : removed.queueNext = none) :
-    queueRemoveBoundary q tid removed = { head := q.head, tail := removed.queuePrev } := by
-  unfold queueRemoveBoundary
-  simp [hHeadNe, queueTailPairAgrees_tail_of_no_next hPair hNext]
-
-theorem queueRemoveBoundary_midMore
-    {q : IntrusiveQueue} {tid next : SeLe4n.ThreadId} {removed : TCB}
-    (hPair : queueTailPairAgrees q tid removed = true)
-    (hHeadNe : q.head ≠ some tid) (hNext : removed.queueNext = some next) :
-    queueRemoveBoundary q tid removed = { head := q.head, tail := q.tail } := by
-  unfold queueRemoveBoundary
-  simp [hHeadNe, queueTailPairAgrees_tail_ne_of_next hPair hNext]
-
-/-- **WS-RR RR8.3**: `endpointQueueRemoveDual`'s `pprevConsistent` check, named.
-
-The operation reads *this* definition, so the check and the theorem that
-discharges it (`dualQueueRemovalGuardHolds`) cannot describe different
-conditions.  Before RR8.3 it was an anonymous `let` inside the transition, which
-is why nothing could state that a caller had established it. -/
-def dualQueueRemovalGuard
-    (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (tcb : TCB) (pprev : QueuePPrev) : Bool :=
-  queueTailPairAgrees q tid tcb &&
-    match pprev with
-    | .endpointHead => q.head = some tid && tcb.queuePrev.isNone
-    | .tcbNext prevTid => q.head ≠ some tid && tcb.queuePrev = some prevTid
-
-/-- **WS-RR RR8.3**, extended by **RR8.4**: the guard factors into three
-questions — where `tid` sits in `q`, whether its two back-pointer fields pair,
-and whether the queue's tail field and its `queueNext` agree.
-
-This is the statement that makes the fourth `dualQueueSystemInvariant` conjunct
-worth having: the invariant discharges the *pairing* factor system-wide, and
-`intrusiveQueueWellFormed` discharges one direction of the tail factor, leaving
-the caller the position and the queue connectivity nothing entails.  It is stated
-as an equality of `Bool`s rather than an `Iff` so it rewrites inside the
-transition's own `if`. -/
-theorem dualQueueRemovalGuard_eq_position_and_pair
-    (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (tcb : TCB) (pprev : QueuePPrev) :
-    dualQueueRemovalGuard q tid tcb pprev =
-      (queueTailPairAgrees q tid tcb && queuePPrevHeadPositionAgrees q tid pprev &&
-        decide (queueLinkPairAgrees tcb.queuePrev (some pprev))) := by
-  unfold dualQueueRemovalGuard queuePPrevHeadPositionAgrees queueLinkPairAgrees
-  cases pprev with
-  | endpointHead => cases tcb.queuePrev <;> simp
-  | tcbNext p =>
-    cases tcb.queuePrev with
-    | none => simp
-    | some v => simp [Bool.and_assoc]
-
-/-- **`v0.35.59`**: a removal needs a queue with both boundaries populated.
-
-Named because it is the *second* thing `endpointQueueRemoveDual` refuses, and the
-frozen mirror refused none of them: a mirror that carries the named guard and not
-its unnamed neighbours still succeeds where the kernel refuses.  Spelled exactly
-as the transition spelled it inline, with a `@[simp]` equation, so every proof
-that reasoned through the old `if` sees the same term. -/
-def queueBoundariesEmpty (q : IntrusiveQueue) : Bool :=
-  q.head.isNone || q.tail.isNone
-
-@[simp] theorem queueBoundariesEmpty_eq (q : IntrusiveQueue) :
-    queueBoundariesEmpty q = (q.head.isNone || q.tail.isNone) := rfl
-
-/-- **`v0.35.59`**: the *whole* store-free precondition of a dual-queue removal.
-
-`dualQueueRemovalGuard` is one of two conditions `endpointQueueRemoveDual` checks
-before it writes anything, and naming only the one it discharges from an invariant
-is what let the frozen mirror carry a **subset** of the refusal set while reading
-a shared definition.  Both removals read this, so a condition added here reaches
-both by construction — the difference between sharing an answer and sharing the
-*question*. -/
-def dualQueueRemovalEnabled
-    (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (tcb : TCB) (pprev : QueuePPrev) : Bool :=
-  !queueBoundariesEmpty q && dualQueueRemovalGuard q tid tcb pprev
-
-@[simp] theorem dualQueueRemovalEnabled_eq
-    (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (tcb : TCB) (pprev : QueuePPrev) :
-    dualQueueRemovalEnabled q tid tcb pprev =
-      (!(q.head.isNone || q.tail.isNone) && dualQueueRemovalGuard q tid tcb pprev) := rfl
-
-/-- The guard half of the enabling condition. -/
-theorem dualQueueRemovalEnabled_guard
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB} {pprev : QueuePPrev}
-    (h : dualQueueRemovalEnabled q tid tcb pprev = true) :
-    dualQueueRemovalGuard q tid tcb pprev = true := by
-  unfold dualQueueRemovalEnabled at h
-  exact (Bool.and_eq_true .. |>.mp h).2
-
-/-- The populated-boundaries half. -/
-theorem dualQueueRemovalEnabled_boundaries
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB} {pprev : QueuePPrev}
-    (h : dualQueueRemovalEnabled q tid tcb pprev = true) :
-    queueBoundariesEmpty q = false := by
-  unfold dualQueueRemovalEnabled at h
-  have := (Bool.and_eq_true .. |>.mp h).1
-  simpa using this
-
-/-- **`v0.35.59`**: the predecessor's own forward link must name the thread being
-removed.  The third refusal the frozen mirror lacked, and the one that needs a
-store lookup, so each side resolves `prevTcb` itself and both read this. -/
-def queuePredecessorNamesSuccessor (prevTcb : TCB) (tid : SeLe4n.ThreadId) : Bool :=
-  prevTcb.queueNext = some tid
-
-@[simp] theorem queuePredecessorNamesSuccessor_eq (prevTcb : TCB) (tid : SeLe4n.ThreadId) :
-    queuePredecessorNamesSuccessor prevTcb tid = decide (prevTcb.queueNext = some tid) := rfl
-
-/-- **WS-RR RR8.4**: the tail factor, read straight off the guard.  Consumers
-reach for this rather than re-deriving it from the factorisation. -/
-theorem dualQueueRemovalGuard_tail_half
-    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {tcb : TCB} {pprev : QueuePPrev}
-    (hGuard : dualQueueRemovalGuard q tid tcb pprev = true) :
-    queueTailPairAgrees q tid tcb = true := by
-  unfold dualQueueRemovalGuard at hGuard
-  exact (Bool.and_eq_true .. |>.mp hGuard).1
-
-/-- **WS-RR RR8.3**: the pairing half of the guard, discharged from the
-`TCB`-level predicate the fourth conjunct lifts. -/
-theorem dualQueueRemovalGuard_pair_half {tcb : TCB} {pprev : QueuePPrev}
-    (hPPrev : tcb.queuePPrev = some pprev) (hPair : tcb.queuePPrevAgreesWithPrev) :
-    queueLinkPairAgrees tcb.queuePrev (some pprev) := by
-  have h := queueLinkPairAgrees_of_tcb hPair
-  rw [hPPrev] at h
-  exact h
-
-/-- Endpoint object model.
-
-WS-H12a: Endpoint structure uses only intrusive dual-queue fields.
-Legacy WS-E3 fields (`state`, `queue`, `waitingReceiver`) and the
-`EndpointState` type have been removed — all IPC operations use the O(1)
-dual-queue path (`endpointSendDual`/`endpointReceiveDual`).
+/-- Endpoint object model (WS-WQ, seL4 MCS's shape).
+
+An endpoint is one wait queue and the side that waits on it, as seL4's
+`endpoint_t` is a queue and a state (`EPState_Idle`, `EPState_Send`,
+`EPState_Recv`).  The queue is a ring through the waiting threads' own links
+(`TCB.waitPrev`, `TCB.waitNext`, the run-leader pair), held by priority and
+first come within a priority (seL4 MCS's `tcbAppend`); the endpoint keeps only
+its first waiter, as a link word (`0`: no thread waits, the idle state), and
+whether the waiters are receivers.  Senders and callers wait on the send side.
+Only one side waits at a time: a send on an endpoint receivers wait on meets
+the first of them, and the other way round.
 
 WS-LS LS3.1: the endpoint's lock is a key of the ghost lock table
-(`Concurrency/Locks/LockState.lean`), not a field; IPC transitions
-(`endpointSendDual`, `endpointReceiveDual`, `endpointCallDual`) declare it in
-write mode and lookups in read mode. -/
+(`Concurrency/Locks/LockState.lean`), not a field. -/
 structure Endpoint where
-  /-- WS-ZA ZA4.7: the send queue's head, as a scalar code
-      (the thread's id, `SeLe4n.ThreadId.linkCode`); read through `Endpoint.sendQ`. -/
-  sendHeadCode : UInt64 := 0
-  /-- The send queue's tail, as a scalar code. -/
-  sendTailCode : UInt64 := 0
-  /-- The receive queue's head, as a scalar code; read through
-      `Endpoint.receiveQ`. -/
-  recvHeadCode : UInt64 := 0
-  /-- The receive queue's tail, as a scalar code. -/
-  recvTailCode : UInt64 := 0
+  /-- The first waiter, as a link word (`SeLe4n.ThreadId.linkCode`); `0` when
+      no thread waits.  The last waiter is the first one's predecessor. -/
+  waitHeadCode : UInt64 := 0
+  /-- Whether the waiters are receivers (seL4's `EPState_Recv`); otherwise
+      senders and callers (`EPState_Send`).  Meaningless while no thread waits. -/
+  receiversWait : Bool := false
   deriving DecidableEq
-
-/-- The send queue's boundaries, read from their codes.  The endpoint keeps
-the four ends as scalar fields of its own (WS-ZA ZA4.7), so a write of one
-queue's ends rewrites the endpoint in place and builds no `some` cell and no
-queue record. -/
-@[inline] def Endpoint.sendQ (e : Endpoint) : IntrusiveQueue :=
-  { head := SeLe4n.ThreadId.ofLinkCode e.sendHeadCode,
-    tail := SeLe4n.ThreadId.ofLinkCode e.sendTailCode }
-
-/-- The receive queue's boundaries, read from their codes. -/
-@[inline] def Endpoint.receiveQ (e : Endpoint) : IntrusiveQueue :=
-  { head := SeLe4n.ThreadId.ofLinkCode e.recvHeadCode,
-    tail := SeLe4n.ThreadId.ofLinkCode e.recvTailCode }
-
-/-- The endpoint with its send queue's ends replaced. -/
-@[inline] def Endpoint.withSendQ (e : Endpoint) (q : IntrusiveQueue) : Endpoint :=
-  { e with sendHeadCode := SeLe4n.ThreadId.linkCode q.head,
-           sendTailCode := SeLe4n.ThreadId.linkCode q.tail }
-
-/-- The endpoint with its receive queue's ends replaced. -/
-@[inline] def Endpoint.withReceiveQ (e : Endpoint) (q : IntrusiveQueue) : Endpoint :=
-  { e with recvHeadCode := SeLe4n.ThreadId.linkCode q.head,
-           recvTailCode := SeLe4n.ThreadId.linkCode q.tail }
-
-/-- The endpoint whose queues are `s` and `r`. -/
-@[inline] def Endpoint.ofQueues (s r : IntrusiveQueue) : Endpoint :=
-  { sendHeadCode := SeLe4n.ThreadId.linkCode s.head,
-    sendTailCode := SeLe4n.ThreadId.linkCode s.tail,
-    recvHeadCode := SeLe4n.ThreadId.linkCode r.head,
-    recvTailCode := SeLe4n.ThreadId.linkCode r.tail }
 
 namespace Endpoint
 
-@[simp] theorem sendQ_withSendQ (e : Endpoint) (q : IntrusiveQueue)
-    (hh : q.head ≠ some ⟨0⟩) (ht : q.tail ≠ some ⟨0⟩) :
-    (e.withSendQ q).sendQ = q := by
-  simp only [sendQ, withSendQ, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
-    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
+/-- The first waiter, whichever side waits. -/
+@[inline] def waitHead (e : Endpoint) : Option SeLe4n.ThreadId :=
+  SeLe4n.ThreadId.ofLinkCode e.waitHeadCode
 
-/-- One written end reads back as written off the reserved id; the other end
-need not be. -/
-@[simp] theorem sendQ_head_withSendQ (e : Endpoint) (q : IntrusiveQueue)
-    (h : q.head ≠ some ⟨0⟩) : (e.withSendQ q).sendQ.head = q.head :=
-  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+/-- The first waiting sender or caller, if senders wait. -/
+@[inline] def sendHead (e : Endpoint) : Option SeLe4n.ThreadId :=
+  if e.receiversWait then none else e.waitHead
 
-/-- One written end reads back as written off the reserved id; the other end
-need not be. -/
-@[simp] theorem sendQ_tail_withSendQ (e : Endpoint) (q : IntrusiveQueue)
-    (h : q.tail ≠ some ⟨0⟩) : (e.withSendQ q).sendQ.tail = q.tail :=
-  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+/-- The first waiting receiver, if receivers wait. -/
+@[inline] def recvHead (e : Endpoint) : Option SeLe4n.ThreadId :=
+  if e.receiversWait then e.waitHead else none
 
-/-- One written end reads back as written off the reserved id; the other end
-need not be. -/
-@[simp] theorem receiveQ_head_withReceiveQ (e : Endpoint) (q : IntrusiveQueue)
-    (h : q.head ≠ some ⟨0⟩) : (e.withReceiveQ q).receiveQ.head = q.head :=
-  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+/-- The first waiter of one side: receivers when `isReceiveQ`, else senders. -/
+@[inline] def headOf (e : Endpoint) (isReceiveQ : Bool) : Option SeLe4n.ThreadId :=
+  if isReceiveQ then e.recvHead else e.sendHead
 
-/-- One written end reads back as written off the reserved id; the other end
-need not be. -/
-@[simp] theorem receiveQ_tail_withReceiveQ (e : Endpoint) (q : IntrusiveQueue)
-    (h : q.tail ≠ some ⟨0⟩) : (e.withReceiveQ q).receiveQ.tail = q.tail :=
-  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+/-- The first-waiter word of one side: `0` when the other side waits. -/
+@[inline] def headCodeOf (e : Endpoint) (isReceiveQ : Bool) : UInt64 :=
+  if e.receiversWait == isReceiveQ then e.waitHeadCode else 0
 
-/-- A written send queue as it reads back: the reserved id reads as none. -/
-theorem sendQ_withSendQ_norm (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withSendQ q).sendQ = q.linkNorm := rfl
-
-@[simp] theorem receiveQ_withSendQ (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withSendQ q).receiveQ = e.receiveQ := rfl
-
-@[simp] theorem sendQ_withReceiveQ (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withReceiveQ q).sendQ = e.sendQ := rfl
-
-@[simp] theorem receiveQ_withReceiveQ (e : Endpoint) (q : IntrusiveQueue)
-    (hh : q.head ≠ some ⟨0⟩) (ht : q.tail ≠ some ⟨0⟩) :
-    (e.withReceiveQ q).receiveQ = q := by
-  simp only [receiveQ, withReceiveQ, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
-    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
-
-/-- A written receive queue as it reads back: the reserved id reads as none. -/
-theorem receiveQ_withReceiveQ_norm (e : Endpoint) (q : IntrusiveQueue) :
-    (e.withReceiveQ q).receiveQ = q.linkNorm := rfl
-
-@[simp] theorem sendQ_ofQueues (s r : IntrusiveQueue)
-    (hh : s.head ≠ some ⟨0⟩) (ht : s.tail ≠ some ⟨0⟩) : (ofQueues s r).sendQ = s := by
-  simp only [sendQ, ofQueues, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
-    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
-
-@[simp] theorem receiveQ_ofQueues (s r : IntrusiveQueue)
-    (hh : r.head ≠ some ⟨0⟩) (ht : r.tail ≠ some ⟨0⟩) : (ofQueues s r).receiveQ = r := by
-  simp only [receiveQ, ofQueues, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
-    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
-
-@[simp] theorem sendQ_head_ne_reserved (e : Endpoint) : e.sendQ.head ≠ some ⟨0⟩ :=
+@[simp] theorem waitHead_ne_reserved (e : Endpoint) : e.waitHead ≠ some ⟨0⟩ :=
   SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
-@[simp] theorem sendQ_tail_ne_reserved (e : Endpoint) : e.sendQ.tail ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+@[simp] theorem sendHead_ne_reserved (e : Endpoint) : e.sendHead ≠ some ⟨0⟩ := by
+  unfold sendHead; split
+  · simp
+  · exact waitHead_ne_reserved e
 
-@[simp] theorem receiveQ_head_ne_reserved (e : Endpoint) : e.receiveQ.head ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+@[simp] theorem recvHead_ne_reserved (e : Endpoint) : e.recvHead ≠ some ⟨0⟩ := by
+  unfold recvHead; split
+  · exact waitHead_ne_reserved e
+  · simp
 
-@[simp] theorem receiveQ_tail_ne_reserved (e : Endpoint) : e.receiveQ.tail ≠ some ⟨0⟩ :=
-  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+@[simp] theorem waitHead_default : (({} : Endpoint)).waitHead = none := rfl
+@[simp] theorem sendHead_default : (({} : Endpoint)).sendHead = none := rfl
+@[simp] theorem recvHead_default : (({} : Endpoint)).recvHead = none := rfl
 
-/-- The send queue's head read from its code is the view's head. -/
-theorem ofLinkCode_sendHeadCode (e : Endpoint) :
-    SeLe4n.ThreadId.ofLinkCode e.sendHeadCode = e.sendQ.head := rfl
+theorem headOf_eq (e : Endpoint) (isReceiveQ : Bool) :
+    e.headOf isReceiveQ = SeLe4n.ThreadId.ofLinkCode (e.headCodeOf isReceiveQ) := by
+  cases e with
+  | mk w r => cases r <;> cases isReceiveQ <;> rfl
 
-/-- The receive queue's head read from its code is the view's head. -/
-theorem ofLinkCode_recvHeadCode (e : Endpoint) :
-    SeLe4n.ThreadId.ofLinkCode e.recvHeadCode = e.receiveQ.head := rfl
+/-- A side's first waiter is the endpoint's word, a nonzero one, and that side
+waits. -/
+theorem headOf_some {e : Endpoint} {isReceiveQ : Bool} {hd : SeLe4n.ThreadId}
+    (h : e.headOf isReceiveQ = some hd) :
+    e.waitHeadCode = hd.word ∧ hd.word ≠ 0 ∧ e.receiversWait = isReceiveQ := by
+  rcases e with ⟨w, r⟩
+  rcases hd with ⟨k⟩
+  have hw : SeLe4n.ThreadId.ofLinkCode w = some ⟨k⟩ ∧ r = isReceiveQ := by
+    cases r <;> cases isReceiveQ <;>
+      simp_all [headOf, sendHead, recvHead, waitHead]
+  obtain ⟨h1, h2⟩ := hw
+  unfold SeLe4n.ThreadId.ofLinkCode at h1
+  by_cases h0 : w = 0
+  · subst h0; simp at h1
+  · rw [ite_eq_right h0] at h1; cases h1
+    exact ⟨rfl, h0, h2⟩
 
-/-- The receive queue's tail read from its code is the view's tail. -/
-theorem ofLinkCode_recvTailCode (e : Endpoint) :
-    SeLe4n.ThreadId.ofLinkCode e.recvTailCode = e.receiveQ.tail := rfl
+/-- The side that waits names the endpoint's word as its first waiter. -/
+theorem headOf_of_code {e : Endpoint} {isReceiveQ : Bool}
+    (hr : e.receiversWait = isReceiveQ) :
+    e.headOf isReceiveQ = SeLe4n.ThreadId.ofLinkCode e.waitHeadCode := by
+  rw [headOf_eq]; simp [headCodeOf, hr]
 
-/-- A write of the receive queue's head alone is a write of its code. -/
-theorem withReceiveQ_head (e : Endpoint) (h : Option SeLe4n.ThreadId) :
-    e.withReceiveQ { head := h, tail := e.receiveQ.tail } =
-      { e with recvHeadCode := SeLe4n.ThreadId.linkCode h } := by
-  simp only [withReceiveQ, receiveQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
-
-/-- A write of the receive queue's tail alone is a write of its code. -/
-theorem withReceiveQ_tail (e : Endpoint) (t : Option SeLe4n.ThreadId) :
-    e.withReceiveQ { head := e.receiveQ.head, tail := t } =
-      { e with recvTailCode := SeLe4n.ThreadId.linkCode t } := by
-  simp only [withReceiveQ, receiveQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
-
-/-- A write of the send queue's head alone is a write of its code. -/
-theorem withSendQ_head (e : Endpoint) (h : Option SeLe4n.ThreadId) :
-    e.withSendQ { head := h, tail := e.sendQ.tail } =
-      { e with sendHeadCode := SeLe4n.ThreadId.linkCode h } := by
-  simp only [withSendQ, sendQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
-
-/-- A write of the send queue's tail alone is a write of its code. -/
-theorem withSendQ_tail (e : Endpoint) (t : Option SeLe4n.ThreadId) :
-    e.withSendQ { head := e.sendQ.head, tail := t } =
-      { e with sendTailCode := SeLe4n.ThreadId.linkCode t } := by
-  simp only [withSendQ, sendQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
-
-@[simp] theorem sendQ_default : (({} : Endpoint)).sendQ = {} := rfl
-
-@[simp] theorem receiveQ_default : (({} : Endpoint)).receiveQ = {} := rfl
-
-/-- An endpoint is its two queues: equal queues, equal endpoints. -/
-theorem ext_queues {a b : Endpoint} (hs : a.sendQ = b.sendQ) (hr : a.receiveQ = b.receiveQ) :
-    a = b := by
-  obtain ⟨a1, a2, a3, a4⟩ := a
-  obtain ⟨b1, b2, b3, b4⟩ := b
-  simp only [sendQ, receiveQ, IntrusiveQueue.mk.injEq] at hs hr
-  have inj : ∀ {x y : UInt64}, SeLe4n.ThreadId.ofLinkCode x = SeLe4n.ThreadId.ofLinkCode y → x = y :=
-    fun {x y} h => by
-      rw [← SeLe4n.ThreadId.linkCode_ofLinkCode x, h, SeLe4n.ThreadId.linkCode_ofLinkCode]
-  rw [inj hs.1, inj hs.2, inj hr.1, inj hr.2]
-
-theorem ext_queues_iff {a b : Endpoint} :
-    a = b ↔ a.sendQ = b.sendQ ∧ a.receiveQ = b.receiveQ :=
-  ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun ⟨hs, hr⟩ => ext_queues hs hr⟩
-
-@[simp] theorem withSendQ_sendQ (e : Endpoint) : e.withSendQ e.sendQ = e :=
-  ext_queues (by simp) rfl
-
-@[simp] theorem withReceiveQ_receiveQ (e : Endpoint) : e.withReceiveQ e.receiveQ = e :=
-  ext_queues rfl (by simp)
+/-- The side that does not wait has no first waiter. -/
+theorem headOf_of_ne {e : Endpoint} {isReceiveQ : Bool}
+    (hr : e.receiversWait ≠ isReceiveQ) : e.headOf isReceiveQ = none := by
+  rw [headOf_eq]; simp [headCodeOf, hr]
 
 end Endpoint
 

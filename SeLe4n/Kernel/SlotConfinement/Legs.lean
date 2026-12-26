@@ -663,7 +663,7 @@ theorem endpointCallOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     split <;> exact observableSlotsConfinedToCores_of_eq _ rfl
   | some ep =>
     simp only []
-    cases hHead : ep.receiveQ.head with
+    cases hHead : ep.recvHead with
     | none =>
       -- Blocking path: enqueue the caller, store its blocked state,
       -- deschedule it on its own core.
@@ -698,10 +698,10 @@ theorem endpointCallOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
               · next st5 hLink =>
                 have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
                   (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-                have hPopHead : ep.receiveQ.head = some recvTid := by
+                have hPopHead : ep.recvHead = some recvTid := by
                   have h := endpointQueuePopHead_returns_head endpointId true st ep recvTid
                     st1 hEpObj hPop
-                  simpa using h
+                  simpa [Endpoint.headOf] using h
                 have hRecv : recvTid = headRecv := by
                   rw [hHead] at hPopHead; simpa using hPopHead.symm
                 have hInv1 : st1.objects.invExt :=
@@ -741,10 +741,10 @@ theorem endpointCallOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
             · exact observableSlotsConfinedToCores_of_eq _ rfl
             have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
               (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-            have hPopHead : ep.receiveQ.head = some recvTid := by
+            have hPopHead : ep.recvHead = some recvTid := by
               have h := endpointQueuePopHead_returns_head endpointId true st ep recvTid
                 st1 hEpObj hPop
-              simpa using h
+              simpa [Endpoint.headOf] using h
             have hRecv : recvTid = headRecv := by
               rw [hHead] at hPopHead; simpa using hPopHead.symm
             have hInv1 : st1.objects.invExt :=
@@ -866,7 +866,7 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     split <;> exact observableSlotsConfinedToCores_of_eq _ rfl
   | some ep =>
     simp only []
-    cases hHead : ep.sendQ.head with
+    cases hHead : ep.sendHead with
     | none =>
       -- Block path: every step is scheduler-silent until the receiver is
       -- descheduled on its own core.
@@ -907,10 +907,10 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
       · next sender senderTcb st1 hPop =>
         have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
           (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-        have hPopHead : ep.sendQ.head = some sender := by
+        have hPopHead : ep.sendHead = some sender := by
           have h := endpointQueuePopHead_returns_head endpointId false st ep sender st1
             hEpObj hPop
-          simpa using h
+          simpa [Endpoint.headOf] using h
         have hSender : sender = senderHead := by
           rw [hHead] at hPopHead; simpa using hPopHead.symm
         have hInv1 : st1.objects.invExt :=

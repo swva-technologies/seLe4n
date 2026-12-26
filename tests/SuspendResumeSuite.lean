@@ -95,8 +95,8 @@ private def sr004_suspendClearsPending : IO Unit := do
     | some (.tcb tcb') =>
       expect "pendingMessage cleared" tcb'.pendingMessage.isNone
       expect "timeoutBudget cleared" tcb'.timeoutBudget.isNone
-      expect "queuePrev cleared" tcb'.queuePrev.isNone
-      expect "queueNext cleared" tcb'.queueNext.isNone
+      expect "waitPrev clear" tcb'.waitPrev.isNone
+      expect "waitNext clear" tcb'.waitNext.isNone
     | _ => throw <| IO.userError "TCB not found"
   | .error e => throw <| IO.userError s!"suspend should succeed, got {repr e}"
 
@@ -439,13 +439,12 @@ private def sr025_cancelDonationUnboundIdentity : IO Unit := do
 -- R5.D (DEEP-SCH-03): restoreToReady shared helper
 -- ============================================================================
 
-/-- SR-028: `restoreToReady` sets `ipcState := .ready` and clears queue
-    link fields on the target TCB. -/
+/-- SR-028: `restoreToReady` sets `ipcState := .ready` and relinquishes the
+    stashed receive reply.  It leaves the ring links: the ring removal that
+    precedes it clears all four (WS-WQ). -/
 private def sr028_restoreToReadyClearsIpcFields : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let tcb := (TCB.setIpcState { mkTcb 1 .Ready with
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.linkCode (some ⟨4⟩),
-    queuePPrevTag := .endpointHead,
     -- `v0.35.134`: the fifth field `TCB.restoredToReady` clears was asserted by
     -- nothing, which is how the frozen mirror came to omit it for as long as it
     -- did -- a clear nobody measures is a clear nobody notices missing.
@@ -455,9 +454,6 @@ private def sr028_restoreToReadyClearsIpcFields : IO Unit := do
   match st'.objects[tid.toObjId]? with
   | some (.tcb tcb') =>
     expect "ipcState reset to .ready" (tcb'.ipcState == .ready)
-    expect "queuePrev cleared" tcb'.queuePrev.isNone
-    expect "queueNext cleared" tcb'.queueNext.isNone
-    expect "queuePPrev cleared" tcb'.queuePPrev.isNone
     expect "stashed receive Reply relinquished" tcb'.pendingReceiveReply.isNone
     -- threadState is preserved (restoreToReady only touches IPC fields)
     expect "threadState preserved" (tcb'.threadState == tcb.threadState)
@@ -519,7 +515,6 @@ private def sr031_resumeLowerPriorityKeepsCurrent : IO Unit := do
     expect "SR-031 resumed lower-priority B is enqueued"
       ((st'.queuedOn SeLe4n.Kernel.Concurrency.bootCoreId bTid))
   | .error e => throw <| IO.userError s!"SR-031 resume should succeed, got {repr e}"
-
 
 -- ============================================================================
 -- `v0.35.167` (WS-RR RR8.12 Cut C3b-i): the live `.tcbResume` arm's resolved
@@ -1177,7 +1172,6 @@ private def sr054_yieldToReturnsNow : IO Unit := do
   | .ok st' =>
     expect "SR-054 the lower-priority target stays queued" (st'.queuedOn core ⟨2⟩)
   | .error e => throw <| IO.userError s!"SR-054 yieldTo should succeed, got {repr e}"
-
 
 /-- A thread bound to a context whose head refill is used up, its next refill
 released at 5000; the timer reads 0. -/

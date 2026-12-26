@@ -91,26 +91,17 @@ theorem deliverLongReplyRecvFrame_getTcb?_ne (X : SystemState) (r s t : SeLe4n.T
 /-! ## The blocking reply-receive -/
 
 theorem ipcBufferReadsAgree_storeEndpointEnqueue (st : SystemState) (epId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (tail? : Option SeLe4n.ThreadId) :
-    ipcBufferReadsAgree (storeEndpointEnqueue st epId isReceiveQ tid tail?) st := by
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt64) :
+    ipcBufferReadsAgree (storeEndpointEnqueue st epId isReceiveQ tid h) st := by
   unfold storeEndpointEnqueue
   have a1 := ipcBufferReadsAgree_modifyObject st epId
-    (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?))
-    (fun o => by
-      cases o with
-      | endpoint e => simp only [enqueueEndpoint]; split <;> split <;> rfl
-      | _ => rfl)
-  generalize st.modifyObject epId (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?)) = s1
-    at a1
-  have hL : ∀ t, (enqueueLinks tail? t).ipcBufferCap = t.ipcBufferCap ∧
-      (enqueueLinks tail? t).ipcBuffer = t.ipcBuffer := fun t => by
-    unfold enqueueLinks; split <;> exact ⟨rfl, rfl⟩
-  cases tail? with
-  | none =>
-    exact (ipcBufferReadsAgree_updateTcb s1 tid _ hL).trans a1
-  | some p =>
-    have a2 := ipcBufferReadsAgree_updateTcb s1 p (tcbWithQueueNext tid) (fun _ => ⟨rfl, rfl⟩)
-    exact (ipcBufferReadsAgree_updateTcb _ tid _ hL).trans (a2.trans a1)
+    (enqueueEndpoint isReceiveQ (WaitRing.headAfterInsert st.objects h tid.word))
+    (fun o => by cases o <;> rfl)
+  generalize st.modifyObject epId
+    (enqueueEndpoint isReceiveQ (WaitRing.headAfterInsert st.objects h tid.word)) = s1 at a1
+  have a2 : ipcBufferReadsAgree (linkNtfnWaiter s1 tid h) s1 :=
+    ipcBufferReadsAgree_of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _) rfl
+  exact a2.trans a1
 
 /-- **The receive's block keeps every read**: it writes the endpoint's queue,
 the server's queue links, IPC state and pending reply code, and the reply
@@ -120,10 +111,8 @@ theorem ipcBufferReadsAgree_storeReceiveBlock (st : SystemState) (epId : SeLe4n.
     (tid : SeLe4n.ThreadId) (tc rc : UInt64) :
     ipcBufferReadsAgree (storeReceiveBlock st epId tid tc rc) st := by
   unfold storeReceiveBlock
-  rw [storeEndpointEnqueueCode_eq]
-  have a1 := ipcBufferReadsAgree_storeEndpointEnqueue st epId true tid
-    (ThreadId.ofLinkCode tc)
-  generalize storeEndpointEnqueue st epId true tid (ThreadId.ofLinkCode tc) = s1 at a1
+  have a1 := ipcBufferReadsAgree_storeEndpointEnqueue st epId true tid tc
+  generalize storeEndpointEnqueue st epId true tid tc = s1 at a1
   have a2 := ipcBufferReadsAgree_updateTcb s1 tid
     (fun t => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive epId)))
     (fun _ => ⟨rfl, rfl⟩)

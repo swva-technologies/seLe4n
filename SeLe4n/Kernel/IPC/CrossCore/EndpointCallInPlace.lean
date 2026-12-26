@@ -27,7 +27,6 @@ namespace SeLe4n.Model.SystemState
 
 open SeLe4n.Kernel.RobinHood
 
-
 theorem mapTcbInPlace_keepsFinds (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB) :
     (st.mapTcbInPlace t g).objectsKeepFinds st := fun _ =>
   ObjectStore.findsKey_mapValueAt _ _ _ _
@@ -179,15 +178,12 @@ receiver from a caller holding a SchedContext. -/
 
 /-- **The call rendezvous writes only its slots**: the send rendezvous's slots
 (`sendWakesInPlace`), the caller and the reply object each rewritten where they
-stand, each store changing only `objects`, the caller a third unreserved thread
+stand, each store changing only `objects`, the caller a second unreserved thread
 holding no reply object, the reply object free, and no SchedContext donated. -/
 @[inline] def callWakesInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlace st endpointId r rt.queueNext &&
+  sendWakesInPlace st endpointId r &&
   !caller.isReserved && caller != r &&
-  (match rt.queueNext with
-   | none => true
-   | some n => caller != n) &&
   storeLeavesIndexAndTypes st caller.toObjId .tcb &&
   st.objects.findsKey caller.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -199,14 +195,12 @@ holding no reply object, the reply object free, and no SchedContext donated. -/
    | some rp => rp.isFree && !rid.isReserved
    | none => false)
 
-/-- `callWakesInPlace` as it is compiled: the receiver's successor asked of its
-link code (`sendWakesInPlaceCode`, `queueSuccessorDiffers`), so no `some` cell
-is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
+/-- `callWakesInPlace` as it is compiled: the reply object asked through
+`replyLinkable` (`callWakesInPlace_eq_impl`). -/
 @[inline] def callWakesInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlaceCode st endpointId r rt.queueNextCode &&
+  sendWakesInPlace st endpointId r &&
   !caller.isReserved && caller != r &&
-  queueSuccessorDiffers caller rt.queueNextCode &&
   storeLeavesIndexAndTypes st caller.toObjId .tcb &&
   st.objects.findsKey caller.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -218,60 +212,33 @@ is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
 
 @[csimp] theorem callWakesInPlace_eq_impl : @callWakesInPlace = @callWakesInPlaceImpl := by
   funext st endpointId caller r rt rid
-  unfold callWakesInPlace callWakesInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- The call rendezvous's writes, each in its slot: the
 receiver popped and handed the message, woken on its home core; the caller
 blocked on its reply, linked to the reply object the receiver stashed and taken off
 its core. -/
-noncomputable def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+@[noinline] def storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  let s2 := (storePopHead st endpointId true r next).updateTcb r (callReceiverTcb msg)
+  let s2 := (storePopHead st endpointId r).updateTcb r (callReceiverTcb msg)
   let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
   let s5 := (s3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
     (replyWithCaller caller)
   let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
     (fun t => { t with pendingReceiveReplyCode := 0 })
   (removeRunnableOnCore s7 caller core)
-
-/-- `storeCallRendezvous` behind the successor's link word, so a caller holding
-the word builds no `some` cell for it (`storeCallRendezvousCode_eq`). -/
-@[noinline] def storeCallRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  let s2 := (storePopHeadCode st endpointId true r nextCode).updateTcb r (callReceiverTcb msg)
-  let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
-  let s5 := (s3.updateTcb caller (callCallerTcb endpointId)).modifyObject rid.toObjId
-    (replyWithCaller caller)
-  let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
-    (fun t => { t with pendingReceiveReplyCode := 0 })
-  (removeRunnableOnCore s7 caller core)
-
-theorem storeCallRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (msg : IpcMessage) (core : Concurrency.CoreId) :
-    storeCallRendezvousCode st endpointId caller r nextCode rid msg core =
-      storeCallRendezvous st endpointId caller r (SeLe4n.ThreadId.ofLinkCode nextCode) rid msg
-        core := by
-  unfold storeCallRendezvousCode storeCallRendezvous
-  rw [storePopHeadCode_eq]
 
 /-- **The call rendezvous takes its slots and the caller's reply in place**:
 `callWakesInPlace` without its donation test — the send rendezvous's slots, the
-caller a third unreserved thread holding no reply object, the reply object
+caller a second unreserved thread holding no reply object, the reply object
 free, each store changing only `objects`.  What the call then donates is the
 caller's own question (`callWakesInPlace`'s `callDonatesNothing`, or a
 donation's checks). -/
 @[inline] def callTakesReplyInPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlace st endpointId r rt.queueNext &&
+    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
+  sendWakesInPlace st endpointId r &&
   !caller.isReserved && caller != r &&
-  (match rt.queueNext with
-   | none => true
-   | some n => caller != n) &&
   storeLeavesIndexAndTypes st caller.toObjId .tcb &&
   st.objects.findsKey caller.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -283,14 +250,12 @@ donation's checks). -/
    | some rp => rp.isFree && !rid.isReserved
    | none => false)
 
-/-- `callTakesReplyInPlace` as it is compiled: the receiver's successor asked
-of its link code, so no `some` cell is built for it
-(`callTakesReplyInPlace_eq_impl`). -/
+/-- `callTakesReplyInPlace` as it is compiled: the reply object asked through
+`replyLinkable` (`callTakesReplyInPlace_eq_impl`). -/
 @[inline] def callTakesReplyInPlaceImpl (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) : Bool :=
-  sendWakesInPlaceCode st endpointId r rt.queueNextCode &&
+    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
+  sendWakesInPlace st endpointId r &&
   !caller.isReserved && caller != r &&
-  queueSuccessorDiffers caller rt.queueNextCode &&
   storeLeavesIndexAndTypes st caller.toObjId .tcb &&
   st.objects.findsKey caller.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -302,33 +267,14 @@ of its link code, so no `some` cell is built for it
 
 @[csimp] theorem callTakesReplyInPlace_eq_impl :
     @callTakesReplyInPlace = @callTakesReplyInPlaceImpl := by
-  funext st endpointId caller r rt rid
-  unfold callTakesReplyInPlace callTakesReplyInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
+  funext st endpointId caller r rid
   rfl
-
 
 /-- The call rendezvous's state: what the call dispatch commits on a rendezvous
 that donates nothing. -/
-noncomputable def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+@[noinline] def performCallRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (storeCallRendezvous st endpointId caller r next rid msg core)
-
-/-- `performCallRendezvous` behind the successor's link word
-(`performCallRendezvousCode_eq`). -/
-@[noinline] def performCallRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
-  (storeCallRendezvousCode st endpointId caller r nextCode rid msg core)
-
-theorem performCallRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
-    (msg : IpcMessage) (core : Concurrency.CoreId) :
-    performCallRendezvousCode st endpointId caller r nextCode rid msg core =
-      performCallRendezvous st endpointId caller r (SeLe4n.ThreadId.ofLinkCode nextCode) rid msg
-        core := by
-  unfold performCallRendezvousCode performCallRendezvous
-  rw [storeCallRendezvousCode_eq]
+  (storeCallRendezvous st endpointId caller r rid msg core)
 
 end SeLe4n.Kernel

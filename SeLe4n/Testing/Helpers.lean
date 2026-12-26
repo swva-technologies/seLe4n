@@ -168,4 +168,28 @@ the suites read it through this function, equal to it
 theorem kernelErrorAbiBoundRead_eq :
     kernelErrorAbiBoundRead () = SeLe4n.Model.KernelError.kernelErrorAbiBound := rfl
 
+/-- WS-WQ fixtures: **a thread's four ring links**: its predecessor and
+successor on its wait ring, and, for the first thread of a run of equal
+priority, its neighbours on the run-leader ring the insert walks (`0` for a
+thread that leads no run). -/
+def withRingLinks (t : SeLe4n.Model.TCB) (prev next : SeLe4n.ThreadId)
+    (leadPrev leadNext : UInt64 := 0) : SeLe4n.Model.TCB :=
+  { t with waitPrevCode := prev.word, waitNextCode := next.word,
+           runLeadPrevCode := leadPrev, runLeadNextCode := leadNext }
+
+/-- WS-WQ: an endpoint ring's last waiter, its first waiter's predecessor. -/
+def ringTail (st : SeLe4n.Model.SystemState) (ep : SeLe4n.Model.Endpoint) :
+    Option SeLe4n.ThreadId :=
+  ep.waitHead.bind fun h => (st.getTcb? h).bind (·.waitPrev)
+
+/-- WS-WQ fixtures: a thread alone on its wait ring: its own predecessor,
+successor and run leader. -/
+def aloneOnRing (t : SeLe4n.Model.TCB) : SeLe4n.Model.TCB :=
+  withRingLinks t t.tid t.tid t.tid.word t.tid.word
+
+/-- WS-WQ fixtures: an endpoint whose ring's first waiter is `head`, its waiters
+receivers when `receivers`, else senders and callers. -/
+def endpointWaiting (receivers : Bool) (head : SeLe4n.ThreadId) : SeLe4n.Model.Endpoint :=
+  { waitHeadCode := head.word, receiversWait := receivers }
+
 end SeLe4n.Testing

@@ -17,7 +17,7 @@ import SeLe4n.Kernel.IPC.Invariant.NotificationPreservation.Signal
 
 Extracted from `NotificationPreservation.lean` as part of AN3-D
 (IPC-M03 / Theme 4.7).  Contains preservation theorems for
-`badgeWellFormed`, `notificationWaiterConsistent`,
+`badgeWellFormed`, `waitRingsConsistent`,
 `blockedThreadsPendingMessageConsistent` covering both
 `notificationSignal` / `notificationWait` and their frame
 lemmas.  Declarations are unchanged in order, content, and
@@ -200,18 +200,6 @@ theorem storeTcbReceiveComplete_preserves_badgeWellFormed
     badgeWellFormed st' :=
   modifyTcb_preserves_badgeWellFormed st st' tid _ hInv hObjInv hStep
 
-/-- U4-K: `storeTcbQueueLinks` preserves `badgeWellFormed`.
-Stores a `.tcb` object (not notification, not CNode). -/
-theorem storeTcbQueueLinks_preserves_badgeWellFormed
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
-    (next : Option SeLe4n.ThreadId)
-    (hInv : badgeWellFormed st)
-    (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    badgeWellFormed st' :=
-  modifyTcb_preserves_badgeWellFormed st st' tid _ hInv hObjInv hStep
-
 /-- U4-K: `storeTcbPendingMessage` preserves `badgeWellFormed`.
 Stores a `.tcb` object (not notification, not CNode). -/
 theorem storeTcbPendingMessage_preserves_badgeWellFormed
@@ -364,31 +352,30 @@ theorem notificationWaitPark_preserves_badgeWellFormed
 /-- A TCB's IPC state and message written at a thread blocked on no
 notification, to a state that is not a notification block: the queues are
 untouched. -/
-theorem storeTcbIpcStateAndMessage_preserves_notificationWaiterConsistent
+theorem storeTcbIpcStateAndMessage_preserves_waitRingsConsistent
     (st st' : SystemState) (tid : SeLe4n.ThreadId)
     (ipc : ThreadIpcState) (msg : Option IpcMessage)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbIpcStateAndMessage st tid ipc msg = .ok st')
-    (hPre : ∀ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) →
-      ∀ oid, tcb.ipcState ≠ .blockedOnNotification oid)
-    (hIpc : ∀ oid, ipc ≠ .blockedOnNotification oid) :
-    notificationWaiterConsistent st' := by
+    (hPre : ∀ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.ipcState.ringWait? = none)
+    (hIpc : ipc.ringWait? = none) :
+    waitRingsConsistent st' := by
   unfold storeTcbIpcStateAndMessage at hStep
   obtain ⟨tcb, _, hT0, hT1, hO⟩ := modifyTcb_objects hObjInv hStep
-  exact notificationWaiterConsistent_of_unblocked_tcb_write hConsist
-    ⟨tcb, hT0, hPre tcb hT0⟩ ⟨_, hT1, (by simpa using hIpc)⟩
+  exact waitRingsConsistent_of_unblocked_tcb_write hConsist
+    ⟨tcb, hT0, hPre tcb hT0⟩ ⟨_, hT1, by simpa using hIpc⟩
     (fun _ _ h0 h1 => by rw [hT0] at h0; cases h0; rw [hT1] at h1; cases h1; exact ⟨rfl, rfl⟩) hO
 
 /-- `notificationSignal` keeps the queues consistent: the wake pops the head
 and makes it ready; the merge rewrites a notification whose queue is empty. -/
-theorem notificationSignal_preserves_notificationWaiterConsistent
+theorem notificationSignal_preserves_waitRingsConsistent
     (st st' : SystemState)
     (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
     (hStep : notificationSignal notificationId badge st = .ok ((), st')) :
-    notificationWaiterConsistent st' := by
+    waitRingsConsistent st' := by
   unfold notificationSignal SystemState.getObject? at hStep
   cases hObj : st.objects[notificationId]? with
   | none => simp [hObj] at hStep
@@ -413,7 +400,7 @@ theorem notificationSignal_preserves_notificationWaiterConsistent
             simp only [Except.ok.injEq, Prod.mk.injEq]
             intro ⟨_, hEqSt⟩; subst hEqSt
             obtain ⟨htcb, hHT, hBh⟩ :=
-              waitHead_blocked_of_notificationWaiterConsistent hConsist hObj hWaiters
+              waitHead_blocked_of_waitRingsConsistent hConsist hObj hWaiters
             obtain ⟨q, hq⟩ := hConsist.1 notificationId ntfn hObj
             have h0 : waiter.word ≠ 0 := fun e => hq.1.nonzero (e ▸ hq.waitHead_mem hWaiters)
             have hc : ntfn.waitHeadCode = waiter.word := by
@@ -433,25 +420,29 @@ theorem notificationSignal_preserves_notificationWaiterConsistent
               rw [← storeObject_objects_ne _ pair.2 notificationId _ _ (Ne.symm hNW) hD.2.1 hStore]
               exact hT0
             obtain ⟨hNx0, hPv0, -, -⟩ := WaitRing.clearOwnO_links _ h0 hT0D
-            refine notificationWaiterConsistent_of_objectsAgreeOffRunLinks
+            refine waitRingsConsistent_of_objectsAgreeOffRunLinks
               (ensureRunnable_objectsAgreeOffRunLinks _ _)
-              (notificationWaiterConsistent_of_ringRemove
-                (n' := ntfn.withHeadPopped (ntfnSuccessor? st waiter)) hConsist hObj hHT hBh ?_ ?_ ?_ ?_)
+              (waitRingsConsistent_of_ringRemove
+                (obj' := .notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter)))
+                hConsist hObj trivial hHT (by rw [hBh]; rfl) ?_ trivial ?_
+                (fun s _ h => by revert h; cases s <;> simp [ThreadIpcState.ringHolderFits]) ?_ ?_)
             · rw [hO1 _ hNW]; exact storeObject_objects_eq _ pair.2 notificationId _ hD.2.1 hStore
-            · rw [hc]
+            · show (ntfn.withHeadPopped (ntfnSuccessor? st waiter)).waitHeadCode =
+                WaitRing.removeHead st.objects ntfn.waitHeadCode waiter.word
+              rw [hc]
               show SeLe4n.ThreadId.linkCode (ntfnSuccessor? st waiter) = _
               rw [linkCode_ntfnSuccessor?, ntfnSuccessorCode_eq_removeHead st waiter h0]
-            · refine ⟨_, hT1, fun oid h => ?_, ?_, ?_⟩
-              · have := storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb _ hT1
-                rw [this] at h; cases h
+            · refine ⟨_, hT1, ?_, ?_, ?_⟩
+              · rw [storeTcbSignalWoken_ipcState_eq pair.2 st'' waiter _ hObjInv1 hTcb _ hT1]; rfl
               · simpa [TCB.signalWoken, TCB.setIpcState] using hPv0
               · simpa [TCB.signalWoken, TCB.setIpcState] using hNx0
             · intro x hx hxw
+              show _ = Option.map _ (WaitRing.removeLinks st.objects ntfn.waitHeadCode waiter.word)[x]?
               rw [hO1 _ hxw, storeObject_objects_ne _ pair.2 notificationId x _ hx hD.2.1 hStore, hc]
               rfl
       | none =>
         simp only [hWaiters] at hStep
-        exact notificationWaiterConsistent_of_queueEnds_write hConsist hObj
+        exact waitRingsConsistent_of_queueEnds_write hConsist hObj
           (storeObject_objects_eq st st' notificationId _ hObjInv hStep)
           (by rw [hWaiters]; rfl)
           (fun x hx => storeObject_objects_ne st st' notificationId x _ hx hObjInv hStep)
@@ -461,28 +452,28 @@ notification (a running thread is `.ready`).  Consuming a badge rewrites a
 notification whose queue is empty (a pending badge means no waiters) and makes
 the waiter ready; blocking appends the waiter at the tail and links it behind
 the old tail. -/
-theorem notificationWait_preserves_notificationWaiterConsistent
+theorem notificationWait_preserves_waitRingsConsistent
     (st st' : SystemState) (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
     (r : Option SeLe4n.Badge)
-    (hConsist : notificationWaiterConsistent st)
+    (hConsist : waitRingsConsistent st)
     (hIpcInv : ipcInvariant st)
     (hObjInv : st.objects.invExt)
     (hWaiterNB : ∀ tcb, st.objects[waiter.toObjId]? = some (.tcb tcb) →
-      ∀ oid, tcb.ipcState ≠ .blockedOnNotification oid)
+      tcb.ipcState.ringWait? = none)
     (hStep : notificationWait notificationId waiter st = .ok (r, st')) :
-    notificationWaiterConsistent st' := by
+    waitRingsConsistent st' := by
   rcases notificationWait_ok_cases hStep with ⟨b, _, hP⟩ | ⟨_, stP, hP, hL⟩
   · obtain ⟨ntfn, n', tcb, st1, hN, hB, hH', hW, hN1, hO1, hPW, hO⟩ :=
       notificationWaitPark_badge_objects hObjInv hP
     have hHead := notificationQueueWellFormed_waitHead_of_pendingBadge
       (hIpcInv notificationId ntfn hN) hB
     have hNW : notificationId ≠ waiter.toObjId := by intro e; rw [e, hW] at hN; cases hN
-    have h1 : notificationWaiterConsistent st1 :=
-      notificationWaiterConsistent_of_queueEnds_write hConsist hN hN1
+    have h1 : waitRingsConsistent st1 :=
+      waitRingsConsistent_of_queueEnds_write hConsist hN hN1
         (hH'.trans hHead.symm) hO1
-    exact notificationWaiterConsistent_of_unblocked_tcb_write h1
+    exact waitRingsConsistent_of_unblocked_tcb_write h1
       ⟨tcb, by rw [hO1 _ (Ne.symm hNW)]; exact hW, hWaiterNB tcb hW⟩
-      ⟨_, hPW, fun oid h => by cases h⟩
+      ⟨_, hPW, rfl⟩
       (fun _ _ h0 h1 => by
         rw [hO1 _ (Ne.symm hNW), hW] at h0; cases h0; rw [hPW] at h1; cases h1
         exact ⟨rfl, rfl⟩) hO
@@ -494,9 +485,11 @@ theorem notificationWait_preserves_notificationWaiterConsistent
     obtain ⟨tw, hTw, hTwE⟩ := hPW
     have hw0 : waiter.word ≠ 0 := fun e =>
       lookupTcb_some_link_ne hLk (by cases waiter; cases e; rfl)
-    refine notificationWaiterConsistent_of_ringInsert hConsist hN hW0 hw0 hWNB hPN rfl
-      ⟨tw, hTw, ?_, ?_⟩ hPO (by subst hL; rfl)
-    · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; simp
+    refine waitRingsConsistent_of_ringInsert hConsist hN trivial hW0 hw0 hWNB hPN trivial rfl
+      (fun _ _ hk hw => hConsist.fits_notification hN hk hw _)
+      ⟨tw, hTw, ?_, ?_, ?_⟩ hPO (by subst hL; rfl)
+    · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; rfl
+    · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE]; trivial
     · refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hTwE]
       · rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hTwE]

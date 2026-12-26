@@ -14,7 +14,7 @@ import SeLe4n.Kernel.InformationFlow.DeclassifiedSignal
 # The notifications keep the records
 
 WS-ZA ZA6.37.  A signal wakes the notification's head waiter, which the queue
-holds blocked on the notification (`notificationWaiterConsistent`), or a bound
+holds blocked on the notification (`waitRingsConsistent`), or a bound
 thread blocked on a receive; a wait consumes a badge or blocks the waiter, which
 runs and so is parked on nothing.  No thread leaves a parked state, so every
 fault record stays parked.
@@ -24,142 +24,6 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId)
-
-namespace RecordsEndpointFrame
-
-/-- An endpoint stored over a slot that held an endpoint when the frame began. -/
-theorem storeEndpointOver {st s : SystemState} {oid : SeLe4n.ObjId} {ep ep' : Endpoint}
-    {pair : Unit × SystemState} (hObj : st.objects[oid]? = some (.endpoint ep))
-    (F : RecordsEndpointFrame st s) (h : SeLe4n.Model.storeObject oid (.endpoint ep') s = .ok pair) :
-    RecordsEndpointFrame st pair.2 := by
-  obtain ⟨⟨⟩, s'⟩ := pair
-  exact F.trans (storeObject F.invExt h (by rw [F.core.views, hObj]; rfl)
-    (by rw [F.ntfnViews, hObj]; rfl))
-
-/-- **The endpoint-queue removal keeps every core view and the notification
-queues**: endpoint stores and queue-link writes. -/
-theorem endpointQueueRemoveDual {st st' : SystemState} {endpointId : SeLe4n.ObjId}
-    {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueueRemoveDual endpointId isReceiveQ tid st = .ok ((), st')) :
-    RecordsEndpointFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueRemoveDual dualQueueRemovalEnabled dualQueueRemovalGuard SystemState.getObject? at hStep; revert hStep
-  cases hObj : st.objects[endpointId]? with
-  | none => simp
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp
-    | endpoint ep =>
-      simp only []
-      cases hLookup : lookupTcb st tid with
-      | none => simp
-      | some tcb =>
-        simp only []
-        cases hPPrev : tcb.queuePPrev with
-        | none => simp
-        | some pprev =>
-          simp only []
-          generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q
-          -- `v0.35.59`: `cases pprev` precedes the `split`.  With the two
-          -- preconditions collapsed into `dualQueueRemovalEnabled`, unfolding the
-          -- guard exposes the guard's own `match pprev` *inside* the `if`
-          -- condition, and `split` takes that before the `if` -- so the
-          -- constructor split has to come first.
-          cases pprev with
-            | endpointHead =>
-              simp only []
-              split
-              · simp
-              · cases hStore1 : SeLe4n.Model.storeObject endpointId _ st with
-                | error e => simp
-                | ok pair1 =>
-                simp only []; cases hNext : tcb.queueNext with
-                | none =>
-                  simp only []
-                  cases hStore2 : SeLe4n.Model.storeObject endpointId _ pair1.2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []; cases hFinal : _root_.SeLe4n.Kernel.storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    have f1 := storeEndpointOver hObj (refl hInv) hStore1
-                    have f2 := storeEndpointOver hObj f1 hStore2
-                    exact f2.trans (storeTcbQueueLinks f2.invExt hFinal)
-                | some nextTid =>
-                  simp only []
-                  cases hLookupN : lookupTcb pair1.2 nextTid with
-                  | none => simp
-                  | some nextTcb =>
-                  simp only []; cases hLink : _root_.SeLe4n.Kernel.storeTcbQueueLinks pair1.2 nextTid _ _ nextTcb.queueNext with
-                  | error e => simp
-                  | ok st2 =>
-                  simp only []; cases hStore2 : SeLe4n.Model.storeObject endpointId _ st2 with
-                  | error e => simp
-                  | ok pair2 =>
-                  simp only []; cases hFinal : _root_.SeLe4n.Kernel.storeTcbQueueLinks pair2.2 tid none none none with
-                  | error e => simp
-                  | ok st4 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, hEq⟩; subst hEq
-                    have f1 := storeEndpointOver hObj (refl hInv) hStore1
-                    have f2 := f1.trans (storeTcbQueueLinks f1.invExt hLink)
-                    have f3 := storeEndpointOver hObj f2 hStore2
-                    exact f3.trans (storeTcbQueueLinks f3.invExt hFinal)
-            | tcbNext prevTid =>
-              dsimp only
-              split
-              · simp
-              · cases hLookupP : lookupTcb st prevTid with
-                | none => simp
-                | some prevTcb =>
-                dsimp only [hLookupP]; split
-                · simp
-                · -- split introduced heq✝ : (if ... then .error else match storeTcbQueueLinks ... with ...) = .ok st''✝
-                  -- and the goal uses st''✝. Resolve heq✝ to extract the actual state.
-                  rename_i _ _ stAp heqAp
-                  split at heqAp
-                  · simp at heqAp
-                  · cases hLink0 : _root_.SeLe4n.Kernel.storeTcbQueueLinks st prevTid prevTcb.queuePrev prevTcb.queuePPrev tcb.queueNext with
-                    | error e => simp [hLink0] at heqAp
-                    | ok stPrev =>
-                    simp [hLink0] at heqAp; subst heqAp
-                    -- Now stAp = stPrev, goal uses stPrev
-                    cases hNext : tcb.queueNext with
-                    | none =>
-                      dsimp only [hNext]
-                      cases hStore2 : SeLe4n.Model.storeObject endpointId _ stPrev with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]; cases hFinal : _root_.SeLe4n.Kernel.storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        have f1 := storeTcbQueueLinks hInv hLink0
-                        have f2 := storeEndpointOver hObj f1 hStore2
-                        exact f2.trans (storeTcbQueueLinks f2.invExt hFinal)
-                    | some nextTid =>
-                      dsimp only [hNext]
-                      cases hLookupN : lookupTcb stPrev nextTid with
-                      | none => simp
-                      | some nextTcb =>
-                      dsimp only [hLookupN]; cases hLink1 : _root_.SeLe4n.Kernel.storeTcbQueueLinks stPrev nextTid _ _ nextTcb.queueNext with
-                      | error e => simp
-                      | ok st2 =>
-                      dsimp only [hLink1]; cases hStore2 : SeLe4n.Model.storeObject endpointId _ st2 with
-                      | error e => simp
-                      | ok pair2 =>
-                      dsimp only [hStore2]; cases hFinal : _root_.SeLe4n.Kernel.storeTcbQueueLinks pair2.2 tid none none none with
-                      | error e => simp
-                      | ok st4 =>
-                        simp only [Except.ok.injEq, Prod.mk.injEq]
-                        intro ⟨_, hEq⟩; subst hEq
-                        have f1 := storeTcbQueueLinks hInv hLink0
-                        have f2 := f1.trans (storeTcbQueueLinks f1.invExt hLink1)
-                        have f3 := storeEndpointOver hObj f2 hStore2
-                        exact f3.trans (storeTcbQueueLinks f3.invExt hFinal)
-
-end RecordsEndpointFrame
 
 /-! The writes of a notification queue and of a thread's notification links keep
 every core view; the queue's ends and the links are the notification label
@@ -208,20 +72,24 @@ theorem RecordsFrame.ready {st st' : SystemState} (F : RecordsFrame st st') {t :
   F.core.ready h
 
 /-- The head of a notification queue is not parked. -/
-theorem notificationHead_notParked {st : SystemState} (hN : notificationWaiterConsistent st)
+theorem notificationHead_notParked {st : SystemState} (hN : waitRingsConsistent st)
     {nid : SeLe4n.ObjId} {n : Notification} {w : SeLe4n.ThreadId}
     (hG : st.getNotification? nid = some n) (hH : n.waitHead = some w) : NotParkedAt st w :=
   fun x hx => by
     obtain ⟨q, hq⟩ := hN.1 nid n ((SystemState.getNotification?_eq_some_iff st nid n).1 hG)
     obtain ⟨t, hT, hB⟩ := (hq.2 w.word).mp (hq.waitHead_mem hH)
-    rw [show WaitRing.keyOf w.word = w.toObjId from rfl,
-      (SystemState.getTcb?_eq_some_iff _ _ _).mp hx] at hT
-    cases hT; rw [hB]; simp
+    have hX := (SystemState.getTcb?_eq_some_iff _ _ _).mp hx
+    rw [show WaitRing.keyOf w.word = w.toObjId from rfl, hX] at hT
+    cases hT
+    obtain ⟨obj, hO, hFit⟩ := hN.holder hX hB
+    rw [(SystemState.getNotification?_eq_some_iff st nid n).1 hG] at hO; cases hO
+    revert hB hFit; cases x.ipcState <;>
+      simp [ThreadIpcState.ringWait?, ThreadIpcState.ringHolderFits, ipcParked]
 
 namespace RecordsStep
 
 theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) (hN : notificationWaiterConsistent st) :
+    {st : SystemState} (hInv : st.objects.invExt) (hN : waitRingsConsistent st) :
     RecordsStep st (_root_.SeLe4n.Kernel.notificationSignalOnCore nid badge c st).1 := by
   unfold _root_.SeLe4n.Kernel.notificationSignalOnCore
   split
@@ -256,7 +124,7 @@ theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c 
   · split <;> exact refl hInv
 
 theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) (hN : notificationWaiterConsistent st) :
+    {st : SystemState} (hInv : st.objects.invExt) (hN : waitRingsConsistent st) :
     RecordsStep st (_root_.SeLe4n.Kernel.notificationSignalBoundOnCore nid badge c st).1 := by
   unfold _root_.SeLe4n.Kernel.notificationSignalBoundOnCore
   split
@@ -265,7 +133,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
     split
     · exact refl hInv
     · rename_i st1 hRm
-      have F1 := (RecordsEndpointFrame.endpointQueueRemoveDual hInv hRm).core
+      have F1 := RecordsCoreFrame.endpointQueueRemoveDual hInv hRm
       split
       · exact refl hInv
       · rename_i st2 hC
@@ -280,7 +148,7 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
 
 theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
     {declPolicy : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) (hN : notificationWaiterConsistent st) :
+    {st : SystemState} (hInv : st.objects.invExt) (hN : waitRingsConsistent st) :
     RecordsStep st (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore ctx declPolicy nid
       badge c st).1 := by
   unfold _root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore

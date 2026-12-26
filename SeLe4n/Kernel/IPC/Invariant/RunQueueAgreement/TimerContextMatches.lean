@@ -105,7 +105,7 @@ theorem timeoutThread_savedRegsKeptExcept {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     have hA : savedRegsKeptExcept (· = tid) st st2 := by
       obtain ⟨st1, tcb1, hR, -, hS⟩ := abortPendingIpcOnEndpoint_shape hAbort
       exact (savedRegsKeptExcept.of_map (endpointQueueRemove_map_frame TCB.registerContext
-        (fun _ _ _ _ => rfl) hInv hR)).trans
+        (fun _ _ _ _ _ => rfl) hInv hR)).trans
         (.storeObject_written (endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hR) rfl hS)
     have hW : savedRegsKeptExcept (· = tid) st2 (wakeThread st2 tid ec).1 :=
       (savedRegsUnwritten.of_wakeThread st2 tid ec hI2).kept

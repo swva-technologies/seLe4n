@@ -238,7 +238,6 @@ def ipcSchedulerCouplingInvariantBundle (st : SystemState) : Prop :=
   coreIpcInvariantBundle st ∧ ipcSchedulerCoherenceComponent st ∧
   contextMatchesCurrent st ∧ currentThreadDequeueCoherent st
 
-
 -- WS-RC R4 close-out: the historical transfer theorems
 -- `cspaceSlotUnique_of_storeTcbIpcState`,
 -- `cspaceSlotUnique_through_blocking_path`, and

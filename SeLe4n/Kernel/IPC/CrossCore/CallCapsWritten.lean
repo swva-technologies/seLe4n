@@ -31,16 +31,15 @@ open Architecture.RegisterDecode
 /-- **The staged donating call that transfers capabilities is the delivered
 one**, for a message of at most four words read in the caller's registers. -/
 theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (hNe : caller ≠ r)
-    (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hNext : next ≠ some ⟨0⟩) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
-        (storeCallRendezvous st endpointId caller r next rid
+        (storeCallRendezvous st endpointId caller r rid
           { registers := Architecture.regMessageBody layout rf len,
             badge := SeLe4n.Badge.opt badgeWord badged } core) with
       | .ok (s, st'') =>
@@ -49,23 +48,23 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
             (donateSchedContextInPlace st'' caller r scId) scId donorHome doneeHome)
           (some r) s.capInfo
       | .error _ => st) =
-      performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
+      performCallCapsDelivered st endpointId caller r rid layout rf len
         badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
-    (ThreadId.linkCode next) rid core
+    rid core
   unfold performCallCapsDelivered
   have hK := capTransferK_eq
-    (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
+    (storeCallRendezvousReady st endpointId caller r rid core)
     endpointId ctcb count rt (fun i Y => if true then
       finishCallCapsDonating i Y caller r scId donorHome doneeHome layout rf len badgeWord
         badged
     else finishCallCaps i Y r layout rf len badgeWord badged)
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
-    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
-  generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
+    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ hNe]
+  generalize storeCallRendezvousReady st endpointId caller r rid core = X
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) X
@@ -81,17 +80,16 @@ theorem callRendezvousDonatingCaps_eq_delivered (st : SystemState) (endpointId :
 /-- **The staged long donating call that transfers capabilities is the
 delivered one**. -/
 theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
+    (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (hNe : caller ≠ r)
-    (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
-    (hNext : next ≠ some ⟨0⟩) :
+    (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
-        (storeCallRendezvous st endpointId caller r next rid
+        (storeCallRendezvous st endpointId caller r rid
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged)) core) with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery
@@ -99,24 +97,24 @@ theorem callRendezvousDonatingCaps_eq_deliveredLong (st : SystemState)
             (donateSchedContextInPlace st'' caller r scId) scId donorHome doneeHome)
           (some r) s.capInfo
       | .error _ => st) =
-      performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf
+      performCallCapsDeliveredLong st endpointId caller r rid layout rf
         len badgeWord badged core ctcb.bufferFrame ctcb.bufferRights ctcb.ipcBuffer
           ctcb.rootNode ctcb.rootGuard ctcb.rootGuardSize count
         rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize true scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_callWoken st endpointId caller r
-    (ThreadId.linkCode next) rid core
+    rid core
   unfold performCallCapsDeliveredLong
   have hK := capTransferK_eq
-    (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
+    (storeCallRendezvousReady st endpointId caller r rid core)
     endpointId ctcb count rt
     (fun i Y => if true then
       finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome layout rf len
         badgeWord badged
     else finishCallCapsLong i Y r layout rf len caller badgeWord badged)
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
-    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
-  generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
+    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ hNe]
+  generalize storeCallRendezvousReady st endpointId caller r rid core = X
     at hA
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
@@ -147,7 +145,7 @@ server's registers for a message of at most four words. -/
     (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
     (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
     (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
-  performCallCapsDelivered st endpointId caller r rt.queueNextCode rid layout rf len
+  performCallCapsDelivered st endpointId caller r rid layout rf len
     badgeWord badged core svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     (rt.scBindingScCode == 0 && (callerScId st caller).word != 0) (callerScId st caller)
     (determineTargetCore st caller) (determineTargetCore st r)
@@ -179,17 +177,17 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
       Architecture.stageWokenDelivery
         (callLinkCapsWritten st caller r
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
-            (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rt.queueNext rid
+            (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rid
               { registers := Architecture.regMessageBody layout rf len,
                 badge := SeLe4n.Badge.opt badgeWord badged } core)).2)
         (some r)
         (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
-          (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rt.queueNext rid
+          (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rid
             { registers := Architecture.regMessageBody layout rf len,
               badge := SeLe4n.Badge.opt badgeWord badged } core)).1.capInfo := by
   obtain ⟨s, Y, hOk⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) (storeCallRendezvous st endpointId caller r
-      rt.queueNext rid
+      rid
       { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged }
       core)
   rw [receiveTransferCapsDone_of_ok hOk]
@@ -197,17 +195,17 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
   rw [callDonationSchedContext?_eq_code hT hRR hCR]
   cases hc : (rt.scBindingScCode == 0 && (callerScId st caller).word != 0)
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    have h := callRendezvousCaps_eq_delivered st endpointId caller r rt.queueNext rid layout rf
+    have h := callRendezvousCaps_eq_delivered st endpointId caller r rid layout rf
       len badgeWord badged core ctcb rt count (callerScId st caller)
       (determineTargetCore st caller) (determineTargetCore st r) hNe hSz
-      (TCB.queueNext_ne_reserved _)
-    rw [hOk, TCB.linkCode_queueNext] at h
+     
+    rw [hOk] at h
     exact h.symm
   · simp only [↓reduceIte]
-    have h := callRendezvousDonatingCaps_eq_delivered st endpointId caller r rt.queueNext rid
+    have h := callRendezvousDonatingCaps_eq_delivered st endpointId caller r rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) layout rf
-      len badgeWord badged core ctcb rt count hNe hSz (TCB.queueNext_ne_reserved _)
-    rw [hOk, TCB.linkCode_queueNext] at h
+      len badgeWord badged core ctcb rt count hNe hSz
+    rw [hOk] at h
     exact h.symm
 
 /-- The long form of `callLinkCapsDelivered`. -/
@@ -219,7 +217,7 @@ theorem callLinkCapsDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
     (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
     (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
-  performCallCapsDeliveredLong st endpointId caller r rt.queueNextCode rid layout rf len
+  performCallCapsDeliveredLong st endpointId caller r rid layout rf len
     badgeWord badged core svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     (rt.scBindingScCode == 0 && (callerScId st caller).word != 0) (callerScId st caller)
     (determineTargetCore st caller) (determineTargetCore st r)
@@ -242,34 +240,34 @@ theorem callLinkCapsDeliveredLong_eq (st : SystemState) (endpointId : SeLe4n.Obj
       Architecture.stageWokenDelivery
         (callLinkCapsWritten st caller r
           (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
-            (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rt.queueNext rid
+            (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rid
               (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged))
               core)).2)
         (some r)
         (receiveTransferCapsDone (frameCapRequestOf st ctcb count) (some endpointId)
-          (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rt.queueNext rid
+          (capTargetOf st rt) (storeCallRendezvous st endpointId caller r rid
             (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged))
             core)).1.capInfo := by
   obtain ⟨s, Y, hOk⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) (storeCallRendezvous st endpointId caller r
-      rt.queueNext rid (longSendMessage layout rf st caller len
+      rid (longSendMessage layout rf st caller len
         (SeLe4n.Badge.opt badgeWord badged)) core)
   rw [receiveTransferCapsDone_of_ok hOk]
   unfold callLinkCapsDeliveredLong callLinkCapsWritten
   rw [callDonationSchedContext?_eq_code hT hRR hCR]
   cases hc : (rt.scBindingScCode == 0 && (callerScId st caller).word != 0)
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    have h := callRendezvousCaps_eq_deliveredLong st endpointId caller r rt.queueNext rid layout rf
+    have h := callRendezvousCaps_eq_deliveredLong st endpointId caller r rid layout rf
       len badgeWord badged core ctcb rt count (callerScId st caller)
       (determineTargetCore st caller) (determineTargetCore st r) hNe hSize hLen
-      (TCB.queueNext_ne_reserved _)
-    rw [hOk, TCB.linkCode_queueNext] at h
+     
+    rw [hOk] at h
     exact h.symm
   · simp only [↓reduceIte]
-    have h := callRendezvousDonatingCaps_eq_deliveredLong st endpointId caller r rt.queueNext rid
+    have h := callRendezvousDonatingCaps_eq_deliveredLong st endpointId caller r rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) layout rf
-      len badgeWord badged core ctcb rt count hNe hSize hLen (TCB.queueNext_ne_reserved _)
-    rw [hOk, TCB.linkCode_queueNext] at h
+      len badgeWord badged core ctcb rt count hNe hSize hLen
+    rw [hOk] at h
     exact h.symm
 
 end SeLe4n.Kernel

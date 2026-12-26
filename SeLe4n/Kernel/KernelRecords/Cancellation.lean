@@ -108,16 +108,10 @@ end RecordsStep
 
 namespace tcbProjKept
 
-theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) :
-    tcbProjKept faultFields (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) st := fun x => by
-  rw [removeFromBlockingEndpoint_getTcb?_eq_splice st t e hInv x]
-  exact spliceOutMidQueueNode_tcbField_frame faultFields (fun _ _ _ _ _ _ _ => rfl) st t hInv x
-
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
     tcbProjKept faultFields (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) st :=
-  removeFromNotificationWaitQueue_tcbField_frame faultFields (fun _ _ _ _ _ _ _ => rfl) st t hInv
+  removeFromNotificationWaitQueue_tcbField_frame faultFields (fun _ _ _ _ _ => rfl) st t hInv
 
 theorem cutThreadReplyFrameOut (st : SystemState) (t : TCB) (hInv : st.objects.invExt) :
     tcbProjKept faultFields (SeLe4n.Kernel.cutThreadReplyFrameOut st t) st :=
@@ -125,24 +119,6 @@ theorem cutThreadReplyFrameOut (st : SystemState) (t : TCB) (hInv : st.objects.i
     (fun k t' hk => ⟨t', cutThreadReplyFrameOut_tcb_backward st t hInv k t' hk⟩)
 
 end tcbProjKept
-
-theorem spliceOutMidQueueNode_asidPools (st : SystemState) (t : SeLe4n.ThreadId) :
-    (spliceOutMidQueueNode st t).asidPools = st.asidPools := by
-  unfold spliceOutMidQueueNode; split <;> rfl
-
-theorem removeFromBlockingEndpoint_asidPools (st : SystemState) (t : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) : (removeFromBlockingEndpoint st t e).asidPools = st.asidPools := by
-  rcases removeFromBlockingEndpoint_cases st t e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc]
-  · exact spliceOutMidQueueNode_asidPools st t
-  · exact (SystemState.rewriteObject_asidPools _ _ _ _).trans (spliceOutMidQueueNode_asidPools st t)
-
-theorem removeFromBlockingEndpoint_width (st : SystemState) (t : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) :
-    (removeFromBlockingEndpoint st t e).machine.physicalAddressWidth =
-      st.machine.physicalAddressWidth := by
-  rcases removeFromBlockingEndpoint_cases st t e with hc | ⟨ep, hA, hE, hc⟩ <;> rw [hc]
-  · rw [spliceOutMidQueueNode_machine_eq]
-  · rw [SystemState.rewriteObject_machine, spliceOutMidQueueNode_machine_eq]
 
 /-- The finalisation writes a cancellation reuses keep the machine's width:
 each is a chain of the records frames' writes. -/
@@ -175,19 +151,18 @@ theorem returnDonationToCancelledCaller_width (st : SystemState) (c : SeLe4n.Thr
 
 namespace RecordsStep
 
-/-- The targeted dequeue writes queue links and an endpoint. -/
+/-- The targeted dequeue writes ring links and an endpoint. -/
 theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
     (hInv : st.objects.invExt) :
-    RecordsStep st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) :=
-  of_kept (fun k r =>
-      (removeFromBlockingEndpoint_nonEndpoint st t e
-        (spliceOutMidQueueNode_preserves_objects_invExt st t hInv) k _ (fun _ h => by cases h)).trans
-      (spliceOutMidQueueNode_nonTcb st t hInv k _ (fun _ h => by cases h)))
-    (removeFromBlockingEndpoint_asidPools st t e)
-    (FinaliseFrame.removeFromBlockingEndpoint st t e hInv).write.asidPoolAt?
-    (removeFromBlockingEndpoint_preserves_objects_invExt st t e hInv)
-    (tcbProjKept.removeFromBlockingEndpoint st t e hInv)
-    (removeFromBlockingEndpoint_width st t e)
+    RecordsStep st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) := by
+  cases hE : st.getEndpoint? e with
+  | some ep =>
+    exact of_coreFrame (RecordsCoreFrame.of_endpointRingWrite (removeFromBlockingEndpoint_ringWrite
+      st t e ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE)) hInv)
+  | none =>
+    unfold SeLe4n.Kernel.removeFromBlockingEndpoint
+    rw [SystemState.getEndpointWitnessed?_eq_none hE]
+    exact refl hInv
 
 /-- **The IPC teardown keeps the records**: every arm restores the cancelled
 thread with its fault record retired, and its other writes keep every thread's

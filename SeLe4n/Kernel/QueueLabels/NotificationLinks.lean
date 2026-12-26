@@ -163,19 +163,19 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
         unfold WaitRing.removeHead at hu
         by_cases h0 : notif.waitHeadCode = 0
         · simp [h0, SeLe4n.ThreadId.ofLinkCode] at hu
-        · rw [ite_eq_right_iff.mpr (fun e => absurd e h0)] at hu
-          by_cases hn : WaitRing.tcbWordAt st.objects TCB.waitNextCode t.word = t.word
-          · simp [hn, SeLe4n.ThreadId.ofLinkCode] at hu
-          · rw [ite_eq_right_iff.mpr (fun e => absurd e hn)] at hu
-            by_cases ht : t.word = notif.waitHeadCode
-            · rw [ite_eq_left_iff.mpr (fun e => absurd ht e)] at hu
+        · by_cases ht : t.word = notif.waitHeadCode
+          · have h0' : ¬ t.word = 0 := ht ▸ h0
+            rw [← ht] at hu
+            by_cases hn : WaitRing.tcbWordAt st.objects TCB.waitNextCode t.word = t.word
+            · simp [h0', hn, SeLe4n.ThreadId.ofLinkCode] at hu
+            · simp only [h0', hn, ↓reduceIte] at hu
               have hw : WaitRing.tcbWordAt st.objects TCB.waitNextCode t.word = tcb.waitNextCode := by
                 unfold WaitRing.tcbWordAt
                 rw [show WaitRing.keyOf t.word = t.toObjId from rfl, hTo]
               rw [hw] at hu
               exact gate_of_label hG (LinkIn.label hNx hu)
-            · rw [ite_eq_right_iff.mpr (fun e => absurd e ht)] at hu
-              exact hH u hu
+          · simp only [h0, ht, ↓reduceIte] at hu
+            exact hH u hu
       · exact H
     · exact H
   · exact H

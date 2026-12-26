@@ -1009,9 +1009,8 @@ theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4
     capability. -/
 theorem rootServerThread_bootTcbShape {r : RootServerReservation} {t : TCB} (h : bootTcbShape t) :
     bootTcbShape (rootServerThread r t) := by
-  obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, ⟨c1, c2, c3⟩, t17,
-    t18⟩ := h
-  refine ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11,
+  obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, ⟨c1, c2, c3⟩, t17, t18⟩ := h
+  refine ⟨t1, t2, t3, t4, t5, t6, t7, t8,
     ⟨fun s cap b hc hb => ?_, fun s cap rid hc ht => ?_, fun s cap hc => ?_⟩, t17, t18⟩
   · rw [rootServerThread_spaceSlotCap] at hc
     split at hc
@@ -1979,12 +1978,7 @@ theorem installRootServer_objectIndex_length_le (config : PlatformConfig) (ist :
 
 private theorem ipcInvariantFull_clearPhysicalWrites {st : SystemState}
     (h : ipcInvariantFull st) : ipcInvariantFull (clearPhysicalWrites st) := by
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10,
-          c11, c12, c14, c15, c16, c17, c18, c19, c20⟩ := h
-  exact ⟨c1, dualQueueSystemInvariant_of_readViewAgreement (s1 := st)
-           (s2 := clearPhysicalWrites st) (.of_getElem_eq (fun _ => rfl)) c2,
-         c3, c4, c5, c6, c7, c8, c9, c10,
-         c11, c12, c14, c15, c16, c17, c18, c19, c20⟩
+  exact h
 
 private theorem crossSubsystemInvariant_clearPhysicalWrites {st : SystemState}
     (h : crossSubsystemInvariant st) : crossSubsystemInvariant (clearPhysicalWrites st) := by
@@ -2005,7 +1999,7 @@ theorem proofLayerInvariantBundle_drainBootPhysicalWrites (ist : IntermediateSta
            bCoupling.2.1, bCoupling.2.2.1, bCoupling.2.2.2⟩,
          bLifecycle, bVSpace,
          crossSubsystemInvariant_clearPhysicalWrites bCross,
-         bTlb, bSchedExt, (notificationWaiterConsistent_of_objects_eq (st := ist.state) rfl bNtfn),
+         bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := ist.state) rfl bNtfn),
          bPending, bPerCoreTlb, bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield,
          bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 

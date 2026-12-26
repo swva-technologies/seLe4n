@@ -1246,9 +1246,9 @@ discharging its owner obligation at its own pre-state. -/
 theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (LendersStep ctx st)
-    (fun e q s next t faulted h _ _ _ _ => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
-      (FinaliseFrame.storeEndpointWaiterCancelled _ _ _ _ _ _ hI)
-      (FinaliseBindingShrink.endpointWaiter (.refl hI) _ _ _ _ _)))
+    (fun e s _ t _ h _ _ _ _ => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
+      (FinaliseFrame.storeEndpointWaiterCancelled _ _ _ _ hI)
+      (FinaliseBindingShrink.endpointWaiter (.refl hI) e t _)))
     (fun _ s _ t tcb h _ _ _ hC => h.andThen fun hI =>
       have hB := notificationWaiterCancellable_blocked hC
       have F := FinaliseFrame.notificationCancel s t tcb _ hI hB
@@ -1268,7 +1268,7 @@ theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.obje
       (FinaliseFrame.notificationCancel s t tcb n hI b)
       (FinaliseBindingShrink.notificationCancelStep _ s n t tcb ntfn (.refl hI) a b c d)))
     (fun s e q t ep tcb h a b c => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
-      (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb hI)
+      (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep hI)
       (FinaliseBindingShrink.endpointCancelStep _ s e q t ep tcb (.refl hI) a b c)))
     (fun s t tcb h a b c d => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.suspend s t hI)

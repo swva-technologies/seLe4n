@@ -431,7 +431,7 @@ theorem dispatchSyscallChecked_queueLabelsStage (ctx : LabelingContext)
   obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
   refine (dispatchWithCapChecked_queueLabelsStage ctx decoded tid executingCore _ cap _ stPost
     hInv hReady hD).trans (QueueLabelsStage.of_parts (EndpointWaitersShrink.of_views ?_).waiters
-      (NtfnLabelsKept.of_views ?_ ctx) (EndpointQueueLabelsKept.of_views ?_ ctx)
+      (NtfnLabelsKept.of_views ?_ ctx) (fun _ => EndpointQueueLabelsKept.of_views ?_ ctx)
       ((SystemState.asidBindingsSub.of_pools_eq (checkedArmTaint_asidPools _)
         (SystemState.asidPoolView_congr (checkedArmTaint_asidPools _)
           (SystemState.objectsAgreeOffTaint.asidPoolAt? (checkedArmTaint_objectsAgreeOffTaint _)))).labelled

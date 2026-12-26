@@ -294,15 +294,6 @@ theorem endpointReply_preserves_ipcInvariant
 -- WS-F1: Compositional ipcInvariant preservation helpers
 -- ============================================================================
 
-/-- storeTcbQueueLinks preserves ipcInvariant (pure backward transport). -/
-theorem storeTcbQueueLinks_preserves_ipcInvariant
-    (st st' : SystemState) (tid : SeLe4n.ThreadId)
-    (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-    (hInv : ipcInvariant st) (hObjInv : st.objects.invExt)
-    (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st') :
-    ipcInvariant st' := by
-  exact fun oid ntfn h => hInv oid ntfn (storeTcbQueueLinks_notification_backward st st' tid prev pprev next oid ntfn hObjInv hStep h)
-
 /-- Storing an endpoint preserves ipcInvariant (which only checks notifications).
     Endpoints are a different object kind, so storing an endpoint cannot affect notifications. -/
 theorem storeObject_endpoint_preserves_ipcInvariant
@@ -471,7 +462,7 @@ theorem endpointSendDual_preserves_ipcInvariant
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- Handshake path: PopHead → storeTcbIpcStateAndMessage → ensureRunnable
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -554,7 +545,7 @@ theorem endpointSendDual_preserves_schedulerInvariantBundle
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- Handshake: PopHead → storeTcbIpcStateAndMessage(.ready) → ensureRunnable
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -589,7 +580,7 @@ theorem endpointSendDual_preserves_schedulerInvariantBundle
                   have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
                 have hNe : x ≠ pair.1 := by
                   have hHeadEq := endpointQueuePopHead_returns_head endpointId true st ep pair.1 pair.2.2 hObj hPop
-                  simp at hHeadEq
+                  simp only [Endpoint.headOf, ↓reduceIte] at hHeadEq
                   intro hEq; rw [hEq] at hCurr
                   have := hCurrNotHead; simp [currentNotEndpointQueueHead, hCurr] at this
                   exact (this endpointId ep hObj).1 hHeadEq
@@ -788,7 +779,7 @@ theorem endpointSendDual_preserves_ipcSchedulerContractPredicates
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- Handshake: PopHead → storeTcbIpcStateAndMessage(.ready) → ensureRunnable
         -- PR #873 round 17: the rendezvous arm resolves the sender before
@@ -917,7 +908,7 @@ theorem endpointReceiveDual_preserves_ipcInvariant
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         -- Handshake: PopHead → senderWasCall check → storeTcbIpcStateAndMessage → ...
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -1355,7 +1346,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         -- Handshake: PopHead → senderWasCall check → storeTcbIpcStateAndMessage → ...
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -1490,7 +1481,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                       have := hQCC; simp [queueCurrentConsistent, hCurr] at this; exact this
                     have hNe : x ≠ pair.1 := by
                       have hHeadEq := endpointQueuePopHead_returns_head endpointId false st ep pair.1 pair.2.2 hObj hPop
-                      simp at hHeadEq
+                      simp only [Endpoint.headOf, ↓reduceIte, Bool.false_eq_true] at hHeadEq
                       intro hEq; rw [hEq] at hCurr
                       have := hCurrNotHead; simp [currentNotEndpointQueueHead, hCurr] at this
                       exact (this endpointId ep hObj).2 hHeadEq
@@ -1743,7 +1734,7 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         -- Handshake: PopHead → senderWasCall check → storeTcbIpcStateAndMessage → ...
         cases hPop : endpointQueuePopHead endpointId false st with
@@ -2193,7 +2184,7 @@ theorem endpointSendDual_preserves_objects_invExt
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.receiveQ.head with
+      cases hHead : ep.recvHead with
       | some _ =>
         -- PR #873 round 17: the rendezvous arm resolves the sender before
         -- popping. It never did, so a send naming a nonexistent thread
@@ -2249,7 +2240,7 @@ theorem endpointReceiveDual_preserves_objects_invExt
     | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
     | endpoint ep =>
       simp only [hObj] at hStep
-      cases hHead : ep.sendQ.head with
+      cases hHead : ep.sendHead with
       | some _ =>
         cases hPop : endpointQueuePopHead endpointId false st with
         | error e => simp [hHead, hPop] at hStep
@@ -2419,7 +2410,6 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariant
 theorem endpointReceiveDualWithCaps_preserves_ipcInvariant
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
-
 
     (st st' : SystemState) (senderId : SeLe4n.ThreadId)
     (summary : CapTransferSummary)

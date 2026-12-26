@@ -58,7 +58,7 @@ noncomputable def endpointCallWithCapsOnCore
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (CapTransferSummary × Option (CoreId × SgiKind)) :=
   let req := sendCapRequest st endpointId caller payload
-  let receiver? := (st.getEndpoint? endpointId).bind (·.receiveQ.head)
+  let receiver? := (st.getEndpoint? endpointId).bind (·.recvHead)
   -- The receiver's side of the transfer (its IPC buffer and the receive slot
   -- the buffer names), read from the pre-state as the specification reads it.
   let target? := receiver?.bind (receiverCapTarget? st)
@@ -101,7 +101,7 @@ noncomputable def endpointCallCrossCoreDispatch
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (CapTransferSummary × Option (CoreId × SgiKind)) :=
   let maybeReceiver := match st.getEndpoint? endpointId with
-    | some ep => ep.receiveQ.head
+    | some ep => ep.recvHead
     | none => none
   match endpointCallWithCapsOnCore endpointId caller payload executingCore st with
   | (st', .error e) => (st', .error e)
@@ -228,7 +228,7 @@ theorem endpointCallCrossCoreDispatch_no_receiver
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hNoRecv : (match st.getEndpoint? endpointId with
-      | some ep => ep.receiveQ.head | none => none) = none) :
+      | some ep => ep.recvHead | none => none) = none) :
     endpointCallCrossCoreDispatch endpointId caller payload
         executingCore st
       = endpointCallWithCapsOnCore endpointId caller payload
@@ -389,7 +389,7 @@ noncomputable def endpointCallDispatchReplenishCores
     (executingCore : CoreId)
     (st : SystemState) : List CoreId :=
   let maybeReceiver := match st.getEndpoint? endpointId with
-    | some ep => ep.receiveQ.head
+    | some ep => ep.recvHead
     | none => none
   match endpointCallWithCapsOnCore endpointId caller payload executingCore st with
   | (_, .error _) => []
@@ -426,7 +426,7 @@ theorem endpointCallDispatchReplenishCores_of_donation (endpointId : SeLe4n.ObjI
         executingCore st
       = [determineTargetCore st caller, determineTargetCore st receiverTid] := by
   have hRecv' : (match st.getEndpoint? endpointId with
-      | some ep => ep.receiveQ.head
+      | some ep => ep.recvHead
       | none => none) = some receiverTid := hRecv
   unfold endpointCallDispatchReplenishCores
   simp only [hWith, hRecv', hLinks, ↓reduceIte, hCallerV, hRecvV, hSc]
@@ -447,7 +447,7 @@ theorem endpointCallDispatchReplenishCores_of_no_donation (endpointId : SeLe4n.O
     endpointCallDispatchReplenishCores endpointId caller payload
         executingCore st = [] := by
   have hRecv' : (match st.getEndpoint? endpointId with
-      | some ep => ep.receiveQ.head
+      | some ep => ep.recvHead
       | none => none) = some receiverTid := hRecv
   unfold endpointCallDispatchReplenishCores
   simp only [hWith, hRecv', hLinks, ↓reduceIte, hCallerV, hRecvV, hNone]
@@ -460,7 +460,7 @@ theorem endpointCallDispatchReplenishCores_of_no_receiver (endpointId : SeLe4n.O
     endpointCallDispatchReplenishCores endpointId caller payload
         executingCore st = [] := by
   have hRecv' : (match st.getEndpoint? endpointId with
-      | some ep => ep.receiveQ.head
+      | some ep => ep.recvHead
       | none => none) = none := hRecv
   unfold endpointCallDispatchReplenishCores
   cases endpointCallWithCapsOnCore endpointId caller payload
@@ -675,7 +675,7 @@ theorem endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_donation
       executingCore st = (stDisp, res)) (c : CoreId) :
     stDisp.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   have hRecv' : (match st.getEndpoint? endpointId with
-      | some ep => ep.receiveQ.head
+      | some ep => ep.recvHead
       | none => none) = some receiverTid := hRecv
   have hWithRep : stWith.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
@@ -842,7 +842,7 @@ theorem endpointCallWithCapsOnCore_preserves_schedulerInvariantBase_smp
     (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt)
     (hNotCur : ∀ ep, st.getEndpoint? endpointId = some ep →
-      ∀ r, ep.receiveQ.head = some r →
+      ∀ r, ep.recvHead = some r →
         st.scheduler.currentOnCore (determineTargetCore st r) ≠ some r)
     (h : schedulerInvariantBase_smp st) :
     schedulerInvariantBase_smp (endpointCallWithCapsOnCore endpointId caller payload
@@ -1008,7 +1008,7 @@ theorem endpointCallCrossCoreDispatch_preserves_schedulerInvariantBase_smp
     (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt)
     (hNotCur : ∀ ep, st.getEndpoint? endpointId = some ep →
-      ∀ r, ep.receiveQ.head = some r →
+      ∀ r, ep.recvHead = some r →
         st.scheduler.currentOnCore (determineTargetCore st r) ≠ some r)
     (h : schedulerInvariantBase_smp st) :
     schedulerInvariantBase_smp (endpointCallCrossCoreDispatch endpointId caller payload

@@ -352,14 +352,14 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
   -- M-01: Dual-queue endpoint send/receive
   let dualEpId : SeLe4n.ObjId := demoEndpoint
   -- Set up fresh state with idle endpoint for dual-queue test
-  let dualEp : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let dualEp : KernelObject := .endpoint (({} : Endpoint))
   let stDual : SystemState := st1.withObjectStored dualEpId dualEp
   match SeLe4n.Testing.ipcSendKernel .send dualEpId ⟨1⟩ (.frame none false true) stDual with
   | .error err => IO.println s!"[CIC-006] endpointSendDual error: {reprStr err}"
   | .ok (_, stSent) =>
       match stSent.getEndpoint? dualEpId with
       | some ep =>
-          IO.println s!"[CIC-007] dual-queue sender blocked on sendQ non-empty: {ep.sendQ.head.isSome}"
+          IO.println s!"[CIC-007] dual-queue sender blocked on sendQ non-empty: {ep.sendHead.isSome}"
       | none => IO.println "[CIC-008] dual-queue endpoint missing after send"
   -- V8-C: Post-mutation invariant checks on cspaceCopy and dual-queue send
   match SeLe4n.Kernel.cspaceCopy rootSlot copyDst .full st1 with
@@ -475,7 +475,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
   let receiverId : SeLe4n.ThreadId := ⟨12⟩
   let testMsg : IpcMessage := { registers := #[⟨42⟩, ⟨7⟩], badge := some (Badge.ofNatMasked 123) }
   -- Fresh endpoint for dual-queue test
-  let ep0 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep0 : KernelObject := .endpoint (({} : Endpoint))
   let st0 : SystemState := st1.withObjectStored epId ep0
   -- Sender sends (no receiver queued → sender blocks with message)
   match SeLe4n.Testing.ipcSendKernel .send epId senderId (.frame testMsg.badge false true)
@@ -508,7 +508,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
             | none => false
           IO.println s!"[IMT-006] message sender cleared after transfer: {senderCleared}"
   -- F1-02: Rendezvous path — receiver waits first, then send delivers directly
-  let ep1 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep1 : KernelObject := .endpoint (({} : Endpoint))
   let stR : SystemState := st1.withObjectStored epId ep1
   -- Receiver blocks first (no sender waiting → receiver enqueued)
   match SeLe4n.Testing.receiveTaking epId receiverId none stR with
@@ -525,7 +525,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
             | none => []
           IO.println s!"[IMT-009] rendezvous delivery registers: {reprStr rendRegs}"
   -- T7-B: Post-mutation invariant check after IPC rendezvous
-  let epRend : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let epRend : KernelObject := .endpoint (({} : Endpoint))
   let stRMut : SystemState := st1.withObjectStored demoEndpoint epRend
   match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none stRMut with
   | .ok (_, stWaitMut) =>
@@ -536,7 +536,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
   | .error _ => pure ()
   checkInvariants counter "post-ipc-send-receive-rendezvous" st1
   -- F1-03: Call + Reply roundtrip with message payload
-  let ep2 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep2 : KernelObject := .endpoint (({} : Endpoint))
   -- WS-SM SM6.D (#7.3 fold): the server supplies a Reply object on its server-first
   -- `Recv`; the later `Call` rendezvous links the caller to it atomically.
   let f103ReplyId : SeLe4n.ReplyId := ⟨9004⟩
@@ -572,7 +572,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
               IO.println s!"[IMT-014] call/reply response registers: {reprStr replyRegs}"
   -- WS-H1: Call blocking-path — caller enqueues as blockedOnCall, receiver dequeues,
   -- caller transitions to blockedOnReply (not .ready), then explicit Reply unblocks.
-  let ep3 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep3 : KernelObject := .endpoint (({} : Endpoint))
   let callerId : SeLe4n.ThreadId := senderId    -- reuse thread 1
   let serverId : SeLe4n.ThreadId := receiverId  -- reuse thread 12
   -- WS-SM SM6.D (#7.1 fold): the server supplies a Reply object on its receive
@@ -684,7 +684,7 @@ private def runIpcMessageBoundsTrace (counter : IO.Ref Nat) (st1 : SystemState) 
   let boundaryCaps : Array SeLe4n.CPtr :=
     #[SeLe4n.CPtr.ofNat 1, SeLe4n.CPtr.ofNat 2, SeLe4n.CPtr.ofNat 3]
   -- Create a fresh endpoint for this test
-  let ep0 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep0 : KernelObject := .endpoint (({} : Endpoint))
   let stFresh : SystemState :=
     SeLe4n.Testing.withSenderFrame (st1.withObjectStored epId ep0) senderId boundaryMsg
       boundaryCaps
@@ -960,7 +960,7 @@ private def runBoundedMessageExtendedTrace (counter : IO.Ref Nat) (st1 : SystemS
   let senderId : SeLe4n.ThreadId := ⟨1⟩
   -- H12f-B01: Zero-length message (no registers, no capability addresses) — should succeed
   let emptyMsg : IpcMessage := { registers := #[], badge := none }
-  let ep0 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep0 : KernelObject := .endpoint (({} : Endpoint))
   let stFresh : SystemState := st1.withObjectStored epId ep0
   match SeLe4n.Testing.ipcSendKernel .send epId senderId (.frame emptyMsg.badge false true) (SeLe4n.Testing.withSenderFrame stFresh senderId emptyMsg) with
   | .error err =>
@@ -1020,7 +1020,7 @@ private def runSyscallGateTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO 
       (SeLe4n.Slot.ofNat 2, retypeCap)
     ]
   -- Insert the CNode and a fresh endpoint into the state
-  let ep : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep : KernelObject := .endpoint (({} : Endpoint))
   let stLocal := st1.withObjectStored cnodeId (.cnode cn)
       |>.withObjectStored epId ep
   -- Case 1: Correct gate (slot 0, .write right, depth 4) → success
@@ -1166,7 +1166,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
   | .ok (_, stPost) =>
       match stPost.getEndpoint? rdtEp with
       | some ep =>
-          let hasSender := ep.sendQ.head.isSome
+          let hasSender := ep.sendHead.isSome
           IO.println s!"[RDT-003] syscallEntryChecked send success, endpoint has sender: {hasSender}"
       | none => IO.println "[RDT-004] syscallEntryChecked send success, but endpoint not found"
   | .error err =>
@@ -1543,7 +1543,7 @@ private def runCheckedPipelineTrace (counter : IO.Ref Nat) (_st1 : SystemState) 
     -- Verify the send succeeded: endpoint should have a sender in sendQ
     match stChecked.getEndpoint? pipeEp with
     | some ep =>
-      let hasSender := ep.sendQ.head.isSome
+      let hasSender := ep.sendHead.isSome
       IO.println s!"[PIP-004] A4 syscallEntryChecked send success, endpoint has sender: {hasSender}"
     | none => IO.println "[PIP-005] A4 syscallEntryChecked endpoint not found post-dispatch"
 
@@ -1625,7 +1625,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
   let callerBId : SeLe4n.ThreadId := ⟨13⟩
   let serverId : SeLe4n.ThreadId := ⟨12⟩
   -- Start with fresh endpoint and a third TCB (caller B) for the rendezvous path
-  let ep : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep : KernelObject := .endpoint (({} : Endpoint))
   let callerB : KernelObject := .tcb {
     tid := callerBId, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
@@ -1712,7 +1712,7 @@ private def runEndpointLifecycleTrace (counter : IO.Ref Nat) (st1 : SystemState)
   let lcSender1 : SeLe4n.ThreadId := ⟨1⟩
   let lcSender2 : SeLe4n.ThreadId := ⟨12⟩
   -- Fresh endpoint and a CNode holding a capability to it
-  let lcEp : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let lcEp : KernelObject := .endpoint (({} : Endpoint))
   let lcCnode : KernelObject := .cnode (SeLe4n.Model.CNode.ofSlots 0 ([
       (SeLe4n.Slot.ofNat 0, ((Capability.of (.object lcEpId) (AccessRightSet.ofList [.read, .write, .retype])) : Capability))
     ]))
@@ -1772,9 +1772,9 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
   let senderId : SeLe4n.ThreadId := ⟨1⟩
   let receiverId : SeLe4n.ThreadId := ⟨12⟩
   -- Create three separate endpoints (L4-D2: 3-endpoint coverage)
-  let ep1 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
-  let ep2 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
-  let ep3 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
+  let ep1 : KernelObject := .endpoint (({} : Endpoint))
+  let ep2 : KernelObject := .endpoint (({} : Endpoint))
+  let ep3 : KernelObject := .endpoint (({} : Endpoint))
   let stFresh : SystemState := st1.withObjectStored epId1 ep1
       |>.withObjectStored epId2 ep2
       |>.withObjectStored epId3 ep3
@@ -1804,7 +1804,7 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
                   IO.println s!"[MEI-002] multi-ep recv2 registers: {reprStr recvRegs2}"
                   -- Verify cross-endpoint independence: ep1 queue is empty
                   let ep1Empty := match stRecv2.getEndpoint? epId1 with
-                    | some ep => ep.sendQ.head.isNone && ep.receiveQ.head.isNone
+                    | some ep => ep.sendHead.isNone && ep.recvHead.isNone
                     | none => false
                   IO.println s!"[MEI-003] multi-ep endpoint1 queues empty: {ep1Empty}"
                   -- L4-D2/D3: 3rd endpoint out-of-order receive
@@ -1836,7 +1836,7 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
                                   -- Verify all 3 endpoints are now drained
                                   let allEmpty := [epId1, epId2, epId3].all fun eid =>
                                     match stRecv4.getEndpoint? eid with
-                                    | some ep => ep.sendQ.head.isNone && ep.receiveQ.head.isNone
+                                    | some ep => ep.sendHead.isNone && ep.recvHead.isNone
                                     | none => false
                                   IO.println s!"[MEI-006] multi-ep all 3 endpoints drained: {allEmpty}"
 
@@ -2066,12 +2066,12 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1 : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnSend epId))
+    waitPrevCode := tid2.word, waitNextCode := tid2.word, runLeadPrevCode := tid1.word, runLeadNextCode := tid1.word } (.blockedOnSend epId))
   let tcb2 : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnSend epId))
-  let ep : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid2 } {})
+    waitPrevCode := tid1.word, waitNextCode := tid1.word } (.blockedOnSend epId))
+  let ep : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
   let stQ := st1.withObjectStored epId (.endpoint ep)
       |>.withObjectStored tid1.toObjId (.tcb tcb1)
       |>.withObjectStored tid2.toObjId (.tcb tcb2)
@@ -2082,29 +2082,26 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     -- After removing head (tid1), head should now be tid2
     match stRm.getEndpoint? epId with
     | some ep' =>
-      let newHead := ep'.sendQ.head == some tid2
-      let newTail := ep'.sendQ.tail == some tid2
+      let newHead := ep'.sendHead == some tid2
+      let newTail := ringTail stRm ep' == some tid2
       IO.println s!"[SCO-020] endpointQueueRemove head: newHead=tid2:{newHead} newTail=tid2:{newTail}"
     | none => IO.println s!"[SCO-020] endpointQueueRemove head: endpoint not found"
 
-  -- SCO-020a (WS-OD OD1.1): the removal hands the successor the removed
-  -- thread's own `queuePPrev`, and the successor can still be dequeued by the
-  -- **dual** removal afterwards.  Before OD1.1 it could not: the single removal
-  -- patched `queuePrev` alone, so tid2 kept `queuePPrev = .tcbNext tid1` while
-  -- becoming the head, `pprevConsistent` failed, and every later dual-queue
-  -- removal on it returned `.illegalState` — the thread was stranded in the
-  -- queue for the life of the system.  No `ipcInvariantFull` conjunct reads
-  -- `queuePPrev`, so only an executed check sees this.
+  -- SCO-020a (WS-OD OD1.1, WS-WQ): the removal leaves the successor the ring's
+  -- first waiter, alone on it, and the successor can still be removed after.
+  -- Before OD1.1 the dual queue's single removal stranded it (a back-pointer
+  -- patched without its partner); the ring has one link pair, so the removal
+  -- closes the ring over the removed thread and nothing is left to disagree.
   match SeLe4n.Kernel.endpointQueueRemove epId false tid1 stQ with
-  | .error _ => IO.println s!"[SCO-020a] successor pprev: removal failed"
+  | .error _ => IO.println s!"[SCO-020a] successor ring: removal failed"
   | .ok stRm =>
-    let succPPrev := match stRm.getTcb? tid2 with
-      | some t => t.queuePPrev == some QueuePPrev.endpointHead
+    let succAlone := match stRm.getTcb? tid2 with
+      | some t => t.waitPrev == some tid2 && t.waitNext == some tid2
       | none => false
     let succDequeues := match SeLe4n.Kernel.endpointQueueRemoveDual epId false tid2 stRm with
       | .ok _ => true
       | .error _ => false
-    IO.println s!"[SCO-020a] successor pprev inherited={succPPrev} dual_dequeue_ok={succDequeues}"
+    IO.println s!"[SCO-020a] successor ring alone={succAlone} dual_dequeue_ok={succDequeues}"
 
   -- SCO-020b (`v0.36.136`; WS-OD OD1.4 aborted the holder until then): **the
   -- cancellation reclaim takes the donation back and leaves the holder waiting
@@ -2143,7 +2140,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     tid := hTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scH vTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scH vTid),
-    queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .endpointHead } (.blockedOnCall epH))
+    waitPrevCode := hTid.word, waitNextCode := hTid.word, runLeadPrevCode := hTid.word, runLeadNextCode := hTid.word } (.blockedOnCall epH))
   -- The frame the victim's `Call` pushed: it heads `scH`, and `scH` names it back
   -- (`replyFrameHeadContext?` validates both directions).  `prev := none` makes it
   -- the bottom of the stack, so the pop's outer-caller resolution answers `none`
@@ -2153,7 +2150,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let holderSc : SeLe4n.Kernel.SchedContext := {
     scId := scH, budget := ⟨1000⟩, period := ⟨1000⟩, budgetRemaining := ⟨1000⟩,
     boundThreadCode := SeLe4n.ThreadId.linkCode (some hTid), scReplyCode := rH.word }
-  let epObj : Endpoint := (Endpoint.ofQueues { head := some hTid, tail := some hTid } {})
+  let epObj : Endpoint := ({ waitHeadCode := hTid.word } : Endpoint)
   let stR := st1.withObjectStored epH (.endpoint epObj)
       |>.withObjectStored scH.toObjId (.schedContext holderSc)
       |>.withObjectStored rH.toObjId (.reply victimReply)
@@ -2170,7 +2167,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     | some t => t.schedContextBinding == SeLe4n.Kernel.SchedContextBinding.bound scH
     | none => false
   let holderQueued := match stAfter.getEndpoint? epH with
-    | some e => e.sendQ.head == some hTid && e.sendQ.tail == some hTid
+    | some e => e.sendHead == some hTid && ringTail stAfter e == some hTid
     | none => false
   IO.println s!"[SCO-020b] reclaim holder_waits={holderWaits} holder_unbound={holderUnbound} caller_rebound={victimRebound} holder_queued={holderQueued}"
 
@@ -2180,7 +2177,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- for bit as they were, while still handing the donation back: the reclaim's
   -- writes are the context and the two bindings, whatever the holder waits on.
   let holderRecvTcb : TCB := (holderTcb.setIpcState (.blockedOnReceive epH))
-  let epRecv : Endpoint := (Endpoint.ofQueues {} { head := some hTid, tail := some hTid })
+  let epRecv : Endpoint := ({ waitHeadCode := hTid.word, receiversWait := true } : Endpoint)
   let stRecv := stR.withObjectStored epH (.endpoint epRecv)
       |>.withObjectStored hTid.toObjId (.tcb holderRecvTcb)
   let stRecvAfter := SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking stRecv vTid victimTcb
@@ -2191,7 +2188,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     | some t => t.schedContextBinding == SeLe4n.Kernel.SchedContextBinding.unbound
     | none => false
   let recvQueueUntouched := match stRecvAfter.getEndpoint? epH with
-    | some e => e.receiveQ.head == some hTid && e.receiveQ.tail == some hTid
+    | some e => e.recvHead == some hTid && ringTail stRecvAfter e == some hTid
     | none => false
   IO.println s!"[SCO-020c] reclaim receiving_holder untouched={recvHolderUntouched} unbound={recvHolderUnbound} queue_intact={recvQueueUntouched}"
 
@@ -2223,8 +2220,8 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- servicing a request when its client is suspended.  The pop unbinds the server, and the deschedule takes it off core 1's run queue —
   -- where OD1.7's wake, whose guards declined a queued thread, left it running
   -- `.unbound` on nobody's budget.  The resolver names the core the step wrote.
-  let holderReady : TCB := (TCB.setIpcState { holderPinned with queuePPrevTag := .detached } .ready)
-  let epIdle : Endpoint := (Endpoint.ofQueues {} {})
+  let holderReady : TCB := (TCB.setIpcState { holderPinned with waitPrevCode := 0, waitNextCode := 0, runLeadPrevCode := 0, runLeadNextCode := 0 } .ready)
+  let epIdle : Endpoint := (({} : Endpoint))
   let stReady := stR.withObjectStored epH (.endpoint epIdle)
       |>.withObjectStored hTid.toObjId (.tcb holderReady)
   let stQueued := SeLe4n.Kernel.enqueueRunnableOnCore stReady ⟨1, by decide⟩ hTid
@@ -2264,7 +2261,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
       let threadStateKept := tcbAfter.threadState == tcb1.threadState
       let budgetCleared := tcbAfter.timeoutBudget == none
       let timedOutSet := tcbAfter.timedOut  -- AG8-A: explicit timedOut flag
-      let linksCleared := tcbAfter.queuePrev == none && tcbAfter.queueNext == none
+      let linksCleared := tcbAfter.waitPrev == none && tcbAfter.waitNext == none
       IO.println s!"[SCO-023] timeoutThread blocked: ready={stateReady} threadStateKept={threadStateKept} budgetCleared={budgetCleared} errCode={timedOutSet} linksCleared={linksCleared}"
     | none => IO.println s!"[SCO-023] timeoutThread blocked: tcb not found after timeout"
 
@@ -2358,8 +2355,8 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   | .ok stRm =>
     match stRm.getEndpoint? epId with
     | some ep' =>
-      let headStill := ep'.sendQ.head == some tid1
-      let newTail := ep'.sendQ.tail == some tid1
+      let headStill := ep'.sendHead == some tid1
+      let newTail := ringTail stRm ep' == some tid1
       IO.println s!"[SCO-031] endpointQueueRemove tail: head=tid1:{headStill} tail=tid1:{newTail}"
     | none => IO.println s!"[SCO-031] endpointQueueRemove tail: endpoint not found"
 
@@ -2369,16 +2366,16 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1_3q : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnSend epId))
+    waitPrevCode := tid3.word, waitNextCode := tid2.word, runLeadPrevCode := tid1.word, runLeadNextCode := tid1.word } (.blockedOnSend epId))
   let tcb2_3q : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := SeLe4n.ThreadId.linkCode (some tid3), queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnSend epId))
+    waitPrevCode := tid1.word, waitNextCode := tid3.word } (.blockedOnSend epId))
   let tcb3_3q : TCB := (TCB.setIpcState {
     tid := tid3, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid2), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid2.word } (.blockedOnSend epId))
-  let ep3q : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid3 } {})
+    waitPrevCode := tid2.word, waitNextCode := tid1.word } (.blockedOnSend epId))
+  let ep3q : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
   let stQ3 := st1.withObjectStored epId (.endpoint ep3q)
       |>.withObjectStored tid1.toObjId (.tcb tcb1_3q)
       |>.withObjectStored tid2.toObjId (.tcb tcb2_3q)
@@ -2390,29 +2387,29 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     -- After removing mid (tid2): head=tid1, tail=tid3, tid1.next=tid3, tid3.prev=tid1
     match stRm.getEndpoint? epId with
     | some ep' =>
-      let headOk := ep'.sendQ.head == some tid1
-      let tailOk := ep'.sendQ.tail == some tid3
-      -- Check tid1's queueNext now points to tid3
+      let headOk := ep'.sendHead == some tid1
+      let tailOk := ringTail stRm ep' == some tid3
+      -- Check tid1's successor is now tid3
       let t1NextOk := match stRm.getTcb? tid1 with
-        | some t1 => t1.queueNext == some tid3
+        | some t1 => t1.waitNext == some tid3
         | none => false
-      -- Check tid3's queuePrev now points to tid1
+      -- Check tid3's predecessor is now tid1
       let t3PrevOk := match stRm.getTcb? tid3 with
-        | some t3 => t3.queuePrev == some tid1
+        | some t3 => t3.waitPrev == some tid1
         | none => false
       IO.println s!"[SCO-032] endpointQueueRemove mid: head=tid1:{headOk} tail=tid3:{tailOk} tid1.next=tid3:{t1NextOk} tid3.prev=tid1:{t3PrevOk}"
     | none => IO.println s!"[SCO-032] endpointQueueRemove mid: endpoint not found"
 
   -- SCO-033: endpointQueueRemove — removal from receiveQ (not just sendQ)
-  let epRecv : Endpoint := (Endpoint.ofQueues {} { head := some tid1, tail := some tid2 })
+  let epRecv : Endpoint := ({ waitHeadCode := tid1.word, receiversWait := true } : Endpoint)
   let tcb1Recv : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnReceive epId))
+    waitPrevCode := tid2.word, waitNextCode := tid2.word, runLeadPrevCode := tid1.word, runLeadNextCode := tid1.word } (.blockedOnReceive epId))
   let tcb2Recv : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnReceive epId))
+    waitPrevCode := tid1.word, waitNextCode := tid1.word } (.blockedOnReceive epId))
   let stRecvQ := st1.withObjectStored epId (.endpoint epRecv)
       |>.withObjectStored tid1.toObjId (.tcb tcb1Recv)
       |>.withObjectStored tid2.toObjId (.tcb tcb2Recv)
@@ -2422,8 +2419,8 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   | .ok stRm =>
     match stRm.getEndpoint? epId with
     | some ep' =>
-      let newHead := ep'.receiveQ.head == some tid2
-      let sendUnchanged := ep'.sendQ.head == none
+      let newHead := ep'.recvHead == some tid2
+      let sendUnchanged := ep'.sendHead == none
       IO.println s!"[SCO-033] endpointQueueRemove receiveQ: head=tid2:{newHead} sendQ_unchanged:{sendUnchanged}"
     | none => IO.println s!"[SCO-033] endpointQueueRemove receiveQ: endpoint not found"
 
@@ -2431,8 +2428,8 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1Call : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .endpointHead } (.blockedOnCall epId))
-  let epCall : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid1 } {})
+    waitPrevCode := tid1.word, waitNextCode := tid1.word, runLeadPrevCode := tid1.word, runLeadNextCode := tid1.word } (.blockedOnCall epId))
+  let epCall : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
   let stCall := st1.withObjectStored epId (.endpoint epCall)
       |>.withObjectStored tid1.toObjId (.tcb tcb1Call)
   match SeLe4n.Kernel.timeoutThread epId false tid1 bootCoreId stCall with
@@ -2457,17 +2454,17 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     boundThreadCode := SeLe4n.ThreadId.linkCode (some tid1) }
   let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scIdOther with
     boundThreadCode := SeLe4n.ThreadId.linkCode (some tid2) }
-  let epMulti : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid2 } {})
+  let epMulti : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
   let tcbM1 : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdMulti), scBindingOwnerCode := 0,
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnSend epId))
+    waitPrevCode := tid2.word, waitNextCode := tid2.word, runLeadPrevCode := tid1.word, runLeadNextCode := tid1.word } (.blockedOnSend epId))
   let tcbM2 : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0,
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.word } (.blockedOnSend epId))
+    waitPrevCode := tid1.word, waitNextCode := tid1.word } (.blockedOnSend epId))
   let stMulti := st1.withObjectStored scIdMulti.toObjId (.schedContext scMulti)
         |>.withObjectStored scIdOther.toObjId (.schedContext scOther)
         |>.withObjectStored epId (.endpoint epMulti)

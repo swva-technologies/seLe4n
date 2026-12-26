@@ -191,14 +191,14 @@ receiver woken without the message, the transfer in place, then the frame
 with the transfer's report.  The sender and the receiver enter as the words
 the transfer reads of them (`capTransferK`), read before the rendezvous. -/
 @[noinline] def performSendCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : UInt64)
+    (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
     (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)
     (rvf : SeLe4n.ObjId) (rvr : AccessRightSet) (rb : SeLe4n.VAddr)
     (rrn : SeLe4n.ObjId) (rrg : UInt64) (rrz : UInt8) : SystemState :=
-  let X := (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1
+  let X := (wakeThread (storeSendRendezvousReady st endpointId r) r core).1
   capTransferK X endpointId svf svr sb srn srg srz count rvf rvr rb rrn rrg rrz
     fun free dcn dsl n a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame (capStepsInfo endpointId true a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
@@ -210,41 +210,39 @@ one**, for a message of at most four words read in the sender's registers: the
 specification's transfer after the rendezvous, then the woken receiver's stage
 with the transfer's report. -/
 theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
+    (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (stcb rt : TCB) (count : Nat)
-    (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hNext : next ≠ some ⟨0⟩) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4) :
     (match receiveTransferCaps (frameCapRequestOf st stcb count) (some endpointId)
         (capTargetOf st rt)
-        (wakeThread (storeSendRendezvous st endpointId r next
+        (wakeThread (storeSendRendezvous st endpointId r
           { registers := Architecture.regMessageBody layout rf len,
             badge := SeLe4n.Badge.opt badgeWord badged }) r core).1 with
       | .ok (s, st'') =>
         Architecture.stageWokenDelivery (clearWokenReceiverStashPure (some r) st'') (some r)
           s.capInfo
       | .error _ => st) =
-      performSendCapsDelivered st endpointId r (ThreadId.linkCode next) layout rf len badgeWord badged
+      performSendCapsDelivered st endpointId r layout rf len badgeWord badged
         core stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
           stcb.rootNode stcb.rootGuard stcb.rootGuardSize count
           rt.bufferFrame rt.bufferRights rt.ipcBuffer
         rt.rootNode rt.rootGuard rt.rootGuardSize := by
-  have hA := ipcBufferReadsAgree_sendWoken st endpointId r (ThreadId.linkCode next) core
+  have hA := ipcBufferReadsAgree_sendWoken st endpointId r core
   unfold performSendCapsDelivered
   have hK := capTransferK_eq
-    (wakeThread (storeSendRendezvousReady st endpointId r (ThreadId.linkCode next)) r core).1
+    (wakeThread (storeSendRendezvousReady st endpointId r) r core).1
     endpointId stcb count rt
     (fun i Y => deliverCapsFrame i Y r layout rf len badgeWord badged)
   dsimp -failIfUnchanged only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf]
   unfold storeSendRendezvousReady
-  rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext]
   rw [storeSendRendezvous_eq_with, receiveCompleteTcb_eq_slots, receiveReadyTcb_eq_slots,
-    storeSendRendezvousWith_comp _ _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _ _]
+    storeSendRendezvousWith_comp _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _]
   simp only [receiveCompleteSlots, clearMessageSlots]
   rw [wakeThread_msg _ _ _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
   dsimp only
-  generalize (wakeThread (storeSendRendezvousWith st endpointId r next ipcReadyTcb) r core).1 = Y0
+  generalize (wakeThread (storeSendRendezvousWith st endpointId r ipcReadyTcb) r core).1 = Y0
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0,
     receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ Y0]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st stcb count) (some endpointId)
@@ -424,7 +422,7 @@ theorem senderFrameCapRequest_routed (st : SystemState) (tid : SeLe4n.ThreadId) 
 theorem sendCapRequest_routed (st : SystemState) (epId : SeLe4n.ObjId) (tid r : SeLe4n.ThreadId)
     (stcb : TCB) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (sid : SyscallId) (b : Option SeLe4n.Badge) (g gr : Bool)
-    (hRecv : (st.getEndpoint? epId).bind (·.receiveQ.head) = some r)
+    (hRecv : (st.getEndpoint? epId).bind (·.recvHead) = some r)
     (hS : st.getTcb? tid = some stcb) (hRf : stcb.registerContext = rf)
     (hR : Architecture.RegisterDecode.registerRoutedSyscall
       (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf)

@@ -48,43 +48,6 @@ macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
     (storeObject_notificationOver_runQueueStage (by with_reducible assumption)
       (by with_reducible assumption)))
 
-/-- A step that rewrites only notification-queue links (`ntfnLinksRewritten`)
-keeps the run-queue agreement: a TCB's run-queue entries are read off its
-run-queue fields, which the rewrite leaves alone. -/
-theorem runQueueStage_of_ntfnLinksRewritten {st s : SystemState}
-    (h : st.objects.invExt → ntfnLinksRewritten st s) : RunQueueStage st s :=
-  RunQueueStage.of_invExt fun hInv => by
-    have hD := h hInv
-    have hL : ∀ c t, s.runLinkOn c t = st.runLinkOn c t := fun c t => by
-      rw [SystemState.runLinkOn_eq_objRunLinkOn, SystemState.runLinkOn_eq_objRunLinkOn]
-      rcases hD.2.2 t.toObjId with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
-      · rw [e]
-      · rw [h0, h1]; rfl
-    have hM : SystemState.StateMono st s := SystemState.StateMono.of_slots fun oid => by
-      rcases hD.2.2 oid with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
-      · exact SystemState.slotStateMono.of_eq e
-      · rw [h0]; exact SystemState.slotStateMono.of_obj h1 (SystemState.objStateMono_tcb ⟨id, id, rfl⟩)
-    exact ⟨.of_frames (fun _ hR => ⟨hD.2.1, SystemState.runQueueRefined_of_frame
-        (fun c t => hL c t) (by rw [hD.scheduler_eq]) (by rw [hD.scheduler_eq]) hR⟩)
-        (fun _ => ⟨.of_objReleaseLinkOn fun k c => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
-          · rw [e]
-          · rw [h0, h1]; rfl, by rw [hD.scheduler_eq]⟩)
-        (fun _ => .of_eq fun k => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
-          · rw [e]
-          · rw [h0, h1]; rfl)
-        (fun _ k => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
-          · rw [e]
-          · rw [h0, h1]; rfl)
-        (fun _ k => by
-          rcases hD.2.2 k with e | ⟨t0, t1, h0, h1, np, nn, lp, ln, rfl⟩
-          · rw [e]
-          · rw [h0, h1]; rfl) (congrArg (fun x => x.machine.residentCode) hD.1),
-      fun _ _ _ _ d => SystemState.currentDequeuedUniqueExcept_of_eq
-        (by rw [hD.scheduler_eq]) hL hM d, fun _ _ => hM⟩
-
 theorem linkNtfnWaiter_runQueueStage {st st' : SystemState} {w : SeLe4n.ThreadId}
     {headCode : UInt64} (h : linkNtfnWaiter st w headCode = st') :
     RunQueueStage st st' := by
@@ -625,8 +588,26 @@ theorem endpointReplyOnCore_currentOnCore (replier target : SeLe4n.ThreadId) (ms
     · rw [removeCallerReplyFrame_scheduler_eq _ _ _ _ hR, wakeThread_state_eq_enqueue,
         enqueueRunnableOnCore_currentOnCore, hS1]
 
+/-- Generic backward transfer for `queueHeadBlockedConsistent`: it holds after a
+step when every endpoint after it is one before it and every thread after it was
+a thread before it with the same IPC state. -/
+theorem queueHeadBlockedConsistent_of_endpoint_tcb_backward
+    (st st' : SystemState)
+    (hEpBack : ∀ (eid : SeLe4n.ObjId) (ep : Endpoint),
+      st'.objects[eid]? = some (.endpoint ep) → st.objects[eid]? = some (.endpoint ep))
+    (hTcbBack : ∀ (y : SeLe4n.ThreadId) (tcb' : TCB),
+      st'.objects[y.toObjId]? = some (.tcb tcb') →
+      ∃ tcb, st.objects[y.toObjId]? = some (.tcb tcb) ∧ tcb.ipcState = tcb'.ipcState)
+    (hInv : queueHeadBlockedConsistent st) :
+    queueHeadBlockedConsistent st' := by
+  intro epId ep hd tcbHd hEp hTcb
+  obtain ⟨tcbHdPre, hTcbPre, hIpc⟩ := hTcbBack hd tcbHd hTcb
+  rw [← hIpc]
+  exact hInv epId ep hd tcbHdPre (hEpBack epId ep hEp) hTcbPre
+
+open SeLe4n.Model.SystemState in
 /-- A reply that succeeds keeps every endpoint head blocked: the one thread it
-makes ready was blocked on the reply, so it heads no endpoint queue. -/
+makes ready was blocked on the reply, so it heads no endpoint's ring. -/
 theorem endpointReplyOnCore_preserves_queueHeadBlockedConsistent (replier target : SeLe4n.ThreadId)
     (msg : IpcMessage) (c : Concurrency.CoreId) (st : SystemState) (hInv : st.objects.invExt)
     (hQ : queueHeadBlockedConsistent st) {sgi? : Option (Concurrency.CoreId × Concurrency.SgiKind)}
@@ -641,22 +622,37 @@ theorem endpointReplyOnCore_preserves_queueHeadBlockedConsistent (replier target
     have hStore' : storeTcbIpcStateAndMessage st target .ready (some msg) = .ok st1 := by
       rw [← storeTcbIpcStateAndMessage_fromTcb_eq hL]; exact hStore
     have hTo := lookupTcb_some_objects st target tcb0 hL
-    have hQ1 := storeTcbIpcStateAndMessage_preserves_queueHeadBlockedConsistent st st1 target .ready
-      (some msg) hQ hInv hStore' fun epId ep hEp => by
-        refine ⟨fun h => ?_, fun h => ?_⟩
-        · have h' := (hQ epId ep target tcb0 hEp hTo).1 h
-          rw [hS0] at h'; cases h'
-        · rcases (hQ epId ep target tcb0 hEp hTo).2 h with h' | h' <;> rw [hS0] at h' <;> cases h'
     have hInv1 := storeTcbIpcStateAndMessage_preserves_objects_invExt st st1 target .ready
       (some msg) hInv hStore'
     obtain ⟨tr, hTrGet, hTrReady⟩ :=
       storeTcbIpcStateAndMessage_getTcb?_ipcState st st1 target .ready (some msg) hInv hStore'
+    have hQ1 : queueHeadBlockedConsistent st1 := by
+      intro epId ep hd tcb hEp hTcb
+      have hNeEp : epId ≠ target.toObjId := fun h => by
+        subst h; rw [(getTcb?_eq_some_iff _ _ _).mp hTrGet] at hEp; cases hEp
+      rw [storeTcbIpcStateAndMessage_preserves_objects_ne st st1 target _ _ epId hNeEp hInv
+        hStore'] at hEp
+      by_cases hHd : hd.toObjId = target.toObjId
+      · obtain rfl := SeLe4n.ThreadId.toObjId_injective _ _ hHd
+        have hQ0 := hQ epId ep hd tcb0 hEp hTo
+        rw [hS0] at hQ0
+        exact ⟨fun h => absurd (hQ0.1 h) (by simp), fun h => by rcases hQ0.2 h with h' | h' <;> cases h'⟩
+      · rw [storeTcbIpcStateAndMessage_preserves_objects_ne st st1 target _ _ _ hHd hInv
+          hStore'] at hTcb
+        exact hQ epId ep hd tcb hEp hTcb
     have hQ2 := queueHeadBlockedConsistent_of_readViewAgreement (.of_objectsAgreeOffRunLinks
       (wakeThread_objectsAgreeOffRunLinks_of_ready st1 target c tr hTrGet hTrReady hInv1)) hQ1
     rcases hTail with ⟨-, hEq⟩ | ⟨rid, -, hR⟩
     · rw [hEq]; exact hQ2
-    · exact removeCallerReplyFrame_preserves_queueHeadBlockedConsistent _ _ target rid
-        (wakeThread_preserves_objects_invExt st1 target c hInv1) hQ2 hR
+    · have hInvW := wakeThread_preserves_objects_invExt st1 target c hInv1
+      exact queueHeadBlockedConsistent_of_endpoint_tcb_backward _ _
+        (fun o ep h => (removeCallerReplyFrame_nonTcbNonReply_agree _ _ target rid hInvW hR o
+          (.endpoint ep) (fun _ => by simp) (fun _ => by simp)).mp h)
+        (fun y t' h => by
+          obtain ⟨ty, hty, hI, -⟩ :=
+            removeCallerReplyFrame_tcb_fields_backward _ _ target rid hInvW hR y.toObjId t' h
+          exact ⟨ty, hty, hI.symm⟩)
+        hQ2
 
 /-- The pop at an unheld head writes a context, a reply and the recipient's
 binding, then the settle, or (the sever) a context and a reply alone: it adds no

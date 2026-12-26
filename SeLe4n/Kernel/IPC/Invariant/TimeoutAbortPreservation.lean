@@ -7,14 +7,13 @@ import SeLe4n.Kernel.IPC.Operations.Timeout
 `abortPendingIpcOnEndpoint` (`IPC/Operations/Timeout.lean`) is the object-only
 prefix of `timeoutThread`: an endpoint-queue splice followed by one TCB rewrite.
 This module is its `ipcInvariantFull` carriage, and it is a *composition* rather
-than a fresh nineteen-conjunct proof:
+than a fresh conjunct-by-conjunct proof:
 
-* the splice's half comes from
-  `endpointQueueRemove_establishes_ipcInvariantFullExceptMembership`
-  (`QueueSplicePreservation` §18), which is itself the dual removal's surface
-  transferred through the two removals' agreement;
-* the rewrite's half is `storeTcbReceiveComplete_closes_exceptMembership` (§7)
-  with the timeout increment staged on top (§19).
+* the removal's half is `endpointQueueRemove_preserves_ipcInvariantFull`
+  (`QueueSplicePreservation`), one instance of the endpoint ring write's
+  carriage;
+* the rewrite's half is `storeTcbReceiveComplete_preserves_ipcInvariantFull`
+  with the timeout increment staged on top.
 
 The module lives apart from both because it is the first place in the tree that
 needs the IPC invariant surface *and* the timeout operation: `Timeout.lean` sits
@@ -63,29 +62,32 @@ theorem abortPendingIpcOnEndpoint_shape
 
 /-- WS-OD OD1.5: **the abort succeeds whenever its endpoint is one.**
 
-Its two steps each have exactly one failure mode and both are ruled out by the
-hypotheses: `endpointQueueRemove` refuses a key that does not hold an endpoint or
-a thread that is not a TCB, and the timeout rewrite refuses a thread the splice
-lost — which it does not, since the splice writes queue links.
+Its two steps each fail only where the hypotheses rule it out:
+`endpointQueueRemove` refuses a key that does not hold an endpoint, a thread that
+is not a TCB, an empty side or a thread on no ring, and the timeout rewrite
+refuses a thread the removal lost, which it does not, since the removal writes
+ring links.
 
-A caller supplies the endpoint from `ipcStateQueueMembershipConsistent`: a
-thread blocked sending or calling names an endpoint that exists, so a
+A caller supplies the endpoint and the ring facts from `waitRingsConsistent`: a
+thread blocked sending, calling or receiving waits on its endpoint's ring, so a
 well-formed state never sees the abort refuse. -/
 theorem abortPendingIpcOnEndpoint_ok
     {st : SystemState} {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
     {ep : Endpoint} {tcb : TCB}
     (hInv : st.objects.invExt)
     (hEp : st.objects[epId]? = some (.endpoint ep))
-    (hLk : lookupTcb st tid = some tcb) :
+    (hLk : lookupTcb st tid = some tcb)
+    (hSide : ep.headCodeOf isReceiveQ ≠ 0) (hOn : tcb.waitNextCode ≠ 0) :
     ∃ st', abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st' := by
   have hRem : ∃ st1, endpointQueueRemove epId isReceiveQ tid st = .ok st1 := by
     unfold endpointQueueRemove SystemState.getObject?
     rw [hEp, hLk]
+    simp only [hSide, hOn, or_self, ↓reduceIte]
     exact ⟨_, rfl⟩
   obtain ⟨st1, hRem1⟩ := hRem
   have hInv1 := endpointQueueRemove_preserves_objects_invExt epId isReceiveQ tid st st1 hInv hRem1
   obtain ⟨t1, hT1, _⟩ :=
-    endpointQueueRemove_getTcb_upToField (fun t => t.ipcState) (fun _ _ _ _ => rfl)
+    endpointQueueRemove_getTcb_upToField (fun t => t.ipcState) (fun _ _ _ _ _ => rfl)
       epId isReceiveQ tid st st1 hInv hRem1 tid.toObjId tcb
       (by exact lookupTcb_some_objects st tid tcb hLk)
   have hLk1 : lookupTcb st1 tid = some t1 :=
@@ -96,26 +98,6 @@ theorem abortPendingIpcOnEndpoint_ok
   rw [hLk1]
   exact ⟨_, rfl⟩
 
-/-- WS-OD OD1.3: the abort's post-splice detachment obligation.
-
-`storeTcbReceiveComplete_closes_exceptMembership` consumes three readings of one
-fact — *the rewritten thread is out of every endpoint queue*: it heads none,
-tails none, and nothing's `queueNext` points at it.  `QueueSplicePreservation`
-§8 discharges all three for a receive-side splice.  The abort runs on send- and
-call-blocked threads too, and there `ipcInvariantFull` does not entail it: the
-bundle constrains a queue only at its boundaries and says nothing about a
-thread's membership in *other* endpoints' queues.  So the abort states it,
-exactly as `sweptThreadQueueCoherent` is stated for the cancellation arms — and
-a caller that swept, or that knows the thread was queued on one endpoint only,
-discharges it. -/
-def spliceLeavesThreadDetached (st : SystemState) (tid : SeLe4n.ThreadId) : Prop :=
-  (∀ (epId : SeLe4n.ObjId) (ep : Endpoint), st.getEndpoint? epId = some ep →
-      ep.receiveQ.head ≠ some tid ∧ ep.sendQ.head ≠ some tid) ∧
-  (∀ (epId : SeLe4n.ObjId) (ep : Endpoint), st.getEndpoint? epId = some ep →
-      ep.receiveQ.tail ≠ some tid ∧ ep.sendQ.tail ≠ some tid) ∧
-  (∀ (a : SeLe4n.ThreadId) (tcbA : TCB), st.getTcb? a = some tcbA →
-      tcbA.queueNext ≠ some tid)
-
 open SeLe4n.Model.SystemState in
 /-- **WS-RR RR8.7: the endpoint-queue removal frames `timeoutBudget`.**
 
@@ -124,12 +106,7 @@ neighbour link patches — so this is one instance of
 `endpointQueueRemove_getTcb_backward_upToField` and needs nothing but
 `objects.invExt`.
 
-**Named because the fact had two derivations in this file.**  The bundle proof
-below used to reach the same conclusion through the dual removal and the two
-removals' agreement, which costs `ipcInvariantFull` and `dualRemovalEnabled` and
-is the shape this project retires: one question, two answers, free to drift.  The
-`upToField` route is strictly cheaper *and* strictly more general, so it is the
-one answer and the bundle proof reads it. -/
+Named because the bundle proof below reads it. -/
 theorem endpointQueueRemove_timeoutBudgetFrame
     {epId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (hObjInv : st.objects.invExt)
@@ -137,18 +114,16 @@ theorem endpointQueueRemove_timeoutBudgetFrame
     timeoutBudgetFrame st st' :=
   fun t tcb' hT =>
     endpointQueueRemove_getTcb_backward_upToField (fun x => x.timeoutBudget)
-      (fun _ _ _ _ => rfl) epId isReceiveQ tid st st' hObjInv h t.toObjId tcb' hT
+      (fun _ _ _ _ _ => rfl) epId isReceiveQ tid st st' hObjInv h t.toObjId tcb' hT
 
 /-- **WS-OD OD1.3 — the abort's object-only prefix carries the whole bundle.**
 
-`abortPendingIpcOnEndpoint` is the splice followed by one TCB rewrite, and this
-composes the two halves rather than re-proving nineteen conjuncts:
+`abortPendingIpcOnEndpoint` is the removal followed by one TCB rewrite, and this
+composes the two halves rather than re-proving each conjunct:
 
-* the splice leaves `ipcInvariantFullExceptMembership` at the removed thread
-  (`endpointQueueRemove_establishes_ipcInvariantFullExceptMembership` — itself
-  the dual removal's surface transferred through the two removals' agreement);
+* the removal keeps the bundle (`endpointQueueRemove_preserves_ipcInvariantFull`);
 * the rewrite is the receive-completing store
-  (`storeTcbReceiveComplete_closes_exceptMembership`) with the timeout increment
+  (`storeTcbReceiveComplete_preserves_ipcInvariantFull`) with the timeout increment
   staged on top (`abortStagedTcb_eq`,
   `timeoutStaging_preserves_ipcInvariantFull`).
 
@@ -165,37 +140,22 @@ theorem abortPendingIpcOnEndpoint_preserves_ipcInvariantFull
     (hAllNone : allTimeoutBudgetsNone st)
     (hNotReply : ∀ (tcb : TCB), st.getTcb? tid = some tcb →
       ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hEnabled : dualRemovalEnabled endpointId isReceiveQ tid st)
-    (hPred : splicePredecessorBlocked isReceiveQ endpointId st tid)
-    (hDetached : ∀ st1, endpointQueueRemove endpointId isReceiveQ tid st = .ok st1 →
-      spliceLeavesThreadDetached st1 tid)
     (hStep : abortPendingIpcOnEndpoint endpointId isReceiveQ tid st = .ok st') :
     ipcInvariantFull st' := by
   obtain ⟨st1, tcb1, hRem, hT1, hStore⟩ := abortPendingIpcOnEndpoint_shape hStep
   have hI1 : st1.objects.invExt :=
     endpointQueueRemove_preserves_objects_invExt endpointId isReceiveQ tid st st1 hObjInv hRem
-  have hExcept : ipcInvariantFullExceptMembership st1 tid :=
-    endpointQueueRemove_establishes_ipcInvariantFullExceptMembership hObjInv hInv hEnabled
-      hPred hRem
-  obtain ⟨stD, hDual⟩ := hEnabled
-  obtain ⟨stS, hRem', hAgree⟩ :=
-    endpointQueueRemove_agrees_with_dual hObjInv hInv hDual
-  have hEqS : stS = st1 := by rw [hRem'] at hRem; exact Except.ok.inj hRem
-  rw [hEqS] at hAgree
-  -- Two frames the dual carries, read through the agreement.
+  have hFull1 : ipcInvariantFull st1 :=
+    endpointQueueRemove_preserves_ipcInvariantFull hObjInv hInv hRem
   have hAllNone1 : allTimeoutBudgetsNone st1 :=
     allTimeoutBudgetsNone_of_frame (endpointQueueRemove_timeoutBudgetFrame hObjInv hRem) hAllNone
   have hNotReply1 : ∀ (tcbX : TCB), st1.getTcb? tid = some tcbX →
       ∀ ep, tcbX.ipcState ≠ .blockedOnReply ep := by
     intro tcbX hX ep hc
-    have hXRaw := (SystemState.getTcb?_eq_some_iff st1 tid tcbX).mp hX
-    rw [hAgree] at hXRaw
-    obtain ⟨tcb0, h0, hEq⟩ :=
-      endpointQueueRemoveDual_ipcStateFrame st stD endpointId isReceiveQ tid hObjInv hDual
-        tid tcbX hXRaw
+    obtain ⟨tcb0, h0, hEq⟩ := (endpointQueueRemove_ringWrite hRem).ipcStateFrame hObjInv
+      tid tcbX ((SystemState.getTcb?_eq_some_iff st1 tid tcbX).mp hX)
     exact hNotReply tcb0 ((SystemState.getTcb?_eq_some_iff st tid tcb0).mpr h0) ep
       (hEq.trans hc)
-  obtain ⟨hNoHead, hNoTail, hNoIncoming⟩ := hDetached st1 hRem
   -- Step 1 of the two-step reading: the receive-completing store.
   obtain ⟨sRc, hStoreRc⟩ : ∃ s, storeObject tid.toObjId
       (.tcb ((TCB.setIpcState { tcb1 with
@@ -207,15 +167,10 @@ theorem abortPendingIpcOnEndpoint_preserves_ipcInvariantFull
     simp only []
     rw [hStoreRc]
   have hFullRc : ipcInvariantFull sRc :=
-    storeTcbReceiveComplete_closes_exceptMembership st1 sRc tid none hI1
+    storeTcbReceiveComplete_preserves_ipcInvariantFull st1 sRc tid none hI1
       (fun _ hm => by cases hm) (fun tcbX hX => hAllNone1 tid tcbX hX)
       (fun tcbX hX => hNotReply1 tcbX ((SystemState.getTcb?_eq_some_iff st1 tid tcbX).mpr hX))
-      (fun epId ep hEp =>
-        hNoHead epId ep ((SystemState.getEndpoint?_eq_some_iff st1 epId ep).mpr hEp))
-      (fun epId ep hEp =>
-        hNoTail epId ep ((SystemState.getEndpoint?_eq_some_iff st1 epId ep).mpr hEp))
-      (fun a tcbA hA => hNoIncoming a tcbA ((SystemState.getTcb?_eq_some_iff st1 a tcbA).mpr hA))
-      hExcept hRc
+      hFull1 hRc
   have hIRc : sRc.objects.invExt :=
     storeObject_preserves_objects_invExt st1 sRc tid.toObjId _ hI1 hStoreRc
   have hRcTcb : sRc.getTcb? tid = some ((TCB.setIpcState { tcb1 with

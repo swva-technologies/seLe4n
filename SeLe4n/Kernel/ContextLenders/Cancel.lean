@@ -33,23 +33,17 @@ theorem of_shrink {st st' : SystemState} (L : contextStackLinksShrink st st')
 
 theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
     (hInv : st.objects.invExt) : LendersFrame st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) := by
-  have key : ∀ (k : SeLe4n.ObjId) (o : KernelObject), (∀ x, o ≠ .endpoint x) → (∀ x, o ≠ .tcb x) →
-      (SeLe4n.Kernel.removeFromBlockingEndpoint st t e).objects[k]? = some o →
-        st.objects[k]? = some o := fun k o hE hT h =>
-    (spliceOutMidQueueNode_nonTcb st t hInv k o hT).mp
-      ((removeFromBlockingEndpoint_nonEndpoint st t e
-        (spliceOutMidQueueNode_preserves_objects_invExt st t hInv) k o hE).mp h)
-  exact of_shrink (chainObjectsKept.linksShrink
-      ⟨fun x r h => key x _ (fun _ e => by cases e) (fun _ e => by cases e) h,
-       fun x sc h => key x _ (fun _ e => by cases e) (fun _ e => by cases e) h,
-       bindingViewsShrink_of_tcbBinding (removeFromBlockingEndpoint_binding_frame st t e hInv)
-         (fun s sc h => (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-           (key _ _ (fun _ e => by cases e) (fun _ e => by cases e)
-             ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h)))
-         (fun n ntfn h => (SystemState.getNotification?_eq_some_iff _ _ _).mpr
-           (key _ _ (fun _ e => by cases e) (fun _ e => by cases e)
-             ((SystemState.getNotification?_eq_some_iff _ _ _).mp h)))⟩)
-    (removeFromBlockingEndpoint_preserves_objects_invExt st t e hInv)
+  cases hE : st.getEndpoint? e with
+  | none =>
+    have hN : SeLe4n.Kernel.removeFromBlockingEndpoint st t e = st := by
+      unfold SeLe4n.Kernel.removeFromBlockingEndpoint
+      rw [SystemState.getEndpointWitnessed?_eq_none hE]
+    rw [hN]; exact of_shrink (chainObjectsKept.linksShrink (chainObjectsKept.refl st)) hInv
+  | some ep =>
+    have w := removeFromBlockingEndpoint_ringWrite st t e
+      ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE)
+    exact of_shrink (chainObjectsKept.linksShrink (chainObjectsKept.of_endpointRingWrite w hInv))
+      (w.objects hInv).1
 
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :

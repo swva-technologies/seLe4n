@@ -13,9 +13,8 @@ import SeLe4n.Kernel.KernelRecords.Tails
 # The IPC primitives' record frames
 
 WS-ZA ZA6.37.  The writes the IPC arms are built from, each as the frame it
-keeps: the endpoint-queue links, the endpoint stores and the endpoint queues'
-writes keep every core view and the notification queues
-(`RecordsEndpointFrame`); the reply, notification and scheduling-context stores
+keeps: the endpoint ring writes keep every core view
+(`RecordsCoreFrame.of_endpointRingWrite`); the reply, notification and scheduling-context stores
 keep every record view (`RecordsFrame`); a write to a thread's IPC state keeps
 the address-space records and leaves every fault record parked (`RecordsStep`)
 when the thread was not fault-blocked or is fault-blocked after it
@@ -131,7 +130,7 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) {f : TCB → TCB}
 end RecordsStep
 
 -- ============================================================================
--- §2  The endpoint-queue links
+-- §2  The IPC object stores
 -- ============================================================================
 
 namespace RecordsFrame
@@ -158,128 +157,6 @@ theorem storeSchedContext {st st' : SystemState} {k : SeLe4n.ObjId} {s s' : Sche
 
 end RecordsFrame
 
-namespace RecordsEndpointFrame
-
-/-- **A thread's endpoint-queue links written** keep every core view and the
-notification queues. -/
-theorem storeTcbQueueLinks {st st' : SystemState} {t : SeLe4n.ThreadId}
-    {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev} {next : Option SeLe4n.ThreadId}
-    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.storeTcbQueueLinks st t prev pprev next = .ok st') :
-    RecordsEndpointFrame st st' :=
-  modifyTcb (f := fun tcb => tcbWithQueueLinks tcb prev pprev next) hInv (fun _ => rfl)
-    (fun _ => rfl) h
-
-/-- **The endpoint-queue pop keeps every core view and the notification
-queues**: an endpoint store and two queue-link writes. -/
-theorem endpointQueuePopHead {eid : SeLe4n.ObjId} {isRecv : Bool} {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {tcb : TCB} (hInv : st.objects.invExt)
-    (hStep : _root_.SeLe4n.Kernel.endpointQueuePopHead eid isRecv st = .ok (tid, tcb, st')) :
-    RecordsEndpointFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueuePopHead SystemState.getObject? at hStep
-  cases hObj : st.objects[eid]? with
-  | none => simp [hObj] at hStep
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _
-    | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
-    | endpoint ep =>
-      simp only [hObj] at hStep
-      cases hHead : (if isRecv then ep.receiveQ else ep.sendQ).head with
-      | none => simp [hHead] at hStep
-      | some headTid =>
-        simp only [hHead] at hStep
-        cases hLookup : lookupTcb st headTid with
-        | none => simp [hLookup] at hStep
-        | some htcb =>
-          simp only [hLookup] at hStep
-          revert hStep
-          cases hStore : SeLe4n.Model.storeObject eid _ st with
-          | error e => simp
-          | ok pair =>
-            obtain ⟨u, st1⟩ := pair; cases u
-            have F1 := storeEndpoint hInv hObj hStore
-            cases hNext : htcb.queueNext with
-            | none =>
-              simp only []
-              cases hFinal : _root_.SeLe4n.Kernel.storeTcbQueueLinks st1 headTid none none none with
-              | error e => simp
-              | ok st3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq]
-                intro ⟨_, _, rfl⟩
-                exact F1.trans (storeTcbQueueLinks F1.invExt hFinal)
-            | some nextTid =>
-              simp only []
-              cases hLookupNext : lookupTcb st1 nextTid with
-              | none => simp
-              | some nextTcb =>
-                simp only []
-                cases hLink : _root_.SeLe4n.Kernel.storeTcbQueueLinks st1 nextTid none
-                    (some QueuePPrev.endpointHead) nextTcb.queueNext with
-                | error e => simp
-                | ok st2 =>
-                  simp only []
-                  have F2 := F1.trans (storeTcbQueueLinks F1.invExt hLink)
-                  cases hFinal : _root_.SeLe4n.Kernel.storeTcbQueueLinks st2 headTid none none none with
-                  | error e => simp
-                  | ok st3 =>
-                    simp only [Except.ok.injEq, Prod.mk.injEq]
-                    intro ⟨_, _, rfl⟩
-                    exact F2.trans (storeTcbQueueLinks F2.invExt hFinal)
-
-/-- **The endpoint-queue append keeps every core view and the
-notification queues.** -/
-theorem endpointQueueEnqueue {eid : SeLe4n.ObjId} {isRecv : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.endpointQueueEnqueue eid isRecv tid st = .ok st') :
-    RecordsEndpointFrame st st' := by
-  unfold _root_.SeLe4n.Kernel.endpointQueueEnqueue SystemState.getObject? at h
-  cases hObj : st.objects[eid]? with
-  | none => simp [hObj] at h
-  | some obj => cases obj with
-    | tcb _ | cnode _ | notification _ | vspaceRoot _ | untyped _ | schedContext _ | reply _
-    | frame _ | pageTable _ | asidPool _ => simp [hObj] at h
-    | endpoint ep =>
-      simp only [hObj] at h
-      cases hL : lookupTcb st tid with
-      | none => simp [hL] at h
-      | some tcb =>
-        simp only [hL] at h
-        split at h
-        · cases h
-        split at h
-        · cases h
-        revert h
-        cases hTail : (if isRecv then ep.receiveQ else ep.sendQ).tail with
-        | none =>
-          simp only []
-          cases hS : SeLe4n.Model.storeObject eid _ st with
-          | error e => simp
-          | ok pair =>
-            obtain ⟨u, st1⟩ := pair; cases u
-            intro h
-            have F1 := storeEndpoint hInv hObj hS
-            exact F1.trans (storeTcbQueueLinks F1.invExt h)
-        | some tailTid =>
-          simp only []
-          cases hLT : lookupTcb st tailTid with
-          | none => simp
-          | some tailTcb =>
-            simp only []
-            cases hS : SeLe4n.Model.storeObject eid _ st with
-            | error e => simp
-            | ok pair =>
-              obtain ⟨u, st1⟩ := pair; cases u
-              simp only []
-              have F1 := storeEndpoint hInv hObj hS
-              cases h2 : _root_.SeLe4n.Kernel.storeTcbQueueLinks st1 tailTid tailTcb.queuePrev
-                  tailTcb.queuePPrev (some tid) with
-              | error e => simp
-              | ok st2 =>
-                simp only []
-                intro h
-                have F2 := F1.trans (storeTcbQueueLinks F1.invExt h2)
-                exact F2.trans (storeTcbQueueLinks F2.invExt h)
-
-end RecordsEndpointFrame
 
 -- ============================================================================
 -- §3  In-place thread writes, the wake and the dequeue

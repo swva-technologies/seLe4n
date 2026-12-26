@@ -91,10 +91,9 @@ private theorem ipcInvariantFull_of_exceptDonationOwner_of_no_edge
       st.objects[s.toObjId]? = some (.tcb sTcb) →
       sTcb.schedContextBinding ≠ .donated sc0 woken) :
     ipcInvariantFull st := by
-  obtain ⟨hIpc, hDual, hBnd, hBadge, hBTPM, hNoDup, hQMC, hQNBC, hQHBC, hBTT,
-    hDCA, hDOVexc, hDBT, hRCL, hPRR, hDOU, hEQTB, hQNTB⟩ := hExc
-  refine ⟨hIpc, hDual, hBnd, hBadge, hBTPM, hNoDup, hQMC, hQNBC, hQHBC, hBTT,
-    hDCA, ?_, hDBT, hRCL, hPRR, hDOU, hEQTB, hQNTB⟩
+  obtain ⟨hIpc, hBnd, hBadge, hBTPM, hBTT, hDCA, hDOVexc, hDBT, hRCL, hPRR, hDOU,
+    hNBR⟩ := hExc
+  refine ⟨hIpc, hBnd, hBadge, hBTPM, hBTT, hDCA, ?_, hDBT, hRCL, hPRR, hDOU, hNBR⟩
   intro tid tcb scId owner hT hB
   obtain ⟨hSC, ownerTcb, hOT, hOU, hDisj⟩ := hDOVexc tid tcb scId owner hT hB
   refine ⟨hSC, ownerTcb, hOT, hOU, ?_⟩
@@ -118,6 +117,35 @@ theorem receiveTransferCaps_preserves_ipcInvariantFull
   · exact hR
   · exact ipcUnwrapCaps_preserves_ipcInvariantFull _ _ _ _ stR _ _ hR (hO ▸ hObjInv)
       (fun i c hc b hb => hCaps hInv.badgeWellFormed.2 i c hc b hb) hU
+
+/-- **seL4-MCS `receiveIPC`'s return keeps the wait rings**: it writes a
+thread's two binding words and a scheduling context, neither of which a ring
+reads. -/
+theorem receiveReturnSchedContext_preserves_waitRingsConsistent (blocks : Bool)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
+    (hR : waitRingsConsistent st) :
+    waitRingsConsistent (receiveReturnSchedContext blocks st tid) := by
+  have key := receiveReturnSchedContext_objects blocks st tid hObjInv
+  refine waitRingsConsistent_of_tcbLinkFrame hR (fun k obj hO hH => ?_) (fun k obj hO hH => ?_)
+    (fun k ty hy => ?_) (fun k tx hx => ?_)
+  · rcases key k with e | ⟨t, h1, h2⟩ | ⟨sc, sc', h1, h2⟩
+    · rw [← e]; exact hO
+    · rw [h2] at hO; cases hO; exact absurd hH id
+    · rw [h2] at hO; cases hO; exact absurd hH id
+  · rcases key k with e | ⟨t, h1, h2⟩ | ⟨sc, sc', h1, h2⟩
+    · rw [e]; exact hO
+    · rw [h1] at hO; cases hO; exact absurd hH id
+    · rw [h1] at hO; cases hO; exact absurd hH id
+  · rcases key k with e | ⟨t, h1, h2⟩ | ⟨sc, sc', h1, h2⟩
+    · exact ⟨ty, by rw [e]; exact hy, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+    · rw [h1] at hy; cases hy
+      exact ⟨_, h2, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+    · rw [h1] at hy; cases hy
+  · rcases key k with e | ⟨t, h1, h2⟩ | ⟨sc, sc', h1, h2⟩
+    · exact ⟨tx, by rw [← e]; exact hx, rfl, rfl, rfl⟩
+    · rw [h2] at hx; cases hx
+      exact ⟨t, h1, rfl, rfl, rfl⟩
+    · rw [h2] at hx; cases hx
 
 -- ============================================================================
 -- §3  `endpointReplyRecvOnCore` — the `.replyRecv` three-stage composite
@@ -343,6 +371,10 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
     (hBudgets1 : allTimeoutBudgetsNone
       (replyRecvReceiveLegState answer st tid grant rid prevCaller
         (endpointReplyOnCore tid prevCaller msg ec st).1))
+    -- **WS-WQ**: the receive leg reads the wait rings at the state it runs on.
+    (hRings1 : waitRingsConsistent
+      (replyRecvReceiveLegState answer st tid grant rid prevCaller
+        (endpointReplyOnCore tid prevCaller msg ec st).1))
     (hReplyIdValid1 : replyIdEstablishFresh
       (replyRecvReceiveLegState answer st tid grant rid prevCaller
         (endpointReplyOnCore tid prevCaller msg ec st).1) rid)
@@ -374,7 +406,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
     ipcInvariantFull_of_exceptDonationOwner_of_no_edge _ prevCaller hExc1 hNoEdge1
   cases hReply : endpointReplyOnCore tid prevCaller msg ec st with
   | mk st1 res1 =>
-      rw [hReply] at hStep hInv1 hObjInv1 hHolderDonation1 hStackValid1 hNoEdge1 hUnheldBound1 hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
+      rw [hReply] at hStep hInv1 hObjInv1 hHolderDonation1 hStackValid1 hNoEdge1 hUnheldBound1 hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage
       cases res1 with
       | error e => simp only at hStep; cases hStep
       | ok u =>
@@ -391,7 +423,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
             obtain ⟨⟨xs, st1p⟩, hX⟩ := replyRecvReplyTransfer_ok answer st tid prevCaller grant st1q
             rw [hX] at hStep
             simp only at hStep
-            rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ st1 st1q st1p returnedSc? xs hPop hX] at hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
+            rw [replyRecvReceiveLegState_eq_of_ok _ _ _ _ _ _ st1 st1q st1p returnedSc? xs hPop hX] at hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage
             rw [replyRecvPoppedDonation_eq_of_ok _ _ st1 st1q returnedSc? hPop] at hReturnStage
             have hInv1q : ipcInvariantFull st1q :=
               replyRecvPopDonation_preserves_ipcInvariantFull
@@ -413,21 +445,16 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
               prevCaller xs.capInfo hObjInv1p0 hInv1p0
             have hObjInv1a := replyRecvAnswerCaller_preserves_objects_invExt answer st1p
               prevCaller xs.capInfo hObjInv1p0
-            generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hInv1a hObjInv1a hStep hCleanupStack1 hReceiverReady1 hBudgets1 hReplyIdValid1 hReturnStage
+            generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hInv1a hObjInv1a hStep hCleanupStack1 hReceiverReady1 hBudgets1 hRings1 hReplyIdValid1 hReturnStage
             -- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`, before the
             -- receive leg; the leg's obligations are stated at its post-state.
             obtain ⟨hInv1p, hObjInv1p⟩ :=
               receiveReturnSchedContext_preserves_ipcInvariantFull true st1a tid hObjInv1a hInv1a
             obtain ⟨tcbR, hT1, hReadyR⟩ := hReceiverReady1
             have hT1obj := (SystemState.getTcb?_eq_some_iff _ tid tcbR).mp hT1
-            have hFresh1 := readyThread_endpointQueueFresh _ tid tcbR
-              hInv1p.queueHeadBlockedConsistent hInv1p.endpointQueueTailBlockedConsistent
-              hT1obj hReadyR
-            have hTail1 := recvTailCrossQueueFresh _ epId
-              hInv1p.dualQueueSystemInvariant hInv1p.endpointQueueTailBlockedConsistent
             have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
               epId tid (some rid) ec (receiveReturnSchedContext true st1a tid)
-              hInv1p hObjInv1p hCleanupStack1 hBudgets1 hFresh1 hTail1
+              hInv1p hObjInv1p hRings1 hCleanupStack1 hBudgets1
               (fun r hr => by obtain rfl := Option.some.inj hr; exact hReplyIdValid1)
               (fun tcb hTcb => by
                 rw [hT1] at hTcb
@@ -459,7 +486,7 @@ theorem endpointReplyRecvOnCore_preserves_ipcInvariantFull
                           tid nextThread
                           returnedSc? st2 st3 () hObjInv2 hInv2 hNotOwner2
                           (endpointReceiveDualWithCapsOnCore_dequeuedNotOwner epId tid (some rid) ec
-                            _ st2 nextThread summary2 sgi2 hObjInv1p hInv1p hNotOwner2 hRecv) hRet
+                            _ st2 nextThread summary2 sgi2 hObjInv1p hInv1p hRings1 hNotOwner2 hRecv) hRet
                         have hObjInv3 := hObjInv3f st3 hRet
                         rw [← hOut]
                         exact ⟨hInv3, hObjInv3⟩
@@ -489,7 +516,7 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
     st1.objects.invExt
   callNotSelfRendezvous : ∀ epId, decoded.syscallId = .call → cap.target = .object epId →
     ∀ ep receiverTid, st.getEndpoint? epId = some ep →
-      ep.receiveQ.head = some receiverTid → tid ≠ receiverTid
+      ep.recvHead = some receiverTid → tid ≠ receiverTid
   recvStage : ∀ epId replyIdOpt, receivesWithoutReply decoded tid st →
     cap.target = .object epId →
     resolveRecvReplyId gate decoded st = .ok replyIdOpt →
@@ -558,14 +585,6 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
       unheldReplyHeadBoundByNone (endpointReplyOnCore tid callerTid
           { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
             badge := none } executingCore st).1 hid)
-  /-- seL4's `sendSignal` to a bound notification whose receiver waits on an
-      endpoint splices that receiver off the endpoint's receive queue; the
-      bundle survives the splice when the receiver's queue predecessor is
-      blocked receiving on the same endpoint (`splicePredecessorBlocked`,
-      vacuous at the queue head and with no bound receiver). -/
-  signalBoundReceiverSplice : ∀ notifId, decoded.syscallId = .notificationSignal →
-    cap.target = .object notifId → ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notifId = some (t, epId) → splicePredecessorBlocked true epId st t
   replyRecvStage : ∀ rid prevCaller replyBadge replyGrant epId,
     decoded.syscallId = .replyRecv → cap.target = .object epId →
     resolveReplyRecvReply gate decoded st = .ok (some (rid, prevCaller, replyBadge, replyGrant)) →
@@ -610,6 +629,12 @@ structure syscallDispatchQuiescence (decoded : SyscallDecodeResult)
           executingCore st).1).getTcb? tid = some tcb ∧
       tcb.ipcState = .ready) ∧
     allTimeoutBudgetsNone (replyRecvReceiveLegState
+        (replyRecvArmAnswer decoded st prevCaller replyBadge) st tid replyGrant rid prevCaller
+      (endpointReplyOnCore tid prevCaller
+        (replyRecvArmLegMessage decoded st prevCaller replyBadge)
+        executingCore st).1) ∧
+    -- **WS-WQ**: the wait rings at the state the receive leg runs on.
+    waitRingsConsistent (replyRecvReceiveLegState
         (replyRecvArmAnswer decoded st prevCaller replyBadge) st tid replyGrant rid prevCaller
       (endpointReplyOnCore tid prevCaller
         (replyRecvArmLegMessage decoded st prevCaller replyBadge)
@@ -756,11 +781,6 @@ structure checkedSyscallDispatchQuiescence (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
     (st : SystemState) : Prop where
   base : syscallDispatchQuiescence decoded tid executingCore gate cap st
-  declassifySignalBoundReceiverSplice : ∀ ntfnCap notifId,
-    decoded.syscallId = .declassifySignal →
-    resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId) →
-    ∀ (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId),
-      boundDeliveryTarget? st notifId = some (t, epId) → splicePredecessorBlocked true epId st t
 
 /-- **The receive arm past its flow gate preserves the bundle** — on the state
 its busy-reply cancel leaves (`dispatchWithCapChecked`'s `.receive` arm, and the
@@ -805,10 +825,6 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
             obtain rfl := Option.some.inj hTcb
             exact readyThread_notBlockedOnReply tcbC hReadyC)
           hBudgets
-          (fun tcb hTcb => by
-            rw [hTC] at hTcb
-            obtain rfl := Option.some.inj hTcb
-            exact hReadyC)
         have hObjInv1 := notificationWaitCrossCoreDispatch_preserves_objects_invExt
           (receiverBoundNotification st tid) tid executingCore st hObjInv
         unfold notificationWaitCrossCoreDispatch at hWaitInv hObjInv1
@@ -840,6 +856,9 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
       -- receive's premises hold of the state it leaves.
       obtain ⟨hInvR, hObjInvR⟩ := receiveReturnSchedContext_preserves_ipcInvariantFull
         (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid hObjInv hInv
+      have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
+        (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid hObjInv
+        hPack.reachable.waitRingsConsistent
       have hBudgetsR : allTimeoutBudgetsNone
           (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid) := by
         intro t x hx
@@ -850,16 +869,12 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
         ((SystemState.getTcb?_eq_some_iff st tid tcbC0).mp hTC0)
       have hReadyC : tcbC.ipcState = .ready := by rcases hTC0' with rfl | rfl <;> exact hReadyC0
       generalize receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid
-        = stR at hStep hCleanupStack hRidFresh hRecvInvExt hRecvNotOwner hInvR hObjInvR hBudgetsR hTCRaw
+        = stR at hStep hCleanupStack hRidFresh hRecvInvExt hRecvNotOwner hInvR hObjInvR hBudgetsR hTCRaw hRingsR
       have hTC : stR.getTcb? tid = some tcbC := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTCRaw
-      have hFresh := readyThread_endpointQueueFresh stR tid tcbC
-        hInvR.queueHeadBlockedConsistent hInvR.endpointQueueTailBlockedConsistent hTCRaw hReadyC
-      have hTailR := recvTailCrossQueueFresh stR epId
-        hInvR.dualQueueSystemInvariant hInvR.endpointQueueTailBlockedConsistent
       have hRecvInv := endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
         epId tid replyIdOpt
-        executingCore stR hInvR hObjInvR hCleanupStack hBudgetsR
-        hFresh hTailR hRidFresh
+        executingCore stR hInvR hObjInvR hRingsR hCleanupStack hBudgetsR
+        hRidFresh
         (fun tcb hTcb => by
           rw [hTC] at hTcb
           obtain rfl := Option.some.inj hTcb
@@ -904,7 +919,7 @@ private theorem receiveResolvedArm_cancelled_preserves_ipcInvariantFull
                         rw [hRecv] at hRecvNotOwner
                         exact hRecvNotOwner s sTcb sc0 hs)
                       (endpointReceiveDualWithCapsOnCore_dequeuedNotOwner epId tid replyIdOpt
-                        executingCore stR st1 nextThread summary sgi1 hObjInvR hInvR
+                        executingCore stR st1 nextThread summary sgi1 hObjInvR hInvR hRingsR
                         (fun s sTcb sc0 hs => by
                           rw [hRecv] at hRecvNotOwner
                           exact hRecvNotOwner s sTcb sc0 hs) hRecv)
@@ -955,10 +970,6 @@ theorem replyRecvCompletesSignalArm_preserves_ipcInvariantFull (ctx : LabelingCo
         obtain rfl := Option.some.inj hTcb
         exact readyThread_notBlockedOnReply tcbC hReadyC)
       (hBud1 st1 hR)
-      (fun tcb hTcb => by
-        rw [hTC] at hTcb
-        obtain rfl := Option.some.inj hTcb
-        exact hReadyC)
     have hObjInv2 := notificationWaitCrossCoreDispatch_preserves_objects_invExt
       (receiverBoundNotification st1 tid) tid c st1 hObj1
     unfold notificationWaitCrossCoreDispatch at hWaitInv hObjInv2
@@ -1021,15 +1032,10 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
           · rw [show endpointSendCrossCoreDispatchChecked ctx epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) executingCore st
                 = endpointSendDualWithCapsOnCore epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) executingCore st by simp [endpointSendCrossCoreDispatchChecked, hG]] at hStep
             obtain ⟨tcbC, hTC, hReadyC, hBoundC⟩ := hPack.callerShape
-            have hFreshR := readyThread_endpointQueueFresh st tid tcbC
-              hInv.queueHeadBlockedConsistent hInv.endpointQueueTailBlockedConsistent
-              ((SystemState.getTcb?_eq_some_iff st tid tcbC).mp hTC) hReadyC
-            have hTailR := sendTailCrossQueueFresh st epId
-              hInv.dualQueueSystemInvariant hInv.endpointQueueTailBlockedConsistent
             have hSendInv := endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
               epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               executingCore st
-              hInv hObjInv hBudgets hFreshR hTailR
+              hInv hObjInv hPack.reachable.waitRingsConsistent hBudgets
               (fun tcb hTcb => by
                 rw [hTC] at hTcb
                 obtain rfl := Option.some.inj hTcb
@@ -1055,7 +1061,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                     have hObjInv1 : st1.objects.invExt :=
                       hPack.sendStage epId hSy hTgt st1 _ hSend
                     cases hClear : clearWokenReceiverStash
-                        ((st.getEndpoint? epId).bind (·.receiveQ.head)) st1 with
+                        ((st.getEndpoint? epId).bind (·.recvHead)) st1 with
                     | error e => rw [hClear] at hStep; cases hStep
                     | ok pair2 =>
                         rw [hClear] at hStep
@@ -1064,7 +1070,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                           _ st1 pair2 hObjInv1 hSendInv hClear
                         have hClearObjInv : pair2.2.objects.invExt := by
                           unfold clearWokenReceiverStash at hClear
-                          cases hW : (st.getEndpoint? epId).bind (·.receiveQ.head) with
+                          cases hW : (st.getEndpoint? epId).bind (·.recvHead) with
                           | none => rw [hW] at hClear; cases hClear; exact hObjInv1
                           | some receiver =>
                               rw [hW] at hClear
@@ -1099,24 +1105,15 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
           · rw [show endpointCallCrossCoreDispatchChecked ctx epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) executingCore st
                 = endpointCallCrossCoreDispatch epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) executingCore st by simp [endpointCallCrossCoreDispatchChecked, hG]] at hStep
             obtain ⟨tcbC, hTC, hReadyC, -⟩ := hPack.callerShape
-            have hFreshR := readyThread_endpointQueueFresh st tid tcbC
-              hInv.queueHeadBlockedConsistent hInv.endpointQueueTailBlockedConsistent
-              ((SystemState.getTcb?_eq_some_iff st tid tcbC).mp hTC) hReadyC
-            have hTailR := sendTailCrossQueueFresh st epId
-              hInv.dualQueueSystemInvariant hInv.endpointQueueTailBlockedConsistent
             have hNeR := hPack.callNotSelfRendezvous epId hSy hTgt
             have hCallInv := endpointCallCrossCoreDispatch_preserves_ipcInvariantFull
               epId tid (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
               executingCore st
-              hInv hObjInv hBudgets hFreshR hTailR
+              hInv hObjInv hPack.reachable.waitRingsConsistent hBudgets
               (fun tcb hTcb => by
                 rw [hTC] at hTcb
                 obtain rfl := Option.some.inj hTcb
                 exact readyThread_notBlockedOnReceive tcbC hReadyC)
-              (fun tcb hTcb => by
-                rw [hTC] at hTcb
-                obtain rfl := Option.some.inj hTcb
-                exact hReadyC)
               (fun tcb hTcb => by
                 rw [hTC] at hTcb
                 obtain rfl := Option.some.inj hTcb
@@ -1259,8 +1256,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
               -- the woken thread.
               have hSigInv := notificationSignalBoundCrossCoreDispatchChecked_preserves_ipcInvariantFull
                 ctx notifId tid cap.signalBadge executingCore st hInv hObjInv
-                hPack.reachable.notificationWaiterConsistent hBudgets
-                (hPack.signalBoundReceiverSplice notifId hSy hTgt)
+                hPack.reachable.waitRingsConsistent hBudgets
                 (schedContextBindingBidirectional_of_consistent
                   hPack.capOnly.schedContextLinks.binding hInv.donationOwnerValid)
               cases hSig : notificationSignalBoundCrossCoreDispatchChecked ctx notifId tid
@@ -1308,10 +1304,6 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                     obtain rfl := Option.some.inj hTcb
                     exact readyThread_notBlockedOnReply tcbC hReadyC)
                   hBudgets
-                  (fun tcb hTcb => by
-                    rw [hTC] at hTcb
-                    obtain rfl := Option.some.inj hTcb
-                    exact hReadyC)
                 cases hWait : notificationWaitCrossCoreDispatch notifId tid executingCore st with
                 | mk st1 res1 =>
                     rw [hWait] at hStep hWaitInv
@@ -1399,7 +1391,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                       hInv.donationOwnerValid) hRF hFP hRP hB1 hStep
                 rw [ite_eq_right hSigR] at hStep
                 obtain ⟨hNoEdge1, hHolderDon1, hStackValid1, hUnheldB1,
-                    hCleanupStack1, hReady1, hBudgets1, hRidFresh1, hRetStage⟩ :=
+                    hCleanupStack1, hReady1, hBudgets1, hRings1, hRidFresh1, hRetStage⟩ :=
                   hPack.replyRecvStage rid prevCaller replyBadge replyGrant epId hSy hTgt hRR
                 cases hBody : replyRecvTransferOnCore epId tid rid prevCaller decoded.msgInfo.label
                     { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
@@ -1413,7 +1405,7 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                       epId tid rid prevCaller _ replyGrant
                       executingCore st stB summary
                       hPack.reachable hNoEdge1 hHolderDon1 hStackValid1
-                      hUnheldB1 hCleanupStack1 hReady1 hBudgets1 hRidFresh1
+                      hUnheldB1 hCleanupStack1 hReady1 hBudgets1 hRings1 hRidFresh1
                       hRetStage
                       (replyRecvTransferOnCore_ok hBody).2
                     rw [← hStep]
@@ -1456,9 +1448,8 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                         notificationSignalDeclassifiedCrossCoreDispatch_preserves_ipcInvariantFull
                           (liftLegacyContext ctx) ctx.declassificationPolicy notifId
                           ntfnCap.signalBadge executingCore st st1 sgi1
-                          hInv hObjInv hQ.base.reachable.notificationWaiterConsistent
+                          hInv hObjInv hQ.base.reachable.waitRingsConsistent
                           hQ.base.reachable.allTimeoutBudgetsNone
-                          (hQ.declassifySignalBoundReceiverSplice ntfnCap notifId hSy hR)
                           (schedContextBindingBidirectional_of_consistent
                             hPack.capOnly.schedContextLinks.binding hInv.donationOwnerValid) hDisp
                       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
@@ -1750,7 +1741,7 @@ private theorem witnessInv2 : ipcInvariantFull witnessSt2 := by
 private theorem witnessInv3 : ipcInvariantFull witnessSt3 := by
   refine ipcInvariantFull_of_schedBindingRewrite witnessSt2 witnessSt3 witnessTid
     witnessScId witnessTcbFresh witnessTcbBound witnessScFresh witnessScBound
-    witnessInv2 ?_ ?_ ?_ ?_ ?_ rfl rfl rfl rfl rfl rfl rfl rfl ?_
+    witnessInv2 ?_ ?_ ?_ ?_ ?_ rfl rfl rfl rfl rfl ?_
   · rw [witnessSt2_lookup]
     simp [show (witnessScId.toObjId == witnessTid.toObjId) = false from by decide]
   · rw [witnessSt3_lookup]
@@ -1828,7 +1819,8 @@ private theorem witnessReachable3 : ipcReachable witnessSt3 := by
     · split at hLk
       · cases hLk; rfl
       · cases hLk
-  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk _ => ?_⟩
+  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk _ => ?_,
+    fun oid ep hLk => ?_⟩
     · rw [witnessSt3_lookup] at hLk
       split at hLk
       · cases hLk
@@ -1846,6 +1838,12 @@ private theorem witnessReachable3 : ipcReachable witnessSt3 := by
       · cases hLk
       · split at hLk
         · cases hLk; exact ⟨rfl, rfl⟩
+        · cases hLk
+    · rw [witnessSt3_lookup] at hLk
+      split at hLk
+      · cases hLk
+      · split at hLk
+        · cases hLk
         · cases hLk
   · -- WS-OD OD2.6: no Reply carries a donation and no SchedContext heads a
     -- stack, so the chain invariant holds by evaluation.
@@ -1971,7 +1969,7 @@ theorem syscallDispatchQuiescence_inhabited :
       witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnly,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecoded] at hSy
   · intro epId hSy hTgt
@@ -1983,8 +1981,6 @@ theorem syscallDispatchQuiescence_inhabited :
   · intro epId replyIdOpt hSy
     simp [witnessDecoded, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
-    simp [witnessDecoded] at hSy
-  · intro notifId hSy
     simp [witnessDecoded] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecoded] at hSy
@@ -2002,9 +1998,7 @@ declassifying signal's splice premise, vacuous at a `.send`-shaped decode. -/
 theorem checkedSyscallDispatchQuiescence_inhabited :
     checkedSyscallDispatchQuiescence witnessDecoded witnessTid Concurrency.bootCoreId witnessGate
       witnessCap witnessSt3 :=
-  ⟨syscallDispatchQuiescence_inhabited, by
-    intro ntfnCap notifId hSy
-    simp [witnessDecoded] at hSy⟩
+  ⟨syscallDispatchQuiescence_inhabited⟩
 
 -- ============================================================================
 -- §6b  Per-arm exercise of the indexed pack fields (PR #886 review)
@@ -2110,7 +2104,7 @@ theorem syscallDispatchQuiescence_inhabited_signal :
       witnessCapTcbObject witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlySignal,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedSignal] at hSy
   · intro epId hSy
@@ -2123,13 +2117,6 @@ theorem syscallDispatchQuiescence_inhabited_signal :
     simp [witnessDecodedSignal, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
     simp [witnessDecodedSignal] at hSy
-  · intro notifId hSy hTgt t epId hBound
-    injection hTgt with hObj
-    subst hObj
-    unfold boundDeliveryTarget? at hBound
-    have hW : (⟨witnessCapTcbObject.targetWord⟩ : SeLe4n.ObjId) = witnessTid.toObjId := rfl
-    rw [hW, witnessSt3_getNotification_tcbSlot] at hBound
-    cases hBound
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedSignal] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
@@ -2188,42 +2175,23 @@ private theorem witnessSt3_detached_of (target : SeLe4n.ObjId)
     (hTid : (witnessTid.toObjId == target) = false) :
     retypeTargetDetached witnessSt3 target := by
   have hTargetEmpty := witnessSt3_lookup_none target hSc hTid
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     by rw [hTargetEmpty]; rfl⟩
   · intro sc; rw [hTargetEmpty]; simp
+  -- `notOwner`, `tcbSelfId`, `tcbNotDonated`, `tcbNotBound` (`v0.35.164`),
+  -- `tcbNotWaiter` (WS-WQ), `tcbDescheduled`, `tcbNotIdle`, `tcbFpReleased`
+  -- (WS-BP BP7.9), `tcbResidencyReleased` (PR #904 review) and
+  -- `tcbYieldUnlinked` (WS-ZA ZA6.6): each vacuous on the empty slot.
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
-  -- `v0.35.164`: `tcbNotBound`, vacuous on the empty slot like its neighbours.
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
-  -- **WS-BP BP7.9**: `tcbFpReleased`, vacuous on the empty slot as well.
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
-  -- **PR #904 review (`v0.36.41`)**: `tcbResidencyReleased`, likewise vacuous.
   · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
-  -- `tcbNotIdle`, likewise vacuous.
-  · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
-  -- WS-ZA ZA6.6: `tcbYieldUnlinked`, likewise vacuous.
-  · intro t hLk; rw [hTargetEmpty] at hLk; cases hLk
-  · intro tid tcb hLk
-    obtain ⟨-, rfl⟩ := witnessSt3_tcb_lookup _ _ hLk
-    refine ⟨?_, ?_, ?_⟩ <;> simp [witnessTcbBound, witnessTcbFresh]
-  · intro a tcbA b hLk hNext
-    obtain ⟨-, rfl⟩ := witnessSt3_tcb_lookup _ _ hLk
-    simp [witnessTcbBound, witnessTcbFresh] at hNext
-  · intro b tcbB a hLk hPrev
-    obtain ⟨-, rfl⟩ := witnessSt3_tcb_lookup _ _ hLk
-    simp [witnessTcbBound, witnessTcbFresh] at hPrev
-  · intro epId ep hd hLk
-    exact absurd hLk (fun h => witnessSt3_no_endpoint _ _ h)
-  · intro epId ep tl hLk
-    exact absurd hLk (fun h => witnessSt3_no_endpoint _ _ h)
-  · intro tid tcb hLk
-    obtain ⟨-, rfl⟩ := witnessSt3_tcb_lookup _ _ hLk
-    simp [witnessTcbBound, witnessTcbFresh]
   · intro tid tcb rid hLk hReply
     obtain ⟨-, rfl⟩ := witnessSt3_tcb_lookup _ _ hLk
     simp [witnessTcbBound, witnessTcbFresh] at hReply
@@ -2279,7 +2247,7 @@ theorem syscallDispatchQuiescence_inhabited_send :
       witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecoded,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecoded] at hSy
   · intro epId hSy hTgt
@@ -2295,8 +2263,6 @@ theorem syscallDispatchQuiescence_inhabited_send :
   · intro epId replyIdOpt hSy
     simp [witnessDecoded, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
-    simp [witnessDecoded] at hSy
-  · intro notifId hSy
     simp [witnessDecoded] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecoded] at hSy
@@ -2331,7 +2297,7 @@ theorem syscallDispatchQuiescence_inhabited_receive :
       witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedRecv,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedRecv] at hSy
   · intro epId hSy
@@ -2369,8 +2335,6 @@ theorem syscallDispatchQuiescence_inhabited_receive :
       simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]
   · intro rid r callerTid hSy
     simp [witnessDecodedRecv] at hSy
-  · intro notifId hSy
-    simp [witnessDecodedRecv] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedRecv] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
@@ -2405,7 +2369,7 @@ theorem syscallDispatchQuiescence_inhabited_call :
       witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedCall,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedCall] at hSy
   · intro epId hSy
@@ -2426,8 +2390,6 @@ theorem syscallDispatchQuiescence_inhabited_call :
   · intro epId replyIdOpt hSy
     simp [witnessDecodedCall, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
-    simp [witnessDecodedCall] at hSy
-  · intro notifId hSy
     simp [witnessDecodedCall] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedCall] at hSy
@@ -2469,7 +2431,7 @@ theorem syscallDispatchQuiescence_inhabited_mint :
       witnessCap witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyMint,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     have hWords : Architecture.SyscallArgDecode.decodeCSpaceMintArgs witnessDecodedMint
         = .ok { Architecture.SyscallArgDecode.cnodeOpArgsOfWords 0 3 3 3 with
@@ -2487,8 +2449,6 @@ theorem syscallDispatchQuiescence_inhabited_mint :
   · intro epId replyIdOpt hSy
     simp [witnessDecodedMint, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
-    simp [witnessDecodedMint] at hSy
-  · intro notifId hSy
     simp [witnessDecodedMint] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedMint] at hSy
@@ -2530,7 +2490,7 @@ private theorem syscallDispatchQuiescence_inhabited_declassifySignal :
       witnessGateDeclassifySignal witnessCapTcbObject witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyDeclassifySignal,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedDeclassifySignal] at hSy
   · intro epId hSy
@@ -2543,8 +2503,6 @@ private theorem syscallDispatchQuiescence_inhabited_declassifySignal :
     simp [witnessDecodedDeclassifySignal, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
     simp [witnessDecodedDeclassifySignal] at hSy
-  · intro notifId hSy
-    simp [witnessDecodedDeclassifySignal] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedDeclassifySignal] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
@@ -2555,24 +2513,6 @@ private theorem syscallDispatchQuiescence_inhabited_declassifySignal :
     simp [witnessDecodedDeclassifySignal, receivesWithoutReply] at hSy
   · intro hSy
     simp [witnessDecodedDeclassifySignal] at hSy
-
-/-- **The checked splice premise is exercised**: the `.declassifySignal`
-decode fires, and its bound-target premise is refuted by computation on every
-object the extra-capability resolver could name — the witness store holds no
-notification, so `boundDeliveryTarget?` is `none` at every id. -/
-theorem checkedSyscallDispatchQuiescence_inhabited_declassifySignal :
-    checkedSyscallDispatchQuiescence witnessDecodedDeclassifySignal witnessTid Concurrency.bootCoreId
-      witnessGateDeclassifySignal witnessCapTcbObject witnessSt3 :=
-  ⟨syscallDispatchQuiescence_inhabited_declassifySignal, by
-    intro ntfnCap notifId _ _ t epId hBound
-    have hN : witnessSt3.getNotification? notifId = none := by
-      unfold SystemState.getNotification?
-      rw [witnessSt3_lookup]
-      by_cases h1 : (witnessScId.toObjId == notifId) = true <;>
-        by_cases h2 : (witnessTid.toObjId == notifId) = true <;> simp [h1, h2]
-    unfold boundDeliveryTarget? at hBound
-    rw [hN] at hBound
-    cases hBound⟩
 
 /-- A fresh reply object at slot `⟨3⟩`: the reply arm's object-lookup premise
 fires against a real stored reply.  Its `caller` is `none` -- the retype
@@ -2618,7 +2558,8 @@ private theorem witnessReachable4 : ipcReachable witnessSt4 := by
     split at hLk
     · cases hLk
     · exact witnessReachable3.allTimeoutBudgetsNone _ _ hLk
-  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk hNB => ?_⟩
+  · refine ⟨fun oid ntfn hLk => ?_, fun tid tcb oid hLk hBl => ?_, fun tid tcb hLk hNB => ?_,
+      fun oid ep hLk => ?_⟩
     · rw [witnessSt4_lookup] at hLk
       split at hLk
       · cases hLk
@@ -2626,12 +2567,17 @@ private theorem witnessReachable4 : ipcReachable witnessSt4 := by
     · rw [witnessSt4_lookup] at hLk
       split at hLk
       · cases hLk
-      · obtain ⟨n, hN⟩ := witnessReachable3.notificationWaiterConsistent.2.1 tid tcb oid hLk hBl
-        exact absurd hN (fun h => witnessSt3_no_notification _ _ h)
+      · obtain ⟨-, rfl⟩ := witnessSt3_tcb_lookup _ _ hLk
+        simp [witnessTcbBound, witnessTcbFresh] at hBl
+        cases hBl
     · rw [witnessSt4_lookup] at hLk
       split at hLk
       · cases hLk
-      · exact witnessReachable3.notificationWaiterConsistent.2.2 tid tcb hLk hNB
+      · exact witnessReachable3.waitRingsConsistent.2.2.1 tid tcb hLk hNB
+    · rw [witnessSt4_lookup] at hLk
+      split at hLk
+      · cases hLk
+      · exact absurd hLk (fun h => witnessSt3_no_endpoint _ _ h)
   · -- WS-OD OD2.6: the fresh Reply this state adds carries neither a donation
     -- nor a stack link (`Reply.empty`'s defaults), and the SchedContext beneath
     -- it still heads no stack.
@@ -2748,7 +2694,7 @@ theorem syscallDispatchQuiescence_inhabited_reply :
       witnessCapReply witnessSt4 := by
   refine ⟨witnessReachable4, witnessCapOnlyReply,
     ⟨witnessTcbBound, witnessSt4_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedReply] at hSy
   · intro epId hSy
@@ -2764,8 +2710,6 @@ theorem syscallDispatchQuiescence_inhabited_reply :
     subst hRid
     cases Option.some.inj (witnessSt4_getReply.symm.trans hReply)
     simp [witnessReplyFresh] at hCaller
-  · intro notifId hSy
-    simp [witnessDecodedReply] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedReply] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
@@ -2814,7 +2758,7 @@ theorem syscallDispatchQuiescence_inhabited_bind :
       witnessCap witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyBind,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedBind] at hSy
   · intro epId hSy
@@ -2826,8 +2770,6 @@ theorem syscallDispatchQuiescence_inhabited_bind :
   · intro epId replyIdOpt hSy
     simp [witnessDecodedBind, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
-    simp [witnessDecodedBind] at hSy
-  · intro notifId hSy
     simp [witnessDecodedBind] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedBind] at hSy
@@ -2874,7 +2816,7 @@ theorem syscallDispatchQuiescence_inhabited_suspend :
       witnessGateSuspend witnessCapTcbObject witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlySuspend,
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedSuspend] at hSy
   · intro epId hSy
@@ -2886,8 +2828,6 @@ theorem syscallDispatchQuiescence_inhabited_suspend :
   · intro epId replyIdOpt hSy
     simp [witnessDecodedSuspend, receivesWithoutReply] at hSy
   · intro rid r callerTid hSy
-    simp [witnessDecodedSuspend] at hSy
-  · intro notifId hSy
     simp [witnessDecodedSuspend] at hSy
   · intro rid prevCaller replyBadge replyGrant epId hSy
     simp [witnessDecodedSuspend] at hSy

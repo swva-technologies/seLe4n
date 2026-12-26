@@ -183,7 +183,6 @@ theorem replyRecvAnswerCaller_receiveLegFacts (answer : Option Architecture.Faul
   obtain ⟨y, hy, hS⟩ := hT tid x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hx)
   rw [← hS]; exact hReady y ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hy)
 
-
 /-- **A `.ready` thread whose object survives with its kind is ready
 again**: a step that keeps every object's kind keeps the thread's TCB. -/
 theorem CallerReady.of_kind {st s : SystemState} {t : SeLe4n.ThreadId} (h : CallerReady st t)

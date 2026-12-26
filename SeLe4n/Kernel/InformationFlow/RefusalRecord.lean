@@ -187,7 +187,6 @@ theorem refusalRecord_domain_is_seam_resolved :
             refusedReceiver := none },
           rfl, rfl, rfl, rfl, rfl, by decide⟩
 
-
 -- ============================================================================
 -- §2  SM9.B.2 — the bounded ledger's constants and counter algebra
 -- ============================================================================

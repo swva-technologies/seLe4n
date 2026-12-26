@@ -1032,10 +1032,11 @@ local macro "size_bound" : tactic =>
 -- **WS-OD OD3.11**: and over the queue-structure neighbour.  `3 + 4 = 7`,
 -- inside the constant at every value it has held.
 theorem lockSet_endpointSend_size_le (a : ThreadId) (b c : ObjId) (d : Option ThreadId)
-    (e : Option ObjId) (f : Option ThreadId) :
+    (e : Option ObjId) (f : RingNeighbours) :
     (lockSet_endpointSend a b c d e f).size ≤ maxLockSetSize := by
   unfold lockSet_endpointSend maxLockSetSize
-  exact Nat.le_trans (size_le_4 _ _ _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (size_le_3 _ _ _ _) 4) (by size_bound))
 
 -- PR #873 round 8: stated over the reply optional and the caps flag too.  A
 -- partial application here is how an added member gets silently unbounded (the
@@ -1055,7 +1056,7 @@ theorem lockSet_endpointSend_size_le (a : ThreadId) (b c : ObjId) (d : Option Th
 -- **WS-OD (`v0.35.4`)**: and over the push's old head and the five members of
 -- the receiver's pre-receive return.  `3 + 11 = 14`, inside the constant.
 theorem lockSet_endpointReceive_size_lt (a : ThreadId) (b c : ObjId) (d : Option ThreadId)
-    (e : Option ReplyId) (f : Bool) (g : Option SchedContextId) (h : Option ThreadId)
+    (e : Option ReplyId) (f : Bool) (g : Option SchedContextId) (h : RingNeighbours)
     (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
     (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId)
     -- **WS-ZA ZA4.7**: and the dequeued sender's CSpace root, read when its
@@ -1067,23 +1068,25 @@ theorem lockSet_endpointReceive_size_lt (a : ThreadId) (b c : ObjId) (d : Option
   -- CNode beside it (`lockSet_endpointReceiveOnCore`).
   unfold lockSet_endpointReceive maxLockSetSize
   refine Nat.lt_of_le_sub_one (by decide) ?_
-  exact Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) 4) (by size_bound))
 
 /-- The receive's footprint holds at most fifteen members: three fixed and
 twelve optionals, so a busy reply's cancel, at most thirteen more, still fits
 under the ceiling (`lockSet_receiveCancellingHolder_size_le`). -/
-theorem lockSet_endpointReceive_size_le_fifteen (a : ThreadId) (b c : ObjId)
+theorem lockSet_endpointReceive_size_le_eighteen (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option ReplyId) (f : Bool) (g : Option SchedContextId)
-    (h : Option ThreadId) (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
+    (h : RingNeighbours) (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
     (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId)
     (o : Option ObjId) :
-    (lockSet_endpointReceive a b c d e f g h i j k l m n o).size ≤ 15 := by
+    (lockSet_endpointReceive a b c d e f g h i j k l m n o).size ≤ 18 := by
   unfold lockSet_endpointReceive
-  exact Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) 4) (by size_bound))
 
 /-- …so it is within the ceiling (the bound every footprint states). -/
 theorem lockSet_endpointReceive_size_le (a : ThreadId) (b c : ObjId) (d : Option ThreadId)
-    (e : Option ReplyId) (f : Bool) (g : Option SchedContextId) (h : Option ThreadId)
+    (e : Option ReplyId) (f : Bool) (g : Option SchedContextId) (h : RingNeighbours)
     (i : Option ReplyId) (j : Option SchedContextId) (k : Option ThreadId)
     (l : Option ReplyId) (m : Option ReplyId) (n : Option ThreadId)
     (o : Option ObjId) :
@@ -1104,7 +1107,7 @@ theorem lockSet_endpointReceive_size_le (a : ThreadId) (b c : ObjId) (d : Option
 -- makes the under-application a type error.
 theorem lockSet_endpointCall_size_le (a : ThreadId) (b c : ObjId)
     (d : Option ThreadId) (e : Option SchedContextId)
-    (f : Option ReplyId) (g : Option ObjId) (h : Option ThreadId)
+    (f : Option ReplyId) (g : Option ObjId) (h : RingNeighbours)
     (i : Option ReplyId) :
     (lockSet_endpointCall a b c d e f g h i).size ≤ maxLockSetSize := by
   unfold lockSet_endpointCall maxLockSetSize
@@ -1113,7 +1116,8 @@ theorem lockSet_endpointCall_size_le (a : ThreadId) (b c : ObjId)
   -- WS-OD OD3.11 the queue-structure neighbour outside those; WS-OD `v0.35.4`
   -- the old head the push rewrites -- so the bound is the seven-extension
   -- form, `3 + 7 = 10`, inside the constant.
-  exact Nat.le_trans (size_le_7 _ _ _ _ _ _ _ _) (by size_bound)
+  exact Nat.le_trans (lockSetExtendRing_size_le _ _)
+    (Nat.le_trans (Nat.add_le_add_right (size_le_6 _ _ _ _ _ _ _) 4) (by size_bound))
 
 -- WS-RR RR7.18: stated over the **reply optional** too.  It was defaulted here
 -- while `lockSet_endpointReply` takes six arguments, so the bound covered only
@@ -1202,11 +1206,11 @@ pre-receive return does not run and the five members it contributes are absent.
 
 **WS-ZA ZA4.7**: and the dequeued sender's CSpace root, read when its extra
 capabilities are looked up at the rendezvous — live on this branch only. -/
-theorem lockSet_replyRecv_size_le_eighteen_of_no_preReturn
+theorem lockSet_replyRecv_size_le_twentyone_of_no_preReturn
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
-    (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
+    (l : Option ReplyId) (m : Option ThreadId) (n : RingNeighbours)
     (o : Option ReplyId) (p : Option ReplyId)
     -- **WS-RM (`v0.35.6`)**: and at the frame-above arity.
     (v : Option ReplyId)
@@ -1216,10 +1220,11 @@ theorem lockSet_replyRecv_size_le_eighteen_of_no_preReturn
     -- this branch.
     (bb : Option ObjId) :
     (lockSet_replyRecv a b c d e f g h i k l m n o p
-        none none none none none v w bb).size ≤ 18 := by
+        none none none none none v w bb).size ≤ 21 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_14 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_13 _ _ _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1230,17 +1235,18 @@ A frame that heads a context has no frame above it and none below it
 fires the splice's two members are absent; with the invoker's pre-receive return
 absent too (a rendezvous) and no redirect, `4 + 12 = 16`, the dequeued sender's
 CSpace root counted. -/
-theorem lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_frameAbove
+theorem lockSet_replyRecv_size_le_nineteen_of_no_preReturn_of_no_frameAbove
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
-    (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
+    (l : Option ReplyId) (m : Option ThreadId) (n : RingNeighbours)
     (o : Option ReplyId) (p : Option ReplyId) (bb : Option ObjId) :
     (lockSet_replyRecv a b c d e f g h i k l m n o p
-        none none none none none none none bb).size ≤ 16 := by
+        none none none none none none none bb).size ≤ 19 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1250,17 +1256,18 @@ Where the answered frame heads no context the pop contributes nothing, so the
 Reply one frame below the head and that frame's caller's TCB are absent; with the
 invoker's pre-receive return absent too (a rendezvous), `4 + 12 = 16`, the
 dequeued sender's CSpace root counted.  -/
-theorem lockSet_replyRecv_size_le_sixteen_of_no_preReturn_of_no_belowHead
+theorem lockSet_replyRecv_size_le_nineteen_of_no_preReturn_of_no_belowHead
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
-    (n : Option ThreadId) (o : Option ReplyId) (p : Option ReplyId)
+    (n : RingNeighbours) (o : Option ReplyId) (p : Option ReplyId)
     (v : Option ReplyId) (w : Option ReplyId) (bb : Option ObjId) :
     (lockSet_replyRecv a b c d e f g h i k none none n o p
-        none none none none none v w bb).size ≤ 16 := by
+        none none none none none v w bb).size ≤ 19 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1274,11 +1281,11 @@ return is the group that *is* live.  `4 + 15 = 19`.
 
 With the sender branch above, nineteen bounds **every** state: the two groups are
 mutually exclusive. -/
-theorem lockSet_replyRecv_size_le_nineteen_of_no_sender
+theorem lockSet_replyRecv_size_le_twentytwo_of_no_sender
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool)
-    (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
+    (l : Option ReplyId) (m : Option ThreadId) (n : RingNeighbours)
     (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
@@ -1287,10 +1294,11 @@ theorem lockSet_replyRecv_size_le_nineteen_of_no_sender
     -- **WS-HP HP3.1**: and at the frame-below arity.
     (w : Option ReplyId) :
     (lockSet_replyRecv a b c d none f g h i none l m n none p
-        q r s t u v w none).size ≤ 19 := by
+        q r s t u v w none).size ≤ 22 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_15 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_14 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1301,19 +1309,20 @@ reply — seventeen.**
 which is every reply the tree could make before `v0.35.6`: the answered frame is
 the stack head and nothing links down to it.  So the member the removal's splice
 declares is absent and this is PR #894's `4 + 14 = 18` verbatim. -/
-theorem lockSet_replyRecv_size_le_seventeen_of_no_sender_of_no_frameAbove
+theorem lockSet_replyRecv_size_le_twenty_of_no_sender_of_no_frameAbove
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool)
-    (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
+    (l : Option ReplyId) (m : Option ThreadId) (n : RingNeighbours)
     (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId) :
     (lockSet_replyRecv a b c d none f g h i none l m n none p
-        q r s t u none none none).size ≤ 17 := by
+        q r s t u none none none).size ≤ 20 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_13 _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1328,20 +1337,21 @@ that frame's caller — are live only when it **is**.  So the splice's two membe
 (the frame above the cut and the frame below it) are never paid for on top of
 them; they are paid for *instead* of them, and a reachable `.replyRecv` that
 splices declares one lock fewer than one that pops.  `4 + 13 = 17`. -/
-theorem lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head
+theorem lockSet_replyRecv_size_le_nineteen_of_no_sender_of_no_head
     (a : ThreadId) (b : ObjId) (c : ThreadId) (d : ObjId)
     (f : Option SchedContextId) (g : Option ThreadId)
-    (h : Option ReplyId) (i : Bool) (n : Option ThreadId)
+    (h : Option ReplyId) (i : Bool) (n : RingNeighbours)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
     (v : Option ReplyId)
     -- **WS-HP HP3.1**: and at the frame-below arity.
     (w : Option ReplyId) :
     (lockSet_replyRecv a b c d none f g h i none none none n none none
-        q r s t u v w none).size ≤ 16 := by
+        q r s t u v w none).size ≤ 19 := by
   unfold lockSet_replyRecv
   simp only [Option.map_none, lockSetExtendOpt_none]
-  refine Nat.le_trans (size_le_12 _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_11 _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1355,7 +1365,7 @@ theorem lockSet_replyRecv_size_le_sixteen_of_no_sender_of_no_head
 theorem lockSet_replyRecv_size_add_four_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : ObjId) (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
-    (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
+    (l : Option ReplyId) (m : Option ThreadId) (n : RingNeighbours)
     (o : Option ReplyId) (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
@@ -1376,7 +1386,8 @@ theorem lockSet_replyRecv_size_add_four_le (a : ThreadId) (b : ObjId) (c : Threa
   unfold maxLockSetSize
   refine Nat.add_le_of_le_sub (by decide) ?_
   unfold lockSet_replyRecv
-  refine Nat.le_trans (size_le_19 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ?_
+  refine Nat.le_trans (lockSetExtendRing_size_le _ _) ?_
+  refine Nat.le_trans (Nat.add_le_add_right (size_le_18 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) 4) ?_
   simp only [List.length_cons, List.length_nil]
   omega
 
@@ -1384,7 +1395,7 @@ theorem lockSet_replyRecv_size_add_four_le (a : ThreadId) (b : ObjId) (c : Threa
 theorem lockSet_replyRecv_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d : ObjId) (e : Option ThreadId) (f : Option SchedContextId) (g : Option ThreadId)
     (h : Option ReplyId) (i : Bool) (k : Option SchedContextId)
-    (l : Option ReplyId) (m : Option ThreadId) (n : Option ThreadId)
+    (l : Option ReplyId) (m : Option ThreadId) (n : RingNeighbours)
     (o : Option ReplyId) (p : Option ReplyId)
     (q : Option SchedContextId) (r : Option ThreadId)
     (s : Option ReplyId) (t : Option ReplyId) (u : Option ThreadId)
@@ -1410,13 +1421,13 @@ theorem lockSet_replyRecv_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
 -- `3 + 5 = 8` -- still inside the constant (13 since WS-OD OD3.7), so nothing
 -- about the constant changes.
 theorem lockSet_notificationSignal_size_le (a : ThreadId) (b c : ObjId)
-    (d : Option ThreadId) (e : Option ObjId) (f : Option ThreadId)
-    (g : Option ThreadId × Option ThreadId) (r : RingNeighbours) :
-    (lockSet_notificationSignal a b c d e f g r).size ≤ maxLockSetSize := by
-  -- WS-WQ: and the woken waiter's four ring neighbours, `3 + 5 + 4 = 12`.
+    (d : Option ThreadId) (e : Option ObjId) (f : Option ThreadId) (r : RingNeighbours) :
+    (lockSet_notificationSignal a b c d e f r).size ≤ maxLockSetSize := by
+  -- WS-WQ: and the four ring neighbours of the thread it takes off a ring,
+  -- `3 + 3 + 4 = 10`.
   unfold lockSet_notificationSignal maxLockSetSize
   exact Nat.le_trans (lockSetExtendRing_size_le _ _)
-    (Nat.le_trans (Nat.add_le_add_right (size_le_5 _ _ _ _ _ _) 4) (by simp))
+    (Nat.le_trans (Nat.add_le_add_right (size_le_3 _ _ _ _) 4) (by simp))
 
 /-- WS-SM SM9.C.8: the data-carrying declassification's footprint is within the
 static bound — the ordinary signal's three-optional shape plus the state-level
@@ -1743,7 +1754,7 @@ theorem lockSetTransitions_within_bound :
       (lockSet_replyRecv a b c d e f g h i k l m n o p q r s t u v w bb).size
         ≤ maxLockSetSize) ∧
     -- WS-OD OD3.10: at the splice-neighbour arity, not at its default.
-    (∀ a b c d e f g h, (lockSet_notificationSignal a b c d e f g h).size ≤ maxLockSetSize) ∧
+    (∀ a b c d e f h, (lockSet_notificationSignal a b c d e f h).size ≤ maxLockSetSize) ∧
     (∀ a b c d, (lockSet_notificationWait a b c d).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_cspaceMint a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_cspaceCopy a b c).size ≤ maxLockSetSize) ∧
@@ -1837,8 +1848,8 @@ def KernelOperation.ofEndpointCall (a : ThreadId) (b c : ObjId)
     -- acquires.  `none` is the capless shape and reduces definitionally, so
     -- every operation built before this argument existed is unchanged.
     (g : Option ObjId := none)
-    -- **WS-OD OD3.11**: the queue-structure neighbour, same discipline.
-    (h : Option ThreadId := none)
+    -- **WS-OD OD3.11, WS-WQ**: the ring neighbours, same discipline.
+    (h : RingNeighbours := {})
     -- **WS-OD (`v0.35.4`)**: the old head the donation push rewrites.
     (i : Option ReplyId := none) : KernelOperation :=
   ⟨lockSet_endpointCall a b c d e f g h i, lockSet_endpointCall_size_le a b c d e f g h i⟩
@@ -1868,8 +1879,8 @@ def KernelOperation.ofReplyRecv (a : ThreadId) (b : ObjId) (c : ThreadId)
     -- WS-OD OD3.7: the Reply below the stack head and the outer caller whose
     -- TCB the pop validates before handing it a scheduling context.
     (l : Option ReplyId := none) (m : Option ThreadId := none)
-    -- WS-OD OD3.13: the queue-structure neighbour the receive leg relinks.
-    (n : Option ThreadId := none)
+    -- WS-OD OD3.13, WS-WQ: the ring neighbours the receive leg relinks.
+    (n : RingNeighbours := {})
     -- WS-OD (`v0.35.4`): the re-donation's old head and the returned context's
     -- stack head.
     (o : Option ReplyId := none) (p : Option ReplyId := none)

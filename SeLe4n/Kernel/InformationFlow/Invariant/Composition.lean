@@ -44,8 +44,10 @@ inductive NonInterferenceStep
   property that all threads interacting through a non-observable endpoint
   are themselves non-observable:
   - `hRecvQueueHeadHigh`: receiveQ head threads are non-observable
-  - `hRecvQueueNextHigh`: next-of-head threads have non-observable TCBs
-  - `hSendQueueTailHigh`: sendQ tail threads have non-observable TCBs -/
+  - `hRecvRingHigh`: the ring neighbours of the receive side's first waiter
+    have non-observable TCBs (the pop relinks them)
+  - `hSendJoinHigh`: the ring neighbours a blocking sender joins beside have
+    non-observable TCBs (the insertion relinks them) -/
   | endpointSendDual
       (eid : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
       (hEndpointHigh : objectObservable ctx observer eid = false)
@@ -56,15 +58,15 @@ inductive NonInterferenceStep
           objectObservable ctx observer tid.toObjId = false)
       (hStep : endpointSendDual eid sender payload st = .ok ((), st'))
       (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[eid]? = some (.endpoint ep) →
-          ep.receiveQ.head = some receiver → threadObservable ctx observer receiver = false)
-      (hRecvQueueNextHigh : ∀ ep receiver recvTcb nextTid,
+          ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
+      (hRecvRingHigh : ∀ ep receiver recvTcb t,
           st.objects[eid]? = some (.endpoint ep) →
-          ep.receiveQ.head = some receiver →
+          ep.recvHead = some receiver →
           st.objects[receiver.toObjId]? = some (.tcb recvTcb) →
-          recvTcb.queueNext = some nextTid →
-          objectObservable ctx observer nextTid.toObjId = false)
-      (hSendQueueTailHigh : ∀ ep tailTid, st.objects[eid]? = some (.endpoint ep) →
-          ep.sendQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+          recvTcb.ringNeighbours.Names t →
+          objectObservable ctx observer t.toObjId = false)
+      (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st eid sender).Names t →
+          objectObservable ctx observer t.toObjId = false)
     : NonInterferenceStep ctx observer st st'
   | cspaceMint
       (src dst : CSpaceAddr) (rights : AccessRightSet) (badge : Option SeLe4n.Badge)
@@ -158,15 +160,15 @@ inductive NonInterferenceStep
           objectObservable ctx observer tid.toObjId = false)
       (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (sender, st'))
       (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
-          ep.sendQ.head = some sender → threadObservable ctx observer sender = false)
-      (hSendQueueNextHigh : ∀ ep sender senderTcb nextTid,
+          ep.sendHead = some sender → threadObservable ctx observer sender = false)
+      (hSendRingHigh : ∀ ep sender senderTcb t,
           st.objects[endpointId]? = some (.endpoint ep) →
-          ep.sendQ.head = some sender →
+          ep.sendHead = some sender →
           st.objects[sender.toObjId]? = some (.tcb senderTcb) →
-          senderTcb.queueNext = some nextTid →
-          objectObservable ctx observer nextTid.toObjId = false)
-      (hRecvQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-          ep.receiveQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+          senderTcb.ringNeighbours.Names t →
+          objectObservable ctx observer t.toObjId = false)
+      (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId receiver).Names t →
+          objectObservable ctx observer t.toObjId = false)
     : NonInterferenceStep ctx observer st st'
   | endpointCallHigh
       (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
@@ -178,15 +180,15 @@ inductive NonInterferenceStep
           objectObservable ctx observer tid.toObjId = false)
       (hStep : endpointCall endpointId caller payload st = .ok ((), st'))
       (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[endpointId]? = some (.endpoint ep) →
-          ep.receiveQ.head = some receiver → threadObservable ctx observer receiver = false)
-      (hRecvQueueNextHigh : ∀ ep receiver recvTcb nextTid,
+          ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
+      (hRecvRingHigh : ∀ ep receiver recvTcb t,
           st.objects[endpointId]? = some (.endpoint ep) →
-          ep.receiveQ.head = some receiver →
+          ep.recvHead = some receiver →
           st.objects[receiver.toObjId]? = some (.tcb recvTcb) →
-          recvTcb.queueNext = some nextTid →
-          objectObservable ctx observer nextTid.toObjId = false)
-      (hSendQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-          ep.sendQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+          recvTcb.ringNeighbours.Names t →
+          objectObservable ctx observer t.toObjId = false)
+      (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId caller).Names t →
+          objectObservable ctx observer t.toObjId = false)
     : NonInterferenceStep ctx observer st st'
   | endpointReplyRecvHigh
       (endpointId : SeLe4n.ObjId) (replierReceiver replyTarget : SeLe4n.ThreadId)
@@ -202,15 +204,15 @@ inductive NonInterferenceStep
           objectObservable ctx observer tid.toObjId = false)
       (hStep : endpointReplyRecv endpointId replierReceiver replyTarget replyMsg replyId st = .ok ((), st'))
       (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
-          ep.sendQ.head = some sender → threadObservable ctx observer sender = false)
-      (hSendQueueNextHigh : ∀ ep sender senderTcb nextTid,
+          ep.sendHead = some sender → threadObservable ctx observer sender = false)
+      (hSendRingHigh : ∀ ep sender senderTcb t,
           st.objects[endpointId]? = some (.endpoint ep) →
-          ep.sendQ.head = some sender →
+          ep.sendHead = some sender →
           st.objects[sender.toObjId]? = some (.tcb senderTcb) →
-          senderTcb.queueNext = some nextTid →
-          objectObservable ctx observer nextTid.toObjId = false)
-      (hRecvQueueTailHigh : ∀ ep tailTid, st.objects[endpointId]? = some (.endpoint ep) →
-          ep.receiveQ.tail = some tailTid → objectObservable ctx observer tailTid.toObjId = false)
+          senderTcb.ringNeighbours.Names t →
+          objectObservable ctx observer t.toObjId = false)
+      (hRecvJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId replierReceiver).Names t →
+          objectObservable ctx observer t.toObjId = false)
     : NonInterferenceStep ctx observer st st'
   | storeObjectHigh
       (oid : SeLe4n.ObjId) (obj : KernelObject)
@@ -238,12 +240,6 @@ inductive NonInterferenceStep
       (tid : SeLe4n.ThreadId) (ipc : ThreadIpcState) (msg : Option IpcMessage)
       (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
       (hStep : storeTcbIpcStateAndMessage st tid ipc msg = .ok st')
-    : NonInterferenceStep ctx observer st st'
-  | storeTcbQueueLinksHigh
-      (tid : SeLe4n.ThreadId)
-      (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId)
-      (hTidObjHigh : objectObservable ctx observer tid.toObjId = false)
-      (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
     : NonInterferenceStep ctx observer st st'
   | cspaceMutateHigh
       (addr : CSpaceAddr) (rights : AccessRightSet) (badge : Option SeLe4n.Badge)
@@ -430,8 +426,6 @@ theorem step_preserves_projection
     rw [hEq]; exact removeRunnable_preserves_projection ctx observer st tid hTH
   | storeTcbIpcStateAndMessageHigh tid ipc msg hTOH hOp =>
     exact storeTcbIpcStateAndMessage_preserves_projection ctx observer st st' tid ipc msg hTOH hObjInv hOp
-  | storeTcbQueueLinksHigh tid prev pprev next hTOH hOp =>
-    exact storeTcbQueueLinks_preserves_projection ctx observer st st' tid prev pprev next hTOH hObjInv hOp
   | cspaceMutateHigh addr rights badge hAH hOp =>
     unfold cspaceMutate SystemState.getCNode? at hOp
     cases hL : cspaceLookupSlot addr st with
@@ -959,7 +953,6 @@ theorem donationFlowFromBlockedDonor {ctx : LabelingContext} {st : SystemState}
   securityFlowsTo_trans _ _ _
     (hBlockedSenders.flowsToEndpoint hOwner hOwnerBlocked) hReceiveGate
 
-
 /-! ### WS-RR RR8.16 (`v0.35.196`): the RECEIVING side of the same gate
 
 Register row 183's part (1).  `blockedSenderLabelsEqual` records what the
@@ -1012,40 +1005,26 @@ earlier block. -/
 def endpointWaitersLabelsEqual (ctx : LabelingContext) (st : SystemState) : Prop :=
   blockedSenderLabelsEqual ctx st ∧ blockedReceiverLabelsEqual ctx st
 
-/-! ### The endpoint queues' link labels (WS-SX SX24)
+/-! ### The endpoint queues' labels (WS-SX SX24, WS-WQ WQ2.1)
 
-The label part of an endpoint queue's links (D46): its ends name threads of the
-endpoint's label and each queued thread's links name threads of its own.  The
-queue's shape (which threads are linked, in what order) is not a label fact and
-stays with the IPC invariants (`ipcReachable`). -/
+The label part of an endpoint's queue (D46): its first waiter is a thread of the
+endpoint's label.  The waiters' ring links are threads of one label by the
+ring's own label fact, which `notificationLabelsAgree` carries for every wait
+ring (`WaitRing.TcbLinksIn`); the ring's shape stays with the IPC invariants. -/
 
-/-- **Both ends of a queue name threads of the label `l`.** -/
-def queueEndsLabelled (ctx : LabelingContext) (l : SecurityLabel) (q : IntrusiveQueue) : Prop :=
-  (∀ t, q.head = some t → ctx.threadLabelOf t = l) ∧ (∀ t, q.tail = some t → ctx.threadLabelOf t = l)
-
-/-- **One object's share of the endpoint queues' link labels**: an endpoint's
-send and receive queues end at threads of its label; a thread's two
-endpoint-queue links name threads of its own label. -/
+/-- **One object's share of the endpoint queues' labels**: an endpoint's first
+waiter carries its label. -/
 def endpointQueueEntryLabelsAgree (ctx : LabelingContext) (oid : SeLe4n.ObjId) :
     KernelObject → Prop
-  | .endpoint e =>
-      queueEndsLabelled ctx (ctx.endpointLabelOf oid) e.sendQ ∧
-        queueEndsLabelled ctx (ctx.endpointLabelOf oid) e.receiveQ
-  | .tcb t =>
-      (∀ u, t.queuePrev = some u →
-          ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) ∧
-        (∀ u, t.queueNext = some u →
-          ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
+  | .endpoint e => ∀ t, e.waitHead = some t → ctx.threadLabelOf t = ctx.endpointLabelOf oid
   | _ => True
 
-/-- **Every endpoint queue ends at threads of its endpoint's label, and every
-endpoint-queue link joins threads of one label** (`endpointQueueEntryLabelsAgree`
-of every stored object), carried across every kernel entry beside the waiters'
-labels. -/
+/-- **Every endpoint's first waiter carries the endpoint's label**
+(`endpointQueueEntryLabelsAgree` of every stored object), carried across every
+kernel entry beside the waiters' labels. -/
 def endpointQueueLabelsAgree (ctx : LabelingContext) (st : SystemState) : Prop :=
   ∀ (oid : SeLe4n.ObjId) (obj : KernelObject), st.objects[oid]? = some obj →
     endpointQueueEntryLabelsAgree ctx oid obj
-
 
 /-- WS-RR RR8.16: the base case — a state with no blocked receiver satisfies the
 fact outright, which is what makes the boot state an inhabitant. -/
@@ -1188,7 +1167,7 @@ theorem errorAction_preserves_lowEquiv
 /-- WS-K-F6: NI coverage verification — all syscall dispatch paths introduced
 in WS-K are covered by existing `NonInterferenceStep` constructors.
 
-The 28 constructors cover every operation reachable from `dispatchWithCapChecked`
+The 27 constructors cover every operation reachable from `dispatchWithCapChecked`
 plus interrupt handling:
 - CSpace: `.cspaceMint`, `.cspaceCopy`, `.cspaceMove`, `.cspaceDeleteSlot`
 - VSpace: `.vspaceMapPage`, `.vspaceUnmapPage`
@@ -1226,7 +1205,7 @@ theorem syscallNI_coverage_witness
     -- Every NI step composes into a single-step trace
     (∀ st' (_hStep : NonInterferenceStep ctx observer st st'),
       NonInterferenceTrace ctx observer st st') ∧
-    -- step_preserves_projection is total (exhaustive match on all 28 constructors)
+    -- step_preserves_projection is total (exhaustive match on all 27 constructors)
     (∀ st' (_ : NonInterferenceStep ctx observer st st'),
       projectState ctx observer st' = projectState ctx observer st) :=
   ⟨.syscallDecodeError rfl,
@@ -1290,7 +1269,6 @@ inductive KernelOperation where
   | ensureRunnableHigh
   | removeRunnableHigh
   | storeTcbIpcStateAndMessageHigh
-  | storeTcbQueueLinksHigh
   | cspaceMutateHigh
   | syscallDecodeError
   | syscallDispatchHigh
@@ -1328,7 +1306,7 @@ def KernelOperation.all : List KernelOperation :=
    .endpointReply, .endpointReceiveDualHigh, .endpointCallHigh,
    .endpointReplyRecvHigh, .storeObjectHigh, .setCurrentThread,
    .ensureRunnableHigh, .removeRunnableHigh,
-   .storeTcbIpcStateAndMessageHigh, .storeTcbQueueLinksHigh,
+   .storeTcbIpcStateAndMessageHigh,
    .cspaceMutateHigh,
    .syscallDecodeError, .syscallDispatchHigh,
    .endpointCallWithDonationHigh, .endpointReplyWithReversionHigh,
@@ -1355,7 +1333,7 @@ theorem KernelOperation.all_nodup : KernelOperation.all.Nodup := by decide
     `KernelOperation.mem_all` it *is* the assertion its predecessor's docstring
     claimed to be: a new variant either fails `mem_all` (if the enumeration was
     not extended) or moves this count (if it was). -/
-theorem kernelOperation_count : KernelOperation.all.length = 28 := by rfl
+theorem kernelOperation_count : KernelOperation.all.length = 27 := by rfl
 
 -- ============================================================================
 -- U4-F / U-H10: NI step coverage theorem
@@ -1385,14 +1363,14 @@ theorem kernelOperation_count : KernelOperation.all.length = 28 := by rfl
     unchanged = trivially NI-preserving) — this is a statement about
     CONSTRUCTOR EXISTENCE for every `KernelOperation`, not about any
     specific op's semantics. See `step_preserves_projection` for the
-    operational correspondence that covers all 28 constructors. -/
+    operational correspondence that covers all 27 constructors. -/
 theorem niStepConstructorCoverage
     (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) :
     ∀ (_op : KernelOperation),
     ∃ (st' : SystemState), NonInterferenceStep ctx observer st st' := by
   intro
-    -- Exhaustive match on all 28 variants — each witnesses a valid NI step
+    -- Exhaustive match on all 27 variants — each witnesses a valid NI step
     -- via syscallDecodeError (state identity). The match ensures completeness:
     -- adding a new KernelOperation variant without a case here is a compile error.
     | .endpointSendDual | .cspaceMint | .cspaceRevoke
@@ -1402,7 +1380,7 @@ theorem niStepConstructorCoverage
     | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
-    | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
+    | .storeTcbIpcStateAndMessageHigh
     | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh
@@ -1424,7 +1402,7 @@ theorem niStepConstructorCoverage
     Batch 1 (scheduler): setCurrentThread, ensureRunnableHigh, removeRunnableHigh
     Batch 2 (IPC): endpointSendDual, endpointReply, endpointReceiveDualHigh,
       endpointCallHigh, endpointReplyRecvHigh, notificationSignal,
-      notificationWait, storeTcbIpcStateAndMessageHigh, storeTcbQueueLinksHigh
+      notificationWait, storeTcbIpcStateAndMessageHigh
     Batch 3 (capability/lifecycle): cspaceMint, cspaceRevoke, cspaceInsertSlot,
       cspaceCopy, cspaceMove, cspaceDeleteSlot, cspaceMutateHigh,
       storeObjectHigh
@@ -1453,7 +1431,6 @@ def kernelOperationNiConstructor : KernelOperation → String
   | .ensureRunnableHigh             => "ensureRunnableHigh"
   | .removeRunnableHigh             => "removeRunnableHigh"
   | .storeTcbIpcStateAndMessageHigh => "storeTcbIpcStateAndMessageHigh"
-  | .storeTcbQueueLinksHigh         => "storeTcbQueueLinksHigh"
   | .cspaceMutateHigh               => "cspaceMutateHigh"
   | .syscallDecodeError             => "syscallDecodeError"
   | .syscallDispatchHigh            => "syscallDispatchHigh"
@@ -1474,7 +1451,7 @@ theorem niStepCoverage_operational :
     | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
-    | .storeTcbIpcStateAndMessageHigh | .storeTcbQueueLinksHigh
+    | .storeTcbIpcStateAndMessageHigh
     | .cspaceMutateHigh
     | .syscallDecodeError | .syscallDispatchHigh
     | .endpointCallWithDonationHigh | .endpointReplyWithReversionHigh
@@ -1490,7 +1467,7 @@ theorem niStepCoverage_injective :
   cases op₁ <;> cases op₂ <;> (first | rfl | simp [kernelOperationNiConstructor] at hEq)
 
 /-- V6-I5: The number of distinct NI constructor names matches the
-    KernelOperation count (28), confirming surjective coverage. -/
+    KernelOperation count (27), confirming surjective coverage. -/
 theorem niStepCoverage_count :
     ([ kernelOperationNiConstructor .endpointSendDual
      , kernelOperationNiConstructor .cspaceMint
@@ -1513,13 +1490,12 @@ theorem niStepCoverage_count :
      , kernelOperationNiConstructor .ensureRunnableHigh
      , kernelOperationNiConstructor .removeRunnableHigh
      , kernelOperationNiConstructor .storeTcbIpcStateAndMessageHigh
-     , kernelOperationNiConstructor .storeTcbQueueLinksHigh
      , kernelOperationNiConstructor .cspaceMutateHigh
      , kernelOperationNiConstructor .syscallDecodeError
      , kernelOperationNiConstructor .syscallDispatchHigh
      , kernelOperationNiConstructor .endpointCallWithDonationHigh
      , kernelOperationNiConstructor .endpointReplyWithReversionHigh
      , kernelOperationNiConstructor .handleInterrupt
-     ]).length = 28 := by rfl
+     ]).length = 27 := by rfl
 
 end SeLe4n.Kernel

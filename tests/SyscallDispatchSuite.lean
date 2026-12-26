@@ -1077,7 +1077,6 @@ private def dispatcherRefusesCallerNotCurrentOnCore : IO Unit := do
      | .error _ => false)
     "the consistent (caller, core) pair must dispatch the authorised bind"
 
-
 /-- SD-054 (PR #889 review round 2): **a capability naming a kernel-reserved
 idle object resolves like an empty slot.**  The caller's CNode holds a writable
 capability to idle 0's object id at slot 0 and one to an ordinary TCB at slot 1;
@@ -1734,7 +1733,6 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
      | .error (.invalidCapability _) => true
      | _ => false)
     "a primary capability that is not an `.object` must be refused"
-
 
 /-- SD-059 (WS-RR RR8.16, `v0.35.190`): **`seL4_CNode_Revoke` through the syscall
 gate.**
@@ -3104,15 +3102,13 @@ private def sd053g_bound_notification_wake_clears_stash : IO Unit := do
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint
-          { recvHeadCode := SeLe4n.ThreadId.linkCode (some server)
-            recvTailCode := SeLe4n.ThreadId.linkCode (some server) })
+          { waitHeadCode := server.word, receiversWait := true })
       |>.withObject nId (.notification
           { state := .idle, boundTCBCode := SeLe4n.ThreadId.linkCode (some server) })
       |>.withObject server.toObjId
           (.tcb (TCB.setIpcState
-            { mkTcb 1 with
-                pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid)
-                queuePPrevTag := .endpointHead }
+            (SeLe4n.Testing.aloneOnRing { mkTcb 1 with
+                pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) })
             (.blockedOnReceive epId)))
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.build)

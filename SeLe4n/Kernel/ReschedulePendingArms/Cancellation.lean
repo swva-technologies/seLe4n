@@ -404,22 +404,20 @@ theorem restoreToReadyStaging_keyInputsEq (st : SystemState) (tid : SeLe4n.Threa
     cases restart <;> simp [tcbKeyFields, TCB.restoredToRestart])
     (fun t => by cases restart <;> simp [TCB.restoredToRestart])
 
-/-- The endpoint-queue removal rewrites queue links only. -/
+/-- The endpoint-queue removal rewrites the endpoint's word and ring links
+only (`endpointQueueRemove_ringWrite`): no key field. -/
 theorem endpointQueueRemove_keyInputsEq {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
     (h : endpointQueueRemove epId isRecvQ tid st = .ok st') :
     keyInputsEq st st' := by
-  have hLF : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn,
-      tcbKeyCore { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } =
-        tcbKeyCore t := fun _ _ _ _ => rfl
-  refine keyInputsEq_of_slots (fun a t ha => ?_) (fun a t' ha => ?_)
-    (fun a sc ha => ⟨sc, endpointQueueRemove_schedContext_forward _ _ _ _ _ hInv h a sc ha, rfl⟩)
-    (fun a sc ha => ⟨sc, endpointQueueRemove_schedContext_backward _ _ _ _ _ hInv h a sc ha⟩)
-  · obtain ⟨t', h', hk⟩ := endpointQueueRemove_getTcb_upToField tcbKeyCore hLF _ _ _ _ _ hInv h a t ha
-    exact ⟨t', h', hk.symm⟩
-  · obtain ⟨t, h', _⟩ :=
-      endpointQueueRemove_getTcb_backward_upToField tcbKeyCore hLF _ _ _ _ _ hInv h a t' ha
-    exact ⟨t, h'⟩
+  obtain ⟨-, ⟨ep', hEp'⟩, hOff⟩ := (endpointQueueRemove_ringWrite h).objects hInv
+  obtain ⟨ep, hEp⟩ := (endpointQueueRemove_ringWrite h).ep
+  intro oid
+  by_cases hk : oid = epId
+  · subst hk; rw [hEp, hEp']; rfl
+  · rcases hOff oid hk with e | ⟨t, t', h0, h1, ⟨_, _, _, _, rfl⟩⟩
+    · rw [e]
+    · rw [h0, h1]; rfl
 
 /-- The caller-link teardown consumes a Reply and clears the caller's reply
 object: no key field. -/
@@ -463,28 +461,26 @@ theorem cutThreadReplyFrameOut_keyInputsEq (st : SystemState) (tcb : TCB)
   keyInputsEq_of_lookups_eq (cutThreadReplyFrameOut_getTcb?_eq st tcb hInv)
     (cutThreadReplyFrameOut_getSchedContext?_eq st tcb hInv)
 
-theorem removeFromAllEndpointQueues_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) : keyInputsEq st (removeFromAllEndpointQueues st tid) :=
+theorem removeFromEndpointWaitQueue_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) : keyInputsEq st (removeFromEndpointWaitQueue st tid) :=
   keyInputsEq_of_lookups
-    (fun t => by
-      rw [removeFromAllEndpointQueues_getTcb?_eq_splice st tid hInv t]
-      exact spliceOutMidQueueNode_tcbField_frame tcbKeyCore (fun _ _ _ _ _ _ _ => rfl) st tid hInv t)
-    (fun s => by rw [removeFromAllEndpointQueues_getSchedContext?_eq st tid hInv s])
+    (fun t => (removeFromEndpointWaitQueue_reach st tid hInv).tcbField_frame tcbKeyCore
+      (fun _ _ _ _ _ => rfl) t)
+    (fun s => by rw [removeFromEndpointWaitQueue_getSchedContext?_eq st tid hInv s])
 
 theorem removeFromBlockingEndpoint_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
     (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
     keyInputsEq st (removeFromBlockingEndpoint st tid e) :=
   keyInputsEq_of_lookups
-    (fun t => by
-      rw [removeFromBlockingEndpoint_getTcb?_eq_splice st tid e hInv t]
-      exact spliceOutMidQueueNode_tcbField_frame tcbKeyCore (fun _ _ _ _ _ _ _ => rfl) st tid hInv t)
+    (fun t => (removeFromBlockingEndpoint_reach st tid e hInv).tcbField_frame tcbKeyCore
+      (fun _ _ _ _ _ => rfl) t)
     (fun s => by rw [removeFromBlockingEndpoint_getSchedContext?_eq st tid e hInv s])
 
 theorem removeFromNotificationWaitQueue_keyInputsEq (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : keyInputsEq st (removeFromNotificationWaitQueue st tid) :=
   keyInputsEq_of_lookups
     (fun t => removeFromNotificationWaitQueue_tcbField_frame tcbKeyCore
-      (fun _ _ _ _ _ _ _ => rfl) st tid hInv t)
+      (fun _ _ _ _ _ => rfl) st tid hInv t)
     (fun s => by rw [removeFromNotificationWaitQueue_getSchedContext?_eq st tid hInv s])
 
 /-! ### The teardown covers -/
@@ -492,14 +488,14 @@ theorem removeFromNotificationWaitQueue_keyInputsEq (st : SystemState) (tid : Se
 /-- The IPC teardown's writes set no core's resident thread (`resident_frame`). -/
 macro_rules | `(tactic| resident_frame) => `(tactic|
   (simp only [Lifecycle.Suspend.restoreToReadyCancelled_machine_eq,
-    Lifecycle.Suspend.restoreToReadyStaging_machine_eq, removeFromAllEndpointQueues_machine_eq,
+    Lifecycle.Suspend.restoreToReadyStaging_machine_eq, removeFromEndpointWaitQueue_machine_eq,
     removeFromBlockingEndpoint_machine_eq, removeFromNotificationWaitQueue_machine_eq, cutThreadReplyFrameOut_machine_eq,
     Lifecycle.Suspend.consumeReplyLink_machine_eq]; done))
 
 /-- ...and they write no core's bank (`bank_frame`). -/
 macro_rules | `(tactic| bank_frame) => `(tactic|
   (simp only [Lifecycle.Suspend.restoreToReadyCancelled_machine_eq,
-    Lifecycle.Suspend.restoreToReadyStaging_machine_eq, removeFromAllEndpointQueues_machine_eq,
+    Lifecycle.Suspend.restoreToReadyStaging_machine_eq, removeFromEndpointWaitQueue_machine_eq,
     removeFromBlockingEndpoint_machine_eq, removeFromNotificationWaitQueue_machine_eq, cutThreadReplyFrameOut_machine_eq,
     Lifecycle.Suspend.consumeReplyLink_machine_eq]; done))
 

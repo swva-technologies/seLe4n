@@ -587,7 +587,7 @@ form the entry's capture reads in place (`rendezvousSenderCode`). -/
 theorem receiveRendezvousSender?_eq_endpoint (st : SystemState) (endpointId : SeLe4n.ObjId) :
     receiveRendezvousSender? st endpointId =
       match st.getEndpoint? endpointId with
-      | some ep => ep.sendQ.head
+      | some ep => ep.sendHead
       | none => none := by
   unfold receiveRendezvousSender?
   cases st.getEndpoint? endpointId <;> rfl
@@ -622,7 +622,7 @@ words the step never uses.  A code, so the entry builds no `Option`. -/
               -- `some` is never built.
               match st.getEndpoint? epId with
               | some ep =>
-                match ep.sendQ.head with
+                match ep.sendHead with
                 | some sender => sender.word
                 | none => 0
               | none => 0
@@ -657,7 +657,7 @@ capability for only has three words read that the step never uses. -/
             | .object epId =>
               match st.getEndpoint? epId with
               | some ep =>
-                match ep.receiveQ.head with
+                match ep.recvHead with
                 | some r => r.word
                 | none => 0
               | none => 0

@@ -205,8 +205,6 @@ deriving instance DecidableEq for SeLe4n.Model.IpcTimeoutResult
 
 deriving instance Inhabited for SeLe4n.Model.ThreadState
 
-deriving instance DecidableEq for SeLe4n.Model.IntrusiveQueue
-
 deriving instance Inhabited for SeLe4n.Model.Syscall
 
 deriving instance DecidableEq for SeLe4n.Model.SyscallDecodeResult

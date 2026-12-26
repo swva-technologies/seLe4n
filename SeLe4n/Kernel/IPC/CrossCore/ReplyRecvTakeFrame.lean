@@ -179,10 +179,9 @@ theorem storeReplyLegReady_keepsSendCaps (st : SystemState) (c : SeLe4n.ThreadId
   · intro o; cases o <;> rfl
   · intro _; rfl
 
-/-- **What a take reads of its sender, kept**: the queue successor, the IPC
-state, the saved registers and the four send-capability words. -/
+/-- **What a take reads of its sender, kept**: the IPC state, the saved
+registers and the four send-capability words. -/
 structure SenderWordsKept (t' t : TCB) : Prop where
-  queueNext : t'.queueNextCode = t.queueNextCode
   ipcState : t'.ipcState = t.ipcState
   regs : t'.registerContext = t.registerContext
   badge : t'.ipcBadge = t.ipcBadge
@@ -194,7 +193,7 @@ structure SenderWordsKept (t' t : TCB) : Prop where
 theorem SenderWordsKept.trans {a b c : TCB} (h₂ : SenderWordsKept c b) (h₁ : SenderWordsKept b a) :
     SenderWordsKept c a :=
   ⟨h₂.1.trans h₁.1, h₂.2.trans h₁.2, h₂.3.trans h₁.3, h₂.4.trans h₁.4, h₂.5.trans h₁.5,
-    h₂.6.trans h₁.6, h₂.7.trans h₁.7, h₂.8.trans h₁.8⟩
+    h₂.6.trans h₁.6, h₂.7.trans h₁.7⟩
 
 /-- Two TCBs that agree off the run-queue links and on their send-capability
 words keep every word a take reads. -/
@@ -205,7 +204,7 @@ theorem SenderWordsKept.of_withoutRunLinks {t t' : TCB}
   simp only [TCB.sendCapWords, Prod.mk.injEq] at hw
   obtain ⟨h1, h2, h3, h4, h5⟩ := hw
   rw [e]
-  exact ⟨rfl, rfl, rfl, h1, h2, h4, h3, h5⟩
+  exact ⟨rfl, rfl, h1, h2, h4, h3, h5⟩
 
 /-- Two TCBs that agree off their derivation links keep every word a take
 reads. -/
@@ -213,7 +212,7 @@ theorem SenderWordsKept.of_withoutLinks {t t' : TCB} (h : t'.withoutLinks = t.wi
     SenderWordsKept t' t := by
   have f : ∀ {α : Type} (g : TCB → α), (∀ u : TCB, g u.withoutLinks = g u) → g t' = g t :=
     fun g hg => by rw [← hg t', ← hg t, h]
-  exact ⟨f TCB.queueNextCode (fun _ => rfl), f TCB.ipcState (fun _ => rfl),
+  exact ⟨f TCB.ipcState (fun _ => rfl),
     f TCB.registerContext (fun _ => rfl), f TCB.ipcBadge (fun _ => rfl),
     f TCB.ipcBadged (fun _ => rfl), f TCB.ipcFaultSend (fun _ => rfl),
     f TCB.ipcCanGrant (fun _ => rfl), f TCB.ipcCanGrantReply (fun _ => rfl)⟩
@@ -222,32 +221,23 @@ theorem SenderWordsKept.of_withoutLinks {t t' : TCB} (h : t'.withoutLinks = t.wi
 
 /-- **The take's in-place guard carries over** to a state with every key found
 where it was, every key holding an object of the same kind and every thread
-still a thread, the sender's queue successor and state as they were. -/
+still a thread, the sender's state as it was. -/
 theorem receiveTakesInPlace_of_frame {s s' : SystemState} (epId : SeLe4n.ObjId)
     (tid sid : SeLe4n.ThreadId) (t t' : TCB)
     (hK : s'.objectsKeepFinds s)
     (hV : ∀ x, s'.getObjectType? x = s.getObjectType? x)
     (hTcb : ∀ p : SeLe4n.ThreadId, (s.getTcb? p).isSome = true → (s'.getTcb? p).isSome = true)
-    (hQ : t'.queueNextCode = t.queueNextCode) (hIpc : t'.ipcState = t.ipcState)
+    (hIpc : t'.ipcState = t.ipcState)
     (h : receiveTakesInPlace s epId tid sid t = true) :
     receiveTakesInPlace s' epId tid sid t' = true := by
   have hS : ∀ {id ty}, storeLeavesIndexAndTypes s id ty = true →
       storeLeavesIndexAndTypes s' id ty = true :=
     fun h => storeLeavesIndexAndTypes_of_frame hV h
-  have hQ' : t'.queueNext = t.queueNext := by simp only [TCB.queueNext, hQ]
   unfold receiveTakesInPlace sendWakesInPlace at h ⊢
-  rw [hQ', hIpc]
+  rw [hIpc]
   simp only [Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨a1, a2⟩, a3⟩, a4⟩, a5⟩, a6⟩, b1⟩, b2⟩, b3⟩, b4⟩, b5⟩, b6⟩, b7⟩ := h
-  refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨a1, hS a2⟩, (hK _).trans a3⟩, hS a4⟩, (hK _).trans a5⟩, ?_⟩, b1⟩, b2⟩, b3⟩,
-    hS b4⟩, (hK _).trans b5⟩, hTcb _ b6⟩, b7⟩
-  revert a6
-  cases t.queueNext with
-  | none => exact id
-  | some n =>
-    simp only [Bool.and_eq_true]
-    rintro ⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩
-    exact ⟨⟨⟨⟨c1, c2⟩, hS c3⟩, (hK _).trans c4⟩, hTcb _ c5⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨a1, a2⟩, a3⟩, b1⟩, b2⟩, b4⟩, b5⟩, b6⟩, b7⟩ := h
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨a1, hS a2⟩, (hK _).trans a3⟩, b1⟩, b2⟩, hS b4⟩, (hK _).trans b5⟩, hTcb _ b6⟩, b7⟩
 
 /-- **The take's guard across the reply leg**: on the state the reply leaves
 (the caller `c` woken holding `msg`, its reply object consumed), the endpoint is
@@ -326,39 +316,25 @@ theorem storeReplyLeg_takeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hKept := SenderWordsKept.of_withoutRunLinks e1 hw
   refine ⟨by rw [hHold _ hEc]; exact agreeAt_of_not_tcb (hAg _ hEc hEr) (fun _ e => by cases e) hE,
     sTcb1, by rw [hHold _ hSc']; exact hS1o, hKept, ?_⟩
-  exact receiveTakesInPlace_of_frame epId tid s sTcb sTcb1 hKF hV hTcb hKept.queueNext
+  exact receiveTakesInPlace_of_frame epId tid s sTcb sTcb1 hKF hV hTcb
     hKept.ipcState hG
 
 /-! ### The answered caller's held message, past the take -/
 
 /-- **A pop commutes with a message-slot write**: it rewrites the endpoint's
-queue ends and two threads' queue links, never a message slot. -/
+word and ring links, never a message slot. -/
 theorem storePopHead_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
     (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (st : SystemState)
-    (epId : SeLe4n.ObjId) (isReceiveQ : Bool) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) :
-    storePopHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) epId isReceiveQ head next =
-      (storePopHead st epId isReceiveQ head next).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
-  have hF : ∀ o, popEndpoint isReceiveQ (ThreadId.linkCode next)
-      (KernelObject.mapTcb (TCB.withMessageSlots ρ μ π) o) =
-      KernelObject.mapTcb (TCB.withMessageSlots ρ μ π)
-        (popEndpoint isReceiveQ (ThreadId.linkCode next) o) := fun o => by
-    cases o <;> try rfl
-    generalize ThreadId.linkCode next = k
-    by_cases hk : k = 0
-    · subst hk; cases isReceiveQ <;> rfl
-    · cases isReceiveQ <;> simp [popEndpoint, KernelObject.mapTcb]
+    (epId : SeLe4n.ObjId) (head : SeLe4n.ThreadId) :
+    storePopHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) epId head =
+      (storePopHead st epId head).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   unfold storePopHead
-  cases next with
-  | none =>
-    dsimp only
-    rw [modifyObject_msg r ρ μ st epId _ hF]
-    exact updateTcb_msg r ρ μ π _ head tcbOffQueue (fun _ _ => rfl)
-  | some n =>
-    dsimp only
-    rw [modifyObject_msg r ρ μ st epId _ hF,
-      updateTcb_msg r ρ μ π _ n tcbAsQueueHead (fun _ _ => rfl)]
-    exact updateTcb_msg r ρ μ π _ head tcbOffQueue (fun _ _ => rfl)
+  rw [show WaitRing.removeHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).objects
+      head.word head.word = WaitRing.removeHead st.objects head.word head.word from by
+    rw [TCB.withMessageSlots_eq_answerSlots]
+    exact WaitRing.removeHead_mapValueAt (withAnswerSlots_ringBlind _ _ _ _) st.objects
+      r.toObjId head.word head.word]
+  rw [modifyObject_msg r ρ μ st epId _ (fun o => by cases o <;> rfl), detachNtfnHead_msg]
 
 /-- A frame write at one thread commutes with an in-place TCB write at another,
 its fallback holding a message at the first. -/
@@ -425,9 +401,9 @@ theorem receiveReturnSchedContext_takeGuard (blocks : Bool) (S : SystemState)
       · cases e1
   obtain ⟨t', h1, e⟩ := hTcb sid sTcb hS
   have hK : SenderWordsKept t' sTcb := by
-    rcases e with rfl | rfl <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases e with rfl | rfl <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hEp, t', h1, hK, receiveTakesInPlace_of_frame epId tid sid sTcb t' hKF hV ?_
-    hK.queueNext hK.ipcState hG⟩
+    hK.ipcState hG⟩
   intro p hp
   obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hp
   obtain ⟨t2, h2, _⟩ := hTcb p t ((SystemState.getTcb?_eq_some_iff _ _ _).mp ht)
@@ -474,7 +450,7 @@ theorem takeGuard_of_transferFrame {s' s : SystemState} (h : transferFrame s' s)
   obtain ⟨t', h1, e⟩ := h.tcb hS
   have hK := SenderWordsKept.of_withoutLinks e
   refine ⟨t', h1, hK, receiveTakesInPlace_of_frame epId tid sid sTcb t' h.2.2.1
-    (getObjectType?_of_transferFrame h) ?_ hK.queueNext hK.ipcState hG⟩
+    (getObjectType?_of_transferFrame h) ?_ hK.ipcState hG⟩
   intro p hp
   have e := h.getTcb? p
   revert hp e
@@ -563,7 +539,7 @@ theorem takeGuard_of_popFrame {P T : SystemState} (hF : popFrame P T)
   ⟨popAgreeAt_endpoint (hF.2.2.2 epId) hE,
     receiveTakesInPlace_of_frame epId tid sid sTcb sTcb hF.2.2.1
       (fun x => getObjectType?_of_popAgree (hF.2.2.2 x))
-      (fun _ hp => getTcb?_isSome_of_popAgree (hF.2.2.2 _) hp) rfl rfl hG⟩
+      (fun _ hp => getTcb?_isSome_of_popAgree (hF.2.2.2 _) hp) rfl hG⟩
 
 /-- **The take's guard across the reply leg, the unheld pop and its settle**:
 on the state they leave, the endpoint is as it was, the sender a thread keeping

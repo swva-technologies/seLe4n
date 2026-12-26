@@ -531,7 +531,7 @@ root carrier both falsified `staleTaint_is_not_saturation` and was redundant wit
 the edges declared where content actually flows. -/
 def senderTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
     : List TaintFlowEdge :=
-  match (st.getEndpoint? epId).bind (·.receiveQ.head) with
+  match (st.getEndpoint? epId).bind (·.recvHead) with
   | some receiver => [{ sink := receiver.toObjId, source := tid.toObjId }]
   | none => []
 
@@ -547,7 +547,7 @@ delete this theorem, which is the point of stating it. -/
 theorem senderTaintEdges_content_only (st : SystemState) (tid : SeLe4n.ThreadId)
     (epId : SeLe4n.ObjId) :
     senderTaintEdges st tid epId =
-      match (st.getEndpoint? epId).bind (·.receiveQ.head) with
+      match (st.getEndpoint? epId).bind (·.recvHead) with
       | some receiver => [{ sink := receiver.toObjId, source := tid.toObjId }]
       | none => [] := rfl
 
@@ -613,7 +613,7 @@ has to delete `senderTaintEdges_content_only`, and it would restore the sinks on
 def receiverTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) :
     List TaintFlowEdge :=
   boundSignalTaintEdges st tid ++
-  match (st.getEndpoint? epId).bind (·.sendQ.head) with
+  match (st.getEndpoint? epId).bind (·.sendHead) with
   | some sender => [{ sink := tid.toObjId, source := sender.toObjId }]
   | none => []
 
@@ -1305,7 +1305,6 @@ def recordedSinceOfRing (preEpoch preLength : Nat) (post : SystemState) :
 diff since `pre`'s epoch and trail length (`recordedSince`). -/
 def newlyRecordedEvents (pre post : SystemState) : List DeclassificationEvent :=
   recordedSince pre.declassificationAuditEpoch pre.declassificationAudit.length post
-
 
 /-- WS-SM SM9.D.13a: **on a pure append the diff IS the appended suffix.**
 
@@ -2756,7 +2755,7 @@ theorem taintPropagation_send_to_receiver (st post : SystemState) (tid : SeLe4n.
     (hSid : decoded.syscallId = .send ∨ decoded.syscallId = .call)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .object epId)
-    (hRecv : (st.getEndpoint? epId).bind (·.receiveQ.head) = some receiver)
+    (hRecv : (st.getEndpoint? epId).bind (·.recvHead) = some receiver)
     (hLive : taintHolderAt post receiver.toObjId = true) {t : Nat}
     (hSender : (st.declassificationTaint tid.toObjId).contains t = true) :
     ((applySyscallTaint (syscallTaintPlan st tid decoded) st post).declassificationTaint
@@ -2781,7 +2780,7 @@ theorem taintPropagation_receive_from_sender (st post : SystemState) (tid : SeLe
     (hSid : decoded.syscallId = .receive ∨ decoded.syscallId = .replyRecv)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .object epId)
-    (hSender : (st.getEndpoint? epId).bind (·.sendQ.head) = some sender)
+    (hSender : (st.getEndpoint? epId).bind (·.sendHead) = some sender)
     (hLive : taintHolderAt post tid.toObjId = true) {t : Nat}
     (hSrc : (st.declassificationTaint sender.toObjId).contains t = true) :
     ((applySyscallTaint (syscallTaintPlan st tid decoded) st post).declassificationTaint
