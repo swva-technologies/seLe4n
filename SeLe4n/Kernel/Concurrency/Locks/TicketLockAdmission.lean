@@ -503,14 +503,6 @@ theorem TicketLockExecution.eventsUpTo_prefix (e : TicketLockExecution) (base : 
       exact ⟨rest ++ _, by rw [TicketLockExecution.eventsUpTo, hr, List.append_assoc]⟩
     · exact ⟨[], by rw [h]; simp⟩
 
-/-- Of two events of a list split as `L ++ R`, one in `L` and one not, the
-first comes first. -/
-private theorem idxOf_lt_of_split {L R : List MemoryEvent} {x y : MemoryEvent}
-    (hx : x ∈ L) (hy : y ∉ L) : (L ++ R).idxOf x < (L ++ R).idxOf y := by
-  rw [List.idxOf_append, List.idxOf_append]
-  simp only [hx, hy, ↓reduceIte]
-  exact Nat.lt_of_lt_of_le (List.idxOf_lt_length_of_mem hx) (Nat.le_add_left _ _)
-
 /-- With no holder from step `a` to step `b`, `serving` is the same at both. -/
 theorem TicketLockExecution.serving_const (e : TicketLockExecution) {a : Nat} :
     ∀ {b : Nat}, a ≤ b → (∀ k, a ≤ k → k < b → (e.stateAt k).held = none) →
@@ -594,7 +586,7 @@ theorem ticketLock_release_happensBefore_next_admission (e : TicketLockExecution
       have hAJ : eA ∈ e.eventsUpTo base (j + 1) := by
         rw [TicketLockExecution.eventsUpTo]; exact List.mem_append_right _ hAinJ
       rw [hRest, hMid, List.append_assoc]
-      refine ⟨idxOf_lt_of_split hR hA, List.mem_append_left _ hR, ?_⟩
+      refine ⟨idxOf_append_lt_of_mem_left hR hA, List.mem_append_left _ hR, ?_⟩
       rw [← List.append_assoc, ← hMid]; exact List.mem_append_left _ hAJ
     · -- One step does both: its block is the store, then the load.
       subst heq
@@ -609,7 +601,7 @@ theorem ticketLock_release_happensBefore_next_admission (e : TicketLockExecution
       have hSplit : e.eventsUpTo base n = (e.eventsUpTo base i ++ [eR]) ++ (eA :: rest) := by
         rw [hRest, TicketLockExecution.eventsUpTo, hBlock]; simp
       rw [hSplit]
-      exact ⟨idxOf_lt_of_split (List.mem_append_right _ (List.mem_singleton_self _)) hA,
+      exact ⟨idxOf_append_lt_of_mem_left (List.mem_append_right _ (List.mem_singleton_self _)) hA,
         List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _)),
         List.mem_append_right _ (List.mem_cons_self ..)⟩
   have hSync : synchronizesWith (e.trace base n) eR eA :=

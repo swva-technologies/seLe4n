@@ -102,14 +102,6 @@ theorem RwLockExecution.eventsUpTo_prefix (e : RwLockExecution) (base : Nat) {m 
       exact ⟨rest ++ _, by rw [RwLockExecution.eventsUpTo, hr, List.append_assoc]⟩
     · exact ⟨[], by rw [h]; simp⟩
 
-/-- Of two events of a list split as `L ++ R`, one in `L` and one not, the
-first comes first. -/
-private theorem idxOf_lt_of_split {L R : List MemoryEvent} {x y : MemoryEvent}
-    (hx : x ∈ L) (hy : y ∉ L) : (L ++ R).idxOf x < (L ++ R).idxOf y := by
-  rw [List.idxOf_append, List.idxOf_append]
-  simp only [hx, hy, ↓reduceIte]
-  exact Nat.lt_of_lt_of_le (List.idxOf_lt_length_of_mem hx) (Nat.le_add_left _ _)
-
 /-- With no release in steps `a ≤ k < b`, the version is the same at both ends. -/
 theorem RwLockExecution.versionAt_const (e : RwLockExecution) {a : Nat} :
     ∀ {b : Nat}, a ≤ b → (∀ k c, a ≤ k → k < b → e.leavesAt k c = false) →
@@ -185,7 +177,7 @@ theorem rwLock_release_happensBefore_next_admission (e : RwLockExecution) (base 
         rw [RwLockExecution.eventsUpTo, RwLockExecution.stepEvents]
         exact List.mem_append_right _ (List.mem_append_right _ hAinJ)
       rw [hRest, hMid, List.append_assoc]
-      refine ⟨idxOf_lt_of_split hR hA', List.mem_append_left _ hR, ?_⟩
+      refine ⟨idxOf_append_lt_of_mem_left hR hA', List.mem_append_left _ hR, ?_⟩
       rw [← List.append_assoc, ← hMid]; exact List.mem_append_left _ hAJ
     · subst heq
       -- One step does both: its stores, then its loads.
@@ -204,7 +196,7 @@ theorem rwLock_release_happensBefore_next_admission (e : RwLockExecution) (base 
         · obtain ⟨_, _, h⟩ := List.mem_map.mp h
           simp [eA] at h
       rw [hSplit]
-      exact ⟨idxOf_lt_of_split (List.mem_append_right _ hRinI) hA',
+      exact ⟨idxOf_append_lt_of_mem_left (List.mem_append_right _ hRinI) hA',
         List.mem_append_left _ (List.mem_append_right _ hRinI),
         List.mem_append_right _ (List.mem_append_left _ hAinJ)⟩
   have hSync : synchronizesWith (e.trace base n) eR eA :=

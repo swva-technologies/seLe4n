@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-l2665f",
-      "commit_sha": "637185e86ae642625c55f7edb6f05009b299a987",
-      "tree_sha": "26a8abc7185b500255d553dc6d657219998c3658",
-      "committed_at_utc": "2026-12-26T14:32:26+00:00"
+      "commit_sha": "08f43117780432f20423c50ecfc931ffe30156d4",
+      "tree_sha": "6ddd6de09dba11edb59f9ed69e20c0287d6eeb81",
+      "committed_at_utc": "2026-12-26T14:32:41+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "9d52ea4781a214123167b0a7630caad3606e26c1c8b166f0e2686dcd401fe75b"
+    "source_digest": "d5f9089c4059e912c2b32065666eabd0b8e039abbeed43ec8dd6f6c1ee84a3fd"
   },
   "summary": {
     "module_count": 846,
-    "declaration_count": 40538
+    "declaration_count": 40537
   },
   "readme_sync": {
     "version": "0.37.202",
     "lean_toolchain": "v4.37.1",
     "production_files": 780,
-    "production_loc": 672661,
+    "production_loc": 672654,
     "test_files": 66,
     "test_loc": 85491,
-    "proved_theorem_lemma_decls": 26693,
+    "proved_theorem_lemma_decls": 26692,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -91055,7 +91055,7 @@
     {
       "module": "SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering",
       "path": "SeLe4n/Kernel/Concurrency/Locks/RwLockOrdering.lean",
-      "declaration_count": 12,
+      "declaration_count": 11,
       "declarations": [
         {
           "kind": "def",
@@ -91161,19 +91161,9 @@
         },
         {
           "kind": "theorem",
-          "name": "idxOf_lt_of_split",
-          "full_name": "SeLe4n.Kernel.Concurrency.idxOf_lt_of_split",
-          "line": 107,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.MemoryEvent"
-          ],
-          "private": true
-        },
-        {
-          "kind": "theorem",
           "name": "RwLockExecution.versionAt_const",
           "full_name": "SeLe4n.Kernel.Concurrency.RwLockExecution.versionAt_const",
-          "line": 114,
+          "line": 106,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.leavesAt",
@@ -91185,7 +91175,7 @@
           "kind": "theorem",
           "name": "rwLock_release_happensBefore_next_admission",
           "full_name": "SeLe4n.Kernel.Concurrency.rwLock_release_happensBefore_next_admission",
-          "line": 138,
+          "line": 130,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
@@ -91204,10 +91194,10 @@
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Kernel.Concurrency.RwLockState.coreHolds",
             "SeLe4n.Kernel.Concurrency.happensBefore",
+            "SeLe4n.Kernel.Concurrency.idxOf_append_lt_of_mem_left",
             "SeLe4n.Kernel.Concurrency.numCores",
             "SeLe4n.Kernel.Concurrency.synchronizesWith",
-            "SeLe4n.Kernel.Concurrency.synchronizesWith_implies_happensBefore",
-            "_private.SeLe4n.Kernel.Concurrency.Locks.RwLockOrdering.0.SeLe4n.Kernel.Concurrency.idxOf_lt_of_split"
+            "SeLe4n.Kernel.Concurrency.synchronizesWith_implies_happensBefore"
           ]
         }
       ]
@@ -94439,7 +94429,7 @@
     {
       "module": "SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission",
       "path": "SeLe4n/Kernel/Concurrency/Locks/TicketLockAdmission.lean",
-      "declaration_count": 32,
+      "declaration_count": 31,
       "declarations": [
         {
           "kind": "def",
@@ -94808,19 +94798,9 @@
         },
         {
           "kind": "theorem",
-          "name": "idxOf_lt_of_split",
-          "full_name": "SeLe4n.Kernel.Concurrency.idxOf_lt_of_split",
-          "line": 508,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.MemoryEvent"
-          ],
-          "private": true
-        },
-        {
-          "kind": "theorem",
           "name": "TicketLockExecution.serving_const",
           "full_name": "SeLe4n.Kernel.Concurrency.TicketLockExecution.serving_const",
-          "line": 515,
+          "line": 507,
           "called": [
             "SeLe4n.Kernel.Concurrency.TicketLockExecution",
             "SeLe4n.Kernel.Concurrency.TicketLockExecution.stateAt",
@@ -94832,7 +94812,7 @@
           "kind": "theorem",
           "name": "ticketLock_release_happensBefore_next_admission",
           "full_name": "SeLe4n.Kernel.Concurrency.ticketLock_release_happensBefore_next_admission",
-          "line": 541,
+          "line": 533,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
@@ -94847,9 +94827,9 @@
             "SeLe4n.Kernel.Concurrency.TicketLockState",
             "SeLe4n.Kernel.Concurrency.TicketLockState.transitionEvents",
             "SeLe4n.Kernel.Concurrency.happensBefore",
+            "SeLe4n.Kernel.Concurrency.idxOf_append_lt_of_mem_left",
             "SeLe4n.Kernel.Concurrency.synchronizesWith",
-            "SeLe4n.Kernel.Concurrency.synchronizesWith_implies_happensBefore",
-            "_private.SeLe4n.Kernel.Concurrency.Locks.TicketLockAdmission.0.SeLe4n.Kernel.Concurrency.idxOf_lt_of_split"
+            "SeLe4n.Kernel.Concurrency.synchronizesWith_implies_happensBefore"
           ]
         }
       ]
@@ -95361,7 +95341,7 @@
     {
       "module": "SeLe4n.Kernel.Concurrency.MemoryModel",
       "path": "SeLe4n/Kernel/Concurrency/MemoryModel.lean",
-      "declaration_count": 49,
+      "declaration_count": 50,
       "declarations": [
         {
           "kind": "inductive",
@@ -95629,9 +95609,18 @@
         },
         {
           "kind": "theorem",
+          "name": "idxOf_append_lt_of_mem_left",
+          "full_name": "SeLe4n.Kernel.Concurrency.idxOf_append_lt_of_mem_left",
+          "line": 500,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.MemoryEvent"
+          ]
+        },
+        {
+          "kind": "theorem",
           "name": "MemoryTrace.eventPos_eq_length_of_not_mem",
           "full_name": "SeLe4n.Kernel.Concurrency.MemoryTrace.eventPos_eq_length_of_not_mem",
-          "line": 500,
+          "line": 509,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95642,7 +95631,7 @@
           "kind": "theorem",
           "name": "MemoryTrace.eventPos_get_eq",
           "full_name": "SeLe4n.Kernel.Concurrency.MemoryTrace.eventPos_get_eq",
-          "line": 512,
+          "line": 521,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95654,7 +95643,7 @@
           "kind": "theorem",
           "name": "MemoryTrace.eventPos_inj",
           "full_name": "SeLe4n.Kernel.Concurrency.MemoryTrace.eventPos_inj",
-          "line": 540,
+          "line": 549,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95667,7 +95656,7 @@
           "kind": "def",
           "name": "synchronizesWith",
           "full_name": "SeLe4n.Kernel.Concurrency.synchronizesWith",
-          "line": 579,
+          "line": 588,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryOrder.isAcquire",
@@ -95680,7 +95669,7 @@
           "kind": "theorem",
           "name": "synchronizesWith_relaxed_load_rejected",
           "full_name": "SeLe4n.Kernel.Concurrency.synchronizesWith_relaxed_load_rejected",
-          "line": 596,
+          "line": 605,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryOrder.isAcquire",
@@ -95692,7 +95681,7 @@
           "kind": "theorem",
           "name": "synchronizesWith_relaxed_store_rejected",
           "full_name": "SeLe4n.Kernel.Concurrency.synchronizesWith_relaxed_store_rejected",
-          "line": 610,
+          "line": 619,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryOrder.isRelease",
@@ -95704,7 +95693,7 @@
           "kind": "def",
           "name": "sequencedBefore",
           "full_name": "SeLe4n.Kernel.Concurrency.sequencedBefore",
-          "line": 631,
+          "line": 640,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace"
@@ -95714,7 +95703,7 @@
           "kind": "inductive",
           "name": "happensBefore",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore",
-          "line": 654,
+          "line": 663,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95726,7 +95715,7 @@
           "kind": "theorem",
           "name": "happensBefore_in_trace",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_in_trace",
-          "line": 673,
+          "line": 682,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
             "SeLe4n.Kernel.Concurrency.happensBefore"
@@ -95736,7 +95725,7 @@
           "kind": "theorem",
           "name": "happensBefore_strict_positional",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_strict_positional",
-          "line": 704,
+          "line": 713,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
             "SeLe4n.Kernel.Concurrency.MemoryTrace.eventPos",
@@ -95752,7 +95741,7 @@
           "kind": "theorem",
           "name": "happensBefore_irreflexive",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_irreflexive",
-          "line": 755,
+          "line": 764,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95765,7 +95754,7 @@
           "kind": "theorem",
           "name": "happensBefore_transitive",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_transitive",
-          "line": 776,
+          "line": 785,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95777,7 +95766,7 @@
           "kind": "theorem",
           "name": "happensBefore_antisymmetric",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_antisymmetric",
-          "line": 799,
+          "line": 808,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95790,7 +95779,7 @@
           "kind": "theorem",
           "name": "happens_before_partial_order",
           "full_name": "SeLe4n.Kernel.Concurrency.happens_before_partial_order",
-          "line": 823,
+          "line": 832,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95805,7 +95794,7 @@
           "kind": "theorem",
           "name": "happensBefore_no_cycle",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_no_cycle",
-          "line": 843,
+          "line": 852,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95818,7 +95807,7 @@
           "kind": "theorem",
           "name": "happens_before_strict_partial_order",
           "full_name": "SeLe4n.Kernel.Concurrency.happens_before_strict_partial_order",
-          "line": 852,
+          "line": 861,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
             "SeLe4n.Kernel.Concurrency.MemoryTrace.wellFormed",
@@ -95831,7 +95820,7 @@
           "kind": "theorem",
           "name": "sequencedBefore_implies_happensBefore",
           "full_name": "SeLe4n.Kernel.Concurrency.sequencedBefore_implies_happensBefore",
-          "line": 876,
+          "line": 885,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95843,7 +95832,7 @@
           "kind": "theorem",
           "name": "synchronizesWith_implies_happensBefore",
           "full_name": "SeLe4n.Kernel.Concurrency.synchronizesWith_implies_happensBefore",
-          "line": 887,
+          "line": 896,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
@@ -95855,7 +95844,7 @@
           "kind": "theorem",
           "name": "MemoryTrace.wellFormed.nodup",
           "full_name": "SeLe4n.Kernel.Concurrency.MemoryTrace.wellFormed.nodup",
-          "line": 897,
+          "line": 906,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
             "SeLe4n.Kernel.Concurrency.MemoryTrace.wellFormed"
@@ -95865,7 +95854,7 @@
           "kind": "theorem",
           "name": "MemoryTrace.wellFormed.pairwise",
           "full_name": "SeLe4n.Kernel.Concurrency.MemoryTrace.wellFormed.pairwise",
-          "line": 905,
+          "line": 914,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
             "SeLe4n.Kernel.Concurrency.MemoryTrace.wellFormed"
@@ -95875,7 +95864,7 @@
           "kind": "theorem",
           "name": "happensBefore_endpoints_in_trace_with_pos",
           "full_name": "SeLe4n.Kernel.Concurrency.happensBefore_endpoints_in_trace_with_pos",
-          "line": 918,
+          "line": 927,
           "called": [
             "SeLe4n.Kernel.Concurrency.MemoryEvent",
             "SeLe4n.Kernel.Concurrency.MemoryTrace",
