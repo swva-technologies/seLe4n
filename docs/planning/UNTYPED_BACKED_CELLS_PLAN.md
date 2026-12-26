@@ -304,9 +304,20 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
   the next carves a new metadata page or, with no room for one, is refused with
   `untypedRegionExhausted`. The boot pool's last record succeeds and the next
   is refused the same way. A metadata page returns only at the reset.
-- **Acceptance.** Frame, page-table, VSpace-root, ASID-pool and child-untyped
-  carves, from RAM and device untypeds, read 0 from the kernel heap; their
-  region readings equal their pins.
+- **Acceptance.**
+  - Frame, page-table, VSpace-root, ASID-pool and child-untyped carves, from
+    RAM and device untypeds, read 0 from the kernel heap; their region
+    readings equal their pins.
+  - **The descriptor array is never shared**: a proof that every write to a
+    table's descriptor array reaches it unshared, so the compiler's
+    copy-if-shared branch never runs on it, and the census reports no
+    copy-if-shared site on it. Tested by planting a second reference and
+    confirming the check fails.
+  - **The address check**: at every table write the HAL checks that the
+    descriptor array's data address is the table's page, the one the parent
+    descriptor (or TTBR) names, and halts otherwise. Tested by a planted copy.
+  - A map writes its descriptor once: the physical-write ledger records no
+    descriptor store for a table.
 
 ### UC11 — Retire the heap capacity (D6)
 
