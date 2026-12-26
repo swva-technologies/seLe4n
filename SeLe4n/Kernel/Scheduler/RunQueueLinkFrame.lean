@@ -26,7 +26,7 @@ outside the run queue can see.  WS-ZA ZA4.7: and the
 four fields a blocked sender's capability fills in (`TCB.setSendCap`), which
 only the receive that takes its message reads (`blockedSenderMessage`). -/
 def TCB.withoutRunLinks (t : TCB) : TCB :=
-  { t with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
+  { t with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, waitPrevWord := 0, waitNextWord := 0,
            ipcBadge := 0, ipcBadged := false, ipcCanGrant := false, ipcCanGrantReply := false, ipcFaultSend := false }
 
 /-- An object with a TCB's run-queue fields cleared; every other kind as is. -/
@@ -58,7 +58,7 @@ its four run-queue fields rewritten — the form a proof can `subst`. -/
 theorem TCB.eq_withRunLinks_of_withoutRunLinks_eq {t t' : TCB}
     (e : t'.withoutRunLinks = t.withoutRunLinks) :
     t' = { t with runCoreCode := t'.runCoreCode, runPrio := t'.runPrio,
-                  runPrevCode := t'.runPrevCode, runNextCode := t'.runNextCode,
+                  waitPrevWord := t'.waitPrevWord, waitNextWord := t'.waitNextWord,
                   ipcBadge := t'.ipcBadge, ipcBadged := t'.ipcBadged,
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend } := by
   cases t; cases t'
@@ -70,7 +70,7 @@ first is the second with those fields rewritten. -/
 theorem TCB.eq_withRunAndSpaceLinks_of_eq {t t' : TCB}
     (e : t'.withoutRunLinks.withoutLinks = t.withoutRunLinks.withoutLinks) :
     t' = { t with runCoreCode := t'.runCoreCode, runPrio := t'.runPrio,
-                  runPrevCode := t'.runPrevCode, runNextCode := t'.runNextCode,
+                  waitPrevWord := t'.waitPrevWord, waitNextWord := t'.waitNextWord,
                   ipcBadge := t'.ipcBadge, ipcBadged := t'.ipcBadged,
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend,
                   spaceLinks := t'.spaceLinks } := by
@@ -112,8 +112,8 @@ theorem TCB.exists_of_map_withoutRunLinks_eq {a : Option TCB} {t : TCB}
 /-- A TCB rewrite that reads no run-queue field: rewriting those fields first
 changes nothing off them. -/
 def TCB.RunLinksBlind (f : TCB → TCB) : Prop :=
-  ∀ (t : TCB) (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
-    (f { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
+  ∀ (t : TCB) (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    (f { t with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs }).withoutRunLinks =
       (f t).withoutRunLinks
 
@@ -179,6 +179,46 @@ theorem KernelObject.slots_eq_of_withoutRunLinks_eq {o o' : KernelObject}
       unfold TCB.spaceSlotCap; rw [hc]
     · show t'.spaceLinks.1 = t.spaceLinks.1
       rw [hl]
+
+/-- WS-WQ WQ3.3: **one TCB replaced by another as a run-queue write may replace
+it.**  The run queue shares the wait pair with the wait rings (seL4 MCS's one
+`tcbSchedNext`/`tcbSchedPrev` pair), so a run write must leave the pair of a
+thread on a ring alone: either the pair and the run core are kept, or the thread
+was on a run queue before or ready to join one — so on no ring — and, on no run
+queue after, holds no link.  `objectsRunStep` lifts it to the store. -/
+def TCB.RunPairStep (tx ty : TCB) : Prop :=
+  (tx.waitPrevWord = ty.waitPrevWord ∧ tx.waitNextWord = ty.waitNextWord ∧
+    tx.runCoreCode = ty.runCoreCode) ∨
+  ((ty.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ ty.ipcState = .ready) ∧
+    (SeLe4n.Kernel.Concurrency.numCores ≤ tx.runCoreCode →
+      tx.waitPrevWord = 0 ∧ tx.waitNextWord = 0))
+
+theorem TCB.RunPairStep.refl (t : TCB) : t.RunPairStep t := .inl ⟨rfl, rfl, rfl⟩
+
+/-- Two run writes in turn are one, where the middle thread's IPC state is the
+first's. -/
+theorem TCB.RunPairStep.trans {x y z : TCB} (h₂ : x.RunPairStep y) (h₁ : y.RunPairStep z)
+    (hI : y.ipcState = z.ipcState) : x.RunPairStep z := by
+  rcases h₂ with ⟨hP, hN, hC⟩ | ⟨hy, hx⟩
+  · rcases h₁ with ⟨hP', hN', hC'⟩ | ⟨hz, hy'⟩
+    · exact .inl ⟨hP.trans hP', hN.trans hN', hC.trans hC'⟩
+    · refine .inr ⟨hz, fun hq => ?_⟩
+      obtain ⟨h1, h2⟩ := hy' (hC ▸ hq)
+      exact ⟨hP.trans h1, hN.trans h2⟩
+  · rcases h₁ with ⟨_, _, hC'⟩ | ⟨hz, _⟩
+    · exact .inr ⟨hy.elim (fun h => .inl (hC' ▸ h)) (fun h => .inr (hI ▸ h)), hx⟩
+    · exact .inr ⟨hz, hx⟩
+
+/-- A write that keeps the run core and the pair. -/
+theorem TCB.RunPairStep.of_kept {tx ty : TCB} (hP : tx.waitPrevWord = ty.waitPrevWord)
+    (hN : tx.waitNextWord = ty.waitNextWord) (hC : tx.runCoreCode = ty.runCoreCode) :
+    tx.RunPairStep ty := .inl ⟨hP, hN, hC⟩
+
+/-- A write to a thread on a run queue that leaves it on one. -/
+theorem TCB.RunPairStep.of_queued {tx ty : TCB}
+    (hy : ty.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    (hx : tx.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) : tx.RunPairStep ty :=
+  .inr ⟨.inl hy, fun h => absurd hx (Nat.not_lt.mpr h)⟩
 
 end SeLe4n.Model
 
@@ -395,18 +435,18 @@ theorem linkWords (x : SeLe4n.ObjId) :
 form a proof can `subst`, so every non-run field it reads off the post-state TCB
 is, by definition, the pre-state TCB's. -/
 theorem get_tcb_back {x : SeLe4n.ObjId} {t' : TCB} (hx : st'.objects[x]? = some (.tcb t')) :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool),
       st.objects[x]? = some (.tcb t) ∧
-      t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
+      t' = { t with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs } := by
   obtain ⟨t, ht, e⟩ := h.get_tcb' hx
   exact ⟨t, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withRunLinks_of_withoutRunLinks_eq e⟩
 
 /-- The same, from `st` to `st'`. -/
 theorem get_tcb_fwd {x : SeLe4n.ObjId} {t : TCB} (hx : st.objects[x]? = some (.tcb t)) :
-    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt64) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool),
       st'.objects[x]? = some (.tcb t') ∧
-      t = { t' with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
+      t = { t' with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs } :=
   h.symm.get_tcb_back hx
 
@@ -608,6 +648,224 @@ theorem runRemoveOnCore_objectsAgreeOffRunLinks (st : SystemState) (c : CoreId)
   have h := runRemoveOnCore_objects st c t
   split at h
   · exact .congr h rfl (runUnlinkLinks_objectsAgreeOffRunLinks _ _ _ _)
+  · exact .of_objects_eq h
+
+/-- WS-WQ WQ3.3: `st'` holds `st`'s TCBs up to writes a run-queue step may make
+to the shared pair (`TCB.RunPairStep`): a thread on a wait ring keeps its pair. -/
+def objectsRunStep (st' st : SystemState) : Prop :=
+  ∀ (k : SeLe4n.ObjId) (tx ty : TCB), st'.objects[k]? = some (.tcb tx) →
+    st.objects[k]? = some (.tcb ty) → tx.RunPairStep ty
+
+namespace objectsRunStep
+
+theorem refl (st : SystemState) : objectsRunStep st st := fun _ _ _ h h' => by
+  rw [h] at h'; cases h'; exact .refl _
+
+theorem of_objects_eq {st st' : SystemState} (h : st'.objects = st.objects) :
+    objectsRunStep st' st := fun _ _ _ h1 h2 => by
+  rw [h, h2] at h1; cases h1; exact .refl _
+
+/-- Two run steps in turn, the first agreeing off the run links. -/
+theorem trans {a b c : SystemState} (h₂ : objectsRunStep c b) (h₁ : objectsRunStep b a)
+    (hA : objectsAgreeOffRunLinks b a) : objectsRunStep c a := fun k x z hx hz => by
+  obtain ⟨y, hy, e⟩ := KernelObject.map_withoutRunLinks_tcb (hA k) hz
+  exact (h₂ k x y hx hy).trans (h₁ k y z hy hz)
+    (TCB.proj_eq_of_withoutRunLinks_eq (·.ipcState) e)
+
+theorem congr {a a' b b' : SystemState} (ha : a'.objects = a.objects)
+    (hb : b'.objects = b.objects) (h : objectsRunStep a b) : objectsRunStep a' b' :=
+  fun k tx ty hx hy => h k tx ty (ha ▸ hx) (hb ▸ hy)
+
+end objectsRunStep
+
+/-- One TCB rewritten in place by a run step. -/
+theorem mapTcbInPlace_objectsRunStep (st : SystemState) (tid : SeLe4n.ThreadId)
+    {g : TCB → TCB}
+    (hg : ∀ x, st.objects[tid.toObjId]? = some (.tcb x) → (g x).RunPairStep x) :
+    objectsRunStep (st.mapTcbInPlace tid g) st := by
+  intro k tx ty hx hy
+  rw [objects_mapTcbInPlace] at hx
+  split at hx
+  · rename_i e
+    have e' : tid.toObjId = k := by simpa using e
+    subst e'
+    rw [hy] at hx; cases hx; exact hg ty hy
+  · rw [hy] at hx; cases hx; exact .refl _
+
+/-- A neighbour's link rewritten by code: it is on a run queue, and stays. -/
+theorem updateTcbAtCode_objectsRunStep (st : SystemState) (k : UInt64) {g : TCB → TCB}
+    (hg : ∀ x, (g x).runCoreCode = x.runCoreCode)
+    (hq : ∀ x, k ≠ 0 → st.objects[(decode k).toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    objectsRunStep (st.updateTcbAtCode k g) st := by
+  unfold updateTcbAtCode; split
+  · exact .refl _
+  · rename_i hk
+    exact mapTcbInPlace_objectsRunStep _ _ fun x hx =>
+      .of_queued (hq x hk hx) ((hg x).symm ▸ hq x hk hx)
+
+/-- A TCB read after an in-place rewrite is the rewrite of the TCB before, or
+that TCB itself. -/
+theorem mapTcbInPlace_tcb_back {st : SystemState} {tid : SeLe4n.ThreadId} {g : TCB → TCB}
+    {k : SeLe4n.ObjId} {x : TCB} (hx : (st.mapTcbInPlace tid g).objects[k]? = some (.tcb x)) :
+    ∃ y, st.objects[k]? = some (.tcb y) ∧ ((tid.toObjId = k ∧ x = g y) ∨ x = y) := by
+  rw [objects_mapTcbInPlace] at hx
+  split at hx
+  · rename_i e
+    cases hy : st.objects[k]? with
+    | none => rw [hy] at hx; cases hx
+    | some o =>
+      rw [hy] at hx
+      cases o <;> simp [KernelObject.mapTcb] at hx
+      exact ⟨_, rfl, .inl ⟨by simpa using e, hx.symm⟩⟩
+  · exact ⟨x, hx, .inr rfl⟩
+
+/-- A thread on a run queue at `k` is still on one after an in-place rewrite
+that keeps its core or puts it on one. -/
+theorem mapTcbInPlace_queued_at {st : SystemState} {tid : SeLe4n.ThreadId} {g : TCB → TCB}
+    {k : SeLe4n.ObjId}
+    (hg : ∀ y, (g y).runCoreCode = y.runCoreCode ∨
+      (g y).runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    (hq : ∀ y, st.objects[k]? = some (.tcb y) →
+      y.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    {x : TCB} (hx : (st.mapTcbInPlace tid g).objects[k]? = some (.tcb x)) :
+    x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores := by
+  obtain ⟨y, hy, ⟨-, e⟩ | e⟩ := mapTcbInPlace_tcb_back hx <;> subst e
+  · exact (hg y).elim (fun e => e ▸ hq y hy) id
+  · exact hq _ hy
+
+/-- ...and after a rewrite by code that keeps every core. -/
+theorem updateTcbAtCode_queued_at {st : SystemState} {k' : UInt64} {g : TCB → TCB}
+    {k : SeLe4n.ObjId}
+    (hq : ∀ y, st.objects[k]? = some (.tcb y) →
+      y.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    {x : TCB} (hx : (st.updateTcbAtCode k' g).objects[k]? = some (.tcb x))
+    (hg : ∀ y, (g y).runCoreCode = y.runCoreCode := by intro; rfl) :
+    x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores := by
+  unfold updateTcbAtCode at hx; split at hx
+  · exact hq x hx
+  · exact mapTcbInPlace_queued_at (fun y => .inl (hg y)) hq hx
+
+/-- WS-WQ WQ3.3: a splice is a run step — `t` joins a queue, and the two
+neighbours it is spliced between are on that queue. -/
+theorem runSpliceLinks_objectsRunStep (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
+    (p : SeLe4n.Priority) (first last : UInt64)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready)
+    (hF : ∀ x, first ≠ 0 → st.objects[(decode first).toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    (hL : ∀ x, last ≠ 0 → st.objects[(decode last).toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    objectsRunStep (st.runSpliceLinks c t p first last) st := by
+  unfold runSpliceLinks
+  generalize hG : (fun x : TCB => { x with
+    runCoreCode := c.val, runPrio := p,
+    waitPrevWord := (if first = 0 then code t else last).toUInt32,
+    waitNextWord := (if first = 0 then code t else first).toUInt32 }) = G
+  have hg : ∀ y, (G y).runCoreCode = y.runCoreCode ∨
+      (G y).runCoreCode < SeLe4n.Kernel.Concurrency.numCores := fun y => .inr (by
+    rw [← hG]; exact c.isLt)
+  have hGa : RunLinksOnly G := fun y => by rw [← hG]; rfl
+  refine objectsRunStep.trans (updateTcbAtCode_objectsRunStep _ _ (fun _ => rfl) ?_)
+    (objectsRunStep.trans (updateTcbAtCode_objectsRunStep _ _ (fun _ => rfl) ?_)
+      (mapTcbInPlace_objectsRunStep _ _ fun x hx => .inr ⟨hT x hx, fun h =>
+        absurd (show (G x).runCoreCode < _ by rw [← hG]; exact c.isLt) (Nat.not_lt.mpr h)⟩)
+      (mapTcbInPlace_objectsAgreeOffRunLinks _ _ hGa))
+    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
+      (mapTcbInPlace_objectsAgreeOffRunLinks _ _ hGa))
+  · intro x hk hx
+    exact updateTcbAtCode_queued_at
+      (fun y hy => mapTcbInPlace_queued_at hg (fun y hy => hF y hk hy) hy) hx
+  · intro x hk hx
+    exact mapTcbInPlace_queued_at hg (fun y hy => hL y hk hy) hx
+
+/-- WS-WQ WQ3.3: an unlink is a run step — `t` leaves its queue holding no link,
+and its two neighbours are on that queue. -/
+theorem runUnlinkLinks_objectsRunStep (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    (hP : ∀ x, pv ≠ 0 → st.objects[(decode pv).toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores)
+    (hN : ∀ x, nx ≠ 0 → st.objects[(decode nx).toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    objectsRunStep (st.runUnlinkLinks t pv nx) st := by
+  unfold runUnlinkLinks
+  refine objectsRunStep.trans (mapTcbInPlace_objectsRunStep _ _ fun x hx =>
+      .inr ⟨.inl (updateTcbAtCode_queued_at
+        (fun y hy => updateTcbAtCode_queued_at hT hy) hx), fun _ => ⟨rfl, rfl⟩⟩)
+    (objectsRunStep.trans (updateTcbAtCode_objectsRunStep _ _ (fun _ => rfl)
+        fun x hk hx => updateTcbAtCode_queued_at (fun y hy => hN y hk hy) hx)
+      (updateTcbAtCode_objectsRunStep _ _ (fun _ => rfl) hP)
+      (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
+    (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
+      (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
+
+/-- A thread on core `c`'s queue is on a run queue, read off its TCB. -/
+theorem runQueueRefinedOnCore.queued_at {st : SystemState} {c : CoreId}
+    (h : st.runQueueRefinedOnCore c) {y : SeLe4n.ThreadId}
+    (hc : (st.scheduler.runQueueOnCore c).contains y = true) :
+    ∀ x, st.objects[y.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores := fun x hx => by
+  obtain ⟨t, ht, hC⟩ := h.tcb_of_contains hc
+  rw [getTcb?_eq_some_iff, hx] at ht; cases ht
+  rw [hC]; exact c.isLt
+
+/-- A nonzero link word names a thread other than the reserved id. -/
+theorem decode_val_ne_zero {k : UInt64} (hk : k ≠ 0) : (decode k).val ≠ 0 := fun h =>
+  hk (congrArg SeLe4n.ThreadId.word (LinkedQueue.eq_reserved h))
+
+/-- WS-WQ WQ3.3: an append is a run step — `t`, queued or ready, joins the back
+of a queue between that queue's first and last threads. -/
+theorem runAppendLinks_objectsRunStep {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
+    (p : SeLe4n.Priority) (hR : st.runQueueRefinedOnCore c)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready) :
+    objectsRunStep (st.runAppendLinks c t p) st := by
+  unfold runAppendLinks
+  have hMem : ∀ y : SeLe4n.ThreadId, y ∈ (st.scheduler.runQueueOnCore c).toList.filter
+      (RunQueue.inBucket (st.runLinkOn c) (st.runDomainOf t).val p.val) →
+      (st.scheduler.runQueueOnCore c).contains y = true := fun y hm =>
+    RunQueue.mem_iff_contains.mp ((RunQueue.mem_toList_iff_mem _ _).mp (List.mem_filter.mp hm).1)
+  refine runSpliceLinks_objectsRunStep _ _ _ _ _ _ hT (fun x hf hx => ?_) (fun x hl hx => ?_)
+  · exact hR.queued_at (hMem _ (hR.first_mem (decode_val_ne_zero hf) rfl)) x hx
+  · have hf : (st.scheduler.runQueueEndsOnCore c).first (st.runDomainOf t) p ≠ 0 := fun h0 => hl (by
+      unfold ringLastOf; rw [ite_eq_left h0])
+    exact hR.queued_at (hMem _ (hR.lastOf_mem hf (hR.ringLastOf_eq _ _))) x hx
+
+theorem runEnqueueAdmitted_objectsRunStep {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
+    (p : SeLe4n.Priority) (hR : st.runQueueRefinedOnCore c)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready) :
+    objectsRunStep (st.runEnqueueAdmitted c t p) st := by
+  have h := runEnqueueAdmitted_objects st c t p
+  split at h
+  · exact .of_objects_eq h
+  · exact .congr h rfl (runAppendLinks_objectsRunStep p hR hT)
+
+/-- WS-WQ WQ3.3: an enqueue is a run step, for a thread queued or ready. -/
+theorem runEnqueueOnCore_objectsRunStep {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
+    (p : SeLe4n.Priority) (hR : st.runQueueRefinedOnCore c)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready) :
+    objectsRunStep (st.runEnqueueOnCore c t p) st := by
+  unfold runEnqueueOnCore; split
+  · exact runEnqueueAdmitted_objectsRunStep p hR hT
+  · exact .refl _
+
+/-- WS-WQ WQ3.3: a removal is a run step — the leaving thread holds no link. -/
+theorem runRemoveOnCore_objectsRunStep {st : SystemState} {c : CoreId} (t : SeLe4n.ThreadId)
+    (hR : st.runQueueRefinedOnCore c) :
+    objectsRunStep (st.runRemoveOnCore c t) st := by
+  have h := runRemoveOnCore_objects st c t
+  split at h
+  · rename_i hq
+    have hc : (st.scheduler.runQueueOnCore c).contains t = true := by
+      rw [← hR.contains]; exact hq
+    refine .congr h rfl (runUnlinkLinks_objectsRunStep _ _ _ _ (hR.queued_at hc)
+      (fun x hk hx => hR.queued_at (hR.contains_of_neighbour hc (decode_val_ne_zero hk)
+        (.inl rfl)) x hx)
+      (fun x hk hx => hR.queued_at (hR.contains_of_neighbour hc (decode_val_ne_zero hk)
+        (.inr rfl)) x hx))
   · exact .of_objects_eq h
 
 /-- A step that writes only run-queue links keeps the state fields. -/
@@ -904,6 +1162,68 @@ theorem runDescheduleOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : C
 theorem runDescheduleOnCore_objectsAgreeOffRunLinks (st : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) : (st.runDescheduleOnCore c t).objectsAgreeOffRunLinks st :=
   runRemoveOnCore_objectsAgreeOffRunLinks st c t
+/-- WS-WQ WQ3.3: a deschedule is a run step. -/
+theorem runDescheduleOnCore_objectsRunStep {st : SystemState} {c : CoreId} (t : SeLe4n.ThreadId)
+    (hR : st.runQueueRefinedOnCore c) :
+    objectsRunStep (st.runDescheduleOnCore c t) st :=
+  .congr rfl rfl (runRemoveOnCore_objectsRunStep t hR)
+/-- WS-WQ WQ3.3: **a write that leaves every queued thread as it was keeps every
+core's run queue**: a thread queued after was queued, and as it was, before;
+a thread queued before is as it was after.  Every other thread holds the empty
+entry on every core both sides, whatever its wait pair says. -/
+theorem runQueueRefinedOnCore_of_queuedKept {st st' : SystemState} {c : CoreId}
+    (hS : st'.scheduler = st.scheduler)
+    (hBack : ∀ (k : SeLe4n.ObjId) (t' : TCB), st'.objects[k]? = some (.tcb t') →
+      t'.runCoreCode < SeLe4n.Kernel.Concurrency.numCores → st.objects[k]? = some (.tcb t'))
+    (hK : ∀ (k : SeLe4n.ObjId) (t0 : TCB), st.objects[k]? = some (.tcb t0) →
+      t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores → st'.objects[k]? = st.objects[k]?)
+    (h : st.runQueueRefinedOnCore c) : st'.runQueueRefinedOnCore c := by
+  have hNone : ∀ x : TCB, ¬ x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores →
+      x.runLinkOn c = RunQueueLink.none := fun x hx => by
+    unfold TCB.runLinkOn
+    rw [ite_eq_right fun e => absurd (by rw [e]; exact c.isLt) hx]
+  have hL : st'.runLinkOn c = st.runLinkOn c := by
+    funext t
+    unfold runLinkOn getTcb?
+    cases h' : st'.objects[t.toObjId]? with
+    | some o' =>
+      cases o' with
+      | tcb t' =>
+        by_cases hq : t'.runCoreCode < SeLe4n.Kernel.Concurrency.numCores
+        · rw [hBack _ _ h' hq]
+        · cases h0 : st.objects[t.toObjId]? with
+          | some o =>
+            cases o with
+            | tcb t0 =>
+              by_cases hq0 : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores
+              · rw [hK _ _ h0 hq0, h0] at h'; cases h'; exact absurd hq0 hq
+              · simp only; rw [hNone _ hq, hNone _ hq0]
+            | _ => simp only; exact hNone _ hq
+          | none => simp only; exact hNone _ hq
+      | _ =>
+        cases h0 : st.objects[t.toObjId]? with
+        | some o =>
+          cases o with
+          | tcb t0 =>
+            by_cases hq0 : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores
+            · rw [hK _ _ h0 hq0, h0] at h'; cases h'
+            · simp only; exact (hNone _ hq0).symm
+          | _ => rfl
+        | none => rfl
+    | none =>
+      cases h0 : st.objects[t.toObjId]? with
+      | some o =>
+        cases o with
+        | tcb t0 =>
+          by_cases hq0 : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores
+          · rw [hK _ _ h0 hq0, h0] at h'; cases h'
+          · simp only; exact (hNone _ hq0).symm
+        | _ => rfl
+      | none => rfl
+  unfold runQueueRefinedOnCore
+  rw [hL, hS]; exact h
+
+
 
 theorem runDescheduleOnCore_objects_invExt (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : (st.runDescheduleOnCore c t).objects.invExt :=
@@ -947,6 +1267,19 @@ theorem runRequeueOnCore_objects (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
     (p : SeLe4n.Priority) :
     (st.runRequeueOnCore c t p).objects = ((st.runRemoveOnCore c t).runEnqueueAdmitted c t p).objects := by
   rfl
+
+/-- WS-WQ WQ3.3: a requeue of a ready thread is a run step: the removal, then
+the enqueue of a thread the removal left ready. -/
+theorem runRequeueOnCore_objectsRunStep {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
+    (p : SeLe4n.Priority) (hR : st.runQueueRefined)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) → x.ipcState = .ready) :
+    objectsRunStep (st.runRequeueOnCore c t p) st := by
+  have hA := runRemoveOnCore_objectsAgreeOffRunLinks st c t
+  refine .congr (runRequeueOnCore_objects st c t p) rfl
+    (.trans (runEnqueueAdmitted_objectsRunStep p (runRemoveOnCore_refined hR c) fun x hx => .inr ?_)
+      (runRemoveOnCore_objectsRunStep t (hR c)) hA)
+  obtain ⟨y, hy, e⟩ := KernelObject.map_withoutRunLinks_tcb (hA t.toObjId).symm hx
+  rw [← hT y hy]; exact TCB.proj_eq_of_withoutRunLinks_eq (·.ipcState) e.symm
 
 /-- WS-UC UC3: the requeue keeps the store's capacity. -/
 @[simp] theorem runRequeueOnCore_objects_capacity (st : SystemState) (c : CoreId)
@@ -1251,7 +1584,7 @@ theorem RunQueueStage.runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe
       ← runEnqueueAdmitted_runQueueOnCore_self, SchedulerState.setRunQueueOnCore_runQueueOnCore]
   rw [hEq]
   refine runEnqueueAdmitted_refined (runRemoveOnCore_refined hR) ?_
-    ((st.scheduler.runQueueOnCore c).ne_zero_of_contains hc) ?_
+    ((st.scheduler.runQueueOnCore c).ne_zero_of_contains hc) ((hR c).linkable hc).2 ?_
   · rw [runRemoveOnCore_getTcb?_isSome, hT]; rfl
   · intro c' hne
     rw [runRemoveOnCore_runQueueOnCore_ne st c c' t (Ne.symm hne)]

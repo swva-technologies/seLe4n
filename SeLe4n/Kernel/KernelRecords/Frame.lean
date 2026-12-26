@@ -62,8 +62,41 @@ structure TcbRecordView where
 
 /-- A TCB's record view. -/
 noncomputable def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
-  ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.waitPrevCode, t.waitNextCode,
-    t.runLeadPrevCode, t.runLeadNextCode⟩
+  ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.ringHeld.waitPrevCode,
+    t.ringHeld.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode⟩
+
+/-- A TCB's record view is read off its IPC state, thread state, fault flag,
+shared pair, run core and run-leader pair. -/
+theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_fields {t t' : TCB}
+    (hI : t.ipcState = t'.ipcState) (hS : t.threadState = t'.threadState)
+    (hF : t.pendingFault.isSome = t'.pendingFault.isSome) (hP : t.waitPrevWord = t'.waitPrevWord)
+    (hN : t.waitNextWord = t'.waitNextWord) (hC : t.runCoreCode = t'.runCoreCode)
+    (hLp : t.runLeadPrevWord = t'.runLeadPrevWord) (hLn : t.runLeadNextWord = t'.runLeadNextWord) :
+    t.recordView = t'.recordView := by
+  unfold TCB.recordView TCB.ringHeld
+  simp only [TCB.waitPrevCode, TCB.waitNextCode, TCB.runLeadPrevCode, TCB.runLeadNextCode,
+    hI, hS, hF, hP, hN, hC, hLp, hLn]
+
+/-- Two TCBs equal under a rewrite of fields the record view does not read
+have one record view. -/
+theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_erasure {t t' : TCB} (g : TCB → TCB)
+    (h : g t = g t')
+    (hg : ∀ u, (g u).ipcState = u.ipcState ∧ (g u).threadState = u.threadState ∧
+      (g u).pendingFault = u.pendingFault ∧ (g u).waitPrevWord = u.waitPrevWord ∧
+      (g u).waitNextWord = u.waitNextWord ∧ (g u).runCoreCode = u.runCoreCode ∧
+      (g u).runLeadPrevWord = u.runLeadPrevWord ∧ (g u).runLeadNextWord = u.runLeadNextWord) :
+    t.recordView = t'.recordView := by
+  obtain ⟨i1, s1, f1, p1, n1, c1, l1, m1⟩ := hg t
+  obtain ⟨i2, s2, f2, p2, n2, c2, l2, m2⟩ := hg t'
+  refine TCB.recordView_eq_of_fields ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · rw [← i1, ← i2, h]
+  · rw [← s1, ← s2, h]
+  · rw [← f1, ← f2, h]
+  · rw [← p1, ← p2, h]
+  · rw [← n1, ← n2, h]
+  · rw [← c1, ← c2, h]
+  · rw [← l1, ← l2, h]
+  · rw [← m1, ← m2, h]
 
 /-- What the address-space records read of one VSpace root: its ASID, its
 translations, its mapping epochs, whether it owns a table page and its
@@ -536,6 +569,9 @@ theorem trans {a b c : SystemState} (h₁ : RecordsStage a b) (h₂ : RecordsSta
 theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : RecordsStage st st' :=
   F.preserves
 
+theorem of_coreFrame {st st' : SystemState} (F : RecordsCoreFrame st st') : RecordsStage st st' :=
+  F.preserves
+
 end RecordsStage
 
 -- ============================================================================
@@ -691,8 +727,9 @@ theorem erasure_taint (o o' : KernelObject) (h : o.eraseTaint = o'.eraseTaint) :
       KernelObject.notification.injEq, KernelObject.endpoint.injEq, KernelObject.asidPool.injEq] at h ⊢ <;>
     first | rfl | (subst h; rfl) | skip
   · rename_i t t'
-    have := congrArg TCB.recordView h
-    simpa [TCB.recordView, TCB.withTaintWords, TCB.waitNextCode, TCB.waitPrevCode, TCB.runLeadNextCode, TCB.runLeadPrevCode] using this
+    show some (Sum.inl t.recordView) = some (Sum.inl t'.recordView)
+    rw [TCB.recordView_eq_of_erasure (fun u => u.withTaintWords {}) h
+      (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)]
   · rename_i n n'
     have := congrArg Notification.recordView h
     simpa [Notification.recordView, Notification.withTaintWords] using this
@@ -705,8 +742,9 @@ theorem erasure_yield (o o' : KernelObject) (h : o.withoutYield = o'.withoutYiel
       KernelObject.endpoint.injEq, KernelObject.asidPool.injEq] at h ⊢ <;>
     first | rfl | (subst h; rfl) | skip
   rename_i t t'
-  have := congrArg TCB.recordView h
-  simpa [TCB.recordView, TCB.waitNextCode, TCB.waitPrevCode, TCB.runLeadNextCode, TCB.runLeadPrevCode] using this
+  show some (Sum.inl t.recordView) = some (Sum.inl t'.recordView)
+  rw [TCB.recordView_eq_of_erasure TCB.withoutYieldWrites h
+    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)]
 
 theorem erasure_release (o o' : KernelObject) (h : o.withoutRelease = o'.withoutRelease) :
     recordViewOf (some o) = recordViewOf (some o') := by
@@ -735,9 +773,13 @@ theorem of_agreeOffReleaseLinks {st st' : SystemState}
       first | rfl | assumption) : RecordsFrame st st' :=
   ⟨views_of_erasure erasure_release h, hA, hInv, hW⟩
 
-/-- Two slots agreeing off the run links have the same record view. -/
+/-- Two slots agreeing off the run links, as a run write leaves them, have the
+same record view: the shared pair is read only as a wait ring holds it
+(`TCB.RunPairStep.ringHeld_codes`). -/
 theorem view_of_runLinks {a b : Option KernelObject}
-    (hw : a.map KernelObject.withoutRunLinks = b.map KernelObject.withoutRunLinks) : recordViewOf a = recordViewOf b := by
+    (hw : a.map KernelObject.withoutRunLinks = b.map KernelObject.withoutRunLinks)
+    (hS : ∀ tx ty, a = some (.tcb tx) → b = some (.tcb ty) → tx.RunPairStep ty) :
+    recordViewOf a = recordViewOf b := by
   cases a <;> cases b <;>
     simp only [Option.map_none, Option.map_some, Option.some.injEq, reduceCtorEq] at hw ⊢
   all_goals try rfl
@@ -749,22 +791,55 @@ theorem view_of_runLinks {a b : Option KernelObject}
       first | rfl | (subst hw; rfl) | skip
     rename_i t t'
     show some (Sum.inl t.recordView) = some (Sum.inl t'.recordView)
+    have hI := TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw
+    obtain ⟨hp, hn⟩ := TCB.RunPairStep.ringHeld_codes (hS t t' rfl rfl) hI
     unfold TCB.recordView
-    rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
-      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.waitPrevCode hw,
-      TCB.proj_eq_of_withoutRunLinks_eq TCB.waitNextCode hw,
+    rw [hI, TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
+      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw, hp, hn,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevCode hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hw]
 
 theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st)
+    (hS : st'.objectsRunStep st)
     (hA : st'.asidPools = st.asidPools) (hInv : st'.objects.invExt)
     (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth := by
       first | rfl | assumption) : RecordsFrame st st' :=
-  ⟨fun k => view_of_runLinks (h k), hA, hInv, hW⟩
+  ⟨fun k => view_of_runLinks (h k) (fun tx ty hx hy => hS k tx ty hx hy), hA, hInv, hW⟩
 
 end RecordsFrame
+
+namespace RecordsCoreFrame
+
+/-- Two slots agreeing off the run links have the same core view: the core
+view reads no link at all. -/
+theorem coreView_of_runLinks {a b : Option KernelObject}
+    (hw : a.map KernelObject.withoutRunLinks = b.map KernelObject.withoutRunLinks) :
+    recordCoreViewOf a = recordCoreViewOf b := by
+  cases a <;> cases b <;>
+    simp only [Option.map_none, Option.map_some, Option.some.injEq, reduceCtorEq] at hw ⊢
+  all_goals try rfl
+  · rename_i o o'
+    cases o <;> cases o' <;>
+      simp only [KernelObject.withoutRunLinks, reduceCtorEq, KernelObject.tcb.injEq,
+        KernelObject.vspaceRoot.injEq, KernelObject.notification.injEq,
+        KernelObject.endpoint.injEq, KernelObject.asidPool.injEq] at hw ⊢ <;>
+      first | rfl | (subst hw; rfl) | skip
+    rename_i t t'
+    show some (Sum.inl t.recordView.core) = some (Sum.inl t'.recordView.core)
+    unfold TCB.recordView TcbRecordView.core
+    rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
+      TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
+      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw]
+
+/-- WS-WQ WQ3.3: **a write of run links alone keeps every core view**, with no
+fact about the queues: the core view reads no link. -/
+theorem of_agreeOffRunLinks {st st' : SystemState} (h : st'.objectsAgreeOffRunLinks st)
+    (hA : st'.asidPools = st.asidPools) (hInv : st'.objects.invExt)
+    (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth := by
+      first | rfl | assumption) : RecordsCoreFrame st st' :=
+  ⟨fun k => coreView_of_runLinks (h k), hA, hInv, hW⟩
+
+end RecordsCoreFrame
 
 -- ============================================================================
 -- §6  The step: a frame for the writes that move a fault record or a state

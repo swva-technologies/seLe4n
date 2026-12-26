@@ -332,9 +332,101 @@ theorem removeFromEndpointWaitQueue_preserves_objects_invExt (st : SystemState)
     (removeFromEndpointWaitQueue st tid).objects.invExt :=
   (removeFromEndpointWaitQueue_reach st tid hInv).1
 
+/-- WS-WQ WQ3.3: **the endpoint dequeue of a waiter leaves every queued
+thread as it was**: the ring it leaves holds no thread on a run queue. -/
+theorem removeFromBlockingEndpoint_queued_kept {st : SystemState} {tid : SeLe4n.ThreadId}
+    {e : SeLe4n.ObjId} (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hB : tcb.ipcState.ringWait? = some e)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    (removeFromBlockingEndpoint st tid e).objects[k]? = st.objects[k]? := by
+  unfold removeFromBlockingEndpoint
+  split
+  · next ep hE _ =>
+    have hE' := (SystemState.getEndpoint?_eq_some_iff st e ep).mp hE
+    dsimp only
+    have hInv1 := (WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode tid.word).1 hInv
+    have hk : e ≠ k := fun h => by subst h; rw [hE'] at hPre; cases hPre
+    rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hk hInv1]
+    obtain ⟨q, hq⟩ := hRings.holderRing hE' trivial
+    exact hRings.removeLinks_get_queued hq (hq.mem_of_waits hT hB) hPre hQ
+  · rfl
+
+/-- …and so does the destroy path's dequeue, which dequeues only a thread
+waiting on an endpoint. -/
+theorem removeFromEndpointWaitQueue_queued_kept {st : SystemState} {tid : SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    (removeFromEndpointWaitQueue st tid).objects[k]? = st.objects[k]? := by
+  unfold removeFromEndpointWaitQueue
+  split
+  · next tcb hG =>
+    have hT := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hG
+    split
+    · next e hS => exact removeFromBlockingEndpoint_queued_kept hInv hRings hT (by rw [hS]; rfl) hPre hQ
+    · next e hS => exact removeFromBlockingEndpoint_queued_kept hInv hRings hT (by rw [hS]; rfl) hPre hQ
+    · next e hS => exact removeFromBlockingEndpoint_queued_kept hInv hRings hT (by rw [hS]; rfl) hPre hQ
+    · rfl
+  · rfl
+
+/-- A link rewrite that leaves every queued thread as it was keeps every
+thread's placement. -/
+theorem placement_of_queued_kept {a b : Option KernelObject} {t0 t' : TCB}
+    (hPre : b = some (.tcb t0)) (h : a = some (.tcb t')) (hRw : tcbNtfnLinkRewrite t' t0)
+    (hK : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores → a = b) :
+    t'.placement = t0.placement := by
+  by_cases hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores
+  · rw [hK hQ, hPre] at h; cases h; rfl
+  · exact TCB.placement_of_linkRewrite hRw (by omega)
+
+/-- WS-WQ WQ3.3: a ring dequeue that leaves every queued thread as it was frames
+every thread's placement. -/
+theorem placement_frame_of_queued_kept {st s : SystemState}
+    (hF : ∀ (k : SeLe4n.ObjId) (t0 : TCB), st.objects[k]? = some (.tcb t0) →
+      ∃ t', s.objects[k]? = some (.tcb t') ∧ tcbNtfnLinkRewrite t' t0)
+    (hB : ∀ (k : SeLe4n.ObjId) (t' : TCB), s.objects[k]? = some (.tcb t') →
+      ∃ t0, st.objects[k]? = some (.tcb t0))
+    (hK : ∀ (k : SeLe4n.ObjId) (t0 : TCB), st.objects[k]? = some (.tcb t0) →
+      t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores → s.objects[k]? = st.objects[k]?)
+    (x : SeLe4n.ThreadId) :
+    (s.getTcb? x).map TCB.placement = (st.getTcb? x).map TCB.placement := by
+  refine SystemState.map_tcbField_eq_of_refines TCB.placement (fun t0 hT0 => ?_) (fun t' hT' => ?_)
+  · have hP := (SystemState.getTcb?_eq_some_iff st x t0).mp hT0
+    obtain ⟨t', hL', hRw⟩ := hF _ _ hP
+    exact ⟨t', (SystemState.getTcb?_eq_some_iff _ x t').mpr hL',
+      placement_of_queued_kept hP hL' hRw (hK _ _ hP)⟩
+  · obtain ⟨t0, hL0⟩ := hB _ _ ((SystemState.getTcb?_eq_some_iff _ x t').mp hT')
+    exact ⟨t0, (SystemState.getTcb?_eq_some_iff st x t0).mpr hL0⟩
+
+/-- The endpoint dequeue of a waiter frames every thread's placement. -/
+theorem removeFromBlockingEndpoint_placement_frame {st : SystemState} {tid : SeLe4n.ThreadId}
+    {e : SeLe4n.ObjId} (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hB : tcb.ipcState.ringWait? = some e) (x : SeLe4n.ThreadId) :
+    ((removeFromBlockingEndpoint st tid e).getTcb? x).map TCB.placement
+      = (st.getTcb? x).map TCB.placement :=
+  have hR := removeFromBlockingEndpoint_reach st tid e hInv
+  placement_frame_of_queued_kept (fun _ _ h => hR.tcb_forward h)
+    (fun _ _ h => let ⟨t0, h0, _⟩ := hR.tcb_backward h; ⟨t0, h0⟩)
+    (fun _ _ h hQ => removeFromBlockingEndpoint_queued_kept hInv hRings hT hB h hQ) x
+
+/-- The destroy path's endpoint dequeue frames every thread's placement. -/
+theorem removeFromEndpointWaitQueue_placement_frame {st : SystemState} {tid : SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (x : SeLe4n.ThreadId) :
+    ((removeFromEndpointWaitQueue st tid).getTcb? x).map TCB.placement
+      = (st.getTcb? x).map TCB.placement :=
+  have hR := removeFromEndpointWaitQueue_reach st tid hInv
+  placement_frame_of_queued_kept (fun _ _ h => hR.tcb_forward h)
+    (fun _ _ h => let ⟨t0, h0, _⟩ := hR.tcb_backward h; ⟨t0, h0⟩)
+    (fun _ _ h hQ => removeFromEndpointWaitQueue_queued_kept hInv hRings h hQ) x
+
 theorem removeFromBlockingEndpoint_tcb_lookup
     (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hB : tcb.ipcState.ringWait? = some e)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (removeFromBlockingEndpoint st tid e).objects.invExt
     ∧ ∃ t' : TCB,
@@ -342,11 +434,12 @@ theorem removeFromBlockingEndpoint_tcb_lookup
       ∧ t'.placement = t0.placement := by
   have hR := removeFromBlockingEndpoint_reach st tid e hInv
   obtain ⟨t', h, hRw⟩ := hR.tcb_forward hPre
-  exact ⟨hR.1, t', h, hRw.field TCB.placement (fun _ _ _ _ _ => rfl)⟩
+  exact ⟨hR.1, t', h, placement_of_queued_kept hPre h hRw
+    (removeFromBlockingEndpoint_queued_kept hInv hRings hT hB hPre)⟩
 
 theorem removeFromEndpointWaitQueue_tcb_lookup
     (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (removeFromEndpointWaitQueue st tid).objects.invExt
     ∧ ∃ t' : TCB,
@@ -354,7 +447,8 @@ theorem removeFromEndpointWaitQueue_tcb_lookup
       ∧ t'.placement = t0.placement := by
   have hR := removeFromEndpointWaitQueue_reach st tid hInv
   obtain ⟨t', h, hRw⟩ := hR.tcb_forward hPre
-  exact ⟨hR.1, t', h, hRw.field TCB.placement (fun _ _ _ _ _ => rfl)⟩
+  exact ⟨hR.1, t', h, placement_of_queued_kept hPre h hRw
+    (removeFromEndpointWaitQueue_queued_kept hInv hRings hPre)⟩
 
 theorem removeFromBlockingEndpoint_no_tcb
     (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
@@ -835,11 +929,50 @@ theorem removeFromNotificationWaitQueue_tcbField_frame {α : Type} (f : TCB → 
       hInv ((SystemState.getTcb?_eq_some_iff _ x t').mp hT')
     exact ⟨t0, (SystemState.getTcb?_eq_some_iff st x t0).mpr hL0⟩
 
+/-- WS-WQ WQ3.3: the notification dequeue leaves every queued thread as it
+was: it dequeues only a thread waiting on a notification, whose ring holds no
+thread on a run queue. -/
+theorem removeFromNotificationWaitQueue_queued_kept {st : SystemState} {tid : SeLe4n.ThreadId}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    (removeFromNotificationWaitQueue st tid).objects[k]? = st.objects[k]? := by
+  unfold removeFromNotificationWaitQueue
+  split
+  · next tcb hG =>
+    have hT := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hG
+    split
+    · next oid hS =>
+      split
+      · next notif hN _ =>
+        have hN' := (SystemState.getNotification?_eq_some_iff st oid notif).mp hN
+        dsimp only
+        have hInv1 := (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode tid.word).1 hInv
+        have hk : oid ≠ k := fun h => by subst h; rw [hN'] at hPre; cases hPre
+        rw [SystemState.rewriteObject_objects_ne _ _ _ _ _ hk hInv1]
+        obtain ⟨q, hq⟩ := hRings.holderRing hN' trivial
+        exact hRings.removeLinks_get_queued hq (hq.mem_of_waits hT (by rw [hS]; rfl)) hPre hQ
+      · rfl
+    · rfl
+  · rfl
+
+/-- The notification dequeue frames every thread's placement. -/
+theorem removeFromNotificationWaitQueue_placement_frame {st : SystemState}
+    {tid : SeLe4n.ThreadId} (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (x : SeLe4n.ThreadId) :
+    ((removeFromNotificationWaitQueue st tid).getTcb? x).map TCB.placement
+      = (st.getTcb? x).map TCB.placement :=
+  placement_frame_of_queued_kept
+    (fun _ _ h => removeFromNotificationWaitQueue_tcb_forward st tid _ _ hInv h)
+    (fun _ _ h => let ⟨t0, h0, _⟩ := removeFromNotificationWaitQueue_tcb_backward st tid _ _ hInv h
+      ⟨t0, h0⟩)
+    (fun _ _ h hQ => removeFromNotificationWaitQueue_queued_kept hInv hRings h hQ) x
+
 /-- WS-SM SM6.E: the notification unlink preserves TCB-kind and `TCB.placement`
 (home core and run-queue links) at every key (and `objects.invExt`). -/
 theorem removeFromNotificationWaitQueue_tcb_lookup
     (st : SystemState) (tid : SeLe4n.ThreadId) (k : SeLe4n.ObjId) (t0 : TCB)
-    (hInv : st.objects.invExt)
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (removeFromNotificationWaitQueue st tid).objects.invExt
     ∧ ∃ t' : TCB,
@@ -847,7 +980,7 @@ theorem removeFromNotificationWaitQueue_tcb_lookup
       ∧ t'.placement = t0.placement := by
   obtain ⟨t', h, hR⟩ := removeFromNotificationWaitQueue_tcb_forward st tid k t0 hInv hPre
   exact ⟨(removeFromNotificationWaitQueue_reach st tid hInv).1, t', h,
-    hR.field TCB.placement (fun _ _ _ _ _ => rfl)⟩
+    placement_of_queued_kept hPre h hR (removeFromNotificationWaitQueue_queued_kept hInv hRings hPre)⟩
 
 /-- WS-SM SM6.E: a thread id whose key holds no TCB resolves to `none` under
 `lookupTcb` — both the reserved-id guard and the kind-mismatch arm return

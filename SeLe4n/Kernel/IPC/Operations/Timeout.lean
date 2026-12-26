@@ -170,28 +170,28 @@ theorem abortPendingIpcOnEndpoint_machine (epId : SeLe4n.ObjId) (isReceiveQ : Bo
         · simp only [Except.ok.injEq] at h
           subst h
           exact hMach1
-/-- WS-OD OD1.4: the abort carries every pre-state TCB's `TCB.placement` (home core
-and run-queue links).
+/-- WS-OD OD1.4: the abort carries every pre-state TCB with its home core.
 
-Its two writes are the queue splice — which touches queue links only
-(`endpointQueueRemove_getTcb_upToPlacement`) — and the timeout rewrite, which
-writes `ipcState`, the timeout fields and the return frame.  Neither is a
-placement field, which is what the cancellation reclaim's `_tcb_lookup` frame
-carries and what `cancelIpcBlocking_tcb_lookup` ultimately needs. -/
+Its two writes are the queue splice, which touches the four ring links only
+(`endpointQueueRemove_getTcb_upToField`), and the timeout rewrite, which writes
+`ipcState`, the timeout fields and the return frame.  Neither writes
+`cpuAffinity`.  (WS-WQ WQ3.3: the ring links are the run-queue pair of a queued
+thread, so the run-queue placement frame needs the ring invariant and lives
+with the run-queue stage, `abortPendingIpcOnEndpoint_placement_frame`.) -/
 theorem abortPendingIpcOnEndpoint_tcb_lookup
     (epId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
     (h : abortPendingIpcOnEndpoint epId isReceiveQ tid st = .ok st')
     (k : SeLe4n.ObjId) (t0 : TCB) (hk : st.objects[k]? = some (.tcb t0)) :
-    ∃ t', st'.objects[k]? = some (.tcb t') ∧ t'.placement = t0.placement := by
+    ∃ t', st'.objects[k]? = some (.tcb t') ∧ t'.cpuAffinity = t0.cpuAffinity := by
   unfold abortPendingIpcOnEndpoint at h
   split at h
   · simp at h
   · rename_i st1 hER
     have hInv1 := endpointQueueRemove_preserves_objects_invExt _ _ _ _ _ hInv hER
     obtain ⟨t1, hk1, hAff1⟩ :=
-      endpointQueueRemove_getTcb_upToPlacement epId isReceiveQ tid st st1 hInv hER k t0
-        hk
+      endpointQueueRemove_getTcb_upToField TCB.cpuAffinity (fun _ _ _ _ _ => rfl) epId isReceiveQ
+        tid st st1 hInv hER k t0 hk
     split at h
     · simp at h
     · rename_i tcb hLk

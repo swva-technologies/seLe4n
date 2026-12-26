@@ -33,13 +33,13 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 
 /-! ### The scheduler's own steps -/
 
-namespace RecordsFrame
+namespace RecordsCoreFrame
 
 /-- The outgoing thread's re-enqueue at a domain boundary: the context save,
 then the admitted enqueue of core `c`'s current thread. -/
 theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.requeueOutgoingOnCore st c) := by
-  have F := saveOutgoingContextOnCore st c hInv
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.requeueOutgoingOnCore st c) := by
+  have F := (RecordsFrame.saveOutgoingContextOnCore st c hInv).core
   unfold _root_.SeLe4n.Kernel.requeueOutgoingOnCore; dsimp only
   split
   · exact F
@@ -51,7 +51,7 @@ theorem requeueOutgoingOnCore (st : SystemState) (c : CoreId) (hInv : st.objects
 
 /-- The domain switch: the re-enqueue, then scheduler writes alone. -/
 theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsFrame st st' := by
+    (h : _root_.SeLe4n.Kernel.switchDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by
   unfold _root_.SeLe4n.Kernel.switchDomainOnCore at h
   split at h
   · cases h; exact refl hInv
@@ -60,10 +60,10 @@ theorem switchDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.object
     · cases h
     · cases h
       have F := requeueOutgoingOnCore st c hInv
-      exact F.trans (of_objects_eq F.invExt rfl rfl)
+      exact F.trans (of_frame (RecordsFrame.of_objects_eq F.invExt rfl rfl))
 
 theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : RecordsFrame st st' := by
+    (h : _root_.SeLe4n.Kernel.scheduleDomainOnCore st c = .ok st') : RecordsCoreFrame st st' := by
   unfold _root_.SeLe4n.Kernel.scheduleDomainOnCore at h
   split at h
   · cases h; exact refl hInv
@@ -74,17 +74,21 @@ theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.obje
         have F := switchDomainOnCore hInv hD
         exact F.trans (scheduleEffectiveOnCore F.invExt h)
     · cases h
-      exact of_objects_eq hInv rfl rfl
+      exact of_frame (RecordsFrame.of_objects_eq hInv rfl rfl)
 
 /-- The reschedule interrupt's step. -/
 theorem perCoreRescheduleStep (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
-    RecordsFrame st (_root_.SeLe4n.Kernel.perCoreRescheduleStep st coreId) := by
+    RecordsCoreFrame st (_root_.SeLe4n.Kernel.perCoreRescheduleStep st coreId) := by
   unfold _root_.SeLe4n.Kernel.perCoreRescheduleStep
   split
   · split
     · rename_i hR; exact handleRescheduleSgiOnCore hInv hR
     · exact refl hInv
   · exact refl hInv
+
+end RecordsCoreFrame
+
+namespace RecordsFrame
 
 /-- The lazy FP/SIMD switch writes the previous owner's saved FP context and the
 core's owner slot. -/
@@ -123,7 +127,7 @@ theorem perCoreTimerTickStep (st : SystemState) (coreId : UInt64) :
       of_frameK fun h => RecordsFrame.of_objects_eq h (tickClockedState_objects _ _)
         (by unfold tickClockedState; split <;> rfl) (by unfold tickClockedState; split <;> rfl)
     exact (hClk.trans (timerTickOnCore _ _)).trans
-      (of_frameK fun h => RecordsFrame.scheduleDomainOnCore h (scheduleDomainOnCore_eq_state _ _))
+      (of_coreFrameK fun h => RecordsCoreFrame.scheduleDomainOnCore h (scheduleDomainOnCore_eq_state _ _))
   · rw [perCoreTimerTickStep_invalid_core st coreId hc]
     exact refl _
 
@@ -134,7 +138,7 @@ ends with. -/
 theorem RecordsStage.entryTail (st : SystemState) (coreId : UInt64) :
     RecordsStage st (Architecture.clearIcacheMaintenance (Architecture.clearPhysicalWrites
       (activateThreadAt (CoreDispatch.settleResidencyAt st coreId) coreId))) :=
-  ((RecordsStage.of_frameK fun h => RecordsFrame.settleResidencyAt st coreId h).trans
+  ((RecordsStage.of_coreFrameK fun h => RecordsCoreFrame.settleResidencyAt st coreId h).trans
     (RecordsStage.of_frameK fun h => RecordsFrame.activateThreadAt _ coreId h)).trans
     (RecordsStage.of_frameK fun h => RecordsFrame.clearLedgers _ h)
 
@@ -160,7 +164,7 @@ theorem perCoreRescheduleEntryState_recordsStage (coreId : UInt64)
         ((rescheduleBracket coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h => RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans
-    (RecordsStage.of_frameK fun h => RecordsFrame.perCoreRescheduleStep _ coreId h)).trans
+    (RecordsStage.of_coreFrameK fun h => RecordsCoreFrame.perCoreRescheduleStep _ coreId h)).trans
     (RecordsStage.entryTail _ coreId)
 
 /-- **The FP/SIMD entry's committed state keeps the records.** -/
@@ -173,13 +177,13 @@ theorem fpAccessEntryState_recordsStage (coreId : UInt64)
     RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans ?_
   refine RecordsStage.trans ?_ (RecordsStage.of_frameK fun h => RecordsFrame.activateThreadAt _ coreId h)
   refine RecordsStage.trans ?_
-    (RecordsStage.of_frameK fun h => RecordsFrame.settleResidencyAt _ coreId h)
+    (RecordsStage.of_coreFrameK fun h => RecordsCoreFrame.settleResidencyAt _ coreId h)
   unfold fpAccessEntryStep
   split
   · exact RecordsStage.refl _
-  · exact RecordsStage.of_frameK fun h =>
-      (RecordsFrame.fpAccessOnCore _ _ live h).trans
-        (RecordsFrame.dispatchVacatedCore _ _ (RecordsFrame.fpAccessOnCore _ _ live h).invExt)
+  · exact RecordsStage.of_coreFrameK fun h =>
+      (RecordsFrame.fpAccessOnCore _ _ live h).core.trans
+        (RecordsCoreFrame.dispatchVacatedCore _ _ (RecordsFrame.fpAccessOnCore _ _ live h).invExt)
 
 /-! ### The interrupt entry -/
 
@@ -258,13 +262,13 @@ theorem RecordsStage.faultEntryDeliver (lctx : LabelingContext) (st : SystemStat
     RecordsStage st (_root_.SeLe4n.Kernel.faultEntryDeliver lctx st f ectx w c).2 := by
   unfold _root_.SeLe4n.Kernel.faultEntryDeliver
   split
-  · exact of_frameK fun h => RecordsFrame.dispatchVacatedCore st c h
+  · exact of_coreFrameK fun h => RecordsCoreFrame.dispatchVacatedCore st c h
   · rename_i tid hTid
     dsimp only
     split
     · exact refl _
     · exact (faultDeliveredState lctx st f ectx w c tid hQ).trans
-        (of_frameK fun h => RecordsFrame.scheduleLocalSuccessorFrom _ _ c h)
+        (of_coreFrameK fun h => RecordsCoreFrame.scheduleLocalSuccessorFrom _ _ c h)
 
 theorem RecordsStage.faultEntryStep (lctx : LabelingContext) (st : SystemState)
     (ectx : Architecture.ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64)

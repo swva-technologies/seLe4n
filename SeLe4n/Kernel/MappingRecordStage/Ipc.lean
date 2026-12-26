@@ -681,17 +681,77 @@ theorem notificationWait_kindPreservingWrite {notifId : SeLe4n.ObjId} {waiter : 
       ((linkNtfnWaiter_linksRewritten stP waiter _ hIP).kindPreserving
         (Nat.le_of_eq (WaitRing.LinkRewrite.insertLinks _ _ _ _).2.1.symm))
 
+open SeLe4n.Model.SystemState in
+/-- The cross-core wait is a kind-preserving write: the notification's store,
+the waiter's, and on the block path its link-in and the deschedule. -/
+theorem notificationWaitOnCore_kindPreservingWrite {notificationId : SeLe4n.ObjId}
+    {waiter : SeLe4n.ThreadId} {executingCore : CoreId} {st : SystemState}
+    (hObjInv : st.objects.invExt) :
+    kindPreservingWrite st (notificationWaitOnCore notificationId waiter executingCore st).1 := by
+  unfold notificationWaitOnCore
+  cases hObjN : st.getNotification? notificationId with
+  | none => simp only; split <;> exact .refl _
+  | some ntfn =>
+    have hObjRaw : st.objects[notificationId]? = some (.notification ntfn) :=
+      (getNotification?_eq_some_iff st notificationId ntfn).mp hObjN
+    simp only
+    cases hBadge : ntfn.pendingBadge with
+    | some badge =>
+      simp only
+      cases hStore : storeObject notificationId _ st with
+      | error e => exact .refl _
+      | ok pair =>
+        simp only
+        obtain ⟨⟨⟩, st1⟩ := pair
+        have hK1 := storeObject_kindPreservingWrite hObjInv hStore hObjRaw rfl
+          (by simp [KernelObject.objectType])
+        have hObj1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hStore
+        cases hTcb : storeTcbIpcState st1 waiter .ready with
+        | error e => exact .refl _
+        | ok st'' => exact hK1.trans (storeTcbIpcState_kindPreservingWrite hObj1 hTcb)
+    | none =>
+      simp only
+      cases hLk : lookupTcb st waiter with
+      | none => exact .refl _
+      | some tcb =>
+        simp only
+        split
+        · exact .refl _
+        · cases hStore : storeObject notificationId _ st with
+          | error e => exact .refl _
+          | ok pair =>
+            simp only
+            have hLk1 := lookupTcb_preserved_by_storeObject_notification hLk hObjRaw hObjInv hStore
+            obtain ⟨⟨⟩, st1⟩ := pair
+            have hK1 := storeObject_kindPreservingWrite hObjInv hStore hObjRaw rfl
+              (by simp [KernelObject.objectType])
+            have hObj1 := storeObject_preserves_objects_invExt st st1 notificationId _ hObjInv hStore
+            have hPre : st1.objects[waiter.toObjId]? = some (.tcb tcb) := by
+              unfold lookupTcb at hLk1
+              split at hLk1
+              · cases hLk1
+              · exact (getTcb?_eq_some_iff st1 waiter tcb).mp hLk1
+            cases hTcb : storeTcbIpcStateAndMessage_fromTcb st1 waiter tcb
+                (.blockedOnNotification notificationId) none with
+            | error e => exact .refl _
+            | ok st2 =>
+              simp only
+              have hK2 := storeTcbIpcStateAndMessage_fromTcb_kindPreservingWrite hObj1 hPre hTcb
+              have hObj2 : st2.objects.invExt := by
+                rw [storeTcbIpcStateAndMessage_fromTcb_eq_state] at hTcb
+                cases hTcb
+                exact withObjectStored_preserves_objects_invExt _ _ _ hObj1
+              exact (hK1.trans hK2).trans
+                (((linkNtfnWaiter_linksRewritten st2 waiter _ hObj2).kindPreserving
+                  (Nat.le_of_eq (WaitRing.LinkRewrite.insertLinks _ _ _ _).2.1.symm)).trans
+                  (removeRunnableOnCore_kindPreservingWrite _ _ _))
+
 theorem notificationWaitOnCore_mappingStage {notificationId : SeLe4n.ObjId}
     {waiter : SeLe4n.ThreadId} {executingCore : CoreId} {st : SystemState} :
     MappingStage st (notificationWaitOnCore notificationId waiter executingCore st).1 :=
-  fun hInv => by
-    rcases notificationWaitOnCore_post_agrees notificationId waiter executingCore st hInv
-      with h | ⟨r1, _, hS, hA⟩
-    · rw [h]; exact ⟨hInv, id, id⟩
-    · exact MappingStage.of_postAgrees
-        (fun h => notificationWaitOnCore_preserves_objects_invExt _ _ _ _ h)
-        (notificationWaitOnCore_objects_capacity_le _ _ _ _)
-        (fun h => notificationWait_kindPreservingWrite h hS) hA hInv
+  MappingStage.of_kindPreservingWrite
+    (fun h => notificationWaitOnCore_preserves_objects_invExt _ _ _ _ h)
+    notificationWaitOnCore_kindPreservingWrite
 
 theorem notificationWaitCrossCoreDispatchChecked_mappingStage {ctx : LabelingContext}
     {notificationId : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {executingCore : CoreId}

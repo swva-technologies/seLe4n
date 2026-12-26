@@ -39,14 +39,25 @@ noncomputable def headCode (l : List ThreadId) : UInt64 := (l.head?.map code).ge
 @[simp] theorem headCode_cons (x : ThreadId) (l : List ThreadId) :
     headCode (x :: l) = code x := rfl
 
+/-- WS-WQ WQ3.3: a thread a queue link can name: not the reserved id, and with a
+code that fits the packed 32-bit link the run queue shares with the wait
+queues (`TCB.runPrevCode`). -/
+def Linkable (x : ThreadId) : Prop := x.val ≠ 0 ∧ (code x).toNat < 2 ^ 32
+
 /-- **The links and the first word describe `l` as a ring**: the word names
 `l`'s first thread (`0` for the empty queue), the members' forward and backward
-links close a ring in `l`'s order, and no member is the reserved id. -/
+links close a ring in `l`'s order, and every member is a thread a link can name
+(`Linkable`). -/
 def IsRing (nx pv : ThreadId → UInt64) (head : UInt64) (l : List ThreadId) : Prop :=
-  head = headCode l ∧ Ring (onWords nx) (onWords pv) (l.map code) ∧ ∀ x ∈ l, x.val ≠ 0
+  head = headCode l ∧ Ring (onWords nx) (onWords pv) (l.map code) ∧ ∀ x ∈ l, Linkable x
 
 theorem IsRing.ne_zero {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
-    (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := h.2.2 x hx
+    (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := (h.2.2 x hx).1
+
+/-- A member's code fits a packed 32-bit link. -/
+theorem IsRing.fits {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+    (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : (code x).toNat < 2 ^ 32 :=
+  (h.2.2 x hx).2
 
 theorem isRing_nil (nx pv : ThreadId → UInt64) : IsRing nx pv 0 [] :=
   ⟨rfl, ⟨trivial, fun h => absurd rfl h⟩, fun _ h => by cases h⟩
@@ -145,18 +156,18 @@ empty), the last member points forward at it and the first back at it.  Read
 from the old first word it is the queue `l ++ [t]`; read from the newcomer it
 is `t :: l`. -/
 theorem isRing_splice {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
-    {t : ThreadId} (h : IsRing nx pv head l) (hnd : l.Nodup) (hnot : t ∉ l) (h0 : t.val ≠ 0)
+    {t : ThreadId} (h : IsRing nx pv head l) (hnd : l.Nodup) (hnot : t ∉ l) (h0 : Linkable t)
     (hnt : nx' t = if head = 0 then code t else head)
     (hpt : pv' t = if head = 0 then code t else pv (decode head))
     (hno : ∀ y ∈ l, nx' y = if head ≠ 0 ∧ code y = pv (decode head) then code t else nx y)
     (hpo : ∀ y ∈ l, pv' y = if code y = head then code t else pv y) :
     IsRing nx' pv' (if head = 0 then code t else head) (l ++ [t]) ∧
       IsRing nx' pv' (code t) (t :: l) := by
-  have hz : ∀ y ∈ t :: l, y.val ≠ 0 := by
+  have hz : ∀ y ∈ t :: l, Linkable y := by
     intro y hy
     rcases List.mem_cons.mp hy with e | e
     · exact e ▸ h0
-    · exact h.ne_zero e
+    · exact h.2.2 y e
   cases l with
   | nil =>
     rw [h.1, headCode_nil, ite_eq_left rfl] at hnt hpt ⊢
@@ -241,7 +252,7 @@ theorem isRing_unlink {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64}
     rcases List.mem_append.mp hm with e | e
     · exact hAB t e t (by simp) rfl
     · exact (List.nodup_cons.mp hB).1 e
-  have hz : ∀ y ∈ A ++ B, y.val ≠ 0 := fun y hy => h.ne_zero (by
+  have hz : ∀ y ∈ A ++ B, Linkable y := fun y hy => h.2.2 y (by
     rcases List.mem_append.mp hy with e | e
     · exact List.mem_append_left _ e
     · exact List.mem_append_right _ (List.mem_cons_of_mem _ e))

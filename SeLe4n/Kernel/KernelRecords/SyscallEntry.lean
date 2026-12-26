@@ -139,21 +139,21 @@ theorem syscallEntryChecked_recordsStage {ctx : LabelingContext}
 
 /-- The nothing-received outcome keeps the records: a placement deschedule where
 the pop handed a context back. -/
-theorem RecordsFrame.replyRecvNothingReceived (c : CoreId)
+theorem RecordsCoreFrame.replyRecvNothingReceived (c : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (s : SystemState)
     (hInv : s.objects.invExt) :
-    RecordsFrame s (_root_.SeLe4n.Kernel.replyRecvNothingReceived c ret? s) := by
+    RecordsCoreFrame s (_root_.SeLe4n.Kernel.replyRecvNothingReceived c ret? s) := by
   unfold _root_.SeLe4n.Kernel.replyRecvNothingReceived
   cases ret? with
-  | none => exact RecordsFrame.refl hInv
+  | none => exact RecordsCoreFrame.refl hInv
   | some p =>
     obtain ⟨_, holder⟩ := p
     try dsimp only
     by_cases hK : s.scheduler.currentOnCore c = some holder
     · rw [descheduleKeepingCurrentOnCore_of_current s holder c hK]
-      exact RecordsFrame.refl hInv
+      exact RecordsCoreFrame.refl hInv
     rw [descheduleKeepingCurrentOnCore_of_not_current s holder c hK]
-    exact RecordsFrame.descheduleAtPlacement s holder hInv
+    exact RecordsCoreFrame.descheduleAtPlacement s holder hInv
 
 open SeLe4n.Model.SystemState in
 /-- **A refused reply-receive keeps the records** (WS-SX SX34): the legs it ran
@@ -219,7 +219,7 @@ theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : 
   have St1 : RecordsStage st (receiveReturnSchedContext true st1a tid) :=
     RecordsStage.of_step (Ans.trans (.of_frame FR))
   rw [hTail]
-  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ hIr))
+  exact St1.trans (.of_coreFrame (RecordsCoreFrame.replyRecvNothingReceived _ _ _ hIr))
 
 open SeLe4n.Model.SystemState in
 /-- **A reply-receive whose receive is read after its reply keeps the records**
@@ -281,7 +281,7 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
     exact (RecordsStage.of_step Ans).trans
-      (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ hIa))
+      (.of_coreFrame (RecordsCoreFrame.replyRecvNothingReceived _ _ _ hIa))
   have FR : RecordsFrame st1a (receiveReturnSchedContext true st1a tid) :=
     receiveReturnSchedContext_induct (fun a b => RecordsFrame a b) true st1a tid
       (RecordsFrame.refl Ans.invExt)
@@ -290,7 +290,7 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
   have St1 : RecordsStage st (receiveReturnSchedContext true st1a tid) :=
     RecordsStage.of_step (Ans.trans (.of_frame FR))
   rw [hTail]
-  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ hIr))
+  exact St1.trans (.of_coreFrame (RecordsCoreFrame.replyRecvNothingReceived _ _ _ hIr))
 
 /-- **The nothing-received state after a reply keeps the endpoint heads blocked
 and the caller `.ready`** (WS-SX SX36.1): the reply leg, the pop and the reply's
@@ -472,15 +472,15 @@ theorem syscallDispatchCrossCoreStep_recordsStage {ctx : LabelingContext} {e : C
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   dsimp only
   refine (syscallDispatchFromAbi_recordsStage P hR hD).trans
-    (RecordsStage.of_frameK fun hI => ?_)
-  have F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
-  have F1 := F0.trans (RecordsFrame.dropReturnedContextCaller
+    (RecordsStage.of_coreFrameK fun hI => ?_)
+  have F0 := (RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI).core
+  have F1 := F0.trans (RecordsCoreFrame.dropReturnedContextCaller
     (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
     (st.scheduler.currentOnCore e) _ e F0.invExt)
-  have F2 := F1.trans (RecordsFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt)
-  have F3 := F2.trans (RecordsFrame.settleResidencyOnCore _ e F2.invExt)
-  have F4 := F3.trans (RecordsFrame.activateThreadOnCore _ e F3.invExt)
-  exact F4.trans (RecordsFrame.clearLedgers _ F4.invExt)
+  have F2 := F1.trans (RecordsCoreFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt)
+  have F3 := F2.trans (RecordsCoreFrame.settleResidencyOnCore _ e F2.invExt)
+  have F4 := F3.trans (RecordsFrame.activateThreadOnCore _ e F3.invExt).core
+  exact F4.trans (RecordsFrame.clearLedgers _ F4.invExt).core
 
 /-- **The syscall entry's committed state keeps the records**: the trap-frame
 save, the entry's IPC-buffer words handed to the state, the step, and the

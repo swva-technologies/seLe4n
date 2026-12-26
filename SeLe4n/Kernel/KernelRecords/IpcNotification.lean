@@ -112,9 +112,9 @@ theorem notificationSignalOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c 
           have S2 := storeTcbSignalWoken F1.invExt hT
             ((notificationHead_notParked hN hG hH).coreFrame F1)
           obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hT
-          have F4 := RecordsFrame.wakeThread _ w c S2.invExt (fun y hy => by
+          have F4 := RecordsCoreFrame.wakeThread _ w c S2.invExt (fun y hy => by
             rw [hx] at hy; cases hy; simp [TCB.signalWoken])
-          exact (of_coreFrame F1).trans (S2.trans (of_frame F4))
+          exact (of_coreFrame F1).trans (S2.trans (of_coreFrame F4))
     · dsimp only
       cases hS : SeLe4n.Model.storeObject nid _ st with
       | error _ => exact refl hInv
@@ -141,9 +141,9 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
           rw [hT] at hx; cases hx; rw [hR]; simp
         have S2 := storeTcbSignalBoundWoken F1.invExt hC (hNP.coreFrame F1)
         obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hC
-        have F3 := RecordsFrame.wakeThread st2 t c S2.invExt (fun y hy => by
+        have F3 := RecordsCoreFrame.wakeThread st2 t c S2.invExt (fun y hy => by
           rw [hx] at hy; cases hy; simp [TCB.signalBoundWoken])
-        exact (of_coreFrame F1).trans (S2.trans (of_frame F3))
+        exact (of_coreFrame F1).trans (S2.trans (of_coreFrame F3))
   · exact notificationSignalOnCore hInv hN
 
 theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
@@ -213,8 +213,8 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                     have := hW tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hO)
                     simpa using this))
                 have F3 := RecordsCoreFrame.linkNtfnWaiter _ waiter ntfn.waitHeadCode S2.invExt
-                have F4 := RecordsFrame.removeRunnableOnCore _ waiter c F3.invExt
-                exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans (of_frame F4)))
+                have F4 := RecordsCoreFrame.removeRunnableOnCore _ waiter c F3.invExt
+                exact (of_coreFrame F1).trans (S2.trans ((of_coreFrame F3).trans (of_coreFrame F4)))
   · split <;> exact refl hInv
 
 theorem notificationWaitCrossCoreDispatchChecked {ctx : LabelingContext} {nid : SeLe4n.ObjId}

@@ -90,14 +90,14 @@ theorem modifyObject_endpoint {st : SystemState} {k : SeLe4n.ObjId} {f : KernelO
 /-- **The targeted dequeue**: the rings closed over the thread, then the
 endpoint's word. -/
 theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hH : WaitRing.HeldAt st.objects t.word) :
     NtfnLabelsKept st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) := fun ctx H => by
   unfold SeLe4n.Kernel.removeFromBlockingEndpoint
   split
   · rename_i ep _ _
     dsimp only
     have hL := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode t.word
-    have H1 := notificationLabelsAgree.of_linkRewrite H hL (H.linksLabelled.removeLinks _ _)
+    have H1 := notificationLabelsAgree.of_linkRewrite H hL (H.linksLabelled.removeLinks _ _ hH)
     exact notificationLabelsAgree.of_slot H1
       (fun j hj => SystemState.rewriteObject_objects_ne _ _ _ _ _ (Ne.symm hj) (hL.1 hInv))
       fun o' hO => by
@@ -176,7 +176,7 @@ open endpointQueueLabelsAgree in
 the thread, then the endpoint's word naming the thread's successor when it was
 the first waiter, and the old first waiter otherwise. -/
 theorem EndpointHeadLabelsKept.removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId)
-    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) :
+    (e : SeLe4n.ObjId) (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) :
     EndpointHeadLabelsKept st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) := fun ctx HN HQ => by
   unfold SeLe4n.Kernel.removeFromBlockingEndpoint
   split
@@ -189,9 +189,11 @@ theorem EndpointHeadLabelsKept.removeFromBlockingEndpoint (st : SystemState) (t 
       fun o' hO => by
         rw [SystemState.rewriteObject_objects_self _ _ _ _ (hL.1 hInv)] at hO
         cases hO
+        have hEo := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
+        obtain ⟨q, hq⟩ := hRings.2.2.2.1 e ep hEo
         exact endpoint_entry fun u hu => removeHead_label (h := ep.waitHeadCode) HN
-          (fun u' hu' => (HQ e (.endpoint ep)
-            ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) : ∀ v, ep.waitHead = some v → _) u' hu') hu
+          (fun u' hu' => (HQ e (.endpoint ep) hEo : ∀ v, ep.waitHead = some v → _) u' hu')
+          (fun h0 => hRings.heldAt_head hq h0) hu
   · exact HQ
 
 namespace QueueLabelsFrame
@@ -211,8 +213,7 @@ theorem restoreToReadyStaging (st : SystemState) (t : SeLe4n.ThreadId)
     cases restart <;> simp [TCB.restoredToReady, TCB.restoredToRestart]))
     (fun x _ => by
       cases restart <;> exact TcbNtfnKept.of_notBlocked (by simp [TCB.restoredToReady,
-        TCB.restoredToRestart]) (by simp [TCB.restoredToReady, TCB.restoredToRestart, TCB.waitPrevCode])
-        (by simp [TCB.restoredToReady, TCB.restoredToRestart, TCB.waitNextCode]))
+        TCB.restoredToRestart, ThreadIpcState.ringWait?]))
 
 theorem restoreToReadyCancelled (st : SystemState) (t : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :
@@ -225,38 +226,47 @@ theorem restoreToReady (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.objec
 
 /-- The targeted dequeue writes ring links and an endpoint. -/
 theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hH : WaitRing.HeldAt st.objects t.word) :
     QueueLabelsFrame st (SeLe4n.Kernel.removeFromBlockingEndpoint st t e) := by
   cases hE : st.getEndpoint? e with
   | some ep =>
     exact of_coreFrame (RecordsCoreFrame.of_endpointRingWrite (removeFromBlockingEndpoint_ringWrite
       st t e ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE)) hInv)
-      (NtfnLabelsKept.removeFromBlockingEndpoint st t e hInv)
-      (EndpointHeadLabelsKept.removeFromBlockingEndpoint st t e hInv)
+      (NtfnLabelsKept.removeFromBlockingEndpoint st t e hInv hH)
+      (EndpointHeadLabelsKept.removeFromBlockingEndpoint st t e hInv hRings)
   | none =>
     unfold SeLe4n.Kernel.removeFromBlockingEndpoint
     rw [SystemState.getEndpointWitnessed?_eq_none hE]
     exact refl hInv
 
 theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) :
     QueueLabelsFrame st (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) :=
   of_ipcKept (removeFromNotificationWaitQueue_preserves_objects_invExt st t hInv)
     (removeFromNotificationWaitQueue_tcbField_frame TCB.ipcState (fun _ _ _ _ _ => rfl) st t hInv)
-    (NtfnLabelsKept.removeFromNotificationWaitQueue st t hInv)
+    (NtfnLabelsKept.removeFromNotificationWaitQueue st t hInv hRings)
     (EndpointQueueLabelsKept.removeFromNotificationWaitQueue st t hInv)
     (FinaliseFrame.removeFromNotificationWaitQueue st t hInv).bindingsSub
 
 /-- **The IPC teardown** restores the thread `.ready` and writes no other IPC
-state. -/
+state.  WS-WQ WQ3.3: a ring removal reads the thread's shared pair, which the
+ring holds while the thread waits there (`waitRingsConsistent.heldAt_of_waits`);
+`hW` says the stored record waits on the ring the passed one names. -/
 theorem cancelIpcBlocking (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
+    (hW : cancelVictimWaits st t tcb) :
     QueueLabelsFrame st (Lifecycle.Suspend.cancelIpcBlocking st t tcb) := by
+  have hH : ∀ e, tcb.ipcState.ringWait? = some e → WaitRing.HeldAt st.objects t.word :=
+    fun e h => by
+      obtain ⟨_, hT', hW'⟩ := hW e h
+      exact hRings.heldAt_of_waits hT' hW'
   cases hB : tcb.ipcState with
   | ready => unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]; exact refl hInv
   | blockedOnSend e | blockedOnReceive e | blockedOnCall e =>
     unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
-    exact (removeFromBlockingEndpoint st t e hInv).andThen fun h => restoreToReadyCancelled _ t h
+    exact (removeFromBlockingEndpoint st t e hInv hRings
+      (hH e (by rw [hB]; rfl))).andThen fun h => restoreToReadyCancelled _ t h
   | blockedOnReply ep =>
     rw [cancelIpcBlocking_replyArm_unfold st t tcb hB]
     have F0 := FinaliseFrameAny.returnDonationToCancelledCaller st t tcb hInv
@@ -296,7 +306,8 @@ theorem cancelIpcBlocking (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
           (SeLe4n.Kernel.removeFromNotificationWaitQueue st t) t := by
       unfold Lifecycle.Suspend.cancelIpcBlocking; rw [hB]
     rw [hEq]
-    exact (removeFromNotificationWaitQueue st t hInv).andThen fun h => restoreToReadyCancelled _ t h
+    exact (removeFromNotificationWaitQueue st t hInv hRings).andThen
+      fun h => restoreToReadyCancelled _ t h
 
 end QueueLabelsFrame
 

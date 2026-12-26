@@ -332,7 +332,8 @@ theorem notificationEntryLabelsAgree_of_view {ctx : LabelingContext} {oid : SeLe
     | (rename_i x y
        simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
        obtain ⟨hI, -, -, hP, hN, hLp, hLn⟩ := h
-       simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, hI, hP, hN, hLp, hLn])
+       simp only [notificationEntryLabelsAgree, WaitRing.TcbLinksIn, TCB.ringHeld_runLeadPrevCode,
+         TCB.ringHeld_runLeadNextCode, hI, hP, hN, hLp, hLn])
     | (rename_i x y
        simp only [Notification.recordView, Prod.mk.injEq] at h
        obtain ⟨hB, hH⟩ := h
@@ -746,43 +747,45 @@ namespace TcbNtfnKept
 
 theorem refl (x : TCB) : TcbNtfnKept x x := fun _ _ h => h
 
-/-- A write of neither the IPC state nor the ring links. -/
+/-- A write of neither the IPC state, the run core nor the ring links. -/
 theorem of_fields {x y : TCB} (hI : y.ipcState = x.ipcState)
     (hP : y.waitPrevCode = x.waitPrevCode) (hN : y.waitNextCode = x.waitNextCode)
     (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
-    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
+    (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl)
+    (hC : y.runCoreCode = x.runCoreCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
   refine ⟨fun n hn => h.1 n (hI ▸ hn), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
-  · rw [hN]; exact h.2.1.1
-  · rw [hP]; exact h.2.1.2.1
-  · rw [hLn]; exact h.2.1.2.2.1
-  · rw [hLp]; exact h.2.1.2.2.2
+  · rw [TCB.ringHeld_waitNextCode_eq hI hC hN]; exact h.2.1.1
+  · rw [TCB.ringHeld_waitPrevCode_eq hI hC hP]; exact h.2.1.2.1
+  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.1.2.2.1
+  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.1.2.2.2
 
-/-- **A write that leaves the thread blocked on no notification**, its links
-kept: what the thread's share then asks of it is its links' labels, which the
-write keeps. -/
-theorem of_notBlocked {x y : TCB} (hy : ∀ n, y.ipcState ≠ .blockedOnNotification n)
-    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl)
+/-- **A write that leaves the thread waiting on no ring**, its run-leader links
+kept: no ring holds its pair then, so its share asks only the run-leader links'
+labels, which the write keeps. -/
+theorem of_notBlocked {x y : TCB} (hy : y.ipcState.ringWait? = none)
     (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
     (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
-  refine ⟨fun n hn => absurd hn (hy n), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
-  · rw [hN]; exact h.2.1.1
-  · rw [hP]; exact h.2.1.2.1
-  · rw [hLn]; exact h.2.1.2.2.1
-  · rw [hLp]; exact h.2.1.2.2.2
+  have hH : ¬ y.Holds := fun e => by
+    have e1 := e.1
+    rw [hy] at e1; exact absurd e1 (by decide)
+  refine ⟨fun n hn => ?_, ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
+    .inl (TCB.ringHeld_waitPrevCode_of_not hH), ?_, ?_⟩, h.2.2⟩
+  · rw [hn] at hy; cases hy
+  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.1.2.2.1
+  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.1.2.2.2
 
-/-- **An IPC-state write** of a state blocked on no notification, the links
+/-- **An IPC-state write** of a state waiting on no ring, the run-leader links
 kept. -/
 theorem setIpcState {x y : TCB} {s : ThreadIpcState}
-    (hs : ∀ n, s ≠ .blockedOnNotification n := by intro n h; cases h)
-    (hP : y.waitPrevCode = x.waitPrevCode := by rfl) (hN : y.waitNextCode = x.waitNextCode := by rfl)
+    (hs : s.ringWait? = none := by rfl)
     (hLp : y.runLeadPrevCode = x.runLeadPrevCode := by rfl)
     (hLn : y.runLeadNextCode = x.runLeadNextCode := by rfl) :
     TcbNtfnKept x (y.setIpcState s) :=
-  of_notBlocked (fun n => by rw [TCB.ipcState_setIpcState]; exact hs n) hP hN hLp hLn
+  of_notBlocked (by rw [TCB.ipcState_setIpcState]; exact hs) hLp hLn
 
 end TcbNtfnKept
 
@@ -792,7 +795,7 @@ macro "tcb_ntfn_kept" : tactic =>
   `(tactic| (intros; first
     | exact TcbNtfnKept.of_fields rfl rfl rfl
     | exact TcbNtfnKept.setIpcState
-    | exact TcbNtfnKept.of_notBlocked (fun _ h => by simp at h)))
+    | exact TcbNtfnKept.of_notBlocked (by simp [ThreadIpcState.ringWait?])))
 
 namespace NtfnLabelsKept
 

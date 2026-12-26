@@ -58,7 +58,7 @@ theorem FaultParkedAt.faultSuspendOnCore (st : SystemState) (t : SeLe4n.ThreadId
   fun y hy => by
     unfold _root_.SeLe4n.Kernel.faultSuspendOnCore at hy
     rw [SystemState.updateTcb_getTcb?_self _ _ _
-      (RecordsFrame.removeRunnableOnCore st t c hInv).invExt] at hy
+      (RecordsCoreFrame.removeRunnableOnCore st t c hInv).invExt] at hy
     cases h : (_root_.SeLe4n.Kernel.removeRunnableOnCore st t c).getTcb? t with
     | none => rw [h] at hy; cases hy
     | some x => rw [h] at hy; cases hy; exact .inl rfl
@@ -71,7 +71,7 @@ theorem FaultParkedAt.descheduleInactiveAfterCall (st : SystemState) (t : SeLe4n
       (TCB.inactiveAfterCall rewind)) t :=
   fun y hy => by
     rw [SystemState.updateTcb_getTcb?_self _ _ _
-      (RecordsFrame.removeRunnableOnCore st t c hInv).invExt] at hy
+      (RecordsCoreFrame.removeRunnableOnCore st t c hInv).invExt] at hy
     cases h : (_root_.SeLe4n.Kernel.removeRunnableOnCore st t c).getTcb? t with
     | none => rw [h] at hy; cases hy
     | some x => rw [h] at hy; cases hy; exact .inl rfl
@@ -109,7 +109,7 @@ theorem endpointCallOnCore_callerParked {endpointId : SeLe4n.ObjId} {caller : Se
             have S2 := RecordsStep.storeTcbIpcStateAndMessage F1.invExt hRdy
               (fun x hx => .inl (F1.notParked (receiveHead_notParked hQ hEpO hHead) x hx))
             obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hRdy
-            have F3 := RecordsFrame.wakeThread st2 receiver c S2.invExt (fun y hy => by
+            have F3 := RecordsCoreFrame.wakeThread st2 receiver c S2.invExt (fun y hy => by
               rw [hx] at hy; cases hy; simp)
             split
             · intro _ h; cases h
@@ -121,9 +121,9 @@ theorem endpointCallOnCore_callerParked {endpointId : SeLe4n.ObjId} {caller : Se
               · intro _ h; cases h
               · rename_i st5 hLink
                 have F5 := RecordsFrame.linkServerStashedReply S4.invExt hLink
-                have F6 := RecordsFrame.removeRunnableOnCore st5 caller c F5.invExt
+                have F6 := RecordsCoreFrame.removeRunnableOnCore st5 caller c F5.invExt
                 intro _ _
-                exact (P4.frame F5).frame F6
+                exact (P4.frame F5).coreFrame F6
       · -- A call that links no reply: the caller ends `.Inactive`, as the suspend.
         split
         · intro _ h; cases h
@@ -140,7 +140,7 @@ theorem endpointCallOnCore_callerParked {endpointId : SeLe4n.ObjId} {caller : Se
             have S2 := RecordsStep.storeTcbReceiveComplete F1.invExt hRC
               (fun x hx => F1.notParked (receiveHead_notParked hQ hEpO hHead) x hx)
             obtain ⟨x, -, hx⟩ := modifyTcb_getTcb?_self F1.invExt hRC
-            have F3 := RecordsFrame.wakeThread st2 receiver c S2.invExt (fun y hy => by
+            have F3 := RecordsCoreFrame.wakeThread st2 receiver c S2.invExt (fun y hy => by
               rw [hx] at hy; cases hy; simp)
             intro _ _
             exact FaultParkedAt.descheduleInactiveAfterCall _ caller _ c F3.invExt
@@ -153,9 +153,9 @@ theorem endpointCallOnCore_callerParked {endpointId : SeLe4n.ObjId} {caller : Se
           have F1 := RecordsCoreFrame.endpointQueueEnqueue hInv hEnq
           have S2 := RecordsStep.storeTcbIpcStateAndMessage F1.invExt hBlk
             (fun _ _ => .inr (by simp))
-          have F3 := RecordsFrame.removeRunnableOnCore st2 caller c S2.invExt
+          have F3 := RecordsCoreFrame.removeRunnableOnCore st2 caller c S2.invExt
           intro _ _
-          exact ((FaultParkedAt.of_store F1.invExt hBlk (by simp)).frame F3).frame
+          exact ((FaultParkedAt.of_store F1.invExt hBlk (by simp)).coreFrame F3).frame
             (RecordsFrame.recordSendCap _ caller payload.badge payload.grant payload.grantReply F3.invExt)
   · split <;> (intro _ h; cases h)
 
@@ -232,8 +232,8 @@ theorem recordPendingFault {st : SystemState} {t : SeLe4n.ThreadId} (tf : Thread
 /-- **The fail-closed suspend** parks the thread `.Inactive`. -/
 theorem faultSuspendOnCore (st : SystemState) (t : SeLe4n.ThreadId) (c : CoreId)
     (hInv : st.objects.invExt) : RecordsStep st (_root_.SeLe4n.Kernel.faultSuspendOnCore st t c) :=
-  (of_frame (RecordsFrame.removeRunnableOnCore st t c hInv)).trans
-    (updateTcb _ t (RecordsFrame.removeRunnableOnCore st t c hInv).invExt
+  (of_coreFrame (RecordsCoreFrame.removeRunnableOnCore st t c hInv)).trans
+    (updateTcb _ t (RecordsCoreFrame.removeRunnableOnCore st t c hInv).invExt
       fun _ _ => TcbStaysParked.of_parked (.inl rfl))
 
 /-- The suspend and the record. -/

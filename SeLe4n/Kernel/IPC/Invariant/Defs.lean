@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Scheduler.Operations
 import SeLe4n.Kernel.IPC.DualQueue
+import SeLe4n.Kernel.IPC.WaitRing.Held
 
 namespace SeLe4n.Kernel
 
@@ -526,18 +527,29 @@ theorem tcb_preserved_through_endpoint_store
 -- WS-G7/F-P11, WS-WQ: the wait rings' consistency invariant
 -- ============================================================================
 
-/-- WS-WQ: **the object a thread waits on through the shared wait-queue
-links**: the notification it waits on, or the endpoint it sends, calls or
-receives on.  Every wait queue is a ring through the same four TCB links
-(`waitPrev` / `waitNext` and the run-leader pair), as seL4 MCS threads its
-endpoint and notification queues through one `tcbEPNext` / `tcbEPPrev` pair,
-so a thread is on at most one ring and this is which. -/
-def _root_.SeLe4n.Model.ThreadIpcState.ringWait? : ThreadIpcState → Option SeLe4n.ObjId
-  | .blockedOnNotification o => some o
-  | .blockedOnSend o => some o
-  | .blockedOnReceive o => some o
-  | .blockedOnCall o => some o
-  | _ => none
+/-- **A run write keeps what a wait ring holds of a thread**: the pair and the
+run core kept, or the thread queued or ready before and its pair cleared once
+off every run queue — neither of which a ring holds. -/
+theorem _root_.SeLe4n.Model.TCB.RunPairStep.ringHeld_codes {tx ty : TCB} (h : tx.RunPairStep ty)
+    (hI : tx.ipcState = ty.ipcState) :
+    tx.ringHeld.waitPrevCode = ty.ringHeld.waitPrevCode ∧
+      tx.ringHeld.waitNextCode = ty.ringHeld.waitNextCode := by
+  rcases h with ⟨hp, hn, hc⟩ | ⟨hq | hr, hpost⟩
+  · unfold TCB.ringHeld TCB.waitPrevCode TCB.waitNextCode
+    simp only [hI, hc, hp, hn]; exact ⟨trivial, trivial⟩
+  · rw [TCB.ringHeld_of_queued hq]
+    by_cases hu : SeLe4n.Kernel.Concurrency.numCores ≤ tx.runCoreCode
+    · exact TCB.ringHeld_codes_of_zero (hpost hu).1 (hpost hu).2
+    · rw [TCB.ringHeld_of_queued (Nat.not_le.mp hu)]; exact ⟨rfl, rfl⟩
+  · have hn : ty.ipcState.ringWait? = none := by rw [hr]; rfl
+    rw [TCB.ringHeld_of_not_waiting hn, TCB.ringHeld_of_not_waiting (by rw [hI]; exact hn)]
+    exact ⟨rfl, rfl⟩
+
+/-- WS-WQ WQ3.3: a thread is on a ring exactly when it waits on one. -/
+theorem _root_.SeLe4n.Model.ThreadIpcState.onRing_iff (s : ThreadIpcState) :
+    WaitRing.OnRing s ↔ ∃ oid, s.ringWait? = some oid := by
+  cases s <;> simp [WaitRing.OnRing, ThreadIpcState.ringWait?]
+
 
 /-- WS-WQ: **the object a waiter names holds its ring, on the waiter's side**:
 a notification for a thread waiting on a notification, and for a thread
@@ -603,13 +615,29 @@ theorem waitRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64} (h0 : 
     List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_, by simp⟩
   simp only [List.not_mem_nil, false_iff, not_exists, not_and]
   exact fun tcb hT => hNo _ tcb hT
+/-- WS-WQ WQ3.3: the thread a join onto a ring reads its neighbours off waits
+on that ring. -/
+theorem waitRing.joinOnRing {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hR : waitRing st oid h q) (w : WaitRing.Word) :
+    WaitRing.JoinOnRing st.objects h w :=
+  WaitRing.JoinOnRing.of_mem hR.inv (fun x hx t ht => by
+    obtain ⟨tcb, hT, hB⟩ := (hR.mem x).mp hx
+    rw [ht] at hT; cases hT
+    exact (ThreadIpcState.onRing_iff _).mpr ⟨oid, hB⟩) w
+
 
 /-- WS-G7, WS-ZA ZA4.4, WS-WQ: **the wait queues are rings through the TCBs,
 holding exactly the threads waiting on them.**  Each notification and each
 endpoint names its first waiter, and its ring holds every thread waiting on it
 and no other (`waitRing`); the object a waiter names is in the store and holds
 its ring on the waiter's side (`ThreadIpcState.ringHolderFits`); a thread
-waiting on nothing holds no wait-queue link.
+waiting on nothing and queued to run nowhere holds no link.
+
+WS-WQ WQ3.3: **the run queue shares the wait pair** (`TCB.runPrevCode`), as
+seL4-MCS's `tcbSchedPrev`/`tcbSchedNext` are its `tcbEPPrev`/`tcbEPNext`, so a
+waiter is on no run queue (the last clause): a ring write never moves a run
+link, and a run write never moves a ring link.  Only a ready thread is queued
+to run and only a blocked one waits, which is what keeps the two apart.
 
 So a signal wakes the highest-priority waiter, the longest waiting among
 equals, and a rendezvous takes the highest-priority partner; a wait, send,
@@ -630,9 +658,14 @@ def waitRingsConsistent (st : SystemState) : Prop :=
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.ipcState.ringWait? = none →
+    SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode →
     tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0) ∧
   (∀ (oid : SeLe4n.ObjId) (ep : Endpoint),
-    st.objects[oid]? = some (.endpoint ep) → ∃ q, waitRing st oid ep.waitHeadCode q)
+    st.objects[oid]? = some (.endpoint ep) → ∃ q, waitRing st oid ep.waitHeadCode q) ∧
+  (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
+    st.objects[tid.toObjId]? = some (.tcb tcb) →
+    tcb.ipcState.ringWait? = some oid →
+    SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode)
 
 /-- **Every stored thread's code fits a ring link** (`WaitRing.Fits`): what a
 ring insertion needs of the thread it links in, whose code it stores in a
@@ -647,7 +680,7 @@ theorem waitRingsConsistent.holderRing {st : SystemState} (h : waitRingsConsiste
     (hH : obj.isRingHolder) : ∃ q, waitRing st oid obj.ringHeadCode q := by
   cases obj with
   | notification n => exact h.1 oid n hO
-  | endpoint e => exact h.2.2.2 oid e hO
+  | endpoint e => exact h.2.2.2.1 oid e hO
   | _ => exact absurd hH (by simp [KernelObject.isRingHolder])
 
 /-- The invariant from its three facts, the rings read off every ring holder
@@ -659,9 +692,13 @@ theorem waitRingsConsistent.intro {st : SystemState}
       st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.ipcState.ringWait? = some oid →
       ∃ obj, st.objects[oid]? = some obj ∧ tcb.ipcState.ringHolderFits obj)
     (hO : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB), st.objects[tid.toObjId]? = some (.tcb tcb) →
-      tcb.ipcState.ringWait? = none → tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0) :
+      tcb.ipcState.ringWait? = none → SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode →
+      tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0)
+    (hU : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (oid : SeLe4n.ObjId),
+      st.objects[tid.toObjId]? = some (.tcb tcb) → tcb.ipcState.ringWait? = some oid →
+      SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode) :
     waitRingsConsistent st :=
-  ⟨fun oid _ hN => hR oid _ hN trivial, hW, hO, fun oid _ hE => hR oid _ hE trivial⟩
+  ⟨fun oid _ hN => hR oid _ hN trivial, hW, hO, fun oid _ hE => hR oid _ hE trivial, hU⟩
 
 /-- The ring a notification holds. -/
 theorem waitRingsConsistent.ntfnRing {st : SystemState} (h : waitRingsConsistent st)
@@ -673,7 +710,7 @@ theorem waitRingsConsistent.ntfnRing {st : SystemState} (h : waitRingsConsistent
 theorem waitRingsConsistent.epRing {st : SystemState} (h : waitRingsConsistent st)
     {oid : SeLe4n.ObjId} {ep : Endpoint} (hE : st.objects[oid]? = some (.endpoint ep)) :
     ∃ q, waitRing st oid ep.waitHeadCode q :=
-  h.2.2.2 oid ep hE
+  h.2.2.2.1 oid ep hE
 
 /-- The object a waiter names holds its ring on its side. -/
 theorem waitRingsConsistent.holder {st : SystemState} (h : waitRingsConsistent st)
@@ -693,12 +730,29 @@ theorem waitRingsConsistent.fits_notification {st : SystemState} (h : waitRingsC
   rw [hN] at hO; cases hO
   revert hF; cases ty.ipcState <;> simp [ThreadIpcState.ringHolderFits]
 
-/-- A thread waiting on nothing holds no wait-queue link. -/
+/-- A thread waiting on nothing and queued nowhere holds no link. -/
 theorem waitRingsConsistent.offRing {st : SystemState} (h : waitRingsConsistent st)
     {tid : SeLe4n.ThreadId} {tcb : TCB} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
-    (hNW : tcb.ipcState.ringWait? = none) :
+    (hNW : tcb.ipcState.ringWait? = none)
+    (hNQ : SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode) :
     tcb.waitPrevCode = 0 ∧ tcb.waitNextCode = 0 :=
-  h.2.2.1 tid tcb hT hNW
+  h.2.2.1 tid tcb hT hNW hNQ
+
+/-- WS-WQ WQ3.3: **a waiter is on no run queue**, so the pair it holds is its
+ring's. -/
+theorem waitRingsConsistent.unqueued {st : SystemState} (h : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} {oid : SeLe4n.ObjId}
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) (hW : tcb.ipcState.ringWait? = some oid) :
+    SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode :=
+  h.2.2.2.2 tid tcb oid hT hW
+
+/-- A ring waiter's record is the record its ring holds: it is on no run queue
+(`waitRingsConsistent.unqueued`), so its shared pair is the ring's. -/
+theorem waitRingsConsistent.ringHeld_eq {st : SystemState} (h : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} {oid : SeLe4n.ObjId}
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) (hW : tcb.ipcState.ringWait? = some oid) :
+    tcb.ringHeld = tcb :=
+  TCB.ringHeld_of_held hW (h.unqueued hT hW)
 
 /-- A thread waiting on a notification waits on it through its ring. -/
 @[simp] theorem _root_.SeLe4n.Model.ThreadIpcState.ringWait?_blockedOnNotification (o : SeLe4n.ObjId) :
@@ -744,6 +798,41 @@ theorem waitRing.mem_of_waits {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt6
     (hB : tcb.ipcState.ringWait? = some oid) : tid.word ∈ q :=
   (hq.2 tid.word).mpr ⟨tcb, hT, hB⟩
 
+/-- WS-WQ WQ3.3: **a ring holds its members' pairs**: each waits on the ring's
+object, so it is on no run queue. -/
+theorem waitRing.heldAt {st : SystemState} (hC : waitRingsConsistent st) {oid : SeLe4n.ObjId}
+    {h : UInt64} {q : List WaitRing.Word} (hq : waitRing st oid h q) {x : WaitRing.Word}
+    (hx : x ∈ q) : WaitRing.HeldAt st.objects x := by
+  intro tcb hT
+  obtain ⟨tcb', hT', hW⟩ := (hq.2 x).mp hx
+  rw [hT] at hT'; cases hT'
+  exact ⟨by rw [hW]; rfl, hC.2.2.2.2 (SeLe4n.ThreadId.ofObjId (WaitRing.keyOf x)) tcb oid hT hW⟩
+
+/-- WS-WQ WQ3.3: a thread waiting on a ring has its pair held by it. -/
+theorem waitRingsConsistent.heldAt_of_waits {st : SystemState} (hC : waitRingsConsistent st)
+    {tid : SeLe4n.ThreadId} {tcb : TCB} {oid : SeLe4n.ObjId}
+    (hT : st.objects[tid.toObjId]? = some (.tcb tcb)) (hW : tcb.ipcState.ringWait? = some oid) :
+    WaitRing.HeldAt st.objects tid.word := fun x hx => by
+  have hx' : st.objects[tid.toObjId]? = some (.tcb x) := hx
+  rw [hT] at hx'; cases hx'
+  exact ⟨by rw [hW]; rfl, hC.unqueued hT hW⟩
+
+/-- WS-WQ WQ3.3: a write of no thread keeps whether a ring holds a thread's pair. -/
+theorem WaitRing.HeldAt.of_tcbAt {o o' : SeLe4n.Model.ObjectStore} {w : WaitRing.Word}
+    (h : WaitRing.HeldAt o w)
+    (hA : ∀ x, o'[WaitRing.keyOf w]? = some (.tcb x) → o[WaitRing.keyOf w]? = some (.tcb x)) :
+    WaitRing.HeldAt o' w := fun x hx => h x (hA x hx)
+
+theorem WaitRing.HeldAt.storeObject_nonTcb {st st' : SystemState} {id : SeLe4n.ObjId}
+    {obj : KernelObject} (hNew : ∀ t, obj ≠ .tcb t) (hInv : st.objects.invExt)
+    (hS : storeObject id obj st = .ok ((), st')) {w : WaitRing.Word}
+    (h : WaitRing.HeldAt st.objects w) : WaitRing.HeldAt st'.objects w :=
+  h.of_tcbAt fun x hx => by
+    by_cases hk : WaitRing.keyOf w = id
+    · rw [hk, storeObject_objects_eq st st' id obj hInv hS] at hx
+      cases hx; exact absurd rfl (hNew x)
+    · rwa [storeObject_objects_ne st st' id _ obj hk hInv hS] at hx
+
 /-- A thread blocked on a notification is in its ring. -/
 theorem waitRing.mem_of_blocked {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
     {q : List WaitRing.Word} (hq : waitRing st oid h q)
@@ -766,6 +855,115 @@ theorem removeLinks_get_of_not_waiter {st : SystemState} {oid : SeLe4n.ObjId}
       obtain ⟨tcb, hT, hb⟩ := (hq.2 _).mp hm
       exact hk tcb hT hb
     exact WaitRing.removeLinks_get_of_not_mem hq.1 (fun x hx => hq.live hx) ht hy h0
+/-- WS-WQ WQ3.3: **a removal from a ring leaves every queued thread as it
+was**: a thread on a run queue waits on no ring (`waitRingsConsistent`'s last
+clause), so the removal writes nothing of it, and the run links it holds in the
+shared pair stay. -/
+theorem waitRingsConsistent.removeLinks_get_queued {st : SystemState}
+    (hInv : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : WaitRing.Word} (ht : t ∈ q)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    (WaitRing.removeLinks st.objects h t)[k]? = st.objects[k]? :=
+  removeLinks_get_of_not_waiter hq ht k fun tcb hT hB => by
+    rw [hPre] at hT; cases hT
+    have := hInv.unqueued (tid := SeLe4n.ThreadId.ofObjId k) hPre hB
+    omega
+
+/-- WS-WQ WQ3.3: the same, for a removal applied to a table `o` whose ring
+members hold the links and priority they hold in `st` (`hM`: an endpoint or
+notification stored in between, a waiter's state written): the removal walks
+the ring `st` holds, so it writes no thread `st` holds queued. -/
+theorem waitRingsConsistent.removeLinks_get_queued_of_members {st : SystemState}
+    (hInv : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : WaitRing.Word} (ht : t ∈ q)
+    {o : SeLe4n.Model.ObjectStore}
+    (hM : ∀ x ∈ q, ∀ ty, st.objects[WaitRing.keyOf x]? = some (.tcb ty) →
+      ∃ tx, o[WaitRing.keyOf x]? = some (.tcb tx) ∧ WaitRing.SameRingFields tx ty)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) :
+    (WaitRing.removeLinks o h t)[k]? = o[k]? := by
+  by_cases h0 : k.word = 0
+  · have hk0 : k = WaitRing.keyOf 0 := by cases k; cases h0; rfl
+    subst hk0; exact WaitRing.removeLinks_get_zero _ _ _
+  · have hy : k.word ∉ q := fun hm => by
+      obtain ⟨tcb, hT, hb⟩ := (hq.2 _).mp hm
+      have hT' : st.objects[k]? = some (.tcb tcb) := hT
+      rw [hPre] at hT'; cases hT'
+      have := hInv.unqueued (tid := SeLe4n.ThreadId.ofObjId k) hPre hb
+      omega
+    have hl : ∀ x ∈ q, WaitRing.Live o x := fun x hx =>
+      let ⟨hx0, y, hy⟩ := hq.live hx
+      let ⟨tx, htx, _⟩ := hM x hx y hy
+      ⟨hx0, tx, htx⟩
+    have hi : WaitRing.Inv (WaitRing.view o h) q :=
+      hq.1.view_ringFields (fun x hx => hq.live hx) hM
+    exact WaitRing.removeLinks_get_of_not_mem hi hl ht hy h0
+
+/-- WS-WQ WQ3.3: **the thread a join reads its neighbours off leads its
+priority run**: the insertion point is the first waiter of lower priority, and
+the first waiter where there is none, so both are run leaders. -/
+theorem _root_.SeLe4n.Kernel.WaitRing.insertJoin_mem_leaders {o : SeLe4n.Model.ObjectStore}
+    {h : WaitRing.Word} {q : List WaitRing.Word}
+    (hi : WaitRing.Inv (WaitRing.view o h) q) (h0 : h ≠ 0) (t : WaitRing.Word) :
+    (if WaitRing.insertPoint o h t ≠ 0 then WaitRing.insertPoint o h t else h) ∈
+      WaitRing.leaders (WaitRing.prioAt o) q := by
+  cases q with
+  | nil => exact absurd (by simpa [WaitRing.view] using hi.head) h0
+  | cons a r =>
+    have hw := WaitRing.walk_eq_find hi (List.cons_ne_nil a r) (WaitRing.prioAt o t)
+    have hp : WaitRing.insertPoint o h t =
+        ((a :: r).find? (fun x => decide (WaitRing.prioAt o x < WaitRing.prioAt o t))).getD 0 := by
+      unfold WaitRing.insertPoint
+      rw [WaitRing.walkO_eq o h]
+      have hh : (WaitRing.view o h).head = h := rfl
+      rw [← hh]; exact congrArg (·.getD 0) hw
+    rw [← WaitRing.find_leaders] at hp
+    by_cases hb : WaitRing.insertPoint o h t ≠ 0
+    · rw [ite_eq_left hb]
+      revert hb; rw [hp]
+      cases hf : (WaitRing.leaders (WaitRing.prioAt o) (a :: r)).find?
+          (fun x => decide (WaitRing.prioAt o x < WaitRing.prioAt o t)) with
+      | none => intro hb; exact absurd rfl hb
+      | some x => intro _; exact List.mem_of_find?_eq_some hf
+    · rw [ite_eq_right hb]
+      have ha : h = a := by simpa [WaitRing.view] using hi.head
+      rw [ha]; exact List.mem_cons_self
+
+/-- WS-WQ WQ3.3: **a join leaves every queued thread as it was**: it writes
+the joining thread, the thread it joins before, that thread's predecessor and
+its run's previous leader, all members of the ring but the first, and a member
+of a ring waits on it, so is on no run queue.  Stated, like the removal, over
+a table `o` whose ring members hold what they hold in `st`. -/
+theorem waitRingsConsistent.insertLinks_get_queued_of_members {st : SystemState}
+    (hInv : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (hq : waitRing st oid h q) (t : WaitRing.Word)
+    {o : SeLe4n.Model.ObjectStore}
+    (hM : ∀ x ∈ q, ∀ ty, st.objects[WaitRing.keyOf x]? = some (.tcb ty) →
+      ∃ tx, o[WaitRing.keyOf x]? = some (.tcb tx) ∧ WaitRing.SameRingFields tx ty)
+    {k : SeLe4n.ObjId} {t0 : TCB} (hPre : st.objects[k]? = some (.tcb t0))
+    (hQ : t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) (hkt : k.word ≠ t) :
+    (WaitRing.insertLinks o h t (WaitRing.insertPoint o h t))[k]? = o[k]? := by
+  have hk : k = WaitRing.keyOf k.word := by cases k; rfl
+  by_cases h0 : k.word = 0
+  · rw [hk, h0]; exact WaitRing.insertLinks_get_zero _ _ _ _
+  have hy : k.word ∉ q := fun hm => by
+    obtain ⟨tcb, hT, hb⟩ := (hq.2 _).mp hm
+    have hT' : st.objects[k]? = some (.tcb tcb) := hT
+    rw [hPre] at hT'; cases hT'
+    have := hInv.unqueued (tid := SeLe4n.ThreadId.ofObjId k) hPre hb
+    omega
+  have hi : WaitRing.Inv (WaitRing.view o h) q :=
+    hq.1.view_ringFields (fun x hx => hq.live hx) hM
+  have hLq : ∀ x ∈ WaitRing.leaders (WaitRing.prioAt o) q, x ∈ q := fun x hx =>
+    (WaitRing.leaders_sublist q).subset hx
+  rw [hk]
+  refine WaitRing.insertLinks_get_off hkt (fun hh e => ?_) (fun hh e => ?_) (fun hh _ e => ?_)
+  · exact hy (e ▸ hLq _ (WaitRing.insertJoin_mem_leaders hi hh t))
+  · have hc := hLq _ (WaitRing.insertJoin_mem_leaders hi hh t)
+    exact hy (e ▸ (SeLe4n.Kernel.LinkedQueue.ring_links_mem hi.ring hc).2)
+  · have hc := WaitRing.insertJoin_mem_leaders hi hh t
+    exact hy (e ▸ hLq _ (SeLe4n.Kernel.LinkedQueue.ring_links_mem hi.lring hc).2)
 
 /-- The ring's word is its first waiter, `0` for an empty ring. -/
 theorem waitRing.head {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
@@ -804,6 +1002,32 @@ theorem waitRing.waitHead_mem {st : SystemState} {oid : SeLe4n.ObjId}
     rw [hH] at this
     exact this (by cases hd; simp_all)
   rw [← hc]; exact h.word_mem (hc ▸ hd0)
+
+/-- WS-WQ WQ3.3: a ring's first waiter and the waiter an insertion joins before
+have their pairs held by the ring. -/
+theorem waitRingsConsistent.heldAt_head {st : SystemState} (hC : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {h : UInt64} {q : List WaitRing.Word} (hq : waitRing st oid h q)
+    (h0 : h ≠ 0) : WaitRing.HeldAt st.objects h :=
+  hq.heldAt hC (hq.word_mem h0)
+
+theorem waitRingsConsistent.heldAt_insertPoint {st : SystemState} (hC : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {h : UInt64} {q : List WaitRing.Word} (hq : waitRing st oid h q)
+    (h0 : h ≠ 0) (t : WaitRing.Word) (hb : WaitRing.insertPoint st.objects h t ≠ 0) :
+    WaitRing.HeldAt st.objects (WaitRing.insertPoint st.objects h t) :=
+  (WaitRing.insertPoint_eq_zero_or_mem hq.1 h0 t).elim (fun e => absurd e hb) (hq.heldAt hC)
+
+/-- WS-WQ WQ3.3: **the threads a join beside `h` reads the pair of have their
+pairs held by the ring**: the first waiter and the waiter the insertion joins
+before, whose predecessor link the join reads (`ringJoinNeighbours`). -/
+def WaitRing.JoinHeld (o : SeLe4n.Model.ObjectStore) (h t : WaitRing.Word) : Prop :=
+  h ≠ 0 → WaitRing.HeldAt o h ∧
+    (WaitRing.insertPoint o h t ≠ 0 → WaitRing.HeldAt o (WaitRing.insertPoint o h t))
+
+/-- A consistent ring's join reads only pairs the ring holds. -/
+theorem waitRingsConsistent.joinHeld {st : SystemState} (hC : waitRingsConsistent st)
+    {oid : SeLe4n.ObjId} {h : UInt64} {q : List WaitRing.Word} (hq : waitRing st oid h q)
+    (t : WaitRing.Word) : WaitRing.JoinHeld st.objects h t := fun h0 =>
+  ⟨hC.heldAt_head hq h0, hC.heldAt_insertPoint hq h0 t⟩
 
 /-- A waiter's two wait-queue neighbours are in its ring. -/
 theorem waitRing.links_mem {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
@@ -1620,8 +1844,8 @@ theorem default_waitRingsConsistent :
   have h : ∀ oid : SeLe4n.ObjId, (default : SystemState).objects[oid]? = none := by
     intro oid
     exact SystemState.default_objects_getElem? oid
-  refine ⟨fun oid ntfn hObj => ?_, fun tid tcb _ hObj _ => ?_, fun tid tcb hObj _ => ?_,
-    fun oid ep hObj => ?_⟩
+  refine ⟨fun oid ntfn hObj => ?_, fun tid tcb _ hObj _ => ?_, fun tid tcb hObj _ _ => ?_,
+    fun oid ep hObj => ?_, fun tid tcb _ hObj _ => ?_⟩
   all_goals (rw [h] at hObj; exact absurd hObj (by simp))
 
 /-! ### WS-G7: Preservation path for `waitRingsConsistent`

@@ -46,8 +46,7 @@ time (`WaitRing.removeLinks`). -/
 
 Refused when the endpoint is missing or another object (`objectNotFound`,
 `invalidCapability 0`), when the thread is missing, when it is not ready
-(`alreadyWaiting`), when it already holds a ring link (`illegalState`: a thread
-on no queue holds none), and when the other side waits (`illegalState`: the
+(`alreadyWaiting`), and when the other side waits (`illegalState`: the
 caller meets a waiter of the other side rather than queueing behind it, so one
 side waits at a time).  The endpoint's word is read before any write: the new
 first waiter is the newcomer when the ring was empty or the newcomer outranks
@@ -64,8 +63,6 @@ def endpointQueueEnqueue
       | some tcb =>
           if tcb.ipcState ≠ .ready then
             .error .alreadyWaiting
-          else if tcb.waitNextCode ≠ 0 then
-            .error .illegalState
           else if ep.waitHeadCode ≠ 0 ∧ ep.receiversWait ≠ isReceiveQ then
             .error .illegalState
           else
@@ -439,8 +436,6 @@ theorem endpointQueueEnqueue_ringWrite {endpointId : SeLe4n.ObjId} {isReceiveQ :
         · cases hStep
         split at hStep
         · cases hStep
-        split at hStep
-        · cases hStep
         cases hS : storeObject endpointId _ st with
         | error e => rw [hS] at hStep; cases hStep
         | ok p =>
@@ -661,15 +656,6 @@ theorem endpointQueueRemove_getTcb_upToReg
     ∃ ot', st'.objects[a]? = some (.tcb ot') ∧
       ot.registerContext = ot'.registerContext :=
   endpointQueueRemove_getTcb_upToField TCB.registerContext (fun _ _ _ _ _ => rfl)
-    endpointId isReceiveQ tid st st' hInv h a ot ha
-
-theorem endpointQueueRemove_getTcb_upToPlacement
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
-    (a : SeLe4n.ObjId) (ot : TCB) (ha : st.objects[a]? = some (.tcb ot)) :
-    ∃ ot', st'.objects[a]? = some (.tcb ot') ∧ ot.placement = ot'.placement :=
-  endpointQueueRemove_getTcb_upToField TCB.placement (fun _ _ _ _ _ => rfl)
     endpointId isReceiveQ tid st st' hInv h a ot ha
 
 /-- An object of a kind the removal never writes (no TCB, no endpoint) is kept,

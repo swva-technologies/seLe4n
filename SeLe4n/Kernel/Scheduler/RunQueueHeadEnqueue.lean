@@ -120,6 +120,26 @@ theorem runEnqueueHeadOnCore_objectsAgreeOffRunLinks (st : SystemState) (c : Cor
   · exact runEnqueueHeadAdmitted_objectsAgreeOffRunLinks st c t p
   · exact .of_objects_eq rfl
 
+/-- WS-WQ WQ3.3: a head enqueue of a thread queued or ready is a run step. -/
+theorem runEnqueueHeadAdmitted_objectsRunStep {st : SystemState} {c : CoreId}
+    {t : SeLe4n.ThreadId} (p : SeLe4n.Priority) (hR : st.runQueueRefinedOnCore c)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready) :
+    objectsRunStep (st.runEnqueueHeadAdmitted c t p) st := by
+  have h := runEnqueueHeadAdmitted_objects st c t p
+  split at h
+  · exact .of_objects_eq h
+  · exact .congr h rfl (runAppendLinks_objectsRunStep p hR hT)
+
+theorem runEnqueueHeadOnCore_objectsRunStep {st : SystemState} {c : CoreId}
+    {t : SeLe4n.ThreadId} (p : SeLe4n.Priority) (hR : st.runQueueRefinedOnCore c)
+    (hT : ∀ x, st.objects[t.toObjId]? = some (.tcb x) →
+      x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores ∨ x.ipcState = .ready) :
+    objectsRunStep (st.runEnqueueHeadOnCore c t p) st := by
+  unfold runEnqueueHeadOnCore; split
+  · exact runEnqueueHeadAdmitted_objectsRunStep p hR hT
+  · exact .refl _
+
 theorem runEnqueueHeadOnCore_objects_invExt (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (hInv : st.objects.invExt) :
     (st.runEnqueueHeadOnCore c t p).objects.invExt := by
@@ -232,7 +252,7 @@ theorem runPrependOnCore_runQueueEndsOnCore (st : SystemState) (c c' : CoreId)
 queue in agreement with the threads. -/
 theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     {p : SeLe4n.Priority} (hR : st.runQueueRefined)
-    (hT : (st.getTcb? t).isSome) (ht0 : t.val ≠ 0)
+    (hT : (st.getTcb? t).isSome) (ht0 : t.val ≠ 0) (hFit : t.word.toNat < 2 ^ 32)
     (hOther : ∀ c', c' ≠ c → (st.scheduler.runQueueOnCore c').contains t = false) :
     (st.runEnqueueHeadAdmitted c t p).runQueueRefined := by
   unfold runEnqueueHeadAdmitted
@@ -253,10 +273,10 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
     · subst h
       rw [ite_eq_left rfl, SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
         runPrependOnCore_runQueueOnCore]
-      exact (hR c').prepend hc ht0 (runAppendLinks_spliceLinks hR hTcb ht0 hc)
+      exact (hR c').prepend hc ⟨ht0, hFit⟩ (runAppendLinks_spliceLinks hR hTcb ht0 hFit hc)
     · rw [ite_eq_right h, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
         runPrependOnCore_runQueueOnCore st c c' t p]
-      exact (hR c').congr (runAppendLinks_runLinkOn_ne hR ht0 h (hOther c' h))
+      exact (hR c').congr (runAppendLinks_runLinkOn_ne hR ht0 hFit h (hOther c' h))
 
 /-- Every head enqueue keeps every core's queue in agreement with the threads. -/
 theorem runEnqueueHeadOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
@@ -266,7 +286,7 @@ theorem runEnqueueHeadOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n
   split
   · next h =>
     exact runEnqueueHeadAdmitted_refined hR (runEnqueueAdmits_isSome h) (runEnqueueAdmits_ne_zero h)
-      (runEnqueueAdmits_not_contains hR h)
+      (runEnqueueAdmits_fits h) (runEnqueueAdmits_not_contains hR h)
   · exact hR
 
 -- ============================================================================
