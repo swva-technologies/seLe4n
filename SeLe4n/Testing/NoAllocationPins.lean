@@ -111,7 +111,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.performSendDeliveredLong", 1),
   ("bignum", "SeLe4n.Kernel.performTakeCapsDelivered", 1),
   ("bignum", "SeLe4n.Kernel.performTakeCapsDeliveredLong", 1),
-  ("bignum", "SeLe4n.Kernel.recordRefusalWords", 1),
   ("bignum", "SeLe4n.Kernel.regMessageInfoWordCaps", 7),
   ("bignum", "SeLe4n.Kernel.replyRecvAfterReplyLegCode", 1),
   ("bignum", "SeLe4n.Kernel.replyRecvAfterReplyRouteOn", 1),

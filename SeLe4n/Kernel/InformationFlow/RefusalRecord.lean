@@ -453,6 +453,30 @@ theorem overwrite_eq (s : RefusalSlot) (c : CoreId) (subject : SeLe4n.ThreadId)
 
 end RefusalSlot
 
+/-- The ledger version's successor: one more, standing still at the word's top
+(`2 ^ 64 - 1`), so the version never wraps.  Word arithmetic, so it makes no
+number. -/
+@[inline] def refusalVersionSucc (v : UInt64) : UInt64 :=
+  let w := v + 1
+  if w = 0 then v else w
+
+/-- The successor counts below the word's top and stands still at it. -/
+theorem refusalVersionSucc_toNat (v : UInt64) :
+    (refusalVersionSucc v).toNat = min (v.toNat + 1) (2 ^ 64 - 1) := by
+  unfold refusalVersionSucc
+  dsimp only
+  have hv : v.toNat < 2 ^ 64 := v.toNat_lt
+  have hadd : (v + 1).toNat = (v.toNat + 1) % 2 ^ 64 := by
+    rw [UInt64.toNat_add, UInt64.toNat_one]
+  by_cases hm : v.toNat = 2 ^ 64 - 1
+  · have h : v + 1 = 0 := UInt64.toNat_inj.mp (by rw [hadd, hm]; rfl)
+    rw [ite_eq_left h]; omega
+  · have h : ¬ v + 1 = 0 := fun e => by
+      have := congrArg UInt64.toNat e
+      rw [hadd, Nat.mod_eq_of_lt (by omega)] at this
+      simp at this
+    rw [ite_eq_right h, hadd, Nat.mod_eq_of_lt (by omega)]; omega
+
 /-- WS-SM SM9.B.2: **the refusal ledger** — a saturating attempt counter, a
 bounded ring of recent attributed refusals, and a version that advances on
 every write.
@@ -484,8 +508,12 @@ structure RefusalLedger where
   /-- Advanced by **every** `recordRefusal`.  A monitor brackets a multi-call
       read with it, exactly as a trail read is bracketed by the drain
       generation — and unlike that generation it is needed even for a single
-      slot, because the ring's writes are what move a slot's content. -/
-  version : Nat
+      slot, because the ring's writes are what move a slot's content.  A
+      machine word that saturates at its top (`refusalVersionSucc`), as the
+      two counters do: it never wraps to a small value a monitor could mistake
+      for an earlier one, and a saturated version is past the bound the
+      status read serves, so its read is refused. -/
+  version : UInt64
 
 namespace RefusalLedger
 
@@ -555,7 +583,7 @@ def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal) : RefusalLed
     droppedCount :=
       if (L.slots.get L.nextSlot).occupied then refusalCountSucc L.droppedCount
       else L.droppedCount
-    version := L.version + 1 }
+    version := refusalVersionSucc L.version }
 
 /-- WS-SM SM9.B.2: the slot array with refusal `r`'s words written over slot
 `i` where it stands (`Array.modify`, `RefusalSlot.overwrite`).  Out of line,
@@ -581,7 +609,7 @@ written without building a record, a slot or an `Option`.  It is
   let dropped :=
     if (L.slots.get L.nextSlot).occupied then refusalCountSucc L.droppedCount
     else L.droppedCount
-  let version := L.version + 1
+  let version := refusalVersionSucc L.version
   { attemptCount := attempts
     slots := ⟨recordRefusalSlots L.slots.toArray next.val c subject domain sid d w0 w1 w2 w3 w4 target
         named receiver, by simp [recordRefusalSlots]⟩
@@ -648,7 +676,8 @@ identical refusals in the same slot hide a third, different one between
 them. -/
 @[simp] theorem refusalLedger_version_advances_on_record (L : RefusalLedger)
     (r : DeclassificationRefusal) :
-    (recordRefusal L r).version = L.version + 1 := rfl
+    (recordRefusal L r).version.toNat = min (L.version.toNat + 1) (2 ^ 64 - 1) :=
+  refusalVersionSucc_toNat L.version
 
 /-- WS-SM SM9.B.2 (**saturation**): the attempt counter counts below the
 ceiling and stands still at it — it never wraps to a small number, which is the
@@ -737,12 +766,13 @@ theorem refusalCounter_bound_is_structural :
 -- §5  SM9.B.2 — runs of refusals, and the read bracket
 -- ============================================================================
 
-/-- WS-SM SM9.B.2: a run of `n` refusals advances the version by exactly `n`. -/
+/-- WS-SM SM9.B.2: a run of `n` refusals advances the version by exactly `n`,
+up to the word's top, where it stands still. -/
 theorem foldl_recordRefusal_version (L : RefusalLedger)
     (rs : List DeclassificationRefusal) :
-    (rs.foldl recordRefusal L).version = L.version + rs.length := by
+    (rs.foldl recordRefusal L).version.toNat = min (L.version.toNat + rs.length) (2 ^ 64 - 1) := by
   induction rs generalizing L with
-  | nil => simp
+  | nil => have : L.version.toNat < 2 ^ 64 := L.version.toNat_lt; simp; omega
   | cons a t ih =>
     simp only [List.foldl_cons, List.length_cons, ih, refusalLedger_version_advances_on_record]
     omega
@@ -862,13 +892,19 @@ This is the property the trail's own token cannot supply: `status` moves on
 trail *drains*, so a ledger write is invisible to it and a monitor bracketing
 with it would assemble a hybrid record and never detect it
 (`auditStatus_does_not_detect_refusal_write`, `AuditRead.lean`, is that
-negative). -/
+negative).
+
+The first version must be one the status read serves (below `2 ^ 59`,
+`refusalStatusWord_fits_iff`): a monitor that got an answer knows it.  A version
+past that bound is refused, so it is never the first half of a bracket. -/
 theorem refusalRead_bracketed_detects_overwrite (L : RefusalLedger)
     (rs : List DeclassificationRefusal)
+    (hServed : L.version.toNat < 2 ^ 59)
     (hSame : (rs.foldl recordRefusal L).version = L.version) :
     rs = [] ∧ rs.foldl recordRefusal L = L := by
   have hLen : rs.length = 0 := by
     have := foldl_recordRefusal_version L rs
+    rw [hSame] at this
     omega
   have hNil : rs = [] := List.eq_nil_of_length_eq_zero hLen
   exact ⟨hNil, by rw [hNil]; rfl⟩
