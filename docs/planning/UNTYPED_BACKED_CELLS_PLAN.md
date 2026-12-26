@@ -12,8 +12,7 @@
 > **Rows**: numbered in the order they are implemented; a row consumes only
 > lower-numbered rows. UC6 and UC7 may run beside each other (§5); every
 > other pair runs in order.
-> **Decisions**: §3. D3, D4 and D7 decided; D2, D5, D6, D8 default taken;
-> D1 owner card open.
+> **Decisions**: §3. D1, D3, D4 and D7 decided; D2, D5, D6, D8 default taken.
 
 ## 1. The problem
 
@@ -103,13 +102,13 @@ Each fact is stated once, here, and the rows cite it by its letter.
 
 ## 3. Decisions
 
-- **D1. Where the records of page kinds live.** *Owner card open (refreshed
-  at `v0.37.202`).* A frame's or a child untyped's range is user memory, so its
+- **D1. Where the records of page kinds live.** *Decided by the owner
+  (2026-12-26).* A frame's or a child untyped's range is user memory, so its
   record (64 B today) cannot live in it. A page table's and a VSpace root's
   records are larger than their 4 KiB objects: each holds an 8 KiB entry array
   (`TableEntries`, 512 entries of a descriptor and a second word), and the
   descriptors are written a second time into the walked page. An ASID pool
-  is one word per entry (4 KiB) plus its headers. *Default:* **a table
+  is one word per entry (4 KiB) plus its headers. **Decided:** **a table
   carries its record in its own range, and its descriptors once**: the entry
   array splits into a page-aligned descriptor array, which is the page the
   MMU walks, and a side array of second words, so a map writes its
@@ -122,9 +121,8 @@ Each fact is stated once, here, and the rows cite it by its letter.
   untyped's free index on the first such carve and modelled in Lean, so
   `canAllocate` charges it. Device untypeds have no RAM to hold one, so their
   frame records come from a **fixed boot pool** with a Lean-visible count. The
-  alternative on the card keeps the tables at seL4's 4 KiB in the ABI and puts
-  every page-kind record, the 8 KiB arrays included, in per-untyped metadata
-  ranges.
+  alternative not taken kept the tables at seL4's 4 KiB in the ABI and put
+  every page-kind record in per-untyped metadata ranges.
 - **D2. A reset or a zero over live cells.** *Default taken.* The rows make
   this unreachable by construction: own cells only (UC4), no store structure in
   a window (UC6), and only the object's own construction inside the context
@@ -288,7 +286,7 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 
 ### UC10 — Page kinds and device untypeds (D1)
 
-- **Work** (the default of D1; the card's other answer changes only this row).
+- **Work** (D1).
   - A page table and a VSpace root are carved as one range holding the
     header, the record and the side array, then the descriptor array the MMU
     walks, page aligned; the allocator's bump stops before it. The table's
@@ -360,7 +358,7 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 **Per kind.** Cells and bytes are `carve_cells` (F3), measured in the kernel
 heap, where an array past the largest small class is a run of whole pages. The
 charged size is D5's: the smallest power of two, at least 512 B, that holds the
-footprint and its range header. The tables' sizes are D1's default. seL4's
+footprint and its range header. The tables' sizes are D1's. seL4's
 sizes are its AArch64 MCS object sizes, to be re-read from its source at UC7.
 
 | Kind | Cells / bytes | Charged today | Charged (UC7) | seL4 |

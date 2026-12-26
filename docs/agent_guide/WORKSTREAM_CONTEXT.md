@@ -114,7 +114,7 @@ same cut, or the seam theorem does not elaborate).
 A carved object's cells move from the kernel's Lean heap into its untyped's
 memory, so a carve costs its region's bytes, as seL4's `Untyped_Retype` does,
 and the heap capacity check (`CarveRequest.heapAdmitted`) retires. Rows UC1–UC12
-and decisions D1–D8 (D3, D4 and D7 decided; D2, D5, D6 and D8 default taken; D1 owner card open) are in
+and decisions D1–D8 (D1, D3, D4 and D7 decided; D2, D5, D6 and D8 default taken) are in
 [`UNTYPED_BACKED_CELLS_PLAN.md`](../planning/UNTYPED_BACKED_CELLS_PLAN.md). It
 owns the heap-capacity row of `docs/REGISTERED_DEBT.md` table C, which UC11
 closes. UC6 to UC12 are scheduled right after WS-SX's SX53.3 and before SX53's
