@@ -597,13 +597,13 @@ theorem proofLayerInvariantBundle.tablesPresized {st : SystemState}
   h.bookkeepingAgrees.presized
 
 /-- WS-UC UC3: **a live object write never grows the store.**  In a state the
-bundle holds of, with at most `maxObjects` objects, a write at an id below
-`maxObjects` is the no-growth write. -/
+bundle holds of, a write at an id below `maxObjects` is the no-growth
+write. -/
 theorem proofLayerInvariantBundle.objects_insert_eq_insertNoResize {st : SystemState}
-    (h : proofLayerInvariantBundle st) (hS : st.objects.size ≤ SeLe4n.Model.maxObjects)
+    (h : proofLayerInvariantBundle st)
     (k : SeLe4n.ObjId) (hK : k.val < SeLe4n.Model.maxObjects) (v : KernelObject) :
     st.objects.insert k v = st.objects.insertNoResize k v :=
-  st.objects_insert_eq_insertNoResize h.tablesPresized hS k hK v
+  st.objects_insert_eq_insertNoResize h.tablesPresized k hK v
 
 /-- **A live state holds at most `maxObjects` objects** (`objectCountBounded`):
 the bookkeeping agreement bounds the index, and the object table holds as many

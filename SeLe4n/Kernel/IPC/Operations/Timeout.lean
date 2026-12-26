@@ -52,7 +52,7 @@ path) `.unbound`: a legitimate passive-server shape, and the correct one, since
 an unbound thread is unschedulable anyway.  Semantically this *is* a timeout in
 MCS terms — the budget the operation was issued on has been revoked — which is
 why it stages `Architecture.timeoutFrame` rather than minting a new error. -/
-def abortPendingIpcOnEndpoint
+noncomputable def abortPendingIpcOnEndpoint
     (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId)
@@ -100,6 +100,42 @@ def abortPendingIpcOnEndpoint
       match storeObject tid.toObjId (.tcb tcb') st1 with
       | .error e => .error e
       | .ok ((), st2) => .ok st2
+
+/-- WS-UC UC6: `abortPendingIpcOnEndpoint` as compiled: the thread was read
+where it is stored, so it is written over in place (`storeObjectPresent`). -/
+def abortPendingIpcOnEndpointImpl
+    (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId)
+    (st : SystemState) : Except KernelError SystemState :=
+  match endpointQueueRemove endpointId isReceiveQ tid st with
+  | .error e => .error e
+  | .ok st1 =>
+    match hL : lookupTcb st1 tid with
+    | none => .error .objectNotFound
+    | some tcb =>
+      let tcb' : TCB := ((TCB.setIpcState (TCB.setPendingFault { tcb with
+        pendingMessage := none,
+        timeoutBudget := none,
+        timedOut := true,
+        pendingReceiveReplyCode := 0 } none) .ready) : TCB).withReturnFrame
+          Architecture.timeoutFrame
+      match storeObjectPresent tid.toObjId (.tcb tcb') st1 (isSome_of_lookupTcb hL) with
+      | .error e => .error e
+      | .ok ((), st2) => .ok st2
+
+@[csimp] theorem abortPendingIpcOnEndpoint_eq_impl :
+    @abortPendingIpcOnEndpoint = @abortPendingIpcOnEndpointImpl := by
+  funext endpointId isReceiveQ tid st
+  unfold abortPendingIpcOnEndpoint abortPendingIpcOnEndpointImpl
+  cases endpointQueueRemove endpointId isReceiveQ tid st with
+  | error e => rfl
+  | ok st1 =>
+    simp only
+    symm
+    split
+    · next hL => simp only [hL]
+    · next tcb hL => simp only [hL, storeObjectPresent_eq]
 
 /-- WS-OD OD1.2: the abort preserves the object-store invariant — its two writes
 are `endpointQueueRemove` (which preserves it) and one TCB `storeObject` insert.

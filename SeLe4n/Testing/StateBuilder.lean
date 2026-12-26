@@ -201,13 +201,17 @@ private def lookupThreadPriority (objects : List (SeLe4n.ObjId × KernelObject))
   | some (_, .tcb tcb) => tcb.priority
   | _ => ⟨0⟩
 
-/-- A store holding `entries`, written in order into an empty store with room
-for 16 objects (it grows as it fills).  Test-only: defined here rather than
-beside the store's interface, so the kernel's compiled writes keep their own
-specialisations. -/
+/-- A store holding `entries`, written in order into an empty store with a
+slot for every id below 4096 and twice the largest id given.  The kernel never
+grows its store (WS-UC UC6: a carve is admitted only for a child id with a
+slot), so a test state, like the boot's, leaves room for the ids its carves
+draw.  Test-only: defined here rather than beside the store's interface, so the
+kernel's compiled writes keep their own specialisations. -/
 def _root_.SeLe4n.Model.ObjectStore.ofList (entries : List (SeLe4n.ObjId × KernelObject)) :
     ObjectStore :=
-  entries.foldl (fun acc kv => acc.insert kv.1 kv.2) (ObjectStore.empty 16 (by decide))
+  let top := entries.foldl (fun m kv => max m (kv.1.toNat + 1)) 0
+  entries.foldl (fun acc kv => acc.insert kv.1 kv.2)
+    (ObjectStore.empty (max 4096 (2 * top)) (Nat.le_trans (by decide) (Nat.le_max_left _ _)))
 
 /-- Materialize a full `SystemState` from the builder tables, before the run
 queue is populated. -/

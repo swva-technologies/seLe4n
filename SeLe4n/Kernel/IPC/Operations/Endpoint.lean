@@ -592,6 +592,15 @@ matches the store read where it is made and the `some` is never built. -/
     -- second time here is how the two could come to disagree.
     st.getTcb? tid
 
+/-- WS-UC UC6: a thread `lookupTcb` finds is held by the object table, the
+evidence a store over it (`storeObjectPresent`) takes. -/
+theorem isSome_of_lookupTcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : lookupTcb st tid = some t) : (st.objects[tid.toObjId]?).isSome = true := by
+  unfold lookupTcb at h
+  split at h
+  · cases h
+  · exact SystemState.isSome_of_getTcb? h
+
 /-- WS-ZA ZA4.5: two stores agreeing off the run-queue links look every thread
 up to the same TCB off those links. -/
 theorem lookupTcb_map_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
@@ -689,12 +698,12 @@ no `Option` carries the looked-up record; otherwise the specification's body. -/
     Except KernelError SystemState :=
   if tid.isReserved then .error .objectNotFound
   else
-  match st.getTcb? tid with
+  match hT : st.getTcb? tid with
   | some tcb =>
       if storeLeavesIndexAndTypes st tid.toObjId .tcb then
         .ok (st.modifyObject tid.toObjId (SystemState.mapTcbObject f))
       else
-      match storeObject tid.toObjId (.tcb (f tcb)) st with
+      match storeObjectPresent tid.toObjId (.tcb (f tcb)) st (SystemState.isSome_of_getTcb? hT) with
       | .error e => .error e
       | .ok ((), st') => .ok st'
   | none => .error .objectNotFound
@@ -705,23 +714,18 @@ no `Option` carries the looked-up record; otherwise the specification's body. -/
   by_cases hR : tid.isReserved = true
   · simp only [hR, ↓reduceIte]
   · simp only [hR, Bool.false_eq_true, ↓reduceIte]
-    cases hx : st.objects[tid.toObjId]? with
-    | none =>
-      have : st.getTcb? tid = none := by unfold SystemState.getTcb?; rw [hx]
-      rw [this]
-    | some o =>
-      cases o with
-      | tcb tcb =>
-        rw [(SystemState.getTcb?_eq_some_iff st tid tcb).mpr hx]
-        simp only []
-        by_cases hL : storeLeavesIndexAndTypes st tid.toObjId .tcb = true
-        · rw [ite_eq_left hL, storeObject_eq_of_leaves (obj := .tcb (f tcb)) hL]
-          simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hx]
-          rfl
-        · rw [ite_eq_right hL]
-      | _ =>
-        have : st.getTcb? tid = none := by unfold SystemState.getTcb?; rw [hx]
-        rw [this]
+    symm
+    split
+    · next tcb hT =>
+      have hx := (SystemState.getTcb?_eq_some_iff st tid tcb).mp hT
+      simp only [hT]
+      simp only [storeObjectPresent_eq]
+      by_cases hL : storeLeavesIndexAndTypes st tid.toObjId .tcb = true
+      · rw [ite_eq_left hL, storeObject_eq_of_leaves (obj := .tcb (f tcb)) hL]
+        simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hx]
+        rfl
+      · rw [ite_eq_right hL] <;> rfl
+    · next hT => rw [hT]
 
 /-- WS-ZA ZA4.7: a store that changes only `objects` still does after an
 in-place insert of an object of the kind already there.  WS-UC UC2: the check
@@ -4721,19 +4725,21 @@ def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
   | none, st => .ok st
   | some ⟨rid, r⟩, st =>
     let pc := r.prevCode
-    match st.getReply? rid with
+    match h0 : st.getReply? rid with
     | some r0 =>
-      match storeObject rid.toObjId
-          (.reply { r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
+      match storeObjectPresent rid.toObjId
+          (.reply { r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st
+          (SystemState.isSome_of_getReply? h0) with
       | .error e => .error e
       | .ok ((), st1) =>
         match SeLe4n.ReplyId.ofLinkCode pc with
         | none => .ok st1
         | some b =>
-          match st1.getReply? b with
+          match hb : st1.getReply? b with
           | some rb =>
-            match storeObject b.toObjId
-                (.reply { rb with nextFrameCode := 0, headOfCode := scId.word }) st1 with
+            match storeObjectPresent b.toObjId
+                (.reply { rb with nextFrameCode := 0, headOfCode := scId.word }) st1
+                (SystemState.isSome_of_getReply? hb) with
             | .error e => .error e
             | .ok ((), st') => .ok st'
           | none => .error .objectNotFound
@@ -4746,17 +4752,24 @@ def storeDonationHeadPopImpl (scId : SeLe4n.SchedContextId) :
   · rfl
   · rw [storeDonationHeadPop_some]
     simp only [storeDonationHeadPopImpl, storeDonationHeadClear]
-    cases st.getReply? rid with
-    | none => rfl
-    | some r0 =>
-      simp only
+    symm
+    split
+    · next r0 h0 =>
+      simp only [h0, storeObjectPresent_eq]
       cases storeObject rid.toObjId
           (.reply { r0 with prevCode := 0, nextFrameCode := 0, headOfCode := 0 }) st with
       | error e => rfl
       | ok p =>
         obtain ⟨⟨⟩, st1⟩ := p
         simp only [Reply.ofLinkCode_prevCode]
-        cases r.prev <;> rfl
+        cases r.prev with
+        | none => rfl
+        | some b =>
+          simp only
+          split
+          · next rb hb => simp only [storeReplyReHead, hb] <;> rfl
+          · next hb => simp only [storeReplyReHead, hb]
+    · next h0 => simp only [h0]
 
 /-- The pop's two halves, decomposed. -/
 theorem storeDonationHeadPop_cases
@@ -7852,26 +7865,61 @@ context read here so the write finds it unshared.  Out of line, so each donation
 return keeps one copy of the write. -/
 @[noinline] def storeReturnedContextWords (st : SystemState) (scId : SeLe4n.SchedContextId)
     (boundCode headCode : UInt64) : Except KernelError SystemState :=
-  match st.getSchedContext? scId with
+  match h : st.getSchedContext? scId with
   | none => .error .objectNotFound
   | some sc =>
-    match storeObject scId.toObjId (.schedContext { sc with
-        boundThreadCode := boundCode, scReplyCode := headCode }) st with
+    match storeObjectPresent scId.toObjId (.schedContext { sc with
+        boundThreadCode := boundCode, scReplyCode := headCode }) st
+        (SystemState.isSome_of_getSchedContext? h) with
     | .error e => .error e
     | .ok ((), st') => .ok st'
+
+/-- The returned context's words written as the store they are
+(`storeObjectPresent_eq`). -/
+theorem storeReturnedContextWords_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
+    (boundCode headCode : UInt64) :
+    storeReturnedContextWords st scId boundCode headCode =
+      match st.getSchedContext? scId with
+      | none => .error .objectNotFound
+      | some sc =>
+        match storeObject scId.toObjId (.schedContext { sc with
+            boundThreadCode := boundCode, scReplyCode := headCode }) st with
+        | .error e => .error e
+        | .ok ((), st') => .ok st' := by
+  unfold storeReturnedContextWords
+  split
+  · next h => simp only [h]
+  · next sc h => simp only [h, storeObjectPresent_eq]
 
 /-- A thread's scheduling-context binding written as its two words: the context
 it holds (0 for none) and the thread that lent it (0 for its own).  Out of line,
 so each donation return keeps one copy of the write. -/
 @[noinline] def storeTcbBindingWords (st : SystemState) (tid : SeLe4n.ThreadId)
     (scCode ownerCode : UInt64) : Except KernelError SystemState :=
-  match lookupTcb st tid with
+  match h : lookupTcb st tid with
   | none => .error .objectNotFound
   | some t =>
-    match storeObject tid.toObjId (.tcb { t with
-        scBindingScCode := scCode, scBindingOwnerCode := ownerCode }) st with
+    match storeObjectPresent tid.toObjId (.tcb { t with
+        scBindingScCode := scCode, scBindingOwnerCode := ownerCode }) st
+        (isSome_of_lookupTcb h) with
     | .error e => .error e
     | .ok ((), st') => .ok st'
+
+/-- The binding's words written as the store they are (`storeObjectPresent_eq`). -/
+theorem storeTcbBindingWords_eq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scCode ownerCode : UInt64) :
+    storeTcbBindingWords st tid scCode ownerCode =
+      match lookupTcb st tid with
+      | none => .error .objectNotFound
+      | some t =>
+        match storeObject tid.toObjId (.tcb { t with
+            scBindingScCode := scCode, scBindingOwnerCode := ownerCode }) st with
+        | .error e => .error e
+        | .ok ((), st') => .ok st' := by
+  unfold storeTcbBindingWords
+  split
+  · next h => simp only [h]
+  · next t h => simp only [h, storeObjectPresent_eq]
 
 /-- `returnDonatedSchedContext` with the outer caller as its word (`0`: none), so
 no `Option` of it is built. -/
@@ -7927,7 +7975,7 @@ theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.
     cases donationHeadOf? st scId sc with
     | error e => rfl
     | ok head? =>
-      simp only [storeReturnedContextWords, hS]
+      simp only [storeReturnedContextWords_eq, hS]
       generalize storeObject scId.toObjId _ st = r1
       rcases r1 with e | ⟨⟨⟩, st1⟩
       · rfl
@@ -7936,7 +7984,7 @@ theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.
       rcases r2 with e | st2
       · rfl
       simp only
-      unfold storeTcbBindingWords
+      simp only [storeTcbBindingWords_eq]
       cases lookupTcb st2 originalOwner with
       | none => rfl
       | some ct =>
@@ -8172,7 +8220,7 @@ holder's binding read as its two words, so neither is built. -/
 def keepDonatedSchedContextWord (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (outer : UInt64) :
     Except KernelError SystemState :=
-  match st.getSchedContext? scId with
+  match hS : st.getSchedContext? scId with
   | some sc =>
     if sc.boundThread != some holder then .error (.invalidArgument 0)
     else
@@ -8182,15 +8230,15 @@ def keepDonatedSchedContextWord (st : SystemState) (holder : SeLe4n.ThreadId)
     match donationHeadOf? st scId sc with
     | .error e => .error e
     | .ok head? =>
-      match storeObject scId.toObjId
+      match storeObjectPresent scId.toObjId
           (.schedContext (donationSeverSchedContext sc (head?.bind (fun p => p.2.prev))))
-          st with
+          st (SystemState.isSome_of_getSchedContext? hS) with
       | .error e => .error e
       | .ok ((), st1) =>
         match storeDonationHeadPop scId head? st1 with
         | .error e => .error e
         | .ok st2 =>
-          match lookupTcb st2 holder with
+          match hH : lookupTcb st2 holder with
           | none => .error .objectNotFound
           | some ht =>
             if !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId then .error (.invalidArgument 0)
@@ -8201,16 +8249,78 @@ def keepDonatedSchedContextWord (st : SystemState) (holder : SeLe4n.ThreadId)
                 if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then
                   outer
                 else 0 }
-            match storeObject holder.toObjId (.tcb ht') st2 with
+            match storeObjectPresent holder.toObjId (.tcb ht') st2 (isSome_of_lookupTcb hH) with
             | .error e => .error e
             | .ok ((), st3) => .ok st3
   | none => .error .objectNotFound
+
+/-- The held pop's words written as the stores they are (`storeObjectPresent_eq`). -/
+theorem keepDonatedSchedContextWord_eq_store (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    keepDonatedSchedContextWord st holder scId outer =
+      match st.getSchedContext? scId with
+      | some sc =>
+        if sc.boundThread != some holder then .error (.invalidArgument 0)
+        else
+        if !outerCallerAcceptableCode st holder holder (heldPopOuterCode st holder outer) then
+          .error (.invalidArgument 0)
+        else
+        match donationHeadOf? st scId sc with
+        | .error e => .error e
+        | .ok head? =>
+          match storeObject scId.toObjId
+              (.schedContext (donationSeverSchedContext sc (head?.bind (fun p => p.2.prev))))
+              st with
+          | .error e => .error e
+          | .ok ((), st1) =>
+            match storeDonationHeadPop scId head? st1 with
+            | .error e => .error e
+            | .ok st2 =>
+              match lookupTcb st2 holder with
+              | none => .error .objectNotFound
+              | some ht =>
+                if !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId then .error (.invalidArgument 0)
+                else
+                let ht' := { ht with
+                  scBindingScCode := scId.word,
+                  scBindingOwnerCode :=
+                    if ht.scBindingScCode != 0 && ht.scBindingOwnerCode != 0 then
+                      outer
+                    else 0 }
+                match storeObject holder.toObjId (.tcb ht') st2 with
+                | .error e => .error e
+                | .ok ((), st3) => .ok st3
+      | none => .error .objectNotFound := by
+  unfold keepDonatedSchedContextWord
+  split
+  · next sc hS =>
+    simp only [hS, storeObjectPresent_eq]
+    split; · rfl
+    split; · rfl
+    cases donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      simp only
+      cases storeObject scId.toObjId _ st with
+      | error e => rfl
+      | ok p =>
+        obtain ⟨⟨⟩, st1⟩ := p
+        simp only
+        cases storeDonationHeadPop scId head? st1 with
+        | error e => rfl
+        | ok st2 =>
+          simp only
+          split
+          · next hH => simp only [hH]
+          · next ht hH => simp only [hH] <;> rfl
+  · next hS => simp only [hS]
 
 theorem keepDonatedSchedContextWord_eq (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (outer : UInt64) :
     keepDonatedSchedContextWord st holder scId outer =
       keepDonatedSchedContext st holder scId (SeLe4n.ThreadId.ofLinkCode outer) := by
-  unfold keepDonatedSchedContext keepDonatedSchedContextWord
+  rw [keepDonatedSchedContextWord_eq_store]
+  unfold keepDonatedSchedContext
   have hG : ∀ ht : TCB, (ht.schedContextBinding.scId? != some scId) =
       !SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId := by
     intro ht

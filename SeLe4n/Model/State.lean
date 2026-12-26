@@ -2737,6 +2737,12 @@ theorem RefusalCarrying.ofCheckedExact_eq (admitted : Bool)
     id it draws. -/
 def maxObjects : Nat := 65536
 
+/-- WS-UC UC6: every id below the object table's capacity has a slot of a
+boot-sized store (`bootTableCapacity` is twice it). -/
+theorem lt_bootTableCapacity_of_lt_objectCapacity {n : Nat} (h : n < maxObjects) :
+    n < bootTableCapacity := by
+  unfold maxObjects at h; unfold bootTableCapacity; omega
+
 /-- S4-A: the object count is bounded by `maxObjects`.  It holds for any
     reachable state.  WS-UC UC2: stated over the object table; the ghost index
     has the same length on every reachable state
@@ -2766,24 +2772,22 @@ structure SystemState.tablesPresized (st : SystemState) : Prop where
 theorem SystemState.bootEmpty_tablesPresized : (SystemState.bootEmpty ()).tablesPresized :=
   ⟨by rw [SystemState.bootEmpty_objects, ObjectStore.capacity_empty]; exact Nat.le_refl _⟩
 
-/-- WS-UC UC3: **an object-store write on a boot-sized store holding at most
-`maxObjects` objects, at an id below `maxObjects`, does not grow the store**: it
-is the in-place write `insertNoResize`.  The id has a slot (`maxObjects <
-bootTableCapacity`), and the store keeps a free slot after the write. -/
+/-- WS-UC UC3: **an object-store write on a boot-sized store at an id below
+`maxObjects` does not grow the store**: it is the in-place write
+`insertNoResize`, the id having a slot (`maxObjects < bootTableCapacity`). -/
 theorem SystemState.objects_insert_eq_insertNoResize {st : SystemState}
-    (hP : st.tablesPresized) (hS : st.objects.size ≤ maxObjects) (k : SeLe4n.ObjId)
+    (hP : st.tablesPresized) (k : SeLe4n.ObjId)
     (hK : k.val < maxObjects) (v : KernelObject) :
     st.objects.insert k v = st.objects.insertNoResize k v :=
   st.objects.insert_eq_insertNoResize_of_room k v
     (by have := hP.objectsBootSized; unfold bootTableCapacity at this; unfold maxObjects at hK; omega)
-    (by have := hP.objectsBootSized; unfold bootTableCapacity at this; unfold maxObjects at hS; omega)
 
 /-- S4-B: The default (empty) system state satisfies the object capacity bound. -/
 theorem default_objectCount_le_maxObjects :
     objectCount_le_maxObjects (default : SystemState) := by
   unfold objectCount_le_maxObjects objectCountBounded maxObjects
   show ({} : ObjectStore).size ≤ 65536
-  exact Nat.zero_le 65536
+  rw [ObjectStore.size_emptyCollection]; exact Nat.zero_le 65536
 
 /-- WS-SX SX53.2 part 8: **the ASID pool object at `oid`**, `none` when `oid`
 holds no pool. -/
@@ -3134,6 +3138,22 @@ is handed over and its table written in place. -/
     SystemState :=
   { st with objects := st.objects.insert id obj }
 
+/-- WS-UC UC6: the object table with `obj` at `id`, written without growing it
+(`ObjectStore.insertNoResize`), out of line as `withObjectInserted` is. -/
+@[noinline] def withObjectWritten (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    SystemState :=
+  { st with objects := st.objects.insertNoResize id obj }
+
+/-- WS-UC UC6: **the type table's record of a store over a present id**, a
+ghost write (`keeps`: the store kept the id's kind, so the record stands).  Out
+of line, so the state it is handed is reused. -/
+@[noinline] def withKindRecorded (st : SystemState) (keeps : Bool) (id : SeLe4n.ObjId)
+    (ty : KernelObjectType) : SystemState :=
+  { st with
+      lifecycle :=
+        if keeps then st.lifecycle
+        else { objectTypesGhost := SeLe4n.Erased.mk (st.lifecycle.objectTypes.insert id ty) } }
+
 /-- WS-UC UC2: **the ghost bookkeeping of a new object's store** — its ID consed
 onto the index, added to the index set, and its type recorded.  Every field it
 writes is erased, so it computes nothing. -/
@@ -3156,6 +3176,8 @@ writes the object table; the index, index set and type table are ghosts
 /-- WS-ZA ZA1.4: the compiled `storeObject`.  When the store changes only
 `objects` (`storeLeavesIndexAndTypes`), only `objects` is written: one record
 update over an exclusively owned state, so the object table is written in place.
+WS-UC UC6: a store over a present id writes through `insertNoResize`, which
+never grows the store (`ObjectStore.insert_eq_insertNoResize_of_getElem?`).
 A store of a new object
 writes one table at a time (`storeFresh`).  Otherwise it runs the
 specification's body, spelled out because this definition replaces
@@ -3163,12 +3185,12 @@ specification's body, spelled out because this definition replaces
 def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
   fun st =>
     if storeLeavesIndexAndTypes st id obj.objectType then
-      .ok ((), { st with objects := st.objects.insert id obj })
+      .ok ((), { st with objects := st.objects.insertNoResize id obj })
     else if storeIsFresh st id then .ok ((), storeFresh st id obj)
     else
     .ok ((), {
       st with
-        objects := st.objects.insert id obj
+        objects := st.objects.insertNoResize id obj
         objectIndexGhost :=
           if (st.objects[id]?).isSome then st.objectIndexGhost
           else SeLe4n.Erased.mk (id :: st.objectIndex)
@@ -3194,7 +3216,8 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
     | none => rw [hO] at hKind'; cases hKind'
     | some old =>
       rw [hO] at hKind'
-      simp only [hKind, Option.isSome_some, ↓reduceIte]
+      simp only [hKind, Option.isSome_some, ↓reduceIte,
+        ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
   · rw [ite_eq_right h]
     by_cases hF : storeIsFresh st id = true
     · rw [ite_eq_left hF]
@@ -3204,12 +3227,61 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
       simp only [hF, hKK, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
       rfl
     · rw [ite_eq_right hF]
+      simp only [storeIsFresh, Option.isNone_iff_eq_none] at hF
+      obtain ⟨old, hO⟩ := Option.ne_none_iff_exists'.1 hF
+      rw [ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
+
+/-- WS-UC UC6: **a store over an id the table holds** (`h`): `storeObject`
+itself, for a caller that read the object it rewrites.  Its compiled form
+(`storeObjectPresentImpl`) has no arm for a new id, so it never grows the
+object table. -/
+noncomputable def storeObjectPresent (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+    (_h : (st.objects[id]?).isSome = true) : Except KernelError (Unit × SystemState) :=
+  storeObject id obj st
+
+/-- An id a store does not find fresh is held. -/
+theorem isSome_of_not_storeIsFresh {st : SystemState} {id : SeLe4n.ObjId}
+    (h : ¬storeIsFresh st id = true) : (st.objects[id]?).isSome = true := by
+  simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+
+/-- A store over a present id is the store. -/
+@[simp] theorem storeObjectPresent_eq {id : SeLe4n.ObjId} {obj : KernelObject} {st : SystemState}
+    (h : (st.objects[id]?).isSome = true) : storeObjectPresent id obj st h = storeObject id obj st :=
+  rfl
+
+/-- WS-UC UC6: `storeObjectPresent` as compiled: the object table written in
+place (`withObjectWritten`), and, when the store changes the id's kind, the
+type table's ghost record (`withKindRecorded`); the index and index set already
+hold the id.  Out of line, as `storeObjectImpl` was, so a caller that hands
+the result on reuses its cell rather than building one of its own. -/
+@[noinline] def storeObjectPresentImpl (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+    (_h : (st.objects[id]?).isSome = true) : Except KernelError (Unit × SystemState) :=
+  .ok ((), if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
+    else withKindRecorded (withObjectWritten st id obj)
+      (storeKeepsKind st id obj.objectType) id obj.objectType)
+
+@[csimp] theorem storeObjectPresent_eq_impl : @storeObjectPresent = @storeObjectPresentImpl := by
+  funext id obj st h
+  unfold storeObjectPresent storeObjectPresentImpl
+  rw [storeObject_eq_impl]
+  unfold storeObjectImpl
+  have hF : storeIsFresh st id = false := by
+    simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+  by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
+  · simp only [h1, ↓reduceIte, withObjectWritten]
+  · simp only [h1, hF, h, Bool.false_eq_true, ↓reduceIte, withObjectWritten, withKindRecorded]
 
 /-- WS-ZA ZA1.4: a store that changes only `objects` is that one write. -/
 theorem storeObject_eq_of_leaves {st : SystemState} {id : SeLe4n.ObjId} {obj : KernelObject}
     (h : storeLeavesIndexAndTypes st id obj.objectType = true) :
     storeObject id obj st = .ok ((), { st with objects := st.objects.insert id obj }) := by
   rw [storeObject_eq_impl]; unfold storeObjectImpl; rw [ite_eq_left h]
+  simp only [storeLeavesIndexAndTypes, Bool.and_eq_true] at h
+  have hK := h.2
+  unfold storeKeepsKind at hK
+  cases hO : st.objects[id]? with
+  | none => rw [hO] at hK; cases hK
+  | some old => rw [ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
 
 /-- Lookup at the just-inserted ObjId returns the inserted object.  Mirrors
 `storeObject_objects_eq` but is phrased in terms of `result.objects.get?` so
@@ -6671,6 +6743,25 @@ theorem getNotification?_eq_some_iff (st : SystemState) (id : SeLe4n.ObjId) (n :
     · intro h; cases h
     · intro h; exact absurd h (fun h' => hne _ (by rw [h']))
 
+/-- WS-UC UC6: **a typed read that finds an object finds the id held**, the
+evidence a store over that id (`storeObjectPresent`) takes. -/
+theorem isSome_of_getTcb? {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (h : st.getTcb? tid = some t) : (st.objects[tid.toObjId]?).isSome = true := by
+  rw [(getTcb?_eq_some_iff st tid t).mp h]; rfl
+
+theorem isSome_of_getSchedContext? {st : SystemState} {scId : SeLe4n.SchedContextId}
+    {sc : SeLe4n.Kernel.SchedContext} (h : st.getSchedContext? scId = some sc) :
+    (st.objects[scId.toObjId]?).isSome = true := by
+  rw [(getSchedContext?_eq_some_iff st scId sc).mp h]; rfl
+
+theorem isSome_of_getReply? {st : SystemState} {rid : SeLe4n.ReplyId} {r : SeLe4n.Kernel.Reply}
+    (h : st.getReply? rid = some r) : (st.objects[rid.toObjId]?).isSome = true := by
+  rw [(getReply?_eq_some_iff st rid r).mp h]; rfl
+
+theorem isSome_of_getNotification? {st : SystemState} {id : SeLe4n.ObjId} {n : Notification}
+    (h : st.getNotification? id = some n) : (st.objects[id]?).isSome = true := by
+  rw [(getNotification?_eq_some_iff st id n).mp h]; rfl
+
 /-- AL2-B (audit remediation): Unfolding lemma — `getUntyped?` returns
 `some ut` iff the store holds exactly `KernelObject.untyped ut` at
 `id`. -/
@@ -7448,7 +7539,7 @@ theorem SystemState.bookkeepingAgreesUnbounded.objectIndex_length {st : SystemSt
   · have hInj : ∀ a b : SeLe4n.ObjId, a.val = b.val → a = b := fun a b e => SeLe4n.ObjId.ext e
     have hS := ObjectStore.size_le_length_of_keys_mem (fun o : SeLe4n.ObjId => o.val) hInj
       (st.objectIndex.map (·.val)) (List.Pairwise.map _ (fun a b hab e => hab (hInj a b e)) h.nodup)
-      st.objects hK.1 hK.2.1 (fun k v hkv => List.mem_map.mpr
+      st.objects hK.1 (fun k v hkv => List.mem_map.mpr
         ⟨k, (h.index k).mpr (by simp [hkv]), rfl⟩)
     simpa using hS
 
@@ -7846,6 +7937,18 @@ VSpace root cannot be rewritten either — their contents *are* bookkeeping. -/
 @[inline] def rewriteObject (st : SystemState) (id : SeLe4n.ObjId) (new : KernelObject)
     (_h : st.rewriteAdmissible id new) : SystemState :=
   { st with objects := st.objects.insert id new }
+
+/-- WS-UC UC6: `rewriteObject` as compiled: the id holds an object
+(`rewriteAdmissible`), so the table is written in place without growing it. -/
+@[inline] def rewriteObjectImpl (st : SystemState) (id : SeLe4n.ObjId) (new : KernelObject)
+    (_h : st.rewriteAdmissible id new) : SystemState :=
+  { st with objects := st.objects.insertNoResize id new }
+
+@[csimp] theorem rewriteObject_eq_impl : @rewriteObject = @rewriteObjectImpl := by
+  funext st id new h
+  obtain ⟨_, hO, -⟩ := h
+  unfold rewriteObject rewriteObjectImpl
+  rw [ObjectStore.insert_eq_insertNoResize_of_getElem? hO]
 
 -- The six neutral kinds: the typed lookup the site performed is the witness.
 
@@ -8349,7 +8452,8 @@ theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjI
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.cnode (f cn)).objectType = .cnode from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.cnode (f cn))
     rw [hS]
@@ -8432,7 +8536,8 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.tcb (f t)).objectType = .tcb from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.tcb (f t))
     rw [hS]
@@ -8467,7 +8572,8 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.reply (f r)).objectType = .reply from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.reply (f r))
     rw [hS]
@@ -8657,11 +8763,6 @@ theorem withAsidEntry_eq_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt6
 
 @[simp] theorem withAsidEntry_objects_capacity (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     (withAsidEntry st a w).objects.capacity = st.objects.capacity := by
-  rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
-  simp [storeAsidPoolWith]
-
-@[simp] theorem withAsidEntry_objects_size (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
-    (withAsidEntry st a w).objects.size = st.objects.size := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
   simp [storeAsidPoolWith]
 
@@ -8865,7 +8966,8 @@ theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjI
     rw [storeObject_eq_impl]
     unfold storeObjectImpl modifyObject
     rw [show (KernelObject.frame (f fr)).objectType = .frame from rfl, ite_eq_left hL,
-      ObjectStore.modify_of_getElem? h]
+      ObjectStore.modify_of_getElem? h,
+      ObjectStore.insert_eq_insertNoResize_of_getElem? h]
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.frame (f fr))
     rw [hS]
@@ -8910,7 +9012,8 @@ theorem storeObject_pageTable_eq_storePageTableWith {st : SystemState} {id : SeL
   rw [storeObject_eq_impl]
   unfold storeObjectImpl modifyObject
   rw [show (KernelObject.pageTable (f t)).objectType = .pageTable from rfl, ite_eq_left hL,
-    ObjectStore.modify_of_getElem? h]
+    ObjectStore.modify_of_getElem? h,
+    ObjectStore.insert_eq_insertNoResize_of_getElem? h]
   rfl
 
 /-- WS-ZA ZA5.4: what `storePageTableWith` writes into the object table. -/
