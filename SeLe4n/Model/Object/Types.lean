@@ -1785,7 +1785,7 @@ its slots, eight words each.  On a 64-bit machine every radix up to 57 fits
 (`64 * 2 ^ 57 = 2 ^ 63` bytes), so the radix is `min radix 57` there; a 32-bit
 machine holds at most `2 ^ 25` slots.  A radix up to 25 fits every machine, which
 the first test says without reading the address space. -/
-def cnodeRadixFor (radix : Nat) : Nat :=
+noncomputable def cnodeRadixFor (radix : Nat) : Nat :=
   if radix ≤ 25 then radix
   else if 64 * 2 ^ min radix 57 < USize.size then min radix 57 else 25
 

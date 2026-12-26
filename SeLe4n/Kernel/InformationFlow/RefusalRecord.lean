@@ -225,7 +225,7 @@ only arithmetic the ledger's counters admit.
 At the ceiling it is the identity, so a saturated counter reads "at least
 `maxRefusalCount`" rather than wrapping to a small number, which is the
 direction a monitoring counter must fail in. -/
-def saturatingSucc {n : Nat} (i : Fin (n + 1)) : Fin (n + 1) :=
+noncomputable def saturatingSucc {n : Nat} (i : Fin (n + 1)) : Fin (n + 1) :=
   ⟨min (i.val + 1) n, by omega⟩
 
 /-- WS-SM SM9.B.2: the saturating successor never exceeds the ceiling — by
@@ -259,7 +259,7 @@ theorem saturatingSucc_monotone {n : Nat} (i : Fin (n + 1)) :
   omega
 
 /-- WS-SM SM9.B.2: the ring's slot successor, modulo the ring size. -/
-def refusalSlotSucc (i : Fin refusalRingSize) : Fin refusalRingSize :=
+noncomputable def refusalSlotSucc (i : Fin refusalRingSize) : Fin refusalRingSize :=
   ⟨(i.val + 1) % refusalRingSize, Nat.mod_lt _ refusalRingSize_pos⟩
 
 /-- WS-SM SM9.B.2: the slot successor is the modular one, in the shape the
@@ -289,7 +289,7 @@ def refusalSlotSuccImpl (i : Fin refusalRingSize) : Fin refusalRingSize :=
 /-- The saturating successor of a ledger counter, whose ceiling is
 `maxRefusalCount` (`saturatingSucc` at that ceiling); compiled as
 `refusalCountSuccImpl`. -/
-abbrev refusalCountSucc (i : Fin (maxRefusalCount + 1)) : Fin (maxRefusalCount + 1) :=
+noncomputable abbrev refusalCountSucc (i : Fin (maxRefusalCount + 1)) : Fin (maxRefusalCount + 1) :=
   saturatingSucc i
 
 /-- `refusalCountSucc` as compiled: the counter, below `2 ^ 16`, counted on a

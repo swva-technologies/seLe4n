@@ -267,7 +267,9 @@ audit:
   preservation proofs reduced from 800K to 420K/400K via `noDupKeys_after_set`
   and `distCorrect_after_set` helpers.
 - **Algorithmic improvements** (V7-G/I): `CNodeRadix.toList` from O(n²) to O(n).
-  Boot-time key uniqueness checks from O(n²) to O(n) via `Std.HashSet`.
+  Boot-time key uniqueness checks from O(n²) to O(n) via `Std.HashSet`
+  (retired again in the zero-pins work: the kernel holds no hash table, and the
+  boot's id check is a scan on id words, `objectIdWordsDistinct`).
 - **`native_decide` elimination** (V7-E): the register-file witnesses used
   kernel-reducible `decide` instead of `native_decide` (the witness itself
   retired with the 35-word `RegisterFile` at WS-CV CV1.1).

@@ -201,11 +201,11 @@ theorem get_eq_headOf (a : WordArray) (i : Nat) :
 /-! ### Records of `2 ^ lg` words, read and written at a word index -/
 
 /-- Word `k` of record `s`, records being `2 ^ lg` words each (the specification). -/
-def getRec (a : WordArray) (lg : Nat) (s : UInt64) (k : Nat) : UInt64 :=
+noncomputable def getRec (a : WordArray) (lg : Nat) (s : UInt64) (k : Nat) : UInt64 :=
   a.get (s.toNat * 2 ^ lg + k)
 
 /-- Write word `k` of record `s` (the specification). -/
-def setRec (a : WordArray) (lg : Nat) (s : UInt64) (k : Nat) (v : UInt64) : WordArray :=
+noncomputable def setRec (a : WordArray) (lg : Nat) (s : UInt64) (k : Nat) (v : UInt64) : WordArray :=
   a.set (s.toNat * 2 ^ lg + k) v
 
 

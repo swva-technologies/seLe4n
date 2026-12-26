@@ -3875,7 +3875,7 @@ private def runMemoryProjectionChecks : IO Unit := do
   assertBool "memoryAddressObservable_monotone applies on the owned page"
     (have _h : memoryAddressObservable probeLabelingWithMemory highObserver lowPage = true :=
       memoryAddressObservable_monotone probeLabelingWithMemory lowLabel_flowsTo_highLabel
-        lowPage (by simp [memoryAddressObservable, probeLabelingWithMemory, MemoryDomainOwnership.regionOwner, MemoryDomainOwnership.domainLabelOf, SeLe4n.Kernel.LabelMap.apply_ofFn] <;> decide)
+        lowPage (by simp [memoryAddressObservable, probeLabelingWithMemory, MemoryDomainOwnership.regionOwner, MemoryDomainOwnership.domainLabelOf_eq, SeLe4n.Kernel.LabelMap.apply_ofFn] <;> decide)
      true)
   -- Through the observable state the projected byte is the machine's byte
   -- where observable and none elsewhere: memory is proof-only, so that is a

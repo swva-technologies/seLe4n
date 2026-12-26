@@ -2431,10 +2431,6 @@ def addEdge (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) :
     (cdt.addEdge parent child op).carves = cdt.carves := rfl
 
-@[simp] theorem addEdge_edgeBound (cdt : CapDerivationTree) (parent child : SlotRef)
-    (op : DerivationOp) : (cdt.addEdge parent child op).edgeBound = cdt.edgeBound + 1 := by
-  unfold edgeBound addEdge; exact SeLe4n.Erased.out_map _ _
-
 @[simp] theorem addEdge_issuedIrqLines (cdt : CapDerivationTree) (parent child : SlotRef)
     (op : DerivationOp) :
     (cdt.addEdge parent child op).issuedIrqLines = cdt.issuedIrqLines := rfl

@@ -3388,6 +3388,8 @@ def modelGuarantees : List Name := [
   ``SeLe4n.Model.VSpaceRoot.unmapPage_noVirtualOverlap,
   ``SeLe4n.Model.addEdge_edges_length,
   ``SeLe4n.Model.addEdge_maintains_depth_bound,
+  ``SeLe4n.Model.cnodeRadixFor_of_le,
+  ``SeLe4n.Model.cnodeRadixFor_of_numBits,
   ``SeLe4n.Model.default_objects_toList_empty,
   ``SeLe4n.Model.kindPreservingWrite.mappingView,
   ``SeLe4n.Model.kindPreservingWrite.slotCap_fwd,

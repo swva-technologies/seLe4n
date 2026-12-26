@@ -538,7 +538,7 @@ namespace LabelMap
 label constants, so a caller holds one call rather than the code's four-way
 branch, and the join points that branch would add do not stop the caller's
 cells being reused. -/
-@[noinline] def apply (m : LabelMap) (n : Nat) : SecurityLabel :=
+@[noinline] noncomputable def apply (m : LabelMap) (n : Nat) : SecurityLabel :=
   SecurityLabel.ofCode
     (if n < m.bytes.size then m.bytes.get! n else if n < m.split.toNat then m.mid else m.tail)
 
@@ -845,7 +845,15 @@ def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe
 
 /-- A domain's label. -/
 def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=
-  o.domainLabels.apply d.toNat
+  o.domainLabels.applyW d.toNat.toUInt64
+
+/-- A domain's label is its table's label at the domain's index. -/
+@[simp] theorem domainLabelOf_eq (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) :
+    o.domainLabelOf d = o.domainLabels.apply d.toNat := by
+  unfold domainLabelOf LabelMap.applyW
+  have h : d.toNat < 2 ^ 64 :=
+    Nat.lt_of_lt_of_le d.val_lt (by unfold SeLe4n.numDomains; decide)
+  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
 
 end MemoryDomainOwnership
 
