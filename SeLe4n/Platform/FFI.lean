@@ -1396,7 +1396,7 @@ A count above the model's width is clamped, which is the fail-closed direction:
 `allCores.take n` with `n > numCores` is `allCores`, so a nonsense count widens
 to the model rather than producing a list with members the `Vector`-shaped
 per-core state has no slots for. -/
-def declaredCoresOfConfig (config : PlatformConfig) :
+noncomputable def declaredCoresOfConfig (config : PlatformConfig) :
     List SeLe4n.Kernel.Concurrency.CoreId :=
   SeLe4n.Kernel.Concurrency.allCores.take config.machineConfig.declaredCoreCount
 
@@ -1481,7 +1481,7 @@ error from `bootFromPlatformChecked` (which the started entry forwards verbatim 
 `unstartableInitialThreadBootError`, or `insecureLabelingContextBootError`.
 Neither IO.Ref is updated on either failure path — callers can detect the
 failure explicitly without seeing partial state. -/
-def bootAndInitialiseFromPlatform
+noncomputable def bootAndInitialiseFromPlatform
     (config : PlatformConfig)
     (ctx : LabelingContext) :
     BaseIO (Except String SystemState) :=

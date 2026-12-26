@@ -308,7 +308,7 @@ migration and its footprint tie
 (`preReceiveDonation?_eq_endpointReplyDonation?_of_lookup`) read it ahead of the
 receive leg.  It reads the store raw, which is what a footprint resolver must do;
 the pop's own guard is `preReceiveDonation?`. -/
-def endpointReplyDonation? (st : SystemState) (replier : SeLe4n.ThreadId) :
+noncomputable def endpointReplyDonation? (st : SystemState) (replier : SeLe4n.ThreadId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match st.getTcb? replier with
   | some tcb =>
@@ -1627,7 +1627,7 @@ does: `lookupTcb` refuses a reserved (idle) thread id, and it is the reader
 `endpointQueuePopHead` itself uses, so this is the leg's own branch condition
 rather than a second reading of it
 (`endpointQueuePopHead_popped_tcb_eq_lookup`). -/
-def rendezvousSenderIsCall (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def rendezvousSenderIsCall (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   match lookupTcb st tid with
   | some tcb =>
       match tcb.ipcState with
@@ -1662,7 +1662,7 @@ theorem rendezvousSenderIsCall_of_blockedOnSend (st : SystemState)
 seL4 `receiveIPC`'s `canGrant || canGrantReply`, read off the sender's TCB where
 the send recorded the cap's grant bits (`ipcCanGrant`, `ipcCanGrantReply`).
 Through `lookupTcb`, the reader `rendezvousSenderIsCall` and the pop use. -/
-def rendezvousSenderGrantsReply (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+noncomputable def rendezvousSenderGrantsReply (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   match lookupTcb st tid with
   | some tcb => tcb.ipcCanGrant || tcb.ipcCanGrantReply
   | none => false
@@ -1688,7 +1688,7 @@ resolver, so a no-link `Call` declares no donation or replenish lock.
 Derived from `receiveRendezvousSender?` -- the resolver the arm's own sender member
 comes from -- so they cannot disagree about which thread a rendezvous dequeues.  A
 `Bool` guard rather than a nested match, so a consumer splits an `if`. -/
-def receiveRendezvousLinkedCaller? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveRendezvousLinkedCaller? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (suppliesReply : Bool) : Option SeLe4n.ThreadId :=
   (receiveRendezvousSender? st endpointId).bind fun sender =>
     if rendezvousSenderIsCall st sender && rendezvousSenderGrantsReply st sender && suppliesReply
@@ -1876,7 +1876,7 @@ inert; delegation is exactly what breaks it.  Nothing is excused here now:
 `lockSet_endpointReplyRecvOnCore` threads these resolvers on `replier`, and
 `lockSet_endpointReplyRecvOnCore_covers_preReturn` is the statement that it
 does. -/
-def receivePreReturn? (st : SystemState) (endpointObjId : SeLe4n.ObjId)
+noncomputable def receivePreReturn? (st : SystemState) (endpointObjId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match receiveRendezvousSender? st endpointObjId with
   | some _ => none
@@ -5217,7 +5217,7 @@ lock contention is SM8.D's CC-5 channel.
 an `if` rather than reducing a second matcher, and so that the resolvers this one
 narrows (`receiveRendezvousSender?`, `receiveRendezvousLinkedCaller?`) cannot disagree
 with it about *which* thread a rendezvous dequeues. -/
-def receiveRendezvousDonatingSender? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveRendezvousDonatingSender? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) : Option SeLe4n.ThreadId :=
   (receiveRendezvousLinkedCaller? st endpointId suppliesReply).bind fun sender =>
     if (callDonationSchedContext? st sender receiver).isSome then some sender else none
@@ -5699,7 +5699,7 @@ leg runs on.  Two spellings of "which cores does the pre-receive return move bet
 would be the divergence hazard §0b closed one hand-off over, and
 `receivePreReturnReplenishCores_covers_migration` is the licence — stated once, consumed by
 both — that the pre-state pair **is** the migration's. -/
-def receivePreReturnReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receivePreReturnReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) : List CoreId :=
   match receivePreReturn? st endpointId receiver with
   | some (_, owner) => [determineTargetCore st receiver, determineTargetCore st owner]
@@ -5868,7 +5868,7 @@ object domain already reads the same return through, so the two domains cannot n
 different owners; `endpointReceiveHandoffReplenishCores_of_blocked_returning_covers_migration`
 is the licence that the pre-state pair **is** the migration's, and
 `…_of_blocked` keeps the empty segment for a receiver holding no loan. -/
-def endpointReceiveHandoffReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointReceiveHandoffReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) : List CoreId :=
   match receiveRendezvousDonatingSender? st endpointId receiver suppliesReply with
   | some sender => [determineTargetCore st sender, determineTargetCore st receiver]

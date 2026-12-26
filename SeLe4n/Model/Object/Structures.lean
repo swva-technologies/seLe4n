@@ -330,7 +330,7 @@ both addresses page-aligned, the key a hardware walk reaches.  Whether the
 address is already mapped is the caller's question, asked of the leaf entry
 (`vspaceMapPage`), as seL4 asks `pte_ptr_get_present`.  Computes nothing past
 its two checks. -/
-def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
+noncomputable def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Option VSpaceRoot :=
   if !perms.wxCompliant then none
   else if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
@@ -3817,7 +3817,7 @@ namespace KernelObjectType
 
 /-- R7-E/L-10: Numeric encoding of kernel object types, matching the syscall ABI.
     These tag values must be stable across ABI versions. -/
-def toNat : KernelObjectType → Nat
+noncomputable def toNat : KernelObjectType → Nat
   | .tcb => 0
   | .endpoint => 1
   | .notification => 2

@@ -861,7 +861,7 @@ structure FpContext where
   deriving DecidableEq
 
 /-- **WS-BP BP7.9**: the words an `FpContext` occupies on the wire. -/
-@[inline] def fpContextWordCount : Nat := 66
+@[inline] noncomputable def fpContextWordCount : Nat := 66
 
 namespace FpContext
 
@@ -2232,7 +2232,7 @@ set_option compiler.extract_closed false in
 /-- WS-ZA ZA5.2: whether a RAM region of `rs` holds `addr`, walked by
 recursion — `List.any` over the capturing predicate builds a closure on every
 call. -/
-def ramRegionsContain : List MemoryRegion → PAddr → Bool
+noncomputable def ramRegionsContain : List MemoryRegion → PAddr → Bool
   | [], _ => false
   | r :: rs, addr => (r.kind == .ram && r.contains addr) || ramRegionsContain rs addr
 
@@ -2243,7 +2243,7 @@ theorem ramRegionsContain_eq (rs : List MemoryRegion) (addr : PAddr) :
   | cons r rs ih => simp [ramRegionsContain, List.any_cons, ih]
 
 /-- The compiled `addrInRange`: the region walk without a closure. -/
-@[inline] def MachineState.addrInRangeImpl (ms : MachineState) (addr : PAddr) : Bool :=
+@[inline] noncomputable def MachineState.addrInRangeImpl (ms : MachineState) (addr : PAddr) : Bool :=
   addr.toNat < 2 ^ ms.physicalAddressWidth && ramRegionsContain ms.memoryMap addr
 
 @[csimp] theorem MachineState.addrInRange_eq_impl :

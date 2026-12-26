@@ -2047,7 +2047,7 @@ copied (WS-ZA ZA5.3 part 6); a thread's space slot out of line
 set_option compiler.extract_closed false in
 /-- The thread arm of the compiled core delete, out of line, on the address's
 two words. -/
-@[noinline] def cspaceDeleteThreadSlotCore (tcbId : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+@[noinline] noncomputable def cspaceDeleteThreadSlotCore (tcbId : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
     Kernel Unit :=
   fun st =>
     match st.getObject? tcbId with
@@ -2056,7 +2056,7 @@ two words. -/
 
 /-- `cspaceDeleteSlotCore` as compiled: the slot is cleared where its object lies
 (`slotCleared`), the CNode arm inline. -/
-@[inline] def cspaceDeleteSlotCoreImpl (addr : CSpaceAddr) : Kernel Unit :=
+@[inline] noncomputable def cspaceDeleteSlotCoreImpl (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match st.getCNode? addr.cnode with
     | some _ => .ok ((), st.storeCNodeWith addr.cnode (·.remove addr.slot))

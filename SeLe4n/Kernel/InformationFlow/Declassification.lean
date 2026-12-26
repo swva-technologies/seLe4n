@@ -138,7 +138,7 @@ theorem declassifyStoreEventWithTags_timestamp (c : CoreId) (actor : Declassific
 trail with this step's event recorded in the ring's next slot (WS-ZA ZA5.10).
 Below capacity its list is the pre-state's trail with the event appended
 (`declassifyStoreTrail_toList`). -/
-abbrev declassifyStoreTrail (c : CoreId) (actor : DeclassificationActor)
+noncomputable abbrev declassifyStoreTrail (c : CoreId) (actor : DeclassificationActor)
     (srcDomain dstDomain : SecurityDomain)
     (targetId : SeLe4n.ObjId) (st : SystemState) : AuditRing :=
   st.declassificationAudit.append

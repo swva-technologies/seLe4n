@@ -1342,7 +1342,7 @@ private def causalWitnessFirst : DeclassificationEvent :=
     actor := { subject := ⟨9⟩, domain := ⟨2⟩ },
     predecessorWords := {} }
 
-private def causalWitnessSecond (tags : DeclassificationTaint) : DeclassificationEvent :=
+private noncomputable def causalWitnessSecond (tags : DeclassificationTaint) : DeclassificationEvent :=
   { srcDomain := ⟨1⟩, dstDomain := ⟨0⟩, targetObject := ⟨200⟩,
     authorizationBasis := .policyRule, stamp := 1, originatingCore := bootCoreId,
     actor := { subject := causalWitnessSubject, domain := ⟨1⟩ },

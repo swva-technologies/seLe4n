@@ -1836,7 +1836,7 @@ theorem callerExtraCapsFault?_perCoreTlb (st : SystemState) (tid : SeLe4n.Thread
 /-- **The extra-capability failure a decoded syscall's gate refuses**: the
 caller's lookup of the extra capabilities the message info names, none on a
 receive-phase syscall (`syscallExtraCapCount`). -/
-@[inline] def decodedExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def decodedExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : Option (SeLe4n.CPtr × LookupFault) :=
   callerExtraCapsFault? st tid (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps)
 
@@ -2718,7 +2718,7 @@ definition, so the thread the footprint declares a run-queue lock for and the
 thread the transition binds cannot be two readings of one register.
 `resolveSchedContextBindThread_ok_authorised` is the fact the arm rests on, stated
 so a revert to a raw operand has to break a proof rather than a review. -/
-def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
+noncomputable def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
     (args? : Except KernelError SchedContextBindArgs) (st : SystemState) :
     Except KernelError SeLe4n.ValidThreadId :=
   match args? with
@@ -2837,7 +2837,7 @@ always has.  A nonzero code is a capability the caller holds, through the
 chokepoint's own reserved-object refusal, to a notification the store holds.
 The resolution reads the state and changes nothing, and builds no value but a
 number. -/
-def resolveSchedContextBindNotificationCode (callerTid : SeLe4n.ThreadId)
+noncomputable def resolveSchedContextBindNotificationCode (callerTid : SeLe4n.ThreadId)
     (args? : Except KernelError SchedContextBindArgs) (st : SystemState) : Nat :=
   match args? with
   | .error _ => 0
@@ -6808,7 +6808,7 @@ context's (`schedContextBindNotificationLabelAdmits`,
 `schedContextBindLabelAdmits`), and is refused `flowDenied` otherwise, before
 the bind reads or writes anything else.  Every refusal the resolution itself
 answers runs the capability-only arm `k` as it is. -/
-@[inline] def schedContextBindLabelGate (ctx : LabelingContext) (xc : Nat)
+@[inline] noncomputable def schedContextBindLabelGate (ctx : LabelingContext) (xc : Nat)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
   fun st =>
     match resolveSchedContextBindNotificationCode tid (schedContextBindArgsOf st tid xc) st with
@@ -6888,7 +6888,7 @@ read first, and every refusal they answer runs the capability-only arm `k` as
 it is, so it answers that refusal; where they pass, the assign runs only when
 the root's label is the pool's (`asidPoolAssignLabelAdmits`) and is refused
 `flowDenied` otherwise.  It writes nothing. -/
-@[inline] def asidPoolAssignLabelGate (ctx : LabelingContext) (xc : Nat)
+@[inline] noncomputable def asidPoolAssignLabelGate (ctx : LabelingContext) (xc : Nat)
     (tid : SeLe4n.ThreadId) (pool : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
   fun st =>
     match callerExtraCapAddr? st tid xc 0 with

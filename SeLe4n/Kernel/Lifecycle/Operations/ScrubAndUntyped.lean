@@ -1463,7 +1463,7 @@ the carved object, and the grown object store, when the store's insert at the
 child's id `childId` would grow it.  WS-SX SX53.2 part 4: a carved VSpace root is unassigned, so its
 store inserts nothing into the ASID table.  WS-UC UC2: the index set and the type table are ghost state, so
 no insert into them allocates. -/
-def CarveRequest.heapBytes (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
+noncomputable def CarveRequest.heapBytes (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
     Nat :=
   retypeHeapReserveBytes + req.objectHeapBytes
     + storeInsertGrowHeapBytes st.objects childId
@@ -1475,7 +1475,7 @@ refused before any write, as seL4's `Untyped_Retype` answers
 `seL4_NotEnoughMemory`: the Lean runtime cannot recover from a failed
 allocation (`lean_heap::heap_halt`), so a carve that ran out of heap would
 halt the system instead of answering its caller. -/
-def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
+noncomputable def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
     Bool :=
   decide (req.heapBytes st childId ≤ st.machine.kernelHeapFreeBytes)
 
@@ -1485,7 +1485,7 @@ it is handed: the kernel heap's capacity for what the carve makes
 untyped, the destination slot, and the carve's checks.  Admission is their
 conjunction; which refusal a refused carve answers is
 `untypedRetypeRefusalWith`'s order, where the heap comes last. -/
-@[inline] def untypedRetypeAdmittedAt (st : SystemState) (src dst : CSpaceAddr)
+@[inline] noncomputable def untypedRetypeAdmittedAt (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (req : CarveRequest) : Bool :=
   req.heapAdmitted st childId &&
   match SystemState.lookupSlotCap st src with

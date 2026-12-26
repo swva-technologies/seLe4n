@@ -389,11 +389,11 @@ def witnessChainOuterReply : Reply :=
 -- The three stores are the pure store (`withObjectStored`, `v0.35.73`): each
 -- key held nothing in the boot state, and the witness the pop is run on now
 -- carries the store's own bookkeeping.
-private def chainWitnessSt1 : SystemState :=
+private noncomputable def chainWitnessSt1 : SystemState :=
   (default : SystemState).withObjectStored donationChainWitnessContext.toObjId
     (.schedContext witnessChainSchedContext)
 
-private def chainWitnessSt2 : SystemState :=
+private noncomputable def chainWitnessSt2 : SystemState :=
   chainWitnessSt1.withObjectStored donationChainWitnessOuter.toObjId
     (.reply witnessChainOuterReply)
 

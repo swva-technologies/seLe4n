@@ -417,7 +417,7 @@ data-carrying path and `.declassify` cannot drift apart on what counts as an
 authorized downgrade.  The `.error .flowDenied` arm that decision returns for an
 *allowed* base flow is the "not a declassification" answer, which here is a
 success with nothing to record rather than a refusal. -/
-def declassifiedSignalHopAuthorization (ctx : GenericLabelingContext)
+noncomputable def declassifiedSignalHopAuthorization (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy)
     (srcDomain dstDomain : SecurityDomain) :
     Except KernelError DeclassifiedHopAuthorization :=
@@ -517,7 +517,7 @@ structure DeclassifiedHopRecord where
 
 /-- WS-SM SM9.C.1: the record a hop owes — `[]` for an ordinary flow, one entry
 for a downgrade. -/
-def declassifiedHopRecords (auth : DeclassifiedHopAuthorization)
+noncomputable def declassifiedHopRecords (auth : DeclassifiedHopAuthorization)
     (srcDomain dstDomain : SecurityDomain) (target : SeLe4n.ObjId) :
     List DeclassifiedHopRecord :=
   match auth with
@@ -543,7 +543,7 @@ the recursion propagates that refusal, so a list with more records than the
 trail has room for records *none* of them and the operation fails.  Recording a
 prefix would leave a downgrade the kernel performed and did not record, which is
 the failure the fail-closed bound exists to exclude. -/
-def recordDeclassifiedHopsFrom (c : CoreId) (actor : DeclassificationActor)
+noncomputable def recordDeclassifiedHopsFrom (c : CoreId) (actor : DeclassificationActor)
     (tags : TaintWords) :
     List DeclassifiedHopRecord → SystemState → Option SystemState
   | [], st => some st
@@ -572,7 +572,7 @@ snapshot is the pre-state's.
 Fail-closed as a whole: `recordDeclassificationChecked` refuses at capacity and
 the recursion propagates that refusal, so a list with more records than the
 trail has room for records *none* of them and the operation fails. -/
-def recordDeclassifiedHops (c : CoreId) (actor : DeclassificationActor)
+noncomputable def recordDeclassifiedHops (c : CoreId) (actor : DeclassificationActor)
     (records : List DeclassifiedHopRecord) (st : SystemState) : Option SystemState :=
   recordDeclassifiedHopsFrom c actor (declassificationActorWords actor st) records st
 
@@ -736,7 +736,7 @@ wait and bind gates, and the boot's `notificationLabelsCoherent`), so that flow
 is the identity flow and owes neither an authorization nor a record
 (`declassifiedSignalReceiver_flow_ordinary_of_coherent`).  The plan therefore
 reads no state. -/
-def declassifiedSignalPlan (ctx : GenericLabelingContext)
+noncomputable def declassifiedSignalPlan (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (actorDomain : SecurityDomain) :
     Except KernelError (List DeclassifiedHopRecord) :=
@@ -779,7 +779,7 @@ The shape, in the order the steps run and for the reasons SM8.C.9 established:
 Returns the post-state paired with the optional cross-core `.reschedule` SGI,
 matching `notificationSignalBoundOnCore`'s own shape so the runtime's diff-based
 SGI seam is unchanged. -/
-def notificationSignalDeclassifiedOnCore (ctx : GenericLabelingContext)
+noncomputable def notificationSignalDeclassifiedOnCore (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
@@ -824,7 +824,7 @@ the state a program sees is the checked signal's followed by the record.
 Deliberately **not** a boot-pinned sibling: the actor and the wake target are
 both per-core facts, and a `bootCoreId` form would be the defect the per-core
 routing gate exists to catch. -/
-@[inline] def notificationSignalDeclassifiedCrossCoreDispatch (ctx : GenericLabelingContext)
+@[inline] noncomputable def notificationSignalDeclassifiedCrossCoreDispatch (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=

@@ -2404,7 +2404,7 @@ committed. -/
 whose finished, preempted and stuck ends go to `done`, `stopped` and `illegal`
 (the delete loop's own exits, `deleteLoopK`), so a dispatch arm hands the loop's
 stop bit on as it answers, never re-deriving it (`zombieDeleteRunK_eq`). -/
-@[specialize] def zombieDeleteRunK {α : Type} (done stopped illegal : SystemState → α)
+@[specialize] noncomputable def zombieDeleteRunK {α : Type} (done stopped illegal : SystemState → α)
     (executingCore : Concurrency.CoreId) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot)
     (st : SystemState) : α :=
   if cspaceDeleteAdmitted ⟨cnode, slot⟩ st then done (cspaceDeletePerformAt cnode slot st)
@@ -2801,7 +2801,7 @@ the CNode it emptied — the delete's work stands and nothing else is written, a
 seL4's `checkCapAt` leaves the deleted root empty.  Out of line: only a space
 change replacing the last capability to a populated CNode takes it.  The source
 slots cross as words, so the call builds no address record. -/
-@[noinline] def copyThreadSpacesAfterZombie (executingCore : Concurrency.CoreId) (st : SystemState)
+@[noinline] noncomputable def copyThreadSpacesAfterZombie (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (cnCNode : SeLe4n.ObjId) (cnSlot : SeLe4n.Slot)
     (vrCNode : SeLe4n.ObjId) (vrSlot : SeLe4n.Slot) (cnData : UInt64) (fhCNode : SeLe4n.ObjId)
     (fhSlot : SeLe4n.Slot) : SystemState :=
@@ -2873,7 +2873,7 @@ line, so the arm pops one code (`copyThreadSpacesZombieRunR_eq_reported`). -/
 the three slot sets (`copyThreadSpacesPerform`) alone, as before the zombie loop;
 otherwise the loop first (`copyThreadSpacesAfterZombie`).  A VSpace root holds
 no slots, so the VSpace slot's old capability never needs the loop. -/
-@[inline] def copyThreadSpacesZombiePerform (executingCore : Concurrency.CoreId) (st : SystemState)
+@[inline] noncomputable def copyThreadSpacesZombiePerform (executingCore : Concurrency.CoreId) (st : SystemState)
     (vtid : SeLe4n.ValidThreadId) (cnCNode : SeLe4n.ObjId) (cnSlot : SeLe4n.Slot)
     (vrCNode : SeLe4n.ObjId) (vrSlot : SeLe4n.Slot) (cnData : UInt64) (fhCNode : SeLe4n.ObjId)
     (fhSlot : SeLe4n.Slot) : SystemState :=

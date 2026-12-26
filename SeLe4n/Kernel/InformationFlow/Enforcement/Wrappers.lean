@@ -205,7 +205,7 @@ Operations with both policy-gated and capability-only variants are classified
 under their policy-gated variant here (the checked dispatch path uses the
 policy-gated variant; the unchecked dispatch path uses the capability-only
 variant). -/
-def enforcementBoundary : List EnforcementClass :=
+noncomputable def enforcementBoundary : List EnforcementClass :=
   [ -- Policy-gated: cross-domain operations checked via securityFlowsTo
     .policyGated "endpointSendDualChecked"
   , .policyGated "endpointReceiveDualChecked"

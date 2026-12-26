@@ -694,7 +694,7 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
 /-- **WS-BP BP7.1; WS-SX SX6.3 (D9)**: encode untyped-retype arguments into
     message registers, seL4's six words.  Inverse of
     `decodeUntypedRetypeArgs`. -/
-@[inline] def encodeUntypedRetypeArgs (args : UntypedRetypeArgs) : Array RegValue :=
+@[inline] noncomputable def encodeUntypedRetypeArgs (args : UntypedRetypeArgs) : Array RegValue :=
   #[RegValue.ofNat args.newType.toNat, RegValue.ofNat args.sizeBits, ⟨args.nodeIndex.word⟩,
     RegValue.ofNat args.nodeDepth, RegValue.ofNat args.nodeOffset,
     RegValue.ofNat args.numObjects]

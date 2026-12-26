@@ -294,7 +294,7 @@ theorem enforcement_sufficiency_endpointReceiveDual
     `securityFlowsTo` says no; unlike its `declassifyObjectFromCore` sibling it
     consults the declassification policy at *two* hops, so an authorized
     signaller aimed at an unauthorized receiver is refused at the second). -/
-abbrev enforcementBoundaryExtended : List EnforcementClass := enforcementBoundary
+noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enforcementBoundary
 
 /-- V6-L/Z8-M/D2/D3/AC4-D (L-IF-3): Completeness assertion — `enforcementBoundaryExtended`
     has exactly 53 entries, matching the canonical `enforcementBoundary`.
@@ -586,7 +586,7 @@ something a syscall may do — it would let a caller install a chosen
 Sharing the decision rather than restating it is what makes
 `authorizeDeclassificationOnCore_agrees_with_gate` an equality of the *same*
 computation instead of a claim that two copies happen to match. -/
-def declassificationDecision
+noncomputable def declassificationDecision
     (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy)
     (srcDomain dstDomain : SecurityDomain) : Except KernelError Unit :=

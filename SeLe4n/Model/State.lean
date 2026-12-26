@@ -1948,7 +1948,7 @@ abbrev SystemState.irqSignalLines (st : SystemState) : InterruptLineSet :=
 /-- WS-ZA ZA5.10: **the declassification audit trail in order** — the live
 window of the ring (`AuditRing.toList`).  The specification every theorem about
 the trail cites; the writers write the ring. -/
-abbrev SystemState.declassificationAuditLog (st : SystemState) :
+noncomputable abbrev SystemState.declassificationAuditLog (st : SystemState) :
     SeLe4n.Kernel.DeclassificationAuditLog :=
   st.declassificationAudit.toList
 

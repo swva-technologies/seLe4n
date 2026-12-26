@@ -2904,7 +2904,7 @@ caller passes the resolver rather than two cores it has to compute, and
 `suspendThreadOnCoreLockSet_contains_reclaim_replenishQueue_writes` is the
 relation.  Where nothing is donated the resolver is `[]` and the transition
 migrates nothing, so the widening costs an ordinary suspend no member at all. -/
-def suspendThreadOnCoreLockSet
+noncomputable def suspendThreadOnCoreLockSet
     (home executingCore ownerHome outerHome : CoreId) (placed holderPlaced : Option CoreId)
     (reclaimReplenish : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=

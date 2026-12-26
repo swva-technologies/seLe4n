@@ -359,14 +359,14 @@ failure as `setMRs_lookup_failure` writes it (`LookupFault.wordCount` words:
 the type, then `BitsLeft`, then `BitsFound` or `GuardFound` and `BitsFound`),
 at seL4's `seL4_CapFault_*` offsets: **4** for an invalid root, 5 for a
 missing capability, 6 for a depth mismatch, 7 for a guard mismatch. -/
-def faultMessageLength : Fault → Nat
+noncomputable def faultMessageLength : Fault → Nat
   | .vmFault _ _ _        => 4
   | .capFault _ _ lf      => 3 + lf.wordCount
   | .unknownSyscall _     => 13
   | .userException _ _    => 5
 
 /-- WS-RR RR4.4: the `seL4_Fault_tag` a fault is delivered under. -/
-def faultLabel : Fault → Nat
+noncomputable def faultLabel : Fault → Nat
   | .vmFault _ _ _        => FaultLabel.vmFault
   | .capFault _ _ _       => FaultLabel.capFault
   | .unknownSyscall _     => FaultLabel.unknownSyscall
@@ -468,7 +468,7 @@ into the receiver's IPC buffer as seL4's `setMRs_fault` does
 `IpcBufferRead.ipcBufferSlotPAddr?` resolves for a writable RAM mapping), so
 an `unknownSyscall` (13 words) or `userException` (5 words) handler reads its
 whole message through `seL4_GetMR`. -/
-def encodeFault (f : Fault) (ctx : FaultContext) :
+noncomputable def encodeFault (f : Fault) (ctx : FaultContext) :
     MessageInfo × Array SeLe4n.RegValue :=
   ({ length := faultMessageLength f, extraCaps := 0, label := faultLabel f },
    match f with

@@ -304,7 +304,7 @@ theorem pageMappingAligned_of_mapPage {root root' : VSpaceRoot} {vaddr : SeLe4n.
 set_option compiler.extract_closed false in
 /-- **`mapPage` onto a free leaf entry**: `none` when the descriptor `d` the
 address's leaf entry holds is valid (the address is mapped), else `mapPage`. -/
-@[inline] def _root_.SeLe4n.Model.VSpaceRoot.mapPageFresh (root : VSpaceRoot) (d : UInt64)
+@[inline] noncomputable def _root_.SeLe4n.Model.VSpaceRoot.mapPageFresh (root : VSpaceRoot) (d : UInt64)
     (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) : Option VSpaceRoot :=
   if d != 0 then none else root.mapPage vaddr paddr perms
 

@@ -43,14 +43,14 @@ set_option compiler.extract_closed false in
 when it has an IPC buffer the kernel may write (seL4's `doNormalTransfer`
 passes `transferCaps` the receiver's buffer, and a receiver with none receives
 no capabilities); `none` for a receiver that receives none. -/
-def receiverCapTarget? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiverCapTarget? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option (TCB × Option CSpaceAddr) :=
   match st.getTcb? receiver with
   | none => none
   | some rtcb => if receiverHasBuffer st rtcb then some (rtcb, receiveSlot? st rtcb) else none
 
 /-- **The receive slot of a receiver, if it can take a capability.** -/
-@[inline] def receiverCapSlot? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+@[inline] noncomputable def receiverCapSlot? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option CSpaceAddr :=
   (receiverCapTarget? st receiver).bind (·.2)
 

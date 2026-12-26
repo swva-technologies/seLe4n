@@ -1408,7 +1408,7 @@ noncomputable def originationTags (noRelease : List SeLe4n.ObjId)
     else [(e.targetObject, e.timestamp), (e.sourceSubject, e.timestamp)]
 
 /-- WS-SM SM9.D.13a: apply the origination tags. -/
-def applyOrigination (origins : List (SeLe4n.ObjId × Nat)) (tbl : TaintMap) : TaintMap :=
+noncomputable def applyOrigination (origins : List (SeLe4n.ObjId × Nat)) (tbl : TaintMap) : TaintMap :=
   origins.foldl (fun t p => t.joinAt p.1 (DeclassificationTaint.singleton p.2)) tbl
 
 /-- WS-ZA ZA5.12: the origination seed at a key reads the map it seeds only at

@@ -2376,7 +2376,7 @@ structure KindedObjId where
 namespace KindedObjId
 
 /-- AK7-F.4 (F-M04): Legacy-compatible constructor — forget the kind. -/
-@[inline] def ofNatUnknown (n : Nat) : KindedObjId :=
+@[inline] noncomputable def ofNatUnknown (n : Nat) : KindedObjId :=
   { val := n, kind := .unknown }
 
 end KindedObjId

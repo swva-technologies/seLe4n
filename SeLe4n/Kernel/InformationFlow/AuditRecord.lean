@@ -372,7 +372,7 @@ structure DeclassificationEvent where
   deriving DecidableEq
 
 /-- The event's timestamp as a number: the proof view of its stamp word. -/
-@[inline] def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat
+@[inline] noncomputable def DeclassificationEvent.timestamp (e : DeclassificationEvent) : Nat := e.stamp.toNat
 
 /-- An event of a number that fits the word carries that number. -/
 theorem DeclassificationEvent.timestamp_ofNat {n : Nat} (h : n < 2 ^ 64) :
@@ -381,7 +381,7 @@ theorem DeclassificationEvent.timestamp_ofNat {n : Nat} (h : n < 2 ^ 64) :
 
 /-- WS-SM SM9.D.13a: **the causality an event carries**, as a taint — the
 decode of the snapshot it holds (`predecessorWords`, WS-ZA ZA5.13). -/
-abbrev DeclassificationEvent.predecessorTags (e : DeclassificationEvent) :
+noncomputable abbrev DeclassificationEvent.predecessorTags (e : DeclassificationEvent) :
     DeclassificationTaint :=
   e.predecessorWords.decode
 
@@ -675,7 +675,7 @@ theorem entryAt_eq (r : AuditRing) (i : UInt64) : r.entryAt i = r.entry i.toNat 
   rfl
 
 /-- WS-ZA ZA5.10: **the trail in order** — the live window, oldest first. -/
-def toList (r : AuditRing) : DeclassificationAuditLog :=
+noncomputable def toList (r : AuditRing) : DeclassificationAuditLog :=
   (List.range r.length).map r.entry
 
 @[simp] theorem length_toList (r : AuditRing) : r.toList.length = r.length := by
@@ -703,7 +703,7 @@ def empty : AuditRing :=
 the window grows by one.  At capacity the ring is returned as it is; the
 writers reach this only below capacity, through the check
 (`recordDeclassificationChecked`). -/
-def append (r : AuditRing) (e : DeclassificationEvent) : AuditRing :=
+noncomputable def append (r : AuditRing) (e : DeclassificationEvent) : AuditRing :=
   if h : r.length < maxDeclassificationAuditEntries then
     ⟨r.slots.set (slotOf (r.epoch + r.length)) e (slotOf_lt _), r.lengthWord + 1,
       r.epochWord, by rw [r.toNat_lengthWord_succ h]; exact h, r.epoch_room⟩
@@ -1034,7 +1034,7 @@ end AuditRing
     (`AuditRing.append`).  `recordDeclassification` (the V6-H primitive) stays
     as the list specification the ring is proven to implement
     (`AuditRing.toList_append`). -/
-def recordDeclassificationChecked
+noncomputable def recordDeclassificationChecked
     (r : AuditRing) (event : DeclassificationEvent) : Option AuditRing :=
   if r.length < maxDeclassificationAuditEntries then
     some (r.append event)

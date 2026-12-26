@@ -92,7 +92,7 @@ comparable across runs.  (The semilattice laws below are still stated up to
 `taintEquiv`; canonicity makes them hold at the value level in practice, and
 proving that would need a sorted-list extensionality result the toolchain's core
 library does not carry.) -/
-def insertTag : List Nat → Nat → List Nat
+noncomputable def insertTag : List Nat → Nat → List Nat
   | [], t => [t]
   | x :: xs, t => if t < x then t :: x :: xs else if t = x then x :: xs else x :: insertTag xs t
 
@@ -305,7 +305,7 @@ noncomputable def decEqImpl : DecidableEq DeclassificationTaint := fun a b =>
 
 /-- WS-SM SM9.D.1: **no identities** — the boot value and the value every object
 starts with. -/
-def empty : DeclassificationTaint := ⟨false, [], by simp, trivial, by simp⟩
+noncomputable def empty : DeclassificationTaint := ⟨false, [], by simp, trivial, by simp⟩
 
 /-- WS-SM SM9.D.1: **tainted by everything** — the top of the order, and the
 canonical saturated value.
@@ -350,7 +350,7 @@ the *output* list, which is what makes `insert` total and its result
 unconditionally well-formed.  WS-ZA ZA5.11: an identity no machine word can
 name (`2^64` or above) saturates too, so every tag an object stores fits its
 word (`tags_fit`). -/
-def insert (T : DeclassificationTaint) (t : Nat) : DeclassificationTaint :=
+noncomputable def insert (T : DeclassificationTaint) (t : Nat) : DeclassificationTaint :=
   if T.saturated then top
   else
     if hT : t < UInt64.size then
@@ -449,7 +449,7 @@ Deliberately **not** short-circuited on a saturated *left* operand: `insert`
 already collapses one to `top`, and short-circuiting would make
 `join a empty = a` false for a saturated `a` whose tag list the API never
 produces but a `SystemState` frame could still be carrying. -/
-def join (a b : DeclassificationTaint) : DeclassificationTaint :=
+noncomputable def join (a b : DeclassificationTaint) : DeclassificationTaint :=
   if b.saturated then top
   else b.tags.foldl (fun acc t => acc.insert t) a
 
@@ -706,7 +706,7 @@ theorem covers_join_of_covers {c a b : DeclassificationTaint}
 
 /-- WS-SM SM9.D.1: the taint carrying exactly one identity — what a
 declassification originates on the objects its released content reaches. -/
-def singleton (t : Nat) : DeclassificationTaint := empty.insert t
+noncomputable def singleton (t : Nat) : DeclassificationTaint := empty.insert t
 
 /-- WS-SM SM9.D.1: a singleton carries its identity. -/
 @[simp] theorem contains_singleton_self (t : Nat) : (singleton t).contains t = true :=
@@ -1007,7 +1007,7 @@ namespace DeclassificationTaint
 
 /-- WS-ZA ZA5.11: **the words an object holds for this taint**: its tags in
 order from `tag0`, zero past the count. -/
-def toWords (T : DeclassificationTaint) : TaintWords where
+noncomputable def toWords (T : DeclassificationTaint) : TaintWords where
   tag0 := (T.tags.getD 0 0).toUInt64
   tag1 := (T.tags.getD 1 0).toUInt64
   tag2 := (T.tags.getD 2 0).toUInt64
@@ -1114,7 +1114,7 @@ def set (tbl : TaintMap) (oid : SeLe4n.ObjId) (T : DeclassificationTaint) : Tain
 /-- WS-SM SM9.D.2: **add provenance to one object**, keeping what it had — the
 propagation primitive.  A sink joins its source's taint in; nothing is ever
 replaced, so a propagation step cannot lose a causal link. -/
-def joinAt (tbl : TaintMap) (oid : SeLe4n.ObjId) (T : DeclassificationTaint) : TaintMap :=
+noncomputable def joinAt (tbl : TaintMap) (oid : SeLe4n.ObjId) (T : DeclassificationTaint) : TaintMap :=
   tbl.set oid (DeclassificationTaint.join (tbl oid) T)
 
 /-- WS-SM SM9.D.12: **forget one object's provenance** — what a consumed

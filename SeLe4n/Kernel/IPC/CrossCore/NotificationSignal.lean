@@ -70,7 +70,7 @@ Returns the post-state paired with `Except KernelError (Option (CoreId ×
 SgiKind))`: an error on a failed step (pre-state returned, so a `withLockSet`
 bracket still releases cleanly), or `.ok sgi?` with the optional cross-core SGI
 to emit after the state commit. -/
-def notificationSignalOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
+noncomputable def notificationSignalOnCore (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getNotification? notificationId with
@@ -392,7 +392,7 @@ a wait pokes no other core.
 Returns the post-state paired with `Except KernelError (Option Badge)`: the
 consumed badge (`some badge` on the badge path, `none` on the block path), or an
 error (pre-state returned). -/
-def notificationWaitOnCore (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
+noncomputable def notificationWaitOnCore (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option SeLe4n.Badge) :=
   match st.getNotification? notificationId with

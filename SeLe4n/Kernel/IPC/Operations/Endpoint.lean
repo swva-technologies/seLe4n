@@ -109,7 +109,7 @@ finding ID, the affected site, and the remediation applied.
 /-- WS-G4/F-P02: O(1) remove.  WS-ZA ZA4.5: the boot-core instance of
 `removeRunnableOnCore` — both are `runDescheduleOnCore`, so the bridge
 `removeRunnableOnCore_bootCoreId` stays a definitional equality. -/
-def removeRunnable (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def removeRunnable (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   st.runDescheduleOnCore bootCoreId tid
 
 /-- WS-SM SM8.B (PR #861 review round 17): **does core `c` hold this thread at
@@ -542,7 +542,7 @@ adds no runtime safety beyond what the function already guarantees —
 its value is **type-level documentation of the dispatch-boundary contract**
 and a reusable reduction lemma (`removeRunnableValid_eq`) for proofs
 that want to discharge through the typed form. -/
-@[inline] def removeRunnableValid (st : SystemState) (vtid : SeLe4n.ValidThreadId) : SystemState :=
+@[inline] noncomputable def removeRunnableValid (st : SystemState) (vtid : SeLe4n.ValidThreadId) : SystemState :=
   removeRunnable st vtid.val
 
 /-- AN10 residual closure (H7): the typed wrapper reduces to the raw form,
@@ -1032,7 +1032,7 @@ message, so no message is held and no message-info word is written.  WS-SX SX7. 
     registerContext := { tcb.registerContext with x0 := badge.word } } .ready
 
 /-- The store of a thread a signal wakes (`TCB.signalWoken`). -/
-def storeTcbSignalWoken (st : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge) :
+noncomputable def storeTcbSignalWoken (st : SystemState) (tid : SeLe4n.ThreadId) (badge : SeLe4n.Badge) :
     Except KernelError SystemState :=
   modifyTcb st tid (TCB.signalWoken badge)
 
@@ -1120,7 +1120,7 @@ theorem recordSendCap_objects_invExt (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- WS-L1/L1-B: Variant of `storeTcbIpcStateAndMessage` that accepts a
 pre-looked-up TCB, bypassing the internal `lookupTcb`. Use when the caller
 has already validated the TCB on the same state. -/
-def storeTcbIpcStateAndMessage_fromTcb (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbIpcStateAndMessage_fromTcb (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (ipcState : ThreadIpcState) (msg : Option IpcMessage)
     : Except KernelError SystemState :=
   match storeObject tid.toObjId (.tcb (TCB.setIpcState { tcb with pendingMessage := msg } ipcState)) st with
@@ -1147,7 +1147,7 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq_state (st : SystemState) (tid : Se
 read from `tid`'s own link: the queue's first waiter once `tid` leaves its
 front.  None when `tid` waits alone (its link names itself) or resolves to no
 TCB. -/
-def ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.ThreadId :=
+noncomputable def ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.ThreadId :=
   match lookupTcb st tid with
   | some tcb => if tcb.waitNextCode = tid.word then none else tcb.waitNext
   | none => none
@@ -2470,7 +2470,7 @@ replenishments migrate, the cross-core `.call` dispatch pre-resolves the
 `lockSet_endpointCall` donation footprint from it, and the affinity proof below
 case-splits on it.  Reading the same function is what keeps the declared lock
 footprint and the executed write the same set. -/
-def callDonationSchedContext? (st : SystemState) (caller receiver : SeLe4n.ThreadId) :
+noncomputable def callDonationSchedContext? (st : SystemState) (caller receiver : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   match lookupTcb st receiver with
   | some receiverTcb =>
@@ -7707,7 +7707,7 @@ This function performs up to 4 sequential store steps through states
 to the caller. The `Except.bind` combinator discards partial states on
 failure. On hardware, interrupts are disabled throughout kernel transitions,
 providing single-core atomicity for the update sequence. -/
-def returnDonatedSchedContext
+noncomputable def returnDonatedSchedContext
     (st : SystemState)
     (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId)
@@ -9301,7 +9301,7 @@ theorem returnDonatedSchedContextResolved_ok_of_commits {st : SystemState}
       donateSchedContext st clientVtid.val serverVtid.val clientScId := rfl
 
 /-- AN10-H6: typed entry-point for `returnDonatedSchedContext`. -/
-@[inline] def returnDonatedSchedContextValid (st : SystemState)
+@[inline] noncomputable def returnDonatedSchedContextValid (st : SystemState)
     (serverVtid : SeLe4n.ValidThreadId)
     (scId : SeLe4n.SchedContextId)
     (originalOwnerVtid : SeLe4n.ValidThreadId)

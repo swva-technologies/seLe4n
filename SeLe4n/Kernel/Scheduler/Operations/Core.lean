@@ -601,7 +601,7 @@ thread code (`chooseThreadEffectiveOnCoreCode`), so no candidate record,
 `Option` or `Except` is built for it, and the dispatched thread leaves core
 `c`'s run queue through its TCB run-queue links (`runRemoveOnCore`), written in
 place.  Proven equal (`scheduleEffectiveOnCore_eq_impl`). -/
-def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
+noncomputable def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   let k := chooseThreadEffectiveOnCoreCode st c
   if k = 0 then
@@ -664,7 +664,7 @@ dispatchable — see above), so the per-core *timer* / *domain* paths
 reach the idle thread on the live kernel.  `scheduleOrIdleOnCore` is therefore
 definitionally `scheduleEffectiveOnCore`; it is retained as a name for the SM5.E
 test / demo / inventory surface (and for callers that want the intent explicit). -/
-def scheduleOrIdleOnCore (st : SystemState) (c : CoreId) :
+noncomputable def scheduleOrIdleOnCore (st : SystemState) (c : CoreId) :
     Except KernelError SystemState :=
   scheduleEffectiveOnCore st c
 

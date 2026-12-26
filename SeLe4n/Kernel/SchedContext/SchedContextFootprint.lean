@@ -69,7 +69,7 @@ write a run queue.  `schedContextBindWriteSet` is its write set.
 SM8.B.2's write set, moved here from the staged
 `InformationFlow/NonInterferenceCrossCore.lean` at `v0.35.168` so the footprint
 below can read it (see this module's header). -/
-def schedContextWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId) : List CoreId :=
+noncomputable def schedContextWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId) : List CoreId :=
   match SchedContextOps.schedContextBoundThread? st scObjId with
   | some tid => [determineTargetCore st tid]
   | none => []
@@ -107,7 +107,7 @@ WS-SX SX6.4: the configure writes the context alone, as seL4-MCS's
 `invokeSchedControl_ConfigureFlags` does: it propagates no priority to the
 thread, so it re-walks no inheritance chain and the chain segment this set
 carried is gone. -/
-def schedContextConfigureWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedContextConfigureWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId) :
     List CoreId :=
   schedContextWriteSet st scObjId
 
