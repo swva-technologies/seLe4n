@@ -74,7 +74,7 @@ def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Option SlotRef :=
 projection reads a thread through this, so the links, like the derivation tree
 they encode, are never observable. -/
 noncomputable def withoutLinks (t : TCB) : TCB :=
-  { t with spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩ }
+  { t with spaceLinks := ⟨WordArray.zeros 32 (SeLe4n.WordArray.fits_of_lt (by decide)), WordArray.bytes_size_zeros _ _⟩ }
 
 /-- The thread with its space slot `s` emptied (the identity past slot 3). -/
 noncomputable def removeSpaceCap (t : TCB) (s : SeLe4n.Slot) : TCB :=

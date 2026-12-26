@@ -238,7 +238,7 @@ structure SchedulerState where
       slot rather than a fresh `some` cell, and reading it makes no arithmetic.
       `current` and `currentOnCore` are the derived views. -/
   currentCode : SeLe4n.WordVec numCores :=
-    SeLe4n.WordVec.zero numCores (by decide)
+    SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- M-05/WS-E6: Currently active scheduling domain. Only threads in this
       domain are eligible for selection. Default domain 0. -/
   activeDomain : Vector SeLe4n.DomainId numCores := Vector.replicate numCores ⟨0⟩
@@ -264,7 +264,7 @@ structure SchedulerState where
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.ReplenishQueue.empty)
   /-- WS-ZA ZA6.3: each core's release-queue head as a context code
       (`0` for an empty queue, the id of the head context otherwise). -/
-  releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (by decide)
+  releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
   releaseCount : Vector Nat numCores := Vector.replicate numCores 0
@@ -2233,7 +2233,7 @@ theorem default_state_perCoreInitialized (c : CoreId) :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     first
     | exact PerCoreVector.replicate_get _ _ c
-    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (by decide)).get c) = none
+    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c) = none
        rw [SeLe4n.WordVec.get_zero]; rfl)
     | (simp only [SchedulerState.runQueueOnCore]
        show (SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.RunQueue.empty)).out.get c = _
@@ -2941,7 +2941,7 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
     {oid : SeLe4n.ObjId} (hFree : st.asidPools.poolAt? k = none)
     (hT : st'.asidPools = st.asidPools.makePool k oid) (hO : st'.objects = st.objects)
     (hMade : st.asidPoolAt? oid =
-      some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }) :
+      some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }) :
     st'.asidLookup = st.asidLookup := by
   funext a
   unfold SystemState.asidLookup

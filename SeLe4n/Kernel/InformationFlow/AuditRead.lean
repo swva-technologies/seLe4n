@@ -1514,7 +1514,7 @@ noncomputable def auditReadWord (ctx : GenericLabelingContext)
   | .refusalStatus =>
       if isMonitor then
         .ok (refusalStatusWord st.declassificationRefusals.nextSlot.val
-              st.declassificationRefusals.version)
+              st.declassificationRefusals.version.toNat)
       else .error .illegalAuthority
   | .refusalCounters =>
       if isMonitor then
@@ -3256,11 +3256,14 @@ moves the refusal status word a monitor reads, so an unchanged word between two
 reads means no refusal intervened.
 
 The positive dual of the negative above, and the reader-level half of
-`refusalRead_bracketed_detects_overwrite`. -/
+`refusalRead_bracketed_detects_overwrite`.  The first word is one the live read
+serves (its version below `2 ^ 59`, `refusalStatusWord_fits_iff`); the version
+saturates at the word's top, far past that bound, where the read is refused. -/
 theorem refusalStatus_detects_refusal_write (ctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
     (st : SystemState) (L : RefusalLedger) (r : DeclassificationRefusal)
-    (hMonitor : auditMonitorAuthorized ctx monitorClearance reader = true) :
+    (hMonitor : auditMonitorAuthorized ctx monitorClearance reader = true)
+    (hServed : L.version.toNat < 2 ^ 59) :
     auditReadWord ctx monitorClearance reader
         { st with declassificationRefusals := recordRefusal L r } .refusalStatus ≠
       auditReadWord ctx monitorClearance reader
@@ -3272,8 +3275,7 @@ theorem refusalStatus_detects_refusal_write (ctx : GenericLabelingContext)
   intro hEq
   have hVer := congrArg refusalStatusVersion hEq
   rw [(refusalStatusWord_roundtrip _ _ hSlot').2,
-      (refusalStatusWord_roundtrip _ _ hSlot).2] at hVer
-  simp only [refusalLedger_version_advances_on_record] at hVer
+      (refusalStatusWord_roundtrip _ _ hSlot).2, refusalLedger_version_advances_on_record] at hVer
   omega
 
 /-- WS-SM SM9.B.10: **the chunk protocol reconstructs a ring record's unbounded
