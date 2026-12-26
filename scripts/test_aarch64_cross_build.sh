@@ -81,7 +81,7 @@ cd "$RUST_DIR"
 # rather than letting rustc report a missing `core`.
 # --------------------------------------------------------------------------
 echo "[1/7] Ensuring the ${CROSS_TARGET} target is installed..."
-if ! rustup target list --installed 2> /dev/null | grep -qx "${CROSS_TARGET}"; then
+if ! grep -qx "${CROSS_TARGET}" < <(rustup target list --installed 2> /dev/null); then
     echo "      target not installed; adding it"
     if ! rustup target add "${CROSS_TARGET}"; then
         echo "      ✗ FAILED — could not install the ${CROSS_TARGET} target."
@@ -151,7 +151,7 @@ else
     members="$(strings "${asm_archive}" 2> /dev/null || true)"
 fi
 for obj in boot vectors trap fp_context; do
-    if ! printf '%s\n' "${members}" | grep -q -- "${obj}\.o"; then
+    if ! grep -q -- "${obj}\.o" <<< "${members}"; then
         echo "      ✗ FAILED — ${obj}.o missing from ${asm_archive}"
         echo "        Members found:"
         printf '%s\n' "${members}" | sed 's/^/          /'
@@ -172,7 +172,7 @@ echo ""
 # reach.
 # --------------------------------------------------------------------------
 echo "[4/7] Linting ${CROSS_PKG} on ${CROSS_TARGET} (clippy -D warnings)..."
-if ! rustup component list --installed 2> /dev/null | grep -q '^clippy'; then
+if ! grep -q '^clippy' < <(rustup component list --installed 2> /dev/null); then
     echo "      ✗ FAILED — clippy component not installed."
     echo "        rust-toolchain.toml lists it; install with"
     echo "        'rustup component add clippy'."

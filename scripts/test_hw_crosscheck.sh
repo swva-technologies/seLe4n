@@ -121,7 +121,7 @@ log_section "HYGIENE" "Checking device tree constants..."
 # bus-local unit addresses, so the node is searched for by name wherever it is.
 dt_node_present() {
     [[ -d /proc/device-tree ]] && \
-        find /proc/device-tree -maxdepth 3 -type d -name "$1" -print -quit 2>/dev/null | grep -q .
+        grep -q . < <(find /proc/device-tree -maxdepth 3 -type d -name "$1" -print -quit 2>/dev/null)
 }
 
 # Check 6: GIC addresses from device tree

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Interrupt-control and interrupt-handler operations — seL4's `IRQControl` and
 //! `IRQHandler` invocations.
 //!

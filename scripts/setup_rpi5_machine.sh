@@ -91,7 +91,7 @@ cp "${SOURCE_DIR}/build/dtmerge" "${MACHINE_ROOT}/dtmerge"
 
 cp "${SOURCE_DIR}/build/qemu-system-aarch64" "${MACHINE_BIN}.partial"
 strip "${MACHINE_BIN}.partial" 2>/dev/null || true
-if ! "${MACHINE_BIN}.partial" -machine help | grep -q '^raspi5b '; then
+if ! grep -q '^raspi5b ' < <("${MACHINE_BIN}.partial" -machine help); then
     log "the built emulator offers no raspi5b machine"
     exit 1
 fi

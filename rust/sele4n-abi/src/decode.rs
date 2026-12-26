@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Syscall response decoding — unpacks ARM64 registers into typed results.
 //!
 //! WS-RA: this is **the single decode point** for the seL4 return

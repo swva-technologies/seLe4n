@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Declassification audit trail — the privileged reader and drain.
 //!
 //! Lean: `SeLe4n/Kernel/InformationFlow/AuditRead.lean` — `auditReadFromCore`

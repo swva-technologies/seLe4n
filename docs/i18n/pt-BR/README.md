@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Segurança" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.199-blue" alt="Versão" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="Versão" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licença" /></a>
 </p>
@@ -161,10 +161,10 @@ apontam para ela.
 
 | Atributo | Valor |
 |----------|-------|
-| **Versão** | `0.37.199` |
+| **Versão** | `0.37.201` |
 | **Toolchain Lean** | `v4.37.1` |
-| **LoC Lean de produção** | 671.589 em 777 arquivos |
-| **LoC Lean de testes** | 85.397 em 66 suítes de testes |
+| **LoC Lean de produção** | 671.792 em 778 arquivos |
+| **LoC Lean de testes** | 85.423 em 66 suítes de testes |
 | **Declarações provadas** | 26.662 declarações de teorema/lema (zero sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (wrappers em espaço de usuário), `sele4n-hal` (a camada de hardware do núcleo), `sele4n-lean-runtime` (o runtime Lean que o núcleo e os programas de usuário ligam) e o teste de host `sele4n-lean-boundary` |
 | **Hardware alvo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
@@ -330,6 +330,9 @@ MIT; seus avisos originais de copyright e de permissão são reproduzidos na
 íntegra em [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md).
 Nenhum código de terceiros ligado em tempo de execução está presente no
 binário do kernel — o HAL é `#![no_std]` e usa apenas `core::*`.
+
+A exceção são os crates de espaço de usuário `sele4n-types`, `sele4n-abi` e `sele4n-sys`,
+em `rust/`: eles e as contribuições a eles estão sob a licença MIT.
 
 ---
 

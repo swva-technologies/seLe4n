@@ -8,7 +8,8 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 import Lean
 import SeLe4n.Testing.CompiledReachAnalysis
 import SeLe4n.Testing.CompiledReachWitnesses
-open Lean SeLe4n.Testing.CompiledReachAnalysis
+import SeLe4n.Testing.CompiledSourceListing
+open Lean SeLe4n.Testing.CompiledReachAnalysis SeLe4n.Testing.CompiledSourceListing
 
 /-!
 # The compiled-reach gate
@@ -47,7 +48,11 @@ compares indices.
 IR declaration outside the kernel-image roots' call graph, the exempt copies
 included, with the declaration each belongs to, which
 `scripts/check_kernel_image_survivors.py` holds the linked images to.
-`--print` lists each class.
+`--print` lists each class.  `--source FILE` writes the Lean source compiled
+into the image (`CompiledSourceListing`): the roots, how many IR declarations
+they reach and how many of those lie outside the package, and each production
+source declaration they reach or whose body the compiler inlined into what
+they reach, once, with its lines; a declaration it cannot place fails the gate.
 -/
 
 def coreCtx : Core.Context := { fileName := "<compiled-reach gate>", fileMap := default, maxHeartbeats := 0, maxRecDepth := 100000, options := maxRecDepth.set {} 100000 }
@@ -84,6 +89,18 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
     ran := ran + 1
     let got := classOf (W ++ n)
     if got != want then out := out.push s!"witness {n}: classified {got}, expected {want}"
+  -- the source listing folds the reached IR back to the declarations written
+  -- here, each once, with ranges inside this module's lines
+  let inl ← namedBeforeOptimisation (c.imageReach.fold (fun (a : Array Name) n => a.push (baseOf env n)) #[])
+  let src ← compiledSource env (envModuleRoots env i) c.imageReach inl (· == W)
+  ran := ran + 1
+  let listedNames := src.decls.map (·.name)
+  let want := #[`witnessRoot, `reachedHelper, `applyTwice, `inlined, `weightAdd, `compileTimeCaller, `compileTimeHelper].map (W ++ ·)
+  unless src.failures.isEmpty && listedNames.size == want.size && want.all listedNames.contains &&
+      src.decls.all (fun d => d.module == W && 0 < d.startLine && d.startLine ≤ d.endLine &&
+        d.inlined == (#[`inlined, `weightAdd].map (W ++ ·)).contains d.name) &&
+      0 < src.reached do
+    out := out.push s!"witness source listing: {listedNames} ({src.failures}), expected {want}"
   -- compile-time code a kernel root reaches is refused, not exempt
   ran := ran + 1
   unless c.compileTimeReached.contains (W ++ `compileTimeHelper) && c.compileTimeReached.size == 1 do
@@ -194,6 +211,15 @@ unsafe def main (args : List String) : IO UInt32 := do
         syms := syms ++ row { decl := d, module := names[i]!, modIdx := i } "classTwoRoot"
     IO.FS.writeFile out ("\n".intercalate syms.toList ++ "\n")
     IO.println s!"wrote {syms.size} symbols of {decls.size} declarations to {out}"
+  if let some out := (argsAfter args "--source").head? then
+    let listed (m : Name) : Bool := image.contains m && !(`SeLe4n.Testing).isPrefixOf m
+    let bases := c.imageReach.fold (fun (a : Array Name) n => a.push (baseOf env n)) #[]
+    let (inl, _) ← (namedBeforeOptimisation bases).toIO coreCtx { env }
+    let (src, _) ← (compiledSource env imageRoots c.imageReach inl listed).toIO coreCtx { env }
+    failures := failures ++ src.failures
+    IO.FS.writeFile out (src.toJson.pretty ++ "\n")
+    IO.println s!"wrote {src.decls.size} source declarations ({src.reached} reached IR declarations, \
+      {src.outsidePackage} outside the package) to {out}"
   for f in failures do IO.eprintln s!"FAIL: {f}"
   if failures.isEmpty then
     IO.println "compiled-reach gate: PASS"

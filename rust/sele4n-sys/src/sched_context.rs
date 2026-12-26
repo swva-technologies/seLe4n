@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! SchedContext operations — configure, bind, unbind, consumed — and the yield.
 //!
 //! Lean: `SeLe4n/Kernel/API.lean` — `apiSchedContextConfigure`,
