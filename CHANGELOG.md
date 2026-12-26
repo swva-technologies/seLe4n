@@ -1,3 +1,12 @@
+## v0.37.200 — The user-space crates are MIT-licensed
+
+`sele4n-types`, `sele4n-abi` and `sele4n-sys` move from GPL-3.0-or-later to MIT,
+so that a program that calls the kernel through them can choose its own license.
+Each crate's `license` field and SPDX lines say so, and each carries a `LICENSE`
+file. The three depend only on each other. The kernel, its proofs, the HAL and
+every other crate stay under GPL-3.0-or-later, and so do the versions of these
+three crates before this one. No code changes.
+
 ## v0.37.199 — Endpoints wait on one priority ring (WS-WQ WQ2.1)
 
 The third row of WS-WQ (`docs/planning/WAIT_QUEUE_PLAN.md`). An endpoint

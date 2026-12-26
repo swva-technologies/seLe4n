@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.199-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -136,7 +136,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 
 | 属性 | 值 |
 |------|-----|
-| **版本** | `0.37.199` |
+| **版本** | `0.37.200` |
 | **Lean 工具链** | `v4.37.1` |
 | **生产代码行数** | 671,589 行，分布于 777 个文件 |
 | **测试代码行数** | 85,397 行，分布于 66 个测试套件 |
@@ -288,6 +288,8 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 ## 许可证与第三方署名
 
 seLe4n 本身采用 GNU General Public License v3.0 或更高版本（GPLv3+）授权；完整文本见 [`LICENSE`](../../../LICENSE)。第三方构建依赖（`cc`、`find-msvc-tools`、`shlex`，均为 `MIT OR Apache-2.0` 双重许可）按 MIT 选项使用；其上游版权声明和许可声明原文收录于 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md)。内核二进制文件中不包含任何运行时链接的第三方代码——HAL 为 `#![no_std]`，仅使用 `core::*`。
+
+例外的是 `rust/` 下的用户空间 crate `sele4n-types`, `sele4n-abi` 和 `sele4n-sys`：它们以及对它们的贡献均采用 MIT 许可证。
 
 ---
 

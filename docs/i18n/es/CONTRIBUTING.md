@@ -14,6 +14,9 @@ Al enviar un pull request o contribuir código a este proyecto, usted acepta que
 sus contribuciones se licencien bajo la misma licencia GPL-3.0 o posterior.
 También certifica que tiene el derecho de enviar la contribución bajo esta licencia.
 
+La excepción son los crates de espacio de usuario `sele4n-types`, `sele4n-abi` y `sele4n-sys`,
+en `rust/`: tanto ellos como las contribuciones a ellos están bajo la licencia MIT.
+
 ## Ruta del colaborador en 5 minutos
 
 1. **Flujo de trabajo y estándares:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)

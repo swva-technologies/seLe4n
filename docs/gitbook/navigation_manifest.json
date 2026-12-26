@@ -1,7 +1,7 @@
 {
   "description": "This GitBook is the long-form guide for seLe4n — a production-oriented microkernel written in Lean 4 with machine-checked proofs, targeting Raspberry Pi 5.",
   "current_state_bullets": [
-    "**Version:** 0.37.199 (Lean v4.37.1).",
+    "**Version:** 0.37.200 (Lean v4.37.1).",
     "**Codebase metrics:** 671,589 production LoC across 777 Lean files, 85,397 test LoC across 66 suites, 26,662 proved declarations, zero `sorry` and zero `axiom`. Regenerate with `python3 scripts/report_current_state.py`.",
     "**Registered debt:** [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) — every deferred item, with an owner and a closure target.",
     "**Hardware target:** Raspberry Pi 5 (ARM64).",

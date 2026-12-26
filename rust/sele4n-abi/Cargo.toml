@@ -3,7 +3,7 @@ name = "sele4n-abi"
 description = "ARM64 register ABI layer for the seLe4n verified microkernel"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "MIT"
 repository.workspace = true
 
 [features]

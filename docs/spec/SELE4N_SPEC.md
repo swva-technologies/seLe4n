@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.199` (`lakefile.toml`) |
+| **Package version** | `0.37.200` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 671,589 across 777 Lean files |
 | **Test LoC** | 85,397 across 66 Lean test suites |
@@ -13182,7 +13182,12 @@ from the execution's first one.
 seLe4n is distributed under the GNU General Public License v3.0 or later
 (GPLv3+), as stated in [`LICENSE`](../../LICENSE). Every Lean source file,
 Rust source file, and assembly file carries an SPDX-compatible copyright
-header identifying the project license.
+header identifying its license.
+
+The user-space crates `sele4n-types`, `sele4n-abi` and `sele4n-sys` are MIT
+instead, from v0.37.200, so that a program that calls the kernel through them can
+choose its own license. Each has its own `LICENSE` file, and they depend only
+on each other. Earlier versions of them stay under GPLv3+.
 
 ### 12.1 Runtime TCB composition
 
@@ -13192,8 +13197,8 @@ crate in the runtime dependency tree (`sele4n-types`, `sele4n-abi`,
 this repository. Hardware access in the HAL uses `core::ptr::read_volatile`
 and `core::ptr::write_volatile` directly rather than any third-party MMIO
 crate (e.g., the deprecated `mmio` crate or the newer `safe-mmio`). This
-keeps the trusted computing base minimal and under unified GPLv3+
-governance.
+keeps the trusted computing base minimal and first-party. The binary as a
+whole is distributed under GPLv3+.
 
 ### 12.2 Build-time dependencies
 

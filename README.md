@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.199-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -156,7 +156,7 @@ pointers into it.
 
 | Attribute | Value |
 |-----------|-------|
-| **Version** | `0.37.199` |
+| **Version** | `0.37.200` |
 | **Lean toolchain** | `v4.37.1` |
 | **Production Lean LoC** | 671,589 across 777 files |
 | **Test Lean LoC** | 85,397 across 66 test suites |
@@ -326,7 +326,10 @@ per-file inventory, see [`docs/codebase_map.json`](docs/codebase_map.json).
 ## License and third-party attributions
 
 seLe4n itself is licensed under the GNU General Public License v3.0 or later
-(GPLv3+); see [`LICENSE`](LICENSE) for the full text. Third-party build
+(GPLv3+); see [`LICENSE`](LICENSE) for the full text. The user-space crates
+`sele4n-types`, `sele4n-abi` and `sele4n-sys` are MIT-licensed instead, so that
+a program for seLe4n can choose its own license; each crate directory carries
+its `LICENSE`. Third-party build
 dependencies (`cc`, `find-msvc-tools`, `shlex`, all dual-licensed
 `MIT OR Apache-2.0`) are used under the MIT option; their upstream copyright
 and permission notices are reproduced verbatim in

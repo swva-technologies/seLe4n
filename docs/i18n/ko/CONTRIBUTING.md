@@ -12,6 +12,8 @@ seLe4n에 기여해 주셔서 감사합니다. seLe4n은 Lean 4로 작성된 기
 
 seLe4n은 [GNU General Public License v3.0 이상](../../../LICENSE)에 따라 라이선스가 부여됩니다. 풀 리퀘스트(pull request)를 제출하거나 이 프로젝트에 코드를 기여함으로써, 귀하의 기여물이 동일한 GPL-3.0 이상 라이선스에 따라 라이선스된다는 데 동의하게 됩니다. 또한 귀하가 이 라이선스 하에서 기여물을 제출할 권리가 있음을 인증합니다.
 
+예외로 `rust/` 아래의 사용자 공간 크레이트 `sele4n-types`, `sele4n-abi`, `sele4n-sys`와 이에 대한 기여물에는 MIT 라이선스가 적용됩니다.
+
 ## 5분 기여자 경로
 
 1. **작업 흐름 + 표준:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)

@@ -10,6 +10,8 @@
 
 seLe4n 基于 [GNU 通用公共许可证 v3.0 或更高版本](../../../LICENSE) 发布。提交拉取请求（pull request）或贡献代码即表示您同意您的贡献将以相同的 GPL-3.0-or-later 许可证发布。您同时保证您有权在此许可证下提交该贡献。
 
+例外的是 `rust/` 下的用户空间 crate `sele4n-types`, `sele4n-abi` 和 `sele4n-sys`：它们以及对它们的贡献均采用 MIT 许可证。
+
 ## 五分钟贡献者入门路径
 
 1. **开发流程与标准：** [`docs/DEVELOPMENT.md`](../../DEVELOPMENT.md)
