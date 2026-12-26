@@ -195,11 +195,18 @@ landed. Every row shrinks `SeLe4n/Testing/NoAllocationPins.lean` and moves
 
 - **Work.** Every compiled path from a kernel entry writes the store through
   `insertNoResize` with its room proven (F7; the bundle's `tablesPresized` and
-  `objectIndexBounded`), as checks-first arms already do. `ObjectStore.insert`
-  stays the specification and the test harness's write; nothing compiled from
-  a kernel entry reaches it. An id past the machine index (the cold paths,
-  `slotIndex`, `insertNoResizeCold`, `eraseCold`) is ruled out by the same
-  bound, so the cold arms leave the compiled path.
+  `objectIndexBounded`). No compiled arm does so yet: on `3b142a8` the
+  census reach has `ObjectStore.insert` called from `storeObjectImpl` (11
+  callers, 10 of them IPC and scheduler code), `withObjectInserted` (the
+  retype), `setMCPriorityOnCore`, `schedContextUnbind` and
+  `setThreadCpuAffinity`. `ObjectStore.insert` stays the specification and the
+  test harness's write; nothing compiled from a kernel entry reaches it. The
+  cold arms (`slotIndex`, `insertNoResizeCold`, `eraseCold`, reached through
+  `get?` from about 60 readers) are not removed by F7's bound alone, which is
+  an invariant and not a type: removing them needs the id's type to carry the
+  bound. The design is on an owner's card in the UC6 thread (one option
+  clears 9 of the 13 sites; the other 4 need object ids as 32-bit words); this
+  row's text follows its answer.
 - **Measure first.** The compiled callers of `ObjectStore.insert` and
   `ObjectStore.erase` (the census's reach walk names them), each one's room
   proof, and whether `bootTableCapacity` can fall to `maxObjects + 1` (D4).
