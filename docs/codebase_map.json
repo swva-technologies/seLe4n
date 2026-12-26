@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-a2vwxq",
-      "commit_sha": "0c6a081aaa0db04dcdcfa2fcb78fdc4c708076ed",
-      "tree_sha": "fdd0b393711b7d840917e49a9f6f89049dc29f92",
-      "committed_at_utc": "2026-12-26T05:37:58+00:00"
+      "commit_sha": "ff24e30c55c4127eaf9992cbeab082a84ecc7838",
+      "tree_sha": "4cc87ca0b5abdc96874ba64ffbb43959337966db",
+      "committed_at_utc": "2026-12-26T05:44:08+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "74f6e30416ecbb2c00b59104c3d85dd16416e50ba8c8f089c69d34a4abf3fd0f"
+    "source_digest": "47a3897d7ad62d29cea31de30814155a4f852fbaa11655a78986db2624dce676"
   },
   "summary": {
     "module_count": 844,
@@ -27,7 +27,7 @@
     "version": "0.37.201",
     "lean_toolchain": "v4.37.1",
     "production_files": 778,
-    "production_loc": 671786,
+    "production_loc": 671792,
     "test_files": 66,
     "test_loc": 85423,
     "proved_theorem_lemma_decls": 26662,
@@ -576644,13 +576644,21 @@
           "called": []
         },
         {
+          "kind": "opaque",
+          "name": "foreignWitness",
+          "full_name": "SeLe4n.Testing.CompiledReachWitnesses.foreignWitness",
+          "line": 46,
+          "called": []
+        },
+        {
           "kind": "def",
           "name": "witnessRoot",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.witnessRoot",
-          "line": 43,
+          "line": 50,
           "called": [
             "SeLe4n.Testing.CompiledReachWitnesses.Weight",
             "SeLe4n.Testing.CompiledReachWitnesses.applyTwice",
+            "SeLe4n.Testing.CompiledReachWitnesses.foreignWitness",
             "SeLe4n.Testing.CompiledReachWitnesses.inlined",
             "SeLe4n.Testing.CompiledReachWitnesses.reachedHelper"
           ]
@@ -576659,14 +576667,14 @@
           "kind": "def",
           "name": "classTwoHelper",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.classTwoHelper",
-          "line": 47,
+          "line": 55,
           "called": []
         },
         {
           "kind": "def",
           "name": "classTwoRoot",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.classTwoRoot",
-          "line": 50,
+          "line": 58,
           "called": [
             "SeLe4n.Testing.CompiledReachWitnesses.classTwoHelper"
           ]
@@ -576675,49 +576683,42 @@
           "kind": "def",
           "name": "unreachedDef",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.unreachedDef",
-          "line": 53,
+          "line": 61,
           "called": []
         },
         {
           "kind": "inductive",
           "name": "Shape",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.Shape",
-          "line": 58,
-          "called": []
-        },
-        {
-          "kind": "opaque",
-          "name": "foreignWitness",
-          "full_name": "SeLe4n.Testing.CompiledReachWitnesses.foreignWitness",
-          "line": 69,
+          "line": 66,
           "called": []
         },
         {
           "kind": "syntax",
           "name": "compileTimeSyntax",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeSyntax",
-          "line": 72,
+          "line": 74,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "compileTimeScript",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeScript",
-          "line": 76,
+          "line": 78,
           "called": []
         },
         {
           "kind": "def",
           "name": "compileTimeHelper",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeHelper",
-          "line": 79,
+          "line": 81,
           "called": []
         },
         {
           "kind": "def",
           "name": "compileTimeCaller",
           "full_name": "SeLe4n.Testing.CompiledReachWitnesses.compileTimeCaller",
-          "line": 83,
+          "line": 85,
           "called": [
             "SeLe4n.Testing.CompiledReachWitnesses.compileTimeHelper"
           ]
@@ -576786,7 +576787,7 @@
           "kind": "def",
           "name": "CompiledSource.toJson",
           "full_name": "SeLe4n.Testing.CompiledSourceListing.CompiledSource.toJson",
-          "line": 186,
+          "line": 190,
           "called": [
             "SeLe4n.Testing.CompiledSourceListing.CompiledSource"
           ]

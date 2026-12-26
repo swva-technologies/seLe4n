@@ -155,6 +155,10 @@ def compiledSource (env : Environment) (roots : Array Name) (reach : Std.HashSet
   -- the definitions whose bodies the compiler inlined into the reached code
   for c in inlined.toArray.qsort Name.lt do
     unless bodyBearingName env c do continue
+    -- a foreign function (`@[extern]`) is implemented outside Lean: the
+    -- first pass leaves out its IR declaration, which has no compiled body,
+    -- and a call to it names no Lean the compiler could have inlined
+    if isExtern env c then continue
     let some j := env.getModuleIdxFor? c | continue
     let m := names[j.toNat]!
     unless m.getRoot == `SeLe4n && listed m do continue

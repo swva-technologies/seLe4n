@@ -17,7 +17,9 @@ source the image carries, and the codebase map on `main` describes `main`.
   gate's own derivation for its compiler-derived class), once,
   each marked `inlined` when no reached IR declaration folds to it (counted
   in `inlined_declarations`; such entries can run slightly high, since the
-  derivation can name a definition whose inlined copy the optimiser dropped),
+  derivation can name a definition whose inlined copy the optimiser dropped;
+  a foreign `@[extern]` function is never listed, its body being outside
+  Lean, and the gate's witness root calls one to hold that),
   with its dotted module and 1-based,
   inclusive `start_line`/`end_line` from Lean's `DeclarationRanges`.
 - The reachability is the compiled-reach gate's own: its new `--source FILE`
