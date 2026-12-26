@@ -11,7 +11,7 @@
 seLe4n is a production-oriented microkernel written in Lean 4 with machine-checked
 proofs, improving on seL4 architecture. Every kernel transition is an executable
 pure function with zero `sorry`/`axiom`. First hardware target: Raspberry Pi 5.
-Lean 4.37.1 toolchain, Lake build system, version 0.37.200.
+Lean 4.37.1 toolchain, Lake build system, version 0.37.201.
 
 > The version line above is one of the version sites that
 > `scripts/check_version_sync.sh` (a Tier 0 gate, also run by the
@@ -355,7 +355,10 @@ no gate checks it. The ownership map is
 
 ## Third-party attribution
 
-seLe4n is GPLv3+ licensed (see `LICENSE`). The Rust workspace pulls a
+seLe4n is GPLv3+ licensed (see `LICENSE`), except the user-space crates
+`sele4n-types`, `sele4n-abi` and `sele4n-sys`, which are MIT: a new file there
+gets an MIT SPDX line, they may depend on no GPL crate, and no GPL code of the
+kernel is copied into them. The Rust workspace pulls a
 small set of **build-time only** crates (`cc`, `find-msvc-tools`,
 `shlex`) to assemble ARM64 boot assembly; no third-party code is linked
 into the runtime kernel binary. Their upstream MIT copyright and

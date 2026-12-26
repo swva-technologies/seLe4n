@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sicherheit" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Lizenz" /></a>
 </p>
@@ -162,7 +162,7 @@ folgenden Punkte verweisen darauf.
 
 | Attribut | Wert |
 |----------|------|
-| **Version** | `0.37.200` |
+| **Version** | `0.37.201` |
 | **Lean-Toolchain** | `v4.37.1` |
 | **Produktions-LoC (Lean)** | 671.786 über 778 Dateien |
 | **Test-LoC (Lean)** | 85.423 über 66 Testsuiten |
@@ -332,6 +332,9 @@ verwendet; ihre ursprünglichen Copyright- und Erlaubnisvermerke sind wörtlich 
 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md) wiedergegeben. Das
 Kernel-Binary enthält keinen zur Laufzeit gelinkten Drittanbietercode — der HAL
 ist `#![no_std]` und verwendet nur `core::*`.
+
+Ausgenommen sind die Userspace-Crates `sele4n-types`, `sele4n-abi` und `sele4n-sys` unter `rust/`:
+Sie und Beiträge zu ihnen stehen unter der MIT-Lizenz.
 
 ---
 

@@ -1,4 +1,4 @@
-## v0.37.200 — The image report lists the Lean compiled into the image; the codebase map stays current
+## v0.37.201 — The image report lists the Lean compiled into the image; the codebase map stays current
 
 The website quotes the kernel's size from the image built at the commit it
 syncs, so the image report now says which commit that is and which Lean
@@ -55,6 +55,15 @@ source the image carries, and the codebase map on `main` describes `main`.
   failing the pipeline on a match (ShellCheck 0.12's SC2337).  Each now reads
   its input from a here-string or a process substitution, so the exit status
   is grep's alone.
+
+## v0.37.200 — The user-space crates are MIT-licensed
+
+`sele4n-types`, `sele4n-abi` and `sele4n-sys` move from GPL-3.0-or-later to MIT,
+so that a program that calls the kernel through them can choose its own license.
+Each crate's `license` field and SPDX lines say so, and each carries a `LICENSE`
+file. The three depend only on each other. The kernel, its proofs, the HAL and
+every other crate stay under GPL-3.0-or-later, and so do the versions of these
+three crates before this one. No code changes.
 
 ## v0.37.199 — Endpoints wait on one priority ring (WS-WQ WQ2.1)
 

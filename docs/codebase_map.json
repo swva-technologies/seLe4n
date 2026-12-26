@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-a2vwxq",
-      "commit_sha": "efffbe24b8d1f6d1e77102960ccf3e858e37c259",
-      "tree_sha": "7b320b0819eb6cb4924d14757116b13db71a5f1c",
-      "committed_at_utc": "2026-12-26T05:32:53+00:00"
+      "commit_sha": "0c6a081aaa0db04dcdcfa2fcb78fdc4c708076ed",
+      "tree_sha": "fdd0b393711b7d840917e49a9f6f89049dc29f92",
+      "committed_at_utc": "2026-12-26T05:37:58+00:00"
     }
   },
   "source_sync": {
@@ -24,7 +24,7 @@
     "declaration_count": 40477
   },
   "readme_sync": {
-    "version": "0.37.200",
+    "version": "0.37.201",
     "lean_toolchain": "v4.37.1",
     "production_files": 778,
     "production_loc": 671786,

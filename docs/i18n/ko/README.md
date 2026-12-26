@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -140,7 +140,7 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 
 | 항목 | 값 |
 |------|-----|
-| **버전** | `0.37.200` |
+| **버전** | `0.37.201` |
 | **Lean 툴체인** | `v4.37.1` |
 | **프로덕션 Lean LoC** | 778개 파일, 671,786줄 |
 | **테스트 Lean LoC** | 66개 테스트 스위트, 85,423줄 |
@@ -304,6 +304,8 @@ seLe4n 자체는 GNU General Public License v3.0 이상(GPLv3+)으로 라이선�
 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md)에 원문 그대로
 수록되어 있습니다. 커널 바이너리에는 런타임에 링크되는 서드파티 코드가 전혀
 없습니다 — HAL은 `#![no_std]`이며 `core::*`만 사용합니다.
+
+예외로 `rust/` 아래의 사용자 공간 크레이트 `sele4n-types`, `sele4n-abi`, `sele4n-sys`와 이에 대한 기여물에는 MIT 라이선스가 적용됩니다.
 
 ---
 

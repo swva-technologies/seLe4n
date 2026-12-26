@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Lifecycle operations — carving objects out of an untyped.
 //!
 //! Lean: `SeLe4n/Kernel/API.lean` — the `.untypedRetype` arm

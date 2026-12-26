@@ -363,7 +363,7 @@ run_check "HYGIENE" "${SCRIPT_DIR}/check_no_orphan_fields.sh"
 
 run_check "HYGIENE" python3 -m unittest scripts.tests.test_generate_codebase_map
 
-# v0.37.200: the committed codebase map describes the tree it ships in.  Every
+# v0.37.201: the committed codebase map describes the tree it ships in.  Every
 # pull request that changes a Lean source regenerates it
 # (`scripts/sync_documentation_metrics.sh`), and this check refuses one
 # that did not, so the map's `source_digest` on `main` is the digest of

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! TCB (Thread Control Block) operations — suspend, resume, priority, IPC buffer,
 //! CPU affinity.
 //!

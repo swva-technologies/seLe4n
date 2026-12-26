@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Per-syscall typed argument structures with encode/decode.
 //!
 //! Mirrors `SeLe4n/Kernel/Architecture/SyscallArgDecode.lean` exactly.

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="सुरक्षा" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="संस्करण" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="संस्करण" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="लाइसेंस" /></a>
 </p>
@@ -139,7 +139,7 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 
 | विशेषता | मान |
 |---------|-----|
-| **संस्करण** | `0.37.200` |
+| **संस्करण** | `0.37.201` |
 | **Lean टूलचेन** | `v4.37.1` |
 | **उत्पादन Lean LoC** | 778 फ़ाइलों में 671,786 |
 | **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 85,423 |
@@ -304,6 +304,8 @@ seLe4n स्वयं GNU General Public License v3.0 या उसके ब�
 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md) में शब्दशः
 पुनः प्रस्तुत किए गए हैं। कर्नेल बाइनरी में रनटाइम पर लिंक किया गया कोई
 तृतीय-पक्ष कोड मौजूद नहीं है — HAL `#![no_std]` है और केवल `core::*` का उपयोग
+
+अपवाद `rust/` के यूज़र-स्पेस क्रेट `sele4n-types`, `sele4n-abi` और `sele4n-sys` हैं: ये और इनमें किए गए योगदान MIT लाइसेंस के अंतर्गत हैं।
 करता है।
 
 ---

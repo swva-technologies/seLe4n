@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Sécurité" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.200-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.201-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licence" /></a>
 </p>
@@ -164,7 +164,7 @@ points ci-dessous y renvoient.
 
 | Attribut | Valeur |
 |----------|--------|
-| **Version** | `0.37.200` |
+| **Version** | `0.37.201` |
 | **Chaîne d'outils Lean** | `v4.37.1` |
 | **LoC Lean de production** | 671 786 réparties sur 778 fichiers |
 | **LoC Lean de test** | 85 423 réparties sur 66 suites de tests |
@@ -333,6 +333,9 @@ leurs avis de copyright et de permission d'origine sont reproduits à
 l'identique dans [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md).
 Aucun code tiers lié à l'exécution n'est présent dans le binaire du noyau — le
 HAL est `#![no_std]` et n'utilise que `core::*`.
+
+Font exception les crates de l'espace utilisateur `sele4n-types`, `sele4n-abi` et `sele4n-sys`,
+dans `rust/` : elles sont sous licence MIT, ainsi que les contributions qui leur sont apportées.
 
 ---
 

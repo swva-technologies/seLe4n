@@ -859,7 +859,8 @@ python3 scripts/report_current_state.py
 
 ## 14. Third-party code
 
-seLe4n is GPLv3+ (see [`../LICENSE`](../LICENSE)). The Rust workspace pulls a
+seLe4n is GPLv3+ (see [`../LICENSE`](../LICENSE)), except the MIT-licensed
+user-space crates `sele4n-types`, `sele4n-abi` and `sele4n-sys`. The Rust workspace pulls a
 small set of **build-time only** crates (`cc`, `find-msvc-tools`, `shlex`) to
 assemble ARM64 boot assembly; **no third-party code is linked into the runtime
 kernel binary.** Their upstream MIT notices are reproduced verbatim in
